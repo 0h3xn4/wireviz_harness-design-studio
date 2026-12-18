@@ -113,6 +113,53 @@ def set_value(doc: HarnessDoc, path: tuple[str, ...], text: str | None) -> None:
     _drop_empty(doc)
 
 
+#: The folder of a logo in the folder of the harness (as the import of the tool format keeps it).
+LOGO_DIR = "logo"
+LOGO_HEIGHT = 40  # the height of a new logo on the HTML page of WireViz, in pixels
+
+
+def logo_of(doc: HarnessDoc) -> str | None:
+    """The picture path of the first logo of `metadata.company`, or None."""
+    from hds.adapter import company_logos
+
+    for attrs in company_logos(value(doc, ("company",))):
+        src = attrs.get("src", "").strip()
+        if src:
+            return src
+    return None
+
+
+def set_logo(doc: HarnessDoc, file: Path | None) -> str | None:
+    """Give the harness the logo picture `file` (None: no logo). The company text stays and the
+    logo comes first: `metadata.company` reads `<img src="logo/NAME" height="40" alt="logo">
+    TEXT`, as the HTML page of WireViz shows it. The picture goes into the folder `logo/` of the
+    harness at the next save (`HarnessDoc.pictures`). Returns the new picture path. Raises
+    `DocError` for a file that is no picture."""
+    import html
+
+    from hds.adapter import LOGO_SUFFIXES, company_text
+
+    text = company_text(value(doc, ("company",)))
+    old = logo_of(doc)
+    if old is not None:
+        doc.pictures.pop(old, None)
+    if file is None:
+        set_value(doc, ("company",), text)
+        return None
+    name = Path(file).name
+    if not name.lower().endswith(LOGO_SUFFIXES) or not Path(file).is_file():
+        raise DocError(S.LOGO_NOT_PICTURE.format(name=name, kinds=", ".join(LOGO_SUFFIXES)))
+    src = f"{LOGO_DIR}/{name}"
+    have = doc.picture_file(src)
+    if have is not None and have.read_bytes() != Path(file).read_bytes():
+        raise DocError(S.LOGO_TAKEN.format(src=src))
+    if have is None:
+        doc.pictures[src] = Path(file).absolute()
+    tag = f'<img src="{html.escape(src, quote=True)}" height="{LOGO_HEIGHT}" alt="logo">'
+    set_value(doc, ("company",), f"{tag} {text}".strip())
+    return src
+
+
 def _table(doc: HarnessDoc, item: str) -> dict[str, Any]:
     table = value(doc, (item,))
     if table is None:

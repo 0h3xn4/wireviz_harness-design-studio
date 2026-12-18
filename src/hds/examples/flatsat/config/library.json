@@ -1,4 +1,19 @@
 {
   "placeholder": false,
-  "folder": "../library"
+  "exclude": [
+    "DBG"
+  ],
+  "folder": "../library",
+  "kicad": {
+    "references": [
+      "J*"
+    ],
+    "exclude_footprints": [
+      "EXAMPLE:TestPoint*"
+    ],
+    "select_field": "Offboard",
+    "interface_field": "Interface",
+    "type_field": "Value",
+    "pn_field": "PN"
+  }
 }

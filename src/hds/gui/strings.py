@@ -568,6 +568,10 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "description": "Description",
     "notes": "Notes",
     "connector_notes": "Notes",
+    "bom_pn": "BOM part number",
+    "bom_manufacturer": "BOM manufacturer",
+    "bom_mpn": "BOM manufacturer part number",
+    "cable_type": "Type",
     "template_name": "Template",
     "template_sheetsize": "Sheet size",
     "harness_kind": "Harness kind",
@@ -585,6 +589,32 @@ REQS_TIP: Final = (
     "The requirement IDs that this item serves, with a comma between them, as the requirement "
     "tool writes them (sidecar reqs). The harness plan lists them on the sheet Requirements."
 )
+LOGO: Final = "Logo…"
+LOGO_TIP: Final = (
+    "A picture of your own (PNG, SVG, ...) in front of the company on the HTML page and the "
+    "plan. A save copies it into the folder logo/ next to the harness."
+)
+NO_LOGO: Final = "No logo"
+COPY_CHECK_HASH: Final = "Copy check hash"
+COPY_CHECK_HASH_TIP: Final = (
+    "Copy the check hash of this connector as it is now (its type, pins and pin data, ICD and "
+    "part fields) to the clipboard. After you checked the connector against its ICD, paste it "
+    "into Check hash and type your name and the day: the rule connector-check-stale then tells "
+    "when the connector changes."
+)
+CHECK_HASH_COPIED: Final = "Copied the check hash of {cid}: {digest}"
+LOGO_TITLE: Final = "Choose the logo picture"
+LOGO_FILTER: Final = "Pictures (*.png *.jpg *.jpeg *.gif *.svg *.bmp *.webp)"
+UNDO_LOGO: Final = "Set the logo"
+UNDO_NO_LOGO: Final = "Remove the logo"
+LOGO_NOT_PICTURE: Final = "{name} is no picture file ({kinds})."
+LOGO_TAKEN: Final = "{src} is another picture already. Rename the file first."
+BOM_PART_TIP: Final = (
+    "The part data that WireViz prints in the drawing and the BOM (WireViz pn, manufacturer, "
+    "mpn). For a bundle, give one value for each wire with a comma between them. The Part "
+    "field is the part of config/parts.json that the rules read."
+)
+CABLE_TYPE_TIP: Final = "The type of the cable that WireViz prints, such as Shielded twisted pair"
 NOT_SET: Final = "not set"  # the empty choice of the harness kind and of a splice termination
 #: the label of the WireViz `wirelabels` entry of a wire, as in the wire list (AUD-22)
 WIRE_LABEL: Final = "Wire label"
@@ -1025,7 +1055,8 @@ CONFIG_TITLE: Final = "Config and parts"
 CONFIG_TEXT: Final = (
     "The config folder holds the values that the rules need (derating, EMC, segregation, "
     "parts) and the label format of the harness plan. The tool does not invent values: a rule "
-    "without them is not checked."
+    "without them is not checked. To give one harness kind its own files, choose the folder "
+    "kinds/<KIND> in the config folder."
 )
 CONFIG_FOLDER: Final = "Config folder"
 USE_FOLDER: Final = "Use folder"
@@ -1037,6 +1068,9 @@ IMPORT_PARTS: Final = "Import parts…"
 KEY: Final = "Key"
 VALUE: Final = "Value"
 VALUE_PLACEHOLDER: Final = "Value, for example 0.5, true or a text"
+SOURCE: Final = "Source"
+SOURCE_PLACEHOLDER: Final = "Where the value comes from, for example a standard and its table"
+SOURCE_NONE: Final = "This key has no source."
 SET: Final = "Set"
 SET_TIP: Final = "Writes the value into the file, with the checks of the rules."
 UNSET: Final = "Unset"
@@ -1812,6 +1846,16 @@ TYPES_CRIMPED: Final = "Crimped (the harness plan shows the crimp tool of the co
 TYPES_CRIMPED_COLUMN: Final = "Crimped"
 TYPES_COLOUR: Final = "Colour"
 TYPES_COLOUR_PLACEHOLDER: Final = "#rrggbb (empty: a colour of its own)"
+TYPES_BORDER: Final = "Border colour"
+TYPES_BORDER_PLACEHOLDER: Final = "#rrggbb (empty: the border it has)"
+TYPES_WIDTH: Final = "Line width"
+TYPES_WIDTH_PLACEHOLDER: Final = "a number above 0, at most 12 (empty: the width it has)"
+TYPES_DASHES: Final = "Dashes"
+TYPES_DASHES_PLACEHOLDER: Final = "dash and gap lengths, such as 6 3 (empty: a solid line)"
+TYPES_BAD_WIDTH: Final = "Line width: give a number above 0 and at most 12."
+TYPES_BAD_DASHES: Final = (
+    "Dashes: give lengths above 0 and at most 50 with spaces between them, such as 6 3."
+)
 TYPES_HIDDEN: Final = "Hidden (not offered; files that use it still work)"
 TYPES_RENAME_TITLE: Final = "Rename"
 TYPES_RENAME_TEXT: Final = (

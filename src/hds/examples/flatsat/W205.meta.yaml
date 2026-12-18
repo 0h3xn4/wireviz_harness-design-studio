@@ -6,6 +6,7 @@ harness:
   reqs: [REQ-FS-070]
 connectors:
   J1:
+    label: EGSE W205/J1
     mates_harness: W204
     mates_connector: P2
     icd_doc: ICD-FS-UMB (EXAMPLE)
@@ -17,7 +18,10 @@ connectors:
     length_to: rear
     max_mating_cycles: 500
     rows: '1:8 / 9:15'
+    reqs:
+    - REQ-FS-070
   OBC_J5:
+    label: EGSE W205/OBC/J5
     mates_device: OBC
     mates_connector: J5
     library: OBC:J5
@@ -35,7 +39,7 @@ connectors:
     rows: '1:8 / 9:15'
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
-    checked_sha256: 74e2bfe5e38cc7ee4d7b046a33804c5e7579043004f43b9197c388667df4f58c
+    checked_sha256: 9d7e4bb5f1bdaf4bf55224d553f289ecb6877ac5685362da2926c1add103a022
 pins:
   J1:
     '1': {direction: in, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20, function: Umbilical TM +}
@@ -43,6 +47,7 @@ pins:
     '3': {direction: out, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20, function: Umbilical TC +}
     '4': {direction: out, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20, function: Umbilical TC -}
     '6': {direction: out, level: 3V3, current_a: 0.01, role: signal, termination: crimp, contact_part: FS-CT20, function: OBC reset}
+    '7': {direction: bidir, level: 0V, current_a: 0.02, role: ground, termination: crimp, contact_part: FS-CT20, function: Signal ground}
     '8': {direction: bidir, level: 0V, current_a: 0.02, role: ground, termination: crimp, contact_part: FS-CT20, function: Signal ground}
   OBC_J5:
     '1': {direction: out, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Umbilical TM transmit +}
@@ -50,7 +55,9 @@ pins:
     '3': {direction: in, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Umbilical TC receive +}
     '4': {direction: in, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Umbilical TC receive -}
     '6': {direction: in, level: 3V3, current_a: 0.01, role: signal, termination: crimp, contact_part: FS-CT20P, function: Hardware reset from the EGSE}
+    '7': {direction: bidir, level: 0V, current_a: 0.02, role: ground, termination: crimp, contact_part: FS-CT20P, function: Signal ground}
     '8': {direction: bidir, level: 0V, current_a: 0.02, role: ground, termination: crimp, contact_part: FS-CT20P, function: Signal ground}
+    '15': {direction: bidir, level: 0V, role: shield, function: Drain of the cable shield}
 wires:
   C1:
     '1': {part_id: FS-STP24, label: W205-C1-1, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP1}
@@ -59,4 +66,5 @@ wires:
     '4': {part_id: FS-STP24, label: W205-C1-4, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP2}
     '5': {part_id: FS-STP24, label: W205-C1-5, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0}
     '6': {part_id: FS-STP24, label: W205-C1-6, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0}
-    s: {part_id: FS-STP24-S, shield_end_a: backshell_360, shield_end_b: backshell_360}
+    '7': {part_id: FS-STP24, label: W205-C1-7, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0}
+    s: {part_id: FS-STP24-S, shield_end_a: backshell_360, shield_end_b: backshell_360, shield_pin_b: '15'}

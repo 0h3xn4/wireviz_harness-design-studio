@@ -1,0 +1,259 @@
+element,example,workbench,command
+wireviz:metadata.title,flatsat/W101.yml,Inspector with nothing selected (the harness): Title,
+wireviz:metadata.pn,flatsat/W101.yml,Inspector with nothing selected (the harness): Part number,
+wireviz:metadata.company,flatsat/W101.yml,"Inspector with nothing selected (the harness): Company, and Logo… for the picture in front of it",
+wireviz:metadata.description,flatsat/W101.yml,Inspector with nothing selected (the harness): Description,
+wireviz:metadata.notes,flatsat/W101.yml,Inspector with nothing selected (the harness): Notes,
+wireviz:metadata.template,flatsat/W101.yml,Inspector with nothing selected (the harness): Template and Sheet size,
+wireviz:metadata.authors,flatsat/W101.yml,Inspector with nothing selected (the harness): the table Authors,
+wireviz:metadata.revisions,flatsat/W101.yml,Inspector with nothing selected (the harness): the table Revisions,
+wireviz:metadata,flatsat/W101.yml,Inspector with nothing selected (the harness),
+wireviz:connectors,flatsat/W101.yml,"Insert > Add connector, or Insert > Devices… / Connector library…: Add to harness",library add-device
+wireviz:connectors.*.type,flatsat/W101.yml,"Inspector, select a connector: Type",
+wireviz:connectors.*.subtype,flatsat/W101.yml,"Inspector, select a connector: Subtype",
+wireviz:connectors.*.pn,flatsat/W101.yml,"Inspector, select a connector: BOM part number",
+wireviz:connectors.*.manufacturer,flatsat/W101.yml,"Inspector, select a connector: BOM manufacturer",
+wireviz:connectors.*.mpn,flatsat/W101.yml,"Inspector, select a connector: BOM manufacturer part number",
+wireviz:connectors.*.notes,flatsat/W204.yml,"Inspector, select a connector: Notes (connector P2)",
+wireviz:connectors.*.pins,flatsat/W101.yml,the pin table of a connector (Inspector: Pins…): add or delete rows,
+wireviz:connectors.*.pinlabels,flatsat/W101.yml,the pin table of a connector: the column Signal,
+wireviz:connectors.*.style,flatsat/W206.yml,Insert > Add splice (SP1),
+wireviz:cables,flatsat/W101.yml,Insert > Wire; Insert > Group into one cable / Group into a bundle,
+wireviz:cables.*.type,flatsat/W101.yml,"Inspector, select a cable: Type",
+wireviz:cables.*.category,flatsat/W101.yml,Insert > Group into a bundle,
+wireviz:cables.*.pn,flatsat/W101.yml,"Inspector, select a cable: BOM part number (a bundle: one per wire, A, B)",
+wireviz:cables.*.manufacturer,flatsat/W101.yml,"Inspector, select a cable: BOM manufacturer",
+wireviz:cables.*.mpn,flatsat/W101.yml,"Inspector, select a cable: BOM manufacturer part number",
+wireviz:cables.*.wirecount,flatsat/W101.yml,"Insert > Wire, Group into one cable (the wires of the cable)",
+wireviz:cables.*.colors,flatsat/W101.yml,"Inspector, select a wire (or a cell of the Wires tab): Colour",
+wireviz:cables.*.gauge,flatsat/W201.yml,"Inspector, select a wire (or a cell of the Wires tab): Gauge (with its unit: 24 AWG, 0.75 mm2)",
+wireviz:cables.*.length,flatsat/W101.yml,"Inspector, select a wire (or a cell of the Wires tab): Length (with its unit)",
+wireviz:cables.*.length_unit,flatsat/W101.yml,"Inspector, select a wire (or a cell of the Wires tab): Length (the unit typed with it, 1.5 m)",
+wireviz:cables.*.shield,flatsat/W104.yml,"Inspector, select a cable: Shield",
+wireviz:cables.*.additional_components,flatsat/W207.yml,"Inspector, select a cable: the table Accessories",
+wireviz:connections,flatsat/W101.yml,"Insert > Wire, Connect pins…, Connect by signal names…, or drag from pin to pin on the Harness tab; the Wires tab",wires --import
+meta:harness,flatsat/W101.meta.yaml,Inspector with nothing selected (the harness),
+meta:harness.label,flatsat/W101.meta.yaml,Inspector with nothing selected (the harness): Label,
+meta:harness.kind,flatsat/W201.meta.yaml,Inspector with nothing selected (the harness): Kind (Bench is a kind of config/types.json),
+meta:harness.implements,flatsat/W101.meta.yaml,"Inspector with nothing selected (the harness): Implements; or System tab: select a link, New harness… / Implement in open harness",
+meta:harness.reqs,flatsat/W101.meta.yaml,Inspector with nothing selected (the harness): Requirements,
+meta:connectors,flatsat/W101.meta.yaml,"Inspector, select a connector",
+meta:connectors.*.interface,flatsat/W101.meta.yaml,"Inspector, select a connector: Interface; or from the device in the library (Insert > Devices…)",
+meta:connectors.*.icd_doc,flatsat/W101.meta.yaml,"Inspector, select a connector: ICD document; or from the device in the library (Insert > Devices…)",
+meta:connectors.*.icd_version,flatsat/W101.meta.yaml,"Inspector, select a connector: ICD version; or from the device in the library (Insert > Devices…)",
+meta:connectors.*.icd_link,flatsat/W101.meta.yaml,"Inspector, select a connector: ICD link; or from the device in the library (Insert > Devices…)",
+meta:connectors.*.part_id,flatsat/W101.meta.yaml,"Inspector, select a connector: Part; or from the device in the library (Insert > Devices…)",
+meta:connectors.*.manufacturer,flatsat/W101.meta.yaml,"Inspector, select a connector: Manufacturer; or from the device in the library (Insert > Devices…)",
+meta:connectors.*.depth_mm,flatsat/W101.meta.yaml,"Inspector, select a connector: Depth; or from the device in the library (Insert > Devices…)",
+meta:connectors.*.length_to,flatsat/W101.meta.yaml,"Inspector, select a connector: Length to; or from the device in the library (Insert > Devices…)",
+meta:connectors.*.max_mating_cycles,flatsat/W101.meta.yaml,"Inspector, select a connector: Mating cycles; or from the device in the library (Insert > Devices…)",
+meta:connectors.*.rows,flatsat/W101.meta.yaml,"Inspector, select a connector: Pin rows; or from the device in the library (Insert > Devices…)",
+meta:connectors.*.box_type,flatsat/W101.meta.yaml,"Inspector, select a connector: Box connector type; or from the device in the library (Insert > Devices…)",
+meta:connectors.*.box_gender,flatsat/W101.meta.yaml,"Inspector, select a connector: Box connector gender; or from the device in the library (Insert > Devices…)",
+meta:connectors.*.mates_device,flatsat/W101.meta.yaml,"Insert > Devices…: Add to harness (DEVICE_CONNECTOR); or Inspector, select a connector: Mates device",library add-device
+meta:connectors.*.mates_connector,flatsat/W101.meta.yaml,"Inspector, select a connector: Mates connector",
+meta:connectors.*.mates_harness,flatsat/W204.meta.yaml,"Inspector, select a connector: Mates harness (the inline pair P2 - W205 J1)",
+meta:connectors.*.library,flatsat/W101.meta.yaml,Insert > Devices… or Connector library…: Add to harness; Update from library,library add-device
+meta:connectors.*.checked_by,flatsat/W101.meta.yaml,"Inspector, select a connector: Checked by",
+meta:connectors.*.checked_on,flatsat/W101.meta.yaml,"Inspector, select a connector: Checked on",
+meta:connectors.*.checked_sha256,flatsat/W101.meta.yaml,"Inspector, select a connector: Copy check hash, then paste into Check hash",drc --connector-hash
+meta:connectors.*.label,flatsat/W201.meta.yaml,"Inspector, select a connector: Label (the bench connectors: EGSE ...)",
+meta:connectors.*.reqs,flatsat/W204.meta.yaml,"Inspector, select a connector: Requirements (P2)",
+meta:connectors.*.joint,flatsat/W201.meta.yaml,"Insert > Add solder joint… (S1), or Treat as solder joint in the menu of a connector",
+meta:pins,flatsat/W101.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Direction, Level, Current, Role, Termination, Contact part, Function, Description, Shared, Notes",
+meta:pins.*.*.description,flatsat/W201.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Description (SAS_OUT 2)",
+meta:pins.*.*.notes,flatsat/W201.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Notes (SAS_OUT 2)",
+meta:pins.*.*.shared,flatsat/W204.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Shared (SCOE_J1 7 feeds two pins)",
+meta:pins.*.*.termination,flatsat/W206.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Termination (a project's own one: IDC, ferrule); a splice: its Termination",
+meta:wires,flatsat/W101.meta.yaml,"Inspector, select a wire (or a cell of the Wires tab): Part, Label, EMC class, Strip A, Strip B, Twisted group, Requirements, Note",
+meta:wires.*.*.note,flatsat/W201.meta.yaml,"Inspector, select a wire (or a cell of the Wires tab): Note (W1 2, the sense wire)",
+meta:wires.*.*.reqs,flatsat/W104.meta.yaml,"Inspector, select a wire (or a cell of the Wires tab): Requirements",
+meta:wires.*.*.shield_end_a,flatsat/W104.meta.yaml,"Inspector, select a cable: Shield end A",
+meta:wires.*.*.shield_end_b,flatsat/W104.meta.yaml,"Inspector, select a cable: Shield end B",
+meta:wires.*.*.shield_pin_a,flatsat/W204.meta.yaml,"Inspector, select a cable: Shield pin A (SCOE_J1 13)",
+meta:wires.*.*.shield_pin_b,flatsat/W205.meta.yaml,"Inspector, select a cable: Shield pin B (OBC_J5 15)",
+meta:waivers,flatsat/W206.meta.yaml,"Design > Check ECSS rules: select a warning, Waive…: reason, waived by (the finding and the day are recorded)",
+meta:layout,flatsat/W201.meta.yaml,Harness tab: drag the connectors (the places are saved with the harness),
+blocks:format,flatsat/system.blocks.yaml,System tab: Create diagram (written with each save),
+blocks:title,flatsat/system.blocks.yaml,System tab: the title field of the diagram,
+blocks:lines,flatsat/system.blocks.yaml,System tab: Right-angle lines,
+blocks:subsystems,flatsat/system.blocks.yaml,"System tab: Subsystem, or Insert subsystem…; drag and resize it; its notes in the side panel",
+blocks:subsystems.*.parent,flatsat/system.blocks.yaml,System tab: drop a subsystem into another one,
+blocks:blocks,flatsat/system.blocks.yaml,"System tab: Unit, EGSE, GSE, Facility, or a type of the project; Add copies…; drag it to place it",
+blocks:blocks.*.type,flatsat/system.blocks.yaml,System tab: the side panel of a block: Type,
+blocks:blocks.*.models,flatsat/system.blocks.yaml,System tab: the side panel of a block: Models,
+blocks:blocks.*.subsystem,flatsat/system.blocks.yaml,System tab: drop the block into a subsystem,
+blocks:blocks.*.library,flatsat/system.blocks.yaml,System tab: the side panel of a block: Device of the library,
+blocks:blocks.*.notes,flatsat/system.blocks.yaml,System tab: the side panel of a block: Notes,
+blocks:blocks.*.reqs,flatsat/system.blocks.yaml,System tab: the side panel of a block: Requirements,
+blocks:interfaces,flatsat/system.blocks.yaml,"System tab: Link (drag from block to block); the side panel of a link: id, name, type",
+blocks:interfaces.[].route,flatsat/system.blocks.yaml,System tab: select a link and drag it (Add bend point) or drag its bend points,
+blocks:interfaces.[].reqs,flatsat/system.blocks.yaml,System tab: the side panel of a link: Requirements,
+blocks:interfaces.[].notes,flatsat/system.blocks.yaml,"System tab: the side panel of a link: Notes (IF-15, IF-16)",
+derating:placeholder,flatsat/config/derating.json,"Design > Config and parts…: choose the file and the key, type the value, Set (placeholder false: the file is reviewed)",config --set derating.placeholder false
+derating:_sources,flatsat/config/derating.json,Design > Config and parts…: the field Source next to the value,config --set derating._sources.KEY TEXT
+derating,flatsat/config/derating.json,"Design > Config and parts…: choose the file and the key, type the value, Set",config --set derating.KEY VALUE
+emc:placeholder,flatsat/config/emc.json,"Design > Config and parts…: choose the file and the key, type the value, Set (placeholder false: the file is reviewed)",config --set emc.placeholder false
+emc:_sources,flatsat/config/emc.json,Design > Config and parts…: the field Source next to the value,config --set emc._sources.KEY TEXT
+emc,flatsat/config/emc.json,"Design > Config and parts…: choose the file and the key, type the value, Set",config --set emc.KEY VALUE
+segregation:placeholder,flatsat/config/segregation.json,"Design > Config and parts…: choose the file and the key, type the value, Set (placeholder false: the file is reviewed)",config --set segregation.placeholder false
+segregation:_sources,flatsat/config/segregation.json,Design > Config and parts…: the field Source next to the value,config --set segregation._sources.KEY TEXT
+segregation,flatsat/config/segregation.json,"Design > Config and parts…: choose the file and the key, type the value, Set",config --set segregation.KEY VALUE
+plan:placeholder,flatsat/config/plan.json,"Design > Config and parts…: choose the file and the key, type the value, Set (placeholder false: the file is reviewed)",config --set plan.placeholder false
+plan:_sources,flatsat/config/plan.json,Design > Config and parts…: the field Source next to the value,config --set plan._sources.KEY TEXT
+plan,flatsat/config/plan.json,"Design > Config and parts…: choose the file and the key, type the value, Set",config --set plan.KEY VALUE
+naming:placeholder,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (placeholder false: the file is reviewed)",config --set naming.placeholder false
+naming:_sources,flatsat/config/naming.json,Design > Config and parts…: the field Source next to the value,config --set naming._sources.KEY TEXT
+naming,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set",config --set naming.KEY VALUE
+colours:placeholder,flatsat/config/colours.json,"Design > Config and parts…: choose the file and the key, type the value, Set (placeholder false: the file is reviewed)",config --set colours.placeholder false
+colours:_sources,flatsat/config/colours.json,Design > Config and parts…: the field Source next to the value,config --set colours._sources.KEY TEXT
+colours,flatsat/config/colours.json,"Design > Config and parts…: choose the file and the key, type the value, Set",config --set colours.KEY VALUE
+plan:label_format,flatsat/config/plan.json,"Design > Config and parts…: choose the file and the key, type the value, Set; a kind folder (config/kinds/Bench, choose it as the folder) holds sidecar",config --set plan.label_format sidecar
+plan:cover_document_number,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the file and the key, type the value, Set (the kind folder config/kinds/Bench)",
+naming:signal_map,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set; used by Check against ICD… (inputs/W104-icd.csv) and a paste on the Wires tab",
+naming:line_ends,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (UMB_TM_OUT pairs with UMB_TM_IN)",
+naming:same_endings,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (the wheel maker's RS422_TXA is TX+)",
+naming:prefixes,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (RS422_)",
+parts,flatsat/config/parts.json,Design > Config and parts…: Import parts… (inputs/parts-list.csv),import-parts
+parts:placeholder,flatsat/config/parts.json,Import parts… writes a new parts.json reviewed (placeholder false),import-parts
+parts:parts,flatsat/config/parts.json,"Design > Config and parts…: Import parts… (inputs/parts-list.csv: every column, Unverified too)",import-parts
+parts:_imports,flatsat/config/parts.json,Import parts… records the file it read and its hash,import-parts
+parts:_library,flatsat/config/parts.json,"Design > Config and parts…: choose the file and the key, type the value, Set (parts._library.name, version, source, date)",config --set parts._library.name TEXT
+parts:_sources,flatsat/config/parts.json,Design > Config and parts…: the field Source next to the value (parts._sources.<part>),config --set parts._sources.FS-RIB28 TEXT
+library,flatsat/config/library.json,"Design > Config and parts…: choose the file and the key, type the value, Set (the file library.json)",config --set library.KEY VALUE
+library:placeholder,flatsat/config/library.json,"Design > Config and parts…: choose the file and the key, type the value, Set",
+library:folder,flatsat/config/library.json,"Design > Config and parts…: choose the file and the key, type the value, Set; or the folder chosen in Insert > Connector library…",
+library:exclude,flatsat/config/library.json,"Design > Config and parts…: choose the file and the key, type the value, Set (DBG: Devices… leaves the OBC debug connector out)",
+library:kicad,flatsat/config/library.json,"Design > Config and parts…: choose the file and the key, type the value, Set (library.kicad.references, exclude_footprints, select_field, interface_field, type_field, pn_field); used by Insert > Devices…: Import table… (inputs/OBC-board.net)",
+types,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…",types add
+types:block_types,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Block types (text, models, colour, border colour, picture, hidden)",types add block_types
+types:block_types.*.icon,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: the picture of a block type (breakout.svg in config/icons/)",types picture
+types:models,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Models (text, hidden)",types add models
+types:interface_types,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Interface types (text, colour, line width, dashes, hidden)",types add interface_types
+types:harness_kinds,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Harness kinds (text, hidden)",types add harness_kinds
+types:terminations,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Pin terminations (text, crimped, hidden)",types add terminations
+types:block_types.*.hidden,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Edit…, Hidden (facility); Remove… hides a shipped one",types remove
+requirements:id,flatsat/config/requirements.csv,Design > Requirements…: the column ID,
+requirements:title,flatsat/config/requirements.csv,Design > Requirements…: the column Title,
+cli:render,flatsat/W101.yml,Preview tab; File > Export…,render flatsat/W101.yml -o out
+cli:drc,flatsat/,Design > Check ECSS rules; File > Project report… (the status of the folder),drc --project flatsat --release
+cli:plan,flatsat/W204.yml,File > Export… (the harness plan .ods),plan flatsat/W204.yml --config flatsat/config
+cli:export,flatsat/W104.yml,File > Export…,export flatsat/W104.yml --config flatsat/config -o out --release
+cli:config,flatsat/config/,Design > Config and parts…,"config flatsat/config --set naming.prefixes '[""RS422""]'"
+cli:import-parts,flatsat/inputs/parts-list.csv,Design > Config and parts…: Import parts…,import-parts flatsat/inputs/parts-list.csv --config flatsat/config
+cli:wires,flatsat/inputs/W104-icd.csv,"the Wires tab (paste a list; copy it out); File > Project report… (connection list, trace)",wires --project flatsat --trace trace.csv
+cli:schema,flatsat/W101.meta.yaml,- (for editors and scripts: the JSON Schemas of the sidecar and the config files),schema --out schemas
+cli:diff,flatsat/W204.yml,"- (compare two files of a harness, for a review)",diff flatsat/W204.yml other/W204.yml
+cli:verify,flatsat/inputs/W104-icd.csv,Design > Check against ICD…,verify flatsat/W104.yml --against flatsat/inputs/W104-icd.csv --config flatsat/config
+cli:library list,flatsat/library/,Insert > Connector library…,library list --config flatsat/config
+cli:library add,flatsat/library/,Insert > Connector library…: Add to harness,library add OBC:J1 W.yml --config flatsat/config
+cli:library update,flatsat/W101.yml,Insert > Connector library…: Update from library,library update flatsat/W101.yml OBC_J1 --config flatsat/config
+cli:library save,flatsat/W101.yml,Insert > Connector library…: Save selection,library save flatsat/W101.yml OBC_J1 --dir lib
+cli:library devices,flatsat/library/,Insert > Devices…,library devices --config flatsat/config
+cli:library add-device,flatsat/library/OBC.yml,Insert > Devices…: Add to harness (DBG is left out: library.json exclude),library add-device W.yml OBC --config flatsat/config
+cli:library import-device,flatsat/inputs/BOB-pinout.csv,Insert > Devices…: Import table…,library import-device flatsat/inputs/BOB-pinout.csv --name BOB --dir lib
+cli:library import-kicad,flatsat/inputs/OBC-board.net,Insert > Devices…: Import table… (a .net file; library.json kicad sets the ticks),library import-kicad flatsat/inputs/OBC-board.net --config flatsat/config --list
+cli:library import-templates,flatsat/inputs/tool-format/templates/flatsat-templates.yaml,File > Import > Part templates into the library…,library import-templates flatsat/inputs/tool-format/templates/flatsat-templates.yaml --dir lib
+cli:import-tool,flatsat/inputs/tool-format/W208-tool.yaml,File > Open… (a harness of the tool format is imported); File > Import > Harness from the tool format…,import-tool flatsat/inputs/tool-format/W208-tool.yaml -o W208.yml
+cli:blocks check,flatsat/system.blocks.yaml,System tab: Check,blocks check flatsat
+cli:blocks list,flatsat/system.blocks.yaml,System tab: Export list…,blocks list flatsat
+cli:blocks export,flatsat/system.blocks.yaml,"System tab: Export picture…, Export subsystem picture…",blocks export flatsat -o out
+cli:blocks verify,flatsat/system.blocks.yaml,System tab: the lines show done or open (Read harnesses again),blocks verify flatsat
+cli:blocks diff,flatsat/system.blocks.yaml,"- (compare with a Git revision, for a review)",blocks diff flatsat --since v6.26.0
+cli:types list,flatsat/config/types.json,Design > Types of the project…,types list --config flatsat/config
+cli:types add,flatsat/config/types.json,Design > Types of the project…: Add…,types add block_types lab --name 'lab instrument' flatsat
+cli:types picture,flatsat/config/icons/breakout.svg,"Design > Types of the project…: Edit…, the picture of a block type",types picture breakout breakout.svg flatsat
+cli:types rename,flatsat/config/types.json,Design > Types of the project…: Rename…,types rename terminations ferrule crimp_ferrule flatsat
+cli:types remove,flatsat/config/types.json,Design > Types of the project…: Remove…,types remove interface_types analog flatsat
+cli:standard list,flatsat/config/,Design > Team standards…,standard list
+cli:standard save,flatsat/config/,Design > Team standards…: Save…,standard save FLATSAT --config flatsat/config
+cli:standard apply,flatsat/config/,Design > Team standards…: Apply…,standard apply FLATSAT --config new/config
+cli:gui,flatsat/system.blocks.yaml,File > Open example…: flatsat/,gui
+menu:new,-,"File > New…: an empty harness (the flatsat harnesses start so, or from a link of the System tab)",
+menu:open,flatsat/W101.yml,File > Open…,
+menu:open_example,flatsat/system.blocks.yaml,File > Open example…: flatsat/ copies the whole project,
+menu:open_recent,-,File > Open recent (the files opened last),
+menu:import,flatsat/inputs/tool-format/W208-tool.yaml,File > Import (the submenu),
+menu:import_tool,flatsat/inputs/tool-format/W208-tool.yaml,File > Import > Harness from the tool format…,import-tool
+menu:import_templates,flatsat/inputs/tool-format/templates/flatsat-templates.yaml,File > Import > Part templates into the library…,library import-templates
+menu:block_diagram,flatsat/system.blocks.yaml,File > Block diagram… (opens the System tab of the folder),
+menu:close,-,File > Close,
+menu:save,flatsat/W201.yml,File > Save (the logo is copied into logo/),
+menu:save_as,flatsat/W201.yml,File > Save as…,
+menu:export,flatsat/W104.yml,File > Export…,export
+menu:project_report,flatsat/,File > Project report…,drc --project; wires --project --trace
+menu:quit,-,File > Quit,
+menu:undo,-,"Edit > Undo (editing, no element of its own)",
+menu:redo,-,"Edit > Redo (editing, no element of its own)",
+menu:cut,-,"Edit > Cut (editing, no element of its own)",
+menu:copy,-,"Edit > Copy (editing, no element of its own)",
+menu:paste,-,"Edit > Paste (editing, no element of its own)",
+menu:delete,-,"Edit > Delete (editing, no element of its own)",
+menu:select_all,-,"Edit > Select all (editing, no element of its own)",
+menu:find,flatsat/W104.yml,"Edit > Find… (a connector, pin, wire or signal such as CAN_H)",
+menu:find_command,-,Help > Find command…,
+menu:add_connector,flatsat/W204.yml,Insert > Add connector (the inline P2),
+menu:add_splice,flatsat/W206.yml,Insert > Add splice (SP1),
+menu:add_solder_joint,flatsat/W201.yml,Insert > Add solder joint… (S1),
+menu:split_wire,flatsat/W206.yml,Insert > Split wire at a splice (a wire to SP1 and on),
+menu:library,flatsat/library/,Insert > Connector library…,library list; library add; library save; library update
+menu:devices,flatsat/library/,Insert > Devices…,library devices; library add-device; library import-device; library import-kicad
+menu:wire,flatsat/W101.yml,Insert > Wire,
+menu:connect_signals,flatsat/W106.yml,Insert > Connect by signal names… (the wheel maker's RS422_TXA to TX+: naming.json),
+menu:connect_pins,flatsat/W105.yml,Insert > Connect pins…,
+menu:group_cable,flatsat/W104.yml,Insert > Group into one cable,
+menu:group_bundle,flatsat/W101.yml,Insert > Group into a bundle,
+menu:ungroup_cable,-,Insert > Ungroup cable (the way back from a group),
+menu:zoom_in,-,View > Zoom in,
+menu:zoom_out,-,View > Zoom out,
+menu:fit,-,View > Fit to window,
+menu:tab_system,flatsat/system.blocks.yaml,View > System,
+menu:tab_harness,flatsat/W201.meta.yaml,View > Harness (the places of the connectors: layout),
+menu:tab_wires,flatsat/W104.yml,View > Wires,
+menu:tab_pin_matrix,flatsat/W104.yml,View > Pin matrix,
+menu:tab_preview,flatsat/W101.yml,View > Preview,
+menu:check,flatsat/W206.meta.yaml,Design > Check ECSS rules (the waivers of W206),drc
+menu:check_icd,flatsat/inputs/W104-icd.csv,Design > Check against ICD…,verify --against
+menu:config,flatsat/config/,Design > Config and parts…,config --set; import-parts
+menu:types,flatsat/config/types.json,Design > Types of the project…,types
+menu:standards,flatsat/config/,Design > Team standards…,standard
+menu:help,-,Help > Getting started,
+menu:about,-,Help > About,
+system:save,flatsat/system.blocks.yaml,System tab: Save (each change is saved at once),
+system:export,flatsat/system.blocks.yaml,System tab: Export picture…,blocks export
+system:export_subsystem,flatsat/system.blocks.yaml,System tab: Export subsystem picture… (EGSE bench),blocks export --subsystem
+system:export_list,flatsat/system.blocks.yaml,System tab: Export list…,blocks list --export
+system:copy_picture,flatsat/system.blocks.yaml,System tab: Copy as picture,
+system:undo,-,"System tab: Undo (editing, no element of its own)",
+system:redo,-,"System tab: Redo (editing, no element of its own)",
+system:cut,-,"System tab: Cut (editing, no element of its own)",
+system:copy,-,"System tab: Copy (editing, no element of its own)",
+system:paste,-,"System tab: Paste (editing, no element of its own)",
+system:delete,-,"System tab: Delete (editing, no element of its own)",
+system:select_all,-,"System tab: Select all (editing, no element of its own)",
+system:zoom_in,-,"System tab: Zoom in (editing, no element of its own)",
+system:zoom_out,-,"System tab: Zoom out (editing, no element of its own)",
+system:fit,-,"System tab: Fit to window (editing, no element of its own)",
+system:align_left,flatsat/system.blocks.yaml,System tab: Align left (the EGSE blocks in a column),
+system:align_top,flatsat/system.blocks.yaml,System tab: Align top (the units of a subsystem in a row),
+system:right_angle,flatsat/system.blocks.yaml,System tab: Right-angle lines (lines: right-angle),
+system:add_flight,flatsat/system.blocks.yaml,"System tab: Unit (PCDU, OBC, ...: a block type with models)",
+system:add_egse,flatsat/system.blocks.yaml,System tab: EGSE (RF-TESTER),
+system:add_gse,-,System tab: GSE (the flatsat has none; a type of the project takes its place),
+system:add_facility,-,System tab: Facility (hidden in the flatsat: config/types.json),
+system:add_subsystem,flatsat/system.blocks.yaml,"System tab: Subsystem (Power, AOCS, ...)",
+system:insert_subsystem,flatsat/system.blocks.yaml,System tab: Insert subsystem… (a subsystem with its blocks, such as the EGSE bench, from another diagram),
+system:copies,flatsat/system.blocks.yaml,System tab: Add copies… (more blocks like RW1),
+system:link,flatsat/system.blocks.yaml,System tab: Link (IF-1 to IF-16),
+system:check,flatsat/system.blocks.yaml,System tab: Check,blocks check
+system:new_harness,flatsat/W105.yml,"System tab: select a link, New harness… (W105 from IF-8)",
+system:implement,flatsat/W204.meta.yaml,System tab: Implement in open harness (W204 and W205 both implement IF-15),
+system:refresh,flatsat/system.blocks.yaml,System tab: Read harnesses again (16 of 16 done),blocks verify
+system:open_harness,flatsat/W107.yml,"System tab: select a link, Open harness",
+system:types,flatsat/config/types.json,System tab: Types…,types
+system:add_port,flatsat/library/PCDU.yml,System tab: right-click a block > Add port… (writes a connector of its library device),
+system:edit_port,flatsat/library/PCDU.yml,System tab: double-click a port (Edit port…),
+system:remove_port,flatsat/library/PCDU.yml,System tab: right-click a port > Remove port,
+system:add_bend,flatsat/system.blocks.yaml,System tab: drag a selected link or right-click > Add bend point,
+system:remove_bend,flatsat/system.blocks.yaml,System tab: double-click a bend point square,
+system:straighten,flatsat/system.blocks.yaml,System tab: right-click a link > Straighten link,

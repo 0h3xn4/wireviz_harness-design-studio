@@ -6,6 +6,7 @@ harness:
   reqs: [REQ-FS-061, REQ-FS-090]
 connectors:
   BOB_J2:
+    label: EGSE W203/BOB/J2
     mates_device: BOB
     mates_connector: J2
     library: BOB:J2
@@ -25,6 +26,7 @@ connectors:
     checked_on: '2026-12-14'
     checked_sha256: 08d9418dbc92fea679f585a52bfd809b704e341d5b9f9ea3cd1e12b34413039e
   PCDU_J8:
+    label: EGSE W203/PCDU/J8
     mates_device: PCDU
     mates_connector: J8
     library: PCDU:J8

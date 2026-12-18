@@ -1,0 +1,1985 @@
+"""The generator of the flatsat example project (src/hds/examples/flatsat).
+
+The committed files are the deliverable, and each of them can be made in the Workbench
+(docs/example_coverage.csv names the way for each element). This script only keeps the many
+files consistent while the example changes: the library devices, the harnesses and their
+sidecars (with the check records of the box connectors), config/parts.json (made by the import of
+inputs/parts-list.csv, as Import parts… makes it) and the inputs of the import commands. The
+block diagram and the other config files are written by hand. tests/test_flatsat_example.py
+checks that this script writes the committed files again, byte for byte.
+
+This is a build tool, not a part of the product.
+
+Usage: python tools/flatsat_example.py [REPO] [--check]
+       (writes the files; with --check it writes into a copy and exits 1 when a file differs)
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import re
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "src" / "hds" / "examples" / "flatsat"
+LIB = OUT / "library"
+CFG = OUT / "config"
+INPUTS = OUT / "inputs"
+CHECKED_ON = "2026-12-14"
+CHECKED_BY = "EXAMPLE"
+
+
+class Dumper(yaml.SafeDumper):
+    pass
+
+
+def _str(dumper: yaml.SafeDumper, data: str) -> yaml.Node:
+    return dumper.represent_scalar("tag:yaml.org,2002:str", data)
+
+
+Dumper.add_representer(str, _str)
+
+
+def dump(data: object) -> str:
+    return yaml.dump(
+        data,
+        Dumper=Dumper,
+        sort_keys=False,
+        default_flow_style=None,
+        allow_unicode=True,
+        width=100,
+    )
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+# ---- parts (all fictitious, EXAMPLE) ------------------------------------------------------------
+
+CONN_RATINGS = {
+    "rated_voltage_v": 300,
+    "dielectric_withstand_v": 1000,
+    "max_temp_c": 125,
+    "mating_cycles": 500,
+    "conductive_finish": 1,
+}
+PARTS: dict[str, dict[Any, Any]] = {}
+
+
+def part(
+    pid: str,
+    category: str,
+    description: str,
+    mpn: str,
+    mass: dict[Any, Any],
+    ratings: dict[Any, Any],
+    **extra: Any,
+) -> None:
+    rec = {
+        "category": category,
+        "description": f"{description} (EXAMPLE)",
+        "manufacturer": "EXAMPLE",
+        "part_number": mpn,
+        "approval": "approved",
+        "link": f"datasheets/{pid}.pdf (EXAMPLE)",
+        **extra,
+        **mass,
+        "ratings": ratings,
+    }
+    PARTS[pid] = rec
+
+
+# connectors: the harness side, which mates the box connector
+for pid, desc, mpn, mass, extra_r, kw in [
+    ("FS-DS09-F", "D-sub 9 socket connector with backshell", "EX-DS09S-BS", 14.0, {}, {}),
+    ("FS-DS09-M", "D-sub 9 pin connector with backshell", "EX-DS09P-BS", 14.0, {}, {}),
+    (
+        "FS-DS15-F",
+        "D-sub 15 socket connector with backshell",
+        "EX-DS15S-BS",
+        18.5,
+        {},
+        {"mates_with": "FS-DS15-M"},
+    ),
+    (
+        "FS-DS15-M",
+        "D-sub 15 pin connector with backshell",
+        "EX-DS15P-BS",
+        18.5,
+        {},
+        {"mates_with": "FS-DS15-F"},
+    ),
+    ("FS-DS25-M", "D-sub 25 pin connector with backshell", "EX-DS25P-BS", 26.0, {}, {}),
+    ("FS-3W3-F", "D-sub 3W3 socket connector for power contacts", "EX-3W3S-BS", 16.0, {}, {}),
+    ("FS-3W3-M", "D-sub 3W3 pin connector for power contacts", "EX-3W3P-BS", 16.0, {}, {}),
+    (
+        "FS-MD09-F",
+        "Micro-D 9 socket connector, pre-wired",
+        "EX-MD09S",
+        4.2,
+        {"contact_current_a": 3},
+        {},
+    ),
+    (
+        "FS-MD09-M",
+        "Micro-D 9 pin connector, pre-wired",
+        "EX-MD09P",
+        4.2,
+        {"contact_current_a": 3},
+        {},
+    ),
+    (
+        "FS-MD15-F",
+        "Micro-D 15 socket connector, pre-wired",
+        "EX-MD15S",
+        5.6,
+        {"contact_current_a": 3},
+        {},
+    ),
+    (
+        "FS-SPW-M",
+        "SpaceWire Micro-D 9 pin connector with backshell",
+        "EX-SPW9P",
+        6.8,
+        {"contact_current_a": 3},
+        {},
+    ),
+    ("FS-SMA-M", "SMA plug for RG316", "EX-SMA-316", 3.1, {"contact_current_a": 1}, {}),
+    ("FS-N-M", "N plug for RG316", "EX-N-316", 11.0, {"contact_current_a": 1}, {}),
+    (
+        "FS-TB-LUGS",
+        "Ferrule set for a 3-way screw terminal",
+        "EX-TB3-FER",
+        2.4,
+        {"contact_current_a": 10},
+        {},
+    ),
+    (
+        "FS-TB4-LUGS",
+        "Ferrule set for a 4-way screw terminal",
+        "EX-TB4-FER",
+        3.2,
+        {"contact_current_a": 10},
+        {},
+    ),
+    ("FS-IDC10-F", "IDC 10 socket, 1.27 mm pitch", "EX-IDC10", 1.2, {"contact_current_a": 1}, {}),
+]:
+    part(pid, "connector", desc, mpn, {"mass_g": mass}, {**CONN_RATINGS, **extra_r}, **kw)
+
+# contacts
+part(
+    "FS-CT20",
+    "contact",
+    "Crimp socket contact, size 20, for D-sub",
+    "EX-CT20S",
+    {"mass_g": 0.25},
+    {"contact_current_a": 5, "max_temp_c": 125},
+    crimp_tool="EX-CRIMP-20 with positioner EX-POS-20",
+)
+part(
+    "FS-CT20P",
+    "contact",
+    "Crimp pin contact, size 20, for D-sub",
+    "EX-CT20P",
+    {"mass_g": 0.25},
+    {"contact_current_a": 5, "max_temp_c": 125},
+    crimp_tool="EX-CRIMP-20 with positioner EX-POS-20",
+)
+part(
+    "FS-CTPWR",
+    "contact",
+    "Crimp power contact, 20 A, for D-sub W-series",
+    "EX-CTPWR20",
+    {"mass_g": 1.6},
+    {"contact_current_a": 20, "max_temp_c": 125},
+    crimp_tool="EX-CRIMP-PWR with die EX-DIE-12",
+)
+part(
+    "FS-CTMD",
+    "contact",
+    "Crimp contact for Micro-D and SpaceWire connectors",
+    "EX-CTMD26",
+    {"mass_g": 0.05},
+    {"contact_current_a": 3, "max_temp_c": 125},
+    crimp_tool="EX-CRIMP-MD with positioner EX-POS-MD",
+)
+part(
+    "FS-CTRF",
+    "contact",
+    "Centre contact of an RF plug, soldered",
+    "EX-CTRF316",
+    {"mass_g": 0.1},
+    {"contact_current_a": 1, "max_temp_c": 125},
+)
+part(
+    "FS-CTIDC",
+    "contact",
+    "Insulation displacement contact of an IDC socket",
+    "EX-CTIDC",
+    {"mass_g": 0.02},
+    {"contact_current_a": 1, "max_temp_c": 105},
+)
+part(
+    "FS-FER075",
+    "contact",
+    "Wire ferrule 0.75 mm2 with collar",
+    "EX-FER075",
+    {"mass_g": 0.3},
+    {"contact_current_a": 10, "max_temp_c": 125},
+    crimp_tool="EX-FERRULE-CRIMPER square 0.5-2.5 mm2",
+)
+part(
+    "FS-FER1",
+    "contact",
+    "Wire ferrule 1 mm2 with collar",
+    "EX-FER100",
+    {"mass_g": 0.35},
+    {"contact_current_a": 12, "max_temp_c": 125},
+    crimp_tool="EX-FERRULE-CRIMPER square 0.5-2.5 mm2",
+)
+
+# the splice and the solder sleeve of the joint
+part(
+    "FS-SPLICE",
+    "splice",
+    "Crimp splice sleeve for 3 to 4 wires of 24 to 28 AWG",
+    "EX-SPL-2826",
+    {"mass_g": 0.4},
+    {"contact_current_a": 5, "max_temp_c": 150},
+    crimp_tool="EX-CRIMP-SPL with die EX-DIE-SPL",
+)
+part(
+    "FS-SJ",
+    "splice",
+    "Solder sleeve with heat-shrink for a joint of up to 3 wires",
+    "EX-SJ-3",
+    {"mass_g": 0.6},
+    {"contact_current_a": 10, "max_temp_c": 150},
+)
+
+# wires and cables
+WIRE_R = {"rated_voltage_v": 600, "max_temp_c": 200}
+for pid, desc, mpn, gpm, ohm, spec, extra in [
+    ("FS-W18", "Single wire 18 AWG, PTFE", "EX-W18", 9.0, 21.0, "EX-SPEC-W18", {}),
+    ("FS-W20", "Single wire 20 AWG, PTFE", "EX-W20", 6.0, 33.3, "EX-SPEC-W20", {}),
+    ("FS-W22", "Single wire 22 AWG, PTFE", "EX-W22", 4.0, 52.9, "EX-SPEC-W22", {}),
+    ("FS-W26", "Single wire 26 AWG, PTFE", "EX-W26", 1.6, 136.0, "EX-SPEC-W26", {}),
+    ("FS-W075", "Single wire 0.75 mm2, PTFE", "EX-W075", 8.5, 26.0, "EX-SPEC-W075", {}),
+    (
+        "FS-STP24",
+        "Wire of a shielded twisted cable, 24 AWG",
+        "EX-STP24-W",
+        2.6,
+        84.2,
+        "EX-SPEC-STP24",
+        {"shield_insulated": 1},
+    ),
+    (
+        "FS-SPW26",
+        "Wire of a SpaceWire cable, 26 AWG",
+        "EX-SPW26-W",
+        1.9,
+        136.0,
+        "EX-SPEC-SPW",
+        {"shield_insulated": 1},
+    ),
+    (
+        "FS-RG316",
+        "Inner conductor of RG316 coax",
+        "EX-RG316-C",
+        9.5,
+        280.0,
+        "EX-SPEC-RG316",
+        {"shield_insulated": 1},
+    ),
+    (
+        "FS-RIB28",
+        "Wire of a flat ribbon cable, 28 AWG",
+        "EX-RIB28-W",
+        0.9,
+        214.0,
+        "EX-SPEC-RIB28",
+        {},
+    ),
+]:
+    part(
+        pid,
+        "wire",
+        desc,
+        mpn,
+        {"mass_g_per_m": gpm},
+        {**WIRE_R, "resistance_ohm_per_km": ohm, **extra},
+        specification=f"{spec} (EXAMPLE)",
+    )
+for pid, desc, mpn, gpm in [
+    ("FS-STP24-S", "Overall braid shield of a shielded twisted cable", "EX-STP24-S", 6.5),
+    ("FS-SPW-S", "Overall shield of a SpaceWire cable", "EX-SPW-S", 8.0),
+    ("FS-RG316-S", "Braid and jacket of RG316 coax", "EX-RG316-S", 12.0),
+]:
+    part(
+        pid,
+        "shield",
+        desc,
+        mpn,
+        {"mass_g_per_m": gpm},
+        {"rated_voltage_v": 600, "max_temp_c": 200, "shield_insulated": 1},
+        specification=f"{mpn.replace('EX-', 'EX-SPEC-')} (EXAMPLE)",
+    )
+
+
+# ---- connector types ----------------------------------------------------------------------------
+
+TYPES: dict[str, tuple[Any, ...]] = {
+    # key: (WireViz type, subtype, pin count, rows, part, contact part, termination)
+    "DS09F": ("D-sub 9", "female", 9, "1:5 / 6:9", "FS-DS09-F", "FS-CT20", "crimp"),
+    "DS09M": ("D-sub 9", "male", 9, "1:5 / 6:9", "FS-DS09-M", "FS-CT20P", "crimp"),
+    "DS15F": ("D-sub 15", "female", 15, "1:8 / 9:15", "FS-DS15-F", "FS-CT20", "crimp"),
+    "DS15M": ("D-sub 15", "male", 15, "1:8 / 9:15", "FS-DS15-M", "FS-CT20P", "crimp"),
+    "DS25M": ("D-sub 25", "male", 25, "1:13 / 14:25", "FS-DS25-M", "FS-CT20P", "crimp"),
+    "3W3F": ("D-sub 3W3", "female", 3, "1:3", "FS-3W3-F", "FS-CTPWR", "crimp"),
+    "3W3M": ("D-sub 3W3", "male", 3, "1:3", "FS-3W3-M", "FS-CTPWR", "crimp"),
+    "MD09F": ("Micro-D 9", "female", 9, "1:5 / 6:9", "FS-MD09-F", "FS-CTMD", "crimp"),
+    "MD09M": ("Micro-D 9", "male", 9, "1:5 / 6:9", "FS-MD09-M", "FS-CTMD", "crimp"),
+    "MD15F": ("Micro-D 15", "female", 15, "1:8 / 9:15", "FS-MD15-F", "FS-CTMD", "crimp"),
+    "SPW": ("SpaceWire Micro-D 9", "male", 9, "1:5 / 6:9", "FS-SPW-M", "FS-CTMD", "crimp"),
+    "SMA": ("SMA", "male", 1, "1", "FS-SMA-M", "FS-CTRF", "solder"),
+    "N": ("N", "male", 1, "1", "FS-N-M", "FS-CTRF", "solder"),
+    "TB3": ("Screw terminal 3-way", None, 3, "1:3", "FS-TB-LUGS", "FS-FER1", "ferrule"),
+    "TB4": ("Screw terminal 4-way", None, 4, "1:4", "FS-TB4-LUGS", "FS-FER1", "ferrule"),
+    "IDC10": ("IDC 10", "female", 10, "1 3 5 7 9 / 2 4 6 8 10", "FS-IDC10-F", "FS-CTIDC", "IDC"),
+    # the nodes of a harness: a solder joint (2 inputs, Insert > Add solder joint…) and a WireViz
+    # splice (Insert > Add splice)
+    "SJ2": ("Solder joint", None, 3, None, "FS-SJ", None, "solder"),
+    "SPL": ("Crimp splice", None, 1, None, "FS-SPLICE", None, "crimp"),
+}
+JOINT_PINS = ["IN1", "IN2", "OUT"]
+
+
+# A signal: (label, role, level, direction at the box, function)
+def sig(
+    label: str,
+    role: str,
+    level: str,
+    direction: str | None = None,
+    function: str | None = None,
+    **more: Any,
+) -> dict[Any, Any]:
+    return {
+        "label": label,
+        "role": role,
+        "level": level,
+        "direction": direction,
+        "function": function,
+        **more,  # description, notes: the words of the ICD of the device
+    }
+
+
+def pwr_out(name: str, unit: str) -> dict[Any, Any]:
+    return sig(f"+28V_{name}", "power", "28V", "out", f"Switched 28 V to the {unit}")
+
+
+def rtn_in(name: str, unit: str) -> dict[Any, Any]:
+    return sig(f"RTN_{name}", "return", "0V", "in", f"Return of the {unit}")
+
+
+def pwr_in(name: str) -> dict[Any, Any]:
+    return sig(f"+28V_{name}", "power", "28V", "in", "28 V supply input")
+
+
+def rtn_out(name: str) -> dict[Any, Any]:
+    return sig(f"RTN_{name}", "return", "0V", "out", "28 V return")
+
+
+GND = sig("GND", "ground", "0V", "bidir", "Signal ground")
+
+
+def can(side: str) -> dict[Any, Any]:
+    return {
+        2: sig("CAN_L", "signal", "CAN", "bidir", f"CAN bus low ({side})"),
+        3: GND,
+        7: sig("CAN_H", "signal", "CAN", "bidir", f"CAN bus high ({side})"),
+    }
+
+
+def rs422(prefix_tx: str, prefix_rx: str, what: str) -> dict[Any, Any]:
+    tx = f"{prefix_tx}_TX" if prefix_tx else "TX"
+    rx = f"{prefix_rx}_RX" if prefix_rx else "RX"
+    return {
+        1: sig(f"{tx}+", "signal", "RS422", "out", f"{what} transmit +"),
+        2: sig(f"{tx}-", "signal", "RS422", "out", f"{what} transmit -"),
+        3: sig(f"{rx}+", "signal", "RS422", "in", f"{what} receive +"),
+        4: sig(f"{rx}-", "signal", "RS422", "in", f"{what} receive -"),
+        5: GND,
+    }
+
+
+SPW = {
+    1: sig("DATA_RX+", "signal", "LVDS", "in", "SpaceWire data in +"),
+    6: sig("DATA_RX-", "signal", "LVDS", "in", "SpaceWire data in -"),
+    2: sig("STROBE_RX+", "signal", "LVDS", "in", "SpaceWire strobe in +"),
+    7: sig("STROBE_RX-", "signal", "LVDS", "in", "SpaceWire strobe in -"),
+    3: sig("INNER_SHIELD", "shield", "0V", "bidir", "Inner shields of the pairs"),
+    8: sig("STROBE_TX+", "signal", "LVDS", "out", "SpaceWire strobe out +"),
+    4: sig("STROBE_TX-", "signal", "LVDS", "out", "SpaceWire strobe out -"),
+    9: sig("DATA_TX+", "signal", "LVDS", "out", "SpaceWire data out +"),
+    5: sig("DATA_TX-", "signal", "LVDS", "out", "SpaceWire data out -"),
+}
+
+
+def box(ctype: str, interface: str, icd: Any, signals: Any, reqs: Any = None) -> dict[Any, Any]:
+    return {"ctype": ctype, "interface": interface, "icd": icd, "signals": signals, "reqs": reqs}
+
+
+# ---- devices (library entries = blocks of the diagram) -------------------------------------------
+
+DEVICES: dict[str, dict[Any, Any]] = {
+    "OBC": {
+        "about": "On-board computer, engineering model on the flatsat",
+        "connectors": {
+            "J1": box(
+                "DS09F", "28 V power OBC", "ICD-FS-OBC", {1: pwr_in("OBC"), 3: rtn_out("OBC")}
+            ),
+            "J2": box("MD09F", "CAN bus", "ICD-FS-OBC", can("OBC")),
+            "J3": box("DS09M", "RS422 TM/TC", "ICD-FS-OBC", rs422("TC", "TM", "TM/TC")),
+            "J4": box("SPW", "SpaceWire", "ICD-FS-OBC", SPW),
+            "J5": box(
+                "DS15M",
+                "Umbilical",
+                "ICD-FS-OBC",
+                {
+                    1: sig("UMB_TM_OUT+", "signal", "RS422", "out", "Umbilical TM transmit +"),
+                    2: sig("UMB_TM_OUT-", "signal", "RS422", "out", "Umbilical TM transmit -"),
+                    3: sig("UMB_TC_IN+", "signal", "RS422", "in", "Umbilical TC receive +"),
+                    4: sig("UMB_TC_IN-", "signal", "RS422", "in", "Umbilical TC receive -"),
+                    6: sig("OBC_RESET", "signal", "3V3", "in", "Hardware reset from the EGSE"),
+                    7: GND,
+                    8: GND,
+                    15: sig("SHIELD", "shield", "0V", "bidir", "Drain of the cable shield"),
+                },
+            ),
+            "DBG": box(
+                "MD15F",
+                "JTAG debug",
+                "ICD-FS-OBC",
+                {
+                    1: sig("JTAG_TCK", "signal", "3V3", "in", "JTAG clock"),
+                    2: sig("JTAG_TMS", "signal", "3V3", "in", "JTAG mode select"),
+                    3: sig("JTAG_TDI", "signal", "3V3", "in", "JTAG data in"),
+                    4: sig("JTAG_TDO", "signal", "3V3", "out", "JTAG data out"),
+                    5: sig("JTAG_NRST", "signal", "3V3", "in", "Debug reset"),
+                    6: sig("JTAG_VREF", "signal", "3V3", "out", "Target reference voltage"),
+                    8: GND,
+                },
+            ),
+        },
+    },
+    "TRX": {
+        "about": "S-band transceiver, engineering model on the flatsat",
+        "connectors": {
+            "J1": box(
+                "DS09F", "28 V power TRX", "ICD-FS-TRX", {1: pwr_in("TRX"), 3: rtn_out("TRX")}
+            ),
+            "J2": box("DS09M", "RS422 TM/TC", "ICD-FS-TRX", rs422("TM", "TC", "TM/TC")),
+            "J3": box(
+                "SMA",
+                "S-band RF",
+                "ICD-FS-TRX",
+                {1: sig("RF", "signal", "RF", "bidir", "S-band antenna port")},
+            ),
+        },
+    },
+    "PCDU": {
+        "about": "Power conditioning and distribution unit, engineering model on the flatsat",
+        "connectors": {
+            "J2": box(
+                "DS15F",
+                "28 V power out A",
+                "ICD-FS-PCDU",
+                {
+                    1: pwr_out("OBC", "OBC"),
+                    3: rtn_in("OBC", "OBC"),
+                    5: pwr_out("TRX", "transceiver"),
+                    7: rtn_in("TRX", "transceiver"),
+                },
+            ),
+            "J3": box(
+                "DS15M",
+                "28 V power out B",
+                "ICD-FS-PCDU",
+                {
+                    1: pwr_out("ADCS", "ADCS"),
+                    3: rtn_in("ADCS", "ADCS"),
+                    5: pwr_out("RW1", "reaction wheel"),
+                    7: rtn_in("RW1", "reaction wheel"),
+                },
+            ),
+            "J4": box(
+                "DS09F",
+                "28 V power camera",
+                "ICD-FS-PCDU",
+                {1: pwr_out("CAM", "camera"), 3: rtn_in("CAM", "camera")},
+            ),
+            "J5": box("MD09M", "CAN bus", "ICD-FS-PCDU", can("PCDU in")),
+            "J6": box("MD09F", "CAN bus", "ICD-FS-PCDU", can("PCDU out")),
+            "J7": box(
+                "DS09M",
+                "Solar array input",
+                "ICD-FS-PCDU",
+                {
+                    1: sig("+SA", "power", "32V", "in", "Solar array section input"),
+                    3: sig("RTN_SA", "return", "0V", "out", "Solar array section return"),
+                },
+            ),
+            "J8": box(
+                "3W3M",
+                "Battery line",
+                "ICD-FS-PCDU",
+                {
+                    1: sig("+BAT", "power", "33V", "bidir", "Battery charge and discharge"),
+                    3: sig("RTN_BAT", "return", "0V", "bidir", "Battery return"),
+                },
+            ),
+        },
+    },
+    "ADCS": {
+        "about": "Attitude determination and control unit, engineering model",
+        "connectors": {
+            "J1": box(
+                "DS09F", "28 V power ADCS", "ICD-FS-ADCS", {1: pwr_in("ADCS"), 3: rtn_out("ADCS")}
+            ),
+            "J2": box("MD09F", "CAN bus", "ICD-FS-ADCS", can("ADCS")),
+            "J3": box("DS09M", "RS422 wheel data", "ICD-FS-ADCS", rs422("", "", "Wheel")),
+        },
+    },
+    "RW1": {
+        "about": "Reaction wheel 1, engineering model",
+        "connectors": {
+            "J1": box(
+                "DS09F", "28 V power wheel", "ICD-FS-RW", {1: pwr_in("RW1"), 3: rtn_out("RW1")}
+            ),
+            "J2": box(
+                "DS09M",
+                "RS422 wheel data",
+                "ICD-FS-RW",
+                {  # the wheel maker's style: RS422_TXA for TX+ (naming.json same_endings, prefixes)
+                    1: sig("RS422_TXA", "signal", "RS422", "out", "Wheel transmit A (+)"),
+                    2: sig("RS422_TXB", "signal", "RS422", "out", "Wheel transmit B (-)"),
+                    3: sig("RS422_RXA", "signal", "RS422", "in", "Wheel receive A (+)"),
+                    4: sig("RS422_RXB", "signal", "RS422", "in", "Wheel receive B (-)"),
+                    5: GND,
+                },
+            ),
+        },
+    },
+    "CAMERA": {
+        "about": "Payload camera, engineering model",
+        "connectors": {
+            "J1": box(
+                "DS09F", "28 V power camera", "ICD-FS-CAM", {1: pwr_in("CAM"), 3: rtn_out("CAM")}
+            ),
+            "J2": box("SPW", "SpaceWire", "ICD-FS-CAM", SPW),
+        },
+    },
+    "SAS": {
+        "about": "Solar array simulator (EGSE)",
+        "connectors": {
+            "OUT": box(
+                "TB4",
+                "Solar array input",
+                "ICD-FS-EGSE",
+                {
+                    1: sig("+SA", "power", "32V", "out", "Simulated solar array output"),
+                    2: sig(
+                        "SENSE_SA",
+                        "sense",
+                        "32V",
+                        "in",
+                        "Remote sense input",
+                        description="Senses the voltage at the PCDU input (EXAMPLE)",
+                        notes="Join it to +SA as near to the PCDU as possible (EXAMPLE)",
+                    ),
+                    4: sig("RTN_SA", "return", "0V", "in", "Simulated solar array return"),
+                },
+            ),
+        },
+    },
+    "BATSIM": {
+        "about": "Battery simulator (EGSE)",
+        "connectors": {
+            "OUT": box(
+                "TB3",
+                "Battery line",
+                "ICD-FS-EGSE",
+                {
+                    1: sig("+BAT", "power", "33V", "bidir", "Simulated battery"),
+                    3: sig("RTN_BAT", "return", "0V", "bidir", "Simulated battery return"),
+                },
+            ),
+        },
+    },
+    "BOB": {
+        "about": "Breakout box on the battery line, with 4 mm test sockets",
+        "connectors": {
+            "J1": box(
+                "3W3F",
+                "Battery line",
+                "ICD-FS-EGSE",
+                {
+                    1: sig("+BAT", "power", "33V", "bidir", "Battery line, simulator side"),
+                    3: sig("RTN_BAT", "return", "0V", "bidir", "Battery return, simulator side"),
+                },
+            ),
+            "J2": box(
+                "3W3M",
+                "Battery line",
+                "ICD-FS-EGSE",
+                {
+                    1: sig("+BAT", "power", "33V", "bidir", "Battery line, PCDU side"),
+                    3: sig("RTN_BAT", "return", "0V", "bidir", "Battery return, PCDU side"),
+                },
+            ),
+        },
+    },
+    "SCOE": {
+        "about": "Check-out EGSE (special check-out equipment) with RS422 and discrete cards",
+        "connectors": {
+            "J1": box(
+                "DS25M",
+                "Umbilical",
+                "ICD-FS-EGSE",
+                {
+                    1: sig("UMB_TM_IN+", "signal", "RS422", "in", "Umbilical TM receive +"),
+                    14: sig("UMB_TM_IN-", "signal", "RS422", "in", "Umbilical TM receive -"),
+                    3: sig("UMB_TC_OUT+", "signal", "RS422", "out", "Umbilical TC transmit +"),
+                    16: sig("UMB_TC_OUT-", "signal", "RS422", "out", "Umbilical TC transmit -"),
+                    5: sig("OBC_RESET", "signal", "3V3", "out", "Hardware reset of the OBC"),
+                    7: GND,
+                    13: sig("SHIELD", "shield", "0V", "bidir", "Drain of the cable shield"),
+                },
+            ),
+        },
+    },
+    "RF-TESTER": {
+        "about": "RF test set (comms tester) with an S-band port",
+        "connectors": {
+            "RF1": box(
+                "N",
+                "S-band RF",
+                "ICD-FS-EGSE",
+                {1: sig("RF", "signal", "RF", "bidir", "S-band test port")},
+            ),
+        },
+    },
+    "JTAG-PROBE": {
+        "about": "JTAG debug probe on the developer PC",
+        "connectors": {
+            "J1": box(
+                "IDC10",
+                "JTAG debug",
+                "ICD-FS-EGSE",
+                {
+                    1: sig("JTAG_VREF", "signal", "3V3", "in", "Target reference sense"),
+                    2: sig("JTAG_TMS", "signal", "3V3", "out", "JTAG mode select"),
+                    3: GND,
+                    4: sig("JTAG_TCK", "signal", "3V3", "out", "JTAG clock"),
+                    5: GND,
+                    6: sig("JTAG_TDO", "signal", "3V3", "in", "JTAG data out of the target"),
+                    8: sig("JTAG_TDI", "signal", "3V3", "out", "JTAG data into the target"),
+                    9: GND,
+                    10: sig("JTAG_NRST", "signal", "3V3", "out", "Debug reset"),
+                },
+            ),
+        },
+    },
+}
+
+
+def wv_connector(ctype: str, signals: dict[Any, Any]) -> dict[Any, Any]:
+    t, sub, n, _rows, pid, _contact, _term = TYPES[ctype]
+    c: dict[Any, Any] = {"type": t}
+    if sub:
+        c["subtype"] = sub
+    c["pn"] = pid
+    c["manufacturer"] = "EXAMPLE"
+    c["mpn"] = PARTS[pid]["part_number"]
+    c["pins"] = list(range(1, n + 1))
+    c["pinlabels"] = [signals[p]["label"] if p in signals else "" for p in range(1, n + 1)]
+    return c
+
+
+def pin_entry(s: dict[Any, Any]) -> dict[Any, Any]:
+    d = {}
+    if s["direction"]:
+        d["direction"] = s["direction"]
+    d["level"] = s["level"]
+    d["role"] = s["role"]
+    d["function"] = s["function"]
+    for key in ("description", "notes"):
+        if s.get(key):
+            d[key] = s[key]
+    return d
+
+
+# The connector of the device itself (the box side): its type and gender, the mate of the
+# harness connector. The team's own words; "not gendered" for screw terminals.
+BOX_SIDE = {
+    "IDC10": ("Box header 2x5", "male"),
+    "TB3": ("Screw terminal block 3-way", "not gendered"),
+    "TB4": ("Screw terminal block 4-way", "not gendered"),
+}
+OPPOSITE = {"male": "female", "female": "male"}
+
+
+def box_side(ctype: str) -> tuple[str, str]:
+    if ctype in BOX_SIDE:
+        return BOX_SIDE[ctype]
+    t, sub = TYPES[ctype][0], TYPES[ctype][1]
+    return t, OPPOSITE[sub]
+
+
+def box_meta(ctype: str, b: dict[Any, Any]) -> dict[Any, Any]:
+    btype, bgender = box_side(ctype)
+    return {
+        "interface": b["interface"],
+        "icd_doc": f"{b['icd']} (EXAMPLE)",
+        "icd_version": "3",
+        "icd_link": f"icd/{b['icd']}-3.pdf (EXAMPLE)",
+        "box_type": btype,
+        "box_gender": bgender,
+        **part_fields(ctype),
+    }
+
+
+DEPTH = {
+    "DS09F": 9.5,
+    "DS09M": 9.5,
+    "DS15F": 9.5,
+    "DS15M": 9.5,
+    "DS25M": 9.5,
+    "3W3F": 12.0,
+    "3W3M": 12.0,
+    "MD09F": 6.0,
+    "MD09M": 6.0,
+    "MD15F": 6.0,
+    "SPW": 6.0,
+    "SMA": 8.0,
+    "N": 15.0,
+    "TB3": 10.0,
+    "TB4": 10.0,
+    "IDC10": 4.5,
+}
+
+
+def part_fields(ctype: str) -> dict[Any, Any]:
+    """The part fields of a connector of this type (the same in the library and the harness)."""
+    rows, pid = TYPES[ctype][3], TYPES[ctype][4]
+    return {
+        "part_id": pid,
+        "manufacturer": "EXAMPLE",
+        "depth_mm": DEPTH[ctype],
+        "length_to": "rear",
+        "max_mating_cycles": 500,
+        "rows": rows,
+    }
+
+
+def write_library() -> None:
+    for name, dev in DEVICES.items():
+        conns = {}
+        metas = {}
+        pins = {}
+        for cid, b in dev["connectors"].items():
+            conns[cid] = wv_connector(b["ctype"], b["signals"])
+            metas[cid] = box_meta(b["ctype"], b)
+            pins[cid] = {str(p): pin_entry(s) for p, s in sorted(b["signals"].items())}
+        yml = {"connectors": conns, "connections": [[c] for c in conns]}
+        write(
+            LIB / f"{name}.yml",
+            f"# EXAMPLE: the box connectors of the device {name}: {dev['about']}. "
+            "It is not a real design.\n" + dump(yml),
+        )
+        write(
+            LIB / f"{name}.meta.yaml",
+            "# EXAMPLE data only. It is not a real design.\n"
+            + dump_meta({"connectors": metas, "pins": pins}),
+        )
+
+
+# ---- harnesses ----------------------------------------------------------------------------------
+
+HARNESSES: list[dict[Any, Any]] = []
+
+
+def harness(**h: Any) -> None:
+    HARNESSES.append(h)
+
+
+# end: ("box", device, connector), ("inline", id, ctype, signals, mates_harness, mates_connector)
+#      or ("node", id, "SJ2" | "SPL"): a solder joint or a splice in the harness
+# cable: id, type, gauge, length, wires [(colour, part, emc, twisted)], shield part, category,
+#        sets [(from end, from pins, to end, to pins)]
+
+
+def dev_end(device: str, cid: str) -> tuple[str, str, str]:
+    return ("box", device, cid)
+
+
+def cable(
+    cid: str,
+    ctype: str,
+    gauge: str,
+    length: float,
+    wires: list[tuple[str, str]],
+    sets: list[tuple[Any, ...]],
+    shield: str | None = None,
+    bundle: bool = False,
+    pn: str | None = None,
+    wire_reqs: list[int] | None = None,
+    twisted: dict[int, str] | None = None,
+    emc: str = "PWR",
+    notes: dict[int, str] | None = None,
+    shield_pins: dict[str, str] | None = None,
+    accessories: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    return {
+        "notes": notes or {},
+        "shield_pins": shield_pins or {},
+        "accessories": accessories or [],
+        "id": cid,
+        "type": ctype,
+        "gauge": gauge,
+        "length": length,
+        "wires": wires,
+        "sets": sets,
+        "shield": shield,
+        "bundle": bundle,
+        "pn": pn,
+        "wire_reqs": wire_reqs or [],
+        "twisted": twisted or {},
+        "emc": emc,
+    }
+
+
+def pw(n_pairs: int, part: str) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    for _ in range(n_pairs):
+        out += [("RD", part), ("BK", part)]
+    return out
+
+
+def ends(device: str, cid: str) -> str:
+    return f"{device}_{cid}"
+
+
+# Flatsat harnesses (kind Flatsat)
+harness(
+    name="W101",
+    title="W101 power out A: PCDU to OBC and transceiver",
+    kind="Flatsat",
+    implements=["IF-1", "IF-2"],
+    reqs=["REQ-FS-010", "REQ-FS-011"],
+    ends=[dev_end("PCDU", "J2"), dev_end("OBC", "J1"), dev_end("TRX", "J1")],
+    currents={
+        ("PCDU_J2", 1): 0.8,
+        ("PCDU_J2", 3): 0.8,
+        ("OBC_J1", 1): 0.8,
+        ("OBC_J1", 3): 0.8,
+        ("PCDU_J2", 5): 1.6,
+        ("PCDU_J2", 7): 1.6,
+        ("TRX_J1", 1): 1.6,
+        ("TRX_J1", 3): 1.6,
+    },
+    cables=[
+        cable(
+            "W1",
+            "Wire bundle",
+            "22 AWG",
+            0.6,
+            pw(1, "FS-W22"),
+            [("PCDU_J2", [1, 3], "OBC_J1", [1, 3])],
+            bundle=True,
+            twisted={1: "TP1", 2: "TP1"},
+        ),
+        cable(
+            "W2",
+            "Wire bundle",
+            "22 AWG",
+            0.9,
+            pw(1, "FS-W22"),
+            [("PCDU_J2", [5, 7], "TRX_J1", [1, 3])],
+            bundle=True,
+            twisted={1: "TP2", 2: "TP2"},
+        ),
+    ],
+)
+harness(
+    name="W102",
+    title="W102 power out B: PCDU to ADCS and reaction wheel",
+    kind="Flatsat",
+    implements=["IF-3", "IF-4"],
+    reqs=["REQ-FS-010", "REQ-FS-011"],
+    ends=[dev_end("PCDU", "J3"), dev_end("ADCS", "J1"), dev_end("RW1", "J1")],
+    currents={
+        ("PCDU_J3", 1): 0.5,
+        ("PCDU_J3", 3): 0.5,
+        ("ADCS_J1", 1): 0.5,
+        ("ADCS_J1", 3): 0.5,
+        ("PCDU_J3", 5): 1.8,
+        ("PCDU_J3", 7): 1.8,
+        ("RW1_J1", 1): 1.8,
+        ("RW1_J1", 3): 1.8,
+    },
+    cables=[
+        cable(
+            "W1",
+            "Wire bundle",
+            "22 AWG",
+            1.1,
+            pw(1, "FS-W22"),
+            [("PCDU_J3", [1, 3], "ADCS_J1", [1, 3])],
+            bundle=True,
+            twisted={1: "TP1", 2: "TP1"},
+        ),
+        cable(
+            "W2",
+            "Wire bundle",
+            "22 AWG",
+            1.3,
+            pw(1, "FS-W22"),
+            [("PCDU_J3", [5, 7], "RW1_J1", [1, 3])],
+            bundle=True,
+            twisted={1: "TP2", 2: "TP2"},
+        ),
+    ],
+)
+harness(
+    name="W103",
+    title="W103 power: PCDU to camera",
+    kind="Flatsat",
+    implements=["IF-5"],
+    reqs=["REQ-FS-010", "REQ-FS-011"],
+    ends=[dev_end("PCDU", "J4"), dev_end("CAMERA", "J1")],
+    currents={
+        ("PCDU_J4", 1): 1.2,
+        ("PCDU_J4", 3): 1.2,
+        ("CAMERA_J1", 1): 1.2,
+        ("CAMERA_J1", 3): 1.2,
+    },
+    cables=[
+        cable(
+            "W1",
+            "Wire bundle",
+            "22 AWG",
+            1.4,
+            pw(1, "FS-W22"),
+            [("PCDU_J4", [1, 3], "CAMERA_J1", [1, 3])],
+            bundle=True,
+            twisted={1: "TP1", 2: "TP1"},
+        )
+    ],
+)
+STP3 = [("WH", "FS-STP24"), ("BU", "FS-STP24"), ("BK", "FS-STP24")]
+harness(
+    name="W104",
+    title="W104 CAN bus: OBC to PCDU to ADCS (daisy chain)",
+    kind="Flatsat",
+    implements=["IF-6", "IF-7"],
+    reqs=["REQ-FS-020"],
+    ends=[
+        dev_end("OBC", "J2"),
+        dev_end("PCDU", "J5"),
+        dev_end("PCDU", "J6"),
+        dev_end("ADCS", "J2"),
+    ],
+    cables=[
+        cable(
+            "C1",
+            "Shielded twisted pair + ground",
+            "24 AWG",
+            0.7,
+            STP3,
+            [("OBC_J2", [7, 2, 3], "PCDU_J5", [7, 2, 3])],
+            shield="FS-STP24-S",
+            pn="EX-CBL-STP24-3",
+            wire_reqs=[1, 2],
+            twisted={1: "TP1", 2: "TP1"},
+            emc="DATA",
+        ),
+        cable(
+            "C2",
+            "Shielded twisted pair + ground",
+            "24 AWG",
+            0.9,
+            STP3,
+            [("PCDU_J6", [7, 2, 3], "ADCS_J2", [7, 2, 3])],
+            shield="FS-STP24-S",
+            pn="EX-CBL-STP24-3",
+            wire_reqs=[1, 2],
+            twisted={1: "TP1", 2: "TP1"},
+            emc="DATA",
+        ),
+    ],
+)
+STP5 = [
+    ("WH", "FS-STP24"),
+    ("BU", "FS-STP24"),
+    ("WH", "FS-STP24"),
+    ("BU", "FS-STP24"),
+    ("BK", "FS-STP24"),
+]
+harness(
+    name="W105",
+    title="W105 RS422 TM/TC: OBC to transceiver",
+    kind="Flatsat",
+    implements=["IF-8"],
+    reqs=["REQ-FS-030"],
+    ends=[dev_end("OBC", "J3"), dev_end("TRX", "J2")],
+    cables=[
+        cable(
+            "C1",
+            "Shielded twisted pairs + ground",
+            "24 AWG",
+            0.8,
+            STP5,
+            [("OBC_J3", [1, 2, 3, 4, 5], "TRX_J2", [3, 4, 1, 2, 5])],
+            shield="FS-STP24-S",
+            pn="EX-CBL-STP24-5",
+            twisted={1: "TP1", 2: "TP1", 3: "TP2", 4: "TP2"},
+            emc="DATA",
+        )
+    ],
+)
+harness(
+    name="W106",
+    title="W106 RS422 wheel data: ADCS to reaction wheel",
+    kind="Flatsat",
+    implements=["IF-9"],
+    reqs=["REQ-FS-031"],
+    ends=[dev_end("ADCS", "J3"), dev_end("RW1", "J2")],
+    cables=[
+        cable(
+            "C1",
+            "Shielded twisted pairs + ground",
+            "24 AWG",
+            0.5,
+            STP5,
+            [("ADCS_J3", [1, 2, 3, 4, 5], "RW1_J2", [3, 4, 1, 2, 5])],
+            shield="FS-STP24-S",
+            pn="EX-CBL-STP24-5",
+            twisted={1: "TP1", 2: "TP1", 3: "TP2", 4: "TP2"},
+            emc="DATA",
+        )
+    ],
+)
+SPWW = [
+    ("WH", "FS-SPW26"),
+    ("BU", "FS-SPW26"),
+    ("WH", "FS-SPW26"),
+    ("BU", "FS-SPW26"),
+    ("WH", "FS-SPW26"),
+    ("BU", "FS-SPW26"),
+    ("WH", "FS-SPW26"),
+    ("BU", "FS-SPW26"),
+    ("GY", "FS-SPW26"),
+]
+harness(
+    name="W107",
+    title="W107 SpaceWire: OBC to camera",
+    kind="Flatsat",
+    implements=["IF-10"],
+    reqs=["REQ-FS-040"],
+    ends=[dev_end("OBC", "J4"), dev_end("CAMERA", "J2")],
+    cables=[
+        cable(
+            "C1",
+            "SpaceWire cable",
+            "26 AWG",
+            1.2,
+            SPWW,
+            # OBC DOUT -> CAMERA DIN, SOUT -> SIN and back, inner shields 3 - 3
+            [("OBC_J4", [9, 5, 8, 4, 1, 6, 2, 7, 3], "CAMERA_J2", [1, 6, 2, 7, 9, 5, 8, 4, 3])],
+            shield="FS-SPW-S",
+            pn="EX-CBL-SPW",
+            twisted={
+                1: "TP1",
+                2: "TP1",
+                3: "TP2",
+                4: "TP2",
+                5: "TP3",
+                6: "TP3",
+                7: "TP4",
+                8: "TP4",
+            },
+            emc="DATA",
+        )
+    ],
+)
+
+# Bench cables (kind Bench, the project's own harness kind)
+harness(
+    name="W201",
+    title="W201 bench: solar array simulator to PCDU, with remote sense",
+    kind="Bench",
+    implements=["IF-12"],
+    reqs=["REQ-FS-060", "REQ-FS-090"],
+    ends=[dev_end("SAS", "OUT"), ("node", "S1", "SJ2"), dev_end("PCDU", "J7")],
+    currents={
+        ("SAS_OUT", 1): 2.0,
+        ("SAS_OUT", 2): 0.0,  # a sense input carries no load current
+        ("SAS_OUT", 4): 2.0,
+        ("S1", "IN1"): 2.0,
+        ("S1", "IN2"): 0.0,
+        ("S1", "OUT"): 2.0,
+        ("PCDU_J7", 1): 2.0,
+        ("PCDU_J7", 3): 2.0,
+    },
+    cables=[
+        cable(
+            "W1",
+            "Wire bundle",
+            "0.75 mm2",
+            2.5,
+            [("RD", "FS-W075"), ("OG", "FS-W075"), ("BK", "FS-W075")],
+            [("SAS_OUT", [1, 2], "S1", ["IN1", "IN2"]), ("SAS_OUT", [4], "PCDU_J7", [3])],
+            bundle=True,
+            twisted={1: "TP1", 3: "TP1"},
+            notes={2: "Remote sense: joined to +SA at the solder joint S1 (EXAMPLE)"},
+        ),
+        cable(
+            "W2",
+            "Wire bundle",
+            "0.75 mm2",
+            0.1,
+            [("RD", "FS-W075")],
+            [("S1", ["OUT"], "PCDU_J7", [1])],
+            bundle=True,
+        ),
+    ],
+    contact_override={"SAS_OUT": "FS-FER075"},
+    layout={"SAS_OUT": (40, 80), "S1": (420, 60), "PCDU_J7": (700, 80)},
+)
+harness(
+    name="W202",
+    title="W202 bench: battery simulator to breakout box",
+    kind="Bench",
+    implements=["IF-13"],
+    reqs=["REQ-FS-061", "REQ-FS-090"],
+    ends=[dev_end("BATSIM", "OUT"), dev_end("BOB", "J1")],
+    currents={
+        ("BATSIM_OUT", 1): 4.0,
+        ("BATSIM_OUT", 3): 4.0,
+        ("BOB_J1", 1): 4.0,
+        ("BOB_J1", 3): 4.0,
+    },
+    cables=[
+        cable(
+            "W1",
+            "Wire bundle",
+            "18 AWG",
+            2.0,
+            pw(1, "FS-W18"),
+            [("BATSIM_OUT", [1, 3], "BOB_J1", [1, 3])],
+            bundle=True,
+            twisted={1: "TP1", 2: "TP1"},
+        )
+    ],
+)
+harness(
+    name="W203",
+    title="W203 bench: breakout box to PCDU battery input",
+    kind="Bench",
+    implements=["IF-14"],
+    reqs=["REQ-FS-061", "REQ-FS-090"],
+    ends=[dev_end("BOB", "J2"), dev_end("PCDU", "J8")],
+    currents={("BOB_J2", 1): 4.0, ("BOB_J2", 3): 4.0, ("PCDU_J8", 1): 4.0, ("PCDU_J8", 3): 4.0},
+    cables=[
+        cable(
+            "W1",
+            "Wire bundle",
+            "18 AWG",
+            1.5,
+            pw(1, "FS-W18"),
+            [("BOB_J2", [1, 3], "PCDU_J8", [1, 3])],
+            bundle=True,
+            twisted={1: "TP1", 2: "TP1"},
+        )
+    ],
+)
+
+# The umbilical pair at the table bracket (inline connectors W204 P2 <-> W205 J1): the pin names
+# of the OBC's ICD.
+UMB = {
+    1: sig("UMB_TM_OUT+", "signal", "RS422", None, "Umbilical TM +"),
+    2: sig("UMB_TM_OUT-", "signal", "RS422", None, "Umbilical TM -"),
+    3: sig("UMB_TC_IN+", "signal", "RS422", None, "Umbilical TC +"),
+    4: sig("UMB_TC_IN-", "signal", "RS422", None, "Umbilical TC -"),
+    6: sig("OBC_RESET", "signal", "3V3", None, "OBC reset"),
+    7: GND,
+    8: GND,
+}
+# the direction of each inline pin, seen from the harness that holds it (a pass-through)
+UMB_DIR_EGSE_SIDE = {1: "out", 2: "out", 3: "in", 4: "in", 6: "in"}  # W204 P2: toward the SCOE
+UMB_DIR_OBC_SIDE = {1: "in", 2: "in", 3: "out", 4: "out", 6: "out"}  # W205 J1: toward the OBC
+STP7 = STP5[:4] + [("BK", "FS-STP24"), ("BK", "FS-STP24"), ("YE", "FS-STP24")]
+harness(
+    name="W204",
+    title="W204 bench umbilical: check-out EGSE to table bracket",
+    kind="Bench",
+    implements=["IF-15"],
+    reqs=["REQ-FS-070", "REQ-FS-090"],
+    ends=[dev_end("SCOE", "J1"), ("inline", "P2", "DS15M", UMB, UMB_DIR_EGSE_SIDE, "W205", "J1")],
+    cables=[
+        cable(
+            "C1",
+            "Shielded twisted pairs + 3 wires",
+            "24 AWG",
+            3.0,
+            STP7,
+            # the one GND pin of the SCOE feeds both GND pins of the bracket (shared: true)
+            [("SCOE_J1", [1, 14, 3, 16, 7, 7, 5], "P2", [1, 2, 3, 4, 7, 8, 6])],
+            shield="FS-STP24-S",
+            pn="EX-CBL-STP24-7",
+            twisted={1: "TP1", 2: "TP1", 3: "TP2", 4: "TP2"},
+            emc="DATA",
+            shield_pins={"a": "13"},
+        )
+    ],
+    shared={("SCOE_J1", 7)},
+    currents={("SCOE_J1", 7): 0.04},
+    conn_reqs={"P2": ["REQ-FS-070"]},
+    conn_notes={"P2": "Mounted on the table bracket; mates W205 J1 (EXAMPLE)"},
+)
+harness(
+    name="W205",
+    title="W205 umbilical: table bracket to OBC",
+    kind="Bench",
+    implements=["IF-15"],
+    reqs=["REQ-FS-070"],
+    ends=[("inline", "J1", "DS15F", UMB, UMB_DIR_OBC_SIDE, "W204", "P2"), dev_end("OBC", "J5")],
+    cables=[
+        cable(
+            "C1",
+            "Shielded twisted pairs + 3 wires",
+            "24 AWG",
+            0.8,
+            STP7,
+            [("J1", [1, 2, 3, 4, 7, 8, 6], "OBC_J5", [1, 2, 3, 4, 7, 8, 6])],
+            shield="FS-STP24-S",
+            pn="EX-CBL-STP24-7",
+            twisted={1: "TP1", 2: "TP1", 3: "TP2", 4: "TP2"},
+            emc="DATA",
+            shield_pins={"b": "15"},
+        )
+    ],
+    conn_reqs={"J1": ["REQ-FS-070"]},
+)
+RIB = [("GY", "FS-RIB28")] * 5 + [("GY", "FS-RIB28")] + [("BK", "FS-RIB28")] * 3
+harness(
+    name="W206",
+    title="W206 bench: JTAG probe to OBC debug port",
+    kind="Bench",
+    implements=["IF-16"],
+    reqs=["REQ-FS-080", "REQ-FS-090"],
+    ends=[dev_end("JTAG-PROBE", "J1"), ("node", "SP1", "SPL"), dev_end("OBC", "DBG")],
+    currents={("SP1", 1): 0.03, ("OBC_DBG", 8): 0.03},
+    cables=[
+        cable(
+            "W1",
+            "Flat ribbon cable 9-way",
+            "28 AWG",
+            0.3,
+            RIB,
+            [
+                ("JTAG-PROBE_J1", [4, 2, 8, 6, 10, 1], "OBC_DBG", [1, 2, 3, 4, 5, 6]),
+                ("JTAG-PROBE_J1", [3, 5, 9], "SP1", [1, 1, 1]),  # the three grounds of the probe
+            ],
+            pn="EX-RIB28-9",
+            emc="DATA",
+        ),
+        cable(
+            "W2",
+            "Single wire",
+            "26 AWG",
+            0.05,
+            [("BK", "FS-W26")],
+            [("SP1", [1], "OBC_DBG", [8])],
+            bundle=True,
+            emc="DATA",
+        ),
+    ],
+    waivers=[
+        ("FS-RIB28", "The ribbon cable is for the lab bench only; it never flies (EXAMPLE)"),
+        ("FS-IDC10-F", "The IDC socket of the debug probe is lab equipment (EXAMPLE)"),
+    ],
+    layout={"JTAG-PROBE_J1": (40, 60), "SP1": (420, 300), "OBC_DBG": (700, 60)},
+)
+harness(
+    name="W207",
+    title="W207 bench: transceiver RF port to RF test set",
+    kind="Bench",
+    implements=["IF-11"],
+    reqs=["REQ-FS-050", "REQ-FS-090"],
+    ends=[dev_end("TRX", "J3"), dev_end("RF-TESTER", "RF1")],
+    cables=[
+        cable(
+            "C1",
+            "Coax RG316",
+            "26 AWG",
+            1.5,
+            [("BN", "FS-RG316")],
+            [("TRX_J3", [1], "RF-TESTER_RF1", [1])],
+            shield="FS-RG316-S",
+            pn="EX-RG316",
+            emc="RF",
+            accessories=[
+                {
+                    "type": "Heat-shrink marker sleeve",
+                    "qty": 2,
+                    "pn": "EX-HS-MARK",
+                    "manufacturer": "EXAMPLE",
+                    "mpn": "EX-M-HS-MARK",
+                }
+            ],
+        )
+    ],
+)
+
+
+# The current of a signal pin by its level (fictitious EXAMPLE values), and the strip length of a
+# wire end by the termination of its pin.
+SIGNAL_CURRENT = {"RS422": 0.02, "CAN": 0.06, "LVDS": 0.004, "3V3": 0.01, "RF": 0.15}
+STRIP = {"crimp": 4.0, "solder": 3.0, "ferrule": 10.0, "IDC": 0.0}
+STRIP_BY_TYPE = {"MD09F": 3.0, "MD09M": 3.0, "MD15F": 3.0, "SPW": 3.0, "3W3F": 6.5, "3W3M": 6.5}
+
+
+def strip_of(ctype: str) -> float:
+    return STRIP_BY_TYPE.get(ctype, STRIP[TYPES[ctype][6]])
+
+
+LOGO = "logo/example-logo.svg"  # a neutral placeholder picture, never a real company logo
+METADATA = {
+    "company": f'<img src="{LOGO}" height="40" alt="logo"> EXAMPLE Flatsat Team',
+    "description": "A harness of the flatsat example project of Harness Design Studio",
+    "notes": "EXAMPLE data only: fictitious parts and values. Not a real design.",
+    "authors": {
+        "Created": {"name": "EXAMPLE harness designer", "date": "2026-12-15"},
+        "Checked": {"name": "EXAMPLE AIT lead", "date": "2026-12-16"},
+    },
+    "template": {"name": "din-6771", "sheetsize": "A3"},
+}
+
+
+def _end_id(e: tuple[Any, ...]) -> str:
+    return ends(e[1], e[2]) if e[0] == "box" else str(e[1])
+
+
+def _end_type(e: tuple[Any, ...]) -> str:
+    return str(DEVICES[e[1]]["connectors"][e[2]]["ctype"] if e[0] == "box" else e[2])
+
+
+def _pin_current(
+    h: dict[Any, Any], hid: str, p: Any, s: dict[Any, Any] | None, signals: dict[Any, Any]
+) -> float | None:
+    cur: float | None = h.get("currents", {}).get((hid, p))
+    if cur is not None or s is None:
+        return cur
+    cur = SIGNAL_CURRENT.get(s["level"])
+    if cur is None and s["role"] in ("ground", "shield"):
+        # the return of the signals of the connector, or no current (a shield)
+        others = [
+            SIGNAL_CURRENT.get(x["level"], 0) for x in signals.values() if x["role"] == "signal"
+        ]
+        cur = 0.0 if s["role"] == "shield" else max(others)
+    return cur
+
+
+def _connector(
+    h: dict[Any, Any], e: tuple[Any, ...], wired: set[Any]
+) -> tuple[dict[Any, Any], dict[Any, Any], dict[Any, Any]]:
+    """The WireViz connector, its sidecar record and its pin records."""
+    hid, ctype = _end_id(e), _end_type(e)
+    t, sub, _n, _rows, pid, contact, term = TYPES[ctype]
+    if e[0] == "node":  # a joint or a splice: the part of Insert > Add solder joint / Add splice
+        if ctype == "SPL":
+            conn: dict[Any, Any] = {"style": "simple", "type": t}
+            pins: list[Any] = [1]
+            m: dict[Any, Any] = {}
+        else:
+            conn = {"type": t, "pins": JOINT_PINS}
+            pins = JOINT_PINS
+            m = {"joint": True}
+        conn.update(pn=pid, manufacturer="EXAMPLE", mpn=PARTS[pid]["part_number"])
+        m["part_id"] = pid
+        m["length_to"] = "rear"  # the wire lengths run to the joint itself
+        pmeta = {}
+        for p in pins:
+            d = {"current_a": _pin_current(h, hid, p, None, {}), "termination": term}
+            pmeta[str(p)] = d
+        return conn, m, pmeta
+    if e[0] == "box":
+        device, cid = e[1], e[2]
+        b = DEVICES[device]["connectors"][cid]
+        conn = wv_connector(ctype, b["signals"])
+        entry = device if len(DEVICES[device]["connectors"]) == 1 else f"{device}:{cid}"
+        m = {"mates_device": device, "mates_connector": cid, "library": entry}
+        m.update(box_meta(ctype, b))
+        signals, dirs = b["signals"], None
+    else:
+        _, _hid, _ct, signals, dirs, mh, mc = e
+        conn = wv_connector(ctype, signals)
+        m = {
+            "mates_harness": mh,
+            "mates_connector": mc,
+            "icd_doc": "ICD-FS-UMB (EXAMPLE)",
+            "icd_version": "3",
+            "icd_link": "icd/ICD-FS-UMB-3.pdf (EXAMPLE)",
+            **part_fields(ctype),
+        }
+    if hid in h.get("conn_reqs", {}):
+        m["reqs"] = h["conn_reqs"][hid]
+    if hid in h.get("conn_notes", {}):
+        conn["notes"] = h["conn_notes"][hid]
+    contact = h.get("contact_override", {}).get(hid, contact)
+    pmeta = {}
+    for p, s in sorted(signals.items()):
+        d = pin_entry(s)
+        if dirs is not None and p in dirs:
+            d = {"direction": dirs[p], **d}
+        if p in wired:
+            cur = _pin_current(h, hid, p, s, signals)
+            if cur is not None:
+                d["current_a"] = cur
+            d["termination"] = term
+            if contact:
+                d["contact_part"] = contact
+        if (hid, p) in h.get("shared", ()):
+            d["shared"] = True
+        pmeta[str(p)] = d
+    return conn, m, pmeta
+
+
+def harness_files(h: dict[Any, Any]) -> tuple[str, dict[Any, Any]]:
+    bench = h["kind"] == "Bench"
+    wired = {
+        (end, p)
+        for c in h["cables"]
+        for s in c["sets"]
+        for (end, ps) in ((s[0], s[1]), (s[2], s[3]))
+        for p in ps
+    }
+    conns: dict[Any, Any] = {}
+    cmeta: dict[Any, Any] = {}
+    pmeta: dict[Any, Any] = {}
+    for e in h["ends"]:
+        hid = _end_id(e)
+        conn, m, pins = _connector(h, e, {p for (end, p) in wired if end == hid})
+        if bench:  # the labels of the bench cables are written in the sidecar (kinds/Bench)
+            where = f"{e[1]}/{e[2]}" if e[0] == "box" else hid
+            m = {"label": f"EGSE {h['name']}/{where}", **m}
+        conns[hid] = conn
+        cmeta[hid] = m
+        pmeta[hid] = pins
+    ctypes = {_end_id(e): _end_type(e) for e in h["ends"]}
+    cables: dict[Any, Any] = {}
+    wmeta: dict[Any, Any] = {}
+    connections = []
+    for c in h["cables"]:
+        n = len(c["wires"])
+        cab: dict[Any, Any] = {}
+        if c["bundle"]:
+            cab["category"] = "bundle"
+        cab["type"] = c["type"]
+        if c["pn"]:
+            cab["pn"] = c["pn"]
+            cab["manufacturer"] = "EXAMPLE"
+            cab["mpn"] = c["pn"].replace("EX-", "EX-M-")
+        elif c["bundle"]:  # a bundle: each wire is a part of its own in the BOM
+            cab["pn"] = [w[1] for w in c["wires"]]
+            cab["manufacturer"] = ["EXAMPLE"] * len(c["wires"])
+            cab["mpn"] = [PARTS[w[1]]["part_number"] for w in c["wires"]]
+        cab["wirecount"] = n
+        colours = [w[0] for w in c["wires"]]
+        if all(colours):
+            cab["colors"] = colours
+        cab["gauge"] = c["gauge"]
+        cab["length"] = c["length"]
+        cab["length_unit"] = "m"
+        if c["shield"]:
+            cab["shield"] = True
+        if c["accessories"]:
+            cab["additional_components"] = c["accessories"]
+        cables[c["id"]] = cab
+        wires = {}
+        wire_no = 0
+        strips = {}
+        for frm, fps, to, tps in c["sets"]:
+            nums = list(range(wire_no + 1, wire_no + 1 + len(fps)))
+            wire_no += len(fps)
+            connections.append([{frm: fps}, {c["id"]: nums}, {to: tps}])
+            for k in nums:
+                strips[k] = (strip_of(ctypes[frm]), strip_of(ctypes[to]))
+        assert wire_no == n, (h["name"], c["id"])
+        for i, (_col, pid) in enumerate(c["wires"], start=1):
+            w = {
+                "part_id": pid,
+                "label": f"{h['name']}-{c['id']}-{i}",
+                "emc_class": c["emc"],
+                "strip_a_mm": strips[i][0],
+                "strip_b_mm": strips[i][1],
+            }
+            if i in c["twisted"]:
+                w["twisted_group"] = c["twisted"][i]
+            if i in c["wire_reqs"]:
+                w["reqs"] = ["REQ-FS-021"]
+            if i in c["notes"]:
+                w["note"] = c["notes"][i]
+            wires[str(i)] = w
+        if c["shield"]:
+            s = {
+                "part_id": c["shield"],
+                "shield_end_a": "backshell_360",
+                "shield_end_b": "backshell_360",
+            }
+            for end, pin in sorted(c["shield_pins"].items()):
+                s[f"shield_pin_{end}"] = pin
+            wires["s"] = s
+        wmeta[c["id"]] = wires
+    yml = {
+        "metadata": {
+            "title": f"{h['title']} (EXAMPLE)",
+            "pn": h["name"],
+            **METADATA,
+            "revisions": {
+                "A": {
+                    "date": "2026-12-15",
+                    "name": "EXAMPLE",
+                    "changelog": "First issue for the flatsat (EXAMPLE)",
+                }
+            },
+        },
+        "connectors": conns,
+        "cables": cables,
+        "connections": connections,
+    }
+    meta: dict[Any, Any] = {
+        "harness": {
+            "label": f"{h['name']} (EXAMPLE)",
+            "kind": h["kind"],
+            "implements": h["implements"],
+            "reqs": h["reqs"],
+        },
+        "connectors": cmeta,
+        "pins": pmeta,
+        "wires": wmeta,
+    }
+    if h.get("waivers"):
+        meta["waivers"] = [
+            {
+                "rule_id": "part-unapproved",
+                "target": pid,
+                "reason": reason,
+                "finding": FINDINGS.get((h["name"], pid)),
+                "waived_by": "EXAMPLE AIT lead",
+                "waived_on": "2026-12-16",
+            }
+            for pid, reason in h["waivers"]
+        ]
+        for w in meta["waivers"]:
+            if w["finding"] is None:
+                del w["finding"]
+    if h.get("layout"):
+        meta["layout"] = {k: {"x": x, "y": y} for k, (x, y) in h["layout"].items()}
+    return dump(yml), meta
+
+
+FINDINGS: dict[
+    Any, Any
+] = {}  # (harness, part) -> the text of the waived finding (filled in by a first run)
+
+
+PIN_ORDER = (
+    "direction", "level", "current_a", "role", "termination", "contact_part", "function",
+    "description", "shared", "notes",
+)  # fmt: skip
+
+
+def dump_meta(meta: dict[Any, Any]) -> str:
+    """The sidecar: the harness and the connectors in block style, one line per pin and wire."""
+    out = ""
+    for key, value in meta.items():
+        if key in ("pins", "wires"):
+            if key == "pins":
+                value = {
+                    c: {p: {k: d[k] for k in PIN_ORDER if k in d} for p, d in ps.items()}
+                    for c, ps in value.items()
+                }
+            out += yaml.dump(
+                {key: value},
+                Dumper=Dumper,
+                sort_keys=False,
+                default_flow_style=None,
+                allow_unicode=True,
+                width=4096,
+            )
+        else:  # the harness record (lists in flow style), each connector record in block style
+            out += yaml.dump(
+                {key: value},
+                Dumper=Dumper,
+                sort_keys=False,
+                default_flow_style=None if key == "harness" else False,
+                allow_unicode=True,
+                width=100,
+            )
+    # the pin rows in quotes, as docs/META_FORMAT.md writes them
+    return re.sub(r"^(\s+rows: )([^'].*)$", r"\1'\2'", out, flags=re.M)
+
+
+def write_harnesses(hashes: dict[Any, Any]) -> None:
+    for h in HARNESSES:
+        yml, meta = harness_files(h)
+        for hid, m in meta["connectors"].items():
+            if "library" in m and (h["name"], hid) in hashes:
+                m["checked_by"] = CHECKED_BY
+                m["checked_on"] = CHECKED_ON
+                m["checked_sha256"] = hashes[(h["name"], hid)]
+        write(
+            OUT / f"{h['name']}.yml", f"# EXAMPLE: {h['title']}. It is not a real design.\n" + yml
+        )
+        write(
+            OUT / f"{h['name']}.meta.yaml",
+            "# EXAMPLE data only. It is not a real design.\n" + dump_meta(meta),
+        )
+
+
+def compute_hashes() -> dict[Any, Any]:
+    from hds.adapter import load_harness
+    from hds.drc.build_rules import connector_hash
+
+    out = {}
+    for h in HARNESSES:
+        view = load_harness(OUT / f"{h['name']}.yml", None, CFG)
+        for e in h["ends"]:
+            if e[0] == "box":
+                hid = ends(e[1], e[2])
+                out[(h["name"], hid)] = connector_hash(view, hid)
+    return out
+
+
+def write_json(path: Path, data: dict[Any, Any]) -> None:
+    write(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
+# ---- the parts list, imported as Import parts… does it -------------------------------------------
+
+# The parts that a person marks in the parts list (the approval as written, unverified):
+# the debug lead of the bench (W206) uses them, and its sidecar waives the findings.
+PARTS["FS-RIB28"]["approval"] = "lab use only"
+PARTS["FS-IDC10-F"]["unverified"] = True
+PART_COLUMNS = [
+    ("Part", "id"),
+    ("Category", "category"),
+    ("Manufacturer", "manufacturer"),
+    ("Part number", "part_number"),
+    ("Description", "description"),
+    ("Specification", "specification"),
+    ("Approval", "approval"),
+    ("Mates with", "mates_with"),
+    ("Link", "link"),
+    ("Crimp tool", "crimp_tool"),
+    ("Mass [g]", "mass_g"),
+    ("Mass [g/m]", "mass_g_per_m"),
+    *[(k, k) for k in (
+        "contact_current_a", "rated_voltage_v", "dielectric_withstand_v", "max_temp_c",
+        "mating_cycles", "shield_insulated", "conductive_finish", "resistance_ohm_per_km",
+    )],
+    ("Unverified", "unverified"),
+]  # fmt: skip
+
+
+def _cell(v: Any) -> str:
+    if v is None:
+        return ""
+    if v is True:
+        return "yes"
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
+def write_parts() -> None:
+    """inputs/parts-list.csv, then config/parts.json from it with the import of the Workbench
+    (Import parts…), then the record of the list and the sources typed in the Config window."""
+    from hds.config import plan_edits
+    from hds.drc.parts import import_parts
+
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow([h for h, _k in PART_COLUMNS])
+    for pid, rec in sorted(PARTS.items()):
+        flat = {**rec, **rec["ratings"], "id": pid}
+        w.writerow([_cell(flat.get(k)) for _h, k in PART_COLUMNS])
+    write(INPUTS / "parts-list.csv", buf.getvalue())
+    (CFG / "parts.json").unlink(missing_ok=True)
+    result = import_parts(INPUTS / "parts-list.csv", CFG)
+    assert result.ok, result.problems
+    plan_edits(
+        CFG,
+        [
+            ("parts._library.name", "Flatsat parts (EXAMPLE)"),
+            ("parts._library.version", "1"),
+            ("parts._library.source", "EXAMPLE parts list inputs/parts-list.csv"),
+            ("parts._library.date", "2026-12-15"),
+            ("parts._sources.FS-RIB28", "EXAMPLE: the lab parts list of the flatsat bench"),
+            (
+                "parts._sources.FS-IDC10-F",
+                "EXAMPLE: the data sheet of the probe maker, not checked",
+            ),
+        ],
+    ).write()
+
+
+# ---- the other inputs: what the team got from elsewhere and imported ---------------------------
+
+
+def write_logo() -> None:
+    """A neutral placeholder picture (never a real company logo): Inspector > Logo…"""
+    write(
+        OUT / LOGO,
+        '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40" viewBox="0 0 160 40">\n'
+        '  <rect x="1" y="1" width="158" height="38" fill="#f2f2f2" stroke="#808080"/>\n'
+        '  <text x="80" y="25" font-family="sans-serif" font-size="14" fill="#606060" '
+        'text-anchor="middle">LOGO (EXAMPLE)</text>\n'
+        "</svg>\n",
+    )
+
+
+def _label(end: str, pin: Any) -> str:
+    for e in next(h for h in HARNESSES if h["name"] == "W104")["ends"]:
+        if e[0] == "box" and ends(e[1], e[2]) == end:
+            return str(DEVICES[e[1]]["connectors"][e[2]]["signals"][pin]["label"])
+    raise KeyError(end)
+
+
+TEAM_NAMES = {"CAN_H": "CANH", "CAN_L": "CANL"}  # naming.json signal_map, the other way round
+
+
+def write_icd() -> None:
+    """inputs/W104-icd.csv: the CAN bus wire list as the team that drew it names the signals
+    (CANH, CANL): Design > Check against ICD… renames them with naming.json."""
+    h = next(h for h in HARNESSES if h["name"] == "W104")
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["From", "To", "Signal"])
+    for c in h["cables"]:
+        for frm, fps, to, tps in c["sets"]:
+            for a, b in zip(fps, tps, strict=True):
+                name = _label(frm, a)
+                w.writerow([f"{frm}:{a}", f"{to}:{b}", TEAM_NAMES.get(name, name)])
+    write(INPUTS / "W104-icd.csv", buf.getvalue())
+
+
+def write_device_table() -> None:
+    """inputs/BOB-pinout.csv: the pin table of the breakout box, as Library > Import device…
+    reads it (one row per pin)."""
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["connector", "interface", "type", "pin", "function", "direction", "level"])
+    for cid, b in DEVICES["BOB"]["connectors"].items():
+        btype, bgender = box_side(b["ctype"])
+        for n, (pin, s) in enumerate(sorted(b["signals"].items())):
+            first = [cid, b["interface"], f"{btype} {bgender}"] if n == 0 else ["", "", ""]
+            w.writerow([*first, pin, s["label"], s["direction"] or "", s["level"]])
+    write(INPUTS / "BOB-pinout.csv", buf.getvalue())
+
+
+def write_netlist() -> None:
+    """inputs/OBC-board.net: a KiCad netlist (version E) of the OBC board, as Library > Import
+    from KiCad… reads it with the settings of config/library.json (kicad)."""
+    obc = DEVICES["OBC"]["connectors"]
+    refs = {cid: (cid if cid.startswith("J") else "J6") for cid in obc}
+    comps = []
+    nets: dict[str, list[tuple[str, int]]] = {}
+    for cid, b in obc.items():
+        ref = refs[cid]
+        btype, bgender = box_side(b["ctype"])
+        comps.append(
+            f'    (comp (ref "{ref}")\n'
+            f'      (value "{btype} {bgender}")\n'
+            f'      (footprint "EXAMPLE:{btype.replace(" ", "_")}_{bgender}")\n'
+            f"      (fields\n"
+            f'        (field (name "Interface") "{b["interface"]}")\n'
+            f'        (field (name "PN") "EX-BOX-{cid}")\n'
+            f'        (field (name "Offboard") "yes"))\n'
+            f'      (libsource (lib "EXAMPLE") (part "Conn") (description "Connector, EXAMPLE"))\n'
+            f'      (sheetpath (names "/") (tstamps "/")))'
+        )
+        for pin, s in sorted(b["signals"].items()):
+            nets.setdefault(s["label"], []).append((ref, pin))
+    comps.append(
+        '    (comp (ref "J9")\n'
+        '      (value "Test points 1x04 (EXAMPLE)")\n'
+        '      (footprint "EXAMPLE:TestPoint_1x04")\n'
+        "      (fields\n"
+        '        (field (name "Interface") "Board test points")\n'
+        '        (field (name "Offboard") "no"))\n'
+        '      (libsource (lib "EXAMPLE") (part "Conn") (description "Test points, EXAMPLE"))\n'
+        '      (sheetpath (names "/") (tstamps "/")))'
+    )
+    nets.setdefault("GND", []).append(("J9", 1))
+    lines = []
+    for code, (name, nodes) in enumerate(sorted(nets.items()), start=1):
+        lines.append(f'    (net (code "{code}") (name "/{name}") (class "Default")')
+        lines += [f'      (node (ref "{r}") (pin "{p}") (pintype "passive"))' for r, p in nodes]
+        lines[-1] += ")"
+    write(
+        INPUTS / "OBC-board.net",
+        '(export (version "E")\n'
+        "  (design\n"
+        '    (source "/EXAMPLE/flatsat_obc.kicad_sch")\n'
+        '    (tool "Eeschema 8.0.0")\n'
+        '    (sheet (number "1") (name "/") (tstamps "/")\n'
+        '      (title_block (title "EXAMPLE flatsat OBC board") (company "EXAMPLE") (rev "A"))))\n'
+        "  (components\n" + "\n".join(comps) + ")\n"
+        "  (nets\n" + "\n".join(lines) + "))\n",
+    )
+
+
+def write_tool_format() -> None:
+    """inputs/tool-format/: a lead of the AIT team's own WireViz tool (pinlevel, pinfunction, the
+    parts in a templates file): File > Open imports it."""
+    write(
+        INPUTS / "tool-format" / "templates" / "flatsat-templates.yaml",
+        "# EXAMPLE: the part templates of a team tool. Invented parts, not a real design.\n"
+        "connectors:\n"
+        "  banana_red: &banana_red\n"
+        "    type: 4 mm safety socket, red (EXAMPLE)\n"
+        "    pincount: 1\n"
+        "    pinlabels: [+BAT]\n"
+        "  banana_black: &banana_black\n"
+        "    type: 4 mm safety socket, black (EXAMPLE)\n"
+        "    pincount: 1\n"
+        "    pinlabels: [RTN_BAT]\n"
+        "  probe: &probe\n"
+        "    type: Multimeter probe pair (EXAMPLE)\n"
+        "    pincount: 2\n"
+        "    pinlabels: [V, COM]\n"
+        "cables:\n"
+        "  test_lead: &test_lead\n"
+        "    type: Silicone test lead, 1 mm2 (EXAMPLE)\n"
+        "    wirecount: 2\n"
+        "    gauge: 1 mm2\n"
+        "    colors: [RD, BK]\n",
+    )
+    write(
+        INPUTS / "tool-format" / "W208-tool.yaml",
+        "# EXAMPLE: a bench lead from the team tool: the battery line test sockets of the\n"
+        "# breakout box to a multimeter. Lengths without a unit are in metres in this tool.\n"
+        "metadata:\n"
+        "  title: 'W208 bench, breakout box test sockets to multimeter (EXAMPLE)'\n"
+        "  pn: W208\n"
+        "connectors:\n"
+        "  BOB +BAT [BOB; TP+]:\n"
+        "    <<: *banana_red\n"
+        "    pinlevel: [33V]\n"
+        "    pinfunction: [Battery line test socket]\n"
+        "  BOB RTN [BOB; TP-]:\n"
+        "    <<: *banana_black\n"
+        "    pinlevel: [0V]\n"
+        "    pinfunction: [Battery return test socket]\n"
+        "  DMM [DMM; IN]:\n"
+        "    <<: *probe\n"
+        "    pinlevel: [33V, 0V]\n"
+        "    pinfunction: [Voltage input, Common]\n"
+        "cables:\n"
+        "  W1:\n"
+        "    <<: *test_lead\n"
+        "    length: 1.0\n"
+        "connections:\n"
+        "- - BOB +BAT [BOB; TP+]: [1]\n"
+        "  - W1: [1]\n"
+        "  - DMM [DMM; IN]: [1]\n"
+        "- - BOB RTN [BOB; TP-]: [1]\n"
+        "  - W1: [2]\n"
+        "  - DMM [DMM; IN]: [2]\n",
+    )
+
+
+def waived_findings() -> dict[Any, Any]:
+    """The text of each finding that a harness waives, as the rule report gives it."""
+    from hds.adapter import load_harness
+    from hds.drc import run_drc
+
+    out = {}
+    for h in HARNESSES:
+        if not h.get("waivers"):
+            continue
+        view = load_harness(OUT / f"{h['name']}.yml", None, CFG)
+        report = run_drc(view)
+        for f in [*report.findings, *report.waived]:
+            if f.rule_id == "part-unapproved":
+                out[(h["name"], f.target)] = f.message
+    return out
+
+
+def generate() -> None:
+    write_library()
+    write_parts()
+    write_logo()
+    write_harnesses({})
+    hashes = compute_hashes()
+    FINDINGS.update(waived_findings())
+    write_harnesses(hashes)
+    write_icd()
+    write_device_table()
+    write_netlist()
+    write_tool_format()
+
+
+def _point_to(folder: Path) -> None:
+    global OUT, LIB, CFG, INPUTS
+    OUT, LIB, CFG, INPUTS = folder, folder / "library", folder / "config", folder / "inputs"
+
+
+def _same(a: Path, b: Path) -> bool:
+    """The same bytes, line ends aside: a checkout on Windows may turn LF into CRLF."""
+    return a.read_bytes().replace(b"\r\n", b"\n") == b.read_bytes().replace(b"\r\n", b"\n")
+
+
+def check() -> int:
+    """Make the example again in a copy of the folder and compare: 0 when every file is the
+    same, else 1 with the files that differ."""
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "flatsat"
+        shutil.copytree(OUT, copy)
+        here = OUT
+        _point_to(copy)
+        generate()
+        _point_to(here)
+        a = sorted(p.relative_to(here) for p in here.rglob("*") if p.is_file())
+        b = sorted(p.relative_to(copy) for p in copy.rglob("*") if p.is_file())
+        differ = [str(r) for r in a if r in b and not _same(here / r, copy / r)]
+        differ += [f"{r} (new)" for r in b if r not in a]
+    for d in differ:
+        print(f"differs: {d}")
+    return 1 if differ else 0
+
+
+if __name__ == "__main__":
+    args = [a for a in sys.argv[1:] if a != "--check"]
+    if args:
+        ROOT = Path(args[0]).resolve()
+        _point_to(ROOT / "src" / "hds" / "examples" / "flatsat")
+    if "--check" in sys.argv[1:]:
+        sys.exit(check())
+    generate()
+    print(f"{len(HARNESSES)} harnesses, {len(DEVICES)} devices, {len(PARTS)} parts")

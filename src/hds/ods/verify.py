@@ -88,6 +88,7 @@ from hds.config import (
     label_pattern_fields,
     library_entry_candidates,
     library_folder,
+    pairs_names,
 )
 from hds.drc import DrcReport, run_drc
 from hds.ods.verify53 import Expect, front_expected
@@ -1209,6 +1210,12 @@ def _provenance(view: HarnessView) -> Rows:
             continue
         flag = " (placeholder)" if f.placeholder else ""
         rows.append(("Config file", _name(path, folder) + flag, _sha256(path)))
+    naming = view.config.files.get("naming")  # read by the rules only for how names pair
+    if directory is not None and naming is not None and pairs_names(naming):
+        path = naming.path or directory / "naming.json"
+        if path.is_file():
+            flag = " (placeholder)" if naming.placeholder else ""
+            rows.append(("Config file", _name(path, folder) + flag, _sha256(path)))
     known = directory / "requirements.csv" if directory is not None else None
     if known is not None and known.is_file():  # the known requirement IDs (rule req-unknown)
         rows.append(("Config file", _name(known, folder), _sha256(known)))

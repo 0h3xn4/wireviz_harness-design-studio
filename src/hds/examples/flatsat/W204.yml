@@ -2,6 +2,13 @@
 metadata:
   title: 'W204 bench umbilical: check-out EGSE to table bracket (EXAMPLE)'
   pn: W204
+  company: <img src="logo/example-logo.svg" height="40" alt="logo"> EXAMPLE Flatsat Team
+  description: A harness of the flatsat example project of Harness Design Studio
+  notes: 'EXAMPLE data only: fictitious parts and values. Not a real design.'
+  authors:
+    Created: {name: EXAMPLE harness designer, date: '2026-12-15'}
+    Checked: {name: EXAMPLE AIT lead, date: '2026-12-16'}
+  template: {name: din-6771, sheetsize: A3}
   revisions:
     A: {date: '2026-12-15', name: EXAMPLE, changelog: First issue for the flatsat (EXAMPLE)}
 connectors:
@@ -12,8 +19,8 @@ connectors:
     manufacturer: EXAMPLE
     mpn: EX-DS25P-BS
     pins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
-    pinlabels: [UMB_TM_RX+, '', UMB_TC_TX+, '', OBC_RESET, '', GND, '', '', '', '', '', '', UMB_TM_RX-,
-      '', UMB_TC_TX-, '', '', '', '', '', '', '', '', '']
+    pinlabels: [UMB_TM_IN+, '', UMB_TC_OUT+, '', OBC_RESET, '', GND, '', '', '', '', '', SHIELD, UMB_TM_IN-,
+      '', UMB_TC_OUT-, '', '', '', '', '', '', '', '', '']
   P2:
     type: D-sub 15
     subtype: male
@@ -21,21 +28,22 @@ connectors:
     manufacturer: EXAMPLE
     mpn: EX-DS15P-BS
     pins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-    pinlabels: [UMB_TM_TX+, UMB_TM_TX-, UMB_TC_RX+, UMB_TC_RX-, '', OBC_RESET, '', GND, '', '', '', '',
-      '', '', '']
+    pinlabels: [UMB_TM_OUT+, UMB_TM_OUT-, UMB_TC_IN+, UMB_TC_IN-, '', OBC_RESET, GND, GND, '', '', '',
+      '', '', '', '']
+    notes: Mounted on the table bracket; mates W205 J1 (EXAMPLE)
 cables:
   C1:
-    type: Shielded twisted pairs + 2 wires
-    pn: EX-CBL-STP24-6
+    type: Shielded twisted pairs + 3 wires
+    pn: EX-CBL-STP24-7
     manufacturer: EXAMPLE
-    mpn: EX-M-CBL-STP24-6
-    wirecount: 6
-    colors: [WH, BU, WH, BU, BK, YE]
+    mpn: EX-M-CBL-STP24-7
+    wirecount: 7
+    colors: [WH, BU, WH, BU, BK, BK, YE]
     gauge: 24 AWG
     length: 3.0
     length_unit: m
     shield: true
 connections:
-- - SCOE_J1: [1, 14, 3, 16, 7, 5]
-  - C1: [1, 2, 3, 4, 5, 6]
-  - P2: [1, 2, 3, 4, 8, 6]
+- - SCOE_J1: [1, 14, 3, 16, 7, 7, 5]
+  - C1: [1, 2, 3, 4, 5, 6, 7]
+  - P2: [1, 2, 3, 4, 7, 8, 6]

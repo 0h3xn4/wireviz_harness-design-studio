@@ -67,6 +67,11 @@ from wireviz.DataClasses import MatePin
 from wireviz.wv_helper import expand, is_arrow
 
 WIRE_META_FIELDS = tuple(WireMeta.CHECKS)
+# The WireViz keys of a cable that the wire edits own (`set_cable` refuses them).
+CABLE_SHAPE_KEYS = (
+    "wirecount", "colors", "color_code", "wirelabels", "gauge", "gauge_unit", "show_equiv",
+    "length", "length_unit", "shield", "category",
+)  # fmt: skip
 # The sidecar fields of the shield of a cable (`wires.<cable>.s`).
 SHIELD_FIELDS = ("shield_end_a", "shield_end_b", "shield_pin_a", "shield_pin_b")
 #: The fields of an accessory (WireViz `additional_components`) that the Inspector edits, in its
@@ -647,6 +652,30 @@ class HarnessDoc:
             if k in ("pins", "pinlabels", "pincount", "style"):
                 raise DocError(f"Change {k} with the pin edits.")
             if v in (None, ""):
+                c.pop(k, None)
+            else:
+                c[k] = v
+
+    def set_cable(self, cable: str, **fields: Any) -> None:
+        """Set WireViz part fields of a cable (`type`, `pn`, `mpn`, `manufacturer`, ...); None
+        or an empty text removes one. A bundle may give a list with one value for each wire
+        (WireViz reads a list of a bundle per wire); another list length is refused. The
+        wires, colours, gauge, length and shield have their own edits."""
+        c = self.cables.get(cable)
+        if c is None:
+            raise DocError(f"There is no cable {cable}.")
+        for k, v in fields.items():
+            if k in CABLE_SHAPE_KEYS:
+                raise DocError(f"Change {k} with the wire edits.")
+            if isinstance(v, list | tuple):
+                count = int(c.get("wirecount") or len(c.get("colors") or ()))
+                if c.get("category") != "bundle" or len(v) != count:
+                    raise DocError(
+                        f"{cable}: a list of {k} needs a bundle with one value for each wire "
+                        f"({count}); give one value for the whole cable."
+                    )
+                v = [str(x) for x in v]
+            if v in (None, "", []):
                 c.pop(k, None)
             else:
                 c[k] = v

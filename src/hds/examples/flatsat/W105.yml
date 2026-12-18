@@ -2,6 +2,13 @@
 metadata:
   title: 'W105 RS422 TM/TC: OBC to transceiver (EXAMPLE)'
   pn: W105
+  company: <img src="logo/example-logo.svg" height="40" alt="logo"> EXAMPLE Flatsat Team
+  description: A harness of the flatsat example project of Harness Design Studio
+  notes: 'EXAMPLE data only: fictitious parts and values. Not a real design.'
+  authors:
+    Created: {name: EXAMPLE harness designer, date: '2026-12-15'}
+    Checked: {name: EXAMPLE AIT lead, date: '2026-12-16'}
+  template: {name: din-6771, sheetsize: A3}
   revisions:
     A: {date: '2026-12-15', name: EXAMPLE, changelog: First issue for the flatsat (EXAMPLE)}
 connectors:

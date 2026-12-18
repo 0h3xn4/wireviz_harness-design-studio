@@ -232,7 +232,7 @@ To print the hash of a connector now, type:
 harness-design-studio drc harness.yml --connector-hash J1
 ```
 
-The command prints the line to copy into the sidecar, for example `connectors.J1.checked_sha256: 3f9c...`. When a person changes what the hash covers, the rule `connector-check-stale` gives a warning: the check is stale. The record stays as it is. Check the connector again and record the new hash, the day and your name. The rule also gives a warning for a record that is not complete. Example (EXAMPLE data):
+The command prints the line to copy into the sidecar, for example `connectors.J1.checked_sha256: 3f9c...`. In the Workbench, select the connector and click **Copy check hash** in the inspector, then paste the hash into **Check hash**. When a person changes what the hash covers, the rule `connector-check-stale` gives a warning: the check is stale. The record stays as it is. Check the connector again and record the new hash, the day and your name. The rule also gives a warning for a record that is not complete. Example (EXAMPLE data):
 
 ```yaml
 connectors:

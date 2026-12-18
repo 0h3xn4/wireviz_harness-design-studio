@@ -104,3 +104,39 @@ def test_the_main_window_gives_its_config_folder_to_the_wires_tab(
 ) -> None:
     window.set_config_dir(tmp_path)
     assert window.wires.config_dir() == tmp_path
+
+
+def test_the_window_sets_the_source_of_a_value_and_the_library_settings(
+    qtbot: Any, tmp_path: Path
+) -> None:
+    """Recreatable in the Workbench (examples): `_sources.<key>` is the Source field of the key,
+    written with its value and removed with it; `library.json` (folder, exclude, kicad) is a
+    file of the Key list too."""
+    d = _dialog(qtbot, tmp_path)
+    d.key.setCurrentText("derating.max_voltage_drop_v")
+    assert d.source.isEnabled()
+    d.value.setText("0.5")
+    d.source.setText("EXAMPLE: the value of the project")
+    assert d.set_value() == [tmp_path / "derating.json"]
+    data = json.loads((tmp_path / "derating.json").read_text())
+    assert data["max_voltage_drop_v"] == 0.5
+    assert data["_sources"] == {"max_voltage_drop_v": "EXAMPLE: the value of the project"}
+    d.key.setCurrentText("emc.shield_end_a")
+    assert d.source.text() == ""
+    d.key.setCurrentText("derating.max_voltage_drop_v")
+    assert d.source.text() == "EXAMPLE: the value of the project"  # shown again
+    assert d.unset_value() == [tmp_path / "derating.json"]
+    data = json.loads((tmp_path / "derating.json").read_text())
+    assert "max_voltage_drop_v" not in data and "_sources" not in data
+    d.key.setCurrentText("library.exclude")
+    assert not d.source.isEnabled()
+    d.value.setText('["DBG*"]')
+    assert d.set_value() == [tmp_path / "library.json"]
+    d.key.setCurrentText("library.kicad.references")
+    d.value.setText('["J*", "P*"]')
+    d.set_value()
+    assert json.loads((tmp_path / "library.json").read_text()) == {
+        "exclude": ["DBG*"],
+        "kicad": {"references": ["J*", "P*"]},
+    }
+    assert config.library_kicad(tmp_path).references == ("J*", "P*")

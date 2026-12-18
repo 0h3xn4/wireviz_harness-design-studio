@@ -2,6 +2,13 @@
 metadata:
   title: 'W106 RS422 wheel data: ADCS to reaction wheel (EXAMPLE)'
   pn: W106
+  company: <img src="logo/example-logo.svg" height="40" alt="logo"> EXAMPLE Flatsat Team
+  description: A harness of the flatsat example project of Harness Design Studio
+  notes: 'EXAMPLE data only: fictitious parts and values. Not a real design.'
+  authors:
+    Created: {name: EXAMPLE harness designer, date: '2026-12-15'}
+    Checked: {name: EXAMPLE AIT lead, date: '2026-12-16'}
+  template: {name: din-6771, sheetsize: A3}
   revisions:
     A: {date: '2026-12-15', name: EXAMPLE, changelog: First issue for the flatsat (EXAMPLE)}
 connectors:
@@ -12,7 +19,7 @@ connectors:
     manufacturer: EXAMPLE
     mpn: EX-DS09P-BS
     pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
-    pinlabels: [WCMD_TX+, WCMD_TX-, WTLM_RX+, WTLM_RX-, GND, '', '', '', '']
+    pinlabels: [TX+, TX-, RX+, RX-, GND, '', '', '', '']
   RW1_J2:
     type: D-sub 9
     subtype: male
@@ -20,7 +27,7 @@ connectors:
     manufacturer: EXAMPLE
     mpn: EX-DS09P-BS
     pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
-    pinlabels: [WTLM_TX+, WTLM_TX-, WCMD_RX+, WCMD_RX-, GND, '', '', '', '']
+    pinlabels: [RS422_TXA, RS422_TXB, RS422_RXA, RS422_RXB, GND, '', '', '', '']
 cables:
   C1:
     type: Shielded twisted pairs + ground

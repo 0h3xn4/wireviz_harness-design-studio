@@ -40,9 +40,9 @@ connectors:
     manufacturer: EXAMPLE
     mpn: EX-DS15P-BS
     pins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-    pinlabels: [UMB_TM_TX+, UMB_TM_TX-, UMB_TC_RX+, UMB_TC_RX-, '', OBC_RESET, '', GND, '', '', '', '',
-      '', '', '']
-  J6:
+    pinlabels: [UMB_TM_OUT+, UMB_TM_OUT-, UMB_TC_IN+, UMB_TC_IN-, '', OBC_RESET, GND, GND, '', '', '',
+      '', '', '', SHIELD]
+  DBG:
     type: Micro-D 15
     subtype: female
     pn: FS-MD15-F
@@ -57,4 +57,4 @@ connections:
 - [J3]
 - [J4]
 - [J5]
-- [J6]
+- [DBG]
