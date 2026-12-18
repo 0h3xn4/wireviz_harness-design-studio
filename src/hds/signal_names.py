@@ -31,9 +31,10 @@ that would not make the two lines of a pair the same."""
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 # The words that are the two ends of one line, as the archive's table: the first transmits.
@@ -51,7 +52,9 @@ LINE_ENDS: tuple[tuple[str, str], ...] = (
 SAME_ENDINGS: tuple[tuple[str, str], ...] = (("+", "p"), ("-", "n"))
 OPPOSITE_ENDINGS: tuple[tuple[str, str], ...] = (("+", "-"), ("p", "n"), ("h", "l"), ("a", "b"))
 # The keys of `config/naming.json` that the comparison reads.
-NAMING_KEYS = ("line_ends", "same_endings", "prefixes")
+NAMING_KEYS = ("line_ends", "same_endings", "prefixes", "devices")
+# The keys that `devices` may give for one device (HF2-20): its own endings and prefixes.
+DEVICE_KEYS = ("same_endings", "prefixes")
 NAMING_FILE = "config/naming.json"
 
 _WORD = re.compile(r"[a-z]+|\d+|\+|(?<![a-z\d])-|-(?![a-z\d])|[^a-z\d\s_.+\-]", re.IGNORECASE)
@@ -97,6 +100,32 @@ class Naming:
     end_words: frozenset[str]
     same: Mapping[str, str]  # ending -> the ending that stands for its group
     prefixes: tuple[tuple[str, ...], ...]
+    # the values of naming.json, and those of each device (`devices`, by `device_key`)
+    values: Mapping[str, Any] = field(default_factory=dict, compare=False, hash=False)
+    devices: Mapping[str, Mapping[str, Any]] = field(
+        default_factory=dict, compare=False, hash=False
+    )
+
+    def at(self, *devices: str | None) -> Naming:
+        """The naming for two pins at the devices `devices` (`mates_device`): the project's,
+        with the `same_endings` and `prefixes` that `devices` of naming.json gives for each of
+        them (HF2-20). Endings that would make the two lines of a pair the same together with
+        the project's are left out, so a crossed pair is never hidden."""
+        keys = dict.fromkeys(device_key(d) for d in devices if d)
+        extra = [self.devices[k] for k in keys if k in self.devices]
+        extra = [e for e in extra if e]
+        if not extra:
+            return self
+        merged = dict(self.values)
+        merged.pop("devices", None)
+        for key in DEVICE_KEYS:
+            more = [x for e in extra for x in e.get(key, [])]
+            if more:
+                both = [*(merged.get(key) or []), *more]
+                if key == "same_endings" and same_endings_problem(both):
+                    continue
+                merged[key] = both
+        return naming_of(merged)
 
     def words(self, name: str) -> list[Word]:
         """The words of `name`, with an ending split off a line-end word (`TXA` is `TX A`)."""
@@ -123,10 +152,22 @@ def _pairs_of(value: object) -> list[tuple[str, str]]:
     ]
 
 
+def device_key(name: str | None) -> str:
+    """A device name as `devices` of naming.json is looked up: case and the separators (a space,
+    `_`, `.`, `-`) left out, as in a pin name (`_device_pattern`)."""
+    return " ".join(w for w in re.split(r"[\s_.\-]+", (name or "").strip().casefold()) if w)
+
+
 def naming_of(values: Mapping[str, Any] | None = None) -> Naming:
     """The naming of a project from the values of its `naming.json` (a value that is not correct
     is left out; `hds.config` refuses it when it reads the file). No values: the built-in one."""
     values = values or {}
+    devices: dict[str, Mapping[str, Any]] = {}
+    if devices_problem(values.get("devices")) == "":
+        for name, own in values["devices"].items():
+            devices[device_key(name)] = {
+                k: own[k] for k in DEVICE_KEYS if k in own and _device_value_ok(k, own[k])
+            }
     ends = list(LINE_ENDS)
     if line_ends_ok(values.get("line_ends")):
         ends += _pairs_of(values["line_ends"])
@@ -141,6 +182,8 @@ def naming_of(values: Mapping[str, Any] | None = None) -> Naming:
         end_words=frozenset(w for p in ends for w in p),
         same=_groups(same),
         prefixes=tuple(prefixes),
+        values=dict(values),
+        devices=devices,
     )
 
 
@@ -193,6 +236,28 @@ def prefixes_ok(value: object) -> bool:
         if not words or not all(w.word.isalnum() for w in words):
             return False
     return True
+
+
+def _device_value_ok(key: str, value: object) -> bool:
+    return same_endings_problem(value) == "" if key == "same_endings" else prefixes_ok(value)
+
+
+def devices_problem(value: object) -> str:
+    """Why `value` cannot be `devices` ("" when it can): a mapping of device name (as
+    `mates_device` writes it) to the `same_endings` and `prefixes` of that device only, for
+    example `{"VRWD6": {"same_endings": [["A", "P"]]}}` (HF2-20)."""
+    if not isinstance(value, Mapping) or not value:
+        return "a mapping of device name to its same_endings and prefixes"
+    for name, own in value.items():
+        if not isinstance(name, str) or not device_key(name):
+            return "device names that are not empty"
+        if not isinstance(own, Mapping) or not own or set(own) - set(DEVICE_KEYS):
+            return f"{name}: only same_endings and prefixes"
+        if "same_endings" in own and same_endings_problem(own["same_endings"]):
+            return f"{name}: same_endings: {same_endings_problem(own['same_endings'])}"
+        if "prefixes" in own and not prefixes_ok(own["prefixes"]):
+            return f"{name}: prefixes: a list of names of letters and digits"
+    return ""
 
 
 # ---- the comparison ------------------------------------------------------------------------------
@@ -297,6 +362,18 @@ def partner_relation(
     return ""
 
 
+def partner_named(
+    signal: str | None, devices: Iterator[str | None] | Sequence[str | None], own: str | None = None
+) -> bool:
+    """True when the pin name `signal` carries the name of one of the other devices `devices`
+    (`partner_rest`): `PL_TX` on the OBC. Such a name says whose line it is, not which way it
+    goes, so no direction is read from it (HF2-05)."""
+    mine = device_key(own)
+    return any(
+        partner_rest(signal, d, own) is not None for d in devices if d and device_key(d) != mine
+    )
+
+
 # ---- the hint ------------------------------------------------------------------------------------
 
 
@@ -312,47 +389,66 @@ def _hint_ending(a: Word, b: Word, n: Naming) -> bool:
     return other.isalpha() and other not in _PAIR_LETTERS and other not in n.same
 
 
-def _tries(x: str, y: str, n: Naming) -> Iterator[tuple[list[Word], list[Word], str]]:
+def _tries(x: str, y: str, n: Naming) -> Iterator[tuple[list[Word], list[Word], str, bool]]:
     """The words of the names `x` and `y`, with the first words of one name taken off (none
-    first), and the words taken off as the name writes them (`RS422`, `RS-422`)."""
+    first), the words taken off as the name writes them (`RS422`, `RS-422`), and whether they
+    were taken off `x`."""
     wa, wb = n.words(x), n.words(y)
-    yield wa, wb, ""
+    yield wa, wb, "", True
     for words, text, first in ((wa, x, True), (wb, y, False)):
         for k in range(1, len(words)):
             if not all(w.word.isalnum() for w in words[:k]):
                 break
             known = tuple(w.word for w in words[:k]) in n.prefixes  # named already
             taken = "" if known else text[words[0].start : words[k - 1].end]
-            yield (words[k:], wb, taken) if first else (wa, words[k:], taken)
+            yield (words[k:], wb, taken, True) if first else (wa, words[k:], taken, False)
 
 
-def naming_hint(a: str | None, b: str | None, naming: Naming | None = None) -> str:
+def naming_hint(
+    a: str | None,
+    b: str | None,
+    naming: Naming | None = None,
+    device_a: str | None = None,
+    device_b: str | None = None,
+) -> str:
     """For two names that do not pair (`relation`), the endings and the prefix that
     `naming.json` would need to pair them ("" when none would, or when they would make the two
-    lines of a pair the same): `add ["A", "P"] to same_endings and "RS422" to prefixes in
-    config/naming.json`."""
+    lines of a pair the same). With the devices of the two pins (`mates_device`), for the
+    device whose name is written its own way only (HF2-20): `add {"devices": {"VRWD6":
+    {"same_endings": [["A", "P"]]}}} to config/naming.json (for VRWD6 only)`; without them
+    `add ["A", "P"] to same_endings ... in config/naming.json (for every device of the
+    project)`."""
     n = naming or BUILT_IN
     x, y = (a or "").strip(), (b or "").strip()
     if not x or not y or relation(x, y, n):
         return ""
-    for pa, pb, taken in _tries(x, y, n):
+    for pa, pb, taken, on_a in _tries(x, y, n):
         if len(pa) != len(pb) or not pa:
             continue
         wa, wb = [w.word for w in pa], [w.word for w in pb]
         if taken and _compare(wa, wb, n):
-            return _hint_text(None, taken)
+            return _hint_text(None, taken, device_a if on_a else device_b)
         if _hint_ending(pa[-1], pb[-1], n) and _compare([*wa[:-1], "~"], [*wb[:-1], "~"], n):
-            return _hint_text((pa[-1].text, pb[-1].text), taken)
+            own_way = device_a if pa[-1].word not in _POLARITY else device_b
+            return _hint_text((pa[-1].text, pb[-1].text), taken, own_way)
     return ""
 
 
-def _hint_text(ending: tuple[str, str] | None, taken: str) -> str:
+def _hint_text(ending: tuple[str, str] | None, taken: str, device: str | None = None) -> str:
+    if device:
+        own: dict[str, Any] = {}
+        if ending is not None:
+            own["same_endings"] = [[ending[0].upper(), ending[1].upper()]]
+        if taken:
+            own["prefixes"] = [taken]
+        text = json.dumps({"devices": {device: own}}, ensure_ascii=False)
+        return f"add {text} to {NAMING_FILE} (for {device} only)"
     parts = []
     if ending is not None:
         parts.append(f'["{ending[0].upper()}", "{ending[1].upper()}"] to same_endings')
     if taken:
         parts.append(f'"{taken}" to prefixes')
-    return f"add {' and '.join(parts)} in {NAMING_FILE}"
+    return f"add {' and '.join(parts)} in {NAMING_FILE} (for every device of the project)"
 
 
 BUILT_IN = naming_of()

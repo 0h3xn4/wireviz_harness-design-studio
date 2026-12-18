@@ -66,7 +66,14 @@ from typing import Any
 
 import yaml
 from yaml.composer import ComposerError
-from yaml.events import AliasEvent
+from yaml.events import (
+    AliasEvent,
+    MappingEndEvent,
+    MappingStartEvent,
+    ScalarEvent,
+    SequenceEndEvent,
+    SequenceStartEvent,
+)
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from hds.adapter import (
@@ -405,66 +412,144 @@ def _stand_ins(names: Sequence[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _candidates(harness: Path, extra: Sequence[str | Path]) -> list[Path]:
-    """The files that `find_templates` reads: `extra` first, then the `.yaml` and `.yml` files of
-    `TEMPLATE_PLACES` (not the harness, no sidecars, no hidden files), at most `_MAX_SEARCHED`."""
-    out: list[Path] = []
-    for e in extra:
-        f = Path(e)
-        if f.is_file():
-            out.append(f)
+def _anchor_texts(text: str, name: str) -> dict[str, str]:
+    """The text of each anchored node of `text` (anchor -> the node as written, without the
+    anchor and with the white space made single), to tell whether two files define a template
+    in the same way."""
+    out: dict[str, str] = {}
+    open_: list[tuple[str, int, int]] = []  # anchor, start of its node, depth
+    depth = 0
+    try:
+        for event in yaml.parse(text, Loader=yaml.SafeLoader):
+            if isinstance(event, (MappingStartEvent, SequenceStartEvent)):
+                if event.anchor is not None and event.start_mark is not None:
+                    open_.append((str(event.anchor), event.start_mark.index, depth))
+                depth += 1
+            elif isinstance(event, (MappingEndEvent, SequenceEndEvent)):
+                depth -= 1
+                if open_ and open_[-1][2] == depth and event.end_mark is not None:
+                    anchor, start, _ = open_.pop()
+                    out[anchor] = text[start : event.end_mark.index]
+            elif isinstance(event, ScalarEvent) and event.anchor is not None:
+                if event.start_mark is not None and event.end_mark is not None:
+                    out[str(event.anchor)] = text[event.start_mark.index : event.end_mark.index]
+    except yaml.YAMLError as exc:
+        raise ToolImportError(yaml_error(name, exc, text)) from exc
+    return {a: " ".join(t.strip().removeprefix(f"&{a}").split()) for a, t in out.items()}
+
+
+class TemplatesConflictError(ToolImportError):
+    """More than one templates file next to the harness (or more than one of the files chosen)
+    defines a part template that the harness needs, and they define it differently (HF2-17):
+    the import does not pick one. `anchors` are the templates, `files` the files."""
+
+    def __init__(self, name: str, anchors: Sequence[str], files: Sequence[Path]) -> None:
+        self.anchors = tuple(anchors)
+        self.files = tuple(files)
+        shown = ", ".join("*" + a for a in self.anchors[:5])
+        more = f" (and {len(self.anchors) - 5} more)" if len(self.anchors) > 5 else ""
+        super().__init__(
+            f"{name}: the templates files {', '.join(str(f) for f in self.files)} define the "
+            f"part template {shown}{more} differently. The import does not pick one. Give the "
+            "templates file to use (on the command line: --templates FILE), or move the old "
+            "file away."
+        )
+
+
+def _candidate_tiers(
+    harness: Path, extra: Sequence[str | Path], preferred: Sequence[str | Path] = ()
+) -> list[list[Path]]:
+    """The files that `find_templates` reads, in tiers that it asks in turn: the files
+    `preferred` (chosen by the person for this import), then the `.yaml` and `.yml` files of
+    `TEMPLATE_PLACES` next to the harness (not the harness, no sidecars, no hidden files), then
+    `extra` (the files chosen for an earlier import, HF2-06). Each file once, at most
+    `_MAX_SEARCHED` in all."""
+    near: list[Path] = []
     for place in TEMPLATE_PLACES:
         folder = Path(os.path.normpath(harness.parent / place))
         try:
             if folder.is_dir():
-                out += template_files([folder])
+                near += template_files([folder])
         except (ToolImportError, OSError):
             continue  # a folder without templates files, or one that cannot be read
-    me = harness.resolve()
-    unique: dict[Path, Path] = {}
-    for f in out:
-        try:
-            key = f.resolve()
-        except OSError:
-            continue
-        if key != me and key not in unique:
-            unique[key] = f
-    return list(unique.values())[:_MAX_SEARCHED]
+    given = [[Path(e) for e in files if Path(e).is_file()] for files in (preferred, extra)]
+    seen = {harness.resolve()}
+    count = 0
+    tiers: list[list[Path]] = []
+    for tier in (given[0], near, given[1]):
+        kept: list[Path] = []
+        for f in tier:
+            try:
+                key = f.resolve()
+            except OSError:
+                continue
+            if key not in seen and count < _MAX_SEARCHED:
+                seen.add(key)
+                kept.append(f)
+                count += 1
+        tiers.append(kept)
+    return tiers
 
 
 def find_templates(
-    harness: str | Path, needed: Sequence[str], extra: Sequence[str | Path] = ()
+    harness: str | Path,
+    needed: Sequence[str],
+    extra: Sequence[str | Path] = (),
+    preferred: Sequence[str | Path] = (),
 ) -> list[Path]:
     """The templates files that define all the templates `needed` of the harness file `harness`
     (and the templates that those files use in turn), in an order that defines each template
-    before it is used; [] when they are not all found. It reads the files `extra` (for example
-    the files chosen last time) and the templates files next to the harness (`TEMPLATE_PLACES`).
-    A file that cannot be read is skipped. Reads only; YAML with the safe loader."""
+    before it is used; [] when they are not all found. A template comes from the first tier of
+    files that defines it (`_candidate_tiers`): the files `preferred`, then the templates files
+    next to the harness (`TEMPLATE_PLACES`), then the files `extra` (for example the files
+    chosen last time), so that a file of an earlier project never wins over the file next to
+    the harness. Raises `TemplatesConflictError` when two files of one tier define a needed
+    template differently. A file that cannot be read is skipped. Reads only; YAML with the
+    safe loader."""
     path = Path(harness)
+    tiers = _candidate_tiers(path, extra, preferred)
     defines: dict[Path, set[str]] = {}
     uses: dict[Path, set[str]] = {}
-    for f in _candidates(path, extra):
+    bodies: dict[Path, dict[str, str]] = {}
+    for f in (f for tier in tiers for f in tier):
         try:
-            found, used = _anchors(_one_document(_read(f)), f.name)
+            text = _one_document(_read(f))
+            found, used = _anchors(text, f.name)
+            if found:
+                bodies[f] = _anchor_texts(text, f.name)
         except ToolImportError:
             continue
         if found:
             defines[f] = found
             uses[f] = {a for a, _ in used}
+    conflicts: dict[str, list[Path]] = {}
+
+    def owner_of(a: str) -> Path | None:
+        for tier in tiers:
+            having = [f for f in tier if a in defines.get(f, ())]
+            if having:
+                if len({bodies[f].get(a) for f in having}) > 1:
+                    conflicts[a] = having
+                return having[0]
+        return None
+
     owner: dict[str, Path] = {}
-    for f, found in defines.items():  # the first file that defines a template wins
-        for a in found:
-            owner.setdefault(a, f)
     chosen: list[Path] = []
     todo = list(needed)
     while todo:
         a = todo.pop(0)
-        if a not in owner:
+        if a in owner:
+            continue
+        src = owner_of(a)
+        if src is None:
             return []
-        f = owner[a]
-        if f not in chosen:
-            chosen.append(f)
-            todo += [u for u in uses[f] if u not in defines[f]]
+        owner[a] = src
+        if src not in chosen:
+            chosen.append(src)
+            todo += [u for u in uses[src] if u not in defines[src]]
+    if conflicts:
+        files = list(dict.fromkeys(f for fs in conflicts.values() for f in fs))
+        raise TemplatesConflictError(path.name, list(conflicts), files)
     files = list(defines)
     chosen.sort(key=files.index)  # the order of the folder, as the tool reads it
     ordered: list[Path] = []  # each file after the files that define what it uses
@@ -1403,9 +1488,10 @@ def import_tool_files(
     templates: Sequence[str | Path] = (),
     *,
     extra_templates: Sequence[str | Path] = (),
+    preferred_templates: Sequence[str | Path] = (),
     by_position: bool = False,
     without_templates: bool = False,
-    length_unit: str | None = None,
+    length_unit: str | Mapping[str, str] | None = None,
     write: bool = True,
     misfits: list[tuple[str, str, int, int]] | None = None,
     bare: list[tuple[str, str, str]] | None = None,
@@ -1415,8 +1501,10 @@ def import_tool_files(
     order. A file that fails gets its `problem` and the others go on. Two files with the same
     output file, or an output that would replace an input file, are problems too. `templates`
     are used for every file; without them, the templates files of each file are looked for
-    (`find_templates`, also among `extra_templates`). `without_templates`: a file whose templates
-    are not found is imported with stand-ins (`import_tool_harness`). `write=False`
+    (`find_templates`: first among `preferred_templates`, then next to the file, then among
+    `extra_templates`). `without_templates`: a file whose templates are not found is imported
+    with stand-ins (`import_tool_harness`). `length_unit`: one unit for every file, or a unit
+    for each file by its name (HF2-16; a file not in it keeps its bare lengths). `write=False`
     writes nothing (a trial: the results, `misfits` and `bare` tell what to ask the person).
     `misfits` gets (`<file>: <part>`, key, values, pins) of each pinlevel or pinfunction list
     of another length, `bare` gets (file, cable, length) of each length without a unit."""
@@ -1446,8 +1534,13 @@ def import_tool_files(
             used: list[str | Path] = list(templates)
             if not used:
                 needed = templates_needed(src)
-                result.templates = find_templates(src, needed, extra_templates) if needed else []
+                result.templates = (
+                    find_templates(src, needed, extra_templates, preferred_templates)
+                    if needed
+                    else []
+                )
                 used = list(result.templates)
+            unit = length_unit.get(src.name) if isinstance(length_unit, Mapping) else length_unit
             file_misfits: list[tuple[str, str, int, int]] = []
             file_bare: list[tuple[str, str]] = []
             doc, result.notes = import_tool_harness(
@@ -1456,7 +1549,7 @@ def import_tool_files(
                 by_position=by_position,
                 misfits=file_misfits,
                 without_templates=without_templates,
-                length_unit=length_unit,
+                length_unit=unit,
                 bare=file_bare,
             )
             if write:
@@ -1684,6 +1777,7 @@ def import_tool_templates(
 __all__ = [
     "MAX_BYTES",
     "PLACEHOLDERS",
+    "TemplatesConflictError",
     "ToolHarnessDoc",
     "ToolImportError",
     "find_templates",

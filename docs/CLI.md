@@ -35,6 +35,8 @@ This page describes each command and each option of the Harness Design Studio co
 | `1` | The command found a problem: an open DRC error, a file that is missing or not correct, a WireViz error, a failed step of `export`, an output that `export --check` finds stale, modified or missing, a row that `import-parts` or `wires` cannot use, a library entry that cannot be read or saved. The message is on the standard error stream (for `export --check`, on the standard output stream). |
 | `2` | Wrong use of the command: an unknown command or option, a missing argument, an unknown format or profile, `--reviewed` without `--apply-profile`, or an unknown file or key for `config --set` or `--unset`. Harness Design Studio without a command also gives `2`. |
 
+The command `import-tool` also gives `3`: the files are written, but cable lengths stay without a unit and no `--length-unit` was given, so WireViz reads them in metres. See [harness-design-studio import-tool](#harness-design-studio-import-tool).
+
 The command `diff` is different: it gives `0` when the harnesses are equal, `1` when they are different, and `2` for wrong use or a file that it cannot read. See [harness-design-studio diff](#harness-design-studio-diff). The command `verify` is the same: `0` when the harness matches the ICD, `1` when it does not, and `2` for wrong use or a file that it cannot read. See [harness-design-studio verify](#harness-design-studio-verify).
 
 A damaged file never gives a traceback. The command prints one message and gives code `1` (`2` for `diff` and `verify`). The message gives the file, the line and the column when they are known, for example:
@@ -1002,11 +1004,11 @@ Imports a harness file of the tool format (see below) as a pure WireViz `.yml` f
 | Option | Meaning |
 | --- | --- |
 | `file` | The harness file of the tool (`.yaml`). Give several files, or a folder, to import them all at once (see [Many files at once](#many-files-at-once)). |
-| `--templates FILE` | A templates file of the tool, or its templates folder (each `.yaml` and `.yml` file in it, in the order of the names). Give it one time for each file or folder. The command puts their text in front of `file`, as the tool does, so that `<<: *name` finds its part. Without `--templates`, the command looks for the templates files in the folder of `file`, in its `templates` folder and in the `templates` folder next to it, uses them when they hold all the templates that `file` needs, and prints `templates file found: <path>` for each. |
+| `--templates FILE` | A templates file of the tool, or its templates folder (each `.yaml` and `.yml` file in it, in the order of the names). Give it one time for each file or folder. The command puts their text in front of `file`, as the tool does, so that `<<: *name` finds its part. Without `--templates`, the command looks for the templates files in the folder of `file`, in its `templates` folder and in the `templates` folder next to it, uses them when they hold all the templates that `file` needs, and prints `templates file found: <path>` for each. When two of those files define a template that `file` needs differently (an old and a new revision side by side), the command picks none: it stops with code `1` and names the files and the templates; give the right one with `--templates`. Two files with the same text are fine. |
 | `--without-templates` | Import a part whose template is not found with only the pins and wires that the harness uses, and no type or part number. The part gets a WireViz note `Template <name> not found` (on the drawing), and the first note of the command says so. A part that no wire uses is left out (a note). |
 | `-o OUT.yml`, `--output OUT.yml` | The WireViz file to write. It must end with `.yml` or `.yaml` and must not be an input file (code `2`). With several files or a folder, or when `-o` is a folder that is there, `-o` is the output folder (made if it is not there); a name that ends with `.yml` gives code `2`. |
 | `--by-position` | Read a `pinlevel` or `pinfunction` list with more or fewer values than pins in the order of the pins, as the tool reads it. Without it, such a list is not written (a note), because its values may not belong to the pins they would land on. |
-| `--length-unit m`, `--length-unit mm` | The unit of the cable lengths without a unit (`length: 100.0`). The unit is written into the `.yml` (`length: 100` with `length_unit: mm`), with a note for each cable. Without it, such a length stays as written, and a note says that WireViz reads it in metres. The command does not guess the unit: a length in mm read as m orders 1000 times the wire. A length with its unit, and a length of 0, do not change. |
+| `--length-unit m`, `--length-unit mm` | The unit of the cable lengths without a unit (`length: 100.0`). The unit is written into the `.yml` (`length: 100` with `length_unit: mm`), with a note for each cable. Without it, such a length stays as written, a note says that WireViz reads it in metres, the last line says how many lengths have no unit, and the exit code is `3` (the files are written all the same), so that a script sees it. The command does not guess the unit: a length in mm read as m orders 1000 times the wire. A length with its unit, and a length of 0, do not change. |
 
 The command prints `note: ...` for each note, then `wrote <path>` for each file. Read the notes: they tell what the import did not take over, and what you must check. In a note, a name with a comma is in quotes (`"Single wire, PTFE, red"` is one cable).
 
@@ -1030,14 +1032,14 @@ A file that fails does not stop the others. The command prints the name of each 
 
 ```
 summary: 2 of 3 files imported into imported
-FILE                              NOTES  PROBLEM
-EXAMPLE_HTV32-inside.yaml         2      -
-EXAMPLE_SAT_RW-D01-P02-H101.yaml  5      -
-EXAMPLE_TH1-VRW_StandAlone.yaml   -      EXAMPLE_TH1-VRW_StandAlone.yaml, line 14: the part template *microd25mpigtail is not found ...
+FILE                              NOTES  BARE LENGTHS  PROBLEM
+EXAMPLE_HTV32-inside.yaml         2      0             -
+EXAMPLE_SAT_RW-D01-P02-H101.yaml  5      2             -
+EXAMPLE_TH1-VRW_StandAlone.yaml   -      -             EXAMPLE_TH1-VRW_StandAlone.yaml, line 14: the part template *microd25mpigtail is not found ...
 Lengths without a unit (WireViz reads them in metres) in 1 of the files: import again with --length-unit m or --length-unit mm to write the unit.
 ```
 
-Without `--length-unit`, the last line says how many files have lengths without a unit. Two files with the same name, or an output file that would replace an input file, are problems of that file. An old `.yml` in the folder is replaced; the old file stays as `<file>.bak`. The code is `0` when every file was imported, `1` when one was not, and `1` when the folder holds no harness file.
+Without `--length-unit`, the column `BARE LENGTHS` gives the number of cable lengths without a unit of each file, and the last line says how many files have them. Two files with the same name, or an output file that would replace an input file, are problems of that file. An old `.yml` in the folder is replaced; the old file stays as `<file>.bak`. The code is `0` when every file was imported, `1` when one was not, and `1` when the folder holds no harness file; `3` when every file was imported but lengths stay without a unit (no `--length-unit`). The Workbench asks for the unit before it writes, and with several files it also offers **Choose per file…**, which asks for each file.
 
 ### The tool format
 
