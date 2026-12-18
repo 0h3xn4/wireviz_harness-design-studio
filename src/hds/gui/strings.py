@@ -1409,6 +1409,56 @@ UPDATE_FROM_LIBRARY_TIP: Final = (
     "names (rule library-drift). Their wires, mates, label and own pin labels stay. It asks "
     "first when a connector was changed in this harness."
 )
+# Where an entry is used and its update in every harness of the project (R68)
+USED_IN_ONE: Final = "Used in 1 harness of {folder}{edited}: {names}"
+USED_IN_N: Final = "Used in {n} harnesses of {folder}{edited}: {names}"
+USED_IN_NONE: Final = "Used in no harness of {folder}."
+USED_EDITED: Final = " ({n} changed here)"
+USED_NAME: Final = "{harness} {connector} ({state})"
+USED_MORE: Final = "; and {n} more (Update harnesses of the project… lists them all)"
+USED_UNREADABLE: Final = " {n} file(s) of the folder cannot be read, first {name}: {why}"
+USED_NO_PROJECT: Final = (
+    "Used in: open or save a harness, and the harnesses of its folder that use the selected "
+    "entry are listed here."
+)
+#: The words of each state of `hds.library_users` (the side of the rule library-drift).
+USED_STATES: Final[dict[str, str]] = {
+    "same": "same",
+    "library changed": "library changed",
+    "changed here": "changed here",
+    "both": "library changed and changed here",
+    "differs": "differs",
+    "not in the library": "not in the library",
+}
+UPDATE_PROJECT: Final = "Update harnesses of the project…"
+UPDATE_PROJECT_TIP: Final = (
+    "Take the library version of the selected connector entry in each harness of the project "
+    "folder that uses it. You see the list of harnesses with ticks first."
+)
+UPDATE_PROJECT_TITLE: Final = "Update {entry} in the harnesses of the project"
+UPDATE_PROJECT_TEXT: Final = (
+    "Each ticked harness of {folder} takes the library version of {entry} and is saved once, "
+    "with a .bak copy. A harness whose connector was changed here is not ticked: tick it only "
+    "to overwrite that edit."
+)
+UPDATE_PROJECT_COLUMNS: Final = ("Harness", "Connectors", "State", "Note")
+UPDATE_PROJECT_LIST: Final = "Harnesses to update"
+UPDATE_PROJECT_CHANGES: Final = "What changes in the selected harness"
+UPDATE_TICKED: Final = "Update ticked harnesses"
+UPDATE_PROJECT_SAME: Final = "Already the same as the entry: {names}."
+UPDATE_PROJECT_NOTHING: Final = (
+    "Every harness of {folder} that uses {entry} matches it; nothing to update."
+)
+UPDATE_PROJECT_NONE: Final = "No harness of {folder} uses {entry}."
+UPDATE_PROJECT_UNSAVED: Final = "open here with unsaved edits: save or undo them first"
+UPDATE_PROJECT_EDITED: Final = "changed here: tick it to overwrite the edit"
+UPDATE_PROJECT_DONE: Final = (
+    "Updated {n} harness(es) from {entry}: {names}. Each file has a .bak copy."
+)
+UPDATE_PROJECT_LEFT: Final = " Left as they were: {items}."
+UPDATE_PROJECT_NONE_TICKED: Final = "No harness is ticked; nothing changed."
+UPDATE_PROJECT_FAILED: Final = "{entry} cannot be updated: {error}"
+UNDO_UPDATE_PROJECT: Final = "Update {entry} from the library (all harnesses of the project)"
 NO_LIBRARY_ENTRY: Final = (
     "{cid} names no library entry. Add the connector from the library, or write the entry name "
     "into the sidecar (connectors.{cid}.library)."

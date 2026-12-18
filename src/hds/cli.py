@@ -26,6 +26,10 @@
     harness-design-studio library add ENTRY <file.yml> (--dir DIR | --config DIR)
     harness-design-studio library update <file.yml> CONNECTOR (--dir DIR | --config DIR)
                                          [--force]
+    harness-design-studio library update --project DIR ENTRY (--dir DIR | --config DIR)
+                                         [--dry-run] [--force]
+    harness-design-studio library used [ENTRY] [--project DIR] (--dir DIR | --config DIR)
+                                       [--json]
     harness-design-studio library save <file.yml> ITEM (--dir DIR | --config DIR)
                                        [--name NAME] [--replace]
     harness-design-studio library devices (--dir DIR | --config DIR)
@@ -774,6 +778,10 @@ def cmd_library(args: argparse.Namespace) -> int:
                     _out(f"wrote {p}")
         return OK
     lib = load_library(folder)
+    if args.action == "used":
+        return library_used(args, lib)
+    if args.action == "update" and args.project is not None:
+        return library_update_project(args, lib)
     if args.action == "update":
         return library_update(args, lib)
     if args.action == "add":
@@ -856,6 +864,82 @@ def library_update(args: argparse.Namespace, lib: Library) -> int:
         if p is not None:
             _out(f"wrote {p}")
     return OK
+
+
+def library_used(args: argparse.Namespace, lib: Library) -> int:
+    """`library used`: each connector of the harnesses of the project folder whose sidecar
+    `library` names the entry (each entry without ENTRY), with its drift state (R68)."""
+    import json
+
+    from hds.library import LibraryError
+    from hds.library_users import library_users
+
+    folder = Path(args.project)
+    if not folder.is_dir():
+        raise LibraryError(f"There is no project folder {folder}.")
+    users = library_users(folder, lib, args.entry)
+    for path, why in users.problems:
+        _err(f"{path.name}: cannot be read: {why}")
+    if args.json:
+        _out(json.dumps(users.to_dict(), indent=2))
+        return FAIL if users.problems else OK
+    entries = [args.entry] if args.entry else users.entries()
+    if not entries:
+        _out(f"{folder}: no harness names a library entry")
+    for name in entries:
+        _out(f"{name}: {users.summary(name)} of {folder}")
+        for u in users.of(name):
+            _out(f"  {u.harness} {u.connector}: {u.state}")
+    return FAIL if users.problems else OK
+
+
+def library_update_project(args: argparse.Namespace, lib: Library) -> int:
+    """`library update --project DIR ENTRY`: the library version of the entry in each harness
+    of the project folder that uses it (R68). A harness with a connector changed here keeps it
+    unless `--force` is given; `--dry-run` writes nothing. Each harness is written once, with
+    its `.bak`. Code 1 when a harness was left as it was or cannot be read."""
+    from hds.library import LibraryError
+    from hds.library_users import plan_update, write_update
+
+    if args.connector or args.all:
+        raise UsageError("with --project, give the entry only (no connectors, no --all).")
+    folder = Path(args.project)
+    if not folder.is_dir():
+        raise LibraryError(f"There is no project folder {folder}.")
+    entry = args.file
+    plan = plan_update(folder, lib, entry)
+    for path, why in plan.problems:
+        _err(f"{path.name}: cannot be read: {why}")
+    for harness in plan.same:
+        _out(f"{harness}: matches the library entry {entry}; nothing to update")
+    if not plan.updates:
+        if not plan.same:
+            _out(f"{folder}: no harness uses the library entry {entry}")
+        return FAIL if plan.problems else OK
+    if args.dry_run:
+        for item in plan.updates:
+            keep = item.ticked or args.force
+            verb = "would update" if keep else f"would keep ({item.why}; give --force)"
+            _out(f"{item.harness}: {verb} {', '.join(item.connectors)}:")
+            for line in item.lines():
+                _out(f"  {line}")
+        return FAIL if plan.problems else OK
+    result = write_update(plan, force=args.force)
+    for harness, lines, written in result.updated:
+        _out(f"{harness}: updated from the library entry {entry}:")
+        for line in lines:
+            _out(f"  {line}")
+        for p in written:
+            _out(f"wrote {p}")
+    for harness, why in result.left:
+        _out(f"{harness}: left as it was: {why}")
+    if result.left:
+        n = len(result.left)
+        _out(
+            f"{n} harness{'' if n == 1 else 'es'} left as {'it was' if n == 1 else 'they were'}; "
+            "--force updates a harness changed here"
+        )
+    return FAIL if result.left or plan.problems else OK
 
 
 def library_devices(args: argparse.Namespace, folder: Path) -> int:
@@ -1887,13 +1971,26 @@ def build_parser() -> argparse.ArgumentParser:
         "update",
         help="take the library version of a connector added from the library (library-drift)",
     )
-    q.add_argument("file", help="the WireViz .yml file to change")
+    q.add_argument(
+        "file",
+        help="the WireViz .yml file to change; with --project, the library entry to update",
+    )
     q.add_argument(
         "connector",
         nargs="*",
         help="the connectors; the sidecar library of each names its entry",
     )
     lib_args(q)
+    q.add_argument(
+        "--project",
+        metavar="DIR",
+        help="update the entry FILE in each harness of the project folder DIR that uses it",
+    )
+    q.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="with --project: say what the update would change and write nothing",
+    )
     q.add_argument(
         "--all",
         action="store_true",
@@ -1906,6 +2003,15 @@ def build_parser() -> argparse.ArgumentParser:
         "since the add (sidecar library_hash); without it the update lists what it would "
         "overwrite and changes nothing",
     )
+    q = acts.add_parser(
+        "used", help="list the harnesses of a project that use a library entry, with their state"
+    )
+    q.add_argument("entry", nargs="?", help="the entry name (default: each entry used)")
+    q.add_argument(
+        "--project", metavar="DIR", default=".", help="the project folder (default: this folder)"
+    )
+    lib_args(q)
+    q.add_argument("--json", action="store_true", help="print JSON")
     q = acts.add_parser("save", help="save a connector or cable of a harness to the library")
     q.add_argument("file", help="the WireViz .yml file")
     q.add_argument("item", help="the connector or cable to save")

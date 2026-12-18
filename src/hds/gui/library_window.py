@@ -17,7 +17,10 @@ selection".
 - "Save selection": the selected connector (or cable) of the harness goes to the library.
 - "Update from library": the selected connector of the harness takes the version of the library
   entry that its sidecar `library` names (`hds.library.update_entry`, rule library-drift), in
-  one undo step; a connector that matches its entry is left as it is."""
+  one undo step; a connector that matches its entry is left as it is.
+- "Used in" (R68): under the preview of a connector entry, the harnesses of the project folder
+  (the folder of the open harness) that use it, with their state; "Update harnesses of the
+  project…" opens the list with ticks (`hds.gui.library_users`)."""
 
 from __future__ import annotations
 
@@ -41,6 +44,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label, place_new
+from hds.gui.library_users import ProjectUpdateDialog, open_docs, users_text
 from hds.gui.theme import mark
 from hds.library import (
     CableEntry,
@@ -60,6 +64,7 @@ from hds.library import (
     search_library,
     update_entry,
 )
+from hds.library_users import library_users
 from hds.yaml_writer import HarnessDoc
 
 ENTRY_COLUMNS = S.ENTRY_COLUMNS
@@ -123,10 +128,13 @@ class LibraryWindow(Dialog):
         store: DocStore,
         config_folder: Callable[[], Path | None] = lambda: None,
         parent: QWidget | None = None,
+        project_folder: Callable[[], Path | None] = lambda: None,
     ) -> None:
         super().__init__(S.LIBRARY_TITLE, parent)
         self.store = store
         self.config_folder = config_folder
+        self.project_folder = project_folder
+        self.project_update: ProjectUpdateDialog | None = None
         self.library: Library | None = None
         self.items: list[LibraryItem] = []
         self.box.addWidget(note_label(S.LIBRARY_TEXT))
@@ -147,6 +155,14 @@ class LibraryWindow(Dialog):
         self.preview.setRootIsDecorated(False)
         self.preview.setAccessibleName(S.LIBRARY_PREVIEW)
         self.box.addWidget(self.preview, 1)
+        self.used = note_label()  # Used in: the harnesses of the project with this entry (R68)
+        self.used.setAccessibleName(S.UPDATE_PROJECT_LIST)
+        self.project_button = QPushButton(S.UPDATE_PROJECT)
+        self.project_button.setToolTip(S.UPDATE_PROJECT_TIP)
+        self.project_button.clicked.connect(self.show_project_update)
+        used_row = _button_row(self.project_button)
+        used_row.insertWidget(0, self.used, 1)
+        self.box.addLayout(used_row)
         self.outcome = note_label()
         # a line of about 70 characters; a width in characters follows the font and the scale
         self.outcome.setMinimumWidth(self.outcome.fontMetrics().averageCharWidth() * 70)
@@ -302,11 +318,47 @@ class LibraryWindow(Dialog):
                 [e.connector, e.connector_meta.interface or "", e.type or ""] for e in thing.entries
             ]
         self.preview.setHeaderLabels(list(headers))
+        self._show_users(thing.name if isinstance(thing, LibraryEntry) else None)
         for row in rows:
             self.preview.addTopLevelItem(QTreeWidgetItem(row))
         for i in range(len(headers)):
             self.preview.resizeColumnToContents(i)
         self._update_buttons()
+
+    # ---- where the entry is used (R68) --------------------------------------------------------
+    def _project(self) -> Path | None:
+        folder = self.project_folder()
+        return folder if folder is not None and folder.is_dir() else None
+
+    def _show_users(self, entry: str | None) -> None:
+        """The Used in line of the connector entry `entry` (hidden for a device or a cable)."""
+        folder = self._project()
+        self.used.setVisible(entry is not None)
+        self.project_button.setVisible(entry is not None)
+        self.project_button.setEnabled(entry is not None and folder is not None)
+        if entry is None or self.library is None:
+            return
+        if folder is None:
+            self.used.setText(S.USED_NO_PROJECT)
+            return
+        users = library_users(folder, self.library, entry, open_docs(self.store, folder))
+        self.used.setText(users_text(users, entry))
+
+    def show_project_update(self) -> ProjectUpdateDialog | None:
+        """Update harnesses of the project…: the harnesses that use the selected connector entry,
+        with ticks."""
+        entry = self.selected_entry()
+        folder = self._project()
+        if entry is None or folder is None or self.library is None:
+            self.outcome.setText(S.SELECT_ENTRY if entry is None else S.USED_NO_PROJECT)
+            return None
+        if self.project_update is not None:
+            self.project_update.close()
+        dialog = ProjectUpdateDialog(self.store, self.library, folder, entry.name, self)
+        dialog.updated.connect(self._show_preview)
+        self.project_update = dialog
+        dialog.present()
+        return dialog
 
     # ---- add and save -----------------------------------------------------------------------
     def selected_connector(self) -> str | None:
