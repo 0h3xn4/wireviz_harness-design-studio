@@ -294,7 +294,7 @@ class Properties(QWidget):
                 self.library.addItem(dev, dev)
             self.library.setEditText(block.library or "")
             self.block_reqs.setText(reqs_text(block.reqs))
-            self.block_fields.show(d.fields_of(block), block.fields)
+            self.block_fields.show(d.fields_of(block), block.fields, sel[0])
             self.block_notes.setText(block.notes or "")
             links = [
                 S.BLK_LINK_STATE.format(
@@ -327,7 +327,7 @@ class Properties(QWidget):
                 iface.type,
             )
             self.if_reqs.setText(reqs_text(iface.reqs))
-            self.if_fields.show(d.fields_of(iface), iface.fields)
+            self.if_fields.show(d.fields_of(iface), iface.fields, sel[0])
             self.if_notes.setText(iface.notes or "")
             self.needs.setText(models_text(d, iface))
             self.if_status.setText(self.editor.status_text(iface.id))
@@ -456,9 +456,9 @@ class Properties(QWidget):
         )
 
     def _refused(self, reason: str) -> None:
-        """A typed value that cannot be used: the status bar says why, the panel fills again."""
+        """A typed value that cannot be used: the status bar says why; the typed text stays in
+        its field, marked, so that nobody takes the old value for the new one (HF3-07)."""
         self.editor.show_message(reason)
-        self.fill()
 
     def _reqs(self, field: QLineEdit, path: str) -> tuple[str, ...] | None:
         """The requirement IDs typed in `field`; None when they are refused (the status bar

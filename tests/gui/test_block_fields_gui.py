@@ -119,7 +119,9 @@ def test_a_number_field_refuses_a_text_and_a_cleared_value_goes(
     _select(w, "block:OBC")
     _type(w, w.properties.block_fields, "Power", "lots")
     assert "give a number" in w.last_message
-    assert w.properties.block_fields.edits["Power"].text() == "5"  # the value of the diagram
+    # the typed text stays, marked (HF3-07); the diagram keeps its value
+    assert w.properties.block_fields.edits["Power"].text() == "lots"
+    assert w.properties.block_fields.edits["Power"].property("refused") is True
     assert load_blocks(folder / FILE_NAME).block("OBC").fields[0] == ("Power", 5)  # type: ignore[union-attr]
     _type(w, w.properties.block_fields, "Colour", "")  # the unknown field goes
     assert load_blocks(folder / FILE_NAME).block("OBC").fields == (("Power", 5),)  # type: ignore[union-attr]

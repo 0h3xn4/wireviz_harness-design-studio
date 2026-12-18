@@ -1195,8 +1195,8 @@ harness-design-studio types add SECTION KEY [DIR] [--name TEXT] [--models] [--no
 harness-design-studio types picture KEY PICTURE [DIR] [--config DIR] [--dry-run]
 harness-design-studio types rename SECTION OLD NEW [DIR] [--config DIR] [--dry-run]
 harness-design-studio types remove SECTION KEY [DIR] [--replace-with NAME] [--config DIR] [--dry-run]
-harness-design-studio types field SECTION KEY NAME [DIR] [--unit UNIT] [--number | --text] [--sum | --no-sum] [--config DIR] [--dry-run]
-harness-design-studio types field-rename SECTION KEY OLD NEW [DIR] [--config DIR] [--dry-run]
+harness-design-studio types field SECTION KEY NAME [DIR] [--unit UNIT] [--number | --text] [--sum | --no-sum] [--all-types] [--config DIR] [--dry-run]
+harness-design-studio types field-rename SECTION KEY OLD NEW [DIR] [--all-types] [--config DIR] [--dry-run]
 harness-design-studio types field-remove SECTION KEY NAME [DIR] [--drop-values] [--config DIR] [--dry-run]
 ```
 
@@ -1218,6 +1218,7 @@ Lists, adds, renames and removes the block types, models, interface types, harne
 | `--unit UNIT` | `field`: the unit of the value (`W`, `kg`, `Mbit/s`); `''` takes it away. |
 | `--number`, `--text` | `field`: the field holds a number, or a text (the default for a new field). |
 | `--sum`, `--no-sum` | `field` of a block type: a number field that the outputs add up per subsystem (`--sum` makes it a number field), or no longer. An interface type has no sum (code `2`). |
+| `--all-types` | `field`, `field-rename`: change or rename the field of that name of every other type of `SECTION` too. Without it only the type `KEY` changes, and the command names the other types that have a field of that name (they keep theirs). |
 | `--drop-values` | `field-remove`: the values of the field in `system.blocks.yaml` go too. A field that holds values is not removed without it (code `1`, with the blocks or interfaces that hold one). |
 | `--replace-with NAME` | `remove`: the name that takes the place of the removed one in every file. A name that a file still uses is not removed without it (code `1`, with the files that use it). |
 | `--dry-run` | Print what would change and write nothing. |
@@ -1229,6 +1230,8 @@ system.blocks.yaml: 3 items changed
 W001.meta.yaml: harness.kind FM -> PFM
 config/kinds/FM/ -> config/kinds/PFM/
 ```
+
+`field` converts no value: a change of the unit or the kind prints each value whose meaning changes, kept as typed (`Unit of Power (pcdu): W -> kW. 1 block holds a value, kept as typed: PCDU 6.5`).
 
 The harness `.yml` files never change: WireViz holds none of these names. Each file is written with its `.bak` copy. Another project folder that uses the same config folder keeps the old name; the command says so. In the Workbench: **Design > Types of the project…**, also **Types…** in the **Diagram** menu while the System tab shows.
 

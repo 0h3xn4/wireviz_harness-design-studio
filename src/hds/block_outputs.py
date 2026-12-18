@@ -588,11 +588,17 @@ def _clip(
 # takes the one that passes behind the fewest blocks, then runs along the fewest lines drawn
 # before it, crosses the fewest of them, has the fewest bends and is the shortest. The ends of
 # the lines on one side of a block are kept `SPREAD` apart. The same diagram gives the same lines.
+# Two lines never share a track (a run on the same line as a run of another line): the shared
+# run would read as one link with T-junctions, a link that the diagram does not have (HF3-09).
+# A shape that shares costs as much as one behind a block, and a run that still shares is moved
+# `SPREAD` aside (`_Router._unshare`).
 END_PAD = 14.0  # the least room between a line end and the corner of its block (a port tab)
 STRAIGHT_PAD = 6.0  # the same for a straight run between two blocks (the round corner)
 LEG = 18.0  # how far a line runs out of a block before it turns (a U: 1 to 3 times)
 ROUTE_HIDDEN, ROUTE_HEAD, ROUTE_ALONG, ROUTE_CROSS, ROUTE_BEND = 10000.0, 400.0, 40.0, 60.0, 30.0
 NEAR = SPREAD / 2  # two runs nearer than this lie on each other
+ROUTE_SHARED = ROUTE_HIDDEN  # a run on the track of another line (HF3-09)
+SHARED_GAP = 1.0  # two runs nearer than this (and overlapping more) share a track
 OUTWARD = {"left": (-1, 0), "right": (1, 0), "top": (0, -1), "bottom": (0, 1)}
 
 
@@ -677,8 +683,8 @@ class _Grid:
     by y, `cols` by x; `_Router._lane_costs`)."""
 
     lanes: tuple[list[float], list[float]]
-    rows: list[tuple[Stretches, Stretches, Stretches]]
-    cols: list[tuple[Stretches, Stretches, Stretches]]
+    rows: list[tuple[Stretches, Stretches, Stretches, Stretches]]
+    cols: list[tuple[Stretches, Stretches, Stretches, Stretches]]
 
     def node(self, p: Point) -> tuple[int, int]:
         return self.lanes[0].index(p[0]), self.lanes[1].index(p[1])
@@ -692,14 +698,15 @@ class _Grid:
             return None
         if turn == 0:
             lo, hi = sorted((self.lanes[0][ix], self.lanes[0][jx]))
-            hides, heads, along = self.rows[iy]
+            hides, heads, along, shared = self.rows[iy]
         else:
             lo, hi = sorted((self.lanes[1][iy], self.lanes[1][jy]))
-            hides, heads, along = self.cols[ix]
+            hides, heads, along, shared = self.cols[ix]
         if _overlap(hides, lo, hi) > 0:
             return None
         cost = (hi - lo) + (ROUTE_BEND if turn != way else 0.0)
         cost += ROUTE_HEAD * (_overlap(heads, lo, hi) > 0) + ROUTE_ALONG * _overlap(along, lo, hi)
+        cost += ROUTE_SHARED * (_overlap(shared, lo, hi) > SHARED_GAP)
         return (jx, jy, turn), cost
 
     def search(
@@ -805,6 +812,7 @@ class _Router:
         hidden = sum(1 for r in runs for b in self.blocks if _run_hides(r, b))
         heads = sum(1 for r in runs for b in self.heads if _run_hides(r, b))
         along = cross = 0.0
+        shared = 0
         for flat, at, lo, hi in runs:
             for f2, at2, lo2, hi2 in self.borders:
                 if flat == f2 and abs(at - at2) < NEAR:
@@ -812,13 +820,16 @@ class _Router:
             for f2, at2, lo2, hi2 in self.runs:
                 if flat == f2:
                     if abs(at - at2) < NEAR:
-                        along += max(0.0, min(hi, hi2) - max(lo, lo2))
+                        common = min(hi, hi2) - max(lo, lo2)
+                        along += max(0.0, common)
+                        shared += abs(at - at2) < SHARED_GAP and common > SHARED_GAP
                 elif lo2 < at < hi2 and lo < at2 < hi:
                     cross += 1
         length = sum(hi - lo for _, _, lo, hi in runs)
         bends = len(points) - 2
         return (
             hidden * ROUTE_HIDDEN
+            + shared * ROUTE_SHARED
             + heads * ROUTE_HEAD
             + along * ROUTE_ALONG
             + cross * ROUTE_CROSS
@@ -851,11 +862,81 @@ class _Router:
                     best = (score, len(shapes), points, ends)
         if best is None:
             return None
-        _, _, points, ends = best
+        score, _, points, ends = best
+        points, ends = self._unshare(points, ends, score)
         for box, side, at in ends:
             self.used.setdefault((id(box), side), []).append(at)
         self.runs += _runs(points)
         return points
+
+    def _shares(self, points: list[tuple[float, float]]) -> int:
+        """The first run of `points` on the track of a line drawn before; -1: none."""
+        for n, (flat, at, lo, hi) in enumerate(_runs(points)):
+            for f2, at2, lo2, hi2 in self.runs:
+                common = min(hi, hi2) - max(lo, lo2)
+                if flat == f2 and abs(at - at2) < SHARED_GAP and common > SHARED_GAP:
+                    return n
+        return -1
+
+    def _unshare(
+        self,
+        points: list[tuple[float, float]],
+        ends: list[tuple[Box, str, float]],
+        score: float,
+    ) -> tuple[list[tuple[float, float]], list[tuple[Box, str, float]]]:
+        """`points` with each run that lies on the track of a line drawn before moved aside
+        (1 to 3 times `SPREAD`, the cheapest way that shares no more); the first or the last
+        run moves its end along the side of its block, within the side and `SPREAD` from the
+        other ends there. The line as it was when no move helps."""
+        for _ in range(2 * len(points)):
+            n = self._shares(points)
+            if n < 0:
+                break
+            found: tuple[float, list[tuple[float, float]], list[tuple[Box, str, float]]] | None
+            found = None
+            for k in (1, -1, 2, -2, 3, -3):
+                moved = self._moved(points, ends, n, k * SPREAD)
+                if moved is None:
+                    continue
+                better = self._score(moved[0])
+                if better < score - 1e-6 and (found is None or better < found[0] - 1e-6):
+                    found = (better, *moved)
+            if found is None:
+                break
+            score, points, ends = found
+        return points, ends
+
+    def _moved(
+        self,
+        points: list[tuple[float, float]],
+        ends: list[tuple[Box, str, float]],
+        n: int,
+        by: float,
+    ) -> tuple[list[tuple[float, float]], list[tuple[Box, str, float]]] | None:
+        """`points` with run `n` moved `by` across it (and the end on a block with it); None
+        when an end would leave its side or come nearer than `SPREAD` to another end."""
+        y1, y2 = points[n][1], points[n + 1][1]
+        flat = abs(y1 - y2) < 1e-9
+        out = list(points)
+        new_ends = list(ends)
+        for m in (n, n + 1):
+            x, y = out[m]
+            out[m] = (x, y + by) if flat else (x + by, y)
+            if m in (0, len(points) - 1):
+                e = 0 if m == 0 else len(ends) - 1
+                box, side, at = ends[e]
+                lo, hi = _side_span(box, side)
+                taken = self.used.get((id(box), side), [])
+                place = at + by
+                if not lo - 1e-9 <= place <= hi + 1e-9:
+                    return None
+                if any(abs(place - t) < SPREAD - 1e-9 for t in taken):
+                    return None
+                new_ends[e] = (box, side, place)
+        tidy = _tidy(out)
+        if len(tidy) < 2:
+            return None
+        return tidy, new_ends
 
     def _stubs(self, box: Box, d: float) -> list[tuple[str, float, Point, Point, int]]:
         """The ways out of `box`, one per side with room: (side, place, the point on the side,
@@ -871,11 +952,9 @@ class _Router:
             out.append((side, at, p, (p[0] + px * LEG, p[1] + py * LEG), way))
         return out
 
-    def _lane_costs(
-        self, way: int, at: float
-    ) -> tuple[list[tuple[float, float]], list[tuple[float, float]], list[tuple[float, float]]]:
+    def _lane_costs(self, way: int, at: float) -> tuple[Stretches, Stretches, Stretches, Stretches]:
         """On the lane `at` (way 0: y = at, along x; 1: x = at, along y): the stretches behind a
-        block, through the name of a frame, and along a line drawn before."""
+        block, through the name of a frame, along a line drawn before, and on its track."""
 
         def across(boxes: Sequence[Box], keep: float) -> list[tuple[float, float]]:
             out = []
@@ -894,9 +973,14 @@ class _Router:
             for flat, c, lo, hi in (*self.runs, *self.borders)
             if flat == (way == 0) and abs(c - at) < NEAR
         ]
+        shared = [
+            (lo, hi)
+            for flat, c, lo, hi in self.runs
+            if flat == (way == 0) and abs(c - at) < SHARED_GAP
+        ]
         # a lane keeps `END_PAD` off the blocks: a line along the border of a block looks like
         # a part of it
-        return across(self.blocks, END_PAD), across(self.heads, -1.0), along
+        return across(self.blocks, END_PAD), across(self.heads, -1.0), along, shared
 
     def _grid(self, a: Box, b: Box, d: float) -> list[Any]:
         """The cheapest line on a grid of lanes beside the blocks, for a line that no simple
@@ -1334,6 +1418,44 @@ def _level(p: Point, q: Point) -> float:
 
 Jumps = dict[tuple[int, int], list[tuple[float, float]]]  # (line, run) -> [(along, radius)]
 Crossing = tuple[tuple[int, int, float, float], tuple[int, int, float, float], Point]
+
+
+def shared_tracks(diagram: Diagram) -> list[tuple[str, str, str]]:
+    """The pairs of links whose lines share a track in the drawing (a level or upright run on
+    the same line as a run of the other, overlapping more than `SHARED_GAP`): (id, id, where,
+    as `x, y` of the middle of the shared part). The router keeps its own lines apart, so this
+    is a safety net for a line drawn through bend points of the file (HF3-09)."""
+    found = _lines(diagram, layout(diagram))
+    out: list[tuple[str, str, str]] = []
+    for n, (i, p, _) in enumerate(found):
+        mine = [r for r in _runs(p) if _upright_or_level(r, p)]
+        for k, q, _ in found[n + 1 :]:
+            hit = _shared_at(mine, [r for r in _runs(q) if _upright_or_level(r, q)])
+            if hit is not None:
+                out.append((i.id, k.id, f"{round(hit[0])}, {round(hit[1])}"))
+    return out
+
+
+def _upright_or_level(run: tuple[bool, float, float, float], points: Sequence[Point]) -> bool:
+    """True when `run` (of `_runs(points)`) is truly level or upright (`_runs` takes every
+    run that is not level for upright)."""
+    flat, at, lo, hi = run
+    return flat or any(
+        abs(a[0] - at) < 1e-9 and abs(b[0] - at) < 1e-9
+        for a, b in zip(points, points[1:], strict=False)
+    )
+
+
+def _shared_at(
+    a: Sequence[tuple[bool, float, float, float]], b: Sequence[tuple[bool, float, float, float]]
+) -> Point | None:
+    for flat, at, lo, hi in a:
+        for f2, at2, lo2, hi2 in b:
+            common = min(hi, hi2) - max(lo, lo2)
+            if flat == f2 and abs(at - at2) < SHARED_GAP and common > SHARED_GAP:
+                mid = (max(lo, lo2) + min(hi, hi2)) / 2
+                return (mid, at) if flat else (at, mid)
+    return None
 
 
 def _crossings(lines: Sequence[Sequence[Point]]) -> list[Crossing]:

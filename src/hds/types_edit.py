@@ -22,7 +22,13 @@ all of them in one go, so that nothing is left behind with the old name:
   (roadmap R48): an own field of a block type or interface type gets a new name, or goes; the
   values under `fields:` of the blocks or interfaces of that type in the block diagram follow
   (a removal of a field that holds values needs `drop_values`, so that no value goes unasked).
-  Adding a field or changing its unit, kind or sum is `plan_change`.
+- `plan_field_change(folder, config_dir, section, key, new)`: a field is added, or its unit,
+  kind or sum changes. No value is converted; the plan names each value whose meaning changes
+  (`Unit of Power (pcdu): W -> kW. 1 block holds a value, kept as typed: PCDU 6.5`), HF3-08.
+
+A field of the same name may be defined on several types (*Power* on each block type). A rename
+or a change acts on the one type, and the plan says which other types keep theirs; with
+`all_types` it acts on each type of the section that has the field (`same_field_types`).
 
 A plan lists what it will do (`Plan.lines`) before `apply` writes it, so that the command line
 and the Workbench can show it first. Each file is written atomically with its `.bak` copy; a
@@ -59,6 +65,7 @@ from hds.blocks import (
     dump_blocks,
     field_value,
     load_blocks,
+    number_text,
 )
 from hds.config import KINDS_DIR
 from hds.files import atomic_write, atomic_write_bytes
@@ -66,13 +73,16 @@ from hds.vocabulary import (
     SECTIONS,
     TYPES_FILE,
     TYPES_LABEL,
+    FieldDef,
     Types,
     TypesError,
     dump_types,
+    item,
     load_types,
     remove_field,
     rename_field,
     section_of_kind,
+    with_fields,
 )
 from hds.vocabulary import remove as remove_entry
 from hds.vocabulary import rename as rename_entry
@@ -432,15 +442,115 @@ def field_uses(
     ]
 
 
-def _refield(plan: Plan, folder: Path, section: str, key: str, old: str, new: str | None) -> None:
-    """Add the block diagram to `plan` with the field `old` of the items of type `key` named
-    `new` (None: taken out)."""
+def same_field_types(types: Types, section: str, key: str, name: str) -> list[str]:
+    """The other types of `section` (not `key`) that define a field named `name`."""
+    items = types.block_types if section == "block_types" else types.interface_types
+    return [x.key for x in items if x.key != key and any(f.name == name for f in x.fields)]
+
+
+def _item_name(x: Block | Interface) -> str:
+    return x.name if isinstance(x, Block) else x.id
+
+
+def _value_lines(
+    folder: Path, types: Types, section: str, key: str, old: FieldDef, new: FieldDef
+) -> list[str]:
+    """The lines that name the values of the field `old` of the items of type `key` whose
+    meaning changes with `new` (another unit, or a number that becomes a text or the other way
+    round). The values are kept as typed; none is converted (HF3-08)."""
+    d = _diagram(folder, types)
+    held = [
+        (x, v)
+        for x in (_typed_items(d, section, key) if d is not None else [])
+        if (v := field_value(x.fields, old.name)) is not None
+    ]
+    what = "block" if section == "block_types" else "interface"
+    n = len(held)
+    items = ", ".join(
+        f"{_item_name(x)} {number_text(v) if isinstance(v, (int, float)) else v}" for x, v in held
+    )
+    hold = f"{n} {what} holds a value" if n == 1 else f"{n} {what}s hold a value"
+    lines = []
+    if old.unit != new.unit:
+        lines.append(
+            f"Unit of {old.name} ({key}): {old.unit or 'none'} -> {new.unit or 'none'}. "
+            + (f"{hold}, kept as typed: {items}" if n else f"No {what} holds a value")
+        )
+    if old.number != new.number and n:
+        now = "a number" if new.number else "a text"
+        after = (
+            "a text value shows as a problem (field-not-number)"
+            if new.number
+            else "no longer added up"
+        )
+        lines.append(
+            f"{old.name} ({key}) now holds {now}. {hold}, kept as typed ({after}): {items}"
+        )
+    elif old.sum and not new.sum and n:
+        lines.append(f"{old.name} ({key}) is no longer added up per subsystem: {hold}: {items}")
+    return lines
+
+
+def _others_note(plan: Plan, types: Types, section: str, key: str, name: str, what: str) -> None:
+    others = same_field_types(types, section, key, name)
+    if others:
+        kinds = "block types" if section == "block_types" else "interface types"
+        plan.lines.append(
+            f"Note: {len(others)} other {kinds} have a field {name} ({', '.join(others)}); {what}"
+        )
+
+
+def plan_field_change(
+    folder: Path,
+    config_dir: Path | None,
+    section: str,
+    key: str,
+    new: FieldDef,
+    all_types: bool = False,
+) -> Plan:
+    """The plan of a new field `new` of the type `key`, or of a change of its unit, kind or sum
+    (the field of that name); with `all_types` the field of that name of each other type of
+    `section` changes the same way. Each value whose meaning changes is named (HF3-08)."""
+    folder = Path(folder)
+    before = load_types(config_dir)
+    keys = [key, *(same_field_types(before, section, key, new.name) if all_types else [])]
+    types = before
+    lines: list[str] = []
+    try:
+        for k in keys:
+            x = item(types, section, k)
+            if x is None:
+                raise TypesError(f"{k}: no {section} entry of that name (types list shows them).")
+            now = list(getattr(x, "fields", ()))
+            old = next((f for f in now if f.name == new.name), None)
+            if old is None:
+                got = [*now, new]
+            else:
+                got = [new if f.name == new.name else f for f in now]
+                lines += _value_lines(folder, before, section, k, old, new)
+            types = with_fields(types, section, k, got)
+    except TypesError as exc:
+        raise TypesEditError(str(exc)) from None
+    plan = Plan(types)
+    _types_write(plan, config_dir, before)
+    if plan.writes:
+        plan.lines += lines
+        if not all_types:
+            _others_note(plan, before, section, key, new.name, "they keep theirs as they are.")
+    return plan
+
+
+def _refield(
+    plan: Plan, folder: Path, section: str, keys: tuple[str, ...], old: str, new: str | None
+) -> None:
+    """Add the block diagram to `plan` with the field `old` of the items of the types `keys`
+    named `new` (None: taken out)."""
     d = _diagram(folder, plan.types)
     if d is None:
         return
 
     def change(x: Block | Interface) -> Block | Interface:
-        if x.type != key or field_value(x.fields, old) is None:
+        if x.type not in keys or field_value(x.fields, old) is None:
             return x
         if new is None:
             return replace(x, fields=tuple((k, v) for k, v in x.fields if k != old))
@@ -463,20 +573,39 @@ def _refield(plan: Plan, folder: Path, section: str, key: str, old: str, new: st
 
 
 def plan_field_rename(
-    folder: Path, config_dir: Path | None, section: str, key: str, old: str, new: str
+    folder: Path,
+    config_dir: Path | None,
+    section: str,
+    key: str,
+    old: str,
+    new: str,
+    all_types: bool = False,
 ) -> Plan:
     """The plan of the rename of the field `old` of the type `key` (`block_types` or
-    `interface_types`) to `new`, with the values of the block diagram."""
+    `interface_types`) to `new`, with the values of the block diagram; with `all_types` the
+    field `old` of each other type of `section` is renamed too."""
     folder = Path(folder)
     before = load_types(config_dir)
+    keys = (key, *(same_field_types(before, section, key, old) if all_types else ()))
+    types = before
     try:
-        types = rename_field(before, section, key, old, new)
+        for k in keys:
+            types = rename_field(types, section, k, old, new)
     except TypesError as exc:
         raise TypesEditError(str(exc)) from None
     plan = Plan(types)
     _types_write(plan, config_dir, before)
     if new != old:
-        _refield(plan, folder, section, key, old, new)
+        _refield(plan, folder, section, keys, old, new)
+        if not all_types:
+            _others_note(
+                plan,
+                before,
+                section,
+                key,
+                old,
+                f"they keep the name {old}, so the lists and plans get a column of each name.",
+            )
         _shared_note(plan, folder, config_dir)
     return plan
 
@@ -504,7 +633,7 @@ def plan_field_remove(
         )
     plan = Plan(types)
     _types_write(plan, config_dir, before)
-    _refield(plan, folder, section, key, name, None)
+    _refield(plan, folder, section, (key,), name, None)
     return plan
 
 
