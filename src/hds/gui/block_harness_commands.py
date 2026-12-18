@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, QSize, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -20,10 +20,12 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QFrame,
     QHeaderView,
     QInputDialog,
     QLabel,
     QMenu,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -53,6 +55,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import kind_of, name_of
 from hds.gui.block_canvas_commands import CanvasCommands
+from hds.gui.block_dialogs import _Ask
 from hds.gui.block_highlight import CHANGED, REQUIREMENT, Highlight, toggled
 from hds.gui.dialogs import note_label
 from hds.vocabulary import Types
@@ -70,10 +73,45 @@ def harness_kinds(diagram: Diagram, types: Types, ids: list[str]) -> list[str]:
     return list(common) if common else list(types.offered_kinds())
 
 
-class LinkHarnessDialog(QDialog):
+# New harness… is at least this many average characters wide: narrower, its word-wrapped texts
+# were cut and Create lay outside the window (VIS2-02)
+NEW_HARNESS_CHARS = 60
+
+
+class _EndsArea(QScrollArea):
+    """The ends of New harness… (one heading and the connector ticks per block): as high as they
+    need, up to 3/4 of the screen; a device with many connectors scrolls instead of pushing
+    Create off the screen (VIS2-02)."""
+
+    def __init__(self, inner: QWidget) -> None:
+        super().__init__()
+        self.setWidget(inner)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+    def sizeHint(self) -> QSize:
+        inner = self.widget()
+        layout = inner.layout() if inner is not None else None
+        width = max(self.width(), self.minimumWidth())
+        if layout is None:
+            return super().sizeHint()
+        bar = self.verticalScrollBar().sizeHint().width()
+        need = (
+            layout.totalHeightForWidth(width - bar)
+            if layout.hasHeightForWidth()
+            else layout.sizeHint().height()
+        )
+        screen = self.screen()
+        room = screen.availableGeometry().height() * 3 // 4 if screen is not None else need
+        return QSize(width, min(need + 2 * self.frameWidth(), room))
+
+
+class LinkHarnessDialog(_Ask):
     """New harness… of the block diagram: the kind of the harness (the model it is for) and, per
     block at its ends, the connectors of the library device (ticked: those whose interface name
-    is that of a selected interface)."""
+    is that of a selected interface). At least `NEW_HARNESS_CHARS` wide; the ends scroll when
+    they need more than 3/4 of the screen."""
 
     def __init__(
         self,
@@ -98,6 +136,10 @@ class LinkHarnessDialog(QDialog):
         self.kind_box.setCurrentIndex(max(0, index))
         form.addRow(S.BLK_NEW_KIND, self.kind_box)
         box.addLayout(form)
+        outer = box
+        inner = QWidget()
+        box = QVBoxLayout(inner)
+        box.setContentsMargins(0, 0, 0, 0)
         for end in ends:
             heading = QLabel(S.BLK_NEW_END.format(block=end.block))
             heading.setProperty("heading", True)
@@ -121,6 +163,10 @@ class LinkHarnessDialog(QDialog):
                 box.addWidget(note_label(text))
             box.addWidget(note_label(S.BLK_NEW_NONE_CHOSEN.format(block=end.block)))
             self.ticks[end.block] = ticks
+        box.addStretch(1)
+        self.ends_area = _EndsArea(inner)
+        outer.addWidget(self.ends_area, 1)
+        box = outer
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
@@ -130,7 +176,9 @@ class LinkHarnessDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         box.addWidget(buttons)
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * NEW_HARNESS_CHARS)
         name_controls(self)
+        self.adjustSize()
 
     def kind(self) -> str | None:
         data = self.kind_box.currentData()
@@ -235,6 +283,12 @@ class ManyHarnessDialog(QDialog):
             built.setFlags(Qt.ItemFlag.ItemIsEnabled)
             self.table.setItem(n, self.COL_BUILT, built)
         self.table.blockSignals(False)
+        if self._rows:  # rows as high as the Kind combos, which were cut and overlapped (VIS2-06)
+            height = self._kind_box(0).sizeHint().height()
+            rows = self.table.verticalHeader()
+            rows.setMinimumSectionSize(height)
+            rows.setDefaultSectionSize(max(rows.defaultSectionSize(), height))
+            self.table.resizeRowsToContents()
         self.empty.setVisible(not self._rows)
         self.error.setVisible(False)
         self._count()

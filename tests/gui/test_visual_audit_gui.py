@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
     QFormLayout,
-    QHeaderView,
     QSpinBox,
     QTreeWidget,
     QTreeWidgetItem,
@@ -197,7 +196,8 @@ def test_types_and_standards_tables_fill_the_window(tmp_path: Path, qtbot: objec
         _pump()
         table = dialog.table
         assert table.horizontalHeader().length() >= table.viewport().width() - 1
-    assert types.table.horizontalHeader().sectionResizeMode(1) == QHeaderView.ResizeMode.Stretch
+    # the last column takes the rest; Text keeps its contents' width (VIS2-09)
+    assert types.table.horizontalHeader().stretchLastSection()
 
 
 def test_types_table_shows_each_colour_as_a_swatch(tmp_path: Path, qtbot: object) -> None:

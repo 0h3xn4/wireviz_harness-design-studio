@@ -92,7 +92,9 @@ from hds.block_outputs import (
     LinkStatus,
     Rect,
     Text,
+    bundles,
     drawing,
+    drawn_lines,
 )
 from hds.block_ports import Port, fitting
 from hds.blocks import Box, Diagram
@@ -296,6 +298,8 @@ class BlockCanvas(QGraphicsView):
         self.bend_items: dict[tuple[str, int], QGraphicsRectItem] = {}
         self._bend: tuple[str, int] | None = None  # the bend point that a drag moves
         self.overlay: list[QGraphicsItem] = []
+        # the line labels moved off the bend handles of the selected link, and where they were
+        self._lifted: list[tuple[QGraphicsItem, QPointF]] = []
         self._items: dict[str, list[QGraphicsItem]] = {}
         self._press: QPoint | None = None  # where the left button went down (view)
         self._press_scene = QPointF()
@@ -337,6 +341,7 @@ class BlockCanvas(QGraphicsView):
         self._clear_drag()
         scene.clear()
         self.overlay = []
+        self._lifted = []
         self._items = {}
         d = drawing(diagram, status)
         dx, dy = d.origin
@@ -367,6 +372,10 @@ class BlockCanvas(QGraphicsView):
                 item.setData(KEY, s.key)
                 self._items.setdefault(s.key, []).append(item)
             scene.addItem(item)
+        for iid, members in bundles(diagram).items():  # what a bundle line draws (HF4-12)
+            tip = S.BLK_BUNDLE_TIP.format(n=len(members), ids=", ".join(members))
+            for drawn in self._items.get(f"interface:{iid}", []):
+                drawn.setToolTip(tip)
         self._draw_ports(len(d.shapes))
         self._fade()
         rect = scene.itemsBoundingRect().adjusted(-ROOM, -ROOM, ROOM, ROOM)
@@ -606,9 +615,20 @@ class BlockCanvas(QGraphicsView):
             return self.diagram.block(name) is not None and not self.hidden(name)
         if kind == "subsystem":
             return self.diagram.subsystem(name) is not None and not self.hidden(name)
-        if kind != "interface" or (i := self.diagram.interface(name)) is None:
+        if kind != "interface" or self.diagram.interface(name) is None:
             return False
-        return self.diagram.shown_as(i.from_block) != self.diagram.shown_as(i.to_block)
+        # a link of a bundle line to a folded box other than its first has no line of its own
+        # (HF4-12): the bundle line draws it
+        return drawn_lines(self.diagram).get(name) == name
+
+    def line_keys(self, key: str) -> list[str]:
+        """The keys that a click on the item `key` selects: a bundle line to a folded box
+        selects all the links it draws (the multi page; Delete takes them all), any other item
+        itself (HF4-12)."""
+        if kind_of(key) != "interface":
+            return [key]
+        members = bundles(self.diagram).get(name_of(key), ())
+        return [f"interface:{i}" for i in members] or [key]
 
     def hidden(self, name: str) -> bool:
         """True when the block or subsystem `name` is inside a folded frame (not drawn)."""
@@ -687,8 +707,33 @@ class BlockCanvas(QGraphicsView):
             self.scene().addItem(square)
             self.overlay.append(square)
         self._draw_bends()
+        self._lift_labels()
         if emit:
             self.selection_changed.emit(list(self.selected))
+
+    def _lift_labels(self) -> None:
+        """Move the label of the selected link up off its bend handles while it is selected
+        (VIS2-15: a handle on the label hid a letter, "Battery line: W20▫"); the label goes
+        back when the selection changes. Only the canvas: the drawing and exports keep it."""
+        for item, pos in self._lifted:
+            if item.scene() is self.scene():
+                item.setPos(pos)
+        self._lifted = []
+        iid = self.bend_link()
+        if iid is None or not self.bend_items:
+            return
+        handles = [b.sceneBoundingRect().adjusted(-2, -2, 2, 2) for b in self.bend_items.values()]
+        for item in self.items_of(f"interface:{iid}"):
+            if not isinstance(item, TextItem):
+                continue
+            rect = item.sceneBoundingRect()
+            hit = [h for h in handles if h.intersects(rect)]
+            if not hit:
+                continue
+            self._lifted.append((item, item.pos()))
+            item.setPos(
+                item.pos().x(), item.pos().y() - (rect.bottom() - min(h.top() for h in hit))
+            )
 
     # ---- the bend points of the selected link ---------------------------------------------------
     def bend_link(self) -> str | None:
@@ -880,13 +925,14 @@ class BlockCanvas(QGraphicsView):
                 self.select([])
             self._mode = "band"
         else:
+            line = self.line_keys(key)  # a bundle line: all its links (HF4-12)
             if add:
-                keys = [k for k in self.selected if k != key]
+                keys = [k for k in self.selected if k not in line]
                 if key not in self.selected:
-                    keys.append(key)
+                    keys += line
                 self.select(keys)
             elif key not in self.selected:
-                self.select([key])
+                self.select(line)
             moves = self.editable and kind_of(key) != "interface"
             self._mode = "move" if moves else None
         event.accept()

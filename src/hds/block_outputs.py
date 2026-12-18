@@ -671,6 +671,34 @@ def _folded_lines(
     return lines
 
 
+def drawn_lines(diagram: Diagram) -> dict[str, str | None]:
+    """For each interface id: the id of the line that draws it with the folded subsystems of
+    `diagram` folded (`folded_view`; HF4-12): itself, the first link of a bundle line to a
+    folded box ("power (2 links)" keeps the id of its first link), or None for a link inside
+    one folded subsystem (its box stands for it)."""
+    out: dict[str, str | None] = {}
+    first: dict[tuple[frozenset[str], str], str] = {}
+    for i in diagram.interfaces:
+        a, b = diagram.shown_as(i.from_block), diagram.shown_as(i.to_block)
+        if (a, b) == (i.from_block, i.to_block):
+            out[i.id] = i.id
+        elif a == b:
+            out[i.id] = None
+        else:
+            out[i.id] = first.setdefault((frozenset((a, b)), i.type), i.id)
+    return out
+
+
+def bundles(diagram: Diagram) -> dict[str, tuple[str, ...]]:
+    """The bundle lines of the folded view (HF4-12): the id of the line -> the ids of all the
+    links it draws (two or more), in the order of the file."""
+    out: dict[str, list[str]] = {}
+    for iid, line in drawn_lines(diagram).items():
+        if line is not None:
+            out.setdefault(line, []).append(iid)
+    return {k: tuple(v) for k, v in out.items() if len(v) > 1}
+
+
 def _fold_info(diagram: Diagram, name: str, given: Mapping[str, LinkStatus]) -> Fold:
     """What the box of the folded subsystem `name` shows: its blocks and the states of the
     links with an end inside it."""
@@ -1458,6 +1486,62 @@ def _covered(a: Box, b: Box) -> float:
     return max(w, 0.0) * max(h, 0.0)
 
 
+def _heading(points: Sequence[tuple[float, float]], where: float) -> tuple[float, float]:
+    """The unit direction of the run of the polyline at the part `where` (0 to 1) of its
+    length ((0, 0) for a line of no length)."""
+    lengths = [math.dist(p, q) for p, q in zip(points, points[1:], strict=False)]
+    half = sum(lengths) * where
+    last = (0.0, 0.0)
+    for (p, q), length in zip(zip(points, points[1:], strict=False), lengths, strict=True):
+        if length > 0:
+            last = ((q[0] - p[0]) / length, (q[1] - p[1]) / length)
+            if half <= length:
+                return last
+        half -= length
+    return last
+
+
+def _run_in_box(p: tuple[float, float], q: tuple[float, float], box: Box) -> bool:
+    """True when some part of the run `p`-`q` lies inside `box` (Liang-Barsky clipping)."""
+    t0, t1 = 0.0, 1.0
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    for edge_p, edge_q in (
+        (-dx, p[0] - box.x),
+        (dx, box.x + box.width - p[0]),
+        (-dy, p[1] - box.y),
+        (dy, box.y + box.height - p[1]),
+    ):
+        if abs(edge_p) < 1e-12:
+            if edge_q < 0:
+                return False
+            continue
+        t = edge_q / edge_p
+        if edge_p < 0:
+            t0 = max(t0, t)
+        else:
+            t1 = min(t1, t)
+        if t0 > t1:
+            return False
+    return t1 - t0 > 1e-9
+
+
+def _foot(points: Sequence[tuple[float, float]], c: tuple[float, float]) -> tuple[float, float]:
+    """The point of the polyline nearest to `c`."""
+    best = points[0]
+    for p, q in zip(points, points[1:], strict=False):
+        dx, dy = q[0] - p[0], q[1] - p[1]
+        length = dx * dx + dy * dy
+        t = 0.0 if not length else ((c[0] - p[0]) * dx + (c[1] - p[1]) * dy) / length
+        t = min(max(t, 0.0), 1.0)
+        at = (p[0] + dx * t, p[1] + dy * t)
+        if math.dist(at, c) < math.dist(best, c):
+            best = at
+    return best
+
+
+PARALLEL_SIN = 0.02  # runs at a smaller angle than this (its sine, about 1 degree) are parallel
+
+
 Place = tuple[float, float, float]  # of a label: part along its line, shift right, shift down
 
 
@@ -1470,6 +1554,7 @@ def _label_place(
     blocks: int = 0,
     ceiling: float | None = None,
     others: Sequence[Sequence[tuple[float, float]]] = (),
+    bundles: bool = False,
 ) -> tuple[float, float]:
     """Where along the line its label goes, in this order of choice:
     1. the first place on the line or just above or below it (from `where` outward) that covers
@@ -1480,6 +1565,11 @@ def _label_place(
     4. the place of 1. that covers the least (a block, one of the first `blocks` boxes of
        `taken`, counting far more than a label) when it covers no block;
     5. the place of 2. that covers no block and the fewest labels; else that of 4.
+    Before 1. and 2. take a place that has another line running through it alongside its own
+    line (a bundle of parallel lines, VIS2-14), they are tried without such places: the label
+    goes where its line leaves the bundle, or beside the bundle for its outer lines. Only with
+    `bundles` (right-angle lines, where bundles run exactly parallel): straight lines are drawn
+    as before.
     So a label never hides a block name while there is room for it near its line (labels hid
     "Payload", "PCDU" and "Battery": VIS-02; "Battery line: W202" covered BOB and BATSIM in the
     flatsat example), and a label off its line does not read as the label of another one ("RS422
@@ -1532,6 +1622,49 @@ def _label_place(
         centre = (box.x + w / 2, box.y + h / 2)
         return not any(_crossing(anchor, centre, r, s) is not None for r, s in runs)
 
+    def nearest_plain(box: Box) -> bool:
+        """No other line runs between the label and the nearest point of its own line, and that
+        point is not an end of the line (a label past the end of its line belongs to none)."""
+        centre = (box.x + w / 2, box.y + h / 2)
+        foot = _foot(points, centre)
+        if min(math.dist(foot, points[0]), math.dist(foot, points[-1])) < 1.0:
+            return False
+        return not any(_crossing(foot, centre, r, s) is not None for r, s in runs)
+
+    def unbundled(place: tuple[float, float, float], box: Box) -> bool:
+        """No other line runs through the label alongside its own line (VIS2-14: in a bundle of
+        parallel lines a label on one line was written across the strokes of its neighbours)."""
+        if not bundles:
+            return True
+        hx, hy = heading(place[0])
+        right, bottom = box.x + box.width, box.y + box.height
+        for r, s, sx, sy, x0, x1, y0, y1 in parallel_runs():
+            if x1 < box.x or x0 > right or y1 < box.y or y0 > bottom:
+                continue  # far from the box: the cheap test first
+            if abs(hx * sy - hy * sx) < PARALLEL_SIN and _run_in_box(r, s, box):
+                return False
+        return True
+
+    headings: dict[float, tuple[float, float]] = {}
+
+    def heading(t: float) -> tuple[float, float]:
+        if t not in headings:
+            headings[t] = _heading(points, t)
+        return headings[t]
+
+    run_data: list[tuple[Point, Point, float, float, float, float, float, float]] = []
+
+    def parallel_runs() -> list[tuple[Point, Point, float, float, float, float, float, float]]:
+        """The other runs with their unit direction and bounds (made once, when needed)."""
+        if not run_data and runs:
+            for r, s in runs:
+                length = math.dist(r, s)
+                if length > 0:
+                    ux, uy = (s[0] - r[0]) / length, (s[1] - r[1]) / length
+                    xs, ys = (r[0], s[0]), (r[1], s[1])
+                    run_data.append((r, s, ux, uy, min(xs), max(xs), min(ys), max(ys)))
+        return run_data
+
     def labels(box: Box) -> float:
         return sum(_covered(box, o) for o in taken[blocks:])
 
@@ -1542,8 +1675,36 @@ def _label_place(
         place = fallback()
         return place if free(box_at(place), taken[:blocks]) else None
 
+    def bundle_choice() -> Place | None:
+        """With `bundles`: a place on the line with no parallel neighbour through it; else, when
+        only such places were free (a bundle, not a crowd), one beside the bundle (the outer
+        line of a bundle); else the first free place on the line, as without bundles. The far
+        places are only tried for a line in a bundle, so a crowded diagram costs no more."""
+        near = _first(places, box_at, lambda p, b: free(b, taken) and plain(p, b))
+        if near is None or not bundles or unbundled(near, box_at(near)):
+            return near
+        later = places[places.index(near) + 1 :]  # the places before `near` are not free
+        found = _first(
+            later, box_at, lambda p, b: unbundled(p, b) and free(b, taken) and plain(p, b)
+        )
+        if found is not None:
+            return found
+        reach = w / 2 + 6 * h  # beside the bundle: near it, not across the sheet
+        beside = _first(
+            [p for p in far() if math.hypot(p[1], p[2]) <= reach],
+            box_at,
+            lambda p, b: (
+                unbundled(p, b)
+                and roomy(b)
+                and free(b, taken[blocks:])
+                and nearest_plain(b)
+                and plain(p, b)
+            ),
+        )
+        return beside if beside is not None else near
+
     choices: tuple[Callable[[], Place | None], ...] = (
-        lambda: _first(places, box_at, lambda p, b: free(b, taken) and plain(p, b)),
+        bundle_choice,
         lambda: _first(
             far(), box_at, lambda p, b: roomy(b) and free(b, taken[blocks:]) and plain(p, b)
         ),
@@ -1800,17 +1961,21 @@ def _label_shapes(
     types: Types = SHIPPED,
     blocks: int = 0,
     ceiling: float | None = None,
+    square: bool = False,
 ) -> list[Shape]:
     """The labels of the interface lines, placed where they cover no block and no label (see
     `_label_place`; `blocks`: the number of block boxes at the start of `taken`; `ceiling`: no
-    label put off its line goes above it)."""
+    label put off its line goes above it; `square`: right-angle lines, labels kept off bundles
+    of parallel lines)."""
     out: list[Shape] = []
     for n, (i, pts, where) in enumerate(lines):
         st = status.get(i.id)
         label = _label(i, st)
         wide = text_width(label, SMALL_SIZE)
         others = [line[1] for k, line in enumerate(lines) if k != n]
-        mx, my = _label_place(pts, where, wide, taken, least, blocks, ceiling, others)
+        mx, my = _label_place(
+            pts, where, wide, taken, least, blocks, ceiling, others, bundles=square
+        )
         colour = _line_look(types, i.type)[0]
         if st is not None and st.state in (PROBLEM, OPEN):
             colour = str(STATE_STYLE[st.state][0])
@@ -1991,6 +2156,7 @@ def drawing(
         types=diagram.types,
         blocks=placed,
         ceiling=min(ys),
+        square=diagram.lines == RIGHT_ANGLE,
     )
     shapes += ends
     shapes, shift, right, low = _on_paper(shapes, bool(diagram.title))
@@ -2580,6 +2746,25 @@ def page_heading(
     return SEP.join((f"Project {name}", what, rev, day))
 
 
+def folded_note(diagram: Diagram, subsystem: str | None = None) -> str:
+    """`folded: AOCS, Power` for the subsystems drawn folded on the page (those that no
+    folded subsystem holds; in a subsystem picture those inside it), "" for none: a review
+    board sees that units and links are not on the page (HF4-24)."""
+    names = [
+        s.name
+        for s in diagram.subsystems
+        if s.folded
+        and diagram.fold_of(s.name) is None
+        and (subsystem is None or subsystem in diagram.path(s.name))
+    ]
+    return f"folded: {', '.join(names)}" if names else ""
+
+
+def _with_folds(heading: str, diagram: Diagram, subsystem: str | None) -> str:
+    note = folded_note(diagram, subsystem)
+    return SEP.join(x for x in (heading, note) if x)
+
+
 def _mm(v: float) -> int:
     """`v` millimetres in pixels at PDF_DPI."""
     return round(v / 25.4 * PDF_DPI)
@@ -2631,7 +2816,9 @@ def pdf(
     marks: ChangeMarks | None = None,
 ) -> bytes:
     """The PDF bytes of one page (`pdf_page`). The same diagram and title line always give the
-    same bytes: the file holds no date of its own (the date is in the title line)."""
+    same bytes: the file holds no date of its own (the date is in the title line). The title
+    line names the folded subsystems (`folded_note`, HF4-24)."""
+    heading = _with_folds(heading, diagram, subsystem)
     page, _ = pdf_page(diagram, status, subsystem, paper, heading, marks)
     return _pdf_bytes(page, heading or (diagram.title or FILE_NAME))
 
@@ -2646,10 +2833,12 @@ def write_pdf(
     marks: ChangeMarks | None = None,
 ) -> PdfPage:
     """Write the PDF to `path`. `heading`: the title line; None makes it for the folder of
-    `path`'s diagram (`page_heading` of the folder of `path`); `marks`: see `drawing`."""
+    `path`'s diagram (`page_heading` of the folder of `path`); `marks`: see `drawing`. The title
+    line names the folded subsystems (`folded_note`, HF4-24)."""
     path = Path(path)
     if heading is None:
         heading = page_heading(path.parent, subsystem)
+    heading = _with_folds(heading, diagram, subsystem)
     page, text_mm = pdf_page(diagram, status, subsystem, paper, heading, marks)
     atomic_write_bytes(path, _pdf_bytes(page, heading), backup=False)
     return PdfPage(path, paper, text_mm)
@@ -2799,15 +2988,29 @@ def sums_text(diagram: Diagram, subsystem: str | None) -> str:
     return "; ".join(f"{s.name} {s.text}" for s in diagram.field_sums(subsystem))
 
 
-def link_sum_text(s: FieldSum) -> str:
-    """One sum over the links of a block (R60): `at least 30.7 W over 7 links`."""
-    return f"{s.text} over {_count(s.count, 'link')}"
+def link_sum_text(s: FieldSum, block: str = "") -> str:
+    """One sum over the links of a block (R60): `at least 30.7 W over 5 links`, with the
+    direction the links are drawn in first when `block` is given (HF4-11): `from PCDU at least
+    30.7 W over 5 links`."""
+    text = f"{s.text} over {_count(s.count, 'link')}"
+    return f"{s.direction} {block} {text}" if block and s.direction else text
+
+
+def _link_sums_by_field(diagram: Diagram, block: str) -> dict[tuple[str, str], str]:
+    """(field name, unit) -> the sums over the links of `block` in one text, the links drawn
+    from it and those drawn to it: `from PCDU 30.7 W over 5 links; to PCDU 100 W over 2 links`."""
+    out: dict[tuple[str, str], list[str]] = {}
+    for s in diagram.link_sums(block):
+        out.setdefault((s.name, s.unit), []).append(link_sum_text(s, block))
+    return {k: "; ".join(v) for k, v in out.items()}
 
 
 def link_sums_lines(diagram: Diagram, block: str) -> list[str]:
-    """The sums over the links of `block`, one line each: `Power: at least 30.7 W over 7 links`
-    (none when no interface type of its links adds a field up)."""
-    return [f"{s.name}: {link_sum_text(s)}" for s in diagram.link_sums(block)]
+    """The sums over the links of `block`, one line per field, split by the drawn direction:
+    `Power: from PCDU 30.7 W over 5 links; to PCDU 100 W over 2 links` (none when no interface
+    type of its links adds a field up)."""
+    names = {(s.name, s.unit): s.name for s in diagram.link_sums(block)}
+    return [f"{names[k]}: {text}" for k, text in _link_sums_by_field(diagram, block).items()]
 
 
 def link_sum_heads(diagram: Diagram) -> list[tuple[str, str]]:
@@ -2825,12 +3028,13 @@ def link_sum_columns(diagram: Diagram) -> tuple[str, ...]:
 
 def link_sum_rows(diagram: Diagram) -> list[tuple[str, ...]]:
     """The sheet *Link sums* (R60): one row per block that has a link with a field added up
-    (in the order of the file): its name, type, subsystem path, then per field the sum over its
-    links (`at least 30.7 W over 7 links`, "" when none of its links has the field)."""
+    (in the order of the file): its name, type, subsystem path, then per field the sums over its
+    links by the drawn direction (`from PCDU 30.7 W over 5 links; to PCDU 100 W over 2 links`,
+    "" when none of its links has the field; HF4-11)."""
     heads = link_sum_heads(diagram)
     rows: list[tuple[str, ...]] = []
     for b in diagram.blocks:
-        got = {(s.name, s.unit): link_sum_text(s) for s in diagram.link_sums(b.name)}
+        got = _link_sums_by_field(diagram, b.name)
         if got:
             rows.append(
                 (
@@ -3021,7 +3225,10 @@ def list_data(diagram: Diagram) -> dict[str, Any]:
                 "notes": b.notes,
                 "interfaces": [i.id for i in diagram.interfaces_of(b.name)],
                 "partners": list(diagram.partners(b.name)),
-                "link_sums": [{**x.to_dict(), "links": x.count} for x in diagram.link_sums(b.name)],
+                "link_sums": [
+                    {**x.to_dict(), "links": x.count, "direction": x.direction}
+                    for x in diagram.link_sums(b.name)
+                ],
             }
             for b in diagram.blocks
         ],

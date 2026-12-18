@@ -22,14 +22,16 @@ show the whole diagram, and Find still finds a faint item. One highlight at a ti
   names it.
 
 A subsystem frame stays as it is when it holds a highlighted block (at any depth), so that the
-person still sees where the block is."""
+person still sees where the block is. A highlighted link behind a folded frame lights the line
+that draws it (a bundle line "power (2 links)" when any of its links is lit) and the folded box
+at its end, so that nothing lit is hidden (HF4-12)."""
 
 from __future__ import annotations
 
 from collections.abc import Collection
 from dataclasses import dataclass
 
-from hds.block_outputs import item_key
+from hds.block_outputs import drawn_lines, item_key
 from hds.blocks import Block, Diagram, Interface
 
 TYPES = "types"
@@ -159,4 +161,22 @@ def lit(
     keys = {item_key("block", n) for n in shown}
     keys |= {item_key("interface", n) for n in links}
     keys |= {item_key("subsystem", n) for n in _frames(diagram, shown) | frames}
+    keys |= _folded_keys(diagram, links)
     return Lit(frozenset(keys), len(links), len(diagram.interfaces), counted, len(diagram.blocks))
+
+
+def _folded_keys(diagram: Diagram, links: set[str]) -> set[str]:
+    """The keys that a folded subsystem (R59) adds for the lit `links`: the bundle line that
+    draws each one, and the frames that hold an end inside a folded frame (HF4-12)."""
+    keys: set[str] = set()
+    drawn = drawn_lines(diagram)
+    hidden: set[str] = set()  # the ends of lit links inside a folded frame
+    for iid in links:
+        line = drawn.get(iid)
+        if line is not None:
+            keys.add(item_key("interface", line))  # the bundle line that draws it
+        i = diagram.interface(iid)
+        if i is not None:
+            hidden |= {e for e in (i.from_block, i.to_block) if diagram.fold_of(e) is not None}
+    keys |= {item_key("subsystem", n) for n in _frames(diagram, hidden)}
+    return keys

@@ -779,6 +779,31 @@ def unfold_for(diagram: Diagram, names: Collection[str]) -> Diagram:
     return unfold(diagram, sorted(hiding)) if hiding else diagram
 
 
+def folded_holders(diagram: Diagram, subsystem: str | None) -> list[str]:
+    """The folded subsystems among `subsystem` and those that hold it, outermost first: what
+    moves into `subsystem` is not drawn while one of them is folded."""
+    if subsystem is None or diagram.subsystem(subsystem) is None:
+        return []
+    return [
+        p
+        for p in (*diagram.path(subsystem), subsystem)
+        if (s := diagram.subsystem(p)) is not None and s.folded
+    ]
+
+
+def unfold_into(diagram: Diagram, subsystem: str | None) -> Diagram:
+    """The diagram with the subsystem `subsystem` unfolded, and every folded one that holds it:
+    what moves into it is drawn (HF4-13). The same diagram when none of them is folded."""
+    hiding = folded_holders(diagram, subsystem)
+    return unfold(diagram, hiding) if hiding else diagram
+
+
+def is_folded(diagram: Diagram, subsystem: str) -> bool:
+    """True when the subsystem `subsystem` is folded or inside a folded one."""
+    s = diagram.subsystem(subsystem)
+    return s is not None and (s.folded or diagram.fold_of(subsystem) is not None)
+
+
 def hidden(diagram: Diagram, keys: Collection[str]) -> list[str]:
     """The names of the blocks and subsystems that the item keys `keys` (`block:OBC`,
     `subsystem:Power`, `interface:IF-1`: its two blocks) name."""

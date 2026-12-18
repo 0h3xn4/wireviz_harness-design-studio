@@ -19,7 +19,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, Qt
 from PySide6.QtWidgets import (
     QDialog,
     QFormLayout,
@@ -31,6 +31,9 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QTableWidget,
     QTableWidgetItem,
     QWidget,
@@ -41,10 +44,22 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_fields import FieldForm, FieldRows
 from hds.gui.dialogs import Dialog, _button_row, note_label
+from hds.gui.theme import current_theme, mark
 from hds.vocabulary import HarnessField, TypesError, with_harness_fields
 
 if TYPE_CHECKING:
     from hds.gui.types_dialog import TypesDialog
+
+
+class RowDelegate(QStyledItemDelegate):
+    """Draws the cells of a table that selects whole rows without the focus frame of the
+    current cell (VIS2-21: the current cell looked like a raised button)."""
+
+    def initStyleOption(
+        self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex
+    ) -> None:
+        super().initStyleOption(option, index)
+        option.state &= ~QStyle.StateFlag.State_HasFocus
 
 
 class HarnessFieldRows(FieldRows):
@@ -54,8 +69,21 @@ class HarnessFieldRows(FieldRows):
     tip = S.HFIELD_TIP
     unknown_tip = S.HFIELD_UNKNOWN_TIP
 
+    heading: QLabel | None = None
+
     def _rebuild(self, shape: tuple[tuple[str, str, bool, bool], ...]) -> None:
+        if self.heading is not None:
+            self.form.removeRow(self.heading)
+            self.heading = None
         super()._rebuild(shape)
+        if shape:  # a heading over the rows, as the WireViz metadata has (VIS2-22)
+            pos: tuple[int, object] = self.form.getWidgetPosition(self.anchor)  # type: ignore[assignment]
+            heading = QLabel(S.HFIELD_HEADING)
+            heading.setWordWrap(True)
+            heading.setToolTip(S.HFIELD_HEADING_TIP)
+            mark(heading, "muted")
+            self.form.insertRow(int(pos[0]) + 1, heading)
+            self.heading = heading
         for name, _label, _number, unknown in shape:
             edit = self.edits.get(name)
             if edit is None:
@@ -86,7 +114,9 @@ class HarnessFieldForm(FieldForm):
             entry.setFlags(entry.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             entry.setCheckState(Qt.CheckState.Checked if k in ticked else Qt.CheckState.Unchecked)
             self.kinds.addItem(entry)
-        self.kinds.setMaximumHeight(140)
+        # air between the ticks (VIS2-18: they touched each other)
+        self.kinds.setSpacing(current_theme().space(4) // 2)
+        self.kinds.setMaximumHeight(160)
         form.insertRow(form.rowCount() - 1, QLabel(S.HFIELD_KINDS), self.kinds)
         form.insertRow(form.rowCount() - 1, "", note_label(S.HFIELD_KINDS_NOTE))
         name_controls(self)
@@ -127,6 +157,7 @@ class HarnessFieldsDialog(Dialog):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAccessibleName(S.HFIELDS_TABLE)
         self.table.verticalHeader().setVisible(False)
+        self.table.setItemDelegate(RowDelegate(self.table))
         self.box.addWidget(self.table, 1)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
@@ -168,6 +199,9 @@ class HarnessFieldsDialog(Dialog):
                 self.table.selectRow(r)
         self.table.resizeColumnsToContents()
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        row = self.table.currentRow()
+        if 0 <= row < len(defs) and not self.table.selectionModel().hasSelection():
+            self.table.selectRow(row)  # the row that Edit and Remove act on shows as selected
 
     def selected(self) -> HarnessField | None:
         row = self.table.currentRow()

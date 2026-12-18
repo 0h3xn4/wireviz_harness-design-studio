@@ -76,13 +76,15 @@ def test_add_to_harness_is_one_undo_step_with_the_next_free_name(window: MainWin
     assert store.undo_stack.count() == 1
     assert store.selection == [conn_id("J1")]
     assert store.doc.meta.pin("J1", "1").function == "Power out (EXAMPLE)"
+    # a connector of a device file: its device name and mates, once (HF4-05)
     assert dialog.select_entry("terminal_pair:X1")
-    assert dialog.add_selected() == "X1"
-    assert dialog.add_selected() == "X2"
-    assert store.undo_stack.count() == 3
+    assert dialog.add_selected() == "terminal_pair_X1"
+    meta = store.doc.meta.connector("terminal_pair_X1")
+    assert (meta.mates_device, meta.mates_connector) == ("terminal_pair", "X1")
+    assert dialog.add_selected() is None  # the name is taken: nothing added
+    assert store.undo_stack.count() == 2
     window.actions_["undo"].trigger()
-    assert set(store.doc.connectors) == {"J1", "X1"}
-    store.undo_stack.undo()
+    assert set(store.doc.connectors) == {"J1"}
     store.undo_stack.undo()
     assert store.is_empty and not store.doc.meta.pins
 

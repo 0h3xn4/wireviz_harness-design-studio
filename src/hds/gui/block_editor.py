@@ -91,7 +91,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas
 from hds.gui.block_editor_actions import EditorActions
-from hds.gui.block_editor_base import ElidedLabel
+from hds.gui.block_editor_base import STATE_CHARS, TITLE_CHARS, ElidedLabel
 from hds.gui.block_properties import Properties
 from hds.gui.theme import current_theme, mark
 from hds.vocabulary import SHIPPED
@@ -185,8 +185,15 @@ class BlockEditor(EditorActions):
         # a long folder name is cut, not a reason for a wider window (the tooltip has it whole)
         self.title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         row.addWidget(self.title, 1)
-        self.counts = QLabel()
+        # the state line ends in "…" when the row is short and the title keeps about
+        # TITLE_CHARS letters: the state grew (Highlight, test results, open harness) and
+        # squeezed the title to nothing (VIS2-04); the tooltip has the state whole
+        chars = self.title.fontMetrics().averageCharWidth()
+        self.title.setMinimumWidth(chars * TITLE_CHARS)
+        self.counts = ElidedLabel()
         self.counts.setObjectName("system_state")
+        self.counts.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.counts.setMinimumWidth(chars * STATE_CHARS)
         mark(self.counts, "muted")
         row.addWidget(self.counts)
         # the diagram is open in another Workbench: read-only here, until the person edits anyway

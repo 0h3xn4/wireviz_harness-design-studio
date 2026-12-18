@@ -37,11 +37,14 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Sequence
+import shutil
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
-from hds.adapter import ConnectorView
-from hds.connection_list import ConnectionList, ProjectNets, pin_signal
+from hds.adapter import ConnectorView, HarnessView
+from hds.connection_list import ConnectionList, ProjectError, ProjectNets, pin_signal
+from hds.odf_read import OdsError, ods_rows, ods_sheet_names
 from hds.ods import (
     CONTINUITY,
     ISOLATION,
@@ -55,7 +58,7 @@ from hds.ods import (
     table_sheet,
 )
 from hds.pin_rows import natural_key
-from hds.verify_icd import Pin
+from hds.verify_icd import Pin, normal_names
 
 MATE = "Mate"
 CHAIN_TEST = "Chain test"
@@ -208,6 +211,38 @@ def mate_rows(
 def mate_devices(result: ConnectionList) -> tuple[str, ...]:
     """The devices that the sheet *Mate* can be written for, in natural order."""
     return tuple(sorted({r.device for r in result.rows}, key=natural_key))
+
+
+def unknown_mates(
+    folder: str | Path,
+    views: Sequence[tuple[str, HarnessView]],
+    blocks: Collection[str] | None = None,
+) -> list[str]:
+    """One line for each harness connector of the folder whose `mates_device` is no block of the
+    block diagram (`blocks`; default: the blocks of `system.blocks.yaml` of the folder): its pins
+    are on no *Mate* sheet, so the mating would have no safe-to-mate record (HF4-20). Empty when
+    the folder has no block diagram that can be read: then the names cannot be checked."""
+    if blocks is None:
+        from hds.blocks import BlocksError, blocks_path, load_blocks
+
+        path = blocks_path(folder)
+        if not path.is_file():
+            return []
+        try:
+            blocks = {b.name for b in load_blocks(path).blocks}
+        except (BlocksError, OSError):
+            return []
+    out = []
+    for harness, view in views:
+        names = normal_names(view)
+        for c in view.connectors():
+            device = c.meta.mates_device
+            if device is not None and device not in blocks:
+                out.append(
+                    f"not on a Mate sheet: {harness} {names.get(c.id, c.id)} mates {device}, "
+                    "which is no block of the block diagram; correct mates_device."
+                )
+    return out
 
 
 def mate_summary(rows: Sequence[MateRow]) -> str:
@@ -461,20 +496,137 @@ def chain_sheet(rows: Sequence[ChainRow], title: str) -> Sheet:
     return table_sheet(title, CHAIN_TEST, CHAIN_COLUMNS, body, CHAIN_WIDTHS)
 
 
+# ---- a filled-in bench sheet is never replaced without a word (HF4-01) -------------------------
+MATE_PERSON = ("Measured", "Checked by", "Mated on")  # the cells the person writes
+CHAIN_PERSON = ("Result", "Checked by")
+
+
+class BenchRecordsError(ProjectError):
+    """The file to write holds written bench cells (*Mate* or *Chain test*) and no `force` was
+    given. `count` is the number of rows with written cells; `copy` the name that `force` keeps
+    the old file under."""
+
+    def __init__(self, path: Path, count: int) -> None:
+        from hds.ods import copy_name
+
+        self.path = path
+        self.count = count
+        self.copy = copy_name(path)
+        super().__init__(
+            f"{path.name} holds {count} filled-in bench row{'' if count == 1 else 's'} "
+            f"(Mate or Chain test); nothing written."
+        )
+
+
+def _filled(rows: Sequence[list[str]], person: Sequence[str], expected: bool) -> int:
+    """The rows under the column headings (found by name, so an inserted column is skipped) with
+    text in a cell of `person`, or with `expected` an *Expected* other than `to fill in`."""
+    heads = [{c.strip() for c in cells} for cells in rows]
+    want = {*person, "Expected"} if expected else set(person)
+    start = next((k for k, h in enumerate(heads) if h.issuperset(want)), None)
+    if start is None:
+        return 0
+    names = [c.strip() for c in rows[start]]
+    at = [names.index(h) for h in person]
+    exp = names.index("Expected") if expected else None
+
+    def cell(cells: list[str], i: int) -> str:
+        return cells[i].strip() if i < len(cells) else ""
+
+    n = 0
+    for cells in rows[start + 1 :]:
+        written = any(cell(cells, i) for i in at)
+        if exp is not None and cell(cells, exp) not in ("", TO_FILL):
+            written = True
+        n += written
+    return n
+
+
+def bench_records(path: str | Path) -> int | None:
+    """The rows of the bench sheets in the file at `path` that a person wrote into: a *Mate* row
+    with *Measured*, *Checked by* or *Mated on*, or an *Expected* other than `to fill in`; a
+    *Chain test* row with *Result* or *Checked by*. An `.ods` file is read sheet by sheet (the
+    project `.ods`, the project report, the `--mate` sheet); a `.tsv`/`.csv` file is read as the
+    *Mate* sheet. 0 when there is no file; None when the file cannot be read."""
+    p = Path(path)
+    if not p.is_file():
+        return 0
+    try:
+        if p.suffix.lower() == ".ods":
+            names = set(ods_sheet_names(p))
+            n = 0
+            if MATE in names:
+                n += _filled([c for _, c in ods_rows(p, MATE)], MATE_PERSON, True)
+            if CHAIN_TEST in names:
+                n += _filled([c for _, c in ods_rows(p, CHAIN_TEST)], CHAIN_PERSON, False)
+            return n
+        if p.suffix.lower() in (".tsv", ".csv"):
+            text = p.read_text(encoding="utf-8-sig")
+            delimiter = "\t" if p.suffix.lower() == ".tsv" else ","
+            rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
+            return _filled(rows, MATE_PERSON, True)
+    except (OSError, OdsError, UnicodeDecodeError, csv.Error):
+        return None
+    return 0
+
+
+def keep_bench_records(path: str | Path, force: bool = False) -> Path | None:
+    """Before a file with bench sheets is written to `path`: raise `BenchRecordsError` when the
+    old file holds filled-in bench rows and `force` is not given; with `force` (or when the old
+    file cannot be read) copy it to `<stem>.results-<date><suffix>` (`hds.ods.copy_name`) and
+    return the copy. None when nothing was kept (no file, or nothing written in it)."""
+    from hds.ods import copy_name
+
+    p = Path(path)
+    n = bench_records(p)
+    if n == 0:
+        return None
+    if n is not None and not force:
+        raise BenchRecordsError(p, n)
+    out = copy_name(p)
+    shutil.copy2(p, out)
+    return out
+
+
+def write_mate(rows: Sequence[MateRow], title: str, path: str | Path, force: bool = False) -> Path:
+    """Write the sheet *Mate* to `path` (`.ods`, `.tsv` or `.csv`). A file that holds written
+    bench cells is not replaced without `force` (`keep_bench_records`, HF4-01). Returns the
+    path."""
+    from hds.files import atomic_write, atomic_write_bytes
+    from hds.ods import tables_ods
+
+    p = Path(path)
+    suffix = p.suffix.lower()
+    if suffix not in (".ods", ".tsv", ".csv"):
+        raise ProjectError(f"{p.name}: the Mate sheet is written to an .ods, .tsv or .csv file.")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    keep_bench_records(p, force)
+    if suffix == ".ods":
+        atomic_write_bytes(p, tables_ods(title, (mate_sheet(rows, title),)), backup=False)
+    else:
+        atomic_write(p, mate_text(rows, "\t" if suffix == ".tsv" else ","), backup=False)
+    return p
+
+
 __all__ = [
     "CHAIN_COLUMNS",
     "CHAIN_TEST",
     "MATE",
     "MATE_COLUMNS",
+    "BenchRecordsError",
     "ChainRow",
     "MateRow",
     "chain_rows",
     "chain_sheet",
     "chain_summary",
+    "bench_records",
+    "keep_bench_records",
     "mate_devices",
     "mate_rows",
     "mate_sheet",
     "mate_summary",
     "mate_text",
     "pin_data",
+    "unknown_mates",
+    "write_mate",
 ]

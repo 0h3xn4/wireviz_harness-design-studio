@@ -15,7 +15,8 @@ What a save takes from the harness: the WireViz attributes of the connector, the
 its pins, and the sidecar fields of the part (`PART_FIELDS`). The fields of one place in one
 harness (the mating device and connector, the label, the ICD and the record of a check) stay in
 the harness. An add gives the connector the next free name with the letters of its name in the
-library (`J3` -> `J1`, `J2`, ...).
+library (`J3` -> `J1`, `J2`, ...); a connector of a device gets `<DEVICE>_<CONNECTOR>` and its
+mates, as `add_device` gives them (HF4-05).
 
 Devices: an entry file with the connectors of one device (a board) is a device; the device name
 is the file name (`OBC.yml` holds J1, J2, J101, J102, ...). The file stays pure WireViz; the
@@ -393,15 +394,38 @@ def prefix_of(connector: str) -> str:
     return prefix or DEFAULT_PREFIX
 
 
+def entry_device(entry: LibraryEntry) -> str | None:
+    """The device that the connector of `entry` belongs to: the name of its entry file when the
+    file holds more than one item (`PCDU:J4`) or when the sidecar of the connector gives the box
+    side of a device (`box_type` or `box_gender`). None for a plain part entry (`D38`)."""
+    m = entry.connector_meta
+    if ":" in entry.name or m.box_type or m.box_gender:
+        return entry.file.stem
+    return None
+
+
 def add_entry(doc: HarnessDoc, entry: LibraryEntry, name: str | None = None) -> str:
     """Add the connector of `entry` to `doc` with the next free name (or the name `name`) and
     its sidecar data; the sidecar `library` names the entry and `library_hash` records it as it
     is now (the rule library-drift compares the two later and tells which side changed).
+    A connector of a device (`entry_device`) is added as `add_device` adds it (HF4-05): the
+    name `<DEVICE>_<CONNECTOR>` (`PCDU_J4`) and the sidecar `mates_device` and
+    `mates_connector`; a plain part gets the next free name with its letters (`J3`).
     Its picture (a relative `image.src`) is read from the folder of the entry file; a save of
     `doc` copies it next to the harness (`hds.yaml_writer`). Returns the new name. Raises
     `DocError` (also for a `name` that is taken) or `HarnessError`; then `doc` does not
     change."""
     meta = replace(entry.connector_meta, library=entry.name, library_hash=entry_hash(entry))
+    device = entry_device(entry)
+    if device is not None:
+        meta = replace(meta, mates_device=device, mates_connector=entry.connector)
+        if name is None:
+            name = device_connector_name(device, entry.connector)
+            if name in doc.connectors or name in doc.cables:
+                raise DocError(
+                    f"The name {name} is taken in the harness: {entry.name} is in it already. "
+                    "Rename that connector first, or give another name; nothing was added."
+                )
     if name is not None:
         return doc.insert_connector_as(
             name, entry.attrs, connector_meta=meta, pin_meta=entry.pin_meta, base=entry.file.parent
@@ -416,7 +440,11 @@ def add_entry(doc: HarnessDoc, entry: LibraryEntry, name: str | None = None) -> 
 
 
 def next_entry_name(doc: HarnessDoc, entry: LibraryEntry) -> str:
-    """The name that `add_entry` gives the connector of `entry` in `doc` (`J3`)."""
+    """The name that `add_entry` gives the connector of `entry` in `doc`: `PCDU_J4` for a
+    connector of a device, else the next free name with its letters (`J3`)."""
+    device = entry_device(entry)
+    if device is not None:
+        return device_connector_name(device, entry.connector)
     return doc.next_id(prefix_of(entry.connector))
 
 
@@ -429,6 +457,12 @@ def add_entries(doc: HarnessDoc, entry: LibraryEntry, count: int) -> list[str]:
     `LibraryError` for a bad count, else `DocError` or `HarnessError`) `doc` does not change."""
     if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= MAX_ADD:
         raise LibraryError(f"Add 1 to {MAX_ADD} connectors at one time, not {count}.")
+    device = entry_device(entry)
+    if device is not None and count > 1:
+        raise LibraryError(
+            f"{entry.name} is a connector of the device {device}: it is added once, as "
+            f"{device_connector_name(device, entry.connector)}. Add 1."
+        )
     names: list[str] = []
     try:
         for _ in range(count):

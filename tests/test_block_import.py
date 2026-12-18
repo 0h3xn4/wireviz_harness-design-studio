@@ -237,7 +237,7 @@ def test_unknown_types_fields_and_columns_are_reported_not_added(folder: Path) -
     notes = "\n".join(result.notes)
     assert "spaceship is not a block type of the project" in notes
     assert "telepathy is not an interface type of the project" in notes
-    assert "the column Colour is not a field of the project" in notes
+    assert "the column Colour is neither a column of Export list nor a field" in notes
     assert "Not read (" in result.text()
 
 

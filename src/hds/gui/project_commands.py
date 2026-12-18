@@ -18,6 +18,7 @@ from hds.example_copy import Example, ExampleError, copy_example, list_examples
 from hds.gui import strings as S
 from hds.gui import window_base
 from hds.gui.block_editor import BlockEditor
+from hds.gui.device_window import DeviceWindow
 from hds.gui.edit_dialogs import ExampleDialog
 from hds.gui.file_commands import FileCommands
 from hds.gui.inspector import set_harness_meta
@@ -118,6 +119,8 @@ class ProjectCommands(FileCommands):
             if folder is None:
                 return False
         key = Path(folder).resolve()
+        if key != self.system.folder and not self.confirm_close_project():
+            return False  # a value typed on the System tab was refused (HF4-07)
         if self.store.path is None and self.store.is_empty:
             self.new_folder = key
             self.set_config_dir(self.config_next_to(key / S.DEFAULT_FILE_NAME))
@@ -131,6 +134,22 @@ class ProjectCommands(FileCommands):
         if not self.statusBar().currentMessage().startswith(S.SYS_ERRORS.split("{")[0]):
             self.show_message(S.SYS_OPENED.format(folder=key))
         return True
+
+    def confirm_close_project(self) -> bool:
+        """True when the project of the System tab can go: a value still being typed in its
+        Properties is taken first; a refused one says why and the window stays (HF4-07)."""
+        error = self.system.commit_pending()
+        if error is None:
+            return True
+        self.tabs.setCurrentWidget(self.system)
+        self.show_error(S.NOT_CLOSED_SYSTEM_EDIT.format(error=error))
+        return False
+
+    def confirm_drafts(self) -> bool:
+        """True when the device windows (Edit device…, New device…) can go: each one with typed
+        tables that are not in the library asks Save to library / Discard / Cancel (HF4-08)."""
+        devices = self.dialogs.get("devices")
+        return not isinstance(devices, DeviceWindow) or devices.confirm_drafts()
 
     def _update_system(self) -> None:
         """The System tab follows the project of the open harness (it keeps the last project
