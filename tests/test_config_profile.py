@@ -15,6 +15,7 @@ from hds.adapter import load_harness
 from hds.config import (
     BUNDLE_K,
     CONFIG_FILES,
+    OPTIONAL_FILES,
     PARTIAL_L,
     PROFILE_SETTINGS,
     PROFILES,
@@ -35,7 +36,7 @@ def read(path: Path) -> dict[str, object]:
 
 
 def test_the_profiles() -> None:
-    assert PROFILES == (NAME,)
+    assert PROFILES == (NAME, "nasa-std-8739.4a")
     assert set(PROFILE_SETTINGS) == set(PROFILES)
     for s in PROFILE_SETTINGS[NAME]:
         assert s.source.startswith("ECSS-Q-ST-30-11_") and s.note
@@ -49,7 +50,8 @@ def test_table_6_41_and_6_42_values() -> None:
 def test_init_config_writes_empty_placeholders_once(tmp_path: Path) -> None:
     d = tmp_path / "config"
     written = init_config(d)
-    assert [p.name for p in written] == [f"{n}.json" for n in CONFIG_FILES]
+    wanted = [f"{n}.json" for n in CONFIG_FILES if n not in OPTIONAL_FILES]  # R97: no placeholder
+    assert [p.name for p in written] == wanted
     assert all(read(p) == {"placeholder": True} for p in written)
     (d / "emc.json").write_text('{"placeholder": false, "shield_bonding": "both_ends_backshell"}')
     assert init_config(d) == []
