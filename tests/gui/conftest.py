@@ -65,7 +65,7 @@ import pytest  # noqa: E402
 pytest.importorskip("PySide6")
 pytest.importorskip("pytestqt")
 
-from PySide6.QtCore import QEvent  # noqa: E402
+from PySide6.QtCore import QEvent, QThreadPool  # noqa: E402
 from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
 from pytestqt.exceptions import TimeoutError as QtTimeoutError  # noqa: E402
@@ -108,7 +108,13 @@ def _deleted_at_the_end(qapp: QApplication) -> Iterator[None]:
 
 
 def delete_closed_widgets() -> None:
-    """Delete now the widgets given to `deleteLater()`."""
+    """Delete now the widgets given to `deleteLater()`. The jobs of their thread pools (the
+    Preview draws in one) end first: the destructor of a pool waits for its job, and a Python job
+    cannot end while this thread holds the interpreter in `sendPostedEvents` (the test process
+    hung there). `waitForDone()` lets the interpreter go while it waits."""
+    for top in QApplication.topLevelWidgets():
+        for pool in top.findChildren(QThreadPool):
+            pool.waitForDone()
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
