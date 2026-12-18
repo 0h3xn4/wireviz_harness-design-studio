@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 6,
     "waived": 0,
-    "not_checked": 40
+    "not_checked": 41
   },
   "findings": [
     {
@@ -176,6 +176,11 @@
       "rule_id": "box-connector-shared",
       "requirement": "",
       "reason": "The harness has no kind (sidecar harness.kind), so it is for no model: a second harness on its box connectors is not looked for"
+    },
+    {
+      "rule_id": "box-connector-unknown",
+      "requirement": "",
+      "reason": "Its folder has no block diagram system.blocks.yaml: the devices are not compared"
     },
     {
       "rule_id": "wire-colour",
@@ -401,6 +406,11 @@
     },
     {
       "rule_id": "box-connector-shared",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "box-connector-unknown",
       "requirement": "",
       "status": "not_checked"
     },

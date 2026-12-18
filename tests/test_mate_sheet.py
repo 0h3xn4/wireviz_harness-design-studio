@@ -71,7 +71,7 @@ def test_the_mate_sheet_has_a_row_for_each_box_pin_of_the_connection_list() -> N
     rows = _mate(PROJECT)
     listed = read_project(PROJECT).rows
     assert len(rows) == len(listed)
-    assert {(r[0], r[1], r[2], r[3], r[4]) for r in rows} == {
+    assert {(r[0], r[1], r[2], r[4], r[5]) for r in rows} == {
         (r.device, r.box_connector or TO_FILL, r.harness, r.connector, r.pin) for r in listed
     }
     for r in rows:
@@ -81,15 +81,15 @@ def test_the_mate_sheet_has_a_row_for_each_box_pin_of_the_connection_list() -> N
 
 def test_the_rows_of_one_mating_stay_together() -> None:
     rows = _mate(FLATSAT)
-    keys = [tuple(r[:4]) for r in rows]
+    keys = [tuple(r[:5]) for r in rows]  # device, box connector, harness, kind, connector
     blocks = [k for n, k in enumerate(keys) if n == 0 or keys[n - 1] != k]
     assert len(blocks) == len(set(blocks))  # each mating is one block of rows
-    pcdu_j2 = [r[4] for r in rows if r[:2] == ["PCDU", "J2"]]
+    pcdu_j2 = [r[5] for r in rows if r[:2] == ["PCDU", "J2"]]
     assert pcdu_j2 == ["1", "3", "5", "7"]  # pins in natural order
 
 
 def test_the_pin_data_of_the_sidecar_is_a_hint() -> None:
-    row = next(r for r in _mate(FLATSAT, "PCDU") if r[1] == "J2" and r[4] == "1")
+    row = next(r for r in _mate(FLATSAT, "PCDU") if r[1] == "J2" and r[5] == "1")
     assert row[MATE_COLUMNS.index("Pin data")] == (
         "direction out; level 28V; current 0.8 A; function Switched 28 V to the OBC"
     )
@@ -104,7 +104,7 @@ def test_a_second_harness_on_the_same_box_connector_is_named(tmp_path: Path) -> 
         encoding="utf-8",
     )
     rows = [r for r in _mate(tmp_path / "p") if r[:2] == ["OBC", "J5"]]
-    also = {(r[2], r[4]): r[MATE_COLUMNS.index("Also on this box connector")] for r in rows}
+    also = {(r[2], r[5]): r[MATE_COLUMNS.index("Also on this box connector")] for r in rows}
     assert also[("W001.yml", "1")] == "W002.yml X3 (same pin)"
     assert also[("W002.yml", "1")] == "W001.yml X1 (same pin)"
     assert all(v for v in also.values())  # every row of both harnesses names the other one

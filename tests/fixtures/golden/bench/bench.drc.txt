@@ -1,4 +1,4 @@
-Design rule check of bench: 0 error(s), 6 warning(s), 0 waived, 40 not checked. No open error.
+Design rule check of bench: 0 error(s), 6 warning(s), 0 waived, 41 not checked. No open error.
 
 Findings:
   WARNING part-number-missing C1: The cable C1 has no part number: no WireViz pn or mpn; the wires C1:1 and C1:2 have no part_id in the sidecar
@@ -38,6 +38,7 @@ Not checked (silence here is not a pass):
   library-drift: No connector names a library entry (sidecar connectors.<c>.library)
   interface-tie: The harness implements no interface of the block diagram (sidecar harness.implements)
   box-connector-shared: The harness has no kind (sidecar harness.kind), so it is for no model: a second harness on its box connectors is not looked for
+  box-connector-unknown: Its folder has no block diagram system.blocks.yaml: the devices are not compared
   wire-colour: config/colours.json does not exist
   connector-voltage [ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140058]: config/derating.json does not exist
   wire-voltage [ECSS-Q-ST-30-11_0140213]: config/derating.json does not exist

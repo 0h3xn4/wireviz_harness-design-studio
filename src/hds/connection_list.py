@@ -18,7 +18,10 @@ reaches is one row of the list:
   gives the pins reached there, with the harnesses passed (`J1:3 (Payload J1) via W011.yml`);
 - `Signal`: the pin label, else the sidecar `function` of the pin, else the wire labels;
 - `Also claimed by`: the other harness connectors that reach the same pin of the same box
-  connector. A box pin that two harness connectors reach is a claim: the list flags it.
+  connector. A box pin that two harness connectors reach is a claim: the list flags it. Only
+  harnesses of the same kind claim one pin against each other (HF5-09, as `box-connector-shared`):
+  an FM and a Flatsat harness are for two units. A harness without a kind is for any unit, so it
+  is compared with every harness.
 
 A connector that names a device but not its connector is listed, and its pins are not checked for
 a second harness (`unchecked`). The list is a derived, read-only view (roadmap R5, decision D-R5):
@@ -73,6 +76,7 @@ class BoxPinRow:
     far_ends: tuple[str, ...]
     signal: str
     claimed_by: tuple[str, ...] = ()  # the other harness connectors: "W002.yml P1"
+    kind: str | None = None  # the harness kind (`harness.kind`; None: no kind)
 
     @property
     def claimant(self) -> str:
@@ -100,10 +104,12 @@ class Claim:
     box_connector: str
     pin: str
     claimants: tuple[str, ...]  # "W001.yml J1"
+    kind: str | None = None  # the kind of the harnesses (None: harnesses without a kind)
 
     def text(self) -> str:
         who = ", ".join(self.claimants[:-1]) + f" and {self.claimants[-1]}"
-        return f"{self.device} {self.box_connector}:{self.pin} is reached by {who}"
+        scope = f" ({self.kind})" if self.kind else ""
+        return f"{self.device} {self.box_connector}:{self.pin} is reached by {who}{scope}"
 
 
 @dataclass(frozen=True)
@@ -333,20 +339,31 @@ def _unchecked(view: HarnessView, harness: str) -> list[str]:
     ]
 
 
+def same_unit(a: str | None, b: str | None) -> bool:
+    """Whether harnesses of the kinds `a` and `b` can meet on one box pin: the same kind, or one
+    without a kind (it is for any unit). An FM and a Flatsat harness are for two units (HF5-09)."""
+    return a is None or b is None or a == b
+
+
 def _claims(rows: Sequence[BoxPinRow]) -> tuple[list[BoxPinRow], tuple[Claim, ...]]:
-    by_pin: dict[tuple[str, str, str], list[str]] = {}
+    by_pin: dict[tuple[str, str, str], dict[str, str | None]] = {}
     for r in rows:
         if r.box_connector:
-            who = by_pin.setdefault((r.device, r.box_connector, r.pin), [])
-            if r.claimant not in who:
-                who.append(r.claimant)
-    claims = tuple(Claim(*key, tuple(who)) for key, who in by_pin.items() if len(who) > 1)
+            by_pin.setdefault((r.device, r.box_connector, r.pin), {}).setdefault(r.claimant, r.kind)
+    claims: list[Claim] = []
+    for key, who in by_pin.items():
+        kinds: list[str | None] = [*sorted({k for k in who.values() if k is not None})] or [None]
+        for kind in kinds:
+            group = tuple(c for c, k in who.items() if same_unit(k, kind))
+            here = [c for c in claims if (c.device, c.box_connector, c.pin) == key]
+            if len(group) > 1 and all(c.claimants != group for c in here):
+                claims.append(Claim(*key, group, kind))
     out = []
     for r in rows:
-        who = by_pin.get((r.device, r.box_connector, r.pin), []) if r.box_connector else []
-        others = tuple(x for x in who if x != r.claimant)
+        who = by_pin.get((r.device, r.box_connector, r.pin), {}) if r.box_connector else {}
+        others = tuple(x for x, k in who.items() if x != r.claimant and same_unit(k, r.kind))
         out.append(r if not others else BoxPinRow(**{**r.__dict__, "claimed_by": others}))
-    return out, claims
+    return out, tuple(claims)
 
 
 def _harness_paths(folder: str | Path) -> list[Path]:
@@ -428,7 +445,8 @@ def connection_list(
     rows: list[BoxPinRow] = []
     unchecked: list[str] = []
     for name, view in views:
-        rows += _rows_of(project, name)
+        kind = view.meta.harness.kind
+        rows += [BoxPinRow(**{**r.__dict__, "kind": kind}) for r in _rows_of(project, name)]
         unchecked += _unchecked(view, name)
     order = {name: n for n, (name, _) in enumerate(views)}
     rows.sort(
@@ -488,6 +506,7 @@ __all__ = [
     "far_pins",
     "load_views",
     "pin_signal",
+    "same_unit",
     "read_project",
     "write_connection_list",
 ]

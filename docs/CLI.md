@@ -459,7 +459,7 @@ harness-design-studio wires (--import FILE | --export FILE) [--config CONFIG] fi
 harness-design-studio wires --project DIR [--export FILE] [--format {tsv,json}] [--force]
 harness-design-studio wires --project DIR --since REV [--export FILE]
 harness-design-studio wires --project DIR --trace FILE [--config CONFIG]
-harness-design-studio wires --project DIR --mate DEVICE [--export FILE] [--force]
+harness-design-studio wires --project DIR --mate DEVICE [--model MODEL] [--export FILE] [--force]
 ```
 
 Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision). With `--trace FILE`, it writes the requirement trace matrix of the folder: see [Requirement trace matrix](#requirement-trace-matrix). With `--mate DEVICE`, it writes the safe-to-mate sheet of one unit: see [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets).
@@ -473,6 +473,7 @@ Imports or exports the wire list of a harness. You must give one of `--import` a
 | `--project DIR` | Write the connection list of the harnesses in the folder `DIR`: the box pins that they reach. Without `--export`, the list goes to the standard output as TSV. |
 | `--force` | With `--project --export` (and `--mate`). Replace a file whose sheet *Mate* or *Chain test* holds filled-in rows; the old file is kept first as `<stem>.results-<date>` next to it. See [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets). |
 | `--mate DEVICE` | With `--project` only. Write the safe-to-mate sheet of the device `DEVICE` (the exact name of the sidecar `mates_device`): to the standard output as TSV, or with `--export` to `.ods` (the one sheet *Mate*), `.tsv` or `.csv`. Not with `--format`, `--since` or `--trace` (code `2`). |
+| `--model MODEL` | With `--mate` only. Only the harnesses of that kind (`FM`, `EM`, `Flatsat`, ...) and those without a kind, for the bench of one unit; the `claimed:` lines and the code count only that kind. Default: all kinds, grouped by kind. |
 | `--format {tsv,json}` | With `--project` only (else the code is `2`). Without `--export`: `tsv` (the default) writes the connection list to the standard output, `json` writes the interfaces (both levels) as JSON. With `--export`, the suffix of the file chooses the format; a `--format` that does not match it (`json` with a file that is not `.json`, `tsv` with a file that is not `.tsv`) gives code `2`. |
 
 ### Reading an .ods table
@@ -529,7 +530,7 @@ The connection list shows which harness reaches which pin of which box (unit), a
 | `Wire` | The wires on the pin, as `cable:wire`. |
 | `Far end` | The other pins of the same net in the harness, also through a splice or a joint. A pin of a box connector shows its box, for example `J2:3 (PCDU J1)`. A pin of an inline connector whose pair matches (see [Inline connectors](META_FORMAT.md#inline-connectors)) is followed into the next harness, through any number of breaks: the list gives the pins reached there with the harnesses passed, for example `J1:3 (Payload J1) via W011.yml`. |
 | `Signal` | The pin label of the pin. Without one, the sidecar `function` of the pin (which `library add-device` writes). Without one, the wire labels. |
-| `Also claimed by` | The other harness connectors that reach the same pin of the same box connector, for example `W002.yml P1`. |
+| `Also claimed by` | The other harness connectors that reach the same pin of the same box connector, for example `W002.yml P1`. Only harnesses of the same kind claim a pin against each other (an FM and a Flatsat harness are for two units); a harness without a kind is compared with every harness. |
 
 A box pin that two harness connectors reach is *claimed* two times: in two harnesses, or by two connectors of one harness. Two wires on one pin of one connector are no claim. The command prints one line for each claim on the standard error stream, for example:
 
@@ -616,17 +617,18 @@ harness-design-studio wires --project harnesses --mate PCDU --export pcdu-mate.o
 
 Two sheets of the project `.ods` are for the bench. They come from the same harness files and sidecars as the connection list, so they always match the drawings. They are read only: HDS stores nothing and writes nothing next to the harnesses. The cells for the measured values are yours; HDS never fills in an expected value (it does not invent engineering values).
 
-**Mate** (safe-to-mate) is the sheet to work from before a harness connector is mated to a unit for the first time: you measure at the harness connector (for example no voltage on a pin that must be dead, the supply voltage on a supply pin, no short to chassis) and write down what you found. It has one row for each row of the connection list (each pin of a box connector that a wire reaches), sorted so that each mating (a device, its box connector, a harness and its connector) is one block of rows, pins in natural order:
+**Mate** (safe-to-mate) is the sheet to work from before a harness connector is mated to a unit for the first time: you measure at the harness connector (for example no voltage on a pin that must be dead, the supply voltage on a supply pin, no short to chassis) and write down what you found. It has one row for each row of the connection list (each pin of a box connector that a wire reaches), sorted so that each mating (a device, its box connector, a harness and its connector) is one block of rows, the harnesses of one kind together, pins in natural order:
 
 | Column | Meaning |
 | --- | --- |
 | `Device`, `Box connector`, `Harness`, `Connector`, `Pin`, `Signal`, `Wire`, `Far end` | As in the connection list. `to fill in` for a box connector that the sidecar does not give. |
+| `Kind` | The kind of the harness (`harness.kind`: the unit it is for, FM, EM, Flatsat, ...), empty for a harness without a kind. |
 | `Pin data` | The sidecar `direction`, `level`, `current_a` and `function` of the pin, for example `direction out; level 28V; current 0.8 A; function Switched 28 V to the OBC`. A hint for the expected value, not the value. |
-| `Also on this box connector` | The other harness connectors that reach a pin of the same box connector, for example `W102.yml P1`; `W102.yml P1 (same pin)` when they reach this pin too. A box connector that two harnesses reach is never shown as one harness only. |
+| `Also on this box connector` | The other harness connectors of the same kind (or without a kind) that reach a pin of the same box connector, for example `W102.yml P1`; a Flatsat harness is not named on the rows of an FM harness; `W102.yml P1 (same pin)` when they reach this pin too. A box connector that two harnesses reach is never shown as one harness only. |
 | `Expected` | Always `to fill in`: write the value from your procedure. |
 | `Measured`, `Checked by`, `Mated on` | Empty, for you. |
 
-`--mate DEVICE` writes the sheet for one unit only, for example the PCDU, to print and take to the bench. The name must be the exact `mates_device` of a sidecar; another name gives code `2` and the list of the devices. The code is `1` when a box pin of that device is reached by two harness connectors (the `claimed:` lines say which), else `0`.
+`--mate DEVICE` writes the sheet for one unit only, for example the PCDU, to print and take to the bench. The name must be the exact `mates_device` of a sidecar; another name gives code `2` and the list of the devices. With `--model MODEL` it keeps the harnesses of that kind and those without a kind. The code is `1` when a box pin of that device is reached by two harness connectors of one kind (the `claimed:` lines say which, with the kind), else `0`.
 
 **Chain test** tests the nets that run through a matched inline pair (sidecar `mates_harness`, see [Inline connectors](META_FORMAT.md#inline-connectors)), for example unit, W204, umbilical W205, EGSE, end to end. It has the columns of the sheet *Test* of the harness plan (`Test`, `Net`, `Wires`, `From`, `To`, `Signal`, `Expected`, `Result`, `Checked by`):
 

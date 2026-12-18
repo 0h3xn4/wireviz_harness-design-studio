@@ -93,7 +93,17 @@ from hds.blocks import (
     load_blocks,
     project_types,
 )
-from hds.drc import TieProblem, box_message, box_uses, chain_mates, shared_boxes, tie_problems
+from hds.drc import (
+    TieProblem,
+    box_message,
+    box_uses,
+    chain_mates,
+    device_connectors,
+    near_name,
+    shared_boxes,
+    tie_problems,
+    unknown_connector_text,
+)
 from hds.inline import inline_pairs
 from hds.interfaces import NOT_GIVEN, DevicePin, InterfaceRow, device_pins, interface_rows
 from hds.project_status import LineFinding, ProjectStatus
@@ -257,6 +267,8 @@ class Verification:
     findings: tuple[Finding, ...]
     # the planned interfaces that each harness implements (explicitly or by name), by harness
     covers: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # warnings that every harness involved waived in its sidecar (HF5-06): listed, not counted
+    waived: tuple[Finding, ...] = ()
 
     def counts(self, model: str | None = None) -> tuple[int, int]:
         """(done, open) over the states of all planned interfaces (of `model` only, when given;
@@ -300,6 +312,7 @@ class Verification:
             what = "; ".join(s.text(i) for s in states) if states else "no model in common"
             out.append(f"{i.id}  {i.from_block} - {i.to_block}: {i.label} ({i.type}): {what}")
         out += [f.text() for f in self.findings]
+        out += [f"WAIVED {f.code} {f.target}: {f.message}" for f in self.waived]
         done, opened = self.counts(model)
         scope = f" for {model}" if model else ""
         bad = self.problems(model)
@@ -351,6 +364,7 @@ class Verification:
                 for p in self.planned
             ],
             "findings": [f.to_dict() for f in self.findings],
+            "waived": [f.to_dict() for f in self.waived],
         }
 
     def json(self, model: str | None = None) -> str:
@@ -384,8 +398,9 @@ def _by_pair(
         Finding(
             "not-in-diagram",
             d,
-            f"{', '.join(hs)} mates this device, which is no block of the block diagram: add the "
-            "block, or correct mates_device.",
+            f"{', '.join(hs)} mates this device, which is no block of the block diagram"
+            + (f" (did you mean {near}?)" if (near := near_name(d, blocks)) else "")
+            + ": add the block, or correct mates_device.",
         )
         for d, hs in unknown.items()
     ]
@@ -814,7 +829,9 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
         findings += [*more, *p.problems]
         no_kind.update(dict.fromkeys(kindless))
     findings += redundant_shared(diagram, planned)
-    findings += box_connector_shared(diagram, views)
+    shared, waived = box_connector_shared_waived(diagram, views)
+    findings += shared
+    findings += port_not_on_device(diagram, views)
     findings += [
         Finding(
             "no-kind",
@@ -831,7 +848,9 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
         else tuple(iid for iid, hs in found.items() if name in hs)
         for name, view in views
     }
-    return Verification(tuple(name for name, _ in views), tuple(planned), tuple(findings), covers)
+    return Verification(
+        tuple(name for name, _ in views), tuple(planned), tuple(findings), covers, tuple(waived)
+    )
 
 
 def _at(state: ModelState, i: Interface, block: str) -> tuple[str, ...]:
@@ -889,19 +908,81 @@ def redundant_shared(diagram: Diagram, planned: Sequence[Planned]) -> list[Findi
 def box_connector_shared(
     diagram: Diagram, views: Sequence[tuple[str, HarnessView]]
 ) -> list[Finding]:
+    """The open warnings `box-connector-shared` (see `box_connector_shared_waived`)."""
+    return box_connector_shared_waived(diagram, views)[0]
+
+
+def _waived(view: HarnessView | None, code: str, target: str) -> bool:
+    return view is not None and any(
+        w.rule_id == code and w.target == target for w in view.meta.waivers
+    )
+
+
+def box_connector_shared_waived(
+    diagram: Diagram, views: Sequence[tuple[str, HarnessView]]
+) -> tuple[list[Finding], list[Finding]]:
     """The warnings `box-connector-shared` (roadmap R85): one for each box connector (sidecar
     `mates_device` and `mates_connector`) that two or more harnesses of one kind take, kinds
     that are models of the project only and not the box connectors of a block without models
     (`hds.drc.shared_boxes`, the rule of the same name in the rule report of each harness). The
-    target is `PCDU J3`; the message names the harnesses and their kind."""
+    target is `PCDU J3`; the message names the harnesses and their kind. Returns the open
+    warnings and those that every harness involved waived in its rule report (sidecar
+    `waivers`, rule `box-connector-shared`, target its connector, HF5-06): one waiver alone
+    leaves the warning open, since the other harnesses keep their own."""
     uses = [(name, view.meta.harness.kind, box_uses(view)) for name, view in views]
-    return [
-        Finding(
+    views_of = dict(views)
+    open_: list[Finding] = []
+    waived: list[Finding] = []
+    for (device, box, kind), takers in shared_boxes(uses, diagram.types, diagram).items():
+        f = Finding(
             "box-connector-shared",
             f"{device} {box}",
             box_message(device, box, kind, list(dict.fromkeys(short(h) for h, _ in takers))),
         )
-        for (device, box, kind), takers in shared_boxes(uses, diagram.types, diagram).items()
+        every = all(_waived(views_of.get(h), "box-connector-shared", c) for h, c in takers)
+        (waived if every else open_).append(f)
+    return open_, waived
+
+
+def _config_of(view: HarnessView) -> Path | None:
+    """The config folder of a harness: the one it was read with, else `config/` next to it (the
+    project views read the harnesses without one)."""
+    if view.config.directory is not None:
+        return Path(view.config.directory)
+    if view.path is not None and (view.path.parent / "config").is_dir():
+        return view.path.parent / "config"
+    return None
+
+
+def port_not_on_device(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> list[Finding]:
+    """The warnings `port-not-on-device` (HF5-06): a box connector (`mates_connector`) of a
+    block of the diagram that the library device of the block does not have (the device of its
+    `library`, else of its name; read from the library of the config folder of each harness).
+    A name that differs only in case is named. Nothing is compared without a library or a
+    device of that name."""
+    takers: dict[tuple[str, str], list[str]] = {}
+    known: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {}
+    for name, view in views:
+        for device, box, _ in box_uses(view):
+            block = diagram.block(device)
+            if block is None:
+                continue  # not-in-diagram
+            lib_name = block.library or device
+            connectors = device_connectors(_config_of(view), lib_name)
+            if not connectors or box in connectors:
+                continue
+            known[(device, box)] = (lib_name, connectors)
+            got = takers.setdefault((device, box), [])
+            got += [short(name)] if short(name) not in got else []
+    return [
+        Finding(
+            "port-not-on-device",
+            f"{device} {box}",
+            f"{', '.join(hs)} mate{'s' if len(hs) == 1 else ''} {device} {box}, but "
+            f"{unknown_connector_text(device, box, *known[(device, box)])}: correct "
+            "mates_connector, or give the device that connector.",
+        )
+        for (device, box), hs in takers.items()
     ]
 
 

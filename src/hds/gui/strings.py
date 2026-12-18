@@ -2873,8 +2873,9 @@ BLK_CHECK_SHARED: Final = (
 )
 BLK_CHECK_PORT_MISSING: Final = (
     "{harnesses} plugs into {block} {port}, a connector that the device {device} does not have "
-    "(the harness check reports it as library drift). Change the harness, or give the device "
-    "that port again."
+    "(the harness check reports it as box-connector-unknown, and as library drift when the "
+    "connector came from the library; blocks verify as port-not-on-device). Change the "
+    "harness, or give the device that port again."
 )
 BLK_UNDO_CLEARED_TYPES: Final = (
     "The types changed the block diagram file, so Undo cannot take back the earlier edits any "
