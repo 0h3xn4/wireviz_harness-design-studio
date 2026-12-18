@@ -1,0 +1,50 @@
+{
+  "placeholder": false,
+  "_sources": {
+    "max_shield_wires_per_splice": "NASA-STD-8739.4A with Change 2: 11.3.2: at most four conductors plus a drain wire in one splice (group grounding of shields; the drain wire is not counted)",
+    "references.connector_mating": "NASA-STD-8739.4A with Change 2: chapter 17",
+    "references.crimp": "NASA-STD-8739.4A with Change 2: chapter 12, 13.2",
+    "references.forming": "NASA-STD-8739.4A with Change 2: chapter 9",
+    "references.harness_identification": "NASA-STD-8739.4A with Change 2: chapter 14",
+    "references.joint": "NASA-STD-8739.4A with Change 2: chapter 19, 19.3, 7.2.32 to 7.2.41",
+    "references.shield": "NASA-STD-8739.4A with Change 2: chapter 11",
+    "references.sleeving": "NASA-STD-8739.4A with Change 2: 9.8 to 9.11",
+    "references.solder": "NASA-STD-8739.4A with Change 2: 13.3, 13.4",
+    "references.splice": "NASA-STD-8739.4A with Change 2: chapter 19, 7.2.32 to 7.2.41",
+    "references.stripping": "NASA-STD-8739.4A with Change 2: chapter 10",
+    "references.test": "NASA-STD-8739.4A with Change 2: chapter 18",
+    "splice_checks": "NASA-STD-8739.4A with Change 2: 7.2.32 to 7.2.41, design practice for splices, in short",
+    "references.IDC": "EXAMPLE: work instruction of the flatsat bench",
+    "references.ferrule": "EXAMPLE: work instruction of the flatsat bench",
+    "max_wires_per_joint": "EXAMPLE: team practice of the flatsat bench"
+  },
+  "max_shield_wires_per_splice": 4,
+  "max_wires_per_joint": 4,
+  "references": {
+    "crimp": "NASA-STD-8739.4A with Change 2, chapter 12, 13.2 (crimp connections; crimp-type connectors)",
+    "solder": "NASA-STD-8739.4A with Change 2, 13.3, 13.4 (solder-type connectors; non-removable solder cups)",
+    "splice": "NASA-STD-8739.4A with Change 2, chapter 19, 7.2.32 to 7.2.41 (splicing; design of splices)",
+    "joint": "NASA-STD-8739.4A with Change 2, chapter 19, 19.3, 7.2.32 to 7.2.41 (splicing, soldered splices)",
+    "shield": "NASA-STD-8739.4A with Change 2, chapter 11 (cable shielding and shield termination)",
+    "sleeving": "NASA-STD-8739.4A with Change 2, 9.8 to 9.11 (insulation and heat-shrinkable sleeving)",
+    "stripping": "NASA-STD-8739.4A with Change 2, chapter 10 (stripping insulation)",
+    "forming": "NASA-STD-8739.4A with Change 2, chapter 9 (forming wires into cables and harnesses)",
+    "harness_identification": "NASA-STD-8739.4A with Change 2, chapter 14 (harness identification)",
+    "connector_mating": "NASA-STD-8739.4A with Change 2, chapter 17 (connector mating)",
+    "test": "NASA-STD-8739.4A with Change 2, chapter 18 (testing and inspection)",
+    "IDC": "EXAMPLE WI-07: insulation displacement of the debug leads",
+    "ferrule": "EXAMPLE WI-08: ferrules in screw terminals"
+  },
+  "splice_checks": [
+    "7.2.32: the splice is needed (splices are kept to a minimum)",
+    "7.2.33: the sleeving over the splice is protected from cold flow and abrasion",
+    "7.2.34: one layer of heat-shrinkable sleeving (or insulation) covers it, with the isolation that the drawing asks for",
+    "7.2.35: staggered with the other splices (bundle diameter)",
+    "7.2.36: not where the cable flexes, not in a bend",
+    "7.2.37: not within two harness diameters of a breakout",
+    "7.2.38: type and location are on the drawing",
+    "7.2.39: no solder sleeve near sensors, optics or parts that contamination harms",
+    "7.2.40: alloy and flux of a solder sleeve suit the wire",
+    "7.2.41: the parts around are protected from the heat while it is made"
+  ]
+}

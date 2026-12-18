@@ -45,8 +45,9 @@ from hds.project_status import (
     STALE,
     UNREADABLE,
     ProjectError,
+    output_state,
 )
-from hds.provenance import check_outputs, provenance_path, read_provenance, view_inputs
+from hds.provenance import provenance_path, read_provenance
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
@@ -238,36 +239,10 @@ class ProjectListing:
 # ---- listing ------------------------------------------------------------------------------------
 def _state(view: HarnessView, out_dir: Path) -> tuple[str, tuple[str, ...], tuple[str, ...], int]:
     """The state of the outputs of `view` in `out_dir`, the reasons, the outputs that an export
-    would replace, and the written test results of the plan."""
-    filled = written_results(plan_path(out_dir, view.name)) or 0
-    prov = provenance_path(out_dir, view.name)
-    plan_name = plan_path(out_dir, view.name).name
-    if not prov.is_file():
-        return NOT_EXPORTED, (), ((plan_name,) if filled else ()), filled
-    try:
-        check = check_outputs(prov, view_inputs(view))
-    except (OSError, ValueError) as exc:
-        return UNREADABLE, (" ".join(str(exc).split()),), (), filled
-    notes = [*check.reasons, *check.failed]
-    changed = list(check.modified)
-    if filled and plan_name not in changed:
-        changed.append(plan_name)  # written results are protected also when the bytes match
-    by_hand = [f for f in check.modified if not (f == plan_name and filled)]
-    if by_hand:
-        notes.append(f"changed after the export: {', '.join(by_hand)}")
-    if check.missing:
-        notes.append(f"missing: {', '.join(check.missing)}")
-    if by_hand:
-        state = MODIFIED
-    elif check.missing:
-        state = MISSING
-    elif check.reasons or check.stale:
-        state = STALE
-    elif check.failed:
-        state = FAILED
-    else:
-        state = CURRENT  # a filled-in plan alone is test records, not a stale output
-    return state, tuple(notes), tuple(changed), filled
+    would replace, and the written test results of the plan: the state function of `drc
+    --project` (`hds.project_status.output_state`, HF5-05)."""
+    found = output_state(view, out_dir)
+    return found.state, found.notes, found.changed, found.filled
 
 
 def _errors_at_export(out_dir: Path, stem: str) -> int | None:
