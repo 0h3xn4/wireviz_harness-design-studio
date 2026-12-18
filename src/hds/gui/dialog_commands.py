@@ -16,26 +16,21 @@ from hds.blocks import BlocksError, Diagram, blocks_path, load_blocks
 from hds.config import ConfigError, library_folder
 from hds.gui import graphviz_check
 from hds.gui import strings as S
+from hds.gui.add_connector_dialog import AddConnectorDialog
+from hds.gui.check_dialog import CheckDialog
 from hds.gui.command_search import CommandSearch
 from hds.gui.commands import split_id
+from hds.gui.config_dialog import ConfigDialog
 from hds.gui.device_window import DeviceWindow
-from hds.gui.dialogs import (
-    AddConnectorDialog,
-    CheckDialog,
-    ConfigDialog,
-    Dialog,
-    ExportDialog,
-    IcdDialog,
-    ProjectReportDialog,
-    TextDialog,
-    about_text,
-    ask_icd_file,
-)
+from hds.gui.dialogs import Dialog, TextDialog, about_text
 from hds.gui.edit_commands import EditCommands
 from hds.gui.edit_dialogs import FIND_DIAGRAM, FIND_HARNESS, FIND_NO_DIAGRAM, FindDialog
+from hds.gui.export_dialog import ExportDialog
 from hds.gui.go_to import GoToDialog, Target, project_targets
+from hds.gui.icd_dialog import IcdDialog, ask_icd_file
 from hds.gui.library_window import LibraryWindow
 from hds.gui.lookup import Found
+from hds.gui.report_dialog import ProjectReportDialog
 from hds.gui.start_card import OPEN_ERRORS
 from hds.library import Library, load_library
 from hds.meta import meta_path_for

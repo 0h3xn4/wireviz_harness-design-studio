@@ -30,8 +30,8 @@ from PySide6.QtWidgets import (
 from hds.files import LockInfo
 from hds.gui import a11y, tool_import_gui
 from hds.gui import strings as S
+from hds.gui.check_dialog import WaiveDialog
 from hds.gui.commands import cable_id, conn_id, pin_id, wire_id
-from hds.gui.dialogs import WaiveDialog
 from hds.gui.main_window import MainWindow
 from hds.gui.theme.tokens import TYPE_SCALE
 

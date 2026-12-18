@@ -196,7 +196,37 @@ IO: dict[str, tuple[str, str]] = {
         "`HarnessView` and the masses of `config/parts.json`",
         "`Budget`: length per gauge and per cable, mass lines and the total (`to fill in` gaps)",
     ),
-    "hds.cli": ("Command line arguments, the files they name", "Output files, text, exit code"),
+    "hds.cli": (
+        "Command line arguments, the command modules",
+        "The parser, the run of a command: its errors as text and exit code",
+    ),
+    "hds.cli.__main__": ("Command line arguments", "`python -m hds.cli`: the exit code of `main`"),
+    "hds.cli.base": ("The arguments of a command", "The exit codes, text out, checked files"),
+    "hds.cli.harness_commands": (
+        "A harness file, its sidecar, the config folder",
+        "render, drc, plan, export, config, import-parts, schema, diff, verify: files, text",
+    ),
+    "hds.cli.wires_commands": (
+        "A harness file; a project folder",
+        "The wire list; the connection list, bench sheets, trace matrix, interface changes",
+    ),
+    "hds.cli.library_commands": (
+        "A library folder, harness files, device tables, KiCad netlists, templates",
+        "Library entries and devices; the lists of the library",
+    ),
+    "hds.cli.import_commands": (
+        "Harness files and templates of the tool format",
+        "WireViz `.yml` files and sidecars; the summary of the import",
+    ),
+    "hds.cli.blocks_commands": (
+        "The block diagram of a project folder, its harnesses",
+        "blocks check, list, export, verify, diff, rename, import-list, new-harness; "
+        "rename-connector",
+    ),
+    "hds.cli.types_commands": (
+        "config/types.json, the standards folder",
+        "The types listed, added, renamed or removed; standards saved and applied",
+    ),
     "hds.clipboard": (
         "A document and the selected connectors and cables; a clipboard text",
         "The clipboard text (`CLIPBOARD_MARK`, then YAML); the pasted objects with free names",
@@ -271,7 +301,28 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.gui.cell_table": ("Rows of text cells, pasted cells", "A table view; edits of cells"),
     "hds.gui.commands": ("Edits of the user", "The document, its undo stack and signals"),
-    "hds.gui.dialogs": ("The document, the config folder", "Dialogs; exported files"),
+    "hds.gui.dialogs": (
+        "Texts, the document, the config folder",
+        "The base of the dialogs, the text window, the helpers of the dialogs",
+    ),
+    "hds.gui.add_connector_dialog": (
+        "The document, the parts list, the library",
+        "A new connector in the document",
+    ),
+    "hds.gui.check_dialog": (
+        "The document, the rule report",
+        "The Check window; waivers in the sidecar",
+    ),
+    "hds.gui.icd_dialog": (
+        "The document, an ICD wire list or a KiCad netlist",
+        "The differences in the window",
+    ),
+    "hds.gui.export_dialog": ("The document, the output folder", "Exported files"),
+    "hds.gui.report_dialog": ("A project folder", "The project report (`.ods`)"),
+    "hds.gui.config_dialog": (
+        "The config folder, a parts list",
+        "Config files, the merged parts list",
+    ),
     "hds.gui.edit_dialogs": (
         "The document, the selection, the examples",
         "The New harness, Find, Open example, Connect by signal names and Connect pins windows; "

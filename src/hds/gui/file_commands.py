@@ -30,8 +30,8 @@ from hds.files import FileLock, LockInfo, disk_message
 from hds.gui import strings as S
 from hds.gui import tool_import_gui, untitled, window_base
 from hds.gui.a11y import name_controls
+from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.carry_dialog import ask_carry, files_text
-from hds.gui.dialogs import AddConnectorDialog
 from hds.gui.edit_dialogs import NewHarnessDialog
 from hds.gui.icons import icon
 from hds.gui.inspector import set_connector_meta, set_harness_meta

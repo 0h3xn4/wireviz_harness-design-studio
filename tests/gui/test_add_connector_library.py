@@ -18,8 +18,8 @@ import yaml
 from PySide6.QtWidgets import QApplication
 
 from hds.gui import strings as S
+from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.commands import conn_id
-from hds.gui.dialogs import AddConnectorDialog
 from hds.gui.library_window import LibraryWindow
 from hds.gui.main_window import MainWindow
 from wireviz import wireviz

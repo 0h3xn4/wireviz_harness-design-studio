@@ -486,3 +486,113 @@ def test_the_editor_layers_are_all_of_the_block_editor() -> None:
     chain = [f"{m}.{c}" for m, c in EDITOR_LAYERS][::-1]
     assert mro[: len(chain)] == chain
     assert "hds.gui.block_properties.Properties" not in mro
+
+
+# The command line (R77): the package hds.cli. Its base holds what every command shares; each
+# command module imports only the base of hds.cli and adds its own part of the parser; hds.cli
+# builds the parser from them (in the order of the commands) and runs the command.
+CLI_BASE = "hds.cli.base"
+CLI_COMMANDS = (
+    "hds.cli.harness_commands",
+    "hds.cli.wires_commands",
+    "hds.cli.library_commands",
+    "hds.cli.import_commands",
+    "hds.cli.blocks_commands",
+    "hds.cli.types_commands",
+)
+# The dialogs (R77): hds.gui.dialogs is their base; each larger window has a module of its own,
+# built on the base and on no other window module.
+DIALOG_BASE = "hds.gui.dialogs"
+DIALOG_MODULES = (
+    "hds.gui.add_connector_dialog",
+    "hds.gui.check_dialog",
+    "hds.gui.icd_dialog",
+    "hds.gui.export_dialog",
+    "hds.gui.report_dialog",
+    "hds.gui.config_dialog",
+)
+# the longest module of the split, in lines (cli.py had 2,866 lines and dialogs.py 2,320)
+MAX_SPLIT_LINES = 900
+
+
+def _of_package(name: str, package: str) -> set[str]:
+    return {m for m in _of(name, "hds") if m == package or m.startswith(package + ".")}
+
+
+def test_the_command_modules_import_only_the_base_of_the_command_line() -> None:
+    assert not _of_package(CLI_BASE, "hds.cli"), "the base imports no other module of hds.cli"
+    for name in CLI_COMMANDS:
+        got = _of_package(name, "hds.cli")
+        assert got <= {CLI_BASE}, f"{name} imports {sorted(got - {CLI_BASE})}"
+    users = {n for n in MODULES if set(CLI_COMMANDS) & _of_package(n, "hds.cli")}
+    assert users == {"hds.cli"}, f"only hds.cli imports the command modules, not {users}"
+
+
+def test_the_command_line_is_all_in_the_listed_modules() -> None:
+    """A new module of hds.cli is added to the lists above (and so to the guards)."""
+    got = {n for n in MODULES if n.startswith("hds.cli.")}
+    assert got == {CLI_BASE, *CLI_COMMANDS, "hds.cli.__main__"}
+
+
+def test_each_dialog_module_is_built_on_the_base_only() -> None:
+    base = _imports(DIALOG_BASE)
+    assert not base & set(DIALOG_MODULES), "the base of the dialogs imports no window module"
+    for name in DIALOG_MODULES:
+        got = _imports(name)
+        assert DIALOG_BASE in got, f"{name} is not built on {DIALOG_BASE}"
+        other = got & set(DIALOG_MODULES)
+        assert not other, f"{name} imports {sorted(other)}: move the shared part to the base"
+
+
+@pytest.mark.parametrize("name", ["hds.cli", CLI_BASE, *CLI_COMMANDS, DIALOG_BASE, *DIALOG_MODULES])
+def test_no_module_of_the_split_is_too_long(name: str) -> None:
+    size = len(MODULES[name].read_text(encoding="utf-8").splitlines())
+    assert size <= MAX_SPLIT_LINES, f"{name} has {size} lines: split it"
+
+
+def test_the_command_line_keeps_its_commands_and_names() -> None:
+    """The split keeps the commands in their order, each run by the function of its module, and
+    the names that scripts import from hds.cli (`hds.cli:main` is the entry point)."""
+    import argparse
+
+    cli = importlib.import_module("hds.cli")
+    sub = next(a for a in cli.build_parser()._actions if isinstance(a, argparse._SubParsersAction))
+    commands = {
+        "render": "harness",
+        "drc": "harness",
+        "plan": "harness",
+        "export": "harness",
+        "config": "harness",
+        "import-parts": "harness",
+        "wires": "wires",
+        "schema": "harness",
+        "diff": "harness",
+        "verify": "harness",
+        "library": "library",
+        "import-tool": "import",
+        "blocks": "blocks",
+        "rename-connector": "blocks",
+        "types": "types",
+        "standard": "types",
+        "gui": None,
+    }
+    assert list(sub.choices) == list(commands)
+    for name, group in commands.items():
+        fn = sub.choices[name].get_default("fn")
+        want = "hds.cli" if group is None else f"hds.cli.{group}_commands"
+        assert fn.__module__ == want, (name, fn.__module__)
+    assert (cli.OK, cli.FAIL, cli.USAGE, cli.BARE_LENGTHS) == (0, 1, 2, 3)
+    assert callable(cli.main) and set(cli.__all__) >= {"main", "build_parser", "OK", "USAGE"}
+
+
+def test_python_m_hds_cli_runs_the_command_line() -> None:
+    import subprocess
+
+    run = subprocess.run(
+        [sys.executable, "-m", "hds.cli", "--version"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert run.returncode == 0 and run.stdout.startswith("harness-design-studio "), run

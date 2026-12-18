@@ -21,7 +21,7 @@ from hds import cli
 from hds.adapter import load_harness
 from hds.gui import recent
 from hds.gui import strings as S
-from hds.gui.dialogs import IcdDialog
+from hds.gui.icd_dialog import IcdDialog
 from hds.gui.main_window import MainWindow
 from hds.ods.odf import Cell, Sheet, Workbook, write_ods
 from hds.verify_icd import verify

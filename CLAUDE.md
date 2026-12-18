@@ -58,7 +58,7 @@ not hold it.
   diagram editor of the System tab (no window of its own; every change is saved at once). `src/hds/block_verify.py` (`blocks verify`): the
   harnesses of the folder against the planned interfaces, read through `adapter.py`; it writes
   nothing.
-- `src/hds/drc/`, `src/hds/ods/`, `src/hds/cli.py`, `src/hds/gui/`: the rules, the harness plan,
+- `src/hds/drc/`, `src/hds/ods/`, `src/hds/cli/`, `src/hds/gui/`: the rules, the harness plan,
   the command line and the Qt Workbench. All of them read through `adapter.py`.
 
 ## Commands

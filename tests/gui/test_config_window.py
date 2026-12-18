@@ -11,7 +11,7 @@ from typing import Any
 
 from hds import config
 from hds.gui.commands import DocStore
-from hds.gui.dialogs import ConfigDialog, edit_targets
+from hds.gui.config_dialog import ConfigDialog, edit_targets
 from hds.gui.main_window import MainWindow
 from hds.gui.wires_table import WiresTable
 from hds.yaml_writer import HarnessDoc

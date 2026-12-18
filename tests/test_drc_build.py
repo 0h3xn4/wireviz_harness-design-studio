@@ -285,7 +285,7 @@ def test_no_tool_writes_the_check_fields() -> None:
     types the values; the texts are in gui/strings.py) and the command that prints the hash (it
     writes no file)."""
     src = Path(__file__).resolve().parents[1] / "src" / "hds"
-    allowed = {"meta.py", "build_rules.py", "inspector.py", "strings.py", "cli.py"}
+    allowed = {"meta.py", "build_rules.py", "inspector.py", "strings.py", "harness_commands.py"}
     for path in src.rglob("*.py"):
         if path.name in allowed:
             continue

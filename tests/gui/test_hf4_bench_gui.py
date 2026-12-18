@@ -16,8 +16,8 @@ import pytest
 
 from hds.example_copy import EXAMPLES
 from hds.gui import strings as S
-from hds.gui.dialogs import ProjectReportDialog
 from hds.gui.main_window import MainWindow
+from hds.gui.report_dialog import ProjectReportDialog
 from hds.mate_sheet import bench_records
 
 _SPEC = importlib.util.spec_from_file_location(

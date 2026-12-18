@@ -19,7 +19,7 @@ from hds.adapter import load_harness
 from hds.drc import run_drc
 from hds.gui import dialogs
 from hds.gui import strings as S
-from hds.gui.dialogs import CheckDialog
+from hds.gui.check_dialog import CheckDialog
 from hds.gui.main_window import MainWindow
 from hds.meta import Waiver
 
