@@ -66,6 +66,7 @@ interfaces:
 - {id: IF-13, from: BATSIM, to: BOB, name: Battery line, type: power, reqs: [REQ-FS-061]}
 - {id: IF-14, from: BOB, to: PCDU, name: Battery line, type: power, reqs: [REQ-FS-061],
   route: [[255, 560], [170, 560]]}
-- {id: IF-15, from: SCOE, to: OBC, name: Umbilical, type: umbilical, reqs: [REQ-FS-070]}
+- {id: IF-15, from: SCOE, to: OBC, name: Umbilical, type: umbilical, reqs: [REQ-FS-070],
+  notes: Two harnesses joined at the table bracket (W204 P2 - W205 J1) (EXAMPLE)}
 - {id: IF-16, from: JTAG-PROBE, to: OBC, name: JTAG debug, type: debug, reqs: [REQ-FS-080],
-  route: [[935, 575], [800, 575]]}
+  route: [[935, 575], [800, 575]], notes: Lab use only; unplug before a test run (EXAMPLE)}

@@ -23,7 +23,7 @@ connectors:
     manufacturer: EXAMPLE
     mpn: EX-DS09P-BS
     pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
-    pinlabels: [WCMD_TX+, WCMD_TX-, WTLM_RX+, WTLM_RX-, GND, '', '', '', '']
+    pinlabels: [TX+, TX-, RX+, RX-, GND, '', '', '', '']
 connections:
 - [J1]
 - [J2]

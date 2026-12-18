@@ -65,7 +65,7 @@ connectors:
     length_to: rear
     max_mating_cycles: 500
     rows: '1:8 / 9:15'
-  J6:
+  DBG:
     interface: JTAG debug
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'
@@ -108,8 +108,10 @@ pins:
     '3': {direction: in, level: RS422, role: signal, function: Umbilical TC receive +}
     '4': {direction: in, level: RS422, role: signal, function: Umbilical TC receive -}
     '6': {direction: in, level: 3V3, role: signal, function: Hardware reset from the EGSE}
+    '7': {direction: bidir, level: 0V, role: ground, function: Signal ground}
     '8': {direction: bidir, level: 0V, role: ground, function: Signal ground}
-  J6:
+    '15': {direction: bidir, level: 0V, role: shield, function: Drain of the cable shield}
+  DBG:
     '1': {direction: in, level: 3V3, role: signal, function: JTAG clock}
     '2': {direction: in, level: 3V3, role: signal, function: JTAG mode select}
     '3': {direction: in, level: 3V3, role: signal, function: JTAG data in}

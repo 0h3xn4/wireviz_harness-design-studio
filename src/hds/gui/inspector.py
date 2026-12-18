@@ -58,6 +58,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, fields
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import (
@@ -77,7 +78,9 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QFileDialog,
     QFormLayout,
+    QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
@@ -207,10 +210,15 @@ def _meta_fields(cls: type) -> list[Field]:
 
 # `joint` is not a field: "Add solder joint…" and "Treat as solder joint" (the menu of a block)
 # set it, and a joint shows the termination field of a splice
+# The WireViz part fields of a connector and of a cable (the drawing and the BOM): field key ->
+# WireViz key. The sidecar has its own `manufacturer` and `part_id` (G1: an example is made in
+# the Workbench, every field of it).
+PART_KEYS = {"bom_pn": "pn", "bom_manufacturer": "manufacturer", "bom_mpn": "mpn"}
 CONNECTOR_FIELDS = [
     Field("id"),
     Field("type"),
     Field("subtype"),
+    *(Field(k) for k in PART_KEYS),
     Field("connector_notes"),  # the WireViz `notes` of the connector
     *(f for f in _meta_fields(ConnectorMeta) if f.key != "joint"),
 ]
@@ -224,7 +232,12 @@ WIRE_FIELDS = [
     Field("length"),
     *_meta_fields(WireMeta),
 ]
-CABLE_FIELDS = [Field("shield", YES_NO), *(Field(k) for k in SHIELD_FIELDS)]
+CABLE_FIELDS = [
+    Field("cable_type"),
+    *(Field(k, listed=True) for k in PART_KEYS),  # a bundle: one value for each wire, "A, B"
+    Field("shield", YES_NO),
+    *(Field(k) for k in SHIELD_FIELDS),
+]
 # The fields of a wire that belong to its whole cable (WireViz `gauge` and `length`).
 CABLE_KEYS = ("gauge", "length")
 # The fields of the harness itself: field key -> key of `HarnessMeta`.
@@ -266,6 +279,8 @@ FIELD_TIPS = {
     "splice_termination": S.SPLICE_TERMINATION_TIP,
     "shared": S.SHARED_TIP,
     "connector_notes": S.CONNECTOR_NOTES_TIP,
+    **{k: S.BOM_PART_TIP for k in PART_KEYS},
+    "cable_type": S.CABLE_TYPE_TIP,
     "reqs": S.REQS_TIP,
     "harness_reqs": S.REQS_TIP,
 }
@@ -501,6 +516,9 @@ class Inspector(QWidget):
         self.diagram = diagram
         self.implements_note: QLabel | None = None
         self.diagram_button: QPushButton | None = None
+        self.logo_button: QPushButton | None = None
+        self.no_logo_button: QPushButton | None = None
+        self.hash_button: QPushButton | None = None
         self._part_list: dict[str, dict[str, Any]] = {}
         self.part_note: QLabel | None = None
         self.cable_button: QPushButton | None = None
@@ -606,6 +624,9 @@ class Inspector(QWidget):
         self.part_note = None
         self.implements_note = None
         self.diagram_button = None
+        self.logo_button = None
+        self.no_logo_button = None
+        self.hash_button = None
         self.cable_button = None
         self.pin_button = None
         self.pin_panel = None
@@ -706,6 +727,10 @@ class Inspector(QWidget):
             form.addRow("", self.part_note)
         if spec.key == "harness_implements":  # what each interface is, and the diagram
             self._add_implements(form)
+        if spec.key == "company":  # the logo in front of the company (G7)
+            self._add_logo(form)
+        if spec.key == "checked_sha256" and len(self._targets) == 1:  # the hash to record
+            self._add_check_hash(form, self._targets[0][1])
         if spec.key == "connector_notes" and len(self._targets) == 1:  # pins, accessories
             self._add_pins(form, self._targets[0][1])
             self._add_accessories(form, "connector", self._targets[0][1])
@@ -732,6 +757,60 @@ class Inspector(QWidget):
         hint.setWordWrap(True)
         mark(hint, "muted")
         form.addRow(hint)
+
+    def _add_logo(self, form: QFormLayout) -> None:
+        self.logo_button = QPushButton(S.LOGO)
+        self.logo_button.setObjectName("inspector_logo")
+        self.logo_button.setToolTip(S.LOGO_TIP)
+        self.logo_button.clicked.connect(lambda: self.choose_logo())
+        self.no_logo_button = QPushButton(S.NO_LOGO)
+        self.no_logo_button.setObjectName("inspector_no_logo")
+        self.no_logo_button.clicked.connect(lambda: self.set_logo(None))
+        row = QWidget()
+        box = QHBoxLayout(row)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.addWidget(self.logo_button)
+        box.addWidget(self.no_logo_button)
+        box.addStretch(1)
+        form.addRow("", row)
+
+    def _add_check_hash(self, form: QFormLayout, cid: str) -> None:
+        self.hash_button = ElidedButton(S.COPY_CHECK_HASH)  # cut, not clipped, when narrow
+        self.hash_button.setObjectName("inspector_copy_check_hash")
+        self.hash_button.setToolTip(S.COPY_CHECK_HASH_TIP)
+        self.hash_button.clicked.connect(lambda: self.copy_check_hash(cid))
+        form.addRow("", self.hash_button)
+
+    def copy_check_hash(self, cid: str) -> str | None:
+        """Copy the check hash of connector `cid` as the editor holds it to the clipboard (the
+        hash that `drc --connector-hash` prints): a person records it after a check, the tool
+        does not. Returns the hash; None when the harness cannot be read now."""
+        from hds.adapter import HarnessError, view_of
+        from hds.drc import connector_hash
+
+        try:
+            doc = self.store.doc
+            digest = connector_hash(view_of(doc.wireviz_data(), doc.meta), cid)
+        except (HarnessError, KeyError) as exc:
+            self.store.message.emit(str(exc))
+            return None
+        QApplication.clipboard().setText(digest)
+        self.store.message.emit(S.CHECK_HASH_COPIED.format(cid=cid, digest=digest))
+        return digest
+
+    def ask_logo_file(self) -> Path | None:
+        """The picture the person chooses (None: cancelled). Tests replace this."""
+        path, _ = QFileDialog.getOpenFileName(self, S.LOGO_TITLE, "", S.LOGO_FILTER)
+        return Path(path) if path else None
+
+    def choose_logo(self) -> bool:
+        file = self.ask_logo_file()
+        return file is not None and self.set_logo(file)
+
+    def set_logo(self, file: Path | None) -> bool:
+        """The logo of the harness (None: no logo), in one undo step."""
+        text = S.UNDO_LOGO if file is not None else S.UNDO_NO_LOGO
+        return self.store.apply(text, lambda doc: metadata.set_logo(doc, file) or True) is not None
 
     def _add_implements(self, form: QFormLayout) -> None:
         self.implements_note = QLabel()
@@ -1066,6 +1145,7 @@ class Inspector(QWidget):
                             "subtype": c.get("subtype"),
                             "connector_notes": c.get("notes"),
                         }
+                        | {k: c.get(w) for k, w in PART_KEYS.items()}
                         | doc.meta.connector(t[1]).to_dict()
                         | splice
                     )
@@ -1080,7 +1160,8 @@ class Inspector(QWidget):
                 elif t[0] == "cable":
                     c = doc.cables[t[1]]
                     out.append(
-                        {"shield": S.YES if c.get("shield") else S.NO}
+                        {"cable_type": c.get("type"), "shield": S.YES if c.get("shield") else S.NO}
+                        | {k: c.get(w) for k, w in PART_KEYS.items()}
                         | doc.meta.wire(t[1], "s").to_dict()
                     )
                 elif t[0] == "harness":
@@ -1126,6 +1207,8 @@ class Inspector(QWidget):
         self._show_auto()
         self._show_part(values)
         self._show_implements()
+        if self.no_logo_button is not None:
+            self.no_logo_button.setEnabled(metadata.logo_of(self.store.doc) is not None)
         self._show_tables()
         self._show_accessories()
 
@@ -1279,6 +1362,8 @@ def _edit_conn(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> Non
         doc.rename_connector(cid, value)
     elif key in ("type", "subtype"):
         doc.set_connector(cid, **{key: value})
+    elif key in PART_KEYS:
+        doc.set_connector(cid, **{PART_KEYS[key]: value})
     elif key == "connector_notes":
         doc.set_connector_notes(cid, value)
     elif key == "splice_termination":
@@ -1304,6 +1389,12 @@ def _edit_wire(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> Non
 def _edit_cable(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> None:
     if key == "shield":
         doc.set_shield(t[1], value == S.YES)
+    elif key == "cable_type":
+        doc.set_cable(t[1], type=value)
+    elif key in PART_KEYS:  # one value, or one for each wire of a bundle
+        if isinstance(value, list | tuple) and len(value) == 1:
+            value = value[0]
+        doc.set_cable(t[1], **{PART_KEYS[key]: value})
     else:
         doc.set_shield_meta(t[1], key, value)
 

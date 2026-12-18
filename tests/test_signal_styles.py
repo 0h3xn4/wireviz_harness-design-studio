@@ -178,6 +178,23 @@ def test_the_naming_file_is_an_input_only_when_the_rules_read_it(tmp_path: Path)
     assert "config/naming.json" in names
 
 
+def test_a_plan_with_the_naming_file_as_an_input_passes_its_check(tmp_path: Path) -> None:
+    """The plan lists naming.json on Provenance when the rules read it; the check of the plan
+    (export, plan --verify) expects it there too (it did not: every export of a project with
+    naming styles failed its plan check)."""
+    from hds.adapter import load_harness
+    from hds.ods import verify_plan, write_plan
+
+    yml = tmp_path / "h.yml"
+    yml.write_text(STRAIGHT, encoding="utf-8")
+    folder = tmp_path / "config"
+    folder.mkdir()
+    (folder / "naming.json").write_text(json.dumps({"placeholder": False, **STYLES}))
+    view = load_harness(yml, None, folder)
+    plan = write_plan(view, tmp_path / "h.ods")
+    assert verify_plan(plan, view) == []
+
+
 # ---- Connect by signal names -----------------------------------------------------------------
 
 

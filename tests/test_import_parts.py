@@ -136,6 +136,18 @@ def test_an_approval_is_copied_as_written(tmp_path: Path) -> None:
     assert parts["A-1"]["approval"] == "Approved" and parts["A-2"]["approval"] == "yes"
 
 
+def test_a_column_unverified_sets_and_clears_the_mark(tmp_path: Path) -> None:
+    """The mark `unverified` (rule part-unapproved) comes from a column of the list, so that a
+    parts.json with it is made with Import parts…, not by hand. An empty cell keeps the mark."""
+    cfg = tmp_path / "c"
+    import_parts(write(tmp_path, "p.csv", "Part,Unverified\nA-1,yes\nA-2,false\nA-3,\n"), cfg)
+    assert parts_of(cfg) == {"A-1": {"unverified": True}, "A-2": {"unverified": False}, "A-3": {}}
+    r = import_parts(write(tmp_path, "q.csv", "Part,Example data\nA-1,\nA-2,1\nA-3,maybe\n"), cfg)
+    assert r.problems == ["row 4: unverified 'maybe' is not true or false"]
+    assert parts_of(cfg)["A-1"] == {"unverified": True}
+    assert parts_of(cfg)["A-2"] == {"unverified": True}
+
+
 def test_bad_rows_are_listed_and_left_out(tmp_path: Path) -> None:
     text = "Part ID,rated_voltage_v\nP-1,1e3\nP-2,250\nP-2,300\n"
     r = import_parts(write(tmp_path, "p.csv", text), tmp_path / "c")

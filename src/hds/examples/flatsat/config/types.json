@@ -9,19 +9,27 @@
     "simulator": {"name": "power simulator", "models": false, "fill": "#fff4d6", "stroke": "#a86b00", "icon": "power_supply"},
     "lab": {"name": "lab instrument", "models": false, "fill": "#f6e3ef", "stroke": "#8a2f5d", "icon": "ground_support"},
     "breakout": {"name": "breakout box", "models": false, "fill": "#e8f0e0", "stroke": "#4f7a28", "icon": "breakout.svg"},
-    "egse": {"icon": "test_rack"}
+    "egse": {"icon": "test_rack"},
+    "facility": {"hidden": true}
+  },
+  "models": {
+    "Flatsat": {"name": "flatsat (engineering models on the lab table)"},
+    "QM": {"hidden": true}
   },
   "interface_types": {
     "can": {"name": "CAN bus", "colour": "#1c7ed6", "width": 2},
     "spacewire": {"name": "SpaceWire", "colour": "#7048e8", "width": 2},
     "umbilical": {"name": "umbilical", "colour": "#495057", "width": 3, "dashes": [8, 3]},
-    "debug": {"name": "debug / JTAG", "colour": "#868e96", "width": 1, "dashes": [3, 3]}
+    "debug": {"name": "debug / JTAG", "colour": "#868e96", "width": 1, "dashes": [3, 3]},
+    "analog": {"hidden": true}
   },
   "harness_kinds": {
-    "Bench": {"name": "EGSE bench cable"}
+    "Bench": {"name": "EGSE bench cable"},
+    "TVAC": {"hidden": true}
   },
   "terminations": {
     "IDC": {"name": "insulation displacement", "crimped": false},
-    "ferrule": {"name": "crimped ferrule in a screw terminal", "crimped": true}
+    "ferrule": {"name": "crimped ferrule in a screw terminal", "crimped": true},
+    "weld": {"name": "resistance weld (older bench cables only)", "crimped": false, "hidden": true}
   }
 }

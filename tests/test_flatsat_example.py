@@ -82,6 +82,9 @@ ALWAYS = {
 NOT_CHECKED = {
     **{p.stem: ALWAYS for p in HARNESSES},
     "W107": ALWAYS | {"power-return-adjacent"},  # no power, return or ground pin
+    # the signal names are not compared through the solder joint S1 (the sense line joins +SA)
+    "W201": ALWAYS | {"wire-signal-mismatch"},
+    "W206": ALWAYS | {"wire-signal-mismatch"},  # the grounds go through the splice SP1
     "W207": ALWAYS | {"connector-voltage", "wire-voltage", "power-return-adjacent"},
 }
 OWN_TYPES = {
@@ -98,10 +101,23 @@ OWN_TYPES = {
         "breakout",
         "egse",
     },
+    "models": {"Flatsat"},  # its own name; QM is hidden
     "interface_types": {"can", "spacewire", "umbilical", "debug"},
     "harness_kinds": {"Bench"},
     "terminations": {"IDC", "ferrule"},
 }
+# The shipped or own entries that the project hides (Types window: Hide): they stay readable for
+# older files but are not offered in the lists.
+HIDDEN = {
+    "block_types": {"facility"},
+    "models": {"QM"},
+    "interface_types": {"analog"},
+    "harness_kinds": {"TVAC"},
+    "terminations": {"weld"},
+}
+# The findings that a harness waives on purpose (sidecar waivers, with the text accepted): the
+# bench debug lead uses lab-only parts.
+WAIVED = {"W206": [("part-unapproved", "FS-IDC10-F"), ("part-unapproved", "FS-RIB28")]}
 
 needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz dot is missing")
 
@@ -130,6 +146,11 @@ def test_the_flatsat_is_an_example_project_and_ships_as_package_data() -> None:
         "config/icons/*.svg",
         "library/*.yml",
         "library/*.yaml",
+        "logo/*.svg",
+        "inputs/*.csv",
+        "inputs/*.net",
+        "inputs/tool-format/*.yaml",
+        "inputs/tool-format/templates/*.yaml",
     )
     for pattern in globs:
         assert f'"examples/flatsat/{pattern}"' in text, pattern
@@ -173,7 +194,9 @@ def test_every_file_of_the_library_and_the_config_is_marked_example() -> None:
 
 def test_the_project_shows_its_own_types_and_uses_each_one() -> None:
     types = json.loads((CONFIG / "types.json").read_text(encoding="utf-8"))
-    assert {k: set(v) for k, v in types.items()} == OWN_TYPES
+    hidden = {k: {n for n, e in v.items() if e.get("hidden")} for k, v in types.items()}
+    assert {k: v for k, v in hidden.items() if v} == HIDDEN
+    assert {k: set(v) - hidden[k] for k, v in types.items()} == OWN_TYPES
     diagram = load_blocks(FOLDER / FILE_NAME)
     assert OWN_TYPES["block_types"] <= {b.type for b in diagram.blocks}
     assert OWN_TYPES["interface_types"] <= {i.type for i in diagram.interfaces}
@@ -186,10 +209,16 @@ def test_the_project_shows_its_own_types_and_uses_each_one() -> None:
         for pin in pins.values()
     }
     assert OWN_TYPES["terminations"] <= terminations
-    # the kind folder: a bench cable gets its own label pattern
+    # the kind folder: a bench cable takes the label written in its sidecar (EGSE ...)
     bench = load_config(CONFIG, "Bench")
     assert bench.file("plan").kind == "Bench"
-    assert bench.file("plan").values()["label_format"].startswith("EGSE ")
+    assert bench.file("plan").values()["label_format"] == "sidecar"
+    for p in HARNESSES:
+        labels = [c.get("label") for c in _meta(p)["connectors"].values()]
+        if p.stem in BENCH:
+            assert all(label.startswith(f"EGSE {p.stem}/") for label in labels), p.stem
+        else:
+            assert labels == [None] * len(labels), p.stem
     assert load_config(CONFIG, "Flatsat").file("plan").kind is None
 
 
@@ -229,13 +258,19 @@ def test_a_harness_has_no_finding_and_is_ready_for_release(path: Path) -> None:
     view = load_harness(path, None, CONFIG)
     report = run_drc(view)
     assert [(f.severity, f.rule_id, f.target) for f in report.findings] == []
-    assert report.waived == []  # nothing is waived: the project is clean, not excused
+    # only what the example waives on purpose; each waiver records the finding it accepted
+    assert [(f.rule_id, f.target) for f in report.waived] == WAIVED.get(path.stem, [])
+    assert all(f.waiver_recorded for f in report.waived)
+    assert report.ignored_waivers == []
     unchecked = {n.rule_id for n in report.not_checked}
     assert unchecked == NOT_CHECKED[path.stem], path.stem
     assert harness_budget(view).complete
     # every connector names its part, every box connector its library entry and its check
     meta = _meta(path)
     for cid, c in meta["connectors"].items():
+        if c.get("joint") or cid.startswith("SP"):  # a node: its part, no face
+            assert c["part_id"] and c["length_to"] == "rear", cid
+            continue
         assert c["part_id"] and c["length_to"] and c["rows"], cid
         if "mates_device" in c:
             assert c["library"] and c["checked_sha256"] and c["icd_doc"], cid
@@ -274,7 +309,7 @@ def test_the_project_status_is_ready_and_the_mass_is_complete(
     assert cli.main(["drc", "--project", str(FOLDER), "--release", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["ready"] and data["ok"]
-    assert data["mass"]["complete"] and data["mass"]["mass_g"] == "738.06"
+    assert data["mass"]["complete"] and data["mass"]["mass_g"] == "785.45"
     rows = {h["file"]: h for h in data["harnesses"]}
     assert list(rows) == [p.name for p in HARNESSES]
     for name, h in rows.items():
@@ -351,7 +386,10 @@ def test_two_exports_of_a_flatsat_harness_are_byte_identical(
             == 0
         )
         assert (out / f"{name}.ods").is_file()
-        outputs.append({p.name: p.read_bytes() for p in sorted(out.iterdir())})
+        outputs.append(
+            {p.relative_to(out).as_posix(): p.read_bytes() for p in sorted(out.rglob("*.*"))}
+        )
+        assert (out / "logo" / "example-logo.svg").is_file()  # the logo of the drawing
     capsys.readouterr()
     assert outputs[0] == outputs[1]
     assert sorted(FOLDER.rglob("*")) == before, "an export wrote into the flatsat example"
@@ -361,9 +399,50 @@ def test_the_page_describes_the_flatsat_project() -> None:
     page = PAGE.read_text(encoding="utf-8")
     assert "\n## The flatsat project\n" in page
     section = page.split("\n## The flatsat project\n", 1)[1].split("\n## ", 1)[0]
-    for name in [FILE_NAME, "config/", "library/", "config/types.json", "738.06"]:
+    for name in [FILE_NAME, "config/", "library/", "config/types.json", "785.45"]:
         assert name in section, name
     for p in HARNESSES:
         assert p.stem in section, p.stem
     for rule in sorted(set().union(*NOT_CHECKED.values())):
         assert f"`{rule}`" in section, rule
+
+
+def test_the_generator_makes_the_committed_files_again() -> None:
+    """tools/flatsat_example.py keeps the many files of the example consistent; what it writes
+    is what is committed, byte for byte (the block diagram and the other config files are
+    written by hand and only copied)."""
+    import subprocess
+    import sys
+
+    tool = ROOT / "tools" / "flatsat_example.py"
+    done = subprocess.run(
+        [sys.executable, str(tool), "--check"], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_the_inputs_import_cleanly(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """inputs/ holds what a team gets from elsewhere: the parts list (config/parts.json is its
+    import), the CAN wire list with the team's signal names, the pin table of the breakout box,
+    the KiCad netlist of the OBC board and a lead of the AIT team's own tool."""
+    inputs = FOLDER / "inputs"
+    parts = json.loads((CONFIG / "parts.json").read_text(encoding="utf-8"))
+    assert [i["file"] for i in parts["_imports"]] == ["parts-list.csv"]
+    assert parts["parts"]["FS-IDC10-F"]["unverified"] is True
+    icd = inputs / "W104-icd.csv"
+    args = ["verify", str(FOLDER / "W104.yml"), "--against", str(icd), "--config", str(CONFIG)]
+    assert cli.main(args) == 0
+    out = capsys.readouterr().out
+    assert "renamed: row 2: signal CANH -> CAN_H" in out and "matches the ICD" in out
+    lib = tmp_path / "lib"
+    table = str(inputs / "BOB-pinout.csv")
+    assert cli.main(["library", "import-device", table, "--name", "BOB", "--dir", str(lib)]) == 0
+    assert (lib / "BOB.yml").read_text(encoding="utf-8").count("type:") == 2
+    net = str(inputs / "OBC-board.net")
+    assert cli.main(["library", "import-kicad", net, "--config", str(CONFIG), "--list"]) == 0
+    listed = capsys.readouterr().out
+    assert "J9: ticked no (exclude_footprints of library.json)" in listed
+    assert listed.count("ticked yes") == 6
+    tool = str(inputs / "tool-format" / "W208-tool.yaml")
+    assert cli.main(["import-tool", tool, "-o", str(tmp_path / "W208.yml")]) == 0
+    assert wireviz.parse(tmp_path / "W208.yml", return_types=("harness",))

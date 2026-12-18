@@ -23,7 +23,7 @@ connectors:
     rows: '1:5 / 6:9'
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
-    checked_sha256: 322b3520a9c221b0974e4892a8dd169fdeaa26cb0ff110f381a4bb4b15f99f32
+    checked_sha256: 76175d838693ff6be0c9b74063683dce712dfda0db05233f5f7f5ea92c03ceab
   RW1_J2:
     mates_device: RW1
     mates_connector: J2
@@ -42,7 +42,7 @@ connectors:
     rows: '1:5 / 6:9'
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
-    checked_sha256: 92172d44785bd7fe1679f1308e10a3bff0864a8b4f162d0d8e6d667cae5ce713
+    checked_sha256: 0e8d2ecb10b5ef5ca27905d4b1efb9bd6f38cd861301b85e926a51afb626704e
 pins:
   ADCS_J3:
     '1': {direction: out, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Wheel transmit +}
@@ -51,10 +51,10 @@ pins:
     '4': {direction: in, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Wheel receive -}
     '5': {direction: bidir, level: 0V, current_a: 0.02, role: ground, termination: crimp, contact_part: FS-CT20P, function: Signal ground}
   RW1_J2:
-    '1': {direction: out, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Wheel transmit +}
-    '2': {direction: out, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Wheel transmit -}
-    '3': {direction: in, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Wheel receive +}
-    '4': {direction: in, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Wheel receive -}
+    '1': {direction: out, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Wheel transmit A (+)}
+    '2': {direction: out, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Wheel transmit B (-)}
+    '3': {direction: in, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Wheel receive A (+)}
+    '4': {direction: in, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Wheel receive B (-)}
     '5': {direction: bidir, level: 0V, current_a: 0.02, role: ground, termination: crimp, contact_part: FS-CT20P, function: Signal ground}
 wires:
   C1:

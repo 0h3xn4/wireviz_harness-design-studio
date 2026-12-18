@@ -1774,10 +1774,11 @@ class ProjectReportDialog(Dialog):
 
 # ---- config and parts ---------------------------------------------------------------------------
 def edit_targets() -> list[str]:
-    """Each FILE.KEY that the Config window can set, as `config --set` takes it."""
-    from hds.config import CONFIG_FILES, settable
+    """Each FILE.KEY that the Config window can set, as `config --set` takes it (the config
+    files and `library.json`; the source of a value is set in its own field)."""
+    from hds.config import EDITABLE_FILES, settable
 
-    return [f"{name}.{key}" for name in CONFIG_FILES for key in settable(name)]
+    return [f"{name}.{key}" for name in EDITABLE_FILES for key in settable(name)]
 
 
 def import_summary(result: ImportResult) -> str:
@@ -1864,9 +1865,14 @@ class ConfigDialog(Dialog):
         self.value = QLineEdit()
         self.value.setPlaceholderText(S.VALUE_PLACEHOLDER)
         self.value.setAccessibleName(S.VALUE)
+        self.source = QLineEdit()  # `_sources.<key>`: where the value comes from (G6)
+        self.source.setPlaceholderText(S.SOURCE_PLACEHOLDER)
+        self.source.setAccessibleName(S.SOURCE)
+        self.source.returnPressed.connect(lambda: self.set_value())
         form = QFormLayout()
         form.addRow(S.KEY, self.key)
         form.addRow(S.VALUE, self.value)
+        form.addRow(S.SOURCE, self.source)
         self.box.addLayout(form)
         self.set_button = QPushButton(S.SET)
         self.set_button.setToolTip(S.SET_TIP)
@@ -1943,12 +1949,31 @@ class ConfigDialog(Dialog):
         return folder
 
     def show_value(self) -> None:
-        """The value of the chosen key in the folder, and the parts library."""
-        from hds.config import current_value
+        """The value of the chosen key in the folder and its source, and the parts library."""
+        from hds.config import current_value, source_target
 
         folder = self.folder.folder()
-        self.value.setText(_value_text(current_value(folder, self.key.currentText())))
+        key = self.key.currentText()
+        self.value.setText(_value_text(current_value(folder, key)))
+        source = source_target(key)
+        self.source.setEnabled(source is not None)
+        self.source.setText(str(current_value(folder, source) or "") if source else "")
+        self.source.setToolTip("" if source else S.SOURCE_NONE)
         self.library.setText(library_text(folder))
+
+    def _source_change(self, remove: bool) -> list[tuple[str, str | None]]:
+        """The edit of the source of the chosen key: the typed source when it differs from the
+        file; with `remove`, the source goes with its value."""
+        from hds.config import current_value, source_target
+
+        target = source_target(self.key.currentText())
+        if target is None:
+            return []
+        old = str(current_value(self.folder.folder(), target) or "")
+        new = "" if remove else self.source.text().strip()
+        if new == old:
+            return []
+        return [(target, new or None)]
 
     def set_value(self) -> list[Path]:
         return self.edit(self.value.text())
@@ -1957,16 +1982,17 @@ class ConfigDialog(Dialog):
         return self.edit(None)
 
     def edit(self, text: str | None) -> list[Path]:
-        """Set (or with None remove) the chosen key: the same planner and checks as
-        `config --set`. A refused value changes no file. Asks first, with the file and the old
-        and new value."""
+        """Set (or with None remove) the chosen key and its source: the same planner and checks
+        as `config --set`. A refused value changes no file. Asks first, with the file and the
+        old and new value."""
         from hds.config import plan_edits
 
         folder = self._folder(create=True)
         if folder is None:
             return []
+        changes = [(self.key.currentText(), text), *self._source_change(text is None)]
         try:
-            plan = plan_edits(folder, [(self.key.currentText(), text)])
+            plan = plan_edits(folder, changes)
         except (OSError, ValueError) as exc:
             self.outcome.setText(S.NOT_CHANGED.format(error=exc))
             return []

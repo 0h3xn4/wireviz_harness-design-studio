@@ -708,8 +708,11 @@ def file_keys(name: str) -> tuple[str, ...]:
 
 
 def settable(name: str) -> dict[str, ValueCheck]:
-    """The keys of file `name` that `plan_edits` may set, with their checks. `_sources` (the
-    profile), the table `parts` and `_imports` (`import-parts`) are written by a tool, not here."""
+    """The keys of file `name` that `plan_edits` may set, with their checks. The table `parts`
+    and `_imports` (`import-parts`) are written by a tool, not here. The source of a value
+    (`_sources.<key>`, `source_target`) is set next to its value and is not listed here."""
+    if name == "library":
+        return dict(LIBRARY_EDITS)
     out = {"placeholder": PLACEHOLDER}
     out.update({k: c for (f, k), c in CHECKS.items() if f == name})
     if name == "parts":
@@ -866,10 +869,13 @@ def config_lines(record: dict[str, Any] | None) -> list[str]:
 def check_file(name: str, data: object) -> None:
     """Raise `ConfigError` when `data` cannot be the config file `name`: not one object, an
     unknown key, a `placeholder` that is not true or false, a value of a strict part that is not
-    correct (see the module)."""
+    correct (see the module). `library` is `library.json` (`check_library`)."""
     fname = f"{name}.json"
     if not isinstance(data, dict):
         raise ConfigError(f"{fname}: the file holds one JSON object.")
+    if name == "library":
+        check_library(fname, data)
+        return
     keys = file_keys(name)
     unknown = sorted(str(k) for k in data if k not in keys)
     if unknown:
@@ -1055,28 +1061,69 @@ def _library_json(directory: Path | None) -> dict[str, Any] | None:
     data = _json(path)
     if not isinstance(data, dict):
         raise ConfigError(f"{path.name}: the file holds one JSON object.")
+    check_library(path.name, data)
+    return data
+
+
+def check_library(fname: str, data: dict[str, Any]) -> None:
+    """Raise `ConfigError` when `data` cannot be `library.json`: another key than
+    `LIBRARY_KEYS`, a `placeholder` that is not true or false, a `folder` that is not a text, an
+    `exclude` that is not a list of names, or a `kicad` that `_check_kicad` refuses."""
     unknown = sorted(k for k in data if k not in LIBRARY_KEYS)
     if unknown:
         raise ConfigError(
-            f"{path.name}: {unknown[0]}: unknown key; the keys are {', '.join(LIBRARY_KEYS)}."
+            f"{fname}: {unknown[0]}: unknown key; the keys are {', '.join(LIBRARY_KEYS)}."
         )
     placeholder = data.get("placeholder", False)
     if not isinstance(placeholder, bool):
-        raise ConfigError(f"{path.name}: placeholder is true or false.")
+        raise ConfigError(f"{fname}: placeholder is true or false.")
     folder = data.get("folder")
     if folder is not None and (not isinstance(folder, str) or not folder.strip()):
-        raise ConfigError(f"{path.name}: folder: give the folder as a text that is not empty.")
+        raise ConfigError(f"{fname}: folder: give the folder as a text that is not empty.")
     exclude = data.get("exclude")
     if exclude is not None and (
         not isinstance(exclude, list) or not all(_name(x) for x in exclude)
     ):
         raise ConfigError(
-            f"{path.name}: exclude: give a list of connector names or patterns (texts that are "
+            f"{fname}: exclude: give a list of connector names or patterns (texts that are "
             'not empty and have no spaces at the ends), for example ["J1", "J2"].'
         )
     if "kicad" in data:
-        _check_kicad(path.name, data["kicad"])
-    return data
+        _check_kicad(fname, data["kicad"])
+
+
+def _name_list(v: object, empty: bool = True) -> bool:
+    return isinstance(v, list) and (empty or bool(v)) and all(_name(x) for x in v)
+
+
+_NAME_SCHEMA: dict[str, Any] = {"type": "string", "pattern": NAME_PATTERN}
+_NAMES_TEXT = "a list of names or patterns (texts with no spaces at the ends), for example "
+#: The keys of `library.json` that `plan_edits` (`config --set`, the Config window) sets. The
+#: file is not one of `CONFIG_FILES`: it tells where the library is, and no rule reads a value
+#: of it. `kicad.<key>` is a key of `kicad`.
+LIBRARY_EDITS: dict[str, ValueCheck] = {
+    "placeholder": PLACEHOLDER,
+    "folder": ValueCheck(_text, "the library folder (relative to the config folder)", TEXT),
+    "exclude": ValueCheck(
+        _name_list,
+        _NAMES_TEXT + '["J1", "J2"]',
+        {"type": "array", "items": _NAME_SCHEMA},
+    ),
+    "kicad.references": ValueCheck(
+        lambda v: _name_list(v, empty=False),
+        _NAMES_TEXT + '["J*", "P*"]',
+        {"type": "array", "minItems": 1, "items": _NAME_SCHEMA},
+    ),
+    "kicad.exclude_footprints": ValueCheck(
+        _name_list,
+        _NAMES_TEXT + '["EXAMPLE:TestPoint*"]',
+        {"type": "array", "items": _NAME_SCHEMA},
+    ),
+    **{
+        f"kicad.{k}": ValueCheck(_name, "a symbol field name", _NAME_SCHEMA)
+        for k in ("select_field", "interface_field", "type_field", "pn_field")
+    },
+}
 
 
 def library_folder(directory: Path | None) -> Path | None:
@@ -1415,9 +1462,19 @@ def split_target(target: str) -> tuple[str, str, ValueCheck]:
     name, dot, key = target.strip().partition(".")
     if not dot or not key:
         raise ConfigError(f"{target}: give FILE.KEY, for example derating.contact_current_factor.")
-    if name not in CONFIG_FILES:
-        raise ConfigError(f"{name}: unknown config file; the files are {', '.join(CONFIG_FILES)}.")
+    if name not in EDITABLE_FILES:
+        raise ConfigError(
+            f"{name}: unknown config file; the files are {', '.join(EDITABLE_FILES)}."
+        )
     keys = settable(name)
+    head, _dot, sub = key.partition(".")
+    if head == SOURCES_KEY and sub and name != "library":
+        if name == "parts" and _name(sub):  # the source of a part record, by its part ID
+            return name, key, SOURCE_CHECK
+        if sub not in keys or sub == "placeholder" or sub.startswith("_library."):
+            known = ", ".join(k for k in keys if k != "placeholder" and "." not in k)
+            raise ConfigError(f"{target}: give the source of a key of {name}.json: {known}.")
+        return name, key, SOURCE_CHECK
     if key not in keys:
         if key in file_keys(name):
             raise ConfigError(
@@ -1425,6 +1482,24 @@ def split_target(target: str) -> tuple[str, str, ValueCheck]:
             )
         raise ConfigError(f"{target}: unknown key; the keys are {', '.join(keys)}.")
     return name, key, keys[key]
+
+
+#: The files that `plan_edits` edits: the config files and `library.json`.
+EDITABLE_FILES = (*CONFIG_FILES, "library")
+#: The source of a value (`_sources.<key>`): where it comes from, in words, as the profile writes
+#: it ("ECSS-Q-ST-30-11_0140051: Table 6-10") or as a person types it ("EXAMPLE: ...").
+SOURCE_CHECK = ValueCheck(
+    _text, "the source of the value in words, for example a requirement ID and a note", TEXT
+)
+
+
+def source_target(target: str) -> str | None:
+    """The target of the source of `FILE.KEY` (`FILE._sources.KEY`), or None for a key that has
+    no source (`placeholder`, `_library.*`, any key of `library.json`)."""
+    name, _dot, key = target.partition(".")
+    if name in ("library", "parts") or key == "placeholder" or "." in key or not key:
+        return None
+    return f"{name}.{SOURCES_KEY}.{key}"
 
 
 def _writer(key: str) -> str:
@@ -1459,7 +1534,8 @@ def plan_edits(directory: Path, changes: Sequence[tuple[str, str | None]]) -> Co
         name, key, check = split_target(target)
         if name not in data:
             path = directory / f"{name}.json"
-            current = _json(path) if path.is_file() else {"placeholder": True}
+            empty: dict[str, Any] = {} if name == "library" else {"placeholder": True}
+            current = _json(path) if path.is_file() else empty
             try:
                 check_file(name, current)
             except ConfigError as exc:
