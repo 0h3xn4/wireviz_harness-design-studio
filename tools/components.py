@@ -253,6 +253,10 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram, the selected block; a block diagram file to insert a subsystem of",
         "Add copies… and Insert subsystem…: what will be added and the names, before any change",
     ),
+    "hds.gui.block_highlight": (
+        "The block diagram, the Highlight choice, the links not built yet for the model shown",
+        "The items that a highlight of the System tab keeps as they are, and their counts (R57)",
+    ),
     "hds.gui.block_fields": (
         "The own fields of a block or interface type (`config/types.json`), the selected item",
         "The field rows of the System tab side panel; Fields… of the Types window (R48)",
