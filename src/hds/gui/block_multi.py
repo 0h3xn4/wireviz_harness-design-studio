@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -49,6 +49,20 @@ from hds.vocabulary import FieldDef
 
 if TYPE_CHECKING:
     from hds.gui.block_editor import BlockEditor
+
+
+def parent_text(d: Diagram, name: str) -> str:
+    """The subsystem `name` as a choice of the Subsystem box: `AOCS (folded)` when it is folded
+    or inside a folded one (HF4-13)."""
+    return S.FOLDED_CHOICE.format(name=name) if block_edit.is_folded(d, name) else name
+
+
+def unfolded_text(names: Sequence[str]) -> str:
+    """The status words for the folded subsystems `names` that a move unfolded."""
+    return S.MOVED_UNFOLDED.format(
+        names=", ".join(names), verb="was" if len(names) == 1 else "were"
+    )
+
 
 SEVERAL = "\x00several"  # the data of the entry "(several values)"; no name holds a NUL
 
@@ -88,6 +102,7 @@ class SeveralPage(QWidget):
         super().__init__()
         self.editor = editor
         self._filling = False
+        self._notes_several = False  # the Notes field shows "several values"
         self._defs: tuple[FieldDef, ...] = ()
         form = QFormLayout(self)
         form.setContentsMargins(0, 0, 0, 0)
@@ -127,6 +142,8 @@ class SeveralPage(QWidget):
         self.fields = FieldRows(form, self.req_box, self._field, self._refused, only_typed=True)
         self.notes = QLineEdit()
         self.notes.setAccessibleName(S.BLK_NOTES)
+        self.notes.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.notes.customContextMenuRequested.connect(self._notes_menu)
         form.addRow(S.BLK_NOTES, self.notes)
 
         self.type.activated.connect(self._type)
@@ -186,6 +203,7 @@ class SeveralPage(QWidget):
             self._fill_reqs(typed)
         self._fill_fields(d, typed if (only_blocks or only_links) else [])
         notes = {x.notes or "" for x in items}
+        self._notes_several = len(notes) > 1
         self.notes.setText(next(iter(notes)) if len(notes) == 1 else "")
         self.notes.setPlaceholderText(S.MULTI_SEVERAL if len(notes) > 1 else "")
 
@@ -199,7 +217,7 @@ class SeveralPage(QWidget):
             self.type.setItemIcon(n + first, type_icon(d.types, t))
         self._fill_models(d, blocks)
         parents: list[tuple[str, str | None]] = [(S.BLK_TOP, None)]
-        parents += [(s.name, s.name) for s in d.subsystems]
+        parents += [(parent_text(d, s.name), s.name) for s in d.subsystems]
         self._choose(self.subsystem, parents, [b.subsystem for b in blocks])
 
     def _fill_reqs(self, typed: list[Block | Interface]) -> None:
@@ -301,7 +319,15 @@ class SeveralPage(QWidget):
         parent = self.subsystem.itemData(index)
         if parent == SEVERAL:
             return
-        self._edit(block_edit.set_subsystem(parent), "subsystem", self.subsystem.itemText(index))
+        # into a folded frame: it unfolds in the same undo step, so that nothing vanishes (HF4-13)
+        name = parent if isinstance(parent, str) else None
+        if not self._filling:
+            self.editor.edit_selected(
+                block_edit.set_subsystem(name),
+                "subsystem",
+                name or self.subsystem.itemText(index),
+                after=lambda d: block_edit.unfold_into(d, name),
+            )
 
     def _req(self, on: bool) -> None:
         if self._filling:
@@ -328,7 +354,24 @@ class SeveralPage(QWidget):
         if self._filling or not self.notes.isModified():
             return
         notes = self.notes.text().strip() or None
+        if notes is None and self._notes_several:
+            # typed and erased again: nothing changes (HF4-10)
+            self.notes.setModified(False)
+            self.editor.show_message(S.MULTI_LEFT_EMPTY.format(name=S.BLK_NOTES))
+            self.editor.properties.fill()
+            return
         self._edit(block_edit.set_notes(notes), "notes" if notes else "notes_off")
+
+    def _notes_menu(self, pos: QPoint) -> None:
+        menu = self.notes.createStandardContextMenu()
+        menu.addSeparator()
+        menu.addAction(S.MULTI_CLEAR_ALL, self.clear_notes)
+        menu.exec(self.notes.mapToGlobal(pos))
+        menu.deleteLater()
+
+    def clear_notes(self) -> None:
+        """Take the notes away from each selected item (the explicit way, HF4-10)."""
+        self._edit(block_edit.set_notes(None), "notes_off")
 
     def _refused(self, reason: str) -> None:
         self.editor.show_message(reason)

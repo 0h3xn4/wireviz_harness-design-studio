@@ -285,12 +285,21 @@ class FileCommands(WindowBase):
         if not self.confirm_discard():
             return False
         self.store.new(kind)
-        self.new_folder = None
+        # The project on the System tab is the folder of the new harness, with its config and
+        # library (HF4-19; it is no other harness, D7). With none, no config of another one.
+        project = self.system.folder
+        self.new_folder = project
         self.save_hint = None
         self.untitled.drop()  # the work before was saved or discarded
         self._hold(None)
-        self.set_config_dir(None)  # a new harness has no folder yet: no config of another one
-        self.show_message(S.NEW_HARNESS_KIND.format(kind=kind) if kind else S.NEW_HARNESS)
+        if project is None:
+            self.set_config_dir(None)
+        else:
+            self.set_config_dir(self.config_next_to(project / S.DEFAULT_FILE_NAME))
+        text = S.NEW_HARNESS_KIND.format(kind=kind) if kind else S.NEW_HARNESS
+        if project is not None:
+            text += S.NEW_HARNESS_IN_PROJECT.format(folder=project.name or project)
+        self.show_message(text)
         return True
 
     def close_harness(self) -> bool:

@@ -18,7 +18,7 @@ from hds.config import CHECKS as CHECKS
 from hds.config import ConfigFile
 from hds.config import gauge_table as gauge_table
 from hds.config import number as number
-from hds.meta import PinMeta
+from hds.meta import ConnectorMeta, PinMeta
 from hds.pin_rows import natural_key
 from hds.signal_names import BUILT_IN, LINE_ENDS, Naming, naming_of, partner_named, relation
 
@@ -401,7 +401,9 @@ class Ctx:
 
     def mated_connectors(self) -> list[tuple[str, str]]:
         """Pairs of connectors of this harness that plug into each other: WireViz mates (pin by
-        pin or whole) and a sidecar `mates_connector` that names a connector of this harness."""
+        pin or whole) and a sidecar `mates_connector` that names a connector of this harness and
+        has no `mates_device` and no `mates_harness` (with one of them it names a connector of that
+        device or harness, even when this harness has one of the same name: HF4-05)."""
         seen: list[tuple[str, str]] = []
 
         def add(a: str, b: str) -> None:
@@ -413,17 +415,25 @@ class Ctx:
         for (a, _p), (b, _q) in self.mate_pins():
             add(a, b)
         for c in self.connectors.values():
-            other = c.meta.mates_connector
-            if other and other in self.connectors:
-                add(c.id, other)
+            if self._mates_here(c.meta):
+                add(c.id, str(c.meta.mates_connector))
         return seen
+
+    def _mates_here(self, meta: ConnectorMeta) -> bool:
+        """True when the sidecar `mates_connector` of `meta` names a connector of this harness."""
+        return bool(
+            meta.mates_connector
+            and meta.mates_connector in self.connectors
+            and not meta.mates_device
+            and not meta.mates_harness
+        )
 
     def external_mates(self) -> list[str]:
         """Connectors whose mate (sidecar `mates_connector`) is outside this harness."""
         return [
             c.id
             for c in self.connectors.values()
-            if c.meta.mates_connector and c.meta.mates_connector not in self.connectors
+            if c.meta.mates_connector and not self._mates_here(c.meta)
         ]
 
     # ---- nets ----

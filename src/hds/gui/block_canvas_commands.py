@@ -532,11 +532,19 @@ class CanvasCommands(EditorBase):
             self.show_message(S.BLK_TIDY_ALREADY)
         return False
 
-    def edit_selected(self, change: block_edit.Change, what: str, value: str = "") -> bool:
+    def edit_selected(
+        self,
+        change: block_edit.Change,
+        what: str,
+        value: str = "",
+        after: Callable[[Diagram], Diagram] | None = None,
+    ) -> bool:
         """One change (`block_edit.edit_many`) on each selected block, link and subsystem, as
         one undo step (R69). The status bar names each item changed (`what` with `value`, a key
         of `S.MULTI_WHAT`) and each item it does not fit; when every item has it already, it
-        says so."""
+        says so. `after` changes the diagram once more in the same undo step (the unfold of the
+        folded subsystem that blocks move into, HF4-13); its folded subsystems that it unfolds
+        are named."""
         items = [(kind_of(k), name_of(k)) for k in self.canvas.selected]
         try:
             done = block_edit.edit_many(self.diagram, items, change)
@@ -568,9 +576,20 @@ class CanvasCommands(EditorBase):
         )
         if done.skipped:
             text += S.MULTI_SKIPPED.format(why=why, names=names_text(done.skipped))
+        then = after or (lambda d: d)
+        final = then(done.diagram)
+        unfolded = [
+            s.name
+            for s in done.diagram.subsystems
+            if s.folded and (x := final.subsystem(s.name)) is not None and not x.folded
+        ]
+        if unfolded:
+            text += S.MOVED_UNFOLDED.format(
+                names=", ".join(unfolded), verb="was" if len(unfolded) == 1 else "were"
+            )
         select = list(self.canvas.selected)
         if not self.apply(
-            lambda d: block_edit.edit_many(d, items, change).diagram,
+            lambda d: then(block_edit.edit_many(d, items, change).diagram),
             S.MULTI_UNDO.format(n=n),
             select,
         ):
