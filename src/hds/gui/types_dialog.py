@@ -32,7 +32,6 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
-    QHeaderView,
     QInputDialog,
     QLabel,
     QLineEdit,
@@ -83,6 +82,8 @@ from hds.vocabulary import (
 )
 
 COLUMNS = S.TYPES_COLUMNS
+LIST_COLUMNS = (2, 6)  # the columns that hold lists (Lines, Fields): cut at LIST_CHARS
+LIST_CHARS = 22  # average characters
 
 
 def _plain(v: float) -> str:
@@ -370,8 +371,12 @@ class TypesDialog(Dialog):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAccessibleName(S.TYPES_TABLE)
         self.table.verticalHeader().setVisible(False)
-        # the Text column takes the width of the window (it stopped short of it: VIS-14)
-        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        # the last column (Fields) takes the rest of the window (VIS-14); Name and Text keep the
+        # width of their contents and long lists are cut at the right with the full text as a
+        # tip, so that a long Lines list no longer squeezes Text to three letters (VIS2-09)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.table.setWordWrap(False)
         self.box.addWidget(self.table, 1)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
@@ -434,6 +439,12 @@ class TypesDialog(Dialog):
                 models = S.YES if x.crimped else S.NO
             elif isinstance(x, InterfaceType):
                 models = ", ".join(x.lines)
+            if isinstance(x, (BlockType, InterfaceType)):
+                fields = ", ".join(f.label for f in x.fields)
+            elif section == "harness_kinds":  # the own harness fields of the kind (VIS2-10)
+                fields = ", ".join(f.label for f in self.types.fields_of_kind(x.key))
+            else:
+                fields = ""
             cells = (
                 x.key,
                 x.name,
@@ -441,12 +452,12 @@ class TypesDialog(Dialog):
                 colour_of(x),
                 S.YES if x.shipped else "",
                 S.YES if x.hidden else "",
-                ", ".join(f.label for f in x.fields)
-                if isinstance(x, (BlockType, InterfaceType))
-                else "",
+                fields,
             )
             for c, text in enumerate(cells):
                 item = QTableWidgetItem(text)
+                if c in LIST_COLUMNS and text:
+                    item.setToolTip(text)
                 if c == 3 and QColor.isValidColorName(text):  # the colour, also as a swatch
                     item.setData(Qt.ItemDataRole.DecorationRole, QColor(text))
                 if c == 0 and isinstance(x, BlockType):  # its colours and its picture (R36)
@@ -454,6 +465,10 @@ class TypesDialog(Dialog):
                     item.setToolTip(self.picture_tip(x))
                 self.table.setItem(r, c, item)
         self.table.resizeColumnsToContents()
+        cap = self.table.fontMetrics().averageCharWidth() * LIST_CHARS
+        for c in LIST_COLUMNS:
+            if self.table.columnWidth(c) > cap:
+                self.table.setColumnWidth(c, cap)
         self.fields_button.setEnabled(section in (*FIELD_SECTIONS, "harness_kinds"))
         self.fields_button.setToolTip(
             S.TYPES_HARNESS_FIELDS_TIP if section == "harness_kinds" else S.TYPES_FIELDS_TIP

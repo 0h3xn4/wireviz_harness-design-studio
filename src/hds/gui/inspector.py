@@ -93,6 +93,7 @@ from PySide6.QtWidgets import (
     QStyle,
     QStyledItemDelegate,
     QStyleOptionButton,
+    QStyleOptionComboBox,
     QStyleOptionViewItem,
     QStylePainter,
     QVBoxLayout,
@@ -385,6 +386,33 @@ class ElidedButton(QPushButton):
 
     def paintEvent(self, event: QPaintEvent) -> None:
         QStylePainter(self).drawControl(QStyle.ControlElement.CE_PushButton, self._option())
+
+
+class ElidedCombo(QComboBox):
+    """A combo box whose current text is cut at the right ("…") when the panel is narrower
+    than the text, instead of being clipped mid-letter (VIS2-22: "Flatsat: flatsat harnes")."""
+
+    def _option(self) -> QStyleOptionComboBox:
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        room = self.style().subControlRect(
+            QStyle.ComplexControl.CC_ComboBox, option, QStyle.SubControl.SC_ComboBoxEditField, self
+        )
+        if self.fontMetrics().horizontalAdvance(option.currentText) > room.width():
+            option.currentText = self.fontMetrics().elidedText(
+                option.currentText, Qt.TextElideMode.ElideRight, room.width()
+            )
+        return option
+
+    def shown_text(self) -> str:
+        """The text as the box paints it."""
+        return self._option().currentText
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QStylePainter(self)
+        option = self._option()
+        painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
+        painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
 
 
 class ChoiceDelegate(QStyledItemDelegate):
@@ -1081,7 +1109,7 @@ class Inspector(QWidget):
                 choices, texts = self._kinds()
             elif spec.key in ("termination", "splice_termination"):  # those of the project
                 choices, texts = self._terminations(spec.key)
-            box = QComboBox()
+            box = ElidedCombo() if texts else QComboBox()
             box.addItem(spec.empty, "")  # the item data is the value; "" is "not given"
             for choice in choices:
                 box.addItem((texts or {}).get(choice, choice), choice)

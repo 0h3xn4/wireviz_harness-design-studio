@@ -136,6 +136,7 @@ class ProjectUpdateDialog(Dialog):
         except (LibraryError, OSError) as exc:
             self.plan = None
             self.outcome.setText(S.UPDATE_PROJECT_FAILED.format(entry=self.entry, error=exc))
+            self._show_tables(False)
             self._update_button()
             return None
         unsaved = open_unsaved(self.store, self.folder)
@@ -167,8 +168,17 @@ class ProjectUpdateDialog(Dialog):
         if first is not None:
             self.harnesses.setCurrentItem(first)
         self.outcome.setText(self._status())
+        self._show_tables(bool(self.plan.updates))
         self._update_button()
         return self.plan
+
+    def _show_tables(self, shown: bool) -> None:
+        """Show the two tables only when the update changes a harness: with nothing to do the
+        note stands in their place (VIS2-19: two big empty tables, the note at the bottom)."""
+        self.harnesses.setVisible(shown)
+        self.changes.setVisible(shown)
+        if not shown:
+            self.adjustSize()
 
     def _status(self) -> str:
         assert self.plan is not None

@@ -211,6 +211,9 @@ def _link_text(i: Interface) -> str:
     )
 
 
+INSERT_CHARS = 110  # the most width that Insert subsystem… starts with, in average characters
+
+
 class InsertSubsystemDialog(_Ask):
     """Insert subsystem… (R39, 5.3 REQ-LIB-05): the subsystems of the chosen file; for the chosen
     one, each frame and block with the name it gets here (a name the diagram has is renamed,
@@ -306,7 +309,14 @@ class InsertSubsystemDialog(_Ask):
         self.adjustSize()
         screen = self.screen()
         high = screen.availableGeometry().height() * 3 // 4 if screen is not None else 600
-        self.resize(self.width(), max(self.height(), min(high, self.fontMetrics().height() * 34)))
+        # it starts at about 2/3 of the screen width, at most 110 characters wide: at its least
+        # width the Note column and the links were cut (VIS2-20)
+        wide = screen.availableGeometry().width() * 2 // 3 if screen is not None else 800
+        wide = min(wide, self.fontMetrics().averageCharWidth() * INSERT_CHARS)
+        self.resize(
+            max(self.width(), wide),
+            max(self.height(), min(high, self.fontMetrics().height() * 34)),
+        )
 
     def subsystem(self) -> str | None:
         data = self.choice.currentData()

@@ -30,6 +30,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut, QShowEvent
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QComboBox,
     QCompleter,
     QDialog,
@@ -162,6 +163,30 @@ def fit_placeholders(root: QWidget) -> None:
             room += current_theme().space(24)  # the drop-down button
         if target.minimumWidth() < need + room:
             target.setMinimumWidth(need + room)
+
+
+def fit_popup(combo: QComboBox) -> None:
+    """Make the list of `combo` (and of its completer) as wide as its widest entry, at most 3/4
+    of the screen, and cut a longer entry at the right: the middle of "ADCS:J1: D-sub 9, female,
+    ..." was cut, which hid female/male and the pins (VIS2-08)."""
+    metrics = combo.fontMetrics()
+    widest = max(
+        (metrics.horizontalAdvance(combo.itemText(n)) for n in range(combo.count())), default=0
+    )
+    room = current_theme().space(24) + combo.style().pixelMetric(
+        QStyle.PixelMetric.PM_ScrollBarExtent
+    )
+    screen = combo.screen()
+    cap = screen.availableGeometry().width() * 3 // 4 if screen is not None else widest + room
+    views: list[QAbstractItemView | None] = [combo.view()]
+    completer = combo.completer()
+    if completer is not None:
+        views.append(completer.popup())
+    for view in views:
+        if view is None:
+            continue
+        view.setTextElideMode(Qt.TextElideMode.ElideRight)
+        view.setMinimumWidth(max(combo.width(), min(widest + room, cap)))
 
 
 def breakable(text: str, longest: int = 16) -> str:
@@ -457,6 +482,7 @@ class AddConnectorDialog(Dialog):
         index = self.source.findData(keep.name) if keep is not None else 0
         self.source.setCurrentIndex(max(index, 0))
         self.source.blockSignals(False)
+        fit_popup(self.source)
         self.source.setEnabled(bool(self._entries))
         if lib is None:
             self.library_note.setText(S.NO_LIBRARY_SET)
