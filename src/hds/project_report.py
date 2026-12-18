@@ -13,7 +13,9 @@ writes one by one, from the same modules, and adds nothing of its own:
   (`hds.trace`), with the rows of the block diagram, when an item names a requirement ID or the
   project has `config/requirements.csv`;
 - *Planned interfaces* and *Diagram findings*: `blocks verify DIR` (`hds.block_verify`), when the
-  folder has its block diagram `system.blocks.yaml` without errors.
+  folder has its block diagram `system.blocks.yaml` without errors;
+- *Block fields*, *Interface fields* and *Field sums*: the own fields of the block diagram (roadmap
+  R48), the sheets of `blocks list --export FILE.ods` (`hds.block_outputs`), when it has some.
 
 The config folder is `config/` in the folder when it exists, as the commands find it. A harness
 that cannot be read is a row of *Status*; the parts that need every harness (the interfaces, the
@@ -29,6 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hds.adapter import HarnessView
+from hds.block_outputs import field_sheets
 from hds.block_verify import Verification, verify
 from hds.blocks import FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
 from hds.connection_list import ProjectError, load_views
@@ -60,6 +63,9 @@ SHEETS = (
     ("Trace matrix", f"the requirement IDs of the sidecars and {FILE_NAME} (--trace)"),
     ("Planned interfaces", f"the interfaces of {FILE_NAME}, done or open per model"),
     ("Diagram findings", f"what does not match between the harnesses and {FILE_NAME}"),
+    ("Block fields", f"the own fields of each block of {FILE_NAME} (config/types.json)"),
+    ("Interface fields", f"the own fields of each interface of {FILE_NAME}"),
+    ("Field sums", "the number fields added up per subsystem ('at least' while one is missing)"),
 )
 
 
@@ -79,6 +85,7 @@ class ProjectReport:
     trace: Trace | None = None
     verification: Verification | None = None
     missing: tuple[tuple[str, str], ...] = ()
+    diagram: Diagram | None = None  # the block diagram, for the sheets of its own fields (R48)
 
     @property
     def title(self) -> str:
@@ -136,6 +143,8 @@ class ProjectReport:
                 out.append(
                     table_sheet(title, "Diagram findings", FINDING_COLUMNS, rows, FINDING_WIDTHS)
                 )
+        if self.diagram is not None:
+            out += field_sheets(self.diagram, title)
         names = {s.name for s in out}
         about = [(f"Sheet {name}", what) for name, what in SHEETS if name in names]
         report = table_sheet(
@@ -226,7 +235,7 @@ def read_report(folder: str | Path) -> ProjectReport:
     if verification is None:
         missing.append(("Block diagram", why))
     return ProjectReport(
-        root, status, interfaces_of(root, views), trace, verification, tuple(missing)
+        root, status, interfaces_of(root, views), trace, verification, tuple(missing), diagram
     )
 
 
