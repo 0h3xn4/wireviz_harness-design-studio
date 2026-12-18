@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The edits of the block diagram editor of the Workbench (`hds.gui.block_editor`) that need the
-geometry of the drawing: new blocks and frames, drag and drop into a frame, resize, align, snap
-to the grid.
+geometry of the drawing: new blocks and frames, drag and drop into a frame, resize, align,
+spread, same size, snap to the grid.
 
 Each function takes a `hds.blocks.Diagram` and returns a new one (the model is immutable, so the
 editor keeps the old one for undo). The editor works in the units of the file (`Box`); every
@@ -13,6 +13,9 @@ canvas shows and `blocks export` draws the same picture. Nothing here reads or w
   (or to the top of the diagram); a frame moves with all it holds.
 - **Frames grow:** after each edit, a frame grows until it holds what is in it, with room for
   its name (`fit_frames`); it never shrinks by itself.
+- **Align, spread, same size** (roadmap R58): they only move or resize; a block or a frame
+  never changes its subsystem by them, even where it ends up over another frame (the frame
+  that holds it grows instead).
 - **Copies:** redundant copies of a block (`copy_names`, `add_copies`, roadmap R38) are plain
   blocks next to it, with the links of the block that the person keeps.
 - **Insert a subsystem:** a subsystem of another `system.blocks.yaml` with all it holds
@@ -36,7 +39,10 @@ PASTE_STEP = 3 * GRID  # a paste lands this far right and down of the copy
 # (`hds.vocabulary.BlockType.new_name`).
 NEW_NAMES = {t.key: t.new_name for t in SHIPPED_BLOCK_TYPES}
 NEW_SUBSYSTEM = "Subsystem"
-ALIGNS = ("left", "top")
+# left, top, right, bottom edges; `centre`: the centres in a column (one x), `middle`: the
+# centres in a row (one y)
+ALIGNS = ("left", "top", "right", "bottom", "centre", "middle")
+SPREADS = ("across", "down")  # spread evenly from left to right, from top to bottom
 # Redundant copies (R38, 5.3 REQ-EDIT-03): the second device is ID-R, the next ones ID-3, ID-4
 # ... ({n} counts the devices, the block itself is 1). A device whose name the diagram has
 # already is skipped, so a second Add copies… goes on counting (ID-3 after ID-R, HF2-24). Only
@@ -380,28 +386,102 @@ def add_subsystem(
     return fit_frames(diagram.add_subsystem(Subsystem(name, parent, box=box))), name
 
 
-def align(diagram: Diagram, names: Collection[str], how: str) -> Diagram:
-    """Line up the blocks and subsystems `names` (two or more): `left` gives them the left edge
-    of the leftmost, `top` the top edge of the highest. A frame moves with all it holds."""
-    if how not in ALIGNS:
-        raise ValueError(f"{how}: give one of {', '.join(ALIGNS)}.")
-    items = [
+def placed_tops(diagram: Diagram, names: Collection[str]) -> list[tuple[str, Box]]:
+    """The items of `names` that no other item of `names` holds and that have a place, with it,
+    in a fixed order."""
+    return [
         (n, b.box)
         for n in sorted(_tops(diagram, names))
         if (b := diagram.block(n) or diagram.subsystem(n)) is not None and b.box is not None
     ]
+
+
+def align(diagram: Diagram, names: Collection[str], how: str) -> Diagram:
+    """Line up the blocks and subsystems `names` (two or more): `left` gives them the left edge
+    of the leftmost, `top` the top edge of the highest, `right` the right edge of the rightmost,
+    `bottom` the bottom edge of the lowest; `centre` puts their centres on one vertical line
+    (a column) and `middle` on one horizontal line (a row), the centre line of the box round
+    them, snapped to the grid. A frame moves with all it holds; no item changes its frame."""
+    if how not in ALIGNS:
+        raise ValueError(f"{how}: give one of {', '.join(ALIGNS)}.")
+    items = placed_tops(diagram, names)
     if len(items) < 2:
         return diagram
+    left = min(box.x for _, box in items)
+    top = min(box.y for _, box in items)
+    right = max(box.x + box.width for _, box in items)
+    bottom = max(box.y + box.height for _, box in items)
     out = diagram
-    if how == "left":
-        edge = min(box.x for _, box in items)
-        for n, box in items:
-            out = out.move([n], edge - box.x, 0.0)
-    else:
-        edge = min(box.y for _, box in items)
-        for n, box in items:
-            out = out.move([n], 0.0, edge - box.y)
+    for n, box in items:
+        dx = dy = 0.0
+        if how == "left":
+            dx = left - box.x
+        elif how == "right":
+            dx = right - (box.x + box.width)
+        elif how == "centre":
+            dx = snap((left + right) / 2) - box.centre[0]
+        elif how == "top":
+            dy = top - box.y
+        elif how == "bottom":
+            dy = bottom - (box.y + box.height)
+        else:
+            dy = snap((top + bottom) / 2) - box.centre[1]
+        out = out.move([n], dx, dy)
     return fit_frames(out)
+
+
+def spread(diagram: Diagram, names: Collection[str], how: str) -> Diagram:
+    """Spread the blocks and subsystems `names` (three or more) evenly: `across` keeps the
+    leftmost and the rightmost where they are and gives the ones between the same gap (left to
+    right in their order now), `down` the same from top to bottom. Places snap to the grid, so
+    two gaps differ by one grid step at most; where they would overlap, the gap is one grid
+    step and the last ones move on. A frame moves with all it holds; no item changes its
+    frame."""
+    if how not in SPREADS:
+        raise ValueError(f"{how}: give one of {', '.join(SPREADS)}.")
+    items = placed_tops(diagram, names)
+    if len(items) < 3:
+        return diagram
+    across = how == "across"
+
+    def start(box: Box) -> float:
+        return box.x if across else box.y
+
+    def size(box: Box) -> float:
+        return box.width if across else box.height
+
+    items.sort(key=lambda item: (start(item[1]), item[0]))
+    first, last = items[0][1], items[-1][1]
+    room = start(last) + size(last) - start(first) - sum(size(box) for _, box in items)
+    gap = max(GRID, room / (len(items) - 1))
+    out = diagram
+    at = start(first) + size(first) + gap
+    for n, box in items[1:]:
+        to = snap(at)
+        out = out.move([n], to - box.x, 0.0) if across else out.move([n], 0.0, to - box.y)
+        at += size(box) + gap
+    return fit_frames(out)
+
+
+def same_size(diagram: Diagram, names: Sequence[str]) -> Diagram:
+    """Give the blocks and subsystems `names` (two or more) the width and the height of the
+    first of them that has a place; each keeps its top left corner. An item inside another
+    item of `names` is left as it is (as `align` moves the frame, not what it holds). A frame
+    does not get smaller than what it holds (it grows again round it); no item changes its
+    frame."""
+    tops = set(_tops(diagram, names))
+    given = [
+        (n, b.box)
+        for n in dict.fromkeys(names)
+        if n in tops
+        and (b := diagram.block(n) or diagram.subsystem(n)) is not None
+        and b.box is not None
+    ]
+    if len(given) < 2:
+        return diagram
+    w, h = given[0][1].width, given[0][1].height
+    boxes = {n: Box(box.x, box.y, w, h) for n, box in given[1:]}
+    return fit_frames(diagram.with_boxes(boxes))
 
 
 def bounds(diagram: Diagram, names: Collection[str]) -> Box | None:
