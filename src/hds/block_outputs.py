@@ -1579,15 +1579,34 @@ def _label_place(
         parallel lines a label on one line was written across the strokes of its neighbours)."""
         if not bundles:
             return True
-        hx, hy = _heading(points, place[0])
-        for r, s in runs:
-            length = math.dist(r, s)
-            if length <= 0 or not _run_in_box(r, s, box):
-                continue
-            sx, sy = (s[0] - r[0]) / length, (s[1] - r[1]) / length
-            if abs(hx * sy - hy * sx) < PARALLEL_SIN:
+        hx, hy = heading(place[0])
+        right, bottom = box.x + box.width, box.y + box.height
+        for r, s, sx, sy, x0, x1, y0, y1 in parallel_runs():
+            if x1 < box.x or x0 > right or y1 < box.y or y0 > bottom:
+                continue  # far from the box: the cheap test first
+            if abs(hx * sy - hy * sx) < PARALLEL_SIN and _run_in_box(r, s, box):
                 return False
         return True
+
+    headings: dict[float, tuple[float, float]] = {}
+
+    def heading(t: float) -> tuple[float, float]:
+        if t not in headings:
+            headings[t] = _heading(points, t)
+        return headings[t]
+
+    run_data: list[tuple[Point, Point, float, float, float, float, float, float]] = []
+
+    def parallel_runs() -> list[tuple[Point, Point, float, float, float, float, float, float]]:
+        """The other runs with their unit direction and bounds (made once, when needed)."""
+        if not run_data and runs:
+            for r, s in runs:
+                length = math.dist(r, s)
+                if length > 0:
+                    ux, uy = (s[0] - r[0]) / length, (s[1] - r[1]) / length
+                    xs, ys = (r[0], s[0]), (r[1], s[1])
+                    run_data.append((r, s, ux, uy, min(xs), max(xs), min(ys), max(ys)))
+        return run_data
 
     def labels(box: Box) -> float:
         return sum(_covered(box, o) for o in taken[blocks:])
@@ -1599,31 +1618,36 @@ def _label_place(
         place = fallback()
         return place if free(box_at(place), taken[:blocks]) else None
 
+    def bundle_choice() -> Place | None:
+        """With `bundles`: a place on the line with no parallel neighbour through it; else, when
+        only such places were free (a bundle, not a crowd), one beside the bundle (the outer
+        line of a bundle); else the first free place on the line, as without bundles. The far
+        places are only tried for a line in a bundle, so a crowded diagram costs no more."""
+        near = _first(places, box_at, lambda p, b: free(b, taken) and plain(p, b))
+        if near is None or not bundles or unbundled(near, box_at(near)):
+            return near
+        later = places[places.index(near) + 1 :]  # the places before `near` are not free
+        found = _first(
+            later, box_at, lambda p, b: unbundled(p, b) and free(b, taken) and plain(p, b)
+        )
+        if found is not None:
+            return found
+        reach = w / 2 + 6 * h  # beside the bundle: near it, not across the sheet
+        beside = _first(
+            [p for p in far() if math.hypot(p[1], p[2]) <= reach],
+            box_at,
+            lambda p, b: (
+                unbundled(p, b)
+                and roomy(b)
+                and free(b, taken[blocks:])
+                and nearest_plain(b)
+                and plain(p, b)
+            ),
+        )
+        return beside if beside is not None else near
+
     choices: tuple[Callable[[], Place | None], ...] = (
-        lambda: _first(
-            places, box_at, lambda p, b: free(b, taken) and plain(p, b) and unbundled(p, b)
-        ),
-        # the outer line of a bundle of parallel lines: its label beside the bundle
-        lambda: (
-            None
-            if not bundles
-            else _first(
-                far(),
-                box_at,
-                lambda p, b: (
-                    roomy(b)
-                    and free(b, taken[blocks:])
-                    and plain(p, b)
-                    and nearest_plain(b)
-                    and unbundled(p, b)
-                ),
-            )
-        ),
-        lambda: (
-            None  # without bundles the first choice was this one
-            if not bundles
-            else _first(places, box_at, lambda p, b: free(b, taken) and plain(p, b))
-        ),
+        bundle_choice,
         lambda: _first(
             far(), box_at, lambda p, b: roomy(b) and free(b, taken[blocks:]) and plain(p, b)
         ),
