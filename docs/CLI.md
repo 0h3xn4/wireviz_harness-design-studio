@@ -417,17 +417,19 @@ harness-design-studio wires (--import FILE | --export FILE) [--config CONFIG] fi
 harness-design-studio wires --project DIR [--export FILE] [--format {tsv,json}]
 harness-design-studio wires --project DIR --since REV [--export FILE]
 harness-design-studio wires --project DIR --trace FILE [--config CONFIG]
+harness-design-studio wires --project DIR --mate DEVICE [--export FILE]
 ```
 
-Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision). With `--trace FILE`, it writes the requirement trace matrix of the folder: see [Requirement trace matrix](#requirement-trace-matrix).
+Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision). With `--trace FILE`, it writes the requirement trace matrix of the folder: see [Requirement trace matrix](#requirement-trace-matrix). With `--mate DEVICE`, it writes the safe-to-mate sheet of one unit: see [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets).
 
 | Option | Meaning |
 | --- | --- |
 | `file` | The WireViz `.yml` file. Not with `--project`. |
 | `--import FILE` | Read a wire list from `.csv`, `.tsv` (also `.txt`), `.xlsx` (also `.xlsm`) or `.ods`, and apply it to the harness. Of a workbook, the command reads only the first sheet. |
-| `--export FILE` | Write the wire list to `.csv` or `.tsv`. With `--project`, write the connection list to `.tsv` or `.csv`, the connection list and the interfaces to `.ods` (sheets *Connections*, *Interfaces* and *Devices*), or the interfaces to `.json`. |
+| `--export FILE` | Write the wire list to `.csv` or `.tsv`. With `--project`, write the connection list to `.tsv` or `.csv`, the connection list, the interfaces and the bench sheets to `.ods` (sheets *Connections*, *Interfaces*, *Devices*, *Mate* and *Chain test*), or the interfaces to `.json`. With `--mate`, write the sheet *Mate* of the device to `.ods`, `.tsv` or `.csv`. |
 | `--config CONFIG` | The config folder. Use with `--import`, or with `--project` and `--trace` (with `--export`, or with `--project` without `--trace`, the code is `2`). When the folder has a reviewed `naming.json`, the import renames the signals of its `signal_map`. With `--trace`, its `requirements.csv` gives the known requirement IDs (default: `config/` in `DIR`). |
 | `--project DIR` | Write the connection list of the harnesses in the folder `DIR`: the box pins that they reach. Without `--export`, the list goes to the standard output as TSV. |
+| `--mate DEVICE` | With `--project` only. Write the safe-to-mate sheet of the device `DEVICE` (the exact name of the sidecar `mates_device`): to the standard output as TSV, or with `--export` to `.ods` (the one sheet *Mate*), `.tsv` or `.csv`. Not with `--format`, `--since` or `--trace` (code `2`). |
 | `--format {tsv,json}` | With `--project` only (else the code is `2`). Without `--export`: `tsv` (the default) writes the connection list to the standard output, `json` writes the interfaces (both levels) as JSON. With `--export`, the suffix of the file chooses the format; a `--format` that does not match it (`json` with a file that is not `.json`, `tsv` with a file that is not `.tsv`) gives code `2`. |
 
 ### Reading an .ods table
@@ -560,6 +562,37 @@ The sheet *Devices* writes `to fill in` where the sidecar does not give the box 
 | `unchecked` | The connectors that give `mates_device` without `mates_connector`, as in the `not checked` lines. |
 
 The codes and the lines on the standard error stream are those of the connection list.
+
+### Safe-to-mate and chain test sheets
+
+```
+harness-design-studio wires --project harnesses --export project.ods
+harness-design-studio wires --project harnesses --mate PCDU
+harness-design-studio wires --project harnesses --mate PCDU --export pcdu-mate.ods
+```
+
+Two sheets of the project `.ods` are for the bench. They come from the same harness files and sidecars as the connection list, so they always match the drawings. They are read only: HDS stores nothing and writes nothing next to the harnesses. The cells for the measured values are yours; HDS never fills in an expected value (it does not invent engineering values).
+
+**Mate** (safe-to-mate) is the sheet to work from before a harness connector is mated to a unit for the first time: you measure at the harness connector (for example no voltage on a pin that must be dead, the supply voltage on a supply pin, no short to chassis) and write down what you found. It has one row for each row of the connection list (each pin of a box connector that a wire reaches), sorted so that each mating (a device, its box connector, a harness and its connector) is one block of rows, pins in natural order:
+
+| Column | Meaning |
+| --- | --- |
+| `Device`, `Box connector`, `Harness`, `Connector`, `Pin`, `Signal`, `Wire`, `Far end` | As in the connection list. `to fill in` for a box connector that the sidecar does not give. |
+| `Pin data` | The sidecar `direction`, `level`, `current_a` and `function` of the pin, for example `direction out; level 28V; current 0.8 A; function Switched 28 V to the OBC`. A hint for the expected value, not the value. |
+| `Also on this box connector` | The other harness connectors that reach a pin of the same box connector, for example `W102.yml P1`; `W102.yml P1 (same pin)` when they reach this pin too. A box connector that two harnesses reach is never shown as one harness only. |
+| `Expected` | Always `to fill in`: write the value from your procedure. |
+| `Measured`, `Checked by`, `Mated on` | Empty, for you. |
+
+`--mate DEVICE` writes the sheet for one unit only, for example the PCDU, to print and take to the bench. The name must be the exact `mates_device` of a sidecar; another name gives code `2` and the list of the devices. The code is `1` when a box pin of that device is reached by two harness connectors (the `claimed:` lines say which), else `0`.
+
+**Chain test** tests the nets that run through a matched inline pair (sidecar `mates_harness`, see [Inline connectors](META_FORMAT.md#inline-connectors)), for example unit, W204, umbilical W205, EGSE, end to end. It has the columns of the sheet *Test* of the harness plan (`Test`, `Net`, `Wires`, `From`, `To`, `Signal`, `Expected`, `Result`, `Checked by`):
+
+- each chain net is named `C1`, `C2`, … in the order of its first end; its ends are its pins that are not one half of a matched pair (box pins first);
+- a continuity test from the first end to each other end, with the wires on the way and their harness, for example `W204.yml C1:1, W205.yml C1:1` from `W204.yml SCOE_J1.1 (SCOE J1)` to `W205.yml OBC_J5.1 (OBC J5)`;
+- a wire with an open end gives the row `no continuity test (open end)`, named from the first end of its chain net;
+- an isolation test of each chain net against the other chain nets that end on one of its connectors (`chain nets C2, C3`).
+
+`Result` and `Checked by` stay empty. A folder without matched inline pairs has an empty *Chain test* sheet. The `.ods` export prints one line for each sheet, for example `Mate: 40 pins at 9 matings of a harness connector to a box connector; Expected is to fill in.` and `Chain test: 6 nets through matched inline pairs; 7 continuity and 6 isolation tests.` The project report of the Workbench (**File > Project report…**) holds both sheets too. The JSON (`--format json`) does not hold them.
 
 ### Interface changes since a Git revision
 

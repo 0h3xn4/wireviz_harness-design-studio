@@ -26,18 +26,19 @@
    10 verify      hds.verify_icd (a harness against an ICD wire list or a KiCad netlist)
    11 project     hds.connection_list (the box pins that the harnesses of a folder reach),
                   hds.project_status (the status table of the harnesses of a folder)
-   12 trace       hds.trace (the requirement trace matrix of a folder)
-   13 interfaces  hds.interfaces (the interfaces between the devices of a folder)
-   14 changes     hds.interface_changes (the interfaces of now against a Git revision)
-   15 diagram     hds.block_verify (the harnesses of a folder against the block diagram)
-   16 connect     hds.block_harness (a new harness from interfaces of the block diagram)
-   17 report      hds.project_report (the project report of the Workbench)
-   18 import      hds.tool_import (the harness files and templates of the tool format)
-   19 export      hds.export (every output of a harness, for the command line and the Workbench)
-   20 cli         hds.cli
-   21 gui         hds.gui.*
+   12 bench       hds.mate_sheet (the bench sheets of a folder: safe-to-mate, chain test)
+   13 trace       hds.trace (the requirement trace matrix of a folder)
+   14 interfaces  hds.interfaces (the interfaces between the devices of a folder)
+   15 changes     hds.interface_changes (the interfaces of now against a Git revision)
+   16 diagram     hds.block_verify (the harnesses of a folder against the block diagram)
+   17 connect     hds.block_harness (a new harness from interfaces of the block diagram)
+   18 report      hds.project_report (the project report of the Workbench)
+   19 import      hds.tool_import (the harness files and templates of the tool format)
+   20 export      hds.export (every output of a harness, for the command line and the Workbench)
+   21 cli         hds.cli
+   22 gui         hds.gui.*
 
-The core (layers 0 to 19) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
+The core (layers 0 to 20) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
 modules in WIREVIZ_IMPORTS import WireViz, and only what is listed there for them. Only the
 modules in PARSE_CALLERS call `wireviz.parse()`. Outside `hds.drc` and `hds.ods`, only their
 public modules are imported. The network boundary is in tests/test_offline.py."""

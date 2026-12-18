@@ -34,7 +34,8 @@ joins), for the project checks that compare boxes. Everything here is a read-onl
 `hds.adapter` views: no device model is stored, and no harness file or sidecar is written. The
 tables are written as the sheets *Interfaces* and *Devices* of the project `.ods` (after the sheet
 *Connections* of the connection list, which stays as it is) and as JSON (`hds-interfaces`, schema
-in `hds.schema`)."""
+in `hds.schema`). The bench sheets *Mate* and *Chain test* (`hds.mate_sheet`, roadmap R52) follow
+them in the `.ods`; the JSON does not hold them."""
 
 from __future__ import annotations
 
@@ -59,6 +60,7 @@ from hds.connection_list import (
     write_connection_list,
 )
 from hds.files import atomic_write, atomic_write_bytes
+from hds.mate_sheet import ChainRow, MateRow, chain_rows, chain_sheet, mate_rows, mate_sheet
 from hds.ods import TO_FILL, Sheet, table_sheet, tables_ods
 from hds.pin_rows import natural_key
 from hds.schema import INTERFACES_FORMAT, INTERFACES_VERSION
@@ -277,6 +279,8 @@ class Interfaces:
     connections: ConnectionList
     pins: tuple[DevicePin, ...]
     interfaces: tuple[InterfaceRow, ...] = ()
+    mate: tuple[MateRow, ...] = ()  # the sheet Mate (hds.mate_sheet, roadmap R52)
+    chain: tuple[ChainRow, ...] = ()  # the sheet Chain test
 
     @property
     def folder(self) -> Path:
@@ -516,8 +520,13 @@ def interfaces_of(folder: str | Path, views: Sequence[tuple[str, HarnessView]]) 
     `folder`. A project view of another source (a Git revision) calls this with its views."""
     project = ProjectNets(views)
     pins = device_pins(views, project)
+    connections = connection_list(folder, views, project)
     return Interfaces(
-        connection_list(folder, views, project), tuple(pins), tuple(interface_rows(pins))
+        connections,
+        tuple(pins),
+        tuple(interface_rows(pins)),
+        tuple(mate_rows(connections, project)),
+        tuple(chain_rows(project)),
     )
 
 
@@ -549,15 +558,24 @@ def project_title(result: Interfaces) -> str:
     return f"Connection list of {result.folder.resolve().name}"
 
 
+def bench_sheets(result: Interfaces, title: str | None = None) -> tuple[Sheet, Sheet]:
+    """The sheets *Mate* (safe-to-mate) and *Chain test* of `hds.mate_sheet` (roadmap R52)."""
+    if title is None:
+        title = project_title(result)
+    return mate_sheet(result.mate, title), chain_sheet(result.chain, title)
+
+
 def project_ods(result: Interfaces) -> bytes:
-    """The `.ods` bytes of the project: the sheets of `project_sheets`. The same project always
-    gives the same bytes."""
-    return tables_ods(project_title(result), project_sheets(result))
+    """The `.ods` bytes of the project: the sheets of `project_sheets`, then *Mate* and *Chain
+    test* (`bench_sheets`). The same project always gives the same bytes."""
+    title = project_title(result)
+    return tables_ods(title, (*project_sheets(result, title), *bench_sheets(result, title)))
 
 
 def write_project(result: Interfaces, path: str | Path) -> Path:
     """Write the project to `path`: `.tsv` or `.csv` (the connection list alone, as before),
-    `.ods` (the sheets *Connections*, *Interfaces* and *Devices*) or `.json` (`Interfaces.json`)."""
+    `.ods` (the sheets *Connections*, *Interfaces*, *Devices*, *Mate* and *Chain test*) or
+    `.json` (`Interfaces.json`)."""
     p = Path(path)
     suffix = p.suffix.lower()
     if suffix not in SUFFIXES:
@@ -584,6 +602,7 @@ __all__ = [
     "InterfaceRow",
     "Interfaces",
     "ProjectError",
+    "bench_sheets",
     "box_links",
     "device_pins",
     "interface_rows",

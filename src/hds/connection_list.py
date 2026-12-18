@@ -193,8 +193,27 @@ class ProjectNets:
                 {pin: net for net in found for pin in net.pins},
             )
 
+    @property
+    def harnesses(self) -> tuple[str, ...]:
+        """The file names of the harnesses, in the order they were read."""
+        return tuple(self._of)
+
     def nets(self, harness: str) -> tuple[Net, ...]:
         return self._of[harness].nets
+
+    def net_of(self, harness: str, pin: Pin) -> Net | None:
+        """The net of `pin` (normal connector name, pin) in `harness`; None without a wire."""
+        return self._of[harness].net_of.get(pin)
+
+    def partner(self, harness: str, name: str) -> tuple[str, str] | None:
+        """The harness and the connector (normal name) that the connector `name` of `harness`
+        plugs into, when it is one half of a matched inline pair of the folder; else None."""
+        c = self._of[harness].by_name.get(name)
+        found = None if c is None else self.pairs.partner(harness, c.id)
+        if found is None or found.harness not in self._of:
+            return None
+        there = self._of[found.harness]
+        return found.harness, there.names.get(found.connector, found.connector)
 
     def connector(self, harness: str, name: str) -> ConnectorView | None:
         """The connector of `harness` by its normal name."""
