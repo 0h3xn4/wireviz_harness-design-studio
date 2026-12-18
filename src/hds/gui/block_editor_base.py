@@ -250,6 +250,7 @@ class EditorBase(QWidget):
     lock_label: QLabel
     edit_anyway_button: QPushButton
     add_menu: QMenu
+    align_menu: QMenu
     toolbar: QToolBar
 
     #: a new harness for interfaces of the diagram (`HarnessDoc`) and the project folder
@@ -365,8 +366,9 @@ class EditorBase(QWidget):
                 "cut",
                 "paste",
                 "delete",
-                "align_left",
-                "align_top",
+                *(f"align_{h}" for h in block_edit.ALIGNS),
+                *(f"spread_{h}" for h in block_edit.SPREADS),
+                "same_size",
                 "right_angle",
                 "add_subsystem",
                 "link",

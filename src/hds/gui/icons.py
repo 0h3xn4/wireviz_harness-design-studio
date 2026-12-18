@@ -398,6 +398,50 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M6 8h4v11H6z",
         "M14 8h4v7h-4z",
     ),
+    # blocks lined up at a line on the right
+    "align-right": (
+        "M20 3v18",
+        "M5 6h11v4H5z",
+        "M9 14h7v4H9z",
+    ),
+    # blocks lined up at a line on the bottom
+    "align-bottom": (
+        "M3 20h18",
+        "M6 5h4v11H6z",
+        "M14 9h4v7h-4z",
+    ),
+    # blocks centred on one vertical line (a column)
+    "align-centre": (
+        "M12 3v18",
+        "M6 6h12v4H6z",
+        "M8 14h8v4H8z",
+    ),
+    # blocks centred on one horizontal line (a row)
+    "align-middle": (
+        "M3 12h18",
+        "M6 6h4v12H6z",
+        "M14 8h4v8h-4z",
+    ),
+    # three blocks with the same gaps from left to right
+    "spread-across": (
+        "M3 8h4v8H3z",
+        "M10 8h4v8h-4z",
+        "M17 8h4v8h-4z",
+    ),
+    # three blocks with the same gaps from top to bottom
+    "spread-down": (
+        "M8 3h8v4H8z",
+        "M8 10h8v4H8z",
+        "M8 17h8v4H8z",
+    ),
+    # two blocks of one size under a size mark
+    "same-size": (
+        "M4 4h16",
+        "M4 2.5v3",
+        "M20 2.5v3",
+        "M4 9h7v11H4z",
+        "M13 9h7v11h-7z",
+    ),
     # one framed part with an arrow out of it
     "export-part": (
         "M4 4h9v9H4z",

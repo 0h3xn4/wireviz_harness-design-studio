@@ -446,9 +446,47 @@ class CanvasCommands(EditorBase):
         keys += [f"block:{b.name}" for b in self.diagram.blocks]
         self.canvas.select(keys)
 
-    def align(self, how: str) -> None:
-        names = [name_of(k) for k in self.canvas.selected if kind_of(k) != "interface"]
-        self.apply(lambda d: block_edit.align(d, names, how), S.BLK_UNDO_ALIGN)
+    def _selected_items(self) -> list[str]:
+        """The selected blocks and frames, in the order of the selection."""
+        return [name_of(k) for k in self.canvas.selected if kind_of(k) != "interface"]
+
+    def _tidy(self, edit: Callable[[Diagram], Diagram], text: str, needs: int, few: str) -> bool:
+        """Align, spread or same size (R58) as one undo step. With fewer than `needs` blocks
+        and frames that have a place, the status bar says `few`; when they are tidy already, it
+        says so: never a click that does nothing without a word."""
+        names = self._selected_items()
+        if len(block_edit.placed_tops(self.diagram, names)) < needs:
+            self.show_message(few)
+            return False
+        if self.apply(edit, text):
+            return True
+        if not self.read_only and edit(self.diagram) == self.diagram:
+            self.show_message(S.BLK_TIDY_ALREADY)
+        return False
+
+    def align(self, how: str) -> bool:
+        """Align the selected blocks and frames (`block_edit.align`); they keep their frame."""
+        names = self._selected_items()
+        return self._tidy(
+            lambda d: block_edit.align(d, names, how), S.BLK_UNDO_ALIGN, 2, S.BLK_ALIGN_FEW
+        )
+
+    def spread(self, how: str) -> bool:
+        """Spread the selected blocks and frames evenly (`block_edit.spread`)."""
+        names = self._selected_items()
+        return self._tidy(
+            lambda d: block_edit.spread(d, names, how), S.BLK_UNDO_SPREAD, 3, S.BLK_SPREAD_FEW
+        )
+
+    def same_size(self) -> bool:
+        """Give the selected blocks and frames the size of the first one selected."""
+        names = self._selected_items()
+        return self._tidy(
+            lambda d: block_edit.same_size(d, names),
+            S.BLK_UNDO_SAME_SIZE,
+            2,
+            S.BLK_SAME_SIZE_FEW,
+        )
 
     # ---- the clipboard ---------------------------------------------------------------------
     def copy(self) -> int:

@@ -14,6 +14,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QGuiApplication, QImage, QKeySequence
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QLabel, QMenu, QToolBar, QToolButton
 
+from hds import block_edit
 from hds.block_outputs import png, subsystem_stem, write_drawing, write_list
 from hds.blocks import BLOCK_TYPES
 from hds.files import disk_message
@@ -27,6 +28,8 @@ from hds.gui.theme import current_theme
 COMBO_CHARS = 6  # the toolbar choices when the window is narrow
 
 QWIDGETSIZE_MAX = (1 << 24) - 1  # no maximum width (Qt's QWIDGETSIZE_MAX)
+
+ALIGN = "@align"  # the place of the Align submenu in `EditorActions.MENU`
 
 ICONS = {
     "save": "save",
@@ -43,6 +46,13 @@ ICONS = {
     "select_all": "select-all",
     "align_left": "align-left",
     "align_top": "align-top",
+    "align_right": "align-right",
+    "align_bottom": "align-bottom",
+    "align_centre": "align-centre",
+    "align_middle": "align-middle",
+    "spread_across": "spread-across",
+    "spread_down": "spread-down",
+    "same_size": "same-size",
     "types": "types",
     "add_flight": "connector",
     "add_egse": "connector",
@@ -114,8 +124,11 @@ class EditorActions(DiagramFileCommands):
         a("paste", self.paste)
         a("delete", self.delete_selection)
         a("select_all", self.select_all)
-        a("align_left", lambda: self.align("left"))
-        a("align_top", lambda: self.align("top"))
+        for how in block_edit.ALIGNS:
+            a(f"align_{how}", lambda h=how: self.align(h))  # type: ignore[misc]
+        for how in block_edit.SPREADS:
+            a(f"spread_{how}", lambda h=how: self.spread(h))  # type: ignore[misc]
+        a("same_size", self.same_size)
         square = a("right_angle", lambda: self.set_lines(self._lines_wanted()))
         square.setCheckable(True)
         for kind in BLOCK_TYPES:
@@ -174,6 +187,31 @@ class EditorActions(DiagramFileCommands):
         self.add_menu.addAction(self.actions_["copies"])
         self.add_menu.addAction(self.actions_["add_port"])
         self.add_menu.addAction(self.actions_["insert_subsystem"])
+        # Align, spread and same size (R58): one submenu in the Diagram menu and in the menu of
+        # a block, so that the menus stay short
+        self.align_menu = QMenu(S.BLK_MENU_ALIGN, self)
+        self.align_menu.setObjectName("block_menu_align")
+        for entry in self.ALIGN_MENU:
+            if entry is None:
+                self.align_menu.addSeparator()
+            else:
+                self.align_menu.addAction(self.actions_[entry])
+
+    #: the Align submenu (None: a line between groups)
+    ALIGN_MENU: tuple[str | None, ...] = (
+        "align_left",
+        "align_centre",
+        "align_right",
+        None,
+        "align_top",
+        "align_middle",
+        "align_bottom",
+        None,
+        "spread_across",
+        "spread_down",
+        None,
+        "same_size",
+    )
 
     #: the Diagram menu of the Workbench (None: a line between groups)
     MENU: tuple[str | None, ...] = (
@@ -185,8 +223,7 @@ class EditorActions(DiagramFileCommands):
         "paste",
         "delete",
         "select_all",
-        "align_left",
-        "align_top",
+        ALIGN,
         "right_angle",
         None,
         "fold",
@@ -214,6 +251,8 @@ class EditorActions(DiagramFileCommands):
         for key in self.MENU:
             if key is None:
                 menu.addSeparator()
+            elif key == ALIGN:
+                menu.addMenu(self.align_menu)
             else:
                 menu.addAction(self.actions_[key])
 
