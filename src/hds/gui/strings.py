@@ -2548,6 +2548,7 @@ BLK_CARRIES_SHARED: Final = "  {line} counted for {signal}, a name that holds an
 BLK_STATUS_LINE: Final = "{model}: {what}"
 BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
 BLK_STATUS_OPEN: Final = "not built yet"
+BLK_STATUS_STARTED: Final = "{names} (no wire yet)"
 BLK_STATUS_PROBLEM: Final = "problem"
 BLK_STATUS_ANY: Final = "any kind"
 BLK_STATUS_NOT_NEEDED: Final = "not needed for this model"
@@ -2556,6 +2557,10 @@ BLK_STATUS_ERRORS: Final = "The status is shown when the diagram has no error (C
 BLK_STATUS_NONE: Final = "The folder has no harness yet."
 BLK_STATUS_UNREADABLE: Final = "The harnesses of the folder cannot be read: {error}"
 BLK_STATUS_COUNTS: Final = "{done} done, {open} open, {problems} with a problem"
+# harnesses that name a link but have no wire between its blocks yet are not done (HF5-02)
+BLK_STATUS_COUNTS_STARTED: Final = (
+    "{done} done, {started} started (no wire yet), {open} open, {problems} with a problem"
+)
 BLK_LINK_STATE: Final = "{id} {other}: {name} ({type}) · {state}"
 BLK_OPEN_HARNESS: Final = "Open harness: {name}"
 BLK_SELECT_LINKS: Final = "Select one or more interfaces first."

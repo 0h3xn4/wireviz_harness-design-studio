@@ -34,7 +34,7 @@ import datetime as _dt
 import shutil
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +60,7 @@ TESTS = (CONTINUITY, ISOLATION)
 COVER, VERSION = "Cover", "Version"  # the sheet and label of the revision (hds.ods.layout53)
 CELL_TEXTS = 3  # the Result texts shown in the cell; the note lists all of them
 TEXT_CHARS = 24  # a longer Result text is cut in the cell
+HARNESS_CHANGED = "harness changed since this plan"  # HF5-05
 SPREADSHEET_COPIES = (".xlsx", ".xls")  # where results may be when the .ods holds none (HF3-26)
 
 
@@ -76,6 +77,9 @@ class PlanResults:
     note: str = ""
     texts: tuple[tuple[str, int], ...] = ()
     revision: str = ""
+    # the harness or its sidecar changed after the export that wrote the plan (HF5-05): the
+    # written results are for the harness as it was
+    harness_changed: bool = False
 
     @property
     def counted(self) -> bool:
@@ -85,11 +89,13 @@ class PlanResults:
     def text(self) -> str:
         """The cell of the status table: `12 of 40 written: "PASS" 11, "FAIL" 1`, or the state."""
         if self.state == WRITTEN:
-            return f"{self.written} of {self.total} written{self._texts_cell()}"
-        if self.state == OLD_REVISION:
+            text = f"{self.written} of {self.total} written{self._texts_cell()}"
+        elif self.state == OLD_REVISION:
             plan = f"rev {self.revision}" if self.revision else "no revision"
-            return f"{self.written} of {self.total} written (plan of {plan})"
-        return self.state
+            text = f"{self.written} of {self.total} written (plan of {plan})"
+        else:
+            return self.state
+        return f"{text} ({HARNESS_CHANGED})" if self.harness_changed else text
 
     def _texts_cell(self) -> str:
         if not self.texts:
@@ -106,6 +112,8 @@ class PlanResults:
             out["results"] = dict(self.texts)
         if self.state == OLD_REVISION:
             out["plan_revision"] = self.revision or None
+        if self.harness_changed:
+            out["harness_changed"] = True
         if self.note:
             out["note"] = self.note
         return out
@@ -273,7 +281,36 @@ def plan_results(view: HarnessView, folder: str | Path) -> PlanResults:
         return PlanResults(CHANGED, written, len(test_rows), note, order)
     if not any(t[EXPECTED] in TESTS for t in expected):
         return PlanResults(NO_TESTS)
-    return _counted(view, path, rows, expected, order)
+    found_results = _counted(view, path, rows, expected, order)
+    if found_results.written and harness_changed_since(view, folder):
+        note = (
+            f"{path.name}: the harness changed after the export that wrote this plan; its "
+            "results were written for the harness as it was"
+        )
+        return replace(found_results, harness_changed=True, note=_join(note, found_results.note))
+    return found_results
+
+
+def harness_changed_since(view: HarnessView, folder: str | Path) -> bool:
+    """True when the harness file or its sidecar differs from the inputs that the provenance
+    file of the last export into `folder` recorded (HF5-05). False without a provenance file
+    (a plan made by `plan` alone) or when it cannot be read."""
+    from hds.provenance import provenance_path, read_provenance, view_inputs
+
+    prov = provenance_path(Path(folder), view.name)
+    if not prov.is_file():
+        return False
+    roles = ("harness", "sidecar")
+    try:
+        then = {
+            (str(x.get("role", "")), str(x.get("file"))): x.get("sha256")
+            for x in read_provenance(prov).get("inputs") or []
+            if x.get("role") in roles
+        }
+        now = {(i.role, i.file): i.sha256 for i in view_inputs(view) if i.role in roles}
+    except (OSError, ValueError):
+        return False
+    return then != now
 
 
 def _counted(

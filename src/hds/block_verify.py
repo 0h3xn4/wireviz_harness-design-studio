@@ -29,8 +29,12 @@ A harness implements a planned interface in one of two ways:
 **Per model:** an interface between two flight blocks needs one harness per model that both
 blocks have (`Diagram.needed_models`); the harness kind (`harness.kind`) tells which model a
 harness is for. A link to an EGSE, GSE or facility block needs one harness of any kind. The state
-of a planned interface for a model is `done` (the harnesses), `open` (no harness yet: work to do,
-not a fault) or `problem` (a harness of that model implements it with an error).
+of a planned interface for a model is `done` (the harnesses), `started` (its harnesses name it in
+`harness.implements` but none has a wire that joins the two blocks yet: made by New harnesses…,
+still to be built, HF5-02), `open` (no harness yet: work to do, not a fault) or `problem` (a
+harness of that model implements it with an error). A started link is not counted as done: the
+summary, the System tab head, Highlight > Not built yet and the *Built by* column of the trace
+matrix name it apart.
 
 The other findings are warnings: `not-planned` (a harness joins two blocks with an interface that
 the diagram does not plan), `not-in-diagram` (a harness end names a device that is no block of
@@ -72,7 +76,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -99,6 +103,8 @@ VERIFY_FORMAT = "hds-blocks-verify"  # the `format` of the JSON result
 VERIFY_VERSION = 1
 ANY = "any"  # the model of a link to an EGSE, GSE or facility block: one harness of any kind
 DONE, OPEN, PROBLEM = "done", "open", "problem"
+STARTED = "started"  # harnesses that join the two blocks with no wire yet (HF5-02)
+NO_WIRE_YET = "no wire yet"
 _IGNORED = re.compile(r"[\s_-]+")
 
 
@@ -126,7 +132,8 @@ def connector_names(names: Sequence[str | None]) -> str:
 @dataclass(frozen=True)
 class ModelState:
     """The state of a planned interface for one model (`ANY` for a link to a non-flight
-    block): `done` with the harnesses that implement it, or `open`. `connectors`: the box
+    block): `done` with the harnesses that implement it, `started` with harnesses that have no
+    wire between its blocks yet, or `open`. `connectors`: the box
     connectors of the harnesses at the from end and at the to end of the interface (empty while
     no harness builds it)."""
 
@@ -153,6 +160,8 @@ class ModelState:
             names = f"{names} ({ends})" if names else ends
         if self.state == PROBLEM:
             return f"{self.model}: problem" + (f" ({names})" if names else "")
+        if self.state == STARTED:
+            return f"{self.model}: {names} ({NO_WIRE_YET})"
         return f"{self.model}: {names}"
 
     def data(self) -> dict[str, Any]:
@@ -252,15 +261,20 @@ class Verification:
     def counts(self, model: str | None = None) -> tuple[int, int]:
         """(done, open) over the states of all planned interfaces (of `model` only, when given;
         a link to a non-flight block counts for every model). A problem is not done: it counts
-        as open (`problems` counts it)."""
+        as open (`problems` counts it). A started link (no wire yet) is neither: `started`
+        counts it (HF5-02)."""
         done = opened = 0
         for p in self.planned:
             for s in p.shown(model):
                 if s.state == DONE:
                     done += 1
-                else:
+                elif s.state != STARTED:
                     opened += 1
         return done, opened
+
+    def started(self, model: str | None = None) -> int:
+        """The states whose harnesses have no wire between the two blocks yet (HF5-02)."""
+        return sum(s.state == STARTED for p in self.planned for s in p.shown(model))
 
     def problems(self, model: str | None = None) -> int:
         """The number of states with a problem (of `model` only, when given). An interface with
@@ -290,9 +304,11 @@ class Verification:
         scope = f" for {model}" if model else ""
         bad = self.problems(model)
         trouble = f", {bad} of them with a problem" if bad else ""
+        started = self.started(model)
+        built = f"{done} done, {started} started ({NO_WIRE_YET})" if started else f"{done} done"
         out.append(
             f"{FILE_NAME}: {_count(len(self.planned), 'planned interface')}, "
-            f"{_count(len(self.harnesses), 'harness', 'harnesses')}; {done} done and {opened} "
+            f"{_count(len(self.harnesses), 'harness', 'harnesses')}; {built} and {opened} "
             f"open{scope}{trouble}; {_count(len(self.findings), 'finding')}"
         )
         return "\n".join(out) + "\n"
@@ -306,6 +322,7 @@ class Verification:
             "model": model,
             "harnesses": list(self.harnesses),
             "done": done,
+            "started": self.started(model),
             "open": opened,
             "problems": self.problems(model),
             "interfaces": [
@@ -442,10 +459,17 @@ def _planned(
     kinds: dict[str, str | None],
     explicit: set[str],
     problems: Sequence[tuple[str, TieProblem]],
+    unwired: Collection[tuple[str, str]] = (),
 ) -> tuple[Planned, list[Finding], list[str]]:
     """The state per model of the planned interface `i`, the `kind-not-model` findings of the
     harnesses tied by name and the harnesses without a kind. `problems`: the errors of the
-    harnesses that implement `i` explicitly, as (harness, problem)."""
+    harnesses that implement `i` explicitly, as (harness, problem). `unwired`: the (harness,
+    interface id) ties with no wire between the two blocks yet: a model built only by such
+    harnesses is `started`, not `done` (HF5-02)."""
+
+    def built(harnesses: tuple[str, ...]) -> str:
+        return STARTED if all((h, i.id) in unwired for h in harnesses) else DONE
+
     errors = tuple(
         Finding(t.code, i.id, t.message, "error") for _, t in problems if t.severity == "error"
     )
@@ -455,7 +479,7 @@ def _planned(
         if bad:
             state = ModelState(ANY, PROBLEM, built_by)
         elif built_by:
-            state = ModelState(ANY, DONE, built_by)
+            state = ModelState(ANY, built(built_by), built_by)
         else:
             state = ModelState(ANY, OPEN)
         return Planned(i, built_by, (state,), errors), [], []
@@ -465,7 +489,7 @@ def _planned(
         if any(kinds.get(h) == m for h in bad):
             states.append(ModelState(m, PROBLEM, mine))
         elif mine:
-            states.append(ModelState(m, DONE, mine))
+            states.append(ModelState(m, built(mine), mine))
         else:
             states.append(ModelState(m, OPEN))
     have = ", ".join(need) if need else "none"
@@ -499,13 +523,15 @@ def _explicit(
     rows: Sequence[InterfaceRow],
     blocks: set[str],
     found: Found,
-) -> tuple[dict[str, list[tuple[str, TieProblem]]], list[Finding]]:
+) -> tuple[dict[str, list[tuple[str, TieProblem]]], list[Finding], set[tuple[str, str]]]:
     """Tie the harnesses with `harness.implements` to the interfaces they name. Returns the
-    errors by interface id (as (harness, problem)) and the other findings."""
+    errors by interface id (as (harness, problem)), the other findings and the (harness,
+    interface id) of the ties with no wire between the two blocks yet (`not-wired`)."""
     ties = {name: view.meta.harness.implements for name, view in views}
     kinds = {name: view.meta.harness.kind for name, view in views}
     problems: dict[str, list[tuple[str, TieProblem]]] = {}
     findings: list[Finding] = []
+    unwired: set[tuple[str, str]] = set()
     pairs = inline_pairs(views)
     for name, _ in views:
         ids = ties[name]
@@ -535,6 +561,7 @@ def _explicit(
             ):
                 found[iid] += [name] if name not in found[iid] else []
             if iid not in failed and _pair(*i.ends) not in wired:
+                unwired.add((name, iid))
                 findings.append(
                     Finding(
                         "not-wired",
@@ -555,7 +582,7 @@ def _explicit(
                     "this pair: add its id, or remove the link from the harness.",
                 )
             )
-    return problems, findings
+    return problems, findings, unwired
 
 
 def _add(out: list[str | None], names: Sequence[str]) -> None:
@@ -750,7 +777,7 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
     rows = [r for r in interface_rows(pins) if r.device_b is not None and r.device_a != r.device_b]
     blocks = {b.name for b in diagram.blocks}
     found: Found = {i.id: [] for i in diagram.interfaces}
-    problems, findings = _explicit(diagram, views, rows, blocks, found)
+    problems, findings, unwired = _explicit(diagram, views, rows, blocks, found)
     by_pair, unknown = _by_pair(rows, blocks)
     findings = unknown + findings
     plans_of: dict[Pair, list[Interface]] = {}
@@ -772,7 +799,7 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
     views_of = dict(views)
     for i in diagram.interfaces:
         p, more, kindless = _planned(
-            diagram, i, tuple(found[i.id]), kinds, explicit, problems.get(i.id, [])
+            diagram, i, tuple(found[i.id]), kinds, explicit, problems.get(i.id, []), unwired
         )
         states = tuple(
             replace(s, connectors=_ends(diagram, i, s.harnesses, rows_of, views_of))
@@ -912,7 +939,12 @@ def _state_text(states: Sequence[ModelState], several: bool) -> str:
     parts = []
     for st in states:
         names = ", ".join(short(h) for h in st.harnesses)
-        what = {DONE: names, OPEN: "not built yet", PROBLEM: "problem"}[st.state]
+        what = {
+            DONE: names,
+            STARTED: f"{names} ({NO_WIRE_YET})",
+            OPEN: "not built yet",
+            PROBLEM: "problem",
+        }[st.state]
         parts.append(f"{st.model} {what}" if several and st.model != ANY else what)
     return "; ".join(parts)
 
