@@ -347,16 +347,16 @@ def test_the_command_line_adds_renames_and_removes_fields(
 ) -> None:
     f = str(folder)
     assert (
-        main(["types", "field", "block_types", "flight", "Mass", "--unit", "kg", "--sum", f]) == 0
+        main(["types", "field", "block_types", "flight", "Mass", f, "--unit", "kg", "--sum"]) == 0
     )
     assert FieldDef("Mass", "kg", True, True) in load_types(folder / "config").block_fields(
         "flight"
     )
-    assert main(["types", "field", "block_types", "flight", "Mass", "--no-sum", f]) == 0
+    assert main(["types", "field", "block_types", "flight", "Mass", f, "--no-sum"]) == 0
     assert FieldDef("Mass", "kg", True, False) in load_types(folder / "config").block_fields(
         "flight"
     )
-    assert main(["types", "field", "interface_types", "data", "X", "--sum", f]) == 2
+    assert main(["types", "field", "interface_types", "data", "X", f, "--sum"]) == 2
     assert main(["types", "field", "block_types", "nothing", "X", f]) == 2
     capsys.readouterr()
     assert main(["types", "list", f]) == 0
