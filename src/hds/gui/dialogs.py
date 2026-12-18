@@ -59,7 +59,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id
 from hds.gui.icons import icon
 from hds.gui.theme import current_theme, mark
-from hds.library import Library, LibraryEntry, add_entry, next_entry_name
+from hds.library import Library, LibraryEntry, add_entry, entry_device, next_entry_name
 from hds.meta import Point, Waiver
 from hds.yaml_writer import HarnessDoc
 
@@ -608,11 +608,16 @@ def entry_what(entry: LibraryEntry) -> str:
 
 
 def entry_note(entry: LibraryEntry) -> str:
-    """The text under the fields for a library connector: its file, part and pin labels."""
+    """The text under the fields for a library connector: its file, part and pin labels, and
+    the device connector it plugs into when it is a connector of a device (HF4-05)."""
     part = ", ".join(dict.fromkeys(entry.part_numbers())) or S.NOT_GIVEN
     labels = ", ".join(entry.signals[p] for p in entry.pins if entry.signals.get(p))
     labels = labels or S.NOT_GIVEN
-    return S.LIBRARY_ENTRY_NOTE.format(file=entry.file.name, part=part, labels=labels)
+    text = S.LIBRARY_ENTRY_NOTE.format(file=entry.file.name, part=part, labels=labels)
+    device = entry_device(entry)
+    if device is not None:
+        text += S.LIBRARY_ENTRY_MATES.format(device=device, connector=entry.connector)
+    return text
 
 
 # ---- the rule check -----------------------------------------------------------------------------
@@ -1787,18 +1792,19 @@ class _ReportJob(QRunnable):
     """`hds.project_report` in a worker thread: a folder of many harnesses takes a while, and the
     window stays responsive."""
 
-    def __init__(self, relay: _ReportRelay, folder: Path, path: Path) -> None:
+    def __init__(self, relay: _ReportRelay, folder: Path, path: Path, force: bool = False) -> None:
         super().__init__()
         self.relay = relay
         self.folder = folder
         self.path = path
+        self.force = force  # the person agreed to replace filled-in bench rows (HF4-01)
 
     def run(self) -> None:
         from hds.project_report import read_report, write_report
 
         try:
             report = read_report(self.folder)
-            result: object = (write_report(report, self.path), report.lines())
+            result: object = (write_report(report, self.path, self.force), report.lines())
         except Exception as exc:  # shown in the window, as the export does
             result = exc
         self.relay.done.emit(result)
@@ -1818,6 +1824,7 @@ class ProjectReportDialog(Dialog):
         super().__init__(S.REPORT_TITLE, parent)
         self.store = store
         self.written: Path | None = None
+        self._kept: Path | None = None  # where the old filled-in report is kept (HF4-01)
         self._filled_for: Path | None = None
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(1)
@@ -1899,6 +1906,19 @@ class ProjectReportDialog(Dialog):
         self.summary.setVisible(bool(summary))
         self.adjustSize()
 
+    def confirm(self, title: str, text: str, go: str) -> bool:
+        """Ask one question; True when the person chooses `go` (Cancel is the default)."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(title)
+        box.setText(text)
+        yes = box.addButton(go, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is yes
+
     def ask_path(self, folder: Path) -> Path | None:
         """Where to save: a file dialog that starts with `<folder name>-project-report.ods` in
         the folder. No path is remembered."""
@@ -1929,9 +1949,21 @@ class ProjectReportDialog(Dialog):
         if target is None:
             self._show(S.REPORT_CANCELLED)
             return None
+        from hds.mate_sheet import bench_records
+        from hds.ods import copy_name
+
+        filled = bench_records(target)
+        self._kept = copy_name(target) if filled != 0 else None
+        if filled and not self.confirm(
+            S.REPORT_BENCH_TITLE,
+            S.REPORT_BENCH_TEXT.format(name=target.name, n=filled, copy=copy_name(target).name),
+            S.REPORT_BENCH_GO,
+        ):  # the bench rows of the old report are never replaced without a word (HF4-01)
+            self._show(S.REPORT_CANCELLED)
+            return None
         self.written = None
         self._busy(True, folder)
-        self._pool.start(_ReportJob(self._relay, folder, target))
+        self._pool.start(_ReportJob(self._relay, folder, target, force=True))
         if wait:
             self.wait()
         return self.written
@@ -1963,6 +1995,8 @@ class ProjectReportDialog(Dialog):
         path, lines = result
         self.written = path
         wrote = S.REPORT_WROTE.format(path=path)
+        if self._kept is not None and self._kept.is_file():
+            wrote += " " + S.REPORT_KEPT.format(copy=self._kept.name)
         self._show(wrote, [S.REPORT_LINE.format(part=p, result=r) for p, r in lines])
         self.store.message.emit(wrote)
         self.finished.emit(path)

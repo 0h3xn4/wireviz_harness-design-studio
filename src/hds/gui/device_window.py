@@ -62,6 +62,7 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem,
     QWidget,
 )
+from shiboken6 import isValid
 
 from hds.config import KicadSettings
 from hds.gui import strings as S
@@ -563,6 +564,7 @@ class DeviceWindow(Dialog):
         dialog.saved.connect(self._saved)
         dialog.name.setText(name)
         dialog.load(connectors)
+        dialog.forgets_on_close = True  # Close, Esc or the window's X ask first (HF4-08)
         self.drafts.append(dialog)
         dialog.finished.connect(lambda *_: self._forget(dialog))
         return dialog
@@ -571,6 +573,13 @@ class DeviceWindow(Dialog):
         """The folder of the open harness: its harnesses are those a device change concerns."""
         path = self.store.path
         return None if path is None else Path(path).parent
+
+    def confirm_drafts(self) -> bool:
+        """True when the device windows can go with the Workbench: each one whose tables hold
+        changes that are not in the library asks Save to library / Discard / Cancel first
+        (HF4-08). False: the person chose Cancel, or the save was refused."""
+        windows = [*self.drafts, *([self.new_dialog] if self.new_dialog is not None else [])]
+        return all(d.may_close() for d in windows if isValid(d))
 
     def _forget(self, dialog: NewDeviceDialog) -> None:
         if dialog in self.drafts:
@@ -796,6 +805,11 @@ class NewDeviceDialog(Dialog):
         # the device that this window edits (its name when it was opened); a save under this
         # name replaces it without a question
         self.editing: str | None = None
+        # True: the window is forgotten when it closes (Edit device…, Save as device…), so its
+        # Close asks first when the tables hold changes (HF4-08); False: New device… keeps
+        # what was typed while hidden
+        self.forgets_on_close = False
+        self.baseline: tuple[str, list[list[str]], list[list[list[str]]]] = ("", [], [])
         text = note_label(S.NEW_DEVICE_TEXT)
         text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 70)
         self.box.addWidget(text)
@@ -841,6 +855,58 @@ class NewDeviceDialog(Dialog):
             for sequence in QKeySequence.keyBindings(standard):
                 QShortcut(sequence, self, slot)
         widen(self, 120)
+        self.baseline = self._typed()
+
+    def _typed(self) -> tuple[str, list[list[str]], list[list[list[str]]]]:
+        """What the window holds now: the name and the cells of the two tables."""
+        return (
+            self.name.text().strip(),
+            copy.deepcopy(self.connector_rows),
+            copy.deepcopy(self.pin_rows),
+        )
+
+    @property
+    def unsaved(self) -> bool:
+        """True when the name or the tables differ from what was loaded or last saved."""
+        return self._typed() != self.baseline
+
+    def ask_unsaved(self) -> str:
+        """The tables hold changes that are not in the library: "save", "discard" or
+        "cancel" (the default is Save to library)."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.DEVICE_UNSAVED_TITLE)
+        name = self.name.text().strip() or self.editing or S.NEW_DEVICE_TITLE
+        box.setText(S.DEVICE_UNSAVED_TEXT.format(name=name))
+        save = box.addButton(S.SAVE_DEVICE, QMessageBox.ButtonRole.AcceptRole)
+        discard = box.addButton(S.DEVICE_DISCARD, QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(save)
+        name_controls(box)
+        box.exec()
+        clicked = box.clickedButton()
+        return "save" if clicked is save else "discard" if clicked is discard else "cancel"
+
+    def may_close(self) -> bool:
+        """True when the window can go: nothing typed is unsaved, it was saved now, or the
+        person discards it (HF4-08). The window shows itself for the question."""
+        if not self.unsaved:
+            return True
+        self.present()
+        answer = self.ask_unsaved()
+        if answer == "save":
+            return self.save() is not None
+        if answer == "discard":
+            self.baseline = self._typed()
+            return True
+        return False
+
+    def reject(self) -> None:
+        """Close, Esc and the window's X: a window that forgets its tables asks first when they
+        hold unsaved changes (HF4-08)."""
+        if self.forgets_on_close and not self.may_close():
+            return
+        super().reject()
 
     def _table(
         self,
@@ -1060,6 +1126,7 @@ class NewDeviceDialog(Dialog):
         self._show()
         if connectors:
             self.select_connector(0)
+        self.baseline = self._typed()
         for table in (self.connector_table, self.pin_table):
             table.resizeColumnsToContents()
             for c in range(table.cells.columnCount()):  # a long value shows whole in its tooltip
@@ -1216,6 +1283,7 @@ class NewDeviceDialog(Dialog):
         if overwritten:
             text += " " + S.DEVICE_OTHER_CHANGE_KEPT.format(file=f"{written.name}.bak")
         self.outcome.setText(text)
+        self.baseline = self._typed()  # in the library now: Close does not ask
         if self.editing == written.stem:
             self.watch_disk()
         self.saved.emit(written.stem)

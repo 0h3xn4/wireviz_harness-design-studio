@@ -42,7 +42,7 @@ from hds.blocks import FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
 from hds.connection_list import ProjectError, load_views
 from hds.files import atomic_write_bytes
 from hds.interfaces import Interfaces, bench_sheets, interfaces_of, project_sheets
-from hds.mate_sheet import chain_summary, mate_summary
+from hds.mate_sheet import chain_summary, mate_summary, unknown_mates
 from hds.ods import Sheet, table_sheet, tables_ods
 from hds.project_status import ProjectError as StatusError
 from hds.project_status import ProjectStatus, read_status, status_sheet
@@ -77,7 +77,7 @@ SHEETS = (
     ("Block fields", f"the own fields of each block of {FILE_NAME} (config/types.json)"),
     ("Interface fields", f"the own fields of each interface of {FILE_NAME}"),
     ("Field sums", "the number fields added up per subsystem ('at least' while one is missing)"),
-    ("Link sums", "the interface fields added up over the links of each block (all directions)"),
+    ("Link sums", "the interface fields added up over the links of each block, from it and to it"),
 )
 
 
@@ -98,6 +98,7 @@ class ProjectReport:
     verification: Verification | None = None
     missing: tuple[tuple[str, str], ...] = ()
     diagram: Diagram | None = None  # the block diagram, for the sheets of its own fields (R48)
+    unknown_mates: tuple[str, ...] = ()  # mates_device that is no block: on no Mate (HF4-20)
 
     @property
     def title(self) -> str:
@@ -125,6 +126,7 @@ class ProjectReport:
             out.append(("Interfaces", text))
             out.append(("Connections", i.connections.summary().splitlines()[0]))
             out.append(("Mate", mate_summary(i.mate).removeprefix("Mate: ")))
+            out += [("Mate", line) for line in self.unknown_mates]
             out.append(("Chain test", chain_summary(i.chain).removeprefix("Chain test: ")))
         if self.trace is not None:
             out.append(("Requirements", self.trace.summary()))
@@ -266,17 +268,32 @@ def read_report(folder: str | Path) -> ProjectReport:
     verification, why = _verification(diagram, diagram_why, views)
     if verification is None:
         missing.append(("Block diagram", why))
+    unknown: tuple[str, ...] = ()
+    if diagram is not None:
+        unknown = tuple(unknown_mates(root, views, {b.name for b in diagram.blocks}))
     return ProjectReport(
-        root, status, interfaces_of(root, views), trace, verification, tuple(missing), diagram
+        root,
+        status,
+        interfaces_of(root, views),
+        trace,
+        verification,
+        tuple(missing),
+        diagram,
+        unknown,
     )
 
 
-def write_report(report: ProjectReport, path: str | Path) -> Path:
-    """Write the report to `path` (`.ods`). Returns the path."""
+def write_report(report: ProjectReport, path: str | Path, force: bool = False) -> Path:
+    """Write the report to `path` (`.ods`). Returns the path. A report whose *Mate* or *Chain
+    test* sheet holds written cells is not replaced without `force`; with it the old file is kept
+    as `<stem>.results-<date>.ods` (`hds.mate_sheet.keep_bench_records`, HF4-01)."""
+    from hds.mate_sheet import keep_bench_records
+
     p = Path(path)
     if p.suffix.lower() != SUFFIX:
         raise ProjectError(f"{p.name}: write the project report to a {SUFFIX} file.")
     p.parent.mkdir(parents=True, exist_ok=True)
+    keep_bench_records(p, force)
     atomic_write_bytes(p, report.ods(), backup=False)
     return p
 

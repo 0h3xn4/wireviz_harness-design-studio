@@ -642,6 +642,34 @@ def _folded_lines(
     return lines
 
 
+def drawn_lines(diagram: Diagram) -> dict[str, str | None]:
+    """For each interface id: the id of the line that draws it with the folded subsystems of
+    `diagram` folded (`folded_view`; HF4-12): itself, the first link of a bundle line to a
+    folded box ("power (2 links)" keeps the id of its first link), or None for a link inside
+    one folded subsystem (its box stands for it)."""
+    out: dict[str, str | None] = {}
+    first: dict[tuple[frozenset[str], str], str] = {}
+    for i in diagram.interfaces:
+        a, b = diagram.shown_as(i.from_block), diagram.shown_as(i.to_block)
+        if (a, b) == (i.from_block, i.to_block):
+            out[i.id] = i.id
+        elif a == b:
+            out[i.id] = None
+        else:
+            out[i.id] = first.setdefault((frozenset((a, b)), i.type), i.id)
+    return out
+
+
+def bundles(diagram: Diagram) -> dict[str, tuple[str, ...]]:
+    """The bundle lines of the folded view (HF4-12): the id of the line -> the ids of all the
+    links it draws (two or more), in the order of the file."""
+    out: dict[str, list[str]] = {}
+    for iid, line in drawn_lines(diagram).items():
+        if line is not None:
+            out.setdefault(line, []).append(iid)
+    return {k: tuple(v) for k, v in out.items() if len(v) > 1}
+
+
 def _fold_info(diagram: Diagram, name: str, given: Mapping[str, LinkStatus]) -> Fold:
     """What the box of the folded subsystem `name` shows: its blocks and the states of the
     links with an end inside it."""
@@ -2419,6 +2447,25 @@ def page_heading(
     return SEP.join((f"Project {name}", what, rev, day))
 
 
+def folded_note(diagram: Diagram, subsystem: str | None = None) -> str:
+    """`folded: AOCS, Power` for the subsystems drawn folded on the page (those that no
+    folded subsystem holds; in a subsystem picture those inside it), "" for none: a review
+    board sees that units and links are not on the page (HF4-24)."""
+    names = [
+        s.name
+        for s in diagram.subsystems
+        if s.folded
+        and diagram.fold_of(s.name) is None
+        and (subsystem is None or subsystem in diagram.path(s.name))
+    ]
+    return f"folded: {', '.join(names)}" if names else ""
+
+
+def _with_folds(heading: str, diagram: Diagram, subsystem: str | None) -> str:
+    note = folded_note(diagram, subsystem)
+    return SEP.join(x for x in (heading, note) if x)
+
+
 def _mm(v: float) -> int:
     """`v` millimetres in pixels at PDF_DPI."""
     return round(v / 25.4 * PDF_DPI)
@@ -2465,7 +2512,9 @@ def pdf(
     heading: str = "",
 ) -> bytes:
     """The PDF bytes of one page (`pdf_page`). The same diagram and title line always give the
-    same bytes: the file holds no date of its own (the date is in the title line)."""
+    same bytes: the file holds no date of its own (the date is in the title line). The title
+    line names the folded subsystems (`folded_note`, HF4-24)."""
+    heading = _with_folds(heading, diagram, subsystem)
     page, _ = pdf_page(diagram, status, subsystem, paper, heading)
     return _pdf_bytes(page, heading or (diagram.title or FILE_NAME))
 
@@ -2479,10 +2528,12 @@ def write_pdf(
     heading: str | None = None,
 ) -> PdfPage:
     """Write the PDF to `path`. `heading`: the title line; None makes it for the folder of
-    `path`'s diagram (`page_heading` of the folder of `path`)."""
+    `path`'s diagram (`page_heading` of the folder of `path`). The title line names the
+    folded subsystems (`folded_note`, HF4-24)."""
     path = Path(path)
     if heading is None:
         heading = page_heading(path.parent, subsystem)
+    heading = _with_folds(heading, diagram, subsystem)
     page, text_mm = pdf_page(diagram, status, subsystem, paper, heading)
     atomic_write_bytes(path, _pdf_bytes(page, heading), backup=False)
     return PdfPage(path, paper, text_mm)
@@ -2632,15 +2683,29 @@ def sums_text(diagram: Diagram, subsystem: str | None) -> str:
     return "; ".join(f"{s.name} {s.text}" for s in diagram.field_sums(subsystem))
 
 
-def link_sum_text(s: FieldSum) -> str:
-    """One sum over the links of a block (R60): `at least 30.7 W over 7 links`."""
-    return f"{s.text} over {_count(s.count, 'link')}"
+def link_sum_text(s: FieldSum, block: str = "") -> str:
+    """One sum over the links of a block (R60): `at least 30.7 W over 5 links`, with the
+    direction the links are drawn in first when `block` is given (HF4-11): `from PCDU at least
+    30.7 W over 5 links`."""
+    text = f"{s.text} over {_count(s.count, 'link')}"
+    return f"{s.direction} {block} {text}" if block and s.direction else text
+
+
+def _link_sums_by_field(diagram: Diagram, block: str) -> dict[tuple[str, str], str]:
+    """(field name, unit) -> the sums over the links of `block` in one text, the links drawn
+    from it and those drawn to it: `from PCDU 30.7 W over 5 links; to PCDU 100 W over 2 links`."""
+    out: dict[tuple[str, str], list[str]] = {}
+    for s in diagram.link_sums(block):
+        out.setdefault((s.name, s.unit), []).append(link_sum_text(s, block))
+    return {k: "; ".join(v) for k, v in out.items()}
 
 
 def link_sums_lines(diagram: Diagram, block: str) -> list[str]:
-    """The sums over the links of `block`, one line each: `Power: at least 30.7 W over 7 links`
-    (none when no interface type of its links adds a field up)."""
-    return [f"{s.name}: {link_sum_text(s)}" for s in diagram.link_sums(block)]
+    """The sums over the links of `block`, one line per field, split by the drawn direction:
+    `Power: from PCDU 30.7 W over 5 links; to PCDU 100 W over 2 links` (none when no interface
+    type of its links adds a field up)."""
+    names = {(s.name, s.unit): s.name for s in diagram.link_sums(block)}
+    return [f"{names[k]}: {text}" for k, text in _link_sums_by_field(diagram, block).items()]
 
 
 def link_sum_heads(diagram: Diagram) -> list[tuple[str, str]]:
@@ -2658,12 +2723,13 @@ def link_sum_columns(diagram: Diagram) -> tuple[str, ...]:
 
 def link_sum_rows(diagram: Diagram) -> list[tuple[str, ...]]:
     """The sheet *Link sums* (R60): one row per block that has a link with a field added up
-    (in the order of the file): its name, type, subsystem path, then per field the sum over its
-    links (`at least 30.7 W over 7 links`, "" when none of its links has the field)."""
+    (in the order of the file): its name, type, subsystem path, then per field the sums over its
+    links by the drawn direction (`from PCDU 30.7 W over 5 links; to PCDU 100 W over 2 links`,
+    "" when none of its links has the field; HF4-11)."""
     heads = link_sum_heads(diagram)
     rows: list[tuple[str, ...]] = []
     for b in diagram.blocks:
-        got = {(s.name, s.unit): link_sum_text(s) for s in diagram.link_sums(b.name)}
+        got = _link_sums_by_field(diagram, b.name)
         if got:
             rows.append(
                 (
@@ -2854,7 +2920,10 @@ def list_data(diagram: Diagram) -> dict[str, Any]:
                 "notes": b.notes,
                 "interfaces": [i.id for i in diagram.interfaces_of(b.name)],
                 "partners": list(diagram.partners(b.name)),
-                "link_sums": [{**x.to_dict(), "links": x.count} for x in diagram.link_sums(b.name)],
+                "link_sums": [
+                    {**x.to_dict(), "links": x.count, "direction": x.direction}
+                    for x in diagram.link_sums(b.name)
+                ],
             }
             for b in diagram.blocks
         ],
