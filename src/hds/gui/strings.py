@@ -2525,9 +2525,8 @@ TYPES_DASHES_PLACEHOLDER: Final = "dash and gap lengths, such as 6 3 (empty: a s
 TYPES_BAD_WIDTH: Final = "Line width: give a number above 0 and at most 12."
 # the lines that a link of an interface type must carry (R71)
 TYPES_LINES: Final = "Lines it must carry"
-TYPES_LINES_PLACEHOLDER: Final = (
-    "names with commas, such as TX+, TX-, RX+, RX-, GND (empty: not checked)"
-)
+# short enough for the field to show it whole (VIS2-17); the tip says more
+TYPES_LINES_PLACEHOLDER: Final = "such as TX+, TX-, RX+, RX-, GND (empty: not checked)"
 TYPES_LINES_TIP: Final = (
     "The lines that every link of this type must carry, named as your team names them. The "
     "Check warns when the harness that builds a link has no wire with such a signal name "
@@ -2598,6 +2597,12 @@ HFIELD_DROP_TEXT: Final = (
 HFIELD_TIP: Final = (
     "Your own field of the harnesses (Design > Types of the project…, Harness kinds, "
     "Fields…). Empty: no value."
+)
+# the heading over the own fields of the harness in the side panel (VIS2-22)
+HFIELD_HEADING: Final = "Own fields (in the .meta.yaml file)"
+HFIELD_HEADING_TIP: Final = (
+    "Your own fields of the harnesses, kept in the sidecar file next to the .yml file, not in "
+    "the WireViz file. They show in the status table, the project report and the plan."
 )
 HFIELD_UNKNOWN: Final = "{name} (not a field of its kind)"
 HFIELD_UNKNOWN_TIP: Final = (

@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
     QPushButton,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -111,8 +112,12 @@ class SeveralPage(QWidget):
         form.addRow(S.BLK_SUBSYSTEM, self.subsystem)
         self.reqs_now = note_label()
         form.addRow(S.BLK_REQS, self.reqs_now)
+        # VIS2-13: the ID field takes the whole width of its row; the two buttons sit below it,
+        # so that the field does not shrink to its placeholder's first words.
         self.req_box = QWidget()
-        row = QHBoxLayout(self.req_box)
+        column = QVBoxLayout(self.req_box)
+        column.setContentsMargins(0, 0, 0, 0)
+        row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         self.req_id = QLineEdit()
         self.req_id.setPlaceholderText(S.MULTI_REQ_PLACEHOLDER)
@@ -120,9 +125,11 @@ class SeveralPage(QWidget):
         self.req_id.setAccessibleName(S.MULTI_REQ_ID)
         self.req_add = QPushButton(S.MULTI_REQ_ADD)
         self.req_remove = QPushButton(S.MULTI_REQ_REMOVE)
-        for w in (self.req_id, self.req_add, self.req_remove):
+        column.addWidget(self.req_id)
+        for w in (self.req_add, self.req_remove):
             row.addWidget(w)
-        row.setStretch(0, 1)
+        row.addStretch(1)
+        column.addLayout(row)
         form.addRow(S.MULTI_REQ_ID, self.req_box)
         self.fields = FieldRows(form, self.req_box, self._field, self._refused, only_typed=True)
         self.notes = QLineEdit()
