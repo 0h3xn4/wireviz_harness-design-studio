@@ -1,0 +1,174 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The jumps where two lines of the block diagram cross, and the runs of two lines that share a
+track."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+
+from hds.block_outputs.base import Point, Points
+from hds.block_outputs.placement import layout
+from hds.block_outputs.router import SHARED_GAP, _lines, _runs
+from hds.blocks import Diagram
+
+# ---- line jumps: where two lines cross, one jumps over the other, so that a crossing is never
+# read as a junction of the two links (Burki, 2026-12-16) -------------------------------------
+JUMP = 5.0  # the radius of a jump
+JUMP_STEPS = 8  # the runs of the half circle (the canvas, the SVG and the PNG draw polylines)
+CROSS_EPS = 0.5  # a crossing nearer than this to the end of a run is a touch, not a crossing
+
+
+def _crossing(p: Point, q: Point, r: Point, s: Point) -> tuple[float, float] | None:
+    """Where the run `p`-`q` crosses the run `r`-`s`: the distance along each run; None when
+    they do not cross (parallel, apart, or meeting at the end of a run)."""
+    ax, ay, bx, by = q[0] - p[0], q[1] - p[1], s[0] - r[0], s[1] - r[1]
+    den = ax * by - ay * bx
+    if abs(den) < 1e-9:
+        return None
+    wx, wy = r[0] - p[0], r[1] - p[1]
+    t, u = (wx * by - wy * bx) / den, (wx * ay - wy * ax) / den
+    la, lb = math.hypot(ax, ay), math.hypot(bx, by)
+    if min(t * la, (1 - t) * la, u * lb, (1 - u) * lb) <= CROSS_EPS:
+        return None
+    return t * la, u * lb
+
+
+def _level(p: Point, q: Point) -> float:
+    """How level the run is (more level runs jump)."""
+    return abs(q[0] - p[0]) - abs(q[1] - p[1])
+
+
+Jumps = dict[tuple[int, int], list[tuple[float, float]]]  # (line, run) -> [(along, radius)]
+Crossing = tuple[tuple[int, int, float, float], tuple[int, int, float, float], Point]
+
+
+def shared_tracks(diagram: Diagram) -> list[tuple[str, str, str]]:
+    """The pairs of links whose lines share a track in the drawing (a level or upright run on
+    the same line as a run of the other, overlapping more than `SHARED_GAP`): (id, id, where,
+    as `x, y` of the middle of the shared part). The router keeps its own lines apart, so this
+    is a safety net for a line drawn through bend points of the file (HF3-09)."""
+    found = _lines(diagram, layout(diagram))
+    out: list[tuple[str, str, str]] = []
+    for n, (i, p, _) in enumerate(found):
+        mine = [r for r in _runs(p) if _upright_or_level(r, p)]
+        for k, q, _ in found[n + 1 :]:
+            hit = _shared_at(mine, [r for r in _runs(q) if _upright_or_level(r, q)])
+            if hit is not None:
+                out.append((i.id, k.id, f"{round(hit[0])}, {round(hit[1])}"))
+    return out
+
+
+def _upright_or_level(run: tuple[bool, float, float, float], points: Sequence[Point]) -> bool:
+    """True when `run` (of `_runs(points)`) is truly level or upright (`_runs` takes every
+    run that is not level for upright)."""
+    flat, at, lo, hi = run
+    return flat or any(
+        abs(a[0] - at) < 1e-9 and abs(b[0] - at) < 1e-9
+        for a, b in zip(points, points[1:], strict=False)
+    )
+
+
+def _shared_at(
+    a: Sequence[tuple[bool, float, float, float]], b: Sequence[tuple[bool, float, float, float]]
+) -> Point | None:
+    for flat, at, lo, hi in a:
+        for f2, at2, lo2, hi2 in b:
+            common = min(hi, hi2) - max(lo, lo2)
+            if flat == f2 and abs(at - at2) < SHARED_GAP and common > SHARED_GAP:
+                mid = (max(lo, lo2) + min(hi, hi2)) / 2
+                return (mid, at) if flat else (at, mid)
+    return None
+
+
+def _crossings(lines: Sequence[Sequence[Point]]) -> list[Crossing]:
+    """Each crossing of two lines: for each of the two (line, run, distance along the run, room
+    for a jump between the corners of the run), and the point."""
+    out: list[Crossing] = []
+    runs = [list(zip(pts, pts[1:], strict=False)) for pts in lines]
+    for a, b in ((i, k) for i in range(len(runs)) for k in range(i + 1, len(runs))):
+        for (m, (p, q)), (n, (r, s)) in (
+            (x, y) for x in enumerate(runs[a]) for y in enumerate(runs[b])
+        ):
+            hit = _crossing(p, q, r, s)
+            if hit is None:
+                continue
+            room_a = min(hit[0], math.dist(p, q) - hit[0]) - CROSS_EPS
+            room_b = min(hit[1], math.dist(r, s) - hit[1]) - CROSS_EPS
+            t = hit[0] / math.dist(p, q)
+            at = (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+            out.append(((a, m, hit[0], room_a), (b, n, hit[1], room_b), at))
+    return out
+
+
+def _find_jumps(lines: Sequence[Sequence[Point]], dashed: Sequence[bool] = ()) -> Jumps:
+    """The jumps of the lines: at each crossing a solid line jumps over a dashed one (a jump
+    could fall into a gap of the dashes); else the more level run jumps (a horizontal run over
+    a vertical one; of two alike the later line). The other one jumps when the jump does not
+    fit between the corners of that run."""
+    jumps: Jumps = {}
+
+    def gaps(line: int) -> bool:
+        return line < len(dashed) and dashed[line]
+
+    for one, two, _ in _crossings(lines):
+        mine = [one, two]
+        (a, m, _, _), (b, n, _, _) = one, two
+        first, second = lines[a][m : m + 2], lines[b][n : n + 2]
+        if gaps(a) != gaps(b):
+            if gaps(a):
+                mine.reverse()  # the solid one jumps
+        elif _level(first[0], first[1]) <= _level(second[0], second[1]):
+            mine.reverse()  # the later line, or the more level run
+        if mine[0][3] < JUMP and mine[1][3] > mine[0][3]:
+            mine.reverse()  # no room between the corners: the other run jumps
+        line, run, along, room = mine[0]
+        jumps.setdefault((line, run), []).append((along, min(JUMP, room)))
+    return jumps
+
+
+def _merged(hops: list[tuple[float, float]]) -> list[tuple[float, float, float]]:
+    """The jumps of one run as (start, end, height), near ones made one wider jump."""
+    out: list[tuple[float, float, float]] = []
+    for along, radius in sorted(hops):
+        a, b = along - radius, along + radius
+        if out and a <= out[-1][1] + JUMP:
+            a0, _, h = out[-1]
+            out[-1] = (a0, max(b, out[-1][1]), max(h, radius))
+        else:
+            out.append((a, b, radius))
+    return out
+
+
+def _jump_points(p: Point, q: Point, hops: list[tuple[float, float]]) -> list[Point]:
+    """The points of the jumps on the run `p`-`q` (without `p` and `q`): half circles to the
+    top of the page (to the left on an upright run)."""
+    length = math.dist(p, q)
+    ux, uy = (q[0] - p[0]) / length, (q[1] - p[1]) / length
+    nx, ny = uy, -ux  # a normal of the run; turn it to the top, or to the left
+    if ny > 1e-9 or (abs(ny) <= 1e-9 and nx > 0):
+        nx, ny = -nx, -ny
+    out: list[Point] = []
+    for a, b, h in _merged(hops):
+        c, w = (a + b) / 2, (b - a) / 2
+        for k in range(JUMP_STEPS + 1):
+            phi = math.pi * k / JUMP_STEPS
+            along, off = c - w * math.cos(phi), h * math.sin(phi)
+            out.append((p[0] + ux * along + nx * off, p[1] + uy * along + ny * off))
+    return out
+
+
+def jumped(lines: Sequence[Sequence[Point]], dashed: Sequence[bool] = ()) -> list[Points]:
+    """The points of the lines with a jump wherever two of them cross (`dashed`: which lines
+    are drawn with gaps). Lines that cross no other line keep their points."""
+    jumps = _find_jumps(lines, dashed)
+    out: list[Points] = []
+    for a, pts in enumerate(lines):
+        new: Points = [pts[0]] if pts else []
+        for m, (p, q) in enumerate(zip(pts, pts[1:], strict=False)):
+            if (a, m) in jumps:
+                new += _jump_points(p, q, jumps[(a, m)])
+            new.append(q)
+        out.append(new)
+    return out

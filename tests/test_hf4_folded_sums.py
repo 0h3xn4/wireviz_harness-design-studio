@@ -18,7 +18,6 @@ import pytest
 
 from hds.block_outputs import (
     SEP,
-    _pdf_text,
     bundles,
     drawn_lines,
     folded_note,
@@ -28,6 +27,7 @@ from hds.block_outputs import (
     pdf,
     write_pdf,
 )
+from hds.block_outputs.pdf_writer import _pdf_text
 from hds.blocks import FILE_NAME, Diagram, load_blocks
 from hds.gui.block_highlight import REQUIREMENT, Highlight, lit
 

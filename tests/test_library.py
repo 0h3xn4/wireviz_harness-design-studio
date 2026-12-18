@@ -20,7 +20,6 @@ from hds.adapter import HarnessError
 from hds.cli import main
 from hds.config import ConfigError, library_folder
 from hds.library import (
-    PART_FIELDS,
     LibraryError,
     add_entry,
     check_name,
@@ -28,7 +27,7 @@ from hds.library import (
     prefix_of,
     save_entry,
 )
-from hds.meta import ConnectorMeta
+from hds.meta import PART_FIELDS, ConnectorMeta
 from hds.yaml_writer import HarnessDoc
 from wireviz import wireviz
 
