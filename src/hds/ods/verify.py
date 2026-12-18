@@ -113,7 +113,7 @@ SHEETS = (
     "Test", "Review", "Provenance",
 )  # fmt: skip
 OPEN_SHEETS = ("Production", "Cut list", "BOM", "Budget", "Pinout", "Labels", "Test")
-BREAK_SHEETS = ("Production", "Pin matrix", "Pinout")
+BREAK_SHEETS = ("Production", "Pin matrix", "Pinout", "Workmanship")
 COLOUR_SHEETS = ("Production", "Pin matrix", "Cut list")  # with the column Colour name
 SEP = " · "
 SEARCH = "Search:"
@@ -138,13 +138,14 @@ CUT_NOTE = f"{NOTE} {CUT}: the length less the depth (depth_mm) of each end meas
 MM = {"mm": 1, "cm": 10, "m": 1000}
 LABEL_FORMATS = ("sidecar", "harness_device_connector", "type_harness_device_connector")
 NOT_CONNECTED = "not connected"
-PLAN_INPUTS = ("derating", "emc", "segregation", "parts", "plan", "colours")  # of a plan
+# the config files of a plan
+PLAN_INPUTS = ("derating", "emc", "segregation", "parts", "plan", "colours", "workmanship")
 # The headings of the `to fill in` cells that manufacture needs (counted first on Start here).
 FOR_MAKING = {
     "Wire part", "Colour", "Gauge", LENGTH, "Length to (here)", "Length to (far end)",
     "Length to (A)", "Length to (B)", CUT, "Strip (here) [mm]", "Strip A [mm]",
     "Strip B [mm]", "Label", "Shield end (here)", "Shield end (far end)", "Qty", "P/N",
-    "Termination", "Contact part", "Crimp tool",
+    "Termination", "Contact part", "Crimp tool", "Location",
     # the 5.3 layout
     "Part No.", "Color", "Cable / Type", "Length [mm] rear to rear",
     "Wires of the type per cable (1 in a bundle)", "Total length [mm] rear to rear",
@@ -176,6 +177,7 @@ HEADS = {
         "Test", "Net", "Wires", "From", "To", "Signal", "Expected", "Result", "Checked by",
     ),
     "Requirements": ("Harness", "Requirement", "Title", "Item"),
+    "Workmanship": ("Item", "Process or check", "Reference", "Location", "Done"),
     "Review": ("Kind", "Item", "Rule", "Requirement", "Text"),
     "Provenance": ("Item", "Value", "SHA-256"),
 }  # fmt: skip
@@ -190,9 +192,22 @@ SEARCHED = {
     "Labels": ("At", "Label"),
     "Test": ("Wires", "From", "To", "Signal"),
     "Requirements": ("Requirement", "Title", "Item"),
+    "Workmanship": ("Process or check", "Reference"),
     "Review": ("Item", "Rule", "Text"),
     "Provenance": ("Value",),
 }
+WORK_NOTE = (
+    "The processes of this harness, each with the reference that the bench follows "
+    "(config/workmanship.json); then a review list for each splice and joint, to tick in Done "
+    "by hand. WireViz holds no place along the harness: fill in the location of each splice "
+    "and joint."
+)
+WORK_BAND = "Processes of the harness and their references"
+# the processes besides the pin terminations, in the order of the sheet
+WORK_PROCESSES = (
+    "splice", "joint", "shield", "sleeving", "stripping", "harness_identification",
+    "connector_mating", "test",
+)  # fmt: skip
 BOM_PART_COLUMNS = ("P/N", "Manufacturer", "MPN", "Supplier", "SPN")
 BUDGET_NOTE = (
     "Lengths are in mm, masses in g, from WireViz (lengths), the sidecar (part_id, contact_part) "
@@ -1075,11 +1090,13 @@ def _start(
     report: DrcReport,
     open_cells: list[tuple[str, str, str]],
     front: tuple[str, ...] = (),
+    work: bool = False,
 ) -> Rows:
     loose = _open_ends(view)
+    sheets = (*front, *OPEN_SHEETS, *(("Workmanship",) if work else ()))
 
     def counted(cells: list[tuple[str, str, str]]) -> tuple[int, str]:
-        per = [(s, [x[0] for x in cells].count(s)) for s in (*front, *OPEN_SHEETS)]
+        per = [(s, [x[0] for x in cells].count(s)) for s in sheets]
         return len(cells), ", ".join(f"{s} {n}" for s, n in per if n)
 
     unwired = _unwired(view)
@@ -1176,13 +1193,87 @@ def _requirements(view: HarnessView) -> Rows:
     return rows
 
 
+def _work_file(view: HarnessView) -> tuple[dict[str, str], list[str]] | None:
+    """The references and the splice review list of `config/workmanship.json` when a person
+    reviewed it and it gives references; else None (no sheet *Workmanship*)."""
+    f = view.config.files.get("workmanship")
+    if f is None or not f.present or f.placeholder:
+        return None
+    refs = f.data.get("references")
+    if not isinstance(refs, dict) or not refs:
+        return None
+    checks = f.data.get("splice_checks")
+    return {str(k): str(v) for k, v in refs.items()}, [str(c) for c in checks or []]
+
+
+def _workmanship(view: HarnessView) -> Rows:
+    """The sheet *Workmanship*, worked out again: the processes of the harness, connector by
+    connector and cable by cable, then a block per splice and joint. Empty without references."""
+    got = _work_file(view)
+    if got is None:
+        return []
+    refs, checks = got
+    plugs = sorted(view.connectors(), key=lambda c: _nat(c.id))
+    used: dict[str, list[str]] = {}
+    for c in plugs:
+        if c.is_splice:
+            continue
+        for p in c.pins:
+            term = c.pin_meta.get(p)
+            name = term.termination if term is not None else None
+            if name:
+                at = used.setdefault(name, [])
+                if c.id not in at:
+                    at.append(c.id)
+    known = [t.key for t in view.config.types.terminations]
+    names = [t for t in known if t in used]
+    names += sorted((t for t in used if t not in known), key=_nat)
+    found: list[tuple[str, str]] = [(t, ", ".join(used[t])) for t in names]
+    splices = [c.id for c in plugs if c.is_splice and not c.is_joint]
+    joints = [c.id for c in plugs if c.is_joint]
+    nodes = [c for c in plugs if c.is_splice]
+    shields = sorted((c.id for c in view.cables() if c.shield), key=_nat)
+    for process, items in (
+        ("splice", splices),
+        ("joint", joints),
+        ("shield", shields),
+        ("sleeving", [c.id for c in nodes]),
+    ):
+        if items:
+            found.append((process, ", ".join(items)))
+    if any(w.from_connector or w.to_connector for w in view.wires()):
+        found.append(("stripping", "harness"))
+    mating = ", ".join(c.id for c in plugs if not c.is_splice) or "harness"
+    found += [("harness_identification", "harness"), ("connector_mating", mating)]
+    found.append(("test", "harness"))
+    seen = {p for p, _ in found} | set(known) | set(WORK_PROCESSES)
+    found += [(p, "harness") for p in refs if p not in seen]
+    rows: Rows = [(WORK_BAND,)]
+    rows += [(item, p, refs.get(p) or TO_FILL, "", "") for p, item in found]
+    wires = view.wires()
+    for c in nodes:
+        kind = "joint" if c.is_joint else "splice"
+        first = c.pin_meta.get(c.pins[0]) if c.pins else None
+        term = (first.termination if first is not None else None) or TO_FILL
+        n = sum((w.from_connector == c.id) + (w.to_connector == c.id) for w in wires)
+        rows.append((SEP.join((c.id, kind, f"termination: {term}", f"wires: {n}")),))
+        rows.append((c.id, kind, refs.get(kind) or TO_FILL, TO_FILL, ""))
+        rows += [(c.id, text, "", "", "") for text in checks]
+    return rows
+
+
 def _sheets(view: HarnessView) -> tuple[str, ...]:
-    """The work sheets of the plan of `view` in order: *Requirements* before *Review* only when
-    an item names a requirement ID."""
+    """The work sheets of the plan of `view` in order: *Workmanship* after *Test* only when a
+    reviewed `config/workmanship.json` gives references, *Requirements* before *Review* only
+    when an item names a requirement ID."""
+    out = SHEETS
+    if _workmanship(view):
+        at = out.index("Test") + 1
+        out = (*out[:at], "Workmanship", *out[at:])
     if not _requirements(view):
-        return SHEETS
-    at = SHEETS.index("Review")
-    return (*SHEETS[:at], "Requirements", *SHEETS[at:])
+        return out
+    at = out.index("Review")
+    return (*out[:at], "Requirements", *out[at:])
 
 
 def _provenance(view: HarnessView) -> Rows:
@@ -1295,10 +1386,16 @@ def _expected(view: HarnessView, front: list[Expect] | None = None) -> dict[str,
     }
     front = front or []
     open_cells = [cell for f in front for cell in f.open_cells()]
-    open_cells += [cell for s in OPEN_SHEETS for cell in _open_cells(s, out[s])]
+    work = _workmanship(view)
+    if work:
+        out["Workmanship"] = _Want(HEADS["Workmanship"], work, WORK_NOTE)
+    counted = (*OPEN_SHEETS, *(("Workmanship",) if work else ()))
+    open_cells += [cell for s in counted for cell in _open_cells(s, out[s])]
     report = run_drc(view)
     names = tuple(f.name for f in front)
-    out["Start here"] = _Want(HEADS["Start here"], _start(view, report, open_cells, names))
+    out["Start here"] = _Want(
+        HEADS["Start here"], _start(view, report, open_cells, names, bool(work))
+    )
     out["Review"] = _Want(HEADS["Review"], _review(view, report, open_cells))
     out["Provenance"] = _Want(HEADS["Provenance"], _provenance(view))
     reqs = _requirements(view)
@@ -1714,6 +1811,14 @@ def _check_coverage(
             yield f"Labels: connector {c.id} is in {label_items[c.id]} row(s), not 1"
     if label_items[view.name] < 1:
         yield f"Labels: the harness {view.name} has no row"
+    if "Workmanship" in expected:  # each splice and joint has its block and its location row
+        work_bands = {b.split(SEP, 1)[0] for b in column_texts("Workmanship", 0) if SEP in b}
+        locations = column_texts("Workmanship", 0)
+        for c in view.connectors():
+            if c.is_splice and c.id not in work_bands:
+                yield f"Workmanship: the {'joint' if c.is_joint else 'splice'} {c.id} has no block"
+            elif c.is_splice and locations[c.id] < 1:
+                yield f"Workmanship: the splice {c.id} has no row with its location"
     wires_prod = column_texts("Production", 2)
     wires_matrix = column_texts("Pin matrix", 2)
     wires_cut = column_texts("Cut list", 0)
