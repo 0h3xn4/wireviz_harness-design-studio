@@ -1,0 +1,60 @@
+# Quick start
+
+Harness Design Studio has two ways in. Choose the one that fits the work in front of you. Both end in the same project folder, so a systems engineer and an AIT engineer can work on one project.
+
+- **I plan the system.** You draw the devices and the links between them, for example "the OBC talks RS422 to the payload, the PCDU feeds the payload with 28 V". See [Plan the system](#plan-the-system).
+- **I build a harness.** You make the harness of a link, with the connectors of the connector library, check it and export it. See [Build a harness](#build-a-harness).
+
+To look round first, click **Open the example** on the start card (or **File > Open example…** and **flatsat/**). It is a finished project: its block diagram, its connector library, its config folder and 14 harnesses. You work on a copy; the shipped files stay as they are.
+
+**Preview** and **Export** need Graphviz (the `dot` program). The installer packages bring it; with a wheel, install it yourself. The start card says so at the top when it is missing.
+
+The names on this page (`OBC`, `RS422 data`, `FM`) are examples. Every list of names in the tool is yours to extend (see [Part D of Getting started](GETTING_STARTED.md#part-d-make-the-tool-fit-your-team)).
+
+## The start card
+
+When no harness is open, the **Harness** tab shows the start card. It lists the files you opened last; click one to go on with it. Its buttons start the two ways in: **Block diagram…** for a project and its diagram, **New harness…** for a harness.
+
+Below the list, the card says what the folder of the selected file has, with one button for what is missing:
+
+| Line | What it means | The button |
+| --- | --- | --- |
+| *Config folder* | The `config/` folder of the project: the limits of the rules, the parts, the types of the project. Without it, many rules show *not checked*. | **Config…** opens the Config window with `config/` of that folder. |
+| *Connector library* | The folder of the library connectors and devices (`config/library.json`). Without it, **Add connector** cannot offer library connectors, and a new harness of a link cannot take the box connectors of its devices. | **Set library…** opens the Config window at `library.folder`. |
+| *Block diagram* | The file `system.blocks.yaml` of the project: the devices and the links. | **Create diagram** makes an empty one on the **System** tab. |
+
+When the folder has all three, the card says so in one line. The card reads these three things only when you select a row; it writes nothing until you click a button.
+
+## Plan the system
+
+1. Click **Block diagram…** on the start card (`Ctrl+Shift+B`). Choose an empty folder for a new project, or the folder of a project you have. The folder is the project: the block diagram, the harnesses and the config folder go into it.
+2. The **System** tab shows **Create diagram**. Click it. Nothing is written before this click.
+3. Add a device with **Unit** on the toolbar of the diagram (or press `B`, or double-click empty ground). Type its name at the right, for example `OBC`. **EGSE**, **GSE** and **Facility** add test equipment such as a bench power supply.
+4. Drag from the edge of one block to another block to add a link. The type of the new link is the one next to **Link** on the toolbar; change it and the name at the right.
+5. Select some blocks and click **Subsystem** to put a frame round them, for example `Avionics`.
+6. Your own block types, interface types and models: **Diagram > Types of the project…**.
+7. Every change is saved at once in `system.blocks.yaml`. `Ctrl+Z` takes a change back.
+8. Give each block its **Library device** (the device entry of the connector library) when you know it: the AIT engineer then gets its box connectors.
+9. **Check** (`Ctrl+R`) lists the problems of the diagram and compares the harnesses of the folder with it: each link is *done*, *open* (no harness yet) or has a problem.
+
+Next: [Part C of Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers) and the [Block diagram format](BLOCKS_FORMAT.md).
+
+## Build a harness
+
+1. Open the project: click its row on the start card, or click **Block diagram…** and choose the project folder. The **System** tab shows the devices and their links. A grey dashed link has no harness yet.
+2. Double-click the link whose harness you build (or select it and choose **Diagram > New harness…**, `Ctrl+Shift+H`). Choose the harness kind and the library connector of each end.
+3. The new harness opens on the **Harness** tab with its two end connectors from the library, their mates and the link it implements. Save it into the project folder (`Ctrl+S`): it then uses the config folder and the connector library of the project.
+4. Add the wires: click **Wire** (`W`) and drag from a pin to a pin, or paste a wire list on the **Wires** tab.
+5. Another connector from the library: **Add connector** (`Ctrl+K`), then **From library**.
+6. **Check** (`Ctrl+R`) runs the rules. A rule that needs a value nobody gave shows *not checked*: the tool never makes up a value.
+7. **Export** writes the drawing, the BOM, the harness plan (`.ods`) and the rule report.
+
+No block diagram in the project? Click **New harness…** (`Ctrl+N`) on the start card, add the connectors with **Add connector**, and save into the project folder.
+
+Next: [Part A of Getting started](GETTING_STARTED.md#part-a-the-workbench).
+
+## Help in every window
+
+Press `F1` in any window or tab: this manual opens at the part about it. **Help > User manual** opens it too, and its search box finds a word in all chapters. **Help > Find command…** (`Ctrl+Shift+P`) finds any command by a part of its name.
+
+The manual opens no web page. A link to one is copied when you click it; paste it into your web browser. The installer packages hold the same text as PDF documents in their `docs` folder.

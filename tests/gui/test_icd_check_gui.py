@@ -229,10 +229,9 @@ def test_the_signal_map_of_the_config_renames_the_icd(
 
 
 def test_help_and_guide_describe_the_icd_check_and_library_drift() -> None:
-    help_text = S.GETTING_STARTED
+    guide = (ROOT / "docs" / "GETTING_STARTED.md").read_text(encoding="utf-8")  # also F1
     for words in ("Check against ICD…", ".ods", ".net", "library-drift", "Update from library"):
-        assert words in help_text, words
-    guide = (ROOT / "docs" / "GETTING_STARTED.md").read_text(encoding="utf-8")
+        assert words in guide, words
     part_a = guide.split("## Part B", 1)[0]
     assert "### Check against the ICD\n" in part_a
     assert "**Design > Check against ICD…**" in part_a

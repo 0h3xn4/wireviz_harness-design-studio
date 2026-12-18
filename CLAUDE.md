@@ -60,6 +60,8 @@ not hold it.
   nothing.
 - `src/hds/drc/`, `src/hds/ods/`, `src/hds/cli/`, `src/hds/gui/`: the rules, the harness plan,
   the command line and the Qt Workbench. All of them read through `adapter.py`.
+- `src/hds/manual.py`, `src/hds/gui/manual_window.py`: Help > User manual (F1). Its pages in
+  `src/hds/help/` are copies of the user pages of `docs/` (a generated page, see below).
 
 ## Commands
 
@@ -141,8 +143,8 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
 - The session that starts the agents plans the packages, gives each one its own block of row
   numbers for `docs/traceability.csv` (for example `R-GUI-30` to `R-GUI-39`), reads each
   report, and makes the release.
-- Generated pages: a feature branch does not make `docs/COMPONENTS.md` or the counts table of
-  `docs/REQUIREMENTS_5.3.md` again. The release PR makes them with `python tools/components.py`,
+- Generated pages: a feature branch does not make `docs/COMPONENTS.md`, the counts table of
+  `docs/REQUIREMENTS_5.3.md` or the manual pages in `src/hds/help/` again. The release PR makes them with `python tools/components.py`,
   and its CI job `generated` checks them. `docs/traceability.csv` merges with the union driver
   (`.gitattributes`): on a local merge the rows of both sides stay.
 - On a conflict in a generated file (`docs/COMPONENTS.md`, the golden files of `tests/fixtures`),

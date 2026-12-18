@@ -16,7 +16,11 @@ rules, 2026-12-16):
   diagram…, with the texts, icons and keys of the File menu.
 - At first start (no recent files) one instruction and the complete flatsat example, to open
   with one click, instead of an empty list.
-- A small row to learn (Open example…, Getting started) that the person can hide; both stay in
+- Under the list, what the folder of the selected file has (roadmap R75): its config folder,
+  its connector library and its block diagram, with one button for what is missing (Config…,
+  Set library…, Create diagram), or one line when it has all three. Read from the disk when a
+  row is selected, never in the background (rule 7).
+- A small row to learn (Open example…, User manual) that the person can hide; both stay in
   the File and Help menus.
 
 The card only shows and asks: the main window does the work (`hds.gui.main_window`)."""
@@ -25,10 +29,11 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import NamedTuple
 
 import yaml
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QFont, QFontMetrics, QKeySequence, QPainter
+from PySide6.QtGui import QFont, QFontMetrics, QKeySequence, QPainter, QResizeEvent
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -46,6 +51,7 @@ from PySide6.QtWidgets import (
 
 from hds.adapter import HarnessError
 from hds.blocks import FILE_NAME as BLOCKS_FILE
+from hds.config import ConfigError, library_folder
 from hds.files import autosave_paths
 from hds.gui import strings as S
 from hds.gui import untitled
@@ -140,6 +146,40 @@ def recent_item(path: Path, pinned: bool = False, now: datetime | None = None) -
     item.setData(KIND_ROLE, "blocks" if path.name == BLOCKS_FILE else "harness")
     item.setToolTip(str(path))
     return item
+
+
+class Setup(NamedTuple):
+    """What a project folder has, for the setup lines of the start card."""
+
+    config: bool  # config/ is there
+    library: str  # "set", "none", "gone" (the folder is not there) or "bad" (library.json)
+    library_text: str  # the folder of the library, or why library.json cannot be read
+    diagram: bool  # system.blocks.yaml is there
+
+    @property
+    def complete(self) -> bool:
+        return self.config and self.library == "set" and self.diagram
+
+
+def setup_of(folder: Path) -> Setup:
+    """Look at `folder`: is `config/` there, does `config/library.json` name a library folder
+    that is there, is `system.blocks.yaml` there. Reads `library.json` only; writes nothing."""
+    config = folder / "config"
+    has_config = config.is_dir()
+    library, text = "none", ""
+    if has_config:
+        try:
+            lib = library_folder(config)
+        except (ConfigError, OSError, UnicodeDecodeError) as exc:
+            library, text = "bad", str(exc)
+        else:
+            if lib is not None:
+                try:
+                    shown = str(lib.resolve().relative_to(folder.resolve()))
+                except ValueError:
+                    shown = str(lib)
+                library, text = ("set" if lib.is_dir() else "gone"), shown
+    return Setup(has_config, library, text, (folder / BLOCKS_FILE).is_file())
 
 
 class RecentDelegate(QStyledItemDelegate):
@@ -263,6 +303,10 @@ class StartCard(QWidget):
     pin_requested = Signal(Path, bool)  # the file, True: pin, False: unpin
     remove_requested = Signal(Path)
     clear_requested = Signal()
+    # the buttons of the setup lines: the folder of the selected file
+    config_requested = Signal(Path)
+    library_requested = Signal(Path)
+    diagram_requested = Signal(Path)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -355,6 +399,8 @@ class StartCard(QWidget):
         self.recent_list.customContextMenuRequested.connect(self._row_menu_at)
         box.addWidget(self.recent_label, 0, Qt.AlignmentFlag.AlignHCenter)
         box.addWidget(self.recent_list, 0, Qt.AlignmentFlag.AlignHCenter)
+        self._make_setup(box, width)
+        self.recent_list.currentRowChanged.connect(lambda _row: self.show_setup())
 
         # the start actions: one primary, the others beside it, with the keys of the File menu
         sk = QKeySequence.StandardKey
@@ -450,6 +496,150 @@ class StartCard(QWidget):
             w.setVisible(bool(files))
         self.recent_list.setCurrentRow(0 if files else -1)  # the last work: Enter opens it
         self._first_start(not files)
+        self.show_setup()
+
+    # ---- the setup lines ----------------------------------------------------------------------
+    def _make_setup(self, box: QVBoxLayout, width: int) -> None:
+        theme = current_theme()
+        self.setup_box = QWidget()
+        self.setup_box.setObjectName("start_setup")
+        self.setup_box.setFixedWidth(width)
+        lines = QVBoxLayout(self.setup_box)
+        lines.setContentsMargins(0, 0, 0, 0)
+        lines.setSpacing(theme.space(4))
+        self.setup_head = QLabel()
+        mark(self.setup_head, "muted")
+        lines.addWidget(self.setup_head)
+        self.setup_rows: dict[str, tuple[QLabel, QLabel, QPushButton | None]] = {}
+        buttons = {
+            "config": (S.START_SETUP_CONFIG_BUTTON, S.START_SETUP_CONFIG_TIP, "config"),
+            "library": (S.START_SETUP_LIBRARY_BUTTON, S.START_SETUP_LIBRARY_TIP, "library"),
+            "diagram": (S.START_SETUP_DIAGRAM_BUTTON, S.START_SETUP_DIAGRAM_TIP, "blocks"),
+        }
+        for key in ("all", "config", "library", "diagram"):
+            row = QHBoxLayout()
+            row.setSpacing(theme.space(8))
+            sign = QLabel()
+            text = QLabel()
+            text.setWordWrap(True)
+            row.addWidget(sign, 0, Qt.AlignmentFlag.AlignVCenter)
+            row.addWidget(text, 1)
+            button = None
+            if key in buttons:
+                label, tip, name = buttons[key]
+                button = QPushButton(icon(name), label)
+                button.setObjectName(f"start_setup_{key}")
+                button.setToolTip(tip)
+                mark(button, "ghost")
+                button.clicked.connect(lambda _c=False, k=key: self._setup_clicked(k))
+                row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
+            holder = QWidget()
+            holder.setObjectName(f"start_setup_row_{key}")
+            holder.setLayout(row)
+            row.setContentsMargins(0, 0, 0, 0)
+            lines.addWidget(holder)
+            self.setup_rows[key] = (sign, text, button)
+        self.setup_folder: Path | None = None
+        self.setup_wanted = False  # a row is selected and its folder was read
+        # the lines never make the window taller: they show when the card has room for them
+        # with the recent list at its full height (`_fit_setup`), so a low window (a laptop at
+        # 150 %) keeps the recent files and the start actions in sight
+        self.setup_box.setMinimumHeight(1)
+        self.setup_box.setVisible(False)
+        box.addWidget(self.setup_box, 0, Qt.AlignmentFlag.AlignHCenter)
+
+    def show_setup(self) -> Setup | None:
+        """Show what the folder of the selected recent file has (hidden with no row, or for a
+        file that is gone). Returns what was found."""
+        item = self.recent_list.currentItem()
+        if item is None or item.data(GONE_ROLE):
+            self.setup_folder = None
+            self.setup_wanted = False
+            self._fit_setup()
+            return None
+        path = Path(str(item.data(PATH_ROLE)))
+        folder = path.parent
+        state = setup_of(folder)
+        self.setup_folder = folder
+        name = folder.name or str(folder)
+        self.setup_head.setText(S.START_SETUP_HEAD.format(folder=name))
+        self.setup_head.setToolTip(str(folder))
+        self.setup_head.setVisible(not state.complete)
+        theme = current_theme()
+        good = pixmap("pass", 16, theme.color("status.normal"))
+        missing = pixmap("not-checked", 16, theme.color("text.secondary"))
+        caution = pixmap("warning", 16, theme.color("status.caution"))
+        if state.library == "set":
+            library = (good, S.START_SETUP_LIBRARY.format(folder=state.library_text))
+        elif state.library == "gone":
+            library = (caution, S.START_SETUP_LIBRARY_GONE.format(folder=state.library_text))
+        elif state.library == "bad":
+            library = (caution, S.START_SETUP_LIBRARY_BAD.format(error=state.library_text))
+        else:
+            library = (missing, S.START_SETUP_NO_LIBRARY)
+        shown = {
+            "all": (good, S.START_SETUP_ALL.format(folder=name), state.complete),
+            "config": (
+                *(
+                    (good, S.START_SETUP_CONFIG)
+                    if state.config
+                    else (missing, S.START_SETUP_NO_CONFIG)
+                ),
+                not state.complete,
+            ),
+            "library": (*library, not state.complete),
+            "diagram": (
+                *(
+                    (good, S.START_SETUP_DIAGRAM)
+                    if state.diagram
+                    else (missing, S.START_SETUP_NO_DIAGRAM)
+                ),
+                not state.complete,
+            ),
+        }
+        needed = {
+            "config": not state.config,
+            "library": state.library != "set",
+            "diagram": not state.diagram,
+        }
+        for key, (sign_pm, text, visible) in shown.items():
+            sign, label, button = self.setup_rows[key]
+            sign.setPixmap(sign_pm)
+            label.setText(text)
+            label.setToolTip(text)
+            label.parentWidget().setVisible(visible)  # type: ignore[union-attr]
+            if button is not None:
+                button.setVisible(needed[key])
+        self.setup_wanted = True
+        self._fit_setup()
+        return state
+
+    def _fit_setup(self) -> None:
+        """Show the setup lines when a row is selected and the card has room for them with the
+        recent list at its full height; else hide them (they never stretch the window)."""
+        box = self.setup_box
+        layout = self.layout()
+        if not self.setup_wanted or layout is None:
+            box.setVisible(False)
+            return
+        need = layout.sizeHint().height()
+        if not box.isVisible():
+            need += layout.spacing() + box.sizeHint().height()
+        box.setVisible(self.height() >= need)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        self._fit_setup()
+
+    def _setup_clicked(self, key: str) -> None:
+        folder = self.setup_folder
+        if folder is None:
+            return
+        {
+            "config": self.config_requested,
+            "library": self.library_requested,
+            "diagram": self.diagram_requested,
+        }[key].emit(folder)
 
     def _first_start(self, first: bool) -> None:
         self.intro.setVisible(first)

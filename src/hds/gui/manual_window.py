@@ -1,0 +1,564 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Help > User manual (F1): the user manual inside the Workbench (roadmap R75).
+
+A window with a search box, the contents list (the chapters and their sections) and the page.
+The pages are the Markdown files of `hds.manual` (copies of `docs/` in the package), drawn by Qt
+with no HTML (raw HTML of a page shows as text) and no network: a picture is read from the
+package only, and a link to a web page is never opened (rule 6): a click copies its address and
+the line under the page says so. A link to another page or section of the manual goes there;
+Back and Forward (Alt+Left, Alt+Right) go back the way the person came.
+
+F1 opens the manual at the part about where the person is: the tab of the main window
+(`MainWindow.help_topic`), or the window in front (`window_topic`, through the F1 shortcut that
+`HelpKey` gives each window of the main window, because a window of its own does not see the F1
+key of the main window)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl
+from PySide6.QtGui import (
+    QGuiApplication,
+    QImage,
+    QKeyEvent,
+    QKeySequence,
+    QResizeEvent,
+    QShortcut,
+    QShowEvent,
+    QTextCharFormat,
+    QTextCursor,
+    QTextDocument,
+    QWheelEvent,
+)
+from PySide6.QtWidgets import (
+    QApplication,
+    QHBoxLayout,
+    QLineEdit,
+    QPushButton,
+    QSplitter,
+    QTextBrowser,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QWidget,
+)
+
+from hds import manual
+from hds.gui import strings as S
+from hds.gui.dialogs import Dialog, note_label
+from hds.gui.theme import current_theme
+
+#: Markdown as GitHub writes it, with raw HTML shown as text: a page holds no HTML for Qt to
+#: read (no <img src=...> that could name a remote file), and a word in angle brackets such as
+#: `<project folder>` stays visible.
+MARKDOWN = QTextDocument.MarkdownFeature(
+    QTextDocument.MarkdownFeature.MarkdownDialectGitHub.value
+    | QTextDocument.MarkdownFeature.MarkdownNoHTML.value
+)
+#: The pictures of `docs/images` are taken at a scale of 2 (docs-shots): drawn at half their
+#: pixels they have the size of the real window, and stay sharp on a 200 % screen.
+PICTURE_SCALE = 2.0
+#: Where an item of the contents list goes: (file, anchor).
+TOPIC = Qt.ItemDataRole.UserRole
+#: The deepest heading level that the contents list shows.
+CONTENTS_DEPTH = 3
+
+Topic = tuple[str, str]  # (file of the chapter, anchor; "" for its top)
+
+# ---- where F1 goes --------------------------------------------------------------------------
+_GS = "GETTING_STARTED.md"
+_BF = "BLOCKS_FORMAT.md"
+_MF = "META_FORMAT.md"
+
+#: The part of the manual for each tab of the main window (and the start card).
+TAB_TOPICS: dict[str, Topic] = {
+    "start": (manual.FIRST, ""),
+    "system": (_GS, "part-c-the-block-diagram-for-systems-engineers"),
+    "system_empty": (manual.FIRST, "plan-the-system"),  # no project on the System tab yet
+    "harness": (_GS, "part-a-the-workbench"),
+    "wires": (_GS, "add-the-wires"),
+    "pin_matrix": (_GS, "review-the-pin-matrix"),
+    "preview": (_GS, "export"),
+}
+
+#: The part of the manual for each window of the Workbench, by the name of its class (a
+#: subclass takes the part of its base). A window that is not here opens the Quick start.
+WINDOW_TOPICS: dict[str, Topic] = {
+    "AddConnectorDialog": (_GS, "add-two-connectors"),
+    "CheckDialog": (_GS, "check-the-rules"),
+    "ConfigDialog": (_GS, "give-the-config-folder"),
+    "ConnectDialog": (_GS, "connect-two-connectors-by-signal-names"),
+    "ConnectPinsDialog": (_GS, "add-the-wires"),
+    "DeviceWindow": (_GS, "add-the-connectors-of-a-device"),
+    "ExampleDialog": ("EXAMPLES.md", "use-an-example"),
+    "ExportDialog": (_GS, "export"),
+    "FieldsDialog": (_BF, "your-own-fields"),
+    "FindDialog": (_GS, "find-an-item-and-show-a-part-of-the-harness"),
+    "GoToDialog": (_GS, "start-the-workbench"),
+    "HarnessFieldsDialog": (_MF, "own-fields-of-a-harness"),
+    "IcdDialog": (_GS, "check-against-the-icd"),
+    "ImportListDialog": (_BF, "import-a-changed-list"),
+    "KicadImportDialog": (_GS, "add-the-connectors-of-a-device"),
+    "LibraryWindow": (_GS, "add-a-connector-from-the-library"),
+    "ManyHarnessDialog": (_BF, "connect-the-dots-status-and-new-harnesses"),
+    "NewDeviceDialog": (_GS, "add-the-connectors-of-a-device"),
+    "NewHarnessDialog": (_GS, "start-the-workbench"),
+    "PinTableDialog": (_GS, "edit-pins-cables-and-shields"),
+    "ProjectReportDialog": (_GS, "write-the-project-report"),
+    "ProjectUpdateDialog": (_GS, "keep-connectors-in-step-with-the-library"),
+    "RequirementsDialog": (_MF, "requirementscsv"),
+    "JointDialog": (_GS, "add-a-solder-joint"),
+    "StandardsDialog": (_GS, "save-and-apply-a-team-standard"),
+    "TypesDialog": (_GS, "add-your-own-types"),
+    "WaiveDialog": (_GS, "correct-or-waive-a-warning"),
+}
+
+
+def window_topic(window: QWidget) -> Topic:
+    """The part of the manual about the window `window` (the Quick start for any other)."""
+    for cls in type(window).__mro__:
+        if cls.__name__ in WINDOW_TOPICS:
+            return WINDOW_TOPICS[cls.__name__]
+    return (manual.FIRST, "")
+
+
+class Page(QTextBrowser):
+    """The page of the manual: Markdown with no HTML; pictures from the package only; a link
+    goes to the window (`ManualWindow.follow`), never to the system."""
+
+    def __init__(self, folder: Path, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("manual_page")
+        self.folder = folder
+        self.setOpenLinks(False)
+        self.setOpenExternalLinks(False)
+        self.document().setUndoRedoEnabled(False)
+        self._pictures: list[tuple[int, QImage]] = []  # (position, picture) of the page
+        self._fitted = -1  # the width the pictures were fitted to
+        # the section shown at the top, until the person scrolls: a new width (the window
+        # resized, the pictures fitted) moves the text, and the section stays in view
+        self.pinned = ""
+        self.verticalScrollBar().actionTriggered.connect(self._unpin)
+
+    def loadResource(self, kind: int, name: QUrl | str) -> object:  # noqa: N802 (Qt name)
+        """A picture of the page from the folder of the pictures in the package; nothing else.
+        A name with a scheme (http, file, …) or outside that folder gives nothing."""
+        url = QUrl(name) if isinstance(name, str) else name
+        if kind != QTextDocument.ResourceType.ImageResource.value or url.scheme():
+            return None
+        path = Path(url.path())
+        if path.is_absolute() or manual.IMAGES not in path.parts:
+            return None
+        picture = self.folder / manual.IMAGES / path.name
+        image = QImage(str(picture)) if picture.is_file() else QImage()
+        return None if image.isNull() else image
+
+    def set_markdown(self, text: str) -> None:
+        doc = self.document()
+        self._pictures = []  # before the new text: its scroll bars may resize the page
+        doc.setMarkdown(text, MARKDOWN)
+        block = doc.begin()
+        while block.isValid():
+            it = block.begin()
+            while not it.atEnd():
+                frag = it.fragment()
+                fmt = frag.charFormat()
+                if fmt.isImageFormat():
+                    image = doc.resource(
+                        QTextDocument.ResourceType.ImageResource.value,
+                        QUrl(fmt.toImageFormat().name()),
+                    )
+                    if isinstance(image, QImage) and not image.isNull():
+                        self._pictures.append((frag.position(), image))
+                it += 1
+            block = block.next()
+        self._fitted = -1
+        self.fit_pictures()
+
+    def mark_headings(self, anchors: list[str]) -> None:
+        """Give each heading of the page its anchor (in the order of `hds.manual.sections`),
+        so that `scrollToAnchor` finds it. The text keeps its look: an anchor with no link."""
+        doc = self.document()
+        block = doc.begin()
+        names = iter(anchors)
+        while block.isValid():
+            if block.blockFormat().headingLevel() > 0 and block.length() > 1:
+                name = next(names, None)
+                if name is None:
+                    break
+                cursor = QTextCursor(block)
+                cursor.setPosition(
+                    block.position() + block.length() - 1, QTextCursor.MoveMode.KeepAnchor
+                )
+                fmt = QTextCharFormat()
+                fmt.setAnchor(True)
+                fmt.setAnchorNames([name])
+                cursor.mergeCharFormat(fmt)
+            block = block.next()
+
+    def fit_pictures(self) -> None:
+        """Draw each picture at its real size, or as wide as the page when that is less."""
+        room = self.viewport().width() - 2 * int(self.document().documentMargin()) - 4
+        if room <= 0 or room == self._fitted:
+            return
+        self._fitted = room
+        for position, image in self._pictures:
+            width = min(image.width() / PICTURE_SCALE, float(room))
+            cursor = QTextCursor(self.document())
+            cursor.setPosition(position)
+            cursor.setPosition(position + 1, QTextCursor.MoveMode.KeepAnchor)
+            fmt = cursor.charFormat().toImageFormat()
+            if not fmt.isValid():
+                continue
+            fmt.setWidth(width)
+            fmt.setHeight(width * image.height() / max(image.width(), 1))
+            cursor.setCharFormat(fmt)
+
+    def go_to(self, anchor: str) -> None:
+        """Put the section `anchor` at the top ("" : the top of the page), and keep it there
+        until the person scrolls."""
+        self.pinned = anchor
+        if anchor:
+            self.scrollToAnchor(anchor)
+        else:
+            self.verticalScrollBar().setValue(0)
+
+    def _repin(self) -> None:
+        if self.pinned:
+            self.scrollToAnchor(self.pinned)
+
+    def _unpin(self, _action: int) -> None:
+        self.pinned = ""
+
+    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802 (Qt name)
+        self.pinned = ""
+        super().wheelEvent(event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt name)
+        self.pinned = ""
+        super().keyPressEvent(event)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        self.fit_pictures()
+        if self.pinned:
+            QTimer.singleShot(0, self, self._repin)
+
+
+class ManualWindow(Dialog):
+    """Help > User manual: a search box, the contents list and the page."""
+
+    def __init__(self, parent: QWidget | None = None, folder: Path = manual.HELP_DIR) -> None:
+        super().__init__(S.MANUAL_TITLE, parent)
+        self.setObjectName("manual_window")
+        self.folder = folder
+        theme = current_theme()
+        self.sections = manual.index(folder)
+        self.current: Topic = ("", "")
+        self._back: list[tuple[str, int]] = []
+        self._forward: list[tuple[str, int]] = []
+
+        self.search = QLineEdit()
+        self.search.setObjectName("manual_search")
+        self.search.setPlaceholderText(S.MANUAL_SEARCH)
+        self.search.setAccessibleName(S.MANUAL_SEARCH)
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self._filter)
+        self.search.returnPressed.connect(self._open_first_hit)
+        self.box.addWidget(self.search)
+
+        self.contents = QTreeWidget()
+        self.contents.setObjectName("manual_contents")
+        self.contents.setHeaderHidden(True)
+        self.contents.setAccessibleName(S.MANUAL_CONTENTS)
+        self.contents.itemActivated.connect(self._open_item)
+        self.contents.itemClicked.connect(self._open_item)
+        self.page = Page(folder)
+        self.page.setAccessibleName(S.MANUAL_PAGE)
+        self.page.anchorClicked.connect(self.follow)
+        self.page.highlighted.connect(self._hover)
+        split = QSplitter(Qt.Orientation.Horizontal)
+        split.setChildrenCollapsible(False)
+        split.addWidget(self.contents)
+        split.addWidget(self.page)
+        split.setStretchFactor(1, 1)
+        split.setSizes([theme.space(12) * 22, theme.space(12) * 60])
+        self.box.addWidget(split, 1)
+
+        self.status = note_label(S.MANUAL_OFFLINE)
+        self.status.setObjectName("manual_status")
+        self.box.addWidget(self.status)
+        self.back_button = QPushButton(S.MANUAL_BACK)
+        self.back_button.setToolTip(QKeySequence(QKeySequence.StandardKey.Back).toString())
+        self.back_button.clicked.connect(self.go_back)
+        self.forward_button = QPushButton(S.MANUAL_FORWARD)
+        self.forward_button.setToolTip(QKeySequence(QKeySequence.StandardKey.Forward).toString())
+        self.forward_button.clicked.connect(self.go_forward)
+        close = QPushButton(S.CLOSE)
+        close.clicked.connect(self.close)
+        for button in (self.back_button, self.forward_button, close):
+            button.setAutoDefault(False)  # Enter in the search box opens a hit, not Back
+        row = QHBoxLayout()
+        row.addWidget(self.back_button)
+        row.addWidget(self.forward_button)
+        row.addStretch(1)
+        row.addWidget(close)
+        self.box.addLayout(row)
+        for keys, slot in (
+            (QKeySequence.StandardKey.Back, self.go_back),
+            (QKeySequence.StandardKey.Forward, self.go_forward),
+            (QKeySequence.StandardKey.Find, self._focus_search),
+        ):
+            QShortcut(QKeySequence(keys), self, slot)
+        self.resize(theme.space(12) * 84, theme.space(12) * 60)
+        self._fill_contents(None)
+        self._update_buttons()
+        if not self.sections:
+            self.page.setPlainText(S.MANUAL_MISSING.format(folder=folder))
+            self.status.setText(S.MANUAL_MISSING.format(folder=folder))
+
+    # ---- showing a part -------------------------------------------------------------------
+    def show_topic(self, file: str, anchor: str = "", *, remember: bool = True) -> bool:
+        """Show the section `anchor` of the chapter `file` (its top for ""). An unknown section
+        shows the top of the chapter. False when the chapter cannot be read."""
+        if remember and self.current[0]:
+            self._back.append((self.current[0], self.page.verticalScrollBar().value()))
+            self._forward.clear()
+        shown = self._load(file)
+        if shown:
+            self.current = (file, anchor)
+            self._scroll_to(anchor)
+            self._select_item(file, anchor)
+        self._update_buttons()
+        return shown
+
+    def _load(self, file: str) -> bool:
+        if file == self.current[0]:
+            return True
+        try:
+            text = manual.read_page(file, self.folder)
+        except (OSError, UnicodeDecodeError):
+            self.status.setText(S.MANUAL_MISSING.format(folder=self.folder / file))
+            return False
+        self.page.set_markdown(text)
+        self.page.mark_headings([s.anchor for s in manual.sections(file, text)])
+        self.current = (file, "")
+        return True
+
+    def _scroll_to(self, anchor: str) -> None:
+        self.page.go_to(anchor)
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt name)
+        super().showEvent(event)
+        # the page has its width only now: place the section again
+        self.page.fit_pictures()
+        if self.page.pinned:
+            self.page.scrollToAnchor(self.page.pinned)
+
+    # ---- links ----------------------------------------------------------------------------
+    def follow(self, url: QUrl) -> None:
+        """A click on a link: a place in the manual opens; a web address is copied to the
+        clipboard and never opened (rule 6); a file of the source that is not a page says so."""
+        target = manual.link_target(self.current[0], url.toString())
+        if target.kind == "page":
+            self.show_topic(target.file, target.anchor)
+        elif target.kind == "outside":
+            QGuiApplication.clipboard().setText(target.address)
+            self.status.setText(S.MANUAL_LINK_COPIED.format(address=target.address))
+        else:
+            self.status.setText(S.MANUAL_NOT_HERE.format(target=target.address))
+
+    def _hover(self, url: QUrl) -> None:
+        href = url.toString()
+        if not href:
+            return
+        target = manual.link_target(self.current[0], href)
+        if target.kind == "outside":
+            self.status.setText(S.MANUAL_LINK_HOVER.format(address=target.address))
+
+    # ---- history ---------------------------------------------------------------------------
+    def go_back(self) -> None:
+        if not self._back:
+            return
+        self._forward.append((self.current[0], self.page.verticalScrollBar().value()))
+        self._go(self._back.pop())
+
+    def go_forward(self) -> None:
+        if not self._forward:
+            return
+        self._back.append((self.current[0], self.page.verticalScrollBar().value()))
+        self._go(self._forward.pop())
+
+    def _go(self, place: tuple[str, int]) -> None:
+        file, value = place
+        if self._load(file):
+            self.current = (file, "")
+            self.page.pinned = ""
+            self.page.verticalScrollBar().setValue(value)
+            self._select_item(file, "")
+        self._update_buttons()
+
+    def _update_buttons(self) -> None:
+        self.back_button.setEnabled(bool(self._back))
+        self.forward_button.setEnabled(bool(self._forward))
+
+    # ---- contents and search ---------------------------------------------------------------
+    def _fill_contents(self, hits: list[manual.Hit] | None) -> None:
+        """The chapters with their sections (`hits` None), or the sections that hold every
+        word of the search under their chapter."""
+        tree = self.contents
+        tree.clear()
+        tops: dict[str, QTreeWidgetItem] = {}
+        for c in manual.CHAPTERS:
+            top = QTreeWidgetItem([c.title])
+            top.setData(0, TOPIC, (c.file, ""))
+            font = top.font(0)
+            font.setBold(True)
+            top.setFont(0, font)
+            tops[c.file] = top
+        if hits is None:
+            for c in manual.CHAPTERS:
+                tree.addTopLevelItem(tops[c.file])
+            parents: list[QTreeWidgetItem] = []
+            for s in self.sections:
+                if s.level == 1 or s.level > CONTENTS_DEPTH:
+                    continue
+                if s.title.lower() in manual.CONTENTS_HEADINGS:
+                    continue
+                item = QTreeWidgetItem([s.title])
+                item.setData(0, TOPIC, (s.file, s.anchor))
+                if s.level == 2:
+                    tops[s.file].addChild(item)
+                    parents = [item]
+                elif parents:
+                    parents[-1].addChild(item)
+                else:
+                    tops[s.file].addChild(item)
+            return
+        for hit in hits:
+            s = hit.section
+            top = tops[s.file]
+            if top.treeWidget() is None:
+                tree.addTopLevelItem(top)
+            item = QTreeWidgetItem([s.title])
+            item.setData(0, TOPIC, (s.file, s.anchor))
+            top.addChild(item)
+        tree.expandAll()
+
+    def _filter(self, text: str) -> None:
+        if not text.strip():
+            self._fill_contents(None)
+            self._select_item(*self.current)
+            self.status.setText(S.MANUAL_OFFLINE)
+            return
+        hits = manual.search(text, self.sections)
+        self._fill_contents(hits)
+        if hits:
+            self.status.setText(S.MANUAL_HITS.format(n=len(hits), text=text.strip()))
+        else:
+            self.status.setText(S.MANUAL_NO_HITS.format(text=text.strip()))
+
+    def _open_first_hit(self) -> None:
+        """Enter in the search box: the first section found, with the first word marked."""
+        first = self._first_leaf()
+        if first is not None:
+            self._open_item(first)
+
+    def _first_leaf(self) -> QTreeWidgetItem | None:
+        for i in range(self.contents.topLevelItemCount()):
+            top = self.contents.topLevelItem(i)
+            if top is not None and top.childCount():
+                return top.child(0)
+        return None
+
+    def _open_item(self, item: QTreeWidgetItem) -> None:
+        file, anchor = item.data(0, TOPIC)
+        if self.show_topic(file, anchor):
+            self._mark_word()
+
+    def _mark_word(self) -> None:
+        """Select the first word of the search after the start of the section shown."""
+        words = self.search.text().split()
+        if not words:
+            return
+        start = self.page.cursorForPosition(self.page.viewport().rect().topLeft())
+        found = self.page.document().find(words[0], start.position())
+        if not found.isNull():
+            self.page.setTextCursor(found)
+            self.page.ensureCursorVisible()
+
+    def _select_item(self, file: str, anchor: str) -> None:
+        tree = self.contents
+        tree.blockSignals(True)
+        try:
+            for item in _items(tree):
+                if tuple(item.data(0, TOPIC)) == (file, anchor):
+                    tree.setCurrentItem(item)
+                    tree.scrollToItem(item)
+                    break
+        finally:
+            tree.blockSignals(False)
+
+    def _focus_search(self) -> None:
+        self.search.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self.search.selectAll()
+
+
+def _items(tree: QTreeWidget) -> list[QTreeWidgetItem]:
+    out: list[QTreeWidgetItem] = []
+    stack = [tree.topLevelItem(i) for i in range(tree.topLevelItemCount())]
+    while stack:
+        item = stack.pop(0)
+        if item is None:
+            continue
+        out.append(item)
+        stack[0:0] = [item.child(i) for i in range(item.childCount())]
+    return out
+
+
+class HelpKey(QObject):
+    """F1 in a window of the Workbench (not the main window, whose Help > User manual has the
+    key): opens the manual at the part about that window. A window of its own does not see the
+    F1 key of the main window, so each window of this main window gets an F1 shortcut the first
+    time one of its widgets has the focus. Not an event filter of the application: such a filter
+    is called for every event of the program and made the whole program slower."""
+
+    NAME = "hds-help-key"
+
+    def __init__(self, main: QWidget, show: Callable[[Topic], object]) -> None:
+        super().__init__(main)
+        self.main = main
+        self.show = show
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            app.focusChanged.connect(self.focus_changed)
+
+    def focus_changed(self, _old: QWidget | None, now: QWidget | None) -> None:
+        """The focus moved to `now`: give its window the F1 shortcut, once."""
+        if now is None:
+            return
+        window = now.window()
+        if window is self.main or isinstance(window, ManualWindow) or not self._ours(window):
+            return
+        if self.shortcut(window) is not None:
+            return
+        key = QShortcut(QKeySequence(Qt.Key.Key_F1), window)
+        key.setObjectName(self.NAME)
+        key.setContext(Qt.ShortcutContext.WindowShortcut)
+        key.activated.connect(lambda: self.show(window_topic(window)))
+
+    @classmethod
+    def shortcut(cls, window: QWidget) -> QShortcut | None:
+        """The F1 shortcut of `window`, if it has one."""
+        found = window.findChild(QShortcut, cls.NAME, Qt.FindChildOption.FindDirectChildrenOnly)
+        return found if isinstance(found, QShortcut) else None
+
+    def _ours(self, window: QWidget) -> bool:
+        parent = window.parentWidget()
+        while parent is not None:
+            if parent is self.main:
+                return True
+            parent = parent.parentWidget()
+        return False

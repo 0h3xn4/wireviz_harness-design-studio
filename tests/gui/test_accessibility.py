@@ -75,7 +75,7 @@ def _dialogs(window: MainWindow) -> dict[str, QWidget]:
         "add solder joint": window.ask_solder_joint,
         "find": window.show_find,
         "open example": window.show_examples,
-        "getting started": window.show_getting_started,
+        "user manual": window.show_manual,
         "about": window.show_about,
     }
     out = {name: make() for name, make in found.items()}

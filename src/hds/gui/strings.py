@@ -52,14 +52,41 @@ START_EXAMPLE: Final = "Open example…"
 START_EXAMPLE_TIP: Final = (
     "Copy one of the shipped examples into a folder of yours and open the copy"
 )
-START_HELP: Final = "Getting started"
+START_HELP: Final = "User manual"
 START_HIDE_LEARN: Final = "Hide"
 START_HIDE_LEARN_TIP: Final = (
-    "Hide this row. Open example… stays in the File menu, Getting started in the Help menu."
+    "Hide this row. Open example… stays in the File menu, User manual in the Help menu."
 )
 START_BLOCKS_TIP: Final = (
     "Choose a project folder: its block diagram (devices, subsystems and their links) shows on "
     "the System tab, and a double-click on a link opens or starts its harness"
+)
+# what the folder of the selected recent file has (R75): read when the row is selected
+START_SETUP_HEAD: Final = "In the folder {folder}:"
+START_SETUP_ALL: Final = (
+    "The folder {folder} has its config folder, connector library and block diagram."
+)
+START_SETUP_CONFIG: Final = "Config folder: config/"
+START_SETUP_NO_CONFIG: Final = "No config folder: many rules show not checked"
+START_SETUP_LIBRARY: Final = "Connector library: {folder}"
+START_SETUP_NO_LIBRARY: Final = "No connector library set"
+START_SETUP_LIBRARY_GONE: Final = "Connector library: {folder} is not there"
+START_SETUP_LIBRARY_BAD: Final = "config/library.json cannot be read: {error}"
+START_SETUP_DIAGRAM: Final = "Block diagram: system.blocks.yaml"
+START_SETUP_NO_DIAGRAM: Final = "No block diagram"
+START_SETUP_CONFIG_BUTTON: Final = "Config…"
+START_SETUP_CONFIG_TIP: Final = (
+    "Open the Config window with config/ of this folder; it writes nothing until you set a "
+    "value or write a profile"
+)
+START_SETUP_LIBRARY_BUTTON: Final = "Set library…"
+START_SETUP_LIBRARY_TIP: Final = (
+    "Open the Config window at library.folder of this folder: give the folder of the connector "
+    "library and click Set"
+)
+START_SETUP_DIAGRAM_BUTTON: Final = "Create diagram"
+START_SETUP_DIAGRAM_TIP: Final = (
+    "Make an empty block diagram (system.blocks.yaml) in this folder and show it on the System tab"
 )
 # what can stop the work (checked after the window shows)
 START_NO_DOT: Final = (
@@ -228,7 +255,10 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "config": ("Config and parts…", ""),
     "types": ("Types of the project…", ""),
     "standards": ("Team standards…", ""),
-    "help": ("Getting started", ""),
+    "help": (
+        "User manual",
+        "Open the user manual at the part about the tab or window you are in (F1 in any window)",
+    ),
     "about": ("About", ""),
     "import_tool": (
         "Harness from the tool format…",
@@ -860,7 +890,9 @@ UNDO_REMOVE_ACCESSORY: Final = "Remove accessory {type} from {name}"
 UNDO_PASTE_ACCESSORIES: Final = "Paste accessories of {name}"
 
 # ---- the dialogs ---------------------------------------------------------------------------------
-GETTING_STARTED_TITLE: Final = "Getting started"
+# The text of the old Help > Getting started box. Help > User manual (R75, docs/QUICK_START.md
+# first) took its place; hds.gui.dialogs still names it (that module is being split, R77), and
+# the layout test of the text window uses it as a long text. Take both away together.
 GETTING_STARTED: Final = """\
 1. Click "New harness…" (Ctrl+N) and choose its kind. Then click "Add connector" on the \
 toolbar. Type a name and the pins, for example 1-8, A1-A8 or 1, 2, GND, or pick a connector \
@@ -926,6 +958,29 @@ removes them; a rename or removal changes every file of the project that uses th
 a standard to the config folder of a new project.
 
 The Preview tab needs Graphviz (the "dot" program)."""
+# Help > User manual (R75, hds.gui.manual_window)
+MANUAL_TITLE: Final = "User manual"
+MANUAL_SEARCH: Final = "Search the manual"
+MANUAL_CONTENTS: Final = "Contents"
+MANUAL_PAGE: Final = "Page of the manual"
+MANUAL_BACK: Final = "Back"
+MANUAL_FORWARD: Final = "Forward"
+MANUAL_OFFLINE: Final = "A click on a web address copies it: the Workbench opens no web page."
+MANUAL_LINK_COPIED: Final = (
+    "Copied {address} to the clipboard. Paste it into your web browser: the Workbench opens no "
+    "web page."
+)
+MANUAL_LINK_HOVER: Final = "{address}: a click copies this address."
+MANUAL_NOT_HERE: Final = (
+    "{target} is not a page of this manual. The README is in the PDF documents of the "
+    "installer packages (docs folder); the examples open with File > Open example…."
+)
+MANUAL_HITS: Final = "Sections that hold “{text}”: {n}. Enter opens the first."
+MANUAL_NO_HITS: Final = "No section holds “{text}”. Try fewer or shorter words."
+MANUAL_MISSING: Final = (
+    "The pages of the manual are not installed ({folder}). The PDF documents of the "
+    "installer packages hold the same text."
+)
 ABOUT_TITLE: Final = "About hds"
 ABOUT: Final = (
     "Harness Design Studio {version}\n"

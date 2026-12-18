@@ -10,13 +10,16 @@ and outputs of each module are in IO below; a module without an entry fails the 
 
 This is a build tool, not a part of the product. Standard library only; it imports no hds code.
 
-It also writes the counts table of docs/REQUIREMENTS_5.3.md from docs/requirements_5.3_map.csv.
-Both are generated pages: a feature branch does not change them (this keeps merges free of
-conflicts); the release PR makes them again, and its CI checks them (`pytest -m generated`).
+It also writes the counts table of docs/REQUIREMENTS_5.3.md from docs/requirements_5.3_map.csv,
+and the pages of the user manual inside the program (src/hds/help/: the chapters of
+`hds.manual.CHAPTERS`, copied from docs/, and the pictures they show; a file there that is no
+longer one of them goes). All are generated pages: a feature branch does not change them (this
+keeps merges free of conflicts); the release PR makes them again, and its CI checks them
+(`pytest -m generated`).
 
 Usage: python tools/components.py [--check]
-       (writes docs/COMPONENTS.md and the counts table; with --check it writes nothing and exits
-       1 when a page is not current)
+       (writes docs/COMPONENTS.md, the counts table and src/hds/help/; with --check it writes
+       nothing and exits 1 when a page is not current)
 """
 
 from __future__ import annotations
@@ -42,7 +45,14 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the block types, models, interface types and harness kinds a project can extend
     (
         "files",
-        ("hds.files", "hds.pin_rows", "hds.colours", "hds.vocabulary", "hds.signal_names"),
+        (
+            "hds.files",
+            "hds.pin_rows",
+            "hds.colours",
+            "hds.vocabulary",
+            "hds.signal_names",
+            "hds.manual",  # the pages of the user manual in the package
+        ),
     ),
     (
         "base",
@@ -448,8 +458,17 @@ IO: dict[str, tuple[str, str]] = {
         "Found items, the items of a finding, filter choices, signal matches",
     ),
     "hds.gui.recent": ("The settings of the Workbench", "The list of recent files and the pins"),
+    "hds.manual": (
+        "The Markdown pages of the manual in the package (`hds/help/`, copies of `docs/`)",
+        "The chapters, their sections and anchors, search hits, where a link goes",
+    ),
+    "hds.gui.manual_window": (
+        "The pages of `hds.manual`, the tab or window where F1 was pressed",
+        "Help > User manual: the contents, the search and the page; a copied web address",
+    ),
     "hds.gui.start_card": (
-        "The recent and pinned files, their dates on the disk, the kept work, the examples",
+        "The recent and pinned files, their dates on the disk, the kept work, the examples, "
+        "the config folder, library and block diagram of the folder of the selected file",
         "The home screen on the empty Harness tab: the rows that open the last work",
     ),
     "hds.gui.untitled": (
@@ -900,20 +919,98 @@ def _pages() -> list[tuple[Path, str]]:
     return [(PAGE, render()), (REQ_PAGE, counts)]
 
 
+# ---- the pages of the user manual inside the program (roadmap R75) -------------------------
+HELP = HDS / "help"
+MANUAL = HDS / "manual.py"
+_PICTURE = re.compile(r"!\[[^\]]*\]\(\s*<?([^)\s>]+)")
+
+
+def help_chapters() -> list[str]:
+    """The file names of `CHAPTERS` in src/hds/manual.py (read as source: no hds import)."""
+    tree = ast.parse(MANUAL.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.AnnAssign)
+            and node.value is not None
+            and getattr(node.target, "id", "") == "CHAPTERS"
+        ):
+            calls = [c for c in ast.walk(node.value) if isinstance(c, ast.Call)]
+            return [
+                c.args[0].value
+                for c in calls
+                if c.args
+                and isinstance(c.args[0], ast.Constant)
+                and isinstance(c.args[0].value, str)
+            ]
+    raise SystemExit("src/hds/manual.py has no CHAPTERS")
+
+
+def help_pictures(markdown: str) -> list[str]:
+    """The local pictures (`images/x.png`) that a page shows, once each, outside code blocks."""
+    out: list[str] = []
+    fence = False
+    for line in markdown.splitlines():
+        if re.match(r"^\s{0,3}(```|~~~)", line):
+            fence = not fence
+            continue
+        for m in [] if fence else _PICTURE.finditer(line):
+            src = m.group(1)
+            if not re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", src) and src not in out:
+                out.append(src)
+    return out
+
+
+def help_files() -> tuple[list[tuple[Path, str]], list[tuple[Path, bytes]]]:
+    """The pages of src/hds/help/ (path, text) and its pictures (path, bytes), from docs/."""
+    docs = ROOT / "docs"
+    pages: list[tuple[Path, str]] = []
+    pictures: list[tuple[Path, bytes]] = []
+    for name in help_chapters():
+        text = (docs / name).read_text(encoding="utf-8")
+        pages.append((HELP / name, text))
+        for src in help_pictures(text):
+            pic = HELP / src
+            if all(p != pic for p, _ in pictures):
+                pictures.append((pic, (docs / src).read_bytes()))
+    return pages, pictures
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     ap.add_argument("--check", action="store_true", help="only check that the pages are current")
     args = ap.parse_args(argv)
     stale = []
-    for page, text in _pages():
+    help_pages, help_pics = help_files()
+    for page, text in _pages() + help_pages:
         if page.is_file() and page.read_text(encoding="utf-8") == text:
             continue
         if args.check:
             stale.append(page)
             print(f"{page.relative_to(ROOT)} is not current: type python tools/components.py")
         else:
+            page.parent.mkdir(parents=True, exist_ok=True)
             page.write_text(text, encoding="utf-8", newline="\n")
             print(f"wrote {page.relative_to(ROOT)}")
+    for pic, data in help_pics:
+        if pic.is_file() and pic.read_bytes() == data:
+            continue
+        if args.check:
+            stale.append(pic)
+            print(f"{pic.relative_to(ROOT)} is not current: type python tools/components.py")
+        else:
+            pic.parent.mkdir(parents=True, exist_ok=True)
+            pic.write_bytes(data)
+            print(f"wrote {pic.relative_to(ROOT)}")
+    wanted = {p for p, _ in help_pages} | {p for p, _ in help_pics}
+    for old in sorted(p for p in HELP.rglob("*") if p.is_file() and p not in wanted):
+        if args.check:
+            stale.append(old)
+            print(
+                f"{old.relative_to(ROOT)} is no page of the manual: type python tools/components.py"
+            )
+        else:
+            old.unlink()
+            print(f"removed {old.relative_to(ROOT)}")
     return 1 if stale else 0
 
 
