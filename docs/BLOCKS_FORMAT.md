@@ -232,7 +232,7 @@ A systems engineer allocates requirements to the units and the interfaces ("REQ-
 The IDs are plain text: nothing is looked up or opened. A file without `reqs` is the same file as before; `format` stays `1`. (A Workbench older than 6.17 refuses a file that uses `reqs`, as it refuses any key it does not know.)
 
 - `blocks check` gives the warning `req-unknown` for an ID that the known list of the project, `config/requirements.csv`, does not have. Without that file the IDs are not checked, and the summary says so.
-- `wires --project DIR --trace FILE` and the sheet *Trace matrix* of the project report list each ID of the block diagram with `system.blocks.yaml` in the column *Harness* and the item `block OBC` or `interface IF-1 (OBC ↔ Payload, RS422 data nominal)`, before the rows of the harnesses. See [Requirement trace matrix](CLI.md#requirement-trace-matrix).
+- `wires --project DIR --trace FILE` and the sheet *Trace matrix* of the project report list each ID of the block diagram with `system.blocks.yaml` in the column *Harness* and the item `block OBC` or `interface IF-1 (OBC ↔ Payload, RS422 data nominal)`, before the rows of the harnesses. The column *Built by* names the harnesses that build each link of the row per model (and the models not built yet), and *Test results* what their plans hold. See [Requirement trace matrix](CLI.md#requirement-trace-matrix).
 - `blocks list` shows the IDs of each interface in the column *Requirements* (a block without an interface: its own IDs), the text list shows them after each block and interface, and the JSON list has the key `reqs`.
 - The System tab edits them in **Requirements** of a block or an interface: the IDs with a comma between them.
 

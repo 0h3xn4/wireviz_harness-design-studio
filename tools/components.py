@@ -105,11 +105,13 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("project", ("hds.connection_list", "hds.project_status")),
     # the bench sheets of a folder (safe-to-mate, chain test): the connection list and its nets
     ("bench", ("hds.mate_sheet",)),
-    ("trace", ("hds.trace",)),  # the requirement trace matrix of a folder: reads the project
     ("interfaces", ("hds.interfaces",)),  # the interfaces between devices: reads the project
     ("changes", ("hds.interface_changes",)),  # the interfaces of now against a Git revision
     # the harnesses of a project against its planned block diagram: reads the interfaces
     ("diagram", ("hds.block_verify",)),
+    # the requirement trace matrix of a folder: the project, the diagram check (Built by) and the
+    # test results of the plans (roadmap R90)
+    ("trace", ("hds.trace",)),
     # the harnesses that the diagram ties by name only, tied by id (writes sidecars, list first)
     ("tie", ("hds.block_tie",)),
     # a new harness from interfaces of the block diagram: its end connectors from the library

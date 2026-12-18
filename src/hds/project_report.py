@@ -14,8 +14,9 @@ writes one by one, from the same modules, and adds nothing of its own:
 - *Interfaces*, *Devices*, *Connections*, *Mate* and *Chain test*: the project file of `wires
   --project DIR` (`hds.interfaces`, the bench sheets of `hds.mate_sheet`);
 - *Trace matrix*: the requirement trace matrix of `wires --project DIR --trace FILE`
-  (`hds.trace`), with the rows of the block diagram, when an item names a requirement ID or the
-  project has `config/requirements.csv`;
+  (`hds.trace`), with the rows of the block diagram and the columns *Built by* and *Test
+  results* (roadmap R90), when an item names a requirement ID or the project has
+  `config/requirements.csv`;
 - *Planned interfaces* and *Diagram findings*: `blocks verify DIR` (`hds.block_verify`), when the
   folder has its block diagram `system.blocks.yaml` without errors;
 - *Block fields*, *Interface fields*, *Field sums* and *Link sums*: the own fields of the block
@@ -71,7 +72,11 @@ SHEETS = (
     ("Connections", "the connection list: each box pin and the harness connectors on it"),
     ("Mate", "safe-to-mate: each box pin to measure before mating, Expected to fill in"),
     ("Chain test", "continuity and isolation tests of the nets through inline pairs"),
-    ("Trace matrix", f"the requirement IDs of the sidecars and {FILE_NAME} (--trace)"),
+    (
+        "Trace matrix",
+        f"the requirement IDs of the sidecars and {FILE_NAME}, with the harness and model that "
+        "build each and the Result texts of their plans",
+    ),
     ("Planned interfaces", f"the interfaces of {FILE_NAME}, done or open per model"),
     ("Diagram findings", f"what does not match between the harnesses and {FILE_NAME}"),
     ("Block fields", f"the own fields of each block of {FILE_NAME} (config/types.json)"),
@@ -209,14 +214,19 @@ def planned_rows(v: Verification) -> list[tuple[str, ...]]:
 def _trace(
     folder: Path,
     views: Sequence[tuple[str, HarnessView]],
-    config: Path | None,
+    status: ProjectStatus,
     diagram: Diagram | None,
+    verification: Verification | None,
 ) -> tuple[Trace | None, str]:
+    """The trace matrix, with *Built by* from the diagram check of the report and *Test
+    results* from the plans that the status table read (R90)."""
+    config = status.config
     try:
         known = load_requirements(config) if config is not None else None
     except RequirementsError as exc:
         return None, str(exc)
-    trace = trace_of(folder, views, known, diagram)
+    results = {r.file: r.tests for r in status.rows}
+    trace = trace_of(folder, views, known, diagram, verification, results)
     if not trace.rows and known is None:
         return None, f"no item names a requirement ID and there is no {LABEL}"
     return trace, ""
@@ -262,12 +272,12 @@ def read_report(folder: str | Path) -> ProjectReport:
         return ProjectReport(root, status, missing=tuple((part, why) for part in parts))
     missing: list[tuple[str, str]] = []
     diagram, diagram_why = _diagram(root)
-    trace, why = _trace(root, views, status.config, diagram)
+    verification, verify_why = _verification(diagram, diagram_why, views)
+    trace, why = _trace(root, views, status, diagram, verification)
     if trace is None:
         missing.append(("Requirements", why))
-    verification, why = _verification(diagram, diagram_why, views)
     if verification is None:
-        missing.append(("Block diagram", why))
+        missing.append(("Block diagram", verify_why))
     unknown: tuple[str, ...] = ()
     if diagram is not None:
         unknown = tuple(unknown_mates(root, views, {b.name for b in diagram.blocks}))
