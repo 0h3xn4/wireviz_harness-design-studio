@@ -242,7 +242,9 @@ def drc_project(args: argparse.Namespace) -> int:
             raise UsageError(f"{name} does not go with --project.")
     if args.json and args.export is not None:
         raise UsageError("--project prints JSON or writes --export FILE, not both.")
-    status = read_status(args.project, args.config, args.outputs)
+    from hds.block_verify import link_lines
+
+    status = read_status(args.project, args.config, args.outputs, link_lines)
     if args.export is not None:
         _out(f"wrote {write_status(status, args.export)}")
         _out(status.summary())
@@ -1469,6 +1471,28 @@ def _types_field(config_dir: Path, args: argparse.Namespace) -> Any:
     return types_edit.plan_change(config_dir, changed)
 
 
+def _types_lines(config_dir: Path, args: argparse.Namespace) -> Any:
+    """The plan of `types lines`: the lines that a link of the interface type must carry (R71)."""
+    from hds import types_edit
+    from hds.vocabulary import (
+        InterfaceType,
+        TypesError,
+        item,
+        lines_from_text,
+        load_types,
+        with_lines,
+    )
+
+    types = load_types(config_dir if config_dir.is_dir() else None)
+    if not isinstance(item(types, "interface_types", args.key), InterfaceType):
+        raise UsageError(f"{args.key}: no interface type of that name (types list shows them).")
+    try:
+        changed = with_lines(types, args.key, lines_from_text(args.lines))
+    except TypesError as exc:
+        raise UsageError(str(exc)) from None
+    return types_edit.plan_change(config_dir, changed)
+
+
 def cmd_types(args: argparse.Namespace) -> int:
     """`types list|add|rename|remove|picture|lines|field|field-rename|field-remove`: the block
     types, models, interface types, harness kinds and pin terminations of a project
@@ -1531,16 +1555,7 @@ def cmd_types(args: argparse.Namespace) -> int:
             new = replace(new, icon=_types_icon(args.icon, pictures))
         plan = types_edit.plan_change(config_dir, put(types, args.section, new), pictures)
     elif args.action == "lines":
-        from hds.vocabulary import TypesError, lines_from_text, with_lines
-
-        types = load_types(config_dir if config_dir.is_dir() else None)
-        if not isinstance(item(types, "interface_types", args.key), InterfaceType):
-            raise UsageError(f"{args.key}: no interface type of that name (types list shows them).")
-        try:
-            changed = with_lines(types, args.key, lines_from_text(args.lines))
-        except TypesError as exc:
-            raise UsageError(str(exc)) from None
-        plan = types_edit.plan_change(config_dir, changed)
+        plan = _types_lines(config_dir, args)
     elif args.action == "field":
         plan = _types_field(config_dir, args)
     elif args.action == "field-rename":

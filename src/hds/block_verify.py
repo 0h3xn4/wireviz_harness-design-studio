@@ -62,14 +62,25 @@ import json
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any
 
 from hds.adapter import HarnessView
 from hds.block_outputs import NOT_NEEDED, LinkStatus
-from hds.blocks import FILE_NAME, MODELS, Diagram, Interface
+from hds.blocks import (
+    FILE_NAME,
+    MODELS,
+    BlocksError,
+    Diagram,
+    Interface,
+    blocks_path,
+    load_blocks,
+    project_types,
+)
 from hds.drc import TieProblem, chain_mates, tie_problems
 from hds.inline import inline_pairs
 from hds.interfaces import NOT_GIVEN, DevicePin, InterfaceRow, device_pins, interface_rows
+from hds.project_status import LineFinding
 from hds.signal_names import BUILT_IN, Naming, carries_line, naming_of
 
 VERIFY_FORMAT = "hds-blocks-verify"  # the `format` of the JSON result
@@ -662,6 +673,46 @@ def _line_checks(
     return tuple(out)
 
 
+def _with_lines(
+    diagram: Diagram, p: Planned, pins: Sequence[DevicePin], views_of: dict[str, HarnessView]
+) -> tuple[Planned, list[Finding]]:
+    """`p` with the lines of its interface type checked (R71), and the `link-line-missing`
+    findings."""
+    i = p.interface
+    lines = diagram.types.interface_lines(i.type)
+    if not lines:
+        return p, []
+    checks = _line_checks(diagram, i, lines, p.harnesses, pins, views_of)
+    found = [line_finding(i, c) for c in checks if c.missing]
+    return replace(p, lines=lines, line_checks=checks), found
+
+
+def link_lines(
+    folder: Path, config: Path | None, views: Sequence[tuple[str, HarnessView]]
+) -> tuple[LineFinding, ...]:
+    """The links of the block diagram of `folder` that `views` build without a wire for a line
+    of their interface type (R71), for `drc --project` (`hds.project_status.read_status`).
+    None when the folder has no block diagram, it cannot be read or has an error (`blocks
+    check` says why), or no link has a type with `lines`."""
+    path = blocks_path(folder)
+    if not views or not path.is_file():
+        return ()
+    try:
+        diagram = load_blocks(path, project_types(config))
+    except (BlocksError, OSError):
+        return ()
+    if not any(diagram.types.interface_lines(i.type) for i in diagram.interfaces):
+        return ()
+    if any(p.severity == "error" for p in diagram.check()):
+        return ()
+    return tuple(
+        LineFinding(c.harness, p.interface.id, c.missing, line_finding(p.interface, c).message)
+        for p in verify(diagram, views).planned
+        for c in p.line_checks
+        if c.missing
+    )
+
+
 def line_finding(i: Interface, c: LineCheck) -> Finding:
     """The warning `link-line-missing` of a harness that builds `i` without a wire for each of
     the lines `c.missing`."""
@@ -713,11 +764,8 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
             for s in p.states
         )
         p = replace(p, states=states)
-        lines = diagram.types.interface_lines(i.type)
-        if lines:
-            checks = _line_checks(diagram, i, lines, p.harnesses, pins, views_of)
-            p = replace(p, lines=lines, line_checks=checks)
-            more = [*more, *(line_finding(i, c) for c in checks if c.missing)]
+        p, missing = _with_lines(diagram, p, pins, views_of)
+        more = [*more, *missing]
         planned.append(p)
         findings += [*more, *p.problems]
         no_kind.update(dict.fromkeys(kindless))

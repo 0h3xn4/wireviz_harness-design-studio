@@ -46,7 +46,7 @@ from __future__ import annotations
 import csv
 import io
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
@@ -401,35 +401,6 @@ class LineFinding:
         }
 
 
-def link_lines(
-    folder: Path, config: Path | None, views: Sequence[tuple[str, HarnessView]]
-) -> tuple[LineFinding, ...]:
-    """The links of the block diagram of `folder` that `views` build without a wire for a line
-    of their interface type (R71). None when the folder has no block diagram, it cannot be read
-    or has an error (`blocks check` says why), or no link has a type with `lines`."""
-    from hds.block_verify import line_finding, verify
-    from hds.blocks import BlocksError, blocks_path, load_blocks, project_types
-
-    path = blocks_path(folder)
-    if not views or not path.is_file():
-        return ()
-    try:
-        diagram = load_blocks(path, project_types(config))
-    except (BlocksError, OSError):
-        return ()
-    if not any(diagram.types.interface_lines(i.type) for i in diagram.interfaces):
-        return ()
-    if any(p.severity == "error" for p in diagram.check()):
-        return ()
-    out = []
-    for p in verify(diagram, views).planned:
-        for c in p.line_checks:
-            if c.missing:
-                message = line_finding(p.interface, c).message
-                out.append(LineFinding(c.harness, p.interface.id, c.missing, message))
-    return tuple(out)
-
-
 def _row(
     path: Path, config: Path | None, outputs: Path
 ) -> tuple[HarnessStatus, HarnessView | None]:
@@ -458,13 +429,24 @@ def _row(
     ), view
 
 
+# The links of the block diagram that the harnesses build without a wire for a line of their
+# interface type, from the folder, the config folder and the views (R71):
+# `hds.block_verify.link_lines`, a layer above.
+LinkLines = Callable[[Path, Path | None, Sequence[tuple[str, HarnessView]]], Sequence[LineFinding]]
+
+
 def read_status(
-    folder: str | Path, config: str | Path | None = None, outputs: str | Path | None = None
+    folder: str | Path,
+    config: str | Path | None = None,
+    outputs: str | Path | None = None,
+    link_lines: LinkLines | None = None,
 ) -> ProjectStatus:
     """The status table of the `.yml` files of `folder` (see the module). `config` is the config
     folder (default: `config/` in `folder` when it exists); `outputs` the folder of the provenance
-    files (default: `folder`). Reads only. A folder that does not exist or holds no `.yml` file,
-    and a `config` or `outputs` folder that does not exist, is a `ProjectError`."""
+    files (default: `folder`); `link_lines` adds the links that miss a line (R71,
+    `hds.block_verify.link_lines`; None: not checked). Reads only. A folder that does not
+    exist or holds no `.yml` file, and a `config` or `outputs` folder that does not exist, is a
+    `ProjectError`."""
     root = Path(folder)
     if not root.is_dir():
         raise ProjectError(f"There is no folder {root}.")
@@ -484,7 +466,7 @@ def read_status(
     views = [(p.name, view) for p, (_, view) in zip(paths, read, strict=True) if view is not None]
     unread = [p.name for p, (_, view) in zip(paths, read, strict=True) if view is None]
     pairs = inline_pairs(views, unread)
-    lines = link_lines(root, conf, views)
+    lines = tuple(link_lines(root, conf, views)) if link_lines is not None else ()
     rows = []
     for row, _ in read:
         mine = len(pairs.findings_of(row.file)) + sum(f.harness == row.file for f in lines)

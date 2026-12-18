@@ -32,7 +32,7 @@ from pathlib import Path
 
 from hds.adapter import HarnessView
 from hds.block_outputs import field_sheets
-from hds.block_verify import Verification, verify
+from hds.block_verify import Verification, link_lines, verify
 from hds.blocks import FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
 from hds.connection_list import ProjectError, load_views
 from hds.files import atomic_write_bytes
@@ -220,7 +220,7 @@ def read_report(folder: str | Path) -> ProjectReport:
     `ProjectError` for a folder that does not exist or holds no `.yml` file."""
     root = Path(folder)
     try:
-        status = read_status(root)
+        status = read_status(root, link_lines=link_lines)
     except StatusError as exc:
         raise ProjectError(str(exc)) from exc
     try:

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from hds.block_verify import verify
+from hds.block_verify import link_lines, verify
 from hds.blocks import FILE_NAME, load_blocks
 from hds.cli import main
 from hds.connection_list import load_views
@@ -218,10 +218,10 @@ def test_blocks_verify_prints_the_warning_and_exits_0(
 
 
 def test_drc_project_lists_the_links_that_miss_a_line(flatsat: Path) -> None:
-    clean = read_status(flatsat)
+    clean = read_status(flatsat, link_lines=link_lines)
     assert clean.lines == () and "link_lines" not in clean.to_dict()
     _set_lines(flatsat, "data", [*RS422, "SYNC"])
-    status = read_status(flatsat)
+    status = read_status(flatsat, link_lines=link_lines)
     assert [(f.harness, f.interface, f.missing) for f in status.lines] == [
         ("W105.yml", "IF-8", ("SYNC",)),
         ("W106.yml", "IF-9", ("SYNC",)),
@@ -242,7 +242,7 @@ def test_drc_project_lists_the_links_that_miss_a_line(flatsat: Path) -> None:
 def test_drc_project_without_a_block_diagram_has_no_line_check(flatsat: Path) -> None:
     _set_lines(flatsat, "data", [*RS422, "SYNC"])
     (flatsat / FILE_NAME).unlink()
-    assert read_status(flatsat).lines == ()
+    assert read_status(flatsat, link_lines=link_lines).lines == ()
 
 
 # ---- types lines ------------------------------------------------------------------------------
