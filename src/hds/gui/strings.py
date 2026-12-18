@@ -327,7 +327,9 @@ COMMAND_SEARCH_OFF: Final = "This command is not available now: it is greyed out
 # IDs of the project folder
 GO_TO_WINDOW: Final = "Go to"
 GO_TO_PLACEHOLDER: Final = "Type a part of a name, for example W101, OBC, IF-3 or REQ-PWR"
-GO_TO_LIST: Final = "Harnesses, links, blocks, subsystems and requirements of the project"
+GO_TO_LIST: Final = (
+    "Harnesses, links, blocks, subsystems, connectors and requirements of the project"
+)
 GO_TO_ITEM: Final = "Item"
 GO_TO_WHERE: Final = "File"  # in the project folder (the line above the list)
 GO_TO_FOLDER: Final = "Project folder: {folder}"
@@ -336,7 +338,10 @@ GO_TO_NO_PROJECT: Final = (
     "diagram…) first: Go to lists what is in its folder."
 )
 GO_TO_HINT: Final = "Enter goes to the selected item; Up and Down choose another one."
-GO_TO_NONE: Final = "Nothing in this project folder has these words."
+GO_TO_NONE: Final = (
+    "No harness, link, block, subsystem, connector or requirement of this project folder has "
+    "these words. Wires and signals: Edit > Find in the open harness."
+)
 GO_TO_MORE: Final = "The first {n} of {total} items are shown. Type more of the name to find yours."
 GO_TO_HARNESS: Final = "Harness {name}{title}{more}"
 GO_TO_TITLE_PART: Final = " – {title}"
@@ -356,8 +361,15 @@ GO_TO_REQ_HARNESS: Final = "harness {harness}"
 GO_TO_REQ_CONNECTOR: Final = "connector {cid}"
 GO_TO_REQ_WIRE: Final = "wire {wire}"
 GO_TO_NOT_TRACED: Final = "not traced, no item names it"
+GO_TO_NOT_TRACED_SOME: Final = (
+    "not traced in the files that can be read; {files} cannot be read (see its harness row)"
+)
+GO_TO_SIDECAR_BROKEN: Final = "  (sidecar cannot be read: {error})"
+GO_TO_CONNECTOR: Final = "Connector {cid} of {harness}{more}"
+GO_TO_MATES: Final = "  mates {mates}"
 GO_TO_GONE: Final = "{where} is not in the project folder any more."
 GO_TO_IS_OPEN: Final = "{name} is the open harness."
+GO_TO_SWITCHED: Final = "{shown} The System tab now shows {now} (was {was})."
 GO_TO_NO_DIAGRAM: Final = "The block diagram of {folder} cannot be shown."
 MENU_DESIGN: Final = "&Design"
 MENU_DIAGRAM: Final = "&Diagram"
@@ -723,7 +735,30 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "length_to": "Length measured to",
     "reqs": "Requirements",
     "harness_reqs": "Harness requirements",
+    "pigtail": "Pigtail code",
 }
+# the pigtail colour code of a connector (R94, hds.pigtail)
+PIGTAIL_TIP: Final = (
+    "The colour code of the factory pigtail of this connector (MIL-STD-681 or a code of your "
+    "team, Design > Types of the project…). A wire put on pin n gets colour n of the code; the "
+    "Check warns (pigtail-colour) about a wire in another colour."
+)
+APPLY_PIGTAIL: Final = "Apply pigtail colours"
+APPLY_PIGTAIL_TIP: Final = (
+    "Give every wire on this connector the colour of its pin in the pigtail colour code, in one "
+    "step (Ctrl+Z takes it back)."
+)
+UNDO_APPLY_PIGTAIL: Final = "Apply pigtail colours to {cid}"
+PIGTAIL_APPLIED: Final = (
+    "Apply pigtail colours ({code}) on {cid}: {n} wires recoloured{changes}{skipped}."
+)
+PIGTAIL_APPLIED_NONE: Final = (
+    "Apply pigtail colours ({code}) on {cid}: every wire already has its colour{skipped}."
+)
+PIGTAIL_SKIPPED: Final = "; no colour in the code for pin {pins}"
+PIGTAIL_NO_CODE: Final = (
+    "{cid} has no pigtail colour code: choose one in the Inspector (Pigtail code) first."
+)
 REQS_TIP: Final = (
     "The requirement IDs that this item serves, with a comma between them, as the requirement "
     "tool writes them (sidecar reqs). The harness plan lists them on the sheet Requirements."
@@ -986,7 +1021,7 @@ MANUAL_NOT_HERE: Final = (
     "{target} is not a page of this manual. The README is in the PDF documents of the "
     "installer packages (docs folder); the examples open with File > Open example…."
 )
-MANUAL_HITS: Final = "Sections that hold “{text}”: {n}. Enter opens the first."
+MANUAL_HITS: Final = "Sections with all the words “{text}”: {n}, best first. Enter opens the first."
 MANUAL_NO_HITS: Final = "No section holds “{text}”. Try fewer or shorter words."
 MANUAL_MISSING: Final = (
     "The pages of the manual are not installed ({folder}). The PDF documents of the "
@@ -1062,6 +1097,12 @@ WAIVE_TEXT: Final = "Rule {rule} on {target}. Write why it is acceptable."
 REASON_PLACEHOLDER: Final = "Reason (required)"
 REASON: Final = "Reason"
 WAIVE: Final = "Waive"
+WAIVE_TYPED_TITLE: Final = "Waive with the typed reason?"
+WAIVE_TYPED_TEXT: Final = (
+    "The reason for {rule} on {target} is typed but not waived. Waive it now, or discard "
+    "the typed reason?"
+)
+WAIVE_DISCARD: Final = "Discard the reason"
 REASON_MISSING: Final = "Write a reason. A waiver without a reason is not permitted."
 WAIVED_BY: Final = "Waived by"
 WAIVED_BY_PLACEHOLDER: Final = "Who accepts it (required)"
@@ -1298,6 +1339,12 @@ ASK_YML_TEXT: Final = (
     "The folder holds a different {name}. The export replaces it with the harness of the editor."
 )
 ASK_YML_GO: Final = "Replace it"
+# the Export window on a folder that is not the one of the last export (HF5-04)
+EXPORT_LAST_ELSEWHERE: Final = (
+    "The last export of {name} is in {folder} (its plan holds {n} written test result(s)). "
+    "Export there to keep one set of outputs: the project status and the trace matrix read "
+    "that folder."
+)
 OUTPUTS_UNCHECKED: Final = "The outputs in this folder cannot be checked: {error}"
 OUTPUTS_CURRENT: Final = "The {n} outputs in this folder are current."
 OUTPUTS_OUT_OF_DATE: Final = "The outputs in this folder are out of date ({first}). Export again."
@@ -2760,8 +2807,8 @@ TYPES_TITLE: Final = "Types of the project"
 TYPES_NOTE: Final = (
     "The shipped names are defaults: add your own, change their text and colour, hide the ones "
     "you do not use. Rename and Remove change every file of the project that uses the name (the "
-    "block diagram, the harness sidecars with their kinds and pin terminations, the kind "
-    "folders). The names are kept in "
+    "block diagram, the harness sidecars with their kinds, pin terminations and pigtail codes, "
+    "the kind folders). The names are kept in "
     "{config}/types.json."
 )
 TYPES_SECTION: Final = "Section"
@@ -2771,6 +2818,7 @@ TYPES_SECTIONS: Final[dict[str, str]] = {
     "interface_types": "Interface types",
     "harness_kinds": "Harness kinds",
     "terminations": "Pin terminations",
+    "colour_codes": "Pigtail colour codes",
 }
 TYPES_TABLE: Final = "Types"
 TYPES_ADD: Final = "Add…"
@@ -2808,6 +2856,18 @@ TYPES_BAD_DASHES: Final = (
     "Dashes: give lengths above 0 and at most 50 with spaces between them, such as 6 3."
 )
 TYPES_HIDDEN: Final = "Hidden (not offered; files that use it still work)"
+# a pigtail colour code (R94)
+TYPES_CODE_COLOURS: Final = "Colours by pin"
+TYPES_CODE_COLOURS_PLACEHOLDER: Final = "pin 1 first, such as BK BN RD OG WHBK"
+TYPES_CODE_COLOURS_TIP: Final = (
+    "The WireViz colour code of the lead of each pin, pin 1 first, with spaces or commas between "
+    "them: BK black, BN brown, RD red, OG orange, YE yellow, GN green, BU blue, VT violet, GY "
+    "grey, WH white; WHBKBN is white with black and brown stripes."
+)
+TYPES_CODE_SOURCE: Final = "Source"
+TYPES_CODE_SOURCE_PLACEHOLDER: Final = "where the code comes from (a standard, a data sheet)"
+TYPES_CODE_COLUMN: Final = "Pins"
+TYPES_CODE_PINS: Final = "{n} pins: {first}"
 TYPES_RENAME_TITLE: Final = "Rename"
 TYPES_RENAME_TEXT: Final = (
     "New name for {key}. Every file of the project that uses it changes too; onto a name that "

@@ -71,7 +71,14 @@ from PySide6.QtWidgets import (
 
 from hds.colours import COLOUR_HEX
 from hds.gui import strings as S
-from hds.gui.commands import DocStore, conn_id, pin_id, split_id, wire_id
+from hds.gui.commands import (
+    DocStore,
+    apply_pigtail_colours,
+    conn_id,
+    pin_id,
+    split_id,
+    wire_id,
+)
 from hds.gui.lookup import FilterOption, filter_items
 from hds.gui.theme import current_theme
 from hds.gui.theme.tokens import RADIUS_CONTROL
@@ -600,6 +607,11 @@ class HarnessCanvas(QGraphicsView):
         self.joint_action.setCheckable(True)
         self.joint_action.setToolTip(S.TREAT_AS_JOINT_TIP)
         self.joint_action.triggered.connect(self._joint_toggled)
+        # Apply pigtail colours: in the menu of a block whose connector has a pigtail code (R94)
+        self.pigtail_action = QAction(S.APPLY_PIGTAIL, self)
+        self.pigtail_action.setObjectName("action_apply_pigtail")
+        self.pigtail_action.setToolTip(S.APPLY_PIGTAIL_TIP)
+        self.pigtail_action.triggered.connect(self._pigtail_chosen)
         self.setAccessibleName(S.CANVAS)
         store.changed.connect(self.sync)
         current_theme().changed.connect(self.rebuild)
@@ -1297,7 +1309,7 @@ class HarnessCanvas(QGraphicsView):
             for w in self.store.wires()
             if {(w.from_connector, str(w.from_pin)), (w.to_connector, str(w.to_pin))} == {a, b}
         ]
-        made = self.store.apply(what, lambda d: d.add_wire(a, b))
+        made = self.store.apply_wiring(what, lambda d: d.add_wire(a, b))
         if made is not None:
             self.store.select([wire_id(*made)])
             ends = {"a": f"{a[0]}:{a[1]}", "b": f"{b[0]}:{b[1]}", "new": f"{made[0]}:{made[1]}"}
@@ -1489,6 +1501,8 @@ class HarnessCanvas(QGraphicsView):
             menu.addSeparator()
             self.joint_action.setChecked(doc.is_joint(item.cid))
             menu.addAction(self.joint_action)
+        if doc.meta.connector(item.cid).pigtail:  # a factory pigtail (R94)
+            menu.addAction(self.pigtail_action)
         return menu
 
     def set_joint(self, cid: str, on: bool) -> bool:
@@ -1507,6 +1521,10 @@ class HarnessCanvas(QGraphicsView):
             return False
         self.store.message.emit(done.format(cid=cid))
         return True
+
+    def _pigtail_chosen(self) -> None:
+        if self.menu_cid is not None:
+            apply_pigtail_colours(self.store, self.menu_cid)
 
     def _joint_toggled(self, on: bool) -> None:
         if self.menu_cid is not None:

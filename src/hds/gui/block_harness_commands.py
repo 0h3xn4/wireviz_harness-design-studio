@@ -259,6 +259,12 @@ class ManyHarnessDialog(QDialog):
         self.resize(760, 460)
         name_controls(self)
 
+    def exec(self) -> int:
+        """Modal to the main window only: the manual (F1, a window of its own) can still be
+        scrolled and searched while this window asks (HF5-16)."""
+        self.setWindowModality(Qt.WindowModality.WindowModal)
+        return super().exec()
+
     def fill(self) -> None:
         """The rows for the model chosen."""
         data = self.model_box.currentData()
