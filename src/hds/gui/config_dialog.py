@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
@@ -66,6 +67,12 @@ def library_text(folder: Path | None) -> str:
     return text
 
 
+def _config_module() -> Any:
+    from hds import config
+
+    return config
+
+
 def _value_text(value: object) -> str:
     """A value as a person types it: a text as it is, anything else as JSON."""
     if value is None:
@@ -74,8 +81,8 @@ def _value_text(value: object) -> str:
 
 
 class ConfigDialog(Dialog):
-    """Choose the config folder, write the opt-in ECSS profile, import a parts list, set or unset
-    one key (the planner of `config --set`).
+    """Choose the config folder, write an opt-in standard profile (the list `profile`), import a
+    parts list, set or unset one key (the planner of `config --set`).
 
     The config files are shared by every harness that uses the folder, so each write asks first
     and names the file with its old and new value (AUD-32). A folder that does not exist is made
@@ -102,6 +109,10 @@ class ConfigDialog(Dialog):
         self.box.addWidget(self.outcome)
         self.use_button = QPushButton(S.USE_FOLDER)
         mark(self.use_button, "primary")
+        self.profile = QComboBox()  # the opt-in standard profiles (`config.PROFILES`)
+        self.profile.addItems(list(getattr(_config_module(), "PROFILES", ())))
+        self.profile.setAccessibleName(S.PROFILE)
+        self.profile.setToolTip(S.PROFILE_TIP)
         self.profile_button = QPushButton(S.WRITE_PROFILE)
         self.profile_button.setToolTip(S.WRITE_PROFILE_TIP)
         self.parts_button = QPushButton(S.IMPORT_PARTS)
@@ -110,9 +121,9 @@ class ConfigDialog(Dialog):
         self.profile_button.clicked.connect(self.write_profile)
         self.parts_button.clicked.connect(self.choose_parts)
         close.clicked.connect(self.close)
-        self.box.addLayout(
-            _button_row(self.use_button, self.profile_button, self.parts_button, close)
-        )
+        buttons = _button_row(self.use_button, self.profile_button, self.parts_button, close)
+        buttons.insertWidget(2, self.profile)  # after the stretch and Use folder
+        self.box.addLayout(buttons)
         self.key = QComboBox()
         self.key.addItems(edit_targets())
         self.key.setAccessibleName(S.KEY)
@@ -276,24 +287,29 @@ class ConfigDialog(Dialog):
 
         writer = getattr(config, "write_profile", None)
         profiles = getattr(config, "PROFILES", ())
-        if writer is None or not profiles:
+        name = self.profile.currentText() or (profiles[0] if profiles else "")
+        if writer is None or name not in profiles:
             self.outcome.setText(S.PROFILE_MISSING)
             return []
         folder = self._folder(create=True)
         if folder is None:
             return []
-        if not self.confirm(
-            S.CONFIRM_CONFIG_TITLE, S.CONFIRM_PROFILE_TEXT.format(folder=folder), S.WRITE
-        ):
+        question = S.CONFIRM_PROFILE_TEXT.format(profile=name, folder=folder)
+        if not self.confirm(S.CONFIRM_CONFIG_TITLE, question, S.WRITE):
             self.outcome.setText(S.NOTHING_WRITTEN)
             return []
         try:
             written = list(getattr(config, "init_config", lambda d: [])(folder))
-            written += list(writer(folder, profiles[0], False))
+            written += list(writer(folder, name, False))
+            kept = config.profile_kept(folder, name)
         except (OSError, ValueError) as exc:
             self.outcome.setText(S.CANNOT_WRITE_PROFILE.format(error=exc))
             return []
-        self._written(folder, S.PROFILE_WRITTEN.format(n=len(set(written)), folder=folder))
+        text = S.PROFILE_WRITTEN.format(n=len(set(written)), folder=folder)
+        if kept:
+            first = f"{kept[0][0].file}.{kept[0][0].key}"
+            text += S.PROFILE_KEPT.format(n=len(kept), first=first)
+        self._written(folder, text)
         return written
 
     def choose_parts(self) -> None:
