@@ -1969,6 +1969,11 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "A new harness for the selected interfaces: only its end connectors (Ctrl+Shift+H; "
         "also a double-click on a link that has no harness yet)",
     ),
+    "new_harnesses": (
+        "New harnesses…",
+        "A new harness file for each selected link (no link selected: for each link not built "
+        "yet for a model); links already built start unticked",
+    ),
     "implement": (
         "Implement in open harness",
         "Add the selected interfaces to harness.implements of the harness open in the Workbench",
@@ -2214,6 +2219,26 @@ BLK_NEW_CONNECTOR: Final = "{connector} ({interface})"
 BLK_NEW_NO_INTERFACE: Final = "no interface"
 BLK_NEW_CREATE: Final = "Create"
 BLK_NEW_FAILED: Final = "No new harness: {error}"
+# New harnesses… for several links at once (R70)
+BLK_MANY_TITLE: Final = "New harnesses from the block diagram"
+BLK_MANY_INTRO: Final = (
+    "Each ticked link gets its own new harness file in {folder}, with its end connectors from "
+    "the library devices and no wires, as New harness… makes one. A link that a harness of the "
+    "kind builds already starts unticked. No file is overwritten."
+)
+BLK_MANY_MODEL: Final = "For model"
+BLK_MANY_EACH: Final = "Each link: a model not built yet"
+BLK_MANY_COLUMNS: Final = ("Link", "Harness name", "Kind", "Built already")
+BLK_MANY_CREATE: Final = "Create {n}"
+BLK_MANY_NONE: Final = "No link to show: the diagram has no interface for this model."
+BLK_MANY_DONE: Final = (
+    "Wrote {n} new harnesses in {folder}: {names}. Double-click a link to open its harness."
+)
+BLK_MANY_DONE_ONE: Final = (
+    "Wrote the new harness {names} in {folder}. Double-click the link to open it."
+)
+BLK_MANY_NOTHING: Final = "No harness made: no link was ticked."
+BLK_MANY_ERRORS: Final = "No new harnesses: the diagram has errors. Fix them first (Check)."
 # Add copies… of a block (R38, 5.3 REQ-EDIT-03)
 BLK_COPIES_TITLE: Final = "Add copies of {block}"
 BLK_COPIES_INTRO: Final = (

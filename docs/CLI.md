@@ -1122,21 +1122,25 @@ harness-design-studio blocks verify [DIR] [--model MODEL] [--json] [--tie [--dry
 harness-design-studio blocks diff [DIR] --since REV [--export FILE]
 harness-design-studio blocks rename OLD NEW [DIR] [--config DIR] [--only-here] [--dry-run]
 harness-design-studio blocks import-list FILE [DIR] [--config DIR] [--remove] [--dry-run]
+harness-design-studio blocks new-harness IF ... [DIR] [--model MODEL] [--config DIR] [--dry-run]
+harness-design-studio blocks new-harness --not-built [DIR] [--model MODEL] [--config DIR] [--dry-run]
 ```
 
-Checks, lists, draws, verifies and compares the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness `.yml`; only `rename` and `verify --tie` change sidecars, after their list. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
+Checks, lists, draws, verifies and compares the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness `.yml`; only `rename` and `verify --tie` change sidecars, after their list, and `new-harness` writes new harness files, never over a file. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
 
-The `action` is `check`, `list`, `export`, `verify`, `diff`, `rename` or `import-list`. The systems engineer draws the diagram on the System tab of the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
+The `action` is `check`, `list`, `export`, `verify`, `diff`, `rename`, `import-list` or `new-harness`. The systems engineer draws the diagram on the System tab of the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG (or a PDF page). `verify`: compare the harnesses of the folder with the planned interfaces. `diff`: list what changed in the diagram since a Git revision. `rename`: give a block or a subsystem a new name, in the diagram and in the sidecars that name it. `import-list`: read back a list of `list --export` that was changed in a spreadsheet. |
+| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG (or a PDF page). `verify`: compare the harnesses of the folder with the planned interfaces. `diff`: list what changed in the diagram since a Git revision. `rename`: give a block or a subsystem a new name, in the diagram and in the sidecars that name it. `import-list`: read back a list of `list --export` that was changed in a spreadsheet. `new-harness`: make a new harness file for each of several interfaces. |
+| `IF ...` | `new-harness` only: the interface ids (`IF-1 IF-2`). The last word is the project folder `DIR` when it is a folder. Not with `--not-built`. |
+| `--not-built` | `new-harness` only: every interface that no harness of its kind builds yet (with `--model`, every interface that the model needs). |
 | `old`, `new` | `rename` only (`OLD`, `NEW`): the name of the block or subsystem now, and its new name. |
 | `DIR` | The project folder that holds `system.blocks.yaml`. Default: the current folder. A folder without the file gives code `1`. |
 | `--config DIR` | The config folder whose `types.json` gives the block types, models and interface types of the project ([Your own types](BLOCKS_FORMAT.md#your-own-types)); for `check` also the folder whose `library.json` gives the connector library and whose `requirements.csv` lists the known requirement IDs. Default: the folder `config` in the project folder. The `library` of each block must name a device of that library. Without a library folder, the library links are *not checked* (the summary says so). An ID in `reqs` of a block or an interface that `requirements.csv` does not list is the warning `req-unknown`; without the file, the requirement IDs are *not checked*. |
 | `--json` | `check`: the result as JSON (`file`, `errors`, `warnings`, `library`, `requirements`, `problems`). `list`: the list as JSON on the standard output (see [The list as JSON](BLOCKS_FORMAT.md#the-list-as-json)). `verify`: the result as JSON (see [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram)). |
 | `--tie` | `verify` only: after the result, list the harnesses that are tied to their interfaces by interface name only and write the ids into their sidecars (`harness.implements`), so the tie no longer depends on names ([Tie by id](BLOCKS_FORMAT.md#harnesses-against-the-diagram)). Each sidecar keeps a `.bak` and its comments. A harness that the names do not tie without doubt is listed with the reason and left. Prints `tie by id:` with one line per sidecar, then `tied N harnesses by id`. Not with `--json`. |
-| `--model MODEL` | `verify` only: show the state for one model (`FM`, `EM`, `QM`, `Flatsat` or a model of `config/types.json`); an interface to an EGSE, GSE or facility block counts for every model. Default: every model. |
+| `--model MODEL` | `new-harness`: the kind of the new harnesses (a model or a harness kind of the project); without it, each interface gets the first model it needs that no harness builds yet, and a link to an EGSE, GSE or facility block the first kind of the project. `verify`: show the state for one model (`FM`, `EM`, `QM`, `Flatsat` or a model of `config/types.json`); an interface to an EGSE, GSE or facility block counts for every model. Default: every model. |
 | `--export FILE` | `list`: write the list to a file. The suffix chooses the format: `.txt` (the text of the standard output), `.csv`, `.ods` (the sheet *Interfaces*, and the sheets *Block fields*, *Interface fields* and *Field sums* when the diagram has [own fields](BLOCKS_FORMAT.md#your-own-fields)) or `.json`. The CSV and the sheet *Interfaces* get one more column per own field of the interfaces. Not with `--json`. `diff`: also write the changes to `.ods` (one sheet *Block diagram changes*) or `.txt` (the text of the standard output); another suffix gives code `2`. |
 | `--since REV` | `diff` only, and needed there: the Git revision (a tag such as `v2`, a branch or a commit) to compare the diagram with. |
 | `--svg` | `export` only: write `system.blocks.svg`. |
@@ -1145,7 +1149,7 @@ The `action` is `check`, `list`, `export`, `verify`, `diff`, `rename` or `import
 | `--paper A3\|A4` | `export --pdf` only: the sheet of the PDF, landscape. Default: `A3`. Without `--pdf` it gives code `2`. |
 | `-o OUT`, `--output OUT` | `export` only: the output folder. Default: the project folder. |
 | `--only-here` | `rename` only: rename in `system.blocks.yaml` only; the sidecars keep the old name (their harnesses then show as `not-in-diagram` in `verify`). |
-| `--dry-run` | `rename`, `verify --tie` and `import-list`: print what would change and write nothing. |
+| `--dry-run` | `rename`, `verify --tie`, `import-list` and `new-harness`: print what would change and write nothing. |
 | `FILE` | `import-list` only: the `.ods` or `.csv` list, in the layout of `list --export`. |
 | `--remove` | `import-list` only: remove the blocks and interfaces that the file does not list. Without it, they stay: an old copy of the list takes nothing away. |
 | `--subsystem NAME` | `export` only: draw one subsystem with its partners instead of the whole diagram, as `system.blocks.NAME.svg` and `.png` (or `.pdf` with `--pdf`; in `NAME`, each character that is not a letter, a digit, `-` or `_` becomes `_`). The picture holds the subsystem with all it holds and, outside its frame, each block that has an interface with it, pale and with the name of its own subsystem; an interface between two of those blocks is left out. See [One subsystem with its partners](BLOCKS_FORMAT.md#one-subsystem-with-its-partners). A name that is not a subsystem of the diagram gives code `2`. |
@@ -1219,6 +1223,17 @@ stays, not in the file (26): RW1, TRX, OBC, CAMERA, SAS, BOB, BATSIM, RF-TESTER 
 ```
 
 `import-list` gives code `0`, `3` when a row or a cell of the file was not read (the rest is written), and `2` for a file that is not a list of that layout.
+
+`new-harness` makes a new harness for each interface, each in its own file, the way **New harness…** of the System tab makes one: only its end connectors (the connectors of the library device of each block whose `interface` is the name of the interface, else one connector named after the block, with one pin, to fill in), `harness.kind` and `harness.implements` in the sidecar, and no wire, cable or pin assignment. A file name is the next free name of the numbered series of the harnesses of the same kind in the folder (`W108`, `W109` after `W101` to `W107`; the series of all harnesses when none has the kind; `harness-1`, `harness-2` when no harness name ends in a number). An interface that a harness of the kind builds already is left out, and the line names that harness, so that no link gets a second harness by mistake. No file is ever overwritten: a name that a `.yml` or a `.meta.yaml` of the folder has is skipped. Every harness is made before the first file is written, so a problem writes nothing.
+
+```
+harness-design-studio blocks new-harness --not-built --model EM
+IF-1 OBC - Payload (RS422 data nominal): left out, built by W004
+wrote ./W008.yml (IF-2, kind EM)
+wrote ./W009.yml (IF-3, kind EM)
+```
+
+`new-harness` gives code `0` (also when every link is built: `nothing to make`), `1` while the diagram has an error, and `2` for both or neither of `IF ...` and `--not-built`, an id that the diagram does not have, or a model that the project does not have. In the Workbench: **Diagram > New harnesses…** (see [Connect the dots](BLOCKS_FORMAT.md#connect-the-dots-status-and-new-harnesses)).
 
 The drawing uses the places of the blocks and subsystems in the file when every block and subsystem has one. Otherwise the command places them: each subsystem is a frame around what it holds, in rows. Each block type has its colour, and each interface type its colour and line pattern; a legend below the drawing names them. Several interfaces between two blocks are drawn side by side, each with its name. The same file always gives the same SVG and PNG bytes. The command uses the font that ships with Pillow, so the drawing does not depend on the fonts of the computer.
 

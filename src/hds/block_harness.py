@@ -24,10 +24,12 @@ sidecar fields (CLAUDE.md rule 1)."""
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from pathlib import Path
 
-from hds.block_verify import same_name
+from hds.adapter import HarnessView
+from hds.block_verify import Verification, same_name
 from hds.blocks import Diagram, Interface
 from hds.library import Device, Library, LibraryError, add_device, find_device
 from hds.meta import ConnectorMeta, HarnessMeta
@@ -167,3 +169,232 @@ def new_harness(
             meta = replace(meta, interface=names[0])
         doc.meta.connectors[cid] = meta
     return doc
+
+
+# ---- several links at once (roadmap R70) -------------------------------------------------------
+NAME_FALLBACK = "harness"  # the base of a proposed name when no harness of the folder has a number
+_NUMBERED = re.compile(r"(.*?)(\d+)")
+
+
+@dataclass(frozen=True)
+class BatchRow:
+    """One link of New harnesses…: the interface `interface`, the file name `name` (without
+    `.yml`) and the kind `kind` of its new harness, the harnesses that build it already for that
+    kind (`built`) and whether it is ticked (`tick`: made). `note` says why a row is not ticked
+    (built, not needed for the model)."""
+
+    interface: str
+    label: str
+    name: str
+    kind: str | None
+    built: tuple[str, ...] = ()
+    tick: bool = True
+    note: str = ""
+
+
+def link_label(i: Interface) -> str:
+    """A link in one line: `IF-4 PCDU - RW1 (28 V power wheel)`."""
+    name = f" ({i.name})" if i.name else ""
+    return f"{i.id} {i.from_block} - {i.to_block}{name}"
+
+
+def kinds_of_harnesses(views: Sequence[tuple[str, HarnessView]]) -> dict[str, str | None]:
+    """The harnesses of a folder (`hds.connection_list.load_views`) by name (file name without
+    `.yml`), with their kind."""
+    return {name.removesuffix(".yml"): view.meta.harness.kind for name, view in views}
+
+
+def taken_names(folder: Path) -> set[str]:
+    """The names that a new harness of the folder cannot have: those of a `.yml` or of a
+    sidecar `.meta.yaml` there (case ignored: Windows does not tell them apart)."""
+    if not folder.is_dir():
+        return set()
+    out = set()
+    for p in folder.iterdir():
+        n = p.name.lower()
+        for suffix in (".meta.yaml", ".yml", ".yaml"):
+            if n.endswith(suffix):
+                out.add(n.removesuffix(suffix))
+                break
+    return out
+
+
+def name_series(names: Sequence[str]) -> tuple[str, int, int] | None:
+    """The numbered series of the names (W101, W102 …): its most common prefix, the highest
+    number and the width of the numbers (None: no name ends in a number)."""
+    found: dict[str, list[tuple[int, int]]] = {}
+    for n in names:
+        m = _NUMBERED.fullmatch(n)
+        if m:
+            found.setdefault(m.group(1), []).append((int(m.group(2)), len(m.group(2))))
+    if not found:
+        return None
+    prefix = max(found, key=lambda p: (len(found[p]), max(x for x, _ in found[p])))
+    top = max(found[prefix])
+    return prefix, top[0], top[1]
+
+
+def next_names(names: Sequence[str], taken: set[str], n: int) -> list[str]:
+    """`n` free names after the numbered series of `names` (W208, W209 … after W101 to W207;
+    `harness-1`, `harness-2` … when no name has a number). A name in `taken` (lower case) is
+    skipped, so no file is overwritten."""
+    series = name_series(names)
+    prefix, number, width = series if series is not None else (f"{NAME_FALLBACK}-", 0, 1)
+    out: list[str] = []
+    while len(out) < n:
+        number += 1
+        name = f"{prefix}{number:0{width}d}"
+        if name.lower() not in taken:
+            out.append(name)
+    return out
+
+
+def _built_for(result: Verification | None, iid: str, kind: str | None) -> tuple[str, ...]:
+    """The harnesses that build the interface `iid` for the kind `kind` (a link to a non-flight
+    block: any harness; `kind` None: any model)."""
+    p = None if result is None else result.planned_of(iid)
+    if p is None:
+        return ()
+    names: list[str] = []
+    for st in p.shown(kind):
+        names.extend(h for h in st.harnesses if h not in names)
+    return tuple(names)
+
+
+def batch_rows(
+    diagram: Diagram,
+    result: Verification | None,
+    names: Mapping[str, str | None],
+    taken: set[str],
+    ids: Sequence[str] | None = None,
+    model: str | None = None,
+    kinds: Sequence[str] = (),
+) -> list[BatchRow]:
+    """The rows of New harnesses…: the interfaces `ids` (None: every interface of the diagram
+    that `model` needs, or every one without `model`), each with a free harness name after the
+    numbered series of the harnesses of its kind (`names`: the harnesses of the folder, name
+    without `.yml` and kind, see `kinds_of_harnesses`; all of them when none has the kind; `taken`:
+    see `taken_names`; the ticked rows get the next numbers first) and the kind
+    `model` (without one: the one model the link needs, else the first of `kinds` it needs).
+    A link that a harness of that kind builds already is listed, not ticked, with the harness
+    named (`result`: `hds.block_verify.verify` of the folder; None: nothing is built)."""
+    chosen = interfaces_of(diagram, ids) if ids is not None else list(diagram.interfaces)
+    rows: list[tuple[Interface, str | None, tuple[str, ...], bool, str]] = []
+    for i in chosen:
+        if i.from_block == i.to_block:
+            continue
+        need = diagram.needed_models(i)
+        kind = model
+        note = ""
+        if kind is None and need:
+            open_ = [m for m in need if not _built_for(result, i.id, m)]
+            kind = (open_ or list(need))[0]
+        elif kind is None and need is None and kinds:
+            kind = kinds[0]  # a link to a non-flight block: any kind builds it
+        if need is not None and (kind not in need if kind is not None else not need):
+            if ids is None and kind is not None:
+                continue  # every link: only those that the model needs
+            note = f"not needed for {kind}" if need else "the two blocks have no model in common"
+        built = _built_for(result, i.id, kind)
+        if built:
+            note = "built by " + ", ".join(h.removesuffix(".yml") for h in built)
+        rows.append((i, kind, built, not note, note))
+    taken = set(taken)
+    given: dict[int, str] = {}
+    for want in (True, False):  # the ticked rows first, so that they get the next numbers
+        for n, (_i, kind, _b, tick, _note) in enumerate(rows):
+            if tick != want:
+                continue
+            same = [h for h, k in names.items() if k == kind] if kind is not None else []
+            name = next_names(same or list(names), taken, 1)[0]
+            taken.add(name.lower())
+            given[n] = name
+    return [
+        BatchRow(i.id, link_label(i), given[n], kind, built, tick, note)
+        for n, (i, kind, built, tick, note) in enumerate(rows)
+    ]
+
+
+@dataclass(frozen=True)
+class Made:
+    """One harness of New harnesses…: the interface, the file written (or that would be
+    written) and its kind."""
+
+    interface: str
+    path: Path
+    kind: str | None
+
+
+def check_names(folder: Path, rows: Sequence[BatchRow]) -> None:
+    """Raise `NewHarnessError` when a ticked row has no name, a name that is not a plain file
+    name, a name of a file of the folder or the name of another ticked row."""
+    taken = taken_names(folder)
+    seen: set[str] = set()
+    for r in rows:
+        if not r.tick:
+            continue
+        name = r.name.strip()
+        if not name:
+            raise NewHarnessError(f"{r.interface}: give the harness a name.")
+        if name in (".", "..") or any(c in name for c in '/\\:*?"<>|') or name != name.rstrip("."):
+            raise NewHarnessError(f"{r.interface}: {name} cannot be a file name.")
+        key = name.lower().removesuffix(".yml")
+        if key in taken:
+            raise NewHarnessError(
+                f"{r.interface}: {folder.name or folder} has a harness {name} already; "
+                "choose another name (no file is overwritten)."
+            )
+        if key in seen:
+            raise NewHarnessError(f"{r.interface}: two new harnesses are named {name}.")
+        seen.add(key)
+
+
+def make_harnesses(
+    diagram: Diagram,
+    folder: Path,
+    rows: Sequence[BatchRow],
+    library: Library | None = None,
+    dry_run: bool = False,
+) -> list[Made]:
+    """A new harness for each ticked row, made as `new_harness` makes one (end connectors from
+    the library devices, `harness.kind`, `harness.implements`, no wire) and written to
+    `folder/<name>.yml` with its sidecar. Every name is checked first (`check_names`), and every
+    harness is made before the first one is written, so a problem writes nothing. `dry_run`:
+    nothing is written. Raises `NewHarnessError`."""
+    check_names(folder, rows)
+    plan: list[tuple[BatchRow, HarnessDoc, Path]] = []
+    for r in rows:
+        if not r.tick:
+            continue
+        try:
+            doc = new_harness(diagram, [r.interface], r.kind, library=library)
+        except NewHarnessError as exc:
+            raise NewHarnessError(f"{r.interface}: {exc}") from exc
+        name = r.name.strip()
+        stem = name[:-4] if name.lower().endswith(".yml") else name
+        plan.append((r, doc, folder / f"{stem}.yml"))
+    if not dry_run:
+        for r, doc, path in plan:
+            if path.exists():  # made since the check (another Workbench)
+                raise NewHarnessError(f"{path.name} exists already; it is not overwritten.")
+            try:
+                doc.save(path)
+            except DocError as exc:
+                raise NewHarnessError(f"{r.interface}: {exc}") from exc
+    return [Made(r.interface, path, r.kind) for r, _doc, path in plan]
+
+
+def project_library(folder: Path, config: Path | None = None) -> Library | None:
+    """The connector library of the project folder (its config folder `config`, else `config/`
+    in the folder); None: none known or unreadable (the ends are then connectors to fill in)."""
+    from hds.config import ConfigError, library_folder
+    from hds.library import load_library
+
+    config = config or (folder / "config")
+    try:
+        lib = library_folder(config) if config.is_dir() else None
+        if lib is not None and lib.is_dir():
+            return load_library(lib)
+    except (ConfigError, LibraryError, OSError):
+        return None
+    return None

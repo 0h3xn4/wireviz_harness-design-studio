@@ -100,6 +100,7 @@ ICONS = {
     "fit": "fit",
     "check": "check",
     "new_harness": "harness",
+    "new_harnesses": "bundle",
     "implement": "implement",
     "refresh": "refresh",
     "open_harness": "open",
@@ -193,6 +194,7 @@ class EditorActions(DiagramFileCommands):
         a("check", self.show_check)
         a("open_harness", lambda: self.open_selected())
         new = a("new_harness", lambda: self.new_harness(), "Ctrl+Shift+H")
+        a("new_harnesses", lambda: self.new_harnesses())
         a("implement", lambda: self.implement())
         refresh = a("refresh", lambda: self.refresh_status(reread=True), "F5")
         for act in (new, refresh):
@@ -281,6 +283,7 @@ class EditorActions(DiagramFileCommands):
         None,
         "open_harness",
         "new_harness",
+        "new_harnesses",
         "implement",
         None,
         "export",
