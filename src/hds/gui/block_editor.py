@@ -52,7 +52,10 @@ the harness that is open in the Workbench have a yellow halo. A drag from a port
 planned link that port serves builds that link (its harness opens or starts with the dragged
 ports as end connectors); any other drag from a port, from the edge of a block or in Link mode
 adds a link. **Implement in open harness** adds the selected interfaces to `harness.implements`
-of the harness open in the Workbench."""
+of the harness open in the Workbench. **Check** says which harnesses are tied to their links by
+interface name only and offers **Tie by id…** (roadmap R54, `hds.block_tie`): after the list of
+sidecars, it writes `harness.implements` into them as one undo step, so the tie no longer depends
+on names."""
 
 from __future__ import annotations
 
@@ -114,6 +117,8 @@ class BlockEditor(EditorActions):
         self.actions_ = {}
         self.link_type = QComboBox()
         self.check_dialog = None
+        self.tie_button = None  # Tie by id… of the Check window (R54)
+        self.ties = None  # what Tie by id… writes (filled by the check)
         self._library = None
         self._lib = False  # False: not read yet
         # the status of the planned interfaces (R26): the Show choice, the harnesses of the

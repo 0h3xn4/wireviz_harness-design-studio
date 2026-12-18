@@ -166,7 +166,7 @@ cli:import-tool,flatsat/inputs/tool-format/W208-tool.yaml,File > Open… (a harn
 cli:blocks check,flatsat/system.blocks.yaml,System tab: Check,blocks check flatsat
 cli:blocks list,flatsat/system.blocks.yaml,System tab: Export list…,blocks list flatsat
 cli:blocks export,flatsat/system.blocks.yaml,"System tab: Export picture…, Export subsystem picture…",blocks export flatsat -o out
-cli:blocks verify,flatsat/system.blocks.yaml,System tab: the lines show done or open (Read harnesses again),blocks verify flatsat
+cli:blocks verify,flatsat/system.blocks.yaml,"System tab: the lines show done or open (Read harnesses again); Check > Tie by id… for harnesses tied by name only",blocks verify flatsat; blocks verify flatsat --tie --dry-run
 cli:blocks diff,flatsat/system.blocks.yaml,"- (compare with a Git revision, for a review)",blocks diff flatsat --since v6.26.0
 cli:blocks rename,flatsat/system.blocks.yaml,"System tab: the side panel of a block: Name (a window lists the sidecars that name it: Change them too, Only here)",blocks rename OBC OBC-A flatsat
 cli:rename-connector,flatsat/W204.yml,"Inspector of a connector: ID (a window lists the other half of the inline pair; it follows at the save)",rename-connector flatsat/W204.yml P2 P20
@@ -210,7 +210,7 @@ menu:add_splice,flatsat/W206.yml,Insert > Add splice (SP1),
 menu:add_solder_joint,flatsat/W201.yml,Insert > Add solder joint… (S1),
 menu:split_wire,flatsat/W206.yml,Insert > Split wire at a splice (a wire to SP1 and on),
 menu:library,flatsat/library/,Insert > Connector library…,library list; library add; library save; library update
-menu:devices,flatsat/library/,Insert > Devices…,library devices; library add-device; library import-device; library import-kicad
+menu:devices,flatsat/library/,"Insert > Devices… (Add to harness, New device…, Edit device…, Remove device…, Import table…)",library devices; library add-device; library import-device; library import-kicad
 menu:save_device,flatsat/library/OBC.yml,"Insert > Save as device… (or right-click a connector): the selected harness connectors as one library device, to check and save; Insert > Devices…: New device… / Edit device… for a device made or changed by hand",library import-device
 menu:wire,flatsat/W101.yml,Insert > Wire,
 menu:connect_signals,flatsat/W106.yml,Insert > Connect by signal names… (the wheel maker's RS422_TXA to TX+: naming.json),
@@ -267,7 +267,7 @@ system:add_subsystem,flatsat/system.blocks.yaml,"System tab: Subsystem (Power, A
 system:insert_subsystem,flatsat/system.blocks.yaml,System tab: Insert subsystem… (a subsystem with its blocks, such as the EGSE bench, from another diagram),
 system:copies,flatsat/system.blocks.yaml,System tab: Add copies… (more blocks like RW1),
 system:link,flatsat/system.blocks.yaml,System tab: Link (IF-1 to IF-16),
-system:check,flatsat/system.blocks.yaml,System tab: Check,blocks check
+system:check,flatsat/system.blocks.yaml,"System tab: Check (Tie by id… writes harness.implements for harnesses tied by name only)",blocks check; blocks verify --tie
 system:new_harness,flatsat/W105.yml,"System tab: select a link, New harness… (W105 from IF-8)",
 system:implement,flatsat/W204.meta.yaml,System tab: Implement in open harness (W204 and W205 both implement IF-15),
 system:refresh,flatsat/system.blocks.yaml,System tab: Read harnesses again (16 of 16 done),blocks verify
@@ -275,7 +275,7 @@ system:open_harness,flatsat/W107.yml,"System tab: select a link, Open harness",
 system:types,flatsat/config/types.json,System tab: Types…,types
 system:add_port,flatsat/library/PCDU.yml,System tab: right-click a block > Add port… (writes a connector of its library device),
 system:edit_port,flatsat/library/PCDU.yml,System tab: double-click a port (Edit port…),
-system:remove_port,flatsat/library/PCDU.yml,System tab: right-click a port > Remove port,
+system:remove_port,flatsat/library/PCDU.yml,"System tab: right-click a port > Remove port (the last port leaves the device with no ports; the block keeps it)",
 system:add_bend,flatsat/system.blocks.yaml,System tab: drag a selected link or right-click > Add bend point,
 system:remove_bend,flatsat/system.blocks.yaml,System tab: double-click a bend point square,
 system:straighten,flatsat/system.blocks.yaml,System tab: right-click a link > Straighten link,

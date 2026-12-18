@@ -43,7 +43,7 @@
     harness-design-studio blocks check [DIR] [--config DIR] [--json]
     harness-design-studio blocks list [DIR] [--export FILE] [--json]
     harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT] [--subsystem NAME]
-    harness-design-studio blocks verify [DIR] [--model MODEL] [--json]
+    harness-design-studio blocks verify [DIR] [--model MODEL] [--json] [--tie [--dry-run]]
     harness-design-studio blocks diff [DIR] --since REV [--export FILE.ods|FILE.txt]
     harness-design-studio gui [file]
 
@@ -869,7 +869,7 @@ def library_devices(args: argparse.Namespace, folder: Path) -> int:
     found = devices(lib, exclude)
     for d in found:
         count = f"{len(d.connectors)} connector" + ("" if len(d.connectors) == 1 else "s")
-        _out(f"{d.name}: {count}")
+        _out(f"{d.name}: {count}" if d.connectors else f"{d.name}: no connector yet")
         for e in d.entries:
             what = ", ".join(x for x in (e.type, e.subtype) if x) or "no type"
             pins = f"{len(e.pins)} pin" + ("" if len(e.pins) == 1 else "s")
@@ -1320,9 +1320,39 @@ def _blocks_verify(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     known = diagram.types.offered_models(m for b in diagram.blocks for m in b.models)
     if model is not None and model not in known:
         raise UsageError(f"--model: give one of {', '.join(known)}.")
-    result = verify(diagram, load_views(folder))
+    if args.dry_run and not args.tie:
+        raise UsageError("--dry-run goes with --tie.")
+    if args.tie and args.json:
+        raise UsageError("--tie lists what it writes as text: give it without --json.")
+    views = load_views(folder)
+    result = verify(diagram, views)
     sys.stdout.write(result.json(args.model) if args.json else result.text(args.model))
+    if args.tie:
+        _blocks_tie(folder, diagram, views, result, args.dry_run)
     return FAIL if result.errors else OK
+
+
+def _blocks_tie(folder: Path, diagram: Any, views: Any, result: Any, dry_run: bool) -> None:
+    """`blocks verify --tie`: write `harness.implements` into the sidecars of the harnesses that
+    the diagram ties by interface name only (roadmap R54); the list comes first, --dry-run
+    writes nothing. A harness that cannot be tied without doubt is listed and left."""
+    from hds import project_rename
+    from hds.block_tie import offer_ties
+
+    offer = offer_ties(folder, diagram, views, result)
+    if not offer.ties and not offer.left:
+        _out("tie by id: every harness is tied by id already, or by nothing")
+        return
+    _out("tie by id:")
+    for line in offer.lines:
+        _out(f"  {line}")
+    if dry_run:
+        _out("dry run: nothing written")
+        return
+    written = project_rename.apply(offer.plan)
+    if written:
+        n = len(written)
+        _out(f"tied {n} harness{'' if n == 1 else 'es'} by id (each sidecar has a .bak copy)")
 
 
 def _types_folders(args: argparse.Namespace) -> tuple[Path, Path]:
@@ -2028,6 +2058,13 @@ def build_parser() -> argparse.ArgumentParser:
         "a model of config/types.json",
     )
     q.add_argument("--json", action="store_true", help="the result as JSON")
+    q.add_argument(
+        "--tie",
+        action="store_true",
+        help="write harness.implements into the sidecar of each harness that is tied to its "
+        "interfaces by name only, so the tie no longer depends on names (the list comes first)",
+    )
+    q.add_argument("--dry-run", action="store_true", help="with --tie: show what would change only")
     q = acts.add_parser(
         "diff",
         help="list the subsystems, blocks and interfaces that changed since a Git revision; "

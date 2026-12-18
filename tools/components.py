@@ -95,6 +95,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("changes", ("hds.interface_changes",)),  # the interfaces of now against a Git revision
     # the harnesses of a project against its planned block diagram: reads the interfaces
     ("diagram", ("hds.block_verify",)),
+    # the harnesses that the diagram ties by name only, tied by id (writes sidecars, list first)
+    ("tie", ("hds.block_tie",)),
     # a new harness from interfaces of the block diagram: its end connectors from the library
     ("connect", ("hds.block_harness",)),
     # the ports of the blocks: the box connectors of the library devices and of built harnesses
@@ -138,6 +140,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.block_verify": (
         "The block diagram, the harnesses of its project folder (`HarnessView`)",
         "Per planned interface and model: done, open or problem; findings (text, JSON)",
+    ),
+    "hds.block_tie": (
+        "The block diagram, the harnesses of its folder tied to it by interface name",
+        "The `harness.implements` ids to write into their sidecars (a plan; the list first)",
     ),
     "hds.block_harness": (
         "Interfaces of the block diagram, the connector library, the model",

@@ -93,6 +93,7 @@ To set the label and the kind, write them in the sidecar, for example `harness: 
 
 - The rule `interface-tie` checks each id: the block diagram has it, a connector of the harness mates each of its two blocks (`mates_device` is the block name; for an interface split at inline connectors, a connector of a harness of the chain, see [Inline connectors](#inline-connectors)), the harness kind is a model of both blocks (for a link between two flight blocks; a link to an EGSE, GSE or facility block takes any kind), and no other harness of the folder of the same kind implements it too. A problem is an error, so it blocks `drc --release` and `drc --project --release`. A harness without a kind is a warning.
 - `blocks verify` counts a harness with `implements` for exactly those interfaces, whatever the interface names of its connectors say. A harness without `implements` is still matched by device pair and interface name.
+- **Tie by id…** of the System tab Check window and `blocks verify --tie` write it for the harnesses that are tied by interface name only, after the list (roadmap R54).
 - In the Workbench, **New harness…** of the block diagram writes it, with the kind; **Implement in open harness** adds the selected interfaces; the Inspector shows it as **Implements** (ids separated by commas) with what each interface is, and **Show in block diagram**.
 - Without `implements`, the rule is not checked. An empty list is no list: the key is left out.
 

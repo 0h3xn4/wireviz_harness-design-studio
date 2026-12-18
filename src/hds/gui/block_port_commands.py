@@ -31,7 +31,6 @@ from hds.library import (
     add_device_port,
     check_name,
     edit_device_port,
-    last_port,
     make_library,
     remove_device_port,
     restore,
@@ -295,7 +294,8 @@ class PortCommands(HarnessCommands):
 
     def remove_port(self, block: str, connector: str) -> bool:
         """Remove port: the connector goes from the device of `block` (asks first when
-        harnesses plug into it). Undo brings it back."""
+        harnesses plug into it). The last port leaves the device with no ports: the device
+        file stays, so the block keeps its device (HF2-21, R54). Undo brings it back."""
         port = self._device_port(block, connector)
         if port is None:
             return False
@@ -303,11 +303,6 @@ class PortCommands(HarnessCommands):
             self.show_message(S.BLK_PORT_KEPT)
             return False
         device, _exists = self.device_for(block)
-        folder = self.library_dir()
-        last = folder is not None and last_port(folder, device, connector)
-        if last and not self.ask_remove_device(block, device, connector):
-            self.show_message(S.BLK_PORT_KEPT)
-            return False
         done = self._port_change(
             S.BLK_UNDO_PORT_REMOVE.format(block=block, port=connector),
             device,
@@ -318,26 +313,8 @@ class PortCommands(HarnessCommands):
             return False
         if done is True:
             self.show_message(
-                S.BLK_PORT_REMOVED_DEVICE.format(port=connector, block=block, device=device)
+                S.BLK_PORT_REMOVED_LAST.format(port=connector, block=block, device=device)
             )
         else:
             self.show_message(S.BLK_PORT_REMOVED.format(port=connector, block=block, device=device))
         return True
-
-    def ask_remove_device(self, block: str, device: str, connector: str) -> bool:
-        """True when the person removes the last port of a device, and with it the device file
-        of the library (HF2-21): the question names the blocks that share the device."""
-        others = self.sharing(block, device)
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle(S.BLK_PORT_LAST_TITLE)
-        text = S.BLK_PORT_LAST_TEXT.format(port=connector, device=device)
-        if others:
-            text += " " + S.BLK_PORT_LAST_SHARED.format(blocks=", ".join(others))
-        box.setText(text)
-        go = box.addButton(S.BLK_PORT_LAST_GO, QMessageBox.ButtonRole.DestructiveRole)
-        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
-        box.setDefaultButton(cancel)
-        name_controls(box)
-        box.exec()
-        return box.clickedButton() is go

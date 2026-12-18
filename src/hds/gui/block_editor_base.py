@@ -50,6 +50,7 @@ from hds import block_edit, project_rename
 from hds.adapter import HarnessView
 from hds.block_outputs import LinkStatus, item_key, list_rows
 from hds.block_ports import Port, block_ports, port_of
+from hds.block_tie import TieOffer
 from hds.block_verify import ANY, DONE, OPEN, Verification, link_status, short, verify
 from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, Diagram
 from hds.connection_list import ViewCache
@@ -108,6 +109,27 @@ class DiagramStep(QUndoCommand):
         self.selected = list(self.editor.canvas.selected)
         self.editor._show(self.before, self.selected_before)
         self.editor.canvas.reveal(self.editor.canvas.selected)
+
+
+class TieStep(DiagramStep):
+    """Tie by id (R54): the sidecars of the harnesses tied by name get `harness.implements`.
+    The diagram does not change; undo writes the sidecars back as they were, redo as the tie
+    left them, each only while it holds what the step left (a sidecar saved since is left as
+    it is, and a message box says so)."""
+
+    def redo(self) -> None:
+        if self.files is not None:
+            self.editor.tie_files(self.files, again=self._pushed)
+        files, self.files = self.files, None
+        super().redo()
+        self.files = files
+
+    def undo(self) -> None:
+        if self.files is not None:
+            self.editor.tie_files(self.files, back=True)
+        files, self.files = self.files, None
+        super().undo()
+        self.files = files
 
 
 class PortStep(DiagramStep):
@@ -221,6 +243,8 @@ class EditorBase(QWidget):
     actions_: dict[str, QAction]
     link_type: QComboBox
     check_dialog: TextDialog | None
+    tie_button: QPushButton | None  # Tie by id… of the Check window (R54)
+    ties: TieOffer | None  # what Tie by id… writes (filled by the check)
     _library: list[str] | None
     _lib: Library | None | bool  # False: not read yet
     # the status of the planned interfaces (R26): the Show choice, the harnesses of the folder
@@ -668,6 +692,35 @@ class EditorBase(QWidget):
         if left:
             self.warn_files(S.CARRY_LEFT.format(files=files_text([p.name for p in left])))
         self.read_harnesses(force=True)
+        if changes:
+            self.sidecars_written.emit(changes)
+
+    def tie_files(self, plan: project_rename.Plan, again: bool = False, back: bool = False) -> None:
+        """Write the sidecars of a Tie by id (`again`: after an Undo; `back`: the Undo itself).
+        A sidecar that changed since is left as it is, and a message box says so."""
+        try:
+            if back:
+                done, left = project_rename.undo(plan)
+            elif again:
+                done, left = project_rename.redo(plan)
+            else:
+                done, left = project_rename.apply(plan), []
+        except OSError as exc:
+            self.show_message(
+                S.CARRY_FAILED.format(error=disk_message(exc, Path(exc.filename or self.folder)))
+            )
+            return
+        names = [p.name for p in done]
+        if names:
+            self.show_message(
+                S.BLK_TIE_UNDONE.format(files=files_text(names))
+                if back
+                else S.BLK_TIE_DONE.format(n=len(names), files=files_text(names))
+            )
+        if left:
+            self.warn_files(S.BLK_TIE_FILES_LEFT.format(files=files_text([p.name for p in left])))
+        self.read_harnesses(force=True)
+        changes = [c.reverse() if back else c for c in plan.changes if c.path in done]
         if changes:
             self.sidecars_written.emit(changes)
 

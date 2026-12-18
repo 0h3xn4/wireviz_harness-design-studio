@@ -12,15 +12,27 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QGuiApplication, QImage, QKeySequence
-from PySide6.QtWidgets import QFileDialog, QInputDialog, QLabel, QMenu, QToolBar, QToolButton
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QInputDialog,
+    QLabel,
+    QMenu,
+    QMessageBox,
+    QPushButton,
+    QToolBar,
+    QToolButton,
+)
 
 from hds import block_edit
 from hds.block_outputs import png, subsystem_stem, write_drawing, write_list
+from hds.block_tie import TieOffer
 from hds.blocks import BLOCK_TYPES
 from hds.files import disk_message
 from hds.gui import strings as S
-from hds.gui.block_editor_base import STEM
+from hds.gui.a11y import name_controls
+from hds.gui.block_editor_base import STEM, TieStep
 from hds.gui.block_file_commands import DiagramFileCommands
+from hds.gui.carry_dialog import MAX_LINES
 from hds.gui.dialogs import TextDialog
 from hds.gui.icons import icon
 from hds.gui.theme import current_theme
@@ -413,7 +425,9 @@ class EditorActions(DiagramFileCommands):
 
     # ---- the check -------------------------------------------------------------------------
     def check_text(self) -> str:
-        """The problems of the diagram, then the harnesses of the folder against it."""
+        """The problems of the diagram, then the harnesses of the folder against it, then the
+        harnesses tied by name only that Tie by id… can tie by id (R54)."""
+        self.ties = None
         library = self.library_devices() if self.diagram.library_links() else None
         known = self.known_requirements() if self.diagram.items_with_reqs() else None
         problems = self.diagram.check(library or None, known)
@@ -425,21 +439,89 @@ class EditorActions(DiagramFileCommands):
         elif not any(self.folder.glob("*.yml")):
             lines.append(S.BLK_CHECK_NO_HARNESS)
         else:
+            from hds.block_tie import offer_ties
             from hds.block_verify import verify
 
             try:
-                result = verify(self.diagram, self._view_cache.load(self.folder))
+                views = self._view_cache.load(self.folder)
+                result = verify(self.diagram, views)
             except (OSError, ValueError) as exc:
                 lines.append(S.BLK_CHECK_UNREADABLE.format(error=exc))
             else:
                 lines.append(result.text().rstrip("\n"))
+                self.ties = offer_ties(self.folder, self.diagram, views, result)
+                lines += self._tie_lines(self.ties)
         return "\n".join(lines)
+
+    @staticmethod
+    def _tie_lines(offer: TieOffer) -> list[str]:
+        """What the Check window says about the harnesses tied by name only."""
+        if offer.empty and not offer.left:
+            return []
+        out = [""]
+        if offer.ties:
+            names = ", ".join(t.harness for t in offer.ties)
+            out.append(S.BLK_TIE_OFFER.format(n=len(offer.ties), harnesses=names))
+        if offer.left:
+            out.append(S.BLK_TIE_LEFT_HEAD)
+            out += [f"  {x.text()}" for x in offer.left]
+        return out
 
     def show_check(self) -> TextDialog:
         text = self.check_text()
         if self.check_dialog is None:
-            self.check_dialog = TextDialog(S.BLK_CHECK_TITLE, text, self)
+            self.tie_button = QPushButton(S.BLK_TIE)
+            self.tie_button.setToolTip(S.BLK_TIE_TIP)
+            self.tie_button.clicked.connect(lambda: self.tie_by_id())
+            self.check_dialog = TextDialog(S.BLK_CHECK_TITLE, text, self, [self.tie_button])
         else:
             self.check_dialog.text.setText(text)
+        self._show_tie_button()
         self.check_dialog.present()
         return self.check_dialog
+
+    def _show_tie_button(self) -> None:
+        if self.tie_button is not None:
+            self.tie_button.setVisible(self.ties is not None and not self.ties.empty)
+
+    # ---- tie by id (R54) ---------------------------------------------------------------------
+    def ask_tie(self, offer: TieOffer) -> bool:
+        """True when the person writes the ties (*Tie by id*, the default); the question lists
+        the sidecars that change first."""
+        lines = offer.lines
+        shown = lines[:MAX_LINES]
+        if len(lines) > MAX_LINES:
+            shown.append(S.CARRY_MORE.format(n=len(lines) - MAX_LINES))
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.BLK_TIE_TITLE)
+        box.setText(S.BLK_TIE_TEXT.format(lines="\n".join(shown)))
+        go = box.addButton(S.BLK_TIE_GO, QMessageBox.ButtonRole.AcceptRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(go)
+        box.setEscapeButton(cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def tie_by_id(self) -> bool:
+        """Tie by id…: write `harness.implements` into the sidecars of the harnesses that the
+        diagram ties by name only, after the list (one undo step). False: nothing written."""
+        if self.read_only:
+            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            return False
+        self.check_text()  # the files can have changed since the Check window was filled
+        offer = self.ties
+        if offer is None or offer.empty:
+            self.show_message(S.BLK_TIE_NOTHING)
+            return False
+        if not self.ask_tie(offer):
+            self.show_message(S.BLK_TIE_KEPT)
+            return False
+        step = TieStep(self, self.diagram, self.diagram, S.BLK_UNDO_TIE, offer.plan)
+        step.selected = list(self.canvas.selected)
+        self.undo_stack.push(step)
+        if self.check_dialog is not None and self.check_dialog.isVisible():
+            self.check_dialog.text.setText(self.check_text())
+            self._show_tie_button()
+        return True
