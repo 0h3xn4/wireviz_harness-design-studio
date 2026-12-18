@@ -8,7 +8,7 @@ This page lists the documents of this repository. The repository holds WireViz (
 | --- | --- |
 | [Repository README](../README.md) | What Harness Design Studio is, how to install and start it, what it can do, and its status and licence |
 | [Quick start](QUICK_START.md) | The two ways in: plan the system (block diagram) or build a harness (from a link, with library connectors); the setup lines of the start card; F1 in every window |
-| [Getting started](GETTING_STARTED.md) | The first steps in the Workbench and on the command line: a small harness, save, check, waive, export; the block diagram of a project; your own types, label pattern and team standard |
+| [Getting started](GETTING_STARTED.md) | The first steps in the Workbench and on the command line: a small harness, save, check, waive, export; the block diagram of a project (highlight, fold, redundant pairs, lines, link sums, Import list, new harnesses from the links); your own types, harness fields, label pattern and team standard |
 | [Command line reference](CLI.md) | Each command and option of Harness Design Studio, the exit codes and the outputs |
 | [Sidecar and config format](META_FORMAT.md) | Each key of `<harness>.meta.yaml` and of the `config/` files, inline connectors, requirement IDs and team standards |
 | [Block diagram format](BLOCKS_FORMAT.md) | Each key of `system.blocks.yaml`, the block diagram of a project (blocks, subsystems, interfaces), your own types (`config/types.json`), its check and the harnesses against it |

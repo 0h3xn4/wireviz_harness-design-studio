@@ -22,16 +22,8 @@ import yaml
 from hds import schema
 from hds.block_changes import compare
 from hds.block_edit import placed
-from hds.block_outputs import (
-    SPREAD,
-    Line,
-    Text,
-    _lines,
-    drawing,
-    layout,
-    svg,
-    text_width,
-)
+from hds.block_outputs import SPREAD, Line, Text, drawing, layout, svg, text_width
+from hds.block_outputs.router import _lines
 from hds.blocks import (
     FILE_NAME,
     LINE_STYLES,

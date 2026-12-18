@@ -244,7 +244,7 @@ def test_one_reader_reads_every_ods_input() -> None:
     module of hds parses the XML of an `.ods` table. `hds.ods.verify` is the exception on purpose:
     the independent check of the plan that hds writes reads the whole package a second time."""
     src = ROOT / "src" / "hds"
-    for name in ("library.py", "wires_io.py"):
+    for name in ("library/device_import.py", "wires_io.py"):
         tree = ast.parse((src / name).read_text(encoding="utf-8"))
         imported = {
             n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module

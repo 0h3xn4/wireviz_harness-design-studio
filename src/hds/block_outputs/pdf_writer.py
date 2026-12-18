@@ -1,0 +1,239 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The block diagram on one landscape PDF page for a review (R63), and `write_drawing`, which
+writes the drawing as SVG, PNG or PDF by the suffix of the file."""
+
+from __future__ import annotations
+
+import zlib
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+from hds.block_outputs.base import (
+    FRAME_STROKE,
+    MUTED,
+    PAPER,
+    SEP,
+    SMALL_SIZE,
+    ChangeMarks,
+    LinkStatus,
+    Text,
+    _font,
+)
+from hds.block_outputs.picture import drawing
+from hds.block_outputs.render import png, raster, svg
+from hds.blocks import FILE_NAME, Diagram
+from hds.files import atomic_write, atomic_write_bytes
+from hds.git_show import git_revision
+
+# the PDF (roadmap R63): one landscape sheet, see `write_pdf`
+PAPERS: dict[str, tuple[float, float]] = {"A3": (420.0, 297.0), "A4": (297.0, 210.0)}  # mm
+DEFAULT_PAPER = "A3"
+PDF_DPI = 300
+PAGE_MARGIN = 10.0  # mm, around the page
+HEADING_MM = 3.5  # mm, the height of the text of the title line
+HEADING_GAP = 4.0  # mm, between the title line and the drawing
+MAX_ENLARGE = 2.0  # a small drawing grows to at most twice its size on screen (96 units/inch)
+
+
+def write_drawing(
+    diagram: Diagram,
+    path: str | Path,
+    status: Mapping[str, LinkStatus] | None = None,
+    subsystem: str | None = None,
+    paper: str = DEFAULT_PAPER,
+    marks: ChangeMarks | None = None,
+) -> Path:
+    """Write the drawing to `path`; its suffix (`.svg`, `.png` or `.pdf`) chooses the format
+    (`status`, `subsystem`, `marks`: see `drawing`; `paper`: the sheet of a PDF, see
+    `write_pdf`, which also gives the height of the smallest text)."""
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix == ".svg":
+        atomic_write(path, svg(diagram, status, subsystem, marks), backup=False)
+    elif suffix == ".png":
+        data = png(diagram, status=status, subsystem=subsystem, marks=marks)
+        atomic_write_bytes(path, data, backup=False)
+    elif suffix == ".pdf":
+        write_pdf(diagram, path, status, subsystem, paper, marks=marks)
+    else:
+        raise ValueError(f"{path.name}: give a file .svg, .png or .pdf for the drawing.")
+    return path
+
+
+# ---- the PDF (roadmap R63) ----------------------------------------------------------------------
+# One landscape page for a review: the title line (project, file, Git revision, date) at the top,
+# under it the drawing, fitted to the sheet and painted by `raster` (Pillow) at 300 dpi. It is a
+# picture in a PDF (lossless, Flate), so nothing new is needed and nothing leaves the computer.
+
+
+@dataclass(frozen=True)
+class PdfPage:
+    """A written PDF: where, on which sheet, and how high its smallest text is printed."""
+
+    path: Path
+    paper: str
+    text_mm: float  # the smallest text of the drawing (a connector or line label), in mm
+
+
+def page_heading(
+    folder: str | Path,
+    subsystem: str | None = None,
+    today: date | None = None,
+    revision: str | None | bool = True,
+) -> str:
+    """The title line of a PDF of the block diagram of `folder`: the project (the folder name),
+    the file (and the subsystem), the Git revision of the file (`hds.git_show.git_revision`;
+    "not in Git" without one) and the date. `revision`: True reads it from Git; a text or None
+    gives it (the tests)."""
+    folder = Path(folder)
+    if revision is True:
+        revision = git_revision(folder / FILE_NAME)
+    what = FILE_NAME if subsystem is None else f"{FILE_NAME}, subsystem {subsystem}"
+    rev = f"Git {revision}" if revision else "not in Git"
+    day = (today or date.today()).isoformat()
+    name = folder.resolve().name or str(folder)
+    return SEP.join((f"Project {name}", what, rev, day))
+
+
+def folded_note(diagram: Diagram, subsystem: str | None = None) -> str:
+    """`folded: AOCS, Power` for the subsystems drawn folded on the page (those that no
+    folded subsystem holds; in a subsystem picture those inside it), "" for none: a review
+    board sees that units and links are not on the page (HF4-24)."""
+    names = [
+        s.name
+        for s in diagram.subsystems
+        if s.folded
+        and diagram.fold_of(s.name) is None
+        and (subsystem is None or subsystem in diagram.path(s.name))
+    ]
+    return f"folded: {', '.join(names)}" if names else ""
+
+
+def _with_folds(heading: str, diagram: Diagram, subsystem: str | None) -> str:
+    note = folded_note(diagram, subsystem)
+    return SEP.join(x for x in (heading, note) if x)
+
+
+def _mm(v: float) -> int:
+    """`v` millimetres in pixels at PDF_DPI."""
+    return round(v / 25.4 * PDF_DPI)
+
+
+def pdf_page(
+    diagram: Diagram,
+    status: Mapping[str, LinkStatus] | None = None,
+    subsystem: str | None = None,
+    paper: str = DEFAULT_PAPER,
+    heading: str = "",
+    marks: ChangeMarks | None = None,
+) -> tuple[Image.Image, float]:
+    """The page of the PDF as an image at PDF_DPI, and the height of its smallest text in mm.
+    `paper`: a key of PAPERS (landscape); `heading`: the title line (`page_heading`); `marks`:
+    see `drawing` (the title line then says which revision the marks compare with)."""
+    if marks is not None and heading:
+        heading += SEP + f"changes since {marks.rev} marked"
+    if paper not in PAPERS:
+        raise ValueError(f"{paper}: the paper is one of {', '.join(PAPERS)}.")
+    w_mm, h_mm = PAPERS[paper]
+    page = Image.new("RGB", (_mm(w_mm), _mm(h_mm)), PAPER)
+    margin = _mm(PAGE_MARGIN)
+    top = margin
+    if heading:
+        draw = ImageDraw.Draw(page)
+        size = float(_mm(HEADING_MM))
+        room = page.width - 2 * margin
+        size = min(size, size * room / max(1.0, float(_font(size).getlength(heading))))
+        draw.text((margin, top), heading, fill=MUTED, font=_font(size), anchor="lt")
+        top += round(size * 1.3)
+        draw.line((margin, top, page.width - margin, top), fill=FRAME_STROKE, width=_mm(0.25))
+        top += _mm(HEADING_GAP)
+    d = drawing(diagram, status, subsystem, marks)
+    room_w, room_h = page.width - 2 * margin, page.height - top - margin
+    scale = min(room_w / d.width, room_h / d.height, MAX_ENLARGE * PDF_DPI / 96)
+    picture = raster(d, scale)
+    page.paste(picture, (margin + (room_w - picture.width) // 2, top))
+    smallest = min((t.size for t in d.shapes if isinstance(t, Text)), default=SMALL_SIZE)
+    return page, smallest * scale / PDF_DPI * 25.4
+
+
+def pdf(
+    diagram: Diagram,
+    status: Mapping[str, LinkStatus] | None = None,
+    subsystem: str | None = None,
+    paper: str = DEFAULT_PAPER,
+    heading: str = "",
+    marks: ChangeMarks | None = None,
+) -> bytes:
+    """The PDF bytes of one page (`pdf_page`). The same diagram and title line always give the
+    same bytes: the file holds no date of its own (the date is in the title line). The title
+    line names the folded subsystems (`folded_note`, HF4-24)."""
+    heading = _with_folds(heading, diagram, subsystem)
+    page, _ = pdf_page(diagram, status, subsystem, paper, heading, marks)
+    return _pdf_bytes(page, heading or (diagram.title or FILE_NAME))
+
+
+def write_pdf(
+    diagram: Diagram,
+    path: str | Path,
+    status: Mapping[str, LinkStatus] | None = None,
+    subsystem: str | None = None,
+    paper: str = DEFAULT_PAPER,
+    heading: str | None = None,
+    marks: ChangeMarks | None = None,
+) -> PdfPage:
+    """Write the PDF to `path`. `heading`: the title line; None makes it for the folder of
+    `path`'s diagram (`page_heading` of the folder of `path`); `marks`: see `drawing`. The title
+    line names the folded subsystems (`folded_note`, HF4-24)."""
+    path = Path(path)
+    if heading is None:
+        heading = page_heading(path.parent, subsystem)
+    heading = _with_folds(heading, diagram, subsystem)
+    page, text_mm = pdf_page(diagram, status, subsystem, paper, heading, marks)
+    atomic_write_bytes(path, _pdf_bytes(page, heading), backup=False)
+    return PdfPage(path, paper, text_mm)
+
+
+def _pdf_text(text: str) -> bytes:
+    """A PDF text string (UTF-16 with its byte order mark, in hex): any character fits."""
+    return b"<FEFF" + text.encode("utf-16-be").hex().upper().encode() + b">"
+
+
+def _pdf_bytes(image: Image.Image, title: str) -> bytes:
+    """A PDF of one page that shows `image` at PDF_DPI (Flate, lossless), with `title` in its
+    document information."""
+    w_pt, h_pt = (f"{v * 72 / PDF_DPI:.2f}" for v in image.size)
+    data = zlib.compress(image.tobytes(), 6)
+    content = f"q {w_pt} 0 0 {h_pt} 0 0 cm /Im0 Do Q".encode()
+    image_head = (
+        f"<< /Type /XObject /Subtype /Image /Width {image.width} /Height {image.height} "
+        f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length {len(data)} >>"
+    )
+    info = b"<< /Title %s /Creator %s >>" % (_pdf_text(title), _pdf_text("Harness Design Studio"))
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w_pt} {h_pt}] "
+        f"/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>".encode(),
+        image_head.encode() + b"\nstream\n" + data + b"\nendstream",
+        f"<< /Length {len(content)} >>".encode() + b"\nstream\n" + content + b"\nendstream",
+        info,
+    ]
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    count = len(objects) + 1
+    out += f"xref\n0 {count}\n0000000000 65535 f \n".encode()
+    out += "".join(f"{at:010d} 00000 n \n" for at in offsets).encode()
+    out += (
+        f"trailer\n<< /Size {count} /Root 1 0 R /Info {len(objects)} 0 R >>\n"
+        f"startxref\n{xref}\n%%EOF\n"
+    ).encode()
+    return bytes(out)

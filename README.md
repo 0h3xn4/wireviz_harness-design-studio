@@ -186,12 +186,13 @@ open a harness of the project, or a `system.blocks.yaml` with **File > Open…**
 all models: built (with the harness names), not built yet, or a problem. Double-click a built
 interface to open its harness, or one not built yet to start it: the Workbench opens a new
 harness with only its end connectors, its kind and the interfaces that it implements. **New harness…**
-(`Ctrl+Shift+H`) starts one harness for several selected interfaces. On the command line,
+(`Ctrl+Shift+H`) starts one harness for several selected interfaces, and **Diagram > New harnesses…**
+makes one harness file for each link not built yet. On the command line,
 `harness-design-studio blocks verify` lists each planned interface as done, open or a problem,
 and `blocks diff --since v2` lists what changed in the plan since the tag `v2`. To see it all
 on an example, select **File > Open example…** and choose `project/` (work in progress) or `flatsat/` (a finished project). The steps are in [Part C of Getting started](docs/GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers).
 
-![The System tab with the flatsat example: subsystems Power, AOCS, Avionics, Payload and EGSE bench, every link solid with its harness name, the box connectors as ports on the block edges, and the legend of block and interface types](docs/images/system-tab.png)
+![The System tab with the flatsat example: subsystems Power, Avionics, Payload and EGSE bench and the folded subsystem AOCS drawn as one box, every link solid with its harness name, the box connectors as ports on the block edges, and the legend of block and interface types](docs/images/system-tab.png)
 
 ## What you can do
 
@@ -205,8 +206,9 @@ lists each command with its Workbench entry, or the reason why it has none.
 | Draw connectors, splices, solder joints and wires; group wires into cables and bundles; edit the values in the Inspector; undo and redo | [Getting started](docs/GETTING_STARTED.md#part-a-the-workbench) |
 | Paste or import a wire list (CSV, TSV, XLSX or ODS); export it as CSV | [`wires`](docs/CLI.md#harness-design-studio-wires) |
 | Review the pins of each connector and where they go in the *Pin matrix* tab | [Review the Pin matrix](docs/GETTING_STARTED.md#review-the-pin-matrix) |
-| Keep connectors and the devices (units) with all their connectors in a library folder; make a device from a table or a KiCad netlist; warn when a connector drifts from its library entry | [`library`](docs/CLI.md#harness-design-studio-library) |
-| Import a harness and the part templates of the tool format | [`import-tool`](docs/CLI.md#harness-design-studio-import-tool) |
+| Keep connectors and the devices (units) with all their connectors in a library folder; make a device from a table or a KiCad netlist; add a library connector with **Add connector** (`Ctrl+K`, **From library**); warn when a connector drifts from its library entry | [`library`](docs/CLI.md#harness-design-studio-library) |
+| See which harnesses of the project use a library connector, and update it in all of them at once (`library used`, `library update --project`, **Update harnesses of the project…**) | [Where an entry is used](docs/CLI.md#where-an-entry-is-used) |
+| Import a harness and the part templates of the tool format, one file or a whole folder; import a new revision over the harness and keep what you added in HDS | [`import-tool`](docs/CLI.md#harness-design-studio-import-tool) |
 | Import a parts list (CSV, TSV, JSON or XLSX) into `parts.json`, with its source | [`import-parts`](docs/CLI.md#harness-design-studio-import-parts) |
 
 ### Check
@@ -223,33 +225,38 @@ lists each command with its Workbench entry, or the reason why it has none.
 | What | How-to |
 |---|---|
 | The diagram (SVG, PNG), the HTML page and the BOM, made by WireViz, with the revision on the drawing | [`render`](docs/CLI.md#harness-design-studio-render) |
-| The harness plan, an `.ods` file: open items, production, pin matrix, cut list, BOM, mass and length budget, pinout, labels, test, review and provenance | [`plan`](docs/CLI.md#harness-design-studio-plan) |
+| The harness plan, an `.ods` file: open items, production, pin matrix, cut list, BOM, mass and length budget, pinout, labels, test, review and provenance; a plan with written test results is never replaced without `--force`, and then kept as a dated copy | [`plan`](docs/CLI.md#harness-design-studio-plan) |
 | All outputs in one go, with a provenance file that shows if they are still current | [`export`](docs/CLI.md#harness-design-studio-export) |
 
 ### A project: a folder of harnesses
 
 | What | How-to |
 |---|---|
-| A status table of all harnesses: kind, revision, open findings, release blockers, mass, whether the outputs are current and how many test results are written in each plan (`drc --project`, with `--release` to stop while any harness has a blocker; in the Workbench, a sheet of the project report) | [The status table of a project](docs/CLI.md#the-status-table-of-a-project) |
+| A status table of all harnesses: kind, revision, open findings, release blockers, mass, your own harness fields, whether the outputs are current and which test results are written in each plan (`drc --project`, with `--release` to stop while any harness has a blocker; in the Workbench, a sheet of the project report) | [The status table of a project](docs/CLI.md#the-status-table-of-a-project) |
 | The connection list of the box pins that the harnesses reach, with box pins that two harnesses claim | [The connection list of a project](docs/CLI.md#the-connection-list-of-a-project) |
+| The safe-to-mate sheet of a unit (each box pin to measure before the first mating) and the chain tests of the nets through inline pairs | [Safe-to-mate and chain test sheets](docs/CLI.md#safe-to-mate-and-chain-test-sheets) |
 | The device interface tables: which device connects to which, by which interface and harness (*Interfaces*), and what each device exposes on each pin (*Devices*), as `.ods` or JSON | [The interfaces between devices](docs/CLI.md#the-interfaces-between-devices) |
 | The interfaces and box pins that changed since a Git tag, branch or commit, for change requests | [Interface changes since a Git revision](docs/CLI.md#interface-changes-since-a-git-revision) |
 | Requirement IDs on a harness, a connector or a wire, checked against `config/requirements.csv`, and the trace matrix | [Requirement trace matrix](docs/CLI.md#requirement-trace-matrix) |
 | The mass and length budget of each harness (sheet *Budget* of the plan) and the mass of the project, from the masses in `parts.json` | [`plan`](docs/CLI.md#harness-design-studio-plan), [The status table of a project](docs/CLI.md#the-status-table-of-a-project) |
 | Trace an interface through inline connectors (a panel break, a bulkhead or a separation connector) from box to box, over two or more harnesses | [Inline connectors](docs/META_FORMAT.md#inline-connectors) |
-| One project report (`.ods`) with the status, the interfaces, the connections, the trace matrix and the planned interfaces, in one file (**File > Project report…** in the Workbench; on the command line, the commands above one by one) | [Write the project report](docs/GETTING_STARTED.md#write-the-project-report) |
+| One project report (`.ods`) with the status, the test results, the interfaces, the connections, the safe-to-mate and chain test sheets, the trace matrix, the planned interfaces and the own fields of the diagram, in one file (**File > Project report…** in the Workbench; on the command line, the commands above one by one) | [Write the project report](docs/GETTING_STARTED.md#write-the-project-report) |
 
 ### The block diagram
 
 | What | How-to |
 |---|---|
-| Draw the system as blocks (flight units with their models, EGSE, GSE, facility, or block types of your own), nested subsystems and typed interfaces; export it as SVG, PNG or a list (`.ods`, `.csv`, `.txt`, `.json`) | [Block diagram format](docs/BLOCKS_FORMAT.md), [`blocks`](docs/CLI.md#harness-design-studio-blocks) |
+| Draw the system as blocks (flight units with their models, EGSE, GSE, facility, or block types of your own), nested subsystems and typed interfaces; export it as SVG, PNG, a PDF page for a review or a list (`.ods`, `.csv`, `.txt`, `.json`) | [Block diagram format](docs/BLOCKS_FORMAT.md), [`blocks`](docs/CLI.md#harness-design-studio-blocks), [A PDF for a review](docs/BLOCKS_FORMAT.md#a-pdf-for-a-review) |
+| Read back a unit and interface list changed in a spreadsheet (**Diagram > Import list…**), with the list of changes first | [Import a changed list](docs/BLOCKS_FORMAT.md#import-a-changed-list) |
+| Keep a big diagram readable: highlight one interface type, the links not built yet, a requirement ID or what changed since a Git tag; fold a subsystem into one box; align blocks; edit several blocks or links at once; jump to any item with **Edit > Go to…** (`Ctrl+P`) | [Draw and edit on the System tab](docs/BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab), [Fold a subsystem](docs/BLOCKS_FORMAT.md#fold-a-subsystem) |
 | Draw one subsystem with its partners, for a slide or a review (**Diagram > Export subsystem picture…** on the System tab) | [One subsystem with its partners](docs/BLOCKS_FORMAT.md#one-subsystem-with-its-partners) |
 | Allocate requirement IDs to blocks and interfaces before any harness exists | [Requirement IDs](docs/BLOCKS_FORMAT.md#requirement-ids) |
-| Keep your own fields on blocks and links (part number, supplier, power, data rate), with sums per subsystem | [Your own fields](docs/BLOCKS_FORMAT.md#your-own-fields) |
-| List what changed in the diagram since a Git tag, branch or commit, field by field | [Changes since a revision](docs/BLOCKS_FORMAT.md#changes-since-a-revision) |
+| Keep your own fields on blocks and links (part number, supplier, power, data rate), with sums per subsystem and over the links of each block | [Your own fields](docs/BLOCKS_FORMAT.md#your-own-fields) |
+| Mark a nominal and a redundant link as a pair, and be warned when one harness or one box connector carries both | [Redundant pairs](docs/BLOCKS_FORMAT.md#redundant-pairs) |
+| List the lines each link of an interface type must carry (`TX+, TX-, RX+, RX-, GND`), and be warned when a harness that builds it has no wire for one | [Lines a link must carry](docs/BLOCKS_FORMAT.md#lines-a-link-must-carry) |
+| List what changed in the diagram since a Git tag, branch or commit, field by field, and mark the changes on the exported picture | [Changes since a revision](docs/BLOCKS_FORMAT.md#changes-since-a-revision) |
 | Compare the harnesses of the folder with the planned interfaces, per model | [Harnesses against the diagram](docs/BLOCKS_FORMAT.md#harnesses-against-the-diagram) |
-| See which interfaces have a harness, start a new harness from one or more interfaces, and tie a harness to its interfaces (`harness.implements`) | [Connect the dots](docs/BLOCKS_FORMAT.md#connect-the-dots-status-and-new-harnesses) |
+| See which interfaces have a harness, start a new harness from one or more interfaces or one harness per link at once, and tie a harness to its interfaces (`harness.implements`, **Tie by id…** for harnesses tied by names only) | [Connect the dots](docs/BLOCKS_FORMAT.md#connect-the-dots-status-and-new-harnesses), [Harnesses against the diagram](docs/BLOCKS_FORMAT.md#harnesses-against-the-diagram) |
 | Draw, change and use the diagram on the **System** tab of the Workbench (no second window, every change saved at once): the state of each link, a double-click opens or starts its harness | [Draw and edit on the System tab](docs/BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab), [From a link to its harness](docs/BLOCKS_FORMAT.md#from-a-link-to-its-harness) |
 | See the connectors of each block as ports on its edge, and drag a link from port to port: it snaps to the port that fits | [Ports: the connectors of a block](docs/BLOCKS_FORMAT.md#ports-the-connectors-of-a-block) |
 
@@ -258,6 +265,7 @@ lists each command with its Workbench entry, or the reason why it has none.
 | What | How-to |
 |---|---|
 | Currents, levels, roles, shield ends, twisted groups, harness kind, requirement IDs and waivers in the sidecar | [The sidecar file](docs/META_FORMAT.md#the-sidecar-file) |
+| Your team's own fields of each harness (serial number, cable maker, test house), in the Inspector, the status table and the plan cover | [Own fields of a harness](docs/META_FORMAT.md#own-fields-of-a-harness) |
 | Derating, EMC, segregation, parts, masses, plan settings, naming and colours of the team in a config folder, also per harness kind | [The config folder](docs/META_FORMAT.md#the-config-folder) |
 | Set one config key from the command line or the Config window; JSON Schemas for the editor | [`config`](docs/CLI.md#harness-design-studio-config), [`schema`](docs/CLI.md#harness-design-studio-schema) |
 | Your own block types, models, interface types, harness kinds and pin terminations; rename, recolour, hide or remove them later, and the change goes through every file of the project (**Design > Types of the project…**) | [Your own types](docs/BLOCKS_FORMAT.md#your-own-types), [`types`](docs/CLI.md#harness-design-studio-types) |
@@ -270,7 +278,7 @@ lists each command with its Workbench entry, or the reason why it has none.
 
 | To | Read |
 |---|---|
-| Choose your way in (plan the system, build a harness) | [Quick start](docs/QUICK_START.md) (also **Help > User manual**, `F1`, in the Workbench) |
+| Choose your way in (plan the system, build a harness) | [Quick start](docs/QUICK_START.md) (also **Help > User manual**, `F1`, in the Workbench: the manual opens at the part about the tab or window you are in, with a search box, and works offline) |
 | Learn the app | [Getting started](docs/GETTING_STARTED.md) |
 | Use the command line | [Command line reference](docs/CLI.md) |
 | Write a sidecar or a config file | [Sidecar and config format](docs/META_FORMAT.md) |

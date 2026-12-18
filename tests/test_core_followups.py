@@ -33,15 +33,16 @@ def test_the_natural_sort_puts_numbers_first_and_ignores_case() -> None:
 
 
 def test_the_natural_sort_is_the_same_in_every_module() -> None:
-    from hds import diff, library, meta, pin_matrix
+    from hds import diff, meta, pin_matrix
     from hds.drc import report
+    from hds.library import device_import
     from hds.ods import plan
 
     items = ["²", "a", "10", "A", "2", "1", "J1:10", "J1:2", "x01", "x1"]
     want = sorted(items, key=natural_key)
     for key in (
         report.natural_key,
-        library.natural_key,
+        device_import.natural_key,
         plan.natural_key,
         pin_matrix.natural_key,
         diff.natural_key,

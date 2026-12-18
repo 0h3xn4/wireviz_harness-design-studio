@@ -34,7 +34,7 @@ There is no promise of a reply time, a fix, a release date or support. Only the 
 - The Workbench keeps its settings, the copy of a harness that has no file name yet (`unsaved/`) and its error log in its settings folder (`~/.config/harness-design-studio` on Linux, `%APPDATA%\harness-design-studio` on Windows). The team standards are a folder too: `--standards DIR`, the variable `HDS_STANDARDS`, or `standards` in the settings folder. A shared standards folder is a folder that the computer already reaches (a shared drive or a Git working copy); `hds` fetches nothing.
 - The parts import limits the size of a file (8 MB, and 64 MB unpacked for an `.xlsx`), the number of rows and the number of columns.
 - The packages hold no network-capable native file: no Qt Network module or plug-in (TLS, network status, VNC, TUIO), no Python `ssl`, no OpenSSL `libssl` and no Kerberos. `tools/freeze.py` leaves them out and stops the build when one is still there. Each refused file and each kept file that can use a network (Python `socket`, `libcrypto` for the hash functions, D-Bus, GLib GIO) has its reason in `tools/freeze.py`.
-- The Getting started (F1) and About texts of the Workbench are plain text. They load nothing and open no link (`tests/gui/test_help_offline.py`).
+- The user manual of the Workbench (**Help > User manual**, `F1`) shows the Markdown pages that ship in the program (`src/hds/help/`) with no HTML, and its pictures from the program only. It opens no link: a click on a web address copies it to the clipboard. The About text is plain text. Both load nothing (`tests/gui/test_help_offline.py`).
 
 ## The Windows programs are not signed
 
