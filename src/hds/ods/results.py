@@ -1,59 +1,81 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """How far testing got: the written *Result* cells of the *Test* sheet of a filled-in plan
-(roadmap R49).
+(roadmap R49), and the copy of a filled-in plan that a replace keeps (HF3-01, HF3-04).
 
-    plan_results(view, folder)   # -> PlanResults: "12 of 40 written", "not exported", ...
+    plan_results(view, folder)   # -> PlanResults: "12 of 40 written: "PASS" 12", "not exported"
+    keep_old_plan(path)          # -> W101.results-2026-12-18.ods, before a plan is replaced
 
 The plan of a harness is `<stem>.ods` in the outputs folder (where `export` and `plan` write
 it). The person who tests writes a *Result* (and *Checked by*) in the rows of the *Test* sheet.
 This module only counts: a test is a row whose *Expected* is `continuity` or `isolation` (the
 rows that say why a net has no test are not tests), and its result is written when its *Result*
 cell holds any text. The tool does not judge pass or fail (rule 5): the person writes what they
-measured, and a written result counts whatever it says.
+measured. So that "8 of 8 written" is not read as "8 passed", each distinct *Result* text is
+listed with its count (`"PASS" 6, "FAIL 0.0 MOhm" 1, "TBD" 1`, HF3-06). The columns are found
+by their headings, so a column that the person inserts (a measured value) is not read as the
+results (HF3-17).
 
 The tests of the plan must still be the tests of the harness: the tool cells of each row
 (*Test* to *Expected*) are compared with the rows that the harness gives now
-(`hds.ods.plan.continuity_body`), in any order (the person may sort the sheet). When they
-differ (a wire, a pin or a signal changed since the export), the results were written for other
-tests, and the state is `plan changed since export`. Nothing is stored and nothing is written:
-the count is made from the person's own spreadsheet each time."""
+(`hds.ods.plan.continuity_body`), in any order (the person may sort the sheet). When a row of
+the harness is missing or a test row differs (a wire, a pin or a signal changed since the
+export), the results were written for other tests, and the state is `plan changed since
+export`. A test row typed twice (a retest after rework) is one test with two results, and a row
+that is no row of the export (a note) is named and not counted (HF3-16). When the tests are the
+same but the plan was made for another revision of the harness (the *Version* of its *Cover*),
+the results were measured on another article: `plan of an older revision`, not counted (HF3-18).
+Nothing is stored and nothing is written: the count is made from the person's own spreadsheet
+each time."""
 
 from __future__ import annotations
 
+import datetime as _dt
+import shutil
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from hds.adapter import HarnessView
-from hds.odf_read import OdsError, ods_rows
+from hds.odf_read import OdsError, ods_rows, ods_sheet_names
 from hds.ods.odf import number
-from hds.ods.plan import CONTINUITY, ISOLATION, TEST, TEST_HEAD, continuity_body
+from hds.ods.plan import CONTINUITY, ISOLATION, TEST, TEST_HEAD, TO_FILL, continuity_body
 
 # The states, in the order a person must act on them; WRITTEN reads "N of M written".
 NOT_EXPORTED = "not exported"
 UNREADABLE = "cannot be read"
 CHANGED = "plan changed since export"
+OLD_REVISION = "plan of an older revision"
 NO_TESTS = "no tests"
 WRITTEN = "written"
-STATES = (NOT_EXPORTED, UNREADABLE, CHANGED, NO_TESTS, WRITTEN)
+STATES = (NOT_EXPORTED, UNREADABLE, CHANGED, OLD_REVISION, NO_TESTS, WRITTEN)
 
 TOOL_COLUMNS = len(TEST_HEAD) - 2  # Test to Expected; Result and Checked by are the person's
-RESULT = TEST_HEAD.index("Result")
+TOOL_HEAD = TEST_HEAD[:TOOL_COLUMNS]
+RESULT_HEAD = "Result"
 EXPECTED = TEST_HEAD.index("Expected")
 TESTS = (CONTINUITY, ISOLATION)
+COVER, VERSION = "Cover", "Version"  # the sheet and label of the revision (hds.ods.layout53)
+CELL_TEXTS = 3  # the Result texts shown in the cell; the note lists all of them
+TEXT_CHARS = 24  # a longer Result text is cut in the cell
+SPREADSHEET_COPIES = (".xlsx", ".xls")  # where results may be when the .ods holds none (HF3-26)
 
 
 @dataclass(frozen=True)
 class PlanResults:
     """What the *Test* sheet of the plan of one harness holds. `written` and `total` count the
-    tests of the plan (also for CHANGED, where they are the tests of the old plan)."""
+    tests of the plan (also for CHANGED, where they are the tests of the old plan); `texts` each
+    distinct *Result* text with its count, the most frequent first; `revision` the revision of
+    the plan for OLD_REVISION (empty: the plan has none)."""
 
     state: str
     written: int = 0
     total: int = 0
     note: str = ""
+    texts: tuple[tuple[str, int], ...] = ()
+    revision: str = ""
 
     @property
     def counted(self) -> bool:
@@ -61,21 +83,76 @@ class PlanResults:
         return self.state == WRITTEN
 
     def text(self) -> str:
-        """The cell of the status table: `12 of 40 written`, or the state."""
+        """The cell of the status table: `12 of 40 written: "PASS" 11, "FAIL" 1`, or the state."""
         if self.state == WRITTEN:
-            return f"{self.written} of {self.total} written"
+            return f"{self.written} of {self.total} written{self._texts_cell()}"
+        if self.state == OLD_REVISION:
+            plan = f"rev {self.revision}" if self.revision else "no revision"
+            return f"{self.written} of {self.total} written (plan of {plan})"
         return self.state
+
+    def _texts_cell(self) -> str:
+        if not self.texts:
+            return ""
+        shown = [f'"{_cut(t)}" {n}' for t, n in self.texts[:CELL_TEXTS]]
+        more = len(self.texts) - CELL_TEXTS
+        if more > 0:
+            shown.append(f"{more} more text{'' if more == 1 else 's'}")
+        return ": " + ", ".join(shown)
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"status": self.state, "written": self.written, "total": self.total}
+        if self.texts:
+            out["results"] = dict(self.texts)
+        if self.state == OLD_REVISION:
+            out["plan_revision"] = self.revision or None
         if self.note:
             out["note"] = self.note
         return out
 
 
+def _cut(text: str) -> str:
+    one = " ".join(text.split())
+    return one if len(one) <= TEXT_CHARS else one[: TEXT_CHARS - 1] + "…"
+
+
+def texts_note(texts: Sequence[tuple[str, int]]) -> str:
+    """`Result texts: "PASS" 6, "FAIL 0.0 MOhm" 1 (not judged by the tool)`."""
+    listed = ", ".join(f'"{" ".join(t.split())}" {n}' for t, n in texts)
+    return f"Result texts: {listed} (not judged by the tool)"
+
+
 def plan_path(folder: str | Path, stem: str) -> Path:
     """The plan of the harness `stem` in the outputs folder `folder`."""
     return Path(folder) / f"{stem}.ods"
+
+
+def outputs_folder(folder: str | Path, stem: str) -> Path:
+    """The outputs folder of the last export of the harness `stem` of the project `folder`
+    (HF3-19): `folder` itself or one of its direct subfolders (`out/`, `outputs/`; not hidden,
+    not `config/`) that holds `<stem>.provenance.json`, the newest when several do; else the one
+    that holds the plan `<stem>.ods` (`folder` first); else `folder`."""
+    from hds.provenance import provenance_path
+
+    root = Path(folder)
+    places = [root]
+    try:
+        places += sorted(
+            p
+            for p in root.iterdir()
+            if p.is_dir() and not p.name.startswith(".") and p.name != "config"
+        )
+    except OSError:
+        return root
+    stamped: list[tuple[int, int, Path]] = []
+    for k, place in enumerate(places):
+        try:
+            stamped.append((provenance_path(place, stem).stat().st_mtime_ns, -k, place))
+        except OSError:
+            continue
+    if stamped:
+        return max(stamped)[2]
+    return next((p for p in places if plan_path(p, stem).is_file()), root)
 
 
 def _shown(v: object) -> str:
@@ -92,19 +169,81 @@ def expected_rows(view: HarnessView) -> list[tuple[str, ...]]:
     return out
 
 
-def _sheet_rows(path: Path) -> list[list[str]]:
-    """The rows under the column headings of the *Test* sheet, each padded to the headings."""
-    rows = [cells for _, cells in ods_rows(path, TEST)]
-    head = list(TEST_HEAD[:TOOL_COLUMNS])
-    start = next((k for k, cells in enumerate(rows) if cells[:TOOL_COLUMNS] == head), None)
+@dataclass(frozen=True)
+class _Row:
+    number: int  # the row number in the sheet
+    tool: tuple[str, ...]  # the cells of the tool columns, in the order of TOOL_HEAD
+    result: str
+
+
+def _sheet_rows(path: Path) -> list[_Row]:
+    """The rows under the column headings of the *Test* sheet. The columns are found by their
+    headings (a column the person inserted is skipped). Raises OdsError when the sheet has no
+    row of headings or no column *Result*."""
+    rows = list(ods_rows(path, TEST))
+    heads = [{c.strip() for c in cells} for _, cells in rows]
+    start = next((k for k, h in enumerate(heads) if h.issuperset(TOOL_HEAD)), None)
     if start is None:
         raise OdsError(f"{path.name}: the sheet {TEST} has no row of column headings.")
+    names = [c.strip() for c in rows[start][1]]
+    if RESULT_HEAD not in names:
+        raise OdsError(f"{path.name}: the sheet {TEST} has no column {RESULT_HEAD}.")
+    tool_at = [names.index(h) for h in TOOL_HEAD]
+    result_at = names.index(RESULT_HEAD)
+
+    def cell(cells: list[str], i: int) -> str:
+        return cells[i].strip() if i < len(cells) else ""
+
     body = []
-    for cells in rows[start + 1 :]:
-        padded = (cells + [""] * len(TEST_HEAD))[: max(len(cells), len(TEST_HEAD))]
-        if any(c.strip() for c in padded[:TOOL_COLUMNS]):
-            body.append(padded)
+    for n, cells in rows[start + 1 :]:
+        tool = tuple(cell(cells, i) for i in tool_at)
+        if any(tool):
+            body.append(_Row(n, tool, cell(cells, result_at)))
     return body
+
+
+def _rows_text(numbers: Sequence[int]) -> str:
+    return ("row " if len(numbers) == 1 else "rows ") + ", ".join(map(str, numbers))
+
+
+def _plan_revision(path: Path) -> str | None:
+    """The *Version* of the *Cover* of the plan (empty: the plan has none, `to fill in`); None
+    when the plan has no such cell (a plan made before the 5.3 layout): not compared."""
+    try:
+        for _, cells in ods_rows(path, COVER):
+            names = [c.strip() for c in cells]
+            if VERSION in names:
+                after = [c for c in names[names.index(VERSION) + 1 :] if c]
+                value = after[0] if after else ""
+                return "" if value == TO_FILL else value
+    except (OSError, OdsError):
+        return None
+    return None
+
+
+def _elsewhere(path: Path) -> str:
+    """Where results may be when the plan holds none (HF3-26): a spreadsheet copy next to it
+    (`W101.xlsx`) or a copied sheet (`Test (2)`). Empty when there is none."""
+    for suffix in SPREADSHEET_COPIES:
+        other = path.with_suffix(suffix)
+        if other.is_file():
+            return f"results may be in {other.name}; save it as .ods ({path.name}) to count them"
+    if path.is_file():
+        try:
+            names = ods_sheet_names(path)
+        except (OSError, OdsError):
+            return ""
+        copies = [n for n in names if n != TEST and n.startswith(TEST)]
+        if copies:
+            return (
+                f"results may be in the sheet {copies[0]} of {path.name}; only the sheet "
+                f"{TEST} is counted"
+            )
+    return ""
+
+
+def _join(*notes: str) -> str:
+    return "; ".join(n for n in notes if n)
 
 
 def plan_results(view: HarnessView, folder: str | Path) -> PlanResults:
@@ -112,29 +251,80 @@ def plan_results(view: HarnessView, folder: str | Path) -> PlanResults:
     module). Reads only."""
     path = plan_path(folder, view.name)
     if not path.is_file():
-        return PlanResults(NOT_EXPORTED)
+        return PlanResults(NOT_EXPORTED, note=_elsewhere(path))
     try:
         rows = _sheet_rows(path)
     except (OSError, OdsError) as exc:
-        return PlanResults(UNREADABLE, note=" ".join(str(exc).split()))
-    tests = [r for r in rows if r[EXPECTED].strip() in TESTS]
-    written = sum(bool(r[RESULT].strip()) for r in tests)
-    found = Counter(tuple(c.strip() for c in r[:TOOL_COLUMNS]) for r in rows)
-    if found != Counter(expected_rows(view)):
+        return PlanResults(UNREADABLE, note=_join(" ".join(str(exc).split()), _elsewhere(path)))
+    expected = list(dict.fromkeys(expected_rows(view)))
+    known = set(expected)
+    found = {r.tool for r in rows}
+    test_rows = [r for r in rows if r.tool[EXPECTED] in TESTS]
+    texts = Counter(r.result for r in test_rows if r.result)
+    order = tuple(sorted(texts.items(), key=lambda kv: (-kv[1], kv[0])))
+    if any(t not in found for t in expected) or any(r.tool not in known for r in test_rows):
+        written = sum(bool(r.result) for r in test_rows)
         note = (
             f"{path.name}: the tests of the harness changed since the plan was exported "
-            f"({written} of {len(tests)} results written for the old tests); export again "
+            f"({written} of {len(test_rows)} results written for the old tests); export again "
+            f"(it keeps a copy of the old plan with its results: {path.stem}.results-<date>.ods) "
             "and write the results for the new tests"
         )
-        return PlanResults(CHANGED, written, len(tests), note)
-    if not tests:
+        return PlanResults(CHANGED, written, len(test_rows), note, order)
+    if not any(t[EXPECTED] in TESTS for t in expected):
         return PlanResults(NO_TESTS)
-    return PlanResults(WRITTEN, written, len(tests))
+    return _counted(view, path, rows, expected, order)
 
 
-def results_summary(results: list[PlanResults]) -> str:
-    """The total of several harnesses in one line: `Tests: 12 of 40 written` and the plans
-    that are not counted (`2 not exported, 1 plan changed since export`); empty without any."""
+def _counted(
+    view: HarnessView,
+    path: Path,
+    rows: list[_Row],
+    expected: list[tuple[str, ...]],
+    order: tuple[tuple[str, int], ...],
+) -> PlanResults:
+    """The plan holds the rows of the harness (`expected`): count the tests, name the repeated
+    and the extra rows, and compare the revision of the plan with the harness."""
+    want = [t for t in expected if t[EXPECTED] in TESTS]
+    test_rows = [r for r in rows if r.tool[EXPECTED] in TESTS]
+    done = {r.tool for r in test_rows if r.result}
+    written = sum(t in done for t in want)
+    seen: Counter[tuple[str, ...]] = Counter(r.tool for r in test_rows)
+    repeated = [r.number for r in test_rows if seen[r.tool] > 1]
+    known = set(expected)
+    extra = [r.number for r in rows if r.tool not in known]
+    notes = [texts_note(order) if len(order) > CELL_TEXTS else ""]
+    if repeated:
+        notes.append(f"{_rows_text(repeated)} repeat a test; each test counts once")
+    if extra:
+        notes.append(f"{_rows_text(extra)} of {TEST} are no rows of the export; not counted")
+    if not written:
+        notes.append(_elsewhere(path))
+    now = _harness_revision(view)
+    planned = _plan_revision(path)
+    if planned is not None and planned != now:
+        then = f"revision {planned}" if planned else "no revision"
+        notes.insert(
+            0,
+            f"{path.name} is the plan of {then}, the harness is now "
+            f"{f'revision {now}' if now else 'without a revision'}: the results were written "
+            "for the article of the plan; export the plan of this revision and test it",
+        )
+        return PlanResults(OLD_REVISION, written, len(want), _join(*notes), order, planned)
+    return PlanResults(WRITTEN, written, len(want), _join(*notes), order)
+
+
+def _harness_revision(view: HarnessView) -> str:
+    from hds.ods.layout53 import latest_revision
+
+    return latest_revision(view) or ""
+
+
+def results_summary(results: list[PlanResults], places: Sequence[str] = ()) -> str:
+    """The total of several harnesses in one line, worded so that it is not read as pass or
+    complete (HF3-06): `Test results: 12 of 40 rows filled in, in 2 of 14 plans`, with the plans
+    that are not counted (`12 not exported`) and the outputs folders other than the project
+    folder (`plans in out/`, HF3-19); empty without any harness."""
     if not results:
         return ""
     counted = [r for r in results if r.counted]
@@ -142,21 +332,77 @@ def results_summary(results: list[PlanResults]) -> str:
     total = sum(r.total for r in counted)
     other = Counter(r.state for r in results if r.state not in (WRITTEN, NO_TESTS))
     parts = [f"{other[s]} {s}" for s in STATES if other[s]]
-    line = f"Tests: {written} of {total} written" if counted else "Tests: none counted"
+    if places:
+        parts.append(f"plans in {', '.join(places)}")
+    if counted:
+        line = (
+            f"Test results: {written} of {total} rows filled in, in {len(counted)} of "
+            f"{len(results)} plans"
+        )
+    else:
+        line = "Test results: none counted"
     if parts:
         line += f" ({', '.join(parts)})"
     return line
+
+
+# ---- the copy of a filled-in plan that a replace keeps (HF3-01, HF3-04) -------------------------
+def written_results(path: str | Path) -> int | None:
+    """The *Result* cells with text in the test rows of the plan at `path` (0 when there is no
+    file); None when the file is not a plan that can be read."""
+    p = Path(path)
+    if not p.is_file():
+        return 0
+    try:
+        rows = _sheet_rows(p)
+    except (OSError, OdsError):
+        return None
+    return sum(bool(r.result) for r in rows if r.tool[EXPECTED] in TESTS)
+
+
+def copy_name(path: str | Path, day: _dt.date | None = None) -> Path:
+    """`W101.results-2026-12-18.ods` next to the plan `W101.ods` (`-2`, `-3`, ... when a copy of
+    that day exists already): a second replace never overwrites the first copy."""
+    p = Path(path)
+    stamp = (day or _dt.date.today()).isoformat()
+    out = p.with_name(f"{p.stem}.results-{stamp}{p.suffix}")
+    k = 2
+    while out.exists():
+        out = p.with_name(f"{p.stem}.results-{stamp}-{k}{p.suffix}")
+        k += 1
+    return out
+
+
+def keep_old_plan(path: str | Path, always: bool = False) -> Path | None:
+    """Before the plan at `path` is replaced: copy it to `copy_name(path)` when it holds written
+    results, cannot be read as a plan, or `always` (an output changed after the export), and
+    return the copy; None when nothing was kept."""
+    p = Path(path)
+    if not p.is_file():
+        return None
+    written = written_results(p)
+    if not always and written == 0:
+        return None
+    out = copy_name(p)
+    shutil.copy2(p, out)
+    return out
 
 
 __all__ = [
     "CHANGED",
     "NOT_EXPORTED",
     "NO_TESTS",
+    "OLD_REVISION",
     "UNREADABLE",
     "WRITTEN",
     "PlanResults",
+    "copy_name",
     "expected_rows",
+    "keep_old_plan",
+    "outputs_folder",
     "plan_path",
     "plan_results",
     "results_summary",
+    "texts_note",
+    "written_results",
 ]

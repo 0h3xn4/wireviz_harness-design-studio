@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSplitter,
     QToolBar,
+    QToolButton,
     QWidget,
 )
 
@@ -50,6 +51,7 @@ from hds import block_edit, project_rename
 from hds.adapter import HarnessView
 from hds.block_outputs import LinkStatus, item_key, list_rows
 from hds.block_ports import Port, block_ports, port_of
+from hds.block_tie import TieOffer
 from hds.block_verify import ANY, DONE, OPEN, Verification, link_status, short, verify
 from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, Diagram
 from hds.connection_list import ViewCache
@@ -57,17 +59,28 @@ from hds.files import FileLock, disk_message
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
+from hds.gui.block_highlight import (
+    LINK_KINDS,
+    NOT_BUILT,
+    REDUNDANT,
+    REQUIREMENT,
+    TYPES,
+    Highlight,
+    Lit,
+    lit,
+)
 from hds.gui.block_properties import Properties, type_text
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import TextDialog
 from hds.gui.lookup import Found, find_in_diagram
 from hds.library import Library, restore_checked
-from hds.ods import PlanResults, plan_path, plan_results, results_summary
+from hds.ods import PlanResults, outputs_folder, plan_path, plan_results, results_summary
 from hds.vocabulary import Types
 
 STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, .ods, ...
 
 ALL = ""  # the Show choice "All models" (None is the plan)
+HIGHLIGHT_CHARS = 28  # the Highlight button names what it shows in about this many letters
 
 
 class DiagramStep(QUndoCommand):
@@ -108,6 +121,27 @@ class DiagramStep(QUndoCommand):
         self.selected = list(self.editor.canvas.selected)
         self.editor._show(self.before, self.selected_before)
         self.editor.canvas.reveal(self.editor.canvas.selected)
+
+
+class TieStep(DiagramStep):
+    """Tie by id (R54): the sidecars of the harnesses tied by name get `harness.implements`.
+    The diagram does not change; undo writes the sidecars back as they were, redo as the tie
+    left them, each only while it holds what the step left (a sidecar saved since is left as
+    it is, and a message box says so)."""
+
+    def redo(self) -> None:
+        if self.files is not None:
+            self.editor.tie_files(self.files, again=self._pushed)
+        files, self.files = self.files, None
+        super().redo()
+        self.files = files
+
+    def undo(self) -> None:
+        if self.files is not None:
+            self.editor.tie_files(self.files, back=True)
+        files, self.files = self.files, None
+        super().undo()
+        self.files = files
 
 
 class PortStep(DiagramStep):
@@ -221,6 +255,8 @@ class EditorBase(QWidget):
     actions_: dict[str, QAction]
     link_type: QComboBox
     check_dialog: TextDialog | None
+    tie_button: QPushButton | None  # Tie by id… of the Check window (R54)
+    ties: TieOffer | None  # what Tie by id… writes (filled by the check)
     _library: list[str] | None
     _lib: Library | None | bool  # False: not read yet
     # the status of the planned interfaces (R26): the Show choice, the harnesses of the folder
@@ -231,9 +267,15 @@ class EditorBase(QWidget):
     tests_line: str  # the written results of the plans of the folder (R49)
     _views_key: tuple[tuple[str, int, int], ...] | None
     _view_cache: ViewCache  # a harness is read again only when it changed (R55)
-    _results: dict[str, tuple[HarnessView, tuple[int, int] | None, PlanResults]]
+    _results: dict[str, tuple[HarnessView, tuple[Path, tuple[int, int] | None], PlanResults]]
     verification: Verification | None
     status: dict[str, LinkStatus] | None
+    # Highlight (R57): what the person chose (None: nothing), the items it keeps as they are,
+    # the toolbar button that says it is on and its menu (a view only: never saved)
+    highlight: Highlight | None
+    lit_items: Lit | None
+    highlight_button: QToolButton
+    highlight_menu: QMenu
     open_harness: str | None  # the file name of the harness open in the Workbench
     _pinned: dict[str, str]  # block -> the port that a drag chose, for its harness
     _backed_up: bool  # the file as opened is kept in system.blocks.yaml.bak
@@ -317,9 +359,85 @@ class EditorBase(QWidget):
         self.diagram = diagram
         errors = self._errors()
         self._compare(errors)
-        self.canvas.show_diagram(diagram, selected, self.status, self.ports())
+        self.lit_items = self._lit()
+        keys = None if self.lit_items is None else self.lit_items.keys
+        self.canvas.show_diagram(diagram, selected, self.status, self.ports(), keys)
         self._selection()
         self._update_head()
+
+    # ---- Highlight (roadmap R57) -------------------------------------------------------------
+    def open_links(self) -> set[str] | None:
+        """The interfaces with no harness yet for the model that Show shows (every model for
+        the plan); None while the diagram has errors or the harnesses cannot be read."""
+        v = self.harness_verification()
+        if v is None:
+            return None
+        out = set()
+        for i in self.diagram.interfaces:
+            planned = v.planned_of(i.id)
+            # a link that the model shown does not need is not open
+            needed = planned is None or bool(planned.shown(self.model() or None))
+            if needed and self.is_open(i.id):
+                out.add(i.id)
+        return out
+
+    def _lit(self) -> Lit | None:
+        hl = self.highlight
+        if hl is None:
+            return None
+        return lit(self.diagram, hl, self.open_links() if hl.kind == NOT_BUILT else None)
+
+    def highlight_what(self) -> str:
+        """What the highlight shows, in a few words ("Power, Data"); "" without one."""
+        hl = self.highlight
+        if hl is None:
+            return ""
+        if hl.kind == TYPES:
+            names = []
+            for key in hl.types:
+                t = self.types.interface_type(key)
+                names.append(t.name or key)
+            return ", ".join(names)
+        if hl.kind == REQUIREMENT:
+            return hl.requirement
+        if hl.kind == NOT_BUILT:
+            return S.BLK_HL_NOT_BUILT_SHORT
+        if hl.kind == REDUNDANT:
+            return S.BLK_HL_REDUNDANT_SHORT
+        return S.BLK_HL_EMPTY_FIELD_SHORT
+
+    def highlight_text(self) -> str:
+        """The state line of the highlight: "Highlight: Power, 14 of 52 links"; "" without
+        one."""
+        hl, got = self.highlight, self.lit_items
+        if hl is None or got is None:
+            return ""
+        what = self.highlight_what()
+        if hl.kind == NOT_BUILT and self.harness_verification() is None:
+            return S.BLK_HL_STATE_UNKNOWN.format(what=what)
+        if hl.kind in LINK_KINDS:
+            return S.BLK_HL_STATE_LINKS.format(what=what, n=got.links, total=got.all_links)
+        return S.BLK_HL_STATE_ITEMS.format(
+            what=what,
+            blocks=got.blocks,
+            all_blocks=got.all_blocks,
+            links=got.links,
+            all_links=got.all_links,
+        )
+
+    def _mark_highlight(self) -> None:
+        """The toolbar button says that a highlight is on (pressed, with what it shows), so
+        that nobody takes the faint items for gone."""
+        button = getattr(self, "highlight_button", None)
+        if button is None:
+            return
+        on = self.highlight is not None
+        button.setChecked(on)
+        what = self.highlight_what()
+        text = S.BLK_HL_ON.format(what=what) if on else S.BLK_HL
+        room = button.fontMetrics().averageCharWidth() * HIGHLIGHT_CHARS  # the tip has it whole
+        button.setText(button.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, room))
+        button.setToolTip(S.BLK_HL_ON_TIP.format(what=what) if on else S.BLK_HL_TIP)
 
     def head_text(self) -> str:
         """The state at the right of the head: saved, the problems, the status counts, the open
@@ -333,6 +451,8 @@ class EditorBase(QWidget):
             parts.append(S.SYS_STATE_NOT_SAVED)
         else:
             parts.append(S.SYS_STATE_SAVED)
+        if self.highlight is not None:
+            parts.append(self.highlight_text())
         parts.append(S.BLK_PROBLEMS.format(errors=errors, warnings=len(problems) - errors))
         if self.verification is not None:
             model = self.model()
@@ -354,7 +474,10 @@ class EditorBase(QWidget):
             self.title.setText(S.SYS_TITLE.format(title=title, folder=self.folder))
             self.title.setToolTip(str(self.folder))
             self.counts.setText(self.head_text())
+            self._mark_highlight()
             tip = S.SYS_STATE_TIP.format(path=self.path)
+            if self.tests_line:
+                tip += "\n" + S.SYS_TESTS_TIP
             if self.undo_stack.canUndo():
                 tip += "\n" + S.SYS_UNDO_TIP.format(what=self.undo_stack.undoText())
             self.counts.setToolTip(tip)
@@ -390,7 +513,33 @@ class EditorBase(QWidget):
         self.actions_["copies"].setEnabled(self.selected_block() is not None)
         self.actions_["add_port"].setEnabled(self.selected_block() is not None)
         self.actions_["straighten"].setEnabled(self._bent_link() is not None)
+        frames = self.selected_frames()
+        folded = {s.name for s in self.diagram.subsystems if s.folded}
+        self.actions_["fold"].setEnabled(any(f not in folded for f in frames))
+        self.actions_["unfold"].setEnabled(any(f in folded for f in frames))
+        self.actions_["redundant_pair"].setEnabled(len(ids) == 2)
+        self.actions_["unpair"].setEnabled(any(self.diagram.redundant_partners(i) for i in ids))
         self.properties.fill()
+
+    def selected_frames(self) -> list[str]:
+        """The subsystem frames of the selection."""
+        return [name_of(k) for k in self.canvas.selected if kind_of(k) == "subsystem"]
+
+    def unfold_for(self, keys: list[str]) -> None:
+        """Unfold the folded frames that hide the items `keys` (Find, a link to show: R59), as
+        one undo step; the status bar says which. Nothing while the diagram is read-only."""
+        names = block_edit.hidden(self.diagram, keys)
+        if not names or self.read_only:
+            return
+        after = block_edit.unfold_for(self.diagram, names)
+        still = {s.name for s in after.subsystems if s.folded}
+        opened = ", ".join(
+            s.name for s in self.diagram.subsystems if s.folded and s.name not in still
+        )
+        step = DiagramStep(self, self.diagram, after, S.BLK_UNDO_UNFOLD.format(names=opened))
+        step.selected = list(keys)
+        self.undo_stack.push(step)
+        self.show_message(S.BLK_UNFOLDED_TO_SHOW.format(names=opened))
 
     def selected_block(self) -> str | None:
         """The block when exactly one block and nothing else is selected (None: else)."""
@@ -407,11 +556,12 @@ class EditorBase(QWidget):
 
     def _harness_key(self) -> tuple[tuple[str, int, int], ...]:
         out = []
-        names = ("*.yml", "*.meta.yaml", "*.ods")  # the plans, for the written test results
+        # the plans, for the written test results, also in the folder of the last export (HF3-19)
+        names = ("*.yml", "*.meta.yaml", "*.ods", "*/*.ods", "*/*.provenance.json")
         for path in [p for n in names for p in sorted(self.folder.glob(n))]:
             with contextlib.suppress(OSError):
                 st = path.stat()
-                out.append((path.name, st.st_mtime_ns, st.st_size))
+                out.append((path.relative_to(self.folder).as_posix(), st.st_mtime_ns, st.st_size))
         return tuple(out)
 
     def read_harnesses(self, force: bool = False) -> None:
@@ -429,22 +579,31 @@ class EditorBase(QWidget):
         except (OSError, ValueError) as exc:
             self.views_error = str(exc)
             return
-        self.tests_line = results_summary([self._plan_results(v) for _, v in self.views])
+        places: dict[str, None] = {}
+        results = []
+        for _, view in self.views:
+            folder = outputs_folder(self.folder, view.name)
+            if folder != self.folder:
+                places[f"{folder.name}/"] = None
+            results.append(self._plan_results(view, folder))
+        self.tests_line = results_summary(results, tuple(places))
 
-    def _plan_results(self, view: HarnessView) -> PlanResults:
-        """The written results of the plan of `view` (R49), read again only when the harness or
-        its plan changed (time or size, as `_harness_key`), not for each saved harness (R55)."""
-        path = plan_path(self.folder, view.name)
+    def _plan_results(self, view: HarnessView, folder: Path | None = None) -> PlanResults:
+        """The written results of the plan of `view` (R49) in `folder` (default: the folder of
+        the diagram), read again only when the harness or its plan changed (time or size, as
+        `_harness_key`), not for each saved harness (R55)."""
+        folder = self.folder if folder is None else folder
+        path = plan_path(folder, view.name)
         try:
             st = path.stat()
             stamp: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
         except OSError:
             stamp = None
         hit = self._results.get(view.name)
-        if hit is not None and hit[0] is view and hit[1] == stamp:
+        if hit is not None and hit[0] is view and hit[1] == (path, stamp):
             return hit[2]
-        result = plan_results(view, self.folder)
-        self._results[view.name] = (view, stamp, result)
+        result = plan_results(view, folder)
+        self._results[view.name] = (view, (path, stamp), result)
         return result
 
     def harnesses_on_disk_changed(self) -> bool:
@@ -563,6 +722,7 @@ class EditorBase(QWidget):
     def select_interfaces(self, ids: list[str]) -> None:
         """Select the interfaces `ids` (those that the diagram has) and show them."""
         keys = [item_key("interface", i) for i in ids if self.diagram.interface(i) is not None]
+        self.unfold_for(keys)
         self.canvas.select(keys)
         items = [it for k in keys for it in self.canvas.items_of(k)]
         if items:
@@ -573,15 +733,17 @@ class EditorBase(QWidget):
 
     # ---- Find (Edit > Find on the System tab, roadmap R44) -----------------------------------
     def find_text(self, text: str) -> list[Found]:
-        """The blocks, subsystems and links that hold `text`, with the harnesses of the folder
-        that build each link (all models; none while the diagram has errors)."""
+        """The blocks, subsystems, ports and links that hold `text`, with the harnesses of the
+        folder that build each link (all models; none while the diagram has errors) and the
+        ports drawn on the canvas (HF3-15)."""
         v = self.harness_verification()
         built = {} if v is None else {p.interface.id: p.harnesses for p in v.planned}
-        return find_in_diagram(self.diagram, text, built)
+        return find_in_diagram(self.diagram, text, built, self.canvas.ports)
 
     def show_keys(self, keys: list[str]) -> list[str]:
         """Select the items `keys` that the diagram has, show them in the Properties and scroll
         them into view when they are out of view (the zoom stays). Returns the keys shown."""
+        self.unfold_for(keys)
         keys = [k for k in keys if self.canvas.has(k)]
         if keys:
             self.canvas.select(keys)
@@ -668,6 +830,35 @@ class EditorBase(QWidget):
         if left:
             self.warn_files(S.CARRY_LEFT.format(files=files_text([p.name for p in left])))
         self.read_harnesses(force=True)
+        if changes:
+            self.sidecars_written.emit(changes)
+
+    def tie_files(self, plan: project_rename.Plan, again: bool = False, back: bool = False) -> None:
+        """Write the sidecars of a Tie by id (`again`: after an Undo; `back`: the Undo itself).
+        A sidecar that changed since is left as it is, and a message box says so."""
+        try:
+            if back:
+                done, left = project_rename.undo(plan)
+            elif again:
+                done, left = project_rename.redo(plan)
+            else:
+                done, left = project_rename.apply(plan), []
+        except OSError as exc:
+            self.show_message(
+                S.CARRY_FAILED.format(error=disk_message(exc, Path(exc.filename or self.folder)))
+            )
+            return
+        names = [p.name for p in done]
+        if names:
+            self.show_message(
+                S.BLK_TIE_UNDONE.format(files=files_text(names))
+                if back
+                else S.BLK_TIE_DONE.format(n=len(names), files=files_text(names))
+            )
+        if left:
+            self.warn_files(S.BLK_TIE_FILES_LEFT.format(files=files_text([p.name for p in left])))
+        self.read_harnesses(force=True)
+        changes = [c.reverse() if back else c for c in plan.changes if c.path in done]
         if changes:
             self.sidecars_written.emit(changes)
 

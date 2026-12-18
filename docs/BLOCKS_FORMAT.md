@@ -13,6 +13,7 @@ Draw, edit and use it on the **System** tab of the Workbench: **Block diagram** 
 - [The file](#the-file)
 - [blocks](#blocks)
 - [subsystems](#subsystems)
+- [Fold a subsystem](#fold-a-subsystem)
 - [interfaces](#interfaces)
 - [Places on the canvas](#places-on-the-canvas)
 - [Right-angle or straight lines](#right-angle-or-straight-lines)
@@ -20,6 +21,7 @@ Draw, edit and use it on the **System** tab of the Workbench: **Block diagram** 
 - [Harness per model](#harness-per-model)
 - [Requirement IDs](#requirement-ids)
 - [Your own fields](#your-own-fields)
+- [Lines a link must carry](#lines-a-link-must-carry)
 - [The check](#the-check)
 - [Draw and edit on the System tab](#draw-and-edit-on-the-system-tab)
 - [Rename a block, a connector or a harness](#rename-a-block-a-connector-or-a-harness)
@@ -29,6 +31,7 @@ Draw, edit and use it on the **System** tab of the Workbench: **Block diagram** 
 - [Ports: the connectors of a block](#ports-the-connectors-of-a-block)
 - [One subsystem with its partners](#one-subsystem-with-its-partners)
 - [Changes since a revision](#changes-since-a-revision)
+- [Import a changed list](#import-a-changed-list)
 - [The list as JSON](#the-list-as-json)
 - [JSON Schema](#json-schema)
 
@@ -90,9 +93,18 @@ A subsystem is a named frame around blocks and other subsystems. Subsystems nest
 | --- | --- | --- |
 | `parent` | name | The subsystem that holds this subsystem. Without it, the subsystem is at the top of the diagram. A subsystem cannot be inside itself. |
 | `notes` | text | Free text. |
-| `x`, `y`, `width`, `height` | numbers | The place of the frame on the canvas. |
+| `folded` | `true` or `false` | `true`: the subsystem is drawn as one box, on the System tab and in the exported pictures (see [Fold a subsystem](#fold-a-subsystem)). Without it, or `false`, the frame is drawn with all it holds. |
+| `x`, `y`, `width`, `height` | numbers | The place of the frame on the canvas; of a folded subsystem, the place of its box. |
 
 A subsystem with no fields is `{}`.
+
+### Fold a subsystem
+
+A review board wants the system level first: the subsystems and the links between them, not every unit. A subsystem with `folded: true` is drawn as one box at the top left corner of its frame: its name, the number of blocks inside (*6 blocks inside*) and, when the lines show the harnesses, the worst state of its links (*1 problem*, else *3 links not built yet*; a problem also draws the border of the box in the problem colour). What it holds is not drawn, nor are the links between two blocks inside it. A link from a block inside it to a block outside ends at the box, and the links between the same two drawn items of one interface type are one line, named after the type and the count (*power (3 links)*) and drawn in the worst state of them. A subsystem inside a folded one is folded with it. The legend says what a folded box is.
+
+The blocks and links of a folded subsystem stay in the plan as they are: `blocks check`, `blocks verify`, `blocks list`, the harnesses and their status are the same as for the unfolded diagram, and `blocks diff` does not count a fold as a change (it is a look, as the places are). The blocks inside keep their places and move with the box; when the subsystem unfolds, its frame grows round them again. The picture of one subsystem (`blocks export --subsystem`) draws that subsystem unfolded.
+
+On the System tab, select one or more frames and choose **Fold** (in the **Diagram** menu, the menu of a right-click on a frame, or the tick **Folded** in the side panel of a subsystem). **Unfold**, a double-click on the box or **Diagram > Unfold all** bring the frames back. Each is one undo step, saved at once. Nothing can be dropped into a folded box. **Find** and a link that the Workbench shows (such as from the plan) unfold the frames that hide the item, as one undo step, and the status bar says which; **Check** lists the problems of every block, drawn or not, and names the folded subsystems.
 
 ## interfaces
 
@@ -104,12 +116,37 @@ An interface joins two blocks. One pair of blocks can have any number of interfa
 | `from`, `to` | block names | The two blocks. You must give them. They are two different blocks, not subsystems. The order does not matter for the harness. |
 | `name` | text | The name of the interface, for example `RS422 data nominal` or `28 V power`. |
 | `type` | name | The type of the interface. You must give it. Shipped: `data`, `power`, `discrete`, `analog`, `rf`, `other`; add your own (`optical`, `spacewire`, `pyro`) in [Your own types](#your-own-types). The drawing gives each type its colour and line pattern. |
+| `redundant_with` | interface id | The other link of a redundant pair, for example `IF-7` on the nominal link when IF-7 is its redundant side. Give it on one of the two links; the pair is read both ways. See [Redundant pairs](#redundant-pairs). |
 | `reqs` | list of requirement IDs | The requirements allocated to the interface, for example `[REQ-COM-012]`. See [Requirement IDs](#requirement-ids). |
 | `fields` | mapping | The values of your own fields of the interface, for example `{Data rate: 2}`. Its type says which fields it has. See [Your own fields](#your-own-fields). |
 | `notes` | text | Free text. |
 | `route` | list of points | The bend points of its line on the canvas, for example `[[300, 120], [300, 240]]`. Used only when every block and subsystem has its place. With `lines: right-angle`, the points are joined by horizontal and vertical runs. |
 
 Harness Design Studio puts no engineering values into the block diagram: currents, lengths and parts of a harness stay in the harness, its sidecar and the config folder. What your team keeps about a unit or an interface (part number, supplier, power, data rate) goes into [your own fields](#your-own-fields), as people type it; nothing judges it.
+
+## Redundant pairs
+
+A nominal and a redundant link (OBC-A to PCDU and OBC-B to PCDU) must not depend on one harness or one connector: one connector failure would take both sides out. The optional key `redundant_with` of an interface names the other link of the pair:
+
+```yaml
+format: 1
+title: Redundant pair (EXAMPLE)
+blocks:
+  OBC-A: {type: flight, models: [FM]}
+  OBC-B: {type: flight, models: [FM]}
+  PCDU: {type: flight, models: [FM]}
+interfaces:
+- {id: IF-2, from: OBC-A, to: PCDU, name: 28V power nominal, type: power, redundant_with: IF-7}
+- {id: IF-7, from: OBC-B, to: PCDU, name: 28V power redundant, type: power}
+```
+
+- The key on one of the two links is enough: the pair is read both ways. A link can be in more than one pair (a cold spare of each side).
+- `blocks check` warns (`redundant-unknown`) when `redundant_with` names the link itself or an id that the diagram does not have.
+- `blocks verify`, **Check** on the System tab and `drc --project` give the warning `redundant-shared` when both links of a pair are built in the same harness (for the same model), or pass the same box connector (`mates_connector`) of a block: `IF-2 / IF-7: IF-2 and IF-7 are a redundant pair and both pass PCDU J3 in W104 (FM)`. Nothing else is judged: no distance, segregation value or routing rule is added.
+- On the System tab, select the two links and choose **Diagram > Mark as redundant pair** (also in the menu of a right-click on a link), or choose the partner in **Redundant with** in the **Properties** of a link (**none** takes the pair apart). **Add copies…** has a tick *Mark the copied links as redundant with the original* (off by default). **Highlight > Redundant pairs** keeps the links of the pairs and their blocks as they are and draws the rest faint.
+- When a link is deleted, the link that named it as its partner no longer does. A pasted pair stays a pair of the pasted links; a pasted link is not paired with an original.
+
+A file without `redundant_with` is the same file as before; `format` stays `1`. (A Workbench older than 6.33 refuses a file that uses `redundant_with`, as it refuses any key it does not know.)
 
 ## Places on the canvas
 
@@ -119,7 +156,7 @@ When every block and every subsystem has its place, the drawing uses the places 
 
 ## Right-angle or straight lines
 
-`lines: right-angle` draws each interface line with horizontal and vertical runs only, as on a systems engineering block diagram. Harness Design Studio finds the way of each line itself: one straight run when the two blocks face each other, else an L, a Z through the gap between them or a U around them, and, when each of those passes behind a block, a way along lanes beside the blocks. A line never passes behind a block when there is a way around it; it keeps off the names of the frames and does not run along another line or a border. The ends of the lines on one side of a block are kept apart, and so are the lines between the same two blocks. The same file always gives the same drawing. `lines: straight` (or no `lines` key) draws each line straight from block to block, as before.
+`lines: right-angle` draws each interface line with horizontal and vertical runs only, as on a systems engineering block diagram. Harness Design Studio finds the way of each line itself: one straight run when the two blocks face each other, else an L, a Z through the gap between them or a U around them, and, when each of those passes behind a block, a way along lanes beside the blocks. A line never passes behind a block when there is a way around it; it keeps off the names of the frames and does not run along another line or a border. Two lines never share a track: a run on the same line as a run of another line would read as one link with T-junctions, so the router moves it aside. Lines drawn through bend points of the file (`route`) are drawn where the points say; when two of them share a track, `blocks export` and **Check** on the System tab give a notice (*IF-1 and IF-2 share a line at …*) to move a block or a bend point. The ends of the lines on one side of a block are kept apart, and so are the lines between the same two blocks. The same file always gives the same drawing. `lines: straight` (or no `lines` key) draws each line straight from block to block, as before.
 
 On the System tab, choose **Lines** in the **Properties** when nothing is selected, or tick **Diagram > Right-angle lines** (also in the menu of a right-click on empty ground). The choice is one undo step and is written at once; the canvas, **Export picture…**, **Copy as picture** and `blocks export` all follow it. It is a look of the whole diagram, not a part of the plan: `blocks diff` does not compare it.
 
@@ -150,8 +187,9 @@ The shipped block types, models, interface types, harness kinds and pin terminat
 | --- | --- |
 | `block_types` | `name` (the text a person reads; default: the key), `models` (`true`: its blocks have models, as a flight unit; `false`, the default: it serves every model, as an EGSE), `fill` and `stroke` (`#rrggbb`), `icon` (the picture of its blocks, see [Pictures of block types](#pictures-of-block-types)), `fields` (the own fields of its blocks, see [Your own fields](#your-own-fields)), `hidden` |
 | `models` | `name`, `hidden`. Each model is also a harness kind. |
-| `interface_types` | `name`, `colour` (`#rrggbb`), `width` (above 0, at most 12), `dashes` (a list of lengths; `[]` is a solid line), `fields` (the own fields of its interfaces), `hidden` |
+| `interface_types` | `name`, `colour` (`#rrggbb`), `width` (above 0, at most 12), `dashes` (a list of lengths; `[]` is a solid line), `fields` (the own fields of its interfaces), `lines` (the lines that each link of the type must carry, see [Lines a link must carry](#lines-a-link-must-carry)), `hidden` |
 | `harness_kinds` | `name`, `hidden`: a kind that is no model (a test harness). |
+| `harness_fields` | Not a section of names but a list: the own fields of the harnesses (serial number, cable maker, test house …), each `name`, `unit`, `kind` (`text` or `number`) and `kinds` (the harness kinds that have it; none: every kind). The values go under `harness.fields` of the sidecar. See [Own fields of a harness](META_FORMAT.md#own-fields-of-a-harness). |
 | `terminations` | `name`, `crimped` (`true`, the default: the harness plan shows the crimp tool of the contact part from `parts.json`; `false`: no crimp tool, as `solder`), `hidden`. The shipped ones are `crimp` and `solder`. A termination is the sidecar `termination` of a pin (and the kind of a splice or a joint). |
 
 The key of an entry is the name that the files write (`type: lab`, `models: [PFM]`, `harness.kind: Vibration`, `termination: IDC`): a text that is not empty, with no spaces at the ends, no comma and no line break; a model or a kind is a folder name too (`config/kinds/<KIND>/`), so it has none of `/ \ : * ? " < > |`. An entry with the key of a shipped name changes its text or colour; `hidden: true` keeps it out of the choices of the Workbench (a file that uses it still works). An unknown key or a wrong value is an error that names the file and the value. The file holds names and colours only, no engineering values.
@@ -214,7 +252,8 @@ Systems engineers keep more about a unit or an interface than the diagram shows:
     ]}
   },
   "interface_types": {
-    "data": {"fields": [{"name": "Data rate", "unit": "Mbit/s", "kind": "number"}]}
+    "data": {"fields": [{"name": "Data rate", "unit": "Mbit/s", "kind": "number"}]},
+    "power": {"fields": [{"name": "Power", "unit": "W", "kind": "number", "sum": true}]}
   }
 }
 ```
@@ -236,16 +275,37 @@ interfaces:
 | `name` | The name of the field: the key under `fields:` in `system.blocks.yaml`. You must give it. No comma, no line break, no spaces at the ends; each name once per type. |
 | `unit` | The unit of the value, as the outputs show it (`W`, `kg`, `Mbit/s`). Optional. |
 | `kind` | `text` (the default) or `number`. |
-| `sum` | `true`: a number field of a block type that is added up per subsystem (for example the power of a subsystem). Interface types have no `sum`. |
+| `sum` | `true`: a number field that is added up. For a block type: per subsystem (for example the power of a subsystem). For an interface type: over the links of each block (for example the power delivered over all power links of the PCDU, or the data rate of all data links of the OBC). |
 
 - A value is a text or a number. A block or interface without a value of a field is fine: the outputs leave the cell empty. A sum over a subsystem that has a block without a value reads *at least 25 W*; with no value at all it reads *to fill in*. The sum of a subsystem holds the blocks of its subsystems too, and the list also gives the sum of the whole diagram.
+- A sum over the links of a block (*link sum*) adds up every link of the block whose interface type has the field, in both directions: no direction is guessed, so give the power links of a unit the values you want added (a link without a value makes the sum *at least …*). It reads *Power: at least 30.7 W over 7 links*: the number of links shows which links were added up.
 - No limit is checked and no value is judged: the fields hold what people type.
 - `blocks check` warns about a value of a field that the type of its block or interface does not list (`unknown-field`: a typing mistake, or a field taken out of the type) and about a text in a number field (`field-not-number`). The value stays in the file.
-- `blocks list` shows them: the text list after each block and interface (and the sums after each subsystem and at the end), the CSV and the sheet *Interfaces* with one more column per field of the interfaces (`Data rate [Mbit/s]`), the `.ods` file with the sheets *Block fields*, *Interface fields* and *Field sums*, and the JSON list with the keys `fields` and `sums`. **File > Project report…** has the same three sheets. A diagram without fields gives the same columns as before.
-- On the System tab, the side panel of a block or a link shows one field per own field of its type (*Power [W]*); a value of a field that its type does not list shows as *(not a field of its type)*, and clearing it takes it out. A number field takes only a number (`12.5` or `12,5`). The side panel of a subsystem and of the diagram shows the sums.
-- **Diagram > Types…**: choose a block type or an interface type and **Fields…** to add, change, rename or remove its fields. A rename takes the values of the diagram along; a removal of a field that holds values says so first and takes them out too. The command line does the same: `types field`, `types field-rename`, `types field-remove` (see [`types`](CLI.md#harness-design-studio-types)).
+- `blocks list` shows them: the text list after each block and interface (and the sums after each subsystem and at the end), the CSV and the sheet *Interfaces* with one more column per field of the interfaces (`Data rate [Mbit/s]`), the `.ods` file with the sheets *Block fields*, *Interface fields*, *Field sums* and *Link sums* (one row per block with a link sum), and the JSON list with the keys `fields`, `sums` and `link_sums` (of each block). **File > Project report…** has the same sheets. A diagram without fields gives the same columns as before.
+- On the System tab, the side panel of a block or a link shows one field per own field of its type (*Power [W]*); a value of a field that its type does not list shows as *(not a field of its type)*, and clearing it takes it out. A number field takes only a number (`12.5` or `12,5`, also with the unit of the field, `12.5 W`). A text that may hold a thousands separator (`1,200`: 1.2 or 1200?) is refused with its two readings, never guessed; a refused text stays in the field, framed in red, until it is corrected or another item is shown. The side panel of a subsystem and of the diagram shows the sums. The side panel of a block shows its link sums (*Link sums*).
+- **Diagram > Types…**: choose a block type or an interface type and **Fields…** to add, change, rename or remove its fields. A rename takes the values of the diagram along; a removal of a field that holds values says so first and takes them out too. When other types have a field of the same name, a change or a rename asks: **This type only** or **All types with …**. No value is converted: the question names each value whose meaning a new unit or kind changes. The command line does the same: `types field`, `types field-rename`, `types field-remove` (see [`types`](CLI.md#harness-design-studio-types)).
 
-A file without `fields` is the same file as before; `format` stays `1`. (A Workbench older than 6.28 refuses a file that uses `fields`, as it refuses any key it does not know.)
+A file without `fields` is the same file as before; `format` stays `1`. (A Workbench older than 6.28 refuses a file that uses `fields`, as it refuses any key it does not know; a Workbench older than 6.29 refuses `sum` on a field of an interface type in `config/types.json`.)
+
+## Lines a link must carry
+
+An interface type of `config/types.json` may list its `lines`: the lines that each link of the type must carry, named as your team names them. None is built in, and a type without `lines` is not checked.
+
+```json
+{
+  "interface_types": {
+    "data": {"lines": ["TX+", "TX-", "RX+", "RX-", "GND"]},
+    "can": {"name": "CAN bus", "lines": ["CAN_H", "CAN_L", "GND"]},
+    "power": {"lines": ["+28V", "RTN"]}
+  }
+}
+```
+
+Each name is a text that is not empty, with no spaces at the ends, no comma and no line break; a name twice (case left out) is an error. In the Workbench: **Diagram > Types…** (or **Design > Types of the project…**), choose *Interface types*, **Edit…**, and type the names with commas between them in **Lines it must carry**; the column *Lines* of the window shows them. On the command line: [`types lines`](CLI.md#harness-design-studio-types).
+
+`blocks verify`, **Check** on the System tab and `drc --project` compare, for each harness that builds a link of such a type, the signal names of its wires between the two blocks with the lines: the names of the pins at both ends (the pin label, else the sidecar `function`, else the wire labels), on the connectors that carry the interface (those with its name, else those that carry no other planned interface of the pair, as for the box connectors). A signal name carries a line when it is the same name, with the endings and prefixes of `config/naming.json` for the two devices (`TX_P` and `RS422_TXA` with the endings of the wheel maker carry `TX+`), or when it starts or ends with the words of the line (`TC_TX+` carries `TX+`, `RTN_OBC` carries `RTN`). A line that no name carries is the warning `link-line-missing`, which names the signal names it saw: `IF-8: RS422 TM/TC (data): no wire for SYNC in W105 (signal names seen: TC_TX+, ...)`. It is a warning, not an error: the link stays *done*. A link that no harness builds yet, and a harness without a wire between the two blocks (`not-wired`), are not checked.
+
+The side panel of a link on the System tab shows the row **Lines**: the lines of its type and, for each harness that builds it, which have a wire (`W105: all 5 found`, `W101: +28V found; missing RTN`), or, while no harness builds it, the lines to build. The lines are only compared: **New harness…** does not create wires from them, and nothing is written into a harness (rule 1).
 
 ## The check
 
@@ -281,7 +341,7 @@ The block diagram is drawn, changed and used on the **System** tab of the Workbe
 
 A folder without `system.blocks.yaml` shows **Create diagram**. Only this click makes a diagram: it writes an empty `system.blocks.yaml`. With no project open, the tab offers **Open project…** and **Create diagram…** (you choose the folder first). A diagram that cannot be read says why; fix the file and click **Read again**.
 
-The tab has a head (the title, the folder and the state: *Saved*, the problems of the diagram and the status counts), a toolbar, the canvas and the **Properties** at the right. While the System tab shows, the Properties take the place of the Inspector, and **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, the zoom, **Check** and **Find…** of the Workbench (and their keys) act on the diagram. The **Diagram** menu of the Workbench holds the actions of the diagram: the **Add** submenu (the block types, **Subsystem**, **Link**, **Add copies…**, **Add port…** and **Insert subsystem…**), **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, the **Align** submenu (see below), **Right-angle lines**, **Check**, **Read harnesses again**, **Open harness**, **New harness…**, **Implement in open harness**, **Export picture…**, **Export subsystem picture…**, **Export list…**, **Copy as picture** and **Types…**.
+The tab has a head (the title, the folder and the state: *Saved*, the problems of the diagram and the status counts), a toolbar, the canvas and the **Properties** at the right. While the System tab shows, the Properties take the place of the Inspector, and **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, the zoom, **Check** and **Find…** of the Workbench (and their keys) act on the diagram. The **Diagram** menu of the Workbench holds the actions of the diagram: the **Add** submenu (the block types, **Subsystem**, **Link**, **Add copies…**, **Add port…** and **Insert subsystem…**), **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, the **Align** submenu (see below), **Right-angle lines**, **Fold**, **Unfold**, **Unfold all**, **Check**, **Read harnesses again**, **Open harness**, **New harness…**, **New harnesses…**, **Implement in open harness**, **Export picture…**, **Export subsystem picture…**, **Export list…**, **Import list…**, **Copy as picture** and **Types…**.
 
 The canvas shows exactly the drawing of `blocks export`: **Export picture…** and the command write the same SVG and PNG. The canvas adds the ports of the blocks on top (see [Ports](#ports-the-connectors-of-a-block)); the pictures do not show them.
 
@@ -289,6 +349,7 @@ The canvas shows exactly the drawing of `blocks export`: **Export picture…** a
 | --- | --- |
 | Add a block | **Unit**, **EGSE**, **GSE** or **Facility** on the toolbar (`B` adds a unit), a type of the project in the **Add** menu, or double-click empty ground. The block gets a free name ("Unit 2"); type its name in **Name** at the right. A new block is a plain named box until you choose its **Library device**. |
 | Add redundant copies of a block | Right-click the block and choose **Add copies…** (also **Diagram > Add > Add copies…** with one block selected). Choose the number of copies (1 to 9) and how they are named: the first copy `{name}-R`, the next ones `{name}-{n}` (`OBC-R`, `OBC-3`, `OBC-4`), where `{name}` is the name of the block and `{n}` the number of the unit (the block is 1). Write any other pattern, such as `{name} B`. A name the diagram has already is skipped: a second **Add copies…** on OBC after `OBC-R` proposes `OBC-3`. The window shows the names it adds and lists each link of the block with a tick: untick a link that the copies do not share, such as a cross-strapped one. Each copy is a plain block of the same type, models, subsystem and library device, next to the block (below first) on free ground of its frame, with each ticked link to the same partner (same name and type, new id). The notes, the requirement IDs and the bend points stay with the block. One **Undo** takes all copies and their links away. Nothing in the file marks a copy: rename or change it as any block. |
+| Mark two links as a redundant pair | Select the two links (Ctrl+click) and choose **Diagram > Mark as redundant pair** (also in the menu of a right-click on a link), or choose the other link in **Redundant with** in the **Properties** of a link. **Check** then warns (`redundant-shared`) when both are built in one harness or pass one box connector. **Diagram > Take redundant pair apart**, or **Redundant with** *none*, removes it. Each is one undo step. **Add copies…** can mark the copied links as redundant with the original (a tick, off by default). See [Redundant pairs](#redundant-pairs). |
 | Add a subsystem | **Subsystem**: a frame round the selected blocks, or an empty frame. Subsystems nest. |
 | Insert a subsystem of another diagram | **Diagram > Add > Insert subsystem…** (also in the menu of a right-click on empty ground): choose any `system.blocks.yaml` (another project, a standard on a shared drive, a team standard, or this diagram for a second copy) and one of its subsystems. A window lists each frame and block it adds with the name it gets here: a name this diagram has already is renamed (`PCDU` becomes `PCDU 2`), never merged, and you can change every name. It also lists the links it adds (new ids), the links to blocks outside the subsystem that it leaves out, and what the check will say after the insert (such as a block type or a library device this project does not know). Requirement IDs are not copied: they belong to the project of the file. **Insert** adds it right of the diagram with the layout of the file, as one undo step, and selects it. The file is only read. |
 | Put a block into a subsystem | Drag it into the frame: it goes into the innermost frame under its centre. Drag it out to take it out. The frame grows to hold what it holds; drag the frame to move it with all it holds. |
@@ -303,13 +364,14 @@ The canvas shows exactly the drawing of `blocks export`: **Export picture…** a
 | Add or change a type | **Diagram > Types…**: the block types, models, interface types, harness kinds and pin terminations of the project. **Add…**, **Edit…** (text, colour, has models, hidden), **Rename…** and **Remove…** (both change every file of the project that uses the name, after you saw the list). See [Your own types](#your-own-types). |
 | Resize | Drag the square at the bottom right corner of the one selected block or frame. |
 | Select several | Ctrl+click, or drag a band round them on empty ground. |
+| Edit several at once | Select several blocks or several links. The **Properties** show the values they share: **Type**, **Models**, **Subsystem**, **Requirements**, the own fields of their type (when they all have one type) and **Notes**; for blocks and links together only **Requirements** and **Notes**, with a frame in the selection only **Notes**. A value that differs shows *several values* and stays as it is on each item until you type or choose one: leaving the field changes nothing. A model tick is ticked when each block that can have models has it, a square when only some have it; a click adds it to each block (a block whose type has no models is left out), a click on a ticked model takes it away. **Requirement ID** with **Add to all** or **Take from all** adds or removes one ID (or several, with a comma between them) and keeps the other IDs of each item. Each change is one undo step, and the status bar names each item it changed and each item it left as it is. |
 | Line them up | Select two or more blocks or frames, then **Diagram > Align** (also in the menu of a right-click on one of them): **Align left**, **Align centres in a column**, **Align right**, **Align top**, **Align centres in a row**, **Align bottom** (the outermost edge of the selection, or the centre line of the box round them, on the grid of 10). **Spread evenly across** and **Spread evenly down** (three or more) keep the outer two where they are and give the ones between the same gap. **Same size** gives them the width and height of the first one you selected. Each is one undo step. A frame moves with all it holds, and nothing changes its subsystem: a block lined up over another frame stays where it belonged (its own frame grows round it); drag it to move it into a frame. With too few selected, or nothing to change, the status bar says so. |
 | Right-angle or straight lines | **Lines** in the **Properties** (nothing selected), or **Diagram > Right-angle lines**. See [Right-angle or straight lines](#right-angle-or-straight-lines). |
 | Copy | **Diagram > Cut**, **Copy** and **Paste** (`Ctrl+X`, `Ctrl+C`, `Ctrl+V`). A pasted copy gets free names and new interface ids. |
 | Delete | **Delete** (`Del`). A deleted block takes its interfaces with it; what a deleted frame held moves to its parent. Deleting a link that a harness builds (also through its block or frame) asks first: the harness stays, but it no longer matches the plan. |
 | Zoom | `Ctrl` + wheel, **View > Zoom in**, **Zoom out**, **Fit to window** (**Fit** on the toolbar). The middle button pans. |
 | Check | **Check** (`Ctrl+R`): the problems of the diagram ([The check](#the-check)) and the harnesses of the folder against it ([Harnesses against the diagram](#harnesses-against-the-diagram)). |
-| Share | **Diagram > Export picture…** (`.svg` or `.png`, also the arrow of **Export** on the toolbar), **Export subsystem picture…** (one subsystem with its partners, see [One subsystem with its partners](#one-subsystem-with-its-partners)), **Export list…** (`.ods`, `.csv`, `.txt`, `.json`), **Copy as picture** (for slides). |
+| Share | **Diagram > Export picture…** (`.svg`, `.png` or a PDF page for a review, see [A PDF for a review](#a-pdf-for-a-review); also the arrow of **Export** on the toolbar), **Export subsystem picture…** (one subsystem with its partners, see [One subsystem with its partners](#one-subsystem-with-its-partners)), **Export list…** (`.ods`, `.csv`, `.txt`, `.json`), **Copy as picture** (for slides). |
 
 **Edit > Find…** (`Ctrl+F`) searches the diagram while the System tab shows; the window says *Find in the block diagram*. Type a part of a block or subsystem name (`PCDU`), a link ID or name (`IF-3`, `CAN bus`), a block or interface type (`power`), a requirement ID (`REQ-12`) or the name of a harness file that builds a link (`W003`). Case does not count. Each row names what it is: the type and the subsystem of a block; the two ends, the name and the type of a link; the requirement IDs and the harnesses that matched. Click a row, or push Enter, to select the item, see it in the **Properties** and scroll the canvas to it (the zoom stays); Enter again shows the next match, Shift+Enter the one before. It is the same window as Find on the Harness tab: go to another tab and it finds there, with the text you typed. The list follows the edits of the diagram.
 
@@ -330,7 +392,7 @@ No window comes when no other sidecar names the old name.
 
 | You rename | Where | The other sidecars that follow |
 | --- | --- | --- |
-| A block or a subsystem | **Name** in the Properties of the System tab; `blocks rename OLD NEW` | Each `mates_device: OLD`. They change at once, with the diagram, as one undo step: `Ctrl+Z` writes them back, value by value, so a later save of the same sidecar (a new label) does not stop it. A value that was changed since is left as it is, and a message box names its file. A block whose ports come from a device of its old name keeps them: the rename writes `library: <device>` into the block. |
+| A block or a subsystem | **Name** in the Properties of the System tab; `blocks rename OLD NEW` | Each `mates_device: OLD`, and the key `OLD` of `devices` in `config/naming.json` (and `config/kinds/<KIND>/naming.json`), so that its own endings and prefixes follow it; a key that the file has for the new name already is left and listed. When the open harness has unsaved changes, its values change under those changes: `Ctrl+Z` in the main window takes back only your own edits, and the rename is undone with `Ctrl+Z` on the System tab. They change at once, with the diagram, as one undo step: `Ctrl+Z` writes them back, value by value, so a later save of the same sidecar (a new label) does not stop it. A value that was changed since is left as it is, and a message box names its file. A block whose ports come from a device of its old name keeps them: the rename writes `library: <device>` into the block. |
 | A port of a block | **Edit port…** on the System tab (a double-click on the port) | Each `mates_connector: OLD` beside a `mates_device` of a block of that device (its copies too), and each `library: DEVICE:OLD`. They change with the device file, as one undo step. |
 | A link (an interface) | **Name** in the Properties of the System tab | The `interface:` of the connectors at the two blocks of the link, in each harness tied to it (by `implements` or by name). The connector library is not changed: a device is shared. A harness tied to another link of the same name too is left as it is, and the status bar names it. |
 | A connector | **ID** in the Inspector; `rename-connector HARNESS OLD NEW` | Each `mates_connector: OLD` beside `mates_harness` naming this harness (the other half of an inline pair). In the Workbench they change when you save the harness, so the files on disk always agree; **Undo** of the rename before the save leaves them. |
@@ -345,6 +407,7 @@ When the harness open in the Workbench follows a block rename, saved work is rea
 - A harness that names the interfaces it implements (sidecar `harness.implements: [IF-1, IF-3]`, see [Implements](META_FORMAT.md#implements)) implements **exactly those**, whatever the interface names of its connectors say. Each one must be a real tie: the interface is in the diagram, a connector of the harness mates each of its two blocks (`mates_device`), the harness kind is a model of both blocks, and no other harness of the same kind implements it too. Otherwise the interface has a **problem** (an error, the same as the rule `interface-tie` of the harness). A link of such a harness between two blocks that its list leaves out is the warning `not-listed`.
 - A harness without `implements` **implements** a planned interface when its end connectors mate the two blocks (`mates_device`, the block name) and one of them names the interface (`interface` of the connector sidecar, see [META_FORMAT.md](META_FORMAT.md)). The names compare without case, spaces, `-` and `_`: `28V power` is `28 V power`.
 - A harness link between the two blocks without an interface name implements the planned interface of that pair when only one of them is still open (finding `not-named`).
+- **Tie by id.** A tie by name breaks without a word when a name changes on one side only (a link renamed, a typo in an imported harness). **Check** on the System tab says which harnesses are tied by interface name only and offers **Tie by id…**: after the list of sidecars, it writes the ids of the links each one builds into its `harness.implements`, as one undo step (each sidecar keeps a `.bak`; a sidecar saved since is left by Undo and Redo, and a message box says so). The same on the command line: `blocks verify --tie` lists the sidecars first and writes them, `--dry-run` only lists. A harness is tied only when its names tie it without doubt: each link it counts for carries its interface name, no other link of the same pair has that name, and the tie by id would hold (no error of the rule `interface-tie`, for example a kind that is no model of both blocks). Every other harness tied by name is listed with the reason and left as it is. The sidecar keeps its comments and layout: only the line `implements: [IF-n]` is added.
 - **Per model:** an interface between two flight blocks needs one harness per model that both blocks have (see [Harness per model](#harness-per-model)); the harness kind (`harness.kind`) says which model a harness is for. An interface to an EGSE, GSE or facility block needs one harness of any kind (`any`).
 - **Inline connectors:** an interface that a panel break, a bulkhead or a separation connector splits into two or more harnesses is one link when the inline pairs match (sidecar `mates_harness` and `mates_connector` in both harnesses, see [Inline connectors](META_FORMAT.md#inline-connectors)). The harnesses of the chain implement it together: by name, the link counts for all of them (`FM: W010.yml, W011.yml (OBC J2 - Payload J1)`); with `implements`, each harness of the chain may name the interface, the devices that the chain mates count for each of them, and they are no second claim on it. A pair that does not match leaves each half `inline, not traced`; `drc --project` lists it as the warning `inline-pair`.
 
@@ -359,15 +422,17 @@ For each planned interface and model the state is *done* (with the harnesses), *
 | `kind-not-model` | error (warning for a harness tied by name) | The kind of a harness that implements an interface is not a model that both blocks have. |
 | `claimed-twice` | error | Two harnesses of the same kind implement the same interface. |
 | `not-wired` | warning | A harness implements an interface and mates both blocks, but no wire joins them yet. |
+| `link-line-missing` | warning | A harness builds a link whose interface type lists `lines`, but has no wire for one of them between the two blocks (see [Lines a link must carry](#lines-a-link-must-carry)). |
 | `not-listed` | warning | A harness with `implements` joins two blocks, but its list names no interface of that pair. |
 | `not-planned` | warning | A harness joins two blocks with an interface that the diagram does not plan between them. |
 | `not-in-diagram` | warning | A harness connector mates a device that is no block of the diagram. |
 | `not-named` | warning | A harness joins two blocks without an interface name. |
 | `no-kind` | warning | A harness that implements an interface has no kind, so it counts for no model. |
+| `redundant-shared` | warning | The two links of a redundant pair (`redundant_with`) are built in the same harness, or pass the same box connector of a block, for one model. See [Redundant pairs](#redundant-pairs). |
 
 While the diagram has an error ([The check](#the-check)), nothing is compared. A link that ends at an inline connector (not traced to a box) is left out.
 
-`--json` writes one object: `format` (`"hds-blocks-verify"`), `version` (`1`), `file`, `model` (the `--model`, or `null`), `harnesses` (the file names), `done`, `open` and `problems` (the counts), `interfaces` (one object per planned interface: `id`, `from`, `to`, `name`, `type`, `harnesses`, `problem` (true or false) and `models`, a list of `model`, `state` (`done`, `open` or `problem`), `harnesses` and `connectors`, the box connectors `{"from": ["J5"], "to": ["J1"]}`, with `null` for a connector that is not given and empty lists while no harness builds it) and `findings` (`severity`, `code`, `target`, `message`).
+`--json` writes one object: `format` (`"hds-blocks-verify"`), `version` (`1`), `file`, `model` (the `--model`, or `null`), `harnesses` (the file names), `done`, `open` and `problems` (the counts), `interfaces` (one object per planned interface: `id`, `from`, `to`, `name`, `type`, `harnesses`, `problem` (true or false) and `models`, a list of `model`, `state` (`done`, `open` or `problem`), `harnesses` and `connectors`, the box connectors `{"from": ["J5"], "to": ["J1"]}`, with `null` for a connector that is not given and empty lists while no harness builds it; for a type with `lines` also `lines`: `wanted`, the lines of the type, and `harnesses`, one object per harness with a wire between the two blocks, with `harness`, `missing` and `seen`, the signal names it saw) and `findings` (`severity`, `code`, `target`, `message`).
 
 ## Connect the dots: status and new harnesses
 
@@ -376,15 +441,17 @@ The AIT engineer uses the diagram as the map of the harnesses to build, on the s
 | To do this | Do this |
 | --- | --- |
 | See which interfaces have a harness | **Show** on the toolbar: *All models*, or one model (`FM`, `EM`, `QM`, `Flatsat`). Each line then shows its state: **solid**, in the colour of its type, with the harness names on its label (`RS422 data: W101`); **grey and dashed**, *not built yet*; **magenta**, a problem; pale and dotted, not needed for the model shown. With *All models* a line is solid only when every model it needs has its harness (`28 V power: FM W001; EM not built yet`). A built line has the **box connector** at each end, inside the block where the line meets it, like a port (`J5`), or on the line next to the block when the block has no room for the name. With *All models* the names are shown only when every model uses the same connectors; choose a model to see its own. *Plan* shows the plan without harnesses or connectors. The head of the tab counts the interfaces done, open and with a problem. When the folder has harnesses, the tab opens with *All models*, else with *Plan*. |
+| Look at one kind of link among many | **Highlight** beside **Show** (also in the **Diagram** menu): tick one or more **interface types** of the project (`Power`, `Data`, …, from `config/types.json`), or choose **Not built yet** (the links with no harness for the model that Show shows; a link that the model does not need is not counted), **A field left empty** (blocks and links with an own field of their type that has no value), **Redundant pairs** (the links of each [redundant pair](#redundant-pairs) and the blocks at their ends) or **Requirement ID…** (blocks and links that name it; the IDs of the diagram and of `config/requirements.csv` are offered). The matching links and blocks, the blocks at the ends of matching links and the frames that hold them stay as they are; the rest is drawn faint. The button stays pressed and names what it shows, and the head counts it: *Highlight: Power, 14 of 52 links*. **Nothing**, or **Esc** on the canvas when nothing is selected, draws every item as it is again. A highlight is a view only: it is not saved, the exported pictures show the whole diagram, and Find still finds and selects a faint item. |
 | See the harness that is open in the Workbench | Its lines have a yellow halo, and the status bar names it. |
 | See the state of one block or interface | Select it: the Properties list the interfaces of a block with their state, and the state per model with the box connectors at both ends (`FM: W001 (OBC J5 - PCDU J1)`) and the findings of an interface. |
+| Make the harnesses of many links at once | Select the links (none selected: every link) and choose **Diagram > New harnesses…**. One row per link: a tick, the **Harness name** (the next free name of the series of the harnesses of that kind, such as `W108`), the **Kind** and **Built already**. A link that a harness of the kind builds already starts unticked and names that harness. **For model** fills the rows again for one model (or, per link, a model not built yet). **Create** writes one harness file pair per ticked link at once in the project folder, each made as **New harness…** makes one (end connectors from the library devices, `harness.kind`, `harness.implements`, no wires); a name that a file of the folder has is refused in the window, and no file is overwritten. The lines turn built; double-click one to open its harness. Command: `blocks new-harness IF ... \| --not-built [--model MODEL] [--dry-run]`. |
 | Build a harness for one or more interfaces | Select the interfaces (Ctrl+click for several, for example data and power to the payload) and click **New harness…** (`Ctrl+Shift+H`). Choose the kind (the model the harness is for) and, for each block with a library device, its connectors (those whose `interface` is the name of the interface are ticked). The Workbench opens a new harness, not saved, with **only its end connectors**: the connectors of the library device (with `mates_device`, `mates_connector` and the library data), or one connector named after the block, with one pin, to fill in. The sidecar gets `harness.kind` and `harness.implements`. Add the cable and the wires as for any harness, then **Save**: it suggests the project folder. |
 | Tie the open harness to interfaces | Select them and click **Diagram > Implement in open harness** (also in the Properties of an interface): their ids go into `harness.implements` of the harness in the Workbench (one undo step there). |
 | Go from a harness to the diagram | In the Inspector of the harness (click an empty place of the canvas), **Implements** shows what each interface is ("IF-3: OBC ↔ Payload, RS422 data"); **Show in block diagram** shows the System tab with them selected. |
 
 The System tab reads the harnesses of the folder when the status is shown, and again after a harness is saved or changed on disk (**Diagram > Read harnesses again**, `F5`, forces it). **Export picture…** and **Copy as picture** write what the canvas shows, with the status; `blocks export` always draws the plan.
 
-The diagram never writes wires, pins or cables into a harness (CLAUDE.md rule 1): **New harness…** writes only end connectors and sidecar fields, on your click.
+The diagram never writes wires, pins or cables into a harness (CLAUDE.md rule 1): **New harness…** and **New harnesses…** write only end connectors and sidecar fields, on your click.
 
 ## From a link to its harness
 
@@ -417,7 +484,7 @@ The tooltip of a port says its interface, the links it serves and the harnesses 
 
 **Make the ports on the canvas.** You can also draw the ports yourself, so every port of an example can be made again in the tool. **Add port…** (the menu of a right-click on a block) writes one connector into the library device of the block: the device of **Library device**, else the device of the block's name. When the library has no such device, it is made (`<device>.yml` and its sidecar in the library folder), and a block without **Library device** gets it. When the project has no connector library yet, the Workbench asks to make `library/` in the project folder, and `config/library.json` then names it. The new connector has its name, its interface name and one pin `1` to fill in: the tool gives it no connector type, part or pin list. Give it those in **Insert > Devices…**. The device file stays pure WireViz. All blocks with the same device (copies of one unit) get the port, and the window says which blocks those are.
 
-A double-click on a port renames it or changes its interface, and **Remove port** takes it away. The last port of a device takes the device files with it. Removing the last port asks first, and names the blocks that share the device; the device file goes to `<device>.yml.bak`. Renaming a port that a harness plugs into (`mates_connector`) lists the harness sidecars that name it, with **Change them too** and **Only here** (see [Rename](#rename-a-block-a-connector-or-a-harness)). Removing such a port asks first: the harness keeps the old name and then names a connector that the device does not have, so change the harness too. A port that only a harness gives (no connector of the device) is changed in that harness. Each change is one undo step: Undo writes the device files back as they were, and Redo as they were after it, but only when a device file still holds what the step left. A device edited since (in **Devices…**, **Edit device…** or a text editor) is left as it is, and a message box says so. Each device file that Undo or Redo replaces or removes keeps a `.bak` copy.
+A double-click on a port renames it or changes its interface, and **Remove port** takes it away. The last port of a device leaves the device with no ports: its file stays in the library (`connectors: {}`, still pure WireViz, the file before in `<device>.yml.bak`), so the block keeps its **Library device** and **Add port…** puts a port on the same device again. A device goes only in **Insert > Devices… > Remove device…**, which asks first and names the harnesses of the folder that use it (the files keep their `.bak`). `library add-device` refuses a device with no ports and says how to give it some. Renaming a port that a harness plugs into (`mates_connector`) lists the harness sidecars that name it, with **Change them too** and **Only here** (see [Rename](#rename-a-block-a-connector-or-a-harness)). Removing such a port asks first: the harness keeps the old name and then names a connector that the device does not have, so change the harness too. A port that only a harness gives (no connector of the device) is changed in that harness. Each change is one undo step: Undo writes the device files back as they were, and Redo as they were after it, but only when a device file still holds what the step left. A device edited since (in **Devices…**, **Edit device…** or a text editor) is left as it is, and a message box says so. Each device file that Undo or Redo replaces or removes keeps a `.bak` copy.
 
 ## One subsystem with its partners
 
@@ -430,6 +497,18 @@ A document often needs a figure of one part of the system: "the power subsystem 
 | Each interface with at least one end inside the subsystem | As in the whole drawing. An interface between two partners is left out. |
 
 The title is the title of the diagram followed by "NAME and its partners"; the legend explains the pale blocks. The picture is always laid out automatically (the places of the file are for the whole diagram), so the same file always gives the same bytes. Nothing is stored: the file keeps one diagram, and the whole drawing of `blocks export` does not change. The command draws the plan; the System tab draws what its canvas shows, with the status of the links when **Show** is set. A diagram with an error is not drawn.
+
+## A PDF for a review
+
+A review board reads the block diagram on paper or as a PDF, and a PNG shrunk into a slide makes the labels unreadable. **Diagram > Export picture…** (and **Export subsystem picture…**) offer *PDF for a review, A3 landscape* and *PDF for a review, A4 landscape* beside SVG and PNG; on the command line it is `harness-design-studio blocks export [DIR] --pdf [--paper A4]` (default A3).
+
+The PDF is one landscape page. At the top is a title line, so that nobody comments on an old picture:
+
+```
+Project flatsat  ·  system.blocks.yaml  ·  Git 1a2b3c4d5e  ·  2026-12-18
+```
+
+It names the project (the folder), the file (and the subsystem of a subsystem picture), the Git revision of the file (`+ changes not committed` when the file differs from that commit; `not in Git` outside a repository) and the date of the export. Under it is the same drawing as **Export picture…** gives as PNG (on the System tab with the status of the links, from the command line the plan), fitted to the sheet and printed at 300 dpi with Pillow. It is a picture in the PDF (lossless), so the text cannot be searched. The message after the export says how high the smallest text prints, for example *smallest text 2.0 mm* on A4: when that is too small to read, take A3 or export one subsystem. A small diagram grows to at most twice its size on the screen. The file holds no date of its own besides the title line, so the same diagram and title line give the same bytes. Harness drawings are not changed: they print from the HTML page of WireViz.
 
 ## Changes since a revision
 
@@ -446,6 +525,19 @@ Every other field that the file gives is compared too. The places on the canvas 
 
 The changes are printed as text, and with `--export` also written to `.ods` (one sheet *Block diagram changes*, one row for each changed field: `Change`, `Item`, `Name or ID`, `Interface` (the blocks and the name of an interface), `What`, `Before`, `After`) or `.txt`. The command line only: a Git revision is typed, and the Workbench has no Git dialog. See [harness-design-studio blocks](CLI.md#harness-design-studio-blocks) for the exit codes. To see what changed in the harnesses (the interfaces and box pins they build), use `harness-design-studio wires --project DIR --since REV`.
 
+## Import a changed list
+
+Systems engineers keep unit and interface lists in spreadsheets. **Diagram > Import list…** on the System tab (and `harness-design-studio blocks import-list FILE [DIR]`, see [the command line](CLI.md#harness-design-studio-blocks)) reads back a list that **Export list…** wrote (`.ods` or `.csv`) after it was changed in a spreadsheet, so that the changes need not be typed again. Only the layout of Export list is read; it is no drawing import.
+
+- **What is read:** the sheet *Interfaces* (the `.csv`): one row per interface and one row per block without an interface; and the sheets *Block fields* and *Interface fields* of the `.ods`. The sheets of sums are worked out and not read.
+- **New rows:** a block name that the diagram does not have adds a block of the type of its row (`From type`, `To type`: the name of the type, as the list writes it, or its key), in its subsystem (a subsystem of the path that the diagram does not have is added). On the canvas the new block gets a free place in its frame, or a free column right of the drawing. A row without an `ID` adds an interface (with the next free id); a row with an `ID` the diagram does not have adds the interface under that id.
+- **Changed cells** change the type or the subsystem of a block, and the ends, name, type, requirement IDs, notes and own fields of an interface. An empty `From type`, `To type` or subsystem cell of a known block changes nothing. When a block is in several rows, the rows that change a value must agree; else it stays and the list says why.
+- **Renames:** a block is renamed only through rows that keep their `ID`: when every row of an interface of `OBC` gives `OBC-A` in its place and no row names `OBC` any more. Without the IDs, `OBC-A` is a new block. A block that harness sidecars name (`mates_device`) is not renamed by an import: rename it in **Name** (or with `blocks rename`), which changes the sidecars too.
+- **What the file does not list stays,** unless **Remove what the file does not list** is ticked (`--remove`). It is off each time: an old copy of the list must not take newer blocks and links away. Subsystems are never removed.
+- **Not added:** a block type, an interface type or a field column that the project does not have ([Your own types](#your-own-types), [Your own fields](#your-own-fields)) is reported with its sheet and row. *Harness per model* is worked out from the models of the blocks, which the list does not hold: a change there is reported, and a new flight block has its models to fill in.
+
+The window shows every change first (added, changed, removed, renamed, what stays and what was not read); nothing changes before **Apply changes**. The import is one undo step, saved at once (the old file stays in `system.blocks.yaml.bak`). The flatsat example has such a list: `inputs/blocks-list.csv` adds a second reaction wheel with its two links.
+
 ## The list as JSON
 
 `harness-design-studio blocks list --json` (and `--export FILE.json`) writes the list as one JSON object. Every key is always there; a value that the file does not give is `null`.
@@ -457,10 +549,11 @@ The changes are printed as text, and with `--export` also written to `.ods` (one
 | `file` | `"system.blocks.yaml"` |
 | `title` | The title, or `null`. |
 | `subsystems` | One object per subsystem: `name`, `parent`, `path` (the subsystems that hold it, outermost first), `notes`, `sums` (the sums of its blocks, see below). |
-| `blocks` | One object per block: `name`, `type`, `models`, `subsystem`, `path`, `library`, `reqs` (a list, empty when none), `fields` (field name to value, `{}` when none), `notes`, `interfaces` (the ids of its interfaces) and `partners` (the blocks it has an interface with). |
+| `blocks` | One object per block: `name`, `type`, `models`, `subsystem`, `path`, `library`, `reqs` (a list, empty when none), `fields` (field name to value, `{}` when none), `notes`, `interfaces` (the ids of its interfaces), `partners` (the blocks it has an interface with) and `link_sums` (the sums over its links, see below; `[]` when none). |
 | `interfaces` | One object per interface: `id`, `from`, `to`, `name`, `type`, `reqs`, `fields`, `notes` and `models`: the models that need a harness, or `null` when one harness of any kind will do. |
 | `fields` | `blocks` and `interfaces`: the field columns (`name`, and `unit`, `kind`, `sum` when given), in the order of the types. |
 | `sums` | The sums of the whole diagram. Each sum: `name`, `unit`, `total`, `given` (the blocks with a number), `missing` (the blocks of a type with the field and no number) and `text` (`25 W`, `at least 25 W`, `to fill in`). |
+| `link_sums` (of a block) | The sums over the links of the block, with the keys of a sum (`given` and `missing` count links) and `links`, the number of links added up. |
 
 ## JSON Schema
 

@@ -229,9 +229,25 @@ def test_the_head_shows_the_tests_written_of_the_plans(window: MainWindow, proje
     assert window.open_file(project / "W003.yml")
     blocks = _diagram(window)
     harnesses = sorted(p.name for p in project.glob("*.yml"))
-    assert f"Tests: none counted ({len(harnesses)} not exported)" in blocks.counts.text()
+    assert f"Test results: none counted ({len(harnesses)} not exported)" in blocks.counts.text()
     write_plan(load_harness(project / "W003.yml"), project / "W003.ods")
     assert blocks.harnesses_on_disk_changed()  # a plan saved outside counts as a change
     window.system.refresh()
     text = blocks.counts.text()
-    assert "Tests: 0 of " in text and f"({len(harnesses) - 1} not exported)" in text
+    assert "Test results: 0 of " in text and f"({len(harnesses) - 1} not exported)" in text
+    assert "counted, not judged" in blocks.counts.toolTip()  # HF3-06
+
+
+def test_the_head_counts_the_plans_in_the_folder_of_the_last_export(
+    window: MainWindow, project: Path
+) -> None:
+    """HF3-19: a plan exported into out/ counts on the System tab as in drc --project."""
+    from hds.adapter import load_harness
+    from hds.export import export_harness
+
+    assert window.open_file(project / "W003.yml")
+    blocks = _diagram(window)
+    export_harness(project / "W003.yml", project / "out", view=load_harness(project / "W003.yml"))
+    window.system.refresh()
+    text = blocks.counts.text()
+    assert "Test results: 0 of " in text and "in 1 of " in text and "plans in out/" in text

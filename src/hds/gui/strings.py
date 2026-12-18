@@ -322,6 +322,8 @@ RELOADED: Final = "Reloaded {name}."
 NOT_SAVED_CHANGED: Final = "Not saved: {name} changed on disk."
 CANNOT_SAVE: Final = "Cannot save {name}: {error}"
 SAVED: Final = "Saved {name}."
+# Save As into another project: the config folder of the new folder (HF3-20)
+SAVED_CONFIG_SWITCHED: Final = "The rules now use the config of the new folder. {config}."
 OPENED_EXAMPLE: Final = "Opened {name}. The rules use the config folder {config}."
 OPENED_EXAMPLE_PROJECT: Final = (
     "Opened the block diagram of the example project in {folder} on the System tab. "
@@ -333,6 +335,9 @@ NO_CONFIG_FOLDER: Final = "no config folder next to the harness"
 NO_CONFIG_UNTITLED: Final = "no config folder (save the harness next to a config folder)"
 KIND_NOT_SET: Final = "not set"
 NOT_SAVED_EDIT: Final = "Not saved: the value you typed was not taken. {error}"
+NOT_CLOSED_EDIT: Final = (
+    "The harness stays open: the value you typed was not taken. {error} Correct the value first."
+)
 SAVED_ROWS_WAIT: Final = (
     "Saved {name}, but {n} pasted wire rows are not in the file: they wait in the Wires tab. "
     "Correct or delete them."
@@ -423,6 +428,10 @@ SELECT_TO_COPY: Final = "Select connectors or a cable, then copy them."
 COPIED_ITEMS: Final = "Copied {what}. Paste them with Ctrl+V."
 UNDO_CUT: Final = "Cut {what}"
 CUT_DONE: Final = "Cut {what}. Paste them with Ctrl+V."
+CUT_DONE_WIRES: Final = (
+    "Cut {what} and {n} wires to other connectors ({wires}). Ctrl+V brings back only the wires "
+    "between pasted connectors; Ctrl+Z brings back all."
+)
 CLIPBOARD_NOT_HDS: Final = (
     "The clipboard holds no connectors of Harness Design Studio. Copy connectors first."
 )
@@ -438,6 +447,10 @@ GROUPED_BUNDLE: Final = "Moved {n} wires into the new bundle {cable}."
 SELECT_ONE_CABLE: Final = "Select one cable or wires of one cable, then ungroup it."
 UNDO_UNGROUP: Final = "Ungroup cable {cable}"
 UNGROUPED: Final = "Ungrouped {cable}: each wire has a cable of its own ({names})."
+UNGROUP_DROPPED: Final = (
+    "The single wires have no {fields}: on {cable} they named the whole cable. Give each wire "
+    "its part in the Inspector."
+)
 # the part data that Ctrl+G could not carry to the new cable, named (HF2-14)
 GROUP_DROPPED: Final = (
     "{cable} has no {fields}: the wires did not share them. Set them in the Inspector."
@@ -457,6 +470,9 @@ HARNESS_TABS_ONLY: Final = (
 GROUP_WHAT: Final = "Group"
 UNGROUP_WHAT: Final = "Ungroup"
 DELETE_WHAT: Final = "Delete of harness items"
+CUT_WHAT: Final = "Cut of harness items"
+PASTE_WHAT: Final = "Paste of harness items"
+SPLICE_WHAT: Final = "Add splice"
 # the filter of the Wires tab hides selected wires: an edit leaves them (HF2-02)
 HIDDEN_LEFT: Final = "The filter hides {wires} of the selection: they stay."
 SELECT_TO_DELETE_SHOWN: Final = (
@@ -1071,6 +1087,8 @@ EXPORT_STOPPED: Final = "Export stopped: {error}"
 EXPORT_WROTE: Final = "Exported {n} outputs and the provenance file to {folder}."
 EXPORT_WROTE_NO_PROVENANCE: Final = "Exported {n} outputs to {folder}. No provenance file."
 EXPORT_SAVED_FIRST: Final = "Saved {name} first."
+EXPORT_KEPT_PLAN: Final = "Kept the old plan with its {n} written test result(s) as {name}."
+EXPORT_KEPT_CHANGED: Final = "Kept the old plan (changed after the export) as {name}."
 EXPORT_COPIED: Final = "Wrote the harness file {name} into the folder."
 EXPORT_NOT_DONE: Final = "Not done: {step}"
 EXPORT_SOME_FAILED: Final = "Export: some steps failed."
@@ -1096,6 +1114,11 @@ ASK_CHANGED_TITLE: Final = "Replace changed outputs?"
 ASK_CHANGED_TEXT: Final = (
     "These outputs in the folder were changed after the last export, for example a plan that "
     "people filled in: {files}. The export replaces them. Save a copy first if you need them."
+)
+# the replace question when the changed plan holds written test results (HF3-04)
+ASK_CHANGED_PLAN: Final = (
+    "{plan} holds {n} written test result(s). The export replaces it with the plan of the "
+    "harness now and keeps the old plan with its results as {copy}."
 )
 ASK_CHANGED_GO: Final = "Replace them"
 ASK_YML_TITLE: Final = "Replace the harness file?"
@@ -1174,10 +1197,12 @@ N_IMPORTS: Final = " ({n} imports)"
 
 # Find
 FIND_TITLE: Final = "Find"
-FIND_PLACEHOLDER: Final = "A name or a signal, for example J1, J1:3, CAN_H or W2"
+FIND_PLACEHOLDER: Final = "A name, signal or part number, for example J1, CAN_H or W2"
 FIND: Final = "Find"
 FOUND_ITEMS: Final = "Found items"
-FIND_HINT: Final = "Type a part of a name or a signal."
+FIND_HINT: Final = (
+    "Type a part of a name, a signal, a part number, MPN, manufacturer, interface, colour or gauge."
+)
 N_FOUND: Final = "{n} found."
 NOTHING_FOUND: Final = "Nothing found."
 FOUND_CONNECTOR: Final = "Connector {cid}{what}"
@@ -1193,8 +1218,8 @@ FIND_DIAGRAM_PLACEHOLDER: Final = (
     "A block, subsystem, link, type, requirement or harness, for example OBC, IF-3 or power"
 )
 FIND_DIAGRAM_HINT: Final = (
-    "Type a part of a block or subsystem name, a link ID or name, a type, a requirement ID or "
-    "a harness file name."
+    "Type a part of a block or subsystem name, a port, a link ID or name, a type, a "
+    "requirement ID, a field value, notes or a harness file name."
 )
 FIND_NO_DIAGRAM: Final = "This project has no block diagram yet: there is nothing to find here."
 FOUND_SUBSYSTEM: Final = "Subsystem {name}"
@@ -1204,6 +1229,29 @@ FOUND_REQS: Final = "  requirements {reqs}"
 FOUND_FIELDS: Final = "  {fields}"  # own fields whose value holds the text (R48)
 FOUND_INTERFACE: Final = "Link {id} {a} – {b}: {name}({type}){more}"
 FOUND_BUILT: Final = "  built by {harnesses}"
+FOUND_NOTES: Final = "  notes: {notes}"
+FOUND_PORT: Final = "Port {port} of {block}{interface}{plugged}"
+FOUND_PLUGGED: Final = ", plugged by {harnesses}"
+# the field names of a Find row whose part data matches (HF3-15)
+FIND_FIELD_NAMES: Final = {
+    "pn": "part number",
+    "manufacturer": "manufacturer",
+    "mpn": "MPN",
+    "part_id": "part ID",
+    "interface": "interface",
+    "icd_doc": "ICD",
+    "notes": "notes",
+    "colour": "colour",
+    "gauge": "gauge",
+    "note": "note",
+}
+# Find found nothing where it searches, but the other place (harness or diagram) holds matches
+NOTHING_FOUND_HARNESS_HAS: Final = (
+    "Nothing found in the block diagram; the open harness has {n} (Harness tab)."
+)
+NOTHING_FOUND_DIAGRAM_HAS: Final = (
+    "Nothing found in the harness; the block diagram has {n} (System tab)."
+)
 NOT_IN_DIAGRAM: Final = "The item is not in the block diagram."
 
 # the Show filter of the canvas: the kinds of an option
@@ -1366,10 +1414,60 @@ SAVED_ENTRY: Final = "Saved {cid} to the library as {name}."
 SAVED_TO_LIBRARY: Final = "Saved connector {cid} to the library."
 UPDATE_FROM_LIBRARY: Final = "Update from library"
 UPDATE_FROM_LIBRARY_TIP: Final = (
-    "Take the library version of the selected connector: the entry that its sidecar library "
-    "names (rule library-drift). Its wires, mates and label stay. It asks first when the "
-    "connector was changed in this harness."
+    "Take the library version of each selected connector: the entry that its sidecar library "
+    "names (rule library-drift). Their wires, mates, label and own pin labels stay. It asks "
+    "first when a connector was changed in this harness."
 )
+# Where an entry is used and its update in every harness of the project (R68)
+USED_IN_ONE: Final = "Used in 1 harness of {folder}{edited}: {names}"
+USED_IN_N: Final = "Used in {n} harnesses of {folder}{edited}: {names}"
+USED_IN_NONE: Final = "Used in no harness of {folder}."
+USED_EDITED: Final = " ({n} changed here)"
+USED_NAME: Final = "{harness} {connector} ({state})"
+USED_MORE: Final = "; and {n} more (Update harnesses of the project… lists them all)"
+USED_UNREADABLE: Final = " {n} file(s) of the folder cannot be read, first {name}: {why}"
+USED_NO_PROJECT: Final = (
+    "Used in: open or save a harness, and the harnesses of its folder that use the selected "
+    "entry are listed here."
+)
+#: The words of each state of `hds.library_users` (the side of the rule library-drift).
+USED_STATES: Final[dict[str, str]] = {
+    "same": "same",
+    "library changed": "library changed",
+    "changed here": "changed here",
+    "both": "library changed and changed here",
+    "differs": "differs",
+    "not in the library": "not in the library",
+}
+UPDATE_PROJECT: Final = "Update harnesses of the project…"
+UPDATE_PROJECT_TIP: Final = (
+    "Take the library version of the selected connector entry in each harness of the project "
+    "folder that uses it. You see the list of harnesses with ticks first."
+)
+UPDATE_PROJECT_TITLE: Final = "Update {entry} in the harnesses of the project"
+UPDATE_PROJECT_TEXT: Final = (
+    "Each ticked harness of {folder} takes the library version of {entry} and is saved once, "
+    "with a .bak copy. A harness whose connector was changed here is not ticked: tick it only "
+    "to overwrite that edit."
+)
+UPDATE_PROJECT_COLUMNS: Final = ("Harness", "Connectors", "State", "Note")
+UPDATE_PROJECT_LIST: Final = "Harnesses to update"
+UPDATE_PROJECT_CHANGES: Final = "What changes in the selected harness"
+UPDATE_TICKED: Final = "Update ticked harnesses"
+UPDATE_PROJECT_SAME: Final = "Already the same as the entry: {names}."
+UPDATE_PROJECT_NOTHING: Final = (
+    "Every harness of {folder} that uses {entry} matches it; nothing to update."
+)
+UPDATE_PROJECT_NONE: Final = "No harness of {folder} uses {entry}."
+UPDATE_PROJECT_UNSAVED: Final = "open here with unsaved edits: save or undo them first"
+UPDATE_PROJECT_EDITED: Final = "changed here: tick it to overwrite the edit"
+UPDATE_PROJECT_DONE: Final = (
+    "Updated {n} harness(es) from {entry}: {names}. Each file has a .bak copy."
+)
+UPDATE_PROJECT_LEFT: Final = " Left as they were: {items}."
+UPDATE_PROJECT_NONE_TICKED: Final = "No harness is ticked; nothing changed."
+UPDATE_PROJECT_FAILED: Final = "{entry} cannot be updated: {error}"
+UNDO_UPDATE_PROJECT: Final = "Update {entry} from the library (all harnesses of the project)"
 NO_LIBRARY_ENTRY: Final = (
     "{cid} names no library entry. Add the connector from the library, or write the entry name "
     "into the sidecar (connectors.{cid}.library)."
@@ -1388,8 +1486,36 @@ UPDATE_CHANGED_HERE: Final = (
 UPDATE_TAKE_LIBRARY: Final = "Take library version"
 UPDATE_KEEP_EDIT: Final = "Keep my edit"
 UPDATE_KEPT: Final = (
-    "{cid} keeps its edit. Correct the library entry, or waive library-drift with a reason."
+    "{cid} keeps its edit. To make it the library version, save it to the library under its "
+    "entry name (Save selection); or waive library-drift with a reason."
 )
+# kept, when the library changed too: the ICD update is not in the connector (HF3-02, HF3-24)
+UPDATE_KEPT_BOTH: Final = (
+    "{cid} keeps its edit and the old library values: the library entry changed too, and that "
+    "change is not in {cid}. Compare with the entry, then take the library version and make "
+    "your edit again, or waive library-drift with a reason."
+)
+UPDATE_MIXED: Final = (
+    "\n\nThe library entry and this harness both changed. The list mixes both changes: the "
+    "tool cannot tell which line changed on which side. Show the library entry to compare."
+)
+UPDATE_SHOW_ENTRY: Final = "Show the library entry"
+UPDATE_COMPARE: Final = (
+    "{cid} is unchanged. The entry {entry} is selected: compare its pins with the connector, "
+    "then press Update from library again."
+)
+# several connectors in one update (HF3-25)
+UPDATE_CHANGED_HERE_MANY: Final = (
+    "{n} of the selected connectors were changed in this harness since the add.\n\nTaking "
+    "the library version overwrites:"
+)
+UPDATE_ONE_OF_MANY: Final = "{cid} (entry {entry}: {why}):"
+UPDATES_KEPT: Final = "Kept the edits of {cids}."
+ENTRIES_MATCH: Final = "{cids} match their library entries; nothing to update."
+UNDO_UPDATE_ENTRIES: Final = "Update {n} connectors from the library"
+UPDATED_MANY: Final = "Updated {n} connectors from the library: {cids}."
+UPDATED_MANY_FROM_LIBRARY: Final = "Updated {n} connectors from the library ({cids})."
+UNDO_RECORD_ENTRY: Final = "Record {cid} as the library entry {entry}"
 UNDO_ADD_CABLE: Final = "Add cable {entry} from the library"
 ADDED_CABLE_FROM_ENTRY: Final = (
     "Added the cable {cable} from the entry {entry}. It has no wires yet."
@@ -1433,6 +1559,18 @@ ONE_DEVICE: Final = "1 device."
 NEW_DEVICE: Final = "New device…"
 EDIT_DEVICE: Final = "Edit device…"
 EDIT_DEVICE_TIP: Final = "Change the connectors, pins and data of the selected device"
+REMOVE_DEVICE: Final = "Remove device…"
+REMOVE_DEVICE_TIP: Final = "Remove the selected device from the connector library (asks first)"
+REMOVE_DEVICE_TITLE: Final = "Remove the device?"
+REMOVE_DEVICE_TEXT: Final = (
+    "Remove the device {name} from the connector library, with its connectors, pins and data? "
+    "Its files keep a .bak copy. Blocks of the block diagram that use it lose their ports."
+)
+REMOVE_DEVICE_USED: Final = "Harnesses of this folder that use it: {harnesses}."
+REMOVE_DEVICE_GO: Final = "Remove device"
+REMOVE_DEVICE_KEPT: Final = "The device {name} is unchanged."
+REMOVED_DEVICE: Final = "Removed the device {name} from the library ({file}.bak kept)."
+CANNOT_REMOVE_DEVICE: Final = "The device could not be removed: {error}"
 SAVE_AS_DEVICE_NONE: Final = (
     "Select the connectors of the device on the canvas first (Ctrl+click adds one), then "
     "choose Save as device… again."
@@ -1562,13 +1700,25 @@ DEVICE_USED_BY: Final = (
 DEVICE_CHANGED_TITLE: Final = "Device changed"
 DEVICE_CHANGED_TEXT: Final = (
     "The device {name} was changed in the library since this window opened it (on the System "
-    "tab or in another window). Save would overwrite that change.\n\nRead again: show the "
-    "device as it is now; what you typed here goes.\nReplace anyway: save this window's "
-    "device; the other change goes."
+    "tab or in another window). Save would overwrite that change.\n\nChanged on disk:\n"
+    "{changes}\n\nRead again: show the device as it is now; Ctrl+Z in this window brings back "
+    "what you typed here.\nReplace anyway: save this window's device; the other change goes "
+    "(the file before is kept as a .bak copy)."
 )
 DEVICE_RELOAD: Final = "Read again"
 DEVICE_REPLACE_ANYWAY: Final = "Replace anyway"
 DEVICE_RELOADED: Final = "Read the device {name} again from the library. Nothing was saved."
+# what differs on disk since Edit device… opened the device (HF3-13)
+DEVICE_RELOAD_UNDO: Final = "Ctrl+Z brings back what you typed."
+DEVICE_OTHER_CHANGE_KEPT: Final = "The device as it was on disk before is in {file}."
+DEVICE_CHANGES_UNKNOWN: Final = "• (the files differ; the window cannot say which value)"
+DEVICE_VALUE_CHANGED: Final = "{where}: {key} {old} → {new}"
+DEVICE_VALUE_NONE: Final = "(none)"
+DEVICE_PIN_PLACE: Final = "{cid} pin {pin}"
+DEVICE_PINS_NEW: Final = "{cid}: new pins {pins}"
+DEVICE_PINS_GONE: Final = "{cid}: pins {pins} are gone"
+DEVICE_CONNECTOR_NEW_ON_DISK: Final = "{cid}: new connector"
+DEVICE_CONNECTOR_GONE_ON_DISK: Final = "{cid}: the connector is gone"
 # a save under the name of a device with other connectors (HF2-03)
 DEVICE_UPDATE_TEXT: Final = (
     "The library has a device {name} already, with connectors this window does not have: "
@@ -1609,6 +1759,18 @@ REQS_RENAMED_TOO: Final = "{old} is now {new} in {files} too."
 REQS_UNDO_HINT: Final = "Ctrl+Z puts it back."
 REQS_UNDONE: Final = "Undone: the list is as it was before the last change, saved."
 REQS_REDONE: Final = "Redone: the change of the list is saved again."
+# an undo or redo that left project files that changed since the rename (HF3-11)
+REQS_LEFT_FILE: Final = "{file} changed since and still names {rid}"
+REQS_FILES_LEFT: Final = (
+    "Left as they are: {files}. Check them: the ID there is not in the list as it is now."
+)
+# a rename carried into the open harness under its unsaved steps (HF3-12)
+REQS_RENAME_PAIR: Final = "{old} → {new}"
+REQS_FOLLOWED_OPEN: Final = (
+    "The requirement rename {renames} from Design > Requirements… is in {name} too; your unsaved "
+    "changes stay, and Ctrl+Z here takes back only your own edits."
+)
+REQS_UNDO_THERE: Final = "To take the rename back, press Ctrl+Z in the Requirements window."
 REQS_CARRY_WHY: Final = (
     "Else these harnesses and blocks name an ID that the list does not have, and Check shows "
     "req-unknown there."
@@ -1695,6 +1857,23 @@ IMPORT_NOTES_TEXT: Final = (
 )
 UNDO_IMPORT_TOOL: Final = "Import {name}"
 IMPORTED_TOOL: Final = "Imported {name} as a new harness ({n} notes). Save it to keep it."
+# an import over a harness that is there (R67): the change list first, the HDS data kept
+REIMPORT_TITLE: Final = "Import a new revision"
+REIMPORT_TEXT: Final = (
+    "{target} is there already. The import takes the new harness and the pin levels and "
+    "functions from {name}, and keeps the other HDS data of the sidecar (links, mates, "
+    "requirement IDs, check records, library links).\n\n{summary}"
+)
+REIMPORT_DROPPED: Final = "This data is dropped (its connector, pin or wire is gone):"
+REIMPORT_REPLACED: Final = "This data is replaced from the new file:"
+REIMPORT_NOTHING_LOST: Final = "No HDS data is dropped."
+REIMPORT_BUTTON: Final = "Import"
+REIMPORT_CANCELLED: Final = "{name} was not imported; {target} is not changed."
+UNDO_REIMPORT_TOOL: Final = "Import {name} over {target}"
+REIMPORTED_TOOL: Final = (
+    "Imported {name} over {target}: {kept} HDS values kept, {dropped} dropped ({n} notes). "
+    "Save it to keep it."
+)
 # lengths without a unit in a harness of the tool (R45): the person gives their unit
 LENGTH_UNIT_TITLE: Final = "Lengths without a unit"
 LENGTH_UNIT_TEXT_ONE: Final = (
@@ -1731,7 +1910,8 @@ IMPORT_WITHOUT_TEMPLATES: Final = "Import without it"
 IMPORT_MANY_CANCELLED: Final = "Nothing was imported."
 IMPORT_MANY_REPLACE_TITLE: Final = "Replace harness files?"
 IMPORT_MANY_REPLACE: Final = (
-    "{n} of the files are in {folder} already. Replace them? The old files stay as .bak files."
+    "{n} of the files are in {folder} already. Replace them? The HDS data of their sidecars "
+    "(links, mates, requirement IDs, check records) is kept; the old files stay as .bak files."
 )
 IMPORT_MANY_TITLE: Final = "Harnesses imported from your WireViz tool"
 IMPORT_MANY_TEXT: Final = "{done} of {n} files imported into {folder}. Check the notes of each."
@@ -1740,6 +1920,9 @@ IMPORT_MANY_FAILED: Final = (
 )
 IMPORT_MANY_LINE_OK: Final = "{file} → {output}: {n} notes{templates}"
 IMPORT_MANY_LINE_TEMPLATES: Final = " (templates: {files})"
+IMPORT_MANY_LINE_KEPT: Final = (
+    " (over the harness there: {kept} HDS values kept, {dropped} dropped)"
+)
 IMPORT_MANY_LINE_FAILED: Final = "{file}: not imported. {problem}"
 IMPORT_MANY_DONE: Final = "Imported {done} of {n} files into {folder}."
 IMPORT_TEMPLATES_TITLE: Final = "Part templates imported"
@@ -1759,12 +1942,17 @@ BLK_MENU_ADD: Final = "&Add"
 BLK_MENU_ALIGN: Final = "A&lign"
 BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "save": ("Save", "Save the block diagram (system.blocks.yaml)"),
-    "export": ("Export picture…", "Write the drawing as SVG or PNG"),
+    "export": ("Export picture…", "Write the drawing as SVG, PNG or a PDF page for a review"),
     "export_subsystem": (
         "Export subsystem picture…",
         "Draw one subsystem with the blocks outside it that it has interfaces with",
     ),
     "export_list": ("Export list…", "Write the blocks and interfaces as .ods, .csv, .txt or .json"),
+    "import_list": (
+        "Import list…",
+        "Read back a list of Export list that was changed in a spreadsheet (.ods or .csv); the "
+        "changes show first",
+    ),
     "copy_picture": ("Copy as picture", "Copy the drawing to the clipboard, for slides"),
     "undo": ("Undo", ""),
     "redo": ("Redo", ""),
@@ -1799,6 +1987,27 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Same size",
         "Give the selected blocks the width and height of the first one selected",
     ),
+    "highlight_not_built": (
+        "Not built yet",
+        "Highlight the links that have no harness yet for the model that Show shows; the rest "
+        "is drawn faint",
+    ),
+    "highlight_empty_field": (
+        "A field left empty",
+        "Highlight the blocks and links with an own field of their type that has no value",
+    ),
+    "highlight_redundant": (
+        "Redundant pairs",
+        "Highlight the links that are in a redundant pair and the blocks at their ends",
+    ),
+    "highlight_requirement": (
+        "Requirement ID…",
+        "Highlight the blocks and links that name a requirement ID",
+    ),
+    "highlight_off": (
+        "Nothing",
+        "End the highlight: every item is drawn as it is (Esc on the canvas too)",
+    ),
     "right_angle": (
         "Right-angle lines",
         "Draw the links with horizontal and vertical runs around the blocks; untick for "
@@ -1818,6 +2027,22 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Add copies…",
         "Add redundant copies of the selected block with its links, such as OBC-R and OBC-3",
     ),
+    "fold": (
+        "Fold",
+        "Draw the selected subsystems as one box each, with their links to the outside; the "
+        "exported pictures follow",
+    ),
+    "unfold": ("Unfold", "Draw the selected folded subsystems with all they hold again"),
+    "unfold_all": ("Unfold all", "Draw every folded subsystem with all it holds again"),
+    "redundant_pair": (
+        "Mark as redundant pair",
+        "Mark the two selected links as the nominal and the redundant side of one function: "
+        "Check warns when both are built in one harness or pass one connector",
+    ),
+    "unpair": (
+        "Take redundant pair apart",
+        "The selected links are no longer a redundant pair",
+    ),
     "link": ("Link", "Drag from one block to another to add an interface (L)"),
     "zoom_in": ("Zoom in", ""),
     "zoom_out": ("Zoom out", ""),
@@ -1827,6 +2052,11 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "New harness…",
         "A new harness for the selected interfaces: only its end connectors (Ctrl+Shift+H; "
         "also a double-click on a link that has no harness yet)",
+    ),
+    "new_harnesses": (
+        "New harnesses…",
+        "A new harness file for each selected link (no link selected: for each link not built "
+        "yet for a model); links already built start unticked",
     ),
     "implement": (
         "Implement in open harness",
@@ -1892,7 +2122,61 @@ BLK_SWAP: Final = "Swap ends"
 BLK_HARNESSES: Final = "Harnesses needed"
 BLK_INTERFACES: Final = "Interfaces"
 BLK_NO_INTERFACE: Final = "No interface yet: drag from this block to another one."
-BLK_SEVERAL: Final = "{n} items are selected."
+# Several blocks or links selected (roadmap R69): the values they share, one change for all
+MULTI_KINDS: Final[dict[str, tuple[str, str]]] = {  # one, several
+    "block": ("block", "blocks"),
+    "interface": ("link", "links"),
+    "subsystem": ("subsystem", "subsystems"),
+}
+MULTI_COUNTS: Final = "{n} items are selected: {kinds}."
+MULTI_HINT: Final = (
+    "A change here is made on each selected item, in one undo step. A field that shows "
+    "\u201cseveral values\u201d stays as it is on each item until you type or choose a value."
+)
+MULTI_ONLY_SHARED: Final = "Blocks and links together: only what both have is shown."
+MULTI_SEVERAL: Final = "several values"
+MULTI_SEVERAL_CHOICE: Final = "(several values)"
+MULTI_MODEL_TIP: Final = (
+    "Ticked: every selected block that can have models has the model; a square: only some "
+    "have it. Click to add it "
+    "to each block (a block whose type has no models is left out), click again to take it away."
+)
+MULTI_REQS_ALL: Final = "All: {ids}"
+MULTI_REQS_SOME: Final = "Some: {ids}"
+MULTI_REQS_NONE: Final = "None of them has a requirement ID."
+MULTI_REQ_ID: Final = "Requirement ID"
+MULTI_REQ_PLACEHOLDER: Final = "such as REQ-PWR-010"
+MULTI_REQ_ADD: Final = "Add to all"
+MULTI_REQ_REMOVE: Final = "Take from all"
+MULTI_REQ_TIP: Final = (
+    "Type one ID (or several with a comma between them), then Add to all or Take from all. "
+    "The other IDs of each item stay."
+)
+MULTI_REQ_EMPTY: Final = "Type a requirement ID first."
+MULTI_UNDO: Final = "Change {n} items"
+MULTI_DONE: Final = "{what} on {n} {items}: {names}."
+MULTI_SKIPPED: Final = " Left as they are ({why}): {names}."
+MULTI_NOTHING: Final = "Nothing to change: each selected item has it already."
+MULTI_NOTHING_FITS: Final = "Not changed: it does not fit any selected item ({why}): {names}."
+MULTI_MORE: Final = ", and {n} more"
+MULTI_WHAT: Final[dict[str, str]] = {
+    "type": "Type set to {value}",
+    "model_on": "Model {value} added",
+    "model_off": "Model {value} taken away",
+    "subsystem": "Moved into {value}",
+    "req_on": "Requirement ID {value} added",
+    "req_off": "Requirement ID {value} taken away",
+    "field": "{value} set",
+    "field_off": "{value} taken away",
+    "notes": "Notes set",
+    "notes_off": "Notes taken away",
+}
+MULTI_WHY: Final[dict[str, str]] = {
+    "model_on": "their type has no models",
+    "subsystem": "only blocks go into a subsystem",
+    "req_on": "a subsystem has no requirement IDs",
+    "req_off": "a subsystem has no requirement IDs",
+}
 BLK_EMPTY_HINT: Final = (
     "Double-click the canvas or use Unit, EGSE, GSE, Facility or a type of the project (Add "
     "menu; Diagram > Types… for your own) to add a block. Drag from the "
@@ -1905,8 +2189,31 @@ BLK_PROBLEMS: Final = "{errors} errors, {warnings} warnings"
 BLK_SAVE_FAILED: Final = "Cannot save the block diagram: {error}"
 BLK_WROTE: Final = "Wrote {path}."
 BLK_EXPORT_TITLE: Final = "Export the drawing"
-BLK_EXPORT_FILTER: Final = "SVG drawing (*.svg);;PNG picture (*.png)"
+BLK_EXPORT_PDF_A3: Final = "PDF for a review, A3 landscape (*.pdf)"
+BLK_EXPORT_PDF_A4: Final = "PDF for a review, A4 landscape (*.pdf)"
+BLK_EXPORT_FILTER: Final = (
+    f"SVG drawing (*.svg);;PNG picture (*.png);;{BLK_EXPORT_PDF_A3};;{BLK_EXPORT_PDF_A4}"
+)
+BLK_WROTE_PDF: Final = "Wrote {path} ({paper} landscape, smallest text {mm:.1f} mm)."
 BLK_EXPORT_LIST_TITLE: Final = "Export the list of blocks and interfaces"
+BLK_IMPORT_LIST_TITLE: Final = "Import a changed list of blocks and interfaces"
+BLK_IMPORT_LIST_FILTER: Final = "List of Export list (*.ods *.csv)"
+BLK_IMPORT_LIST_FAILED: Final = "The list was not read: {error}"
+BLK_IMPORT_LIST_NOTHING: Final = "{file}: nothing in the diagram changes."
+BLK_IMPORT_LIST_DONE: Final = "Imported {file}: {counts}. Undo takes it all back."
+BLK_UNDO_IMPORT_LIST: Final = "Import {file}"
+IMPORT_LIST_TITLE: Final = "Import list"
+IMPORT_LIST_HEAD: Final = (
+    "{file} changes the block diagram: {counts}. Nothing changes before you choose Apply "
+    "changes; one Undo takes it all back."
+)
+IMPORT_LIST_CHANGES: Final = "Changes"
+IMPORT_LIST_REMOVE: Final = "Remove what the file does not list"
+IMPORT_LIST_REMOVE_TIP: Final = (
+    "Off: blocks and interfaces that the file does not list stay (an old copy of the list "
+    "takes nothing away). On: they are removed; each removal shows in the list first."
+)
+IMPORT_LIST_APPLY: Final = "Apply changes"
 BLK_EXPORT_LIST_FILTER: Final = (
     "Spreadsheet (*.ods);;CSV table (*.csv);;Text (*.txt);;JSON (*.json)"
 )
@@ -1957,6 +2264,31 @@ BLK_CHECK_HARNESSES: Final = "The harnesses of the folder against the diagram:"
 BLK_CHECK_NO_HARNESS: Final = "The folder has no harness yet: nothing to compare."
 BLK_CHECK_NOT_VERIFIED: Final = "The harnesses are not compared until the errors are fixed."
 BLK_CHECK_UNREADABLE: Final = "The harnesses are not compared: {error}"
+BLK_TIE: Final = "Tie by id…"
+BLK_TIE_TIP: Final = (
+    "Write harness.implements into the sidecars of the harnesses that are tied to their links by "
+    "interface name only, so that a renamed link or a typo no longer unties them (the list "
+    "comes first)"
+)
+BLK_TIE_OFFER: Final = (
+    "Tied by interface name only ({n}): {harnesses}. A renamed link or a typo unties them "
+    "without a word. Tie by id… writes the link ids into their sidecars (harness.implements)."
+)
+BLK_TIE_LEFT_HEAD: Final = "Tied by name, not offered for Tie by id:"
+BLK_TIE_TITLE: Final = "Tie the harnesses by id?"
+BLK_TIE_TEXT: Final = (
+    "These sidecars get the ids of the links they build:\n{lines}\n\nEach keeps a .bak copy, "
+    "and Undo takes the step back."
+)
+BLK_TIE_GO: Final = "Tie by id"
+BLK_TIE_NOTHING: Final = "No harness is tied by interface name only: nothing to tie."
+BLK_TIE_KEPT: Final = "Nothing was tied: the harnesses stay tied by name."
+BLK_TIE_DONE: Final = "Tied {n} harness sidecars by id: {files} (each has a .bak copy)."
+BLK_TIE_UNDONE: Final = "Undo: {files} tied by name again."
+BLK_TIE_FILES_LEFT: Final = (
+    "{files} changed since the Tie by id and were left as they are. Check their harness.implements."
+)
+BLK_UNDO_TIE: Final = "Tie by id"
 BLK_SHOW: Final = "Show"
 BLK_SHOW_TIP: Final = (
     "What the lines show: the plan, or for each interface the harness that implements it (all "
@@ -1965,7 +2297,43 @@ BLK_SHOW_TIP: Final = (
 )
 BLK_SHOW_PLAN: Final = "Plan"
 BLK_SHOW_ALL: Final = "All models"
+# Highlight on the System tab (roadmap R57): a view, never saved, not in exported pictures
+BLK_HL: Final = "Highlight"
+BLK_HL_TIP: Final = (
+    "Highlight interface types, links not built yet, items with a field left empty or a "
+    "requirement ID; the rest is drawn faint (a view only: not saved, not in exported pictures)"
+)
+BLK_HL_ON: Final = "Highlight: {what}"
+BLK_HL_ON_TIP: Final = (
+    "Highlight is on ({what}): the faint items are still there. Choose Nothing, or press Esc "
+    "on the canvas, to draw every item as it is"
+)
+BLK_HL_TYPES: Final = "Interface types"
+BLK_HL_NOT_BUILT_SHORT: Final = "not built yet"
+BLK_HL_EMPTY_FIELD_SHORT: Final = "field left empty"
+BLK_HL_REDUNDANT_SHORT: Final = "redundant pairs"
+BLK_HL_STATE_LINKS: Final = "Highlight: {what}, {n} of {total} links"
+BLK_HL_STATE_ITEMS: Final = (
+    "Highlight: {what}, {blocks} of {all_blocks} blocks, {links} of {all_links} links"
+)
+BLK_HL_STATE_UNKNOWN: Final = (
+    "Highlight: {what}, not known while the diagram has errors or the harnesses cannot be read"
+)
+BLK_HL_ENDED: Final = "Highlight off: every item is drawn as it is"
+BLK_HL_REQ_TITLE: Final = "Highlight a requirement ID"
+BLK_HL_REQ_LABEL: Final = "Requirement ID:"
+BLK_HL_NO_TYPES: Final = "No interface types in the project"
 BLK_STATUS: Final = "Status"
+# the lines of the interface type against the harnesses that build the link (R71)
+BLK_CARRIES: Final = "Lines"
+BLK_CARRIES_TIP: Final = (
+    "The lines that a link of this type must carry (Diagram > Types…), and which of them the "
+    "harness that builds it has a wire for."
+)
+BLK_CARRIES_WAITING: Final = "{lines} (checked when a harness builds the link)"
+BLK_CARRIES_ALL: Final = "{harness}: all {n} found ({lines})"
+BLK_CARRIES_SOME: Final = "{harness}: {found} found; missing {missing}"
+BLK_CARRIES_NONE: Final = "{harness}: missing {missing}"
 BLK_STATUS_LINE: Final = "{model}: {what}"
 BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
 BLK_STATUS_OPEN: Final = "not built yet"
@@ -2000,6 +2368,26 @@ BLK_NEW_CONNECTOR: Final = "{connector} ({interface})"
 BLK_NEW_NO_INTERFACE: Final = "no interface"
 BLK_NEW_CREATE: Final = "Create"
 BLK_NEW_FAILED: Final = "No new harness: {error}"
+# New harnesses… for several links at once (R70)
+BLK_MANY_TITLE: Final = "New harnesses from the block diagram"
+BLK_MANY_INTRO: Final = (
+    "Each ticked link gets its own new harness file in {folder}, with its end connectors from "
+    "the library devices and no wires, as New harness… makes one. A link that a harness of the "
+    "kind builds already starts unticked. No file is overwritten."
+)
+BLK_MANY_MODEL: Final = "For model"
+BLK_MANY_EACH: Final = "Each link: a model not built yet"
+BLK_MANY_COLUMNS: Final = ("Link", "Harness name", "Kind", "Built already")
+BLK_MANY_CREATE: Final = "Create {n}"
+BLK_MANY_NONE: Final = "No link to show: the diagram has no interface for this model."
+BLK_MANY_DONE: Final = (
+    "Wrote {n} new harnesses in {folder}: {names}. Double-click a link to open its harness."
+)
+BLK_MANY_DONE_ONE: Final = (
+    "Wrote the new harness {names} in {folder}. Double-click the link to open it."
+)
+BLK_MANY_NOTHING: Final = "No harness made: no link was ticked."
+BLK_MANY_ERRORS: Final = "No new harnesses: the diagram has errors. Fix them first (Check)."
 # Add copies… of a block (R38, 5.3 REQ-EDIT-03)
 BLK_COPIES_TITLE: Final = "Add copies of {block}"
 BLK_COPIES_INTRO: Final = (
@@ -2023,6 +2411,29 @@ BLK_COPIES_NOT_COPIED: Final = (
     "requirement IDs and the bend points of the lines stay with the block."
 )
 BLK_COPIES_ADD: Final = "Add"
+BLK_COPIES_REDUNDANT: Final = "Mark the copied links as redundant with the original"
+BLK_COPIES_REDUNDANT_TIP: Final = (
+    "Each new link names the link of the block it copies as its redundant partner: Check then "
+    "warns when both are built in one harness or pass one connector."
+)
+# Redundant pairs of links (R72)
+BLK_REDUNDANT: Final = "Redundant with"
+BLK_REDUNDANT_TIP: Final = (
+    "The other link of a redundant pair (the nominal and the redundant side of one function). "
+    "Check warns when both are built in one harness or pass one connector."
+)
+BLK_REDUNDANT_NONE: Final = "none"
+BLK_REDUNDANT_ALSO: Final = "Also redundant with: {ids}"
+BLK_REDUNDANT_SELECT: Final = "Select two links to mark them as a redundant pair."
+BLK_UNPAIR_SELECT: Final = "Select links of a redundant pair to take it apart."
+BLK_UNDO_REDUNDANT: Final = "Mark {a} and {b} as a redundant pair"
+BLK_UNDO_UNPAIR: Final = "Take the redundant pairs of {ids} apart"
+BLK_REDUNDANT_DONE: Final = (
+    "{a} and {b} are a redundant pair: Check warns when both are built in one harness or pass "
+    "one connector (Ctrl+Z to undo)."
+)
+BLK_REDUNDANT_ALREADY: Final = "{a} and {b} are already a redundant pair."
+BLK_UNPAIR_DONE: Final = "{ids}: no longer a redundant pair (Ctrl+Z to undo)."
 BLK_COPIES_SELECT: Final = "Select one block to add copies of it."
 BLK_UNDO_COPIES: Final = "Add copies of {block}: {names}"
 BLK_COPIES_ADDED: Final = "Added {names} as copies of {block}; links added: {n} (Ctrl+Z to undo)."
@@ -2055,6 +2466,19 @@ BLK_INSERT_REQS: Final = (
 BLK_INSERT_AFTER: Final = "After the insert, the check says:\n{lines}"
 BLK_INSERT_GO: Final = "Insert"
 BLK_UNDO_INSERT: Final = "Insert subsystem {subsystem}"
+# ---- fold a subsystem (R59)
+BLK_UNDO_FOLD: Final = "Fold {names}"
+BLK_UNDO_UNFOLD: Final = "Unfold {names}"
+BLK_SELECT_FRAMES: Final = "Select one or more subsystem frames first."
+BLK_NOTHING_FOLDED: Final = "No subsystem is folded."
+BLK_UNFOLDED_TO_SHOW: Final = "Unfolded {names} to show the item."
+BLK_CHECK_FOLDED: Final = (
+    "Folded (their blocks and inner links are not drawn; Diagram > Unfold all): {names}"
+)
+BLK_FOLDED_PROPERTY: Final = "Folded"
+BLK_FOLDED_PROPERTY_TIP: Final = (
+    "Drawn as one box with its links to the outside; double-click the box to unfold it"
+)
 BLK_INSERTED: Final = (
     "Inserted {subsystem} from {path}; blocks: {blocks}, links: {links} (Ctrl+Z to undo)."
 )
@@ -2099,6 +2523,17 @@ TYPES_WIDTH_PLACEHOLDER: Final = "a number above 0, at most 12 (empty: the width
 TYPES_DASHES: Final = "Dashes"
 TYPES_DASHES_PLACEHOLDER: Final = "dash and gap lengths, such as 6 3 (empty: a solid line)"
 TYPES_BAD_WIDTH: Final = "Line width: give a number above 0 and at most 12."
+# the lines that a link of an interface type must carry (R71)
+TYPES_LINES: Final = "Lines it must carry"
+TYPES_LINES_PLACEHOLDER: Final = (
+    "names with commas, such as TX+, TX-, RX+, RX-, GND (empty: not checked)"
+)
+TYPES_LINES_TIP: Final = (
+    "The lines that every link of this type must carry, named as your team names them. The "
+    "Check warns when the harness that builds a link has no wire with such a signal name "
+    "between the two blocks (TC_TX+ and TX_P count for TX+). Nothing is drawn into a harness."
+)
+TYPES_LINES_COLUMN: Final = "Lines"
 TYPES_BAD_DASHES: Final = (
     "Dashes: give lengths above 0 and at most 50 with spaces between them, such as 6 3."
 )
@@ -2133,7 +2568,42 @@ TYPES_FIELDS_TIP: Final = (
     "data rate, whatever your team keeps. Their values are typed in the side panel of the "
     "System tab."
 )
-TYPES_FIELDS_ONLY: Final = "Only block types and interface types have fields."
+TYPES_FIELDS_ONLY: Final = "Only block types, interface types and harness kinds have fields."
+TYPES_HARNESS_FIELDS_TIP: Final = (
+    "The own fields of the harnesses: serial number, cable maker, test house, whatever your "
+    "team keeps per harness, for every kind or for some kinds. Their values are typed in the "
+    "side panel when nothing is selected."
+)
+# your own fields of the harnesses (R74, hds.gui.harness_fields)
+HFIELDS_TITLE: Final = "Fields of the harnesses"
+HFIELDS_NOTE: Final = (
+    "The own fields of the harnesses, in the side panel when nothing is selected (sidecar "
+    "harness.fields), in the status table, the project report and the cover of the plan. No "
+    "field is built in and no value is checked; a field with no value reads to fill in."
+)
+HFIELDS_TABLE: Final = "Fields of the harnesses"
+HFIELDS_COLUMNS: Final = ("Name", "Unit", "Kind", "Harness kinds")
+HFIELD_ALL_KINDS: Final = "every kind"
+HFIELD_KINDS: Final = "Harness kinds"
+HFIELD_KINDS_TIP: Final = "Tick the kinds whose harnesses have the field; none ticked: every kind."
+HFIELD_KINDS_NOTE: Final = "None ticked: every harness has the field."
+HFIELD_RENAME_TEXT: Final = (
+    "New name for the field {name}. The values in the sidecars of the harnesses of this "
+    "folder take the new name too."
+)
+HFIELD_DROP_TEXT: Final = (
+    "The field {name} holds values in {n} harnesses of this folder. Remove the field and these "
+    "values?"
+)
+HFIELD_TIP: Final = (
+    "Your own field of the harnesses (Design > Types of the project…, Harness kinds, "
+    "Fields…). Empty: no value."
+)
+HFIELD_UNKNOWN: Final = "{name} (not a field of its kind)"
+HFIELD_UNKNOWN_TIP: Final = (
+    "A value of a field that the harnesses of this kind do not have. Clear it to take it out, "
+    "or add the field in Design > Types of the project…, Harness kinds, Fields…."
+)
 # your own fields of blocks and links (R48, hds.gui.block_fields)
 FIELDS_TITLE: Final = "Fields of {type}"
 FIELDS_OF_BLOCKS: Final = "each block of this type"
@@ -2141,10 +2611,11 @@ FIELDS_OF_LINKS: Final = "each link of this type"
 FIELDS_NOTE: Final = (
     "The own fields of {what}, in the side panel of the System tab and in the block list, its "
     "sheets and the project report. No field is built in and no value is checked. A number "
-    "field that is added up shows its sum per subsystem (at least …, while a value is missing)."
+    "field that is added up shows its sum: per subsystem for a block type, over the links of "
+    "each block for an interface type (at least …, while a value is missing)."
 )
 FIELDS_TABLE: Final = "Fields"
-FIELDS_COLUMNS: Final = ("Name", "Unit", "Kind", "Added up per subsystem")
+FIELDS_COLUMNS: Final = ("Name", "Unit", "Kind", "Added up")
 FIELD_KIND_TEXT: Final = "text"
 FIELD_KIND_NUMBER: Final = "number"
 FIELD_ADD_TITLE: Final = "New field"
@@ -2159,6 +2630,12 @@ FIELD_SUM_TIP: Final = (
     "The block list, its sheets, the project report and the side panel of a subsystem show the "
     "sum of its blocks; while a block has no value, the sum reads at least …"
 )
+FIELD_IS_LINK_SUM: Final = "Add it up over the links of each block"
+FIELD_LINK_SUM_TIP: Final = (
+    "The side panel of a block, the block list (sheet Link sums) and the project report show the "
+    "sum over all links of the block that have this field, in both directions; while a link has "
+    "no value, the sum reads at least …"
+)
 FIELD_BAD_UNIT: Final = "Unit: give a text with no line break."
 FIELD_RENAME_TITLE: Final = "Rename field"
 FIELD_RENAME_TEXT: Final = (
@@ -2170,6 +2647,25 @@ FIELD_DROP_TEXT: Final = (
     "these values?"
 )
 FIELD_DROP: Final = "Remove field and values"
+BLK_CHECK_SHARED: Final = (
+    "{a} and {b} share a line at {at}: they read as one link. Move a block or a bend point."
+)
+BLK_CHECK_PORT_MISSING: Final = (
+    "{harnesses} plugs into {block} {port}, a connector that the device {device} does not have "
+    "(the harness check reports it as library drift). Change the harness, or give the device "
+    "that port again."
+)
+BLK_UNDO_CLEARED_TYPES: Final = (
+    "The types changed the block diagram file, so Undo cannot take back the earlier edits any "
+    "more (the file before the change is system.blocks.yaml.bak)."
+)
+FIELD_SCOPE_TITLE: Final = "Change field"
+FIELD_SCOPE_TEXT: Final = (
+    "{n} other types have a field {name} too. Change {name} of {type} only, or of every type "
+    "that has it? No value is converted."
+)
+FIELD_SCOPE_ONE: Final = "This type only"
+FIELD_SCOPE_ALL: Final = "All types with {name}"
 FIELD_TIP: Final = "Your own field of this type (Diagram > Types…, Fields…). Empty: no value."
 FIELD_UNKNOWN: Final = "{name} (not a field of its type)"
 FIELD_UNKNOWN_TIP: Final = (
@@ -2178,9 +2674,21 @@ FIELD_UNKNOWN_TIP: Final = (
 )
 FIELD_NUMBER_PLACEHOLDER: Final = "a number"
 FIELD_BAD_NUMBER: Final = "give a number, such as 12.5"
+FIELD_BAD_NUMBER_UNIT: Final = "give a number in {unit}, such as 12.5 or 12.5 {unit}"
 FIELD_BAD_TEXT: Final = "give a text with no line break"
 FIELD_REFUSED: Final = "Not changed: {name}: {error}."
+FIELD_AMBIGUOUS: Final = "{text}: is it {a} or {b}? Type {a} or {b}"
+FIELD_AMBIGUOUS_ANY: Final = (
+    "{text}: the comma may be a decimal mark or a thousands separator; type the number with a "
+    "point and no grouping, such as 1200.5"
+)
 BLK_SUMS: Final = "Sums"
+BLK_LINK_SUMS: Final = "Link sums"
+BLK_LINK_SUMS_TIP: Final = (
+    "The number fields of the interface types that are added up, over all links of this block "
+    "that have the field, in both directions (no direction is guessed, no limit is checked); "
+    "at least … while a link has no value."
+)
 BLK_SUMS_TIP: Final = (
     "The number fields that are added up, over the blocks inside (at any depth); at least … "
     "while a block has no value."
@@ -2285,6 +2793,10 @@ SYS_OPENED: Final = "The System tab shows the block diagram of {folder}."
 SYS_STATE_SAVED: Final = "Saved"
 SYS_STATE_NOT_SAVED: Final = "NOT SAVED"
 SYS_STATE_READ_ONLY: Final = "Read-only"
+SYS_TESTS_TIP: Final = (
+    "Test results: a filled-in Result is counted, not judged. Open the plans to see what they "
+    "say (drc --project lists each Result text)."
+)
 SYS_STATE_TIP: Final = (
     "Every change is written to {path} at once. The file as it was opened stays in "
     "system.blocks.yaml.bak; Undo (Ctrl+Z on this tab) takes any change back."
@@ -2350,18 +2862,11 @@ BLK_PORT_ADDED: Final = "Added port {port} to {block} (device {device} in the li
 BLK_PORT_NEW_DEVICE: Final = "The library has a new device {device}."
 BLK_PORT_CHANGED: Final = "Port {port} of {block} saved in the device {device}."
 BLK_PORT_REMOVED: Final = "Removed port {port} from {block} (device {device}). Undo brings it back."
-BLK_PORT_REMOVED_DEVICE: Final = (
-    "Removed port {port} from {block}. It was the last port, so the device file {device}.yml "
-    "was removed too ({device}.yml.bak kept). Undo brings it back."
+BLK_PORT_REMOVED_LAST: Final = (
+    "Removed port {port} from {block}. The device {device} has no port now; it stays in the "
+    "connector library, so {block} keeps it (remove a device in Insert > Devices…). Undo brings "
+    "the port back."
 )
-BLK_PORT_LAST_TITLE: Final = "Remove the device file too?"
-BLK_PORT_LAST_TEXT: Final = (
-    "{port} is the last port of the device {device}. Removing it removes the device file "
-    "{device}.yml from the connector library, with its pins, parts and interface fields "
-    "({device}.yml.bak is kept)."
-)
-BLK_PORT_LAST_SHARED: Final = "The blocks {blocks} use this device too and lose their ports."
-BLK_PORT_LAST_GO: Final = "Remove port and device"
 BLK_PORT_FILES_LEFT: Final = (
     "{files} changed since this step and were left as they are. Undo and Redo do not "
     "overwrite a device that was edited since."
@@ -2377,8 +2882,9 @@ BLK_PORT_KEPT: Final = "The port is unchanged."
 BLK_PORT_BUILT_TITLE: Final = "Change a port that harnesses use?"
 BLK_PORT_BUILT_TEXT: Final = (
     "The harness {harnesses} plugs into {block} {port}. {what} The harness keeps the old "
-    "connector name and then names a connector that the device does not have; no check "
-    "reports it, so change the harness too. Undo brings the port back."
+    "connector name and then names a connector that the device does not have: the harness "
+    "check reports it as library drift and the System tab Check lists it. Change the harness "
+    "too. Undo brings the port back."
 )
 BLK_PORT_RENAMING: Final = "You are renaming the port."
 BLK_PORT_REMOVING: Final = "You are removing the port."
@@ -2426,7 +2932,8 @@ CARRY_WHY_HARNESS: Final = (
 )
 CARRY_WHY_PORT: Final = (
     "If they keep the old name, their harnesses plug into a connector that the device no "
-    "longer has, and no check reports it."
+    "longer has (the harness check reports it as library drift). If they change, the "
+    "connector check records (checked_by) of those connectors go stale: check them again."
 )
 CARRY_WHY_INTERFACE: Final = (
     "If they keep the old name, the System tab shows the link as not built (its harnesses give "
@@ -2435,6 +2942,10 @@ CARRY_WHY_INTERFACE: Final = (
 CARRY_IF_SHARED: Final = (
     "{files} still give {old}: each is tied to another link of that name too. Change its "
     "connectors by hand if the rename is meant for it."
+)
+CARRY_WHY_NAMING: Final = (
+    "naming.json gives the device its own endings and prefixes: with the old name they count "
+    "for no pin, and Check shows wire-signal-mismatch on wires that did not change."
 )
 CARRY_MORE: Final = "… and {n} more"
 CARRY_GO: Final = "Change them too"
@@ -2451,4 +2962,8 @@ CARRY_FOLLOWED: Final = "{name} was changed on disk to follow a rename and was r
 CARRY_FOLLOWED_OPEN: Final = (
     "{name} was changed on disk to follow a rename; your unsaved work has the change too."
 )
-CARRY_UNDO_TEXT: Final = "Follow the rename of {old} to {new}"
+# a rename on the System tab carried into unsaved work: it goes under the person's own steps
+CARRY_UNDO_ON_SYSTEM_TAB: Final = (
+    "Ctrl+Z here takes back only your own edits; to undo the rename, press Ctrl+Z on the "
+    "System tab."
+)

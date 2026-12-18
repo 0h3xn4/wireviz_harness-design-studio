@@ -414,7 +414,7 @@ def test_the_harness_label_is_a_strict_sidecar_field() -> None:
         Meta.from_dict({"harness": "W001"})
     node = schema.meta_schema()["properties"]["harness"]
     assert (
-        list(node["properties"]) == ["label", "kind", "implements", "reqs"]
+        list(node["properties"]) == ["label", "kind", "implements", "reqs", "fields"]
         and node["additionalProperties"] is False
     )
 

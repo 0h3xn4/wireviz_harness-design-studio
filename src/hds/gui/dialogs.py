@@ -11,7 +11,7 @@ from __future__ import annotations
 import getpass
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -289,7 +289,13 @@ class _TextArea(QScrollArea):
 class TextDialog(Dialog):
     """A short text (Getting started, About). The text scrolls when the screen is too low for it."""
 
-    def __init__(self, title: str, text: str, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        title: str,
+        text: str,
+        parent: QWidget | None = None,
+        buttons: Sequence[QPushButton] = (),
+    ) -> None:
         super().__init__(title, parent)
         self.text = note_label(text)
         # plain text: Qt shows no HTML, so the text cannot load an image or open a link
@@ -301,7 +307,7 @@ class TextDialog(Dialog):
         self.box.addWidget(self.area, 1)
         close = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
-        self.box.addLayout(_button_row(close))
+        self.box.addLayout(_button_row(*buttons, close))  # `buttons`: before Close
 
     def fit_height(self) -> None:
         """As high as the text needs (the size hint of the scroll area), up to the screen."""
@@ -1631,6 +1637,21 @@ class ExportDialog(Dialog):
         except (HarnessError, ConfigError, OSError):
             return 0  # the export itself reports why the harness cannot be read
 
+    @staticmethod
+    def _changed_text(folder: Path, stem: str, changed: list[str]) -> str:
+        """The replace question: the changed outputs, and how many written test results the
+        plan holds and where the export keeps it (HF3-04)."""
+        from hds.ods import copy_name, plan_path, written_results
+
+        text = S.ASK_CHANGED_TEXT.format(files=", ".join(changed))
+        plan = plan_path(folder, stem)
+        written = written_results(plan) if plan.name in changed else 0
+        if written:
+            text = S.ASK_CHANGED_PLAN.format(
+                plan=plan.name, n=written, copy=copy_name(plan).name
+            ) + ("\n\n" + text if len(changed) > 1 else "")
+        return text
+
     def export(self, wait: bool = False) -> ExportResult | None:
         """Ask, save or copy the harness, and start the export. With `wait`, block until it is
         done and return its result (tests); else the result comes with `finished`."""
@@ -1649,9 +1670,7 @@ class ExportDialog(Dialog):
         try:
             changed = modified_outputs(folder, stem)
             if changed and not self.confirm(
-                S.ASK_CHANGED_TITLE,
-                S.ASK_CHANGED_TEXT.format(files=", ".join(changed)),
-                S.ASK_CHANGED_GO,
+                S.ASK_CHANGED_TITLE, self._changed_text(folder, stem, changed), S.ASK_CHANGED_GO
             ):
                 self._show([S.EXPORT_CANCELLED])
                 return None
@@ -1732,6 +1751,13 @@ class ExportDialog(Dialog):
             else S.EXPORT_WROTE_NO_PROVENANCE.format(n=n, folder=folder),
             *self._lines,
         ]
+        if result.kept is not None:
+            n, name = result.kept_written, result.kept.name
+            lines.append(
+                S.EXPORT_KEPT_PLAN.format(n=n, name=name)
+                if n
+                else S.EXPORT_KEPT_CHANGED.format(name=name)
+            )
         if result.rules is not None:
             errors = result.open_errors
             lines.append(S.EXPORT_RULES_OPEN.format(n=errors) if errors else S.EXPORT_RULES_CLEAN)

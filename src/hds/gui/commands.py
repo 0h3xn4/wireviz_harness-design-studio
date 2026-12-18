@@ -183,6 +183,18 @@ class _Swap(QUndoCommand):
         self._store._set(self._before.doc())
         self._store._restore_selection(self._selection_before)
 
+    def rewrite(self, edit: Callable[[HarnessDoc], object]) -> None:
+        """Run `edit` on the document before and after this step (`DocStore.follow`)."""
+        before = self._before.doc()
+        edit(before)
+        self._before = Snapshot(before)
+        if self._edited is not None:
+            edit(self._edited)
+        if self._after is not None:
+            after = self._after.doc()
+            edit(after)
+            self._after = Snapshot(after)
+
 
 class DocStore(QObject):
     """Owns the document, the file path, the undo stack and the selection."""
@@ -265,6 +277,20 @@ class DocStore(QObject):
             return None
         self.undo_stack.push(_Swap(self, text, before, work))
         return result
+
+    def follow(self, edit: Callable[[HarnessDoc], object]) -> None:
+        """Run `edit` on the document and on every state of the undo stack, without a step of
+        its own: a change that another window wrote into the file on disk (a requirement renamed
+        in Design > Requirements…) goes under the unsaved steps, so that Undo takes back the
+        person's own edits and keeps it, and the saved state stays the file on disk (HF3-12).
+        `edit` changes the values it is given in place and must not fail on any state."""
+        work = Snapshot(self._doc).doc()
+        edit(work)
+        swaps = [self.undo_stack.command(i) for i in range(self.undo_stack.count())]
+        for swap in swaps:
+            assert isinstance(swap, _Swap)
+            swap.rewrite(edit)
+        self._set(work)
 
     # ---- files ------------------------------------------------------------------------------
     def new(self, kind: str | None = None) -> None:

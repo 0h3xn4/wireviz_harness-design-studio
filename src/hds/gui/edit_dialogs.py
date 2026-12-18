@@ -230,10 +230,23 @@ class FindDialog(Dialog):
             self.note.setText(S.FIND_NO_DIAGRAM)
         elif not self.text.text().strip():
             self.note.setText(S.FIND_HINT if self.mode == FIND_HARNESS else S.FIND_DIAGRAM_HINT)
+        elif found:
+            self.note.setText(S.N_FOUND.format(n=len(found)))
         else:
-            self.note.setText(S.N_FOUND.format(n=len(found)) if found else S.NOTHING_FOUND)
+            self.note.setText(self._nothing_found())
         self.show_button.setEnabled(bool(found))
         return len(found)
+
+    def _nothing_found(self) -> str:
+        """ "Nothing found.", or, when the other place holds matches (the open harness while the
+        System tab shows, the diagram while a harness tab shows), how many and where (HF3-15):
+        the person does not take "nothing here" for "nothing anywhere"."""
+        text = self.text.text()
+        if self.mode == FIND_HARNESS:
+            other = len(self.diagram_search(text))
+            return S.NOTHING_FOUND_DIAGRAM_HAS.format(n=other) if other else S.NOTHING_FOUND
+        other = len(find_items(self.store.doc, text))
+        return S.NOTHING_FOUND_HARNESS_HAS.format(n=other) if other else S.NOTHING_FOUND
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is self.text and isinstance(event, QKeyEvent):

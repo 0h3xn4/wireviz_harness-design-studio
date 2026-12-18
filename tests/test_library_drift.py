@@ -293,9 +293,9 @@ def test_update_takes_the_library_version_and_keeps_the_place(
     doc.meta.connectors["J1"] = replace(
         doc.meta.connector("J1"), mates_device="PCDU", checked_by="EXAMPLE"
     )
-    with pytest.raises(ChangedHere):  # SPARE is an edit made here: the update asks first
-        update_entry(doc, "J1", load_library(lib).find("D38"))
-    taken = update_entry(doc, "J1", load_library(lib).find("D38"), force=True)
+    # SPARE names a pin that the entry leaves empty: the harness's own label, no edit of the
+    # part, so the update does not ask (HF3-02) and keeps it
+    taken = update_entry(doc, "J1", load_library(lib).find("D38"))
     assert taken and any("pin label of pin 1" in t for t in taken)
     assert doc.pins("J1") == ["1", "2", "3", "4"]
     assert doc.signals("J1") == {"1": "PWR_28V", "2": "RTN", "3": "SPARE"}

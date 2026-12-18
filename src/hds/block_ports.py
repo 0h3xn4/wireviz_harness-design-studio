@@ -116,6 +116,21 @@ def block_ports(
     return out
 
 
+def ports_not_on_device(
+    diagram: Diagram, library: Library | None, ports: Mapping[str, Sequence[Port]]
+) -> list[tuple[Port, str]]:
+    """The ports (with the device name) that a built harness plugs into but that the library
+    device of their block does not have: the harness names a connector of the device that is
+    not there (renamed or removed on the device only, HF3-23)."""
+    out = []
+    for b in diagram.blocks:
+        device = device_of(diagram, b.name, library)
+        if device is None:
+            continue
+        out += [(p, b.library or b.name) for p in ports.get(b.name, ()) if not p.device]
+    return out
+
+
 def port_of(ports: Mapping[str, Sequence[Port]], block: str, connector: str) -> Port | None:
     for p in ports.get(block, ()):
         if p.connector == connector:

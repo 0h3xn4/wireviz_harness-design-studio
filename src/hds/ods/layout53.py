@@ -15,11 +15,14 @@ pin code) is not shown, or the table is empty with the 5.3 text (`No backshells.
 
 - *Cover*: Doc.-No., Version (the last of the WireViz `metadata.revisions`), Release, and, when
   the harness holds them, the part number (`metadata.pn`), the harness label and the harness
-  kind (sidecar `harness`); the title (`metadata.title`, else the harness name), the line
-  `<harness> Harness Plan`, the description (`metadata.description`), the company and the
-  contact information. The document number, the release, the company and the contact
-  information come from `plan.json` (`cover_document_number`, `cover_release`, `cover_company`,
-  `cover_contact`; the harness's own `metadata.company` first), else they read `to fill in`.
+  kind (sidecar `harness`), then the own fields of the harness (`harness_fields` of
+  `config/types.json` that its kind has, roadmap R74: the value of `harness.fields`, else `to
+  fill in`; a value of a field that the project no longer lists is shown as typed); the title
+  (`metadata.title`, else the harness name), the line `<harness> Harness Plan`, the description
+  (`metadata.description`), the company and the contact information. The document number, the
+  release, the company and the contact information come from `plan.json`
+  (`cover_document_number`, `cover_release`, `cover_company`, `cover_contact`; the harness's own
+  `metadata.company` first), else they read `to fill in`.
 - *Change_Register*: one row per entry of `metadata.revisions` in the order of the file (the key,
   the date, the name, the sheet, the change log); `No entry ...` when there is none.
 - The harness sheet: the search boxes (I3, M3), the header (title, harness, version), the title
@@ -65,6 +68,7 @@ from typing import Any
 from hds import __version__
 from hds.adapter import ConnectorView, HarnessView, WireView, company_text
 from hds.config import cover_texts
+from hds.meta import field_value
 from hds.ods.odf import Cell, Condition, Page, Sheet, Style, column, sheet_ref
 from hds.ods.plan import (
     DOT,
@@ -78,6 +82,7 @@ from hds.ods.plan import (
 )
 from hds.pin_rows import natural_key
 from hds.provenance import TOOL_NAME, wireviz_version
+from hds.vocabulary import field_text
 
 COVER, REGISTER, NOTES = "Cover", "Change_Register", "Notes"
 CON_PREFIX = "CON_"
@@ -1252,6 +1257,7 @@ def cover(view: HarnessView) -> tuple[Sheet, list[Open]]:
         if value:
             g.put(r, 4, label, BOLD)
             g.put(r, 5, value)
+    last = _cover_fields(g, view)
     title = _meta_text(view, "title") or view.name
     g.cells[16, 0] = Cell(title, BIG, span=6)
     g.cells[18, 0] = Cell(PLAN_LINE.format(name=view.name), BIG, span=6)
@@ -1275,9 +1281,35 @@ def cover(view: HarnessView) -> tuple[Sheet, list[Open]]:
         g.rows(),
         widths=COVER_WIDTHS,
         page=Page("A4", False, portrait_scale(COVER_WIDTHS), f"{view.name}{DOT}{COVER}"),
-        print_range="A2:F40",
+        print_range=f"A2:F{max(40, last)}",
     )
     return sheet, g.open_values()
+
+
+# The rows of the cover that hold the own fields of the harness (R74): below the harness kind,
+# then below the notice, then after the contact information.
+COVER_FIELD_ROWS = (*range(7, 16), *range(26, 35))
+COVER_MORE_ROW = 38
+
+
+def _cover_fields(g: _Grid, view: HarnessView) -> int:
+    """Put the own fields of the harness on the cover; return the last row used (0: none)."""
+    defs = view.config.types.fields_of_kind(view.meta.harness.kind)
+    values = view.meta.harness.fields
+    listed = {f.name for f in defs}
+    rows = [(f.label, field_text(field_value(values, f.name), f.unit)) for f in defs]
+    rows += [(k, field_text(v)) for k, v in values if k not in listed]
+    last = 0
+    for n, (label, value) in enumerate(rows):
+        r = (
+            COVER_FIELD_ROWS[n]
+            if n < len(COVER_FIELD_ROWS)
+            else (COVER_MORE_ROW + n - len(COVER_FIELD_ROWS))
+        )
+        g.put(r, 4, label, BOLD)
+        g.given(r, 5, value, label)
+        last = r + 1
+    return last
 
 
 def change_register(view: HarnessView, harness_sheet: str) -> tuple[Sheet, list[Open]]:

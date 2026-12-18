@@ -3,7 +3,8 @@
 """The edits of the block diagram on the System tab: a change of the Properties, a new block,
 frame or link (also one dropped on empty ground), Add copies…, Insert subsystem…, a rename and
 the sidecars that follow it, delete (asking first for a link that a harness builds), Select all,
-Align, Copy, Cut, Paste, the lines and their bend points. Each is one undo step (a layer of
+Align, one change on several selected items (R69), Copy, Cut, Paste, the lines and their bend
+points. Each is one undo step (a layer of
 `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`)."""
 
 from __future__ import annotations
@@ -30,6 +31,14 @@ from hds.gui.block_editor_base import DiagramStep, EditorBase
 from hds.gui.carry_dialog import files_text
 
 CLIP_MARK = "#hds-blocks-part\n"  # the first line of copied blocks on the clipboard
+NAMES_SHOWN = 20  # the status bar names this many items of a change on several, then "and n more"
+
+
+def names_text(names: Sequence[str]) -> str:
+    """The names of the items of a change on several (R69), with a comma between them."""
+    shown = ", ".join(names[:NAMES_SHOWN])
+    rest = len(names) - NAMES_SHOWN
+    return shown + (S.MULTI_MORE.format(n=rest) if rest > 0 else "")
 
 
 class CanvasCommands(EditorBase):
@@ -254,12 +263,15 @@ class CanvasCommands(EditorBase):
         self.properties.focus_name()
         return block
 
-    def ask_copies(self, block: str) -> tuple[list[str], list[str]] | None:
-        """Ask for the names of the copies of `block` and the links they get (None: cancelled)."""
+    def ask_copies(
+        self, block: str
+    ) -> tuple[list[str], list[str]] | tuple[list[str], list[str], bool] | None:
+        """Ask for the names of the copies of `block`, the links they get and whether the
+        copied links are redundant with the originals (R72) (None: cancelled)."""
         dialog = CopiesDialog(self.diagram, block, self)
         if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.names():
             return None
-        return dialog.names(), dialog.links()
+        return dialog.names(), dialog.links(), dialog.redundant()
 
     def add_copies(self, block: str | None = None) -> list[str]:
         """Add copies… (roadmap R38, 5.3 REQ-EDIT-03): redundant copies of `block` (default: the
@@ -276,11 +288,14 @@ class CanvasCommands(EditorBase):
         answer = self.ask_copies(block)
         if answer is None:
             return []
-        names, links = answer
+        names, links = answer[0], answer[1]
+        redundant = len(answer) > 2 and bool(answer[2])
         made: list[tuple[list[str], list[str]]] = []
 
         def edit(d: Diagram) -> Diagram:
-            out, new, ids = block_edit.add_copies(self.pinned(d, [block]), block, names, links)
+            out, new, ids = block_edit.add_copies(
+                self.pinned(d, [block]), block, names, links, redundant
+            )
             made.append((new, ids))
             return out
 
@@ -371,6 +386,59 @@ class CanvasCommands(EditorBase):
         iid = self.canvas.menu_bend[0] if self.canvas.menu_bend else self._bent_link()
         if iid is not None:
             self.canvas.straighten(iid)
+
+    # ---- redundant pairs (R72) ---------------------------------------------------------------
+    def mark_redundant(self, a: str | None = None, b: str | None = None) -> bool:
+        """Mark as redundant pair: the two links `a` and `b` (default: the two selected links)
+        become a redundant pair (`Diagram.mark_redundant`), one undo step, written at once."""
+        if a is None or b is None:
+            ids = self.selected_interfaces()
+            if len(ids) != 2:
+                self.show_message(S.BLK_REDUNDANT_SELECT)
+                return False
+            a, b = ids
+        if b in self.diagram.redundant_partners(a):
+            self.show_message(S.BLK_REDUNDANT_ALREADY.format(a=a, b=b))
+            return False
+        first, second = a, b
+        done = self.apply(
+            lambda d: d.mark_redundant(first, second),
+            S.BLK_UNDO_REDUNDANT.format(a=a, b=b),
+            [item_key("interface", a), item_key("interface", b)],
+        )
+        if done:
+            self._selection()
+            self.show_message(S.BLK_REDUNDANT_DONE.format(a=a, b=b))
+        return done
+
+    def unpair(self, ids: Sequence[str] | None = None) -> bool:
+        """Take redundant pair apart: the selected links (or `ids`) are no longer in a redundant
+        pair; with two links that are a pair, only that pair goes. One undo step."""
+        chosen = list(ids) if ids is not None else self.selected_interfaces()
+        paired = [i for i in chosen if self.diagram.redundant_partners(i)]
+        if not paired:
+            self.show_message(S.BLK_UNPAIR_SELECT)
+            return False
+        d0 = self.diagram
+        both = len(chosen) == 2 and chosen[1] in d0.redundant_partners(chosen[0])
+
+        def edit(d: Diagram) -> Diagram:
+            if both:
+                return d.unmark_redundant(chosen[0], chosen[1])
+            for iid in paired:
+                d = d.unmark_redundant(iid)
+            return d
+
+        text = ", ".join(chosen if both else paired)
+        done = self.apply(
+            edit,
+            S.BLK_UNDO_UNPAIR.format(ids=text),
+            [item_key("interface", i) for i in chosen],
+        )
+        if done:
+            self._selection()
+            self.show_message(S.BLK_UNPAIR_DONE.format(ids=text))
+        return done
 
     def built_links(self, keys: list[str]) -> dict[str, list[str]]:
         """The links that the items `keys` delete (a block takes its links with it) and that a
@@ -464,6 +532,52 @@ class CanvasCommands(EditorBase):
             self.show_message(S.BLK_TIDY_ALREADY)
         return False
 
+    def edit_selected(self, change: block_edit.Change, what: str, value: str = "") -> bool:
+        """One change (`block_edit.edit_many`) on each selected block, link and subsystem, as
+        one undo step (R69). The status bar names each item changed (`what` with `value`, a key
+        of `S.MULTI_WHAT`) and each item it does not fit; when every item has it already, it
+        says so."""
+        items = [(kind_of(k), name_of(k)) for k in self.canvas.selected]
+        try:
+            done = block_edit.edit_many(self.diagram, items, change)
+        except (BlocksError, ValueError) as exc:
+            self.show_message(S.BLK_REFUSED.format(error=exc))
+            self.properties.fill()
+            return False
+        why = S.MULTI_WHY.get(what, "")
+        if not done.changed:
+            if done.skipped and not self.read_only:
+                self.show_message(
+                    S.MULTI_NOTHING_FITS.format(why=why, names=names_text(done.skipped))
+                )
+            elif not self.read_only:
+                self.show_message(S.MULTI_NOTHING)
+            self.properties.fill()
+            return False
+        kinds = {kind for kind, name in items if name in done.changed}
+        n = len(done.changed)
+        if len(kinds) == 1:
+            one, several = S.MULTI_KINDS[next(iter(kinds))]
+        else:
+            one, several = "item", "items"
+        text = S.MULTI_DONE.format(
+            what=S.MULTI_WHAT[what].format(value=value),
+            n=n,
+            items=one if n == 1 else several,
+            names=names_text(done.changed),
+        )
+        if done.skipped:
+            text += S.MULTI_SKIPPED.format(why=why, names=names_text(done.skipped))
+        select = list(self.canvas.selected)
+        if not self.apply(
+            lambda d: block_edit.edit_many(d, items, change).diagram,
+            S.MULTI_UNDO.format(n=n),
+            select,
+        ):
+            return False
+        self.show_message(text)
+        return True
+
     def align(self, how: str) -> bool:
         """Align the selected blocks and frames (`block_edit.align`); they keep their frame."""
         names = self._selected_items()
@@ -540,3 +654,37 @@ class CanvasCommands(EditorBase):
         if self.apply(edit, S.BLK_UNDO_PASTE.format(n=len(names)), keys):
             self.show_message(S.BLK_PASTED.format(n=len(made)))
         return made
+
+    # ---- fold a subsystem (R59) ------------------------------------------------------------
+    def fold(self, names: Sequence[str] | None = None) -> bool:
+        """Fold the subsystems `names` (default: the selected frames that are not folded) into
+        one box each, as one undo step (written at once: the exported pictures follow)."""
+        names = list(names) if names is not None else self.selected_frames()
+        names = [n for n in names if (s := self.diagram.subsystem(n)) is not None and not s.folded]
+        if not names:
+            self.show_message(S.BLK_SELECT_FRAMES)
+            return False
+        keys = [item_key("subsystem", n) for n in names if self.diagram.fold_of(n) is None]
+        text = S.BLK_UNDO_FOLD.format(names=", ".join(names))
+        return self.apply(lambda d: block_edit.fold(d, names), text, keys)
+
+    def unfold(self, names: Sequence[str] | None = None) -> bool:
+        """Unfold the subsystems `names` (default: the selected folded frames), as one undo
+        step: each frame grows round what it holds again."""
+        names = list(names) if names is not None else self.selected_frames()
+        names = [n for n in names if (s := self.diagram.subsystem(n)) is not None and s.folded]
+        if not names:
+            self.show_message(S.BLK_SELECT_FRAMES)
+            return False
+        text = S.BLK_UNDO_UNFOLD.format(names=", ".join(names))
+        keys = [item_key("subsystem", names[0])]
+        return self.apply(lambda d: block_edit.unfold(d, names), text, keys)
+
+    def unfold_all(self) -> bool:
+        """Unfold every folded subsystem (one undo step)."""
+        names = [s.name for s in self.diagram.subsystems if s.folded]
+        if not names:
+            self.show_message(S.BLK_NOTHING_FOLDED)
+            return False
+        text = S.BLK_UNDO_UNFOLD.format(names=", ".join(names))
+        return self.apply(lambda d: block_edit.unfold(d, names), text, [])

@@ -511,8 +511,8 @@ def test_svg_and_png_show_the_same_drawing_and_are_reproducible(tmp_path: Path) 
     size = drawing(d)
     assert pic.size == (size.width * block_outputs.PNG_SCALE, size.height * block_outputs.PNG_SCALE)
     assert write_drawing(d, tmp_path / "x.svg").read_text(encoding="utf-8") == text
-    with pytest.raises(ValueError, match="give a file .svg or .png"):
-        write_drawing(d, tmp_path / "x.pdf")
+    with pytest.raises(ValueError, match="give a file .svg, .png or .pdf"):
+        write_drawing(d, tmp_path / "x.gif")
 
 
 def test_the_drawing_escapes_text_and_survives_a_broken_diagram() -> None:

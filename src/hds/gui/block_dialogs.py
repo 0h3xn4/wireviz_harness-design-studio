@@ -14,6 +14,7 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -141,6 +142,11 @@ class CopiesDialog(_Ask):
             box.addWidget(note_label(S.BLK_COPIES_NO_LINKS.format(block=block)))
         self.note = note_label(S.BLK_COPIES_NOT_COPIED)
         box.addWidget(self.note)
+        # off by default: a copy is not always the redundant side (R72)
+        self.redundant_tick = QCheckBox(S.BLK_COPIES_REDUNDANT)
+        self.redundant_tick.setToolTip(S.BLK_COPIES_REDUNDANT_TIP)
+        self.redundant_tick.setVisible(bool(self.ticks))
+        box.addWidget(self.redundant_tick)
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
@@ -193,6 +199,10 @@ class CopiesDialog(_Ask):
         return [
             iid for iid, tick in self.ticks.items() if tick.checkState() == Qt.CheckState.Checked
         ]
+
+    def redundant(self) -> bool:
+        """True when the copied links are to be marked as redundant with the original (R72)."""
+        return bool(self.ticks) and self.redundant_tick.isChecked()
 
 
 def _link_text(i: Interface) -> str:

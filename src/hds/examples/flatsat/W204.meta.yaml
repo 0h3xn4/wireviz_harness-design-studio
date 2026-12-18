@@ -4,6 +4,7 @@ harness:
   kind: Bench
   implements: [IF-15]
   reqs: [REQ-FS-070, REQ-FS-090]
+  fields: {Serial number: FS-W204-001 (EXAMPLE), Mass measured: 54.0}
 connectors:
   SCOE_J1:
     label: EGSE W204/SCOE/J1

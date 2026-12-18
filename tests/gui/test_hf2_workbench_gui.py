@@ -252,14 +252,14 @@ def test_edit_device_does_not_overwrite_a_later_change(window: MainWindow, fs: P
     dialog = _edit_obc(window, fs)
     add_device_port(lib, "OBC", "J9")  # the System tab adds a port meanwhile
     asked: list[str] = []
-    dialog.ask_changed = lambda name: asked.append(name) or None  # type: ignore[method-assign]
+    dialog.ask_changed = lambda name, _c=(): asked.append(name) or None  # type: ignore[method-assign]
     assert dialog.save() is None
     assert asked == ["OBC"] and "J9" in _connectors(lib, "OBC")
-    dialog.ask_changed = lambda _n: "reload"  # type: ignore[method-assign]
+    dialog.ask_changed = lambda *_a: "reload"  # type: ignore[method-assign]
     assert dialog.save() is None
     assert "J9" in [r[0] for r in dialog.connector_rows]
-    assert dialog.outcome.text() == S.DEVICE_RELOADED.format(name="OBC")
-    dialog.ask_changed = lambda _n: pytest.fail("asked again")  # type: ignore[method-assign]
+    assert dialog.outcome.text().startswith(S.DEVICE_RELOADED.format(name="OBC"))
+    dialog.ask_changed = lambda *_a: pytest.fail("asked again")  # type: ignore[method-assign]
     assert dialog.save() is not None  # read again: nothing changed since
     assert "J9" in _connectors(lib, "OBC")
 
@@ -268,7 +268,7 @@ def test_replace_anyway_saves_the_window(window: MainWindow, fs: Path) -> None:
     lib = fs / "library"
     dialog = _edit_obc(window, fs)
     add_device_port(lib, "OBC", "J9")
-    dialog.ask_changed = lambda _n: "replace"  # type: ignore[method-assign]
+    dialog.ask_changed = lambda *_a: "replace"  # type: ignore[method-assign]
     assert dialog.save() is not None
     assert "J9" not in _connectors(lib, "OBC")
 
@@ -343,7 +343,7 @@ def test_only_here_names_the_users_of_the_old_id(window: MainWindow, fs: Path) -
     assert "W101" in dialog.outcome.text()
 
 
-def test_a_rename_reaches_unsaved_work_as_an_undo_step(window: MainWindow, fs: Path) -> None:
+def test_a_rename_reaches_unsaved_work(window: MainWindow, fs: Path) -> None:
     dialog = _reqs(window, fs)
     window.store.apply("dirty", lambda d: d.cables["W1"].update(notes="EXAMPLE note"))
     assert not window.store.is_saved

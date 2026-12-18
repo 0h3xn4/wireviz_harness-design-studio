@@ -26,7 +26,6 @@ from hds.library import (
     add_device_port,
     edit_device_port,
     find_device,
-    last_port,
     load_library,
     make_library,
     remove_device_port,
@@ -105,15 +104,15 @@ def test_rename_and_interface_keep_the_rest_of_the_device(tmp_path: Path) -> Non
     assert find_device(load_library(lib), "ADCS").entry("J20").connector_meta.interface is None
 
 
-def test_remove_a_port_and_the_last_one_takes_the_device(tmp_path: Path) -> None:
+def test_remove_a_port_and_the_last_one_leaves_the_device_empty(tmp_path: Path) -> None:
     lib = tmp_path / "lib"
     add_device_port(lib, "OBC")
     add_device_port(lib, "OBC", interface="CAN (EXAMPLE)")
     assert remove_device_port(lib, "OBC", "J1") is False
     assert upstream_connectors(lib / "OBC.yml") == {"J2"}
-    assert remove_device_port(lib, "OBC", "J2") is True
-    assert not (lib / "OBC.yml").exists() and not (lib / "OBC.meta.yaml").exists()
-    with pytest.raises(LibraryError, match="no device OBC"):
+    assert remove_device_port(lib, "OBC", "J2") is True  # HF2-21 (R54): the device stays
+    assert (lib / "OBC.yml").exists() and not (lib / "OBC.meta.yaml").exists()
+    with pytest.raises(LibraryError, match="has no connector J2"):
         remove_device_port(lib, "OBC", "J2")
 
 
@@ -160,12 +159,40 @@ def test_restore_checked_writes_back_only_the_bytes_the_step_left(tmp_path: Path
     assert (lib / "PCDU.yml").read_text(encoding="utf-8") == edited
 
 
-def test_the_last_port_takes_the_device_file_with_a_bak(tmp_path: Path) -> None:
-    """HF2-21: removing the last port removes the device file; its content stays in the .bak."""
+def test_the_last_port_leaves_a_device_with_no_ports(tmp_path: Path) -> None:
+    """HF2-21 (R54): removing the last port keeps the device file with no connector, so the
+    block keeps its device; the file before stays in the .bak; the library reads it as a device
+    with no ports, and upstream WireViz still reads the file (rule 3)."""
     lib = tmp_path / "library"
     add_device_port(lib, "PCDU", "J1", "Power")
     text = (lib / "PCDU.yml").read_text(encoding="utf-8")
-    assert last_port(lib, "PCDU", "J1") and not last_port(lib, "NONE", "J1")
     assert remove_device_port(lib, "PCDU", "J1") is True
-    assert not (lib / "PCDU.yml").exists()
+    assert (lib / "PCDU.yml").is_file()
     assert (lib / "PCDU.yml.bak").read_text(encoding="utf-8") == text
+    assert upstream_connectors(lib / "PCDU.yml") == set()
+    library = load_library(lib)
+    assert library.problems == [] and library.empty == [lib / "PCDU.yml"]
+    device = find_device(library, "PCDU")
+    assert device.connectors == [] and device.entries == ()
+    assert add_device_port(lib, "PCDU", interface="Power") == "J1"  # a port again
+    assert find_device(load_library(lib), "PCDU").connectors == ["J1"]
+    assert remove_device_port(lib, "PCDU", "J1") is True
+
+
+def test_a_device_with_no_ports_is_refused_by_add_device_and_removed_in_devices(
+    tmp_path: Path,
+) -> None:
+    from hds.library import add_device, remove_device
+    from hds.yaml_writer import HarnessDoc
+
+    lib = tmp_path / "library"
+    add_device_port(lib, "PCDU", "J1", "Power")
+    remove_device_port(lib, "PCDU", "J1")
+    device = find_device(load_library(lib), "PCDU")
+    doc = HarnessDoc({"connectors": {}, "cables": {}, "connections": []})
+    with pytest.raises(LibraryError, match="has no connector yet: add its ports"):
+        add_device(doc, device)
+    assert remove_device(lib, "PCDU") == [lib / "PCDU.yml"]
+    assert not (lib / "PCDU.yml").exists() and (lib / "PCDU.yml.bak").is_file()
+    with pytest.raises(LibraryError, match="has no device PCDU"):
+        remove_device(lib, "PCDU")

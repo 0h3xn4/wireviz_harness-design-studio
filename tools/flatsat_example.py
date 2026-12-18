@@ -822,6 +822,30 @@ def write_library() -> None:
 HARNESSES: list[dict[Any, Any]] = []
 
 
+# The measured mass of each bench cable (EXAMPLE values; harness field "Mass measured", R74).
+MEASURED_G = {
+    "W201": 96.5,
+    "W202": 88.0,
+    "W203": 61.5,
+    "W204": 54.0,
+    "W205": 47.5,
+    "W206": 112.0,
+    "W207": 39.5,
+}
+
+
+def harness_fields(h: dict[str, Any]) -> dict[str, Any]:
+    """The own fields of a harness (`harness_fields` of config/types.json, roadmap R74): a
+    serial number for each, the cable maker of a flatsat harness, the measured mass of a bench
+    cable."""
+    out: dict[str, Any] = {"Serial number": f"FS-{h['name']}-001 (EXAMPLE)"}
+    if h["kind"] == "Flatsat":
+        out["Cable maker"] = "EXAMPLE cable shop"
+    if h["kind"] == "Bench":
+        out["Mass measured"] = MEASURED_G[h["name"]]
+    return out
+
+
 def harness(**h: Any) -> None:
     HARNESSES.append(h)
 
@@ -1581,6 +1605,7 @@ def harness_files(h: dict[Any, Any]) -> tuple[str, dict[Any, Any]]:
             "kind": h["kind"],
             "implements": h["implements"],
             "reqs": h["reqs"],
+            "fields": harness_fields(h),
         },
         "connectors": cmeta,
         "pins": pmeta,
@@ -1792,6 +1817,28 @@ def write_icd() -> None:
     write(INPUTS / "W104-icd.csv", buf.getvalue())
 
 
+def write_block_list() -> None:
+    """inputs/blocks-list.csv: rows of Export list as the systems engineer added them in a
+    spreadsheet (a second reaction wheel with its power and data links), for Import list… on
+    the System tab and blocks import-list (R62). Only the new rows: what the file does not list
+    stays, as Remove what the file does not list is off by default."""
+    from hds.block_outputs import LIST_COLUMNS
+
+    power = ("Flatsat table > Power", "Flatsat table > AOCS")
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(LIST_COLUMNS)
+    w.writerow(
+        ["", "PCDU", "power unit", power[0], "RW2", "reaction wheel", power[1],
+         "28 V power wheel 2", "power", "", "REQ-FS-010", "EXAMPLE second wheel of the SE list"]
+    )  # fmt: skip
+    w.writerow(
+        ["", "ADCS", "attitude control", power[1], "RW2", "reaction wheel", power[1],
+         "RS422 wheel 2 data", "data", "", "", ""]
+    )  # fmt: skip
+    write(INPUTS / "blocks-list.csv", buf.getvalue())
+
+
 def write_device_table() -> None:
     """inputs/BOB-pinout.csv: the pin table of the breakout box, as Library > Import device…
     reads it (one row per pin)."""
@@ -1953,6 +2000,7 @@ def generate() -> None:
     FINDINGS.update(waived_findings())
     write_harnesses(hashes)
     write_icd()
+    write_block_list()
     write_device_table()
     write_netlist()
     write_tool_format()

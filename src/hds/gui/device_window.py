@@ -13,7 +13,9 @@ A device is an entry file of the library with the connectors of one unit, for ex
   a name that is taken changes nothing and the window tells why. "Import table…" reads a device
   table (`.csv` or `.ods`) with `hds.library.import_device`; a row with a problem is named and
   nothing is written. A KiCad netlist (`.net`) opens `KicadImportDialog`. "New device…" opens
-  the second window empty, "Edit device…" with the selected device, and Insert > Save as
+  the second window empty, "Edit device…" with the selected device ("Remove device…" removes it
+  from the library after a question that names the harnesses of the folder that use it; the
+  files keep their `.bak`), and Insert > Save as
   device… (`save_selection_as_device`) with the connectors selected in the harness
   (`hds.library.device_from_harness`).
 - `NewDeviceDialog`: a whole device in the tool (example gap G4): its name, a table of its
@@ -252,17 +254,25 @@ class DeviceWindow(Dialog):
         self.new_button = QPushButton(S.NEW_DEVICE)
         self.edit_button = QPushButton(S.EDIT_DEVICE)
         self.edit_button.setToolTip(S.EDIT_DEVICE_TIP)
+        self.remove_button = QPushButton(S.REMOVE_DEVICE)
+        self.remove_button.setToolTip(S.REMOVE_DEVICE_TIP)
         self.import_button = QPushButton(S.IMPORT_TABLE)
         self.import_button.setToolTip(S.IMPORT_TABLE_TIP)
         close = QPushButton(S.CLOSE)
         self.add_button.clicked.connect(self.add_selected)
         self.new_button.clicked.connect(self.new_device)
         self.edit_button.clicked.connect(lambda: self.edit_device())
+        self.remove_button.clicked.connect(lambda: self.remove_device())
         self.import_button.clicked.connect(lambda: self.import_table())
         close.clicked.connect(self.close)
         self.box.addLayout(
             _button_row(
-                self.add_button, self.new_button, self.edit_button, self.import_button, close
+                self.add_button,
+                self.new_button,
+                self.edit_button,
+                self.remove_button,
+                self.import_button,
+                close,
             )
         )
         self.folder.edit.textChanged.connect(self.refresh)
@@ -421,6 +431,7 @@ class DeviceWindow(Dialog):
     def _update_buttons(self) -> None:
         self.add_button.setEnabled(self.selected_device() is not None and bool(self.ticked()))
         self.edit_button.setEnabled(self.selected_device() is not None)
+        self.remove_button.setEnabled(self.selected_device() is not None)
 
     # ---- add, import, new -------------------------------------------------------------------
     def add_selected(self) -> list[str] | None:
@@ -591,6 +602,49 @@ class DeviceWindow(Dialog):
         dialog.present()
         return dialog
 
+    def ask_remove_device(self, name: str, users: list[str]) -> bool:
+        """True when the person removes the device `name` (Cancel is the default); the
+        question names the harnesses of the folder that use it."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.REMOVE_DEVICE_TITLE)
+        text = S.REMOVE_DEVICE_TEXT.format(name=name)
+        if users:
+            text += " " + S.REMOVE_DEVICE_USED.format(harnesses=", ".join(users))
+        box.setText(text)
+        go = box.addButton(S.REMOVE_DEVICE_GO, QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def remove_device(self, name: str | None = None) -> bool:
+        """Remove device…: the device `name` (default: the selected one) goes from the library
+        after a question; its files keep their `.bak`. False when nothing was removed."""
+        from hds.library import harnesses_using_device, remove_device
+
+        if name is not None:
+            self.select_device(name)
+        device = self.selected_device()
+        folder = self.folder.folder()
+        if device is None or folder is None:
+            self.outcome.setText(S.SELECT_DEVICE)
+            return False
+        path = self.store.path
+        users = harnesses_using_device(path.parent, device.name) if path is not None else []
+        if not self.ask_remove_device(device.name, users):
+            self.outcome.setText(S.REMOVE_DEVICE_KEPT.format(name=device.name))
+            return False
+        try:
+            remove_device(folder, device.name)
+        except (LibraryError, OSError) as exc:
+            self.outcome.setText(S.CANNOT_REMOVE_DEVICE.format(error=exc))
+            return False
+        self.refresh()
+        self.outcome.setText(S.REMOVED_DEVICE.format(name=device.name, file=device.file.name))
+        return True
+
     def save_selection_as_device(self) -> NewDeviceDialog | None:
         """Insert > Save as device…: the connectors selected in the harness in a window, as the
         connectors of one device (`hds.library.device_from_harness`), to check and save to the
@@ -633,6 +687,82 @@ def _pins_text(n: int) -> str:
     return S.N_PIN if n == 1 else S.N_PINS.format(n=n)
 
 
+MAX_CHANGES = 12  # the most differences that the question of a changed device lists
+
+
+def _value_text(value: object) -> str:
+    text = _number_text(value)
+    return text if text else S.DEVICE_VALUE_NONE
+
+
+def _pin_changes(cid: str, old: DeviceConnector, new: DeviceConnector) -> list[str]:
+    out: list[str] = []
+    before = {p.pin: p for p in old.pins}
+    after = {p.pin: p for p in new.pins}
+    added = [p for p in after if p not in before]
+    gone = [p for p in before if p not in after]
+    if added:
+        out.append(S.DEVICE_PINS_NEW.format(cid=cid, pins=", ".join(added)))
+    if gone:
+        out.append(S.DEVICE_PINS_GONE.format(cid=cid, pins=", ".join(gone)))
+    for pin, was in before.items():
+        now = after.get(pin)
+        if now is None:
+            continue
+        for key in PIN_KEYS[1:]:
+            a, b = _value_text(getattr(was, key)), _value_text(getattr(now, key))
+            if a != b:
+                where = S.DEVICE_PIN_PLACE.format(cid=cid, pin=pin)
+                out.append(S.DEVICE_VALUE_CHANGED.format(where=where, key=key, old=a, new=b))
+    return out
+
+
+def device_changes(old: Sequence[DeviceConnector], new: Sequence[DeviceConnector]) -> list[str]:
+    """What differs between two readings of one device, one line per change, in the order of
+    the device: a connector that is new or gone, and each value of a connector (the columns of
+    the window and its other fields) and of a pin as "J2: pn A → B" (HF3-13). Empty: none."""
+    out: list[str] = []
+    before = {c.id: c for c in old}
+    after = {c.id: c for c in new}
+    for cid, was in before.items():
+        now = after.get(cid)
+        if now is None:
+            out.append(S.DEVICE_CONNECTOR_GONE_ON_DISK.format(cid=cid))
+            continue
+        a_cells = NewDeviceDialog._connector_cells(was)
+        b_cells = NewDeviceDialog._connector_cells(now)
+        for key, a, b in zip(CONNECTOR_KEYS, a_cells, b_cells, strict=True):
+            if a != b:
+                out.append(
+                    S.DEVICE_VALUE_CHANGED.format(
+                        where=cid,
+                        key=key,
+                        old=a or S.DEVICE_VALUE_NONE,
+                        new=b or S.DEVICE_VALUE_NONE,
+                    )
+                )
+        others = sorted(set(was.fields) | set(now.fields))
+        for key in others:
+            if key in CONNECTOR_KEYS:
+                continue
+            a, b = _value_text(was.fields.get(key)), _value_text(now.fields.get(key))
+            if a != b:
+                out.append(S.DEVICE_VALUE_CHANGED.format(where=cid, key=key, old=a, new=b))
+        out += _pin_changes(cid, was, now)
+    out += [S.DEVICE_CONNECTOR_NEW_ON_DISK.format(cid=c) for c in after if c not in before]
+    return out
+
+
+def changes_text(changes: Sequence[str]) -> str:
+    """The lines of `device_changes` for the question, at most MAX_CHANGES of them."""
+    if not changes:
+        return S.DEVICE_CHANGES_UNKNOWN
+    shown = [f"• {line}" for line in changes[:MAX_CHANGES]]
+    if len(changes) > MAX_CHANGES:
+        shown.append(S.CARRY_MORE.format(n=len(changes) - MAX_CHANGES))
+    return "\n".join(shown)
+
+
 class NewDeviceDialog(Dialog):
     """A device made by hand: its name, its connectors and the pins of each. Nothing goes into
     the library before "Save to library"."""
@@ -654,8 +784,10 @@ class NewDeviceDialog(Dialog):
         # the steps of the tables, for Ctrl+Z and Ctrl+Shift+Z in this window (HF2-11)
         self.history: list[_State] = []
         self.future: list[_State] = []
-        # the bytes of the device files when Edit device… opened them (HF2-12)
+        # the bytes of the device files when Edit device… opened them (HF2-12), and the device
+        # as read then: the question names what changed on disk since (HF3-13)
         self.disk: dict[Path, bytes | None] | None = None
+        self.disk_device: list[DeviceConnector] | None = None
         self.connector_rows: list[list[str]] = []  # the cells of CONNECTOR_KEYS
         self.pin_rows: list[list[list[str]]] = []  # for each connector: its pin rows (PIN_KEYS)
         # for each connector: the device connector it was loaded from (what it holds beyond
@@ -952,15 +1084,22 @@ class NewDeviceDialog(Dialog):
         a change made since in another window or on the System tab (HF2-12)."""
         folder = self.folder()
         self.disk = snapshot(folder, self.editing) if folder and self.editing else None
+        self.disk_device = None
+        if self.disk is not None and folder and self.editing:
+            try:
+                self.disk_device = read_device(folder, self.editing)
+            except LibraryError:
+                self.disk_device = None
 
-    def ask_changed(self, name: str) -> str | None:
-        """The device files changed since this window opened them: "reload" (read the device
-        again, what was typed here goes), "replace" (save this window's device anyway) or None
-        (Cancel, the default)."""
+    def ask_changed(self, name: str, changes: Sequence[str] = ()) -> str | None:
+        """The device files changed since this window opened them (`changes`: what differs on
+        disk, `device_changes`): "reload" (read the device again; Ctrl+Z brings back what was
+        typed here), "replace" (save this window's device anyway) or None (Cancel, the
+        default)."""
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.DEVICE_CHANGED_TITLE)
-        box.setText(S.DEVICE_CHANGED_TEXT.format(name=name))
+        box.setText(S.DEVICE_CHANGED_TEXT.format(name=name, changes=changes_text(changes)))
         reload = box.addButton(S.DEVICE_RELOAD, QMessageBox.ButtonRole.ActionRole)
         replace = box.addButton(S.DEVICE_REPLACE_ANYWAY, QMessageBox.ButtonRole.DestructiveRole)
         cancel = box.addButton(QMessageBox.StandardButton.Cancel)
@@ -993,14 +1132,29 @@ class NewDeviceDialog(Dialog):
         return "update" if clicked is update else "replace" if clicked is replace else None
 
     def _reload_device(self, folder: Path, name: str) -> None:
+        """Read again: the device as it is on disk, as one undo step of the window, so that
+        Ctrl+Z brings back what was typed here (HF3-13)."""
         try:
             connectors = read_device(folder, name)
         except LibraryError as exc:
             self.outcome.setText(S.CANNOT_SAVE_DEVICE.format(error=exc))
             return
+        typed = self._state()
+        history = list(self.history)  # `load` empties the list
         self.load(connectors)
+        self.history = [*history, typed]
         self.watch_disk()
-        self.outcome.setText(S.DEVICE_RELOADED.format(name=name))
+        self.outcome.setText(S.DEVICE_RELOADED.format(name=name) + " " + S.DEVICE_RELOAD_UNDO)
+
+    def _disk_changes(self, folder: Path, name: str) -> list[str]:
+        """What differs between the device as this window read it and as it is on disk now."""
+        if self.disk_device is None:
+            return []
+        try:
+            now = read_device(folder, name)
+        except LibraryError as exc:
+            return [str(exc)]
+        return device_changes(self.disk_device, now)
 
     def save(self) -> Path | None:
         """Write the device to the library. Returns its file; None when nothing was written
@@ -1016,15 +1170,17 @@ class NewDeviceDialog(Dialog):
         replace = device_exists(folder, name)
         connectors = self.device()
         updated: list[str] = []
+        overwritten = False  # Replace anyway over a change made on disk since (HF3-13)
         if replace and name == self.editing and self.disk is not None:
             if snapshot(folder, name) != self.disk:  # changed since the window opened it
-                choice = self.ask_changed(name)
+                choice = self.ask_changed(name, self._disk_changes(folder, name))
                 if choice == "reload":
                     self._reload_device(folder, name)
                     return None
                 if choice is None:
                     self.outcome.setText(S.NOT_REPLACED.format(name=name))
                     return None
+                overwritten = True
         elif replace and name != self.editing:
             try:
                 old = read_device(folder, name)
@@ -1057,6 +1213,8 @@ class NewDeviceDialog(Dialog):
         users = harnesses_using_device(project, written.stem) if replace and project else []
         if users:  # the harnesses that the change concerns (HF2-11)
             text += " " + S.DEVICE_USED_BY.format(names=", ".join(users))
+        if overwritten:
+            text += " " + S.DEVICE_OTHER_CHANGE_KEPT.format(file=f"{written.name}.bak")
         self.outcome.setText(text)
         if self.editing == written.stem:
             self.watch_disk()

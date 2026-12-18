@@ -12,7 +12,11 @@ and the project check `inline-pair` reports a pair that does not match. This mod
 values and changes them, the way `hds.types_edit` carries the rename of a type:
 
 - `plan_device(folder, old, new)`: each `mates_device: old` of the folder becomes `new` (a
-  block or a subsystem was renamed in `system.blocks.yaml`).
+  block or a subsystem was renamed in `system.blocks.yaml`), and so does the key `old` of
+  `devices` in `config/naming.json` (and in `config/kinds/<KIND>/naming.json`), matched as the
+  rules match it (`hds.signal_names.device_key`), so that the endings and prefixes of the device
+  follow it (HF3-21). The key is a JSON span edit: the rest of the file stays as it is. A key
+  that the file has already for the new name is left (`Plan.kept`).
 - `plan_harness(folder, old, new, connectors)`: each `mates_harness: old` becomes `new` (the
   harness was saved under a new name), and with it each `mates_connector` that `connectors`
   renames (old -> new), on the connectors that name that harness.
@@ -39,6 +43,7 @@ in the file does not stop the undo (HF2-22). `redo` works the other way round.""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -53,6 +58,9 @@ SIDECAR_SUFFIX = ".meta.yaml"
 DEVICE, HARNESS, CONNECTOR = "mates_device", "mates_harness", "mates_connector"
 LIBRARY, INTERFACE = "library", "interface"
 KEYS = (DEVICE, HARNESS, CONNECTOR, LIBRARY, INTERFACE)
+# the `key` of a `Change` of a device name in `devices` of naming.json (HF3-21)
+NAMING_DEVICES = "devices"
+NAMING_NAME = "naming.json"
 
 
 class ProjectRenameError(ValueError):
@@ -71,6 +79,8 @@ class Change:
     new: str
 
     def text(self) -> str:
+        if self.key == NAMING_DEVICES:
+            return f"{naming_label(self.path)}: devices {self.old} -> {self.new}"
         return f"{self.path.name}: {self.connector} {self.key} {self.old} -> {self.new}"
 
     def reverse(self) -> Change:
@@ -131,6 +141,73 @@ def mates_nodes(text: str) -> dict[str, dict[str, yaml.ScalarNode]]:
             if found:
                 out[str(ck.value)] = found
     return out
+
+
+def naming_label(path: Path) -> str:
+    """`naming.json`, or `kinds/FM/naming.json` for the file of a harness kind."""
+    if path.parent.parent.name == "kinds":
+        return f"kinds/{path.parent.name}/{path.name}"
+    return path.name
+
+
+def naming_files(folder: Path) -> list[Path]:
+    """The `naming.json` files of the config folder of `folder`: the base file, then the file
+    of each harness kind (`config/kinds/<KIND>/naming.json`), the ones that are there."""
+    config = Path(folder) / "config"
+    out = [config / NAMING_NAME] if (config / NAMING_NAME).is_file() else []
+    kinds = config / "kinds"
+    if kinds.is_dir():
+        out += sorted(p for p in kinds.glob(f"*/{NAMING_NAME}") if p.is_file())
+    return out
+
+
+def naming_nodes(text: str) -> dict[str, yaml.ScalarNode]:
+    """Device name -> the YAML node of its key in `devices` of the naming.json `text` (JSON is
+    YAML, so the nodes give the span of each key). Raises `yaml.YAMLError`."""
+    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    if not isinstance(root, yaml.MappingNode):
+        return {}
+    for key, value in root.value:
+        if getattr(key, "value", None) == NAMING_DEVICES and isinstance(value, yaml.MappingNode):
+            return {str(k.value): k for k, _v in value.value if isinstance(k, yaml.ScalarNode)}
+    return {}
+
+
+def _edited_json(text: str, edits: Sequence[tuple[yaml.ScalarNode, str]]) -> str:
+    """`text` (JSON) with each key node replaced by the JSON text of its new name."""
+    changed = text
+    for node, new in sorted(edits, key=lambda e: e[0].start_mark.index, reverse=True):
+        start, end = node.start_mark.index, node.end_mark.index
+        changed = changed[:start] + json.dumps(new, ensure_ascii=False) + changed[end:]
+    return changed
+
+
+def _plan_naming(plan: Plan, folder: Path, old: str, new: str) -> None:
+    """Add to `plan` the key of `devices` of each naming.json of the folder that names `old`
+    (HF3-21)."""
+    from hds.signal_names import device_key
+
+    for path in naming_files(folder):
+        try:
+            text = path.read_text(encoding="utf-8")
+            nodes = naming_nodes(text)
+        except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+            plan.unreadable.append(f"{naming_label(path)}: {_reason(exc)}")
+            continue
+        found = [name for name in nodes if device_key(name) == device_key(old)]
+        if not found or found == [new]:
+            continue
+        taken = [n for n in nodes if device_key(n) == device_key(new) and n not in found]
+        if taken:
+            plan.kept.append(
+                f"{naming_label(path)}: devices has {taken[0]} already; {found[0]} stays"
+            )
+            continue
+        names = [name for name in found if name != new]
+        plan.changes += [Change(path, "", NAMING_DEVICES, name, new) for name in names]
+        edits = [(nodes[name], new) for name in names]
+        plan.before[path] = text
+        plan.writes[path] = _edited_json(text, edits)
 
 
 def _read(text: str, node: yaml.ScalarNode) -> str:
@@ -206,7 +283,9 @@ def plan_device(folder: Path, old: str, new: str) -> Plan:
     def pick(_connector: str, values: dict[str, str]) -> dict[str, str]:
         return {DEVICE: new} if values.get(DEVICE) == old else {}
 
-    return _plan(folder, pick)
+    plan = _plan(folder, pick)
+    _plan_naming(plan, Path(folder), old, new)
+    return plan
 
 
 def plan_harness(
@@ -459,15 +538,21 @@ def _swap(
             continue
         # changed since (a save elsewhere in the file): value by value (HF2-22)
         changes = [c.reverse() if back else c for c in plan.changes if c.path == path]
+        naming = any(c.key == NAMING_DEVICES for c in changes)
         try:
-            nodes = mates_nodes(now)
+            nodes = mates_nodes(now) if not naming else {"": naming_nodes(now)}
         except yaml.YAMLError:
             left.append(path)
             continue
         edits: list[tuple[yaml.ScalarNode, str]] = []
         missed = False
         for c in changes:
-            node = nodes.get(c.connector, {}).get(c.key)
+            if naming:  # the key itself is the value
+                if c.new in nodes[""] and c.old not in nodes[""]:
+                    continue  # already the name to write
+                node = nodes[""].get(c.old)
+            else:
+                node = nodes.get(c.connector, {}).get(c.key)
             if node is not None and _read(now, node) == c.new:
                 continue  # already the value to write
             if node is None or _read(now, node) != c.old:
@@ -475,7 +560,7 @@ def _swap(
                 continue
             edits.append((node, c.new))
         if edits:
-            atomic_write(path, _edited(now, edits))
+            atomic_write(path, (_edited_json if naming else _edited)(now, edits))
             done.append(path)
         if missed:
             left.append(path)

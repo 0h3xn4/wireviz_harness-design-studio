@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The Properties at the right of the block diagram editor on the System tab
 (`hds.gui.block_editor`): one page per kind of selected item (the diagram, a block, a frame, an
-interface), and the texts and icons of the block and interface types in its choice boxes. A
-change is one undo step of the editor."""
+interface, several items: `hds.gui.block_multi`), and the texts and icons of the block and
+interface types in its choice boxes. A change is one undo step of the editor."""
 
 from __future__ import annotations
 
@@ -25,19 +25,22 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hds.block_outputs import models_text, reqs_text, sums_text, type_picture
+from hds.block_outputs import link_sums_lines, models_text, reqs_text, sums_text, type_picture
+from hds.block_verify import short
 from hds.blocks import (
     LINE_STYLES,
     MODELS,
     BlocksError,
     Diagram,
     FieldValue,
+    Interface,
     reqs_from_text,
     with_field,
 )
 from hds.gui import strings as S
 from hds.gui.block_canvas import kind_of, name_of
 from hds.gui.block_fields import FieldRows
+from hds.gui.block_multi import SeveralPage
 from hds.gui.dialogs import note_label
 from hds.gui.icons import swatch_icon
 from hds.gui.theme import current_theme
@@ -53,6 +56,12 @@ def type_icon(types: Types, t: BlockType) -> QIcon:
     if pic is None:
         return swatch_icon(t.fill, t.stroke)
     return swatch_icon(t.fill, t.stroke, pic.strokes, pic.filled)
+
+
+def _link_choice(i: Interface) -> str:
+    """A link in the list of Redundant with: `IF-7 28 V power (OBC-B - PCDU)`."""
+    name = f" {i.name}" if i.name else ""
+    return f"{i.id}{name} ({i.from_block} - {i.to_block})"
 
 
 def type_text(t: BlockType | InterfaceType) -> str:
@@ -124,6 +133,10 @@ class Properties(QWidget):
         form.addRow(S.BLK_NOTES, self.block_notes)
         self.block_links = note_label()
         form.addRow(S.BLK_INTERFACES, self.block_links)
+        self.block_link_sums = note_label()  # the interface fields added up over its links (R60)
+        self.block_link_sums.setToolTip(S.BLK_LINK_SUMS_TIP)
+        form.addRow(S.BLK_LINK_SUMS, self.block_link_sums)
+        self.block_form = form
         self.block_page = page
         # a subsystem
         page, form = self._page()
@@ -133,6 +146,9 @@ class Properties(QWidget):
         form.addRow(S.BLK_PARENT, self.sub_parent)
         self.sub_notes = QLineEdit()
         form.addRow(S.BLK_NOTES, self.sub_notes)
+        self.sub_folded = QCheckBox(S.BLK_FOLDED_PROPERTY)  # R59: one box with its links
+        self.sub_folded.setToolTip(S.BLK_FOLDED_PROPERTY_TIP)
+        form.addRow("", self.sub_folded)
         self.sub_sums = note_label()  # the number fields added up over its blocks (R48)
         self.sub_sums.setToolTip(S.BLK_SUMS_TIP)
         form.addRow(S.BLK_SUMS, self.sub_sums)
@@ -149,6 +165,11 @@ class Properties(QWidget):
         self.if_type = QComboBox()
         self.if_type.setToolTip(S.BLK_TYPE_TIP)
         form.addRow(S.BLK_TYPE, self.if_type)
+        self.if_redundant = QComboBox()  # the other link of a redundant pair (R72)
+        self.if_redundant.setToolTip(S.BLK_REDUNDANT_TIP)
+        form.addRow(S.BLK_REDUNDANT, self.if_redundant)
+        self.if_redundant_also = note_label()
+        form.addRow(self.if_redundant_also)
         self.if_reqs = QLineEdit()
         self.if_reqs.setToolTip(S.BLK_REQS_TIP)
         form.addRow(S.BLK_REQS, self.if_reqs)
@@ -161,6 +182,10 @@ class Properties(QWidget):
         form.addRow(S.BLK_HARNESSES, self.needs)
         self.if_status = note_label()
         form.addRow(S.BLK_STATUS, self.if_status)
+        self.if_lines = note_label()  # the lines of its type against its harnesses (R71)
+        self.if_lines.setToolTip(S.BLK_CARRIES_TIP)
+        form.addRow(S.BLK_CARRIES, self.if_lines)
+        self.if_form = form
         self.new_button = QPushButton(S.BLK_ACTIONS["new_harness"][0])
         self.new_button.setToolTip(S.BLK_ACTIONS["new_harness"][1])
         form.addRow(self.new_button)
@@ -168,11 +193,9 @@ class Properties(QWidget):
         self.implement_button.setToolTip(S.BLK_ACTIONS["implement"][1])
         form.addRow(self.implement_button)
         self.if_page = page
-        # several items
-        page, form = self._page()
-        self.several = note_label()
-        form.addRow(self.several)
-        self.several_page = page
+        # several items: the values they share, one change for all (R69)
+        self.several_page = SeveralPage(window)
+        self.pages.addWidget(self.several_page)
 
         self.title.editingFinished.connect(self._title)
         self.lines.activated.connect(lambda _i: self.editor.set_lines(self.lines.currentData()))
@@ -188,8 +211,10 @@ class Properties(QWidget):
         self.block_notes.editingFinished.connect(self._block)
         self.sub_parent.activated.connect(lambda _i: self._subsystem())
         self.sub_notes.editingFinished.connect(self._subsystem)
+        self.sub_folded.toggled.connect(self._fold)
         self.if_name.editingFinished.connect(self._interface)
         self.if_type.activated.connect(lambda _i: self._interface())
+        self.if_redundant.activated.connect(lambda _i: self._redundant())
         self.if_reqs.editingFinished.connect(self._interface)
         self.if_notes.editingFinished.connect(self._interface)
         self.swap.clicked.connect(self._swap)
@@ -270,7 +295,7 @@ class Properties(QWidget):
             self.pages.setCurrentWidget(self.diagram_page)
             return
         if len(sel) > 1:
-            self.several.setText(S.BLK_SEVERAL.format(n=len(sel)))
+            self.several_page.fill(d, sel)
             self.pages.setCurrentWidget(self.several_page)
             return
         kind, name = kind_of(sel[0]), name_of(sel[0])
@@ -294,7 +319,7 @@ class Properties(QWidget):
                 self.library.addItem(dev, dev)
             self.library.setEditText(block.library or "")
             self.block_reqs.setText(reqs_text(block.reqs))
-            self.block_fields.show(d.fields_of(block), block.fields)
+            self.block_fields.show(d.fields_of(block), block.fields, sel[0])
             self.block_notes.setText(block.notes or "")
             links = [
                 S.BLK_LINK_STATE.format(
@@ -309,11 +334,15 @@ class Properties(QWidget):
                 for i in d.interfaces_of(block.name)
             ]
             self.block_links.setText("\n".join(links) if links else S.BLK_NO_INTERFACE)
+            link_sums = link_sums_lines(d, block.name)
+            self.block_link_sums.setText("\n".join(link_sums))
+            self.block_form.setRowVisible(self.block_link_sums, bool(link_sums))
             self.pages.setCurrentWidget(self.block_page)
         elif kind == "subsystem" and sub is not None:
             self.sub_name.setText(sub.name)
             self._parents(self.sub_parent, sub.parent, (sub.name, *d.inside(sub.name)))
             self.sub_notes.setText(sub.notes or "")
+            self.sub_folded.setChecked(sub.folded)
             sums = sums_text(d, sub.name)
             self.sub_sums.setText(sums)
             self.sub_form.setRowVisible(self.sub_sums, bool(sums))
@@ -326,12 +355,52 @@ class Properties(QWidget):
                 [(type_text(t), t.key) for t in d.types.offered_interface_types([iface.type])],
                 iface.type,
             )
+            partners = d.redundant_partners(iface.id)
+            self._set_choices(
+                self.if_redundant,
+                [(S.BLK_REDUNDANT_NONE, "")]
+                + [(_link_choice(i), i.id) for i in d.interfaces if i.id != iface.id],
+                partners[0] if partners else "",
+            )
+            self.if_redundant_also.setText(
+                S.BLK_REDUNDANT_ALSO.format(ids=", ".join(partners[1:])) if partners[1:] else ""
+            )
+            self.if_form.setRowVisible(self.if_redundant_also, len(partners) > 1)
             self.if_reqs.setText(reqs_text(iface.reqs))
-            self.if_fields.show(d.fields_of(iface), iface.fields)
+            self.if_fields.show(d.fields_of(iface), iface.fields, sel[0])
             self.if_notes.setText(iface.notes or "")
             self.needs.setText(models_text(d, iface))
             self.if_status.setText(self.editor.status_text(iface.id))
+            carries = self.lines_text(iface.id, d.types.interface_lines(iface.type))
+            self.if_lines.setText(carries)
+            self.if_form.setRowVisible(self.if_lines, bool(carries))
             self.pages.setCurrentWidget(self.if_page)
+
+    def lines_text(self, iid: str, lines: tuple[str, ...]) -> str:
+        """The lines of the type of the link `iid` and, per harness that builds it, which have
+        a wire (R71); "" for a type without lines."""
+        if not lines:
+            return ""
+        v = self.editor.verification
+        p = None if v is None else v.planned_of(iid)
+        checks = () if p is None else p.line_checks
+        names = ", ".join(lines)
+        if not checks:
+            return S.BLK_CARRIES_WAITING.format(lines=names)
+        out = []
+        for c in checks:
+            h = short(c.harness)
+            if not c.missing:
+                out.append(S.BLK_CARRIES_ALL.format(harness=h, n=len(lines), lines=names))
+            elif c.found:
+                out.append(
+                    S.BLK_CARRIES_SOME.format(
+                        harness=h, found=", ".join(c.found), missing=", ".join(c.missing)
+                    )
+                )
+            else:
+                out.append(S.BLK_CARRIES_NONE.format(harness=h, missing=", ".join(c.missing)))
+        return "\n".join(out)
 
     def _parents(self, combo: QComboBox, now: str | None, exclude: tuple[str, ...]) -> None:
         combo.clear()
@@ -414,6 +483,16 @@ class Properties(QWidget):
                 lambda d: d.update_subsystem(new), S.BLK_UNDO_EDIT.format(name=sub.name), [key]
             )
 
+    def _fold(self, on: bool) -> None:
+        key = self.key()
+        sub = None if key is None else self.diagram.subsystem(name_of(key))
+        if sub is None or self._filling or sub.folded == on:
+            return
+        if on:
+            self.editor.fold([sub.name])
+        else:
+            self.editor.unfold([sub.name])
+
     def _interface(self) -> None:
         key = self.key()
         iface = None if key is None else self.diagram.interface(name_of(key))
@@ -431,6 +510,29 @@ class Properties(QWidget):
         )
         if new != iface and not self._filling:
             self.editor.rename_interface(iface, new, [key])
+
+    def _redundant(self) -> None:
+        """Redundant with changed (R72): the link is paired with the chosen link only (its other
+        pairs go), or with none. One undo step."""
+        key = self.key()
+        iface = None if key is None else self.diagram.interface(name_of(key))
+        if key is None or iface is None or self._filling:
+            return
+        chosen = self.if_redundant.currentData() or None
+        now = self.diagram.redundant_partners(iface.id)
+        if (chosen is None and not now) or (chosen is not None and now == (chosen,)):
+            return
+
+        def edit(d: Diagram) -> Diagram:
+            d = d.unmark_redundant(iface.id)
+            return d if chosen is None else d.mark_redundant(iface.id, chosen)
+
+        text = (
+            S.BLK_UNDO_UNPAIR.format(ids=iface.id)
+            if chosen is None
+            else S.BLK_UNDO_REDUNDANT.format(a=iface.id, b=chosen)
+        )
+        self._apply(edit, text, [key])
 
     def _field(self, kind: str, name: str, value: FieldValue | None) -> None:
         """One own field of the selected block or link changed (R48): one undo step."""
@@ -456,9 +558,9 @@ class Properties(QWidget):
         )
 
     def _refused(self, reason: str) -> None:
-        """A typed value that cannot be used: the status bar says why, the panel fills again."""
+        """A typed value that cannot be used: the status bar says why; the typed text stays in
+        its field, marked, so that nobody takes the old value for the new one (HF3-07)."""
         self.editor.show_message(reason)
-        self.fill()
 
     def _reqs(self, field: QLineEdit, path: str) -> tuple[str, ...] | None:
         """The requirement IDs typed in `field`; None when they are refused (the status bar

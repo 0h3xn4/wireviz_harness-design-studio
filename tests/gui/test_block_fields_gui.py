@@ -119,7 +119,9 @@ def test_a_number_field_refuses_a_text_and_a_cleared_value_goes(
     _select(w, "block:OBC")
     _type(w, w.properties.block_fields, "Power", "lots")
     assert "give a number" in w.last_message
-    assert w.properties.block_fields.edits["Power"].text() == "5"  # the value of the diagram
+    # the typed text stays, marked (HF3-07); the diagram keeps its value
+    assert w.properties.block_fields.edits["Power"].text() == "lots"
+    assert w.properties.block_fields.edits["Power"].property("refused") is True
     assert load_blocks(folder / FILE_NAME).block("OBC").fields[0] == ("Power", 5)  # type: ignore[union-attr]
     _type(w, w.properties.block_fields, "Colour", "")  # the unknown field goes
     assert load_blocks(folder / FILE_NAME).block("OBC").fields == (("Power", 5),)  # type: ignore[union-attr]
@@ -166,10 +168,10 @@ def test_the_types_window_edits_the_fields_of_a_type(folder: Path, qtbot: object
     assert not dialog.fields_button.isEnabled() and dialog.show_fields() is None
 
 
-def test_the_field_form_offers_a_sum_only_for_a_block_type(folder: Path, qtbot: object) -> None:
+def test_the_field_form_offers_a_sum_for_a_number_field(folder: Path, qtbot: object) -> None:
     from hds.gui.block_fields import FieldForm
 
-    form = FieldForm(None, sums=True)
+    form = FieldForm(None)
     qtbot.addWidget(form)  # type: ignore[attr-defined]
     form.name.setText("Mass")
     form.unit.setText("kg")
@@ -178,9 +180,10 @@ def test_the_field_form_offers_a_sum_only_for_a_block_type(folder: Path, qtbot: 
     assert form.field() == FieldDef("Mass", "kg", True, True)
     form.number.setChecked(False)  # a text field is never added up
     assert not form.sum.isEnabled() and form.field() == FieldDef("Mass", "kg")
-    links = FieldForm(None, sums=False)
+    assert form.sum.text() == S.FIELD_IS_SUM
+    links = FieldForm(None, links=True)  # an interface type: added up over the links (R60)
     qtbot.addWidget(links)  # type: ignore[attr-defined]
-    assert links.sum.isHidden()
+    assert not links.sum.isHidden() and links.sum.text() == S.FIELD_IS_LINK_SUM
 
 
 def test_find_finds_a_field_value(folder: Path, qtbot: object) -> None:

@@ -93,6 +93,18 @@ class GroupedPart:
     bundle: bool
 
 
+@dataclass(frozen=True)
+class UngroupedPart:
+    """What `HarnessDoc.ungroup_cable` gives each new one-wire cable of the part data of the old
+    cable (HF3-10): the WireViz keys of each wire, in the order of the wire numbers (`wires`),
+    the keys it cannot carry (`dropped`: the value of a cable that is not a bundle names the
+    whole cable, not one of its wires) and whether the new cables are bundles."""
+
+    wires: tuple[dict[str, Any], ...]
+    dropped: tuple[str, ...]
+    bundle: bool
+
+
 class DocError(ValueError):
     """An edit cannot be made. The message says why, in plain words."""
 

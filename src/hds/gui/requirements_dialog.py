@@ -17,7 +17,9 @@ Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y) undo and redo each change, and each step writes
 (HF2-04). When a removed ID is still named by a harness or the block diagram of the project, the
 outcome line names them. When an ID gets a new name and the project names the old one, the
 question of the renames of the project (`hds.gui.carry_dialog`) offers to change them too, as a
-rename of a block does (`hds.project_rename.plan_requirement`, HF2-15); Ctrl+Z takes both back."""
+rename of a block does (`hds.project_rename.plan_requirement`, HF2-15); Ctrl+Z takes both back.
+A project file that changed since the rename is left as it is by Ctrl+Z (or Ctrl+Shift+Z): the
+outcome line and a message box name it and the ID it still names (HF3-11)."""
 
 from __future__ import annotations
 
@@ -27,10 +29,11 @@ from pathlib import Path
 
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QHeaderView, QPushButton, QWidget
+from PySide6.QtWidgets import QHeaderView, QMessageBox, QPushButton, QWidget
 
 from hds import project_rename
 from hds.gui import strings as S
+from hds.gui.a11y import name_controls
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.cell_table import CellModel, CellTable, put_block
 from hds.gui.dialogs import Dialog, _button_row, note_label, widen
@@ -251,8 +254,7 @@ class RequirementsDialog(Dialog):
             return False
         self.history.pop()
         self.future.append(step)
-        self._swap(step, back=True)
-        self.outcome.setText(S.REQS_UNDONE)
+        self._done(S.REQS_UNDONE, self._swap(step, back=True))
         return True
 
     def redo(self) -> bool:
@@ -265,19 +267,45 @@ class RequirementsDialog(Dialog):
             return False
         self.future.pop()
         self.history.append(step)
-        self._swap(step, back=False)
-        self.outcome.setText(S.REQS_REDONE)
+        self._done(S.REQS_REDONE, self._swap(step, back=False))
         return True
 
-    def _swap(self, step: _Step, back: bool) -> None:
+    def _swap(self, step: _Step, back: bool) -> list[str]:
         """Write the project files of `step` back (`back`) or again; a file that changed since is
-        left (`project_rename.undo`)."""
+        left (`project_rename.undo`). Returns, for each file left, its name and the ID it still
+        names (HF3-11)."""
         changes: list[project_rename.Change] = []
+        left: list[str] = []
         for plan in step.plans:
-            done, _left = (project_rename.undo if back else project_rename.redo)(plan)
+            done, missed = (project_rename.undo if back else project_rename.redo)(plan)
             changes += [c.reverse() if back else c for c in plan.changes if c.path in done]
+            for path in dict.fromkeys(missed):
+                ids = [c.new if back else c.old for c in plan.changes if c.path == path]
+                rid = ids[0] if ids else ""
+                left.append(S.REQS_LEFT_FILE.format(file=path.name, rid=rid))
         if changes:
             self.files_followed.emit(changes)
+        return left
+
+    def _done(self, text: str, left: list[str]) -> None:
+        """The outcome of an undo or redo: `text`, and the files it had to leave, in the outcome
+        line and a message box, so that nobody takes the undo for complete (HF3-11)."""
+        if not left:
+            self.outcome.setText(text)
+            return
+        warning = S.REQS_FILES_LEFT.format(files="; ".join(left))
+        self.outcome.setText(f"{text} {warning}")
+        self.warn_files(warning)
+
+    def warn_files(self, text: str) -> None:
+        """A message box: files of the project were left as they are by an undo or a redo."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.FILES_LEFT_TITLE)
+        box.setText(text)
+        box.addButton(QMessageBox.StandardButton.Ok)
+        name_controls(box)
+        box.exec()
 
     def edit(self, row: int, column: int, text: str) -> bool:
         """Set one cell (the empty last row adds a requirement; an empty ID removes one)."""

@@ -26,7 +26,10 @@
   interfaces of the block diagram that it implements (sidecar `harness.implements`, ids
   separated by commas, with what each one is: "IF-3: OBC ↔ Payload, RS422 data", and the button
   "Show in block diagram", signal `diagram_requested`; roadmap R26),
-  the requirement IDs of the harness (sidecar `harness.reqs`), and
+  the requirement IDs of the harness (sidecar `harness.reqs`), the own fields of the harness
+  (sidecar `harness.fields`, roadmap R74: one row per field of `harness_fields` of
+  `config/types.json` that its kind has, and a marked row for a value of a field it does not
+  have; `hds.gui.harness_fields`), and
   the WireViz `metadata` of the `.yml` (`hds.gui.metadata`): title, part
   number, company, description, notes, the HTML template and its sheet size, and the tables
   Authors and Revisions. An empty field removes the key;
@@ -57,7 +60,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -112,6 +115,7 @@ from hds.gui.commands import (
     wire_id,
 )
 from hds.gui.dialogs import breakable, part_details, parts_for
+from hds.gui.harness_fields import HarnessFieldRows
 from hds.gui.lookup import auto_direction, auto_role
 from hds.gui.theme import current_theme, mark
 from hds.meta import (
@@ -121,9 +125,12 @@ from hds.meta import (
     LENGTH_TO,
     TERMINATIONS,
     ConnectorMeta,
+    FieldValue,
     HarnessMeta,
     PinMeta,
     WireMeta,
+    field_value,
+    with_field_value,
 )
 from hds.vocabulary import SHIPPED, Types
 from hds.yaml_writer import (
@@ -525,6 +532,7 @@ class Inspector(QWidget):
         self.cable_button: QPushButton | None = None
         self.pin_button: QPushButton | None = None
         self.pin_panel: PinTablePanel | None = None  # the pin table of a connector
+        self.harness_rows: HarnessFieldRows | None = None  # the own fields of the harness (R74)
         self.tables: dict[str, CellTable] = {}  # the metadata tables of the harness
         self.accessories: CellTable | None = None  # of the selected connector or cable
         self._accessory_target: tuple[str, str] = ("", "")  # (part, name)
@@ -634,6 +642,7 @@ class Inspector(QWidget):
         self.pin_button = None
         self.pin_panel = None
         self.accessories = None
+        self.harness_rows = None
         specs = self._title_and_fields()
         self.title.setText(breakable(self.title.text()))  # a long name wraps in the panel
         heading = bool(specs) and self._kind != "harness"  # the harness: the hint stays
@@ -730,6 +739,10 @@ class Inspector(QWidget):
             form.addRow("", self.part_note)
         if spec.key == "harness_implements":  # what each interface is, and the diagram
             self._add_implements(form)
+        if spec.key == "harness_reqs":  # the own fields of the harness (R74)
+            self.harness_rows = HarnessFieldRows(
+                form, editor, self._harness_field_edited, self.store.message.emit
+            )
         if spec.key == "company":  # the logo in front of the company (G7)
             self._add_logo(form)
         if spec.key == "checked_sha256" and len(self._targets) == 1:  # the hash to record
@@ -1214,6 +1227,30 @@ class Inspector(QWidget):
             self.no_logo_button.setEnabled(metadata.logo_of(self.store.doc) is not None)
         self._show_tables()
         self._show_accessories()
+        self._show_harness_fields()
+
+    def _show_harness_fields(self) -> None:
+        """The rows of the own fields of the harness: those of its kind, with their values."""
+        if self.harness_rows is None:
+            return
+        harness = self.store.doc.meta.harness
+        self.harness_rows.show(self.types().fields_of_kind(harness.kind), harness.fields)
+
+    def _harness_field_edited(self, name: str, value: FieldValue | None) -> None:
+        self.set_harness_field(name, value)
+
+    def set_harness_field(self, name: str, value: FieldValue | None) -> bool:
+        """Set the own field `name` of the harness (None: taken out), in one undo step."""
+        if field_value(self.store.doc.meta.harness.fields, name) == value:
+            return False
+
+        def edit(doc: HarnessDoc) -> bool:
+            h = doc.meta.harness
+            doc.meta.harness = replace(h, fields=with_field_value(h.fields, name, value))
+            return True
+
+        what = S.UNDO_SET_FIELD.format(label=name)
+        return self.store.apply(what, edit) is not None
 
     def auto_direction(self) -> str:
         """The direction read from the signal name of the selected pin ("" when the sidecar

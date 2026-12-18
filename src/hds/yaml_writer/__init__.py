@@ -27,13 +27,14 @@ from __future__ import annotations
 import copy
 
 from hds.yaml_writer.connectors import ConnectorEdits
-from hds.yaml_writer.document import grouped_part_data, rename_reqs
+from hds.yaml_writer.document import grouped_part_data, rename_reqs, ungrouped_part_data
 from hds.yaml_writer.values import (
     ACCESSORY_KEYS,
     QTY_MULTIPLIERS,
     SHIELD_FIELDS,
     DocError,
     GroupedPart,
+    UngroupedPart,
     Wire,
     _designator,
     cable_length,
@@ -61,6 +62,7 @@ __all__ = [
     "GroupedPart",
     "QTY_MULTIPLIERS",
     "SHIELD_FIELDS",
+    "UngroupedPart",
     "Wire",
     "_designator",
     "cable_length",
@@ -73,6 +75,7 @@ __all__ = [
     "copy_picture",
     "dump_yaml",
     "grouped_part_data",
+    "ungrouped_part_data",
     "harness_connections",
     "leading_comments",
     "length_number",

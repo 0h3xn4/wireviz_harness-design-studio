@@ -121,9 +121,9 @@ Each paste and each cut is one step of **Undo**. Paste uses only a text that the
 1. Select two or more wires: Ctrl+click them on the canvas, or select their rows on the **Wires** tab.
 2. Push Ctrl+G, or right-click a selected wire (or a row) and select **Group into one cable**. To make a WireViz bundle (`category: bundle`), select **Group into a bundle**. The same entries are in the **Edit** menu.
 3. The wires go into one new cable, for example `W5`. Each wire keeps its ends, colour, gauge, length, signal and sidecar data. A cable that has no wire left goes. Wires that all come from bundles go into a bundle. The new cable gets the part data that the wires share (type, part number, manufacturer, MPN, supplier); a bundle gets the part of each wire. Part data that the wires do not share is left out, and the status bar names it.
-4. The wires of one cable must have the same gauge and length. If they do not, or a shield does not fit, nothing changes, and the status bar gives the reason. Group, **Ungroup cable** and Delete of harness items work on the **Harness** and **Wires** tabs; on the other tabs they change nothing.
+4. The wires of one cable must have the same gauge and length. If they do not, or a shield does not fit, nothing changes, and the status bar gives the reason. Group, **Ungroup cable**, Cut, Paste, **Add splice** and Delete of harness items work on the **Harness** and **Wires** tabs; on the other tabs they change nothing. Cut of a connector says which of its wires go to other connectors: Paste brings back only the wires between pasted connectors, Undo brings back all.
 
-To ungroup a cable, select it or one of its wires, then select **Ungroup cable**. Each wire then gets a cable of its own. A shielded cable cannot be ungrouped. Each of these edits is one step of **Undo**.
+To ungroup a cable, select it or one of its wires, then select **Ungroup cable**. Each wire then gets a cable of its own. The wires of a bundle keep their part number, manufacturer, MPN and type, and stay bundles; the part data of a plain cable names the whole cable, so the single wires do not get it, and the status bar names it. A shielded cable cannot be ungrouped. Each of these edits is one step of **Undo**.
 
 ### Add a solder joint
 
@@ -149,6 +149,8 @@ A connector that you add from the library (**Insert > Connector library…** or 
 3. Click **Update from library**. The connector takes the library version: the type, the pins, the pin labels, the part fields and the pin data that the entry gives. Its name, wires, mates and label stay. The change is one step of **Undo**.
 
 When the connector matches its entry, the window says *nothing to update* and changes nothing. A connector that names no library entry cannot be updated: the window says so.
+
+Under a selected connector entry, the window shows which harnesses of the folder use it, with their state, for example *Used in 2 harnesses of flatsat (1 changed here): W101 OBC_J1 (library changed); W102 OBC_J1 (library changed and changed here)*. To update the entry in all of them, click **Update harnesses of the project…**: tick the harnesses (a harness changed here starts unticked, so that its edit is not lost by mistake) and click **Update ticked harnesses**. Each file is saved once, with a `.bak` copy. See [Where an entry is used](CLI.md#where-an-entry-is-used).
 
 ### Save the harness
 
@@ -200,10 +202,10 @@ If the Workbench meets an error that it does not expect, it shows one box that n
 ### Find an item and show a part of the harness
 
 1. Select **Edit > Find…** (Ctrl+F).
-2. Type a part of a name or a signal, for example `J2`, `J1:3`, `CAN_H` or `W1`.
+2. Type a part of a name, a signal or a part, for example `J2`, `J1:3`, `CAN_H`, `W1`, a part number, an MPN, a manufacturer, an interface, an ICD document, a wire colour (`RD`) or a gauge (`22 AWG`). The row says which field matches.
 3. Click a row. The Workbench selects the connector, pin, cable or wire and scrolls the canvas to it.
 
-On the System tab, the same **Find…** searches the block diagram: blocks, subsystems, links, types, requirement IDs and the harnesses that build a link (see [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab)).
+On the System tab, the same **Find…** searches the block diagram: blocks, subsystems, ports, links, types, requirement IDs, field values (`6,5` finds 6.5), notes and the harnesses that build a link. When nothing is found where Find searches but the other place has matches (the open harness, or the diagram), the line under the list says how many and on which tab (see [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab)).
 
 To see one part of the harness, use the box **Show** at the right of the tabs. Select a pin role (from the sidecar), a connector or a cable. The canvas fades all the other items. Select **All** to show everything again. The box does not change the file.
 
@@ -255,7 +257,7 @@ The tool format is WireViz YAML with the pin keys `pinlevel` and `pinfunction`, 
 
    A harness without templates asks for nothing.
    If cables have a length without a unit (`length: 100.0`), the Workbench names them with their lengths and asks which unit they have: **Millimetres (mm)**, **Metres (m)** (the unit WireViz reads) or **Cancel** (the default: nothing opens). Look at the drawing of your tool before you choose: a length in mm taken as m makes the bill of materials and the cut list 1000 times too long. The unit you choose is written into the harness.
-3. The harness opens as a new harness that is not saved. It uses the config folder next to the harness file, or none; once you save it, it uses the `config/` folder of the folder you saved it into. `pinlevel` and `pinfunction` are now the fields **Level** and **Function** of each pin (in the `.meta.yaml` file next to the harness). One message lists the notes of the import: keys that are moved or not written, placeholder values (such as `NC` or `-`) that are not written, names that changed, pictures. Read them.
+3. The harness opens as a new harness that is not saved. It uses the config folder next to the harness file, or none; once you save it, it uses the `config/` folder of the folder you saved it into. The same holds when you use **File > Save As…** to save an open harness into the folder of another project: the Workbench takes the `config/` folder of the new folder (or none), as **File > Open** would, and the status bar says so. A harness imported with `import-tool` without `--length-unit` has no length for a cable whose length had no unit (`100.0`): the notes of the import name the value, and **Check** reports the cable (`length-missing`) until you type the length with its unit. `pinlevel` and `pinfunction` are now the fields **Level** and **Function** of each pin (in the `.meta.yaml` file next to the harness). One message lists the notes of the import: keys that are moved or not written, placeholder values (such as `NC` or `-`) that are not written, names that changed, pictures. Read them.
 
    If a `pinlevel` or `pinfunction` list has more or fewer values than the part has pins, which value belongs to which pin is not sure. The Workbench first names each such list with its counts (for example "VRWD6 [J1] has 25 pins, but its pinlevel list has 24 values") and asks. **Leave out** (the default) writes no level or function for them; **Use from pin 1** puts the first value on pin 1, the next on the next pin, and so on. Then check the levels and functions of these parts.
 4. Select **File > Save as…** to keep the harness. The save also copies the pictures of the parts next to the `.yml` file. **Undo** removes the import.
@@ -264,11 +266,22 @@ If the files cannot be read, a message gives the reason, and nothing changes.
 
 **Save as…** offers the name of the harness file with `.yml`, next to it.
 
+#### Import a new revision from the tool
+
+When you keep editing a harness in your tool, import each new revision over the harness you made from it. The import keeps what you added in HDS: the links the harness builds (`implements`), mates, requirement IDs, connector check records, library links, waivers and the places on the canvas. It takes only the harness itself and the pin **Level** and **Function** from the new file.
+
+1. Select **File > Import > Harness from the tool format…** (or **File > Open…**) and select the new revision of the file.
+2. If that harness is open, or its `.yml` (the file **Save as…** offers) is there, a window shows the change list first: how many HDS values are kept, replaced and dropped, and in the box what is dropped (data of a connector, pin or wire that the new file no longer has) and what is replaced (levels and functions that changed). **Show Details…** holds the whole list: the harness changes and each kept value.
+3. **Import** (the default) opens the harness with the import as one undo step. Unsaved work in an open harness stays under it. **Cancel** changes nothing.
+4. Check the drawing, then **File > Save**. The old files stay as `.bak` files. **Undo** takes the import back.
+
+A check record of a connector that changed stays, and **Check** says that the connector changed since it was checked. The command line does the same (`import-tool`; `--dry-run` shows the list only, `--replace-sidecar` writes a new sidecar).
+
 To import many harness files at once, select them all in the file window of **File > Import > Harness from the tool format…**:
 
 1. Choose the folder to write them into. Each file becomes `<name>.yml` there, with its `.meta.yaml` file and pictures. The open harness does not change.
 2. The Workbench finds the templates files of each file. For the files whose templates file it does not find, it asks once: **Choose file…**, **Import without it** or **Cancel**.
-3. Pin lists that do not fit the pins, and lengths without a unit, are asked once for all files, before anything is written. For lengths, **Choose per file…** asks the same question for each file, with its name in the title, when the files were written with different units. If a `.yml` of that name is in the folder already, it asks before it replaces it (the old file stays as a `.bak` file).
+3. Pin lists that do not fit the pins, and lengths without a unit, are asked once for all files, before anything is written. For lengths, **Choose per file…** asks the same question for each file, with its name in the title, when the files were written with different units. If a `.yml` of that name is in the folder already, it asks before it replaces it (the old file stays as a `.bak` file); the HDS data of its sidecar is kept, as above, and the summary says how many values were kept and dropped for each file.
 4. One window lists each file with its count of notes and the templates files it used, or why it was not imported. A file that fails does not stop the others. **Show Details…** holds the notes of every file. Read them, then open each `.yml` with **File > Open…**.
 
 To put the part templates into your library:
@@ -307,7 +320,7 @@ A device is a file of the connector library with the connectors of one unit, for
 
 To make a device by hand, click **New device…**. Type the **Device name**. In the first table, type the connectors: the name, the interface, the type and subtype of the harness connector that plugs in, the box connector type and gender (the connector of the device itself), the part number, manufacturer and MPN, the part ID of `config/parts.json`, the ICD document, version and link, the depth (mm), the point a length is measured to (`front` or `rear`), the max mating cycles and the pin rows (such as `1:5 / 6:9`). Select a connector, then type its pins in the second table: the pin, the signal, the function, the direction, the level, the role, the current (A), the description, the contact part, the colour code and notes. The tables scroll to the right; a header shows what its column is for when you point at it. Type in the empty last row to add a row. Clear the first cell of a row to remove it (the window names a removed connector and its pins). Ctrl+Z and Ctrl+Shift+Z undo and redo each change of the tables. You can paste a block from a spreadsheet (Ctrl+V). An empty cell means "not given". Click **Save to library**. A value that the sidecar does not take (a depth that is not a number) is named and nothing is written.
 
-To change a device, select it and click **Edit device…**. The same window opens with all the data of the device. **Save to library** writes it again under its name without a question; under another name it is saved as a copy and the device stays as it is. What the device holds beyond the columns (a picture, notes) is kept. If the device was changed since the window opened it (a port added on the System tab, another window), Save asks first: **Read again** shows the device as it is now, **Replace anyway** saves the window. After a save, the window names the harnesses of the folder that use the device.
+To change a device, select it and click **Edit device…**. The same window opens with all the data of the device. **Save to library** writes it again under its name without a question; under another name it is saved as a copy and the device stays as it is. What the device holds beyond the columns (a picture, notes) is kept. If the device was changed since the window opened it (a port added on the System tab, another window), Save asks first and lists what changed on disk (connector, value, old → new): **Read again** shows the device as it is now, and Ctrl+Z in the window brings back what you typed; **Replace anyway** saves the window and names the `.bak` copy that keeps the other change. After a save, the window names the harnesses of the folder that use the device.
 
 To make a device from connectors that you drew in a harness, select them on the canvas (Ctrl+click adds one) and choose **Insert > Save as device…**, or right-click one of them. The window opens with the selected connectors and all their data: their name in the device (the connector of the device they mate, else their name in the harness), the part, the box side, the ICD and the pins. What belongs to the place in the harness (the mating device, the label, the check record, the requirement IDs) stays in the harness. Check the name and the data, then click **Save to library**. The harness does not change. If the library has a device of that name with other connectors, the question names them: **Update J1 in OBC** (the default) writes the selected connectors into the device and keeps the others; **Replace the whole device** removes them.
 
@@ -525,7 +538,7 @@ The warning is now in the part `Waived`, with its reason, the name and the date.
 
 ### List the requirements of the project
 
-Select **Design > Requirements…**. The table holds the requirement IDs that the project knows and their titles, as your requirement tool lists them (`config/requirements.csv`). Type in the empty last row to add one, clear the ID to remove one, or copy the ID and title columns from a spreadsheet and press Ctrl+V. Each change is saved at once, and Ctrl+Z takes it back (Ctrl+Shift+Z does it again). When you remove an ID that a harness or a block still names, the window names them. When you change an ID that the project names, the Workbench lists the harnesses and blocks and offers to change them too, as for a renamed block. The rule `req-unknown` then names an ID in a harness or in the block diagram that is not in the list, and the trace matrix lists each requirement. See [requirements.csv](META_FORMAT.md#requirementscsv).
+Select **Design > Requirements…**. The table holds the requirement IDs that the project knows and their titles, as your requirement tool lists them (`config/requirements.csv`). Type in the empty last row to add one, clear the ID to remove one, or copy the ID and title columns from a spreadsheet and press Ctrl+V. Each change is saved at once, and Ctrl+Z takes it back (Ctrl+Shift+Z does it again). When you remove an ID that a harness or a block still names, the window names them. When you change an ID that the project names, the Workbench lists the harnesses and blocks and offers to change them too, as for a renamed block. The harness open in the Workbench gets the new ID too, under your unsaved changes: Ctrl+Z in the main window takes back only your own edits, and Ctrl+Z in the Requirements window takes back the rename everywhere. A file that was changed since the rename is left as it is by that Ctrl+Z, and a message box names it and the ID it still names. The rule `req-unknown` then names an ID in a harness or in the block diagram that is not in the list, and the trace matrix lists each requirement. See [requirements.csv](META_FORMAT.md#requirementscsv).
 
 ### Make a config folder
 
@@ -562,7 +575,7 @@ harness-design-studio export demo.yml --config config -o out
 The command writes these files into `out`: `demo.svg`, `demo.png`, `demo.html`, `demo.bom.tsv`, `demo.ods`, `demo.drc.txt`, `demo.drc.json` and `demo.provenance.json`. The provenance file holds the versions of the tool, WireViz, Graphviz and Python, the result of the rule check and of the plan check, and the SHA-256 hash of each input and output file.
 
 - Open rule errors do not stop the export. The command prints `design rules: <n> open error(s), see demo.drc.txt (export goes on)` and gives code `0`. Add `--strict` to get code `1` in that case, or `--release` to get code `1` while a release blocker is open. Read `demo.drc.txt` before you hand the outputs over.
-- When an output in `out` was changed after the last export (for example a harness plan that people filled in), the command writes nothing and gives code `1`. Save a copy of the file, then export again with `--force`.
+- When an output in `out` was changed after the last export (for example a harness plan that people filled in), the command writes nothing and gives code `1`. With `--force` it replaces it; a plan with test results is kept first as `demo.results-<date>.ods`. Save a copy of any other changed file first.
 
 To find outputs that are out of date, type the same command with `--check`:
 
@@ -624,7 +637,7 @@ When a panel break, a bulkhead or a separation connector splits a link into two 
 harness-design-studio drc --project harnesses --release
 ```
 
-The command prints one row for each harness of the folder: its kind, revision, open errors and warnings, rules not checked, release blockers, mass, whether its outputs are current and how many test results are written in its plan (`12 of 40 written`, counted from the `Result` cells you fill in on the sheet *Test*; the tool does not judge pass or fail). With `--release` it gives code `1` while any harness has a blocker. See [The status table of a project](CLI.md#the-status-table-of-a-project).
+The command prints one row for each harness of the folder: its kind, revision, open errors and warnings, rules not checked, release blockers, mass, whether its outputs are current and how many test results are written in its plan (`12 of 40 written: "PASS" 11, "FAIL" 1`, counted from the `Result` cells you fill in on the sheet *Test*, with each text you wrote; the tool does not judge pass or fail). A plan of an older revision of the harness reads `(plan of rev A)` and is not counted. With `--release` it gives code `1` while any harness has a blocker. See [The status table of a project](CLI.md#the-status-table-of-a-project).
 
 ### Reuse a connector
 
@@ -673,7 +686,7 @@ To see a finished project, open the example `flatsat/` the same way: 12 blocks i
 
 Each change can be undone (`Ctrl+Z` while the System tab shows, or **Diagram > Undo**). Undo selects again what it brings back, for example a deleted block, and scrolls to it. On the System tab, the keys of the Workbench (`Ctrl+Z`, `Ctrl+C`, `Ctrl+V`, Delete, `Ctrl+A`, `Ctrl+R`) act on the diagram. Deleting a link that a harness builds asks first. When another Workbench has the diagram open, it shows read-only, with **Edit anyway**.
 
-The **Diagram** menu holds the actions of the diagram. **Diagram > Export picture…** writes the drawing as SVG or PNG, **Copy as picture** puts it on the clipboard for slides, and **Export list…** writes the interfaces as a table. **Diagram > Export subsystem picture…** draws one subsystem with all it holds and the blocks outside it that it has an interface with (`blocks export --subsystem Avionics` on the command line). All actions are in [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab).
+The **Diagram** menu holds the actions of the diagram. **Diagram > Export picture…** writes the drawing as SVG, PNG or a PDF page for a review board (A3 or A4 landscape, with a title line that names the project, the Git revision and the date), **Copy as picture** puts it on the clipboard for slides, and **Export list…** writes the interfaces as a table. **Diagram > Export subsystem picture…** draws one subsystem with all it holds and the blocks outside it that it has an interface with (`blocks export --subsystem Avionics` on the command line). For a system-level picture, select a frame and choose **Diagram > Fold**: it is drawn as one box with its links to the outside, also in the exported pictures; double-click the box to unfold it. All actions are in [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab).
 
 ### See what the harnesses implement
 
@@ -702,7 +715,7 @@ The AIT engineer gets the map and connects the dots:
 ![The System tab with the flatsat example: every link solid with its harness name, the box connectors as ports on the block edges, the head with the state, the diagram toolbar and the Properties](images/system-tab.png)
 
 1. Click **Block diagram…** on the start card and choose the project folder (or open one of its harnesses). The **System** tab shows the block diagram: a line with its harness is solid and names it, a line without one is grey and dashed (*not built yet*), a problem is magenta. Choose one model under **Show** (`FM`, `EM`, ...) to see what is left for it.
-2. Double-click a grey line (or drag from a port of one device to the other device): choose the kind and the library connectors of each end. The Workbench opens a new harness with only its end connectors, the kind and `harness.implements`. For several interfaces in one harness, Ctrl+click them and click **New harness…**. A double-click on a solid line opens its harness.
+2. Double-click a grey line (or drag from a port of one device to the other device): choose the kind and the library connectors of each end. The Workbench opens a new harness with only its end connectors, the kind and `harness.implements`. For several interfaces in one harness, Ctrl+click them and click **New harness…**. For a harness per link at the start of AIT (30 links waiting), choose **Diagram > New harnesses…**: every link not built yet for the model is ticked, each gets its own file with the next free name, and links already built stay unticked with their harness named. A double-click on a solid line opens its harness.
 3. Add the cable and the wires, as in Part A, and save it in the project folder. The diagram shows the new harness on its lines, with a yellow halo while it is open.
 4. A harness that you built before: open it, select its interfaces in the diagram and click **Diagram > Implement in open harness**. In the Inspector of the harness, **Implements** lists them and **Show in block diagram** goes back to the diagram.
 

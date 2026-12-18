@@ -4,6 +4,7 @@ harness:
   kind: Bench
   implements: [IF-16]
   reqs: [REQ-FS-080, REQ-FS-090]
+  fields: {Serial number: FS-W206-001 (EXAMPLE), Mass measured: 112.0}
 connectors:
   JTAG-PROBE_J1:
     label: EGSE W206/JTAG-PROBE/J1

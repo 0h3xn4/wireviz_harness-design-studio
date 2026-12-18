@@ -41,7 +41,8 @@ from hds.pin_rows import natural_key
 ADDED, REMOVED, CHANGED = "added", "removed", "changed"
 TITLE, SUBSYSTEM, BLOCK, INTERFACE = "title", "subsystem", "block", "interface"
 KINDS = (SUBSYSTEM, BLOCK, INTERFACE)  # in the order of the output
-PLACE_KEYS = (*BOX_KEYS, "route")  # the places on the canvas: never compared
+# the places on the canvas and how a subsystem is drawn (folded, R59): never compared
+PLACE_KEYS = (*BOX_KEYS, "route", "folded")
 SUFFIXES = (".ods", ".txt")
 CHANGE_COLUMNS = ("Change", "Item", "Name or ID", "Interface", "What", "Before", "After")
 CHANGE_WIDTHS: tuple[float, ...] = (20.0, 22.0, 34.0, 60.0, 24.0, 55.0, 55.0)  # mm, in the .ods

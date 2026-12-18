@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The actions of the block diagram editor and where they show: the action table (text, key,
-icon), the Diagram menu of the Workbench, the toolbar and how it fits its width; Export
+icon), the Diagram menu of the Workbench, the toolbar and how it fits its width; the Highlight
+menu (roadmap R57); Export
 (picture, subsystem picture, list, copy as picture) and Check (a layer of
 `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`)."""
 
@@ -12,17 +13,52 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QGuiApplication, QImage, QKeySequence
-from PySide6.QtWidgets import QFileDialog, QInputDialog, QLabel, QMenu, QToolBar, QToolButton
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QInputDialog,
+    QLabel,
+    QMenu,
+    QMessageBox,
+    QPushButton,
+    QToolBar,
+    QToolButton,
+)
 
 from hds import block_edit
-from hds.block_outputs import png, subsystem_stem, write_drawing, write_list
+from hds.block_import import ListImport, plan_import, read_list
+from hds.block_outputs import (
+    DEFAULT_PAPER,
+    DRAWING_SUFFIXES,
+    item_key,
+    page_heading,
+    png,
+    shared_tracks,
+    subsystem_stem,
+    write_drawing,
+    write_list,
+    write_pdf,
+)
+from hds.block_tie import TieOffer
+from hds.block_verify import Verification, short
 from hds.blocks import BLOCK_TYPES
 from hds.files import disk_message
 from hds.gui import strings as S
-from hds.gui.block_editor_base import STEM
+from hds.gui.a11y import name_controls
+from hds.gui.block_editor_base import STEM, TieStep
 from hds.gui.block_file_commands import DiagramFileCommands
+from hds.gui.block_highlight import (
+    EMPTY_FIELD,
+    NOT_BUILT,
+    REDUNDANT,
+    REQUIREMENT,
+    TYPES,
+    Highlight,
+)
+from hds.gui.block_properties import type_text
+from hds.gui.carry_dialog import MAX_LINES
 from hds.gui.dialogs import TextDialog
 from hds.gui.icons import icon
+from hds.gui.import_list_dialog import ask_import
 from hds.gui.theme import current_theme
 
 COMBO_CHARS = 6  # the toolbar choices when the window is narrow
@@ -36,6 +72,7 @@ ICONS = {
     "export": "export",
     "export_subsystem": "export-part",
     "export_list": "list",
+    "import_list": "import-list",
     "copy_picture": "picture",
     "undo": "undo",
     "redo": "redo",
@@ -60,13 +97,19 @@ ICONS = {
     "add_facility": "connector",
     "add_subsystem": "frame",
     "copies": "redundant",
+    "redundant_pair": "redundant-pair",
+    "unpair": "unpair",
     "insert_subsystem": "insert-frame",
+    "fold": "fold",
+    "unfold": "unfold",
+    "unfold_all": "unfold-all",
     "link": "link",
     "zoom_in": "zoom-in",
     "zoom_out": "zoom-out",
     "fit": "fit",
     "check": "check",
     "new_harness": "harness",
+    "new_harnesses": "harnesses",
     "implement": "implement",
     "refresh": "refresh",
     "open_harness": "open",
@@ -113,9 +156,10 @@ class EditorActions(DiagramFileCommands):
         a("export", lambda: self.export_picture())
         a("export_subsystem", lambda: self.export_subsystem_picture())
         a("export_list", lambda: self.export_list())
+        a("import_list", lambda: self.import_list())
         a("copy_picture", self.copy_picture)
-        a("undo", self.undo_stack.undo)
-        a("redo", self.undo_stack.redo)
+        a("undo", self.undo)
+        a("redo", self.redo)
         a("cut", self.cut)
         a("copy", self.copy)
         a("paste", self.paste)
@@ -139,12 +183,17 @@ class EditorActions(DiagramFileCommands):
         a("add_subsystem", self.add_subsystem)
         a("copies", lambda: self.add_copies()).setEnabled(False)  # one block selected: on
         a("insert_subsystem", lambda: self.insert_subsystem())
+        a("fold", lambda: self.fold()).setEnabled(False)  # an unfolded frame selected: on
+        a("unfold", lambda: self.unfold()).setEnabled(False)  # a folded frame selected: on
+        a("unfold_all", lambda: self.unfold_all())
         a("add_port", lambda: self.add_port()).setEnabled(False)  # one block selected: on
         a("edit_port", lambda: self.edit_port(*(self.canvas.menu_port or ("", ""))))
         a("remove_port", lambda: self.remove_port(*(self.canvas.menu_port or ("", ""))))
         a("add_bend", self.add_bend_at_menu)
         a("remove_bend", self.remove_bend_at_menu)
         a("straighten", self.straighten_selected)
+        a("redundant_pair", lambda: self.mark_redundant()).setEnabled(False)  # two links: on
+        a("unpair", lambda: self.unpair()).setEnabled(False)  # a link of a pair: on
         link = a("link", lambda: None, "L")
         link.setCheckable(True)
         link.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -156,12 +205,29 @@ class EditorActions(DiagramFileCommands):
         a("check", self.show_check)
         a("open_harness", lambda: self.open_selected())
         new = a("new_harness", lambda: self.new_harness(), "Ctrl+Shift+H")
+        a("new_harnesses", lambda: self.new_harnesses())
         a("implement", lambda: self.implement())
         refresh = a("refresh", lambda: self.refresh_status(reread=True), "F5")
         for act in (new, refresh):
             act.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             self.addAction(act)
         a("types", lambda: self.show_types())
+        # Highlight (R57): the kinds that are not interface types; the types are filled in when
+        # the menu opens (`fill_highlight_menu`), from the types of the project
+        a("highlight_off", lambda: self.set_highlight(None))
+        for key, kind in (
+            ("highlight_not_built", NOT_BUILT),
+            ("highlight_empty_field", EMPTY_FIELD),
+            ("highlight_redundant", REDUNDANT),
+        ):
+            a(key, lambda k=kind: self.set_highlight(Highlight(k)))  # type: ignore[misc]
+            self.actions_[key].setCheckable(True)
+        a("highlight_requirement", lambda: self.highlight_requirement()).setCheckable(True)
+        self.highlight_menu = QMenu(S.BLK_HL, self)
+        self.highlight_menu.setObjectName("block_menu_highlight")
+        self.highlight_menu.setToolTipsVisible(True)
+        self.highlight_menu.aboutToShow.connect(self.fill_highlight_menu)
+        self.fill_highlight_menu()
         self.fill_show_model()
         self.show_model.setAccessibleName(S.BLK_SHOW)
         self.show_model.setToolTip(S.BLK_SHOW_TIP)
@@ -220,24 +286,65 @@ class EditorActions(DiagramFileCommands):
         ALIGN,
         "right_angle",
         None,
+        "fold",
+        "unfold",
+        "unfold_all",
+        None,
         "check",
         "refresh",
         None,
         "open_harness",
         "new_harness",
+        "new_harnesses",
         "implement",
+        "redundant_pair",
+        "unpair",
         None,
         "export",
         "export_subsystem",
         "export_list",
+        "import_list",
         "copy_picture",
         None,
         "types",
     )
 
+    def fill_highlight_menu(self) -> None:
+        """The Highlight menu: Nothing, the interface types of the project (and of the diagram)
+        to tick, then not built yet, a field left empty and a requirement ID; the ticks say
+        what the highlight shows now."""
+        menu = self.highlight_menu
+        menu.clear()
+        hl = self.highlight
+        off = self.actions_["highlight_off"]
+        off.setEnabled(hl is not None)
+        menu.addAction(off)
+        menu.addSection(S.BLK_HL_TYPES)
+        ticked = hl.types if hl is not None and hl.kind == TYPES else ()
+        offered = self.types.offered_interface_types(i.type for i in self.diagram.interfaces)
+        for t in offered:
+            act = menu.addAction(type_text(t))
+            act.setObjectName(f"block_highlight_type_{t.key}")
+            act.setCheckable(True)
+            act.setChecked(t.key in ticked)
+            act.triggered.connect(lambda _c=False, k=t.key: self.toggle_highlight_type(k))
+        if not offered:
+            menu.addAction(S.BLK_HL_NO_TYPES).setEnabled(False)
+        menu.addSeparator()
+        for key, kind in (
+            ("highlight_not_built", NOT_BUILT),
+            ("highlight_empty_field", EMPTY_FIELD),
+            ("highlight_redundant", REDUNDANT),
+            ("highlight_requirement", REQUIREMENT),
+        ):
+            act = self.actions_[key]
+            act.setChecked(hl is not None and hl.kind == kind)
+            menu.addAction(act)
+
     def fill_menu(self, menu: QMenu) -> None:
         """Put the actions of the diagram into `menu` (the Diagram menu of the Workbench)."""
         menu.addMenu(self.add_menu)
+        menu.addMenu(self.highlight_menu)
         for key in self.MENU:
             if key is None:
                 menu.addSeparator()
@@ -270,6 +377,16 @@ class EditorActions(DiagramFileCommands):
         show.setBuddy(self.show_model)
         tools.addWidget(show)
         tools.addWidget(self.show_model)
+        # Highlight (R57): pressed, with what it shows, while a highlight is on
+        self.highlight_button = QToolButton()
+        self.highlight_button.setObjectName("block_highlight")
+        self.highlight_button.setText(S.BLK_HL)
+        self.highlight_button.setToolTip(S.BLK_HL_TIP)
+        self.highlight_button.setAccessibleName(S.BLK_HL)
+        self.highlight_button.setCheckable(True)
+        self.highlight_button.setMenu(self.highlight_menu)
+        self.highlight_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        tools.addWidget(self.highlight_button)
         tools.addAction(self.actions_["open_harness"])
         tools.addAction(self.actions_["new_harness"])
         self.actions_["fit"].setIconText(S.BLK_FIT_ICON_TEXT)
@@ -318,31 +435,23 @@ class EditorActions(DiagramFileCommands):
                 narrow = box.fontMetrics().averageCharWidth() * COMBO_CHARS  # menu: VIS-05)
                 box.setFixedWidth(narrow + current_theme().space(32))
 
-    def export_picture(self, path: str | Path | None = None) -> Path | None:
+    def export_picture(
+        self, path: str | Path | None = None, paper: str = DEFAULT_PAPER
+    ) -> Path | None:
+        """Write the drawing: SVG, PNG or a PDF page (`paper` A3 or A4, the filter chosen in the
+        file dialog) with the title line of the project."""
         if (n := self._errors()) > 0:
             self.show_message(S.BLK_EXPORT_ERRORS.format(n=n))
             return None
         if path is None:
-            start = str(self.folder / f"{STEM}.svg")
-            name, _ = QFileDialog.getSaveFileName(
-                self, S.BLK_EXPORT_TITLE, start, S.BLK_EXPORT_FILTER
-            )
-            if not name:
+            chosen = self._picture_file(S.BLK_EXPORT_TITLE, f"{STEM}.svg")
+            if chosen is None:
                 return None
-            path = name
-        target = Path(path)
-        if target.suffix.lower() not in (".svg", ".png"):
-            target = target.with_suffix(".svg")
-        try:
-            out = write_drawing(self.diagram, target, self.status)
-        except OSError as exc:
-            self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
-            return None
-        self.show_message(S.BLK_WROTE.format(path=out))
-        return out
+            path, paper = chosen
+        return self._write_picture(Path(path), None, paper)
 
     def export_subsystem_picture(
-        self, name: str | None = None, path: str | Path | None = None
+        self, name: str | None = None, path: str | Path | None = None, paper: str = DEFAULT_PAPER
     ) -> Path | None:
         """Write the picture of one subsystem with its partners (`blocks export --subsystem`):
         the subsystem `name`, else the selected frame, else the one the user picks."""
@@ -365,18 +474,38 @@ class EditorActions(DiagramFileCommands):
         if self.diagram.subsystem(name) is None:
             return None
         if path is None:
-            start = str(self.folder / f"{subsystem_stem(name)}.svg")
-            chosen, _ = QFileDialog.getSaveFileName(
-                self, S.BLK_EXPORT_SUBSYSTEM_TITLE.format(name=name), start, S.BLK_EXPORT_FILTER
-            )
-            if not chosen:
+            title = S.BLK_EXPORT_SUBSYSTEM_TITLE.format(name=name)
+            chosen = self._picture_file(title, f"{subsystem_stem(name)}.svg")
+            if chosen is None:
                 return None
-            path = chosen
-        target = Path(path)
-        if target.suffix.lower() not in (".svg", ".png"):
+            path, paper = chosen
+        return self._write_picture(Path(path), name, paper)
+
+    def _picture_file(self, title: str, start: str) -> tuple[str, str] | None:
+        """The file the user names for a picture, and the sheet of a PDF (the filter chosen:
+        A4 only when the A4 filter was chosen)."""
+        name, picked = QFileDialog.getSaveFileName(
+            self, title, str(self.folder / start), S.BLK_EXPORT_FILTER
+        )
+        if not name:
+            return None
+        sheets = {S.BLK_EXPORT_PDF_A3: "A3", S.BLK_EXPORT_PDF_A4: "A4"}
+        return name, sheets.get(picked, DEFAULT_PAPER)
+
+    def _write_picture(self, target: Path, subsystem: str | None, paper: str) -> Path | None:
+        """Write the drawing (of `subsystem`, None for the whole) to `target`; a name with no
+        known suffix becomes an SVG. A PDF gets the title line of the project folder."""
+        if target.suffix.lower() not in DRAWING_SUFFIXES:
             target = target.with_suffix(".svg")
         try:
-            out = write_drawing(self.diagram, target, self.status, subsystem=name)
+            if target.suffix.lower() == ".pdf":
+                heading = page_heading(self.folder, subsystem)
+                page = write_pdf(self.diagram, target, self.status, subsystem, paper, heading)
+                self.show_message(
+                    S.BLK_WROTE_PDF.format(path=page.path, paper=paper, mm=page.text_mm)
+                )
+                return page.path
+            out = write_drawing(self.diagram, target, self.status, subsystem=subsystem)
         except OSError as exc:
             self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
             return None
@@ -403,6 +532,49 @@ class EditorActions(DiagramFileCommands):
         self.show_message(S.BLK_WROTE.format(path=out))
         return out
 
+    def import_list(self, path: str | Path | None = None) -> bool:
+        """Read back a list of Export list changed in a spreadsheet (R62): the changes show
+        first (`ask_import_list`), then they are one undo step, saved at once (with `.bak`)."""
+        if path is None:
+            name, _ = QFileDialog.getOpenFileName(
+                self, S.BLK_IMPORT_LIST_TITLE, str(self.folder), S.BLK_IMPORT_LIST_FILTER
+            )
+            if not name:
+                return False
+            path = name
+        source = Path(path)
+        before = self.diagram
+        try:
+            rows = read_list(source)
+            plan_import(before, rows, self.folder)
+        except OSError as exc:
+            why = disk_message(exc, source, writing=False)
+            self.show_message(S.BLK_IMPORT_LIST_FAILED.format(error=why))
+            return False
+        except ValueError as exc:  # not a list of Export list (ListImportError)
+            self.show_message(S.BLK_IMPORT_LIST_FAILED.format(error=exc))
+            return False
+        result = self.ask_import_list(lambda remove: plan_import(before, rows, self.folder, remove))
+        if result is None:
+            return False
+        done = self.apply(
+            lambda _d: result.after,
+            S.BLK_UNDO_IMPORT_LIST.format(file=source.name),
+            [item_key("block", n) for n in result.added],
+        )
+        if done:
+            text = S.BLK_IMPORT_LIST_DONE.format(file=source.name, counts=result.counts())
+            self.show_message(text)
+        return done
+
+    def ask_import_list(self, plan: Callable[[bool], ListImport]) -> ListImport | None:
+        """The import to apply after the person saw its changes (None: Cancel)."""
+        result = plan(False)
+        if not result.changed and not result.notes:
+            self.show_message(S.BLK_IMPORT_LIST_NOTHING.format(file=result.source.name))
+            return None
+        return ask_import(self, plan)
+
     def copy_picture(self) -> bool:
         image = QImage.fromData(png(self.diagram, status=self.status))
         if image.isNull():
@@ -411,35 +583,151 @@ class EditorActions(DiagramFileCommands):
         self.show_message(S.BLK_COPIED_PICTURE)
         return True
 
+    # ---- undo and redo ---------------------------------------------------------------------
+    def undo(self) -> None:
+        """Undo, with what it took back in the status bar: the message of the step itself (such
+        as "Removed port OUT … Undo brings it back") is not left there (HF3-23)."""
+        if not self.undo_stack.canUndo():
+            self.show_message(S.NOTHING_TO_UNDO)
+            return
+        what = self.undo_stack.undoText()
+        self.undo_stack.undo()
+        self.show_message(S.UNDONE.format(what=what))
+
+    def redo(self) -> None:
+        """Redo, with what it did again in the status bar (HF3-23)."""
+        if not self.undo_stack.canRedo():
+            self.show_message(S.NOTHING_TO_REDO)
+            return
+        what = self.undo_stack.redoText()
+        self.undo_stack.redo()
+        self.show_message(S.REDONE.format(what=what))
+
     # ---- the check -------------------------------------------------------------------------
     def check_text(self) -> str:
-        """The problems of the diagram, then the harnesses of the folder against it."""
+        """The problems of the diagram, then the harnesses of the folder against it, then the
+        harnesses tied by name only that Tie by id… can tie by id (R54)."""
+        self.ties = None
         library = self.library_devices() if self.diagram.library_links() else None
         known = self.known_requirements() if self.diagram.items_with_reqs() else None
         problems = self.diagram.check(library or None, known)
         lines = [S.BLK_CHECK_DIAGRAM]
         lines += [p.text() for p in problems] or [S.BLK_CHECK_CLEAN]
         lines += ["", S.BLK_CHECK_HARNESSES]
+        folded = [s.name for s in self.diagram.subsystems if s.folded]
+        if folded:  # a problem of a block that is not drawn is still listed above (R59)
+            lines.insert(1, S.BLK_CHECK_FOLDED.format(names=", ".join(folded)))
         if any(p.severity == "error" for p in problems):
             lines.append(S.BLK_CHECK_NOT_VERIFIED)
         elif not any(self.folder.glob("*.yml")):
             lines.append(S.BLK_CHECK_NO_HARNESS)
         else:
+            from hds.block_tie import offer_ties
             from hds.block_verify import verify
 
             try:
-                result = verify(self.diagram, self._view_cache.load(self.folder))
+                views = self._view_cache.load(self.folder)
+                result = verify(self.diagram, views)
             except (OSError, ValueError) as exc:
                 lines.append(S.BLK_CHECK_UNREADABLE.format(error=exc))
             else:
                 lines.append(result.text().rstrip("\n"))
+                lines += self._ports_not_on_device(result)
+                self.ties = offer_ties(self.folder, self.diagram, views, result)
+                lines += self._tie_lines(self.ties)
+        shared = shared_tracks(self.diagram)
+        if shared:
+            lines += ["", *(S.BLK_CHECK_SHARED.format(a=a, b=b, at=at) for a, b, at in shared)]
         return "\n".join(lines)
+
+    @staticmethod
+    def _tie_lines(offer: TieOffer) -> list[str]:
+        """What the Check window says about the harnesses tied by name only."""
+        if offer.empty and not offer.left:
+            return []
+        out = [""]
+        if offer.ties:
+            names = ", ".join(t.harness for t in offer.ties)
+            out.append(S.BLK_TIE_OFFER.format(n=len(offer.ties), harnesses=names))
+        if offer.left:
+            out.append(S.BLK_TIE_LEFT_HEAD)
+            out += [f"  {x.text()}" for x in offer.left]
+        return out
+
+    def _ports_not_on_device(self, result: Verification) -> list[str]:
+        """The lines of the harnesses that plug into a connector that the library device of the
+        block does not have (HF3-23): the harness check reports it as library drift."""
+        from hds.block_ports import block_ports, ports_not_on_device
+
+        library = self.library()
+        if library is None:
+            return []
+        ports = block_ports(self.diagram, library, result, None)
+        return [
+            S.BLK_CHECK_PORT_MISSING.format(
+                harnesses=", ".join(short(h) for h in p.harnesses),
+                block=p.block,
+                port=p.connector,
+                device=device,
+            )
+            for p, device in ports_not_on_device(self.diagram, library, ports)
+        ]
 
     def show_check(self) -> TextDialog:
         text = self.check_text()
         if self.check_dialog is None:
-            self.check_dialog = TextDialog(S.BLK_CHECK_TITLE, text, self)
+            self.tie_button = QPushButton(S.BLK_TIE)
+            self.tie_button.setToolTip(S.BLK_TIE_TIP)
+            self.tie_button.clicked.connect(lambda: self.tie_by_id())
+            self.check_dialog = TextDialog(S.BLK_CHECK_TITLE, text, self, [self.tie_button])
         else:
             self.check_dialog.text.setText(text)
+        self._show_tie_button()
         self.check_dialog.present()
         return self.check_dialog
+
+    def _show_tie_button(self) -> None:
+        if self.tie_button is not None:
+            self.tie_button.setVisible(self.ties is not None and not self.ties.empty)
+
+    # ---- tie by id (R54) ---------------------------------------------------------------------
+    def ask_tie(self, offer: TieOffer) -> bool:
+        """True when the person writes the ties (*Tie by id*, the default); the question lists
+        the sidecars that change first."""
+        lines = offer.lines
+        shown = lines[:MAX_LINES]
+        if len(lines) > MAX_LINES:
+            shown.append(S.CARRY_MORE.format(n=len(lines) - MAX_LINES))
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.BLK_TIE_TITLE)
+        box.setText(S.BLK_TIE_TEXT.format(lines="\n".join(shown)))
+        go = box.addButton(S.BLK_TIE_GO, QMessageBox.ButtonRole.AcceptRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(go)
+        box.setEscapeButton(cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def tie_by_id(self) -> bool:
+        """Tie by id…: write `harness.implements` into the sidecars of the harnesses that the
+        diagram ties by name only, after the list (one undo step). False: nothing written."""
+        if self.read_only:
+            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            return False
+        self.check_text()  # the files can have changed since the Check window was filled
+        offer = self.ties
+        if offer is None or offer.empty:
+            self.show_message(S.BLK_TIE_NOTHING)
+            return False
+        if not self.ask_tie(offer):
+            self.show_message(S.BLK_TIE_KEPT)
+            return False
+        step = TieStep(self, self.diagram, self.diagram, S.BLK_UNDO_TIE, offer.plan)
+        step.selected = list(self.canvas.selected)
+        self.undo_stack.push(step)
+        if self.check_dialog is not None and self.check_dialog.isVisible():
+            self.check_dialog.text.setText(self.check_text())
+            self._show_tie_button()
+        return True

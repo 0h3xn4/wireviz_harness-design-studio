@@ -244,6 +244,36 @@ _sidecar_ties = _Parsed(_tie_of)
 _diagrams = _Parsed(blocks_from_text)
 
 
+def _mates_of(path: Path, text: str) -> frozenset[str]:
+    connectors = meta_from_text(path, text).connectors.values()
+    return frozenset(str(m.mates_device) for m in connectors if m.mates_device)
+
+
+_sidecar_mates = _Parsed(_mates_of)
+
+
+def project_devices(folder: Path) -> set[str]:
+    """The device names of the project in `folder`: each block and subsystem of its block
+    diagram and each `mates_device` of the sidecars of the folder (HF3-21). A file that cannot
+    be read is left out: its own check reports it."""
+    out: set[str] = set()
+    path = blocks_path(folder)
+    if path.is_file():
+        try:
+            diagram = _diagrams(path, BlocksError)
+            out |= {b.name for b in diagram.blocks} | {s.name for s in diagram.subsystems}
+        except (OSError, BlocksError):
+            pass
+    for yml in sorted(folder.glob("*.yml")):
+        side = meta_path_for(yml)
+        if side.is_file():
+            try:
+                out |= _sidecar_mates(side, MetaError)
+            except (OSError, MetaError):
+                continue
+    return out
+
+
 def sibling_ties(folder: Path, own: Path | None) -> dict[str, Tie]:
     """The kind and the implemented interfaces of each other harness of `folder` (`*.yml` with
     a sidecar), by file name. A sidecar that cannot be read is left out: the rules of that

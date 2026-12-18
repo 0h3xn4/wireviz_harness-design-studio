@@ -4,6 +4,7 @@ harness:
   kind: Flatsat
   implements: [IF-6, IF-7]
   reqs: [REQ-FS-020]
+  fields: {Serial number: FS-W104-001 (EXAMPLE), Cable maker: EXAMPLE cable shop}
 connectors:
   OBC_J2:
     mates_device: OBC

@@ -153,8 +153,9 @@ def _pairs_of(value: object) -> list[tuple[str, str]]:
 
 
 def device_key(name: str | None) -> str:
-    """A device name as `devices` of naming.json is looked up: case and the separators (a space,
-    `_`, `.`, `-`) left out, as in a pin name (`_device_pattern`)."""
+    """A device name as `devices` of naming.json is looked up: case left out, and each run of
+    separators (a space, `_`, `.`, `-`) read as one, as in a pin name (`_device_pattern`): `RW-1`
+    and `rw_1` are the same device, `RW1` is another (HF3-21)."""
     return " ".join(w for w in re.split(r"[\s_.\-]+", (name or "").strip().casefold()) if w)
 
 
@@ -295,6 +296,26 @@ def relation(a: str | None, b: str | None, naming: Naming | None = None) -> str:
     tries += [(wa, rest) for rest in _without_prefix(wb, n)]
     found = {_compare(p, q, n) for p, q in tries}
     return "equal" if "equal" in found else "counterpart" if "counterpart" in found else ""
+
+
+def carries_line(line: str | None, signal: str | None, naming: Naming | None = None) -> bool:
+    """True when the signal name `signal` is a wire of the line `line` of an interface type
+    (roadmap R71, `config/types.json` `lines`): the same name (`relation` "equal", with the
+    endings and prefixes of the project), or a name that starts or ends with the words of the
+    line (`TC_TX+` and `RS422_TXA` carry `TX+`, `RTN_OBC` carries `RTN`). The last word of the line
+    is compared as an ending (`TX+` is `TX_P`). An empty name carries nothing."""
+    n = naming or BUILT_IN
+    if relation(line, signal, n) == "equal":
+        return True
+    x, y = (line or "").strip(), (signal or "").strip()
+    if not x or not y:
+        return False
+    want = [w.word for w in n.words(x)]
+    have = [w.word for w in n.words(y)]
+    k = len(want)
+    if not want or len(have) <= k:
+        return False
+    return any(_compare(want, part, n) == "equal" for part in (have[:k], have[-k:]))
 
 
 # ---- the partner name (R40) ----------------------------------------------------------------------

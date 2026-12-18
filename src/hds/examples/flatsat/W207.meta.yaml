@@ -4,6 +4,7 @@ harness:
   kind: Bench
   implements: [IF-11]
   reqs: [REQ-FS-050, REQ-FS-090]
+  fields: {Serial number: FS-W207-001 (EXAMPLE), Mass measured: 39.5}
 connectors:
   TRX_J3:
     label: EGSE W207/TRX/J3

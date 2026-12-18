@@ -35,7 +35,7 @@ This page describes each command and each option of the Harness Design Studio co
 | `1` | The command found a problem: an open DRC error, a file that is missing or not correct, a WireViz error, a failed step of `export`, an output that `export --check` finds stale, modified or missing, a row that `import-parts` or `wires` cannot use, a library entry that cannot be read or saved. The message is on the standard error stream (for `export --check`, on the standard output stream). |
 | `2` | Wrong use of the command: an unknown command or option, a missing argument, an unknown format or profile, `--reviewed` without `--apply-profile`, or an unknown file or key for `config --set` or `--unset`. Harness Design Studio without a command also gives `2`. |
 
-The command `import-tool` also gives `3`: the files are written, but cable lengths stay without a unit and no `--length-unit` was given, so WireViz reads them in metres. See [harness-design-studio import-tool](#harness-design-studio-import-tool).
+The command `import-tool` also gives `3`: the files are written, but cable lengths without a unit are not written (no `--length-unit` was given; WireViz would read them in metres). The notes name their values, and Check reports each cable (`length-missing`) until its length is typed with its unit. See [harness-design-studio import-tool](#harness-design-studio-import-tool).
 
 The command `diff` is different: it gives `0` when the harnesses are equal, `1` when they are different, and `2` for wrong use or a file that it cannot read. See [harness-design-studio diff](#harness-design-studio-diff). The command `verify` is the same: `0` when the harness matches the ICD, `1` when it does not, and `2` for wrong use or a file that it cannot read. See [harness-design-studio verify](#harness-design-studio-verify).
 
@@ -103,7 +103,7 @@ Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.m
 | `--connector-hash ID` | Run no rule. Print the hash of what a check of connector `ID` against its ICD covers, as the line to copy into the sidecar (`connectors.ID.checked_sha256: ...`). See [The check of a connector](META_FORMAT.md#the-check-of-a-connector). Exit code `2` when the harness has no connector `ID`. |
 | `--release` | Also run the release check: print its result after the rule report and give code `1` while a release blocker is open. See [The release check](#the-release-check). It does not go with `--connector-hash` (code `2`). |
 | `--project DIR` | Print the status table of the harnesses in the folder `DIR`, not the report of one harness. Not with `file`, `--meta`, `--connector-hash` or `--since` (code `2`). |
-| `--outputs DIR` | Only with `--project`. The folder where the outputs of the harnesses were exported (the `-o` folder of `export`). Default: the folder of the harnesses. |
+| `--outputs DIR` | Only with `--project`. The folder where the outputs of the harnesses were exported (the `-o` folder of `export`). Default: for each harness, the folder of its last export: the folder of the harnesses or a subfolder of it (such as `out`) that holds `<stem>.provenance.json`, the newest when several do, else the one that holds the plan `<stem>.ods`. `Note` names a subfolder (`outputs in out/ (the folder of the last export)`). The head of the System tab and File > Project report… find the plans the same way. |
 | `--export FILE` | Only with `--project`. Write the status table to `.ods`, `.csv` or `.tsv` instead of printing it. Not with `--json` (code `2`). |
 | `--since REV` | Only with `--release`. Also print what changed in the harness and its sidecar since the file of the Git revision `REV` (a tag of the last release, for example), as `harness-design-studio diff --rev REV file` prints it. The changes do not change the exit code. Code `2` when Git cannot read `REV`. |
 
@@ -169,7 +169,7 @@ Before a review or a delivery, the table tells which harnesses are ready. The co
 | `Blockers` | The open release blockers. |
 | `Mass [g]` | The mass of the harness from its parts, as the sheet `Budget` of the harness plan works it out (the `mass_g` and `mass_g_per_m` of `config/parts.json`): the total, `at least <total> (<n> lines without a mass)` while a line has no mass, or `to fill in (<n> lines without a mass)` when no line has one. No mass is invented. |
 | `Outputs` | The outputs in the outputs folder, from the provenance file `<stem>.provenance.json`: `current`, `stale` (an input or a version changed since the export), `modified` (an output was changed after the export), `missing` (an output is gone), `check failed` (the plan check of the export failed), `not exported` (no provenance file) or `unreadable`. A plan with test results written in it reads `modified`. |
-| `Test results` | How far testing got, from the plan `<stem>.ods` in the outputs folder as the person filled it in: `<n> of <m> written` counts the tests of the sheet `Test` (the rows whose `Expected` is `continuity` or `isolation`) and those whose `Result` cell holds any text. The tool does not judge pass or fail: a written result counts whatever it says. `not exported` (no plan), `plan changed since export` (the tests of the harness are no longer those of the plan: a wire, a pin or a signal changed, so the results were written for other tests; `Note` says how many), `no tests` (the harness has no test) or `cannot be read` (`Note` says why). Sorting the rows of the sheet does not matter. |
+| `Test results` | How far testing got, from the plan `<stem>.ods` in the outputs folder as the person filled it in: `<n> of <m> written` counts the tests of the sheet `Test` (the rows whose `Expected` is `continuity` or `isolation`) and those whose `Result` cell holds any text, then lists each distinct `Result` text with its count (`8 of 8 written: "PASS" 6, "FAIL 0.0 MOhm" 1, "TBD" 1`; past three texts the cell says how many more, and `Note` lists them all). The tool does not judge pass or fail: a written result counts whatever it says, and the texts show what was written. The columns `Result` and the tool columns are found by their headings, so an inserted column (a measured value) is not read as the result; a sheet without a heading `Result` reads `cannot be read`. A row typed again for a test (a retest after rework) is one test with two results, and a row that is no row of the export (a note) is named in `Note` and not counted. `not exported` (no plan), `plan changed since export` (a row of the harness is missing in the plan or a test row differs: a wire, a pin or a signal changed, so the results were written for other tests; `Note` says how many), `<n> of <m> written (plan of rev A)` (the tests are the same, but the `Version` on the `Cover` of the plan is not the revision of the harness now: the results were measured on the article of that revision; not counted in the total), `no tests` (the harness has no test) or `cannot be read` (`Note` says why). When the plan holds no result and `<stem>.xlsx` or `<stem>.xls` is next to it, or the plan has a copied sheet such as `Test (2)`, `Note` says that the results may be there. Sorting the rows of the sheet does not matter. |
 | `Note` | Why the outputs are not current, why the test results are not counted, or why the harness cannot be read. |
 
 The config folder is the one of `--config`, else the folder `config` in `DIR` when it exists (as the Workbench finds it next to a harness), else none: then each harness has the `config-missing` blocker. The first line of the text names the config folder and the outputs folder. A value that is not given prints as `-` in the text, stays empty in `.csv` and `.tsv`, and reads `to fill in` in the `.ods` (one sheet `Status`, the same bytes each time). With `--release`, the text lists the open blockers of each harness under the table; with `--export`, they go to the standard error stream.
@@ -178,16 +178,20 @@ A harness that cannot be read is a row with its problem in `Note`; the other har
 
 **Inline pairs.** An inline, bulkhead or separation connector names the harness and the connector it plugs into (sidecar `mates_harness` and `mates_connector`, see [Inline connectors](META_FORMAT.md#inline-connectors)). The command checks each such pair across the folder. A pair that does not match is the warning `inline-pair`: the sidecar gives `mates_harness` without `mates_connector`, the other harness is not in the folder or cannot be read, it has no such connector, that connector does not name this one back, or the two connectors have different pin names (reported once, on the connector that sorts first). The text lists these warnings under `Inline pairs (warnings):`, one line each (`W010.yml P5: ... (inline-pair)`); the summary adds `<n> inline pairs do not match.`; the JSON adds the key `inline_pairs` (each with `code`, `harness`, `connector`, `message`), only when there is one. They are not release blockers: the other harness may not be drawn yet.
 
-The summary under the table adds the test results of the project, `Tests: <n> of <m> written`, over the plans that are counted, and names the others (`Tests: 12 of 40 written (2 not exported, 1 plan changed since export)`). An empty `Result` column is visible this way: a harness is not taken as tested because its plan exists. The summary ends with the mass of the project: `Mass: <total> g.` when every line of every harness has a mass, else `Mass: at least <total> g, incomplete (<n> lines without a mass, <k> harnesses not counted)` (a harness that cannot be read is not counted).
+**Link lines.** When the folder has a block diagram `system.blocks.yaml` whose links have an interface type with `lines` (see [Lines a link must carry](BLOCKS_FORMAT.md#lines-a-link-must-carry)), the command compares each harness that builds such a link with the lines, as `blocks verify` does. A line with no wire is the warning `link-line-missing`, added to the `Warnings` of the harness. The text lists them under `Link lines (warnings):` (`W105.yml: WARNING link-line-missing IF-8: RS422 TM/TC (data): no wire for SYNC in W105 (signal names seen: ...)`); the summary adds `<n> links miss a line.`; the JSON adds the key `link_lines` (each with `harness`, `interface`, `missing`, `message`), only when there is one. They are not release blockers. A diagram that cannot be read or has an error is left out here (`blocks check` says why).
+
+**Redundant pairs.** When the folder has a block diagram (`system.blocks.yaml`) whose links are marked as redundant pairs (`redundant_with`, see [Redundant pairs](BLOCKS_FORMAT.md#redundant-pairs)), the command lists under the table, as `Redundant pairs (warnings):`, each pair whose two links are built in the same harness or pass the same box connector (`redundant-shared`), and the summary counts them (`1 redundant pair shares a harness or connector.`). The JSON has the key `redundant_shared` (one object per warning: `severity`, `code`, `target`, `message`) only when there is one. They are warnings: the exit code does not change, and a diagram with an error, or a harness that cannot be read, gives none.
+
+The summary under the table adds the test results of the project, `Test results: <n> of <m> rows filled in, in <k> of <h> plans`, over the plans that are counted, and names the others (`Test results: 12 of 40 rows filled in, in 2 of 14 plans (12 not exported)`). A filled-in row is not a passed test: the JSON gives each distinct `Result` text with its count (`tests.results` per harness and for the project), and File > Project report… lists them in the sheet `Test results`. An empty `Result` column is visible this way: a harness is not taken as tested because its plan exists. The summary ends with the mass of the project: `Mass: <total> g.` when every line of every harness has a mass, else `Mass: at least <total> g, incomplete (<n> lines without a mass, <k> harnesses not counted)` (a harness that cannot be read is not counted).
 
 The JSON (`--json`) has the keys `format` (`hds-project-status`), `format_version` (`1`), `folder`, `config` and `outputs` (relative to the folder), `ready`, `ok`, `summary`, `mass` (`mass_g` as exact decimal text, `complete`, `lines_without_mass`, `harnesses_not_counted`), `tests` (`written` and `total` over the plans that are counted, `plans`: the count of plans in each state) and `harnesses`. Each harness has `file`, `kind`, `revision`, `ready` and either `problem` (it cannot be read) or `counts` (`errors`, `warnings`, `not_checked`, `blockers`), `blockers` (as in the release check), `mass` (`mass_g`, `complete`, `lines_without_mass`), `outputs` (`status` and `notes`) and `tests` (`status`: `written`, `not exported`, `plan changed since export`, `no tests` or `cannot be read`; `written`, `total`, and `note` when there is one).
 
-Exit code: `0` when every harness can be read and has no open error; with `--release`, when every harness can be read and has no release blocker. Else `1`. A folder that does not exist or holds no `.yml` file, and a config or outputs folder that does not exist, gives `1`. The Workbench shows the table as the sheet *Status* of File > Project report…, and the head of the System tab gives the total of the test results (`Tests: 12 of 40 written`) while it shows the status of the harnesses.
+Exit code: `0` when every harness can be read and has no open error; with `--release`, when every harness can be read and has no release blocker. Else `1`. A folder that does not exist or holds no `.yml` file, and a config or outputs folder that does not exist, gives `1`. The Workbench shows the table as the sheet *Status* of File > Project report…, and the head of the System tab gives the total of the test results (`Test results: 12 of 40 rows filled in, in 2 of 14 plans`, with `plans in out/` when they are in a subfolder) while it shows the status of the harnesses.
 
 ## harness-design-studio plan
 
 ```
-harness-design-studio plan [--meta META] [--config CONFIG] [-o OUTPUT] file
+harness-design-studio plan [--meta META] [--config CONFIG] [-o OUTPUT] [--force] file
 ```
 
 Writes the harness plan (`.ods`) and then verifies it with an independent reader.
@@ -196,6 +200,9 @@ Writes the harness plan (`.ods`) and then verifies it with an independent reader
 | --- | --- |
 | `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
 | `-o`, `--output OUTPUT` | The `.ods` file. Default: `<file>.ods` next to the `.yml` file. The command makes the folder if it does not exist. |
+| `--force` | Replace a plan that holds written test results. A copy of the old plan is kept first. |
+
+When the `.ods` file is a plan that holds written test results (a `Result` cell with text in the sheet `Test`), the command writes nothing: it prints `<file> holds <n> written test results; nothing written.` on the standard error stream and gives code `1`. With `--force` it replaces the plan and keeps the old one with its results as `<stem>.results-<date>.ods` next to it (`<stem>.results-<date>-2.ods` when a copy of that day exists: a copy is never overwritten), and prints `kept a copy of the old plan as <path>`.
 
 The plan starts with the sheets in the layout of the plan of HDS 5.3.0:
 
@@ -282,7 +289,7 @@ When the harness has no revision, the command prints `<file>: the WireViz metada
 
 Open DRC errors do not stop the export. The command prints `design rules: <n> open error(s), see <stem>.drc.txt (export goes on)` on the standard error stream and gives code `0`, or code `1` with `--strict`. Read `<stem>.drc.txt` before you hand the outputs over. With `--release`, the command also prints `release check: <n> blocker(s) (--release: code 1)` and each blocker on the standard error stream and gives code `1`.
 
-When an output that the last export wrote into the folder was changed after it (for example a harness plan that people filled in), the command writes nothing. It prints `<path> was changed after the last export.` for each such file and gives code `1`. Save a copy of the file, then export again with `--force`.
+When an output that the last export wrote into the folder was changed after it (for example a harness plan that people filled in), or the plan `<stem>.ods` in the folder holds written test results (also when `plan` made it), the command writes nothing. It prints `<path> was changed after the last export.` for each such file (`<path> holds <n> written test results.` for the plan) and gives code `1`. With `--force` it replaces them; the old plan is kept first as `<stem>.results-<date>.ods` (never overwritten) and the command prints `kept a copy of the old plan as <path>`. Save a copy of any other changed file before you use `--force`. The Export window of the Workbench asks the same (*Replace them*), names the written test results of the plan, and keeps the same copy.
 
 The command removes the provenance file of the last export first and writes the new one last. A folder that an export left half made has no provenance file, and `export --check` says so.
 
@@ -809,7 +816,9 @@ When your config folder has another name than `config`, change the `fileMatch` p
 ```
 harness-design-studio library list [search] [--search TEXT] (--dir DIR | --config DIR)
 harness-design-studio library add entry file (--dir DIR | --config DIR)
-harness-design-studio library update file connector (--dir DIR | --config DIR) [--force]
+harness-design-studio library update file (connector... | --all) (--dir DIR | --config DIR) [--force]
+harness-design-studio library update --project DIR entry (--dir DIR | --config DIR) [--dry-run] [--force]
+harness-design-studio library used [entry] [--project DIR] (--dir DIR | --config DIR) [--json]
 harness-design-studio library save file item (--dir DIR | --config DIR) [--name NAME] [--replace]
 harness-design-studio library devices (--dir DIR | --config DIR)
 harness-design-studio library add-device file device [--connector ID]... [--all] (--dir DIR | --config DIR)
@@ -819,20 +828,23 @@ harness-design-studio library import-kicad netlist --list [--config DIR]
 harness-design-studio library import-templates templates [--replace] [--by-position] (--dir DIR | --config DIR)
 ```
 
-Uses a connector library. A library holds connectors and cables. The `action` is `list`, `add`, `update`, `save`, `devices`, `add-device`, `import-device`, `import-kicad` or `import-templates`.
+Uses a connector library. A library holds connectors and cables. The `action` is `list`, `add`, `update`, `used`, `save`, `devices`, `add-device`, `import-device`, `import-kicad` or `import-templates`.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `list`: list the devices, connectors and cables. `add`: add the connector or the cable of an entry to a harness. `update`: take the library version of a connector that came from the library (see [Library drift](#library-drift)). `save`: save a connector or a cable of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. `import-kicad`: make a device from a KiCad netlist. `import-templates`: write the part templates of the tool format to the library. See [Devices](#devices), [A device from a KiCad netlist](#a-device-from-a-kicad-netlist) and [The part templates of the tool format](#the-part-templates-of-the-tool-format). |
+| `action` | `list`: list the devices, connectors and cables. `add`: add the connector or the cable of an entry to a harness. `update`: take the library version of a connector that came from the library (see [Library drift](#library-drift)). `used`: list the harnesses of a project that use a library entry (see [Where an entry is used](#where-an-entry-is-used)). `save`: save a connector or a cable of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. `import-kicad`: make a device from a KiCad netlist. `import-templates`: write the part templates of the tool format to the library. See [Devices](#devices), [A device from a KiCad netlist](#a-device-from-a-kicad-netlist) and [The part templates of the tool format](#the-part-templates-of-the-tool-format). |
 | `search` | `list` only: list only the items that contain each word of `search` in the entry name, a part number (WireViz `pn` or `mpn`, sidecar `part_id`), the type, the subtype, the sidecar `manufacturer`, a pin or a pin label; for a cable, in the name, a part number (also the `part_id` of each wire), the type, the gauge or the `manufacturer`. Case does not matter. |
 | `--search TEXT` | `list` only: the same as `search`. Give `search` or `--search`, not both (code `2`). |
 | `entry` | `add` only: the entry name, see below. |
-| `file` | The WireViz `.yml` file of the harness. `add`, `update` and `add-device` change it; `save` reads it. |
-| `connector` | `update` only: the connector of the harness. Its sidecar field `library` names the entry. |
+| `file` | The WireViz `.yml` file of the harness. `add`, `update` and `add-device` change it; `save` reads it (and records the new `library_hash` of a connector saved under its own entry name). |
+| `connector` | `update` only: the connectors of the harness (one or more). The sidecar field `library` of each names its entry. Or give `--all`. |
 | `--force` | `update` only: take the library version also when the connector was changed in this harness since the add (see [Library drift](#library-drift)). |
+| `--project DIR` | `update`: update the entry (given in place of `file`) in each harness of the project folder `DIR` that uses it. `used`: the project folder (default: the current folder). See [Where an entry is used](#where-an-entry-is-used). |
+| `--dry-run` | `update --project` only: print what the update would change and write nothing. |
+| `--json` | `used` only: print JSON (`folder`, `uses` with `harness`, `file`, `connector`, `entry`, `state`, `differences`, and `unreadable`). |
 | `device` | `add-device` only: the device name, the entry file name without `.yml`. |
 | `--connector ID` | `add-device`: add the connector `ID` of the device. `import-kicad`: import the connector part `REF` (its reference designator, for example `J101`). Give it one time for each connector. Without it, `add-device` adds each connector that `exclude` of `library.json` does not exclude, and `import-kicad` imports the parts that start ticked. |
-| `--all` | `add-device`: add each connector of the device, also the excluded ones. `import-kicad`: import each connector part of the netlist. Give `--connector` or `--all`, not both (code `2`). |
+| `--all` | `update`: update each connector of the harness whose sidecar names a library entry, instead of the connectors given. `add-device`: add each connector of the device, also the excluded ones. `import-kicad`: import each connector part of the netlist. Give `--connector` or `--all`, not both (code `2`). |
 | `--list` | `import-kicad` only: list the connector parts of the netlist and write nothing. |
 | `table` | `import-device` only: the device table, a `.csv` file in UTF-8 or an `.ods` file. |
 | `netlist` | `import-kicad` only: the KiCad netlist, a `.net` file (S-expression, KiCad 5 to 9). |
@@ -890,7 +902,7 @@ connections:
 
 The Workbench uses the same rule. A library part that you add to a harness keeps the path of its picture; the Preview shows the picture before the save. **Save** and **Save as** copy each picture that the harness uses next to the `.yml` file, and **Export** copies them into the export folder.
 
-In the Workbench, click **Insert > Connector library…** (Ctrl+L). The window does not block the main window. It has the library folder, a search box, the list of entries and a preview of the pins of the selected entry (pin, pin label and pin data). **Add to harness** adds the selected entry in one undo step. **Save selection** saves the selected connector of the harness to the library, with the entry name that you type (default: the connector name). **Update from library** takes the library version of the selected connector in one undo step (see [Library drift](#library-drift)). When the connector was changed in this harness since the add, it first lists what it would overwrite and asks: **Take library version** or **Keep my edit** (the default, also Esc). The window takes the folder from `library.json` of the config folder (**Design > Config and parts…**), when there is one. **Add connector** (Ctrl+K) lists the connectors of the same folder in its first field, **From library**, and adds the picked one in the same way; its button **Library…** opens this window.
+In the Workbench, click **Insert > Connector library…** (Ctrl+L). The window does not block the main window. It has the library folder, a search box, the list of entries and a preview of the pins of the selected entry (pin, pin label and pin data). **Add to harness** adds the selected entry in one undo step. **Save selection** saves the selected connector of the harness to the library, with the entry name that you type (default: the connector name). **Update from library** takes the library version of each selected connector in one undo step (see [Library drift](#library-drift)). When a connector was changed in this harness since the add, it first lists what it would overwrite (for several connectors, in one question, connector by connector) and asks: **Take library version** or **Keep my edit** (the default, also Esc; the other selected connectors are still updated). When both the entry and the harness changed, the question says that the list mixes both changes and offers **Show the library entry**, which selects the entry in the window to compare. **Save selection** under the entry name that the connector names records the new hash of the entry in the harness (one undo step). The window takes the folder from `library.json` of the config folder (**Design > Config and parts…**), when there is one. **Add connector** (Ctrl+K) lists the connectors of the same folder in its first field, **From library**, and adds the picked one in the same way; its button **Library…** opens this window.
 
 Examples:
 
@@ -908,7 +920,9 @@ harness-design-studio library add power_connector harness.yml --dir library
 A connector that `add`, `add-device` or the Workbench adds from the library keeps the name of its entry in the sidecar field `library` (see [connectors](META_FORMAT.md#connectors)). The rule `library-drift` of `harness-design-studio drc` compares the connector with the entry in the library folder of `library.json` and gives one warning for each connector that differs, with which side changed and what differs, for example `J1 differs from its library entry dsub9_female (the library entry changed since the add; the connector was not edited here): pin label of pin 1: PWR in the harness, PWR_28V in the library`. The side comes from the sidecar field `library_hash` that the add records; without it the warning says that it cannot tell. What it compares is in [Library drift](META_FORMAT.md#library-drift).
 
 - `update` takes the library version of the connector: the WireViz attributes and pins of the entry, its pin labels, the part fields of the sidecar, and the interface fields and pin data that the entry gives. The name, the wires, the mates, the label and the check record of the connector stay, and so do the pin labels and the pin data that the entry does not give. It prints `updated J1 from the library entry dsub9_female:`, one line for each difference that it took, then `wrote <path>` for the `.yml` file and the sidecar (with one `.bak` backup).
-- A connector that was changed in this harness since the add (the warning says *changed in this harness* or both sides) is not changed without `--force`: the update would undo that change. The command prints the list of what it would overwrite and `Give --force to take the library version anyway; nothing was changed.` to the error output, gives code `1` and writes nothing. With `--force` it takes the library version. The update records the hash of the entry in `library_hash`.
+- `update FILE J1 J2 …` takes several connectors, and `update FILE --all` each connector whose sidecar names an entry, with the files written once. It is all or nothing: when one connector cannot be updated, nothing is written.
+- A connector that was changed in this harness since the add (the warning says *changed in this harness* or both sides) is not changed without `--force`: the update would undo that change. Only what the entry gives counts as a change: the harness's own pin labels and pin data where the entry gives none do not. The command prints the list of what it would overwrite and `Give --force to take the library version anyway; nothing was changed.` to the error output, gives code `1` and writes nothing. With `--force` it takes the library version. The update records the hash of the entry in `library_hash`.
+- `save FILE J1 --name ENTRY --replace` under the entry name that the connector's sidecar `library` names (to correct the library from the harness) also records the hash of the saved entry in the harness sidecar and prints `wrote <path>` for it, so the warning goes.
 - A connector that matches its entry is not changed: the command prints `J1 matches the library entry dsub9_female; nothing to update` and writes nothing.
 - A connector without the field `library`, an entry that the library does not have, a pin with a wire that the entry does not have, or a result that WireViz refuses gives code `1`, and nothing is written.
 
@@ -918,12 +932,31 @@ Example:
 harness-design-studio library update harness.yml J1 --config config
 ```
 
+### Where an entry is used
+
+When the library keeper corrects an entry, for example a part number after an ICD change, `used` lists each harness of the project folder that uses it, and `update --project` updates them all at once. The list comes from the files: the `.yml` files of the project folder (not of its subfolders) whose sidecar field `library` names the entry.
+
+- `used ENTRY --project DIR` prints `OBC:J1: Used in 3 harnesses (1 changed here) of DIR`, then one line for each connector with its state: `same`, `library changed`, `changed here`, `both` (the library changed and the connector was changed here), `differs` (the sidecar has no `library_hash` to tell which side changed) or `not in the library`. Without `ENTRY` it lists each entry that a harness uses. A harness that cannot be read is named on the error output, and the code is `1`.
+- `update --project DIR ENTRY` takes the library version of the entry in each harness that uses it, as `update` does for one harness, and writes each harness once (with one `.bak` backup). It prints `W101: updated from the library entry OBC:J1:` with each difference, then `wrote <path>`; a harness that matches prints `nothing to update`.
+- A harness with a connector that was changed in that harness since the add (`changed here` or `both`) is left as it was without `--force`: the update would undo that change. The command names it (`W102: left as it was: OBC_J1 was changed in this harness since the add; ...`), still writes the other harnesses, and gives code `1`. A harness that cannot take the update is left in the same way with its reason.
+- `--dry-run` prints what each harness would get (`would update`, or `would keep` and why) and writes nothing.
+- With `--project`, give the entry only: connectors or `--all` give code `2`. An entry that the library does not have, or a project folder that does not exist, gives code `1`.
+
+In the Workbench, **Insert > Connector library…** shows under a selected connector entry the harnesses of the folder of the open harness that use it, with their state (*Used in 2 harnesses of flatsat (1 changed here): W101 OBC_J1 (library changed); ...*). **Update harnesses of the project…** lists the harnesses that differ, with a tick each: a harness changed here starts unticked and says why; the open harness with unsaved edits cannot be ticked (save or undo first). **Update ticked harnesses** writes each ticked harness once with its `.bak`; the open harness is updated in one step of **Undo** and saved.
+
+Example:
+
+```
+harness-design-studio library used OBC:J1 --project flatsat --config flatsat/config
+harness-design-studio library update --project flatsat OBC:J1 --config flatsat/config --dry-run
+```
+
 ### Devices
 
 A device is an entry file of the library with all the connectors of one unit, for example the board computer `OBC`. Each entry file is a device: the device name is the file name without `.yml`. A device is a group of WireViz connectors. It is not a model of the unit. The sidecar of the entry file holds the interface name of each connector (`interface`), the type and gender of the device's own connector (`box_type`, `box_gender`, in your team's words; an add copies them and the plan shows them on the `CON_` sheet) and the pin data (`function`, `direction`, `level`, `description`). See [connectors](META_FORMAT.md#connectors) and [pins](META_FORMAT.md#pins).
 
-- `devices` prints one line for each device (`OBC: 3 connectors`), then one line for each connector: the type, the count of pins and the interface. A connector that `exclude` of `library.json` excludes has `(excluded)`.
-- `add-device` gives each connector the name `<DEVICE>_<CONNECTOR>`, for example `OBC_J101`. It sets `mates_device`, `mates_connector` and `library` in the sidecar (`OBC`, `J101` and `OBC:J101`) and copies the WireViz attributes, the interface and the pin data. If a name is taken in the harness, or the device has no connector of that name, the command changes nothing and gives code `1`. It prints `added OBC_J101, OBC_J102 from the device OBC`, then `left out (exclude of library.json): J1` when it left out excluded connectors, then `wrote <path>` for the `.yml` file and the sidecar (with one `.bak` backup). The new connectors have no wire.
+- `devices` prints one line for each device (`OBC: 3 connectors`), then one line for each connector: the type, the count of pins and the interface. A connector that `exclude` of `library.json` excludes has `(excluded)`. An entry file with no connector and no cable is a device with no ports yet (`PCDU: no connector yet`): the System tab leaves it so when the last port of a block is removed, so that the block keeps its device.
+- `add-device` gives each connector the name `<DEVICE>_<CONNECTOR>`, for example `OBC_J101`. It sets `mates_device`, `mates_connector` and `library` in the sidecar (`OBC`, `J101` and `OBC:J101`) and copies the WireViz attributes, the interface and the pin data. If a name is taken in the harness, the device has no connector of that name, or the device has no connector at all yet, the command changes nothing and gives code `1`. It prints `added OBC_J101, OBC_J102 from the device OBC`, then `left out (exclude of library.json): J1` when it left out excluded connectors, then `wrote <path>` for the `.yml` file and the sidecar (with one `.bak` backup). The new connectors have no wire.
 - `import-device` reads a device table and writes `<NAME>.yml` and `<NAME>.meta.yaml` into the library folder. The command reads the new file again with WireViz before it stops.
 - `import-kicad` reads the connector parts of a KiCad netlist and writes them as a device in the same way. See [A device from a KiCad netlist](#a-device-from-a-kicad-netlist).
 
@@ -1028,11 +1061,11 @@ harness-design-studio library import-templates templates --dir library
 ## harness-design-studio import-tool
 
 ```
-harness-design-studio import-tool file [--templates FILE]... [--without-templates] [--by-position] [--length-unit m|mm] -o OUT.yml
+harness-design-studio import-tool file [--templates FILE]... [--without-templates] [--by-position] [--length-unit m|mm] [--dry-run] [--replace-sidecar] -o OUT.yml
 harness-design-studio import-tool file... | FOLDER [options as above] -o OUT_FOLDER
 ```
 
-Imports a harness file of the tool format (see below) as a pure WireViz `.yml` file with its sidecar `OUT.meta.yaml`. Upstream WireViz reads and draws the result; `drc`, `plan` and the Workbench read it as each other harness. The command works offline and writes only `OUT.yml`, `OUT.meta.yaml` (a `.bak` of an old one) and the pictures of the parts next to `OUT.yml`.
+Imports a harness file of the tool format (see below) as a pure WireViz `.yml` file with its sidecar `OUT.meta.yaml`. Upstream WireViz reads and draws the result; `drc`, `plan` and the Workbench read it as each other harness. The command works offline and writes only `OUT.yml`, `OUT.meta.yaml` (a `.bak` of an old one) and the pictures of the parts next to `OUT.yml`. Over a harness that is there, it keeps the HDS data of its sidecar (see [A new revision over a harness](#a-new-revision-over-a-harness)).
 
 | Option | Meaning |
 | --- | --- |
@@ -1041,7 +1074,9 @@ Imports a harness file of the tool format (see below) as a pure WireViz `.yml` f
 | `--without-templates` | Import a part whose template is not found with only the pins and wires that the harness uses, and no type or part number. The part gets a WireViz note `Template <name> not found` (on the drawing), and the first note of the command says so. A part that no wire uses is left out (a note). |
 | `-o OUT.yml`, `--output OUT.yml` | The WireViz file to write. It must end with `.yml` or `.yaml` and must not be an input file (code `2`). With several files or a folder, or when `-o` is a folder that is there, `-o` is the output folder (made if it is not there); a name that ends with `.yml` gives code `2`. |
 | `--by-position` | Read a `pinlevel` or `pinfunction` list with more or fewer values than pins in the order of the pins, as the tool reads it. Without it, such a list is not written (a note), because its values may not belong to the pins they would land on. |
-| `--length-unit m`, `--length-unit mm` | The unit of the cable lengths without a unit (`length: 100.0`). The unit is written into the `.yml` (`length: 100` with `length_unit: mm`), with a note for each cable. Without it, such a length stays as written, a note says that WireViz reads it in metres, the last line says how many lengths have no unit, and the exit code is `3` (the files are written all the same), so that a script sees it. The command does not guess the unit: a length in mm read as m orders 1000 times the wire. A length with its unit, and a length of 0, do not change. |
+| `--dry-run` | Print the notes and, over a harness that is there, the change list; write nothing. The exit code is the same as without it. |
+| `--replace-sidecar` | Over a harness that is there, write a new sidecar with only the keys of the import, the old way (the old sidecar stays as `.bak`). Without it, the HDS data of the old sidecar is kept. |
+| `--length-unit m`, `--length-unit mm` | The unit of the cable lengths without a unit (`length: 100.0`). The unit is written into the `.yml` (`length: 100` with `length_unit: mm`), with a note for each cable. Without it, such a length is not written into the `.yml` (WireViz would read it in metres): a note names the value, the rule `length-missing` reports the cable at each Check until the length is typed with its unit, the last line says how many lengths were not written, and the exit code is `3` (the files are written all the same), so that a script sees it. The command does not guess the unit: a length in mm read as m orders 1000 times the wire. A length with its unit, and a length of 0, do not change. |
 
 The command prints `note: ...` for each note, then `wrote <path>` for each file. Read the notes: they tell what the import did not take over, and what you must check. In a note, a name with a comma is in quotes (`"Single wire, PTFE, red"` is one cable).
 
@@ -1054,6 +1089,28 @@ harness-design-studio import-tool EXAMPLE_harness.yaml --templates templates -o 
 harness-design-studio drc example.yml
 harness-design-studio import-tool harnesses --length-unit mm -o imported
 ```
+
+### A new revision over a harness
+
+When `OUT.yml` is there already (you imported the harness before and kept working on it in HDS), the import keeps its HDS data. The import makes only the pin `level` (from `pinlevel`) and `function` (from `pinfunction`) of the sidecar. Every other key of the old sidecar stays: `harness.implements`, `harness.reqs`, `harness.label`, `harness.kind`, each key of a connector (`mates_device`, `mates_harness`, `checked_by`, `checked_on`, `checked_sha256`, `library`, `library_hash`, `reqs`, ...), the other keys of a pin (`notes`, `role`, ...), the wires, the waivers and the layout.
+
+- A key whose connector, pin, cable or wire the new file does not have is **dropped** and listed. A `rows` that names a pin the connector no longer has is dropped too.
+- When the new file gives a level (or a function) for a pin of a connector, the levels (or functions) of that connector come from the new file: a changed value is **replaced**, and the value of a pin that the new file gives none for is dropped. A connector for which the new file gives no level keeps its levels.
+- A check record of a connector that changed stays; `drc` then says that the connector changed since it was checked.
+
+Before it writes, the command prints the change list: a summary line, then the dropped and replaced keys (first, so that you do not miss them), the harness changes (`hds.diff`: connectors, pins, cables, wires and connections added, removed or changed) and the kept keys:
+
+```
+Import over W101.yml: harness 0 added, 0 removed, 1 changed; sidecar 10 kept, 1 replaced, 3 dropped.
+dropped  connectors.Socket red [EX-PWR] (mates_device: PSU, label: P-RED): the new file has no connector Socket red [EX-PWR]
+replaced pins.uD9F [EX1; DEV-A].4.level: RS422 -> LVDS
+changed  pin uD9F [EX1; DEV-A]:9
+           label: "TX_N" -> "TX_M"
+kept     harness.implements: [IF-1]
+kept     connectors.D9M [EX2; DEV-B].mates_device: DEV-B
+```
+
+`--dry-run` prints the list and writes nothing. `--replace-sidecar` writes a new sidecar instead. When the old harness or its sidecar cannot be read, the command stops with code `1` and changes nothing: correct the file, or give `--replace-sidecar`. With many files, each file over a `.yml` that is there gets the same, and its change list is printed under its name.
 
 ### Many files at once
 
@@ -1069,10 +1126,10 @@ FILE                              NOTES  BARE LENGTHS  PROBLEM
 EXAMPLE_HTV32-inside.yaml         2      0             -
 EXAMPLE_SAT_RW-D01-P02-H101.yaml  5      2             -
 EXAMPLE_TH1-VRW_StandAlone.yaml   -      -             EXAMPLE_TH1-VRW_StandAlone.yaml, line 14: the part template *microd25mpigtail is not found ...
-Lengths without a unit (WireViz reads them in metres) in 1 of the files: import again with --length-unit m or --length-unit mm to write the unit.
+Lengths without a unit in 1 of the files, not written (WireViz would read them in metres; the notes above name the values); Check reports them (length-missing) until the length is typed with its unit. Or import again with --length-unit m or --length-unit mm to write them with the unit.
 ```
 
-Without `--length-unit`, the column `BARE LENGTHS` gives the number of cable lengths without a unit of each file, and the last line says how many files have them. Two files with the same name, or an output file that would replace an input file, are problems of that file. An old `.yml` in the folder is replaced; the old file stays as `<file>.bak`. The code is `0` when every file was imported, `1` when one was not, and `1` when the folder holds no harness file; `3` when every file was imported but lengths stay without a unit (no `--length-unit`). The Workbench asks for the unit before it writes, and with several files it also offers **Choose per file…**, which asks for each file.
+Without `--length-unit`, the column `BARE LENGTHS` gives the number of cable lengths without a unit of each file, and the last line says how many files have them. Two files with the same name, or an output file that would replace an input file, are problems of that file. An old `.yml` in the folder is replaced; the old file stays as `<file>.bak`. The code is `0` when every file was imported, `1` when one was not, and `1` when the folder holds no harness file; `3` when every file was imported but lengths without a unit were not written (no `--length-unit`). The Workbench asks for the unit before it writes, and with several files it also offers **Choose per file…**, which asks for each file.
 
 ### The tool format
 
@@ -1102,7 +1159,7 @@ What the import does:
 | A text with an HTML link (`<a href=...>`, for example in `mpn`) | Kept as text; a note says that it holds a link. Harness Design Studio never opens it. |
 | `metadata.company` with HTML (a picture tag of a logo) | WireViz writes this field into the title block of its HTML page as it is. The logo stays as a local picture: a new `<img>` tag with only its path, `width`, `height` and `alt`. A path inside the folder of the harness stays; a path out of it (`../templates/logo/x.png`) becomes `logo/x.png`. The import finds the picture next to the harness or the templates, and the save copies it next to the `.yml` (a note). A logo that is not found keeps its path, and a note says where to put the picture. A link (`http:`, `data:`, ...) or a file that is no picture is not kept: hds opens no link. Other HTML loses its tags; only its text stays. The logo is your own local file: hds never uploads it. A save to another folder and an HTML page in another output folder copy the logo too. The cover of the harness plan shows only the text of the field. The other `metadata` keys (`title`, `pn`, `authors`, `revisions`, `template`) stay. |
 | Cable `length: 0` (or `0.0`) | The empty value of the tool: not written (a note). |
-| Cable `length` without a unit (`100.0`) | Kept, and a note says that WireViz reads it in metres (`m`). With `--length-unit` (the Workbench asks), the unit is written into the `.yml`, with a note. |
+| Cable `length` without a unit (`100.0`) | Not written (WireViz would read it in metres); a note names the value, and `length-missing` reports the cable at each Check. With `--length-unit` (the Workbench asks), the length is written with the unit into the `.yml`, with a note. |
 | Cable `gauge` without a unit (`24`) | Not written. A note says to give it with its unit, for example `24 AWG` or `24 mm2`. |
 
 Limits: 5 MB for each harness or templates file, 20 MB for each picture. The command reads YAML with the safe loader only. A key that one mapping of one file holds twice gives code `1` with the file and the line.
@@ -1112,32 +1169,42 @@ Limits: 5 MB for each harness or templates file, 20 MB for each picture. The com
 ```
 harness-design-studio blocks check [DIR] [--config DIR] [--json]
 harness-design-studio blocks list [DIR] [--export FILE] [--json]
-harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT] [--subsystem NAME]
-harness-design-studio blocks verify [DIR] [--model MODEL] [--json]
+harness-design-studio blocks export [DIR] [--svg] [--png] [--pdf] [--paper A3|A4] [-o OUT] [--subsystem NAME]
+harness-design-studio blocks verify [DIR] [--model MODEL] [--json] [--tie [--dry-run]]
 harness-design-studio blocks diff [DIR] --since REV [--export FILE]
 harness-design-studio blocks rename OLD NEW [DIR] [--config DIR] [--only-here] [--dry-run]
+harness-design-studio blocks import-list FILE [DIR] [--config DIR] [--remove] [--dry-run]
+harness-design-studio blocks new-harness IF ... [DIR] [--model MODEL] [--config DIR] [--dry-run]
+harness-design-studio blocks new-harness --not-built [DIR] [--model MODEL] [--config DIR] [--dry-run]
 ```
 
-Checks, lists, draws, verifies and compares the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
+Checks, lists, draws, verifies and compares the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness `.yml`; only `rename` and `verify --tie` change sidecars, after their list, and `new-harness` writes new harness files, never over a file. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
 
-The `action` is `check`, `list`, `export`, `verify`, `diff` or `rename`. The systems engineer draws the diagram on the System tab of the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
+The `action` is `check`, `list`, `export`, `verify`, `diff`, `rename`, `import-list` or `new-harness`. The systems engineer draws the diagram on the System tab of the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG. `verify`: compare the harnesses of the folder with the planned interfaces. `diff`: list what changed in the diagram since a Git revision. `rename`: give a block or a subsystem a new name, in the diagram and in the sidecars that name it. |
+| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG (or a PDF page). `verify`: compare the harnesses of the folder with the planned interfaces. `diff`: list what changed in the diagram since a Git revision. `rename`: give a block or a subsystem a new name, in the diagram and in the sidecars that name it. `import-list`: read back a list of `list --export` that was changed in a spreadsheet. `new-harness`: make a new harness file for each of several interfaces. |
+| `IF ...` | `new-harness` only: the interface ids (`IF-1 IF-2`). The last word is the project folder `DIR` when it is a folder. Not with `--not-built`. |
+| `--not-built` | `new-harness` only: every interface that no harness of its kind builds yet (with `--model`, every interface that the model needs). |
 | `old`, `new` | `rename` only (`OLD`, `NEW`): the name of the block or subsystem now, and its new name. |
 | `DIR` | The project folder that holds `system.blocks.yaml`. Default: the current folder. A folder without the file gives code `1`. |
 | `--config DIR` | The config folder whose `types.json` gives the block types, models and interface types of the project ([Your own types](BLOCKS_FORMAT.md#your-own-types)); for `check` also the folder whose `library.json` gives the connector library and whose `requirements.csv` lists the known requirement IDs. Default: the folder `config` in the project folder. The `library` of each block must name a device of that library. Without a library folder, the library links are *not checked* (the summary says so). An ID in `reqs` of a block or an interface that `requirements.csv` does not list is the warning `req-unknown`; without the file, the requirement IDs are *not checked*. |
 | `--json` | `check`: the result as JSON (`file`, `errors`, `warnings`, `library`, `requirements`, `problems`). `list`: the list as JSON on the standard output (see [The list as JSON](BLOCKS_FORMAT.md#the-list-as-json)). `verify`: the result as JSON (see [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram)). |
-| `--model MODEL` | `verify` only: show the state for one model (`FM`, `EM`, `QM`, `Flatsat` or a model of `config/types.json`); an interface to an EGSE, GSE or facility block counts for every model. Default: every model. |
+| `--tie` | `verify` only: after the result, list the harnesses that are tied to their interfaces by interface name only and write the ids into their sidecars (`harness.implements`), so the tie no longer depends on names ([Tie by id](BLOCKS_FORMAT.md#harnesses-against-the-diagram)). Each sidecar keeps a `.bak` and its comments. A harness that the names do not tie without doubt is listed with the reason and left. Prints `tie by id:` with one line per sidecar, then `tied N harnesses by id`. Not with `--json`. |
+| `--model MODEL` | `new-harness`: the kind of the new harnesses (a model or a harness kind of the project); without it, each interface gets the first model it needs that no harness builds yet, and a link to an EGSE, GSE or facility block the first kind of the project. `verify`: show the state for one model (`FM`, `EM`, `QM`, `Flatsat` or a model of `config/types.json`); an interface to an EGSE, GSE or facility block counts for every model. Default: every model. |
 | `--export FILE` | `list`: write the list to a file. The suffix chooses the format: `.txt` (the text of the standard output), `.csv`, `.ods` (the sheet *Interfaces*, and the sheets *Block fields*, *Interface fields* and *Field sums* when the diagram has [own fields](BLOCKS_FORMAT.md#your-own-fields)) or `.json`. The CSV and the sheet *Interfaces* get one more column per own field of the interfaces. Not with `--json`. `diff`: also write the changes to `.ods` (one sheet *Block diagram changes*) or `.txt` (the text of the standard output); another suffix gives code `2`. |
 | `--since REV` | `diff` only, and needed there: the Git revision (a tag such as `v2`, a branch or a commit) to compare the diagram with. |
 | `--svg` | `export` only: write `system.blocks.svg`. |
-| `--png` | `export` only: write `system.blocks.png`. Without `--svg` and `--png`, the command writes both. |
+| `--png` | `export` only: write `system.blocks.png`. Without `--svg`, `--png` and `--pdf`, the command writes the SVG and the PNG. |
+| `--pdf` | `export` only: write `system.blocks.pdf`, one landscape page for a review board. At the top is a title line: the project (the folder name), the file (and the subsystem), the Git revision of the file (`Git 1a2b3c4d5e`, with `+ changes not committed` when the file differs from it, or `not in Git`) and the date. Under it is the same drawing as the PNG, fitted to the sheet and printed at 300 dpi; it is a picture, not vector text. The command says how high the smallest text prints (`smallest text 2.9 mm`): when it is too small to read, take A3 or export one subsystem (`--subsystem`). With `--svg` or `--png`, those are written too. |
+| `--paper A3\|A4` | `export --pdf` only: the sheet of the PDF, landscape. Default: `A3`. Without `--pdf` it gives code `2`. |
 | `-o OUT`, `--output OUT` | `export` only: the output folder. Default: the project folder. |
 | `--only-here` | `rename` only: rename in `system.blocks.yaml` only; the sidecars keep the old name (their harnesses then show as `not-in-diagram` in `verify`). |
-| `--dry-run` | `rename` only: print what would change and write nothing. |
-| `--subsystem NAME` | `export` only: draw one subsystem with its partners instead of the whole diagram, as `system.blocks.NAME.svg` and `.png` (in `NAME`, each character that is not a letter, a digit, `-` or `_` becomes `_`). The picture holds the subsystem with all it holds and, outside its frame, each block that has an interface with it, pale and with the name of its own subsystem; an interface between two of those blocks is left out. See [One subsystem with its partners](BLOCKS_FORMAT.md#one-subsystem-with-its-partners). A name that is not a subsystem of the diagram gives code `2`. |
+| `--dry-run` | `rename`, `verify --tie`, `import-list` and `new-harness`: print what would change and write nothing. |
+| `FILE` | `import-list` only: the `.ods` or `.csv` list, in the layout of `list --export`. |
+| `--remove` | `import-list` only: remove the blocks and interfaces that the file does not list. Without it, they stay: an old copy of the list takes nothing away. |
+| `--subsystem NAME` | `export` only: draw one subsystem with its partners instead of the whole diagram, as `system.blocks.NAME.svg` and `.png` (or `.pdf` with `--pdf`; in `NAME`, each character that is not a letter, a digit, `-` or `_` becomes `_`). The picture holds the subsystem with all it holds and, outside its frame, each block that has an interface with it, pale and with the name of its own subsystem; an interface between two of those blocks is left out. See [One subsystem with its partners](BLOCKS_FORMAT.md#one-subsystem-with-its-partners). A name that is not a subsystem of the diagram gives code `2`. |
 
 `verify` gives code `1` while the diagram has an error, when a harness of the folder cannot be read, and when a harness that names the interfaces it implements (`harness.implements`) has a problem with one of them (an error finding: the interface is not in the diagram, the harness does not mate both blocks, its kind is not a model of both, or two harnesses of one kind implement it). An open interface (no harness yet) and the warnings give `0`. See [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram).
 
@@ -1184,7 +1251,7 @@ Interfaces: 1 added, 0 removed, 1 changed
 
 `diff` gives code `0` when nothing changed, `1` for changes and `2` for wrong use, a revision that Git cannot give (or no Git, or a folder outside a repository), a diagram of either side that cannot be read, or no diagram now nor at the revision (as `harness-design-studio diff`). It writes nothing but the `--export` file. See [Changes since a revision](BLOCKS_FORMAT.md#changes-since-a-revision).
 
-`rename` gives a block or a subsystem a new name (its interfaces and what it holds follow) and, with it, each `mates_device` that names it in the sidecars of the folder, so that the harnesses still implement their links. It prints every value it changes first, one line each, then writes `system.blocks.yaml` and the sidecars, each with its `.bak` copy. Only those values change: the comments and the layout of a sidecar stay, and the harness `.yml` files never change. Only the sidecars of `DIR` itself are read, not subfolders; a sidecar that cannot be read is listed and left as it is. A name that the diagram has already, or no block or subsystem of the name `OLD`, gives code `1` and writes nothing.
+`rename` gives a block or a subsystem a new name (its interfaces and what it holds follow) and, with it, each `mates_device` that names it in the sidecars of the folder, so that the harnesses still implement their links, and its key in `devices` of `config/naming.json` (a JSON edit of that key only). It prints every value it changes first, one line each, then writes `system.blocks.yaml` and the sidecars, each with its `.bak` copy. Only those values change: the comments and the layout of a sidecar stay, and the harness `.yml` files never change. Only the sidecars of `DIR` itself are read, not subfolders; a sidecar that cannot be read is listed and left as it is. A name that the diagram has already, or no block or subsystem of the name `OLD`, gives code `1` and writes nothing.
 
 ```
 harness-design-studio blocks rename OBC OBC-A
@@ -1194,6 +1261,31 @@ W004.meta.yaml: J2 mates_device OBC -> OBC-A
 ```
 
 In the Workbench, type the new name in **Name** on the System tab: a window lists the same values, with **Change them too** and **Only here**. See [Rename a block, a connector or a harness](BLOCKS_FORMAT.md#rename-a-block-a-connector-or-a-harness).
+
+`import-list` reads back a list that `list --export` (or **Export list…**) wrote and that was changed in a spreadsheet: the `.csv`, or the sheets *Interfaces*, *Block fields* and *Interface fields* of the `.ods`. Only that layout is read. It prints the changes first (as `diff` lists them, renamed blocks first, then the blocks and interfaces that the file does not list and that stay, then each row or cell that was not read, with its sheet and row), then writes `system.blocks.yaml` (the old file stays in `system.blocks.yaml.bak`). A new block name adds a block of the type of its row in its subsystem (a new subsystem is added too); a changed cell changes the type or subsystem of a block or the ends, name, type, requirement IDs, notes or own fields of an interface; a row without an `ID` adds an interface. A block is renamed only through rows that keep their `ID`, and not when sidecars name it (`mates_device`): `rename` does that. Unknown block types, interface types and field columns are reported, not added; *Harness per model* is worked out and not read. The rules are in [Import a changed list](BLOCKS_FORMAT.md#import-a-changed-list).
+
+```
+harness-design-studio blocks import-list inputs/blocks-list.csv
+Import of blocks-list.csv into the block diagram: 3 added
+added: RW2: type wheel; subsystem AOCS
+added: IF-17 (PCDU - RW2: 28 V power wheel 2): from PCDU; to RW2; name 28 V power wheel 2; type power; reqs REQ-FS-010
+added: IF-18 (ADCS - RW2: RS422 wheel 2 data): from ADCS; to RW2; name RS422 wheel 2 data; type data
+models to fill in on the System tab: RW2
+stays, not in the file (26): RW1, TRX, OBC, CAMERA, SAS, BOB, BATSIM, RF-TESTER and 18 more
+```
+
+`import-list` gives code `0`, `3` when a row or a cell of the file was not read (the rest is written), and `2` for a file that is not a list of that layout.
+
+`new-harness` makes a new harness for each interface, each in its own file, the way **New harness…** of the System tab makes one: only its end connectors (the connectors of the library device of each block whose `interface` is the name of the interface, else one connector named after the block, with one pin, to fill in), `harness.kind` and `harness.implements` in the sidecar, and no wire, cable or pin assignment. A file name is the next free name of the numbered series of the harnesses of the same kind in the folder (`W108`, `W109` after `W101` to `W107`; the series of all harnesses when none has the kind; `harness-1`, `harness-2` when no harness name ends in a number). An interface that a harness of the kind builds already is left out, and the line names that harness, so that no link gets a second harness by mistake. No file is ever overwritten: a name that a `.yml` or a `.meta.yaml` of the folder has is skipped. Every harness is made before the first file is written, so a problem writes nothing.
+
+```
+harness-design-studio blocks new-harness --not-built --model EM
+IF-1 OBC - Payload (RS422 data nominal): left out, built by W004
+wrote ./W008.yml (IF-2, kind EM)
+wrote ./W009.yml (IF-3, kind EM)
+```
+
+`new-harness` gives code `0` (also when every link is built: `nothing to make`), `1` while the diagram has an error, and `2` for both or neither of `IF ...` and `--not-built`, an id that the diagram does not have, or a model that the project does not have. In the Workbench: **Diagram > New harnesses…** (see [Connect the dots](BLOCKS_FORMAT.md#connect-the-dots-status-and-new-harnesses)).
 
 The drawing uses the places of the blocks and subsystems in the file when every block and subsystem has one. Otherwise the command places them: each subsystem is a frame around what it holds, in rows. Each block type has its colour, and each interface type its colour and line pattern; a legend below the drawing names them. Several interfaces between two blocks are drawn side by side, each with its name. The same file always gives the same SVG and PNG bytes. The command uses the font that ships with Pillow, so the drawing does not depend on the fonts of the computer.
 
@@ -1228,8 +1320,9 @@ harness-design-studio types add SECTION KEY [DIR] [--name TEXT] [--models] [--no
 harness-design-studio types picture KEY PICTURE [DIR] [--config DIR] [--dry-run]
 harness-design-studio types rename SECTION OLD NEW [DIR] [--config DIR] [--dry-run]
 harness-design-studio types remove SECTION KEY [DIR] [--replace-with NAME] [--config DIR] [--dry-run]
-harness-design-studio types field SECTION KEY NAME [DIR] [--unit UNIT] [--number | --text] [--sum | --no-sum] [--config DIR] [--dry-run]
-harness-design-studio types field-rename SECTION KEY OLD NEW [DIR] [--config DIR] [--dry-run]
+harness-design-studio types lines KEY LINES [DIR] [--config DIR] [--dry-run]
+harness-design-studio types field SECTION KEY NAME [DIR] [--unit UNIT] [--number | --text] [--sum | --no-sum] [--all-types] [--config DIR] [--dry-run]
+harness-design-studio types field-rename SECTION KEY OLD NEW [DIR] [--all-types] [--config DIR] [--dry-run]
 harness-design-studio types field-remove SECTION KEY NAME [DIR] [--drop-values] [--config DIR] [--dry-run]
 ```
 
@@ -1237,20 +1330,22 @@ Lists, adds, renames and removes the block types, models, interface types, harne
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `list`: the shipped names and those of `config/types.json`, with the picture of each block type and the pictures of the tool. `add`: a new name. `picture`: give the block type `KEY` the picture `PICTURE` (see [Pictures of block types](BLOCKS_FORMAT.md#pictures-of-block-types)). `rename`: a new name for an old one, everywhere (onto a name that is already there, the two become one). `remove`: take a name out (a shipped one is hidden). `field`: add the own field `NAME` to the block type or interface type `KEY`, or change its unit, kind or sum (see [Your own fields](BLOCKS_FORMAT.md#your-own-fields)). `field-rename`: a new name for a field; the values in `system.blocks.yaml` follow. `field-remove`: take a field out. |
+| `action` | `list`: the shipped names and those of `config/types.json`, with the picture of each block type and the pictures of the tool. `add`: a new name. `picture`: give the block type `KEY` the picture `PICTURE` (see [Pictures of block types](BLOCKS_FORMAT.md#pictures-of-block-types)). `rename`: a new name for an old one, everywhere (onto a name that is already there, the two become one). `remove`: take a name out (a shipped one is hidden). `lines`: set the lines that every link of the interface type `KEY` must carry (see [Lines a link must carry](BLOCKS_FORMAT.md#lines-a-link-must-carry)). `field`: add the own field `NAME` to the block type or interface type `KEY`, or change its unit, kind or sum (see [Your own fields](BLOCKS_FORMAT.md#your-own-fields)). `field-rename`: a new name for a field; the values in `system.blocks.yaml` follow. `field-remove`: take a field out. |
 | `SECTION` | `block_types`, `models`, `interface_types`, `harness_kinds` or `terminations`. |
 | `KEY`, `OLD`, `NEW` | The name as the files write it (`type: lab`, `models: [PFM]`, `harness.kind: Vibration`, `termination: IDC`). |
 | `DIR` | The project folder: the harnesses and `system.blocks.yaml`. Default: the current folder. |
 | `--config DIR` | The config folder with `types.json` and `kinds/`. Default: the folder `config` in the project folder. |
-| `--json` | `list`: the names as JSON (each with `key`, `name`, `shipped`, `hidden`; block types with `models`, `icon` and `fields`, interface types with `fields`, terminations with `crimped`), `own`, the content of `config/types.json`, and `pictures`, the pictures of the tool. |
+| `--json` | `list`: the names as JSON (each with `key`, `name`, `shipped`, `hidden`; block types with `models`, `icon` and `fields`, interface types with `fields` and `lines`, terminations with `crimped`), `own`, the content of `config/types.json`, and `pictures`, the pictures of the tool. |
 | `--name TEXT` | `add`: the text a person reads (default: the key). |
 | `--models` | `add` of a block type: its blocks have models (one harness per common model, as a flight unit). Without it, the type serves every model. |
 | `--not-crimped` | `add` of a pin termination: it needs no crimp tool (as `solder`); the harness plan leaves its crimp tool empty. Without it, a termination is crimped. |
 | `--icon PICTURE`, `PICTURE` | The picture of a block type: a picture of the tool (`reaction_wheel`, `test_rack` …; `types list` shows them), the file name of an SVG picture in `config/icons/` (`pcdu.svg`), or the path of an SVG file, which is checked and copied into `config/icons/` (a different file of the same name there is never replaced). `none` takes the picture away (`picture` only). |
+| `LINES` (`lines`) | The line names with commas between them, as your team names them: `'TX+, TX-, RX+, RX-, GND'`. `''` takes the lines away (the type is then not checked). A name twice (case left out) is refused (code `2`). |
 | `NAME` (`field`, `field-remove`) | The name of the own field, as `system.blocks.yaml` writes it under `fields:` (`Part number`, `Power`). `field`, `field-rename` and `field-remove` take only `block_types` and `interface_types` as `SECTION`. |
 | `--unit UNIT` | `field`: the unit of the value (`W`, `kg`, `Mbit/s`); `''` takes it away. |
 | `--number`, `--text` | `field`: the field holds a number, or a text (the default for a new field). |
-| `--sum`, `--no-sum` | `field` of a block type: a number field that the outputs add up per subsystem (`--sum` makes it a number field), or no longer. An interface type has no sum (code `2`). |
+| `--sum`, `--no-sum` | `field`: a number field that the outputs add up (`--sum` makes it a number field), or no longer: that of a block type per subsystem, that of an interface type over the links of each block (`blocks list`: *Link sums*, JSON `link_sums`). |
+| `--all-types` | `field`, `field-rename`: change or rename the field of that name of every other type of `SECTION` too. Without it only the type `KEY` changes, and the command names the other types that have a field of that name (they keep theirs). |
 | `--drop-values` | `field-remove`: the values of the field in `system.blocks.yaml` go too. A field that holds values is not removed without it (code `1`, with the blocks or interfaces that hold one). |
 | `--replace-with NAME` | `remove`: the name that takes the place of the removed one in every file. A name that a file still uses is not removed without it (code `1`, with the files that use it). |
 | `--dry-run` | Print what would change and write nothing. |
@@ -1262,6 +1357,8 @@ system.blocks.yaml: 3 items changed
 W001.meta.yaml: harness.kind FM -> PFM
 config/kinds/FM/ -> config/kinds/PFM/
 ```
+
+`field` converts no value: a change of the unit or the kind prints each value whose meaning changes, kept as typed (`Unit of Power (pcdu): W -> kW. 1 block holds a value, kept as typed: PCDU 6.5`).
 
 The harness `.yml` files never change: WireViz holds none of these names. Each file is written with its `.bak` copy. Another project folder that uses the same config folder keeps the old name; the command says so. In the Workbench: **Design > Types of the project…**, also **Types…** in the **Diagram** menu while the System tab shows.
 

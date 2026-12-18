@@ -84,7 +84,10 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     # a renamed block, connector or harness through the sidecars (the span edits of types_edit)
     ("rename", ("hds.project_rename",)),
+    # where the library entries are used in a project, and their update in every harness
+    ("users", ("hds.library_users",)),
     ("edit", ("hds.block_edit",)),  # the canvas edits of the block diagram: its drawing geometry
+    ("import", ("hds.block_import",)),  # a changed block list read back (R62): the edits above
     ("verify", ("hds.verify_icd",)),  # an ICD wire list against a harness: reads io
     # the box pins of a folder (the nets of verify); the status table of a folder (the rules)
     ("project", ("hds.connection_list", "hds.project_status")),
@@ -95,6 +98,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("changes", ("hds.interface_changes",)),  # the interfaces of now against a Git revision
     # the harnesses of a project against its planned block diagram: reads the interfaces
     ("diagram", ("hds.block_verify",)),
+    # the harnesses that the diagram ties by name only, tied by id (writes sidecars, list first)
+    ("tie", ("hds.block_tie",)),
     # a new harness from interfaces of the block diagram: its end connectors from the library
     ("connect", ("hds.block_harness",)),
     # the ports of the blocks: the box connectors of the library devices and of built harnesses
@@ -124,7 +129,8 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.block_outputs": (
         "The block diagram (`Diagram`)",
-        "The drawing (SVG, PNG) and the list of blocks and interfaces (text, CSV, `.ods`, JSON)",
+        "The drawing (SVG, PNG, a PDF page) and the list of blocks and interfaces (text, CSV, "
+        "`.ods`, JSON)",
     ),
     "hds.block_changes": (
         "The block diagram of a folder and a Git revision (local `git show`)",
@@ -135,9 +141,17 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram (`Diagram`); an edit of the canvas (drop, resize, align, new item)",
         "The edited `Diagram` with a place for each block and frame",
     ),
+    "hds.block_import": (
+        "The block diagram; a list of Export list changed in a spreadsheet (`.ods`, `.csv`)",
+        "The diagram after the import and the list of its changes (nothing is written)",
+    ),
     "hds.block_verify": (
         "The block diagram, the harnesses of its project folder (`HarnessView`)",
         "Per planned interface and model: done, open or problem; findings (text, JSON)",
+    ),
+    "hds.block_tie": (
+        "The block diagram, the harnesses of its folder tied to it by interface name",
+        "The `harness.implements` ids to write into their sidecars (a plan; the list first)",
     ),
     "hds.block_harness": (
         "Interfaces of the block diagram, the connector library, the model",
@@ -158,6 +172,15 @@ IO: dict[str, tuple[str, str]] = {
     "hds.types_edit": (
         "`config/types.json`, the block diagram, the sidecars and the kind folders of a project",
         "The same files with a type, model, kind or pin termination renamed or removed everywhere",
+    ),
+    "hds.library_users": (
+        "The library, the harnesses and sidecars of a project folder",
+        "Per connector entry the harnesses that use it and their drift state; the update of "
+        "an entry in every harness (each file with its `.bak`)",
+    ),
+    "hds.gui.library_users": (
+        "The library, the harnesses of the project folder, the document",
+        "The Used in line of the library window; the update list with ticks; written harnesses",
     ),
     "hds.project_rename": (
         "A renamed block, connector or harness; the sidecars of its project folder",
@@ -228,7 +251,10 @@ IO: dict[str, tuple[str, str]] = {
         "The list of the examples; a copy of one with its sidecar and config folder",
     ),
     "hds.git_author": ("The `.git` files of a folder", "The author name of the last commit"),
-    "hds.git_show": ("A Git revision and a path", "The file of that revision (local `git show`)"),
+    "hds.git_show": (
+        "A Git revision and a path; a file",
+        "The file of that revision (local `git show`); the commit the file is at",
+    ),
     "hds.gui": ("—", "The text shown when Qt is missing"),
     "hds.gui.a11y": ("The widgets of a window", "The accessible names of its controls"),
     "hds.gui.app": ("Command line arguments", "The running Workbench"),
@@ -236,6 +262,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.carry_dialog": (
         "The plan of a rename that other sidecars follow (`hds.project_rename`)",
         "The question with the list: Change them too or Only here",
+    ),
+    "hds.gui.import_list_dialog": (
+        "The changes of an import of a list (`hds.block_import`)",
+        "The window with the changes: Remove what the file does not list, Apply changes or Cancel",
     ),
     "hds.gui.cell_table": ("Rows of text cells, pasted cells", "A table view; edits of cells"),
     "hds.gui.commands": ("Edits of the user", "The document, its undo stack and signals"),
@@ -253,9 +283,17 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram, the selected block; a block diagram file to insert a subsystem of",
         "Add copies… and Insert subsystem…: what will be added and the names, before any change",
     ),
+    "hds.gui.block_highlight": (
+        "The block diagram, the Highlight choice, the links not built yet for the model shown",
+        "The items that a highlight of the System tab keeps as they are, and their counts (R57)",
+    ),
     "hds.gui.block_fields": (
         "The own fields of a block or interface type (`config/types.json`), the selected item",
         "The field rows of the System tab side panel; Fields… of the Types window (R48)",
+    ),
+    "hds.gui.harness_fields": (
+        "The own fields of the harnesses (`harness_fields` of `config/types.json`)",
+        "Fields… of the Types window with Harness kinds chosen (R74)",
     ),
     "hds.gui.block_editor": (
         "`system.blocks.yaml` of a project folder, the layers of the editor",
@@ -287,6 +325,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.block_editor_actions": (
         "The block diagram",
         "The actions, the Diagram menu and the toolbar of the editor; SVG, PNG, the list, Check",
+    ),
+    "hds.gui.block_multi": (
+        "Several selected blocks, links or subsystems of the block diagram",
+        "The values they share in the Properties; one change on each of them, one undo step",
     ),
     "hds.gui.block_properties": (
         "The selected item of the block diagram, the types of the project",

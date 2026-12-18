@@ -33,7 +33,19 @@ partners is left out. `drawing`, `svg`, `png` and `write_drawing` take `subsyste
 that view: always by `auto_layout` (the places of the file are for the whole diagram), the
 partners pale and each with the name of its own subsystem above its name, and a legend entry for
 them. Nothing is stored: the file has one diagram (`blocks export --subsystem`, the editor's
-*Export subsystem picture…*). Without `subsystem` the drawing is the whole diagram, as before."""
+*Export subsystem picture…*). Without `subsystem` the drawing is the whole diagram, as before.
+
+**Folded subsystems** (roadmap R59): a subsystem with `folded: true` is drawn as one box at its
+place (its name, "6 blocks inside" and, with `status`, the worst state of its links), and what
+it holds is not drawn. A link from a block inside it to a block outside ends at the box; the
+links between the same two drawn items of one interface type are drawn as one line ("power (3
+links)", in the worst state of the links). A link between two blocks of the same folded subsystem
+is not drawn. A subsystem view draws its own subsystem unfolded.
+
+**PDF for a review** (roadmap R63): `write_drawing` to a `.pdf` file (or `write_pdf`) writes one
+landscape page, A3 or A4 (`PAPERS`): a title line with the project folder, the file, the Git
+revision of the file and the date (`page_heading`), and under it the same drawing fitted to the
+sheet, painted with Pillow at 300 dpi and stored lossless. It is a picture, not vector text."""
 
 from __future__ import annotations
 
@@ -43,8 +55,10 @@ import html
 import io
 import json
 import math
-from collections.abc import Callable, Mapping, Sequence
+import zlib
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -59,20 +73,31 @@ from hds.blocks import (
     BlocksError,
     Box,
     Diagram,
+    FieldSum,
     Interface,
     Subsystem,
     fields_to_dict,
     value_text,
 )
 from hds.files import atomic_write, atomic_write_bytes
+from hds.git_show import git_revision
 from hds.ods import Sheet, table_sheet, tables_ods
 from hds.vocabulary import SHIPPED, SHIPPED_BLOCK_TYPES, SHIPPED_INTERFACE_TYPES, Types
 
-DRAWING_SUFFIXES = (".svg", ".png")
+DRAWING_SUFFIXES = (".svg", ".png", ".pdf")
 LIST_SUFFIXES = (".txt", ".csv", ".ods", ".json")
 LIST_FORMAT = "hds-blocks-list"  # the `format` of the JSON list
 LIST_VERSION = 1
 PNG_SCALE = 2  # PNG pixels per canvas unit
+# the PDF (roadmap R63): one landscape sheet, see `write_pdf`
+PAPERS: dict[str, tuple[float, float]] = {"A3": (420.0, 297.0), "A4": (297.0, 210.0)}  # mm
+DEFAULT_PAPER = "A3"
+PDF_DPI = 300
+PAGE_MARGIN = 10.0  # mm, around the page
+HEADING_MM = 3.5  # mm, the height of the text of the title line
+HEADING_GAP = 4.0  # mm, between the title line and the drawing
+MAX_ENLARGE = 2.0  # a small drawing grows to at most twice its size on screen (96 units/inch)
+SEP = "  \u00b7  "  # between the parts of the title line (the PNG font has the middle dot)
 
 # ---- the look: colours and line styles by type (a line has a dash pattern as well as a colour,
 # so the types stay apart in greyscale and for colour-blind readers) ---------------------------
@@ -113,6 +138,10 @@ PARTNER_LEGEND = "a partner outside {subsystem}; the line above its name is its 
 
 NAME_SIZE, SMALL_SIZE, TITLE_SIZE, FRAME_SIZE = 13.0, 10.0, 16.0, 12.0
 BLOCK_W, BLOCK_H, BLOCK_PAD = 150.0, 56.0, 14.0
+FOLD_H = BLOCK_H + 14.0  # a folded subsystem: its name, what it holds and the state of its links
+FOLD_STACK = 4.0  # how far the second box behind a folded subsystem shows (a pile of boxes)
+FOLD_LEGEND = "a folded subsystem: its blocks and the links between them are not drawn"
+FOLD_STATE_ROOM = "99 links not built yet"  # the widest state line a folded box makes room for
 GAP_X, GAP_Y = 110.0, 70.0  # between the items of a frame: room for the line labels
 FRAME_PAD, FRAME_HEAD = 18.0, 26.0
 MARGIN = 24.0
@@ -293,6 +322,26 @@ def block_size(block: Block, note: str = "", types: Types = SHIPPED) -> tuple[fl
     return max(BLOCK_W, math.ceil(wide + 2 * BLOCK_PAD)), BLOCK_H
 
 
+def folded_blocks(diagram: Diagram, name: str) -> int:
+    """The number of blocks that the folded subsystem `name` stands for (at any depth)."""
+    return sum(1 for b in diagram.blocks if diagram.fold_of(b.name) == name)
+
+
+def _blocks_inside(n: int) -> str:
+    return f"{n} block inside" if n == 1 else f"{n} blocks inside"
+
+
+def folded_size(diagram: Diagram, name: str) -> tuple[float, float]:
+    """The size of the box of the folded subsystem `name` (roadmap R59): wide enough for its
+    name, for what it holds and for the state of its links."""
+    wide = max(
+        text_width(name, NAME_SIZE),
+        text_width(_blocks_inside(folded_blocks(diagram, name)), SMALL_SIZE),
+        text_width(FOLD_STATE_ROOM, SMALL_SIZE),
+    )
+    return max(BLOCK_W, math.ceil(wide + 2 * BLOCK_PAD)), FOLD_H
+
+
 # ---- layout -------------------------------------------------------------------------------------
 MAX_TRIES = 1500  # the most layouts that `auto_layout` compares
 
@@ -311,6 +360,8 @@ def _place(
         if item.name not in sizes:
             if isinstance(item, Block):
                 sizes[item.name] = block_size(item, (notes or {}).get(item.name, ""), diagram.types)
+            elif item.folded:
+                sizes[item.name] = folded_size(diagram, item.name)
             else:
                 inner = place(item.name, 0.0, 0.0, dry=True)
                 title = text_width(item.name, FRAME_SIZE) + 2 * FRAME_PAD
@@ -335,6 +386,8 @@ def _place(
                 if not dry:
                     boxes[item.name] = Box(x, y, w, h)
                     if isinstance(item, Subsystem):
+                        # what a folded subsystem holds gets places too (not drawn), where
+                        # the frame grows round them when it unfolds
                         place(item.name, x + FRAME_PAD, y + FRAME_HEAD)
                 x += w + GAP_X
             width = max(width, x - GAP_X - x0)
@@ -372,11 +425,16 @@ def _crosses(box: Box, p: tuple[float, float], q: tuple[float, float]) -> bool:
 def _score(diagram: Diagram, boxes: dict[str, Box]) -> float:
     """How poor a layout is: each line that passes behind a block counts much more than the
     length of all lines."""
-    blocks = [(b.name, boxes[b.name]) for b in diagram.blocks if b.name in boxes]
+    blocks = [
+        (b.name, boxes[b.name])
+        for b in diagram.blocks
+        if b.name in boxes and diagram.fold_of(b.name) is None
+    ]
     hidden, length = 0, 0.0
     for i in diagram.interfaces:
-        a, b = boxes.get(i.from_block), boxes.get(i.to_block)
-        if a is None or b is None or i.from_block == i.to_block:
+        ea, eb = diagram.shown_as(i.from_block), diagram.shown_as(i.to_block)
+        a, b = boxes.get(ea), boxes.get(eb)
+        if a is None or b is None or ea == eb:
             continue
         length += math.dist(a.centre, b.centre)
         hidden += sum(
@@ -477,7 +535,7 @@ def subsystem_view(diagram: Diagram, name: str) -> SubsystemView:
     title = f"{name} and its partners"
     view = Diagram(
         f"{diagram.title}: {title}" if diagram.title else title,
-        tuple(replace(s, box=None) for s in part.subsystems),
+        tuple(replace(s, box=None, folded=s.folded and s.name != name) for s in part.subsystems),
         (
             *(replace(b, box=None) for b in part.blocks),
             *(replace(b, subsystem=None, box=None) for b in partners),
@@ -493,6 +551,155 @@ def _pale(colour: str) -> str:
     """`colour` (#rrggbb) moved `PARTNER_PALE` of the way toward the paper."""
     rgb = [int(colour[k : k + 2], 16) for k in (1, 3, 5)]
     return "#" + "".join(f"{round(c + (255 - c) * PARTNER_PALE):02x}" for c in rgb)
+
+
+# ---- folded subsystems (R59) -------------------------------------------------------------------
+FOLDED = "\x00folded"  # the type of the stand-in block of a folded subsystem (never in a file)
+WORST = (PROBLEM, OPEN, DONE, NOT_NEEDED)  # the states of links, the worst first
+
+
+@dataclass(frozen=True)
+class Fold:
+    """A folded subsystem as the drawing shows it: the blocks it stands for, and how many of
+    its links (inside it or to the outside) have a problem or are not built yet."""
+
+    blocks: int
+    problems: int = 0
+    open: int = 0
+
+
+def _worst(states: Collection[str]) -> str:
+    return next((s for s in WORST if s in states), DONE)
+
+
+def folded_view(
+    diagram: Diagram, status: Mapping[str, LinkStatus] | None = None
+) -> tuple[Diagram, Mapping[str, LinkStatus] | None, dict[str, Fold]]:
+    """The diagram as the drawing shows it when subsystems are folded: each folded subsystem
+    that no folded subsystem holds becomes a stand-in block (type `FOLDED`) at its place; what
+    the folded subsystems hold is left out; each link to the inside of a folded subsystem ends at
+    its box, and the links between the same two drawn items of one type become one line (the
+    id of the first, its name "power (3 links)", the worst state of all). Returns that diagram, the
+    status for its lines and the folded subsystems drawn. Unchanged without a folded one."""
+    folds = [s for s in diagram.subsystems if s.folded and diagram.fold_of(s.name) is None]
+    if not folds:
+        return diagram, status, {}
+    shown = {s.name for s in folds}
+    given = status or {}
+    out_status = dict(given)
+    lines = _folded_lines(diagram, given, out_status)
+    info = {s.name: _fold_info(diagram, s.name, given) for s in folds}
+    view = replace(
+        diagram,
+        subsystems=tuple(
+            s for s in diagram.subsystems if s.name not in shown and diagram.fold_of(s.name) is None
+        ),
+        blocks=(
+            *(b for b in diagram.blocks if diagram.fold_of(b.name) is None),
+            *(Block(s.name, FOLDED, subsystem=s.parent, box=s.box) for s in folds),
+        ),
+        interfaces=tuple(lines),
+    )
+    return view, (None if status is None else out_status), info
+
+
+def _folded_lines(
+    diagram: Diagram, given: Mapping[str, LinkStatus], out_status: dict[str, LinkStatus]
+) -> list[Interface]:
+    """The lines of `folded_view` (and their status, into `out_status`)."""
+    rows: list[Interface | tuple[frozenset[str], str]] = []
+    groups: dict[tuple[frozenset[str], str], list[Interface]] = {}
+    for i in diagram.interfaces:
+        a, b = diagram.shown_as(i.from_block), diagram.shown_as(i.to_block)
+        if (a, b) == (i.from_block, i.to_block):
+            rows.append(i)
+            continue
+        if a == b:
+            continue  # inside one folded subsystem
+        k = (frozenset((a, b)), i.type)
+        if k not in groups:
+            groups[k] = []
+            rows.append(k)
+        groups[k].append(replace(i, from_block=a, to_block=b, route=()))
+    lines: list[Interface] = []
+    for row in rows:
+        if isinstance(row, Interface):
+            lines.append(row)
+            continue
+        members = groups[row]
+        first = members[0]
+        states = [st for m in members if (st := given.get(m.id)) is not None]
+        if len(members) == 1:
+            lines.append(first)
+            if states:  # the box connectors of the end at the folded box are not drawn
+                out_status[first.id] = replace(states[0], ends=("", ""))
+            continue
+        name = f"{diagram.types.interface_type(first.type).name} ({len(members)} links)"
+        lines.append(replace(first, name=name, notes=None))
+        if states:
+            worst = _worst({st.state for st in states})
+            out_status[first.id] = LinkStatus(worst, "", any(st.highlight for st in states))
+    return lines
+
+
+def _fold_info(diagram: Diagram, name: str, given: Mapping[str, LinkStatus]) -> Fold:
+    """What the box of the folded subsystem `name` shows: its blocks and the states of the
+    links with an end inside it."""
+    touching = [
+        st.state
+        for i in diagram.interfaces
+        if name in (diagram.shown_as(i.from_block), diagram.shown_as(i.to_block))
+        and (st := given.get(i.id)) is not None
+    ]
+    return Fold(folded_blocks(diagram, name), touching.count(PROBLEM), touching.count(OPEN))
+
+
+def _plural(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def fold_state(fold: Fold) -> tuple[str, str]:
+    """The line of a folded box that tells the worst state of its links, and its colour ("" for
+    none): problems first, then links not built yet."""
+    if fold.problems:
+        return _plural(fold.problems, "problem", "problems"), str(STATE_STYLE[PROBLEM][0])
+    if fold.open:
+        return _plural(fold.open, "link not built yet", "links not built yet"), MUTED
+    return "", ""
+
+
+def _folded_shapes(name: str, b: Box, fold: Fold) -> list[Shape]:
+    """The box of a folded subsystem: a pile of two boxes in the colours of a frame, its name,
+    what it holds and the worst state of its links (a problem draws its border too)."""
+    key = item_key("subsystem", name)
+    state, colour = fold_state(fold)
+    stroke, width = FRAME_STROKE, 1.5
+    if fold.problems:
+        stroke, width = colour, 2.5
+    cx, cy = b.centre
+    out: list[Shape] = [
+        Rect(
+            b.x + FOLD_STACK,
+            b.y + FOLD_STACK,
+            b.width,
+            b.height,
+            FRAME_FILLS[1],
+            FRAME_STROKE,
+            1.0,
+            8.0,
+            key,
+        ),
+        Rect(b.x, b.y, b.width, b.height, FRAME_FILLS[0], stroke, width, 8.0, key),
+    ]
+    inside = _blocks_inside(fold.blocks)
+    if state:
+        out.append(Text(cx, cy - 14.0, name, NAME_SIZE, INK, True, "middle", key=key))
+        out.append(Text(cx, cy + 3.0, inside, SMALL_SIZE, MUTED, False, "middle", key=key))
+        out.append(Text(cx, cy + 18.0, state, SMALL_SIZE, colour, False, "middle", key=key))
+    else:
+        out.append(Text(cx, cy - 8.0, name, NAME_SIZE, INK, True, "middle", key=key))
+        out.append(Text(cx, cy + 11.0, inside, SMALL_SIZE, MUTED, False, "middle", key=key))
+    return out
 
 
 # ---- the drawing --------------------------------------------------------------------------------
@@ -588,11 +795,17 @@ def _clip(
 # takes the one that passes behind the fewest blocks, then runs along the fewest lines drawn
 # before it, crosses the fewest of them, has the fewest bends and is the shortest. The ends of
 # the lines on one side of a block are kept `SPREAD` apart. The same diagram gives the same lines.
+# Two lines never share a track (a run on the same line as a run of another line): the shared
+# run would read as one link with T-junctions, a link that the diagram does not have (HF3-09).
+# A shape that shares costs as much as one behind a block, and a run that still shares is moved
+# `SPREAD` aside (`_Router._unshare`).
 END_PAD = 14.0  # the least room between a line end and the corner of its block (a port tab)
 STRAIGHT_PAD = 6.0  # the same for a straight run between two blocks (the round corner)
 LEG = 18.0  # how far a line runs out of a block before it turns (a U: 1 to 3 times)
 ROUTE_HIDDEN, ROUTE_HEAD, ROUTE_ALONG, ROUTE_CROSS, ROUTE_BEND = 10000.0, 400.0, 40.0, 60.0, 30.0
 NEAR = SPREAD / 2  # two runs nearer than this lie on each other
+ROUTE_SHARED = ROUTE_HIDDEN  # a run on the track of another line (HF3-09)
+SHARED_GAP = 1.0  # two runs nearer than this (and overlapping more) share a track
 OUTWARD = {"left": (-1, 0), "right": (1, 0), "top": (0, -1), "bottom": (0, 1)}
 
 
@@ -677,8 +890,8 @@ class _Grid:
     by y, `cols` by x; `_Router._lane_costs`)."""
 
     lanes: tuple[list[float], list[float]]
-    rows: list[tuple[Stretches, Stretches, Stretches]]
-    cols: list[tuple[Stretches, Stretches, Stretches]]
+    rows: list[tuple[Stretches, Stretches, Stretches, Stretches]]
+    cols: list[tuple[Stretches, Stretches, Stretches, Stretches]]
 
     def node(self, p: Point) -> tuple[int, int]:
         return self.lanes[0].index(p[0]), self.lanes[1].index(p[1])
@@ -692,14 +905,15 @@ class _Grid:
             return None
         if turn == 0:
             lo, hi = sorted((self.lanes[0][ix], self.lanes[0][jx]))
-            hides, heads, along = self.rows[iy]
+            hides, heads, along, shared = self.rows[iy]
         else:
             lo, hi = sorted((self.lanes[1][iy], self.lanes[1][jy]))
-            hides, heads, along = self.cols[ix]
+            hides, heads, along, shared = self.cols[ix]
         if _overlap(hides, lo, hi) > 0:
             return None
         cost = (hi - lo) + (ROUTE_BEND if turn != way else 0.0)
         cost += ROUTE_HEAD * (_overlap(heads, lo, hi) > 0) + ROUTE_ALONG * _overlap(along, lo, hi)
+        cost += ROUTE_SHARED * (_overlap(shared, lo, hi) > SHARED_GAP)
         return (jx, jy, turn), cost
 
     def search(
@@ -805,6 +1019,7 @@ class _Router:
         hidden = sum(1 for r in runs for b in self.blocks if _run_hides(r, b))
         heads = sum(1 for r in runs for b in self.heads if _run_hides(r, b))
         along = cross = 0.0
+        shared = 0
         for flat, at, lo, hi in runs:
             for f2, at2, lo2, hi2 in self.borders:
                 if flat == f2 and abs(at - at2) < NEAR:
@@ -812,13 +1027,16 @@ class _Router:
             for f2, at2, lo2, hi2 in self.runs:
                 if flat == f2:
                     if abs(at - at2) < NEAR:
-                        along += max(0.0, min(hi, hi2) - max(lo, lo2))
+                        common = min(hi, hi2) - max(lo, lo2)
+                        along += max(0.0, common)
+                        shared += abs(at - at2) < SHARED_GAP and common > SHARED_GAP
                 elif lo2 < at < hi2 and lo < at2 < hi:
                     cross += 1
         length = sum(hi - lo for _, _, lo, hi in runs)
         bends = len(points) - 2
         return (
             hidden * ROUTE_HIDDEN
+            + shared * ROUTE_SHARED
             + heads * ROUTE_HEAD
             + along * ROUTE_ALONG
             + cross * ROUTE_CROSS
@@ -851,11 +1069,81 @@ class _Router:
                     best = (score, len(shapes), points, ends)
         if best is None:
             return None
-        _, _, points, ends = best
+        score, _, points, ends = best
+        points, ends = self._unshare(points, ends, score)
         for box, side, at in ends:
             self.used.setdefault((id(box), side), []).append(at)
         self.runs += _runs(points)
         return points
+
+    def _shares(self, points: list[tuple[float, float]]) -> int:
+        """The first run of `points` on the track of a line drawn before; -1: none."""
+        for n, (flat, at, lo, hi) in enumerate(_runs(points)):
+            for f2, at2, lo2, hi2 in self.runs:
+                common = min(hi, hi2) - max(lo, lo2)
+                if flat == f2 and abs(at - at2) < SHARED_GAP and common > SHARED_GAP:
+                    return n
+        return -1
+
+    def _unshare(
+        self,
+        points: list[tuple[float, float]],
+        ends: list[tuple[Box, str, float]],
+        score: float,
+    ) -> tuple[list[tuple[float, float]], list[tuple[Box, str, float]]]:
+        """`points` with each run that lies on the track of a line drawn before moved aside
+        (1 to 3 times `SPREAD`, the cheapest way that shares no more); the first or the last
+        run moves its end along the side of its block, within the side and `SPREAD` from the
+        other ends there. The line as it was when no move helps."""
+        for _ in range(2 * len(points)):
+            n = self._shares(points)
+            if n < 0:
+                break
+            found: tuple[float, list[tuple[float, float]], list[tuple[Box, str, float]]] | None
+            found = None
+            for k in (1, -1, 2, -2, 3, -3):
+                moved = self._moved(points, ends, n, k * SPREAD)
+                if moved is None:
+                    continue
+                better = self._score(moved[0])
+                if better < score - 1e-6 and (found is None or better < found[0] - 1e-6):
+                    found = (better, *moved)
+            if found is None:
+                break
+            score, points, ends = found
+        return points, ends
+
+    def _moved(
+        self,
+        points: list[tuple[float, float]],
+        ends: list[tuple[Box, str, float]],
+        n: int,
+        by: float,
+    ) -> tuple[list[tuple[float, float]], list[tuple[Box, str, float]]] | None:
+        """`points` with run `n` moved `by` across it (and the end on a block with it); None
+        when an end would leave its side or come nearer than `SPREAD` to another end."""
+        y1, y2 = points[n][1], points[n + 1][1]
+        flat = abs(y1 - y2) < 1e-9
+        out = list(points)
+        new_ends = list(ends)
+        for m in (n, n + 1):
+            x, y = out[m]
+            out[m] = (x, y + by) if flat else (x + by, y)
+            if m in (0, len(points) - 1):
+                e = 0 if m == 0 else len(ends) - 1
+                box, side, at = ends[e]
+                lo, hi = _side_span(box, side)
+                taken = self.used.get((id(box), side), [])
+                place = at + by
+                if not lo - 1e-9 <= place <= hi + 1e-9:
+                    return None
+                if any(abs(place - t) < SPREAD - 1e-9 for t in taken):
+                    return None
+                new_ends[e] = (box, side, place)
+        tidy = _tidy(out)
+        if len(tidy) < 2:
+            return None
+        return tidy, new_ends
 
     def _stubs(self, box: Box, d: float) -> list[tuple[str, float, Point, Point, int]]:
         """The ways out of `box`, one per side with room: (side, place, the point on the side,
@@ -871,11 +1159,9 @@ class _Router:
             out.append((side, at, p, (p[0] + px * LEG, p[1] + py * LEG), way))
         return out
 
-    def _lane_costs(
-        self, way: int, at: float
-    ) -> tuple[list[tuple[float, float]], list[tuple[float, float]], list[tuple[float, float]]]:
+    def _lane_costs(self, way: int, at: float) -> tuple[Stretches, Stretches, Stretches, Stretches]:
         """On the lane `at` (way 0: y = at, along x; 1: x = at, along y): the stretches behind a
-        block, through the name of a frame, and along a line drawn before."""
+        block, through the name of a frame, along a line drawn before, and on its track."""
 
         def across(boxes: Sequence[Box], keep: float) -> list[tuple[float, float]]:
             out = []
@@ -894,9 +1180,14 @@ class _Router:
             for flat, c, lo, hi in (*self.runs, *self.borders)
             if flat == (way == 0) and abs(c - at) < NEAR
         ]
+        shared = [
+            (lo, hi)
+            for flat, c, lo, hi in self.runs
+            if flat == (way == 0) and abs(c - at) < SHARED_GAP
+        ]
         # a lane keeps `END_PAD` off the blocks: a line along the border of a block looks like
         # a part of it
-        return across(self.blocks, END_PAD), across(self.heads, -1.0), along
+        return across(self.blocks, END_PAD), across(self.heads, -1.0), along, shared
 
     def _grid(self, a: Box, b: Box, d: float) -> list[Any]:
         """The cheapest line on a grid of lanes beside the blocks, for a line that no simple
@@ -1336,6 +1627,44 @@ Jumps = dict[tuple[int, int], list[tuple[float, float]]]  # (line, run) -> [(alo
 Crossing = tuple[tuple[int, int, float, float], tuple[int, int, float, float], Point]
 
 
+def shared_tracks(diagram: Diagram) -> list[tuple[str, str, str]]:
+    """The pairs of links whose lines share a track in the drawing (a level or upright run on
+    the same line as a run of the other, overlapping more than `SHARED_GAP`): (id, id, where,
+    as `x, y` of the middle of the shared part). The router keeps its own lines apart, so this
+    is a safety net for a line drawn through bend points of the file (HF3-09)."""
+    found = _lines(diagram, layout(diagram))
+    out: list[tuple[str, str, str]] = []
+    for n, (i, p, _) in enumerate(found):
+        mine = [r for r in _runs(p) if _upright_or_level(r, p)]
+        for k, q, _ in found[n + 1 :]:
+            hit = _shared_at(mine, [r for r in _runs(q) if _upright_or_level(r, q)])
+            if hit is not None:
+                out.append((i.id, k.id, f"{round(hit[0])}, {round(hit[1])}"))
+    return out
+
+
+def _upright_or_level(run: tuple[bool, float, float, float], points: Sequence[Point]) -> bool:
+    """True when `run` (of `_runs(points)`) is truly level or upright (`_runs` takes every
+    run that is not level for upright)."""
+    flat, at, lo, hi = run
+    return flat or any(
+        abs(a[0] - at) < 1e-9 and abs(b[0] - at) < 1e-9
+        for a, b in zip(points, points[1:], strict=False)
+    )
+
+
+def _shared_at(
+    a: Sequence[tuple[bool, float, float, float]], b: Sequence[tuple[bool, float, float, float]]
+) -> Point | None:
+    for flat, at, lo, hi in a:
+        for f2, at2, lo2, hi2 in b:
+            common = min(hi, hi2) - max(lo, lo2)
+            if flat == f2 and abs(at - at2) < SHARED_GAP and common > SHARED_GAP:
+                mid = (max(lo, lo2) + min(hi, hi2)) / 2
+                return (mid, at) if flat else (at, mid)
+    return None
+
+
 def _crossings(lines: Sequence[Sequence[Point]]) -> list[Crossing]:
     """Each crossing of two lines: for each of the two (line, run, distance along the run, room
     for a jump between the corners of the run), and the point."""
@@ -1586,9 +1915,11 @@ def drawing(
         boxes = auto_layout(diagram, {k: v for k, v in partners.items() if v})
     else:
         boxes = layout(diagram)
+    diagram, status, folds = folded_view(diagram, status)
     lines = _lines(diagram, boxes)
-    xs = [b.x for b in boxes.values()] + [b.x + b.width for b in boxes.values()]
-    ys = [b.y for b in boxes.values()] + [b.y + b.height for b in boxes.values()]
+    drawn = [boxes[n] for n in diagram.names() if n in boxes]  # not what a folded one holds
+    xs = [b.x for b in drawn] + [b.x + b.width for b in drawn]
+    ys = [b.y for b in drawn] + [b.y + b.height for b in drawn]
     for _, pts, _ in lines:
         xs += [p[0] for p in pts]
         ys += [p[1] for p in pts]
@@ -1597,9 +1928,6 @@ def drawing(
     top = MARGIN + (TITLE_SIZE * 2 if diagram.title else 0.0)
     dx, dy = MARGIN - min(xs), top - min(ys)
 
-    def at(b: Box) -> Box:
-        return Box(b.x + dx, b.y + dy, b.width, b.height)
-
     shapes: list[Shape] = []
     if diagram.title:
         shapes.append(Text(MARGIN, MARGIN + TITLE_SIZE / 2, diagram.title, TITLE_SIZE, bold=True))
@@ -1607,26 +1935,7 @@ def drawing(
     shapes += frames
     shapes += _line_shapes(lines, status or {}, dx, dy, diagram.types)
     shapes += heads
-    for block in diagram.blocks:
-        if block.name not in boxes:
-            continue
-        b = at(boxes[block.name])
-        look = diagram.types.block_type(block.type)
-        fill, stroke = look.fill, look.stroke
-        key = item_key("block", block.name)
-        cy = b.centre[1]
-        models = _models_line(block, diagram.types)
-        cx, pic, size = _face(block, b, diagram.types, partners.get(block.name, ""))
-        if block.name in partners:
-            shapes += _partner_shapes(block.name, b, fill, stroke, models, partners[block.name])
-            if pic is not None:
-                shapes = _with_picture(shapes, pic, b, size, cx, _pale(stroke), key)
-            continue
-        shapes.append(Rect(b.x, b.y, b.width, b.height, fill, stroke, 1.5, 6.0, key))
-        if pic is not None:
-            shapes.append(_icon_shape(pic, b.x + ICON_LEFT, cy - size / 2, size, stroke, key))
-        shapes.append(Text(cx, cy - 8.0, block.name, NAME_SIZE, INK, True, "middle", key=key))
-        shapes.append(Text(cx, cy + 11.0, models, SMALL_SIZE, MUTED, False, "middle", key=key))
+    shapes += _block_shapes(diagram, boxes, dx, dy, partners, folds)
     taken = [boxes[b.name] for b in diagram.blocks if b.name in boxes]
     placed = len(taken)
     taken += _kept_off([*frames, *heads], lines, dx, dy)
@@ -1658,6 +1967,43 @@ def drawing(
     shapes += legend
     width = max(width, max((_right(s) for s in legend), default=0.0) + MARGIN)
     return Drawing(math.ceil(width), math.ceil(height), tuple(shapes), (dx, dy))
+
+
+def _block_shapes(
+    diagram: Diagram,
+    boxes: Mapping[str, Box],
+    dx: float,
+    dy: float,
+    partners: Mapping[str, str],
+    folds: Mapping[str, Fold],
+) -> list[Shape]:
+    """The blocks of the drawing (a partner pale, a folded subsystem as its box)."""
+    shapes: list[Shape] = []
+    for block in diagram.blocks:
+        if block.name not in boxes:
+            continue
+        bx = boxes[block.name]
+        b = Box(bx.x + dx, bx.y + dy, bx.width, bx.height)
+        if block.name in folds:
+            shapes += _folded_shapes(block.name, b, folds[block.name])
+            continue
+        look = diagram.types.block_type(block.type)
+        fill, stroke = look.fill, look.stroke
+        key = item_key("block", block.name)
+        cy = b.centre[1]
+        models = _models_line(block, diagram.types)
+        cx, pic, size = _face(block, b, diagram.types, partners.get(block.name, ""))
+        if block.name in partners:
+            shapes += _partner_shapes(block.name, b, fill, stroke, models, partners[block.name])
+            if pic is not None:
+                shapes = _with_picture(shapes, pic, b, size, cx, _pale(stroke), key)
+            continue
+        shapes.append(Rect(b.x, b.y, b.width, b.height, fill, stroke, 1.5, 6.0, key))
+        if pic is not None:
+            shapes.append(_icon_shape(pic, b.x + ICON_LEFT, cy - size / 2, size, stroke, key))
+        shapes.append(Text(cx, cy - 8.0, block.name, NAME_SIZE, INK, True, "middle", key=key))
+        shapes.append(Text(cx, cy + 11.0, models, SMALL_SIZE, MUTED, False, "middle", key=key))
+    return shapes
 
 
 def _kept_off(frames: Sequence[Shape], lines: Lines, dx: float, dy: float) -> list[Box]:
@@ -1758,6 +2104,15 @@ def _with_picture(
     return out
 
 
+def _fold_legend(y: float) -> list[Shape]:
+    """The legend row of a folded subsystem (R59): a small pile of two boxes."""
+    return [
+        Rect(MARGIN + 3.0, y - 4.0, 19.0, 11.0, FRAME_FILLS[1], FRAME_STROKE, 1.0, 3.0),
+        Rect(MARGIN, y - 7.0, 19.0, 11.0, FRAME_FILLS[0], FRAME_STROKE, 1.5, 3.0),
+        Text(MARGIN + 28.0, y, FOLD_LEGEND, SMALL_SIZE, INK),
+    ]
+
+
 def _right(s: Shape) -> float:
     if isinstance(s, Rect):
         return s.x + s.width
@@ -1781,10 +2136,11 @@ def _legend(
     in a subsystem view, what a pale block is. A row of block types that would run past `right`
     (the right edge of the drawing) goes on in a new row (many own types with pictures)."""
     types = diagram.types
-    used = list(dict.fromkeys(b.type for b in diagram.blocks))
+    used = list(dict.fromkeys(b.type for b in diagram.blocks if b.type != FOLDED))
+    folded = any(b.type == FOLDED for b in diagram.blocks)
     kinds = [t.key for t in types.offered_block_types(used) if t.key in used]
     lines = [t.key for t in types.offered_interface_types(sorted(drawn)) if t.key in drawn]
-    if not kinds and not lines:
+    if not kinds and not lines and not folded:
         return [], top
     shapes: list[Shape] = []
     y = top + SMALL_SIZE
@@ -1825,6 +2181,9 @@ def _legend(
         name = STATE_NAMES[s]
         shapes.append(Text(x + 42.0, y, name, SMALL_SIZE, INK))
         x += 42.0 + text_width(name, SMALL_SIZE) + 20.0
+    if folded:
+        y += 22.0 if shapes else 0.0  # below the rows above, if any
+        shapes += _fold_legend(y)
     if subsystem is not None:
         y += 22.0
         fill, stroke = BLOCK_STYLE["flight"]
@@ -1927,7 +2286,7 @@ def _dashed(
     return pieces
 
 
-def _png_icon(draw: ImageDraw.ImageDraw, s: Icon, scale: int) -> None:
+def _png_icon(draw: ImageDraw.ImageDraw, s: Icon, scale: float) -> None:
     """A picture in the PNG: solid shapes, or lines with round ends and joins."""
     w = max(1, round(s.width * scale))
     for st in s.strokes:
@@ -1949,7 +2308,14 @@ def png(
 ) -> bytes:
     """The drawing as PNG bytes, `scale` pixels per canvas unit (`status`, `subsystem`: see
     `drawing`)."""
-    d = drawing(diagram, status, subsystem)
+    buf = io.BytesIO()
+    raster(drawing(diagram, status, subsystem), scale).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def raster(d: Drawing, scale: float) -> Image.Image:
+    """The shapes of a drawing painted on an RGB image, `scale` pixels per canvas unit (the PNG,
+    and the page of the PDF at its own scale)."""
     image = Image.new("RGB", (int(d.width * scale), int(d.height * scale)), PAPER)
     draw = ImageDraw.Draw(image)
 
@@ -1981,7 +2347,8 @@ def png(
                 left, top, right, bottom = draw.textbbox(xy((s.x, s.y)), s.text, font, anchor)
                 pad = 3 * scale
                 draw.rectangle((left - pad, top - pad, right + pad, bottom + pad), fill=s.back)
-            stroke = 1 if s.bold else 0  # Pillow's font has no bold face: a thin outline
+            # Pillow's font has no bold face: a thin outline (1 pixel in the PNG)
+            stroke = max(1, round(scale / 2)) if s.bold else 0
             draw.text(
                 xy((s.x, s.y)),
                 s.text,
@@ -1991,9 +2358,7 @@ def png(
                 stroke_width=stroke,
                 stroke_fill=s.colour,
             )
-    buf = io.BytesIO()
-    image.save(buf, format="PNG")
-    return buf.getvalue()
+    return image
 
 
 def write_drawing(
@@ -2001,18 +2366,167 @@ def write_drawing(
     path: str | Path,
     status: Mapping[str, LinkStatus] | None = None,
     subsystem: str | None = None,
+    paper: str = DEFAULT_PAPER,
 ) -> Path:
-    """Write the drawing to `path`; its suffix (`.svg` or `.png`) chooses the format (`status`,
-    `subsystem`: see `drawing`)."""
+    """Write the drawing to `path`; its suffix (`.svg`, `.png` or `.pdf`) chooses the format
+    (`status`, `subsystem`: see `drawing`; `paper`: the sheet of a PDF, see `write_pdf`, which
+    also gives the height of the smallest text)."""
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix == ".svg":
         atomic_write(path, svg(diagram, status, subsystem), backup=False)
     elif suffix == ".png":
         atomic_write_bytes(path, png(diagram, status=status, subsystem=subsystem), backup=False)
+    elif suffix == ".pdf":
+        write_pdf(diagram, path, status, subsystem, paper)
     else:
-        raise ValueError(f"{path.name}: give a file .svg or .png for the drawing.")
+        raise ValueError(f"{path.name}: give a file .svg, .png or .pdf for the drawing.")
     return path
+
+
+# ---- the PDF (roadmap R63) ----------------------------------------------------------------------
+# One landscape page for a review: the title line (project, file, Git revision, date) at the top,
+# under it the drawing, fitted to the sheet and painted by `raster` (Pillow) at 300 dpi. It is a
+# picture in a PDF (lossless, Flate), so nothing new is needed and nothing leaves the computer.
+
+
+@dataclass(frozen=True)
+class PdfPage:
+    """A written PDF: where, on which sheet, and how high its smallest text is printed."""
+
+    path: Path
+    paper: str
+    text_mm: float  # the smallest text of the drawing (a connector or line label), in mm
+
+
+def page_heading(
+    folder: str | Path,
+    subsystem: str | None = None,
+    today: date | None = None,
+    revision: str | None | bool = True,
+) -> str:
+    """The title line of a PDF of the block diagram of `folder`: the project (the folder name),
+    the file (and the subsystem), the Git revision of the file (`hds.git_show.git_revision`;
+    "not in Git" without one) and the date. `revision`: True reads it from Git; a text or None
+    gives it (the tests)."""
+    folder = Path(folder)
+    if revision is True:
+        revision = git_revision(folder / FILE_NAME)
+    what = FILE_NAME if subsystem is None else f"{FILE_NAME}, subsystem {subsystem}"
+    rev = f"Git {revision}" if revision else "not in Git"
+    day = (today or date.today()).isoformat()
+    name = folder.resolve().name or str(folder)
+    return SEP.join((f"Project {name}", what, rev, day))
+
+
+def _mm(v: float) -> int:
+    """`v` millimetres in pixels at PDF_DPI."""
+    return round(v / 25.4 * PDF_DPI)
+
+
+def pdf_page(
+    diagram: Diagram,
+    status: Mapping[str, LinkStatus] | None = None,
+    subsystem: str | None = None,
+    paper: str = DEFAULT_PAPER,
+    heading: str = "",
+) -> tuple[Image.Image, float]:
+    """The page of the PDF as an image at PDF_DPI, and the height of its smallest text in mm.
+    `paper`: a key of PAPERS (landscape); `heading`: the title line (`page_heading`)."""
+    if paper not in PAPERS:
+        raise ValueError(f"{paper}: the paper is one of {', '.join(PAPERS)}.")
+    w_mm, h_mm = PAPERS[paper]
+    page = Image.new("RGB", (_mm(w_mm), _mm(h_mm)), PAPER)
+    margin = _mm(PAGE_MARGIN)
+    top = margin
+    if heading:
+        draw = ImageDraw.Draw(page)
+        size = float(_mm(HEADING_MM))
+        room = page.width - 2 * margin
+        size = min(size, size * room / max(1.0, float(_font(size).getlength(heading))))
+        draw.text((margin, top), heading, fill=MUTED, font=_font(size), anchor="lt")
+        top += round(size * 1.3)
+        draw.line((margin, top, page.width - margin, top), fill=FRAME_STROKE, width=_mm(0.25))
+        top += _mm(HEADING_GAP)
+    d = drawing(diagram, status, subsystem)
+    room_w, room_h = page.width - 2 * margin, page.height - top - margin
+    scale = min(room_w / d.width, room_h / d.height, MAX_ENLARGE * PDF_DPI / 96)
+    picture = raster(d, scale)
+    page.paste(picture, (margin + (room_w - picture.width) // 2, top))
+    smallest = min((t.size for t in d.shapes if isinstance(t, Text)), default=SMALL_SIZE)
+    return page, smallest * scale / PDF_DPI * 25.4
+
+
+def pdf(
+    diagram: Diagram,
+    status: Mapping[str, LinkStatus] | None = None,
+    subsystem: str | None = None,
+    paper: str = DEFAULT_PAPER,
+    heading: str = "",
+) -> bytes:
+    """The PDF bytes of one page (`pdf_page`). The same diagram and title line always give the
+    same bytes: the file holds no date of its own (the date is in the title line)."""
+    page, _ = pdf_page(diagram, status, subsystem, paper, heading)
+    return _pdf_bytes(page, heading or (diagram.title or FILE_NAME))
+
+
+def write_pdf(
+    diagram: Diagram,
+    path: str | Path,
+    status: Mapping[str, LinkStatus] | None = None,
+    subsystem: str | None = None,
+    paper: str = DEFAULT_PAPER,
+    heading: str | None = None,
+) -> PdfPage:
+    """Write the PDF to `path`. `heading`: the title line; None makes it for the folder of
+    `path`'s diagram (`page_heading` of the folder of `path`)."""
+    path = Path(path)
+    if heading is None:
+        heading = page_heading(path.parent, subsystem)
+    page, text_mm = pdf_page(diagram, status, subsystem, paper, heading)
+    atomic_write_bytes(path, _pdf_bytes(page, heading), backup=False)
+    return PdfPage(path, paper, text_mm)
+
+
+def _pdf_text(text: str) -> bytes:
+    """A PDF text string (UTF-16 with its byte order mark, in hex): any character fits."""
+    return b"<FEFF" + text.encode("utf-16-be").hex().upper().encode() + b">"
+
+
+def _pdf_bytes(image: Image.Image, title: str) -> bytes:
+    """A PDF of one page that shows `image` at PDF_DPI (Flate, lossless), with `title` in its
+    document information."""
+    w_pt, h_pt = (f"{v * 72 / PDF_DPI:.2f}" for v in image.size)
+    data = zlib.compress(image.tobytes(), 6)
+    content = f"q {w_pt} 0 0 {h_pt} 0 0 cm /Im0 Do Q".encode()
+    image_head = (
+        f"<< /Type /XObject /Subtype /Image /Width {image.width} /Height {image.height} "
+        f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length {len(data)} >>"
+    )
+    info = b"<< /Title %s /Creator %s >>" % (_pdf_text(title), _pdf_text("Harness Design Studio"))
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w_pt} {h_pt}] "
+        f"/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>".encode(),
+        image_head.encode() + b"\nstream\n" + data + b"\nendstream",
+        f"<< /Length {len(content)} >>".encode() + b"\nstream\n" + content + b"\nendstream",
+        info,
+    ]
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    count = len(objects) + 1
+    out += f"xref\n0 {count}\n0000000000 65535 f \n".encode()
+    out += "".join(f"{at:010d} 00000 n \n" for at in offsets).encode()
+    out += (
+        f"trailer\n<< /Size {count} /Root 1 0 R /Info {len(objects)} 0 R >>\n"
+        f"startxref\n{xref}\n%%EOF\n"
+    ).encode()
+    return bytes(out)
 
 
 # ---- the list -----------------------------------------------------------------------------------
@@ -2118,6 +2632,50 @@ def sums_text(diagram: Diagram, subsystem: str | None) -> str:
     return "; ".join(f"{s.name} {s.text}" for s in diagram.field_sums(subsystem))
 
 
+def link_sum_text(s: FieldSum) -> str:
+    """One sum over the links of a block (R60): `at least 30.7 W over 7 links`."""
+    return f"{s.text} over {_count(s.count, 'link')}"
+
+
+def link_sums_lines(diagram: Diagram, block: str) -> list[str]:
+    """The sums over the links of `block`, one line each: `Power: at least 30.7 W over 7 links`
+    (none when no interface type of its links adds a field up)."""
+    return [f"{s.name}: {link_sum_text(s)}" for s in diagram.link_sums(block)]
+
+
+def link_sum_heads(diagram: Diagram) -> list[tuple[str, str]]:
+    """The fields added up over the links of the blocks (name, unit), each once, in the order
+    in which the blocks of the file first have them."""
+    return list(
+        dict.fromkeys((s.name, s.unit) for b in diagram.blocks for s in diagram.link_sums(b.name))
+    )
+
+
+def link_sum_columns(diagram: Diagram) -> tuple[str, ...]:
+    labels = (f"{n} [{u}]" if u else n for n, u in link_sum_heads(diagram))
+    return (*BLOCK_FIELD_HEAD, *labels)
+
+
+def link_sum_rows(diagram: Diagram) -> list[tuple[str, ...]]:
+    """The sheet *Link sums* (R60): one row per block that has a link with a field added up
+    (in the order of the file): its name, type, subsystem path, then per field the sum over its
+    links (`at least 30.7 W over 7 links`, "" when none of its links has the field)."""
+    heads = link_sum_heads(diagram)
+    rows: list[tuple[str, ...]] = []
+    for b in diagram.blocks:
+        got = {(s.name, s.unit): link_sum_text(s) for s in diagram.link_sums(b.name)}
+        if got:
+            rows.append(
+                (
+                    b.name,
+                    diagram.types.block_type(b.type).name,
+                    _where(diagram, b.name),
+                    *(got.get(h, "") for h in heads),
+                )
+            )
+    return rows
+
+
 def _fields_line(diagram: Diagram, item: Block | Interface) -> str:
     """The own fields of an item in a line of the text list: `Power 12.5 W, Part number OBC-1`."""
     units = {f.name: f.unit for f in diagram.fields_of(item)}
@@ -2125,8 +2683,9 @@ def _fields_line(diagram: Diagram, item: Block | Interface) -> str:
 
 
 def field_sheets(diagram: Diagram, title: str) -> list[Sheet]:
-    """The sheets of the own fields (R48): *Block fields*, *Interface fields* and *Field sums*,
-    each only when the diagram has such a column. The list and the project report write them."""
+    """The sheets of the own fields (R48): *Block fields*, *Interface fields*, *Field sums* and
+    *Link sums* (R60), each only when the diagram has such a column. The list and the project
+    report write them."""
     out: list[Sheet] = []
     if diagram.field_columns("block"):
         head = block_field_columns(diagram)
@@ -2146,6 +2705,11 @@ def field_sheets(diagram: Diagram, title: str) -> list[Sheet]:
         head = sum_columns(diagram)
         widths = (50.0, *(FIELD_WIDTH + 10,) * (len(head) - 1))
         out.append(table_sheet(title, "Field sums", head, sum_rows(diagram), widths))
+    links = link_sum_rows(diagram)
+    if links:
+        head = link_sum_columns(diagram)
+        widths = (40.0, 25.0, 40.0, *(FIELD_WIDTH + 20,) * (len(head) - 3))
+        out.append(table_sheet(title, "Link sums", head, links, widths))
     return out
 
 
@@ -2221,6 +2785,9 @@ def list_text(diagram: Diagram) -> str:
             parts.append(f"requirements {reqs_text(item.reqs)}")
         if item.fields:
             parts.append(_fields_line(diagram, item))
+        link_sums = link_sums_lines(diagram, item.name)
+        if link_sums:
+            parts.append(f"link sums {', '.join(link_sums)}")
         n_if, n_partners = len(diagram.interfaces_of(item.name)), len(diagram.partners(item.name))
         parts.append(f"{_count(n_if, 'interface')}, {_count(n_partners, 'partner')}")
         out.append(f"{pad}{item.name} ({'; '.join(parts)})")
@@ -2287,6 +2854,7 @@ def list_data(diagram: Diagram) -> dict[str, Any]:
                 "notes": b.notes,
                 "interfaces": [i.id for i in diagram.interfaces_of(b.name)],
                 "partners": list(diagram.partners(b.name)),
+                "link_sums": [{**x.to_dict(), "links": x.count} for x in diagram.link_sums(b.name)],
             }
             for b in diagram.blocks
         ],

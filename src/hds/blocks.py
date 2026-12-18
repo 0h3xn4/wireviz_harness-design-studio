@@ -36,7 +36,10 @@ gives the version of the file.
 - An **interface** joins two blocks: `id` (stable, made by `add_interface`), `from` and `to`
   (block names), `name` ("RS422 data nominal"), `type` (`INTERFACE_TYPES`), `reqs` (the
   requirement IDs allocated to the interface), `notes`. One pair of blocks can have any number of
-  interfaces.
+  interfaces. `redundant_with` (roadmap R72) names the interface that is the other side of a
+  redundant pair (`redundant_with: IF-7`): the key on one of the two is enough, a pair is read
+  both ways (`redundant_partners`). `blocks verify` warns (`redundant-shared`) when both links of
+  a pair are built in one harness or pass one box connector; nothing else is judged (rule 5).
 - `reqs` (roadmap R27) is the list of the sidecar field of the same name (`hds.meta`): each ID a
   text that is not empty, with no spaces at the ends, no comma and no line break, each once; `[]`
   is the same as no key. The IDs are plain text: nothing is looked up or opened (rule 6).
@@ -46,7 +49,8 @@ gives the version of the file.
   interface has comes from its type in `config/types.json` (`hds.vocabulary`); `check` warns
   about a value of a field that its type does not list (`unknown-field`) and about a text in a
   number field (`field-not-number`). A missing value is not a finding: the outputs show it, and a
-  sum per subsystem then reads "at least ...". No value is judged (rule 5).
+  sum per subsystem (or over the links of a block, R60 `link_sums`) then reads "at least ...".
+  No value is judged (rule 5).
 - `lines` says how the interface lines are drawn: `straight` (the default) or `right-angle`
   (horizontal and vertical runs that go around the blocks, as on a systems engineering block
   diagram). It is a look of the whole diagram: `blocks diff` does not compare it.
@@ -62,7 +66,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -79,7 +83,9 @@ from hds.vocabulary import (
     SHIPPED_INTERFACE_TYPES,
     SHIPPED_MODELS,
     TYPES_LABEL,
+    BlockType,
     FieldDef,
+    InterfaceType,
     Types,
     TypesError,
     check_name,
@@ -104,8 +110,19 @@ MODELS = tuple(m.key for m in SHIPPED_MODELS)
 INTERFACE_TYPES = tuple(t.key for t in SHIPPED_INTERFACE_TYPES)
 BOX_KEYS = ("x", "y", "width", "height")
 BLOCK_KEYS = ("type", "models", "subsystem", "library", "reqs", "fields", "notes", *BOX_KEYS)
-SUBSYSTEM_KEYS = ("parent", "notes", *BOX_KEYS)
-INTERFACE_KEYS = ("id", "from", "to", "name", "type", "reqs", "fields", "notes", "route")
+SUBSYSTEM_KEYS = ("parent", "notes", "folded", *BOX_KEYS)
+INTERFACE_KEYS = (
+    "id",
+    "from",
+    "to",
+    "name",
+    "type",
+    "redundant_with",
+    "reqs",
+    "fields",
+    "notes",
+    "route",
+)
 ID_PREFIX = "IF-"  # `add_interface` gives IF-1, IF-2, ...
 ID_PATTERN = INTERFACE_ID  # also the ids of the sidecar `harness.implements`
 SEVERITIES = ("error", "warning")
@@ -318,12 +335,15 @@ class Box:
 
 @dataclass(frozen=True)
 class Subsystem:
-    """A named frame. `parent` is the subsystem that holds it (None: at the top)."""
+    """A named frame. `parent` is the subsystem that holds it (None: at the top). `folded`
+    (roadmap R59): the frame is drawn as one box, and what it holds is not drawn; its `box` is
+    then the place of that box, and the frame grows round what it holds when it unfolds."""
 
     name: str
     parent: str | None = None
     notes: str | None = None
     box: Box | None = None
+    folded: bool = False
 
     @classmethod
     def read(cls, name: object, raw: object) -> Subsystem:
@@ -333,11 +353,15 @@ class Subsystem:
         _keys(path, data, SUBSYSTEM_KEYS)
         parent = data.get("parent")
         notes = data.get("notes")
+        folded = data.get("folded") or False  # null: not folded, as for the other keys
+        if not isinstance(folded, bool):
+            raise BlocksError(f"{path}.folded: give true or false, not {_what(folded)}.")
         return cls(
             n,
             None if parent is None else _name(f"{path}.parent", parent),
             None if notes is None else _text(f"{path}.notes", notes),
             Box.read(path, data),
+            folded,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -346,6 +370,8 @@ class Subsystem:
             out["parent"] = self.parent
         if self.notes is not None:
             out["notes"] = self.notes
+        if self.folded:
+            out["folded"] = True
         if self.box is not None:
             out.update(self.box.to_dict())
         return out
@@ -431,6 +457,9 @@ class Interface:
     route: tuple[tuple[float, float], ...] = ()
     reqs: tuple[str, ...] = ()  # the requirement IDs allocated to the interface (roadmap R27)
     fields: FieldValues = ()  # the own fields of the interface (roadmap R48)
+    # the id of the interface that is the other side of a redundant pair (roadmap R72); a pair
+    # is read both ways, so one of the two holds the key
+    redundant_with: str | None = None
 
     @classmethod
     def read(cls, index: int, raw: object) -> Interface:
@@ -461,6 +490,14 @@ class Interface:
                     (_number(f"{path}.route[{i}]", p[0]), _number(f"{path}.route[{i}]", p[1]))
                 )
         name, notes = raw.get("name"), raw.get("notes")
+        partner = raw.get("redundant_with")
+        if partner is not None:
+            partner = _name(f"{path}.redundant_with", partner)
+            if not re.fullmatch(ID_PATTERN, partner):
+                raise BlocksError(
+                    f"{path}.redundant_with: give the id of the other link of the pair, such as "
+                    "IF-7."
+                )
         return cls(
             iid,
             _name(f"{path}.from", raw["from"]),
@@ -471,6 +508,7 @@ class Interface:
             tuple(route),
             read_reqs(f"{path}.reqs", raw.get("reqs")),
             read_fields(f"{path}.fields", raw.get("fields")),
+            partner,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -478,6 +516,8 @@ class Interface:
         if self.name is not None:
             out["name"] = self.name
         out["type"] = self.type
+        if self.redundant_with is not None:
+            out["redundant_with"] = self.redundant_with
         if self.reqs:
             out["reqs"] = list(self.reqs)
         if self.fields:
@@ -536,8 +576,8 @@ class Problem:
 @dataclass(frozen=True)
 class FieldSum:
     """The sum of a number field with `sum: true` over the blocks of a subsystem (or of the
-    whole diagram): `total` of the `given` values, and `missing` blocks whose type has the field
-    but that hold no number in it."""
+    whole diagram), or over the links of a block (R60): `total` of the `given` values, and
+    `missing` blocks or links whose type has the field but that hold no number in it."""
 
     name: str
     unit: str
@@ -556,6 +596,11 @@ class FieldSum:
             return "to fill in"
         value = value_text(self.total, self.unit)
         return f"at least {value}" if self.missing else value
+
+    @property
+    def count(self) -> int:
+        """The items added up: those with a number and those without."""
+        return self.given + self.missing
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -704,6 +749,20 @@ class Diagram:
             here = self.parent_of(here)
         return tuple(reversed(out))
 
+    def fold_of(self, name: str) -> str | None:
+        """The outermost folded subsystem that holds the block or subsystem `name` (roadmap
+        R59): `name` is not drawn, and the box of that subsystem stands for it. None: `name` is
+        drawn (a folded subsystem that no folded subsystem holds is drawn, as its box)."""
+        for here in self.path(name):
+            sub = self.subsystem(here)
+            if sub is not None and sub.folded:
+                return here
+        return None
+
+    def shown_as(self, name: str) -> str:
+        """What the drawing shows for `name`: itself, or the folded subsystem that holds it."""
+        return self.fold_of(name) or name
+
     def children(self, subsystem: str | None) -> tuple[Block | Subsystem, ...]:
         """What the subsystem holds directly (None: the top of the diagram): its subsystems, then
         its blocks, each in the order of the file. A subsystem in a loop, or a block or
@@ -781,6 +840,87 @@ class Diagram:
         new = Interface(self.next_interface_id(), from_block, to_block, name, type)
         return replace(self, interfaces=(*self.interfaces, new)), new
 
+    # ---- redundant pairs (roadmap R72) -----------------------------------------------------
+    def redundant_partners(self, iid: str) -> tuple[str, ...]:
+        """The ids of the interfaces that form a redundant pair with the interface `iid`, read
+        both ways (the key `redundant_with` on either side), each once, in the order of the
+        file. An id that names no interface of the diagram is left out (`blocks check` warns)."""
+        me = self.interface(iid)
+        if me is None:
+            return ()
+        known = {i.id for i in self.interfaces}
+        out = [
+            i.id
+            for i in self.interfaces
+            if i.id != iid and (i.id == me.redundant_with or i.redundant_with == iid)
+        ]
+        return tuple(x for x in dict.fromkeys(out) if x in known)
+
+    def redundant_pairs(self) -> tuple[tuple[Interface, Interface], ...]:
+        """Each redundant pair once, as (the interface that holds `redundant_with`, its
+        partner), in the order of the file."""
+        out: list[tuple[Interface, Interface]] = []
+        seen: set[frozenset[str]] = set()
+        for i in self.interfaces:
+            other = None if i.redundant_with is None else self.interface(i.redundant_with)
+            if other is None or other.id == i.id:
+                continue
+            key = frozenset((i.id, other.id))
+            if key not in seen:
+                seen.add(key)
+                out.append((i, other))
+        return tuple(out)
+
+    def mark_redundant(self, a: str, b: str) -> Diagram:
+        """The diagram with the interfaces `a` and `b` marked as a redundant pair: the key
+        `redundant_with` goes on the one of the two that has none (`a` first). The other pairs
+        of the two stay. Refused when both already name another partner."""
+        ia, ib = self.interface(a), self.interface(b)
+        for iid, i in ((a, ia), (b, ib)):
+            if i is None:
+                raise BlocksError(f"{iid}: the diagram has no interface of that id.")
+        assert ia is not None and ib is not None
+        if a == b:
+            raise BlocksError(f"{a}: a redundant pair is two different links.")
+        if b in self.redundant_partners(a):
+            return self
+        holder = ia if ia.redundant_with is None else ib if ib.redundant_with is None else None
+        if holder is None:
+            raise BlocksError(
+                f"{a} is already redundant with {ia.redundant_with} and {b} with "
+                f"{ib.redundant_with}: take one of these pairs apart first."
+            )
+        return self.update_interface(replace(holder, redundant_with=b if holder is ia else a))
+
+    def unmark_redundant(self, a: str, b: str | None = None) -> Diagram:
+        """The diagram without the redundant pair of `a` and `b` (None: without every pair of
+        `a`)."""
+        if self.interface(a) is None:
+            raise BlocksError(f"{a}: the diagram has no interface of that id.")
+
+        def keep(i: Interface) -> Interface:
+            if i.id == a and i.redundant_with is not None and b in (None, i.redundant_with):
+                return replace(i, redundant_with=None)
+            if i.redundant_with == a and b in (None, i.id):
+                return replace(i, redundant_with=None)
+            return i
+
+        return replace(self, interfaces=tuple(keep(i) for i in self.interfaces))
+
+    def _without_pairs_to(self, gone: Collection[str]) -> Diagram:
+        """The diagram whose interfaces no longer name the removed interfaces `gone` as their
+        redundant partner."""
+        lost = set(gone)
+        if not lost:
+            return self
+        return replace(
+            self,
+            interfaces=tuple(
+                replace(i, redundant_with=None) if i.redundant_with in lost else i
+                for i in self.interfaces
+            ),
+        )
+
     def update_block(self, block: Block) -> Diagram:
         """The diagram with the block of the same name replaced by `block` (rename: `rename`)."""
         if self.block(block.name) is None:
@@ -839,13 +979,16 @@ class Diagram:
         """Remove a block (with its interfaces), a subsystem (what it held moves to its parent)
         or an interface (by its id)."""
         if self.interface(name) is not None and name not in self.names():
-            return replace(self, interfaces=tuple(i for i in self.interfaces if i.id != name))
+            return replace(
+                self, interfaces=tuple(i for i in self.interfaces if i.id != name)
+            )._without_pairs_to([name])
         if self.block(name) is not None:
+            cut = [i.id for i in self.interfaces if name in i.ends]
             return replace(
                 self,
                 blocks=tuple(b for b in self.blocks if b.name != name),
                 interfaces=tuple(i for i in self.interfaces if name not in i.ends),
-            )
+            )._without_pairs_to(cut)
         gone = self.subsystem(name)
         if gone is None:
             raise BlocksError(
@@ -1007,10 +1150,13 @@ class Diagram:
                 ),
             ),
         )
+        new_ids: dict[str, str] = {}
+        first = len(out.interfaces)
         for i in part.interfaces:
             if i.from_block not in new or i.to_block not in new:
                 continue
             iid = out.next_interface_id()
+            new_ids[i.id] = iid
             out = replace(
                 out,
                 interfaces=(
@@ -1024,6 +1170,12 @@ class Diagram:
                     ),
                 ),
             )
+        # a copied pair stays a pair of the copies; a copy is not paired with an original
+        pasted = tuple(
+            replace(i, redundant_with=new_ids.get(i.redundant_with or ""))
+            for i in out.interfaces[first:]
+        )
+        out = replace(out, interfaces=(*out.interfaces[:first], *pasted))
         return out, list(new.values())
 
     # ---- the check ------------------------------------------------------------------------------
@@ -1109,14 +1261,29 @@ class Diagram:
         else:
             inside = set(self.inside(subsystem))
             blocks = tuple(b for b in self.blocks if b.name in inside)
+        return self._add_up(blocks, self.types.block_types)
+
+    def link_sums(self, block: str) -> tuple[FieldSum, ...]:
+        """The sums of the number fields with `sum: true` of the interface types over the links of
+        `block` (roadmap R60): every interface of the block whose type has the field, in either
+        direction (no direction is guessed), one per field name and unit, in the order of the
+        interface types. A link whose type has the field and that holds no number in it is
+        `missing`; `given + missing` is the number of links added up. No limit is checked."""
+        return self._add_up(self.interfaces_of(block), self.types.interface_types)
+
+    def _add_up(
+        self, items: Iterable[Block | Interface], listed: Iterable[BlockType | InterfaceType]
+    ) -> tuple[FieldSum, ...]:
+        """The sums of the fields with `sum: true` of `items`, in the order of the types
+        `listed` (a type that no list has last)."""
         sums: dict[tuple[str, str], list[float]] = {}
-        order = {t.key: n for n, t in enumerate(self.types.block_types)}
-        for b in sorted(blocks, key=lambda b: order.get(b.type, len(order))):
-            for f in self.fields_of(b):
+        order = {t.key: n for n, t in enumerate(listed)}
+        for x in sorted(items, key=lambda x: order.get(x.type, len(order))):
+            for f in self.fields_of(x):
                 if not f.sum:
                     continue
                 acc = sums.setdefault((f.name, f.unit), [0.0, 0, 0])
-                v = field_value(b.fields, f.name)
+                v = field_value(x.fields, f.name)
                 if is_number(v):
                     acc[0] += float(v)  # type: ignore[arg-type]
                     acc[1] += 1
@@ -1213,6 +1380,22 @@ def _interface_problems(d: Diagram) -> Iterator[Problem]:
                 yield Problem("error", "unknown-block", i.id, f"{key}: {why}.")
         if i.from_block == i.to_block:
             yield Problem("error", "self-link", i.id, "from and to are the same block.")
+        if i.redundant_with is not None:
+            if i.redundant_with == i.id:
+                yield Problem(
+                    "warning",
+                    "redundant-unknown",
+                    i.id,
+                    "redundant_with names the link itself; name the other link of the pair.",
+                )
+            elif d.interface(i.redundant_with) is None:
+                yield Problem(
+                    "warning",
+                    "redundant-unknown",
+                    i.id,
+                    f"redundant_with names {i.redundant_with}, which is no interface of the "
+                    "diagram.",
+                )
 
 
 def _library_problems(d: Diagram, library: Collection[str] | None) -> Iterator[Problem]:

@@ -6,7 +6,11 @@ writes one by one, from the same modules, and adds nothing of its own:
 
 - *Report*: what the folder is, one line per part (the summaries below) and what each sheet
   holds;
-- *Status*: the status table of `drc --project DIR` (`hds.project_status`);
+- *Status*: the status table of `drc --project DIR` (`hds.project_status`), with a column per
+  own field of the harnesses (roadmap R74);
+- *Test results*: each distinct *Result* text of the plan of each harness with its count (the
+  plans next to the harnesses or in the folder of their last export), when a plan holds one;
+  the tool does not judge them (HF3-06);
 - *Interfaces*, *Devices*, *Connections*, *Mate* and *Chain test*: the project file of `wires
   --project DIR` (`hds.interfaces`, the bench sheets of `hds.mate_sheet`);
 - *Trace matrix*: the requirement trace matrix of `wires --project DIR --trace FILE`
@@ -14,8 +18,9 @@ writes one by one, from the same modules, and adds nothing of its own:
   project has `config/requirements.csv`;
 - *Planned interfaces* and *Diagram findings*: `blocks verify DIR` (`hds.block_verify`), when the
   folder has its block diagram `system.blocks.yaml` without errors;
-- *Block fields*, *Interface fields* and *Field sums*: the own fields of the block diagram (roadmap
-  R48), the sheets of `blocks list --export FILE.ods` (`hds.block_outputs`), when it has some.
+- *Block fields*, *Interface fields*, *Field sums* and *Link sums*: the own fields of the block
+  diagram (roadmap R48, R60), the sheets of `blocks list --export FILE.ods`
+  (`hds.block_outputs`), when it has some.
 
 The config folder is `config/` in the folder when it exists, as the commands find it. A harness
 that cannot be read is a row of *Status*; the parts that need every harness (the interfaces, the
@@ -32,7 +37,7 @@ from pathlib import Path
 
 from hds.adapter import HarnessView
 from hds.block_outputs import field_sheets
-from hds.block_verify import Verification, verify
+from hds.block_verify import Verification, link_lines, verify
 from hds.blocks import FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
 from hds.connection_list import ProjectError, load_views
 from hds.files import atomic_write_bytes
@@ -53,11 +58,14 @@ PLANNED_COLUMNS = (
 PLANNED_WIDTHS = (20.0, 35.0, 35.0, 50.0, 18.0, 16.0, 16.0, 60.0, 70.0)
 FINDING_COLUMNS = ("Severity", "Code", "Target", "Message")
 FINDING_WIDTHS = (18.0, 26.0, 50.0, 180.0)
+RESULT_COLUMNS = ("Harness", "Plan", "Result text", "Rows")
+RESULT_WIDTHS = (40.0, 50.0, 140.0, 16.0)
 NO_MODEL = "no model in common"
 
 # What each sheet holds, in the order of the file (the rows of *Report* under the summary).
 SHEETS = (
     ("Status", "the rules, release blockers, outputs and mass of each harness (drc --project)"),
+    ("Test results", "each Result text written in the plans, with its count (not judged)"),
     ("Interfaces", "the interfaces between devices, for systems engineers (wires --project)"),
     ("Devices", "the box pins of each device and the wire that reaches them, for AIT"),
     ("Connections", "the connection list: each box pin and the harness connectors on it"),
@@ -69,6 +77,7 @@ SHEETS = (
     ("Block fields", f"the own fields of each block of {FILE_NAME} (config/types.json)"),
     ("Interface fields", f"the own fields of each interface of {FILE_NAME}"),
     ("Field sums", "the number fields added up per subsystem ('at least' while one is missing)"),
+    ("Link sums", "the interface fields added up over the links of each block (all directions)"),
 )
 
 
@@ -133,6 +142,9 @@ class ProjectReport:
     def sheets(self) -> tuple[Sheet, ...]:
         title = self.title
         out: list[Sheet] = [status_sheet(self.status, title)]
+        results = result_rows(self.status)
+        if results:
+            out.append(table_sheet(title, "Test results", RESULT_COLUMNS, results, RESULT_WIDTHS))
         if self.interfaces is not None:
             connections, interfaces, devices = project_sheets(self.interfaces, title)
             out += [interfaces, devices, connections, *bench_sheets(self.interfaces, title)]
@@ -160,6 +172,21 @@ class ProjectReport:
     def ods(self) -> bytes:
         """The `.ods` bytes. The same project always gives the same bytes."""
         return tables_ods(self.title, self.sheets())
+
+
+def result_rows(status: ProjectStatus) -> list[tuple[str, ...]]:
+    """One row per harness and distinct *Result* text of its plan: the harness, the state of
+    the plan (`written`, `plan changed since export`, ...), the text and how many test rows hold
+    it."""
+    rows: list[tuple[str, ...]] = []
+    for r in status.rows:
+        t = r.tests
+        if t is None:
+            continue
+        for text, n in t.texts:
+            plan = f"{t.written} of {t.total} written" if t.counted else t.state
+            rows.append((r.file, plan, text, str(n)))
+    return rows
 
 
 def planned_rows(v: Verification) -> list[tuple[str, ...]]:
@@ -220,7 +247,7 @@ def read_report(folder: str | Path) -> ProjectReport:
     `ProjectError` for a folder that does not exist or holds no `.yml` file."""
     root = Path(folder)
     try:
-        status = read_status(root)
+        status = read_status(root, link_lines=link_lines)
     except StatusError as exc:
         raise ProjectError(str(exc)) from exc
     try:
@@ -260,5 +287,6 @@ __all__ = [
     "default_name",
     "planned_rows",
     "read_report",
+    "result_rows",
     "write_report",
 ]

@@ -248,7 +248,11 @@ def blocks_schema() -> dict[str, Any]:
         "pattern": NAME_PATTERN,
         "description": "A block type: a shipped one or one of config/types.json.",
     }
-    subsystem = record({"parent": name, "notes": text, **box}) | size_rule
+    folded = {
+        "type": "boolean",
+        "description": "true: the frame is drawn as one box; its place is that of the box.",
+    }
+    subsystem = record({"parent": name, "notes": text, "folded": folded, **box}) | size_rule
     subsystem["type"] = ["object", "null"]
     block: dict[str, Any] = (
         record(
@@ -285,6 +289,11 @@ def blocks_schema() -> dict[str, Any]:
                 "type": "string",
                 "pattern": NAME_PATTERN,
                 "description": "An interface type: a shipped one or one of config/types.json.",
+            },
+            "redundant_with": {
+                "type": "string",
+                "pattern": blocks.ID_PATTERN,
+                "description": "The id of the other link of a redundant pair (roadmap R72).",
             },
             "reqs": reqs,
             "fields": fields,

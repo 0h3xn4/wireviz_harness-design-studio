@@ -31,8 +31,8 @@ The parts:
   adds a unit; the Add menu has the block types of the project, `config/types.json`, and Types…
   adds, renames and removes them through every file of the project); Subsystem (a frame, round
   the selected blocks when some are selected); Link (`L`) and the type of a new link; Delete;
-  Fit; Check; Export (picture, subsystem picture, list, copy as picture); Show; Open harness;
-  New harness….
+  Fit; Check; Export (picture, subsystem picture, list, copy as picture); Show; Highlight; Open
+  harness; New harness….
 - **Canvas** (`hds.gui.block_canvas`): exactly the drawing that `blocks export` writes. A
   double-click on empty ground adds a unit; on a block or a frame it puts the cursor in its
   Name; on a link it opens its harness (a menu when there are several), or starts it when it has
@@ -44,6 +44,11 @@ The parts:
   new block is a plain named box until the person chooses its library device.
 - **Diagram menu** of the Workbench (`fill_menu`): the same actions, with Align, Export list…,
   Copy as picture, Read harnesses again and Implement in open harness.
+- **Highlight** (roadmap R57, beside Show and in the Diagram menu): interface types, the links
+  not built yet, the items with a field left empty or a requirement ID stay as they are, the
+  rest is drawn faint (`hds.gui.block_highlight`). The button stays pressed and names what it
+  shows, the head counts it ("Highlight: Power, 14 of 52 links"); Nothing or Esc ends it. A
+  view only: not saved, not in exported pictures, Find still finds faint items.
 
 **Connect the dots** (roadmap R26): **Show** turns the plan into the status of each planned
 interface, for all models or for one: a line with its harness is solid with the harness name, a
@@ -52,7 +57,10 @@ the harness that is open in the Workbench have a yellow halo. A drag from a port
 planned link that port serves builds that link (its harness opens or starts with the dragged
 ports as end connectors); any other drag from a port, from the edge of a block or in Link mode
 adds a link. **Implement in open harness** adds the selected interfaces to `harness.implements`
-of the harness open in the Workbench."""
+of the harness open in the Workbench. **Check** says which harnesses are tied to their links by
+interface name only and offers **Tie by id…** (roadmap R54, `hds.block_tie`): after the list of
+sidecars, it writes `harness.implements` into them as one undo step, so the tie no longer depends
+on names."""
 
 from __future__ import annotations
 
@@ -114,6 +122,8 @@ class BlockEditor(EditorActions):
         self.actions_ = {}
         self.link_type = QComboBox()
         self.check_dialog = None
+        self.tie_button = None  # Tie by id… of the Check window (R54)
+        self.ties = None  # what Tie by id… writes (filled by the check)
         self._library = None
         self._lib = False  # False: not read yet
         # the status of the planned interfaces (R26): the Show choice, the harnesses of the
@@ -127,6 +137,8 @@ class BlockEditor(EditorActions):
         self._results = {}
         self.verification = None
         self.status = None
+        self.highlight = None  # Highlight (R57): a view only, never saved
+        self.lit_items = None
         self.open_harness = None  # the file name of the harness open in the Workbench
         self._pinned = {}  # block -> the port that a drag chose, for its harness
         # every change is written at once; the first write of a session keeps the file as it
@@ -207,6 +219,7 @@ class BlockEditor(EditorActions):
         self.canvas.ground_link_requested.connect(self.link_to_ground)
         self.canvas.name_requested.connect(self.activate)
         self.canvas.message.connect(self.show_message)
+        self.canvas.highlight_end_requested.connect(lambda: self.set_highlight(None))
         self.canvas.item_actions = [
             *(self.actions_[k] for k in ("cut", "copy", "delete", "copies")),
             self.align_menu.menuAction(),
@@ -223,10 +236,15 @@ class BlockEditor(EditorActions):
                 "right_angle",
             )
         ]
-        self.canvas.frame_actions = [self.actions_["export_subsystem"]]
+        self.canvas.frame_actions = [
+            self.actions_[k] for k in ("fold", "unfold", "export_subsystem")
+        ]
+        self.canvas.unfold_requested.connect(lambda name: self.unfold([name]))
         self.canvas.block_actions = [self.actions_["add_port"]]
         self.canvas.port_actions = [self.actions_[k] for k in ("edit_port", "remove_port")]
-        self.canvas.link_actions = [self.actions_["add_bend"], self.actions_["straighten"]]
+        self.canvas.link_actions = [
+            self.actions_[k] for k in ("add_bend", "straighten", "redundant_pair", "unpair")
+        ]
         self.canvas.bend_actions = [self.actions_[k] for k in ("remove_bend", "straighten")]
         self.canvas.port_edit_requested.connect(lambda b, c: self.edit_port(b, c))
         self.undo_stack.indexChanged.connect(lambda _i: self._stack_changed())

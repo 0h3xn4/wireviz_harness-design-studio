@@ -4,6 +4,7 @@ harness:
   kind: Flatsat
   implements: [IF-9]
   reqs: [REQ-FS-031]
+  fields: {Serial number: FS-W106-001 (EXAMPLE), Cable maker: EXAMPLE cable shop}
 connectors:
   ADCS_J3:
     mates_device: ADCS

@@ -6,7 +6,7 @@
   then a summary (file, notes, problem). A file that fails does not stop the others.
 - A cable length without a unit (`length: 100.0`) is read by WireViz in metres. With
   `--length-unit m|mm` (the GUI asks) the unit is written into the `.yml`; without it the length
-  stays as written, with the note, as before (no unit is guessed, rule 5)."""
+  is not written and the note names it (HF3-05; no unit is guessed, rule 5)."""
 
 from __future__ import annotations
 
@@ -52,12 +52,12 @@ def _cables(path: Path) -> dict[str, dict[str, object]]:
 
 
 # ---- the unit of lengths without one ------------------------------------------------------------
-def test_without_a_unit_the_length_stays_as_written_with_its_note() -> None:
+def test_without_a_unit_the_length_is_not_written_and_has_its_note() -> None:
     bare: list[tuple[str, str]] = []
     doc, notes = import_tool_harness(SAT, [AIT / "templates"], bare=bare)
     cable = doc.cables["Shielded and twisted 2 wire"]
-    assert cable["length"] == 100.0 and "length_unit" not in cable
-    assert any("WireViz reads it in metres (m)" in n for n in notes)
+    assert "length" not in cable and "length_unit" not in cable  # HF3-05
+    assert any("the length 100.0 has no unit: not written" in n for n in notes)
     assert ("Shielded and twisted 2 wire", "100.0") in bare
     assert len(bare) == len({c for c, _ in bare})  # each cable once
 
@@ -67,7 +67,7 @@ def test_the_chosen_unit_is_written_into_the_yml(unit: str, tmp_path: Path) -> N
     doc, notes = import_tool_harness(SAT, [AIT / "templates"], length_unit=unit)
     cable = doc.cables["Shielded and twisted 2 wire"]
     assert (cable["length"], cable["length_unit"]) == (100, unit)
-    assert not any("WireViz reads it in metres" in n for n in notes)
+    assert not any("has no unit: not written" in n for n in notes)
     word = "millimetres (mm)" if unit == "mm" else "metres (m)"
     assert any(f"the length had no unit; it is written in {word}, as chosen" in n for n in notes)
     out = tmp_path / "sat.yml"

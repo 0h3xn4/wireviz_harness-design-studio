@@ -15,6 +15,11 @@
   the import. The person saves it: the first save also copies the part pictures next to the
   `.yml` (`ToolHarnessDoc.save`). A problem shows in a message box and changes nothing; a
   file that does not hold all the templates asks again.
+- Over a harness that is there (`reimport_target`, R67: the open harness of that import, or the
+  `.yml` that Save As offers): the change list first (`ask_reimport`: Import, the default, or
+  Cancel), then the harness is open with the import as one undo step (`import_over`): the new
+  harness and pin levels and functions, and every other HDS key of the sidecar before. Unsaved
+  work of the open harness stays under it; nothing is written until the person saves.
 - Several harness files chosen at once (`import_many`, R45): the import asks for the folder
   to write them into (it does not touch the open harness, so it asks nothing about unsaved
   work), finds the templates files of each file and asks once for the files that it does not
@@ -60,20 +65,24 @@ from hds.gui.recent import settings
 from hds.library import LibraryError
 from hds.meta import MetaError
 from hds.tool_import import (
+    IMPORTED_HEADER,
     FileResult,
     MissingTemplatesError,
+    Reimport,
     TemplatesConflictError,
     ToolHarnessDoc,
     ToolImportError,
+    apply_reimport,
     find_templates,
     harness_files,
     import_tool_files,
     import_tool_harness,
     import_tool_templates,
+    plan_reimport,
     template_files,
     templates_needed,
 )
-from hds.yaml_writer import DocError
+from hds.yaml_writer import DocError, HarnessDoc
 
 if TYPE_CHECKING:
     from hds.gui.file_commands import FileCommands
@@ -392,9 +401,10 @@ def import_harness(
             results = import_many(window, chosen) or []
             return any(r.ok for r in results)
         harness = chosen[0]
-    if not confirmed and not window.confirm_discard():
-        return False
     path = Path(harness)
+    over = reimport_target(window, path, confirmed)
+    if over is None and not confirmed and not window.confirm_discard():
+        return False
     without = False
     found: list[Path] = []  # the templates files found next to the harness or chosen last
     if templates is None:
@@ -427,8 +437,13 @@ def import_harness(
     if found and list(templates) == found:  # say which files it took, as nobody chose them
         text = S.TEMPLATES_FOUND if len(found) == 1 else S.TEMPLATES_FOUND_MANY
         notes.insert(0, text.format(files=", ".join(_place(f, path) for f in found)))
-    window.open_new_document(doc, S.UNDO_IMPORT_TOOL.format(name=path.name), suggested_file(path))
-    window.show_message(S.IMPORTED_TOOL.format(name=path.name, n=len(notes)))
+    if over is not None:
+        if not import_over(window, path, doc, notes, over, confirmed):
+            return False
+    else:
+        undo = S.UNDO_IMPORT_TOOL.format(name=path.name)
+        window.open_new_document(doc, undo, suggested_file(path))
+        window.show_message(S.IMPORTED_TOOL.format(name=path.name, n=len(notes)))
     if notes:
         text = S.IMPORT_NOTES_TEXT.format(name=path.name)
         if used:  # in the main text, not only in the list (HF2-06)
@@ -438,6 +453,102 @@ def import_harness(
             window, QMessageBox.Icon.Information, S.IMPORT_NOTES_TITLE, text, bullets(notes)
         )
         box.exec()
+    return True
+
+
+Over = tuple[Path, bool]  # the harness that an import goes over, and whether it is open
+
+
+def reimport_target(window: FileCommands, harness: Path, confirmed: bool = False) -> Over | None:
+    """The harness that the import of the tool file `harness` goes over (R67), or None for a new
+    harness: the open harness when it is that import and has a file (its file is the `.yml` that
+    Save As offers, or its first line says it was imported from a file of that name; an import
+    that was never saved is replaced, as before), else that `.yml` when it is there. With
+    `confirmed` (the person was asked about unsaved work and may have discarded it), an open
+    harness with unsaved work is not used: its file is."""
+    store = window.store
+    offered = suggested_file(harness)
+    path = store.path
+    if path is not None and not (confirmed and not store.is_saved):
+        shown = "".join(c if c.isprintable() else "_" for c in harness.name)
+        if path.resolve() == offered.resolve() or store.doc.header_yml.startswith(
+            f"{IMPORTED_HEADER}{shown} ("
+        ):
+            return path, True
+    return (offered, False) if offered.is_file() else None
+
+
+def ask_reimport(window: QWidget, plan: Reimport, name: str) -> bool:
+    """True when the person imports `name` over the harness of `plan` after its change list:
+    what is dropped or replaced in the box, the whole list in its details."""
+    text = S.REIMPORT_TEXT.format(target=plan.old, name=name, summary=plan.summary())
+    more: list[str] = []
+    if plan.dropped:
+        more += [S.REIMPORT_DROPPED, bullets(plan.dropped[:MAX_LISTED])]
+    if plan.replaced:
+        more += [S.REIMPORT_REPLACED, bullets(plan.replaced[:MAX_LISTED])]
+    box = message_box(
+        window,
+        QMessageBox.Icon.Warning if plan.dropped else QMessageBox.Icon.Question,
+        S.REIMPORT_TITLE,
+        text,
+        "\n".join(more) or S.REIMPORT_NOTHING_LOST,
+    )
+    box.setDetailedText("\n".join(plan.lines()))
+    go = box.addButton(S.REIMPORT_BUTTON, QMessageBox.ButtonRole.AcceptRole)
+    box.addButton(QMessageBox.StandardButton.Cancel)
+    box.setDefaultButton(go)
+    name_controls(box)
+    box.exec()
+    return box.clickedButton() is go
+
+
+def import_over(
+    window: FileCommands,
+    path: Path,
+    doc: ToolHarnessDoc,
+    notes: list[str],
+    over: Over,
+    confirmed: bool,
+) -> bool:
+    """The import `doc` of `path` over the harness `over` (`reimport_target`): the change list
+    first (`ask_reimport`), then the harness is open (its file is opened when it is not) with the
+    import as one undo step: the new harness, the pin keys of the import and every other HDS key
+    of the sidecar before. Nothing is written; the person saves. True when it is done."""
+    target, is_open = over
+    target_name = target.name
+    try:
+        old = window.store.doc if is_open else HarnessDoc.load(target)
+        plan = plan_reimport(doc, old, target_name)
+        apply_reimport(doc, plan)
+    except IMPORT_ERRORS as exc:
+        show_failed(window, exc)
+        return False
+    if not ask_reimport(window, plan, path.name):
+        window.show_message(S.REIMPORT_CANCELLED.format(name=path.name, target=target_name))
+        return False
+    if not is_open and not window.open_file(target, confirmed=confirmed):
+        return False
+
+    def edit(work: HarnessDoc) -> bool:
+        work.data = doc.data
+        work.meta = doc.meta
+        work.pictures.update(doc.pictures)
+        work.header_yml = doc.header_yml
+        work.check()
+        return True
+
+    undo = S.UNDO_REIMPORT_TOOL.format(name=path.name, target=target_name)
+    if window.store.apply(undo, edit) is None:
+        return False
+    window.tabs.setCurrentWidget(window.harness_page)
+    window.canvas.fit()
+    kept, dropped = len(plan.kept), len(plan.dropped)
+    window.show_message(
+        S.REIMPORTED_TOOL.format(
+            name=path.name, target=target_name, kept=kept, dropped=dropped, n=len(notes)
+        )
+    )
     return True
 
 
@@ -494,6 +605,11 @@ def show_summary(window: QWidget, results: Sequence[FileResult], folder: Path) -
             if r.templates
             else "",
         )
+        + (
+            S.IMPORT_MANY_LINE_KEPT.format(kept=len(r.changes.kept), dropped=len(r.changes.dropped))
+            if r.changes
+            else ""
+        )
         if r.ok
         else S.IMPORT_MANY_LINE_FAILED.format(file=r.source.name, problem=r.problem)
         for r in results
@@ -515,7 +631,8 @@ def show_summary(window: QWidget, results: Sequence[FileResult], folder: Path) -
             if r.templates
             else []
         )
-        body = bullets([*found, *r.notes]) if r.ok else bullets([r.problem])
+        changes = r.changes.lines() if r.changes else []
+        body = bullets([*found, *r.notes, *changes]) if r.ok else bullets([r.problem])
         details.append(f"{r.source.name}\n{body}" if body else r.source.name)
     box.setDetailedText("\n\n".join(details))
     name_controls(box)

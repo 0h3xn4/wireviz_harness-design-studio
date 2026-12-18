@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from hds import project_rename
 from hds.adapter import HarnessError, ToolFormatError, config_for
+from hds.block_tie import KEY as TIE_KEY
 from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.config import ConfigError, project_types, reviewed_parts, role_map
 from hds.files import FileLock, LockInfo, disk_message
@@ -33,7 +34,7 @@ from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import AddConnectorDialog
 from hds.gui.edit_dialogs import NewHarnessDialog
 from hds.gui.icons import icon
-from hds.gui.inspector import set_connector_meta
+from hds.gui.inspector import set_connector_meta, set_harness_meta
 from hds.gui.start_card import OPEN_ERRORS, recent_name, recent_text
 from hds.gui.window_base import WindowBase
 from hds.meta import MetaError, meta_path_for
@@ -246,8 +247,15 @@ class FileCommands(WindowBase):
         return box.clickedButton() is go
 
     def confirm_discard(self) -> bool:
-        """True when the work can go: it is saved, saved now, or the person discards it. Pasted
-        wire rows that wait (not in the harness) are asked about first."""
+        """True when the work can go: it is saved, saved now, or the person discards it. A value
+        still being typed (in the Inspector or in a table cell, no Enter yet) is taken first, as
+        Save takes it, so it counts as unsaved work; a value that is refused says why and the
+        work stays (HF3-03). Pasted wire rows that wait (not in the harness) are asked about
+        next."""
+        error = self.commit_edits()
+        if error is not None:
+            self.show_error(S.NOT_CLOSED_EDIT.format(error=error))
+            return False
         waiting = self.wires.waiting_rows()
         if waiting and not self.ask_waiting_rows(waiting):
             self.tabs.setCurrentWidget(self.wires)
@@ -331,9 +339,10 @@ class FileCommands(WindowBase):
                 return f.parent
         return window_base.documents_folder()
 
-    def open_file(self, path: str | Path | None = None) -> bool:
+    def open_file(self, path: str | Path | None = None, confirmed: bool = False) -> bool:
         """Open the harness `path` (None: the person chooses a file). A `system.blocks.yaml`
-        opens the block diagram editor of its folder instead; the open harness stays."""
+        opens the block diagram editor of its folder instead; the open harness stays.
+        `confirmed`: the question about unsaved work was asked already."""
         if path is None:
             start = str(self.start_folder())
             chosen, _ = QFileDialog.getOpenFileName(self, S.OPEN_TITLE, start, OPEN_FILTER)
@@ -343,7 +352,7 @@ class FileCommands(WindowBase):
         p = Path(path)
         if p.name == BLOCKS_FILE:
             return self.open_project(p.parent)
-        if not self.confirm_discard():
+        if not confirmed and not self.confirm_discard():
             return False
         lock = self._free_lock(p)
         if lock is False:
@@ -551,13 +560,19 @@ class FileCommands(WindowBase):
         self._hold(lock)
         self.untitled.drop()  # the work has a file name now
         self.recent.add(path)
+        switched = ""
         if moved and (self.config_dir is None or before is None):
             # the config folder of the new place (D7); a harness that had no file yet (an
             # import, a new harness) takes the one next to its first file (HF2-07)
             folder = self.config_next_to(path)
             if folder is not None:
                 self.set_config_dir(folder)
-        note = self.carry_after_save(before, path, carry)
+        elif moved and self.config_next_to(path) != self.config_next_to(before or path):
+            # into another project: its config folder (or none), as Open gives it (HF3-20); a
+            # Save As in the same project keeps the folder that the person chose
+            self.set_config_dir(self.config_next_to(path))
+            switched = " " + S.SAVED_CONFIG_SWITCHED.format(config=self.config_text())
+        note = switched + self.carry_after_save(before, path, carry)
         waiting = self.wires.waiting_rows()
         if waiting:
             self.show_message(S.SAVED_ROWS_WAIT.format(name=path.name, n=waiting) + note)
@@ -623,7 +638,9 @@ class FileCommands(WindowBase):
     def sidecars_followed(self, changes: list[project_rename.Change]) -> None:
         """Sidecars of the folder were written to follow a rename of the block diagram. When one
         of them is the sidecar of the open harness: saved work is read again; unsaved work gets
-        the same values as one undo step, so that its save keeps them."""
+        the same values under its unsaved steps (`DocStore.follow`), so that its save keeps
+        them and Ctrl+Z here takes back the person's own last edit, not the rename, which is
+        undone on the System tab (HF3-21, as HF3-12)."""
         path = self.store.path
         if path is None:
             return
@@ -643,14 +660,21 @@ class FileCommands(WindowBase):
 
         def edit(doc: HarnessDoc) -> bool:
             for c in mine:
+                if c.key == TIE_KEY:  # Tie by id (R54): harness.implements
+                    if ", ".join(doc.meta.harness.implements) == c.old:
+                        ids = [i for i in c.new.split(", ") if i]
+                        set_harness_meta(doc, TIE_KEY, ids or None)
+                    continue
                 rec = doc.meta.connector(c.connector) if c.connector in doc.connectors else None
                 if rec is not None and getattr(rec, c.key) == c.old:
                     set_connector_meta(doc, c.connector, c.key, c.new)
             return True
 
-        self.store.apply(S.CARRY_UNDO_TEXT.format(old=mine[0].old, new=mine[0].new), edit)
+        self.store.follow(edit)
         self.store.accept_disk()
-        self.show_message(S.CARRY_FOLLOWED_OPEN.format(name=path.name))
+        self.show_message(
+            S.CARRY_FOLLOWED_OPEN.format(name=path.name) + " " + S.CARRY_UNDO_ON_SYSTEM_TAB
+        )
 
     def add_connector_parts(self) -> None:
         dialog = self.dialogs.get("add_connector")

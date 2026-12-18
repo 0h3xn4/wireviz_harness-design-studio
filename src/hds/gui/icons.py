@@ -261,6 +261,17 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M7 11v4a2 2 0 0 0 2 2h4",
         "M15 13h4a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z",
     ),
+    # several harnesses at once: two ends that each lead to one harness end (R70)
+    "harnesses": (
+        "M4 3h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-3a1.5 1.5 0 0 1 -1.5 -1.5v-3"
+        "a1.5 1.5 0 0 1 1.5 -1.5z",
+        "M17 3h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-3a1.5 1.5 0 0 1 -1.5 -1.5v-3"
+        "a1.5 1.5 0 0 1 1.5 -1.5z",
+        "M10.5 15h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-3a1.5 1.5 0 0 1 -1.5 -1.5v-3"
+        "a1.5 1.5 0 0 1 1.5 -1.5z",
+        "M5.5 9v4a2 2 0 0 0 2 2h1.5",
+        "M18.5 9v4a2 2 0 0 1 -2 2h-1.5",
+    ),
     # network: the block diagram of the project (three blocks and their links)
     "blocks": (
         "M10 2h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z",
@@ -492,6 +503,26 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M7 7h5",
         "M8 12h8v5H8z",
     ),
+    # fold a subsystem (R59): a frame closing into a box (arrows pointing in)
+    "fold": (
+        "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        "M9 9h6v6H9z",
+        "m6 6 2 2",
+        "m18 6-2 2",
+    ),
+    # unfold a subsystem (R59): a box opening into a frame (arrows pointing out)
+    "unfold": (
+        "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        "M9 9h6v6H9z",
+        "M6 18l2-2",
+        "M18 18l-2-2",
+    ),
+    # unfold every folded subsystem (R59): two boxes opening
+    "unfold-all": (
+        "M3 7h12v12H3z",
+        "M9 3h12v12",
+        "M7 11h4v4H7z",
+    ),
     # redundant copies: a block, its copy below it and a plus (Add copies…, R38)
     "redundant": (
         "M3 3h12v6H3z",
@@ -499,6 +530,19 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M9 9v5",
         "M20 14v6",
         "M17 17h6",
+    ),
+    # a redundant pair: two parallel links joined by a bracket (Mark as redundant pair, R72)
+    "redundant-pair": (
+        "M3 7h14",
+        "M3 17h14",
+        "M17 7a5 5 0 0 1 0 10",
+        "M21 12h.01",
+    ),
+    # a redundant pair taken apart: two parallel links and a stroke through (R72)
+    "unpair": (
+        "M3 7h14",
+        "M3 17h14",
+        "M4 21 20 3",
     ),
     # insert a subsystem: an arrow down into a frame that holds a block (Insert subsystem…, R39)
     "insert-frame": (
@@ -534,6 +578,14 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M11 12h9",
         "M4 16h4v4H4z",
         "M11 18h9",
+    ),
+    # a list with an arrow coming in from the left: read a list back (Import list…)
+    "import-list": (
+        "M12 6h9",
+        "M12 12h9",
+        "M12 18h9",
+        "M3 12h6",
+        "m6.5 9 3 3-3 3",
     ),
 }
 

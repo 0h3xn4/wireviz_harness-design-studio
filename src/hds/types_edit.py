@@ -22,7 +22,18 @@ all of them in one go, so that nothing is left behind with the old name:
   (roadmap R48): an own field of a block type or interface type gets a new name, or goes; the
   values under `fields:` of the blocks or interfaces of that type in the block diagram follow
   (a removal of a field that holds values needs `drop_values`, so that no value goes unasked).
-  Adding a field or changing its unit, kind or sum is `plan_change`.
+- `plan_field_change(folder, config_dir, section, key, new)`: a field is added, or its unit,
+  kind or sum changes. No value is converted; the plan names each value whose meaning changes
+  (`Unit of Power (pcdu): W -> kW. 1 block holds a value, kept as typed: PCDU 6.5`), HF3-08.
+- `plan_harness_field_rename(folder, config_dir, old, new)` and `plan_harness_field_remove(...)`
+  (roadmap R74): an own field of the harnesses (`harness_fields`) gets a new name, or goes; the
+  values under `harness.fields` of the sidecars follow (a removal of a field that holds values
+  needs `drop_values`). A rename changes only the key in the sidecar (its comments stay); a
+  removal writes the sidecar again without the value.
+
+A field of the same name may be defined on several types (*Power* on each block type). A rename
+or a change acts on the one type, and the plan says which other types keep theirs; with
+`all_types` it acts on each type of the section that has the field (`same_field_types`).
 
 A plan lists what it will do (`Plan.lines`) before `apply` writes it, so that the command line
 and the Workbench can show it first. Each file is written atomically with its `.bak` copy; a
@@ -59,20 +70,27 @@ from hds.blocks import (
     dump_blocks,
     field_value,
     load_blocks,
+    number_text,
 )
 from hds.config import KINDS_DIR
 from hds.files import atomic_write, atomic_write_bytes
+from hds.meta import MetaError, dump_meta, meta_from_text
 from hds.vocabulary import (
     SECTIONS,
     TYPES_FILE,
     TYPES_LABEL,
+    FieldDef,
     Types,
     TypesError,
     dump_types,
+    item,
     load_types,
     remove_field,
+    remove_harness_field,
     rename_field,
+    rename_harness_field,
     section_of_kind,
+    with_fields,
 )
 from hds.vocabulary import remove as remove_entry
 from hds.vocabulary import rename as rename_entry
@@ -432,15 +450,115 @@ def field_uses(
     ]
 
 
-def _refield(plan: Plan, folder: Path, section: str, key: str, old: str, new: str | None) -> None:
-    """Add the block diagram to `plan` with the field `old` of the items of type `key` named
-    `new` (None: taken out)."""
+def same_field_types(types: Types, section: str, key: str, name: str) -> list[str]:
+    """The other types of `section` (not `key`) that define a field named `name`."""
+    items = types.block_types if section == "block_types" else types.interface_types
+    return [x.key for x in items if x.key != key and any(f.name == name for f in x.fields)]
+
+
+def _item_name(x: Block | Interface) -> str:
+    return x.name if isinstance(x, Block) else x.id
+
+
+def _value_lines(
+    folder: Path, types: Types, section: str, key: str, old: FieldDef, new: FieldDef
+) -> list[str]:
+    """The lines that name the values of the field `old` of the items of type `key` whose
+    meaning changes with `new` (another unit, or a number that becomes a text or the other way
+    round). The values are kept as typed; none is converted (HF3-08)."""
+    d = _diagram(folder, types)
+    held = [
+        (x, v)
+        for x in (_typed_items(d, section, key) if d is not None else [])
+        if (v := field_value(x.fields, old.name)) is not None
+    ]
+    what = "block" if section == "block_types" else "interface"
+    n = len(held)
+    items = ", ".join(
+        f"{_item_name(x)} {number_text(v) if isinstance(v, (int, float)) else v}" for x, v in held
+    )
+    hold = f"{n} {what} holds a value" if n == 1 else f"{n} {what}s hold a value"
+    lines = []
+    if old.unit != new.unit:
+        lines.append(
+            f"Unit of {old.name} ({key}): {old.unit or 'none'} -> {new.unit or 'none'}. "
+            + (f"{hold}, kept as typed: {items}" if n else f"No {what} holds a value")
+        )
+    if old.number != new.number and n:
+        now = "a number" if new.number else "a text"
+        after = (
+            "a text value shows as a problem (field-not-number)"
+            if new.number
+            else "no longer added up"
+        )
+        lines.append(
+            f"{old.name} ({key}) now holds {now}. {hold}, kept as typed ({after}): {items}"
+        )
+    elif old.sum and not new.sum and n:
+        lines.append(f"{old.name} ({key}) is no longer added up per subsystem: {hold}: {items}")
+    return lines
+
+
+def _others_note(plan: Plan, types: Types, section: str, key: str, name: str, what: str) -> None:
+    others = same_field_types(types, section, key, name)
+    if others:
+        kinds = "block types" if section == "block_types" else "interface types"
+        plan.lines.append(
+            f"Note: {len(others)} other {kinds} have a field {name} ({', '.join(others)}); {what}"
+        )
+
+
+def plan_field_change(
+    folder: Path,
+    config_dir: Path | None,
+    section: str,
+    key: str,
+    new: FieldDef,
+    all_types: bool = False,
+) -> Plan:
+    """The plan of a new field `new` of the type `key`, or of a change of its unit, kind or sum
+    (the field of that name); with `all_types` the field of that name of each other type of
+    `section` changes the same way. Each value whose meaning changes is named (HF3-08)."""
+    folder = Path(folder)
+    before = load_types(config_dir)
+    keys = [key, *(same_field_types(before, section, key, new.name) if all_types else [])]
+    types = before
+    lines: list[str] = []
+    try:
+        for k in keys:
+            x = item(types, section, k)
+            if x is None:
+                raise TypesError(f"{k}: no {section} entry of that name (types list shows them).")
+            now = list(getattr(x, "fields", ()))
+            old = next((f for f in now if f.name == new.name), None)
+            if old is None:
+                got = [*now, new]
+            else:
+                got = [new if f.name == new.name else f for f in now]
+                lines += _value_lines(folder, before, section, k, old, new)
+            types = with_fields(types, section, k, got)
+    except TypesError as exc:
+        raise TypesEditError(str(exc)) from None
+    plan = Plan(types)
+    _types_write(plan, config_dir, before)
+    if plan.writes:
+        plan.lines += lines
+        if not all_types:
+            _others_note(plan, before, section, key, new.name, "they keep theirs as they are.")
+    return plan
+
+
+def _refield(
+    plan: Plan, folder: Path, section: str, keys: tuple[str, ...], old: str, new: str | None
+) -> None:
+    """Add the block diagram to `plan` with the field `old` of the items of the types `keys`
+    named `new` (None: taken out)."""
     d = _diagram(folder, plan.types)
     if d is None:
         return
 
     def change(x: Block | Interface) -> Block | Interface:
-        if x.type != key or field_value(x.fields, old) is None:
+        if x.type not in keys or field_value(x.fields, old) is None:
             return x
         if new is None:
             return replace(x, fields=tuple((k, v) for k, v in x.fields if k != old))
@@ -463,20 +581,39 @@ def _refield(plan: Plan, folder: Path, section: str, key: str, old: str, new: st
 
 
 def plan_field_rename(
-    folder: Path, config_dir: Path | None, section: str, key: str, old: str, new: str
+    folder: Path,
+    config_dir: Path | None,
+    section: str,
+    key: str,
+    old: str,
+    new: str,
+    all_types: bool = False,
 ) -> Plan:
     """The plan of the rename of the field `old` of the type `key` (`block_types` or
-    `interface_types`) to `new`, with the values of the block diagram."""
+    `interface_types`) to `new`, with the values of the block diagram; with `all_types` the
+    field `old` of each other type of `section` is renamed too."""
     folder = Path(folder)
     before = load_types(config_dir)
+    keys = (key, *(same_field_types(before, section, key, old) if all_types else ()))
+    types = before
     try:
-        types = rename_field(before, section, key, old, new)
+        for k in keys:
+            types = rename_field(types, section, k, old, new)
     except TypesError as exc:
         raise TypesEditError(str(exc)) from None
     plan = Plan(types)
     _types_write(plan, config_dir, before)
     if new != old:
-        _refield(plan, folder, section, key, old, new)
+        _refield(plan, folder, section, keys, old, new)
+        if not all_types:
+            _others_note(
+                plan,
+                before,
+                section,
+                key,
+                old,
+                f"they keep the name {old}, so the lists and plans get a column of each name.",
+            )
         _shared_note(plan, folder, config_dir)
     return plan
 
@@ -504,7 +641,7 @@ def plan_field_remove(
         )
     plan = Plan(types)
     _types_write(plan, config_dir, before)
-    _refield(plan, folder, section, key, name, None)
+    _refield(plan, folder, section, (key,), name, None)
     return plan
 
 
@@ -527,3 +664,121 @@ def apply(plan: Plan) -> list[Path]:
 
 def lines_of(plan: Plan) -> Iterator[str]:
     yield from plan.lines or ["nothing to change"]
+
+
+# ---- the own fields of the harnesses (R74) ------------------------------------------------------
+def _harness_fields_node(text: str) -> yaml.MappingNode | None:
+    """The YAML node of `harness.fields` in the sidecar text (None: no such mapping)."""
+    try:
+        root = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return None
+    if not isinstance(root, yaml.MappingNode):
+        return None
+    for key, value in root.value:
+        if getattr(key, "value", None) == "harness" and isinstance(value, yaml.MappingNode):
+            for k, v in value.value:
+                if getattr(k, "value", None) == "fields" and isinstance(v, yaml.MappingNode):
+                    return v
+    return None
+
+
+def _sidecar_fields(path: Path) -> tuple[str, ...]:
+    """The names of the own fields that the sidecar at `path` holds a value of."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ()
+    node = _harness_fields_node(text)
+    if node is None:
+        return ()
+    return tuple(str(k.value) for k, _v in node.value if isinstance(k, yaml.ScalarNode))
+
+
+def harness_field_uses(folder: Path, name: str) -> list[str]:
+    """The sidecars of the project folder that hold a value of the harness field `name`, one
+    line each (empty: none)."""
+    return [
+        f"{p.name}: harness.fields.{name}"
+        for p in sidecars(Path(folder))
+        if name in _sidecar_fields(p)
+    ]
+
+
+def rename_field_key_text(text: str, old: str, new: str) -> str | None:
+    """The sidecar text with the key `old` of `harness.fields` written as `new` (only that key
+    changes); None when it holds no value of `old`. Raises `TypesEditError` when it holds both."""
+    node = _harness_fields_node(text)
+    if node is None:
+        return None
+    keys = [k for k, _v in node.value if isinstance(k, yaml.ScalarNode)]
+    if any(k.value == new for k in keys):
+        if any(k.value == old for k in keys):
+            raise TypesEditError(
+                f"harness.fields has values of both {old} and {new}; take one of them out first."
+            )
+        return None
+    key = next((k for k in keys if k.value == old), None)
+    if key is None:
+        return None
+    return text[: key.start_mark.index] + _scalar(new) + text[key.end_mark.index :]
+
+
+def _harness_refield(plan: Plan, folder: Path, old: str, new: str | None) -> None:
+    for p in sidecars(folder):
+        if old not in _sidecar_fields(p):
+            continue
+        text = p.read_text(encoding="utf-8")
+        if new is not None:
+            changed = rename_field_key_text(text, old, new)
+            if changed is not None:
+                plan.writes[p] = changed
+                plan.lines.append(f"{p.name}: harness.fields {old} -> {new}")
+            continue
+        try:
+            meta = meta_from_text(p, text)
+        except (MetaError, ValueError) as exc:
+            raise TypesEditError(f"{p.name} cannot be read: {exc}") from None
+        values = tuple((k, v) for k, v in meta.harness.fields if k != old)
+        meta.harness = replace(meta.harness, fields=values)
+        plan.writes[p] = dump_meta(meta)
+        plan.lines.append(f"{p.name}: harness.fields.{old} taken out")
+
+
+def plan_harness_field_rename(folder: Path, config_dir: Path | None, old: str, new: str) -> Plan:
+    """The plan of the rename of the harness field `old` to `new`, with the values of the
+    sidecars of the project folder."""
+    folder = Path(folder)
+    before = load_types(config_dir)
+    try:
+        types = rename_harness_field(before, old, new)
+    except TypesError as exc:
+        raise TypesEditError(str(exc)) from None
+    plan = Plan(types)
+    _types_write(plan, config_dir, before)
+    if new != old:
+        _harness_refield(plan, folder, old, new)
+        _shared_note(plan, folder, config_dir)
+    return plan
+
+
+def plan_harness_field_remove(
+    folder: Path, config_dir: Path | None, name: str, drop_values: bool = False
+) -> Plan:
+    """The plan of the removal of the harness field `name`. When sidecars hold values of it,
+    `drop_values` must say that they go too."""
+    folder = Path(folder)
+    before = load_types(config_dir)
+    try:
+        types = remove_harness_field(before, name)
+    except TypesError as exc:
+        raise TypesEditError(str(exc)) from None
+    used = harness_field_uses(folder, name)
+    if used and not drop_values:
+        raise TypesEditError(
+            f"{name} holds values ({'; '.join(used)}); say that they go too, or keep the field."
+        )
+    plan = Plan(types)
+    _types_write(plan, config_dir, before)
+    _harness_refield(plan, folder, name, None)
+    return plan

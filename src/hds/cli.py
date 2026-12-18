@@ -26,6 +26,10 @@
     harness-design-studio library add ENTRY <file.yml> (--dir DIR | --config DIR)
     harness-design-studio library update <file.yml> CONNECTOR (--dir DIR | --config DIR)
                                          [--force]
+    harness-design-studio library update --project DIR ENTRY (--dir DIR | --config DIR)
+                                         [--dry-run] [--force]
+    harness-design-studio library used [ENTRY] [--project DIR] (--dir DIR | --config DIR)
+                                       [--json]
     harness-design-studio library save <file.yml> ITEM (--dir DIR | --config DIR)
                                        [--name NAME] [--replace]
     harness-design-studio library devices (--dir DIR | --config DIR)
@@ -39,11 +43,13 @@
                                        [--replace] [--by-position]
     harness-design-studio import-tool HARNESS.yaml [--templates FILE|FOLDER]... -o OUT.yml
                                        [--without-templates] [--by-position] [--length-unit m|mm]
+                                       [--dry-run] [--replace-sidecar]
     harness-design-studio import-tool HARNESS.yaml... | FOLDER -o OUT_FOLDER [options as above]
     harness-design-studio blocks check [DIR] [--config DIR] [--json]
     harness-design-studio blocks list [DIR] [--export FILE] [--json]
-    harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT] [--subsystem NAME]
-    harness-design-studio blocks verify [DIR] [--model MODEL] [--json]
+    harness-design-studio blocks export [DIR] [--svg] [--png] [--pdf] [--paper A3|A4] [-o OUT]
+                                       [--subsystem NAME]
+    harness-design-studio blocks verify [DIR] [--model MODEL] [--json] [--tie [--dry-run]]
     harness-design-studio blocks diff [DIR] --since REV [--export FILE.ods|FILE.txt]
     harness-design-studio gui [file]
 
@@ -85,9 +91,10 @@ if TYPE_CHECKING:
     from hds.library import Library, LibraryItem
 
 OK, FAIL, USAGE = 0, 1, 2
-# `import-tool`: the files are written, but lengths without a unit are left, and WireViz reads
-# them in metres (HF2-18): a script that checks only the exit code sees it.
+# `import-tool`: the files are written, but lengths without a unit are not (WireViz would read
+# them in metres; HF2-18, HF3-05): a script that checks only the exit code sees it.
 BARE_LENGTHS = 3
+NOT_ALL_READ = 3  # blocks import-list: a row or a cell of the list was not read
 
 PROG = "harness-design-studio"  # `hds` is a short alias of the same command
 
@@ -242,7 +249,10 @@ def drc_project(args: argparse.Namespace) -> int:
             raise UsageError(f"{name} does not go with --project.")
     if args.json and args.export is not None:
         raise UsageError("--project prints JSON or writes --export FILE, not both.")
-    status = read_status(args.project, args.config, args.outputs)
+    from hds.block_verify import link_lines, with_redundant
+
+    status = read_status(args.project, args.config, args.outputs, link_lines)
+    status = with_redundant(status, status.config)
     if args.export is not None:
         _out(f"wrote {write_status(status, args.export)}")
         _out(status.summary())
@@ -267,9 +277,25 @@ def _plan(view: HarnessView, out: Path) -> tuple[Path, list[str]]:
 
 
 def cmd_plan(args: argparse.Namespace) -> int:
+    from hds.ods import copy_name, keep_old_plan, written_results
+
     view = _view(args)
     out = Path(args.output) if args.output else Path(args.file).with_suffix(".ods")
+    written = written_results(out)
+    if written and not args.force:  # test records are never replaced without a word (HF3-01)
+        _err(
+            f"{PROG} plan: {out} holds {written} written test result{'' if written == 1 else 's'}; "
+            "nothing written."
+        )
+        _err(
+            f"{PROG} plan: give --force to replace it; the old plan with its results is then "
+            f"kept as {copy_name(out).name}."
+        )
+        return FAIL
+    kept = keep_old_plan(out)
     path, problems = _plan(view, out)
+    if kept is not None:
+        _out(f"kept a copy of the old plan as {kept}")
     _out(f"wrote {path}")
     _config_used(view)
     for p in problems:
@@ -321,13 +347,25 @@ def cmd_export(args: argparse.Namespace) -> int:
     out_dir = Path(args.output) if args.output else yml.parent
     result = export_harness(yml, out_dir, view=view, force=args.force)
     if result.refused:
+        from hds.ods import written_results
+
         for name in result.refused:
-            _err(f"{PROG} export: {out_dir / name} was changed after the last export.")
+            written = written_results(out_dir / name) if name == f"{yml.stem}.ods" else 0
+            if written:
+                _err(
+                    f"{PROG} export: {out_dir / name} holds {written} written test "
+                    f"result{'' if written == 1 else 's'}."
+                )
+            else:
+                _err(f"{PROG} export: {out_dir / name} was changed after the last export.")
         _err(
-            f"{PROG} export: nothing written. Save a copy of the changed file(s) (a plan that "
-            "people filled in, for example), then export again with --force."
+            f"{PROG} export: nothing written. Export again with --force to replace the changed "
+            "file(s); a plan that people filled in is then kept as "
+            f"{yml.stem}.results-<date>.ods. Save a copy of any other changed file first."
         )
         return FAIL
+    if result.kept is not None:
+        _out(f"kept a copy of the old plan as {result.kept}")
     for line in result.warnings:
         _err(line)
     for p in result.outputs:
@@ -745,6 +783,7 @@ def cmd_library(args: argparse.Namespace) -> int:
         add_cable,
         add_entry,
         load_library,
+        record_saved_entry,
         save_cable,
         save_entry,
         search_library,
@@ -766,9 +805,14 @@ def cmd_library(args: argparse.Namespace) -> int:
         for p in written:
             if p is not None:
                 _out(f"wrote {p}")
+        # Saved under the entry the connector names: the harness records its new hash (HF3-02)
+        if save is save_entry and record_saved_entry(doc, args.item, written[0]):
+            for p in doc.save(yml):
+                if p is not None:
+                    _out(f"wrote {p}")
         return OK
     lib = load_library(folder)
-    if args.action == "update":
+    if args.action in ("update", "used"):
         return library_update(args, lib)
     if args.action == "add":
         yml = _input(args.file)
@@ -805,35 +849,132 @@ def cmd_library(args: argparse.Namespace) -> int:
 
 
 def library_update(args: argparse.Namespace, lib: Library) -> int:
-    """`library update`: the connector takes the version of the library entry that its sidecar
-    `library` names (rule library-drift); says what differed and writes the files. A connector
-    that was changed in the harness since the add needs `--force` (`ChangedHere`: exit 1, the
-    list of what it would overwrite, nothing written)."""
+    """`library used` and `library update --project` (R68), see there. `library update`: each
+    connector given (or, with `--all`, each connector whose sidecar
+    names a library entry) takes the version of the library entry that its sidecar `library`
+    names (rule library-drift); says what differed and writes the files once. A connector that
+    was changed in the harness since the add needs `--force` (`ChangedHere`: exit 1, the list
+    of what it would overwrite, nothing written). All or nothing: when one connector cannot be
+    updated, no file is written (HF3-25)."""
     from hds.library import LibraryError, update_entry
     from hds.yaml_writer import HarnessDoc
 
+    if args.action == "used":
+        return library_used(args, lib)
+    if args.project is not None:
+        return library_update_project(args, lib)
     yml = _input(args.file)
     doc = HarnessDoc.load(yml)
-    cid = args.connector
-    if cid not in doc.connectors:
-        raise LibraryError(f"{yml.name} has no connector {cid}.")
-    name = doc.meta.connector(cid).library
-    if not name:
-        raise LibraryError(
-            f"{cid} names no library entry (sidecar connectors.{cid}.library); add the connector "
-            "from the library, or write the entry name into the sidecar."
-        )
-    taken = update_entry(doc, cid, lib.find(name), force=args.force)
-    if not taken:
-        _out(f"{cid} matches the library entry {name}; nothing to update")
+    if args.all and args.connector:
+        raise UsageError("give the connectors or --all, not both.")
+    if args.all:
+        cids = [c for c in doc.connectors if doc.meta.connector(c).library]
+        if not cids:
+            raise LibraryError(f"No connector of {yml.name} names a library entry.")
+    elif args.connector:
+        cids = list(dict.fromkeys(args.connector))
+    else:
+        raise UsageError("give a connector (or several), or --all.")
+    taken_all: list[tuple[str, str, list[str]]] = []
+    for cid in cids:
+        if cid not in doc.connectors:
+            raise LibraryError(f"{yml.name} has no connector {cid}.")
+        name = doc.meta.connector(cid).library
+        if not name:
+            raise LibraryError(
+                f"{cid} names no library entry (sidecar connectors.{cid}.library); add the "
+                "connector from the library, or write the entry name into the sidecar."
+            )
+        taken_all.append((cid, name, update_entry(doc, cid, lib.find(name), force=args.force)))
+    for cid, name, taken in taken_all:
+        if not taken:
+            _out(f"{cid} matches the library entry {name}; nothing to update")
+            continue
+        _out(f"updated {cid} from the library entry {name}:")
+        for line in taken:
+            _out(f"  {line}")
+    if not any(taken for _, _, taken in taken_all):
         return OK
-    _out(f"updated {cid} from the library entry {name}:")
-    for line in taken:
-        _out(f"  {line}")
     for p in [*doc.save(yml), *doc.copied]:
         if p is not None:
             _out(f"wrote {p}")
     return OK
+
+
+def library_used(args: argparse.Namespace, lib: Library) -> int:
+    """`library used`: each connector of the harnesses of the project folder whose sidecar
+    `library` names the entry (each entry without ENTRY), with its drift state (R68)."""
+    import json
+
+    from hds.library import LibraryError
+    from hds.library_users import library_users
+
+    folder = Path(args.project)
+    if not folder.is_dir():
+        raise LibraryError(f"There is no project folder {folder}.")
+    users = library_users(folder, lib, args.entry)
+    for path, why in users.problems:
+        _err(f"{path.name}: cannot be read: {why}")
+    if args.json:
+        _out(json.dumps(users.to_dict(), indent=2))
+        return FAIL if users.problems else OK
+    entries = [args.entry] if args.entry else users.entries()
+    if not entries:
+        _out(f"{folder}: no harness names a library entry")
+    for name in entries:
+        _out(f"{name}: {users.summary(name)} of {folder}")
+        for u in users.of(name):
+            _out(f"  {u.harness} {u.connector}: {u.state}")
+    return FAIL if users.problems else OK
+
+
+def library_update_project(args: argparse.Namespace, lib: Library) -> int:
+    """`library update --project DIR ENTRY`: the library version of the entry in each harness
+    of the project folder that uses it (R68). A harness with a connector changed here keeps it
+    unless `--force` is given; `--dry-run` writes nothing. Each harness is written once, with
+    its `.bak`. Code 1 when a harness was left as it was or cannot be read."""
+    from hds.library import LibraryError
+    from hds.library_users import plan_update, write_update
+
+    if args.connector or args.all:
+        raise UsageError("with --project, give the entry only (no connectors, no --all).")
+    folder = Path(args.project)
+    if not folder.is_dir():
+        raise LibraryError(f"There is no project folder {folder}.")
+    entry = args.file
+    plan = plan_update(folder, lib, entry)
+    for path, why in plan.problems:
+        _err(f"{path.name}: cannot be read: {why}")
+    for harness in plan.same:
+        _out(f"{harness}: matches the library entry {entry}; nothing to update")
+    if not plan.updates:
+        if not plan.same:
+            _out(f"{folder}: no harness uses the library entry {entry}")
+        return FAIL if plan.problems else OK
+    if args.dry_run:
+        for item in plan.updates:
+            keep = item.ticked or args.force
+            verb = "would update" if keep else f"would keep ({item.why}; give --force)"
+            _out(f"{item.harness}: {verb} {', '.join(item.connectors)}:")
+            for line in item.lines():
+                _out(f"  {line}")
+        return FAIL if plan.problems else OK
+    result = write_update(plan, force=args.force)
+    for harness, lines, written in result.updated:
+        _out(f"{harness}: updated from the library entry {entry}:")
+        for line in lines:
+            _out(f"  {line}")
+        for p in written:
+            _out(f"wrote {p}")
+    for harness, why in result.left:
+        _out(f"{harness}: left as it was: {why}")
+    if result.left:
+        n = len(result.left)
+        _out(
+            f"{n} harness{'' if n == 1 else 'es'} left as {'it was' if n == 1 else 'they were'}; "
+            "--force updates a harness changed here"
+        )
+    return FAIL if result.left or plan.problems else OK
 
 
 def library_devices(args: argparse.Namespace, folder: Path) -> int:
@@ -869,7 +1010,7 @@ def library_devices(args: argparse.Namespace, folder: Path) -> int:
     found = devices(lib, exclude)
     for d in found:
         count = f"{len(d.connectors)} connector" + ("" if len(d.connectors) == 1 else "s")
-        _out(f"{d.name}: {count}")
+        _out(f"{d.name}: {count}" if d.connectors else f"{d.name}: no connector yet")
         for e in d.entries:
             what = ", ".join(x for x in (e.type, e.subtype) if x) or "no type"
             pins = f"{len(e.pins)} pin" + ("" if len(e.pins) == 1 else "s")
@@ -965,7 +1106,7 @@ def cmd_import_tool(args: argparse.Namespace) -> int:
     """`import-tool`: a harness file of the tool as pure WireViz with its sidecar; several files
     or a folder into the folder `-o`, with a summary (`_import_tool_files`)."""
     from hds.meta import meta_path_for
-    from hds.tool_import import find_templates, import_tool_harness, templates_needed
+    from hds.tool_import import find_templates, import_tool_harness, reimport, templates_needed
 
     if len(args.file) > 1 or Path(args.file[0]).is_dir() or Path(args.output).is_dir():
         return _import_tool_files(args)
@@ -982,7 +1123,7 @@ def cmd_import_tool(args: argparse.Namespace) -> int:
         templates = list(find_templates(src, needed)) if needed else []
         for t in templates:
             _out(f"templates file found: {t}")
-    left: list[tuple[str, str]] = []  # lengths without a unit that stay so
+    left: list[tuple[str, str]] = []  # lengths without a unit, not written
     doc, notes = import_tool_harness(
         src,
         templates,
@@ -993,16 +1134,24 @@ def cmd_import_tool(args: argparse.Namespace) -> int:
     )
     for note in notes:
         _out(f"note: {note}")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    for p in doc.save(out):
-        if p is not None:
+    plan = None if args.replace_sidecar else reimport(doc, out)
+    for line in plan.lines() if plan else ():
+        _out(line)
+    if args.dry_run:
+        _out(f"dry run: {out} is not written")
+    else:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        for p in doc.save(out):
+            if p is not None:
+                _out(f"wrote {p}")
+        for p in doc.copied:
             _out(f"wrote {p}")
-    for p in doc.copied:
-        _out(f"wrote {p}")
     if left and args.length_unit is None:
         _out(
-            f"{len(left)} length(s) without a unit (WireViz reads them in metres): import again "
-            "with --length-unit m or --length-unit mm to write the unit."
+            f"{len(left)} length(s) without a unit not written (WireViz would read them in "
+            "metres; the notes above name the values); Check reports them (length-missing) "
+            "until the length is typed with its unit. Or import again with --length-unit m or "
+            "--length-unit mm to write them with the unit."
         )
         return BARE_LENGTHS
     return OK
@@ -1033,6 +1182,8 @@ def _import_tool_files(args: argparse.Namespace) -> int:
         without_templates=args.without_templates,
         length_unit=args.length_unit,
         bare=left,
+        write=not args.dry_run,
+        replace_sidecar=args.replace_sidecar,
     )
     per_file = Counter(f for f, _c, _v in left) if args.length_unit is None else Counter()
     for r in results:
@@ -1041,12 +1192,15 @@ def _import_tool_files(args: argparse.Namespace) -> int:
             _out(f"  templates file found: {t}")
         for note in r.notes:
             _out(f"  note: {note}")
+        for line in r.changes.lines() if r.changes else ():
+            _out(f"  {line}")
         for p in r.written:
             _out(f"  wrote {p}")
         if r.problem:
             _out(f"  problem: {r.problem}")
     done = sum(r.ok for r in results)
-    _out(f"summary: {done} of {len(results)} files imported into {out}")
+    verb = "can be imported (dry run: nothing is written)" if args.dry_run else "imported"
+    _out(f"summary: {done} of {len(results)} files {verb} into {out}")
     width = max(len("FILE"), *(len(r.source.name) for r in results))
     _out(f"{'FILE'.ljust(width)}  NOTES  BARE LENGTHS  PROBLEM")
     for r in results:
@@ -1057,8 +1211,10 @@ def _import_tool_files(args: argparse.Namespace) -> int:
     bare = [r.source.name for r in results if r.ok and per_file[r.source.name]]
     if bare:
         _out(
-            f"Lengths without a unit (WireViz reads them in metres) in {len(bare)} of the files: "
-            "import again with --length-unit m or --length-unit mm to write the unit."
+            f"Lengths without a unit in {len(bare)} of the files, not written (WireViz would "
+            "read them in metres; the notes above name the values); Check reports them "
+            "(length-missing) until the length is typed with its unit. Or import again with "
+            "--length-unit m or --length-unit mm to write them with the unit."
         )
     if done != len(results):
         return FAIL
@@ -1067,6 +1223,8 @@ def _import_tool_files(args: argparse.Namespace) -> int:
 
 # ---- the block diagram of a project -----------------------------------------------------------
 def _blocks_folder(args: argparse.Namespace) -> Path:
+    if getattr(args, "items", None) is not None:  # new-harness: IF ... [DIR]
+        args.ids, args.folder = _ids_and_folder(args.items)
     folder = Path(args.folder)
     if not folder.is_dir():
         raise FileNotFoundError(f"There is no folder {folder}.")
@@ -1125,14 +1283,13 @@ def _known_requirements(folder: Path, config_arg: str | None) -> tuple[tuple[str
 
 
 def cmd_blocks(args: argparse.Namespace) -> int:
-    """`blocks check|list|export|verify|diff|rename [DIR]`: the block diagram
-    `system.blocks.yaml` of a project. Nothing is written into a harness `.yml`; only a rename
-    changes the `mates_device` values of the sidecars that name the block."""
+    """`blocks check|list|export|verify|diff|rename|import-list|new-harness [DIR]`: the block
+    diagram `system.blocks.yaml` of a project. Nothing is written into a harness `.yml`; only a
+    rename changes the `mates_device` values of the sidecars that name the block, and
+    new-harness writes new harness files (never over a file)."""
     from hds.block_outputs import (
         list_json,
         list_text,
-        subsystem_stem,
-        write_drawing,
         write_list,
     )
     from hds.blocks import FILE_NAME
@@ -1141,7 +1298,12 @@ def cmd_blocks(args: argparse.Namespace) -> int:
         return _blocks_diff(Path(args.folder), args)
     folder = _blocks_folder(args)
     diagram = _diagram(folder, getattr(args, "config", None))
-    handler = {"verify": _blocks_verify, "rename": _blocks_rename}.get(args.action)
+    handler = {
+        "verify": _blocks_verify,
+        "rename": _blocks_rename,
+        "import-list": _blocks_import_list,
+        "new-harness": _blocks_new_harness,
+    }.get(args.action)
     if handler is not None:
         return handler(folder, diagram, args)
     if args.action == "list":
@@ -1192,11 +1354,22 @@ def cmd_blocks(args: argparse.Namespace) -> int:
             )
         return FAIL if errors else OK
     # export
+    if args.paper is not None and not args.pdf:
+        raise UsageError("--paper is the sheet of the PDF: give it with --pdf.")
     if errors:
         for p in errors:
             _err(p.text())
         _err(f"{FILE_NAME} is not drawn: fix the errors above (blocks check).")
         return FAIL
+    return _blocks_drawings(folder, diagram, args)
+
+
+def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
+    """`blocks export`: write the drawings that the options choose (SVG and PNG by default),
+    of the whole diagram or of `--subsystem`, into `-o` or the project folder."""
+    from hds.block_outputs import subsystem_stem, write_drawing
+    from hds.blocks import FILE_NAME
+
     stem = FILE_NAME.removesuffix(".yaml")
     if args.subsystem is not None:
         if diagram.subsystem(args.subsystem) is None:
@@ -1208,11 +1381,41 @@ def cmd_blocks(args: argparse.Namespace) -> int:
         stem = subsystem_stem(args.subsystem)
     out = Path(args.output) if args.output else folder
     out.mkdir(parents=True, exist_ok=True)
-    suffixes = [s for s, on in ((".svg", args.svg), (".png", args.png)) if on] or [".svg", ".png"]
+    chosen = ((".svg", args.svg), (".png", args.png), (".pdf", args.pdf))
+    suffixes = [s for s, on in chosen if on] or [".svg", ".png"]
     for suffix in suffixes:
         path = out / (stem + suffix)
+        if suffix == ".pdf":
+            _blocks_pdf(folder, diagram, path, args)
+            continue
         _out(f"wrote {write_drawing(diagram, path, subsystem=args.subsystem)}")
+    _shared_notices(diagram, args.subsystem)
     return OK
+
+
+def _shared_notices(diagram: Any, subsystem: str | None) -> None:
+    """`blocks export` of the whole diagram: a notice for each pair of lines that share a track
+    (a safety net for lines through bend points: the router keeps its lines apart, HF3-09)."""
+    if subsystem:
+        return
+    from hds.block_outputs import shared_tracks
+
+    for a, b, at in shared_tracks(diagram):
+        _out(
+            f"notice: {a} and {b} share a line at {at}: they read as one link. Move a block or "
+            "a bend point."
+        )
+
+
+def _blocks_pdf(folder: Path, diagram: Any, path: Path, args: argparse.Namespace) -> None:
+    """`blocks export --pdf`: one landscape page (A3 unless --paper A4) with the title line of
+    the folder (project, file, Git revision, date); says how high its smallest text prints."""
+    from hds.block_outputs import DEFAULT_PAPER, page_heading, write_pdf
+
+    paper = args.paper or DEFAULT_PAPER
+    heading = page_heading(folder, args.subsystem)
+    page = write_pdf(diagram, path, subsystem=args.subsystem, paper=paper, heading=heading)
+    _out(f"wrote {page.path} ({paper} landscape, smallest text {page.text_mm:.1f} mm)")
 
 
 def _blocks_diff(folder: Path, args: argparse.Namespace) -> int:
@@ -1264,6 +1467,31 @@ def _blocks_rename(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     return OK
 
 
+def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
+    """`blocks import-list FILE [DIR]`: read back a list in the layout of Export list (`.ods` or
+    `.csv`) into system.blocks.yaml (roadmap R62). The list of the changes comes first;
+    --dry-run writes nothing; the old file stays in system.blocks.yaml.bak. Blocks and
+    interfaces that the file does not list stay, unless --remove. Code 0, or 3 when a row or a
+    cell of the file was not read (the list says which)."""
+    from hds.block_import import ListImportError, import_list
+    from hds.blocks import blocks_path, save_blocks
+
+    source = Path(args.file)
+    if not source.is_file():
+        raise FileNotFoundError(f"There is no list {source}.")
+    try:
+        result = import_list(diagram, source, folder, remove=args.remove)
+    except ListImportError as exc:
+        raise UsageError(str(exc)) from exc
+    sys.stdout.write(result.text())
+    if args.dry_run:
+        _out("dry run: nothing written")
+    elif result.changed:
+        save_blocks(blocks_path(folder), result.after)
+        _out(f"wrote {blocks_path(folder)} (the old file is in {blocks_path(folder).name}.bak)")
+    return NOT_ALL_READ if result.notes else OK
+
+
 def cmd_rename_connector(args: argparse.Namespace) -> int:
     """`rename-connector HARNESS OLD NEW`: connector OLD of the harness gets the name NEW (in
     its `.yml` and its sidecar), and each `mates_connector: OLD` of the other sidecars of the
@@ -1301,6 +1529,72 @@ def cmd_rename_connector(args: argparse.Namespace) -> int:
     return OK
 
 
+def _ids_and_folder(items: list[str]) -> tuple[list[str], str]:
+    """`blocks new-harness [IF ...] [DIR]`: the last word is the project folder when it is a
+    folder, else the folder is this one."""
+    if items and Path(items[-1]).is_dir():
+        return items[:-1], items[-1]
+    return list(items), "."
+
+
+def _blocks_new_harness(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
+    """`blocks new-harness IF ... | --not-built [--model MODEL] [DIR] [--dry-run]`: a new
+    harness for each interface, made as New harness… makes one (the end connectors of the
+    library devices, harness.kind and harness.implements, no wire), each in its own file with
+    the next free name; a link already built for the kind is left out (roadmap R70)."""
+    from hds.block_harness import (
+        NewHarnessError,
+        batch_rows,
+        kinds_of_harnesses,
+        make_harnesses,
+        project_library,
+        taken_names,
+    )
+    from hds.block_verify import verify
+    from hds.blocks import FILE_NAME
+    from hds.connection_list import load_views
+
+    if bool(args.ids) == bool(args.not_built):
+        raise UsageError("give the interface ids (IF-1 IF-2 ...) or --not-built, not both.")
+    errors = [p for p in diagram.check() if p.severity == "error"]
+    if errors:
+        for p in errors:
+            _err(p.text())
+        _err(f"{FILE_NAME} has errors: fix them first (blocks check).")
+        return FAIL
+    known = diagram.types.offered_kinds()
+    if args.model is not None and args.model not in known:
+        raise UsageError(f"--model: give one of {', '.join(known)}.")
+    views = load_views(folder) if any(folder.glob("*.yml")) else []
+    try:
+        rows = batch_rows(
+            diagram,
+            verify(diagram, views),
+            kinds_of_harnesses(views),
+            taken_names(folder),
+            args.ids or None,
+            args.model,
+            known,
+        )
+        config = Path(args.config) if args.config is not None else None
+        made = make_harnesses(
+            diagram, folder, rows, project_library(folder, config), dry_run=args.dry_run
+        )
+    except NewHarnessError as exc:
+        raise UsageError(str(exc)) from exc
+    for r in rows:
+        if not r.tick:
+            _out(f"{r.label}: left out, {r.note}")
+    verb = "would write" if args.dry_run else "wrote"
+    for m in made:
+        _out(f"{verb} {m.path} ({m.interface}, kind {m.kind or 'not set'})")
+    if not made:
+        _out("nothing to make: every link is built" if rows else "no link to make")
+    elif args.dry_run:
+        _out("dry run: nothing written")
+    return OK
+
+
 def _blocks_verify(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     """`blocks verify [DIR]`: the harnesses of the folder against the planned block diagram.
     Exit code 1 when the diagram has an error (`blocks check`), a harness cannot be read, or a
@@ -1320,9 +1614,39 @@ def _blocks_verify(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     known = diagram.types.offered_models(m for b in diagram.blocks for m in b.models)
     if model is not None and model not in known:
         raise UsageError(f"--model: give one of {', '.join(known)}.")
-    result = verify(diagram, load_views(folder))
+    if args.dry_run and not args.tie:
+        raise UsageError("--dry-run goes with --tie.")
+    if args.tie and args.json:
+        raise UsageError("--tie lists what it writes as text: give it without --json.")
+    views = load_views(folder)
+    result = verify(diagram, views)
     sys.stdout.write(result.json(args.model) if args.json else result.text(args.model))
+    if args.tie:
+        _blocks_tie(folder, diagram, views, result, args.dry_run)
     return FAIL if result.errors else OK
+
+
+def _blocks_tie(folder: Path, diagram: Any, views: Any, result: Any, dry_run: bool) -> None:
+    """`blocks verify --tie`: write `harness.implements` into the sidecars of the harnesses that
+    the diagram ties by interface name only (roadmap R54); the list comes first, --dry-run
+    writes nothing. A harness that cannot be tied without doubt is listed and left."""
+    from hds import project_rename
+    from hds.block_tie import offer_ties
+
+    offer = offer_ties(folder, diagram, views, result)
+    if not offer.ties and not offer.left:
+        _out("tie by id: every harness is tied by id already, or by nothing")
+        return
+    _out("tie by id:")
+    for line in offer.lines:
+        _out(f"  {line}")
+    if dry_run:
+        _out("dry run: nothing written")
+        return
+    written = project_rename.apply(offer.plan)
+    if written:
+        n = len(written)
+        _out(f"tied {n} harness{'' if n == 1 else 'es'} by id (each sidecar has a .bak copy)")
 
 
 def _types_folders(args: argparse.Namespace) -> tuple[Path, Path]:
@@ -1362,7 +1686,7 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
             ],
             "interface_types": [
                 {"key": i.key, "name": i.name, "fields": [f.to_dict() for f in i.fields],
-                 "shipped": i.shipped, "hidden": i.hidden}
+                 "lines": list(i.lines), "shipped": i.shipped, "hidden": i.hidden}
                 for i in t.interface_types
             ],
             "harness_kinds": [
@@ -1403,7 +1727,8 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
     lines += [f"  {m.key}: {m.name}{mark(m.shipped, m.hidden)}" for m in t.models]
     lines.append("Interface types:")
     lines += [
-        f"  {i.key}: {i.name}{fields(i.fields)}{mark(i.shipped, i.hidden)}"
+        f"  {i.key}: {i.name}{fields(i.fields)}"
+        f"{'; lines ' + ', '.join(i.lines) if i.lines else ''}{mark(i.shipped, i.hidden)}"
         for i in t.interface_types
     ]
     lines.append("Harness kinds:")
@@ -1443,7 +1768,7 @@ def _types_icon(value: str, pictures: dict[str, bytes]) -> str:
 def _types_field(config_dir: Path, args: argparse.Namespace) -> Any:
     """The plan of `types field`: add the field to the type, or change its unit, kind and sum."""
     from hds import types_edit
-    from hds.vocabulary import FieldDef, TypesError, item, load_types, with_fields
+    from hds.vocabulary import FieldDef, item, load_types
 
     types = load_types(config_dir if config_dir.is_dir() else None)
     x = item(types, args.section, args.key)
@@ -1459,19 +1784,41 @@ def _types_field(config_dir: Path, args: argparse.Namespace) -> Any:
         number,
         args.sum or (old is not None and old.sum and number and not args.no_sum),
     )
-    now = list(getattr(x, "fields", ()))
-    got = [new if f.name == args.name else f for f in now] if old else [*now, new]
     try:
-        changed = with_fields(types, args.section, args.key, got)
+        return types_edit.plan_field_change(
+            _types_folders(args)[0], config_dir, args.section, args.key, new, args.all_types
+        )
+    except types_edit.TypesEditError as exc:
+        raise UsageError(str(exc)) from None
+
+
+def _types_lines(config_dir: Path, args: argparse.Namespace) -> Any:
+    """The plan of `types lines`: the lines that a link of the interface type must carry (R71)."""
+    from hds import types_edit
+    from hds.vocabulary import (
+        InterfaceType,
+        TypesError,
+        item,
+        lines_from_text,
+        load_types,
+        with_lines,
+    )
+
+    types = load_types(config_dir if config_dir.is_dir() else None)
+    if not isinstance(item(types, "interface_types", args.key), InterfaceType):
+        raise UsageError(f"{args.key}: no interface type of that name (types list shows them).")
+    try:
+        changed = with_lines(types, args.key, lines_from_text(args.lines))
     except TypesError as exc:
         raise UsageError(str(exc)) from None
     return types_edit.plan_change(config_dir, changed)
 
 
 def cmd_types(args: argparse.Namespace) -> int:
-    """`types list|add|rename|remove|picture|field|field-rename|field-remove`: the block types,
-    models, interface types, harness kinds and pin terminations of a project
-    (`config/types.json`), and the own fields of the block and interface types (R48). A rename
+    """`types list|add|rename|remove|picture|lines|field|field-rename|field-remove`: the block
+    types, models, interface types, harness kinds and pin terminations of a project
+    (`config/types.json`), the lines that a link of an interface type must carry (R71) and the
+    own fields of the block and interface types (R48). A rename
     or a removal goes through the block diagram, the sidecars and the kind folders of the
     project folder."""
     from dataclasses import replace
@@ -1528,11 +1875,13 @@ def cmd_types(args: argparse.Namespace) -> int:
         if args.icon and isinstance(new, BlockType):
             new = replace(new, icon=_types_icon(args.icon, pictures))
         plan = types_edit.plan_change(config_dir, put(types, args.section, new), pictures)
+    elif args.action == "lines":
+        plan = _types_lines(config_dir, args)
     elif args.action == "field":
         plan = _types_field(config_dir, args)
     elif args.action == "field-rename":
         plan = types_edit.plan_field_rename(
-            folder, config_dir, args.section, args.key, args.old, args.new
+            folder, config_dir, args.section, args.key, args.old, args.new, args.all_types
         )
     elif args.action == "field-remove":
         plan = types_edit.plan_field_remove(
@@ -1701,6 +2050,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("plan", help="write the harness plan (.ods) and verify it")
     _harness_args(p)
     p.add_argument("-o", "--output", help="the .ods file (default: <file>.ods)")
+    p.add_argument(
+        "--force",
+        action="store_true",
+        help="replace a plan that holds written test results (a dated copy of it is kept)",
+    )
     p.set_defaults(fn=cmd_plan)
 
     p = sub.add_parser(
@@ -1865,9 +2219,31 @@ def build_parser() -> argparse.ArgumentParser:
         "update",
         help="take the library version of a connector added from the library (library-drift)",
     )
-    q.add_argument("file", help="the WireViz .yml file to change")
-    q.add_argument("connector", help="the connector; its sidecar library names the entry")
+    q.add_argument(
+        "file",
+        help="the WireViz .yml file to change; with --project, the library entry to update",
+    )
+    q.add_argument(
+        "connector",
+        nargs="*",
+        help="the connectors; the sidecar library of each names its entry",
+    )
     lib_args(q)
+    q.add_argument(
+        "--project",
+        metavar="DIR",
+        help="update the entry FILE in each harness of the project folder DIR that uses it",
+    )
+    q.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="with --project: say what the update would change and write nothing",
+    )
+    q.add_argument(
+        "--all",
+        action="store_true",
+        help="update each connector whose sidecar names a library entry",
+    )
     q.add_argument(
         "--force",
         action="store_true",
@@ -1875,6 +2251,15 @@ def build_parser() -> argparse.ArgumentParser:
         "since the add (sidecar library_hash); without it the update lists what it would "
         "overwrite and changes nothing",
     )
+    q = acts.add_parser(
+        "used", help="list the harnesses of a project that use a library entry, with their state"
+    )
+    q.add_argument("entry", nargs="?", help="the entry name (default: each entry used)")
+    q.add_argument(
+        "--project", metavar="DIR", default=".", help="the project folder (default: this folder)"
+    )
+    lib_args(q)
+    q.add_argument("--json", action="store_true", help="print JSON")
     q = acts.add_parser("save", help="save a connector or cable of a harness to the library")
     q.add_argument("file", help="the WireViz .yml file")
     q.add_argument("item", help="the connector or cable to save")
@@ -1980,7 +2365,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--length-unit",
         choices=("m", "mm"),
         help="the unit of the cable lengths without a unit, written into the .yml (without it, "
-        "they stay as written, WireViz reads them in metres and the exit code is 3)",
+        "they are not written, Check reports them and the exit code is 3)",
+    )
+    p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the notes and, over a harness that is there, the change list; write nothing",
+    )
+    p.add_argument(
+        "--replace-sidecar",
+        action="store_true",
+        help="over a harness that is there, write a new sidecar (without it, the sidecar data "
+        "made in HDS, such as implements, mates, reqs and check records, is kept)",
     )
     p.set_defaults(fn=cmd_import_tool)
 
@@ -2005,16 +2401,27 @@ def build_parser() -> argparse.ArgumentParser:
         "--export", metavar="FILE", help="write the list to a .txt, .csv, .ods or .json file"
     )
     q.add_argument("--json", action="store_true", help="the list as JSON on the standard output")
-    q = acts.add_parser("export", help="draw the block diagram as SVG and PNG")
+    q = acts.add_parser("export", help="draw the block diagram as SVG and PNG (or PDF)")
     q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=folder_help)
     q.add_argument("--svg", action="store_true", help="write system.blocks.svg")
     q.add_argument("--png", action="store_true", help="write system.blocks.png")
+    q.add_argument(
+        "--pdf",
+        action="store_true",
+        help="write system.blocks.pdf: one landscape page for a review, with a title line "
+        "(project, file, Git revision, date)",
+    )
+    q.add_argument(
+        "--paper",
+        choices=("A3", "A4"),
+        help="the sheet of the PDF (default: A3)",
+    )
     q.add_argument("-o", "--output", metavar="OUT", help="the output folder (default: DIR)")
     q.add_argument(
         "--subsystem",
         metavar="NAME",
         help="draw only this subsystem, with the blocks outside it that it has interfaces with "
-        "(system.blocks.NAME.svg and .png)",
+        "(system.blocks.NAME.svg and .png, or .pdf)",
     )
     q = acts.add_parser(
         "verify",
@@ -2028,6 +2435,13 @@ def build_parser() -> argparse.ArgumentParser:
         "a model of config/types.json",
     )
     q.add_argument("--json", action="store_true", help="the result as JSON")
+    q.add_argument(
+        "--tie",
+        action="store_true",
+        help="write harness.implements into the sidecar of each harness that is tied to its "
+        "interfaces by name only, so the tie no longer depends on names (the list comes first)",
+    )
+    q.add_argument("--dry-run", action="store_true", help="with --tie: show what would change only")
     q = acts.add_parser(
         "diff",
         help="list the subsystems, blocks and interfaces that changed since a Git revision; "
@@ -2056,6 +2470,46 @@ def build_parser() -> argparse.ArgumentParser:
         help="rename in system.blocks.yaml only; the sidecars keep the old name",
     )
     q.add_argument("--dry-run", action="store_true", help="show what would change only")
+    q = acts.add_parser(
+        "import-list",
+        help="read back a block list changed in a spreadsheet (.ods or .csv in the layout of "
+        "blocks list --export); the list of the changes comes first",
+    )
+    q.add_argument("file", metavar="FILE", help="the .ods or .csv list")
+    q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=folder_help)
+    q.add_argument("--config", metavar="DIR", help="the config folder (default: DIR/config)")
+    q.add_argument(
+        "--remove",
+        action="store_true",
+        help="remove the blocks and interfaces that the file does not list (without it, they stay)",
+    )
+    q.add_argument("--dry-run", action="store_true", help="show what would change only")
+    q = acts.add_parser(
+        "new-harness",
+        help="make a new harness for each interface (its end connectors from the library, "
+        "harness.kind and harness.implements, no wire), each in a new file",
+    )
+    q.add_argument(
+        "items",
+        nargs="*",
+        metavar="IF",
+        help="the interface ids (IF-1 IF-2 ...), then optionally DIR, the project folder "
+        "(default: this folder)",
+    )
+    q.add_argument(
+        "--not-built",
+        action="store_true",
+        help="every interface that no harness of the kind builds yet (with --model: every "
+        "interface that the model needs)",
+    )
+    q.add_argument(
+        "--model",
+        metavar="MODEL",
+        help="the kind of the new harnesses (default: the model the link needs that is not "
+        "built yet): FM, EM, QM, Flatsat or a model or harness kind of config/types.json",
+    )
+    q.add_argument("--config", metavar="DIR", help="the config folder (default: DIR/config)")
+    q.add_argument("--dry-run", action="store_true", help="show what would be written only")
     p.set_defaults(fn=cmd_blocks)
 
     p = sub.add_parser(
@@ -2149,6 +2603,16 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("key")
     q.add_argument("--replace-with", metavar="NAME", help="the name that takes its place")
     writing(q)
+    q = acts.add_parser(
+        "lines",
+        help="set the lines that every link of an interface type must carry (blocks verify "
+        "warns link-line-missing when its harness has no wire for one); '' for none",
+    )
+    q.add_argument("key", help="the interface type (its name in the files)")
+    q.add_argument(
+        "lines", help="the line names with commas between them, such as 'TX+, TX-, RX+, RX-, GND'"
+    )
+    writing(q)
     typed = ("block_types", "interface_types")
     q = acts.add_parser(
         "field",
@@ -2164,9 +2628,17 @@ def build_parser() -> argparse.ArgumentParser:
     kind.add_argument("--text", action="store_true", help="the field holds a text (the default)")
     total = q.add_mutually_exclusive_group()
     total.add_argument(
-        "--sum", action="store_true", help="a number field added up per subsystem in the outputs"
+        "--sum",
+        action="store_true",
+        help="a number field added up in the outputs: per subsystem (block type) or over the "
+        "links of each block (interface type)",
     )
     total.add_argument("--no-sum", action="store_true", help="no longer add the field up")
+    q.add_argument(
+        "--all-types",
+        action="store_true",
+        help="change the field of this name of every other type of the section too",
+    )
     writing(q)
     q = acts.add_parser(
         "field-rename",
@@ -2176,6 +2648,11 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("key", help="the type (its name in the files)")
     q.add_argument("old")
     q.add_argument("new")
+    q.add_argument(
+        "--all-types",
+        action="store_true",
+        help="rename the field of this name of every other type of the section too",
+    )
     writing(q)
     q = acts.add_parser(
         "field-remove",

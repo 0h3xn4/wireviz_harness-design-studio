@@ -17,9 +17,10 @@
     "QM": {"hidden": true}
   },
   "interface_types": {
-    "can": {"name": "CAN bus", "colour": "#1c7ed6", "width": 2, "fields": [{"name": "Bit rate", "unit": "kbit/s", "kind": "number"}]},
+    "can": {"name": "CAN bus", "colour": "#1c7ed6", "width": 2, "fields": [{"name": "Bit rate", "unit": "kbit/s", "kind": "number"}], "lines": ["CAN_H", "CAN_L", "GND"]},
     "spacewire": {"name": "SpaceWire", "colour": "#7048e8", "width": 2, "fields": [{"name": "Data rate", "unit": "Mbit/s", "kind": "number"}]},
-    "data": {"fields": [{"name": "Data rate", "unit": "Mbit/s", "kind": "number"}, {"name": "Protocol"}]},
+    "data": {"fields": [{"name": "Data rate", "unit": "Mbit/s", "kind": "number"}, {"name": "Protocol"}], "lines": ["TX+", "TX-", "RX+", "RX-", "GND"]},
+    "power": {"fields": [{"name": "Power", "unit": "W", "kind": "number", "sum": true}], "lines": ["RTN"]},
     "umbilical": {"name": "umbilical", "colour": "#495057", "width": 3, "dashes": [8, 3]},
     "debug": {"name": "debug / JTAG", "colour": "#868e96", "width": 1, "dashes": [3, 3]},
     "analog": {"hidden": true}
@@ -32,5 +33,10 @@
     "IDC": {"name": "insulation displacement", "crimped": false},
     "ferrule": {"name": "crimped ferrule in a screw terminal", "crimped": true},
     "weld": {"name": "resistance weld (older bench cables only)", "crimped": false, "hidden": true}
-  }
+  },
+  "harness_fields": [
+    {"name": "Serial number"},
+    {"name": "Cable maker", "kinds": ["Flatsat"]},
+    {"name": "Mass measured", "unit": "g", "kind": "number", "kinds": ["Bench"]}
+  ]
 }

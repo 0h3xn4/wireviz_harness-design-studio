@@ -20,15 +20,40 @@ canvas shows and `blocks export` draws the same picture. Nothing here reads or w
   blocks next to it, with the links of the block that the person keeps.
 - **Insert a subsystem:** a subsystem of another `system.blocks.yaml` with all it holds
   (`insertion`, `insert_subsystem`, roadmap R39): renamed on a clash, never merged; the source
-  is only read."""
+  is only read.
+- **Fold:** a folded subsystem (`fold`, `unfold`, roadmap R59) is one box at the top left
+  corner of its frame; what it holds keeps its places (and moves with the box), and the frame
+  grows round it again when it unfolds. A drop never goes into a folded frame.
+- **Several items at once** (`edit_many`, roadmap R69): one change (a type, a model, a
+  subsystem, a requirement ID, a field, the notes) on each selected block or link that it fits,
+  in one new diagram (one undo step); an item that it does not fit is named, not changed."""
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+import math
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 
-from hds.block_outputs import BLOCK_H, BLOCK_W, FRAME_HEAD, FRAME_PAD, block_size, layout
-from hds.blocks import Block, BlocksError, Box, Diagram, Interface, Subsystem, block_name
+from hds.block_outputs import (
+    BLOCK_H,
+    BLOCK_W,
+    FRAME_HEAD,
+    FRAME_PAD,
+    block_size,
+    folded_size,
+    layout,
+)
+from hds.blocks import (
+    Block,
+    BlocksError,
+    Box,
+    Diagram,
+    FieldValue,
+    Interface,
+    Subsystem,
+    block_name,
+    with_field,
+)
 from hds.vocabulary import SHIPPED_BLOCK_TYPES
 
 GRID = 10.0  # the grid of the canvas: places and sizes snap to it
@@ -75,7 +100,8 @@ def frame_at(
     diagram: Diagram, point: tuple[float, float], exclude: Collection[str] = ()
 ) -> str | None:
     """The innermost subsystem whose frame holds `point` (None: none), not one of `exclude` and
-    not inside one of them."""
+    not inside one of them, not folded and not inside a folded one (R59: nothing goes into a
+    folded frame, where it would not be drawn)."""
     out = set(exclude)
     for n in list(out):
         if diagram.subsystem(n) is not None:
@@ -84,6 +110,8 @@ def frame_at(
     for s in diagram.subsystems:
         b = s.box
         if s.name in out or b is None or diagram.in_loop(s.name):
+            continue
+        if s.folded or diagram.fold_of(s.name) is not None:
             continue
         if b.x <= point[0] <= b.x + b.width and b.y <= point[1] <= b.y + b.height:
             if best is None or best.box is None:
@@ -98,7 +126,8 @@ def frame_at(
 
 def fit_frames(diagram: Diagram) -> Diagram:
     """The diagram with each frame grown (deepest first) so that it holds the places of all it
-    holds directly, with `FRAME_PAD` around them and `FRAME_HEAD` above them for its name."""
+    holds directly, with `FRAME_PAD` around them and `FRAME_HEAD` above them for its name. A
+    folded frame keeps the size of its box (R59)."""
     out = diagram
     subs = sorted(
         (s for s in diagram.subsystems if not diagram.in_loop(s.name)),
@@ -106,7 +135,7 @@ def fit_frames(diagram: Diagram) -> Diagram:
     )
     for s in subs:
         sub = out.subsystem(s.name)
-        if sub is None or sub.box is None:
+        if sub is None or sub.box is None or sub.folded:
             continue
         kids = [k.box for k in out.children(s.name) if k.box is not None]
         if not kids:
@@ -294,6 +323,12 @@ def _free_place(diagram: Diagram, anchor: Box, parent: str | None) -> Box:
     return Box(anchor.x, anchor.y + anchor.height + COPY_GAP, anchor.width, anchor.height)
 
 
+def free_place(diagram: Diagram, anchor: Box, parent: str | None) -> Box:
+    """A free place of the size of `anchor` next to it for a new block in the frame `parent`
+    (as a copy gets, `_free_place`); the import of a list places its new blocks so (R62)."""
+    return _free_place(diagram, anchor, parent)
+
+
 def _grows_into_nothing(before: Diagram, after: Diagram, frame: str) -> bool:
     """Whether the frame `frame` of `after` overlaps no block or frame that it neither holds nor
     overlapped in `before`."""
@@ -310,7 +345,11 @@ def _grows_into_nothing(before: Diagram, after: Diagram, frame: str) -> bool:
 
 
 def add_copies(
-    diagram: Diagram, block: str, names: Sequence[str], links: Collection[str] | None = None
+    diagram: Diagram,
+    block: str,
+    names: Sequence[str],
+    links: Collection[str] | None = None,
+    redundant: bool = False,
 ) -> tuple[Diagram, list[str], list[str]]:
     """Redundant copies of the block `block` (roadmap R38, 5.3 REQ-EDIT-03), named `names`
     (`copy_names`): plain blocks of the same type, models, subsystem and library device, each
@@ -319,8 +358,10 @@ def add_copies(
     link to the partner of each interface `links` of the block (None: all of them), in the same
     direction and with the same name and type. The notes, the requirement IDs and the bend
     points stay with the block. One change, so one undo step takes all away. Nothing marks the
-    copies as copies: they can be renamed and changed as any block. Returns the diagram, the
-    names of the copies and the ids of their links."""
+    copies as copies: they can be renamed and changed as any block. With `redundant` (roadmap
+    R72), each new link names the link of the block it copies as its redundant partner
+    (`redundant_with`). Returns the diagram, the names of the copies and the ids of their
+    links."""
     source = diagram.block(block)
     if source is None:
         raise BlocksError(f"{block}: the diagram has no block of that name.")
@@ -351,6 +392,8 @@ def add_copies(
         for iface in chosen:
             a, b = (name, iface.to_block) if iface.from_block == block else (iface.from_block, name)
             out, new = out.add_interface(a, b, iface.name, iface.type)
+            if redundant:
+                out = out.update_interface(replace(new, redundant_with=iface.id))
             ids.append(new.id)
     return fit_frames(out), made, ids
 
@@ -692,3 +735,190 @@ def remove_bend(diagram: Diagram, iid: str, index: int) -> Diagram:
 def straighten(diagram: Diagram, iid: str) -> Diagram:
     """The link `iid` without bend points: drawn again by the router."""
     return diagram.update_interface(replace(_link(diagram, iid), route=()))
+
+
+# ---- fold a subsystem (R59) ----------------------------------------------------------------------
+def fold(diagram: Diagram, names: Collection[str]) -> Diagram:
+    """Fold the subsystems `names` (a block, an unknown name or a folded subsystem is left as it
+    is): each is drawn as one box (`hds.block_outputs.folded_size`, on the grid) at the top left
+    corner of its frame. What it holds keeps its places."""
+    out = diagram
+    for n in names:
+        s = out.subsystem(n)
+        if s is None or s.folded:
+            continue
+        out = out.update_subsystem(replace(s, folded=True))
+        if s.box is not None:
+            w, h = folded_size(out, n)
+            w, h = math.ceil(w / GRID) * GRID, math.ceil(h / GRID) * GRID
+            out = out.with_boxes({n: Box(s.box.x, s.box.y, w, h)})
+    return fit_frames(out)
+
+
+def unfold(diagram: Diagram, names: Collection[str]) -> Diagram:
+    """Unfold the subsystems `names` (others are left as they are): each frame grows from its
+    box round what it holds (`fit_frames`)."""
+    out = diagram
+    for n in names:
+        s = out.subsystem(n)
+        if s is not None and s.folded:
+            out = out.update_subsystem(replace(s, folded=False))
+    return fit_frames(out)
+
+
+def unfold_for(diagram: Diagram, names: Collection[str]) -> Diagram:
+    """The diagram with every folded subsystem that hides one of the blocks or subsystems
+    `names` unfolded (Find, a link that New harness shows: the item is drawn again). The same
+    diagram when none is hidden."""
+    hiding = {
+        p
+        for n in names
+        for p in diagram.path(n)
+        if (s := diagram.subsystem(p)) is not None and s.folded
+    }
+    return unfold(diagram, sorted(hiding)) if hiding else diagram
+
+
+def hidden(diagram: Diagram, keys: Collection[str]) -> list[str]:
+    """The names of the blocks and subsystems that the item keys `keys` (`block:OBC`,
+    `subsystem:Power`, `interface:IF-1`: its two blocks) name."""
+    out: list[str] = []
+    for key in keys:
+        kind, _, name = key.partition(":")
+        if kind == "interface":
+            i = diagram.interface(name)
+            out += [] if i is None else list(i.ends)
+        elif kind in ("block", "subsystem"):
+            out.append(name)
+    return [n for n in dict.fromkeys(out) if diagram.fold_of(n) is not None]
+
+
+# ---- several items at once (roadmap R69) ---------------------------------------------------
+Item = Block | Interface | Subsystem
+# One change of `edit_many`: the item changed (the same item: it has it already), or None when
+# the change does not fit the item (a model on a block whose type has no models, a requirement ID
+# on a subsystem).
+Change = Callable[[Diagram, Item], Item | None]
+
+
+@dataclass(frozen=True)
+class Edited:
+    """The result of `edit_many`: the new diagram, the items that changed and those that the
+    change does not fit (block names, interface ids, subsystem names, in the given order)."""
+
+    diagram: Diagram
+    changed: tuple[str, ...]
+    skipped: tuple[str, ...]
+
+
+def _item(diagram: Diagram, kind: str, name: str) -> Item:
+    item: Item | None = {
+        "block": diagram.block,
+        "interface": diagram.interface,
+        "subsystem": diagram.subsystem,
+    }[kind](name)
+    if item is None:
+        raise BlocksError(f"{name}: the diagram has no {kind} of that name.")
+    return item
+
+
+def edit_many(diagram: Diagram, items: Sequence[tuple[str, str]], change: Change) -> Edited:
+    """`change` on each of `items` ((kind, name): kind `block`, `interface` or `subsystem`), in
+    one new diagram. An item that the change does not fit is left as it is and named in
+    `skipped`; an item that has the value already is in neither list."""
+    out = diagram
+    changed: list[str] = []
+    skipped: list[str] = []
+    for kind, name in items:
+        old = _item(out, kind, name)
+        new = change(out, old)
+        if new is None:
+            skipped.append(name)
+            continue
+        if new == old:
+            continue
+        if isinstance(new, Block):
+            out = out.update_block(new)
+        elif isinstance(new, Interface):
+            out = out.update_interface(new)
+        else:
+            out = out.update_subsystem(new)
+        changed.append(name)
+    return Edited(out, tuple(changed), tuple(skipped))
+
+
+def set_type(key: str) -> Change:
+    """The type `key` on each block (or each link): a block whose new type has no models loses
+    its models, as in the Properties of one block. A subsystem has no type."""
+
+    def change(d: Diagram, item: Item) -> Item | None:
+        if isinstance(item, Block):
+            types = d.types
+            keep = types.has_models(key, item.models) if types.is_block_type(key) else True
+            return replace(item, type=key, models=item.models if keep else ())
+        if isinstance(item, Interface):
+            return replace(item, type=key)
+        return None
+
+    return change
+
+
+def set_model(model: str, on: bool) -> Change:
+    """Add the model `model` to each block (`on`) or take it away. A block whose type has no
+    models (an EGSE, GSE or facility type) does not get one: it is skipped."""
+
+    def change(d: Diagram, item: Item) -> Item | None:
+        if not isinstance(item, Block):
+            return None
+        if not on:
+            return replace(item, models=tuple(m for m in item.models if m != model))
+        if model in item.models:
+            return item
+        if d.types.is_block_type(item.type) and not d.types.has_models(item.type):
+            return None
+        return replace(item, models=d.types.sort_models((*item.models, model)))
+
+    return change
+
+
+def set_subsystem(subsystem: str | None) -> Change:
+    """Move each block into the subsystem `subsystem` (None: the top of the diagram)."""
+
+    def change(d: Diagram, item: Item) -> Item | None:
+        return replace(item, subsystem=subsystem) if isinstance(item, Block) else None
+
+    return change
+
+
+def set_req(rid: str, on: bool) -> Change:
+    """Add the requirement ID `rid` to each block and link (`on`, at the end of its list) or
+    take it away. A subsystem has no requirement IDs."""
+
+    def change(d: Diagram, item: Item) -> Item | None:
+        if isinstance(item, Subsystem):
+            return None
+        if on:
+            return item if rid in item.reqs else replace(item, reqs=(*item.reqs, rid))
+        return replace(item, reqs=tuple(r for r in item.reqs if r != rid))
+
+    return change
+
+
+def set_field(name: str, value: FieldValue | None) -> Change:
+    """The own field `name` of each block or link set to `value` (None: taken away)."""
+
+    def change(d: Diagram, item: Item) -> Item | None:
+        if isinstance(item, Subsystem):
+            return None
+        return replace(item, fields=with_field(item.fields, name, value))
+
+    return change
+
+
+def set_notes(notes: str | None) -> Change:
+    """The notes of each block, link and subsystem set to `notes` (None: no notes)."""
+
+    def change(d: Diagram, item: Item) -> Item | None:
+        return replace(item, notes=notes)
+
+    return change
