@@ -35,7 +35,9 @@ How a row changes the diagram:
   a cleared ID column does not double every link (HF4-18);
 - a column of Export list that the file does not have changes nothing; an empty cell of a
   present column clears, and the clearings are listed first (HF4-06). Number cells are read as
-  the field editor reads them: `1,200` is refused, never guessed (HF4-15);
+  the field editor reads them (`hds.field_numbers`): `1,200` and `1.200` are refused, never
+  guessed (HF4-15, HF5-07); a row that swaps From and To of a link turns its direction: the
+  harnesses still match it, and the link sums count it the other way (HF5-31);
 - a block name is renamed only through rows that keep their `ID`: when every row of an
   interface of block `OBC` gives `OBC-A` in its place and no row names `OBC` any more. A block
   that harness sidecars name (`mates_device`) is not renamed here: Rename on the System tab and
@@ -55,7 +57,6 @@ from __future__ import annotations
 
 import csv
 import io
-import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -81,10 +82,10 @@ from hds.blocks import (
     Interface,
     Subsystem,
     block_name,
-    number_text,
     reqs_from_text,
     with_field,
 )
+from hds.field_numbers import AmbiguousNumber, read_number
 from hds.odf_read import OdsError, ods_rows, sheet_names
 from hds.vocabulary import FieldDef
 
@@ -145,6 +146,9 @@ class ListImport:
     # the moved or removed links that harnesses of the folder build, with those harnesses
     built: tuple[tuple[str, tuple[str, ...]], ...] = ()
     checks: tuple[str, ...] = ()  # read, but worth a look: a near-twin block name (HF4-17)
+    # the links whose From and To the file swaps: the harnesses still match them (they join the
+    # same two blocks), and the link sums count them the other way (HF5-31)
+    swapped: tuple[str, ...] = ()
 
     @property
     def to_fill(self) -> tuple[str, ...]:
@@ -167,8 +171,16 @@ class ListImport:
         if cleared:  # values that the file takes away, before the other changes (HF4-06)
             out.append(f"cleared ({len(cleared)}): an empty cell of the file takes the value away")
             out += ["  " + _cleared_text(c) for c in cleared]
+        swapped = set(self.swapped)
         for c in self.changes:
             out.append(c.text())
+            if c.kind == "interface" and c.name in swapped:
+                now = self.after.interface(c.name)
+                if now is not None:
+                    out.append(
+                        f"      From and To swapped ({now.from_block} -> {now.to_block}): the "
+                        f"harnesses still match; the link sums count {c.name} the other way now"
+                    )
             if c.kind == "interface" and c.name in built:
                 harnesses = ", ".join(built[c.name])
                 out.append(
@@ -285,38 +297,23 @@ def read_list(path: str | Path) -> ListRows:
 
 
 # ---- values of the cells ------------------------------------------------------------------------
-# one comma and then exactly three digits (1,200): a decimal comma or a thousands separator,
-# which cannot be told apart; refused as in the field editor of the System tab (HF3-07, HF4-15)
-_GROUPED = re.compile(r"[+-]?[1-9]\d{0,2},\d{3}")
-
-
-class AmbiguousNumber(ValueError):
-    """A cell such as `1,200 W` that may be 1.2 or 1200: refused, with its two readings."""
-
-
 def _number(text: str, unit: str) -> float | int:
     """The number of a cell of a number field: `6.5 W` or `6,5` (the unit of the field may
-    follow). A text that may be a thousands-grouped number (`1,200`, `1.200,5`) is refused, not
-    guessed (`AmbiguousNumber`). Raises `ValueError`."""
-    t = text.strip()
-    if unit and t.endswith(unit):
-        t = t[: -len(unit)].strip()
-    if _GROUPED.fullmatch(t) or ("," in t and "." in t):
-        readings = []
-        for reading in (t.replace(".", "").replace(",", "."), t.replace(",", "")):
-            try:
-                readings.append(number_text(float(reading)))
-            except ValueError:
-                raise AmbiguousNumber(
-                    f"{text}: the comma may be a decimal mark or a thousands separator; write "
-                    "the number with a point and no grouping"
-                ) from None
-        a, b = readings
-        raise AmbiguousNumber(f"{text}: is it {a} or {b}? Write {a} or {b}")
-    value = float(t.replace(",", "."))
-    if value != value or value in (float("inf"), float("-inf")):
-        raise ValueError(text)
-    return int(value) if value.is_integer() and abs(value) < 1e15 else value
+    follow), read by the rule of the field editor of the System tab (`hds.field_numbers`,
+    HF5-07). A text that may be a thousands-grouped number (`1,200`, `1.200`, `1.200,5`) is
+    refused, not guessed (`AmbiguousNumber`, its message says what to write). Raises
+    `ValueError`."""
+    try:
+        return read_number(text, unit)
+    except AmbiguousNumber as exc:
+        if not exc.readings:
+            raise AmbiguousNumber(
+                f"{text}: the comma may be a decimal mark or a thousands separator; write "
+                "the number with a point and no grouping",
+                (),
+            ) from None
+        a, b = exc.readings
+        raise AmbiguousNumber(f"{text}: is it {a} or {b}? Write {a} or {b}", exc.readings) from None
 
 
 def _cell_value(text: str, f: FieldDef) -> FieldValue | None:
@@ -931,9 +928,14 @@ def plan_import(
     for old, new in renames:
         base = base.rename(old, new)
     changes = compare(".", "", base, d).items
-    moved = [
-        i.id for i in base.interfaces if (now := d.interface(i.id)) is None or now.ends != i.ends
-    ]
+    moved: list[str] = []
+    swapped: list[str] = []
+    for i in base.interfaces:
+        now = d.interface(i.id)
+        if now is None or set(now.ends) != set(i.ends):
+            moved.append(i.id)  # a harness that builds it no longer matches
+        elif now.ends != i.ends:
+            swapped.append(i.id)  # the same two blocks the other way round
     built = dict(built_by(base, moved)) if moved and built_by is not None else {}
     return ListImport(
         rows.path,
@@ -947,6 +949,7 @@ def plan_import(
         tuple(added),
         tuple(built.items()),
         tuple(w.checks),
+        tuple(swapped),
     )
 
 

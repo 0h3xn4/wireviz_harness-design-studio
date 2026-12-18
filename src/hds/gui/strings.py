@@ -1207,15 +1207,22 @@ PEXP_TEXT: Final = (
 )
 PEXP_FOLDER: Final = "Project folder (the folder of the harnesses)"
 PEXP_COLUMNS: Final = ("Harness", "Outputs", "Output folder", "Why")
-PEXP_EXPORT: Final = "Export {n} harness(es)"
+PEXP_ROOT: Final = "(project folder)"  # the output folder is the project folder itself
+PEXP_GUARDED_TIP: Final = (
+    "Export asks first: outputs of this harness were changed after the last export, or its "
+    "plan holds written test results."
+)
+PEXP_EXPORT: Final = "Export {n} harness{es}"
 PEXP_READING: Final = "Reading the harnesses of {folder}…"
 PEXP_NO_LIST: Final = "The harnesses cannot be listed: {error}"
-PEXP_NEED: Final = "{n} of {total} harness(es) are not current and are ticked."
-PEXP_ALL_CURRENT: Final = "The outputs of all {total} harness(es) are current."
+PEXP_NEED: Final = "{n} of {total} harness{es} {are} not current and {are} ticked."
+# after an export the list is read again: the ones still not current are ticked again (VIS3-05)
+PEXP_NEED_AGAIN: Final = "{n} still {need} an export (ticked again)."
+PEXP_ALL_CURRENT: Final = "The outputs of all {total} harness{es} are current."
 PEXP_UNSAVED: Final = "{name} has changes that are not saved: save it first to export it."
 PEXP_STATE_UNSAVED: Final = "unsaved changes"
 PEXP_UNSAVED_LINE: Final = "{name}: not exported, it has changes that are not saved"
-PEXP_FILLED: Final = "its plan holds {n} written test result(s)"
+PEXP_FILLED: Final = "its plan holds {n} written test result{s}"
 PEXP_RUNNING: Final = "Exporting {name} ({k} of {n})…"
 PEXP_SUMMARY: Final = "What the last export did"
 PEXP_STOPPED: Final = "The export stopped: {error}"
@@ -1224,9 +1231,9 @@ PEXP_CANCELLED: Final = "Nothing was exported."
 PEXP_REPLACE_TITLE: Final = "Replace changed outputs?"
 PEXP_REPLACE_TEXT: Final = (
     "The export replaces these files:\n{files}\n\nA plan with written test results is kept "
-    "as <name>.results-<date>.ods next to it. Save a copy of any other changed file first."
+    "as <name>.results\u2011<date>.ods next to it. Save a copy of any other changed file first."
 )
-PEXP_HOLDS: Final = "{name} holds {n} written test result(s)"
+PEXP_HOLDS: Final = "{name} holds {n} written test result{s}"
 PEXP_CHANGED: Final = "{name} was changed after the last export"
 PEXP_REPLACE_GO: Final = "Replace and keep copies"
 PEXP_REPLACE_OTHERS: Final = "Export the others"
@@ -2399,8 +2406,10 @@ BLK_WROTE: Final = "Wrote {path}."
 BLK_EXPORT_TITLE: Final = "Export the drawing"
 BLK_EXPORT_PDF_A3: Final = "PDF for a review, A3 landscape (*.pdf)"
 BLK_EXPORT_PDF_A4: Final = "PDF for a review, A4 landscape (*.pdf)"
+BLK_EXPORT_SVG: Final = "SVG drawing (*.svg)"
+BLK_EXPORT_PNG: Final = "PNG picture (*.png)"
 BLK_EXPORT_FILTER: Final = (
-    f"SVG drawing (*.svg);;PNG picture (*.png);;{BLK_EXPORT_PDF_A3};;{BLK_EXPORT_PDF_A4}"
+    f"{BLK_EXPORT_SVG};;{BLK_EXPORT_PNG};;{BLK_EXPORT_PDF_A3};;{BLK_EXPORT_PDF_A4}"
 )
 BLK_WROTE_PDF: Final = "Wrote {path} ({paper} landscape, smallest text {mm:.1f} mm)."
 BLK_EXPORT_LIST_TITLE: Final = "Export the list of blocks and interfaces"
@@ -2432,7 +2441,7 @@ BLK_PICK_SUBSYSTEM: Final = "Subsystem"
 BLK_NO_SUBSYSTEM: Final = "The diagram has no subsystem: add a Subsystem frame first."
 BLK_COPIED_PICTURE: Final = "Copied the drawing to the clipboard."
 BLK_COPIED: Final = "Copied {n} items."
-BLK_PASTED: Final = "Pasted {n} items."
+BLK_PASTED: Final = "Pasted {n} item{s}."
 BLK_NOTHING_TO_PASTE: Final = "The clipboard holds no blocks."
 BLK_REFUSED: Final = "Not changed: {error}"
 BLK_LINK_HINT: Final = (
@@ -2485,6 +2494,18 @@ BLK_UNDO_LINES: Final[dict[str, str]] = {
 }
 BLK_CHECK_TITLE: Final = "Check of the block diagram"
 BLK_CHECK_CLEAN: Final = "The block diagram has no problem."
+# the first line of the Check of the System tab (VIS3-08)
+BLK_CHECK_NOTHING: Final = "Nothing found: no error and no warning."
+BLK_CHECK_HEAD: Final = "Found {counts}: {names}. Read them below."
+BLK_CHECK_ERRORS: Final = "{n} error{s}"
+BLK_CHECK_WARNINGS: Final = "{n} warning{s}"
+BLK_CHECK_HEAD_MORE: Final = " and {n} more"
+BLK_CHECK_HEAD_UNREAD: Final = "harnesses not compared"
+BLK_CHECK_HEAD_PORT: Final = "harness on a connector the device does not have"
+BLK_CHECK_HEAD_SHARED: Final = "{a} and {b} share a line"
+BLK_CHECK_DIAGRAM_CLEAN: Final = (
+    "No problem in the diagram itself; the findings are in the harnesses below."
+)
 BLK_CHECK_DIAGRAM: Final = "The block diagram:"
 BLK_CHECK_HARNESSES: Final = "The harnesses of the folder against the diagram:"
 BLK_CHECK_NO_HARNESS: Final = "The folder has no harness yet: nothing to compare."
@@ -2550,7 +2571,7 @@ BLK_HL_REQ_LABEL: Final = "Light up the blocks and links that name this requirem
 BLK_HL_NO_TYPES: Final = "No interface types in the project"
 # Highlight > Changed since… and Export picture with changes marked… (roadmap R73)
 BLK_HL_CHANGED_SHORT: Final = "changed since {rev}"
-BLK_HL_STATE_CHANGED: Final = "Highlight: {what}, {blocks} blocks, {links} links"
+BLK_HL_STATE_CHANGED: Final = "Highlight: {what}, {blocks} block{bs} and {links} link{ls} outlined"
 BLK_HL_STATE_UNCHANGED: Final = "Highlight: {what}: nothing was added, changed or removed"
 BLK_HL_REMOVED: Final = ", removed: {names}"
 BLK_HL_REMOVED_MORE: Final = " and {n} more"

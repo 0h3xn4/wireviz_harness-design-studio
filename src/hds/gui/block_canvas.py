@@ -58,7 +58,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QAction,
     QBrush,
@@ -73,6 +73,8 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
+    QResizeEvent,
+    QShowEvent,
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
@@ -97,6 +99,7 @@ from hds.block_outputs import (
     MUTED,
     PAPER,
     PARTNER_INK,
+    ChangeMarks,
     Icon,
     Line,
     LinkStatus,
@@ -293,6 +296,8 @@ class BlockCanvas(QGraphicsView):
         self.status: Mapping[str, LinkStatus] | None = None
         # the keys of the items that a highlight keeps as they are (R57); None: no highlight
         self.lit: frozenset[str] | None = None
+        # the changes since a revision outlined as in the exported picture (VIS3-07); None: none
+        self.marks: ChangeMarks | None = None
         self.selected: list[str] = []
         self.link_mode = False
         # False: the System tab of the Workbench: no move, resize or new block; a drag from a
@@ -325,6 +330,10 @@ class BlockCanvas(QGraphicsView):
         self._link_port: str | None = None  # the port that a link drag started at
         self._target: str | None = None
         self.ports: Mapping[str, tuple[Port, ...]] = {}
+        # a fit asked for while the canvas was hidden (a harness opened first): its viewport had
+        # no real size, so the fit is done again when the canvas shows (VIS3-10)
+        self._fit_on_show = False
+        self._fitted_at = QSize()  # the size of the canvas at the last of these fits
         self.port_items: dict[tuple[str, str], tuple[QGraphicsPathItem, QPointF]] = {}
         self._ghosts: list[QGraphicsItem] = []
         self._pan_from: QPoint | None = None
@@ -333,7 +342,7 @@ class BlockCanvas(QGraphicsView):
     def _retheme(self) -> None:
         """Draw again in the colours of the theme (light or dark)."""
         self.setBackgroundBrush(QBrush(screen(PAPER)))
-        self.show_diagram(self.diagram, None, self.status, self.ports, self.lit)
+        self.show_diagram(self.diagram, None, self.status, self.ports, self.lit, self.marks)
 
     # ---- showing the diagram -----------------------------------------------------------------
     def show_diagram(
@@ -343,16 +352,19 @@ class BlockCanvas(QGraphicsView):
         status: Mapping[str, LinkStatus] | None = None,
         ports: Mapping[str, tuple[Port, ...]] | None = None,
         lit: frozenset[str] | None = None,
+        marks: ChangeMarks | None = None,
     ) -> None:
         """Draw `diagram` (the whole scene again: a block diagram is small), then select
         `selected` (None: what is still there of the selection). `status`: the state of each
         interface (`hds.block_verify.link_status`), drawn as `blocks export` would; None: the
         plan. `ports`: the ports of the blocks (`hds.block_ports.block_ports`; None: none). `lit`:
         the keys of the items that a highlight keeps as they are, the rest is drawn faint (None:
-        no highlight; roadmap R57)."""
+        no highlight; roadmap R57). `marks`: the changes since a revision, outlined and named in
+        a line under the title as in the exported picture (Changed since…, VIS3-07)."""
         self.diagram = diagram
         self.status = status
         self.lit = lit
+        self.marks = marks
         self.ports = ports or {}
         scene = self.scene()
         self._clear_drag()
@@ -360,7 +372,7 @@ class BlockCanvas(QGraphicsView):
         self.overlay = []
         self._lifted = []
         self._items = {}
-        d = drawing(diagram, status)
+        d = drawing(diagram, status, marks=marks)
         dx, dy = d.origin
         for z, s in enumerate(d.shapes):
             item: QGraphicsItem
@@ -857,6 +869,7 @@ class BlockCanvas(QGraphicsView):
         return self.transform().m11()
 
     def _zoom_by(self, factor: float) -> None:
+        self._fit_on_show = False  # the person chose a zoom: it stays
         now = self.zoom()
         factor = max(MIN_ZOOM / now, min(MAX_ZOOM / now, factor))
         self.scale(factor, factor)
@@ -869,7 +882,14 @@ class BlockCanvas(QGraphicsView):
 
     def fit(self) -> None:
         """Show the whole drawing (not more than 100 %): with its title and legend, which
-        belong to no item (the title was cut at the top: VIS-04)."""
+        belong to no item (the title was cut at the top: VIS-04). A fit while the canvas is
+        hidden is done again when it shows, and as its size settles, until the person zooms,
+        clicks, scrolls or types on it (VIS3-10: it showed at 24 %)."""
+        if not self.isVisible():
+            self._fit_on_show = True
+        self._fit_view()
+
+    def _fit_view(self) -> None:
         rect = self.scene().itemsBoundingRect() if self._items else QRectF()
         if rect.isEmpty():
             self.resetTransform()
@@ -880,7 +900,26 @@ class BlockCanvas(QGraphicsView):
             self.resetTransform()
             self.centerOn(rect.center())
 
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if self._fit_on_show:  # once the layout gave the viewport its size
+            QTimer.singleShot(0, self._fit_when_shown)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        # the splitter of the tab gives the canvas its size in steps; only a new size of the
+        # canvas itself counts (a scroll bar that comes or goes resizes the viewport: a fit on
+        # that could swing between the two sizes)
+        if self.size() != self._fitted_at:
+            self._fit_when_shown()
+
+    def _fit_when_shown(self) -> None:
+        if self._fit_on_show and self.isVisible():
+            self._fitted_at = self.size()
+            self._fit_view()
+
     def wheelEvent(self, event: QWheelEvent) -> None:
+        self._fit_on_show = False
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             self._zoom_by(ZOOM_STEP if event.angleDelta().y() > 0 else 1 / ZOOM_STEP)
             event.accept()
@@ -896,6 +935,7 @@ class BlockCanvas(QGraphicsView):
 
     # ---- the mouse -------------------------------------------------------------------------
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        self._fit_on_show = False  # the person works on the view: its zoom stays
         if event.button() == Qt.MouseButton.MiddleButton:
             self._mode, self._pan_from = "pan", event.position().toPoint()
             event.accept()
@@ -1271,6 +1311,7 @@ class BlockCanvas(QGraphicsView):
         super().focusOutEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        self._fit_on_show = False  # the person works on the view: its zoom stays
         if self._nudge_key(event):
             event.accept()
             return
