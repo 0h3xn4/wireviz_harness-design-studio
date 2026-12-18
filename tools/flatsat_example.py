@@ -17,7 +17,6 @@ Usage: python tools/flatsat_example.py [REPO] [--check]
 from __future__ import annotations
 
 import csv
-import filecmp
 import io
 import json
 import re
@@ -25,6 +24,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -73,11 +73,17 @@ CONN_RATINGS = {
     "mating_cycles": 500,
     "conductive_finish": 1,
 }
-PARTS: dict[str, dict] = {}
+PARTS: dict[str, dict[Any, Any]] = {}
 
 
 def part(
-    pid: str, category: str, description: str, mpn: str, mass: dict, ratings: dict, **extra
+    pid: str,
+    category: str,
+    description: str,
+    mpn: str,
+    mass: dict[Any, Any],
+    ratings: dict[Any, Any],
+    **extra: Any,
 ) -> None:
     rec = {
         "category": category,
@@ -333,7 +339,7 @@ for pid, desc, mpn, gpm in [
 
 # ---- connector types ----------------------------------------------------------------------------
 
-TYPES = {
+TYPES: dict[str, tuple[Any, ...]] = {
     # key: (WireViz type, subtype, pin count, rows, part, contact part, termination)
     "DS09F": ("D-sub 9", "female", 9, "1:5 / 6:9", "FS-DS09-F", "FS-CT20", "crimp"),
     "DS09M": ("D-sub 9", "male", 9, "1:5 / 6:9", "FS-DS09-M", "FS-CT20P", "crimp"),
@@ -360,7 +366,14 @@ JOINT_PINS = ["IN1", "IN2", "OUT"]
 
 
 # A signal: (label, role, level, direction at the box, function)
-def sig(label, role, level, direction=None, function=None, **more):
+def sig(
+    label: str,
+    role: str,
+    level: str,
+    direction: str | None = None,
+    function: str | None = None,
+    **more: Any,
+) -> dict[Any, Any]:
     return {
         "label": label,
         "role": role,
@@ -371,26 +384,26 @@ def sig(label, role, level, direction=None, function=None, **more):
     }
 
 
-def pwr_out(name, unit):
+def pwr_out(name: str, unit: str) -> dict[Any, Any]:
     return sig(f"+28V_{name}", "power", "28V", "out", f"Switched 28 V to the {unit}")
 
 
-def rtn_in(name, unit):
+def rtn_in(name: str, unit: str) -> dict[Any, Any]:
     return sig(f"RTN_{name}", "return", "0V", "in", f"Return of the {unit}")
 
 
-def pwr_in(name):
+def pwr_in(name: str) -> dict[Any, Any]:
     return sig(f"+28V_{name}", "power", "28V", "in", "28 V supply input")
 
 
-def rtn_out(name):
+def rtn_out(name: str) -> dict[Any, Any]:
     return sig(f"RTN_{name}", "return", "0V", "out", "28 V return")
 
 
 GND = sig("GND", "ground", "0V", "bidir", "Signal ground")
 
 
-def can(side):
+def can(side: str) -> dict[Any, Any]:
     return {
         2: sig("CAN_L", "signal", "CAN", "bidir", f"CAN bus low ({side})"),
         3: GND,
@@ -398,7 +411,7 @@ def can(side):
     }
 
 
-def rs422(prefix_tx, prefix_rx, what):
+def rs422(prefix_tx: str, prefix_rx: str, what: str) -> dict[Any, Any]:
     tx = f"{prefix_tx}_TX" if prefix_tx else "TX"
     rx = f"{prefix_rx}_RX" if prefix_rx else "RX"
     return {
@@ -423,13 +436,13 @@ SPW = {
 }
 
 
-def box(ctype, interface, icd, signals, reqs=None):
+def box(ctype: str, interface: str, icd: Any, signals: Any, reqs: Any = None) -> dict[Any, Any]:
     return {"ctype": ctype, "interface": interface, "icd": icd, "signals": signals, "reqs": reqs}
 
 
 # ---- devices (library entries = blocks of the diagram) -------------------------------------------
 
-DEVICES = {
+DEVICES: dict[str, dict[Any, Any]] = {
     "OBC": {
         "about": "On-board computer, engineering model on the flatsat",
         "connectors": {
@@ -691,9 +704,9 @@ DEVICES = {
 }
 
 
-def wv_connector(ctype: str, signals: dict) -> dict:
+def wv_connector(ctype: str, signals: dict[Any, Any]) -> dict[Any, Any]:
     t, sub, n, _rows, pid, _contact, _term = TYPES[ctype]
-    c: dict = {"type": t}
+    c: dict[Any, Any] = {"type": t}
     if sub:
         c["subtype"] = sub
     c["pn"] = pid
@@ -704,7 +717,7 @@ def wv_connector(ctype: str, signals: dict) -> dict:
     return c
 
 
-def pin_entry(s: dict) -> dict:
+def pin_entry(s: dict[Any, Any]) -> dict[Any, Any]:
     d = {}
     if s["direction"]:
         d["direction"] = s["direction"]
@@ -734,7 +747,7 @@ def box_side(ctype: str) -> tuple[str, str]:
     return t, OPPOSITE[sub]
 
 
-def box_meta(ctype: str, b: dict) -> dict:
+def box_meta(ctype: str, b: dict[Any, Any]) -> dict[Any, Any]:
     btype, bgender = box_side(ctype)
     return {
         "interface": b["interface"],
@@ -767,7 +780,7 @@ DEPTH = {
 }
 
 
-def part_fields(ctype: str) -> dict:
+def part_fields(ctype: str) -> dict[Any, Any]:
     """The part fields of a connector of this type (the same in the library and the harness)."""
     rows, pid = TYPES[ctype][3], TYPES[ctype][4]
     return {
@@ -804,10 +817,10 @@ def write_library() -> None:
 
 # ---- harnesses ----------------------------------------------------------------------------------
 
-HARNESSES: list[dict] = []
+HARNESSES: list[dict[Any, Any]] = []
 
 
-def harness(**h) -> None:
+def harness(**h: Any) -> None:
     HARNESSES.append(h)
 
 
@@ -817,27 +830,27 @@ def harness(**h) -> None:
 #        sets [(from end, from pins, to end, to pins)]
 
 
-def dev_end(device, cid):
+def dev_end(device: str, cid: str) -> tuple[str, str, str]:
     return ("box", device, cid)
 
 
 def cable(
-    cid,
-    ctype,
-    gauge,
-    length,
-    wires,
-    sets,
-    shield=None,
-    bundle=False,
-    pn=None,
-    wire_reqs=None,
-    twisted=None,
-    emc="PWR",
-    notes=None,
-    shield_pins=None,
-    accessories=None,
-):
+    cid: str,
+    ctype: str,
+    gauge: str,
+    length: float,
+    wires: list[tuple[str, str]],
+    sets: list[tuple[Any, ...]],
+    shield: str | None = None,
+    bundle: bool = False,
+    pn: str | None = None,
+    wire_reqs: list[int] | None = None,
+    twisted: dict[int, str] | None = None,
+    emc: str = "PWR",
+    notes: dict[int, str] | None = None,
+    shield_pins: dict[str, str] | None = None,
+    accessories: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     return {
         "notes": notes or {},
         "shield_pins": shield_pins or {},
@@ -857,14 +870,14 @@ def cable(
     }
 
 
-def pw(n_pairs, part):
-    out = []
+def pw(n_pairs: int, part: str) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
     for _ in range(n_pairs):
         out += [("RD", part), ("BK", part)]
     return out
 
 
-def ends(device, cid):
+def ends(device: str, cid: str) -> str:
     return f"{device}_{cid}"
 
 
@@ -1366,16 +1379,18 @@ METADATA = {
 }
 
 
-def _end_id(e: tuple) -> str:
-    return ends(e[1], e[2]) if e[0] == "box" else e[1]
+def _end_id(e: tuple[Any, ...]) -> str:
+    return ends(e[1], e[2]) if e[0] == "box" else str(e[1])
 
 
-def _end_type(e: tuple) -> str:
-    return DEVICES[e[1]]["connectors"][e[2]]["ctype"] if e[0] == "box" else e[2]
+def _end_type(e: tuple[Any, ...]) -> str:
+    return str(DEVICES[e[1]]["connectors"][e[2]]["ctype"] if e[0] == "box" else e[2])
 
 
-def _pin_current(h: dict, hid: str, p, s: dict | None, signals: dict) -> float | None:
-    cur = h.get("currents", {}).get((hid, p))
+def _pin_current(
+    h: dict[Any, Any], hid: str, p: Any, s: dict[Any, Any] | None, signals: dict[Any, Any]
+) -> float | None:
+    cur: float | None = h.get("currents", {}).get((hid, p))
     if cur is not None or s is None:
         return cur
     cur = SIGNAL_CURRENT.get(s["level"])
@@ -1388,15 +1403,17 @@ def _pin_current(h: dict, hid: str, p, s: dict | None, signals: dict) -> float |
     return cur
 
 
-def _connector(h: dict, e: tuple, wired: set) -> tuple[dict, dict, dict]:
+def _connector(
+    h: dict[Any, Any], e: tuple[Any, ...], wired: set[Any]
+) -> tuple[dict[Any, Any], dict[Any, Any], dict[Any, Any]]:
     """The WireViz connector, its sidecar record and its pin records."""
     hid, ctype = _end_id(e), _end_type(e)
     t, sub, _n, _rows, pid, contact, term = TYPES[ctype]
     if e[0] == "node":  # a joint or a splice: the part of Insert > Add solder joint / Add splice
         if ctype == "SPL":
-            conn = {"style": "simple", "type": t}
-            pins: list = [1]
-            m: dict = {}
+            conn: dict[Any, Any] = {"style": "simple", "type": t}
+            pins: list[Any] = [1]
+            m: dict[Any, Any] = {}
         else:
             conn = {"type": t, "pins": JOINT_PINS}
             pins = JOINT_PINS
@@ -1451,7 +1468,7 @@ def _connector(h: dict, e: tuple, wired: set) -> tuple[dict, dict, dict]:
     return conn, m, pmeta
 
 
-def harness_files(h: dict) -> tuple[str, dict]:
+def harness_files(h: dict[Any, Any]) -> tuple[str, dict[Any, Any]]:
     bench = h["kind"] == "Bench"
     wired = {
         (end, p)
@@ -1460,9 +1477,9 @@ def harness_files(h: dict) -> tuple[str, dict]:
         for (end, ps) in ((s[0], s[1]), (s[2], s[3]))
         for p in ps
     }
-    conns: dict = {}
-    cmeta: dict = {}
-    pmeta: dict = {}
+    conns: dict[Any, Any] = {}
+    cmeta: dict[Any, Any] = {}
+    pmeta: dict[Any, Any] = {}
     for e in h["ends"]:
         hid = _end_id(e)
         conn, m, pins = _connector(h, e, {p for (end, p) in wired if end == hid})
@@ -1473,12 +1490,12 @@ def harness_files(h: dict) -> tuple[str, dict]:
         cmeta[hid] = m
         pmeta[hid] = pins
     ctypes = {_end_id(e): _end_type(e) for e in h["ends"]}
-    cables: dict = {}
-    wmeta: dict = {}
+    cables: dict[Any, Any] = {}
+    wmeta: dict[Any, Any] = {}
     connections = []
     for c in h["cables"]:
         n = len(c["wires"])
-        cab: dict = {}
+        cab: dict[Any, Any] = {}
         if c["bundle"]:
             cab["category"] = "bundle"
         cab["type"] = c["type"]
@@ -1554,7 +1571,7 @@ def harness_files(h: dict) -> tuple[str, dict]:
         "cables": cables,
         "connections": connections,
     }
-    meta: dict = {
+    meta: dict[Any, Any] = {
         "harness": {
             "label": f"{h['name']} (EXAMPLE)",
             "kind": h["kind"],
@@ -1585,7 +1602,9 @@ def harness_files(h: dict) -> tuple[str, dict]:
     return dump(yml), meta
 
 
-FINDINGS: dict = {}  # (harness, part) -> the text of the waived finding (filled in by a first run)
+FINDINGS: dict[
+    Any, Any
+] = {}  # (harness, part) -> the text of the waived finding (filled in by a first run)
 
 
 PIN_ORDER = (
@@ -1594,7 +1613,7 @@ PIN_ORDER = (
 )  # fmt: skip
 
 
-def dump_meta(meta: dict) -> str:
+def dump_meta(meta: dict[Any, Any]) -> str:
     """The sidecar: the harness and the connectors in block style, one line per pin and wire."""
     out = ""
     for key, value in meta.items():
@@ -1625,7 +1644,7 @@ def dump_meta(meta: dict) -> str:
     return re.sub(r"^(\s+rows: )([^'].*)$", r"\1'\2'", out, flags=re.M)
 
 
-def write_harnesses(hashes: dict) -> None:
+def write_harnesses(hashes: dict[Any, Any]) -> None:
     for h in HARNESSES:
         yml, meta = harness_files(h)
         for hid, m in meta["connectors"].items():
@@ -1642,7 +1661,7 @@ def write_harnesses(hashes: dict) -> None:
         )
 
 
-def compute_hashes() -> dict:
+def compute_hashes() -> dict[Any, Any]:
     from hds.adapter import load_harness
     from hds.drc.build_rules import connector_hash
 
@@ -1656,7 +1675,7 @@ def compute_hashes() -> dict:
     return out
 
 
-def write_json(path: Path, data: dict) -> None:
+def write_json(path: Path, data: dict[Any, Any]) -> None:
     write(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
@@ -1687,7 +1706,7 @@ PART_COLUMNS = [
 ]  # fmt: skip
 
 
-def _cell(v) -> str:
+def _cell(v: Any) -> str:
     if v is None:
         return ""
     if v is True:
@@ -1744,10 +1763,10 @@ def write_logo() -> None:
     )
 
 
-def _label(end: str, pin) -> str:
+def _label(end: str, pin: Any) -> str:
     for e in next(h for h in HARNESSES if h["name"] == "W104")["ends"]:
         if e[0] == "box" and ends(e[1], e[2]) == end:
-            return DEVICES[e[1]]["connectors"][e[2]]["signals"][pin]["label"]
+            return str(DEVICES[e[1]]["connectors"][e[2]]["signals"][pin]["label"])
     raise KeyError(end)
 
 
@@ -1895,7 +1914,7 @@ def write_tool_format() -> None:
     )
 
 
-def waived_findings() -> dict:
+def waived_findings() -> dict[Any, Any]:
     """The text of each finding that a harness waives, as the rule report gives it."""
     from hds.adapter import load_harness
     from hds.drc import run_drc
@@ -1931,6 +1950,11 @@ def _point_to(folder: Path) -> None:
     OUT, LIB, CFG, INPUTS = folder, folder / "library", folder / "config", folder / "inputs"
 
 
+def _same(a: Path, b: Path) -> bool:
+    """The same bytes, line ends aside: a checkout on Windows may turn LF into CRLF."""
+    return a.read_bytes().replace(b"\r\n", b"\n") == b.read_bytes().replace(b"\r\n", b"\n")
+
+
 def check() -> int:
     """Make the example again in a copy of the folder and compare: 0 when every file is the
     same, else 1 with the files that differ."""
@@ -1943,7 +1967,7 @@ def check() -> int:
         _point_to(here)
         a = sorted(p.relative_to(here) for p in here.rglob("*") if p.is_file())
         b = sorted(p.relative_to(copy) for p in copy.rglob("*") if p.is_file())
-        differ = [str(r) for r in a if r in b and not filecmp.cmp(here / r, copy / r, False)]
+        differ = [str(r) for r in a if r in b and not _same(here / r, copy / r)]
         differ += [f"{r} (new)" for r in b if r not in a]
     for d in differ:
         print(f"differs: {d}")
