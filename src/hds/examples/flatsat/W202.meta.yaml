@@ -10,6 +10,7 @@ connectors:
     mates_device: BATSIM
     mates_connector: OUT
     library: BATSIM
+    library_hash: 3d99c593816a4168
     interface: Battery line
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
@@ -30,6 +31,7 @@ connectors:
     mates_device: BOB
     mates_connector: J1
     library: BOB:J1
+    library_hash: 9269f168399ffca7
     interface: Battery line
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'

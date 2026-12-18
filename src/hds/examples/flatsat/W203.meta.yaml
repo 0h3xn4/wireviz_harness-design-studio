@@ -10,6 +10,7 @@ connectors:
     mates_device: BOB
     mates_connector: J2
     library: BOB:J2
+    library_hash: 033c65c4b41a4ca6
     interface: Battery line
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
@@ -30,6 +31,7 @@ connectors:
     mates_device: PCDU
     mates_connector: J8
     library: PCDU:J8
+    library_hash: f7f79385b257904b
     interface: Battery line
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
