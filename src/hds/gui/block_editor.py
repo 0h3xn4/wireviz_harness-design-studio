@@ -1886,7 +1886,9 @@ class BlockEditor(QWidget):
         mine = [h.removesuffix(".yml") for h in tied if h not in shared]
         ends = (iface.from_block, iface.to_block)
         try:
-            plan = project_rename.plan_interface(self.folder, mine, iface.name, new, ends)
+            plan = project_rename.plan_interface(
+                self.folder, mine, iface.name, new, ends, same_name
+            )
         except ValueError:
             plan = empty
         return plan, shared

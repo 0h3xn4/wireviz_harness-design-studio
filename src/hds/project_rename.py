@@ -270,15 +270,14 @@ def plan_interface(
     old: str,
     new: str,
     devices: Collection[str] | None = None,
+    same: Callable[[str, str], bool] = lambda a, b: a == b,
 ) -> Plan:
     """The planned interface named `old` is now named `new` (System tab, HF2-10): each connector
-    `interface:` that gives the same name as `old` (`hds.block_verify.same_name`) in the
-    sidecars of `harnesses` (file names without `.yml`: the harnesses tied to the interface)
-    becomes `new`; with `devices`, only on connectors whose `mates_device` is one of them (the
-    two blocks of the interface). An empty new name changes nothing (a harness keeps the name
-    it gives)."""
-    from hds.block_verify import same_name
-
+    `interface:` that gives the same name as `old` (`same`: the comparison of names, such as
+    `hds.block_verify.same_name`) in the sidecars of `harnesses` (file names without `.yml`:
+    the harnesses tied to the interface) becomes `new`; with `devices`, only on connectors
+    whose `mates_device` is one of them (the two blocks of the interface). An empty new name
+    changes nothing (a harness keeps the name it gives)."""
     new = new.strip()
     if not new or not old or new == old or not harnesses:
         return Plan()
@@ -286,7 +285,7 @@ def plan_interface(
 
     def pick(_connector: str, values: dict[str, str]) -> dict[str, str]:
         now = values.get(INTERFACE)
-        if now is None or not same_name(now, old):
+        if now is None or not same(now, old):
             return {}
         if ends is not None and values.get(DEVICE) not in ends:
             return {}

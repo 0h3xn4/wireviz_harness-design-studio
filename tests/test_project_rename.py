@@ -15,7 +15,7 @@ import yaml
 
 from hds import project_rename
 from hds.adapter import load_harness
-from hds.block_verify import verify
+from hds.block_verify import same_name, verify
 from hds.blocks import blocks_path, load_blocks
 from hds.cli import main
 from hds.connection_list import load_views
@@ -267,11 +267,16 @@ def test_a_link_rename_plans_the_interface_of_the_tied_harnesses_at_its_ends(
     (tmp_path / "W1.meta.yaml").write_text(text, encoding="utf-8")
     (tmp_path / "W2.meta.yaml").write_text(text, encoding="utf-8")
     plan = project_rename.plan_interface(
-        tmp_path, ["W1"], "CAN bus", "CAN nominal", ["OBC", "PCDU"]
+        tmp_path, ["W1"], "CAN bus", "CAN nominal", ["OBC", "PCDU"], same_name
     )
     assert plan.lines == ["W1.meta.yaml: A interface CAN_bus -> CAN nominal"]
-    assert project_rename.plan_interface(tmp_path, ["W1"], "CAN bus", "", None).empty
-    assert len(project_rename.plan_interface(tmp_path, ["W1"], "CAN bus", "X", None).changes) == 2
+    assert project_rename.plan_interface(tmp_path, ["W1"], "CAN bus", "", None, same_name).empty
+    assert (
+        len(
+            project_rename.plan_interface(tmp_path, ["W1"], "CAN bus", "X", None, same_name).changes
+        )
+        == 2
+    )
 
 
 def test_undo_goes_back_value_by_value_after_an_edit_elsewhere(project: Path) -> None:
