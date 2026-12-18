@@ -2328,12 +2328,14 @@ BLK_STATUS: Final = "Status"
 BLK_CARRIES: Final = "Lines"
 BLK_CARRIES_TIP: Final = (
     "The lines that a link of this type must carry (Diagram > Types…), and which of them the "
-    "harness that builds it has a wire for."
+    "harness that builds it has a wire for. A wire counts for one line only: +28V_RTN is the "
+    "return line, not also +28V."
 )
 BLK_CARRIES_WAITING: Final = "{lines} (checked when a harness builds the link)"
 BLK_CARRIES_ALL: Final = "{harness}: all {n} found ({lines})"
 BLK_CARRIES_SOME: Final = "{harness}: {found} found; missing {missing}"
 BLK_CARRIES_NONE: Final = "{harness}: missing {missing}"
+BLK_CARRIES_PART: Final = "  {line} found by a part of the name {signal}"
 BLK_STATUS_LINE: Final = "{model}: {what}"
 BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
 BLK_STATUS_OPEN: Final = "not built yet"

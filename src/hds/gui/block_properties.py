@@ -400,6 +400,8 @@ class Properties(QWidget):
                 )
             else:
                 out.append(S.BLK_CARRIES_NONE.format(harness=h, missing=", ".join(c.missing)))
+            # a line found by a part of a name only: named, so the person can judge (HF4-04)
+            out += [S.BLK_CARRIES_PART.format(line=x, signal=s) for x, s in c.parts]
         return "\n".join(out)
 
     def _parents(self, combo: QComboBox, now: str | None, exclude: tuple[str, ...]) -> None:

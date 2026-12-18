@@ -318,6 +318,81 @@ def carries_line(line: str | None, signal: str | None, naming: Naming | None = N
     return any(_compare(want, part, n) == "equal" for part in (have[:k], have[-k:]))
 
 
+def _line_part(line: str, signal: str, n: Naming) -> tuple[str, str] | None:
+    """How `signal` holds the words of `line` without being the same name: ("start", the rest
+    of the name after them) or ("end", the rest in front of them); None when it does not."""
+    if relation(line, signal, n) == "equal":
+        return None
+    want = [w.word for w in n.words(line)]
+    words = n.words(signal)
+    have = [w.word for w in words]
+    k = len(want)
+    if not want or len(have) <= k:
+        return None
+    if _compare(want, have[-k:], n) == "equal":
+        return "end", " ".join(w.text for w in words[:-k])
+    if _compare(want, have[:k], n) == "equal":
+        return "start", " ".join(w.text for w in words[k:])
+    return None
+
+
+@dataclass(frozen=True)
+class LineWire:
+    """The wire (its signal name) that carries one line of an interface type (HF4-04): `how`
+    is "equal" (the same name) or "part" (the name holds the words of the line, as `RTN_OBC`
+    holds `RTN`; the side panel names it, so that the person can judge)."""
+
+    line: str
+    signal: str
+    how: str
+
+
+def assign_lines(
+    lines: Sequence[str], signals: Sequence[str], naming: Naming | None = None
+) -> tuple[LineWire, ...]:
+    """The signal names `signals` (one per wire) given to the lines `lines` of an interface type
+    (HF4-04): each name carries at most ONE line, so that one wire never satisfies two lines.
+    The same names go first (`relation` "equal"), then the names that hold the words of a line
+    at their start or end (`carries_line`). The last words of a name are its main words: a name
+    that starts with one line and goes on with another line of the type is that other line
+    (`+28V_RTN` is the return `RTN`, not `+28V`; `+28V_RTN_CAM` too). Lines with no name are
+    left out of the result. No word list (`NC`, `SPARE`) is built in (rule 5)."""
+    n = naming or BUILT_IN
+    names = [s for s in dict.fromkeys(s.strip() for s in signals) if s]
+    wanted = [x for x in dict.fromkeys(x.strip() for x in lines) if x]
+    part: dict[str, list[str]] = {x: [] for x in wanted}  # line -> the names that hold it
+    for s in names:
+        held: list[tuple[str, str, str]] = []
+        for x in wanted:
+            got = _line_part(x, s, n)
+            if got is not None:
+                held.append((x, *got))
+        for x, where, rest in held:
+            other = [y for y in wanted if y != x and rest and carries_line(y, rest, n)]
+            if where == "start" and other:
+                for y in other:  # the name goes on with the line `y`: it is that line
+                    if s not in part[y]:
+                        part[y].append(s)
+                continue
+            if s not in part[x]:
+                part[x].append(s)
+    used: set[str] = set()
+    out: dict[str, LineWire] = {}
+    for x in wanted:
+        s = next((s for s in names if s not in used and relation(x, s, n) == "equal"), None)
+        if s is not None:
+            used.add(s)
+            out[x] = LineWire(x, s, "equal")
+    for x in wanted:
+        if x in out:
+            continue
+        s = next((s for s in part[x] if s not in used), None)
+        if s is not None:
+            used.add(s)
+            out[x] = LineWire(x, s, "part")
+    return tuple(out[x] for x in wanted if x in out)
+
+
 # ---- the partner name (R40) ----------------------------------------------------------------------
 
 SEPARATORS = "_.-"  # between a device name and the rest of a pin name (5.3: `_ . -`)
