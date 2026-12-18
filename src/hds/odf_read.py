@@ -17,6 +17,9 @@ row."""
 
 from __future__ import annotations
 
+import functools
+import html
+import re
 import zipfile
 import zlib
 from collections.abc import Iterator
@@ -68,12 +71,25 @@ def _one_sheet(data: bytes, name: str) -> bytes | None:
     )
 
 
-def _content(path: Path, sheet_name: str | None = None) -> Element:
-    """The parsed `content.xml` of an `.ods` file: a zip with at most `MAX_TABLE_BYTES` of
-    content, read with `defusedxml` (a DOCTYPE or an entity declaration is refused). With
-    `sheet_name`, only that sheet when the cut is sure (`_one_sheet`); else the whole file."""
-    from defusedxml import ElementTree as SafeET
+def _content_data(path: Path) -> bytes:
+    """The bytes of `content.xml` of an `.ods` file: a zip with at most `MAX_TABLE_BYTES` of
+    content. Raises `OdsError`. The bytes of the last files read are kept while the file stays
+    the same (its size and time), so that the reads of one plan (its *Test* sheet, its cover and
+    its sheet names) unpack it once."""
+    try:
+        st = path.stat()
+    except OSError:
+        return _read_data(path)
+    return _cached_data(path.resolve(), st.st_size, st.st_mtime_ns)
 
+
+@functools.lru_cache(maxsize=4)
+def _cached_data(path: Path, size: int, mtime_ns: int) -> bytes:
+    """`_read_data` of `path` as it is at `size` and `mtime_ns` (the key of the cache)."""
+    return _read_data(path)
+
+
+def _read_data(path: Path) -> bytes:
     try:
         with zipfile.ZipFile(path) as z:
             names = z.namelist()
@@ -94,6 +110,16 @@ def _content(path: Path, sheet_name: str | None = None) -> Element:
         ) from None
     if len(data) > MAX_TABLE_BYTES:
         raise OdsError(f"{path.name}: the table is larger than 50 MB.")
+    return data
+
+
+def _content(path: Path, sheet_name: str | None = None) -> Element:
+    """The parsed `content.xml` of an `.ods` file (`_content_data`), read with `defusedxml` (a
+    DOCTYPE or an entity declaration is refused). With `sheet_name`, only that sheet when the cut
+    is sure (`_one_sheet`); else the whole file."""
+    from defusedxml import ElementTree as SafeET
+
+    data = _content_data(path)
     part = _one_sheet(data, sheet_name) if sheet_name is not None else None
     if part is not None:
         try:
@@ -141,17 +167,40 @@ def _repeat(e: Element, attr: str, where: str) -> int:
     return n
 
 
+# the name in the start tag of a sheet (`table:name="Test (2)"`), as LibreOffice writes it
+_SHEET_NAME = re.compile(rb'\btable:name="([^"]*)"')
+
+
 def ods_sheet_names(path: str | Path) -> list[str]:
     """The names of the sheets of an `.ods` table, in the order of the file. Raises
-    `OdsError`."""
-    root = _content(Path(path))
+    `OdsError`. Only the start tags of the sheets are looked for, so that a big plan is not
+    parsed whole for its sheet names (the status of a project asks for each plan); a file whose
+    sheets are not written that way is parsed."""
+    path = Path(path)
+    data = _content_data(path)
+    head = data.find(b"<office:")  # a DOCTYPE (and its entities) comes before the root
+    prologue = data[:head] if head >= 0 else data
+    if b"<!DOCTYPE" in prologue or b"<!ENTITY" in prologue:
+        raise OdsError(f"{path.name}: content.xml cannot be read as safe XML (a DOCTYPE).")
+    names: list[str] = []
+    at = data.find(b"<table:table ")
+    while at >= 0:
+        end = data.find(b">", at)
+        m = _SHEET_NAME.search(data, at, end) if end >= 0 else None
+        if m is None:
+            names = []
+            break
+        names.append(html.unescape(m.group(1).decode("utf-8", "replace")))
+        at = data.find(b"<table:table ", end)
+    if names:
+        return names
+    root = _content(path)
     return [t.get(_odf("table", "name")) or "" for t in root.iter(_odf("table", "table"))]
 
 
 def sheet_names(path: str | Path) -> list[str]:
     """The names of the sheets of an `.ods` table, in their order. Raises `OdsError`."""
-    path = Path(path)
-    return [t.get(_odf("table", "name"), "") for t in _content(path).iter(_odf("table", "table"))]
+    return ods_sheet_names(path)
 
 
 def ods_rows(path: str | Path, sheet_name: str | None = None) -> Iterator[tuple[int, list[str]]]:
