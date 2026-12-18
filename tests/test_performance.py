@@ -260,29 +260,29 @@ def test_the_workbench_opens_edits_and_redraws_20000_wires(
 # `tests/project_generator.py`: 80 blocks in 8 subsystems, 150 harnesses of 20 to 200 wires (about
 # 15,000 wires), 10 inline pairs, 10 open interfaces and a requirement list, with the plan of each
 # harness exported next to it (the System tab and `drc --project` read its written test results).
-# The limits are about twice the time of the first run of the CI job `performance` (ubuntu-24.04),
-# with at least 1 s, as above. A step that was too slow in the first measurement was fixed in R55:
-# `drc --project` parsed every sidecar of the folder once per harness (31 s -> 10 s here), the
+# The baselines are the times of the first run of the CI job `performance` (ubuntu-24.04, PR 613);
+# the limits are about twice these, with at least 1 s, as above. A step that was too slow in the first measurement was fixed in R55:
+# `drc --project` parsed every sidecar of the folder once per harness (31 s -> 14 s in a container), the
 # System tab read all harnesses again after one was saved, and the test results parsed the whole
 # plan for its Test sheet (20 s -> 3 s for 150 plans).
 PROJECT_BASELINE = {
-    "drc --project": 14.1,
-    "test results": 3.0,
-    "blocks verify": 7.4,
-    "wires --project": 10.0,
-    "rename plan": 0.09,
-    "System tab": 13.1,
-    "System tab again": 2.35,
+    "drc --project": 17.0,
+    "test results": 3.1,
+    "blocks verify": 8.8,
+    "wires --project": 13.2,
+    "rename plan": 0.12,
+    "System tab": 13.2,
+    "System tab again": 2.6,
     "find": 0.01,
 }
 PROJECT_LIMITS = {
-    "drc --project": 28.0,
-    "test results": 6.0,
-    "blocks verify": 15.0,
-    "wires --project": 20.0,
+    "drc --project": 34.0,
+    "test results": 6.2,
+    "blocks verify": 18.0,
+    "wires --project": 27.0,
     "rename plan": 1.0,
-    "System tab": 26.0,
-    "System tab again": 4.7,
+    "System tab": 27.0,
+    "System tab again": 5.2,
     "find": 1.0,
 }
 PROJECT_TITLE = "R55: a project of 80 blocks and 150 harnesses"
