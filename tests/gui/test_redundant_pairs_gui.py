@@ -147,3 +147,32 @@ def test_add_copies_marks_the_copied_links_only_when_ticked(folder: Path, qtbot:
     window.ask_copies = lambda _b: (["OBC-R"], ["IF-3"])  # type: ignore[method-assign]
     assert window.add_copies("OBC-A") == ["OBC-R"]
     assert window.diagram.interface("IF-5").redundant_with is None  # type: ignore[union-attr]
+
+
+def test_highlight_redundant_pairs(folder: Path, qtbot: object) -> None:
+    from hds.gui.block_highlight import REDUNDANT, Highlight, lit
+
+    window = _open(folder, qtbot)
+    act = window.actions_["highlight_redundant"]
+    window.fill_highlight_menu()
+    assert act in window.highlight_menu.actions()
+    assert act.text() == S.BLK_ACTIONS["highlight_redundant"][0]
+    # no pair yet: nothing stays but the frames
+    assert lit(window.diagram, Highlight(REDUNDANT)).links == 0
+    window.apply(lambda d: d.mark_redundant("IF-1", "IF-2"), "pair", [])
+    act.trigger()
+    assert window.highlight == Highlight(REDUNDANT)
+    got = window.lit_items
+    assert got is not None
+    assert got.keys == {
+        "interface:IF-1",
+        "interface:IF-2",
+        "block:PCDU",
+        "block:OBC-A",
+        "block:OBC-B",
+    }
+    assert window.highlight_text() == S.BLK_HL_STATE_LINKS.format(
+        what=S.BLK_HL_REDUNDANT_SHORT, n=2, total=3
+    )
+    window.fill_highlight_menu()
+    assert act.isChecked()

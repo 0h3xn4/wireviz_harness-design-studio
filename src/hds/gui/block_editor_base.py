@@ -58,7 +58,16 @@ from hds.files import FileLock, disk_message
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
-from hds.gui.block_highlight import LINK_KINDS, NOT_BUILT, REQUIREMENT, TYPES, Highlight, Lit, lit
+from hds.gui.block_highlight import (
+    LINK_KINDS,
+    NOT_BUILT,
+    REDUNDANT,
+    REQUIREMENT,
+    TYPES,
+    Highlight,
+    Lit,
+    lit,
+)
 from hds.gui.block_properties import Properties, type_text
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import TextDialog
@@ -369,6 +378,8 @@ class EditorBase(QWidget):
             return hl.requirement
         if hl.kind == NOT_BUILT:
             return S.BLK_HL_NOT_BUILT_SHORT
+        if hl.kind == REDUNDANT:
+            return S.BLK_HL_REDUNDANT_SHORT
         return S.BLK_HL_EMPTY_FIELD_SHORT
 
     def highlight_text(self) -> str:

@@ -284,5 +284,6 @@ system:redundant_pair,flatsat/system.blocks.yaml,System tab: select two links > 
 system:unpair,flatsat/system.blocks.yaml,System tab: select a link of a pair > Diagram > Take redundant pair apart,
 system:highlight_not_built,flatsat/system.blocks.yaml,"System tab: Highlight > Not built yet (with Show FM: the links that no flatsat harness builds for the FM stay, the rest is faint)",
 system:highlight_empty_field,flatsat/system.blocks.yaml,"System tab: Highlight > A field left empty (CAMERA has no Power, so it stays)",
+system:highlight_redundant,flatsat/system.blocks.yaml,"System tab: Highlight > Redundant pairs (IF-12 and IF-14 with SAS, BOB and PCDU)",
 system:highlight_requirement,flatsat/system.blocks.yaml,"System tab: Highlight > Requirement ID… > REQ-FS-010 (PCDU and its power links)",
 system:highlight_off,flatsat/system.blocks.yaml,"System tab: Highlight > Power (an interface type of flatsat/config/types.json), then Highlight > Nothing or Esc",
