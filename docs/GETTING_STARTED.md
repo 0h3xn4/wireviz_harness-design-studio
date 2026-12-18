@@ -131,7 +131,7 @@ A part that joins wires but came in as a connector (for example an imported lap 
 
 ### Keep connectors in step with the library
 
-A connector that you add from the library (**Insert > Connector library…** or **Insert > Devices…**) keeps the name of its library entry in the sidecar field `library`. When the entry changes later, for example a pin label in the library file, the rule `library-drift` of **Check** gives a warning that names what differs, for example *J1 differs from its library entry dsub9_female: pin label of pin 1: PWR in the harness, PWR_28V in the library*. The rule reads the library folder of `config/library.json`. See [Library drift](CLI.md#library-drift).
+A connector that you add from the library (**Insert > Connector library…** or **Insert > Devices…**) keeps the name of its library entry in the sidecar field `library`. When the entry changes later, for example a pin label in the library file, the rule `library-drift` of **Check** gives a warning that names what differs, and which side changed, for example *J1 differs from its library entry dsub9_female (the library entry changed since the add; the connector was not edited here): pin label of pin 1: PWR in the harness, PWR_28V in the library*. When the connector was changed in the harness, **Update from library** asks before it overwrites that change (**Keep my edit** is the default). The rule reads the library folder of `config/library.json`. See [Library drift](CLI.md#library-drift).
 
 1. Select the connector on the canvas.
 2. Select **Insert > Connector library…**.

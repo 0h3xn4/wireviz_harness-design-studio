@@ -3,8 +3,10 @@
 """The rule on a connector that came from the connector library (roadmap R4):
 
   library-drift   a connector whose sidecar names its library entry (`connectors.<c>.library`)
-                  differs from that entry now: the entry changed (an ICD update) or the connector
-                  was edited in the harness
+                  differs from that entry now: the entry changed (an ICD update), the connector
+                  was edited in the harness, or both. With the sidecar `library_hash` (the hash
+                  of the entry at the add, `side_hash`) the finding says which side changed
+                  (`changed_side`); without it, it says that it cannot tell
 
 The library folder is the `folder` of `config/library.json`. Without a connector that names an
 entry, or without a library folder, the rule is not checked; an entry that cannot be read is not
@@ -29,6 +31,8 @@ and uses `differences` to say what it took."""
 from __future__ import annotations
 
 import dataclasses
+import hashlib
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -162,6 +166,69 @@ def differences(harness: PartSide, library: PartSide) -> list[str]:
     return out
 
 
+# ---- which side changed (5.3 REQ-LIB-07) --------------------------------------------------------
+
+LIBRARY = "library"  # the library entry changed since the add; the harness did not
+HERE = "here"  # the connector was changed in the harness; the entry did not
+BOTH = "both"  # both changed
+# What a finding says about each side (the rule) and what the update says (`hds.library`).
+SIDE_WORDS = {
+    LIBRARY: "the library entry changed since the add; the connector was not edited here",
+    HERE: "the connector was changed in this harness; the library entry is as it was at the add",
+    BOTH: "the library entry changed since the add, and the connector was changed in this harness",
+}
+UNKNOWN_SIDE = (
+    "the entry changed or the connector was edited here; the sidecar has no library_hash to tell "
+    "which (add or update the connector from the library to record it)"
+)
+
+
+def side_hash(side: PartSide) -> str:
+    """A short hash (16 hexadecimal characters) of everything of a connector that the
+    comparison can read: the part, the pins in order, the pin labels, the part and interface
+    fields and the pin data. An add from the library records the hash of the entry in the
+    sidecar (`library_hash`); the connector then has the same hash as long as nobody edits it,
+    and the entry as long as the library does not change it. The fields of one place (mates,
+    label, check record) are not in it."""
+    pins = [str(p) for p in side.pins]
+    fields_of = (*PART_FIELDS, *ICD_FIELDS)
+    record = {
+        "part": {k: v for k, v in side.part.items() if v is not None},
+        "pins": pins,
+        "signals": {str(p): str(s) for p, s in side.signals.items() if s and str(p) in pins},
+        "fields": {k: _show(v) for k in fields_of if (v := getattr(side.meta, k)) is not None},
+        "pin_data": {
+            p: d
+            for p in pins
+            if (
+                d := {
+                    f.name: _show(v)
+                    for f in dataclasses.fields(PinMeta)
+                    if (v := getattr(side.pin(p), f.name)) is not None
+                }
+            )
+        },
+    }
+    text = json.dumps(record, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def changed_side(harness: PartSide, library: PartSide, recorded: str | None) -> str | None:
+    """Which side changed since the add, from the hash `recorded` in the sidecar: `LIBRARY`,
+    `HERE` or `BOTH`; None without a recorded hash, or when neither side changed. A change in
+    the harness to a value that the entry does not give (an own pin label, for example) counts
+    as a change here, although the update keeps it."""
+    if not recorded:
+        return None
+    entry = side_hash(library) != recorded
+    here = side_hash(harness) != recorded
+    if entry and here:
+        return BOTH
+    if entry:
+        return LIBRARY
+    return HERE if here else None
+
+
 # ---- the entries of a library folder -----------------------------------------------------------
 
 
@@ -229,13 +296,18 @@ def _library_drift(ctx: Ctx, out: Out) -> None:
         if entry is None:
             out.hit(cid, f"{cid} names the library entry {name}, which the library does not have")
             continue
-        found = differences(side_of(ctx.view, cid), entry)
+        mine = side_of(ctx.view, cid)
+        found = differences(mine, entry)
         if not found:
             continue
         shown = found[:MAX_SHOWN]
         more = len(found) - len(shown)
         tail = f"; and {more} more" if more else ""
-        out.hit(cid, f"{cid} differs from its library entry {name}: {'; '.join(shown)}{tail}")
+        side = changed_side(mine, entry, mine.meta.library_hash)
+        why = SIDE_WORDS[side] if side else UNKNOWN_SIDE
+        out.hit(
+            cid, f"{cid} differs from its library entry {name} ({why}): {'; '.join(shown)}{tail}"
+        )
 
 
 LIBRARY_BASIS = (
@@ -250,10 +322,12 @@ LIBRARY_RULES: tuple[Rule, ...] = (
         "Connector differs from its library entry",
         (),
         "A connector added from the library no longer matches its library entry: the entry "
-        "changed (an ICD update, for example) or the connector was edited in the harness.",
-        "Take the library version with 'harness-design-studio library update FILE CONNECTOR' "
-        "(or Update from library in the library window), or correct the library entry; waive "
-        "the warning with a reason when the harness keeps its own version.",
+        "changed (an ICD update, for example), the connector was edited in the harness, or "
+        "both. The finding says which side changed when the sidecar has library_hash.",
+        "When the library changed, take the library version with 'harness-design-studio "
+        "library update FILE CONNECTOR' (or Update from library in the library window). When "
+        "the connector was changed here on purpose, correct the library entry or waive the "
+        "warning with a reason; the update asks first (--force) and would undo the edit.",
         _library_drift,
         basis=LIBRARY_BASIS,
     ),

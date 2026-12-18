@@ -9,6 +9,7 @@ connectors:
     mates_device: PCDU
     mates_connector: J3
     library: PCDU:J3
+    library_hash: afa3361c91b34662
     interface: 28 V power out B
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
@@ -28,6 +29,7 @@ connectors:
     mates_device: ADCS
     mates_connector: J1
     library: ADCS:J1
+    library_hash: 55bb84249e393fda
     interface: 28 V power ADCS
     icd_doc: ICD-FS-ADCS (EXAMPLE)
     icd_version: '3'
@@ -47,6 +49,7 @@ connectors:
     mates_device: RW1
     mates_connector: J1
     library: RW1:J1
+    library_hash: 88c8f36f523c6751
     interface: 28 V power wheel
     icd_doc: ICD-FS-RW (EXAMPLE)
     icd_version: '3'

@@ -10,6 +10,7 @@ connectors:
     mates_device: SAS
     mates_connector: OUT
     library: SAS
+    library_hash: 2b48dc37905c19e4
     interface: Solar array input
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
@@ -35,6 +36,7 @@ connectors:
     mates_device: PCDU
     mates_connector: J7
     library: PCDU:J7
+    library_hash: 5c0d76eaa8070057
     interface: Solar array input
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'

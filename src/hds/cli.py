@@ -24,6 +24,7 @@
     harness-design-studio library list (--dir DIR | --config DIR) [SEARCH] [--search TEXT]
     harness-design-studio library add ENTRY <file.yml> (--dir DIR | --config DIR)
     harness-design-studio library update <file.yml> CONNECTOR (--dir DIR | --config DIR)
+                                         [--force]
     harness-design-studio library save <file.yml> ITEM (--dir DIR | --config DIR)
                                        [--name NAME] [--replace]
     harness-design-studio library devices (--dir DIR | --config DIR)
@@ -742,7 +743,9 @@ def cmd_library(args: argparse.Namespace) -> int:
 
 def library_update(args: argparse.Namespace, lib: Library) -> int:
     """`library update`: the connector takes the version of the library entry that its sidecar
-    `library` names (rule library-drift); says what differed and writes the files."""
+    `library` names (rule library-drift); says what differed and writes the files. A connector
+    that was changed in the harness since the add needs `--force` (`ChangedHere`: exit 1, the
+    list of what it would overwrite, nothing written)."""
     from hds.library import LibraryError, update_entry
     from hds.yaml_writer import HarnessDoc
 
@@ -757,7 +760,7 @@ def library_update(args: argparse.Namespace, lib: Library) -> int:
             f"{cid} names no library entry (sidecar connectors.{cid}.library); add the connector "
             "from the library, or write the entry name into the sidecar."
         )
-    taken = update_entry(doc, cid, lib.find(name))
+    taken = update_entry(doc, cid, lib.find(name), force=args.force)
     if not taken:
         _out(f"{cid} matches the library entry {name}; nothing to update")
         return OK
@@ -1729,6 +1732,13 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("file", help="the WireViz .yml file to change")
     q.add_argument("connector", help="the connector; its sidecar library names the entry")
     lib_args(q)
+    q.add_argument(
+        "--force",
+        action="store_true",
+        help="take the library version also when the connector was changed in the harness "
+        "since the add (sidecar library_hash); without it the update lists what it would "
+        "overwrite and changes nothing",
+    )
     q = acts.add_parser("save", help="save a connector or cable of a harness to the library")
     q.add_argument("file", help="the WireViz .yml file")
     q.add_argument("item", help="the connector or cable to save")
