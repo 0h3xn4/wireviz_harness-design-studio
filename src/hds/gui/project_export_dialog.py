@@ -10,7 +10,16 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Literal
 
-from PySide6.QtCore import QCoreApplication, QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import (
+    QCoreApplication,
+    QEvent,
+    QObject,
+    QRunnable,
+    Qt,
+    QThreadPool,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -221,6 +230,32 @@ class ProjectExportDialog(Dialog):
             return None
         return path.name if path.parent.resolve() == folder.resolve() else None
 
+    def recheck_unsaved(self) -> bool:
+        """Look again whether the open harness has unsaved changes (it may have been edited
+        since the list was read: the window is not modal, HF5-12). When that changed, show the
+        rows again, keeping the ticks (an unsaved harness cannot be ticked). True: it changed."""
+        if self.listing is None or self.busy:
+            return False
+        now = self._unsaved_in(self.listing.folder)
+        if now == self._unsaved:
+            return False
+        ticked = [i.file for i in self.chosen()]
+        was = self._unsaved
+        self._unsaved = now
+        self._fill(self.listing)
+        if was is not None and was not in ticked:  # saved again: tick it when it needs one
+            item = self.listing.item(was)
+            if item is not None and item.needed:
+                ticked.append(was)
+        self.set_ticked([f for f in ticked if f != now])
+        self._show(self._state_line(self.listing), self._lines)
+        return True
+
+    def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.WindowActivate:
+            self.recheck_unsaved()  # back from the Workbench: an edit may have come in between
+        return super().event(event)
+
     def _show(self, line: str, lines: Sequence[str] = ()) -> None:
         self.outcome.setText(line)
         self.outcome.setVisible(bool(line))
@@ -310,22 +345,37 @@ class ProjectExportDialog(Dialog):
         self.listing = result
         self._unsaved = self._unsaved_in(result.folder)
         self._fill(result)
-        # the ticked ones: an open harness with unsaved changes is not ticked
-        need, total = len(self.chosen()), len(result.items)
+        self._show(self._state_line(result), self._lines)
+        self.adjustSize()
+        self._fit_rows()
+
+    def _state_line(self, listing: ProjectListing) -> str:
+        """The line above the list: how many are ticked, or how many are current; the harnesses
+        that cannot be read and the open one with unsaved changes are named, so that "all are
+        current" is never said while one of them is left without current outputs (HF5-18)."""
+        need, total = len(self.chosen()), len(listing.items)
+        cannot = [i.file for i in listing.items if not i.readable]
+        current = [
+            i
+            for i in listing.items
+            if i.readable and i.state == CURRENT and i.file != self._unsaved
+        ]
         if need and self._summary:  # read again after an export (VIS3-05)
             line = S.PEXP_NEED_AGAIN.format(n=need, need="needs" if need == 1 else "need")
         elif need:
             are = "is" if need == 1 else "are"
             line = S.PEXP_NEED.format(n=need, total=total, es=_es(total), are=are)
-        else:
+        elif len(current) == total:
             line = S.PEXP_ALL_CURRENT.format(total=total, es=_es(total))
+        else:
+            line = S.PEXP_SOME_CURRENT.format(n=len(current), total=total, es=_es(total))
+        if cannot:
+            line += " " + S.PEXP_CANNOT_READ.format(names=", ".join(cannot))
         if self._unsaved is not None:
             line += " " + S.PEXP_UNSAVED.format(name=self._unsaved)
         if self._summary:
             line = f"{self._summary} {line}"
-        self._show(line, self._lines)
-        self.adjustSize()
-        self._fit_rows()
+        return line
 
     def _fill(self, listing: ProjectListing) -> None:
         self.table.blockSignals(True)
@@ -400,6 +450,8 @@ class ProjectExportDialog(Dialog):
         outputs). With `wait`, block until done and return what was done (tests)."""
         if self.busy or self.listing is None:
             return None
+        # a harness edited since the list was read is left out and named (HF5-12)
+        self.recheck_unsaved()
         items = self.chosen()
         guarded = [i for i in items if i.guarded]
         force = False
@@ -412,7 +464,10 @@ class ProjectExportDialog(Dialog):
                 items = [i for i in items if not i.guarded]
             force = answer == "replace"
         if not items:
-            self._show(S.PEXP_CANCELLED, self._lines)
+            line = S.PEXP_CANCELLED
+            if self._unsaved is not None:
+                line += " " + S.PEXP_UNSAVED.format(name=self._unsaved)
+            self._show(line, self._lines)
             return None
         self.results = []
         self._set_busy(True)

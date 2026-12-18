@@ -42,7 +42,7 @@ def _run(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]
     return code, got.out, got.err
 
 
-# ---- HF5-10 ---------------------------------------------------------------------------------------
+# ---- HF5-10 --------------------------------------------------------------------------------------
 def test_drc_reads_the_config_folder_next_to_the_harness(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -107,7 +107,7 @@ def test_export_and_its_check_read_the_same_config_folder(
     assert code == 0 and "All 1 harness(es) are current." in out
 
 
-# ---- HF5-18 ---------------------------------------------------------------------------------------
+# ---- HF5-18 --------------------------------------------------------------------------------------
 @needs_dot
 def test_project_check_names_unreadable_files_apart(
     project: Path, capsys: pytest.CaptureFixture[str]

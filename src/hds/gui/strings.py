@@ -1219,6 +1219,9 @@ PEXP_NEED: Final = "{n} of {total} harness{es} {are} not current and {are} ticke
 # after an export the list is read again: the ones still not current are ticked again (VIS3-05)
 PEXP_NEED_AGAIN: Final = "{n} still {need} an export (ticked again)."
 PEXP_ALL_CURRENT: Final = "The outputs of all {total} harness{es} are current."
+# some are not current but none is ticked: unreadable, or open with unsaved changes (HF5-18)
+PEXP_SOME_CURRENT: Final = "The outputs of {n} of {total} harness{es} are current."
+PEXP_CANNOT_READ: Final = "Cannot be read, so not exported: {names}."
 PEXP_UNSAVED: Final = "{name} has changes that are not saved: save it first to export it."
 PEXP_STATE_UNSAVED: Final = "unsaved changes"
 PEXP_UNSAVED_LINE: Final = "{name}: not exported, it has changes that are not saved"
