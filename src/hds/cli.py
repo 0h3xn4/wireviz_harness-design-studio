@@ -39,6 +39,7 @@
                                        [--replace] [--by-position]
     harness-design-studio import-tool HARNESS.yaml [--templates FILE|FOLDER]... -o OUT.yml
                                        [--without-templates] [--by-position] [--length-unit m|mm]
+                                       [--dry-run] [--replace-sidecar]
     harness-design-studio import-tool HARNESS.yaml... | FOLDER -o OUT_FOLDER [options as above]
     harness-design-studio blocks check [DIR] [--config DIR] [--json]
     harness-design-studio blocks list [DIR] [--export FILE] [--json]
@@ -965,7 +966,7 @@ def cmd_import_tool(args: argparse.Namespace) -> int:
     """`import-tool`: a harness file of the tool as pure WireViz with its sidecar; several files
     or a folder into the folder `-o`, with a summary (`_import_tool_files`)."""
     from hds.meta import meta_path_for
-    from hds.tool_import import find_templates, import_tool_harness, templates_needed
+    from hds.tool_import import find_templates, import_tool_harness, reimport, templates_needed
 
     if len(args.file) > 1 or Path(args.file[0]).is_dir() or Path(args.output).is_dir():
         return _import_tool_files(args)
@@ -993,12 +994,18 @@ def cmd_import_tool(args: argparse.Namespace) -> int:
     )
     for note in notes:
         _out(f"note: {note}")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    for p in doc.save(out):
-        if p is not None:
+    plan = None if args.replace_sidecar else reimport(doc, out)
+    for line in plan.lines() if plan else ():
+        _out(line)
+    if args.dry_run:
+        _out(f"dry run: {out} is not written")
+    else:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        for p in doc.save(out):
+            if p is not None:
+                _out(f"wrote {p}")
+        for p in doc.copied:
             _out(f"wrote {p}")
-    for p in doc.copied:
-        _out(f"wrote {p}")
     if left and args.length_unit is None:
         _out(
             f"{len(left)} length(s) without a unit (WireViz reads them in metres): import again "
@@ -1033,6 +1040,8 @@ def _import_tool_files(args: argparse.Namespace) -> int:
         without_templates=args.without_templates,
         length_unit=args.length_unit,
         bare=left,
+        write=not args.dry_run,
+        replace_sidecar=args.replace_sidecar,
     )
     per_file = Counter(f for f, _c, _v in left) if args.length_unit is None else Counter()
     for r in results:
@@ -1041,12 +1050,15 @@ def _import_tool_files(args: argparse.Namespace) -> int:
             _out(f"  templates file found: {t}")
         for note in r.notes:
             _out(f"  note: {note}")
+        for line in r.changes.lines() if r.changes else ():
+            _out(f"  {line}")
         for p in r.written:
             _out(f"  wrote {p}")
         if r.problem:
             _out(f"  problem: {r.problem}")
     done = sum(r.ok for r in results)
-    _out(f"summary: {done} of {len(results)} files imported into {out}")
+    verb = "can be imported (dry run: nothing is written)" if args.dry_run else "imported"
+    _out(f"summary: {done} of {len(results)} files {verb} into {out}")
     width = max(len("FILE"), *(len(r.source.name) for r in results))
     _out(f"{'FILE'.ljust(width)}  NOTES  BARE LENGTHS  PROBLEM")
     for r in results:
@@ -1981,6 +1993,17 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("m", "mm"),
         help="the unit of the cable lengths without a unit, written into the .yml (without it, "
         "they stay as written, WireViz reads them in metres and the exit code is 3)",
+    )
+    p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the notes and, over a harness that is there, the change list; write nothing",
+    )
+    p.add_argument(
+        "--replace-sidecar",
+        action="store_true",
+        help="over a harness that is there, write a new sidecar (without it, the sidecar data "
+        "made in HDS, such as implements, mates, reqs and check records, is kept)",
     )
     p.set_defaults(fn=cmd_import_tool)
 

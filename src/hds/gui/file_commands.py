@@ -331,9 +331,10 @@ class FileCommands(WindowBase):
                 return f.parent
         return window_base.documents_folder()
 
-    def open_file(self, path: str | Path | None = None) -> bool:
+    def open_file(self, path: str | Path | None = None, confirmed: bool = False) -> bool:
         """Open the harness `path` (None: the person chooses a file). A `system.blocks.yaml`
-        opens the block diagram editor of its folder instead; the open harness stays."""
+        opens the block diagram editor of its folder instead; the open harness stays.
+        `confirmed`: the question about unsaved work was asked already."""
         if path is None:
             start = str(self.start_folder())
             chosen, _ = QFileDialog.getOpenFileName(self, S.OPEN_TITLE, start, OPEN_FILTER)
@@ -343,7 +344,7 @@ class FileCommands(WindowBase):
         p = Path(path)
         if p.name == BLOCKS_FILE:
             return self.open_project(p.parent)
-        if not self.confirm_discard():
+        if not confirmed and not self.confirm_discard():
             return False
         lock = self._free_lock(p)
         if lock is False:

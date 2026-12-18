@@ -41,6 +41,12 @@ What the import makes of a harness (`import_tool_harness`):
   note. No unit is guessed (rule 5). A gauge without a unit is not written, with a note: `24`
   may mean 24 AWG or 24 mm2, and hds does not guess (AUD-04).
 
+An import over a harness that is there (`reimport`, R67): the import makes only the pin `level`
+and `function` of the sidecar; every other key of the old sidecar (links, mates, requirement IDs,
+check records, library links, waivers, layout) stays (`merge_sidecar`), a key whose connector,
+pin or wire is gone is dropped, and `Reimport.lines` is the change list (`hds.diff` for the
+harness). A harness that cannot be read stops the import, so that no sidecar goes without a word.
+
 Many files at once (`import_tool_files`): each harness file of the given files and folders
 (`harness_files`: a folder gives its harness files, not its templates files, sidecars or the
 files that the import wrote) becomes `<stem>.yml` in one output folder, each with its own notes
@@ -54,11 +60,12 @@ the given library folder."""
 from __future__ import annotations
 
 import copy
+import dataclasses
 import html
 import json
 import os
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from decimal import Decimal
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -81,16 +88,21 @@ from hds.adapter import (
     IMG_TAG,
     LOGO_SUFFIXES,
     HarnessError,
+    HarnessView,
     check_sidecar,
     company_logos,
     company_text,
+    harness_keys,
     logo_path,
     logo_paths,
     parse_harness,
 )
+from hds.config import Config
+from hds.diff import HarnessDiff, diff_views
 from hds.files import atomic_write, remove_with_backup
 from hds.library import CABLE_PLACE_ATTRS, ENTRY_SUFFIXES, CableEntry, LibraryError, read_file
-from hds.meta import Meta, MetaError, PinMeta, meta_path_for, read_utf8, yaml_error
+from hds.meta import Meta, MetaError, PinMeta, WireMeta, meta_path_for, read_utf8, yaml_error
+from hds.pin_rows import natural_key
 from hds.yaml_writer import (
     DocError,
     HarnessDoc,
@@ -1413,6 +1425,227 @@ def import_tool_harness(
     return doc, notes.finish()
 
 
+# ---- an import over a harness that exists (R67) -------------------------------------------------
+#: The sidecar keys that the import makes: the pin `level` (from `pinlevel`) and `function` (from
+#: `pinfunction`). An import over a harness takes these from the new file and keeps every other
+#: key of the old sidecar (`merge_sidecar`).
+IMPORT_PIN_KEYS = ("level", "function")
+
+
+@dataclass
+class Reimport:
+    """What an import over the harness `old` changes (`plan_reimport`): the harness itself (the
+    WireViz parts, `hds.diff`), and the sidecar: `meta` is the merged sidecar, `kept` the keys of
+    the old sidecar that stay, `replaced` the keys of the import whose value changes, `dropped`
+    the keys that go, each with why. The lines are key paths, such as `harness.implements`."""
+
+    old: str  # the old harness, for the list ("W101.yml")
+    meta: Meta
+    harness: HarnessDiff
+    kept: list[str] = field(default_factory=list)
+    replaced: list[str] = field(default_factory=list)
+    dropped: list[str] = field(default_factory=list)
+
+    def summary(self) -> str:
+        n = self.harness.counts()
+        return (
+            f"Import over {self.old}: harness {n['added']} added, {n['removed']} removed, "
+            f"{n['changed']} changed; sidecar {len(self.kept)} kept, {len(self.replaced)} "
+            f"replaced, {len(self.dropped)} dropped."
+        )
+
+    def lines(self) -> list[str]:
+        """The change list: the summary, then what is dropped and replaced (first, so that it is
+        not missed in a long list), then the harness changes, then what is kept."""
+        out = [self.summary()]
+        out += [f"dropped  {d}" for d in self.dropped]
+        out += [f"replaced {r}" for r in self.replaced]
+        for c in self.harness.changes:
+            out.append(f"{c.change:<8} {c.kind} {c.id}")
+            if c.change == "changed":
+                out += [f"           {f.name}: {_json(f.old)} -> {_json(f.new)}" for f in c.fields]
+        out += [f"kept     {k}" for k in self.kept]
+        return out
+
+
+def _json(v: object) -> str:
+    return "(none)" if v is None else json.dumps(v, ensure_ascii=False)
+
+
+def _value(v: object) -> str:
+    if isinstance(v, tuple):
+        return "[" + ", ".join(map(str, v)) + "]"
+    return str(v)
+
+
+def _record_fields(rec: Any) -> dict[str, Any]:
+    return {f.name: getattr(rec, f.name) for f in fields(rec)}
+
+
+def _set(value: object) -> bool:
+    return value is not None and value != ()
+
+
+class _Merge:
+    """The lists of `merge_sidecar` while it runs."""
+
+    def __init__(self) -> None:
+        self.kept: list[str] = []
+        self.replaced: list[str] = []
+        self.dropped: list[str] = []
+
+    def gone(self, path: str, rec: Any, why: str) -> None:
+        values = ", ".join(f"{k}: {_value(v)}" for k, v in _record_fields(rec).items() if _set(v))
+        self.dropped.append(f"{path} ({values}): {why}" if values else f"{path}: {why}")
+
+    def record(self, path: str, old: Any, new: Any, owned: Collection[str] = ()) -> Any:
+        """`old` and `new` (records of one type, either None) as one: each field of `owned` from
+        `new` only, each other field from `new` when it holds a value, else from `old`."""
+        if old is None:
+            return new
+        if new is None:
+            new = type(old)()
+        values: dict[str, Any] = {}
+        for name, was in _record_fields(old).items():
+            now = getattr(new, name)
+            if name in owned:
+                values[name] = now
+                if _set(was) and not _set(now):
+                    self.dropped.append(
+                        f"{path}.{name} ({_value(was)}): the new file gives no {name} here"
+                    )
+                elif _set(was) and was != now:
+                    self.replaced.append(f"{path}.{name}: {_value(was)} -> {_value(now)}")
+            elif _set(now):
+                values[name] = now
+                if _set(was) and was != now:
+                    self.replaced.append(f"{path}.{name}: {_value(was)} -> {_value(now)}")
+            else:
+                values[name] = was
+                if _set(was):
+                    self.kept.append(f"{path}.{name}: {_value(was)}")
+        return dataclasses.replace(new, **values)
+
+
+def _owned_pin_keys(new: Meta, cid: str) -> set[str]:
+    """The keys of `IMPORT_PIN_KEYS` that the new file gives for some pin of connector `cid`:
+    the new file says them for the whole connector, so an old value of a pin without one goes."""
+    return {
+        k for k in IMPORT_PIN_KEYS for p in new.pins.get(cid, {}).values() if _set(getattr(p, k))
+    }
+
+
+def merge_sidecar(
+    old: Meta,
+    new: Meta,
+    connectors: Mapping[str, Collection[str]],
+    cables: Mapping[str, Collection[str]],
+) -> tuple[Meta, list[str], list[str], list[str]]:
+    """The sidecar of an import over a harness: the keys that the import makes (`new`; the pin
+    keys of `IMPORT_PIN_KEYS` of each connector for which the new file gives them) and every
+    other key of `old`, the sidecar of the harness before. `connectors` and `cables` are the
+    objects of the new harness (`hds.adapter.harness_keys`): a key of `old` that names no object
+    of them is dropped, as is a `rows` that names a pin the connector no longer has. Returns
+    (merged sidecar, kept, replaced, dropped) with the key path of each line."""
+    m = _Merge()
+    out = Meta(waivers=list(old.waivers))
+    out.harness = m.record("harness", old.harness, new.harness)
+    for cid in sorted(old.connectors.keys() | new.connectors.keys(), key=natural_key):
+        path = f"connectors.{cid}"
+        if cid not in connectors:
+            m.gone(path, old.connectors[cid], f"the new file has no connector {cid}")
+            continue
+        rec = m.record(path, old.connectors.get(cid), new.connectors.get(cid))
+        if rec.rows is not None and rec.rows.missing(connectors[cid]):
+            m.dropped.append(f"{path}.rows: connector {cid} has no longer all its pins")
+            m.kept.remove(f"{path}.rows: {_value(rec.rows)}")
+            rec = dataclasses.replace(rec, rows=None)
+        out.connectors[cid] = rec
+    for cid in sorted(old.pins.keys() | new.pins.keys(), key=natural_key):
+        owned = _owned_pin_keys(new, cid)
+        olds, news = old.pins.get(cid, {}), new.pins.get(cid, {})
+        pins: dict[str, PinMeta] = {}
+        for pin in sorted(olds.keys() | news.keys(), key=natural_key):
+            path = f"pins.{cid}.{pin}"
+            if pin not in connectors.get(cid, ()):
+                why = (
+                    f"connector {cid} has no pin {pin}"
+                    if cid in connectors
+                    else (f"the new file has no connector {cid}")
+                )
+                m.gone(path, olds[pin], why)
+                continue
+            pins[pin] = m.record(path, olds.get(pin), news.get(pin), owned)
+        if pins:
+            out.pins[cid] = pins
+    for cab in sorted(old.wires.keys() | new.wires.keys(), key=natural_key):
+        olds_w, news_w = old.wires.get(cab, {}), new.wires.get(cab, {})
+        wires: dict[str, WireMeta] = {}
+        for wire in sorted(olds_w.keys() | news_w.keys(), key=natural_key):
+            path = f"wires.{cab}.{wire}"
+            if wire not in cables.get(cab, ()):
+                why = (
+                    f"cable {cab} has no wire {wire}"
+                    if cab in cables
+                    else (f"the new file has no cable {cab}")
+                )
+                m.gone(path, olds_w[wire], why)
+                continue
+            wires[wire] = m.record(path, olds_w.get(wire), news_w.get(wire))
+        if wires:
+            out.wires[cab] = wires
+    out.waivers += [w for w in new.waivers if w not in out.waivers]
+    m.kept += [f"waivers: {w.rule_id} @ {w.target}" for w in old.waivers]
+    for cid, point in sorted({**old.layout, **new.layout}.items()):
+        if cid in connectors:
+            out.layout[cid] = point
+        else:
+            m.dropped.append(f"layout.{cid}: the new file has no connector {cid}")
+    return out, m.kept, m.replaced, m.dropped
+
+
+def _view(doc: HarnessDoc) -> HarnessView:
+    """The WireViz parts of `doc` only (no sidecar), for `hds.diff`."""
+    return HarnessView(doc.parse(), doc.data, Meta(), Config())
+
+
+def plan_reimport(doc: HarnessDoc, old: HarnessDoc, old_name: str = "the harness") -> Reimport:
+    """What the import `doc` changes over the harness `old` (the harness file or the open
+    document before): the harness changes and the merged sidecar (`merge_sidecar`). Neither
+    document changes; `apply_reimport` puts the merged sidecar into `doc`."""
+    connectors, cables = harness_keys(doc.parse(), doc.data)
+    meta, kept, replaced, dropped = merge_sidecar(old.meta, doc.meta, connectors, cables)
+    harness = diff_views(_view(old), _view(doc), old_name, "the import")
+    return Reimport(old_name, meta, harness, kept, replaced, dropped)
+
+
+def apply_reimport(doc: HarnessDoc, plan: Reimport) -> None:
+    """`doc` with the merged sidecar of `plan`; raises what `HarnessDoc.check` raises."""
+    doc.meta = plan.meta
+    doc.check()
+
+
+def reimport(doc: HarnessDoc, target: str | Path) -> Reimport | None:
+    """When the harness `target` exists: the plan of the import `doc` over it (`plan_reimport`),
+    with the merged sidecar put into `doc`; None when there is no such file (`doc` stays). A
+    harness that cannot be read is a `ToolImportError`, so that its sidecar is never replaced
+    without a word (give `replace_sidecar` to replace it)."""
+    path = Path(target)
+    if not path.is_file():
+        return None
+    try:
+        old = HarnessDoc.load(path)
+    except (DocError, HarnessError, MetaError, OSError) as exc:
+        raise ToolImportError(
+            f"{path.name} is there already and cannot be read, so its sidecar data cannot be "
+            f"kept: {exc} Correct it, or import with the sidecar replaced "
+            "(--replace-sidecar)."
+        ) from exc
+    plan = plan_reimport(doc, old, path.name)
+    apply_reimport(doc, plan)
+    return plan
+
+
 # ---- many harness files at once -----------------------------------------------------------------
 def _is_templates_file(path: Path) -> bool:
     """True when `path` defines anchors and has no connections: a templates file of the tool, no
@@ -1473,6 +1706,8 @@ class FileResult:
     problem: str = ""  # why the file was not imported ("": it was)
     written: list[Path] = field(default_factory=list)  # every file written (sidecar, pictures)
     templates: list[Path] = field(default_factory=list)  # templates files found next to it
+    # the import over a harness that was there (R67): its changes and the kept sidecar data
+    changes: Reimport | None = None
 
     @property
     def ok(self) -> bool:
@@ -1495,6 +1730,7 @@ def import_tool_files(
     write: bool = True,
     misfits: list[tuple[str, str, int, int]] | None = None,
     bare: list[tuple[str, str, str]] | None = None,
+    replace_sidecar: bool = False,
 ) -> list[FileResult]:
     """Import each harness file of `sources` (`harness_files`) into `folder/<stem>.yml` with its
     sidecar and pictures, as `import_tool_harness` does; one `FileResult` for each, in that
@@ -1507,7 +1743,9 @@ def import_tool_files(
     for each file by its name (HF2-16; a file not in it keeps its bare lengths). `write=False`
     writes nothing (a trial: the results, `misfits` and `bare` tell what to ask the person).
     `misfits` gets (`<file>: <part>`, key, values, pins) of each pinlevel or pinfunction list
-    of another length, `bare` gets (file, cable, length) of each length without a unit."""
+    of another length, `bare` gets (file, cable, length) of each length without a unit.
+    Over a `.yml` that is there already, the sidecar keys that the import does not make are kept
+    (`reimport`, R67; `FileResult.changes` lists them), unless `replace_sidecar`."""
     out_folder = Path(folder)
     files = harness_files(sources)
     taken: dict[Path, Path] = {}  # output -> its source
@@ -1552,6 +1790,8 @@ def import_tool_files(
                 length_unit=unit,
                 bare=file_bare,
             )
+            if not replace_sidecar:
+                result.changes = reimport(doc, target)
             if write:
                 out_folder.mkdir(parents=True, exist_ok=True)
                 result.written = [p for p in doc.save(target) if p is not None]
@@ -1560,6 +1800,7 @@ def import_tool_files(
         except IMPORT_PROBLEMS as exc:
             result.problem = str(exc) or type(exc).__name__
             result.notes = []
+            result.changes = None
             continue
         if misfits is not None:
             misfits.extend((f"{src.name}: {p}", k, v, n) for p, k, v, n in file_misfits)

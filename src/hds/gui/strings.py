@@ -1695,6 +1695,23 @@ IMPORT_NOTES_TEXT: Final = (
 )
 UNDO_IMPORT_TOOL: Final = "Import {name}"
 IMPORTED_TOOL: Final = "Imported {name} as a new harness ({n} notes). Save it to keep it."
+# an import over a harness that is there (R67): the change list first, the HDS data kept
+REIMPORT_TITLE: Final = "Import a new revision"
+REIMPORT_TEXT: Final = (
+    "{target} is there already. The import takes the new harness and the pin levels and "
+    "functions from {name}, and keeps the other HDS data of the sidecar (links, mates, "
+    "requirement IDs, check records, library links).\n\n{summary}"
+)
+REIMPORT_DROPPED: Final = "This data is dropped (its connector, pin or wire is gone):"
+REIMPORT_REPLACED: Final = "This data is replaced from the new file:"
+REIMPORT_NOTHING_LOST: Final = "No HDS data is dropped."
+REIMPORT_BUTTON: Final = "Import"
+REIMPORT_CANCELLED: Final = "{name} was not imported; {target} is not changed."
+UNDO_REIMPORT_TOOL: Final = "Import {name} over {target}"
+REIMPORTED_TOOL: Final = (
+    "Imported {name} over {target}: {kept} HDS values kept, {dropped} dropped ({n} notes). "
+    "Save it to keep it."
+)
 # lengths without a unit in a harness of the tool (R45): the person gives their unit
 LENGTH_UNIT_TITLE: Final = "Lengths without a unit"
 LENGTH_UNIT_TEXT_ONE: Final = (
@@ -1731,7 +1748,8 @@ IMPORT_WITHOUT_TEMPLATES: Final = "Import without it"
 IMPORT_MANY_CANCELLED: Final = "Nothing was imported."
 IMPORT_MANY_REPLACE_TITLE: Final = "Replace harness files?"
 IMPORT_MANY_REPLACE: Final = (
-    "{n} of the files are in {folder} already. Replace them? The old files stay as .bak files."
+    "{n} of the files are in {folder} already. Replace them? The HDS data of their sidecars "
+    "(links, mates, requirement IDs, check records) is kept; the old files stay as .bak files."
 )
 IMPORT_MANY_TITLE: Final = "Harnesses imported from your WireViz tool"
 IMPORT_MANY_TEXT: Final = "{done} of {n} files imported into {folder}. Check the notes of each."
@@ -1740,6 +1758,9 @@ IMPORT_MANY_FAILED: Final = (
 )
 IMPORT_MANY_LINE_OK: Final = "{file} → {output}: {n} notes{templates}"
 IMPORT_MANY_LINE_TEMPLATES: Final = " (templates: {files})"
+IMPORT_MANY_LINE_KEPT: Final = (
+    " (over the harness there: {kept} HDS values kept, {dropped} dropped)"
+)
 IMPORT_MANY_LINE_FAILED: Final = "{file}: not imported. {problem}"
 IMPORT_MANY_DONE: Final = "Imported {done} of {n} files into {folder}."
 IMPORT_TEMPLATES_TITLE: Final = "Part templates imported"

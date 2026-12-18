@@ -1028,11 +1028,11 @@ harness-design-studio library import-templates templates --dir library
 ## harness-design-studio import-tool
 
 ```
-harness-design-studio import-tool file [--templates FILE]... [--without-templates] [--by-position] [--length-unit m|mm] -o OUT.yml
+harness-design-studio import-tool file [--templates FILE]... [--without-templates] [--by-position] [--length-unit m|mm] [--dry-run] [--replace-sidecar] -o OUT.yml
 harness-design-studio import-tool file... | FOLDER [options as above] -o OUT_FOLDER
 ```
 
-Imports a harness file of the tool format (see below) as a pure WireViz `.yml` file with its sidecar `OUT.meta.yaml`. Upstream WireViz reads and draws the result; `drc`, `plan` and the Workbench read it as each other harness. The command works offline and writes only `OUT.yml`, `OUT.meta.yaml` (a `.bak` of an old one) and the pictures of the parts next to `OUT.yml`.
+Imports a harness file of the tool format (see below) as a pure WireViz `.yml` file with its sidecar `OUT.meta.yaml`. Upstream WireViz reads and draws the result; `drc`, `plan` and the Workbench read it as each other harness. The command works offline and writes only `OUT.yml`, `OUT.meta.yaml` (a `.bak` of an old one) and the pictures of the parts next to `OUT.yml`. Over a harness that is there, it keeps the HDS data of its sidecar (see [A new revision over a harness](#a-new-revision-over-a-harness)).
 
 | Option | Meaning |
 | --- | --- |
@@ -1041,6 +1041,8 @@ Imports a harness file of the tool format (see below) as a pure WireViz `.yml` f
 | `--without-templates` | Import a part whose template is not found with only the pins and wires that the harness uses, and no type or part number. The part gets a WireViz note `Template <name> not found` (on the drawing), and the first note of the command says so. A part that no wire uses is left out (a note). |
 | `-o OUT.yml`, `--output OUT.yml` | The WireViz file to write. It must end with `.yml` or `.yaml` and must not be an input file (code `2`). With several files or a folder, or when `-o` is a folder that is there, `-o` is the output folder (made if it is not there); a name that ends with `.yml` gives code `2`. |
 | `--by-position` | Read a `pinlevel` or `pinfunction` list with more or fewer values than pins in the order of the pins, as the tool reads it. Without it, such a list is not written (a note), because its values may not belong to the pins they would land on. |
+| `--dry-run` | Print the notes and, over a harness that is there, the change list; write nothing. The exit code is the same as without it. |
+| `--replace-sidecar` | Over a harness that is there, write a new sidecar with only the keys of the import, the old way (the old sidecar stays as `.bak`). Without it, the HDS data of the old sidecar is kept. |
 | `--length-unit m`, `--length-unit mm` | The unit of the cable lengths without a unit (`length: 100.0`). The unit is written into the `.yml` (`length: 100` with `length_unit: mm`), with a note for each cable. Without it, such a length stays as written, a note says that WireViz reads it in metres, the last line says how many lengths have no unit, and the exit code is `3` (the files are written all the same), so that a script sees it. The command does not guess the unit: a length in mm read as m orders 1000 times the wire. A length with its unit, and a length of 0, do not change. |
 
 The command prints `note: ...` for each note, then `wrote <path>` for each file. Read the notes: they tell what the import did not take over, and what you must check. In a note, a name with a comma is in quotes (`"Single wire, PTFE, red"` is one cable).
@@ -1054,6 +1056,28 @@ harness-design-studio import-tool EXAMPLE_harness.yaml --templates templates -o 
 harness-design-studio drc example.yml
 harness-design-studio import-tool harnesses --length-unit mm -o imported
 ```
+
+### A new revision over a harness
+
+When `OUT.yml` is there already (you imported the harness before and kept working on it in HDS), the import keeps its HDS data. The import makes only the pin `level` (from `pinlevel`) and `function` (from `pinfunction`) of the sidecar. Every other key of the old sidecar stays: `harness.implements`, `harness.reqs`, `harness.label`, `harness.kind`, each key of a connector (`mates_device`, `mates_harness`, `checked_by`, `checked_on`, `checked_sha256`, `library`, `library_hash`, `reqs`, ...), the other keys of a pin (`notes`, `role`, ...), the wires, the waivers and the layout.
+
+- A key whose connector, pin, cable or wire the new file does not have is **dropped** and listed. A `rows` that names a pin the connector no longer has is dropped too.
+- When the new file gives a level (or a function) for a pin of a connector, the levels (or functions) of that connector come from the new file: a changed value is **replaced**, and the value of a pin that the new file gives none for is dropped. A connector for which the new file gives no level keeps its levels.
+- A check record of a connector that changed stays; `drc` then says that the connector changed since it was checked.
+
+Before it writes, the command prints the change list: a summary line, then the dropped and replaced keys (first, so that you do not miss them), the harness changes (`hds.diff`: connectors, pins, cables, wires and connections added, removed or changed) and the kept keys:
+
+```
+Import over W101.yml: harness 0 added, 0 removed, 1 changed; sidecar 10 kept, 1 replaced, 3 dropped.
+dropped  connectors.Socket red [EX-PWR] (mates_device: PSU, label: P-RED): the new file has no connector Socket red [EX-PWR]
+replaced pins.uD9F [EX1; DEV-A].4.level: RS422 -> LVDS
+changed  pin uD9F [EX1; DEV-A]:9
+           label: "TX_N" -> "TX_M"
+kept     harness.implements: [IF-1]
+kept     connectors.D9M [EX2; DEV-B].mates_device: DEV-B
+```
+
+`--dry-run` prints the list and writes nothing. `--replace-sidecar` writes a new sidecar instead. When the old harness or its sidecar cannot be read, the command stops with code `1` and changes nothing: correct the file, or give `--replace-sidecar`. With many files, each file over a `.yml` that is there gets the same, and its change list is printed under its name.
 
 ### Many files at once
 
