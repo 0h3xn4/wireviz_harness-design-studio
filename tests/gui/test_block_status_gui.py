@@ -285,3 +285,44 @@ def test_the_dialog_of_new_harness_is_wide_enough(qtbot: object) -> None:
     screen = big.screen()
     assert screen is not None and big.height() <= screen.availableGeometry().height()
     assert big.ends_area.verticalScrollBar().maximum() > 0
+
+
+def test_exported_pictures_have_no_halo_of_the_open_harness(
+    window: MainWindow, project: Path, tmp_path: Path
+) -> None:
+    """VIS2-05: Export picture… and Copy as picture drew the yellow halo of the harness that
+    happened to be open in the Workbench; reviewers read it as flagged. The picture is now the
+    one of `blocks export` with the same status: the canvas keeps the halo."""
+    from hds.block_outputs import HALO
+
+    assert window.open_file(project / "W003.yml")
+    blocks = _diagram(window)
+    assert blocks.status is not None and blocks.status["IF-3"].highlight  # on the canvas
+    shown = blocks.picture_status()
+    assert shown is not None and not any(st.highlight for st in shown.values())
+    assert shown["IF-3"].state == DONE  # the status itself stays
+    out = blocks.export_picture(tmp_path / "picture.svg")
+    assert out is not None
+    assert HALO[0] not in out.read_text(encoding="utf-8").lower()
+    assert blocks.status["IF-3"].highlight
+
+
+def test_the_head_keeps_the_title_and_the_highlight_button_short(
+    window: MainWindow, project: Path
+) -> None:
+    """VIS2-03, VIS2-04: with a highlight on, the Highlight button kept its long text and
+    pushed New harness off the toolbar, and the state line squeezed the title to nothing."""
+    from hds.gui import strings as S
+    from hds.gui.block_editor_base import TITLE_CHARS
+    from hds.gui.block_highlight import NOT_BUILT, Highlight
+
+    assert window.open_file(project / "W003.yml")
+    blocks = _diagram(window)
+    window.resize(1000, 700)
+    blocks.set_highlight(Highlight(NOT_BUILT))
+    QApplication.processEvents()
+    assert blocks.highlight_button.text() == S.BLK_HL and blocks.highlight_button.isChecked()
+    assert blocks.highlight_text() in blocks.counts.text()  # the head says what it shows
+    chars = blocks.title.fontMetrics().averageCharWidth()
+    assert blocks.title.width() >= chars * TITLE_CHARS
+    assert blocks.counts.text() in blocks.counts.toolTip()  # the state whole in the tooltip

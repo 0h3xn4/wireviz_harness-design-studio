@@ -1940,6 +1940,7 @@ BLK_UNREADABLE: Final = "Cannot open the block diagram: {error}"
 BLK_TOOLBAR: Final = "Block diagram tools"
 BLK_MENU_ADD: Final = "&Add"
 BLK_MENU_ALIGN: Final = "A&lign"
+BLK_MENU_FOLD: Final = "F&old"
 BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "save": ("Save", "Save the block diagram (system.blocks.yaml)"),
     "export": ("Export picture…", "Write the drawing as SVG, PNG or a PDF page for a review"),
@@ -2303,7 +2304,6 @@ BLK_HL_TIP: Final = (
     "Highlight interface types, links not built yet, items with a field left empty or a "
     "requirement ID; the rest is drawn faint (a view only: not saved, not in exported pictures)"
 )
-BLK_HL_ON: Final = "Highlight: {what}"
 BLK_HL_ON_TIP: Final = (
     "Highlight is on ({what}): the faint items are still there. Choose Nothing, or press Esc "
     "on the canvas, to draw every item as it is"

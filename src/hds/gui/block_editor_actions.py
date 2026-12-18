@@ -9,6 +9,7 @@ menu (roadmap R57); Export
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -29,6 +30,7 @@ from hds.block_import import ListImport, plan_import, read_list
 from hds.block_outputs import (
     DEFAULT_PAPER,
     DRAWING_SUFFIXES,
+    LinkStatus,
     item_key,
     page_heading,
     png,
@@ -66,6 +68,7 @@ COMBO_CHARS = 6  # the toolbar choices when the window is narrow
 QWIDGETSIZE_MAX = (1 << 24) - 1  # no maximum width (Qt's QWIDGETSIZE_MAX)
 
 ALIGN = "@align"  # the place of the Align submenu in `EditorActions.MENU`
+FOLD = "@fold"  # the place of the Fold submenu (Fold, Unfold, Unfold all; VIS2-11)
 
 ICONS = {
     "save": "save",
@@ -256,6 +259,15 @@ class EditorActions(DiagramFileCommands):
                 self.align_menu.addSeparator()
             else:
                 self.align_menu.addAction(self.actions_[entry])
+        # Fold, Unfold and Unfold all: one submenu, so that the Diagram menu fits the height of
+        # a laptop screen (it was 736 px tall on a 768 px screen: VIS2-11)
+        self.fold_menu = QMenu(S.BLK_MENU_FOLD, self)
+        self.fold_menu.setObjectName("block_menu_fold")
+        for key in self.FOLD_MENU:
+            self.fold_menu.addAction(self.actions_[key])
+
+    #: the Fold submenu of the Diagram menu
+    FOLD_MENU: tuple[str, ...] = ("fold", "unfold", "unfold_all")
 
     #: the Align submenu (None: a line between groups)
     ALIGN_MENU: tuple[str | None, ...] = (
@@ -284,11 +296,8 @@ class EditorActions(DiagramFileCommands):
         "delete",
         "select_all",
         ALIGN,
+        FOLD,
         "right_angle",
-        None,
-        "fold",
-        "unfold",
-        "unfold_all",
         None,
         "check",
         "refresh",
@@ -345,11 +354,14 @@ class EditorActions(DiagramFileCommands):
         """Put the actions of the diagram into `menu` (the Diagram menu of the Workbench)."""
         menu.addMenu(self.add_menu)
         menu.addMenu(self.highlight_menu)
+        menu.addSeparator()  # the submenus apart from Undo (VIS2-11)
         for key in self.MENU:
             if key is None:
                 menu.addSeparator()
             elif key == ALIGN:
                 menu.addMenu(self.align_menu)
+            elif key == FOLD:
+                menu.addMenu(self.fold_menu)
             else:
                 menu.addAction(self.actions_[key])
 
@@ -492,6 +504,15 @@ class EditorActions(DiagramFileCommands):
         sheets = {S.BLK_EXPORT_PDF_A3: "A3", S.BLK_EXPORT_PDF_A4: "A4"}
         return name, sheets.get(picked, DEFAULT_PAPER)
 
+    def picture_status(self) -> dict[str, LinkStatus] | None:
+        """The status for an exported or copied picture: as on the canvas, but without the halo
+        of the harness that happens to be open in the Workbench. Reviewers read a yellow line as
+        flagged, and the picture must not depend on which harness was open (VIS2-05; as
+        `blocks export`)."""
+        if self.status is None:
+            return None
+        return {k: replace(v, highlight=False) for k, v in self.status.items()}
+
     def _write_picture(self, target: Path, subsystem: str | None, paper: str) -> Path | None:
         """Write the drawing (of `subsystem`, None for the whole) to `target`; a name with no
         known suffix becomes an SVG. A PDF gets the title line of the project folder."""
@@ -500,12 +521,13 @@ class EditorActions(DiagramFileCommands):
         try:
             if target.suffix.lower() == ".pdf":
                 heading = page_heading(self.folder, subsystem)
-                page = write_pdf(self.diagram, target, self.status, subsystem, paper, heading)
+                status = self.picture_status()
+                page = write_pdf(self.diagram, target, status, subsystem, paper, heading)
                 self.show_message(
                     S.BLK_WROTE_PDF.format(path=page.path, paper=paper, mm=page.text_mm)
                 )
                 return page.path
-            out = write_drawing(self.diagram, target, self.status, subsystem=subsystem)
+            out = write_drawing(self.diagram, target, self.picture_status(), subsystem=subsystem)
         except OSError as exc:
             self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
             return None
@@ -576,7 +598,7 @@ class EditorActions(DiagramFileCommands):
         return ask_import(self, plan)
 
     def copy_picture(self) -> bool:
-        image = QImage.fromData(png(self.diagram, status=self.status))
+        image = QImage.fromData(png(self.diagram, status=self.picture_status()))
         if image.isNull():
             return False
         QGuiApplication.clipboard().setImage(image)
