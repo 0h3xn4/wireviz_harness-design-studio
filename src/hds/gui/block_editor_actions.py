@@ -8,6 +8,7 @@ menu (roadmap R57); Export
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -30,6 +31,7 @@ from hds.block_import import ListImport, plan_import, read_list
 from hds.block_outputs import (
     DEFAULT_PAPER,
     DRAWING_SUFFIXES,
+    ChangeMarks,
     LinkStatus,
     item_key,
     page_heading,
@@ -49,6 +51,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.block_editor_base import STEM, TieStep
 from hds.gui.block_file_commands import DiagramFileCommands
 from hds.gui.block_highlight import (
+    CHANGED,
     EMPTY_FIELD,
     NOT_BUILT,
     REDUNDANT,
@@ -74,6 +77,7 @@ ICONS = {
     "save": "save",
     "export": "export",
     "export_subsystem": "export-part",
+    "export_changes": "export-changes",
     "export_list": "list",
     "import_list": "import-list",
     "copy_picture": "picture",
@@ -158,6 +162,7 @@ class EditorActions(DiagramFileCommands):
         a("save", self.save)
         a("export", lambda: self.export_picture())
         a("export_subsystem", lambda: self.export_subsystem_picture())
+        a("export_changes", lambda: self.export_changes_picture())
         a("export_list", lambda: self.export_list())
         a("import_list", lambda: self.import_list())
         a("copy_picture", self.copy_picture)
@@ -226,6 +231,7 @@ class EditorActions(DiagramFileCommands):
             a(key, lambda k=kind: self.set_highlight(Highlight(k)))  # type: ignore[misc]
             self.actions_[key].setCheckable(True)
         a("highlight_requirement", lambda: self.highlight_requirement()).setCheckable(True)
+        a("highlight_changed", lambda: self.highlight_changed()).setCheckable(True)
         self.highlight_menu = QMenu(S.BLK_HL, self)
         self.highlight_menu.setObjectName("block_menu_highlight")
         self.highlight_menu.setToolTipsVisible(True)
@@ -311,6 +317,7 @@ class EditorActions(DiagramFileCommands):
         None,
         "export",
         "export_subsystem",
+        "export_changes",
         "export_list",
         "import_list",
         "copy_picture",
@@ -345,6 +352,7 @@ class EditorActions(DiagramFileCommands):
             ("highlight_empty_field", EMPTY_FIELD),
             ("highlight_redundant", REDUNDANT),
             ("highlight_requirement", REQUIREMENT),
+            ("highlight_changed", CHANGED),
         ):
             act = self.actions_[key]
             act.setChecked(hl is not None and hl.kind == kind)
@@ -408,6 +416,7 @@ class EditorActions(DiagramFileCommands):
             export_menu = QMenu(export_button)
             export_menu.addAction(self.actions_["export"])
             export_menu.addAction(self.actions_["export_subsystem"])
+            export_menu.addAction(self.actions_["export_changes"])
             export_menu.addAction(self.actions_["export_list"])
             export_menu.addAction(self.actions_["copy_picture"])
             export_button.setMenu(export_menu)
@@ -493,6 +502,35 @@ class EditorActions(DiagramFileCommands):
             path, paper = chosen
         return self._write_picture(Path(path), name, paper)
 
+    def export_changes_picture(
+        self, rev: str | None = None, path: str | Path | None = None, paper: str = DEFAULT_PAPER
+    ) -> Path | None:
+        """Write the drawing with the changes since a Git revision marked, for a review board
+        (`blocks export --mark-changes`, roadmap R73): the revision `rev`, else that of the
+        Changed since… highlight on, else the one the person chooses. A plain Export picture…
+        never marks anything."""
+        if (n := self._errors()) > 0:
+            self.show_message(S.BLK_EXPORT_ERRORS.format(n=n))
+            return None
+        hl = self.highlight
+        if rev is None and hl is not None and hl.kind == CHANGED:
+            rev = hl.rev
+        if rev is None:
+            rev = self.ask_revision(S.BLK_EXPORT_CHANGES_REV_TITLE)
+            if rev is None:
+                return None
+        marks = self.marks_since(rev)
+        if marks is None:
+            return None
+        if path is None:
+            safe = re.sub(r"[^\w.-]+", "-", rev).strip("-.") or "rev"
+            title = S.BLK_EXPORT_CHANGES_TITLE.format(rev=rev)
+            chosen = self._picture_file(title, f"{STEM}.changes-since-{safe}.pdf")
+            if chosen is None:
+                return None
+            path, paper = chosen
+        return self._write_picture(Path(path), None, paper, marks)
+
     def _picture_file(self, title: str, start: str) -> tuple[str, str] | None:
         """The file the user names for a picture, and the sheet of a PDF (the filter chosen:
         A4 only when the A4 filter was chosen)."""
@@ -513,21 +551,26 @@ class EditorActions(DiagramFileCommands):
             return None
         return {k: replace(v, highlight=False) for k, v in self.status.items()}
 
-    def _write_picture(self, target: Path, subsystem: str | None, paper: str) -> Path | None:
+    def _write_picture(
+        self, target: Path, subsystem: str | None, paper: str, marks: ChangeMarks | None = None
+    ) -> Path | None:
         """Write the drawing (of `subsystem`, None for the whole) to `target`; a name with no
-        known suffix becomes an SVG. A PDF gets the title line of the project folder."""
+        known suffix becomes an SVG. A PDF gets the title line of the project folder. `marks`:
+        the changes to mark (Export picture with changes marked…); None marks nothing."""
         if target.suffix.lower() not in DRAWING_SUFFIXES:
             target = target.with_suffix(".svg")
         try:
             if target.suffix.lower() == ".pdf":
                 heading = page_heading(self.folder, subsystem)
                 status = self.picture_status()
-                page = write_pdf(self.diagram, target, status, subsystem, paper, heading)
+                page = write_pdf(self.diagram, target, status, subsystem, paper, heading, marks)
                 self.show_message(
                     S.BLK_WROTE_PDF.format(path=page.path, paper=paper, mm=page.text_mm)
                 )
                 return page.path
-            out = write_drawing(self.diagram, target, self.picture_status(), subsystem=subsystem)
+            out = write_drawing(
+                self.diagram, target, self.picture_status(), subsystem=subsystem, marks=marks
+            )
         except OSError as exc:
             self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
             return None

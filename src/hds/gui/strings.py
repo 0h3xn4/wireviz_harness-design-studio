@@ -2022,6 +2022,12 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Export subsystem picture…",
         "Draw one subsystem with the blocks outside it that it has interfaces with",
     ),
+    "export_changes": (
+        "Export picture with changes marked…",
+        "For a review board: the drawing with the blocks and links added or changed since a Git "
+        "revision outlined, and what was removed named under the title (Export picture… marks "
+        "nothing)",
+    ),
     "export_list": ("Export list…", "Write the blocks and interfaces as .ods, .csv, .txt or .json"),
     "import_list": (
         "Import list…",
@@ -2078,6 +2084,11 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "highlight_requirement": (
         "Requirement ID…",
         "Highlight the blocks and links that name a requirement ID",
+    ),
+    "highlight_changed": (
+        "Changed since…",
+        "Highlight the blocks and links added or changed since a Git revision (a tag, a branch "
+        "or a commit); the state line names what was removed",
     ),
     "highlight_off": (
         "Nothing",
@@ -2404,6 +2415,29 @@ BLK_HL_ENDED: Final = "Highlight off: every item is drawn as it is"
 BLK_HL_REQ_TITLE: Final = "Highlight a requirement ID"
 BLK_HL_REQ_LABEL: Final = "Light up the blocks and links that name this requirement ID:"
 BLK_HL_NO_TYPES: Final = "No interface types in the project"
+# Highlight > Changed since… and Export picture with changes marked… (roadmap R73)
+BLK_HL_CHANGED_SHORT: Final = "changed since {rev}"
+BLK_HL_STATE_CHANGED: Final = "Highlight: {what}, {blocks} blocks, {links} links"
+BLK_HL_STATE_UNCHANGED: Final = "Highlight: {what}: nothing was added, changed or removed"
+BLK_HL_REMOVED: Final = ", removed: {names}"
+BLK_HL_REMOVED_MORE: Final = " and {n} more"
+BLK_HL_CHANGED_TITLE: Final = "Highlight the changes since a revision"
+BLK_HL_CHANGED_LABEL: Final = (
+    "Git revision (the latest tag first; a branch, a commit or HEAD~1 can be typed):"
+)
+BLK_HL_CHANGED_LABEL_NO_TAGS: Final = (
+    "Git revision (this repository has no tags; type a branch, a commit or HEAD~1):"
+)
+BLK_HL_CHANGED_NO_FILE: Final = (
+    "{rev} has no system.blocks.yaml in this folder: every item counts as added."
+)
+BLK_NO_GIT: Final = (
+    "Changed since… needs Git: Git is not installed (or not on the PATH), so a revision cannot "
+    "be read."
+)
+BLK_CHANGES_FAILED: Final = "Cannot compare with {rev}: {error}"
+BLK_EXPORT_CHANGES_REV_TITLE: Final = "Mark the changes since a revision"
+BLK_EXPORT_CHANGES_TITLE: Final = "Export the picture with the changes since {rev} marked"
 BLK_STATUS: Final = "Status"
 # the lines of the interface type against the harnesses that build the link (R71)
 BLK_CARRIES: Final = "Lines"

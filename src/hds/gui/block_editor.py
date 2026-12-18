@@ -48,7 +48,10 @@ The parts:
   not built yet, the items with a field left empty or a requirement ID stay as they are, the
   rest is drawn faint (`hds.gui.block_highlight`). The button stays pressed and names what it
   shows, the head counts it ("Highlight: Power, 14 of 52 links"); Nothing or Esc ends it. A
-  view only: not saved, not in exported pictures, Find still finds faint items.
+  view only: not saved, not in exported pictures, Find still finds faint items. **Changed
+  since…** (R73) keeps what was added or changed since a Git revision (the latest tag offered)
+  and names what was removed; **Export picture with changes marked…** writes a picture for a
+  review board with the changes outlined (`hds.block_outputs.ChangeMarks`).
 
 **Connect the dots** (roadmap R26): **Show** turns the plan into the status of each planned
 interface, for all models or for one: a line with its harness is solid with the harness name, a
@@ -139,6 +142,8 @@ class BlockEditor(EditorActions):
         self.status = None
         self.highlight = None  # Highlight (R57): a view only, never saved
         self.lit_items = None
+        self.changes_base = None  # Changed since… (R73): (revision, the diagram as it was then)
+        self.removed_since = ()
         self.open_harness = None  # the file name of the harness open in the Workbench
         self._pinned = {}  # block -> the port that a drag chose, for its harness
         # every change is written at once; the first write of a session keeps the file as it

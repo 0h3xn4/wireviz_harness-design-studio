@@ -77,11 +77,13 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.example_copy",
             "hds.clipboard",
             "hds.block_outputs",  # the drawing and the list of the block diagram (an .ods sheet)
-            "hds.block_changes",  # the block diagram of now against a Git revision (an .ods sheet)
             "hds.types_edit",  # rename or remove a type of config/types.json through the files
             "hds.standards",  # a config folder saved as a team standard, and applied again
         ),
     ),
+    # the block diagram of now against a Git revision (an .ods sheet), and the marks of those
+    # changes on its drawing (roadmap R73): above the drawing
+    ("plan changes", ("hds.block_changes",)),
     # a renamed block, connector or harness through the sidecars (the span edits of types_edit)
     ("rename", ("hds.project_rename",)),
     # where the library entries are used in a project, and their update in every harness
@@ -135,7 +137,7 @@ IO: dict[str, tuple[str, str]] = {
     "hds.block_changes": (
         "The block diagram of a folder and a Git revision (local `git show`)",
         "Subsystems, blocks and interfaces added, removed or changed since the revision; text, "
-        "`.ods`",
+        "`.ods`; the marks of a drawing (`ChangeMarks`)",
     ),
     "hds.block_edit": (
         "The block diagram (`Diagram`); an edit of the canvas (drop, resize, align, new item)",

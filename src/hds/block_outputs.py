@@ -45,7 +45,13 @@ is not drawn. A subsystem view draws its own subsystem unfolded.
 **PDF for a review** (roadmap R63): `write_drawing` to a `.pdf` file (or `write_pdf`) writes one
 landscape page, A3 or A4 (`PAPERS`): a title line with the project folder, the file, the Git
 revision of the file and the date (`page_heading`), and under it the same drawing fitted to the
-sheet, painted with Pillow at 300 dpi and stored lossless. It is a picture, not vector text."""
+sheet, painted with Pillow at 300 dpi and stored lossless. It is a picture, not vector text.
+
+**Changes since a revision** (roadmap R73): `drawing`, `svg`, `png`, `write_drawing` and the PDF
+take optional `marks` (`ChangeMarks`, made by `hds.block_changes.change_marks` from `blocks diff`):
+each subsystem, block and link added or changed since the revision gets a dashed outline (a pale
+band under a line) in the accent colour, and a legend line under the title says what the outlines
+are and what was removed. Without `marks` (the default) nothing is marked, as before."""
 
 from __future__ import annotations
 
@@ -127,6 +133,16 @@ STATE_NAMES = {
     NOT_NEEDED: "not needed for this model",
 }
 HALO = ("#ffc845", 9.0)  # the colour and the extra width of the lines of the highlighted harness
+# the marks of `blocks export --mark-changes REV` (roadmap R73): a dashed outline in the accent
+# colour of the light theme (the paper is white) around a changed block or frame, and a pale band
+# of that colour under a changed line; dashed, so that a greyscale print still tells them apart
+MARK = "#1e5eea"
+MARK_BAND = ("#b9cdf8", 8.0)  # the colour and the extra width of the band under a changed line
+MARK_WIDTH = 2.5
+MARK_DASHES = (7.0, 3.5)
+MARK_GAP = 5.0  # between a block and its outline
+MARK_ROW = 24.0  # the height of the mark legend under the title
+MARK_REMOVED = 5  # the removed items the legend names; the others are counted ("and 3 more")
 FRAME_FILLS = ("#f6f7f9", "#eceff3")  # by depth, alternating
 FRAME_STROKE = "#8a94a6"
 INK = "#1d2330"
@@ -229,6 +245,19 @@ class LinkStatus:
     text: str = ""
     highlight: bool = False
     ends: tuple[str, str] = ("", "")
+
+
+@dataclass(frozen=True)
+class ChangeMarks:
+    """The changes since a Git revision to mark on a drawing (`blocks export --mark-changes REV`
+    and Export picture with changes…, roadmap R73; made by `hds.block_changes.change_marks`).
+    `keys`: the `item_key` of each subsystem, block and interface added or changed since `rev`;
+    `removed`: what was removed, in words ("IF-9 (OBC - STR)"); `title`: the title changed."""
+
+    rev: str
+    keys: frozenset[str] = frozenset()
+    removed: tuple[str, ...] = ()
+    title: bool = False
 
 
 def item_key(kind: str, name: str) -> str:
@@ -1741,9 +1770,11 @@ def _line_shapes(
     dx: float,
     dy: float,
     types: Types = SHIPPED,
+    marked: Collection[str] = (),
 ) -> list[Shape]:
-    """The interface lines (with the halo of a highlighted one under it). Where two lines cross,
-    one of them jumps over the other (`jumped`)."""
+    """The interface lines (with the halo of a highlighted one under it, and the band of a line
+    `marked` as changed, R73). Where two lines cross, one of them jumps over the other
+    (`jumped`)."""
     out: list[Shape] = []
     looks = [_line_style(i, status.get(i.id), types) for i, _, _ in lines]
     paths = jumped([pts for _, pts, _ in lines], [bool(look[2]) for look in looks])
@@ -1751,6 +1782,8 @@ def _line_shapes(
         st = status.get(i.id)
         key = item_key("interface", i.id)
         points = tuple((x + dx, y + dy) for x, y in pts)
+        if key in marked:
+            out.append(Line(points, MARK_BAND[0], width + MARK_BAND[1], (), key))
         if st is not None and st.highlight:
             out.append(Line(points, HALO[0], width + HALO[1], (), key))
         out.append(Line(points, colour, width, dashes, key))
@@ -2067,12 +2100,15 @@ def drawing(
     diagram: Diagram,
     status: Mapping[str, LinkStatus] | None = None,
     subsystem: str | None = None,
+    marks: ChangeMarks | None = None,
 ) -> Drawing:
     """The shapes of the drawing of the diagram, in canvas units, in drawing order: the title, the
     frames (outer first), the lines, the blocks, the line labels, the box connectors at the ends
     of the built lines, then the legend. `status`: the state of each interface (see the module);
     None draws the plan. `subsystem`: draw only that subsystem with its partners
-    (`subsystem_view`); None draws the whole diagram."""
+    (`subsystem_view`); None draws the whole diagram. `marks`: the changes since a revision to
+    mark (R73), with a legend line under the title; None (the default) marks nothing."""
+    marked = _marked(diagram, marks)
     partners: Mapping[str, str] = {}
     if subsystem is not None:
         view = subsystem_view(diagram, subsystem)
@@ -2090,7 +2126,8 @@ def drawing(
         ys += [p[1] for p in pts]
     if not xs:
         xs, ys = [0.0, BLOCK_W], [0.0, BLOCK_H]
-    top = MARGIN + (TITLE_SIZE * 2 if diagram.title else 0.0)
+    head = MARGIN + (TITLE_SIZE * 2 if diagram.title else 0.0)
+    top = head + (MARK_ROW if marks is not None else 0.0)
     dx, dy = MARGIN - min(xs), top - min(ys)
 
     shapes: list[Shape] = []
@@ -2098,9 +2135,11 @@ def drawing(
         shapes.append(Text(MARGIN, MARGIN + TITLE_SIZE / 2, diagram.title, TITLE_SIZE, bold=True))
     frames, heads = _frame_shapes(diagram, boxes, dx, dy, over_lines=subsystem is not None)
     shapes += frames
-    shapes += _line_shapes(lines, status or {}, dx, dy, diagram.types)
+    shapes += _frame_marks(frames, marked)
+    shapes += _line_shapes(lines, status or {}, dx, dy, diagram.types, marked)
     shapes += heads
     shapes += _block_shapes(diagram, boxes, dx, dy, partners, folds)
+    shapes += _block_marks(diagram, boxes, dx, dy, marked)
     taken = [boxes[b.name] for b in diagram.blocks if b.name in boxes]
     placed = len(taken)
     taken += _kept_off([*frames, *heads], lines, dx, dy)
@@ -2123,6 +2162,11 @@ def drawing(
     shapes, shift, right, low = _on_paper(shapes, bool(diagram.title))
     dx += shift
     width = max(max(xs) + dx + MARGIN, right)
+    if marks is not None:  # under the title, where it stays (not moved by `_on_paper`)
+        counted = _mark_counts(diagram, boxes, lines, marked)
+        legend_row = _mark_legend(marks, counted, head + MARK_ROW / 2 - SMALL_SIZE * 0.3)
+        shapes += legend_row
+        width = max(width, max(_right(s) for s in legend_row) + MARGIN)
     height = max(max(ys) + dy + MARGIN, low)
     states = None
     if status is not None:
@@ -2133,6 +2177,119 @@ def drawing(
     shapes += legend
     width = max(width, max((_right(s) for s in legend), default=0.0) + MARGIN)
     return Drawing(math.ceil(width), math.ceil(height), tuple(shapes), (dx, dy))
+
+
+# ---- the marks of the changes since a revision (roadmap R73) ------------------------------------
+def _marked(diagram: Diagram, marks: ChangeMarks | None) -> frozenset[str]:
+    """The keys to mark: those of `marks`, and the box of a folded subsystem (R59) that holds a
+    changed item or has a changed link to its inside (what it holds is not drawn)."""
+    if marks is None:
+        return frozenset()
+    keys = set(marks.keys)
+    for s in diagram.subsystems:
+        if not s.folded or diagram.fold_of(s.name) is not None:
+            continue
+        inside = {b.name for b in diagram.blocks if s.name in diagram.path(b.name)}
+        holds = {item_key("block", n) for n in inside}
+        holds |= {
+            item_key("subsystem", x.name)
+            for x in diagram.subsystems
+            if s.name in diagram.path(x.name)
+        }
+        holds |= {
+            item_key("interface", i.id)
+            for i in diagram.interfaces
+            if i.from_block in inside or i.to_block in inside
+        }
+        if holds & keys:
+            keys.add(item_key("block", s.name))
+    return frozenset(keys)
+
+
+def _outline(x: float, y: float, width: float, height: float, gap: float, key: str | None) -> Line:
+    """The dashed outline of a changed block or frame, `gap` outside its box."""
+    x0, y0, x1, y1 = x - gap, y - gap, x + width + gap, y + height + gap
+    corners = ((x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0))
+    return Line(corners, MARK, MARK_WIDTH, MARK_DASHES, key)
+
+
+def _frame_marks(frames: Sequence[Shape], marked: Collection[str]) -> list[Shape]:
+    """The outline of each frame of a changed subsystem, on its edge."""
+    return [
+        _outline(r.x, r.y, r.width, r.height, 0.0, r.key)
+        for r in frames
+        if isinstance(r, Rect) and r.key is not None and r.key in marked
+    ]
+
+
+def _block_marks(
+    diagram: Diagram, boxes: Mapping[str, Box], dx: float, dy: float, marked: Collection[str]
+) -> list[Shape]:
+    """The outline of each changed block that the drawing shows (a folded box too)."""
+    out: list[Shape] = []
+    for block in diagram.blocks:
+        key = item_key("block", block.name)
+        if key in marked and block.name in boxes:
+            b = boxes[block.name]
+            out.append(_outline(b.x + dx, b.y + dy, b.width, b.height, MARK_GAP, key))
+    return out
+
+
+def _mark_counts(
+    diagram: Diagram, boxes: Mapping[str, Box], lines: Lines, marked: Collection[str]
+) -> tuple[int, int, int]:
+    """How many marked subsystems (a folded box counts as one), blocks and links the drawing
+    shows."""
+    frames = sum(
+        item_key("subsystem", s.name) in marked and s.name in boxes for s in diagram.subsystems
+    )
+    frames += sum(
+        item_key("block", b.name) in marked and b.name in boxes
+        for b in diagram.blocks
+        if b.type == FOLDED
+    )
+    blocks = sum(
+        item_key("block", b.name) in marked and b.name in boxes
+        for b in diagram.blocks
+        if b.type != FOLDED
+    )
+    links = sum(item_key("interface", i.id) in marked for i, _, _ in lines)
+    return frames, blocks, links
+
+
+def mark_legend_text(marks: ChangeMarks, counted: tuple[int, int, int]) -> str:
+    """The words of the mark legend: what the outlines are, how many the drawing shows, what was
+    removed (it cannot be drawn) and whether the title changed."""
+    frames, blocks, links = counted
+    parts = [
+        _plural(n, one, many)
+        for n, one, many in (
+            (blocks, "block", "blocks"),
+            (links, "link", "links"),
+            (frames, "subsystem", "subsystems"),
+        )
+        if n
+    ]
+    if parts:
+        text = f"Outlined: added or changed since {marks.rev} ({', '.join(parts)})"
+    else:
+        text = f"Nothing drawn here was added or changed since {marks.rev}"
+    if marks.removed:
+        names = list(marks.removed[:MARK_REMOVED])
+        more = len(marks.removed) - len(names)
+        text += SEP + "removed: " + ", ".join(names) + (f" and {more} more" if more else "")
+    if marks.title:
+        text += SEP + "title changed"
+    return text
+
+
+def _mark_legend(marks: ChangeMarks, counted: tuple[int, int, int], y: float) -> list[Shape]:
+    """The mark legend: a small outlined box and band, then `mark_legend_text`."""
+    return [
+        Line(((MARGIN, y), (MARGIN + 30.0, y)), MARK_BAND[0], 2.0 + MARK_BAND[1]),
+        _outline(MARGIN + 3.0, y - 5.0, 24.0, 10.0, 0.0, None),
+        Text(MARGIN + 38.0, y, mark_legend_text(marks, counted), SMALL_SIZE, INK),
+    ]
 
 
 def _block_shapes(
@@ -2372,9 +2529,10 @@ def svg(
     diagram: Diagram,
     status: Mapping[str, LinkStatus] | None = None,
     subsystem: str | None = None,
+    marks: ChangeMarks | None = None,
 ) -> str:
-    """The drawing as an SVG document (`status`, `subsystem`: see `drawing`)."""
-    d = drawing(diagram, status, subsystem)
+    """The drawing as an SVG document (`status`, `subsystem`, `marks`: see `drawing`)."""
+    d = drawing(diagram, status, subsystem, marks)
     if subsystem is not None:
         diagram = subsystem_view(diagram, subsystem).diagram
     out = [
@@ -2471,11 +2629,12 @@ def png(
     scale: int = PNG_SCALE,
     status: Mapping[str, LinkStatus] | None = None,
     subsystem: str | None = None,
+    marks: ChangeMarks | None = None,
 ) -> bytes:
-    """The drawing as PNG bytes, `scale` pixels per canvas unit (`status`, `subsystem`: see
-    `drawing`)."""
+    """The drawing as PNG bytes, `scale` pixels per canvas unit (`status`, `subsystem`,
+    `marks`: see `drawing`)."""
     buf = io.BytesIO()
-    raster(drawing(diagram, status, subsystem), scale).save(buf, format="PNG")
+    raster(drawing(diagram, status, subsystem, marks), scale).save(buf, format="PNG")
     return buf.getvalue()
 
 
@@ -2533,18 +2692,20 @@ def write_drawing(
     status: Mapping[str, LinkStatus] | None = None,
     subsystem: str | None = None,
     paper: str = DEFAULT_PAPER,
+    marks: ChangeMarks | None = None,
 ) -> Path:
     """Write the drawing to `path`; its suffix (`.svg`, `.png` or `.pdf`) chooses the format
-    (`status`, `subsystem`: see `drawing`; `paper`: the sheet of a PDF, see `write_pdf`, which
-    also gives the height of the smallest text)."""
+    (`status`, `subsystem`, `marks`: see `drawing`; `paper`: the sheet of a PDF, see
+    `write_pdf`, which also gives the height of the smallest text)."""
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix == ".svg":
-        atomic_write(path, svg(diagram, status, subsystem), backup=False)
+        atomic_write(path, svg(diagram, status, subsystem, marks), backup=False)
     elif suffix == ".png":
-        atomic_write_bytes(path, png(diagram, status=status, subsystem=subsystem), backup=False)
+        data = png(diagram, status=status, subsystem=subsystem, marks=marks)
+        atomic_write_bytes(path, data, backup=False)
     elif suffix == ".pdf":
-        write_pdf(diagram, path, status, subsystem, paper)
+        write_pdf(diagram, path, status, subsystem, paper, marks=marks)
     else:
         raise ValueError(f"{path.name}: give a file .svg, .png or .pdf for the drawing.")
     return path
@@ -2615,9 +2776,13 @@ def pdf_page(
     subsystem: str | None = None,
     paper: str = DEFAULT_PAPER,
     heading: str = "",
+    marks: ChangeMarks | None = None,
 ) -> tuple[Image.Image, float]:
     """The page of the PDF as an image at PDF_DPI, and the height of its smallest text in mm.
-    `paper`: a key of PAPERS (landscape); `heading`: the title line (`page_heading`)."""
+    `paper`: a key of PAPERS (landscape); `heading`: the title line (`page_heading`); `marks`:
+    see `drawing` (the title line then says which revision the marks compare with)."""
+    if marks is not None and heading:
+        heading += SEP + f"changes since {marks.rev} marked"
     if paper not in PAPERS:
         raise ValueError(f"{paper}: the paper is one of {', '.join(PAPERS)}.")
     w_mm, h_mm = PAPERS[paper]
@@ -2633,7 +2798,7 @@ def pdf_page(
         top += round(size * 1.3)
         draw.line((margin, top, page.width - margin, top), fill=FRAME_STROKE, width=_mm(0.25))
         top += _mm(HEADING_GAP)
-    d = drawing(diagram, status, subsystem)
+    d = drawing(diagram, status, subsystem, marks)
     room_w, room_h = page.width - 2 * margin, page.height - top - margin
     scale = min(room_w / d.width, room_h / d.height, MAX_ENLARGE * PDF_DPI / 96)
     picture = raster(d, scale)
@@ -2648,12 +2813,13 @@ def pdf(
     subsystem: str | None = None,
     paper: str = DEFAULT_PAPER,
     heading: str = "",
+    marks: ChangeMarks | None = None,
 ) -> bytes:
     """The PDF bytes of one page (`pdf_page`). The same diagram and title line always give the
     same bytes: the file holds no date of its own (the date is in the title line). The title
     line names the folded subsystems (`folded_note`, HF4-24)."""
     heading = _with_folds(heading, diagram, subsystem)
-    page, _ = pdf_page(diagram, status, subsystem, paper, heading)
+    page, _ = pdf_page(diagram, status, subsystem, paper, heading, marks)
     return _pdf_bytes(page, heading or (diagram.title or FILE_NAME))
 
 
@@ -2664,15 +2830,16 @@ def write_pdf(
     subsystem: str | None = None,
     paper: str = DEFAULT_PAPER,
     heading: str | None = None,
+    marks: ChangeMarks | None = None,
 ) -> PdfPage:
     """Write the PDF to `path`. `heading`: the title line; None makes it for the folder of
-    `path`'s diagram (`page_heading` of the folder of `path`). The title line names the
-    folded subsystems (`folded_note`, HF4-24)."""
+    `path`'s diagram (`page_heading` of the folder of `path`); `marks`: see `drawing`. The title
+    line names the folded subsystems (`folded_note`, HF4-24)."""
     path = Path(path)
     if heading is None:
         heading = page_heading(path.parent, subsystem)
     heading = _with_folds(heading, diagram, subsystem)
-    page, text_mm = pdf_page(diagram, status, subsystem, paper, heading)
+    page, text_mm = pdf_page(diagram, status, subsystem, paper, heading, marks)
     atomic_write_bytes(path, _pdf_bytes(page, heading), backup=False)
     return PdfPage(path, paper, text_mm)
 

@@ -49,6 +49,7 @@ from PySide6.QtWidgets import (
 
 from hds import block_edit, project_rename
 from hds.adapter import HarnessView
+from hds.block_changes import changed_keys, compare, removed_words
 from hds.block_outputs import LinkStatus, item_key, list_rows
 from hds.block_ports import Port, block_ports, port_of
 from hds.block_tie import TieOffer
@@ -60,6 +61,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
 from hds.gui.block_highlight import (
+    CHANGED,
     LINK_KINDS,
     NOT_BUILT,
     REDUNDANT,
@@ -80,6 +82,7 @@ from hds.vocabulary import Types
 STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, .ods, ...
 
 ALL = ""  # the Show choice "All models" (None is the plan)
+REMOVED_NAMED = 3  # the head names this many removed items (Changed since…), the rest counted
 TITLE_CHARS = 24  # the title of the diagram keeps about this many letters (VIS2-04)
 STATE_CHARS = 8  # the state line beside it may shrink to this many, ending in "…"
 
@@ -277,6 +280,10 @@ class EditorBase(QWidget):
     lit_items: Lit | None
     highlight_button: QToolButton
     highlight_menu: QMenu
+    # Changed since… (R73): the Git revision and the diagram as it was then (read once, so that
+    # an edit is compared at once without Git), and what was removed since (for the state line)
+    changes_base: tuple[str, Diagram] | None
+    removed_since: tuple[str, ...]
     open_harness: str | None  # the file name of the harness open in the Workbench
     _pinned: dict[str, str]  # block -> the port that a drag chose, for its harness
     _backed_up: bool  # the file as opened is kept in system.blocks.yaml.bak
@@ -387,6 +394,12 @@ class EditorBase(QWidget):
         hl = self.highlight
         if hl is None:
             return None
+        if hl.kind == CHANGED:
+            base = self.changes_base
+            old = base[1] if base is not None and base[0] == hl.rev else Diagram()
+            changes = compare(self.folder, hl.rev, old, self.diagram)
+            self.removed_since = removed_words(changes)
+            return lit(self.diagram, hl, changed=changed_keys(changes))
         return lit(self.diagram, hl, self.open_links() if hl.kind == NOT_BUILT else None)
 
     def highlight_what(self) -> str:
@@ -406,6 +419,8 @@ class EditorBase(QWidget):
             return S.BLK_HL_NOT_BUILT_SHORT
         if hl.kind == REDUNDANT:
             return S.BLK_HL_REDUNDANT_SHORT
+        if hl.kind == CHANGED:
+            return S.BLK_HL_CHANGED_SHORT.format(rev=hl.rev)
         return S.BLK_HL_EMPTY_FIELD_SHORT
 
     def highlight_text(self) -> str:
@@ -419,6 +434,8 @@ class EditorBase(QWidget):
             return S.BLK_HL_STATE_UNKNOWN.format(what=what)
         if hl.kind in LINK_KINDS:
             return S.BLK_HL_STATE_LINKS.format(what=what, n=got.links, total=got.all_links)
+        if hl.kind == CHANGED:
+            return self._changed_text(what, got)
         return S.BLK_HL_STATE_ITEMS.format(
             what=what,
             blocks=got.blocks,
@@ -426,6 +443,21 @@ class EditorBase(QWidget):
             links=got.links,
             all_links=got.all_links,
         )
+
+    def _changed_text(self, what: str, got: Lit) -> str:
+        """The state line of Changed since…: the changed blocks and links, and what was removed
+        (it cannot be drawn, so it is named: the first few, the rest counted)."""
+        text = S.BLK_HL_STATE_CHANGED.format(what=what, blocks=got.blocks, links=got.links)
+        removed = self.removed_since
+        if removed:
+            names = ", ".join(removed[:REMOVED_NAMED])
+            more = len(removed) - REMOVED_NAMED
+            text += S.BLK_HL_REMOVED.format(names=names)
+            if more > 0:
+                text += S.BLK_HL_REMOVED_MORE.format(n=more)
+        elif not got.keys:
+            text = S.BLK_HL_STATE_UNCHANGED.format(what=what)
+        return text
 
     def _mark_highlight(self) -> None:
         """The toolbar button says that a highlight is on (pressed; its tooltip, the head and
