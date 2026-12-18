@@ -77,6 +77,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the block diagram model (rule 1 exception) needs only the strict YAML reader of the base;
     # the rules read it (interface-tie) and the new harness of a link writes from it
     ("model", ("hds.blocks",)),
+    # the number of an own field as typed or in a cell: one rule for the Properties and Import
+    # list (HF5-07); it words numbers as the diagram does
+    ("numbers", ("hds.field_numbers",)),
     # the inline pairs of a folder (mates_harness): the rule interface-tie and the project views
     ("inline", ("hds.inline",)),
     # the mass and length budget (hds.budget) reads the view and the parts only
@@ -222,6 +225,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.blocks": (
         "The block diagram file `system.blocks.yaml` of a project; an edit; the library devices",
         "`Diagram` (blocks, subsystems, interfaces), its problems; the written file",
+    ),
+    "hds.field_numbers": (
+        "The text of a number field as a person types it or a cell of a list holds it",
+        "The number, or why it is refused (a thousands-grouped text with its two readings)",
     ),
     "hds.standards": (
         "A config folder, the standards folder of the team",
