@@ -12,8 +12,8 @@ import pkgutil
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, Qt, QUrl
-from PySide6.QtGui import QKeyEvent, QTextCursor
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QKeySequence, QShortcut, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -151,13 +151,19 @@ def test_the_pictures_fit_the_page(window: MainWindow) -> None:
 
 
 def _f1(window: MainWindow, widget: QWidget) -> bool:
-    """F1 as the window in front gets it: the key goes to the widget with the focus, and the
-    filter of the application sees it (offscreen, the main window stays the active window, so
-    a key sent through Qt would take its shortcut instead)."""
-    press = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_F1, Qt.KeyboardModifier.NoModifier)
+    """F1 as the window in front gets it: the focus comes to the widget, then the F1 shortcut of
+    its window fires (offscreen, the main window stays the active window, so a key sent through
+    Qt would take its shortcut instead). False when the window has no F1 of its own."""
     keys = window.findChildren(HelpKey)
     assert len(keys) == 1
-    return keys[0].eventFilter(widget, press)
+    keys[0].focus_changed(None, widget)
+    shortcut = HelpKey.shortcut(widget.window())
+    if shortcut is None:
+        return False
+    assert shortcut.context() == Qt.ShortcutContext.WindowShortcut
+    assert shortcut.key() == QKeySequence(Qt.Key.Key_F1)
+    shortcut.activated.emit()
+    return True
 
 
 def test_f1_in_another_window_opens_its_part(window: MainWindow) -> None:
@@ -166,7 +172,7 @@ def test_f1_in_another_window_opens_its_part(window: MainWindow) -> None:
     m = window.dialogs.get("help")
     assert isinstance(m, ManualWindow)
     assert m.current == WINDOW_TOPICS["ConfigDialog"] == window_topic(config)
-    assert _f1(window, m.search)  # F1 in the manual: it stays where it is
+    assert not _f1(window, m.search)  # F1 in the manual: it stays where it is
     assert m.current == WINDOW_TOPICS["ConfigDialog"]
     window.show_manual(("CLI.md", ""))
     assert not _f1(window, window.canvas)  # the main window has its own F1 (the menu entry)
@@ -177,6 +183,17 @@ def test_f1_in_another_window_opens_its_part(window: MainWindow) -> None:
     finally:
         other.close()
         other.deleteLater()
+
+
+def test_each_window_gets_one_f1_and_the_program_no_filter(window: MainWindow) -> None:
+    """F1 is a shortcut of each window, added once when the window first has the focus; not a
+    filter of the application, which would be called for every event of the program."""
+    config = window.show_config()
+    assert HelpKey.shortcut(config) is None
+    assert _f1(window, config.folder.edit)
+    assert _f1(window, config.folder.edit)
+    shortcuts = [s for s in config.findChildren(QShortcut) if s.objectName() == HelpKey.NAME]
+    assert len(shortcuts) == 1
 
 
 def test_a_window_with_no_part_opens_the_quick_start(window: MainWindow) -> None:

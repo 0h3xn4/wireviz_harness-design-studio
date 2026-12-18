@@ -10,16 +10,16 @@ the line under the page says so. A link to another page or section of the manual
 Back and Forward (Alt+Left, Alt+Right) go back the way the person came.
 
 F1 opens the manual at the part about where the person is: the tab of the main window
-(`MainWindow.help_topic`), or the window in front (`window_topic`, through `HelpKey`, an event
-filter of the application, because a window of its own does not see the F1 key of the main
-window)."""
+(`MainWindow.help_topic`), or the window in front (`window_topic`, through the F1 shortcut that
+`HelpKey` gives each window of the main window, because a window of its own does not see the F1
+key of the main window)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer, QUrl
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QGuiApplication,
     QImage,
@@ -520,27 +520,40 @@ def _items(tree: QTreeWidget) -> list[QTreeWidgetItem]:
 
 class HelpKey(QObject):
     """F1 in a window of the Workbench (not the main window, whose Help > User manual has the
-    key): opens the manual at the part about that window. Installed on the application; it
-    only answers for the windows of its own main window."""
+    key): opens the manual at the part about that window. A window of its own does not see the
+    F1 key of the main window, so each window of this main window gets an F1 shortcut the first
+    time one of its widgets has the focus. Not an event filter of the application: such a filter
+    is called for every event of the program and made the whole program slower."""
+
+    NAME = "hds-help-key"
 
     def __init__(self, main: QWidget, show: Callable[[Topic], object]) -> None:
         super().__init__(main)
         self.main = main
         self.show = show
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            app.focusChanged.connect(self.focus_changed)
 
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt name)
-        if event.type() != QEvent.Type.KeyPress or not isinstance(event, QKeyEvent):
-            return False
-        if event.key() != Qt.Key.Key_F1 or event.modifiers() != Qt.KeyboardModifier.NoModifier:
-            return False
-        # the window of the widget that has the key (the window in front)
-        window = watched.window() if isinstance(watched, QWidget) else QApplication.activeWindow()
-        if window is None or window is self.main or not self._ours(window):
-            return False
-        if isinstance(window, ManualWindow):
-            return True  # already in the manual
-        self.show(window_topic(window))
-        return True
+    def focus_changed(self, _old: QWidget | None, now: QWidget | None) -> None:
+        """The focus moved to `now`: give its window the F1 shortcut, once."""
+        if now is None:
+            return
+        window = now.window()
+        if window is self.main or isinstance(window, ManualWindow) or not self._ours(window):
+            return
+        if self.shortcut(window) is not None:
+            return
+        key = QShortcut(QKeySequence(Qt.Key.Key_F1), window)
+        key.setObjectName(self.NAME)
+        key.setContext(Qt.ShortcutContext.WindowShortcut)
+        key.activated.connect(lambda: self.show(window_topic(window)))
+
+    @classmethod
+    def shortcut(cls, window: QWidget) -> QShortcut | None:
+        """The F1 shortcut of `window`, if it has one."""
+        found = window.findChild(QShortcut, cls.NAME, Qt.FindChildOption.FindDirectChildrenOnly)
+        return found if isinstance(found, QShortcut) else None
 
     def _ours(self, window: QWidget) -> bool:
         parent = window.parentWidget()

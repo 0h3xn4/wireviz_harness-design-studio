@@ -12,7 +12,6 @@ from collections.abc import Callable
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
-    QApplication,
     QLabel,
     QMenu,
     QStyle,
@@ -244,9 +243,7 @@ class WindowActions(DialogCommands):
         a("requirements", lambda: self.show_requirements())
         a("help", lambda: self.show_manual(), sk.HelpContents)
         # F1 in the other windows of the Workbench: the manual at the part about that window
-        app = QApplication.instance()
-        if app is not None:
-            app.installEventFilter(HelpKey(self, self.show_manual))
+        HelpKey(self, self.show_manual)
         a("about", self.show_about)
         a("import_tool", lambda: tool_import_gui.import_harness(self))
         a("import_templates", lambda: tool_import_gui.import_templates(self))
