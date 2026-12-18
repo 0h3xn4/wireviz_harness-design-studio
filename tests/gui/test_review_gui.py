@@ -75,8 +75,9 @@ def filled(window: MainWindow) -> MainWindow:
 
 @pytest.fixture
 def boxes(monkeypatch: pytest.MonkeyPatch) -> Boxes:
-    """The message boxes shown (title, text, second text); each answers its first button, or
-    "Replace" when it has one."""
+    """The message boxes shown (title, text, second text); each is closed without a button, but
+    "Replace" is clicked when `answer.replace` is set, and the question about lengths without a
+    unit (R45) is answered with "Metres (m)", the unit that WireViz reads."""
     shown: Boxes = []
 
     def answer(box: QMessageBox) -> int:
@@ -84,6 +85,9 @@ def boxes(monkeypatch: pytest.MonkeyPatch) -> Boxes:
         replace = [b for b in box.buttons() if b.text() == S.REPLACE]
         if replace and getattr(answer, "replace", False):
             replace[0].click()
+        metres = [b for b in box.buttons() if b.text() == S.LENGTH_IN_M]
+        if metres:
+            metres[0].click()
         return 0
 
     monkeypatch.setattr(QMessageBox, "exec", answer)
@@ -321,14 +325,20 @@ def test_a_tool_harness_opens_as_a_new_unsaved_harness(
     assert store.undo_stack.count() == 1
     assert store.undo_stack.undoText() == S.UNDO_IMPORT_TOOL.format(name=harness.name)
     assert store.doc.meta.pin("uD9F [EX1; DEV-A]", "4").level == "RS422"
-    # BOX:1 has 3 pin levels for 4 pins: asked first (AUD-52); the box answers "Leave out"
-    assert [b[0] for b in boxes] == [S.BY_POSITION_TITLE, S.IMPORT_NOTES_TITLE]
+    # BOX:1 has 3 pin levels for 4 pins: asked first (AUD-52); the box answers "Leave out";
+    # then the unit of the length 100.0 (R45), answered "Metres (m)"
+    assert [b[0] for b in boxes] == [
+        S.BY_POSITION_TITLE,
+        S.LENGTH_UNIT_TITLE,
+        S.IMPORT_NOTES_TITLE,
+    ]
+    assert store.doc.cables["EXAMPLE wire, 24 AWG, red"]["length_unit"] == "m"
     assert boxes[0][1] == (  # its name in the tool file, with the counts
         "BOX:1 (S) [EX-P7.1] has 4 pins, but its pinlevel list has 3 values. Which value "
         "belongs to which pin is not sure, so the list is left out."
     )
     assert all(r.level is None for r in store.doc.meta.pins.get("BOX_1 (S) [EX-P7_1]", {}).values())
-    title, text, notes = boxes[1]  # the notes, in one box
+    title, text, notes = boxes[2]  # the notes, in one box
     assert title == S.IMPORT_NOTES_TITLE and harness.name in text
     assert notes.startswith("• ") and "pinlevel" not in store.doc.to_yaml()
     # an edit keeps the document of the import, so the save copies the pictures
@@ -359,7 +369,7 @@ def test_a_misaligned_pin_list_is_read_by_position_only_when_the_person_says_so(
 
     monkeypatch.setattr(tool_import_gui, "ask_by_position", ask)
     harness = tool / "EXAMPLE_harness.yaml"
-    assert tool_import_gui.import_harness(window, harness, [tool / "templates"])
+    assert tool_import_gui.import_harness(window, harness, [tool / "templates"], length_unit="mm")
     assert asked == [[("BOX:1 (S) [EX-P7.1]", "pinlevel", 3, 4)]]
     pins = window.store.doc.meta.pins["BOX_1 (S) [EX-P7_1]"]
     assert {p: r.level for p, r in pins.items()} == {"1": "5V", "2": "5V", "3": "GND"}
@@ -420,22 +430,20 @@ def test_the_import_asks_for_the_files_and_about_unsaved_work(
     filled: MainWindow, tool: Path, boxes: Boxes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     filled.store.apply("signal", lambda d: d.set_signal("J2", "1", "EX_UNSAVED"))
-    filled.ask_unsaved = lambda: "cancel"  # type: ignore[method-assign]
-    assert not tool_import_gui.import_harness(filled)  # unsaved work, the person cancels
-    assert not boxes
-    filled.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
     asked: list[str] = []
-
-    def open_name(_parent: object, title: str, *_a: object) -> tuple[str, str]:
-        asked.append(title)
-        return str(tool / "EXAMPLE_harness.yaml"), ""
 
     def files(_parent: object, title: str, *_a: object) -> tuple[list[str], str]:
         asked.append(title)
+        if title == S.IMPORT_TOOL_TITLE:  # the harness file (the dialog takes several)
+            return [str(tool / "EXAMPLE_harness.yaml")], ""
         return [str(f) for f in sorted((tool / "templates").glob("*.yaml"))], ""
 
-    monkeypatch.setattr(QFileDialog, "getOpenFileName", open_name)
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", files)
+    filled.ask_unsaved = lambda: "cancel"  # type: ignore[method-assign]
+    assert not tool_import_gui.import_harness(filled)  # unsaved work, the person cancels
+    assert not boxes and asked == [S.IMPORT_TOOL_TITLE]  # asked after the file is chosen
+    asked.clear()
+    filled.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
     assert tool_import_gui.import_harness(filled)
     # the templates folder next to the harness is found: no question about it
     assert asked == [S.IMPORT_TOOL_TITLE]
@@ -578,14 +586,29 @@ def test_a_tool_harness_without_templates_asks_for_no_templates_file(
 
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", files)
     harness = AIT / "EXAMPLE_SAT_RW-D01-P02-H101.yaml"
-    assert window.open_file(harness)
+    assert not window.open_file(harness)
     # VRWD6 [J1] has 24 levels for 25 pins: the question names it with the counts
     assert shown[0] == (
         S.BY_POSITION_TITLE,
         S.BY_POSITION_TEXT_ONE.format(part="VRWD6 [J1]", key="pinlevel", values=24, pins=25),
     )
-    assert [t for t, _ in shown] == [S.BY_POSITION_TITLE, S.IMPORT_NOTES_TITLE]
+    # then the unit of its lengths 100.0 (R45): closed without a button, nothing opens
+    assert [t for t, _ in shown] == [S.BY_POSITION_TITLE, S.LENGTH_UNIT_TITLE]
+    assert window.store.is_empty
+    assert window.statusBar().currentMessage() == S.IMPORT_LENGTH_CANCELLED.format(
+        name=harness.name
+    )
+    shown.clear()
+    _click(monkeypatch, S.LENGTH_IN_MM, shown)
+    assert window.open_file(harness)
+    assert [t for t, _ in shown] == [
+        S.BY_POSITION_TITLE,
+        S.LENGTH_UNIT_TITLE,
+        S.IMPORT_NOTES_TITLE,
+    ]
     assert "BB-OSE (S) [AVI-D02(S)]" in window.store.doc.connectors
+    cable = window.store.doc.cables["Shielded and twisted 2 wire"]
+    assert (cable["length"], cable["length_unit"]) == (100, "mm")
 
 
 def test_a_templates_file_without_the_template_asks_again(
