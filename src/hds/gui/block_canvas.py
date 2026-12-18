@@ -92,7 +92,9 @@ from hds.block_outputs import (
     LinkStatus,
     Rect,
     Text,
+    bundles,
     drawing,
+    drawn_lines,
 )
 from hds.block_ports import Port, fitting
 from hds.blocks import Box, Diagram
@@ -367,6 +369,10 @@ class BlockCanvas(QGraphicsView):
                 item.setData(KEY, s.key)
                 self._items.setdefault(s.key, []).append(item)
             scene.addItem(item)
+        for line, members in bundles(diagram).items():  # what a bundle line draws (HF4-12)
+            tip = S.BLK_BUNDLE_TIP.format(n=len(members), ids=", ".join(members))
+            for item in self._items.get(f"interface:{line}", []):
+                item.setToolTip(tip)
         self._draw_ports(len(d.shapes))
         self._fade()
         rect = scene.itemsBoundingRect().adjusted(-ROOM, -ROOM, ROOM, ROOM)
@@ -606,9 +612,20 @@ class BlockCanvas(QGraphicsView):
             return self.diagram.block(name) is not None and not self.hidden(name)
         if kind == "subsystem":
             return self.diagram.subsystem(name) is not None and not self.hidden(name)
-        if kind != "interface" or (i := self.diagram.interface(name)) is None:
+        if kind != "interface" or self.diagram.interface(name) is None:
             return False
-        return self.diagram.shown_as(i.from_block) != self.diagram.shown_as(i.to_block)
+        # a link of a bundle line to a folded box other than its first has no line of its own
+        # (HF4-12): the bundle line draws it
+        return drawn_lines(self.diagram).get(name) == name
+
+    def line_keys(self, key: str) -> list[str]:
+        """The keys that a click on the item `key` selects: a bundle line to a folded box
+        selects all the links it draws (the multi page; Delete takes them all), any other item
+        itself (HF4-12)."""
+        if kind_of(key) != "interface":
+            return [key]
+        members = bundles(self.diagram).get(name_of(key), ())
+        return [f"interface:{i}" for i in members] or [key]
 
     def hidden(self, name: str) -> bool:
         """True when the block or subsystem `name` is inside a folded frame (not drawn)."""
@@ -880,13 +897,14 @@ class BlockCanvas(QGraphicsView):
                 self.select([])
             self._mode = "band"
         else:
+            line = self.line_keys(key)  # a bundle line: all its links (HF4-12)
             if add:
-                keys = [k for k in self.selected if k != key]
+                keys = [k for k in self.selected if k not in line]
                 if key not in self.selected:
-                    keys.append(key)
+                    keys += line
                 self.select(keys)
             elif key not in self.selected:
-                self.select([key])
+                self.select(line)
             moves = self.editable and kind_of(key) != "interface"
             self._mode = "move" if moves else None
         event.accept()

@@ -77,7 +77,7 @@ SHEETS = (
     ("Block fields", f"the own fields of each block of {FILE_NAME} (config/types.json)"),
     ("Interface fields", f"the own fields of each interface of {FILE_NAME}"),
     ("Field sums", "the number fields added up per subsystem ('at least' while one is missing)"),
-    ("Link sums", "the interface fields added up over the links of each block (all directions)"),
+    ("Link sums", "the interface fields added up over the links of each block, from it and to it"),
 )
 
 
