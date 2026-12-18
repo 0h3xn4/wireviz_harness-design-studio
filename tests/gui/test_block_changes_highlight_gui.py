@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog
 
 from hds.block_outputs import svg
@@ -129,6 +130,33 @@ def test_changed_since_keeps_the_added_and_changed_items(
     window.close()
 
 
+# ---- VIS3-07: the canvas outlines the changed items, not the ends of changed links -------------
+def _outlined(editor: BlockEditor) -> set[str]:
+    """The keys of the items that the canvas draws a dashed outline round."""
+    out = set()
+    for key in editor.canvas._items:
+        for item in editor.canvas.items_of(key):
+            pen = getattr(item, "pen", None)
+            if pen is not None and pen().style() == Qt.PenStyle.CustomDashLine:
+                if not key.startswith("interface:"):
+                    out.add(key)
+    return out
+
+
+def test_changed_since_outlines_only_the_changed_blocks(qapp: QApplication, project: Path) -> None:
+    window = MainWindow()
+    editor = _editor(window, project)
+    assert _outlined(editor) == set()
+    assert editor.highlight_changed("v1")
+    # Payload changed and CAM was added; OBC and PCDU stay lit only as ends of changed links
+    assert _outlined(editor) == {"block:Payload", "block:CAM"}
+    assert not editor.canvas.is_faint("block:OBC")
+    assert "2 blocks and 2 links outlined" in editor.counts.text()
+    editor.set_highlight(None)
+    assert _outlined(editor) == set()
+    window.close()
+
+
 # ---- R-VIEW-11: the state line counts and names what was removed --------------------------------
 def test_the_state_line_names_what_was_removed(
     qapp: QApplication, project: Path, monkeypatch: pytest.MonkeyPatch
@@ -137,7 +165,7 @@ def test_the_state_line_names_what_was_removed(
     editor = _editor(window, project)
     assert editor.highlight_changed("v1")
     what = S.BLK_HL_CHANGED_SHORT.format(rev="v1")
-    line = S.BLK_HL_STATE_CHANGED.format(what=what, blocks=2, links=2)
+    line = S.BLK_HL_STATE_CHANGED.format(what=what, blocks=2, bs="s", links=2, ls="s")
     line += S.BLK_HL_REMOVED.format(names="IF-3 (OBC - STR)")
     assert line in editor.counts.text()
     assert editor.last_message == line
@@ -156,7 +184,7 @@ def test_many_removed_items_are_counted(qapp: QApplication, project: Path) -> No
     assert editor.highlight_changed("v1")
     what = S.BLK_HL_CHANGED_SHORT.format(rev="v1")
     names = "IF-1 (PCDU - OBC), IF-2 (OBC - Payload), IF-3 (OBC - STR)"
-    line = S.BLK_HL_STATE_CHANGED.format(what=what, blocks=0, links=0)
+    line = S.BLK_HL_STATE_CHANGED.format(what=what, blocks=0, bs="s", links=0, ls="s")
     line += S.BLK_HL_REMOVED.format(names=names) + S.BLK_HL_REMOVED_MORE.format(n=1)
     assert line in editor.counts.text()
     window.close()
@@ -251,9 +279,11 @@ def test_export_with_changes_marked_uses_the_highlight_or_asks(
     seen: list = []
     _answer(monkeypatch, "v1", seen)
     starts: list[str] = []
+    types: list[str] = []
 
-    def save(_parent, _title, start, _filter, *_a, **_k):
+    def save(_parent, _title, start, _filter, selected="", *_a, **_k):
         starts.append(start)
+        types.append(selected)
         return str(tmp_path / "review.svg"), ""
 
     monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(save))
@@ -261,6 +291,7 @@ def test_export_with_changes_marked_uses_the_highlight_or_asks(
     assert out == tmp_path / "review.svg"
     assert seen[0][0] == S.BLK_EXPORT_CHANGES_REV_TITLE
     assert Path(starts[0]).name == "system.blocks.changes-since-v1.pdf"
+    assert types == [S.BLK_EXPORT_PDF_A3]  # the type fits the proposed .pdf (VIS3-06)
     text = out.read_text(encoding="utf-8")
     assert "Outlined: added or changed since v1" in text and "removed: IF-3 (OBC - STR)" in text
     plain = editor.export_picture(tmp_path / "plain.svg")
