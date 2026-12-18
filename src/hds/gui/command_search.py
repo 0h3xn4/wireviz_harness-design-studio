@@ -123,8 +123,14 @@ class ListSearch(Dialog):
         self.text.installEventFilter(self)  # Up, Down and Enter act on the list
         self.results.itemActivated.connect(lambda item, _col: self.run_item(item))
         self.results.itemClicked.connect(lambda item, _col: self.run_item(item))
-        width = self.fontMetrics().averageCharWidth() * 64
-        self.resize(width, width * 3 // 4)
+        # wide enough for the part of a row that tells it from the others ("Link IF-12 (SAS ↔
+        # PCDU, Solar array input)"), at most 3/4 of the screen (VIS3-12)
+        width = self.fontMetrics().averageCharWidth() * 96
+        height = width * 3 // 4
+        if (screen := self.screen()) is not None:
+            room = screen.availableGeometry()
+            width, height = min(width, room.width() * 3 // 4), min(height, room.height() * 3 // 4)
+        self.resize(width, height)
 
     def search(self) -> int:
         """Fill the list with the rows that match the filter. Returns how many there are."""

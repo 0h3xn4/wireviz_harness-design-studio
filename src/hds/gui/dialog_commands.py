@@ -140,7 +140,8 @@ class DialogCommands(EditCommands):
         self.commit_edits()
 
         def make() -> GoToDialog:
-            return GoToDialog(self.go_to_index, self.go_to_target, self)
+            ways = [self.actions_[k] for k in ("open", "block_diagram") if k in self.actions_]
+            return GoToDialog(self.go_to_index, self.go_to_target, self, ways)
 
         dialog = self._dialog("go_to", make)
         assert isinstance(dialog, GoToDialog)
