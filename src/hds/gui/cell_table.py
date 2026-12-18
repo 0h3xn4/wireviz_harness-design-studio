@@ -30,6 +30,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QBrush, QGuiApplication, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import QAbstractItemView, QTableView, QWidget
 
+from hds.gui import strings as S
 from hds.gui.theme import current_theme
 
 _Index = QModelIndex | QPersistentModelIndex
@@ -49,6 +50,37 @@ def clipboard_cells(text: str) -> list[list[str]]:
     while lines and not lines[-1].strip():
         lines.pop()
     return [[cell.strip() for cell in line.split("\t")] for line in lines]
+
+
+def put_block(
+    rows: Sequence[Sequence[str]],
+    row: int,
+    column: int,
+    block: Sequence[Sequence[str]],
+    width: int,
+    first: str,
+) -> tuple[list[list[str]], list[int | None]] | str:
+    """`rows` (of `width` cells) with the cells of `block` put in from (`row`, `column`), and for
+    each row of the result its row in `rows` (None: a row added at the end). A row whose first
+    cell becomes empty is removed. A text is the reason of a refusal: no cell there, a block
+    too wide, or a new row without its first cell (the text `first`). The tables that a person
+    types into with an empty last row use it (a device made by hand, the requirements)."""
+    if not 0 <= row <= len(rows) or not 0 <= column < width:
+        return S.PASTE_SELECT_CELL
+    widest = max((len(line) for line in block), default=0)
+    if column + widest > width:
+        return S.PASTE_TOO_WIDE.format(columns=widest, room=width - column)
+    new = [list(r) + [""] * (width - len(r)) for r in rows]
+    for i, line in enumerate(block):
+        r = row + i
+        if r == len(new):
+            new.append([""] * width)
+        for j, text in enumerate(line):
+            new[r][column + j] = text.strip()
+        if r >= len(rows) and not new[r][0]:
+            return first
+    kept = [i for i, r in enumerate(new) if r[0]]
+    return [new[i] for i in kept], [i if i < len(rows) else None for i in kept]
 
 
 class CellModel(QAbstractTableModel):
@@ -173,6 +205,8 @@ class CellTable(QTableView):
         self.on_paste = on_paste
         self.fit_rows = fit_rows
         self.widest_column: int | None = None  # characters: the widest column it asks for
+        # characters: the widest the table asks to be (a table of many columns scrolls)
+        self.widest_table: int | None = None
         self.setModel(model)
         self.setAccessibleName(name)
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
@@ -203,6 +237,8 @@ class CellTable(QTableView):
             need[-1] = max(need[-1], header.defaultSectionSize())
         columns = sum(need)
         width = columns + frame + bar
+        if self.widest_table is not None:
+            width = min(width, self.fontMetrics().averageCharWidth() * self.widest_table)
         rows = min(self.cells.rowCount(), self.fit_rows)
         height = self.horizontalHeader().height() + frame
         height += sum(self.rowHeight(r) for r in range(rows))

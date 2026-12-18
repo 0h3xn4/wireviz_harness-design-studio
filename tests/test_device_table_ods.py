@@ -130,8 +130,8 @@ def test_a_problem_names_the_row_of_the_sheet(tmp_path: Path) -> None:
     table = row("connector", "pin") + row("J1", "1", repeat=3)
     with pytest.raises(DeviceTableError, match="row 3: connector J1 has the pin 1 on row 2"):
         read_device_table(ods_of_xml(tmp_path / "r.ods", table))
-    with pytest.raises(DeviceTableError, match="row 1: unknown column 'colour'"):
-        read_device_table(ods_of_rows(tmp_path / "c.ods", [["connector", "pin", "colour"]]))
+    with pytest.raises(DeviceTableError, match="row 1: unknown column 'shade'"):
+        read_device_table(ods_of_rows(tmp_path / "c.ods", [["connector", "pin", "shade"]]))
     with pytest.raises(DeviceTableError, match="the file has no header row"):
         read_device_table(ods_of_xml(tmp_path / "e.ods", row()))
 

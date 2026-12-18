@@ -20,16 +20,22 @@ The file is a small, strict table:
   comma, no line break) and, when the heading has it, its title (may be empty); each ID once;
 - an empty row is left out.
 
-A problem is a `RequirementsError` that names the file and the line."""
+A problem is a `RequirementsError` that names the file and the line.
+
+`write_requirements` writes the list (Design > Requirements… of the Workbench edits it there): the
+heading `id,title`, the separator of the file before (a comma for a new file), each ID checked as
+the reader checks it."""
 
 from __future__ import annotations
 
 import csv
 import io
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from hds.files import atomic_write
 from hds.meta import REQ_ID_PATTERN
 
 REQUIREMENTS_FILE = "requirements.csv"
@@ -138,6 +144,55 @@ def load_requirements(directory: Path | None) -> KnownRequirements | None:
         raise RequirementsError(f"{LABEL}: not a valid table: {exc}.") from exc
 
 
+def file_separator(path: Path) -> str:
+    """The separator of the heading row of the file `path` (a comma when there is no such file
+    or it cannot be read)."""
+    try:
+        first = path.read_text(encoding="utf-8-sig").splitlines()[:1]
+    except (OSError, UnicodeDecodeError):
+        return ","
+    try:
+        return _separator(first[0]) if first else ","
+    except RequirementsError:
+        return ","
+
+
+def requirements_text(rows: Sequence[tuple[str, str]], separator: str = ",") -> str:
+    """The text of `config/requirements.csv` with the requirements `rows` (ID, title), in their
+    order. Raises `RequirementsError` for an ID that the reader refuses (it names the row of the
+    table, counted from 1) or an ID twice."""
+    if separator not in SEPARATORS:
+        raise RequirementsError(f"{LABEL}: the separator is a comma, a semicolon or a tab.")
+    seen: dict[str, int] = {}
+    out = io.StringIO()
+    writer = csv.writer(out, delimiter=separator, lineterminator="\n")
+    writer.writerow(COLUMNS)
+    for n, (rid, title) in enumerate(rows, start=1):
+        if not re.fullmatch(REQ_ID_PATTERN, rid):
+            raise RequirementsError(
+                f"Row {n}: give a requirement ID that is not empty, with no spaces at the ends, "
+                "no comma and no line break."
+            )
+        if rid in seen:
+            raise RequirementsError(f"Row {n}: the ID {rid} is on row {seen[rid]} already.")
+        seen[rid] = n
+        writer.writerow((rid, " ".join(title.split())))
+    return out.getvalue()
+
+
+def write_requirements(directory: Path, rows: Sequence[tuple[str, str]]) -> Path:
+    """Write the requirements `rows` (ID, title) to `config/requirements.csv` of the config
+    folder `directory` (made when it does not exist), with the separator the file had; the file
+    before stays in `requirements.csv.bak`. The text is read back as the rule reads it. Returns
+    the file. Raises `RequirementsError` (nothing is written) or `OSError`."""
+    path = Path(directory) / REQUIREMENTS_FILE
+    text = requirements_text(rows, file_separator(path))
+    parse_requirements(text, path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(path, text)
+    return path
+
+
 __all__ = [
     "LABEL",
     "REQUIREMENTS_FILE",
@@ -146,4 +201,6 @@ __all__ = [
     "load_requirements",
     "parse_requirements",
     "requirements_path",
+    "requirements_text",
+    "write_requirements",
 ]

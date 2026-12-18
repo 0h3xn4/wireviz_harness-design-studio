@@ -229,6 +229,8 @@ ACTION_ICONS = {
     "zoom_out": "zoom-out",
     "fit": "fit",
     "devices": "devices",
+    "save_device": "save-device",
+    "requirements": "requirements",
     "split_wire": "split",
     "copy": "copy",
     "cut": "cut",
@@ -572,7 +574,9 @@ class MainWindow(QMainWindow):
             self.wires.view.addAction(self.actions_[key])
         self.wires.paste_items = self.paste_text  # a paste of copied connectors in the table
         self.canvas.wire_actions = [self.actions_[k] for k in ("split_wire", *group)]
-        self.canvas.block_actions = [self.actions_[k] for k in ("connect_pins", "copy", "cut")]
+        self.canvas.block_actions = [
+            self.actions_[k] for k in ("connect_pins", "copy", "cut", "save_device")
+        ]
         self._update_recent()
         self._update_kept()
         sample = self.sample_example()
@@ -627,6 +631,7 @@ class MainWindow(QMainWindow):
         a("split_wire", self.split_wire)
         a("library", self.show_library, "Ctrl+L")
         a("devices", self.show_devices)
+        a("save_device", lambda: self.save_as_device())
         wire = a("wire", self.start_wire, "W")
         # one key without a modifier: it acts on the canvas only, so that W can be typed in a
         # table cell or a field
@@ -669,6 +674,7 @@ class MainWindow(QMainWindow):
         a("config", self.show_config)
         a("types", lambda: self.show_types())
         a("standards", lambda: self.show_standards())
+        a("requirements", lambda: self.show_requirements())
         a("help", self.show_getting_started, sk.HelpContents)
         a("about", self.show_about)
         a("import_tool", lambda: tool_import_gui.import_harness(self))
@@ -776,6 +782,7 @@ class MainWindow(QMainWindow):
                 None,
                 "library",
                 "devices",
+                "save_device",
                 None,
                 "wire",
                 "connect_signals",
@@ -788,7 +795,7 @@ class MainWindow(QMainWindow):
             ],
             # View: each tab (Ctrl+1 to Ctrl+5), then the zoom (R35, REQ-REACH-02)
             S.MENU_VIEW: [*TAB_ACTIONS, None, "zoom_in", "zoom_out", "fit"],
-            S.MENU_DESIGN: ["check", "check_icd", "config", "types", "standards"],
+            S.MENU_DESIGN: ["check", "check_icd", "config", "types", "standards", "requirements"],
             S.MENU_HELP: ["find_command", None, "help", "about"],
         }
         for title, keys in groups.items():
@@ -2745,6 +2752,52 @@ class MainWindow(QMainWindow):
         )
         assert isinstance(dialog, DeviceWindow)
         return dialog
+
+    def save_as_device(self) -> Dialog | None:
+        """Insert > Save as device… (and the menu of a connector on the canvas): the connectors
+        selected in the harness in a window, as the connectors of one device of the library,
+        to check and save (`DeviceWindow.save_selection_as_device`). Without a selected
+        connector the status bar says what to do and no window opens."""
+        self.commit_edits()
+        if not any(split_id(i)[0] in ("conn", "pin") for i in self.store.selection):
+            self.show_message(S.SAVE_AS_DEVICE_NONE)
+            return None
+        return self.show_devices().save_selection_as_device()
+
+    def show_requirements(self) -> Dialog | None:
+        """Design > Requirements…: the known requirement IDs of the project
+        (`config/requirements.csv` of the config folder; without one, `config/` in the project
+        folder, made with the first requirement), saved at each change
+        (`hds.gui.requirements_dialog`). None: no project folder was chosen."""
+        from hds.gui.requirements_dialog import RequirementsDialog
+
+        config = self.config_dir
+        if config is None:
+            folder = self.project_folder() or self.ask_project_folder()
+            if folder is None:
+                self.show_message(S.REQS_NO_FOLDER)
+                return None
+            config = Path(folder) / "config"
+        old = self.dialogs.get("requirements")
+        if isinstance(old, RequirementsDialog) and old.config_dir != config:
+            old.close()
+            del self.dialogs["requirements"]
+
+        def make() -> Dialog:
+            d = RequirementsDialog(config, self)
+            d.changed.connect(lambda: self._requirements_written(config))
+            return d
+
+        fresh = "requirements" not in self.dialogs
+        dialog = self._dialog("requirements", make)
+        if isinstance(dialog, RequirementsDialog) and not fresh:
+            dialog.reload()  # the file can have changed since the window was open
+        return dialog
+
+    def _requirements_written(self, config: Path) -> None:
+        """The first requirement made the config folder of the project: the rules read it."""
+        if self.config_dir is None and config.is_dir():
+            self.set_config_dir(config)
 
     def set_config_dir(self, folder: object) -> None:
         self.config_dir = Path(str(folder)) if folder is not None else None

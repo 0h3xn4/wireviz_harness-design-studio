@@ -175,6 +175,14 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Devices…",
         "Add the connectors of a device of the library, or make a device",
     ),
+    "save_device": (
+        "Save as device…",
+        "Save the selected connectors of the harness to the library as one device",
+    ),
+    "requirements": (
+        "Requirements…",
+        "The requirement IDs and titles of the project (config/requirements.csv)",
+    ),
     "split_wire": ("Split wire at a splice", "Cut the selected wire at a new splice"),
     "wire": ("Wire", "Drag from a pin to a pin to add a wire"),
     "connect_signals": (
@@ -1346,14 +1354,25 @@ DEVICES_TEXT: Final = (
 DEVICE_LIST: Final = "Devices of the library"
 DEVICE_COLUMNS: Final = ("Device", "Connectors")
 DEVICE_CONNECTORS: Final = "Connectors of the device"
-DEVICE_CONNECTOR_COLUMNS: Final = ("Connector", "Interface", "Type", "Note")
+DEVICE_CONNECTOR_COLUMNS: Final = ("Connector", "Interface", "Type", "Box connector", "Note")
 DEVICE_PINS: Final = "Pins of the connector"
-DEVICE_PIN_COLUMNS: Final = ("Pin", "Function", "Direction", "Level", "Description")
+DEVICE_PIN_COLUMNS: Final = (
+    "Pin", "Signal", "Function", "Direction", "Level", "Role", "Current (A)", "Description",
+)  # fmt: skip
 EXCLUDED_NOTE: Final = "excluded (library.json)"
 EXCLUDE_UNREADABLE: Final = "config/library.json cannot be read: {error}"
 N_DEVICES: Final = "{n} devices."
 ONE_DEVICE: Final = "1 device."
 NEW_DEVICE: Final = "New device…"
+EDIT_DEVICE: Final = "Edit device…"
+EDIT_DEVICE_TIP: Final = "Change the connectors, pins and data of the selected device"
+SAVE_AS_DEVICE_NONE: Final = (
+    "Select the connectors of the device on the canvas first (Ctrl+click adds one), then "
+    "choose Save as device… again."
+)
+SAVE_AS_DEVICE_STATUS: Final = (
+    "Check the name and the data of the device, then click Save to library."
+)
 IMPORT_TABLE: Final = "Import table…"
 IMPORT_TABLE_TIP: Final = (
     "Read a device table (.csv or .ods; one row per pin) or a KiCad netlist (.net) and write it "
@@ -1389,6 +1408,7 @@ KICAD_TEXT: Final = (
 )
 KICAD_CONNECTORS: Final = "Connectors of the netlist"
 KICAD_COLUMNS: Final = ("Connector", "Interface", "Type", "Pins", "Note")
+KICAD_PIN_COLUMNS: Final = ("Pin", "Function", "Direction", "Level", "Description")
 FOOTPRINT_EXCLUDED_NOTE: Final = "footprint excluded (library.json)"
 NO_FIELD_NOTE: Final = "no {field} field"
 TO_FILL_IN: Final = "to fill in"
@@ -1400,15 +1420,57 @@ IMPORT: Final = "Import"
 
 # New device
 NEW_DEVICE_TITLE: Final = "New device"
+EDIT_DEVICE_TITLE: Final = "Edit device {name}"
+SAVE_AS_DEVICE_TITLE: Final = "Save as device"
 NEW_DEVICE_TEXT: Final = (
     "Give the device a name and its connectors. Select a connector to type its pins. Type in "
     "the empty last row to add a row; clear the first cell of a row to remove it. Ctrl+V pastes "
-    'a block from a spreadsheet. An empty cell means "not given".'
+    'a block from a spreadsheet. An empty cell means "not given". The tables scroll to the '
+    "right: the box connector, the part and the ICD of each connector, and the signal, role and "
+    "current of each pin."
+)
+EDIT_DEVICE_NOTE: Final = (
+    "Save to library writes the device again. Under another name it is saved as a copy, and "
+    "the device {name} stays as it is."
 )
 DEVICE_NAME: Final = "Device name"
 DEVICE_NAME_PLACEHOLDER: Final = "for example OBC"
-NEW_CONNECTOR_COLUMNS: Final = ("Connector", "Interface", "Type")
-NEW_PIN_COLUMNS: Final = ("Pin", "Function", "Direction", "Level", "Description")
+NEW_CONNECTOR_COLUMNS: Final = (
+    "Connector", "Interface", "Type", "Subtype", "Box connector type", "Box connector gender",
+    "Part number", "Manufacturer", "MPN", "Part ID", "ICD document", "ICD version", "ICD link",
+    "Depth (mm)", "Length measured to", "Max mating cycles", "Pin rows",
+)  # fmt: skip
+#: the tooltips of the headers of the connector table (by column)
+NEW_CONNECTOR_TIPS: Final[dict[int, str]] = {
+    0: "The name of the connector on the device, such as J1",
+    1: "The name of the interface of the connector, such as 28 V power",
+    2: "The harness side: the WireViz type of the connector that plugs in, such as D-sub 9",
+    3: "The harness side: the WireViz subtype, such as female",
+    4: "The connector of the device itself (the box side), in your words",
+    5: "The gender of the connector of the device, in your words",
+    6: "The part number of the harness connector (WireViz pn)",
+    7: "The maker of the harness connector (WireViz and the harness plan)",
+    8: "The part number of the maker (WireViz mpn)",
+    9: "The part of the parts list of the project (config/parts.json)",
+    10: "The ICD of the device that gives this connector",
+    11: "The issue of the ICD",
+    12: "Where the ICD is, as text (a path or a link; it is not opened)",
+    13: "The depth of the connector in mm, for the length of a wire",
+    14: "The point a length is measured to: front or rear",
+    15: "The number of matings the connector is made for",
+    16: 'The rows of pins on the face, such as "1:5 / 6:9"',
+}
+NEW_PIN_COLUMNS: Final = (
+    "Pin", "Signal", "Function", "Direction", "Level", "Role", "Current (A)", "Description",
+    "Contact part", "Colour", "Notes",
+)  # fmt: skip
+NEW_PIN_TIPS: Final[dict[int, str]] = {
+    1: "The signal name of the pin (WireViz pin label), such as +28V",
+    3: "in, out or bidir",
+    5: "What the pin is for, in your words, such as power, return, signal, shield",
+    6: "The current of the pin in A, for the derating rule",
+    9: "The colour code of the pin, such as RD (WireViz pin colour)",
+}
 SAVE_DEVICE: Final = "Save to library"
 SELECT_CONNECTOR_FOR_PINS: Final = "Select a connector to type its pins."
 PINS_OF: Final = "Pins of {cid}"
@@ -1420,6 +1482,28 @@ PASTE_TOO_WIDE: Final = (
 GIVE_DEVICE_NAME: Final = "Give the device a name."
 CANNOT_SAVE_DEVICE: Final = "Not saved: {error}"
 SAVED_DEVICE: Final = "Saved the device {name} to the library ({file})."
+
+# Design > Requirements…
+REQS_TITLE: Final = "Requirements"
+REQS_TEXT: Final = (
+    "The requirement IDs that the project knows, as your requirement tool lists them. The rule "
+    "req-unknown names an ID in a harness or the block diagram that is not here. Type in the "
+    "empty last row to add one; clear the ID to remove it. Ctrl+V pastes the ID and title "
+    "columns from a spreadsheet. Each change is saved at once."
+)
+REQS_TABLE: Final = "Requirements of the project"
+REQS_COLUMNS: Final = ("ID", "Title")
+REQS_FILE: Final = "File: {file}"
+REQS_NEW_FILE: Final = "File: {file} (made with the first requirement)"
+REQS_ID_FIRST: Final = "Type the requirement ID first."
+REQS_SAVED: Final = "Saved: {n} requirements in {file}."
+REQS_SAVED_ONE: Final = "Saved: 1 requirement in {file}."
+REQS_NOT_SAVED: Final = "Nothing changed: {error}"
+REQS_UNREADABLE: Final = (
+    "{error} Correct the file in a text editor or a spreadsheet, then open this window again. "
+    "Nothing is written while the file cannot be read."
+)
+REQS_NO_FOLDER: Final = "Open a harness or choose a project folder first."
 
 # ---- the Pin matrix tab, the pin table in the Inspector, File > Import ---------------------------
 PIN_MATRIX_TABLE: Final = "Pin matrix"

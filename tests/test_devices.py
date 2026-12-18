@@ -104,7 +104,7 @@ def test_a_table_gives_values_on_each_row_or_on_the_first_row(tmp_path: Path) ->
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        (f"{HEAD},colour\n", "row 1: unknown column 'colour'"),
+        (f"{HEAD},shade\n", "row 1: unknown column 'shade'"),
         ("connector,pin,pin\n", "row 1: the column pin is there twice"),
         ("connector,function\nJ1,X\n", "row 1: the column pin is missing"),
         (f"{HEAD}\nJ1,,,1,,output,,\n", "row 2: direction: give one of in, out, bidir"),
@@ -112,7 +112,7 @@ def test_a_table_gives_values_on_each_row_or_on_the_first_row(tmp_path: Path) ->
         (f"{HEAD}\nJ1,,,,,,,\n", "row 2: give the pin"),
         (f"{HEAD}\n,,,1,,,,\n", "row 2: give the connector"),
         (f"{HEAD}\nJ1,A,,1,,,,\n,B,,2,,,,\n", "row 3: connector J1 has the interface 'A'"),
-        (f"{HEAD}\nJ1,,,1,,,,,extra\n", "row 2: the row has more cells than the header"),
+        ("connector,pin\nJ1,1,extra\n", "row 2: the row has more cells than the header"),
         (f"{HEAD}\n", "the file has no pin rows"),
         ("\n\n", "the file has no header row"),
     ],
