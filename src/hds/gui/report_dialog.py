@@ -5,6 +5,7 @@ thread."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QObject, QRunnable, Qt, QThreadPool, Signal
@@ -55,9 +56,18 @@ class ProjectReportDialog(Dialog):
 
     finished = Signal(object)  # the Path written, or None
 
-    def __init__(self, store: DocStore, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        store: DocStore,
+        parent: QWidget | None = None,
+        project: Callable[[], Path | None] | None = None,
+    ) -> None:
         super().__init__(S.REPORT_TITLE, parent)
         self.store = store
+        # the project folder that the window starts in (the Workbench: the System tab while it
+        # shows, else the folder of the open harness: one rule with Go to and Export project,
+        # HF5-26); without it, the folder of the open harness
+        self.project = project
         self.written: Path | None = None
         self._kept: Path | None = None  # where the old filled-in report is kept (HF4-01)
         self._filled_for: Path | None = None
@@ -99,13 +109,16 @@ class ProjectReportDialog(Dialog):
         return not self.write_button.isEnabled()
 
     def present(self) -> None:
-        # the folder of the open harness: a folder filled in for another harness is replaced
-        path = self.store.path
-        if path != self._filled_for and not self.busy:
-            self.folder.edit.setText(str(path.parent) if path is not None else "")
+        # the project folder: a folder filled in for another project is replaced
+        if self.project is not None:
+            folder = self.project()
+        else:
+            folder = self.store.path.parent if self.store.path is not None else None
+        if folder != self._filled_for and not self.busy:
+            self.folder.edit.setText(str(folder) if folder is not None else "")
             self.written = None
             self._show("")
-            self._filled_for = path
+            self._filled_for = folder
         self.check_folder()
         super().present()
 

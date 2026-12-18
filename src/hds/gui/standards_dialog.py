@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -56,6 +56,8 @@ class SaveForm(QDialog):
 
     def __init__(self, parent: QWidget | None = None, name: str = "") -> None:
         super().__init__(parent)
+        # modal to the main window only: the manual (F1) stays readable (HF5-16)
+        self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setWindowTitle(S.STD_SAVE_TITLE)
         form = QFormLayout(self)
         self.name = QLineEdit(name)

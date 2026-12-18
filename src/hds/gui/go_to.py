@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Edit > Go to… (Ctrl+P): one box that finds a harness, a block, a link, a subsystem or a
-requirement ID of the project and opens it (roadmap R76).
+"""Edit > Go to… (Ctrl+P): one box that finds a harness, a block, a link, a subsystem, a
+connector of a harness or a requirement ID of the project and opens it (roadmap R76).
 
 The project is the folder of the open harness, else the folder that the System tab shows. The
 list is made each time the window opens, from the files of that folder only (nothing is stored,
@@ -9,18 +9,25 @@ nothing outside the folder is read):
 
 - the harnesses: the `.yml` files of the folder (not its subfolders, as a rename reads them), by
   file name, the title of the drawing (`metadata.title`), the kind and the links that the
-  sidecar ties them to (`harness.implements`);
+  sidecar ties them to (`harness.implements`); a harness whose sidecar cannot be read says so
+  on its row, with the reason (HF5-15);
+- the connectors of each harness, by name and by what they plug into (`mates_device`,
+  `mates_connector`): Enter opens the harness with the connector selected (HF5-25). Wires and
+  signals are not listed (Edit > Find in the open harness), and the note says so;
 - the block diagram (`system.blocks.yaml`): its links by id, name, type and end blocks (and the
   harnesses that build them), its blocks by name, type, subsystem and library device, its
   subsystems by name;
 - the requirement IDs: one row for each item that names one (a block, a link, a harness, a
   connector or a wire, as the trace matrix lists them), and one row `not traced` for each ID of
-  `config/requirements.csv` that no item names.
+  `config/requirements.csv` that no item names (`not traced in the files that can be read` when
+  a sidecar cannot be read: it may name the ID).
 
 Each row says where the item is, as a path under the project folder (`W117.yml`,
 `system.blocks.yaml`), and the window names the folder: a W117 of an old copy of the project is
 never offered in place of the W117 of this one (the human-factors case of R76). The words of the
 filter must all be in a row, in any order and case; a row whose name is the text comes first.
+On the System tab the links, blocks and subsystems come before the harnesses when they rank the
+same, so that Enter on the first row stays on the tab (HF5-24).
 
 Enter (or a click) closes the window and goes there: a harness opens (after the question about
 unsaved work, as File > Open asks it), with the connector or wire of a requirement selected; a
@@ -29,7 +36,6 @@ traced opens Design > Requirements…. The window only reads files."""
 
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,14 +60,19 @@ HARNESS = "harness"
 LINK = "link"
 BLOCK = "block"
 SUBSYSTEM = "subsystem"
+CONNECTOR = "connector"
 REQUIREMENT = "requirement"
 #: the order of the kinds in the list when the rows rank the same
-KINDS = (HARNESS, LINK, BLOCK, SUBSYSTEM, REQUIREMENT)
+KINDS = (HARNESS, LINK, BLOCK, SUBSYSTEM, CONNECTOR, REQUIREMENT)
+#: the order on the System tab: the items of the diagram before the harnesses, so that Enter on
+#: the first row stays on the tab (HF5-24)
+DIAGRAM_KINDS = (LINK, BLOCK, SUBSYSTEM, HARNESS, CONNECTOR, REQUIREMENT)
 KIND_ICONS = {
     HARNESS: "harness",
     LINK: "link",
     BLOCK: "blocks",
     SUBSYSTEM: "frame",
+    CONNECTOR: "connector",
     REQUIREMENT: "requirements",
 }
 MAX_ROWS = 300  # a longer list is cut; the note says to type more
@@ -91,6 +102,8 @@ class HarnessFile:
     kind: str
     implements: tuple[str, ...]
     meta: Meta | None  # None: no sidecar, or one that cannot be read
+    connectors: tuple[str, ...] = ()  # the connectors of the harness (`connectors` of WireViz)
+    error: str = ""  # why its sidecar cannot be read ("" when it can, or there is none)
 
 
 def harness_files(folder: Path) -> list[Path]:
@@ -99,31 +112,44 @@ def harness_files(folder: Path) -> list[Path]:
     return sorted(files, key=lambda p: natural_key(p.name))
 
 
-def _title(path: Path) -> str:
-    """The title of the drawing (`metadata.title`); "" when there is none or the file cannot be
-    read (the harness is still listed by its name)."""
+def _title_and_connectors(path: Path) -> tuple[str, tuple[str, ...]]:
+    """The title of the drawing (`metadata.title`) and the names of the connectors; "" and ()
+    when there are none or the file cannot be read (the harness is still listed by its
+    name)."""
     try:
         data = load_yaml(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, yaml.YAMLError):
-        return ""
-    metadata = data.get("metadata") if isinstance(data, dict) else None
+        return "", ()
+    if not isinstance(data, dict):
+        return "", ()
+    metadata = data.get("metadata")
     title = metadata.get("title") if isinstance(metadata, dict) else None
-    return str(title).strip() if title not in (None, "") else ""
+    connectors = data.get("connectors")
+    names = tuple(str(c) for c in connectors) if isinstance(connectors, dict) else ()
+    return (str(title).strip() if title not in (None, "") else ""), names
 
 
 def read_harness(path: Path) -> HarnessFile:
-    """The title, the kind and the links of the harness `path` (its sidecar is read as the
-    rules read it; one that cannot be read gives none)."""
+    """The title, the kind, the links and the connectors of the harness `path` (its sidecar is
+    read as the rules read it; one that cannot be read gives none, and `error` says why:
+    HF5-15)."""
     meta: Meta | None = None
-    with contextlib.suppress(MetaError, OSError):
-        meta = load_meta(meta_path_for(path))
+    error = ""
+    sidecar = meta_path_for(path)
+    try:
+        meta = load_meta(sidecar)
+    except (MetaError, OSError) as exc:
+        error = " ".join(str(exc).split()) or type(exc).__name__
     harness = meta.harness if meta is not None else None
+    title, connectors = _title_and_connectors(path)
     return HarnessFile(
         path,
-        _title(path),
+        title,
         (harness.kind or "") if harness is not None else "",
         tuple(harness.implements) if harness is not None else (),
         meta,
+        connectors,
+        error,
     )
 
 
@@ -138,10 +164,31 @@ def _harness_target(h: HarnessFile, open_path: Path | None) -> Target:
         more += S.GO_TO_BUILDS.format(ids=", ".join(h.implements))
     if open_path is not None and h.path.resolve() == open_path.resolve():
         more += S.GO_TO_OPEN_NOW
+    if h.error:
+        more += S.GO_TO_SIDECAR_BROKEN.format(error=h.error)
     title = S.GO_TO_TITLE_PART.format(title=h.title) if h.title else ""
     text = S.GO_TO_HARNESS.format(name=name, title=title, more=more)
     words = _words(name, h.path.name, h.title, h.kind, *h.implements)
     return Target(HARNESS, name, text, h.path.name, words, path=h.path)
+
+
+def _connector_targets(h: HarnessFile) -> list[Target]:
+    """One row per connector of the harness `h`: its name and what it plugs into (the sidecar's
+    `mates_device` and `mates_connector`); Enter opens the harness with it selected (HF5-25)."""
+    name = h.path.name.removesuffix(".yml")
+    out: list[Target] = []
+    for cid in h.connectors:
+        rec = h.meta.connectors.get(cid) if h.meta is not None else None
+        device = (rec.mates_device or "") if rec is not None else ""
+        partner = (rec.mates_connector or "") if rec is not None else ""
+        mates = " ".join(x for x in (device, partner) if x)
+        more = S.GO_TO_MATES.format(mates=mates) if mates else ""
+        text = S.GO_TO_CONNECTOR.format(cid=cid, harness=name, more=more)
+        words = _words(cid, name, device, partner)
+        out.append(
+            Target(CONNECTOR, cid, text, h.path.name, words, path=h.path, items=(f"conn:{cid}",))
+        )
+    return out
 
 
 def _diagram_targets(diagram: Diagram, built: Mapping[str, Sequence[str]]) -> list[Target]:
@@ -229,10 +276,11 @@ def _requirement_targets(
     if known is not None:
         named = {t.name for t in out}
         where = relative(known.path, folder)
+        # a sidecar that cannot be read may name it: never say "no item names it" then (HF5-15)
+        broken = ", ".join(meta_path_for(h.path).name for h in harnesses if h.error)
+        untraced = S.GO_TO_NOT_TRACED_SOME.format(files=broken) if broken else S.GO_TO_NOT_TRACED
         out += [
-            _req_target(r, known.title(r), S.GO_TO_NOT_TRACED, where)
-            for r in known.ids
-            if r not in named
+            _req_target(r, known.title(r), untraced, where) for r in known.ids if r not in named
         ]
     return sorted(out, key=lambda t: natural_key(t.name))  # stable: the items stay in order
 
@@ -268,10 +316,14 @@ def project_targets(
     out = [_harness_target(h, open_path) for h in harnesses]
     if diagram is not None:
         out += _diagram_targets(diagram, links)
+    for h in harnesses:
+        out += _connector_targets(h)
     return out + _requirement_targets(folder, diagram, harnesses, known)
 
 
-def _rank(t: Target, whole: str, words: Sequence[str]) -> tuple[int, int]:
+def _rank(
+    t: Target, whole: str, words: Sequence[str], kinds: Sequence[str] = KINDS
+) -> tuple[int, int]:
     name = t.name.casefold()
     if name == whole:
         rank = 0
@@ -281,18 +333,22 @@ def _rank(t: Target, whole: str, words: Sequence[str]) -> tuple[int, int]:
         rank = 2
     else:
         rank = 3
-    return rank, KINDS.index(t.kind)
+    return rank, kinds.index(t.kind)
 
 
-def go_to_matches(targets: Sequence[Target], text: str) -> list[Target]:
+def go_to_matches(
+    targets: Sequence[Target], text: str, diagram_first: bool = False
+) -> list[Target]:
     """The rows that hold every word of `text` (any order and case): a row named as the text
     first, then a row named as one of the words (`W117 IF-23`), then a row whose name begins with
-    the text, then the rest; within each, harnesses, links, blocks, subsystems, requirements.
-    An empty text keeps every row in that order."""
+    the text, then the rest; within each, harnesses, links, blocks, subsystems, connectors,
+    requirements (`diagram_first`, on the System tab: links, blocks and subsystems before the
+    harnesses, HF5-24). An empty text keeps every row in that order."""
     words = text.casefold().split()
     whole = " ".join(words)
+    kinds = DIAGRAM_KINDS if diagram_first else KINDS
     found = [t for t in targets if all(w in t.words for w in words)]
-    return sorted(found, key=lambda t: _rank(t, whole, words))
+    return sorted(found, key=lambda t: _rank(t, whole, words, kinds))
 
 
 class GoToDialog(ListSearch):
@@ -307,6 +363,7 @@ class GoToDialog(ListSearch):
         index: Callable[[], tuple[Path | None, list[Target]]],
         go: Callable[[Path, Target], bool],
         parent: QWidget | None = None,
+        diagram_first: Callable[[], bool] | None = None,
     ) -> None:
         super().__init__(
             S.GO_TO_WINDOW,
@@ -317,6 +374,7 @@ class GoToDialog(ListSearch):
         )
         self.index = index
         self.go = go
+        self.diagram_first = diagram_first  # the System tab shows: its items first (HF5-24)
         self.folder: Path | None = None
         self.all: list[Target] = []
         self.folder_label = note_label()  # the path can be selected and copied
@@ -338,7 +396,8 @@ class GoToDialog(ListSearch):
     def search(self) -> int:
         """List the rows that match the filter. Returns how many match (also those cut)."""
         self.results.clear()
-        found = go_to_matches(self.all, self.text.text())
+        first = self.diagram_first() if self.diagram_first is not None else False
+        found = go_to_matches(self.all, self.text.text(), first)
         for t in found[:MAX_ROWS]:
             item = QTreeWidgetItem([t.text, t.where])
             item.setIcon(0, icon(KIND_ICONS[t.kind]))

@@ -107,12 +107,17 @@ class DialogCommands(EditCommands):
         """Select the items `keys` of the block diagram and show them (Find on the System tab).
         The System tab stays; an item that is gone says so in the status bar."""
         editor = self.diagram_editor()
+        said = editor.last_message if editor is not None else ""
         shown = [] if editor is None else editor.show_keys(keys)
         if not shown:
             self.show_message(S.NOT_IN_DIAGRAM)
             return False
         more = S.AND_MORE.format(n=len(shown) - 1) if len(shown) > 1 else ""
-        self.show_message(S.SELECTED.format(what=shown[0].partition(":")[2], more=more))
+        text = S.SELECTED.format(what=shown[0].partition(":")[2], more=more)
+        if editor is not None and editor.last_message != said:
+            # what the editor said on the way (a folded subsystem unfolded): kept (HF5-24)
+            text = f"{text} {editor.last_message}"
+        self.show_message(text)
         return True
 
     def _refresh_find(self) -> None:
@@ -140,17 +145,30 @@ class DialogCommands(EditCommands):
         self.commit_edits()
 
         def make() -> GoToDialog:
-            return GoToDialog(self.go_to_index, self.go_to_target, self)
+            return GoToDialog(
+                self.go_to_index,
+                self.go_to_target,
+                self,
+                diagram_first=lambda: self.tabs.currentWidget() is self.system,
+            )
 
         dialog = self._dialog("go_to", make)
         assert isinstance(dialog, GoToDialog)
         return dialog
 
-    def go_to_folder(self) -> Path | None:
-        """The project of Go to…: the folder of the open harness, else the folder of the System
-        tab (None: no project)."""
+    def window_project(self) -> Path | None:
+        """The project of Go to…, Export project… and Project report… (one rule, HF5-26): the
+        project of the System tab while it shows, else the folder of the open harness, else the
+        project of the System tab (None: no project)."""
+        if self.tabs.currentWidget() is self.system and self.system.folder is not None:
+            return Path(self.system.folder)
         folder = self.project_folder() or self.system.folder
-        return Path(folder).resolve() if folder is not None else None
+        return Path(folder) if folder is not None else None
+
+    def go_to_folder(self) -> Path | None:
+        """The project of Go to… (`window_project`, resolved)."""
+        folder = self.window_project()
+        return folder.resolve() if folder is not None else None
 
     def _shown_diagram(self, folder: Path) -> Diagram | None:
         """The block diagram of the System tab when it is the one of `folder` (as it is now,
@@ -210,12 +228,20 @@ class DialogCommands(EditCommands):
         return True
 
     def _go_to_diagram(self, folder: Path, keys: list[str]) -> bool:
+        before = self.system.folder
         if self._shown_diagram(folder) is None and self.show_block_diagram(folder) is None:
             self.show_message(S.GO_TO_NO_DIAGRAM.format(folder=folder))
             return False
         self.tabs.setCurrentWidget(self.system)
         if not self.show_diagram_items(keys):
             return False
+        if before is not None and Path(before).resolve() != folder:
+            # the System tab changed project: say so after what was selected (HF5-26)
+            self.show_message(
+                S.GO_TO_SWITCHED.format(
+                    shown=self.statusBar().currentMessage(), now=folder.name, was=Path(before).name
+                )
+            )
         editor = self.system.editor
         if editor is not None:
             editor.canvas.setFocus()  # the next key acts on the diagram
@@ -231,23 +257,19 @@ class DialogCommands(EditCommands):
     def show_project_report(self) -> ProjectReportDialog:
         """File > Project report…: one .ods file on all harnesses of a folder (works without an
         open harness too)."""
-        dialog = self._dialog("project_report", lambda: ProjectReportDialog(self.store, self))
+        dialog = self._dialog(
+            "project_report",
+            lambda: ProjectReportDialog(self.store, self, project=self.window_project),
+        )
         assert isinstance(dialog, ProjectReportDialog)
         return dialog
 
     def show_export_project(self) -> ProjectExportDialog:
         """File > Export project…: every harness of a folder whose outputs are not current (works
-        without an open harness too). The folder: the project of the System tab, else the folder
-        of the open harness."""
-
-        def project() -> Path | None:
-            if self.system.folder is not None:
-                return self.system.folder
-            return self.store.path.parent if self.store.path is not None else None
-
+        without an open harness too). The folder: `window_project` (HF5-26)."""
         self.commit_edits()
         dialog = self._dialog(
-            "export_project", lambda: ProjectExportDialog(self.store, project, self)
+            "export_project", lambda: ProjectExportDialog(self.store, self.window_project, self)
         )
         assert isinstance(dialog, ProjectExportDialog)
         return dialog
@@ -541,8 +563,17 @@ class DialogCommands(EditCommands):
 
     def show_manual(self, topic: Topic | None = None) -> ManualWindow:
         """Help > User manual (F1): the manual at `topic`, else at the part about the tab
-        that shows. An open manual goes there and comes to the front."""
-        dialog = self._dialog("help", lambda: ManualWindow(self))
+        that shows. An open manual goes there and comes to the front. The manual has no parent
+        (HF5-16): a window that asks something blocks only the main window and its windows, and
+        the manual does not stay above the Workbench. The Workbench keeps it, closes it with
+        its other windows and takes it down with itself."""
+
+        def make() -> ManualWindow:
+            window = ManualWindow(None)
+            self.destroyed.connect(window.deleteLater)
+            return window
+
+        dialog = self._dialog("help", make)
         assert isinstance(dialog, ManualWindow)
         file, anchor = topic if topic is not None else self.help_topic()
         dialog.show_topic(file, anchor)

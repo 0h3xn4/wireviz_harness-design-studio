@@ -96,7 +96,7 @@ WINDOW_TOPICS: dict[str, Topic] = {
     "ExportDialog": (_GS, "export"),
     "FieldsDialog": (_BF, "your-own-fields"),
     "FindDialog": (_GS, "find-an-item-and-show-a-part-of-the-harness"),
-    "GoToDialog": (_GS, "start-the-workbench"),
+    "GoToDialog": (_GS, "work-on-a-big-diagram"),
     "HarnessFieldsDialog": (_MF, "own-fields-of-a-harness"),
     "IcdDialog": (_GS, "check-against-the-icd"),
     "ImportListDialog": (_BF, "import-a-changed-list"),
@@ -108,16 +108,40 @@ WINDOW_TOPICS: dict[str, Topic] = {
     "PinTableDialog": (_GS, "edit-pins-cables-and-shields"),
     "ProjectReportDialog": (_GS, "write-the-project-report"),
     "ProjectUpdateDialog": (_GS, "keep-connectors-in-step-with-the-library"),
-    "RequirementsDialog": (_MF, "requirementscsv"),
+    "RequirementsDialog": (_GS, "list-the-requirements-of-the-project"),
     "JointDialog": (_GS, "add-a-solder-joint"),
     "StandardsDialog": (_GS, "save-and-apply-a-team-standard"),
     "TypesDialog": (_GS, "add-your-own-types"),
     "WaiveDialog": (_GS, "correct-or-waive-a-warning"),
+    # HF5-21: the windows that opened the top of the Quick start
+    "ProjectExportDialog": (_GS, "export-every-harness-of-the-project"),
+    "CommandSearch": (_GS, "start-the-workbench"),  # Help > Find command… is described there
+    "LinkHarnessDialog": (_GS, "build-the-harnesses-from-the-diagram-ait"),
+    "CopiesDialog": (_BF, "draw-and-edit-on-the-system-tab"),
+    "InsertSubsystemDialog": (_BF, "draw-and-edit-on-the-system-tab"),
+    "PortDialog": (_BF, "ports-the-connectors-of-a-block"),
+    "EntryDialog": (_GS, "add-your-own-types"),
+    "FieldForm": (_BF, "your-own-fields"),
+    "HarnessFieldForm": (_MF, "own-fields-of-a-harness"),
+    "SaveForm": (_GS, "save-and-apply-a-team-standard"),
 }
+
+#: The part of the manual for a window of a class that many windows share (`TextDialog`), by
+#: its title.
+TITLE_TOPICS: dict[str, Topic] = {
+    S.BLK_CHECK_TITLE: (_GS, "see-what-the-harnesses-implement"),  # Check of the System tab
+    S.ABOUT_TITLE: (manual.FIRST, ""),
+}
+
+#: The windows that need no part of their own: bases of other windows, and the manual itself.
+#: A test holds every window class of `hds.gui` to `WINDOW_TOPICS` or this list (HF5-21).
+NO_TOPIC = frozenset({"Dialog", "ListSearch", "TextDialog", "ManualWindow", "_Ask"})
 
 
 def window_topic(window: QWidget) -> Topic:
     """The part of the manual about the window `window` (the Quick start for any other)."""
+    if type(window).__name__ not in WINDOW_TOPICS and window.windowTitle() in TITLE_TOPICS:
+        return TITLE_TOPICS[window.windowTitle()]
     for cls in type(window).__mro__:
         if cls.__name__ in WINDOW_TOPICS:
             return WINDOW_TOPICS[cls.__name__]
@@ -248,7 +272,11 @@ class Page(QTextBrowser):
 
 
 class ManualWindow(Dialog):
-    """Help > User manual: a search box, the contents list and the page."""
+    """Help > User manual: a search box, the contents list and the page. The Workbench makes it
+    a window of its own, with no parent (HF5-16): a window that asks something (New harness…,
+    Import list…, Add copies…) blocks only the main window and its windows, so the manual can
+    still be scrolled and searched where F1 invites it, and it does not stay above the
+    Workbench."""
 
     def __init__(self, parent: QWidget | None = None, folder: Path = manual.HELP_DIR) -> None:
         super().__init__(S.MANUAL_TITLE, parent)

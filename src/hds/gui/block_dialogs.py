@@ -44,11 +44,13 @@ from hds.gui.theme import mark
 class _Ask(QDialog):
     """A window that asks before a change of the diagram (modal, as New harness…): resizable,
     and as high as its word-wrapped texts need, up to the screen (as `hds.gui.dialogs.Dialog`:
-    Qt stops at two thirds of the screen, which cuts texts off at 175 and 200 %)."""
+    Qt stops at two thirds of the screen, which cuts texts off at 175 and 200 %). Modal to the
+    main window only, so the manual (F1, a window of its own) can still be read (HF5-16)."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setSizeGripEnabled(True)
+        self.setWindowModality(Qt.WindowModality.WindowModal)
 
     def adjustSize(self) -> None:
         super().adjustSize()

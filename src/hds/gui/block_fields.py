@@ -298,6 +298,8 @@ class FieldForm(QDialog):
         sums: bool = True,
     ) -> None:
         super().__init__(parent)
+        # modal to the main window only: the manual (F1) stays readable (HF5-16)
+        self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setWindowTitle(S.FIELD_ADD_TITLE if old is None else S.FIELD_EDIT_TITLE)
         form = QFormLayout(self)
         self.name = QLineEdit(old.name if old else "")

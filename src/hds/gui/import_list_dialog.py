@@ -68,7 +68,8 @@ class ImportListDialog(_Ask):
         cancel.clicked.connect(self.reject)
         self.box.addLayout(_button_row(self.apply_button, cancel))
         self.setModal(True)
-        self.setWindowModality(Qt.WindowModality.ApplicationModal)
+        # modal to the main window only: the manual (F1) stays readable (HF5-16)
+        self.setWindowModality(Qt.WindowModality.WindowModal)
         self._fill()
         name_controls(self)
 

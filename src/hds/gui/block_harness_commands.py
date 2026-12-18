@@ -214,6 +214,8 @@ class ManyHarnessDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        # modal to the main window only: the manual (F1) stays readable (HF5-16)
+        self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setWindowTitle(S.BLK_MANY_TITLE)
         self.setObjectName("block_new_harnesses")
         self._folder = folder
