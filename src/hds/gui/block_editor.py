@@ -102,7 +102,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hds import block_edit
+from hds import block_edit, project_rename
 from hds.adapter import HarnessView
 from hds.block_harness import (
     EndChoice,
@@ -155,6 +155,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
 from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog, PortDialog
+from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import TextDialog, note_label
 from hds.gui.icons import icon, swatch_icon
 from hds.gui.lookup import Found, find_in_diagram
@@ -229,20 +230,33 @@ class _Step(QUndoCommand):
     selected when the step was undone; both bring those items into view when they are out of
     it. The first redo (the push) selects `selected` (None: what is still there)."""
 
-    def __init__(self, window: BlockEditor, before: Diagram, after: Diagram, text: str) -> None:
+    def __init__(
+        self,
+        window: BlockEditor,
+        before: Diagram,
+        after: Diagram,
+        text: str,
+        files: project_rename.Plan | None = None,
+    ) -> None:
         super().__init__(text)
         self.editor, self.before, self.after = window, before, after
         self.selected: list[str] | None = None
         self.selected_before = list(window.canvas.selected)
+        # the sidecars that follow a rename (R43): written with the step, written back on Undo
+        self.files = files
         self._pushed = False
 
     def redo(self) -> None:
+        if self.files is not None:
+            self.editor.carry_files(self.files, again=self._pushed)
         self.editor._show(self.after, self.selected)
         if self._pushed:
             self.editor.canvas.reveal(self.editor.canvas.selected)
         self._pushed = True
 
     def undo(self) -> None:
+        if self.files is not None:
+            self.editor.carry_files(self.files, back=True)
         self.selected = list(self.editor.canvas.selected)
         self.editor._show(self.before, self.selected_before)
         self.editor.canvas.reveal(self.editor.canvas.selected)
@@ -585,11 +599,7 @@ class Properties(QWidget):
         old, new = name_of(key), field.text().strip()
         if new == old:
             return
-        self._apply(
-            lambda d: d.rename(old, new),
-            S.BLK_UNDO_EDIT.format(name=old),
-            [f"{kind_of(key)}:{new}"],
-        )
+        self.editor.rename(old, new, [f"{kind_of(key)}:{new}"])
 
     def _block(self) -> None:
         key = self.key()
@@ -715,6 +725,9 @@ class BlockEditor(QWidget):
     open_harness_requested = Signal(object)
     #: the types of the project were changed (config/types.json, maybe sidecars)
     types_written = Signal()
+    #: sidecars of the folder were written to follow a rename (R43): the changed values
+    #: (`hds.project_rename.Change`, as they are on disk now)
+    sidecars_written = Signal(list)
     #: a message for the status bar of the Workbench
     message = Signal(str)
     #: the undo steps, the saved state or the read-only state changed (the Workbench actions)
@@ -759,6 +772,7 @@ class BlockEditor(QWidget):
         # every change is written at once; the first write of a session keeps the file as it
         # was opened in system.blocks.yaml.bak (a way back after the session)
         self._backed_up = False
+        self._carrying = False  # the question of a rename is open (R43)
         self.save_error: str | None = None  # why the last write failed (None: saved)
         self.stamp: tuple[int, int] | None = None  # the file as read or written last
         self.last_message = ""
@@ -1715,7 +1729,11 @@ class BlockEditor(QWidget):
 
     # ---- edits -----------------------------------------------------------------------------
     def apply(
-        self, edit: Callable[[Diagram], Diagram], text: str, select: list[str] | None = None
+        self,
+        edit: Callable[[Diagram], Diagram],
+        text: str,
+        select: list[str] | None = None,
+        files: project_rename.Plan | None = None,
     ) -> bool:
         """Make the change `edit` one undo step (written at once). A change that the model
         refuses changes nothing; the status bar tells why. Read-only: nothing changes."""
@@ -1733,10 +1751,71 @@ class BlockEditor(QWidget):
             if select is not None:
                 self.canvas.select(select)
             return False
-        step = _Step(self, self.diagram, after, text)
+        step = _Step(self, self.diagram, after, text, files)
         step.selected = select
         self.undo_stack.push(step)
         return True
+
+    def rename(self, old: str, new: str, select: list[str] | None = None) -> bool:
+        """Rename a block or a subsystem in one undo step. When sidecars of the folder name it
+        (`mates_device`), the person sees the list first and chooses: *Change them too* writes
+        them with the step (Undo writes them back), *Only here* leaves them (R43)."""
+        text = S.BLK_UNDO_EDIT.format(name=old)
+        try:
+            self.diagram.rename(old, new)
+            plan = project_rename.plan_device(self.folder, old, new)
+        except (BlocksError, ValueError):  # the diagram says why
+            return self.apply(lambda d: d.rename(old, new), text, select)
+        files: project_rename.Plan | None = None
+        if not self.read_only and not plan.empty:
+            if self._carrying:
+                return False  # the question is open (the name field lost the focus to it)
+            self._carrying = True
+            try:
+                carry = self.ask_carry(plan, old, new)
+            finally:
+                self._carrying = False
+            if carry:
+                files = plan
+            else:
+                self.show_message(S.CARRY_KEPT.format(files=files_text(plan.files), old=old))
+        return self.apply(lambda d: d.rename(old, new), text, select, files=files)
+
+    def ask_carry(self, plan: project_rename.Plan, old: str, new: str) -> bool:
+        """True when the person changes the sidecars that name `old` too."""
+        return ask_carry(self, plan, old, new, S.CARRY_WHY_BLOCK)
+
+    def carry_files(
+        self, plan: project_rename.Plan, again: bool = False, back: bool = False
+    ) -> None:
+        """Write the sidecars of a rename (`again`: after an Undo; `back`: the Undo itself).
+        A file that changed since is left as it is; the status bar says so."""
+        try:
+            if back:
+                done, left = project_rename.undo(plan)
+            elif again:
+                done, left = project_rename.redo(plan)
+            else:
+                done, left = project_rename.apply(plan), []
+        except OSError as exc:
+            self.show_message(
+                S.CARRY_FAILED.format(error=disk_message(exc, Path(exc.filename or self.folder)))
+            )
+            return
+        names = [p.name for p in done]
+        changes = [c.reverse() if back else c for c in plan.changes if c.path in done]
+        if names:
+            old = plan.changes[0].old
+            self.show_message(
+                S.CARRY_UNDONE.format(files=files_text(names), old=old)
+                if back
+                else S.CARRY_DONE.format(files=files_text(names))
+            )
+        if left:
+            self.show_message(S.CARRY_LEFT.format(files=files_text([p.name for p in left])))
+        self.read_harnesses(force=True)
+        if changes:
+            self.sidecars_written.emit(changes)
 
     def _lines_wanted(self) -> str:
         return RIGHT_ANGLE if self.actions_["right_angle"].isChecked() else STRAIGHT

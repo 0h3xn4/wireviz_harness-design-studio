@@ -1047,8 +1047,9 @@ def _known_requirements(folder: Path, config_arg: str | None) -> tuple[tuple[str
 
 
 def cmd_blocks(args: argparse.Namespace) -> int:
-    """`blocks check|list|export|verify|diff [DIR]`: the block diagram `system.blocks.yaml` of a
-    project. Nothing is written into a harness."""
+    """`blocks check|list|export|verify|diff|rename [DIR]`: the block diagram
+    `system.blocks.yaml` of a project. Nothing is written into a harness `.yml`; only a rename
+    changes the `mates_device` values of the sidecars that name the block."""
     from hds.block_outputs import (
         list_json,
         list_text,
@@ -1062,8 +1063,9 @@ def cmd_blocks(args: argparse.Namespace) -> int:
         return _blocks_diff(Path(args.folder), args)
     folder = _blocks_folder(args)
     diagram = _diagram(folder, getattr(args, "config", None))
-    if args.action == "verify":
-        return _blocks_verify(folder, diagram, args)
+    handler = {"verify": _blocks_verify, "rename": _blocks_rename}.get(args.action)
+    if handler is not None:
+        return handler(folder, diagram, args)
     if args.action == "list":
         if args.export:
             if args.json:
@@ -1154,6 +1156,71 @@ def _blocks_diff(folder: Path, args: argparse.Namespace) -> int:
         _out(f"wrote {write_changes(result, args.export)}")
     sys.stdout.write(result.text())
     return FAIL if result.changed else OK
+
+
+def _blocks_rename(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
+    """`blocks rename OLD NEW`: a block or a subsystem of system.blocks.yaml gets a new name,
+    and each `mates_device: OLD` of the sidecars of the folder with it (not with --only-here).
+    The list comes first; --dry-run writes nothing (roadmap R43)."""
+    from hds import project_rename
+    from hds.blocks import FILE_NAME, blocks_path, dump_blocks
+    from hds.files import atomic_write
+
+    old, new = args.old, args.new.strip()
+    after = diagram.rename(old, new)
+    if after == diagram:
+        _out("nothing to change")
+        return OK
+    what = "subsystem" if diagram.subsystem(old) is not None else "block"
+    _out(f"{FILE_NAME}: {what} {old} -> {new}")
+    plan = project_rename.Plan() if args.only_here else project_rename.plan_device(folder, old, new)
+    for line in plan.lines:
+        _out(line)
+    if args.only_here:
+        _out("--only-here: the sidecars are left as they are")
+    if args.dry_run:
+        _out("dry run: nothing written")
+        return OK
+    atomic_write(blocks_path(folder), dump_blocks(after))
+    project_rename.apply(plan)
+    return OK
+
+
+def cmd_rename_connector(args: argparse.Namespace) -> int:
+    """`rename-connector HARNESS OLD NEW`: connector OLD of the harness gets the name NEW (in
+    its `.yml` and its sidecar), and each `mates_connector: OLD` of the other sidecars of the
+    folder that names this harness (`mates_harness`) with it (not with --only-here). The list
+    comes first; --dry-run writes nothing (roadmap R43)."""
+    from hds import project_rename
+    from hds.yaml_writer import HarnessDoc
+
+    path = Path(args.harness)
+    if not path.is_file():
+        raise FileNotFoundError(f"There is no harness {path}.")
+    doc = HarnessDoc.load(path)
+    old, new = args.old, args.new.strip()
+    if old not in doc.connectors:
+        raise UsageError(f"{path.name} has no connector {old}.")
+    doc.rename_connector(old, new)
+    if new == old:
+        _out("nothing to change")
+        return OK
+    _out(f"{path.name}: connector {old} -> {new}")
+    plan = (
+        project_rename.Plan()
+        if args.only_here
+        else project_rename.plan_connector(path.parent, path.stem, old, new)
+    )
+    for line in plan.lines:
+        _out(line)
+    if args.only_here:
+        _out("--only-here: the other sidecars are left as they are")
+    if args.dry_run:
+        _out("dry run: nothing written")
+        return OK
+    doc.save(path)
+    project_rename.apply(plan)
+    return OK
 
 
 def _blocks_verify(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
@@ -1828,7 +1895,38 @@ def build_parser() -> argparse.ArgumentParser:
         help="the Git revision (a tag, a branch or a commit) to compare with",
     )
     q.add_argument("--export", metavar="FILE", help="also write the changes to a .ods or .txt file")
+    q = acts.add_parser(
+        "rename",
+        help="rename a block or a subsystem, and each mates_device that names it in the sidecars "
+        "of the folder (the list comes first)",
+    )
+    q.add_argument("old", metavar="OLD", help="the name of the block or subsystem now")
+    q.add_argument("new", metavar="NEW", help="its new name")
+    q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=folder_help)
+    q.add_argument("--config", metavar="DIR", help="the config folder (default: DIR/config)")
+    q.add_argument(
+        "--only-here",
+        action="store_true",
+        help="rename in system.blocks.yaml only; the sidecars keep the old name",
+    )
+    q.add_argument("--dry-run", action="store_true", help="show what would change only")
     p.set_defaults(fn=cmd_blocks)
+
+    p = sub.add_parser(
+        "rename-connector",
+        help="rename a connector of a harness, and each mates_connector of the other sidecars "
+        "of the folder that names it (mates_harness; the list comes first)",
+    )
+    p.add_argument("harness", metavar="HARNESS", help="the harness .yml")
+    p.add_argument("old", metavar="OLD", help="the name of the connector now")
+    p.add_argument("new", metavar="NEW", help="its new name")
+    p.add_argument(
+        "--only-here",
+        action="store_true",
+        help="rename in this harness only; the other sidecars keep the old name",
+    )
+    p.add_argument("--dry-run", action="store_true", help="show what would change only")
+    p.set_defaults(fn=cmd_rename_connector)
 
     p = sub.add_parser(
         "types",

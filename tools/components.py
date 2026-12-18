@@ -82,6 +82,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.standards",  # a config folder saved as a team standard, and applied again
         ),
     ),
+    # a renamed block, connector or harness through the sidecars (the span edits of types_edit)
+    ("rename", ("hds.project_rename",)),
     ("edit", ("hds.block_edit",)),  # the canvas edits of the block diagram: its drawing geometry
     ("verify", ("hds.verify_icd",)),  # an ICD wire list against a harness: reads io
     # the box pins of a folder (the nets of verify); the status table of a folder (the rules)
@@ -155,6 +157,10 @@ IO: dict[str, tuple[str, str]] = {
         "`config/types.json`, the block diagram, the sidecars and the kind folders of a project",
         "The same files with a type, model, kind or pin termination renamed or removed everywhere",
     ),
+    "hds.project_rename": (
+        "A renamed block, connector or harness; the sidecars of its project folder",
+        "The sidecars with `mates_device`, `mates_harness` and `mates_connector` changed too",
+    ),
     "hds.vocabulary": (
         "`config/types.json` of a project",
         "`Types`: the shipped and own block types, models, interface types and harness kinds",
@@ -225,6 +231,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.a11y": ("The widgets of a window", "The accessible names of its controls"),
     "hds.gui.app": ("Command line arguments", "The running Workbench"),
     "hds.gui.appicon": ("The logo (package data)", "The window icon and the logo"),
+    "hds.gui.carry_dialog": (
+        "The plan of a rename that other sidecars follow (`hds.project_rename`)",
+        "The question with the list: Change them too or Only here",
+    ),
     "hds.gui.cell_table": ("Rows of text cells, pasted cells", "A table view; edits of cells"),
     "hds.gui.commands": ("Edits of the user", "The document, its undo stack and signals"),
     "hds.gui.dialogs": ("The document, the config folder", "Dialogs; exported files"),

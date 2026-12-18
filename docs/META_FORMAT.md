@@ -146,6 +146,7 @@ connectors:
 - A pair that does not match (no `mates_connector`, the other harness or connector is not there, it does not name this one back, or the pins differ) is the warning `inline-pair` of `drc --project`. It is not a release blocker, because the other harness may not be drawn yet. The link then stays `inline, not traced`.
 - With the label formats of [plan.json](#planjson), the harness name takes the place of the device: `W010:W011:J5`. The heading of the connector in the harness plan reads `mates: harness W011 / J5`.
 - The `.yml` files stay pure WireViz: each harness draws only its own half.
+- A rename keeps the pair: renaming `P5` (Inspector, `rename-connector`) or saving `W010` under a new name in the same folder lists the `mates_connector` or `mates_harness` of the other half and changes it too, when you say so. Renaming a block changes the `mates_device` values that name it the same way. See [Rename a block, a connector or a harness](BLOCKS_FORMAT.md#rename-a-block-a-connector-or-a-harness).
 
 #### Joints
 

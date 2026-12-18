@@ -252,8 +252,12 @@ def judge_events(
     ok_names = {f"{n.lower()}.exe" for n in allowed} | {"cmd.exe", *SYSTEM_CHILDREN}
     steps = [e for e in children.get(audit_pid, []) if ours(e.get("NewProcessName"))]
     todo = [(e, 0) for e in steps]
+    seen: set[int] = set()  # Windows reuses process IDs: take each event once (no loop)
     while todo:
         e, depth = todo.pop(0)
+        if id(e) in seen:
+            continue
+        seen.add(id(e))
         name = str(e.get("NewProcessName", ""))
         processes.append({"program": name, "command_line": e.get("CommandLine", ""),
                           "parent": e.get("ParentProcessName", ""), "depth": depth,

@@ -2169,3 +2169,34 @@ BLK_PORT_LINKED: Final = "Added {id}, {ends}: {name}. Both ports with this inter
 BLK_PORT_LINKED_UNNAMED: Final = (
     "Added {id}, {ends}: the port has no interface name in the library, so give the link a name."
 )
+
+# ---- a rename carried through the project (`hds.gui.carry_dialog`, `hds.project_rename`) -------
+CARRY_TITLE: Final = "Change the other files too?"
+CARRY_TEXT: Final = (
+    "Other files of the project name {old}:\n{lines}\n\nChange them to {new} too? {why}"
+)
+CARRY_WHY_BLOCK: Final = (
+    "If they keep the old name, the System tab shows their links as not built (their harnesses "
+    "name a device that is not in the diagram)."
+)
+CARRY_WHY_CONNECTOR: Final = (
+    "They change when you save {name}. If they keep the old name, the inline pair no longer "
+    "matches (the project check reports it)."
+)
+CARRY_WHY_HARNESS: Final = (
+    "If they keep the old name, they still name {old}.yml, the file under the old name."
+)
+CARRY_MORE: Final = "… and {n} more"
+CARRY_GO: Final = "Change them too"
+CARRY_ONLY: Final = "Only here"
+CARRY_DONE: Final = "{files} changed too (each has a .bak copy)."
+CARRY_KEPT: Final = "Only here: {files} still name {old}."
+CARRY_ON_SAVE: Final = "{files} change too when you save {name}."
+CARRY_UNDONE: Final = "Undo: {old} again in {files}."
+CARRY_LEFT: Final = "Left as they are (changed since): {files}."
+CARRY_FAILED: Final = "The other files could not be changed: {error}"
+CARRY_FOLLOWED: Final = "{name} was changed on disk to follow a rename and was read again."
+CARRY_FOLLOWED_OPEN: Final = (
+    "{name} was changed on disk to follow a rename; your unsaved work has the change too."
+)
+CARRY_UNDO_TEXT: Final = "Follow the rename of {old} to {new}"

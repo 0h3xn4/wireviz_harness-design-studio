@@ -113,6 +113,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds import project_rename
 from hds.adapter import HarnessError, ToolFormatError, config_for
 from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.blocks import BlocksError, Diagram, blocks_path, load_blocks
@@ -126,6 +127,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon
 from hds.gui.block_editor import BlockEditor
+from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.command_search import CommandSearch
 from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id, wire_id
 from hds.gui.device_window import DeviceWindow
@@ -163,7 +165,7 @@ from hds.gui.harness_canvas import (
     shapes_rect,
 )
 from hds.gui.icons import icon
-from hds.gui.inspector import Inspector, set_harness_meta
+from hds.gui.inspector import Inspector, set_connector_meta, set_harness_meta
 from hds.gui.library_window import LibraryWindow
 from hds.gui.lookup import FilterOption, Found, filter_options
 from hds.gui.pin_matrix_tab import PinMatrixTab
@@ -175,7 +177,7 @@ from hds.gui.status_fields import StatusFields
 from hds.gui.system_tab import SystemTab
 from hds.gui.theme import current_theme, mark
 from hds.gui.wires_table import WiresTable
-from hds.meta import MetaError, Point
+from hds.meta import MetaError, Point, meta_path_for
 from hds.signal_names import BUILT_IN, Naming, naming_of
 from hds.vocabulary import SHIPPED, Types
 from hds.yaml_writer import DocError, HarnessDoc
@@ -536,6 +538,7 @@ class MainWindow(QMainWindow):
         self.system.new_harness_requested.connect(self.new_harness_from_links)
         self.system.implement_requested.connect(self.implement_interfaces)
         self.system.types_written.connect(self.types_written)
+        self.system.sidecars_written.connect(self.sidecars_followed)
         self.system.choose_requested.connect(lambda: self.open_project())
         self.system.create_requested.connect(lambda: self.create_project_diagram())
         self.system.editor_changed.connect(self._update_state)
@@ -555,6 +558,7 @@ class MainWindow(QMainWindow):
         self.store.changed.connect(self._fill_filter)
         self.inspector.pin_table_requested.connect(self.show_pin_table)
         self.inspector.diagram_requested.connect(self.show_in_block_diagram)
+        self.inspector.connector_renamed.connect(self.connector_renamed)
         self.store.path_changed.connect(self._tell_system)
         self.store.changed.connect(self._update_block_action)
         self.store.path_changed.connect(self._update_block_action)
@@ -1735,6 +1739,7 @@ class MainWindow(QMainWindow):
                 return False
             lock = free
         moved = path != self.store.path
+        before, carry = self.store.path, dict(self.store.carry)
         try:
             self.store.save(path)
         except OSError as exc:
@@ -1750,12 +1755,100 @@ class MainWindow(QMainWindow):
             folder = self.config_next_to(path)
             if folder is not None:
                 self.set_config_dir(folder)
+        note = self.carry_after_save(before, path, carry)
         waiting = self.wires.waiting_rows()
         if waiting:
-            self.show_message(S.SAVED_ROWS_WAIT.format(name=path.name, n=waiting))
+            self.show_message(S.SAVED_ROWS_WAIT.format(name=path.name, n=waiting) + note)
         else:
-            self.show_message(S.SAVED.format(name=path.name))
+            self.show_message(S.SAVED.format(name=path.name) + note)
         return True
+
+    # ---- a rename that the other sidecars follow (R43) ----------------------------------------
+    def ask_carry(self, plan: project_rename.Plan, old: str, new: str, why: str) -> bool:
+        """True when the person changes the other sidecars that name `old` too."""
+        return ask_carry(self, plan, old, new, why)
+
+    def connector_renamed(self, old: str, new: str) -> None:
+        """A connector of the open harness got a new name: when other sidecars of the folder
+        name it (an inline pair), the person sees the list and chooses. They follow at the next
+        save of the harness, so that the files on disk always agree."""
+        path, carry = self.store.path, self.store.carry
+        if path is None:
+            return  # a harness without a file name: no other sidecar can name it
+        if any(v == old for v in carry.values()):  # the person said yes before: it follows
+            self.store.carry = project_rename.follow(carry, old, new)
+            return
+        try:
+            plan = project_rename.plan_connector(path.parent, path.stem, old, new)
+        except project_rename.ProjectRenameError:
+            return
+        if plan.empty:
+            return
+        why = S.CARRY_WHY_CONNECTOR.format(name=path.name)
+        if self.ask_carry(plan, old, new, why):
+            self.store.carry = project_rename.follow(carry, old, new)
+            self.show_message(S.CARRY_ON_SAVE.format(files=files_text(plan.files), name=path.name))
+        else:
+            self.show_message(S.CARRY_KEPT.format(files=files_text(plan.files), old=old))
+
+    def carry_after_save(self, before: Path | None, path: Path, carry: dict[str, str]) -> str:
+        """After a save: the other sidecars of the folder follow the connector renames that the
+        person chose to carry (`carry`), and, after Save as under a new name in the same folder,
+        the new file name when the person says so. Returns the note for the status bar ("" when
+        nothing changed)."""
+        if before is None or before.parent.resolve() != path.parent.resolve():
+            return ""  # a new file, or another folder: no sidecar there names this harness
+        doc = self.store.doc
+        moves = {k: v for k, v in carry.items() if v in doc.connectors and k not in doc.connectors}
+        try:
+            plan = project_rename.plan_harness(path.parent, before.stem, path.stem, moves)
+        except project_rename.ProjectRenameError:
+            return ""
+        if plan.empty:
+            return ""
+        if before.stem != path.stem:  # Save as: the old file stays, so ask
+            why = S.CARRY_WHY_HARNESS.format(old=before.stem)
+            if not self.ask_carry(plan, before.stem, path.stem, why):
+                return " " + S.CARRY_KEPT.format(files=files_text(plan.files), old=before.stem)
+        try:
+            done = project_rename.apply(plan)
+        except OSError as exc:
+            self.show_error(S.CARRY_FAILED.format(error=disk_message(exc, path)))
+            return ""
+        self.system.refresh()
+        return " " + S.CARRY_DONE.format(files=files_text([p.name for p in done])) if done else ""
+
+    def sidecars_followed(self, changes: list[project_rename.Change]) -> None:
+        """Sidecars of the folder were written to follow a rename of the block diagram. When one
+        of them is the sidecar of the open harness: saved work is read again; unsaved work gets
+        the same values as one undo step, so that its save keeps them."""
+        path = self.store.path
+        if path is None:
+            return
+        meta = meta_path_for(path).resolve()
+        mine = [c for c in changes if c.path.resolve() == meta]
+        if not mine or not self.store.disk_changed():
+            return
+        if self.store.is_saved:
+            try:
+                self.store.reload()
+            except OPEN_ERRORS as exc:
+                self.store.accept_disk()
+                self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
+                return
+            self.show_message(S.CARRY_FOLLOWED.format(name=path.name))
+            return
+
+        def edit(doc: HarnessDoc) -> bool:
+            for c in mine:
+                rec = doc.meta.connector(c.connector) if c.connector in doc.connectors else None
+                if rec is not None and getattr(rec, c.key) == c.old:
+                    set_connector_meta(doc, c.connector, c.key, c.new)
+            return True
+
+        self.store.apply(S.CARRY_UNDO_TEXT.format(old=mine[0].old, new=mine[0].new), edit)
+        self.store.accept_disk()
+        self.show_message(S.CARRY_FOLLOWED_OPEN.format(name=path.name))
 
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt name)
         """The first show: the last work of the start card holds the keyboard focus (Enter

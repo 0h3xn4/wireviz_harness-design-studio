@@ -548,6 +548,20 @@ def test_the_windows_events_of_the_audited_programs() -> None:
     ]
 
 
+def test_a_reused_process_id_does_not_loop_the_process_tree() -> None:
+    """Windows reuses process IDs: a later 4688 event can name as creator a PID that an
+    ancestor had. The tree walk takes each event once, so it ends (a run on CI went on for
+    23 minutes and stopped with a MemoryError)."""
+    ow = _tool("offline_audit_windows")
+    events = _events() + [
+        {"Id": 4688, "ProcessId": "0x1004", "NewProcessId": "0xfa0", "NewProcessName": DOT,
+         "ParentProcessName": DOT, "CommandLine": "dot -V"},
+    ]  # fmt: skip
+    judged = ow.judge_events(events, [PY, DOT], audit_pid=0x3E8, allowed=["dot"])
+    names = [Path(p["program"].replace("\\", "/")).name for p in judged["processes"]]
+    assert names == ["python.exe", "dot.exe", "conhost.exe", "curl.exe", "dot.exe"]
+
+
 def test_the_windows_settings_scripts() -> None:
     ow = _tool("offline_audit_windows")
     fw = ow.firewall_script([PY, DOT])

@@ -21,6 +21,7 @@ Draw, edit and use it on the **System** tab of the Workbench: **Block diagram** 
 - [Requirement IDs](#requirement-ids)
 - [The check](#the-check)
 - [Draw and edit on the System tab](#draw-and-edit-on-the-system-tab)
+- [Rename a block, a connector or a harness](#rename-a-block-a-connector-or-a-harness)
 - [Harnesses against the diagram](#harnesses-against-the-diagram)
 - [Connect the dots: status and new harnesses](#connect-the-dots-status-and-new-harnesses)
 - [From a link to its harness](#from-a-link-to-its-harness)
@@ -265,6 +266,23 @@ Every change is written to `system.blocks.yaml` at once, undo and redo too; the 
 Everyone may edit: there is no edit mode. While a Workbench shows the diagram, a lock file `.system.blocks.yaml.lock` is next to the file. A second Workbench shows the diagram read-only, with a line that says who has it, and **Edit anyway** (the last change saved wins). A file changed by another program (Git, a text editor) is read again when the Workbench comes back to the front.
 
 The System tab writes the places of every block and subsystem (`x`, `y`, `width`, `height`) into the file. A file without places opens with the automatic layout; the first change writes it.
+
+## Rename a block, a connector or a harness
+
+Names stay editable: when OBC becomes `OBC-A` because a redundant copy comes in, or a connector gets a new name, the harnesses that name it follow. A harness names what it plugs into in its sidecar: `mates_device` (a block, by name), `mates_harness` (another harness of the folder, by its file name without `.yml`) and `mates_connector` (the connector of that harness). Before anything changes, a window lists every value of the other sidecars that names the old name, one line each (`W001.meta.yaml: J1 mates_device OBC -> OBC-A`), with two buttons:
+
+- **Change them too** (the default): those values get the new name. Each sidecar keeps a `.bak` copy; only those values change, so its comments and its layout stay. The harness `.yml` files never change.
+- **Only here** (also Esc): only the name you typed changes. The other sidecars keep the old name: `blocks verify` then shows those harnesses as `not-in-diagram`, and `drc --project` reports an inline pair as `inline-pair`.
+
+No window comes when no other sidecar names the old name.
+
+| You rename | Where | The other sidecars that follow |
+| --- | --- | --- |
+| A block or a subsystem | **Name** in the Properties of the System tab; `blocks rename OLD NEW` | Each `mates_device: OLD`. They change at once, with the diagram, as one undo step: `Ctrl+Z` writes them back (a sidecar changed since is left as it is, and the status bar says so). |
+| A connector | **ID** in the Inspector; `rename-connector HARNESS OLD NEW` | Each `mates_connector: OLD` beside `mates_harness` naming this harness (the other half of an inline pair). In the Workbench they change when you save the harness, so the files on disk always agree; **Undo** of the rename before the save leaves them. |
+| A harness | **File > Save as…** under a new name in the same folder | Each `mates_harness` naming the old file name (and the `mates_connector` of a connector renamed before the save). The old file stays on disk, so the window asks each time. A save into another folder changes nothing. |
+
+When the harness open in the Workbench follows a block rename, saved work is read again; unsaved work gets the new value as one undo step, so its save keeps it. Only the sidecars of the project folder itself are read (the same folder as `blocks verify`, not subfolders). A sidecar that cannot be read is listed and left as it is.
 
 ## Harnesses against the diagram
 
