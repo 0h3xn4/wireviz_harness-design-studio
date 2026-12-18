@@ -42,6 +42,42 @@ def _bench(folder: Path) -> Path:
     return folder / "bench.yml"
 
 
+def _write_results(path: Path, results: list[str]) -> None:
+    """Write `results` into the *Result* cells of the first tests of the plan, as a person does
+    in LibreOffice (the GUI job runs without tests/ on the path, so not from test_plan_results)."""
+    import re
+    import zipfile
+    from xml.etree import ElementTree as ET
+
+    ns = {
+        "office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0",
+        "table": "urn:oasis:names:tc:opendocument:xmlns:table:1.0",
+        "text": "urn:oasis:names:tc:opendocument:xmlns:text:1.0",
+    }
+
+    def q(prefix: str, name: str) -> str:
+        return f"{{{ns[prefix]}}}{name}"
+
+    with zipfile.ZipFile(path) as z:
+        items = [(i, z.read(i.filename)) for i in z.infolist()]
+    xml = dict((i.filename, d) for i, d in items)["content.xml"].decode("utf-8")
+    for prefix, uri in re.findall(r'xmlns:([\w-]+)="([^"]+)"', xml):
+        ET.register_namespace(prefix, uri)
+    root = ET.fromstring(xml)
+    sheet = next(t for t in root.iter(q("table", "table")) if t.get(q("table", "name")) == "Test")
+    todo = list(results)
+    for row in sheet.iter(q("table", "table-row")):
+        cells = [c for c in row if c.tag == q("table", "table-cell")]
+        if todo and len(cells) > 7 and "".join(cells[6].itertext()) in ("continuity", "isolation"):
+            cells[7].set(q("office", "value-type"), "string")
+            ET.SubElement(cells[7], q("text", "p")).text = todo.pop(0)
+    assert not todo, "fewer tests than results"
+    new = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    with zipfile.ZipFile(path, "w") as z:
+        for info, data in items:
+            z.writestr(info, new if info.filename == "content.xml" else data)
+
+
 class Answers:
     """The answers to the questions of the Export window, and the questions asked."""
 
@@ -146,15 +182,13 @@ def test_replacing_a_filled_plan_names_its_results_and_keeps_it(
 ) -> None:
     """HF3-04: the replace question says how many written test results the plan holds, and the
     export keeps the old plan as <stem>.results-<date>.ods."""
-    from test_plan_results import edit_test_sheet
-
     window.open_file(_bench(tmp_path / "lead"))
     dialog = window.show_export()
     out = tmp_path / "out"
     dialog.folder.edit.setText(str(out))
     assert dialog.export(wait=True) is not None
     plan = out / "bench.ods"
-    edit_test_sheet(plan, ["PASS", "FAIL"])
+    _write_results(plan, ["PASS", "FAIL"])
     filled = plan.read_bytes()
     texts: list[str] = []
 
