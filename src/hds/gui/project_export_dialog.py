@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Literal
 
 from PySide6.QtCore import QCoreApplication, QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHeaderView,
@@ -26,6 +27,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
+from hds.gui.icons import icon
 from hds.gui.theme import mark
 from hds.project_export import (
     CURRENT,
@@ -37,6 +39,12 @@ from hds.project_export import (
 )
 
 Replace = Literal["replace", "others", "cancel"]
+SUMMARY_LINES = 8  # the summary box grows to this many lines, then it scrolls
+MIN_ROWS = 10  # the list shows at least this many rows
+
+
+def _es(n: int) -> str:
+    return "" if n == 1 else "es"
 
 
 class _Relay(QObject):
@@ -138,9 +146,11 @@ class ProjectExportDialog(Dialog):
         self.table.verticalHeader().setVisible(False)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header.setStretchLastSection(True)
+        # Why takes only the room left (its text is the tooltip too): it was the widest column
+        # and mostly empty (VIS3-17)
+        header.setSectionResizeMode(self.COL_WHY, QHeaderView.ResizeMode.Stretch)
         self.table.setMinimumWidth(self.table.fontMetrics().averageCharWidth() * 90)
-        self.table.setMinimumHeight(self.table.fontMetrics().lineSpacing() * 10)
+        self.table.setMinimumHeight(self._rows_height(MIN_ROWS))
         self.table.itemChanged.connect(lambda _item: self._count())
         self.box.addWidget(self.table, 1)
         self.outcome = note_label()
@@ -150,10 +160,10 @@ class ProjectExportDialog(Dialog):
         self.summary.setReadOnly(True)
         self.summary.setAccessibleName(S.PEXP_SUMMARY)
         self.summary.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
-        self.summary.setFixedHeight(self.summary.fontMetrics().lineSpacing() * 8)
+        self.summary.setFixedHeight(self._summary_height(1))
         self.summary.setVisible(False)
         self.box.addWidget(self.summary)
-        self.export_button = QPushButton(S.PEXP_EXPORT.format(n=0))
+        self.export_button = QPushButton(S.PEXP_EXPORT.format(n=0, es="es"))
         mark(self.export_button, "primary")
         self.export_button.setEnabled(False)
         self.export_button.clicked.connect(lambda _checked=False: self.export())
@@ -202,7 +212,7 @@ class ProjectExportDialog(Dialog):
 
     def _count(self) -> None:
         n = len(self.chosen())
-        self.export_button.setText(S.PEXP_EXPORT.format(n=n))
+        self.export_button.setText(S.PEXP_EXPORT.format(n=n, es=_es(n)))
         self.export_button.setEnabled(n > 0 and not self.busy)
 
     def _unsaved_in(self, folder: Path) -> str | None:
@@ -216,6 +226,52 @@ class ProjectExportDialog(Dialog):
         self.outcome.setVisible(bool(line))
         self.summary.setPlainText("\n".join(lines))
         self.summary.setVisible(bool(lines))
+        # as high as its lines, up to SUMMARY_LINES; then it scrolls (VIS3-04)
+        self.summary.setFixedHeight(self._summary_height(len(lines)))
+        self._fit_minimum()
+
+    # ---- the size of the window (VIS3-03, VIS3-04) ----------------------------------------------
+    def _rows_height(self, rows: int) -> int:
+        """The height of the list with `rows` rows and its header."""
+        t = self.table
+        row = t.verticalHeader().defaultSectionSize()
+        return t.horizontalHeader().sizeHint().height() + rows * row + 2 * t.frameWidth()
+
+    def _summary_height(self, lines: int) -> int:
+        box = self.summary
+        n = max(1, min(lines, SUMMARY_LINES))
+        margins = box.contentsMargins().top() + box.contentsMargins().bottom()
+        return box.fontMetrics().lineSpacing() * n + 2 * box.frameWidth() + margins + 8
+
+    def _fit_minimum(self) -> None:
+        """The smallest height of the window for its width: the wrapped result line, the
+        summary box and the button row always fit below the list (they lay over the list rows
+        when the window was made lower: VIS3-03)."""
+        layout = self.layout()
+        if layout is None:
+            return
+        need = layout.totalMinimumHeightForWidth(self.width())
+        if need > 0 and need != self.minimumHeight():
+            self.setMinimumHeight(need)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():  # the result line wraps anew
+            self._fit_minimum()
+
+    def _fit_rows(self) -> None:
+        """Open as high as all rows of the list need, up to two thirds of the screen: 5 of 14
+        rows showed at first (VIS3-04)."""
+        screen = self.screen()
+        if screen is None or self.table.rowCount() == 0:
+            return
+        more = self._rows_height(self.table.rowCount()) - self.table.height()
+        if more <= 0:
+            return
+        cap = screen.availableGeometry().height() * 2 // 3
+        want = min(self.height() + more, max(cap, self.minimumHeight()))
+        if want > self.height():
+            self.resize(self.width(), want)
 
     def _set_busy(self, on: bool) -> None:
         self._busy_now = on
@@ -254,18 +310,22 @@ class ProjectExportDialog(Dialog):
         self.listing = result
         self._unsaved = self._unsaved_in(result.folder)
         self._fill(result)
-        need = len(result.needed)
-        line = (
-            S.PEXP_NEED.format(n=need, total=len(result.items))
-            if need
-            else S.PEXP_ALL_CURRENT.format(total=len(result.items))
-        )
+        # the ticked ones: an open harness with unsaved changes is not ticked
+        need, total = len(self.chosen()), len(result.items)
+        if need and self._summary:  # read again after an export (VIS3-05)
+            line = S.PEXP_NEED_AGAIN.format(n=need, need="needs" if need == 1 else "need")
+        elif need:
+            are = "is" if need == 1 else "are"
+            line = S.PEXP_NEED.format(n=need, total=total, es=_es(total), are=are)
+        else:
+            line = S.PEXP_ALL_CURRENT.format(total=total, es=_es(total))
         if self._unsaved is not None:
             line += " " + S.PEXP_UNSAVED.format(name=self._unsaved)
         if self._summary:
             line = f"{self._summary} {line}"
         self._show(line, self._lines)
         self.adjustSize()
+        self._fit_rows()
 
     def _fill(self, listing: ProjectListing) -> None:
         self.table.blockSignals(True)
@@ -281,16 +341,22 @@ class ProjectExportDialog(Dialog):
                 cell.setFlags(Qt.ItemFlag.NoItemFlags)  # cannot be exported now: no box to tick
             self.table.setItem(n, self.COL_FILE, cell)
             state = S.PEXP_STATE_UNSAVED if unsaved else item.state
-            self.table.setItem(n, self.COL_STATE, self._text(state))
+            state_cell = self._text(state)
+            if item.guarded and not unsaved:  # Export stops to ask about it (VIS3-17)
+                state_cell.setIcon(icon("warning", "status.caution"))
+                state_cell.setToolTip(f"{state}: {S.PEXP_GUARDED_TIP}")
+            self.table.setItem(n, self.COL_STATE, state_cell)
             where = item.out_dir
             try:
-                shown = where.resolve().relative_to(listing.folder.resolve()).as_posix() or "."
+                rel = where.resolve().relative_to(listing.folder.resolve()).as_posix()
+                shown = rel if rel not in ("", ".") else S.PEXP_ROOT
             except ValueError:
                 shown = str(where)
             self.table.setItem(n, self.COL_FOLDER, self._text(shown))
             why = list(item.notes)
             if item.filled:
-                why.append(S.PEXP_FILLED.format(n=item.filled))
+                k = item.filled
+                why.append(S.PEXP_FILLED.format(n=k, s="" if k == 1 else "s"))
             self.table.setItem(n, self.COL_WHY, self._text("; ".join(why)))
         self.table.blockSignals(False)
         self.table.resizeColumnsToContents()
@@ -311,7 +377,8 @@ class ProjectExportDialog(Dialog):
         for item in items:
             for name in item.changed:
                 if name == f"{item.stem}.ods" and item.filled:
-                    lines.append(S.PEXP_HOLDS.format(name=name, n=item.filled))
+                    k = item.filled
+                    lines.append(S.PEXP_HOLDS.format(name=name, n=k, s="" if k == 1 else "s"))
                 else:
                     lines.append(S.PEXP_CHANGED.format(name=name))
         box = QMessageBox(self)
@@ -384,7 +451,8 @@ class ProjectExportDialog(Dialog):
             key=lambda d: (0 if d.failed else 2 if d.skipped else 1, d.item.file),
         )
         summary = listing.summary(everything, unsaved)
-        self._summary = summary
+        # the counts only above the list; the names are in the summary box (VIS3-05)
+        self._summary = listing.summary(everything, unsaved, names=False)
         self._lines = [d.line(listing.folder) for d in everything]
         if unsaved:
             self._lines.insert(0, S.PEXP_UNSAVED_LINE.format(name=unsaved[0]))

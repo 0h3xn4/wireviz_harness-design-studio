@@ -476,7 +476,10 @@ def test_the_check_shows_the_diagram_and_the_harnesses_of_the_folder(
     window = _open(project, qtbot)
     dialog = window.show_check()
     text = dialog.text.text()
-    assert text.startswith("The block diagram:\nThe block diagram has no problem.")
+    # the first line counts the findings of the harnesses (VIS3-08), then the parts follow
+    head, rest = text.split("\n\n", 1)
+    assert head.startswith("Found ") and "not-in-diagram EGSE" in head
+    assert rest.startswith(f"The block diagram:\n{S.BLK_CHECK_DIAGRAM_CLEAN}")
     assert "IF-4  PCDU - OBC: 28 V power (power): FM: open" in text
     assert "not-in-diagram EGSE" in text and "not-planned OBC - PCDU" in text
     assert not dialog.isModal()

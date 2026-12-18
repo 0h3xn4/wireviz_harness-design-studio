@@ -253,3 +253,5 @@ def test_export_item_never_raises(project: Path, monkeypatch: pytest.MonkeyPatch
     assert done.failed and done.line(project) == "W101.yml: failed: disk full"
     assert "1 failed: W101.yml" in listing.summary([done])
     assert "2 not chosen: W102.yml, W103.yml" in listing.summary([done])
+    counts = listing.summary([done], names=False)  # the window lists the names (VIS3-05)
+    assert "1 failed;" in counts and "2 not chosen." in counts and "W10" not in counts

@@ -50,7 +50,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QAction,
     QBrush,
@@ -316,6 +316,7 @@ class BlockCanvas(QGraphicsView):
         # a fit asked for while the canvas was hidden (a harness opened first): its viewport had
         # no real size, so the fit is done again when the canvas shows (VIS3-10)
         self._fit_on_show = False
+        self._fitted_at = QSize()  # the size of the canvas at the last of these fits
         self.port_items: dict[tuple[str, str], tuple[QGraphicsPathItem, QPointF]] = {}
         self._ghosts: list[QGraphicsItem] = []
         self._pan_from: QPoint | None = None
@@ -889,10 +890,15 @@ class BlockCanvas(QGraphicsView):
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
-        self._fit_when_shown()  # the splitter of the tab gives the canvas its size in steps
+        # the splitter of the tab gives the canvas its size in steps; only a new size of the
+        # canvas itself counts (a scroll bar that comes or goes resizes the viewport: a fit on
+        # that could swing between the two sizes)
+        if self.size() != self._fitted_at:
+            self._fit_when_shown()
 
     def _fit_when_shown(self) -> None:
         if self._fit_on_show and self.isVisible():
+            self._fitted_at = self.size()
             self._fit_view()
 
     def wheelEvent(self, event: QWheelEvent) -> None:

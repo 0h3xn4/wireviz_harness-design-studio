@@ -1205,15 +1205,22 @@ PEXP_TEXT: Final = (
 )
 PEXP_FOLDER: Final = "Project folder (the folder of the harnesses)"
 PEXP_COLUMNS: Final = ("Harness", "Outputs", "Output folder", "Why")
-PEXP_EXPORT: Final = "Export {n} harness(es)"
+PEXP_ROOT: Final = "(project folder)"  # the output folder is the project folder itself
+PEXP_GUARDED_TIP: Final = (
+    "Export asks first: outputs of this harness were changed after the last export, or its "
+    "plan holds written test results."
+)
+PEXP_EXPORT: Final = "Export {n} harness{es}"
 PEXP_READING: Final = "Reading the harnesses of {folder}…"
 PEXP_NO_LIST: Final = "The harnesses cannot be listed: {error}"
-PEXP_NEED: Final = "{n} of {total} harness(es) are not current and are ticked."
-PEXP_ALL_CURRENT: Final = "The outputs of all {total} harness(es) are current."
+PEXP_NEED: Final = "{n} of {total} harness{es} {are} not current and {are} ticked."
+# after an export the list is read again: the ones still not current are ticked again (VIS3-05)
+PEXP_NEED_AGAIN: Final = "{n} still {need} an export (ticked again)."
+PEXP_ALL_CURRENT: Final = "The outputs of all {total} harness{es} are current."
 PEXP_UNSAVED: Final = "{name} has changes that are not saved: save it first to export it."
 PEXP_STATE_UNSAVED: Final = "unsaved changes"
 PEXP_UNSAVED_LINE: Final = "{name}: not exported, it has changes that are not saved"
-PEXP_FILLED: Final = "its plan holds {n} written test result(s)"
+PEXP_FILLED: Final = "its plan holds {n} written test result{s}"
 PEXP_RUNNING: Final = "Exporting {name} ({k} of {n})…"
 PEXP_SUMMARY: Final = "What the last export did"
 PEXP_STOPPED: Final = "The export stopped: {error}"
@@ -1222,9 +1229,9 @@ PEXP_CANCELLED: Final = "Nothing was exported."
 PEXP_REPLACE_TITLE: Final = "Replace changed outputs?"
 PEXP_REPLACE_TEXT: Final = (
     "The export replaces these files:\n{files}\n\nA plan with written test results is kept "
-    "as <name>.results-<date>.ods next to it. Save a copy of any other changed file first."
+    "as <name>.results\u2011<date>.ods next to it. Save a copy of any other changed file first."
 )
-PEXP_HOLDS: Final = "{name} holds {n} written test result(s)"
+PEXP_HOLDS: Final = "{name} holds {n} written test result{s}"
 PEXP_CHANGED: Final = "{name} was changed after the last export"
 PEXP_REPLACE_GO: Final = "Replace and keep copies"
 PEXP_REPLACE_OTHERS: Final = "Export the others"
