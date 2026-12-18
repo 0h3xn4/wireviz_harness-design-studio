@@ -5,14 +5,57 @@ here has the `gui` marker, and no test can block on a question box or a file dia
 
 from __future__ import annotations
 
+import atexit
 import inspect
 import os
 import re
+import shutil
+import subprocess
 import sys
+from collections.abc import Iterator, MutableMapping
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from collections.abc import Iterator  # noqa: E402
+XVFB_ENV = "HDS_XVFB_PER_WORKER"  # CI: each pytest-xdist worker gets an X server of its own
+XVFB_SCREEN = "1920x1200x24"
+
+
+def own_x_server(environ: MutableMapping[str, str] = os.environ) -> str | None:
+    """Start an Xvfb server for this test process and point DISPLAY at it; return the display.
+
+    The parallel workers on one X server steal the active window and the focus from each other,
+    and a window of one worker hides the window of another (Qt then counts it as not exposed and
+    paints nothing): the cause of the xcb GUI tests that failed now and then (R-BLD-29). Only
+    when `HDS_XVFB_PER_WORKER` is set, under xcb, in a pytest-xdist worker and with Xvfb on the
+    PATH; else the display stays as it is."""
+    if not environ.get(XVFB_ENV) or environ.get("QT_QPA_PLATFORM") != "xcb":
+        return None
+    if not environ.get("PYTEST_XDIST_WORKER"):
+        return None
+    xvfb = shutil.which("Xvfb")
+    if xvfb is None:
+        return None
+    read, write = os.pipe()
+    server = subprocess.Popen(  # the X server is a local process (no network: -nolisten tcp)
+        [xvfb, "-displayfd", str(write), "-screen", "0", XVFB_SCREEN, "-nolisten", "tcp"],
+        pass_fds=(write,),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    os.close(write)
+    with os.fdopen(read) as pipe:
+        number = pipe.readline().strip()  # Xvfb writes its display number once it is ready
+    if not number:
+        server.kill()
+        raise RuntimeError("Xvfb did not start")
+    atexit.register(server.terminate)
+    display = f":{number}"
+    environ["DISPLAY"] = display
+    return display
+
+
+own_x_server()
+
 from pathlib import Path  # noqa: E402
 
 import pytest  # noqa: E402
