@@ -48,7 +48,7 @@ The rules are in the order of the report.
 | `wire-direction` | — | error (warning when a direction comes from a signal name) | A net joins two outputs, or only inputs. A direction that the sidecar states is a fact: a conflict of stated directions is an error. Where a pin states no direction, a transmit or receive word in its signal name (TX, RX, TXD, RXD, DOUT, DIN, MOSI, MISO, SDO, SDI) gives the direction: a conflict that comes from such a name is a warning. A name that carries the name of another device of the harness (`PL_TX` on the OBC, when a connector mates `PL`) gives no direction: it says whose line it is, not which way it goes. | Sidecar pin `direction`, or signal names. | only the warning |
 | `wire-signal-mismatch` | — | warning | A wire joins two pins that both have a signal name, and the names are not the same and not the two ends of one line (`UART_TX` and `UART_RX`, `DOUT` and `DIN`; the words of `wire-direction`). Case and separators are ignored; `+` and `P`, `-` and `N` are the same ending, and a line-end word with one more letter is the word and an ending (`TXA` is `TX` `A`). The line ends, endings and prefixes of a reviewed `naming.json` count too (`RS422_TXA` and `RX_P` with `["A", "P"]` in `same_endings` and `RS422` in `prefixes`), and so does the name of the far device in a pin name (`PL_TX` and `TX` when the connector mates `PL`), as in **Connect by signal names**. When `naming.json` could pair the two names, the message says what to add; it never offers endings that make the two lines of a pair the same. It finds a crossed pair, a neighbouring pin or a pasted row shifted by one. A wire with an end that has no signal name is listed as not checked; so is a wire that ends on a splice or a joint (the pins beyond the splice are not compared). | Signal names (WireViz `pinlabels`). WireViz connections. | yes |
 | `wire-end-open` | — | warning | A wire (not a shield) has an end on no connector: a flying lead, or an end that is not wired yet. The rules `wire-direction` and `current-unbalanced` list each net with an open end, or with fewer than two pins at its ends, as not checked. | WireViz connections. | yes |
-| `current-over-contact` | ECSS-Q-ST-30-11_0140050 | error | The current at a pin is more than the contact rating multiplied by the derating factor. | Sidecar pin `current_a`. Sidecar `contact_part` (or the connector `part_id`). `parts.json` rating `contact_current_a` (or the rating that `contact_rating_key` names). `derating.json` `contact_current_factor`. | no |
+| `current-over-contact` | ECSS-Q-ST-30-11_0140050 | error (warning above the derated limit only) | The current at a pin is more than the rating of its contact: an error. The current is more than the derated limit (the rating multiplied by `contact_current_factor`) but not more than the rating: a warning (caution). The rating is the one of the contact part in `parts.json`; when that part has none, it is the one of the first connector family of `parts.json` that matches the pin (`families`: patterns on the contact part, the WireViz `mpn`, the WireViz `type` or the part ID). The finding names the pin, the current, the rating, the factor and where the rating comes from (`part CT-EX-01` or `family Micro-D (MIL-DTL-83513)`). Without a factor the rating alone is checked, and the report lists the derating as not checked. A pin with no rating from a part or a family is listed as not checked. | Sidecar pin `current_a`. Sidecar `contact_part` (or the connector `part_id`). `parts.json` rating `contact_current_a` (or the rating that `contact_rating_key` names) of the part, or of a family (`families`). `derating.json` `contact_current_factor` for the warning. | only the warning |
 | `current-over-wire` | ECSS-Q-ST-30-11_0140217 | error | The current of a wire is more than its ampacity multiplied by the bundle factor and the temperature factor. The current of a wire is the largest `current_a` at its two ends. | Sidecar pin `current_a`. WireViz `gauge` of the cable. `derating.json`: `ampacity_a_by_awg` or `ampacity_a_by_mm2`, `temperature_derating`, and `bundle_factor_by_count` (K for the number of wires in the harness) or `bundle_derating`. | no |
 | `voltage-drop` | — | error | The voltage drop over a wire is more than the limit. The drop is the current of the wire (the largest `current_a` at its two ends) multiplied by the resistance of its wire part and by its length. The arithmetic is exact: a drop at the limit passes. Each wire is judged alone: the drop over the wire that carries the current back is not added, and the report says so. | Sidecar pin `current_a`. Sidecar wire `part_id`. `parts.json` rating `resistance_ohm_per_km`. WireViz `length` and `length_unit` of the cable (`m`, `cm`, `mm`, `km`, `in`, `ft`). `derating.json` `max_voltage_drop_v`. | no |
 | `current-unbalanced` | — | warning | The pin currents at the ends of a net (wires joined at pins and splices) do not add up: the largest is not the sum of the others. The arithmetic is exact. A net in which a pin at an end states no current is not worked out, and the report lists it as not checked. | Sidecar pin `current_a`. | yes |
@@ -105,7 +105,7 @@ The tool never changes the harness to fix a finding. This table tells a person w
 | `wire-direction` | Move the wire to a pin that fits, or correct the direction of the pin in the sidecar. |
 | `wire-signal-mismatch` | Move the wire to the pin with the matching signal, or rename a signal so that the two names are the same or the two ends of one line (TX and RX); when the two devices write names in two styles (TXA and RX_P), add their endings and prefixes to config/naming.json; waive the warning with a reason when the two devices name the line differently. |
 | `wire-end-open` | Connect the end to a pin, a splice or a ferrule (a connector of style simple); waive the warning with a reason for a flying lead. |
-| `current-over-contact` | Use a contact with a higher current rating, or split the load over more pins. |
+| `current-over-contact` | Use a contact with a higher current rating, or split the load over more pins. When the rating is surprising, check where it comes from (the part or the family named in the finding) in `parts.json`. A warning (above the derated limit, not above the rating) can be waived with a reason. |
 | `current-over-wire` | Choose a larger gauge, or lower the current. |
 | `voltage-drop` | Choose a larger gauge or a wire part with a lower resistance, or make the wire shorter. |
 | `current-unbalanced` | Correct current_a of the pins of the net in the sidecar, so that one end carries the sum of the others. |
@@ -245,22 +245,23 @@ The rule `emc-class-split` is also always *not checked*. The rule `emc-mixed` is
 
 ## The opt-in profile
 
-Harness Design Studio has one standard profile: `ecss-q-st-30-11c`. It holds values that ECSS-Q-ST-30-11C states. Harness Design Studio never applies it automatically.
+Harness Design Studio has two standard profiles: `ecss-q-st-30-11c` holds values that ECSS-Q-ST-30-11C states, and `mil-dtl-83513` holds the contact rating of the Micro-D family (MIL-DTL-83513). Harness Design Studio never applies a profile automatically.
 
-To write the profile into a config folder:
+To write a profile into a config folder:
 
 ```
 harness-design-studio config config --apply-profile ecss-q-st-30-11c
 ```
 
-In the Workbench, use **Design > Config and parts…** and click **Write ECSS profile**.
+In the Workbench, use **Design > Config and parts…**, choose the profile in the list next to **Write profile** and click **Write profile**.
 
 What the profile does:
 
 - It writes a value only where the key is missing or `null`. It keeps each value that a person set, also when that value is different from the standard. The command lists each kept value.
-- It records the requirement ID of each value under `_sources`.
+- It records the requirement ID (or the specification) of each value under `_sources`.
 - It marks each file that gets a value with `"placeholder": true`. The rules do not use these values until a person reviews them.
 - It writes no ampacity table, no ambient temperature, no shield concept and no parts. You must supply them.
+- `mil-dtl-83513` writes into `parts.json`, and the whole file then becomes a placeholder: the rules use none of its parts until a person reviews it (`--reviewed`, or `parts.placeholder false`).
 
 After you review the files, type:
 
@@ -269,6 +270,8 @@ harness-design-studio config config --apply-profile ecss-q-st-30-11c --reviewed
 ```
 
 This sets `"placeholder": false` in the profile files that exist and hold values. It writes no value.
+
+### `ecss-q-st-30-11c`
 
 The values of the profile:
 
@@ -291,3 +294,13 @@ The values of the profile:
 | Wires | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 15 | 25 | 50 | 100 | 200 | 300 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | K | 1 | 0.9 | 0.81 | 0.76 | 0.71 | 0.66 | 0.62 | 0.6 | 0.59 | 0.57 | 0.49 | 0.4 | 0.29 | 0.21 | 0.15 | 0.12 |
+
+### `mil-dtl-83513`
+
+The profile adds one family to `families` of `parts.json` (see [Contact ratings by connector family](META_FORMAT.md#contact-ratings-by-connector-family)). It does not touch the parts or the other families, and it keeps a family of the same name that a person wrote. It writes no maker's pattern: add the part numbers of your makers to `match` yourself.
+
+| File | Key | Value | Requirement ID | Source in the standard |
+| --- | --- | --- | --- | --- |
+| `parts.json` | `families.Micro-D (MIL-DTL-83513)` | `match` `["M83513/*"]`, `ratings` `contact_current_a`: 3 | MIL-DTL-83513 performance specification | current rating 3 A per contact |
+
+With `derating.json` `contact_current_factor` 0.5 (the profile `ecss-q-st-30-11c`), a Micro-D contact above 1.5 A is a warning and above 3 A an error.

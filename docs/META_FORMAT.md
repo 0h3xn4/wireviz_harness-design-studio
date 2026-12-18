@@ -485,7 +485,7 @@ The JSON report holds the same data as `config`. The sheet *Provenance* of the h
 
 | Key | Type | Allowed values | Used by |
 | --- | --- | --- | --- |
-| `contact_current_factor` | number | above 0, at most 1 | `current-over-contact` |
+| `contact_current_factor` | number | above 0, at most 1 | `current-over-contact`: above the rating x this factor is a warning, above the rating itself an error. Without it only the rating is checked, and the report says that the derating was not. |
 | `contact_rating_key` | text | the name of a part rating | `current-over-contact`. The rating of the contact part that holds its current. When it is not set, the rule reads the rating `contact_current_a`. |
 | `connector_voltage_factor_withstand` | number | above 0, at most 1 | `connector-voltage` |
 | `connector_voltage_factor_rated` | number | above 0, at most 1 | `connector-voltage` |
@@ -524,11 +524,12 @@ The JSON report holds the same data as `config`. The sheet *Provenance* of the h
 
 ### parts.json
 
-`parts.json` holds `{"placeholder": ..., "parts": {<part ID>: <record>}}`, and two optional records of the source of the parts:
+`parts.json` holds `{"placeholder": ..., "parts": {<part ID>: <record>}}`, the optional contact ratings by connector family (`families`), and two optional records of the source of the parts:
 
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `parts` | mapping of part ID to record | The parts. The keys of a record are below. |
+| `families` | mapping of family name to record | Ratings by connector family, for the contacts whose part has no rating of its own. See [Contact ratings by connector family](#contact-ratings-by-connector-family). |
 | `_library` | mapping | The parts library: `name`, `version` and `source` (texts that are not empty) and `date` (a day such as `2026-12-31`). Each key is optional. Another key is an error. A person types them, for example with `config --set parts._library.version 3`. No tool fills them in. |
 | `_imports` | list of mappings | Each file that `import-parts` read: `{"file": <file name>, "sha256": <SHA-256 of the file, 64 hexadecimal characters in lower case>}`, in the order of the imports. `import-parts` writes it. A record has exactly these two keys. |
 
@@ -553,6 +554,35 @@ Each part record can hold these keys:
 | `ratings` | mapping of name to number | The ratings of the part: `contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated` (1 for yes, 0 for no), `conductive_finish` (1 for yes, 0 for no), `resistance_ohm_per_km` (the resistance of a wire conductor in ohms per kilometre, for `voltage-drop`). |
 
 The keys of a part record are free, except `crimp_tool`, `mass_g` and `mass_g_per_m`: a `crimp_tool` that is not a text, or that is empty, is an error with the part ID, for example `parts.json: parts.C-EX-01.crimp_tool: give a text that is not empty.` A `mass_g` or `mass_g_per_m` that is not a number of 0 or more is an error too (`parts.json: parts.W-EX-01.mass_g_per_m: give a number of 0 or more.`). No tool fills in a mass: a part without one has no mass in the budget, which then reads `to fill in` and is marked incomplete. The harness plan reads `parts.json` only when a person has reviewed it (`"placeholder": false`).
+
+#### Contact ratings by connector family
+
+A team that thinks "a Micro-D contact takes 3 A" does not have to list every part number. `families` gives the ratings of a family of connectors once:
+
+```json
+{
+  "placeholder": false,
+  "families": {
+    "Micro-D (MIL-DTL-83513)": {
+      "match": ["M83513/*"],
+      "ratings": {"contact_current_a": 3},
+      "description": "Optional text"
+    }
+  }
+}
+```
+
+The record of a family:
+
+- `match` (list of texts, not empty): patterns (`fnmatch`: `*` any text, `?` one character; upper and lower case are the same). A pattern matches the contact part of the pin (sidecar `contact_part`), the WireViz `mpn` of the connector, its WireViz `type` or its sidecar `part_id`.
+- `ratings` (mapping of name to number, not empty): the ratings of the family, numbers of 0 or more. `current-over-contact` reads `contact_current_a` (or the rating that `derating.json` `contact_rating_key` names).
+- `description` (text): optional.
+
+- **Which rating counts.** The rating of the contact part (sidecar `contact_part`, else the connector `part_id`) in `parts` comes first. Only when that part has no such rating does a family count: the first family, in the order of the file, that has the rating and matches the pin. When more families match, the finding names the family that was used and the others.
+- **Only the contact current.** The other rules (`connector-voltage`, `temperature-margin`, `mating-cycles` and the others) read the ratings of the part only.
+- **Strict.** A family that is not as above is an error that names the place, for example `parts.json: families.Micro-D.match: give a list of patterns (fnmatch), for example ["M83513/*"].` The command `config --set parts.families ...` and the Config window refuse such a value and write nothing.
+- **A shipped family.** The opt-in profile `mil-dtl-83513` (`config --apply-profile mil-dtl-83513`, or the Config window) writes the family `Micro-D (MIL-DTL-83513)` with the pattern `M83513/*` and `contact_current_a` 3, with its source under `_sources` (`families.Micro-D (MIL-DTL-83513)`). It writes no maker's pattern (such as a maker's own Micro-D part numbers): add your own patterns to `match`. See [ECSS rules](ECSS_RULES.md#the-opt-in-profile).
+- A family is written by a person: `config --set parts.families <JSON>` or **Design > Config and parts…** (key `parts.families`). Save `parts.json` in your team standard to start each new project with it.
 
 To fill `parts.json` from a parts list, use `harness-design-studio import-parts`. See [Command line reference](CLI.md#harness-design-studio-import-parts). A new `parts.json` from an import has `"placeholder": false`, because each value comes from the named source.
 

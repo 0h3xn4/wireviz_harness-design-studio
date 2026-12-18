@@ -399,7 +399,7 @@ Makes a config folder. The folder holds the values that the rules need. The comm
 | Option | Meaning |
 | --- | --- |
 | `dir` | The config folder. The command makes it if it does not exist. |
-| `--apply-profile NAME` | Write the values of a standard profile. The only profile is `ecss-q-st-30-11c`. An unknown name gives code `2`. |
+| `--apply-profile NAME` | Write the values of a standard profile: `ecss-q-st-30-11c` (derating and segregation values of ECSS-Q-ST-30-11C) or `mil-dtl-83513` (the family `Micro-D (MIL-DTL-83513)` in `parts.json`: 3 A per contact for the MPNs `M83513/*`). An unknown name gives code `2`. |
 | `--reviewed` | Use with `--apply-profile` only. It records that a person reviewed the files of the profile. Without `--apply-profile` it gives code `2`. |
 | `--set FILE.KEY VALUE` | Set the key `KEY` of the file `FILE.json`, for example `--set derating.contact_current_factor 0.5`. You can give `--set` and `--unset` more than one time. |
 | `--unset FILE.KEY` | Remove the key `KEY` from the file `FILE.json`. |
@@ -407,7 +407,7 @@ Makes a config folder. The folder holds the values that the rules need. The comm
 What the command does:
 
 1. For each missing file of `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`, `naming.json` and `colours.json`, it writes `{"placeholder": true}`. It does not change a file that exists.
-2. With `--apply-profile NAME`, it writes each value of the profile where the key is missing or `null`. It keeps each value that a person set before, also when that value is different from the profile. It prints `kept <file>.<key> = <value> (the profile has <value>, <requirement ID>)` for each such value. It records the source of each new value under `_sources`. It sets `"placeholder": true` in each file that gets a new value.
+2. With `--apply-profile NAME`, it writes each value of the profile where the key is missing or `null`. It keeps each value that a person set before, also when that value is different from the profile. It prints `kept <file>.<key> = <value> (the profile has <value>, <requirement ID>)` for each such value. The profile `mil-dtl-83513` adds one family to `families` of `parts.json` (key `families.Micro-D (MIL-DTL-83513)`): it does not touch the parts or the other families, and it keeps a family of the same name that a person wrote (`kept parts.families.Micro-D (MIL-DTL-83513) = ...`). It records the source of each new value under `_sources`. It sets `"placeholder": true` in each file that gets a new value.
 3. With `--apply-profile NAME --reviewed`, it writes no value. It sets `"placeholder": false` only in files of the profile that exist and hold values.
 4. With `--set` and `--unset`, it changes the keys in the order that you give them. See [Set one key](#set-one-key).
 
@@ -421,6 +421,7 @@ The command prints `wrote <path>` for each file, or `<dir>: nothing to write`. T
 - `VALUE` is JSON: `0.5`, `true`, `["CAN_H", "CAN_L"]`, `{"TEAM_TX": "UART1_TX"}`. For a key that holds a text, write the text as it is, for example `--set emc.shield_end_a pigtail`.
 - A value that the rules cannot use gives code `1` and the message says what a good value is, for example `derating.contact_current_factor: give a number above 0 and at most 1, not 1.5.` The command then writes no file.
 - `placeholder` is a key too. A person who reviewed a file types `--set derating.placeholder false`. A new value does not change `placeholder`. When the file stays a placeholder, the command says that the tools do not use the file yet.
+- In `parts.json`, you can set `families`, the contact ratings by connector family, as one JSON value, for example `--set parts.families '{"EXAMPLE micro": {"match": ["M83513/*"], "ratings": {"contact_current_a": 3}}}'`. See [parts.json](META_FORMAT.md#partsjson).
 - In `parts.json`, you can set the keys of the parts library `_library`: `parts._library.name`, `parts._library.version`, `parts._library.source` and `parts._library.date` (a day such as `2026-12-31`). A person types them. No tool fills them in.
 - The command does not set `_sources` (the profile writes it), the table `parts` or `_imports` (`import-parts` writes them).
 - The command prints one line for each key, for example `set derating.contact_current_factor = 0.5 (was not set)`, `unset emc.shield_end_b (was "pigtail")` or `derating.contact_current_factor is already 0.5`. It writes each changed file through a temporary file in the same folder, with `placeholder` first and the keys sorted.
