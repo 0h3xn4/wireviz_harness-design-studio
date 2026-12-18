@@ -1152,6 +1152,7 @@ FOUND_SUBSYSTEM: Final = "Subsystem {name}"
 FOUND_BLOCK: Final = "Block {name} ({type}){more}"
 FOUND_IN: Final = " in {subsystem}"
 FOUND_REQS: Final = "  requirements {reqs}"
+FOUND_FIELDS: Final = "  {fields}"  # own fields whose value holds the text (R48)
 FOUND_INTERFACE: Final = "Link {id} {a} – {b}: {name}({type}){more}"
 FOUND_BUILT: Final = "  built by {harnesses}"
 NOT_IN_DIAGRAM: Final = "The item is not in the block diagram."
@@ -1964,7 +1965,65 @@ TYPES_SAVE_FIRST: Final = (
 )
 TYPES_READ_ONLY: Final = "The block diagram is open read-only here, so its types cannot change."
 TYPES_SAVE_HARNESS: Final = "Save the harness first: a rename can change its sidecar too."
-TYPES_COLUMNS: Final = ("Name", "Text", "Has models", "Colour", "Shipped", "Hidden")
+TYPES_COLUMNS: Final = ("Name", "Text", "Has models", "Colour", "Shipped", "Hidden", "Fields")
+TYPES_FIELDS: Final = "Fields…"
+TYPES_FIELDS_TIP: Final = (
+    "The own fields of the blocks or links of the chosen type: part number, supplier, power, "
+    "data rate, whatever your team keeps. Their values are typed in the side panel of the "
+    "System tab."
+)
+TYPES_FIELDS_ONLY: Final = "Only block types and interface types have fields."
+# your own fields of blocks and links (R48, hds.gui.block_fields)
+FIELDS_TITLE: Final = "Fields of {type}"
+FIELDS_OF_BLOCKS: Final = "each block of this type"
+FIELDS_OF_LINKS: Final = "each link of this type"
+FIELDS_NOTE: Final = (
+    "The own fields of {what}, in the side panel of the System tab and in the block list, its "
+    "sheets and the project report. No field is built in and no value is checked. A number "
+    "field that is added up shows its sum per subsystem (at least …, while a value is missing)."
+)
+FIELDS_TABLE: Final = "Fields"
+FIELDS_COLUMNS: Final = ("Name", "Unit", "Kind", "Added up per subsystem")
+FIELD_KIND_TEXT: Final = "text"
+FIELD_KIND_NUMBER: Final = "number"
+FIELD_ADD_TITLE: Final = "New field"
+FIELD_EDIT_TITLE: Final = "Edit field"
+FIELD_NAME: Final = "Name"
+FIELD_NAME_PLACEHOLDER: Final = "such as Part number, Supplier, Power"
+FIELD_UNIT: Final = "Unit"
+FIELD_UNIT_PLACEHOLDER: Final = "such as W, kg, Mbit/s (empty: none)"
+FIELD_IS_NUMBER: Final = "Holds a number"
+FIELD_IS_SUM: Final = "Add it up per subsystem"
+FIELD_SUM_TIP: Final = (
+    "The block list, its sheets, the project report and the side panel of a subsystem show the "
+    "sum of its blocks; while a block has no value, the sum reads at least …"
+)
+FIELD_BAD_UNIT: Final = "Unit: give a text with no line break."
+FIELD_RENAME_TITLE: Final = "Rename field"
+FIELD_RENAME_TEXT: Final = (
+    "New name for the field {name}. The values of the block diagram take the new name too."
+)
+FIELD_REMOVE_TITLE: Final = "Remove field"
+FIELD_DROP_TEXT: Final = (
+    "The field {name} holds values in {n} items of the block diagram. Remove the field and "
+    "these values?"
+)
+FIELD_DROP: Final = "Remove field and values"
+FIELD_TIP: Final = "Your own field of this type (Diagram > Types…, Fields…). Empty: no value."
+FIELD_UNKNOWN: Final = "{name} (not a field of its type)"
+FIELD_UNKNOWN_TIP: Final = (
+    "A value of a field that the type does not list (blocks check: unknown-field). Clear it to "
+    "take it out, or add the field to the type in Diagram > Types…, Fields…."
+)
+FIELD_NUMBER_PLACEHOLDER: Final = "a number"
+FIELD_BAD_NUMBER: Final = "give a number, such as 12.5"
+FIELD_BAD_TEXT: Final = "give a text with no line break"
+FIELD_REFUSED: Final = "Not changed: {name}: {error}."
+BLK_SUMS: Final = "Sums"
+BLK_SUMS_TIP: Final = (
+    "The number fields that are added up, over the blocks inside (at any depth); at least … "
+    "while a block has no value."
+)
 TYPES_BAD_COLOUR: Final = "Colour: give a colour as #rrggbb (six hex digits)."
 # the picture of a block type (R36)
 TYPES_PICTURE: Final = "Picture"

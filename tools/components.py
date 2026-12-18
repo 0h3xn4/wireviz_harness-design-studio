@@ -251,6 +251,10 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram, the selected block; a block diagram file to insert a subsystem of",
         "Add copies… and Insert subsystem…: what will be added and the names, before any change",
     ),
+    "hds.gui.block_fields": (
+        "The own fields of a block or interface type (`config/types.json`), the selected item",
+        "The field rows of the System tab side panel; Fields… of the Types window (R48)",
+    ),
     "hds.gui.block_editor": (
         "`system.blocks.yaml` of a project folder, the library of its config, its harnesses",
         "The block diagram editor on the System tab; every change saved at once, the `.bak` of "

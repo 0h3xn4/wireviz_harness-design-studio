@@ -86,9 +86,11 @@ blocks:blocks.*.subsystem,flatsat/system.blocks.yaml,System tab: drop the block 
 blocks:blocks.*.library,flatsat/system.blocks.yaml,System tab: the side panel of a block: Device of the library,
 blocks:blocks.*.notes,flatsat/system.blocks.yaml,System tab: the side panel of a block: Notes,
 blocks:blocks.*.reqs,flatsat/system.blocks.yaml,System tab: the side panel of a block: Requirements,
+blocks:blocks.*.fields,flatsat/system.blocks.yaml,"System tab: the side panel of a block: one row per own field of its type (Part number, Supplier, Power [W]); the side panel of a subsystem shows the sums",
 blocks:interfaces,flatsat/system.blocks.yaml,"System tab: Link (drag from block to block); the side panel of a link: id, name, type",
 blocks:interfaces.[].route,flatsat/system.blocks.yaml,System tab: select a link and drag it (Add bend point) or drag its bend points,
 blocks:interfaces.[].reqs,flatsat/system.blocks.yaml,System tab: the side panel of a link: Requirements,
+blocks:interfaces.[].fields,flatsat/system.blocks.yaml,"System tab: the side panel of a link: one row per own field of its type (Bit rate [kbit/s], Data rate [Mbit/s])",
 blocks:interfaces.[].notes,flatsat/system.blocks.yaml,"System tab: the side panel of a link: Notes (IF-15, IF-16)",
 derating:placeholder,flatsat/config/derating.json,"Design > Config and parts…: choose the file and the key, type the value, Set (placeholder false: the file is reviewed)",config --set derating.placeholder false
 derating:_sources,flatsat/config/derating.json,Design > Config and parts…: the field Source next to the value,config --set derating._sources.KEY TEXT
@@ -128,8 +130,10 @@ library:kicad,flatsat/config/library.json,"Design > Config and parts…: choose 
 types,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…",types add
 types:block_types,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Block types (text, models, colour, border colour, picture, hidden)",types add block_types
 types:block_types.*.icon,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: the picture of a block type (breakout.svg in config/icons/)",types picture
+types:block_types.*.fields,flatsat/config/types.json,"Design > Types of the project…: Block types, choose a type, Fields…: Add… (name, unit, holds a number, add it up per subsystem), Edit…, Rename…, Remove…",types field block_types obc Power --unit W --sum flatsat
 types:models,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Models (text, hidden)",types add models
 types:interface_types,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Interface types (text, colour, line width, dashes, hidden)",types add interface_types
+types:interface_types.*.fields,flatsat/config/types.json,"Design > Types of the project…: Interface types, choose a type, Fields…: Add…, Edit…, Rename…, Remove…",types field interface_types can 'Bit rate' --unit kbit/s --number flatsat
 types:harness_kinds,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Harness kinds (text, hidden)",types add harness_kinds
 types:terminations,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Pin terminations (text, crimped, hidden)",types add terminations
 types:block_types.*.hidden,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Edit…, Hidden (facility); Remove… hides a shipped one",types remove
@@ -167,6 +171,9 @@ cli:types add,flatsat/config/types.json,Design > Types of the project…: Add…
 cli:types picture,flatsat/config/icons/breakout.svg,"Design > Types of the project…: Edit…, the picture of a block type",types picture breakout breakout.svg flatsat
 cli:types rename,flatsat/config/types.json,Design > Types of the project…: Rename…,types rename terminations ferrule crimp_ferrule flatsat
 cli:types remove,flatsat/config/types.json,Design > Types of the project…: Remove…,types remove interface_types analog flatsat
+cli:types field,flatsat/config/types.json,"Design > Types of the project…: Fields…: Add… or Edit…",types field block_types obc Power --unit W --sum flatsat
+cli:types field-rename,flatsat/system.blocks.yaml,"Design > Types of the project…: Fields…: Rename…",types field-rename block_types obc Supplier Manufacturer flatsat
+cli:types field-remove,flatsat/config/types.json,"Design > Types of the project…: Fields…: Remove…",types field-remove interface_types data Protocol --drop-values flatsat
 cli:standard list,flatsat/config/,Design > Team standards…,standard list
 cli:standard save,flatsat/config/,Design > Team standards…: Save…,standard save FLATSAT --config flatsat/config
 cli:standard apply,flatsat/config/,Design > Team standards…: Apply…,standard apply FLATSAT --config new/config

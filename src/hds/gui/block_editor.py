@@ -120,6 +120,7 @@ from hds.block_outputs import (
     png,
     reqs_text,
     subsystem_stem,
+    sums_text,
     type_picture,
     write_drawing,
     write_list,
@@ -144,17 +145,20 @@ from hds.blocks import (
     STRAIGHT,
     BlocksError,
     Diagram,
+    FieldValue,
     blocks_path,
     dump_blocks,
     load_blocks,
     project_types,
     reqs_from_text,
+    with_field,
 )
 from hds.files import FileLock, atomic_write, disk_message
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
 from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog, PortDialog
+from hds.gui.block_fields import FieldRows
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import TextDialog, note_label
 from hds.gui.icons import icon, swatch_icon
@@ -338,6 +342,10 @@ class Properties(QWidget):
         form.addRow(S.BLK_LINES, self.lines)
         self.counts = note_label()
         form.addRow(self.counts)
+        self.sums = note_label()  # the sums of the whole diagram (R48)
+        self.sums.setToolTip(S.BLK_SUMS_TIP)
+        form.addRow(S.BLK_SUMS, self.sums)
+        self.diagram_form = form
         self.hint = note_label(S.BLK_EMPTY_HINT)
         form.addRow(self.hint)
         self.diagram_page = page
@@ -363,6 +371,10 @@ class Properties(QWidget):
         self.block_reqs = QLineEdit()
         self.block_reqs.setToolTip(S.BLK_REQS_TIP)
         form.addRow(S.BLK_REQS, self.block_reqs)
+        # the own fields of its type (R48), as rows after Requirements
+        self.block_fields = FieldRows(
+            form, self.block_reqs, lambda n, v: self._field("block", n, v), self._refused
+        )
         self.block_notes = QLineEdit()
         form.addRow(S.BLK_NOTES, self.block_notes)
         self.block_links = note_label()
@@ -376,6 +388,10 @@ class Properties(QWidget):
         form.addRow(S.BLK_PARENT, self.sub_parent)
         self.sub_notes = QLineEdit()
         form.addRow(S.BLK_NOTES, self.sub_notes)
+        self.sub_sums = note_label()  # the number fields added up over its blocks (R48)
+        self.sub_sums.setToolTip(S.BLK_SUMS_TIP)
+        form.addRow(S.BLK_SUMS, self.sub_sums)
+        self.sub_form = form
         self.sub_page = page
         # an interface
         page, form = self._page()
@@ -391,6 +407,9 @@ class Properties(QWidget):
         self.if_reqs = QLineEdit()
         self.if_reqs.setToolTip(S.BLK_REQS_TIP)
         form.addRow(S.BLK_REQS, self.if_reqs)
+        self.if_fields = FieldRows(
+            form, self.if_reqs, lambda n, v: self._field("interface", n, v), self._refused
+        )
         self.if_notes = QLineEdit()
         form.addRow(S.BLK_NOTES, self.if_notes)
         self.needs = note_label()
@@ -500,6 +519,9 @@ class Properties(QWidget):
                     interfaces=len(d.interfaces),
                 )
             )
+            sums = sums_text(d, None)
+            self.sums.setText(sums)
+            self.diagram_form.setRowVisible(self.sums, bool(sums))
             self.pages.setCurrentWidget(self.diagram_page)
             return
         if len(sel) > 1:
@@ -527,6 +549,7 @@ class Properties(QWidget):
                 self.library.addItem(dev, dev)
             self.library.setEditText(block.library or "")
             self.block_reqs.setText(reqs_text(block.reqs))
+            self.block_fields.show(d.fields_of(block), block.fields)
             self.block_notes.setText(block.notes or "")
             links = [
                 S.BLK_LINK_STATE.format(
@@ -546,6 +569,9 @@ class Properties(QWidget):
             self.sub_name.setText(sub.name)
             self._parents(self.sub_parent, sub.parent, (sub.name, *d.inside(sub.name)))
             self.sub_notes.setText(sub.notes or "")
+            sums = sums_text(d, sub.name)
+            self.sub_sums.setText(sums)
+            self.sub_form.setRowVisible(self.sub_sums, bool(sums))
             self.pages.setCurrentWidget(self.sub_page)
         elif kind == "interface" and iface is not None:
             self.ends.setText(S.BLK_FROM_TO_TEXT.format(a=iface.from_block, b=iface.to_block))
@@ -556,6 +582,7 @@ class Properties(QWidget):
                 iface.type,
             )
             self.if_reqs.setText(reqs_text(iface.reqs))
+            self.if_fields.show(d.fields_of(iface), iface.fields)
             self.if_notes.setText(iface.notes or "")
             self.needs.setText(models_text(d, iface))
             self.if_status.setText(self.editor.status_text(iface.id))
@@ -661,6 +688,34 @@ class Properties(QWidget):
             self._apply(
                 lambda d: d.update_interface(new), S.BLK_UNDO_EDIT.format(name=iface.id), [key]
             )
+
+    def _field(self, kind: str, name: str, value: FieldValue | None) -> None:
+        """One own field of the selected block or link changed (R48): one undo step."""
+        key = self.key()
+        if key is None or self._filling:
+            return
+        d = self.diagram
+        if kind == "block":
+            block = d.block(name_of(key))
+            if block is None or with_field(block.fields, name, value) == block.fields:
+                return
+            new_block = replace(block, fields=with_field(block.fields, name, value))
+            self._apply(
+                lambda d: d.update_block(new_block), S.BLK_UNDO_EDIT.format(name=block.name), [key]
+            )
+            return
+        iface = d.interface(name_of(key))
+        if iface is None or with_field(iface.fields, name, value) == iface.fields:
+            return
+        new_iface = replace(iface, fields=with_field(iface.fields, name, value))
+        self._apply(
+            lambda d: d.update_interface(new_iface), S.BLK_UNDO_EDIT.format(name=iface.id), [key]
+        )
+
+    def _refused(self, reason: str) -> None:
+        """A typed value that cannot be used: the status bar says why, the panel fills again."""
+        self.editor.show_message(reason)
+        self.fill()
 
     def _reqs(self, field: QLineEdit, path: str) -> tuple[str, ...] | None:
         """The requirement IDs typed in `field`; None when they are refused (the status bar

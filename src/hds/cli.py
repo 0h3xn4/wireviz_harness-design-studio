@@ -1257,7 +1257,7 @@ def _types_folders(args: argparse.Namespace) -> tuple[Path, Path]:
 
 def _types_list(config_dir: Path, as_json: bool) -> int:
     from hds.block_icons import SHIPPED_PICTURES, PictureError, load_picture
-    from hds.vocabulary import load_types, own_entries
+    from hds.vocabulary import FieldDef, load_types, own_entries
 
     t = load_types(config_dir if config_dir.is_dir() else None)
 
@@ -1274,6 +1274,7 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
         data = {
             "block_types": [
                 {"key": b.key, "name": b.name, "models": b.models, "icon": b.icon,
+                 "fields": [f.to_dict() for f in b.fields],
                  "shipped": b.shipped, "hidden": b.hidden}
                 for b in t.block_types
             ],
@@ -1282,7 +1283,8 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
                 for m in t.models
             ],
             "interface_types": [
-                {"key": i.key, "name": i.name, "shipped": i.shipped, "hidden": i.hidden}
+                {"key": i.key, "name": i.name, "fields": [f.to_dict() for f in i.fields],
+                 "shipped": i.shipped, "hidden": i.hidden}
                 for i in t.interface_types
             ],
             "harness_kinds": [
@@ -1303,16 +1305,29 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
     def mark(shipped: bool, hidden: bool) -> str:
         return " (shipped)" * shipped + " (hidden)" * hidden
 
+    def fields(defs: tuple[FieldDef, ...]) -> str:
+        """`; fields Part number, Power [W] (number, sum)`."""
+        if not defs:
+            return ""
+        texts = [
+            f.label + (f" ({'number, sum' if f.sum else 'number'})" if f.number else "")
+            for f in defs
+        ]
+        return f"; fields {', '.join(texts)}"
+
     lines = [f"Types of {config_dir} (shipped, then config/types.json):", "Block types:"]
     lines += [
         f"  {b.key}: {b.name}; {'has models' if b.models else 'serves every model'}"
-        f"{picture(b.icon)}{mark(b.shipped, b.hidden)}"
+        f"{picture(b.icon)}{fields(b.fields)}{mark(b.shipped, b.hidden)}"
         for b in t.block_types
     ]
     lines.append("Models:")
     lines += [f"  {m.key}: {m.name}{mark(m.shipped, m.hidden)}" for m in t.models]
     lines.append("Interface types:")
-    lines += [f"  {i.key}: {i.name}{mark(i.shipped, i.hidden)}" for i in t.interface_types]
+    lines += [
+        f"  {i.key}: {i.name}{fields(i.fields)}{mark(i.shipped, i.hidden)}"
+        for i in t.interface_types
+    ]
     lines.append("Harness kinds:")
     lines += [f"  {k.key}: {k.name}{mark(k.shipped, k.hidden)}" for k in t.harness_kinds]
     lines.append("Pin terminations:")
@@ -1347,10 +1362,40 @@ def _types_icon(value: str, pictures: dict[str, bytes]) -> str:
     return value
 
 
+def _types_field(config_dir: Path, args: argparse.Namespace) -> Any:
+    """The plan of `types field`: add the field to the type, or change its unit, kind and sum."""
+    from hds import types_edit
+    from hds.vocabulary import FieldDef, TypesError, item, load_types, with_fields
+
+    types = load_types(config_dir if config_dir.is_dir() else None)
+    x = item(types, args.section, args.key)
+    if x is None:
+        raise UsageError(
+            f"{args.key}: no {args.section} entry of that name (types list shows them)."
+        )
+    old = next((f for f in getattr(x, "fields", ()) if f.name == args.name), None)
+    number = args.number or args.sum or (old is not None and old.number and not args.text)
+    new = FieldDef(
+        args.name,
+        args.unit if args.unit is not None else (old.unit if old else ""),
+        number,
+        args.sum or (old is not None and old.sum and number and not args.no_sum),
+    )
+    now = list(getattr(x, "fields", ()))
+    got = [new if f.name == args.name else f for f in now] if old else [*now, new]
+    try:
+        changed = with_fields(types, args.section, args.key, got)
+    except TypesError as exc:
+        raise UsageError(str(exc)) from None
+    return types_edit.plan_change(config_dir, changed)
+
+
 def cmd_types(args: argparse.Namespace) -> int:
-    """`types list|add|rename|remove`: the block types, models, interface types, harness kinds
-    and pin terminations of a project (`config/types.json`). A rename or a removal goes through
-    the block diagram, the sidecars and the kind folders of the project folder."""
+    """`types list|add|rename|remove|picture|field|field-rename|field-remove`: the block types,
+    models, interface types, harness kinds and pin terminations of a project
+    (`config/types.json`), and the own fields of the block and interface types (R48). A rename
+    or a removal goes through the block diagram, the sidecars and the kind folders of the
+    project folder."""
     from dataclasses import replace
 
     from hds import types_edit
@@ -1405,6 +1450,16 @@ def cmd_types(args: argparse.Namespace) -> int:
         if args.icon and isinstance(new, BlockType):
             new = replace(new, icon=_types_icon(args.icon, pictures))
         plan = types_edit.plan_change(config_dir, put(types, args.section, new), pictures)
+    elif args.action == "field":
+        plan = _types_field(config_dir, args)
+    elif args.action == "field-rename":
+        plan = types_edit.plan_field_rename(
+            folder, config_dir, args.section, args.key, args.old, args.new
+        )
+    elif args.action == "field-remove":
+        plan = types_edit.plan_field_remove(
+            folder, config_dir, args.section, args.key, args.name, args.drop_values
+        )
     elif args.action == "rename":
         plan = types_edit.plan_rename(folder, config_dir, args.section, args.old, args.new)
     else:
@@ -2002,6 +2057,47 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("section", choices=sections)
     q.add_argument("key")
     q.add_argument("--replace-with", metavar="NAME", help="the name that takes its place")
+    writing(q)
+    typed = ("block_types", "interface_types")
+    q = acts.add_parser(
+        "field",
+        help="add an own field to a block type or an interface type (the values go under "
+        "fields: in system.blocks.yaml), or change its unit, kind or sum",
+    )
+    q.add_argument("section", choices=typed)
+    q.add_argument("key", help="the type (its name in the files)")
+    q.add_argument("name", help="the name of the field, such as 'Part number' or Power")
+    q.add_argument("--unit", help="the unit of the value, such as W or kg ('' for none)")
+    kind = q.add_mutually_exclusive_group()
+    kind.add_argument("--number", action="store_true", help="the field holds a number")
+    kind.add_argument("--text", action="store_true", help="the field holds a text (the default)")
+    total = q.add_mutually_exclusive_group()
+    total.add_argument(
+        "--sum", action="store_true", help="a number field added up per subsystem in the outputs"
+    )
+    total.add_argument("--no-sum", action="store_true", help="no longer add the field up")
+    writing(q)
+    q = acts.add_parser(
+        "field-rename",
+        help="rename an own field of a type; the values in system.blocks.yaml follow",
+    )
+    q.add_argument("section", choices=typed)
+    q.add_argument("key", help="the type (its name in the files)")
+    q.add_argument("old")
+    q.add_argument("new")
+    writing(q)
+    q = acts.add_parser(
+        "field-remove",
+        help="remove an own field of a type; a field that holds values needs --drop-values",
+    )
+    q.add_argument("section", choices=typed)
+    q.add_argument("key", help="the type (its name in the files)")
+    q.add_argument("name")
+    q.add_argument(
+        "--drop-values",
+        action="store_true",
+        help="take the values of the field out of system.blocks.yaml too",
+    )
     writing(q)
     p.set_defaults(fn=cmd_types)
 
