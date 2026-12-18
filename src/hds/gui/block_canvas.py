@@ -19,7 +19,9 @@ the diagram are what the person sees.
   REQ-GUI-28: the loose end; `ground_link_requested`); a dashed outline shows where the block
   will be. Esc stops and adds nothing.
 - Double-click empty ground: a new flight unit there. Double-click an item: its name (the
-  window puts the cursor in the Name field).
+  window puts the cursor in the Name field). Double-click a folded frame (roadmap R59): it
+  unfolds (`unfold_requested`). What a folded frame holds is not drawn and cannot be selected
+  or hit; a link to it is drawn to its box, without its bend points.
 - Ctrl+wheel zooms, the middle button pans.
 - **Ports** (`hds.block_ports`, given with `show_diagram`): the box connectors of a block, drawn
   as tabs across its edge like puzzle pieces: where its link meets the block, else along the
@@ -259,6 +261,7 @@ class BlockCanvas(QGraphicsView):
     name_requested = Signal(str)  # a double-click on an item: its key
     port_edit_requested = Signal(str, str)  # a double-click on a port: (block, connector)
     highlight_end_requested = Signal()  # Esc with nothing selected while a highlight is on
+    unfold_requested = Signal(str)  # a double-click on a folded frame (R59): its name
     message = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -430,7 +433,7 @@ class BlockCanvas(QGraphicsView):
         """The anchor of each port of `block` on its edge and the edge (`top`, `bottom`,
         `left`, `right`): where its first link meets the block, else along the bottom edge."""
         b = self.diagram.block(block)
-        if b is None or b.box is None:
+        if b is None or b.box is None or self.hidden(block):  # in a folded frame: none
             return {}
         box = b.box
         r = QRectF(box.x, box.y, box.width, box.height)
@@ -495,7 +498,7 @@ class BlockCanvas(QGraphicsView):
         for block, ports in self.ports.items():
             places = self.port_places(block)
             b = self.diagram.block(block)
-            if b is None or b.box is None:
+            if b is None or b.box is None or self.hidden(block):
                 continue
             for port in ports:
                 if port.connector not in places:
@@ -596,12 +599,26 @@ class BlockCanvas(QGraphicsView):
         return None if best is None else best.connector
 
     def has(self, key: str) -> bool:
+        """True when the diagram has the item `key` and draws it (not inside a folded frame;
+        a link with an end inside one is drawn to its box)."""
         kind, name = kind_of(key), name_of(key)
         if kind == "block":
-            return self.diagram.block(name) is not None
+            return self.diagram.block(name) is not None and not self.hidden(name)
         if kind == "subsystem":
-            return self.diagram.subsystem(name) is not None
-        return kind == "interface" and self.diagram.interface(name) is not None
+            return self.diagram.subsystem(name) is not None and not self.hidden(name)
+        if kind != "interface" or (i := self.diagram.interface(name)) is None:
+            return False
+        return self.diagram.shown_as(i.from_block) != self.diagram.shown_as(i.to_block)
+
+    def hidden(self, name: str) -> bool:
+        """True when the block or subsystem `name` is inside a folded frame (not drawn)."""
+        return self.diagram.fold_of(name) is not None
+
+    def folded_end(self, iid: str) -> bool:
+        """True when the link `iid` ends at a folded frame (drawn to its box, without its bend
+        points)."""
+        i = self.diagram.interface(iid)
+        return i is not None and (self.hidden(i.from_block) or self.hidden(i.to_block))
 
     def items_of(self, key: str) -> list[QGraphicsItem]:
         """The items that draw the diagram item `key`."""
@@ -678,7 +695,8 @@ class BlockCanvas(QGraphicsView):
         """The link whose bend points have handles: the one selected link (None: none)."""
         if len(self.selected) != 1 or not self.editable or kind_of(self.selected[0]) != "interface":
             return None
-        return name_of(self.selected[0])
+        iid = name_of(self.selected[0])
+        return None if self.folded_end(iid) else iid
 
     def _draw_bends(self) -> None:
         self.bend_items = {}
@@ -738,7 +756,9 @@ class BlockCanvas(QGraphicsView):
         """The name of the block at the scene point `pos` (frames and lines do not count)."""
         for b in reversed(self.diagram.blocks):
             box = b.box
-            if box is not None and QRectF(box.x, box.y, box.width, box.height).contains(pos):
+            if box is None or self.hidden(b.name):
+                continue
+            if QRectF(box.x, box.y, box.width, box.height).contains(pos):
                 return b.name
         return None
 
@@ -752,7 +772,7 @@ class BlockCanvas(QGraphicsView):
         room = NEAR / max(self.zoom(), 1e-6)
         best: tuple[float, str] | None = None
         for b in self.diagram.blocks:
-            if b.box is None or b.name == other_than:
+            if b.box is None or b.name == other_than or self.hidden(b.name):
                 continue
             dx = max(b.box.x - pos.x(), 0.0, pos.x() - (b.box.x + b.box.width))
             dy = max(b.box.y - pos.y(), 0.0, pos.y() - (b.box.y + b.box.height))
@@ -1109,7 +1129,11 @@ class BlockCanvas(QGraphicsView):
             event.accept()
             return
         key = self.key_at(pos)
-        if key is None or kind_of(key) == "subsystem" and self._in_frame_ground(key, pos):
+        sub = None if key is None else self.diagram.subsystem(name_of(key))
+        if key is not None and sub is not None and sub.folded:  # a folded frame: unfold it
+            self.select([key])
+            self.unfold_requested.emit(sub.name)
+        elif key is None or kind_of(key) == "subsystem" and self._in_frame_ground(key, pos):
             if self.editable:
                 self.add_requested.emit(pos.x(), pos.y())
         else:

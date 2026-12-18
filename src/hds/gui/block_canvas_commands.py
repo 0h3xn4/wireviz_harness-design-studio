@@ -540,3 +540,37 @@ class CanvasCommands(EditorBase):
         if self.apply(edit, S.BLK_UNDO_PASTE.format(n=len(names)), keys):
             self.show_message(S.BLK_PASTED.format(n=len(made)))
         return made
+
+    # ---- fold a subsystem (R59) ------------------------------------------------------------
+    def fold(self, names: Sequence[str] | None = None) -> bool:
+        """Fold the subsystems `names` (default: the selected frames that are not folded) into
+        one box each, as one undo step (written at once: the exported pictures follow)."""
+        names = list(names) if names is not None else self.selected_frames()
+        names = [n for n in names if (s := self.diagram.subsystem(n)) is not None and not s.folded]
+        if not names:
+            self.show_message(S.BLK_SELECT_FRAMES)
+            return False
+        keys = [item_key("subsystem", n) for n in names if self.diagram.fold_of(n) is None]
+        text = S.BLK_UNDO_FOLD.format(names=", ".join(names))
+        return self.apply(lambda d: block_edit.fold(d, names), text, keys)
+
+    def unfold(self, names: Sequence[str] | None = None) -> bool:
+        """Unfold the subsystems `names` (default: the selected folded frames), as one undo
+        step: each frame grows round what it holds again."""
+        names = list(names) if names is not None else self.selected_frames()
+        names = [n for n in names if (s := self.diagram.subsystem(n)) is not None and s.folded]
+        if not names:
+            self.show_message(S.BLK_SELECT_FRAMES)
+            return False
+        text = S.BLK_UNDO_UNFOLD.format(names=", ".join(names))
+        keys = [item_key("subsystem", names[0])]
+        return self.apply(lambda d: block_edit.unfold(d, names), text, keys)
+
+    def unfold_all(self) -> bool:
+        """Unfold every folded subsystem (one undo step)."""
+        names = [s.name for s in self.diagram.subsystems if s.folded]
+        if not names:
+            self.show_message(S.BLK_NOTHING_FOLDED)
+            return False
+        text = S.BLK_UNDO_UNFOLD.format(names=", ".join(names))
+        return self.apply(lambda d: block_edit.unfold(d, names), text, [])

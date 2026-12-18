@@ -9,7 +9,7 @@ subsystems:
   Flatsat table: {notes: The engineering models of the spacecraft units on one table (EXAMPLE),
     x: 0, y: 0, width: 1240, height: 520}
   Power: {parent: Flatsat table, x: 20, y: 40, width: 200, height: 460}
-  AOCS: {parent: Flatsat table, x: 300, y: 40, width: 560, height: 170}
+  AOCS: {parent: Flatsat table, folded: true, x: 300, y: 40, width: 150, height: 70}
   Avionics: {parent: Flatsat table, x: 300, y: 330, width: 560, height: 170}
   Payload: {parent: Flatsat table, x: 900, y: 330, width: 320, height: 170}
   EGSE bench: {notes: Test equipment around the flatsat (EXAMPLE), x: 0, y: 600, width: 1240,

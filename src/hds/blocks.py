@@ -107,7 +107,7 @@ MODELS = tuple(m.key for m in SHIPPED_MODELS)
 INTERFACE_TYPES = tuple(t.key for t in SHIPPED_INTERFACE_TYPES)
 BOX_KEYS = ("x", "y", "width", "height")
 BLOCK_KEYS = ("type", "models", "subsystem", "library", "reqs", "fields", "notes", *BOX_KEYS)
-SUBSYSTEM_KEYS = ("parent", "notes", *BOX_KEYS)
+SUBSYSTEM_KEYS = ("parent", "notes", "folded", *BOX_KEYS)
 INTERFACE_KEYS = ("id", "from", "to", "name", "type", "reqs", "fields", "notes", "route")
 ID_PREFIX = "IF-"  # `add_interface` gives IF-1, IF-2, ...
 ID_PATTERN = INTERFACE_ID  # also the ids of the sidecar `harness.implements`
@@ -321,12 +321,15 @@ class Box:
 
 @dataclass(frozen=True)
 class Subsystem:
-    """A named frame. `parent` is the subsystem that holds it (None: at the top)."""
+    """A named frame. `parent` is the subsystem that holds it (None: at the top). `folded`
+    (roadmap R59): the frame is drawn as one box, and what it holds is not drawn; its `box` is
+    then the place of that box, and the frame grows round what it holds when it unfolds."""
 
     name: str
     parent: str | None = None
     notes: str | None = None
     box: Box | None = None
+    folded: bool = False
 
     @classmethod
     def read(cls, name: object, raw: object) -> Subsystem:
@@ -336,11 +339,15 @@ class Subsystem:
         _keys(path, data, SUBSYSTEM_KEYS)
         parent = data.get("parent")
         notes = data.get("notes")
+        folded = data.get("folded") or False  # null: not folded, as for the other keys
+        if not isinstance(folded, bool):
+            raise BlocksError(f"{path}.folded: give true or false, not {_what(folded)}.")
         return cls(
             n,
             None if parent is None else _name(f"{path}.parent", parent),
             None if notes is None else _text(f"{path}.notes", notes),
             Box.read(path, data),
+            folded,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -349,6 +356,8 @@ class Subsystem:
             out["parent"] = self.parent
         if self.notes is not None:
             out["notes"] = self.notes
+        if self.folded:
+            out["folded"] = True
         if self.box is not None:
             out.update(self.box.to_dict())
         return out
@@ -711,6 +720,20 @@ class Diagram:
                 break
             here = self.parent_of(here)
         return tuple(reversed(out))
+
+    def fold_of(self, name: str) -> str | None:
+        """The outermost folded subsystem that holds the block or subsystem `name` (roadmap
+        R59): `name` is not drawn, and the box of that subsystem stands for it. None: `name` is
+        drawn (a folded subsystem that no folded subsystem holds is drawn, as its box)."""
+        for here in self.path(name):
+            sub = self.subsystem(here)
+            if sub is not None and sub.folded:
+                return here
+        return None
+
+    def shown_as(self, name: str) -> str:
+        """What the drawing shows for `name`: itself, or the folded subsystem that holds it."""
+        return self.fold_of(name) or name
 
     def children(self, subsystem: str | None) -> tuple[Block | Subsystem, ...]:
         """What the subsystem holds directly (None: the top of the diagram): its subsystems, then

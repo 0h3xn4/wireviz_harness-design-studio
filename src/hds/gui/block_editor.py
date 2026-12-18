@@ -236,7 +236,10 @@ class BlockEditor(EditorActions):
                 "right_angle",
             )
         ]
-        self.canvas.frame_actions = [self.actions_["export_subsystem"]]
+        self.canvas.frame_actions = [
+            self.actions_[k] for k in ("fold", "unfold", "export_subsystem")
+        ]
+        self.canvas.unfold_requested.connect(lambda name: self.unfold([name]))
         self.canvas.block_actions = [self.actions_["add_port"]]
         self.canvas.port_actions = [self.actions_[k] for k in ("edit_port", "remove_port")]
         self.canvas.link_actions = [self.actions_["add_bend"], self.actions_["straighten"]]

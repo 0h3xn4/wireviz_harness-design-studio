@@ -33,7 +33,14 @@ partners is left out. `drawing`, `svg`, `png` and `write_drawing` take `subsyste
 that view: always by `auto_layout` (the places of the file are for the whole diagram), the
 partners pale and each with the name of its own subsystem above its name, and a legend entry for
 them. Nothing is stored: the file has one diagram (`blocks export --subsystem`, the editor's
-*Export subsystem picture…*). Without `subsystem` the drawing is the whole diagram, as before."""
+*Export subsystem picture…*). Without `subsystem` the drawing is the whole diagram, as before.
+
+**Folded subsystems** (roadmap R59): a subsystem with `folded: true` is drawn as one box at its
+place (its name, "6 blocks inside" and, with `status`, the worst state of its links), and what
+it holds is not drawn. A link from a block inside it to a block outside ends at the box; the
+links between the same two drawn items of one interface type are drawn as one line ("power (3
+links)", in the worst state of the links). A link between two blocks of the same folded subsystem
+is not drawn. A subsystem view draws its own subsystem unfolded."""
 
 from __future__ import annotations
 
@@ -43,7 +50,7 @@ import html
 import io
 import json
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
@@ -114,6 +121,10 @@ PARTNER_LEGEND = "a partner outside {subsystem}; the line above its name is its 
 
 NAME_SIZE, SMALL_SIZE, TITLE_SIZE, FRAME_SIZE = 13.0, 10.0, 16.0, 12.0
 BLOCK_W, BLOCK_H, BLOCK_PAD = 150.0, 56.0, 14.0
+FOLD_H = BLOCK_H + 14.0  # a folded subsystem: its name, what it holds and the state of its links
+FOLD_STACK = 4.0  # how far the second box behind a folded subsystem shows (a pile of boxes)
+FOLD_LEGEND = "a folded subsystem: its blocks and the links between them are not drawn"
+FOLD_STATE_ROOM = "99 links not built yet"  # the widest state line a folded box makes room for
 GAP_X, GAP_Y = 110.0, 70.0  # between the items of a frame: room for the line labels
 FRAME_PAD, FRAME_HEAD = 18.0, 26.0
 MARGIN = 24.0
@@ -294,6 +305,26 @@ def block_size(block: Block, note: str = "", types: Types = SHIPPED) -> tuple[fl
     return max(BLOCK_W, math.ceil(wide + 2 * BLOCK_PAD)), BLOCK_H
 
 
+def folded_blocks(diagram: Diagram, name: str) -> int:
+    """The number of blocks that the folded subsystem `name` stands for (at any depth)."""
+    return sum(1 for b in diagram.blocks if diagram.fold_of(b.name) == name)
+
+
+def _blocks_inside(n: int) -> str:
+    return f"{n} block inside" if n == 1 else f"{n} blocks inside"
+
+
+def folded_size(diagram: Diagram, name: str) -> tuple[float, float]:
+    """The size of the box of the folded subsystem `name` (roadmap R59): wide enough for its
+    name, for what it holds and for the state of its links."""
+    wide = max(
+        text_width(name, NAME_SIZE),
+        text_width(_blocks_inside(folded_blocks(diagram, name)), SMALL_SIZE),
+        text_width(FOLD_STATE_ROOM, SMALL_SIZE),
+    )
+    return max(BLOCK_W, math.ceil(wide + 2 * BLOCK_PAD)), FOLD_H
+
+
 # ---- layout -------------------------------------------------------------------------------------
 MAX_TRIES = 1500  # the most layouts that `auto_layout` compares
 
@@ -312,6 +343,8 @@ def _place(
         if item.name not in sizes:
             if isinstance(item, Block):
                 sizes[item.name] = block_size(item, (notes or {}).get(item.name, ""), diagram.types)
+            elif item.folded:
+                sizes[item.name] = folded_size(diagram, item.name)
             else:
                 inner = place(item.name, 0.0, 0.0, dry=True)
                 title = text_width(item.name, FRAME_SIZE) + 2 * FRAME_PAD
@@ -336,6 +369,8 @@ def _place(
                 if not dry:
                     boxes[item.name] = Box(x, y, w, h)
                     if isinstance(item, Subsystem):
+                        # what a folded subsystem holds gets places too (not drawn), where
+                        # the frame grows round them when it unfolds
                         place(item.name, x + FRAME_PAD, y + FRAME_HEAD)
                 x += w + GAP_X
             width = max(width, x - GAP_X - x0)
@@ -373,11 +408,16 @@ def _crosses(box: Box, p: tuple[float, float], q: tuple[float, float]) -> bool:
 def _score(diagram: Diagram, boxes: dict[str, Box]) -> float:
     """How poor a layout is: each line that passes behind a block counts much more than the
     length of all lines."""
-    blocks = [(b.name, boxes[b.name]) for b in diagram.blocks if b.name in boxes]
+    blocks = [
+        (b.name, boxes[b.name])
+        for b in diagram.blocks
+        if b.name in boxes and diagram.fold_of(b.name) is None
+    ]
     hidden, length = 0, 0.0
     for i in diagram.interfaces:
-        a, b = boxes.get(i.from_block), boxes.get(i.to_block)
-        if a is None or b is None or i.from_block == i.to_block:
+        ea, eb = diagram.shown_as(i.from_block), diagram.shown_as(i.to_block)
+        a, b = boxes.get(ea), boxes.get(eb)
+        if a is None or b is None or ea == eb:
             continue
         length += math.dist(a.centre, b.centre)
         hidden += sum(
@@ -478,7 +518,7 @@ def subsystem_view(diagram: Diagram, name: str) -> SubsystemView:
     title = f"{name} and its partners"
     view = Diagram(
         f"{diagram.title}: {title}" if diagram.title else title,
-        tuple(replace(s, box=None) for s in part.subsystems),
+        tuple(replace(s, box=None, folded=s.folded and s.name != name) for s in part.subsystems),
         (
             *(replace(b, box=None) for b in part.blocks),
             *(replace(b, subsystem=None, box=None) for b in partners),
@@ -494,6 +534,155 @@ def _pale(colour: str) -> str:
     """`colour` (#rrggbb) moved `PARTNER_PALE` of the way toward the paper."""
     rgb = [int(colour[k : k + 2], 16) for k in (1, 3, 5)]
     return "#" + "".join(f"{round(c + (255 - c) * PARTNER_PALE):02x}" for c in rgb)
+
+
+# ---- folded subsystems (R59) -------------------------------------------------------------------
+FOLDED = "\x00folded"  # the type of the stand-in block of a folded subsystem (never in a file)
+WORST = (PROBLEM, OPEN, DONE, NOT_NEEDED)  # the states of links, the worst first
+
+
+@dataclass(frozen=True)
+class Fold:
+    """A folded subsystem as the drawing shows it: the blocks it stands for, and how many of
+    its links (inside it or to the outside) have a problem or are not built yet."""
+
+    blocks: int
+    problems: int = 0
+    open: int = 0
+
+
+def _worst(states: Collection[str]) -> str:
+    return next((s for s in WORST if s in states), DONE)
+
+
+def folded_view(
+    diagram: Diagram, status: Mapping[str, LinkStatus] | None = None
+) -> tuple[Diagram, Mapping[str, LinkStatus] | None, dict[str, Fold]]:
+    """The diagram as the drawing shows it when subsystems are folded: each folded subsystem
+    that no folded subsystem holds becomes a stand-in block (type `FOLDED`) at its place; what
+    the folded subsystems hold is left out; each link to the inside of a folded subsystem ends at
+    its box, and the links between the same two drawn items of one type become one line (the
+    id of the first, its name "power (3 links)", the worst state of all). Returns that diagram, the
+    status for its lines and the folded subsystems drawn. Unchanged without a folded one."""
+    folds = [s for s in diagram.subsystems if s.folded and diagram.fold_of(s.name) is None]
+    if not folds:
+        return diagram, status, {}
+    shown = {s.name for s in folds}
+    given = status or {}
+    out_status = dict(given)
+    lines = _folded_lines(diagram, given, out_status)
+    info = {s.name: _fold_info(diagram, s.name, given) for s in folds}
+    view = replace(
+        diagram,
+        subsystems=tuple(
+            s for s in diagram.subsystems if s.name not in shown and diagram.fold_of(s.name) is None
+        ),
+        blocks=(
+            *(b for b in diagram.blocks if diagram.fold_of(b.name) is None),
+            *(Block(s.name, FOLDED, subsystem=s.parent, box=s.box) for s in folds),
+        ),
+        interfaces=tuple(lines),
+    )
+    return view, (None if status is None else out_status), info
+
+
+def _folded_lines(
+    diagram: Diagram, given: Mapping[str, LinkStatus], out_status: dict[str, LinkStatus]
+) -> list[Interface]:
+    """The lines of `folded_view` (and their status, into `out_status`)."""
+    rows: list[Interface | tuple[frozenset[str], str]] = []
+    groups: dict[tuple[frozenset[str], str], list[Interface]] = {}
+    for i in diagram.interfaces:
+        a, b = diagram.shown_as(i.from_block), diagram.shown_as(i.to_block)
+        if (a, b) == (i.from_block, i.to_block):
+            rows.append(i)
+            continue
+        if a == b:
+            continue  # inside one folded subsystem
+        k = (frozenset((a, b)), i.type)
+        if k not in groups:
+            groups[k] = []
+            rows.append(k)
+        groups[k].append(replace(i, from_block=a, to_block=b, route=()))
+    lines: list[Interface] = []
+    for row in rows:
+        if isinstance(row, Interface):
+            lines.append(row)
+            continue
+        members = groups[row]
+        first = members[0]
+        states = [st for m in members if (st := given.get(m.id)) is not None]
+        if len(members) == 1:
+            lines.append(first)
+            if states:  # the box connectors of the end at the folded box are not drawn
+                out_status[first.id] = replace(states[0], ends=("", ""))
+            continue
+        name = f"{diagram.types.interface_type(first.type).name} ({len(members)} links)"
+        lines.append(replace(first, name=name, notes=None))
+        if states:
+            worst = _worst({st.state for st in states})
+            out_status[first.id] = LinkStatus(worst, "", any(st.highlight for st in states))
+    return lines
+
+
+def _fold_info(diagram: Diagram, name: str, given: Mapping[str, LinkStatus]) -> Fold:
+    """What the box of the folded subsystem `name` shows: its blocks and the states of the
+    links with an end inside it."""
+    touching = [
+        st.state
+        for i in diagram.interfaces
+        if name in (diagram.shown_as(i.from_block), diagram.shown_as(i.to_block))
+        and (st := given.get(i.id)) is not None
+    ]
+    return Fold(folded_blocks(diagram, name), touching.count(PROBLEM), touching.count(OPEN))
+
+
+def _plural(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def fold_state(fold: Fold) -> tuple[str, str]:
+    """The line of a folded box that tells the worst state of its links, and its colour ("" for
+    none): problems first, then links not built yet."""
+    if fold.problems:
+        return _plural(fold.problems, "problem", "problems"), str(STATE_STYLE[PROBLEM][0])
+    if fold.open:
+        return _plural(fold.open, "link not built yet", "links not built yet"), MUTED
+    return "", ""
+
+
+def _folded_shapes(name: str, b: Box, fold: Fold) -> list[Shape]:
+    """The box of a folded subsystem: a pile of two boxes in the colours of a frame, its name,
+    what it holds and the worst state of its links (a problem draws its border too)."""
+    key = item_key("subsystem", name)
+    state, colour = fold_state(fold)
+    stroke, width = FRAME_STROKE, 1.5
+    if fold.problems:
+        stroke, width = colour, 2.5
+    cx, cy = b.centre
+    out: list[Shape] = [
+        Rect(
+            b.x + FOLD_STACK,
+            b.y + FOLD_STACK,
+            b.width,
+            b.height,
+            FRAME_FILLS[1],
+            FRAME_STROKE,
+            1.0,
+            8.0,
+            key,
+        ),
+        Rect(b.x, b.y, b.width, b.height, FRAME_FILLS[0], stroke, width, 8.0, key),
+    ]
+    inside = _blocks_inside(fold.blocks)
+    if state:
+        out.append(Text(cx, cy - 14.0, name, NAME_SIZE, INK, True, "middle", key=key))
+        out.append(Text(cx, cy + 3.0, inside, SMALL_SIZE, MUTED, False, "middle", key=key))
+        out.append(Text(cx, cy + 18.0, state, SMALL_SIZE, colour, False, "middle", key=key))
+    else:
+        out.append(Text(cx, cy - 8.0, name, NAME_SIZE, INK, True, "middle", key=key))
+        out.append(Text(cx, cy + 11.0, inside, SMALL_SIZE, MUTED, False, "middle", key=key))
+    return out
 
 
 # ---- the drawing --------------------------------------------------------------------------------
@@ -1709,9 +1898,11 @@ def drawing(
         boxes = auto_layout(diagram, {k: v for k, v in partners.items() if v})
     else:
         boxes = layout(diagram)
+    diagram, status, folds = folded_view(diagram, status)
     lines = _lines(diagram, boxes)
-    xs = [b.x for b in boxes.values()] + [b.x + b.width for b in boxes.values()]
-    ys = [b.y for b in boxes.values()] + [b.y + b.height for b in boxes.values()]
+    drawn = [boxes[n] for n in diagram.names() if n in boxes]  # not what a folded one holds
+    xs = [b.x for b in drawn] + [b.x + b.width for b in drawn]
+    ys = [b.y for b in drawn] + [b.y + b.height for b in drawn]
     for _, pts, _ in lines:
         xs += [p[0] for p in pts]
         ys += [p[1] for p in pts]
@@ -1720,9 +1911,6 @@ def drawing(
     top = MARGIN + (TITLE_SIZE * 2 if diagram.title else 0.0)
     dx, dy = MARGIN - min(xs), top - min(ys)
 
-    def at(b: Box) -> Box:
-        return Box(b.x + dx, b.y + dy, b.width, b.height)
-
     shapes: list[Shape] = []
     if diagram.title:
         shapes.append(Text(MARGIN, MARGIN + TITLE_SIZE / 2, diagram.title, TITLE_SIZE, bold=True))
@@ -1730,26 +1918,7 @@ def drawing(
     shapes += frames
     shapes += _line_shapes(lines, status or {}, dx, dy, diagram.types)
     shapes += heads
-    for block in diagram.blocks:
-        if block.name not in boxes:
-            continue
-        b = at(boxes[block.name])
-        look = diagram.types.block_type(block.type)
-        fill, stroke = look.fill, look.stroke
-        key = item_key("block", block.name)
-        cy = b.centre[1]
-        models = _models_line(block, diagram.types)
-        cx, pic, size = _face(block, b, diagram.types, partners.get(block.name, ""))
-        if block.name in partners:
-            shapes += _partner_shapes(block.name, b, fill, stroke, models, partners[block.name])
-            if pic is not None:
-                shapes = _with_picture(shapes, pic, b, size, cx, _pale(stroke), key)
-            continue
-        shapes.append(Rect(b.x, b.y, b.width, b.height, fill, stroke, 1.5, 6.0, key))
-        if pic is not None:
-            shapes.append(_icon_shape(pic, b.x + ICON_LEFT, cy - size / 2, size, stroke, key))
-        shapes.append(Text(cx, cy - 8.0, block.name, NAME_SIZE, INK, True, "middle", key=key))
-        shapes.append(Text(cx, cy + 11.0, models, SMALL_SIZE, MUTED, False, "middle", key=key))
+    shapes += _block_shapes(diagram, boxes, dx, dy, partners, folds)
     taken = [boxes[b.name] for b in diagram.blocks if b.name in boxes]
     placed = len(taken)
     taken += _kept_off([*frames, *heads], lines, dx, dy)
@@ -1781,6 +1950,43 @@ def drawing(
     shapes += legend
     width = max(width, max((_right(s) for s in legend), default=0.0) + MARGIN)
     return Drawing(math.ceil(width), math.ceil(height), tuple(shapes), (dx, dy))
+
+
+def _block_shapes(
+    diagram: Diagram,
+    boxes: Mapping[str, Box],
+    dx: float,
+    dy: float,
+    partners: Mapping[str, str],
+    folds: Mapping[str, Fold],
+) -> list[Shape]:
+    """The blocks of the drawing (a partner pale, a folded subsystem as its box)."""
+    shapes: list[Shape] = []
+    for block in diagram.blocks:
+        if block.name not in boxes:
+            continue
+        bx = boxes[block.name]
+        b = Box(bx.x + dx, bx.y + dy, bx.width, bx.height)
+        if block.name in folds:
+            shapes += _folded_shapes(block.name, b, folds[block.name])
+            continue
+        look = diagram.types.block_type(block.type)
+        fill, stroke = look.fill, look.stroke
+        key = item_key("block", block.name)
+        cy = b.centre[1]
+        models = _models_line(block, diagram.types)
+        cx, pic, size = _face(block, b, diagram.types, partners.get(block.name, ""))
+        if block.name in partners:
+            shapes += _partner_shapes(block.name, b, fill, stroke, models, partners[block.name])
+            if pic is not None:
+                shapes = _with_picture(shapes, pic, b, size, cx, _pale(stroke), key)
+            continue
+        shapes.append(Rect(b.x, b.y, b.width, b.height, fill, stroke, 1.5, 6.0, key))
+        if pic is not None:
+            shapes.append(_icon_shape(pic, b.x + ICON_LEFT, cy - size / 2, size, stroke, key))
+        shapes.append(Text(cx, cy - 8.0, block.name, NAME_SIZE, INK, True, "middle", key=key))
+        shapes.append(Text(cx, cy + 11.0, models, SMALL_SIZE, MUTED, False, "middle", key=key))
+    return shapes
 
 
 def _kept_off(frames: Sequence[Shape], lines: Lines, dx: float, dy: float) -> list[Box]:
@@ -1881,6 +2087,15 @@ def _with_picture(
     return out
 
 
+def _fold_legend(y: float) -> list[Shape]:
+    """The legend row of a folded subsystem (R59): a small pile of two boxes."""
+    return [
+        Rect(MARGIN + 3.0, y - 4.0, 19.0, 11.0, FRAME_FILLS[1], FRAME_STROKE, 1.0, 3.0),
+        Rect(MARGIN, y - 7.0, 19.0, 11.0, FRAME_FILLS[0], FRAME_STROKE, 1.5, 3.0),
+        Text(MARGIN + 28.0, y, FOLD_LEGEND, SMALL_SIZE, INK),
+    ]
+
+
 def _right(s: Shape) -> float:
     if isinstance(s, Rect):
         return s.x + s.width
@@ -1904,10 +2119,11 @@ def _legend(
     in a subsystem view, what a pale block is. A row of block types that would run past `right`
     (the right edge of the drawing) goes on in a new row (many own types with pictures)."""
     types = diagram.types
-    used = list(dict.fromkeys(b.type for b in diagram.blocks))
+    used = list(dict.fromkeys(b.type for b in diagram.blocks if b.type != FOLDED))
+    folded = any(b.type == FOLDED for b in diagram.blocks)
     kinds = [t.key for t in types.offered_block_types(used) if t.key in used]
     lines = [t.key for t in types.offered_interface_types(sorted(drawn)) if t.key in drawn]
-    if not kinds and not lines:
+    if not kinds and not lines and not folded:
         return [], top
     shapes: list[Shape] = []
     y = top + SMALL_SIZE
@@ -1948,6 +2164,9 @@ def _legend(
         name = STATE_NAMES[s]
         shapes.append(Text(x + 42.0, y, name, SMALL_SIZE, INK))
         x += 42.0 + text_width(name, SMALL_SIZE) + 20.0
+    if folded:
+        y += 22.0 if shapes else 0.0  # below the rows above, if any
+        shapes += _fold_legend(y)
     if subsystem is not None:
         y += 22.0
         fill, stroke = BLOCK_STYLE["flight"]

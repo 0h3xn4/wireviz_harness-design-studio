@@ -91,7 +91,7 @@ def test_the_entries_are_in_the_file_menu_the_frame_menu_and_the_export_button(
     menu = QMenu()  # the Diagram menu of the Workbench
     editor.fill_menu(menu)
     assert act in menu.actions()
-    assert editor.canvas.frame_actions == [act]
+    assert act in editor.canvas.frame_actions  # with Fold and Unfold (R59)
     assert act not in editor.canvas.item_actions  # a block's menu does not offer it
     button = editor.toolbar.widgetForAction(editor.actions_["export"])
     assert isinstance(button, QToolButton)

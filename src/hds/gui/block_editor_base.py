@@ -502,7 +502,31 @@ class EditorBase(QWidget):
         self.actions_["copies"].setEnabled(self.selected_block() is not None)
         self.actions_["add_port"].setEnabled(self.selected_block() is not None)
         self.actions_["straighten"].setEnabled(self._bent_link() is not None)
+        frames = self.selected_frames()
+        folded = {s.name for s in self.diagram.subsystems if s.folded}
+        self.actions_["fold"].setEnabled(any(f not in folded for f in frames))
+        self.actions_["unfold"].setEnabled(any(f in folded for f in frames))
         self.properties.fill()
+
+    def selected_frames(self) -> list[str]:
+        """The subsystem frames of the selection."""
+        return [name_of(k) for k in self.canvas.selected if kind_of(k) == "subsystem"]
+
+    def unfold_for(self, keys: list[str]) -> None:
+        """Unfold the folded frames that hide the items `keys` (Find, a link to show: R59), as
+        one undo step; the status bar says which. Nothing while the diagram is read-only."""
+        names = block_edit.hidden(self.diagram, keys)
+        if not names or self.read_only:
+            return
+        after = block_edit.unfold_for(self.diagram, names)
+        still = {s.name for s in after.subsystems if s.folded}
+        opened = ", ".join(
+            s.name for s in self.diagram.subsystems if s.folded and s.name not in still
+        )
+        step = DiagramStep(self, self.diagram, after, S.BLK_UNDO_UNFOLD.format(names=opened))
+        step.selected = list(keys)
+        self.undo_stack.push(step)
+        self.show_message(S.BLK_UNFOLDED_TO_SHOW.format(names=opened))
 
     def selected_block(self) -> str | None:
         """The block when exactly one block and nothing else is selected (None: else)."""
@@ -685,6 +709,7 @@ class EditorBase(QWidget):
     def select_interfaces(self, ids: list[str]) -> None:
         """Select the interfaces `ids` (those that the diagram has) and show them."""
         keys = [item_key("interface", i) for i in ids if self.diagram.interface(i) is not None]
+        self.unfold_for(keys)
         self.canvas.select(keys)
         items = [it for k in keys for it in self.canvas.items_of(k)]
         if items:
@@ -705,6 +730,7 @@ class EditorBase(QWidget):
     def show_keys(self, keys: list[str]) -> list[str]:
         """Select the items `keys` that the diagram has, show them in the Properties and scroll
         them into view when they are out of view (the zoom stays). Returns the keys shown."""
+        self.unfold_for(keys)
         keys = [k for k in keys if self.canvas.has(k)]
         if keys:
             self.canvas.select(keys)

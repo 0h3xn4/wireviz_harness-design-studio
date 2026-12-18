@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from hds import block_icons, schema, standards, vocabulary
+from hds import block_edit, block_icons, schema, standards, vocabulary
 from hds.block_icons import (
     SHIPPED_PICTURES,
     PictureError,
@@ -358,5 +358,9 @@ def test_each_block_of_the_flatsat_shows_a_picture(tmp_path: Path) -> None:
     d = load_blocks(folder / FILE_NAME)
     assert not [p for p in d.check() if p.code == "picture-unusable"]
     icons = _icons(drawing(d))
-    assert {f"block:{b.name}" for b in d.blocks} <= set(icons)
+    drawn = {f"block:{b.name}" for b in d.blocks if d.fold_of(b.name) is None}  # AOCS: R59
+    assert drawn <= set(icons)
+    assert set(icons) <= drawn | {None}
+    unfolded = block_edit.unfold(d, [s.name for s in d.subsystems])
+    assert {f"block:{b.name}" for b in d.blocks} <= set(_icons(drawing(unfolded)))
     assert d.types.block_type("breakout").icon == "breakout.svg"  # a picture of the team
