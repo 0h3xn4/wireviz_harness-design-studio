@@ -204,8 +204,16 @@ class ProjectListing:
     def item(self, file: str) -> ProjectItem | None:
         return next((i for i in self.items if i.file == file), None)
 
-    def summary(self, done: Sequence[ItemDone], unsaved: Sequence[str] = ()) -> str:
-        """`Exported 3 of 14 harnesses; 10 current, skipped; 1 failed: W104.yml.`"""
+    def summary(
+        self, done: Sequence[ItemDone], unsaved: Sequence[str] = (), names: bool = True
+    ) -> str:
+        """`Exported 3 of 14 harnesses; 10 current, skipped; 1 failed: W104.yml.` With `names`
+        False only the counts (`1 failed`): the Export project window lists the harnesses in
+        its summary box, one line each (VIS3-05)."""
+
+        def listed(files: Sequence[str]) -> str:
+            return f": {', '.join(files)}" if names else ""
+
         wrote = [d for d in done if d.result is not None and d.result.ok]
         skipped = [d for d in done if d.skipped]
         failed = [d.item.file for d in done if d.failed]
@@ -216,11 +224,11 @@ class ProjectListing:
         if skipped:
             parts.append(f"{len(skipped)} current, skipped")
         if failed:
-            parts.append(f"{len(failed)} failed: {', '.join(failed)}")
+            parts.append(f"{len(failed)} failed{listed(failed)}")
         if unsaved:
-            parts.append(f"{len(unsaved)} not exported, unsaved changes: {', '.join(unsaved)}")
+            parts.append(f"{len(unsaved)} not exported, unsaved changes{listed(unsaved)}")
         if not_run:
-            parts.append(f"{len(not_run)} not chosen: {', '.join(not_run)}")
+            parts.append(f"{len(not_run)} not chosen{listed(not_run)}")
         errors = sum(d.open_errors for d in done)
         if errors:
             parts.append(f"{errors} open rule error{'' if errors == 1 else 's'}")
