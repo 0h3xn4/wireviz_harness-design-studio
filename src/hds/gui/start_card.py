@@ -546,7 +546,14 @@ class StartCard(QWidget):
         # 150 %) keeps the recent files and the start actions in sight
         self.setup_box.setMinimumHeight(1)
         self.setup_box.setVisible(False)
-        box.addWidget(self.setup_box, 0, Qt.AlignmentFlag.AlignHCenter)
+        # in a row of its own, so that the card asks the height of the wrapped lines at the
+        # width of the box: asked at the width of the card, a long line got one text row and
+        # was cut in half (seen on the 6.30 screenshot of the start card)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(self.setup_box)
+        row.addStretch(1)
+        box.addLayout(row)
 
     def show_setup(self) -> Setup | None:
         """Show what the folder of the selected recent file has (hidden with no row, or for a

@@ -161,3 +161,19 @@ def test_a_low_window_keeps_the_recent_files_and_the_start_actions(
     win.resize(1440, 900)
     QApplication.processEvents()
     assert card.setup_box.isVisibleTo(card)
+
+
+def test_a_wrapped_line_keeps_its_full_height(tmp_path: Path, qtbot: object) -> None:
+    """A long folder name wraps the line onto two rows: the card gives it both, not one row cut
+    in half (the 6.30 screenshot of the start card, window 1200 x 700)."""
+    RecentFiles().add(_complete(tmp_path / ("hds-example-flatsat-" * 3).rstrip("-")))
+    win = _window(qtbot, 700)
+    win.resize(1200, 700)
+    QApplication.processEvents()
+    card = win.start_card
+    assert card.setup_box.isVisibleTo(card)
+    label = card.setup_rows["all"][1]
+    assert label.heightForWidth(label.width()) > label.fontMetrics().height()  # it wraps
+    assert label.height() >= label.heightForWidth(label.width())
+    box = card.setup_box
+    assert box.height() >= box.heightForWidth(box.width())

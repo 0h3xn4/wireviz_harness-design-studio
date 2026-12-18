@@ -1,6 +1,6 @@
 # Getting started
 
-This page shows the first steps with Harness Design Studio. You make a small harness, save it, check the rules, accept a warning with a reason, and export the outputs. Part A uses the Workbench (the GUI). Part B does the same on the command line. Part C is the block diagram of a project, for systems engineers and AIT. Part D makes the tool fit your team: your own types, labels and a team standard.
+This page shows the first steps with Harness Design Studio. You make a small harness, save it, check the rules, accept a warning with a reason, and export the outputs. Part A uses the Workbench (the GUI). Part B does the same on the command line. Part C is the block diagram of a project, for systems engineers and AIT. Part D makes the tool fit your team: your own types, harness fields, labels and a team standard.
 
 The names on this page (`OBC`, `RS422 data nominal`, `FM`, `TVAC` and so on) are examples. Every list of names in the tool is yours to extend: see [Part D](#part-d-make-the-tool-fit-your-team).
 
@@ -28,7 +28,7 @@ All the data on this page is fictitious (EXAMPLE).
 8. The window follows the light or dark colour scheme of your system. It uses the fonts that come with it (Inter and JetBrains Mono, SIL Open Font License 1.1).
 9. The window works with a screen reader: each button, field and list has a name, and the canvas tells how many connectors, splices and wires it shows. At a large text size of the system, a long file name in the toolbar and a long cable name in the Inspector are shortened in the middle (`…`). Hold the pointer on the file name to see all of it.
 
-![The start card on the Harness tab: Recent files with a pinned block diagram of the flatsat example and three harnesses, each with when it was changed and its folder; below them New harness… (Ctrl+N), Open… (Ctrl+O) and Block diagram… (Ctrl+Shift+B), and a small row with Open example…, Getting started (F1) and Hide](images/home-screen.png)
+![The start card on the Harness tab: Recent files with a pinned block diagram of the flatsat example and three harnesses, each with when it was changed and its folder; under the list one line that says the folder of the selected file has its config folder, connector library and block diagram; below them New harness… (Ctrl+N), Open… (Ctrl+O) and Block diagram… (Ctrl+Shift+B), and a small row with Open example…, User manual (F1) and Hide](images/home-screen.png)
 
 The window has these parts:
 
@@ -666,7 +666,7 @@ The example project shows what a project looks like when some harnesses are buil
 4. Read the lines. *Bench power* is solid and names `W002`: a link to EGSE needs one harness of any kind. *RS422 data nominal* is grey and dashed: the FM harness `W001` is built, the EM harness is not. The two other lines to the payload are grey and dashed: nothing is built yet. *28 V power* between the PCDU and the OBC is magenta, the colour of a problem: `W003` is a QM harness, and the OBC has no QM.
 5. Choose `FM` under **Show**. *RS422 data nominal* is now solid, with the box connectors `J3` and `J1` at its ends. Select the magenta line: **Properties** tell why it is a problem.
 
-![The Workbench on the System tab with the example project and Show set to All models: the head says Saved, 0 errors, 0 warnings, 2 done, 7 open, 1 with a problem; the dashed grey RS422 data lines between OBC and Payload, the selected 28 V power line between PCDU and OBC drawn as a problem, the solid Bench power line named W002, and the Properties at the right that say W003.yml is a QM harness but PCDU and OBC both have only FM and EM](images/block-diagram-status.png)
+![The Workbench on the System tab with the example project and Show set to All models: the head says Saved, 0 errors, 0 warnings, 2 done, 7 open, 1 with a problem and Test results: none counted (3 not exported); the dashed grey RS422 data lines between OBC and Payload, the selected 28 V power line between PCDU and OBC drawn as a problem, the solid Bench power line named W002, and the Properties at the right with Redundant with none, the requirement REQ-EX-002 and the status that says W003.yml is a QM harness but PCDU and OBC both have only FM and EM](images/block-diagram-status.png)
 
 The same on the command line: copy the folder `src/hds/examples/project` and type `harness-design-studio blocks verify project` and `harness-design-studio drc --project project`. See [The example project](EXAMPLES.md#the-example-project).
 
@@ -687,6 +687,32 @@ To see a finished project, open the example `flatsat/` the same way: 12 blocks i
 Each change can be undone (`Ctrl+Z` while the System tab shows, or **Diagram > Undo**). Undo selects again what it brings back, for example a deleted block, and scrolls to it. On the System tab, the keys of the Workbench (`Ctrl+Z`, `Ctrl+C`, `Ctrl+V`, Delete, `Ctrl+A`, `Ctrl+R`) act on the diagram. Deleting a link that a harness builds asks first. When another Workbench has the diagram open, it shows read-only, with **Edit anyway**.
 
 The **Diagram** menu holds the actions of the diagram. **Diagram > Export picture…** writes the drawing as SVG, PNG or a PDF page for a review board (A3 or A4 landscape, with a title line that names the project, the Git revision and the date), **Copy as picture** puts it on the clipboard for slides, and **Export list…** writes the interfaces as a table. **Diagram > Export subsystem picture…** draws one subsystem with all it holds and the blocks outside it that it has an interface with (`blocks export --subsystem Avionics` on the command line). For a system-level picture, select a frame and choose **Diagram > Fold > Fold**: it is drawn as one box with its links to the outside, also in the exported pictures; double-click the box to unfold it. All actions are in [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab).
+
+### Work on a big diagram
+
+A diagram of a whole spacecraft with its test setup holds dozens of blocks and links. These tools keep it readable; none of them changes what the diagram says, and each change is one undo step.
+
+- **Highlight** (beside **Show** on the toolbar, also in the **Diagram** menu) keeps one kind of link as it is and draws the rest faint: tick the interface type `power` to see the power tree, or choose **Not built yet**, **A field left empty**, **Redundant pairs**, **Requirement ID…** or **Changed since…**. The head and the status bar count what is lit (*Highlight: power, 8 of 16 links*). **Nothing**, or Esc, ends it. It is a view only: nothing is saved, and the exported pictures show the whole diagram.
+- **Diagram > Fold** draws a subsystem as one box with its block count; its links to the outside of one type become one line, `power (2 links)`. Double-click the box, or **Unfold**, to open it again.
+- **Diagram > Align** lines up the selected blocks and frames (left, right, top, bottom, the centres), spreads three or more evenly, or gives them the same size.
+- Select several blocks or several links to change them together in the **Properties**: a field that reads *several values* changes nothing until you type a value; **Add to all** and **Take from all** add or remove one requirement ID; a right-click on a field offers **Clear on all selected**.
+- **Edit > Go to…** (`Ctrl+P`) finds a block, link, subsystem, harness or requirement ID of the project by any words of its name (`OBC IF-6`) and selects or opens it.
+
+![The System tab with the flatsat example, Highlight set to the interface type power: the power links from the PCDU to the OBC, the transceiver, the camera and the folded AOCS subsystem, from the solar array simulator, and the battery lines through the breakout box stay as they are, the data, RF, JTAG and umbilical links and the EGSE they reach are faint; the head says Highlight: power, 8 of 16 links, and the Properties of the selected PCDU show its type, models, subsystem, library device, requirement, part number, supplier, power and notes](images/system-highlight.png)
+
+The flatsat example shows each of them: the subsystem AOCS is folded, `Power [W]` is an own field of its units and of its power links, the battery line and the solar array input to the PCDU are a redundant pair, and its interface types list the lines they must carry. See [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab).
+
+### Redundant pairs, lines and link sums
+
+Three checks of the plan come from what your team writes, never from values built into the tool:
+
+- **Redundant pairs.** Select the nominal and the redundant link (Ctrl+click) and choose **Diagram > Mark as redundant pair** (or pick the partner in **Redundant with** in the Properties). **Check** then warns `redundant-shared` when both links of one model are built in one harness or pass one box connector, so a single cable cut or connector fault cannot take both. **Add copies…** can mark the copied links of a redundant unit at once. See [Redundant pairs](BLOCKS_FORMAT.md#redundant-pairs).
+- **The lines a link must carry.** In **Diagram > Types of the project…**, *Interface types*, **Edit…**, type the lines of a type in **Lines it must carry**, for example `TX+, TX-, RX+, RX-, GND` for your RS422 type (`types lines` on the command line). **Check** compares each harness that builds such a link with them, by the signal names of its wires and the naming styles of `config/naming.json`, and warns `link-line-missing` with the lines it did not find. The side panel of the link lists the lines per harness. See [Lines a link must carry](BLOCKS_FORMAT.md#lines-a-link-must-carry).
+- **Link sums.** A number field of an interface type with **Add it up over the links of each block** (for example `Power [W]` of the type `power`) gives each block a row **Link sums** in its side panel: what it delivers and what it receives over its links (*Power: from PCDU at least 30.7 W over 5 links*). The block list and the project report have a sheet *Link sums*. See [Your own fields](BLOCKS_FORMAT.md#your-own-fields).
+
+### Bring back a list changed in a spreadsheet
+
+Systems engineers often review the unit and interface lists in a spreadsheet. **Diagram > Export list…** writes them (`.ods` or `.csv`); change names, types, models, requirement IDs or own fields there, then choose **Diagram > Import list…** and pick the file. The window lists every change first (added, changed, renamed, what stays, each row or cell it could not read, and the harnesses that build a link that moves), and **Import** writes it as one undo step, with a `.bak` copy. Nothing is removed unless you tick it, and subsystems are never removed. On the command line: `harness-design-studio blocks import-list interfaces.ods harnesses --dry-run`. See [Import a changed list](BLOCKS_FORMAT.md#import-a-changed-list).
 
 ### See what the harnesses implement
 
@@ -720,6 +746,7 @@ The AIT engineer gets the map and connects the dots:
 2. Double-click a grey line (or drag from a port of one device to the other device): choose the kind and the library connectors of each end. The Workbench opens a new harness with only its end connectors, the kind and `harness.implements`. For several interfaces in one harness, Ctrl+click them and click **New harness…**. For a harness per link at the start of AIT (30 links waiting), choose **Diagram > New harnesses…**: every link not built yet for the model is ticked, each gets its own file with the next free name, and links already built stay unticked with their harness named. A double-click on a solid line opens its harness.
 3. Add the cable and the wires, as in Part A, and save it in the project folder. The diagram shows the new harness on its lines, with a yellow halo on the canvas while it is open.
 4. A harness that you built before: open it, select its interfaces in the diagram and click **Diagram > Implement in open harness**. In the Inspector of the harness, **Implements** lists them and **Show in block diagram** goes back to the diagram.
+5. Harnesses that are tied to their links only by names (the interface names of their connectors) lose the tie when a name changes on one side. **Check** on the System tab lists them and offers **Tie by id…**: it writes the ids of their links into their sidecars, as one undo step with a `.bak` per file (`blocks verify harnesses --tie --dry-run` shows the list first). A harness that the names do not tie without doubt is listed with the reason and left as it is.
 
 The rule `interface-tie` of the rule report checks each tie: the harness mates both blocks, its kind is a model of both, and no other harness of the same kind implements the interface. An error blocks the release (`drc --release`). See [Implements](META_FORMAT.md#implements).
 
@@ -728,11 +755,13 @@ The rule `interface-tie` of the rule report checks each tie: the harness mates b
 Click **File > Project report…**, check the project folder (the folder of the open harness, or choose one), click **Write report…** and choose where to save. The Workbench writes one `.ods` file on all harnesses of the folder, the same tables that the command line writes one by one:
 
 - *Report*: one line per part (how many harnesses have release blockers, how many interfaces, the requirement trace, the planned interfaces that are done or open) and what each sheet holds;
-- *Status*: the rules, release blockers, outputs, test results and mass of each harness (`drc --project`);
+- *Status*: the rules, release blockers, outputs, test results, mass and your own harness fields of each harness (`drc --project`);
+- *Test results*: each *Result* text written in the plans of the harnesses, with its count (the tool counts, it does not judge);
 - *Interfaces*, *Devices* and *Connections*: the interfaces between devices, the box pins and the connection list (`wires --project`);
 - *Mate* and *Chain test*: the safe-to-mate sheet of every box connector and the end-to-end tests of the nets through inline pairs (`wires --project`), with the cells for your values left empty;
 - *Trace matrix*: the requirement IDs of the sidecars and of the blocks and interfaces of `system.blocks.yaml` (`wires --project --trace`), when an item names one or the project has `config/requirements.csv`;
-- *Planned interfaces* and *Diagram findings*: the harnesses against `system.blocks.yaml` (`blocks verify`), with the box connectors at both ends of each built link, when the folder has a block diagram without errors.
+- *Planned interfaces* and *Diagram findings*: the harnesses against `system.blocks.yaml` (`blocks verify`), with the box connectors at both ends of each built link, when the folder has a block diagram without errors;
+- *Block fields*, *Interface fields*, *Field sums* and *Link sums*: the own fields of the blocks and links and their sums (`blocks list`), when the diagram has own fields.
 
 The report reads the saved files and the `config/` folder of the project folder. A harness that cannot be read is a row of *Status* with its problem; the sheets that need every harness are then left out, and *Report* says why. The report changes no harness.
 
@@ -779,6 +808,16 @@ harness-design-studio types remove interface_types rf --replace-with data
 ```
 
 `--dry-run` prints what would change and writes nothing. See [harness-design-studio types](CLI.md#harness-design-studio-types).
+
+### Give harnesses your team's own fields
+
+AIT teams keep more about each harness than WireViz has a key for: a serial number, the cable maker, the test house, a drawing number of the customer. Keep them in the sidecar, not in a side spreadsheet where the number of one harness can land on an older copy:
+
+1. Select **Design > Types of the project…** and choose the section *Harness kinds*.
+2. Click **Fields…** and add the fields, for example `Serial number`, `Test house` (only for the kinds `FM` and `QM`) and `Mass measured` (unit `g`, *Holds a number*).
+3. Click an empty place of the canvas of a harness. The Inspector shows one row per field of the kind of the harness; type the values there. They go into the sidecar as `harness.fields`; the `.yml` never changes.
+
+The status table of `drc --project`, the *Status* sheet of the project report and the *Cover* of the harness plan show one entry per field, with *to fill in* where a value is missing. A rename in **Fields…** takes the values of every sidecar of the folder along. See [Own fields of a harness](META_FORMAT.md#own-fields-of-a-harness).
 
 ### Give the connector labels your team's form
 
