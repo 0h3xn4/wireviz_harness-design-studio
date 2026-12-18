@@ -33,7 +33,12 @@ partners is left out. `drawing`, `svg`, `png` and `write_drawing` take `subsyste
 that view: always by `auto_layout` (the places of the file are for the whole diagram), the
 partners pale and each with the name of its own subsystem above its name, and a legend entry for
 them. Nothing is stored: the file has one diagram (`blocks export --subsystem`, the editor's
-*Export subsystem picture…*). Without `subsystem` the drawing is the whole diagram, as before."""
+*Export subsystem picture…*). Without `subsystem` the drawing is the whole diagram, as before.
+
+**PDF for a review** (roadmap R63): `write_drawing` to a `.pdf` file (or `write_pdf`) writes one
+landscape page, A3 or A4 (`PAPERS`): a title line with the project folder, the file, the Git
+revision of the file and the date (`page_heading`), and under it the same drawing fitted to the
+sheet, painted with Pillow at 300 dpi and stored lossless. It is a picture, not vector text."""
 
 from __future__ import annotations
 
@@ -43,8 +48,10 @@ import html
 import io
 import json
 import math
+import zlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -65,14 +72,24 @@ from hds.blocks import (
     value_text,
 )
 from hds.files import atomic_write, atomic_write_bytes
+from hds.git_show import git_revision
 from hds.ods import Sheet, table_sheet, tables_ods
 from hds.vocabulary import SHIPPED, SHIPPED_BLOCK_TYPES, SHIPPED_INTERFACE_TYPES, Types
 
-DRAWING_SUFFIXES = (".svg", ".png")
+DRAWING_SUFFIXES = (".svg", ".png", ".pdf")
 LIST_SUFFIXES = (".txt", ".csv", ".ods", ".json")
 LIST_FORMAT = "hds-blocks-list"  # the `format` of the JSON list
 LIST_VERSION = 1
 PNG_SCALE = 2  # PNG pixels per canvas unit
+# the PDF (roadmap R63): one landscape sheet, see `write_pdf`
+PAPERS: dict[str, tuple[float, float]] = {"A3": (420.0, 297.0), "A4": (297.0, 210.0)}  # mm
+DEFAULT_PAPER = "A3"
+PDF_DPI = 300
+PAGE_MARGIN = 10.0  # mm, around the page
+HEADING_MM = 3.5  # mm, the height of the text of the title line
+HEADING_GAP = 4.0  # mm, between the title line and the drawing
+MAX_ENLARGE = 2.0  # a small drawing grows to at most twice its size on screen (96 units/inch)
+SEP = "  \u00b7  "  # between the parts of the title line (the PNG font has the middle dot)
 
 # ---- the look: colours and line styles by type (a line has a dash pattern as well as a colour,
 # so the types stay apart in greyscale and for colour-blind readers) ---------------------------
@@ -1927,7 +1944,7 @@ def _dashed(
     return pieces
 
 
-def _png_icon(draw: ImageDraw.ImageDraw, s: Icon, scale: int) -> None:
+def _png_icon(draw: ImageDraw.ImageDraw, s: Icon, scale: float) -> None:
     """A picture in the PNG: solid shapes, or lines with round ends and joins."""
     w = max(1, round(s.width * scale))
     for st in s.strokes:
@@ -1949,7 +1966,14 @@ def png(
 ) -> bytes:
     """The drawing as PNG bytes, `scale` pixels per canvas unit (`status`, `subsystem`: see
     `drawing`)."""
-    d = drawing(diagram, status, subsystem)
+    buf = io.BytesIO()
+    raster(drawing(diagram, status, subsystem), scale).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def raster(d: Drawing, scale: float) -> Image.Image:
+    """The shapes of a drawing painted on an RGB image, `scale` pixels per canvas unit (the PNG,
+    and the page of the PDF at its own scale)."""
     image = Image.new("RGB", (int(d.width * scale), int(d.height * scale)), PAPER)
     draw = ImageDraw.Draw(image)
 
@@ -1981,7 +2005,8 @@ def png(
                 left, top, right, bottom = draw.textbbox(xy((s.x, s.y)), s.text, font, anchor)
                 pad = 3 * scale
                 draw.rectangle((left - pad, top - pad, right + pad, bottom + pad), fill=s.back)
-            stroke = 1 if s.bold else 0  # Pillow's font has no bold face: a thin outline
+            # Pillow's font has no bold face: a thin outline (1 pixel in the PNG)
+            stroke = max(1, round(scale / 2)) if s.bold else 0
             draw.text(
                 xy((s.x, s.y)),
                 s.text,
@@ -1991,9 +2016,7 @@ def png(
                 stroke_width=stroke,
                 stroke_fill=s.colour,
             )
-    buf = io.BytesIO()
-    image.save(buf, format="PNG")
-    return buf.getvalue()
+    return image
 
 
 def write_drawing(
@@ -2001,18 +2024,167 @@ def write_drawing(
     path: str | Path,
     status: Mapping[str, LinkStatus] | None = None,
     subsystem: str | None = None,
+    paper: str = DEFAULT_PAPER,
 ) -> Path:
-    """Write the drawing to `path`; its suffix (`.svg` or `.png`) chooses the format (`status`,
-    `subsystem`: see `drawing`)."""
+    """Write the drawing to `path`; its suffix (`.svg`, `.png` or `.pdf`) chooses the format
+    (`status`, `subsystem`: see `drawing`; `paper`: the sheet of a PDF, see `write_pdf`, which
+    also gives the height of the smallest text)."""
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix == ".svg":
         atomic_write(path, svg(diagram, status, subsystem), backup=False)
     elif suffix == ".png":
         atomic_write_bytes(path, png(diagram, status=status, subsystem=subsystem), backup=False)
+    elif suffix == ".pdf":
+        write_pdf(diagram, path, status, subsystem, paper)
     else:
-        raise ValueError(f"{path.name}: give a file .svg or .png for the drawing.")
+        raise ValueError(f"{path.name}: give a file .svg, .png or .pdf for the drawing.")
     return path
+
+
+# ---- the PDF (roadmap R63) ----------------------------------------------------------------------
+# One landscape page for a review: the title line (project, file, Git revision, date) at the top,
+# under it the drawing, fitted to the sheet and painted by `raster` (Pillow) at 300 dpi. It is a
+# picture in a PDF (lossless, Flate), so nothing new is needed and nothing leaves the computer.
+
+
+@dataclass(frozen=True)
+class PdfPage:
+    """A written PDF: where, on which sheet, and how high its smallest text is printed."""
+
+    path: Path
+    paper: str
+    text_mm: float  # the smallest text of the drawing (a connector or line label), in mm
+
+
+def page_heading(
+    folder: str | Path,
+    subsystem: str | None = None,
+    today: date | None = None,
+    revision: str | None | bool = True,
+) -> str:
+    """The title line of a PDF of the block diagram of `folder`: the project (the folder name),
+    the file (and the subsystem), the Git revision of the file (`hds.git_show.git_revision`;
+    "not in Git" without one) and the date. `revision`: True reads it from Git; a text or None
+    gives it (the tests)."""
+    folder = Path(folder)
+    if revision is True:
+        revision = git_revision(folder / FILE_NAME)
+    what = FILE_NAME if subsystem is None else f"{FILE_NAME}, subsystem {subsystem}"
+    rev = f"Git {revision}" if revision else "not in Git"
+    day = (today or date.today()).isoformat()
+    name = folder.resolve().name or str(folder)
+    return SEP.join((f"Project {name}", what, rev, day))
+
+
+def _mm(v: float) -> int:
+    """`v` millimetres in pixels at PDF_DPI."""
+    return round(v / 25.4 * PDF_DPI)
+
+
+def pdf_page(
+    diagram: Diagram,
+    status: Mapping[str, LinkStatus] | None = None,
+    subsystem: str | None = None,
+    paper: str = DEFAULT_PAPER,
+    heading: str = "",
+) -> tuple[Image.Image, float]:
+    """The page of the PDF as an image at PDF_DPI, and the height of its smallest text in mm.
+    `paper`: a key of PAPERS (landscape); `heading`: the title line (`page_heading`)."""
+    if paper not in PAPERS:
+        raise ValueError(f"{paper}: the paper is one of {', '.join(PAPERS)}.")
+    w_mm, h_mm = PAPERS[paper]
+    page = Image.new("RGB", (_mm(w_mm), _mm(h_mm)), PAPER)
+    margin = _mm(PAGE_MARGIN)
+    top = margin
+    if heading:
+        draw = ImageDraw.Draw(page)
+        size = float(_mm(HEADING_MM))
+        room = page.width - 2 * margin
+        size = min(size, size * room / max(1.0, float(_font(size).getlength(heading))))
+        draw.text((margin, top), heading, fill=MUTED, font=_font(size), anchor="lt")
+        top += round(size * 1.3)
+        draw.line((margin, top, page.width - margin, top), fill=FRAME_STROKE, width=_mm(0.25))
+        top += _mm(HEADING_GAP)
+    d = drawing(diagram, status, subsystem)
+    room_w, room_h = page.width - 2 * margin, page.height - top - margin
+    scale = min(room_w / d.width, room_h / d.height, MAX_ENLARGE * PDF_DPI / 96)
+    picture = raster(d, scale)
+    page.paste(picture, (margin + (room_w - picture.width) // 2, top))
+    smallest = min((t.size for t in d.shapes if isinstance(t, Text)), default=SMALL_SIZE)
+    return page, smallest * scale / PDF_DPI * 25.4
+
+
+def pdf(
+    diagram: Diagram,
+    status: Mapping[str, LinkStatus] | None = None,
+    subsystem: str | None = None,
+    paper: str = DEFAULT_PAPER,
+    heading: str = "",
+) -> bytes:
+    """The PDF bytes of one page (`pdf_page`). The same diagram and title line always give the
+    same bytes: the file holds no date of its own (the date is in the title line)."""
+    page, _ = pdf_page(diagram, status, subsystem, paper, heading)
+    return _pdf_bytes(page, heading or (diagram.title or FILE_NAME))
+
+
+def write_pdf(
+    diagram: Diagram,
+    path: str | Path,
+    status: Mapping[str, LinkStatus] | None = None,
+    subsystem: str | None = None,
+    paper: str = DEFAULT_PAPER,
+    heading: str | None = None,
+) -> PdfPage:
+    """Write the PDF to `path`. `heading`: the title line; None makes it for the folder of
+    `path`'s diagram (`page_heading` of the folder of `path`)."""
+    path = Path(path)
+    if heading is None:
+        heading = page_heading(path.parent, subsystem)
+    page, text_mm = pdf_page(diagram, status, subsystem, paper, heading)
+    atomic_write_bytes(path, _pdf_bytes(page, heading), backup=False)
+    return PdfPage(path, paper, text_mm)
+
+
+def _pdf_text(text: str) -> bytes:
+    """A PDF text string (UTF-16 with its byte order mark, in hex): any character fits."""
+    return b"<FEFF" + text.encode("utf-16-be").hex().upper().encode() + b">"
+
+
+def _pdf_bytes(image: Image.Image, title: str) -> bytes:
+    """A PDF of one page that shows `image` at PDF_DPI (Flate, lossless), with `title` in its
+    document information."""
+    w_pt, h_pt = (f"{v * 72 / PDF_DPI:.2f}" for v in image.size)
+    data = zlib.compress(image.tobytes(), 6)
+    content = f"q {w_pt} 0 0 {h_pt} 0 0 cm /Im0 Do Q".encode()
+    image_head = (
+        f"<< /Type /XObject /Subtype /Image /Width {image.width} /Height {image.height} "
+        f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length {len(data)} >>"
+    )
+    info = b"<< /Title %s /Creator %s >>" % (_pdf_text(title), _pdf_text("Harness Design Studio"))
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w_pt} {h_pt}] "
+        f"/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>".encode(),
+        image_head.encode() + b"\nstream\n" + data + b"\nendstream",
+        f"<< /Length {len(content)} >>".encode() + b"\nstream\n" + content + b"\nendstream",
+        info,
+    ]
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    count = len(objects) + 1
+    out += f"xref\n0 {count}\n0000000000 65535 f \n".encode()
+    out += "".join(f"{at:010d} 00000 n \n" for at in offsets).encode()
+    out += (
+        f"trailer\n<< /Size {count} /Root 1 0 R /Info {len(objects)} 0 R >>\n"
+        f"startxref\n{xref}\n%%EOF\n"
+    ).encode()
+    return bytes(out)
 
 
 # ---- the list -----------------------------------------------------------------------------------

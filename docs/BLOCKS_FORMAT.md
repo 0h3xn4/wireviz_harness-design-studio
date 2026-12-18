@@ -309,7 +309,7 @@ The canvas shows exactly the drawing of `blocks export`: **Export picture…** a
 | Delete | **Delete** (`Del`). A deleted block takes its interfaces with it; what a deleted frame held moves to its parent. Deleting a link that a harness builds (also through its block or frame) asks first: the harness stays, but it no longer matches the plan. |
 | Zoom | `Ctrl` + wheel, **View > Zoom in**, **Zoom out**, **Fit to window** (**Fit** on the toolbar). The middle button pans. |
 | Check | **Check** (`Ctrl+R`): the problems of the diagram ([The check](#the-check)) and the harnesses of the folder against it ([Harnesses against the diagram](#harnesses-against-the-diagram)). |
-| Share | **Diagram > Export picture…** (`.svg` or `.png`, also the arrow of **Export** on the toolbar), **Export subsystem picture…** (one subsystem with its partners, see [One subsystem with its partners](#one-subsystem-with-its-partners)), **Export list…** (`.ods`, `.csv`, `.txt`, `.json`), **Copy as picture** (for slides). |
+| Share | **Diagram > Export picture…** (`.svg`, `.png` or a PDF page for a review, see [A PDF for a review](#a-pdf-for-a-review); also the arrow of **Export** on the toolbar), **Export subsystem picture…** (one subsystem with its partners, see [One subsystem with its partners](#one-subsystem-with-its-partners)), **Export list…** (`.ods`, `.csv`, `.txt`, `.json`), **Copy as picture** (for slides). |
 
 **Edit > Find…** (`Ctrl+F`) searches the diagram while the System tab shows; the window says *Find in the block diagram*. Type a part of a block or subsystem name (`PCDU`), a link ID or name (`IF-3`, `CAN bus`), a block or interface type (`power`), a requirement ID (`REQ-12`) or the name of a harness file that builds a link (`W003`). Case does not count. Each row names what it is: the type and the subsystem of a block; the two ends, the name and the type of a link; the requirement IDs and the harnesses that matched. Click a row, or push Enter, to select the item, see it in the **Properties** and scroll the canvas to it (the zoom stays); Enter again shows the next match, Shift+Enter the one before. It is the same window as Find on the Harness tab: go to another tab and it finds there, with the text you typed. The list follows the edits of the diagram.
 
@@ -430,6 +430,18 @@ A document often needs a figure of one part of the system: "the power subsystem 
 | Each interface with at least one end inside the subsystem | As in the whole drawing. An interface between two partners is left out. |
 
 The title is the title of the diagram followed by "NAME and its partners"; the legend explains the pale blocks. The picture is always laid out automatically (the places of the file are for the whole diagram), so the same file always gives the same bytes. Nothing is stored: the file keeps one diagram, and the whole drawing of `blocks export` does not change. The command draws the plan; the System tab draws what its canvas shows, with the status of the links when **Show** is set. A diagram with an error is not drawn.
+
+## A PDF for a review
+
+A review board reads the block diagram on paper or as a PDF, and a PNG shrunk into a slide makes the labels unreadable. **Diagram > Export picture…** (and **Export subsystem picture…**) offer *PDF for a review, A3 landscape* and *PDF for a review, A4 landscape* beside SVG and PNG; on the command line it is `harness-design-studio blocks export [DIR] --pdf [--paper A4]` (default A3).
+
+The PDF is one landscape page. At the top is a title line, so that nobody comments on an old picture:
+
+```
+Project flatsat  ·  system.blocks.yaml  ·  Git 1a2b3c4d5e  ·  2026-12-18
+```
+
+It names the project (the folder), the file (and the subsystem of a subsystem picture), the Git revision of the file (`+ changes not committed` when the file differs from that commit; `not in Git` outside a repository) and the date of the export. Under it is the same drawing as **Export picture…** gives as PNG (on the System tab with the status of the links, from the command line the plan), fitted to the sheet and printed at 300 dpi with Pillow. It is a picture in the PDF (lossless), so the text cannot be searched. The message after the export says how high the smallest text prints, for example *smallest text 2.0 mm* on A4: when that is too small to read, take A3 or export one subsystem. A small diagram grows to at most twice its size on the screen. The file holds no date of its own besides the title line, so the same diagram and title line give the same bytes. Harness drawings are not changed: they print from the HTML page of WireViz.
 
 ## Changes since a revision
 

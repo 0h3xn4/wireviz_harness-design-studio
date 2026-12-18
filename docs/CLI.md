@@ -1079,7 +1079,7 @@ Limits: 5 MB for each harness or templates file, 20 MB for each picture. The com
 ```
 harness-design-studio blocks check [DIR] [--config DIR] [--json]
 harness-design-studio blocks list [DIR] [--export FILE] [--json]
-harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT] [--subsystem NAME]
+harness-design-studio blocks export [DIR] [--svg] [--png] [--pdf] [--paper A3|A4] [-o OUT] [--subsystem NAME]
 harness-design-studio blocks verify [DIR] [--model MODEL] [--json]
 harness-design-studio blocks diff [DIR] --since REV [--export FILE]
 harness-design-studio blocks rename OLD NEW [DIR] [--config DIR] [--only-here] [--dry-run]
@@ -1091,7 +1091,7 @@ The `action` is `check`, `list`, `export`, `verify`, `diff` or `rename`. The sys
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG. `verify`: compare the harnesses of the folder with the planned interfaces. `diff`: list what changed in the diagram since a Git revision. `rename`: give a block or a subsystem a new name, in the diagram and in the sidecars that name it. |
+| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG (or a PDF page). `verify`: compare the harnesses of the folder with the planned interfaces. `diff`: list what changed in the diagram since a Git revision. `rename`: give a block or a subsystem a new name, in the diagram and in the sidecars that name it. |
 | `old`, `new` | `rename` only (`OLD`, `NEW`): the name of the block or subsystem now, and its new name. |
 | `DIR` | The project folder that holds `system.blocks.yaml`. Default: the current folder. A folder without the file gives code `1`. |
 | `--config DIR` | The config folder whose `types.json` gives the block types, models and interface types of the project ([Your own types](BLOCKS_FORMAT.md#your-own-types)); for `check` also the folder whose `library.json` gives the connector library and whose `requirements.csv` lists the known requirement IDs. Default: the folder `config` in the project folder. The `library` of each block must name a device of that library. Without a library folder, the library links are *not checked* (the summary says so). An ID in `reqs` of a block or an interface that `requirements.csv` does not list is the warning `req-unknown`; without the file, the requirement IDs are *not checked*. |
@@ -1100,11 +1100,13 @@ The `action` is `check`, `list`, `export`, `verify`, `diff` or `rename`. The sys
 | `--export FILE` | `list`: write the list to a file. The suffix chooses the format: `.txt` (the text of the standard output), `.csv`, `.ods` (the sheet *Interfaces*, and the sheets *Block fields*, *Interface fields* and *Field sums* when the diagram has [own fields](BLOCKS_FORMAT.md#your-own-fields)) or `.json`. The CSV and the sheet *Interfaces* get one more column per own field of the interfaces. Not with `--json`. `diff`: also write the changes to `.ods` (one sheet *Block diagram changes*) or `.txt` (the text of the standard output); another suffix gives code `2`. |
 | `--since REV` | `diff` only, and needed there: the Git revision (a tag such as `v2`, a branch or a commit) to compare the diagram with. |
 | `--svg` | `export` only: write `system.blocks.svg`. |
-| `--png` | `export` only: write `system.blocks.png`. Without `--svg` and `--png`, the command writes both. |
+| `--png` | `export` only: write `system.blocks.png`. Without `--svg`, `--png` and `--pdf`, the command writes the SVG and the PNG. |
+| `--pdf` | `export` only: write `system.blocks.pdf`, one landscape page for a review board. At the top is a title line: the project (the folder name), the file (and the subsystem), the Git revision of the file (`Git 1a2b3c4d5e`, with `+ changes not committed` when the file differs from it, or `not in Git`) and the date. Under it is the same drawing as the PNG, fitted to the sheet and printed at 300 dpi; it is a picture, not vector text. The command says how high the smallest text prints (`smallest text 2.9 mm`): when it is too small to read, take A3 or export one subsystem (`--subsystem`). With `--svg` or `--png`, those are written too. |
+| `--paper A3\|A4` | `export --pdf` only: the sheet of the PDF, landscape. Default: `A3`. Without `--pdf` it gives code `2`. |
 | `-o OUT`, `--output OUT` | `export` only: the output folder. Default: the project folder. |
 | `--only-here` | `rename` only: rename in `system.blocks.yaml` only; the sidecars keep the old name (their harnesses then show as `not-in-diagram` in `verify`). |
 | `--dry-run` | `rename` only: print what would change and write nothing. |
-| `--subsystem NAME` | `export` only: draw one subsystem with its partners instead of the whole diagram, as `system.blocks.NAME.svg` and `.png` (in `NAME`, each character that is not a letter, a digit, `-` or `_` becomes `_`). The picture holds the subsystem with all it holds and, outside its frame, each block that has an interface with it, pale and with the name of its own subsystem; an interface between two of those blocks is left out. See [One subsystem with its partners](BLOCKS_FORMAT.md#one-subsystem-with-its-partners). A name that is not a subsystem of the diagram gives code `2`. |
+| `--subsystem NAME` | `export` only: draw one subsystem with its partners instead of the whole diagram, as `system.blocks.NAME.svg` and `.png` (or `.pdf` with `--pdf`; in `NAME`, each character that is not a letter, a digit, `-` or `_` becomes `_`). The picture holds the subsystem with all it holds and, outside its frame, each block that has an interface with it, pale and with the name of its own subsystem; an interface between two of those blocks is left out. See [One subsystem with its partners](BLOCKS_FORMAT.md#one-subsystem-with-its-partners). A name that is not a subsystem of the diagram gives code `2`. |
 
 `verify` gives code `1` while the diagram has an error, when a harness of the folder cannot be read, and when a harness that names the interfaces it implements (`harness.implements`) has a problem with one of them (an error finding: the interface is not in the diagram, the harness does not mate both blocks, its kind is not a model of both, or two harnesses of one kind implement it). An open interface (no harness yet) and the warnings give `0`. See [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram).
 

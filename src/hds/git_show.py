@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Read one file of a Git revision with the local `git show` (for `harness-design-studio diff`).
+"""Read one file of a Git revision with the local `git show` (for `harness-design-studio diff`),
+and name the revision a file is at (`git_revision`, the title line of a block diagram PDF).
 
-This module holds one function and nothing else. It is the second hds module that starts a
+This module holds these two functions and nothing else. It is the second hds module that starts a
 process (the first is `hds.gui.graphviz_check`, `dot -V`); `tests/test_offline.py` checks both.
 The call is local: `git show REV:PATH` reads the object store of the repository on disk. It
 cannot reach a remote: the protocol of every transport is off (`protocol.allow=never`), and a
@@ -32,27 +33,56 @@ def git_show(rev: str, path: str, cwd: Path) -> str | None:
     exe = shutil.which("git")
     if exe is None:
         raise GitError("Git is not installed (or not on the PATH), so a revision cannot be read.")
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
-    env = {**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
 
-    def run(*args: str) -> subprocess.CompletedProcess[bytes]:
-        try:
-            return subprocess.run(  # noqa: S603 - a fixed local command, no shell
-                [exe, "-c", "protocol.allow=never", "-C", str(cwd), *args],
-                capture_output=True,
-                timeout=60,
-                check=False,
-                env=env,
-                creationflags=flags,
-            )
-        except (OSError, subprocess.SubprocessError) as exc:
-            raise GitError(f"Git cannot run: {exc}") from exc
-
-    commit = run("rev-parse", "--verify", "--quiet", "--end-of-options", f"{rev}^{{commit}}")
+    commit = _run(
+        exe, cwd, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{rev}^{{commit}}"
+    )
     if commit.returncode != 0:
         why = commit.stderr.decode("utf-8", "replace").strip().splitlines()
         raise GitError(why[-1] if why else f"'{rev}' is not a Git revision here ({cwd}).")
-    done = run("show", f"{commit.stdout.decode().strip()}:{path}")
+    done = _run(exe, cwd, "show", f"{commit.stdout.decode().strip()}:{path}")
     if done.returncode != 0:
         return None
     return done.stdout.decode("utf-8")
+
+
+def git_revision(path: Path) -> str | None:
+    """The short commit of the Git repository that holds the file `path` (`HEAD`), with
+    "+ changes not committed" when the file differs from that commit or is not in it yet. None
+    when Git is missing, the folder is in no repository or the repository has no commit: a
+    file without a revision is not an error."""
+    exe = shutil.which("git")
+    if exe is None:
+        return None
+    path = Path(path)
+    cwd = path.parent
+    try:
+        head = _run(exe, cwd, "rev-parse", "--verify", "--quiet", "--short=10", "HEAD")
+        if head.returncode != 0:
+            return None
+        changed = _run(exe, cwd, "status", "--porcelain", "--", path.name)
+    except GitError:
+        return None
+    commit = head.stdout.decode("utf-8", "replace").strip()
+    if not commit:
+        return None
+    if changed.returncode == 0 and changed.stdout.strip():
+        return f"{commit} + changes not committed"
+    return commit
+
+
+def _run(exe: str, cwd: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    """`git -C cwd ARGS`, local only (see the module), its output caught."""
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
+    env = {**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
+    try:
+        return subprocess.run(  # noqa: S603 - a fixed local command, no shell
+            [exe, "-c", "protocol.allow=never", "-C", str(cwd), *args],
+            capture_output=True,
+            timeout=60,
+            check=False,
+            env=env,
+            creationflags=flags,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise GitError(f"Git cannot run: {exc}") from exc

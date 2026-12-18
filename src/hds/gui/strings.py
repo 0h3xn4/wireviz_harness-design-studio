@@ -1733,7 +1733,7 @@ BLK_TOOLBAR: Final = "Block diagram tools"
 BLK_MENU_ADD: Final = "&Add"
 BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "save": ("Save", "Save the block diagram (system.blocks.yaml)"),
-    "export": ("Export picture…", "Write the drawing as SVG or PNG"),
+    "export": ("Export picture…", "Write the drawing as SVG, PNG or a PDF page for a review"),
     "export_subsystem": (
         "Export subsystem picture…",
         "Draw one subsystem with the blocks outside it that it has interfaces with",
@@ -1855,7 +1855,12 @@ BLK_PROBLEMS: Final = "{errors} errors, {warnings} warnings"
 BLK_SAVE_FAILED: Final = "Cannot save the block diagram: {error}"
 BLK_WROTE: Final = "Wrote {path}."
 BLK_EXPORT_TITLE: Final = "Export the drawing"
-BLK_EXPORT_FILTER: Final = "SVG drawing (*.svg);;PNG picture (*.png)"
+BLK_EXPORT_PDF_A3: Final = "PDF for a review, A3 landscape (*.pdf)"
+BLK_EXPORT_PDF_A4: Final = "PDF for a review, A4 landscape (*.pdf)"
+BLK_EXPORT_FILTER: Final = (
+    f"SVG drawing (*.svg);;PNG picture (*.png);;{BLK_EXPORT_PDF_A3};;{BLK_EXPORT_PDF_A4}"
+)
+BLK_WROTE_PDF: Final = "Wrote {path} ({paper} landscape, smallest text {mm:.1f} mm)."
 BLK_EXPORT_LIST_TITLE: Final = "Export the list of blocks and interfaces"
 BLK_EXPORT_LIST_FILTER: Final = (
     "Spreadsheet (*.ods);;CSV table (*.csv);;Text (*.txt);;JSON (*.json)"

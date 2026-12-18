@@ -71,12 +71,14 @@ def test_no_hds_module_opens_a_url() -> None:
 # - the local `git show` of `harness-design-studio diff --rev` (REQ-CC-03): it reads one file of a
 #   revision from the repository on disk, with every Git transport off (`protocol.allow=never`),
 #   so it cannot reach a network (rule 6).
-SUBPROCESS_ALLOWED = {"graphviz_check.py": "dot_available", "git_show.py": "git_show"}
+# git_show.py: `git_show` and `git_revision` (the title line of a block diagram PDF) both start
+# git through its one function `_run`
+SUBPROCESS_ALLOWED = {"graphviz_check.py": "dot_available", "git_show.py": "_run"}
 
 
 def test_subprocess_is_only_the_graphviz_and_the_git_call() -> None:
-    """hds starts no process itself except `dot -V` and the local `git show`, each in one
-    function."""
+    """hds starts no process itself except `dot -V` and the local `git` (`git show`, and the
+    revision of a file), each in one function."""
     for path in sorted(HDS.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         if "subprocess" not in _modules(tree):
