@@ -26,10 +26,12 @@ from hds.library import (
     add_device_port,
     edit_device_port,
     find_device,
+    last_port,
     load_library,
     make_library,
     remove_device_port,
     restore,
+    restore_checked,
     snapshot,
 )
 from wireviz import wireviz
@@ -139,3 +141,31 @@ def test_make_library_points_config_to_a_new_folder(tmp_path: Path) -> None:
     make_library(config, "parts")
     data = json.loads((config / "library.json").read_text("utf-8"))
     assert data == {"placeholder": False, "exclude": ["J9"], "folder": "parts"}
+
+
+def test_restore_checked_writes_back_only_the_bytes_the_step_left(tmp_path: Path) -> None:
+    """HF2-01: an undo or redo of a port step writes the device files back only when they still
+    hold what the step left; a device edited since is left, and a replaced file keeps a .bak."""
+    lib = tmp_path / "library"
+    before = snapshot(lib, "PCDU")
+    add_device_port(lib, "PCDU", "J1")
+    after = snapshot(lib, "PCDU")
+    done, left = restore_checked(after, before)  # the undo: the device was new, so it goes
+    assert left == [] and not (lib / "PCDU.yml").exists() and (lib / "PCDU.yml.bak").is_file()
+    assert done == [lib / "PCDU.yml"]
+    assert restore_checked(before, after) == ([lib / "PCDU.yml"], [])  # the redo
+    edited = (lib / "PCDU.yml").read_text(encoding="utf-8") + "# filled in\n"
+    (lib / "PCDU.yml").write_text(edited, encoding="utf-8")
+    assert restore_checked(after, before) == ([], [lib / "PCDU.yml"])
+    assert (lib / "PCDU.yml").read_text(encoding="utf-8") == edited
+
+
+def test_the_last_port_takes_the_device_file_with_a_bak(tmp_path: Path) -> None:
+    """HF2-21: removing the last port removes the device file; its content stays in the .bak."""
+    lib = tmp_path / "library"
+    add_device_port(lib, "PCDU", "J1", "Power")
+    text = (lib / "PCDU.yml").read_text(encoding="utf-8")
+    assert last_port(lib, "PCDU", "J1") and not last_port(lib, "NONE", "J1")
+    assert remove_device_port(lib, "PCDU", "J1") is True
+    assert not (lib / "PCDU.yml").exists()
+    assert (lib / "PCDU.yml.bak").read_text(encoding="utf-8") == text

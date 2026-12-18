@@ -214,7 +214,9 @@ jobs:
       - name: tests/gui on the real platform
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a -s "-screen 0 1920x1200x24" python -m pytest -n auto tests/gui
+            # each pytest worker starts an Xvfb of its own (tests/gui/conftest.py): on one shared
+            # X server the windows of the workers took the focus from each other (R-BLD-29)
+            HDS_XVFB_PER_WORKER=1 xvfb-run -a -s "-screen 0 1920x1200x24" python -m pytest -n auto tests/gui
           else
             python -m pytest -n auto tests/gui
           fi

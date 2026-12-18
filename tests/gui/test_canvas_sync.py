@@ -306,6 +306,7 @@ def pair(qtbot: Any, store: DocStore) -> tuple[HarnessCanvas, HarnessCanvas, Wir
     for view in (quick, full):
         view.resize(900, 600)
         view.show()
+        qtbot.waitExposed(view)  # a view that is not exposed yet (xcb) paints nothing
     return quick, full, table
 
 
@@ -362,18 +363,20 @@ def test_the_show_filter_and_the_zoom_stay_after_a_change(
 
 
 def test_small_zoom_hides_the_pin_rows(
-    store: DocStore, pair: tuple[HarnessCanvas, HarnessCanvas, WiresTable]
+    qtbot: Any, store: DocStore, pair: tuple[HarnessCanvas, HarnessCanvas, WiresTable]
 ) -> None:
     quick, _, _ = pair
     block = quick.block("J1")
     assert quick.detail and block.rows.isVisible()
-    quick.scale(0.2, 0.2)
-    quick.viewport().repaint()
-    assert not quick.detail and not block.rows.isVisible()
+    quick.scale(0.2, 0.2)  # a zoom past the canvas's own zoom: the next paint sees it
+    quick.viewport().update()
+    qtbot.waitUntil(lambda: not quick.detail)
+    assert not block.rows.isVisible()
     store.apply("a", lambda d: d.add_connector("J9", "1-2"))
     assert not quick.block("J9").rows.isVisible()
     quick.scale(10, 10)
-    quick.viewport().repaint()
+    quick.viewport().update()
+    qtbot.waitUntil(lambda: quick.detail)
     assert quick.detail and quick.block("J9").rows.isVisible() and block.rows.isVisible()
     field = next(c for c in block.rows.childItems() if isinstance(c, PinField))
     assert field.isVisible()

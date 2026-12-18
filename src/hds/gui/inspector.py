@@ -590,8 +590,10 @@ class Inspector(QWidget):
 
     def _focused_key(self) -> str | None:
         """The key of the field that has the focus; "" for another place in the panel; None:
-        the focus is not in the panel."""
-        held = QApplication.focusWidget()
+        the focus is not in the panel. The focus of the window, also while the window is not
+        active: a field that loses the focus to another program (Alt+Tab) takes its value,
+        rebuilds the panel and keeps its place for the return."""
+        held = self.window().focusWidget()
         host = self.scroll_area.widget()
         if held is None or host is None or not host.isAncestorOf(held):
             return None

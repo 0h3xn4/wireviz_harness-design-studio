@@ -487,7 +487,8 @@ def test_ci_runs_the_gui_tests_on_the_real_qt_platforms() -> None:
     assert job["env"]["QT_QPA_PLATFORM"] == "${{ matrix.qpa }}"
     runs = "\n".join(str(s.get("run", "")) for s in job["steps"])
     assert "platformName()" in runs and 'os.environ["QT_QPA_PLATFORM"]' in runs
-    assert 'xvfb-run -a -s "-screen 0 1920x1200x24" python -m pytest -n auto tests/gui' in runs
+    gui = 'xvfb-run -a -s "-screen 0 1920x1200x24" python -m pytest -n auto tests/gui'
+    assert f"HDS_XVFB_PER_WORKER=1 {gui}" in runs  # R-BLD-29: an X server per worker
     assert "else\n  python -m pytest -n auto tests/gui" in runs  # Windows: no X server
     assert "offscreen" not in yaml.safe_dump(job)
 

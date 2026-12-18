@@ -38,8 +38,9 @@ NEW_NAMES = {t.key: t.new_name for t in SHIPPED_BLOCK_TYPES}
 NEW_SUBSYSTEM = "Subsystem"
 ALIGNS = ("left", "top")
 # Redundant copies (R38, 5.3 REQ-EDIT-03): the second device is ID-R, the next ones ID-3, ID-4
-# ... ({n} counts the devices, the block itself is 1). Only the defaults of two fields that the
-# person can change.
+# ... ({n} counts the devices, the block itself is 1). A device whose name the diagram has
+# already is skipped, so a second Add copies… goes on counting (ID-3 after ID-R, HF2-24). Only
+# the defaults of two fields that the person can change.
 FIRST_COPY = "{name}-R"
 NEXT_COPY = "{name}-{n}"
 MAX_COPIES = 9
@@ -189,23 +190,38 @@ def copy_names(
 ) -> list[str]:
     """The names of `count` (1 to `MAX_COPIES`) copies of the block `block`: the first from the
     pattern `first`, the others from `following`. A pattern may hold `{name}` (the name of the
-    block) and `{n}` (the number of the device: the block is 1, its first copy 2). Refused with
-    the reason (`BlocksError`): a pattern with another field, a name that is empty, taken or
-    given twice."""
+    block) and `{n}` (the number of the device: the block is 1, its first copy 2). A device whose
+    name the diagram has already is skipped while `following` holds `{n}`: the next copies of a
+    block that has copies go on counting (HF2-24). Refused with the reason (`BlocksError`): a
+    pattern with another field, a name that is empty, taken or given twice."""
     if diagram.block(block) is None:
         raise BlocksError(f"{block}: the diagram has no block of that name.")
     if not 1 <= count <= MAX_COPIES:
         raise BlocksError(f"{count}: give a number of copies from 1 to {MAX_COPIES}.")
-    names: list[str] = []
-    for i in range(count):
-        pattern = first if i == 0 else following
+    taken = set(diagram.names())
+
+    def make(pattern: str, n: int) -> str:
         try:
-            name = pattern.format(name=block, n=i + 2)
+            text = pattern.format(name=block, n=n)
         except (KeyError, IndexError, ValueError):
             raise BlocksError(
                 f"{pattern}: write the name with {{name}} and {{n}} only, such as {NEXT_COPY}."
             ) from None
-        name = block_name("name", name)
+        return block_name("name", text)
+
+    names: list[str] = []
+    n = 2  # the number of the device: the block is 1
+    skip = "{n}" in following
+    for _ in range(count):
+        pattern = first if n == 2 else following
+        name = make(pattern, n)
+        # a taken name of a counted pattern (or of the default first one) goes on counting;
+        # a name the person wrote as it is stays refused
+        go_on = skip and ("{n}" in pattern or pattern == FIRST_COPY)
+        while go_on and name in taken and n < 2 + 1000:
+            n += 1
+            name = make(following, n)
+        n += 1
         if name in names:
             raise BlocksError(
                 f"{name} is given twice: put {{n}} into the pattern of the next copies."
@@ -446,6 +462,20 @@ def insertion(target: Diagram, source: Diagram, subsystem: str) -> Insertion:
         taken.add(name)
         renames[item.name] = name
     return Insertion(subsystem, part, renames, tuple(clashes), left_out, reqs)
+
+
+def pin_devices(ins: Insertion, devices: Collection[str]) -> Insertion:
+    """`ins` with `library: <old name>` on each block that is renamed on insert, has no
+    `library` and whose old name is a device of `devices` (the library of the project): the
+    block keeps the ports of its device under its new name (HF2-09)."""
+    known = set(devices)
+    blocks = tuple(
+        replace(b, library=b.name)
+        if not b.library and b.name in known and ins.renames.get(b.name, b.name) != b.name
+        else b
+        for b in ins.part.blocks
+    )
+    return replace(ins, part=replace(ins.part, blocks=blocks))
 
 
 def insert_subsystem(

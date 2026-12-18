@@ -56,8 +56,10 @@ Do not install the PyPI package `wireviz` into the same venv: it replaces the Wi
 The GUI tests use `QT_QPA_PLATFORM=offscreen`. CI runs the same steps (`.github/workflows/ci.yml`). CI runs the tests on Ubuntu 24.04 and 26.04 and on Windows (under PowerShell, and the offline audit tests under Git Bash too). The CI jobs `gui (ubuntu-24.04, xcb)`, `gui (ubuntu-26.04, xcb)` and `gui (windows-2022, windows)` also run `tests/gui` on the real Qt platforms: `xcb` on an X server on Ubuntu and `windows` on Windows. To do the same on Linux, type:
 
 ```
-QT_QPA_PLATFORM=xcb xvfb-run -a -s "-screen 0 1920x1200x24" pytest -n auto tests/gui
+QT_QPA_PLATFORM=xcb HDS_XVFB_PER_WORKER=1 xvfb-run -a -s "-screen 0 1920x1200x24" pytest -n auto tests/gui
 ```
+
+With `HDS_XVFB_PER_WORKER=1` each pytest worker starts an Xvfb of its own (`tests/gui/conftest.py`). On one shared X server the windows of the workers take the active window and the focus from each other, and a window that another one covers paints nothing: focus and zoom tests then fail now and then. A test that needs a painted view waits with `qtbot.waitExposed(view)`.
 
 A test waits for an event, not for a fixed time. A busy CI runner starts a worker thread or a timer later than your computer does, so `time.sleep`, `qtbot.wait(ms)` or a loop of `processEvents` with a `break` makes a flaky test, and a flaky test on `master` stops a release. Wait with `qtbot.waitUntil(...)`, `qtbot.waitSignal(...)` or the end of the thread pool instead. `tests/test_no_fixed_waits.py` fails on a fixed wait in `tests/`.
 
