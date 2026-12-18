@@ -1502,9 +1502,12 @@ class MainWindow(QMainWindow):
 
     def open_new_document(self, doc: HarnessDoc, what: str, suggest: Path | None = None) -> None:
         """`doc` as a new harness that is not saved (an import): the person saves it. Ask about
-        unsaved work first (`confirm_discard`). `suggest` is the file that Save As offers."""
+        unsaved work first (`confirm_discard`). `suggest` is the file that Save As offers. The
+        config folder is the one next to `suggest`, else none: never that of the harness open
+        before (D7, HF2-07)."""
         self.store.new_from(doc, what)
         self.save_hint = suggest
+        self.set_config_dir(self.config_next_to(suggest) if suggest is not None else None)
         self._hold(None)
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.fit()
@@ -1751,7 +1754,9 @@ class MainWindow(QMainWindow):
         self._hold(lock)
         self.untitled.drop()  # the work has a file name now
         self.recent.add(path)
-        if moved and self.config_dir is None:  # the config folder of the new place (D7)
+        if moved and (self.config_dir is None or before is None):
+            # the config folder of the new place (D7); a harness that had no file yet (an
+            # import, a new harness) takes the one next to its first file (HF2-07)
             folder = self.config_next_to(path)
             if folder is not None:
                 self.set_config_dir(folder)

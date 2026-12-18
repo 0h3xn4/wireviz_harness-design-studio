@@ -1198,6 +1198,13 @@ MATCH_WORDS: Final[dict[str, str]] = {
     "partner": "partner name",  # the same once the far device's name is taken off (PL_TX, TX)
     "partner-counterpart": "partner name, two ends of a line",
 }
+# a partner name that pairs with one pin as the same line and with another as the far end
+# (PL_TX with TX and with RX): not ticked, the person chooses (HF2-05)
+MATCH_EITHER_WAY: Final = "{word}? reads both ways: choose"
+MATCH_CHOOSE: Final = (
+    "{n} rows are not ticked: their partner name says whose line it is, not which way it "
+    "goes. Tick the right one from the ICD."
+)
 N_WIRES_TO_ADD: Final = "{n} wires to add."
 ONE_WIRE_TO_ADD: Final = "1 wire to add."
 NO_MATCHES: Final = (
@@ -1546,6 +1553,18 @@ TEMPLATES_FOUND: Final = "The parts come from the templates file {files} of your
 TEMPLATES_FOUND_MANY: Final = (
     "The parts come from the templates files {files} of your WireViz tool."
 )
+TEMPLATES_USED: Final = "Templates: {files}"
+# two templates files that define a part differently (HF2-17): the import does not pick one
+TEMPLATES_CONFLICT_TITLE: Final = "Templates files differ"
+TEMPLATES_CONFLICT_TEXT: Final = (
+    "{name} uses parts that {n} templates files define differently. Choose the file to use: "
+    "the import does not pick one."
+)
+TEMPLATES_CONFLICT_FILES_TEXT: Final = (
+    "{files} of the files use parts that {n} templates files define differently. Choose the "
+    "file to use: the import does not pick one."
+)
+TEMPLATES_CONFLICT_MORE: Final = "Files:\n{files}\n\nParts defined differently:\n{names}"
 IMPORT_TEMPLATES_SOURCE: Final = "Templates folder of the tool"
 IMPORT_LIBRARY_FOLDER: Final = "Library folder to write the parts into"
 IMPORT_FAILED_TITLE: Final = "Import failed"
@@ -1597,6 +1616,8 @@ LENGTH_UNIT_MORE: Final = (
 )
 LENGTH_IN_MM: Final = "Millimetres (mm)"
 LENGTH_IN_M: Final = "Metres (m)"
+LENGTH_PER_FILE: Final = "Choose per file…"  # several files: one question for each (HF2-16)
+LENGTH_UNIT_FILE_TITLE: Final = "Lengths without a unit: {name}"
 IMPORT_LENGTH_CANCELLED: Final = "{name} was not imported: no unit was chosen for its lengths."
 # many harness files of the tool at once (R45)
 IMPORT_MANY_FOLDER: Final = "Folder to write the imported harnesses into"
@@ -1615,7 +1636,8 @@ IMPORT_MANY_TEXT: Final = "{done} of {n} files imported into {folder}. Check the
 IMPORT_MANY_FAILED: Final = (
     "{done} of {n} files imported into {folder}. {failed} files were not imported: see why below."
 )
-IMPORT_MANY_LINE_OK: Final = "{file} → {output}: {n} notes"
+IMPORT_MANY_LINE_OK: Final = "{file} → {output}: {n} notes{templates}"
+IMPORT_MANY_LINE_TEMPLATES: Final = " (templates: {files})"
 IMPORT_MANY_LINE_FAILED: Final = "{file}: not imported. {problem}"
 IMPORT_MANY_DONE: Final = "Imported {done} of {n} files into {folder}."
 IMPORT_TEMPLATES_TITLE: Final = "Part templates imported"
@@ -1832,6 +1854,10 @@ BLK_NEW_END: Final = "End at {block}"
 BLK_NEW_DEVICE: Final = "Connectors of the library device {device}:"
 BLK_NEW_NO_DEVICE: Final = (
     "{block} has no library device: the harness gets one connector {block} to fill in (one pin)."
+)
+BLK_NEW_CHOOSE_ONE: Final = (
+    "{n} connectors of {device} have this interface, so none is ticked: tick the one this "
+    "harness plugs into."
 )
 BLK_NEW_NONE_CHOSEN: Final = "No connector ticked: one connector {block} to fill in (one pin)."
 BLK_NEW_CONNECTOR: Final = "{connector} ({interface})"

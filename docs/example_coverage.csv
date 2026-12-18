@@ -112,8 +112,11 @@ plan:label_format,flatsat/config/plan.json,"Design > Config and parts…: choose
 plan:cover_document_number,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the file and the key, type the value, Set (the kind folder config/kinds/Bench)",
 naming:signal_map,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set; used by Check against ICD… (inputs/W104-icd.csv) and a paste on the Wires tab",
 naming:line_ends,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (UMB_TM_OUT pairs with UMB_TM_IN)",
-naming:same_endings,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (the wheel maker's RS422_TXA is TX+)",
-naming:prefixes,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (RS422_)",
+naming:same_endings,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (for every device: T is +, C is -)",
+naming:prefixes,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (for every device: FS_)",
+naming:devices,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key devices, type the value as JSON, Set (the wheel maker RW1 only: RS422_TXA is TX+)",
+naming:devices.*.same_endings,flatsat/config/naming.json,"Design > Config and parts…: the key devices, {""RW1"": {""same_endings"": [[""A"", ""P""], [""B"", ""N""]]}}",
+naming:devices.*.prefixes,flatsat/config/naming.json,"Design > Config and parts…: the key devices, {""RW1"": {""prefixes"": [""RS422""]}}",
 parts,flatsat/config/parts.json,Design > Config and parts…: Import parts… (inputs/parts-list.csv),import-parts
 parts:placeholder,flatsat/config/parts.json,Import parts… writes a new parts.json reviewed (placeholder false),import-parts
 parts:parts,flatsat/config/parts.json,"Design > Config and parts…: Import parts… (inputs/parts-list.csv: every column, Unverified too)",import-parts
@@ -154,7 +157,7 @@ cli:library add-device,flatsat/library/OBC.yml,Insert > Devices…: Add to harne
 cli:library import-device,flatsat/inputs/BOB-pinout.csv,Insert > Devices…: Import table…,library import-device flatsat/inputs/BOB-pinout.csv --name BOB --dir lib
 cli:library import-kicad,flatsat/inputs/OBC-board.net,Insert > Devices…: Import table… (a .net file; library.json kicad sets the ticks),library import-kicad flatsat/inputs/OBC-board.net --config flatsat/config --list
 cli:library import-templates,flatsat/inputs/tool-format/templates/flatsat-templates.yaml,File > Import > Part templates into the library…,library import-templates flatsat/inputs/tool-format/templates/flatsat-templates.yaml --dir lib
-cli:import-tool,flatsat/inputs/tool-format/W208-tool.yaml,File > Open… (a harness of the tool format is imported); File > Import > Harness from the tool format…,import-tool flatsat/inputs/tool-format/W208-tool.yaml -o W208.yml
+cli:import-tool,flatsat/inputs/tool-format/W208-tool.yaml,File > Open… (a harness of the tool format is imported); File > Import > Harness from the tool format…,import-tool flatsat/inputs/tool-format/W208-tool.yaml --length-unit m -o W208.yml
 cli:blocks check,flatsat/system.blocks.yaml,System tab: Check,blocks check flatsat
 cli:blocks list,flatsat/system.blocks.yaml,System tab: Export list…,blocks list flatsat
 cli:blocks export,flatsat/system.blocks.yaml,"System tab: Export picture…, Export subsystem picture…",blocks export flatsat -o out

@@ -444,5 +444,7 @@ def test_the_inputs_import_cleanly(tmp_path: Path, capsys: pytest.CaptureFixture
     assert "J9: ticked no (exclude_footprints of library.json)" in listed
     assert listed.count("ticked yes") == 6
     tool = str(inputs / "tool-format" / "W208-tool.yaml")
-    assert cli.main(["import-tool", tool, "-o", str(tmp_path / "W208.yml")]) == 0
+    out = str(tmp_path / "W208.yml")
+    assert cli.main(["import-tool", tool, "-o", out]) == cli.BARE_LENGTHS  # length 1.0 (HF2-18)
+    assert cli.main(["import-tool", tool, "--length-unit", "m", "-o", out]) == 0
     assert wireviz.parse(tmp_path / "W208.yml", return_types=("harness",))

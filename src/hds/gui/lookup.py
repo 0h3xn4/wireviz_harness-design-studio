@@ -36,7 +36,7 @@ from hds.blocks import Diagram
 from hds.drc import name_direction, signal_relation
 from hds.gui import strings as S
 from hds.gui.commands import cable_id, conn_id, pin_id, wire_id
-from hds.signal_names import Naming, partner_relation
+from hds.signal_names import Naming, partner_named, partner_relation
 from hds.signal_names import partner_rest as partner_rest
 from hds.yaml_writer import HarnessDoc
 
@@ -267,6 +267,50 @@ class Match:
     # "equal" or "counterpart"; "partner" or "partner-counterpart" when the names match once the
     # name of the far device is taken off (`partner_rest`)
     relation: str
+    # False: one of two readings of a partner name (HF2-05); the list shows it unticked
+    sure: bool = True
+
+
+def _partner_pass(
+    doc: HarnessDoc,
+    a: str,
+    b: str,
+    free_a: list[str],
+    used: set[str],
+    naming: Naming | None,
+) -> list[Match]:
+    """The partner-name matches of the pins `free_a` of `a` with the free pins of `b`. A pin
+    whose name pairs with one pin as the same line ("partner": `PL_TX` with `TX`) and with
+    another as the far end of the line ("partner-counterpart": `PL_TX` with `RX`) can be read
+    both ways (whose TX is `PL_TX`?): both rows come, not sure, and neither pin is taken
+    (HF2-05). Else each pin is matched as before: "partner" first."""
+    sig_a, sig_b = doc.signals(a), doc.signals(b)
+    dev_a, dev_b = _mates(doc, a), _mates(doc, b)
+    out: list[Match] = []
+    unsure: set[str] = set()
+    for pa in free_a:
+        first: dict[str, str] = {}  # relation -> the first free pin of b with it
+        for pb in doc.pins(b):
+            if pb in used or not sig_b.get(pb):
+                continue
+            rel = partner_relation(sig_a[pa], sig_b[pb], dev_a, dev_b, naming)
+            if rel:
+                first.setdefault(rel, pb)
+        if len(set(first.values())) > 1:
+            unsure.add(pa)
+            out += [Match(pa, sig_a[pa], pb, sig_b[pb], rel, False) for rel, pb in first.items()]
+    for relation in ("partner", "partner-counterpart"):
+        for pa in free_a:
+            if pa in unsure or any(m.pin_a == pa for m in out):
+                continue
+            for pb in doc.pins(b):
+                if pb in used or not sig_b.get(pb):
+                    continue
+                if partner_relation(sig_a[pa], sig_b[pb], dev_a, dev_b, naming) == relation:
+                    used.add(pb)
+                    out.append(Match(pa, sig_a[pa], pb, sig_b[pb], relation))
+                    break
+    return out
 
 
 def signal_matches(doc: HarnessDoc, a: str, b: str, naming: Naming | None = None) -> list[Match]:
@@ -274,12 +318,14 @@ def signal_matches(doc: HarnessDoc, a: str, b: str, naming: Naming | None = None
     named pin of `a` with the first free pin of `b` whose signal name is the same, else whose
     name is the other end of the same line (UART_TX and UART_RX). Then, on the pins still free,
     the same two passes with the name of the far device taken off (`partner_rest`; the far
-    device is the `mates_device` of the other connector; without it this pass finds nothing).
+    device is the `mates_device` of the other connector; without it this pass finds nothing);
+    a partner name that reads both ways gives two rows that are not sure (`_partner_pass`).
     A pin that a wire joins to the other connector already is left out; each pin is used once.
     `naming` is how the project writes its names (`naming.json`, `hds.signal_names`), as the
-    rules read them."""
+    rules read them, with the endings of the two devices (`Naming.at`)."""
     sig_a, sig_b = doc.signals(a), doc.signals(b)
     dev_a, dev_b = _mates(doc, a), _mates(doc, b)
+    naming = naming.at(dev_a, dev_b) if naming is not None else None
     done_a: set[str] = set()  # pins that a wire joins to the other connector already
     used: set[str] = set()
     for w in doc.wires():
@@ -301,21 +347,10 @@ def signal_matches(doc: HarnessDoc, a: str, b: str, naming: Naming | None = None
                     out.append(Match(pa, sig_a[pa], pb, sig_b[pb], relation))
                     break
     if dev_a or dev_b:  # the partner name: only on the pins that the strict passes left free
-        for relation in ("partner", "partner-counterpart"):
-            for pa in doc.pins(a):
-                if pa in done_a or not sig_a.get(pa):
-                    continue
-                for pb in doc.pins(b):
-                    if pb in used or not sig_b.get(pb):
-                        continue
-                    rel = partner_relation(sig_a[pa], sig_b[pb], dev_a, dev_b, naming)
-                    if rel == relation:
-                        used.add(pb)
-                        done_a.add(pa)
-                        out.append(Match(pa, sig_a[pa], pb, sig_b[pb], relation))
-                        break
+        free_a = [pa for pa in doc.pins(a) if pa not in done_a and sig_a.get(pa)]
+        out += _partner_pass(doc, a, b, free_a, used, naming)
     order = {p: i for i, p in enumerate(doc.pins(a))}
-    return sorted(out, key=lambda m: order[m.pin_a])
+    return sorted(out, key=lambda m: (order[m.pin_a], m.relation != "partner"))
 
 
 def _mates(doc: HarnessDoc, cid: str) -> str | None:
@@ -329,7 +364,11 @@ def auto_direction(doc: HarnessDoc, cid: str, pin: str) -> str:
     none (`hds.drc.context.name_direction`): `out`, `in` or ""."""
     if doc.meta.pin(cid, pin).direction:
         return ""
-    return name_direction(doc.signals(cid).get(pin))
+    signal = doc.signals(cid).get(pin)
+    devices = sorted({d for c in doc.connectors if (d := _mates(doc, c))})
+    if partner_named(signal, devices, _mates(doc, cid)):
+        return ""  # whose line, not which way (HF2-05)
+    return name_direction(signal)
 
 
 def name_role(table: dict[str, str], signal: str | None) -> str:

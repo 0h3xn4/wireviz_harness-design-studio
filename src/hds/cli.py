@@ -68,6 +68,7 @@ import argparse
 import importlib
 import json
 import sys
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -81,6 +82,9 @@ if TYPE_CHECKING:
     from hds.library import Library, LibraryItem
 
 OK, FAIL, USAGE = 0, 1, 2
+# `import-tool`: the files are written, but lengths without a unit are left, and WireViz reads
+# them in metres (HF2-18): a script that checks only the exit code sees it.
+BARE_LENGTHS = 3
 
 PROG = "harness-design-studio"  # `hds` is a short alias of the same command
 
@@ -916,12 +920,14 @@ def cmd_import_tool(args: argparse.Namespace) -> int:
         templates = list(find_templates(src, needed)) if needed else []
         for t in templates:
             _out(f"templates file found: {t}")
+    left: list[tuple[str, str]] = []  # lengths without a unit that stay so
     doc, notes = import_tool_harness(
         src,
         templates,
         by_position=args.by_position,
         without_templates=args.without_templates,
         length_unit=args.length_unit,
+        bare=left,
     )
     for note in notes:
         _out(f"note: {note}")
@@ -931,13 +937,21 @@ def cmd_import_tool(args: argparse.Namespace) -> int:
             _out(f"wrote {p}")
     for p in doc.copied:
         _out(f"wrote {p}")
+    if left and args.length_unit is None:
+        _out(
+            f"{len(left)} length(s) without a unit (WireViz reads them in metres): import again "
+            "with --length-unit m or --length-unit mm to write the unit."
+        )
+        return BARE_LENGTHS
     return OK
 
 
 def _import_tool_files(args: argparse.Namespace) -> int:
     """`import-tool FILE... -o FOLDER`: each harness file of the files and folders into
     `FOLDER/<name>.yml`, the notes of each file under its name, then a summary table (file,
-    notes, problem). Code 1 when a file was not imported; the others are written all the same."""
+    notes, lengths without a unit, problem). Code 1 when a file was not imported; the others are
+    written all the same. Else `BARE_LENGTHS` when a file has lengths without a unit and no
+    `--length-unit` was given (HF2-18)."""
     from hds.tool_import import harness_files, import_tool_files
 
     out = Path(args.output)
@@ -948,6 +962,7 @@ def _import_tool_files(args: argparse.Namespace) -> int:
         raise FileNotFoundError(
             f"There is no harness file of the tool in {', '.join(args.file)} (.yaml or .yml)."
         )
+    left: list[tuple[str, str, str]] = []  # (file, cable, length) without a unit
     results = import_tool_files(
         files,
         out,
@@ -955,7 +970,9 @@ def _import_tool_files(args: argparse.Namespace) -> int:
         by_position=args.by_position,
         without_templates=args.without_templates,
         length_unit=args.length_unit,
+        bare=left,
     )
+    per_file = Counter(f for f, _c, _v in left) if args.length_unit is None else Counter()
     for r in results:
         _out(r.source.name)
         for t in r.templates:
@@ -969,22 +986,21 @@ def _import_tool_files(args: argparse.Namespace) -> int:
     done = sum(r.ok for r in results)
     _out(f"summary: {done} of {len(results)} files imported into {out}")
     width = max(len("FILE"), *(len(r.source.name) for r in results))
-    _out(f"{'FILE'.ljust(width)}  NOTES  PROBLEM")
+    _out(f"{'FILE'.ljust(width)}  NOTES  BARE LENGTHS  PROBLEM")
     for r in results:
         notes = str(len(r.notes)) if r.ok else "-"
+        lengths = str(per_file[r.source.name]) if r.ok else "-"
         problem = " ".join(r.problem.split()) or "-"
-        _out(f"{r.source.name.ljust(width)}  {notes.ljust(5)}  {problem}")
-    bare = [r.source.name for r in results if r.ok and _has_bare_length(r.notes)]
-    if bare and args.length_unit is None:
+        _out(f"{r.source.name.ljust(width)}  {notes.ljust(5)}  {lengths.ljust(12)}  {problem}")
+    bare = [r.source.name for r in results if r.ok and per_file[r.source.name]]
+    if bare:
         _out(
             f"Lengths without a unit (WireViz reads them in metres) in {len(bare)} of the files: "
             "import again with --length-unit m or --length-unit mm to write the unit."
         )
-    return OK if done == len(results) else FAIL
-
-
-def _has_bare_length(notes: list[str]) -> bool:
-    return any("the length has no unit" in n for n in notes)
+    if done != len(results):
+        return FAIL
+    return BARE_LENGTHS if bare else OK
 
 
 # ---- the block diagram of a project -----------------------------------------------------------
@@ -1834,7 +1850,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--length-unit",
         choices=("m", "mm"),
         help="the unit of the cable lengths without a unit, written into the .yml (without it, "
-        "they stay as written and WireViz reads them in metres)",
+        "they stay as written, WireViz reads them in metres and the exit code is 3)",
     )
     p.set_defaults(fn=cmd_import_tool)
 
