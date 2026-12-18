@@ -11,7 +11,7 @@ the same as a file with no values. Nothing here has a built-in default.
 Each file holds only its own keys (`file_keys`); another key is a `ConfigError`. A value of the
 rules that is not correct is not an error: the rule that reads it is `not checked` and says why
 (`CHECKS`, `hds.drc.context`). Four parts are strict, because a tool uses them as they are: the
-`crimp_tool`, `_library` and `_imports` of `parts.json`, all of `plan.json`, all of
+`crimp_tool`, `families`, `_library` and `_imports` of `parts.json`, all of `plan.json`, all of
 `naming.json` and all of `colours.json`. `plan_edits` is the one planner of an edit of a single
 key (`config --set` and the Config window of the Workbench).
 
@@ -157,7 +157,10 @@ class Config:
 # ---- the opt-in standard profile -----------------------------------------------------------------
 
 # The standard profiles that `write_profile` knows. A profile is never applied by default.
-PROFILES = ("ecss-q-st-30-11c",)
+# `ecss-q-st-30-11c`: derating and segregation values of ECSS-Q-ST-30-11C. `mil-dtl-83513`: the
+# contact rating of the Micro-D family (MIL-DTL-83513) as a family of `parts.json`; it writes no
+# part and no maker's pattern (a team adds its own patterns to the family).
+PROFILES = ("ecss-q-st-30-11c", "mil-dtl-83513")
 
 Q = "ECSS-Q-ST-30-11_"
 
@@ -178,10 +181,13 @@ PARTIAL_L: dict[str, float] = {
 
 @dataclass(frozen=True)
 class ProfileSetting:
+    """One value of a profile. `key` is a key of `file`, or `families.<name>` for one family of
+    `parts.json` (the other families and the parts stay as they are)."""
+
     file: str
     key: str
     value: object
-    source: str  # the requirement ID the value comes from
+    source: str  # the requirement ID (or the specification) the value comes from
     note: str
 
 
@@ -211,6 +217,12 @@ PROFILE_SETTINGS: dict[str, tuple[ProfileSetting, ...]] = {
                        "6.11.3 e and 6.12.3 c: at most 50 mating and de-mating cycles"),
         ProfileSetting("segregation", "power_return_gap_pins", 1, Q + "0140052",
                        "6.11.3 a: power and return separated by at least one unassigned contact"),
+    ),
+    "mil-dtl-83513": (
+        ProfileSetting("parts", "families.Micro-D (MIL-DTL-83513)",
+                       {"match": ["M83513/*"], "ratings": {"contact_current_a": 3}},
+                       "MIL-DTL-83513 performance specification",
+                       "current rating 3 A per contact"),
     ),
 }  # fmt: skip
 
@@ -459,6 +471,41 @@ def day(v: object) -> str | None:
 
 def _day(v: object) -> bool:
     return day(v) is not None
+
+
+# `parts.json` `families`: ratings by connector family (rule `current-over-contact`). A family
+# is name -> {"match": [fnmatch patterns], "ratings": {rating: number}, "description": text}.
+FAMILY_FIELDS = ("match", "ratings", "description")
+
+
+def family_problem(v: object) -> str | None:
+    """What is wrong with `families` of `parts.json` (the path in the file and what to give), or
+    None when it is correct: a mapping of family name (a text with no spaces at the ends) to a
+    record of `FAMILY_FIELDS`; `match` a list of patterns (texts that are not empty), `ratings` a
+    mapping of rating name to a number of 0 or more, `description` an optional text."""
+    if not isinstance(v, dict):
+        return "families: give a mapping of family name to its match and ratings"
+    for name, rec in v.items():
+        if not _name(name):
+            return f"families: {name!r}: give a family name with no spaces at the ends"
+        at = f"families.{name}"
+        if not isinstance(rec, dict):
+            return f"{at}: give a mapping of match, ratings and an optional description"
+        for key in rec:
+            if key not in FAMILY_FIELDS:
+                return f"{at}.{key}: unknown key; the keys are {', '.join(FAMILY_FIELDS)}"
+        match = rec.get("match")
+        if not isinstance(match, list) or not match or not all(_text(p) for p in match):
+            return f'{at}.match: give a list of patterns (fnmatch), for example ["M83513/*"]'
+        ratings = rec.get("ratings")
+        if not isinstance(ratings, dict) or not ratings:
+            return f"{at}.ratings: give a mapping of rating name to a number"
+        for key, value in ratings.items():
+            if not _name(key) or not _mass(value):
+                return f"{at}.ratings.{key}: give a number of 0 or more"
+        if "description" in rec and not _text(rec["description"]):
+            return f"{at}.description: give a text that is not empty"
+    return None
 
 
 class ValueCheck(NamedTuple):
@@ -710,6 +757,31 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
             "additionalProperties": {"type": "string", "pattern": NAME_PATTERN},
         },
     ),
+    ("parts", "families"): ValueCheck(
+        lambda v: family_problem(v) is None,
+        'a mapping of family name to {"match": [patterns on the WireViz mpn, the WireViz type '
+        'or the part ID, for example "M83513/*"], "ratings": {rating: number}} and an '
+        'optional "description"',
+        {
+            "type": "object",
+            "propertyNames": {"pattern": NAME_PATTERN},
+            "additionalProperties": {
+                "type": "object",
+                "properties": {
+                    "match": {"type": "array", "minItems": 1, "items": TEXT},
+                    "ratings": {
+                        "type": "object",
+                        "minProperties": 1,
+                        "propertyNames": {"pattern": NAME_PATTERN},
+                        "additionalProperties": {"type": "number", "minimum": 0},
+                    },
+                    "description": TEXT,
+                },
+                "required": ["match", "ratings"],
+                "additionalProperties": False,
+            },
+        },
+    ),
 }
 PLACEHOLDER = ValueCheck(_flag, "true or false", {"type": "boolean"})
 # `parts.json`: the mass of one piece of a part, and of one metre of a wire part, in g (the mass
@@ -932,8 +1004,9 @@ def check_file(name: str, data: object) -> None:
 
 def _check_parts(fname: str, data: dict[str, Any]) -> None:
     """The `crimp_tool` of each part is a text that is not empty (or `null`); its `mass_g` and
-    `mass_g_per_m` (`PART_MASS_KEYS`) are numbers of 0 or more (or `null`); `_library` and
-    `_imports` are as `LIBRARY_CHECKS` and `IMPORT_FIELDS` say."""
+    `mass_g_per_m` (`PART_MASS_KEYS`) are numbers of 0 or more (or `null`); `families` is as
+    `family_problem` says; `_library` and `_imports` are as `LIBRARY_CHECKS` and
+    `IMPORT_FIELDS` say."""
     parts = data.get("parts")
     if isinstance(parts, dict):
         for pid, rec in parts.items():
@@ -946,6 +1019,10 @@ def _check_parts(fname: str, data: dict[str, Any]) -> None:
                 value = rec.get(key)
                 if value is not None and not _mass(value):
                     raise ConfigError(f"{fname}: parts.{pid}.{key}: give a number of 0 or more.")
+    families = data.get("families")
+    problem = family_problem(families) if families is not None else None
+    if problem:
+        raise ConfigError(f"{fname}: {problem}.")
     lib = data.get("_library")
     if lib is not None:
         if not isinstance(lib, dict):
@@ -1368,13 +1445,22 @@ def _settings(name: str) -> tuple[ProfileSetting, ...]:
     return PROFILE_SETTINGS[name]
 
 
+def _profile_value(data: dict[str, Any], key: str) -> Any:
+    """The value of `key` in a config file; `families.<name>` is one family of `families`."""
+    head, dot, sub = key.partition(".")
+    if not dot:
+        return data.get(key)
+    inner = data.get(head)
+    return inner.get(sub) if isinstance(inner, dict) else None
+
+
 def profile_kept(directory: Path, name: str) -> list[tuple[ProfileSetting, object]]:
     """The values of profile `name` that `write_profile` leaves alone because a person has set
     another value (setting, the person's value), in the order of the profile."""
     directory = Path(directory)
     out: list[tuple[ProfileSetting, object]] = []
     for s in _settings(name):
-        current = _read_json(directory / f"{s.file}.json").get(s.key)
+        current = _profile_value(_read_json(directory / f"{s.file}.json"), s.key)
         if current is not None and current != s.value:
             out.append((s, current))
     return out
@@ -1411,12 +1497,14 @@ def write_profile(directory: Path, name: str, reviewed: bool = False) -> list[Pa
     for fname in files:
         path = directory / f"{fname}.json"
         data = _read_json(path)
+        if path.is_file():  # a file that cannot be read is not changed (nothing is lost)
+            check_file(fname, data)
         added = False
         sources = dict(data.get(SOURCES_KEY) or {})
         for s in settings:
-            if s.file != fname or data.get(s.key) is not None:
+            if s.file != fname or _profile_value(data, s.key) is not None:
                 continue
-            data[s.key] = copy.deepcopy(s.value)  # never shared with the table
+            _put(data, s.key, copy.deepcopy(s.value))  # never shared with the table
             sources[s.key] = f"{s.source}: {s.note}"
             added = True
         if added:

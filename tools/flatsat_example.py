@@ -212,7 +212,7 @@ part(
     "Crimp contact for Micro-D and SpaceWire connectors",
     "EX-CTMD26",
     {"mass_g": 0.05},
-    {"contact_current_a": 3, "max_temp_c": 125},
+    {"max_temp_c": 125},  # the contact current comes from the family FAMILY_MICRO_D (R95)
     crimp_tool="EX-CRIMP-MD with positioner EX-POS-MD",
 )
 part(
@@ -1745,6 +1745,18 @@ def _cell(v: Any) -> str:
     return str(v)
 
 
+# A connector family of parts.json (R95): the contact rating of every Micro-D connector of the
+# flatsat by its MPN, instead of a rating for each contact part (FS-CTMD has none). Design >
+# Config and parts…: the key parts.families, the value as JSON, Set.
+FAMILY_MICRO_D = {
+    "Micro-D (EXAMPLE)": {
+        "match": ["EX-MD*", "EX-SPW*"],
+        "ratings": {"contact_current_a": 3},
+        "description": "EXAMPLE: the Micro-D and SpaceWire Micro-D connectors of the flatsat",
+    }
+}
+
+
 def write_parts() -> None:
     """inputs/parts-list.csv, then config/parts.json from it with the import of the Workbench
     (Import parts…), then the record of the list and the sources typed in the Config window."""
@@ -1768,6 +1780,7 @@ def write_parts() -> None:
             ("parts._library.version", "1"),
             ("parts._library.source", "EXAMPLE parts list inputs/parts-list.csv"),
             ("parts._library.date", "2026-12-15"),
+            ("parts.families", json.dumps(FAMILY_MICRO_D)),
             ("parts._sources.FS-RIB28", "EXAMPLE: the lab parts list of the flatsat bench"),
             (
                 "parts._sources.FS-IDC10-F",

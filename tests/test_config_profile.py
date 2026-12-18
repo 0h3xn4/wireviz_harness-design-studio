@@ -35,10 +35,12 @@ def read(path: Path) -> dict[str, object]:
 
 
 def test_the_profiles() -> None:
-    assert PROFILES == (NAME,)
+    assert PROFILES == (NAME, "mil-dtl-83513")
     assert set(PROFILE_SETTINGS) == set(PROFILES)
     for s in PROFILE_SETTINGS[NAME]:
         assert s.source.startswith("ECSS-Q-ST-30-11_") and s.note
+    for s in PROFILE_SETTINGS["mil-dtl-83513"]:
+        assert s.source.startswith("MIL-DTL-83513") and s.note
 
 
 def test_table_6_41_and_6_42_values() -> None:

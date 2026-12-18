@@ -347,9 +347,10 @@ def test_rules_doc_lists_each_analysis() -> None:
 
 
 def test_rules_doc_lists_the_profile() -> None:
-    part = section(read(RULES_MD), "## The opt-in profile")
+    whole = section(read(RULES_MD), "## The opt-in profile")
     for name, settings in config.PROFILE_SETTINGS.items():
-        assert f"`{name}`" in part
+        assert f"`{name}`" in whole
+        part = whole.split(f"### `{name}`\n", 1)[1].split("\n### ", 1)[0]
         table = {
             cells[1].strip("`"): cells
             for line in part.splitlines()
@@ -365,7 +366,12 @@ def test_rules_doc_lists_the_profile() -> None:
             elif s.key == "partial_load_factor":
                 for k, v in s.value.items():  # type: ignore[attr-defined]
                     assert f"`{k}`: {v:g}" in cells[2]
-    k_rows = [line for line in part.splitlines() if line.startswith(("| Wires |", "| K |"))]
+            elif s.key.startswith("families."):  # a family: its patterns and ratings
+                assert isinstance(s.value, dict)
+                assert json.dumps(s.value["match"]) in cells[2]
+                for k, v in s.value["ratings"].items():
+                    assert f"`{k}`: {v:g}" in cells[2]
+    k_rows = [line for line in whole.splitlines() if line.startswith(("| Wires |", "| K |"))]
     counts, factors = ([c.strip() for c in line.strip("|").split("|")][1:] for line in k_rows)
     assert counts == list(config.BUNDLE_K)
     assert factors == [f"{v:g}" for v in config.BUNDLE_K.values()]

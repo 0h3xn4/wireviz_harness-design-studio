@@ -129,6 +129,10 @@ parts:parts,flatsat/config/parts.json,"Design > Config and parts…: Import part
 parts:_imports,flatsat/config/parts.json,Import parts… records the file it read and its hash,import-parts
 parts:_library,flatsat/config/parts.json,"Design > Config and parts…: choose the file and the key, type the value, Set (parts._library.name, version, source, date)",config --set parts._library.name TEXT
 parts:_sources,flatsat/config/parts.json,Design > Config and parts…: the field Source next to the value (parts._sources.<part>),config --set parts._sources.FS-RIB28 TEXT
+parts:families,flatsat/config/parts.json,"Design > Config and parts…: the key parts.families, the families as JSON in Value (name -> match, ratings, description), Set; or choose mil-dtl-83513 in the profile list and click Write profile","config --set parts.families JSON; config --apply-profile mil-dtl-83513"
+parts:families.*.match,flatsat/config/parts.json,"Design > Config and parts…: parts.families, the patterns of a family (fnmatch on the contact part, WireViz mpn, WireViz type or part ID)",config --set parts.families JSON
+parts:families.*.ratings,flatsat/config/parts.json,"Design > Config and parts…: parts.families, the ratings of a family (contact_current_a)",config --set parts.families JSON
+parts:families.*.description,flatsat/config/parts.json,"Design > Config and parts…: parts.families, the optional description of a family",config --set parts.families JSON
 library,flatsat/config/library.json,"Design > Config and parts…: choose the file and the key, type the value, Set (the file library.json)",config --set library.KEY VALUE
 library:placeholder,flatsat/config/library.json,"Design > Config and parts…: choose the file and the key, type the value, Set",
 library:folder,flatsat/config/library.json,"Design > Config and parts…: choose the file and the key, type the value, Set; or the folder chosen in Insert > Connector library…",
