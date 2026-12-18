@@ -3,8 +3,26 @@
   "_sources": {
     "signal_map": "EXAMPLE: the signal names of the CAN team (inputs/W104-icd.csv)",
     "line_ends": "EXAMPLE: the OBC names the umbilical lines by their own end (UMB_TM_OUT), the check-out EGSE by its end (UMB_TM_IN)",
-    "same_endings": "EXAMPLE: the wheel maker writes RS422 A for + and B for - (ICD-FS-RW)",
-    "prefixes": "EXAMPLE: the wheel maker puts RS422_ before its line names (ICD-FS-RW)"
+    "same_endings": "EXAMPLE: the project's own boxes write T (true) for + and C (complement) for -; this holds for every device",
+    "prefixes": "EXAMPLE: the project's own boxes may put FS_ before a line name that the far end writes without it; this holds for every device",
+    "devices": "EXAMPLE: only the wheel maker writes RS422 A for + and B for - and puts RS422_ before its line names (ICD-FS-RW); the other makers do not, so it holds for RW1 only"
+  },
+  "devices": {
+    "RW1": {
+      "same_endings": [
+        [
+          "A",
+          "P"
+        ],
+        [
+          "B",
+          "N"
+        ]
+      ],
+      "prefixes": [
+        "RS422"
+      ]
+    }
   },
   "line_ends": [
     [
@@ -13,7 +31,7 @@
     ]
   ],
   "prefixes": [
-    "RS422"
+    "FS"
   ],
   "role_map": {
     "+*": "power",
@@ -23,11 +41,11 @@
   },
   "same_endings": [
     [
-      "A",
+      "T",
       "P"
     ],
     [
-      "B",
+      "C",
       "N"
     ]
   ],

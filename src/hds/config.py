@@ -36,7 +36,13 @@ from typing import Any, NamedTuple
 
 from hds.colours import COLOUR_HEX
 from hds.files import atomic_write, disk_message
-from hds.signal_names import NAMING_KEYS, line_ends_ok, prefixes_ok, same_endings_problem
+from hds.signal_names import (
+    NAMING_KEYS,
+    devices_problem,
+    line_ends_ok,
+    prefixes_ok,
+    same_endings_problem,
+)
 from hds.vocabulary import SHIPPED, SHIPPED_KINDS, TYPES_LABEL, Types, TypesError, load_types
 
 # The colour codes of WireViz (two capital letters each), for `colours.json`.
@@ -660,6 +666,39 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
         "a list of names of letters and digits that a signal name may have in front and the far "
         'end may leave out, for example ["RS422"]',
         {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "[A-Za-z0-9]"}},
+    ),
+    ("naming", "devices"): ValueCheck(
+        lambda v: devices_problem(v) == "",
+        "a mapping of device name (as mates_device writes it) to the same_endings and prefixes "
+        'of that device only, for example {"VRWD6": {"same_endings": [["A", "P"]]}}; the same '
+        "rules as same_endings and prefixes",
+        {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {"pattern": NAME_PATTERN},
+            "additionalProperties": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": False,
+                "properties": {
+                    "same_endings": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "array",
+                            "items": {"type": "string", "pattern": "^([A-Za-z]|[0-9]+|[+-])$"},
+                            "minItems": 2,
+                            "maxItems": 2,
+                        },
+                    },
+                    "prefixes": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {"type": "string", "pattern": "[A-Za-z0-9]"},
+                    },
+                },
+            },
+        },
     ),
     ("naming", "role_map"): ValueCheck(
         _role_map,

@@ -62,6 +62,7 @@ from hds.meta import MetaError
 from hds.tool_import import (
     FileResult,
     MissingTemplatesError,
+    TemplatesConflictError,
     ToolHarnessDoc,
     ToolImportError,
     find_templates,
@@ -69,6 +70,7 @@ from hds.tool_import import (
     import_tool_files,
     import_tool_harness,
     import_tool_templates,
+    template_files,
     templates_needed,
 )
 from hds.yaml_writer import DocError
@@ -211,6 +213,33 @@ def ask_templates(
         # Cancel in the file dialog: back to the question
 
 
+def ask_conflict(
+    window: QWidget, harness: Path, exc: TemplatesConflictError, text: str = ""
+) -> list[str] | None:
+    """Ask which templates file to use when the files `exc.files` define the parts
+    `exc.anchors` differently (HF2-17; `text`: the question instead of the one about `harness`).
+    Returns the files chosen, or None on Cancel (the default): no file is picked for the
+    person."""
+    if not text:
+        text = S.TEMPLATES_CONFLICT_TEXT.format(name=harness.name, n=len(exc.files))
+    names = [f"*{a}" for a in exc.anchors[:MAX_LISTED]]
+    files = [_place(f, harness) for f in exc.files[:MAX_LISTED]]
+    more = S.TEMPLATES_CONFLICT_MORE.format(files=bullets(files), names=bullets(names))
+    while True:
+        box = message_box(window, QMessageBox.Icon.Warning, S.TEMPLATES_CONFLICT_TITLE, text, more)
+        choose = box.addButton(S.CHOOSE_TEMPLATES, QMessageBox.ButtonRole.AcceptRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        name_controls(box)
+        box.exec()
+        if box.clickedButton() is not choose:
+            return None
+        chosen = choose_templates(window, harness)
+        if chosen is not None:
+            return chosen
+
+
 def suggested_file(harness: Path) -> Path:
     """The `.yml` that Save As offers for the import of `harness`: next to it, never the
     harness file itself."""
@@ -221,9 +250,16 @@ def suggested_file(harness: Path) -> Path:
 Bare = tuple[str, str, str]  # a length without a unit: file, cable, length as written
 
 
-def ask_length_unit(window: QWidget, bare: Sequence[Bare]) -> str | None:
+#: The answer of `ask_length_unit` when the person gives the unit of each file on its own.
+PER_FILE = "per-file"
+
+
+def ask_length_unit(
+    window: QWidget, bare: Sequence[Bare], title: str = S.LENGTH_UNIT_TITLE
+) -> str | None:
     """The unit (`mm` or `m`) that the person gives to the cable lengths without a unit `bare`;
-    None on Cancel, the default: no unit is guessed (rule 5)."""
+    None on Cancel, the default: no unit is guessed (rule 5). With the lengths of several files
+    the person can also choose per file (`PER_FILE`, HF2-16)."""
     found = list(dict.fromkeys(bare))
     files = list(dict.fromkeys(f for f, _c, _v in found))
     if len(files) > 1:
@@ -236,16 +272,40 @@ def ask_length_unit(window: QWidget, bare: Sequence[Bare]) -> str | None:
     if len(lines) > MAX_LISTED:
         lines = [*lines[:MAX_LISTED], S.AND_MORE.format(n=len(lines) - MAX_LISTED).strip()]
     more = S.LENGTH_UNIT_MORE.format(lines=bullets(lines))
-    box = message_box(window, QMessageBox.Icon.Question, S.LENGTH_UNIT_TITLE, text, more)
+    box = message_box(window, QMessageBox.Icon.Question, title, text, more)
     mm = box.addButton(S.LENGTH_IN_MM, QMessageBox.ButtonRole.AcceptRole)
     m = box.addButton(S.LENGTH_IN_M, QMessageBox.ButtonRole.AcceptRole)
+    each = (
+        box.addButton(S.LENGTH_PER_FILE, QMessageBox.ButtonRole.ActionRole)
+        if len(files) > 1
+        else None
+    )
     cancel = box.addButton(QMessageBox.StandardButton.Cancel)
     box.setDefaultButton(cancel)
     box.setEscapeButton(cancel)
     name_controls(box)
     box.exec()
     clicked = box.clickedButton()
+    if each is not None and clicked is each:
+        return PER_FILE
     return "mm" if clicked is mm else "m" if clicked is m else None
+
+
+def ask_length_units(window: QWidget, bare: Sequence[Bare]) -> str | dict[str, str] | None:
+    """The unit of the lengths without a unit `bare` of several files: one for all, or, when
+    the person chooses per file, the same question for each file (its name in the title), as
+    {file name: unit}. None on Cancel in any of the questions."""
+    unit = ask_length_unit(window, bare)
+    if unit != PER_FILE:
+        return unit
+    units: dict[str, str] = {}
+    for name in dict.fromkeys(f for f, _c, _v in bare):
+        mine = [b for b in bare if b[0] == name]
+        one = ask_length_unit(window, mine, S.LENGTH_UNIT_FILE_TITLE.format(name=name))
+        if one is None:
+            return None
+        units[name] = one
+    return units
 
 
 def _import_asking(
@@ -281,6 +341,34 @@ def _import_asking(
     return doc, notes
 
 
+def _templates_of(
+    window: FileCommands, path: Path
+) -> tuple[list[str | Path], bool, list[Path]] | None:
+    """The templates files of the single import of `path`: found (next to it first, then the
+    files chosen last, HF2-06), or asked when they are not found or two of them differ
+    (HF2-17). Returns (templates, without templates, the files found); None when nothing opens
+    (the person cancelled, or the files cannot be read: the message is shown)."""
+    try:
+        needed = templates_needed(path)
+        found = find_templates(path, needed, remembered_templates()) if needed else []
+    except TemplatesConflictError as exc:
+        picked = ask_conflict(window, path, exc)
+        if picked is None:
+            window.show_message(S.IMPORT_NEEDS_TEMPLATES.format(name=path.name))
+            return None
+        return list(picked), False, []
+    except IMPORT_ERRORS as exc:
+        show_failed(window, exc)
+        return None
+    if not needed or found:
+        return list(found), False, found
+    answer = ask_templates(window, path, needed)
+    if answer is None:
+        window.show_message(S.IMPORT_NEEDS_TEMPLATES.format(name=path.name))
+        return None
+    return ([] if isinstance(answer, str) else list(answer)), answer == WITHOUT, []
+
+
 def import_harness(
     window: FileCommands,
     harness: str | Path | None = None,
@@ -310,20 +398,10 @@ def import_harness(
     without = False
     found: list[Path] = []  # the templates files found next to the harness or chosen last
     if templates is None:
-        try:
-            needed = templates_needed(path)
-            found = find_templates(path, needed, remembered_templates()) if needed else []
-            templates = list(found)
-        except IMPORT_ERRORS as exc:
-            show_failed(window, exc)
+        asked = _templates_of(window, path)
+        if asked is None:
             return False
-        if needed and not templates:
-            answer = ask_templates(window, path, needed)
-            if answer is None:
-                window.show_message(S.IMPORT_NEEDS_TEMPLATES.format(name=path.name))
-                return False
-            without = answer == WITHOUT
-            templates = [] if isinstance(answer, str) else answer
+        templates, without, found = asked
     while True:
         try:
             imported = _import_asking(window, path, templates, without, length_unit)
@@ -345,33 +423,43 @@ def import_harness(
         break
     if templates:
         settings().setValue(TEMPLATES_KEY, [str(Path(t)) for t in templates])
+    used = template_files(templates) if templates else []
     if found and list(templates) == found:  # say which files it took, as nobody chose them
         text = S.TEMPLATES_FOUND if len(found) == 1 else S.TEMPLATES_FOUND_MANY
         notes.insert(0, text.format(files=", ".join(_place(f, path) for f in found)))
     window.open_new_document(doc, S.UNDO_IMPORT_TOOL.format(name=path.name), suggested_file(path))
     window.show_message(S.IMPORTED_TOOL.format(name=path.name, n=len(notes)))
     if notes:
+        text = S.IMPORT_NOTES_TEXT.format(name=path.name)
+        if used:  # in the main text, not only in the list (HF2-06)
+            where = ", ".join(_place(f, path) for f in used)
+            text += "\n\n" + S.TEMPLATES_USED.format(files=where)
         box = message_box(
-            window,
-            QMessageBox.Icon.Information,
-            S.IMPORT_NOTES_TITLE,
-            S.IMPORT_NOTES_TEXT.format(name=path.name),
-            bullets(notes),
+            window, QMessageBox.Icon.Information, S.IMPORT_NOTES_TITLE, text, bullets(notes)
         )
         box.exec()
     return True
 
 
-def _missing_templates(files: Sequence[Path], extra: Sequence[str]) -> dict[Path, list[str]]:
+def _missing_templates(
+    files: Sequence[Path],
+    extra: Sequence[str],
+    conflicts: dict[Path, TemplatesConflictError] | None = None,
+    preferred: Sequence[str] = (),
+) -> dict[Path, list[str]]:
     """The files of `files` whose templates files are not found (`find_templates`, also among
-    `extra`), each with the templates that it needs. A file that cannot be read is left out: its
-    import says why."""
+    `extra`), each with the templates that it needs. A file whose templates files next to it
+    define a part differently goes into `conflicts` (HF2-17). A file that cannot be read is
+    left out: its import says why."""
     missing: dict[Path, list[str]] = {}
     for f in files:
         try:
             needed = templates_needed(f)
-            if needed and not find_templates(f, needed, extra):
+            if needed and not find_templates(f, needed, extra, preferred):
                 missing[f] = needed
+        except TemplatesConflictError as exc:
+            if conflicts is not None:
+                conflicts[f] = exc
         except IMPORT_ERRORS:
             continue
     return missing
@@ -397,7 +485,14 @@ def show_summary(window: QWidget, results: Sequence[FileResult], folder: Path) -
     failed = len(results) - done
     lines = [
         S.IMPORT_MANY_LINE_OK.format(
-            file=r.source.name, output=r.output.name if r.output else "", n=len(r.notes)
+            file=r.source.name,
+            output=r.output.name if r.output else "",
+            n=len(r.notes),
+            templates=S.IMPORT_MANY_LINE_TEMPLATES.format(
+                files=", ".join(_place(f, r.source) for f in r.templates)
+            )
+            if r.templates
+            else "",
         )
         if r.ok
         else S.IMPORT_MANY_LINE_FAILED.format(file=r.source.name, problem=r.problem)
@@ -427,6 +522,38 @@ def show_summary(window: QWidget, results: Sequence[FileResult], folder: Path) -
     box.exec()
 
 
+def _batch_templates(
+    window: QWidget, sources: Sequence[Path], extra: Sequence[str]
+) -> tuple[list[str], bool] | None:
+    """The templates files that the person chooses for many imports: once for the files whose
+    templates files next to them differ (HF2-17; the files chosen win), then once for the files
+    whose templates files are not found. Returns (the files chosen, import without them); None
+    on Cancel."""
+    chosen: list[str] = []
+    conflicts: dict[Path, TemplatesConflictError] = {}
+    missing = _missing_templates(sources, extra, conflicts)
+    if conflicts:
+        first = next(iter(conflicts))
+        differ = list(dict.fromkeys(f for e in conflicts.values() for f in e.files))
+        anchors = list(dict.fromkeys(a for e in conflicts.values() for a in e.anchors))
+        text = S.TEMPLATES_CONFLICT_FILES_TEXT.format(files=len(conflicts), n=len(differ))
+        picked = ask_conflict(window, first, TemplatesConflictError("", anchors, differ), text)
+        if picked is None:
+            return None
+        chosen = picked
+        missing = _missing_templates(sources, extra, preferred=picked)
+    if not missing:
+        return chosen, False
+    names = list(dict.fromkeys(a for needed in missing.values() for a in needed))
+    text = S.TEMPLATES_MISSING_FILES_TEXT.format(files=len(missing), n=len(names))
+    answer = ask_templates(
+        window, next(iter(missing)), names, text=text, without_label=S.IMPORT_WITHOUT_TEMPLATES
+    )
+    if answer is None:
+        return None
+    return [*chosen, *([] if isinstance(answer, str) else answer)], answer == WITHOUT
+
+
 def import_many(
     window: FileCommands,
     files: Sequence[str | Path],
@@ -453,28 +580,19 @@ def import_many(
         show_failed(window, exc)
         return None
     extra = remembered_templates()
-    without = False
-    chosen_templates: list[str] = []
-    missing = _missing_templates(sources, extra)
-    if missing:
-        names = list(dict.fromkeys(a for needed in missing.values() for a in needed))
-        text = S.TEMPLATES_MISSING_FILES_TEXT.format(files=len(missing), n=len(names))
-        answer = ask_templates(
-            window, next(iter(missing)), names, text=text, without_label=S.IMPORT_WITHOUT_TEMPLATES
-        )
-        if answer is None:
-            window.show_message(S.IMPORT_MANY_CANCELLED)
-            return None
-        without = answer == WITHOUT
-        chosen_templates = [] if isinstance(answer, str) else answer
-    extra_templates = [*chosen_templates, *extra]
+    asked = _batch_templates(window, sources, extra)
+    if asked is None:
+        window.show_message(S.IMPORT_MANY_CANCELLED)
+        return None
+    chosen_templates, without = asked
 
     misfits: list[tuple[str, str, int, int]] = []
     bare: list[tuple[str, str, str]] = []
     trial = import_tool_files(  # writes nothing: what to ask
         sources,
         out,
-        extra_templates=extra_templates,
+        extra_templates=extra,
+        preferred_templates=chosen_templates,
         without_templates=without,
         length_unit=length_unit,
         write=False,
@@ -482,9 +600,9 @@ def import_many(
         bare=bare,
     )
     by_position = bool(misfits) and ask_by_position(window, misfits)
-    unit = length_unit
+    unit: str | dict[str, str] | None = length_unit
     if bare and unit is None:
-        unit = ask_length_unit(window, bare)
+        unit = ask_length_units(window, bare)
         if unit is None:
             window.show_message(S.IMPORT_MANY_CANCELLED)
             return None
@@ -499,7 +617,8 @@ def import_many(
     results = import_tool_files(
         sources,
         out,
-        extra_templates=extra_templates,
+        extra_templates=extra,
+        preferred_templates=chosen_templates,
         without_templates=without,
         length_unit=unit,
         by_position=by_position,
