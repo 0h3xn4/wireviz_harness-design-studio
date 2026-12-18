@@ -425,10 +425,18 @@ class ConnectDialog(Dialog):
         else:
             self.matches = signal_matches(doc, self.a, self.b, self.naming)
             for m in self.matches:
-                row = [m.pin_a, m.signal_a, m.pin_b, m.signal_b, S.MATCH_WORDS[m.relation]]
+                word = S.MATCH_WORDS[m.relation]
+                if not m.sure:
+                    word = S.MATCH_EITHER_WAY.format(word=word)
+                row = [m.pin_a, m.signal_a, m.pin_b, m.signal_b, word]
                 item = QTreeWidgetItem(self.tree, row)
-                item.setCheckState(0, Qt.CheckState.Checked)
-            self.outcome.setText(_to_add(len(self.matches)) if self.matches else S.NO_MATCHES)
+                # a partner name that reads both ways: the person chooses (HF2-05)
+                item.setCheckState(0, Qt.CheckState.Checked if m.sure else Qt.CheckState.Unchecked)
+            sure = sum(m.sure for m in self.matches)
+            text = _to_add(sure) if self.matches else S.NO_MATCHES
+            if sure < len(self.matches):
+                text += " " + S.MATCH_CHOOSE.format(n=len(self.matches) - sure)
+            self.outcome.setText(text)
         for col in range(self.tree.columnCount()):
             self.tree.resizeColumnToContents(col)
         self.add_button.setEnabled(bool(self.matches))

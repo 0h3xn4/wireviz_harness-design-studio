@@ -172,7 +172,7 @@ def test_the_command_line_imports_a_folder_and_prints_a_summary(
     summary = text[text.index("summary:") :]
     assert summary.splitlines()[0] == f"summary: 3 of 4 files imported into {out}"
     lines = summary.splitlines()
-    assert lines[1].split() == ["FILE", "NOTES", "PROBLEM"]
+    assert lines[1].split() == ["FILE", "NOTES", "BARE", "LENGTHS", "PROBLEM"]
     row = next(line for line in lines if line.startswith("EXAMPLE_broken.yaml"))
     assert "nowhere" in row
     assert any(line.startswith("EXAMPLE_SAT_RW-D01-P02-H101.yaml") for line in lines)

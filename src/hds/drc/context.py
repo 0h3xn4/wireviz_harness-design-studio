@@ -20,7 +20,7 @@ from hds.config import gauge_table as gauge_table
 from hds.config import number as number
 from hds.meta import PinMeta
 from hds.pin_rows import natural_key
-from hds.signal_names import BUILT_IN, LINE_ENDS, Naming, naming_of, relation
+from hds.signal_names import BUILT_IN, LINE_ENDS, Naming, naming_of, partner_named, relation
 
 from .report import Finding, NotChecked, Severity
 
@@ -243,6 +243,8 @@ class Ctx:
         self.cables = {c.id: c for c in view.cables()}
         self._nets: list[Net] | None = None
         self._naming: Naming | None = None
+        devices = {c.meta.mates_device for c in self.connectors.values()}
+        self.devices: list[str] = sorted(d for d in devices if d)  # the mated devices
 
     # ---- config ---------------------------------------------------------------------------------
     def value(self, file: str, key: str) -> Value:
@@ -341,10 +343,17 @@ class Ctx:
         return self.view.signal_of(node[0], node[1])
 
     def direction(self, node: Node) -> Direction:
+        """The stated direction of a pin, else the one its signal name says. A name that
+        carries the name of another device of the harness (`PL_TX` on the OBC) says whose line
+        it is, not which way it goes: no direction, as Connect by signal names reads it
+        (HF2-05)."""
         stated = self.pin(node).direction
         if stated:
             return Direction(stated, True)
-        return Direction(name_direction(self.signal(node)), False)
+        signal = self.signal(node)
+        if partner_named(signal, self.devices, self.device(node[0])):
+            return Direction("", False)
+        return Direction(name_direction(signal), False)
 
     def wire_ends(self, w: WireView) -> list[Node]:
         """The pins of a wire that are not on a splice."""

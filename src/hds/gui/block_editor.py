@@ -2939,6 +2939,9 @@ class LinkHarnessDialog(QDialog):
                 tick.setChecked(connector in end.connectors)
                 ticks[connector] = tick
                 box.addWidget(tick)
+            if len(end.choose) > 1:  # more than one has the interface: not ticked (HF2-23)
+                text = S.BLK_NEW_CHOOSE_ONE.format(n=len(end.choose), device=end.device)
+                box.addWidget(note_label(text))
             box.addWidget(note_label(S.BLK_NEW_NONE_CHOSEN.format(block=end.block)))
             self.ticks[end.block] = ticks
         buttons = QDialogButtonBox(

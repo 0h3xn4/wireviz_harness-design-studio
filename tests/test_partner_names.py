@@ -56,12 +56,20 @@ def test_the_rest_of_a_pin_name_after_the_partner_name() -> None:
 
 def test_a_partner_named_pin_matches_the_plain_name_of_the_far_icd() -> None:
     # 5.3: TTC2_TX is TX in a link to TTC2 (the partner's line, by the partner's name)
-    doc = _doc(["PL_TX", "PL_RX", "PL_PPS", "GND"], ["RX", "TX", "PPS", "GND"])
+    doc = _doc(["PL_PPS", "PL_CLK", "GND"], ["CLK", "PPS", "GND"])
     assert _found(doc) == [
-        ("1", "2", "partner"),  # PL_TX - TX
-        ("2", "1", "partner"),  # PL_RX - RX
-        ("3", "3", "partner"),  # PL_PPS - PPS
-        ("4", "4", "equal"),  # GND - GND
+        ("1", "2", "partner"),  # PL_PPS - PPS
+        ("2", "1", "partner"),  # PL_CLK - CLK
+        ("3", "3", "equal"),  # GND - GND
+    ]
+    # PL_TX pairs with TX as the same line and with RX as the far end: whose TX is it? Both
+    # rows come and neither is sure (HF2-05); the person ticks one from the ICD
+    doc = _doc(["PL_TX", "PL_RX"], ["RX", "TX"])
+    assert [(m.pin_a, m.pin_b, m.relation, m.sure) for m in signal_matches(doc, "J1", "J2")] == [
+        ("1", "2", "partner", False),
+        ("1", "1", "partner-counterpart", False),
+        ("2", "1", "partner", False),
+        ("2", "2", "partner-counterpart", False),
     ]
     # the two ends of one line once the partner is off, when no name is the same
     assert _found(_doc(["PL_CMD_TX"], ["CMD_RX"])) == [("1", "1", "partner-counterpart")]
