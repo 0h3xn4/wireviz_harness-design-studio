@@ -1756,6 +1756,7 @@ BLK_FOLDER_TITLE: Final = "Choose the project folder (the folder of its harnesse
 BLK_UNREADABLE: Final = "Cannot open the block diagram: {error}"
 BLK_TOOLBAR: Final = "Block diagram tools"
 BLK_MENU_ADD: Final = "&Add"
+BLK_MENU_ALIGN: Final = "A&lign"
 BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "save": ("Save", "Save the block diagram (system.blocks.yaml)"),
     "export": ("Export picture…", "Write the drawing as SVG or PNG"),
@@ -1774,6 +1775,30 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "select_all": ("Select all", ""),
     "align_left": ("Align left", "Give the selected blocks the left edge of the leftmost"),
     "align_top": ("Align top", "Give the selected blocks the top edge of the highest"),
+    "align_right": ("Align right", "Give the selected blocks the right edge of the rightmost"),
+    "align_bottom": ("Align bottom", "Give the selected blocks the bottom edge of the lowest"),
+    "align_centre": (
+        "Align centres in a column",
+        "Put the centres of the selected blocks on one vertical line",
+    ),
+    "align_middle": (
+        "Align centres in a row",
+        "Put the centres of the selected blocks on one horizontal line",
+    ),
+    "spread_across": (
+        "Spread evenly across",
+        "Give the selected blocks (three or more) the same gap from left to right; the leftmost "
+        "and the rightmost stay",
+    ),
+    "spread_down": (
+        "Spread evenly down",
+        "Give the selected blocks (three or more) the same gap from top to bottom; the highest "
+        "and the lowest stay",
+    ),
+    "same_size": (
+        "Same size",
+        "Give the selected blocks the width and height of the first one selected",
+    ),
     "right_angle": (
         "Right-angle lines",
         "Draw the links with horizontal and vertical runs around the blocks; untick for "
@@ -1910,6 +1935,15 @@ BLK_UNDO_DELETE: Final = "Delete {n} items"
 BLK_UNDO_PASTE: Final = "Paste {n} items"
 BLK_UNDO_CUT: Final = "Cut {n} items"
 BLK_UNDO_ALIGN: Final = "Align"
+BLK_UNDO_SPREAD: Final = "Spread evenly"
+BLK_UNDO_SAME_SIZE: Final = "Same size"
+# Align, spread, same size with too few blocks selected: say what it needs (R58)
+BLK_ALIGN_FEW: Final = "Select two or more blocks or frames to align them."
+BLK_SPREAD_FEW: Final = "Select three or more blocks or frames to spread them."
+BLK_TIDY_ALREADY: Final = "Nothing to change: the selected blocks are like that already."
+BLK_SAME_SIZE_FEW: Final = (
+    "Select two or more blocks or frames: they get the size of the first one selected."
+)
 BLK_UNDO_EDIT: Final = "Change {name}"
 BLK_UNDO_TITLE: Final = "Change the title"
 BLK_UNDO_LINES: Final[dict[str, str]] = {
