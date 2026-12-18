@@ -19,6 +19,8 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import importlib  # noqa: E402
+import re  # noqa: E402
+import shutil  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
 from collections.abc import Callable, Iterator  # noqa: E402
@@ -27,10 +29,12 @@ from types import ModuleType  # noqa: E402
 from typing import Any, TypeVar  # noqa: E402
 
 import pytest  # noqa: E402
+import yaml  # noqa: E402
 
 from hds.adapter import HarnessView, load_harness  # noqa: E402
 from hds.drc import run_drc  # noqa: E402
 from hds.ods import verify_plan, write_plan  # noqa: E402
+from wireviz import wireviz  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
@@ -69,17 +73,17 @@ LIMITS = {
 SLOW_TIMEOUT = 900
 
 
-def _summary(row: str) -> None:
-    """Add a row to the table of times in the GitHub job summary (only in GitHub Actions)."""
+def _summary(row: str, title: str = "REQ-PERF-01: 20,000 wires") -> None:
+    """Add a row to the table `title` of times in the GitHub job summary (only in GitHub
+    Actions)."""
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not path:
         return
-    new = not os.path.exists(path) or "| Step | Seconds | Limit |" not in Path(path).read_text(
-        encoding="utf-8"
-    )
+    head = f"### {title}"
+    new = not os.path.exists(path) or head not in Path(path).read_text(encoding="utf-8")
     with open(path, "a", encoding="utf-8") as fh:
         if new:
-            fh.write("\n### REQ-PERF-01: 20,000 wires\n\n")
+            fh.write(f"\n{head}\n\n")
             fh.write("| Step | Seconds | Limit |\n| --- | --- | --- |\n")
         fh.write(row + "\n")
 
@@ -90,16 +94,23 @@ def _generator() -> ModuleType:
     return importlib.import_module("make_large_harness")
 
 
-def timed(name: str, step: Callable[[], T], what: str = "") -> T:
-    """Run `step`, print its time and fail when it takes longer than its limit (`name`)."""
+def timed(
+    name: str,
+    step: Callable[[], T],
+    what: str = "",
+    limits: dict[str, float] | None = None,
+    title: str = "REQ-PERF-01: 20,000 wires",
+) -> T:
+    """Run `step`, print its time and fail when it takes longer than its limit (`name` in
+    `limits`, default `LIMITS`)."""
+    limit = (LIMITS if limits is None else limits)[name]
     start = time.perf_counter()
     result = step()
     seconds = time.perf_counter() - start
     label = f"{name} ({what})" if what else name
-    line = f"REQ-PERF-01 {label}: {seconds:.2f} s (limit {LIMITS[name]:g} s)"
-    print(line)
-    _summary(f"| {label} | {seconds:.2f} | {LIMITS[name]:g} |")
-    assert seconds < LIMITS[name], f"{label} took {seconds:.1f} s; the limit is {LIMITS[name]} s"
+    print(f"{title.split(':')[0]} {label}: {seconds:.2f} s (limit {limit:g} s)")
+    _summary(f"| {label} | {seconds:.2f} | {limit:g} |", title)
+    assert seconds < limit, f"{label} took {seconds:.1f} s; the limit is {limit} s"
     return result
 
 
@@ -243,3 +254,258 @@ def test_the_workbench_opens_edits_and_redraws_20000_wires(
     timed("select", run(lambda: store.select(["conn:X7"])), "one connector")
     timed("select", run(lambda: store.select([])), "nothing")
     timed("redraw", run(window.canvas.viewport().repaint))
+
+
+# ---- a big project (roadmap R55) ----------------------------------------------------------------
+# `tests/project_generator.py`: 80 blocks in 8 subsystems, 150 harnesses of 20 to 200 wires (about
+# 15,000 wires), 10 inline pairs, 10 open interfaces and a requirement list, with the plan of each
+# harness exported next to it (the System tab and `drc --project` read its written test results).
+# The baselines are the times of the first run of the CI job `performance` (ubuntu-24.04, PR 613);
+# the limits are about twice these, with at least 1 s, as above. The steps that were too slow in
+# the first measurement were fixed in R55: `drc --project` parsed every sidecar of the folder once
+# per harness (31 s -> 14 s in a container), the System tab read all harnesses again after one was
+# saved, and the test results parsed the whole plan for its Test sheet (20 s -> 3 s, 150 plans).
+PROJECT_BASELINE = {
+    "drc --project": 17.0,
+    "test results": 3.1,
+    "blocks verify": 8.8,
+    "wires --project": 13.2,
+    "rename plan": 0.12,
+    "System tab": 13.2,
+    "System tab again": 2.6,
+    "find": 0.01,
+}
+PROJECT_LIMITS = {
+    "drc --project": 34.0,
+    "test results": 6.2,
+    "blocks verify": 18.0,
+    "wires --project": 27.0,
+    "rename plan": 1.0,
+    "System tab": 27.0,
+    "System tab again": 5.2,
+    "find": 1.0,
+}
+PROJECT_TITLE = "R55: a project of 80 blocks and 150 harnesses"
+
+
+def _project_generator() -> ModuleType:
+    here = str(ROOT / "tests")
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    return importlib.import_module("project_generator")
+
+
+def timed_project(name: str, step: Callable[[], T], what: str = "") -> T:
+    """`timed` for a step of the big project (`PROJECT_LIMITS`)."""
+    return timed(name, step, what, PROJECT_LIMITS, PROJECT_TITLE)
+
+
+def test_the_project_generator_writes_a_clean_project(tmp_path: Path) -> None:
+    """R-PERF-03: a small project of the generator: pure WireViz harnesses, every link of the
+    diagram built (an inline pair builds one together) or open, no finding, no claimed box pin,
+    and the same bytes from the same size."""
+    from hds.block_verify import verify
+    from hds.blocks import load_blocks
+    from hds.connection_list import load_views
+    from hds.interfaces import read_interfaces
+
+    gen = _project_generator()
+    size = gen.Size(blocks=6, subsystems=2, harnesses=7, pairs=2, open=1)
+    written = gen.write(tmp_path, size)
+    assert len(list(tmp_path.glob("*.yml"))) == 7
+    assert size.interfaces == 6
+    diagram = load_blocks(tmp_path / "system.blocks.yaml")
+    assert len(diagram.blocks) == 6 and len(diagram.subsystems) == 2
+    assert [p.text() for p in diagram.check()] == []
+    for yml in sorted(tmp_path.glob("*.yml")):
+        data = yaml.safe_load(yml.read_text(encoding="utf-8"))
+        assert set(data) == {"metadata", "connectors", "cables", "connections"}
+        wireviz.parse(yml.read_text(encoding="utf-8"), return_types="harness")  # rule 3
+    views = load_views(tmp_path)
+    assert all(gen.MIN_WIRES <= len(v.wires()) <= gen.MAX_WIRES for _, v in views)
+    result = verify(diagram, views)
+    assert result.errors == () and result.findings == ()
+    states = [s.state for p in result.planned for s in p.states]
+    assert states.count("done") == 5 and states.count("open") == 1
+    assert read_interfaces(tmp_path).connections.claims == ()
+    assert "REQ-P-001" in (tmp_path / "config" / "requirements.csv").read_text(encoding="utf-8")
+    first = [p.read_bytes() for p in written]
+    assert [p.read_bytes() for p in gen.write(tmp_path, size)] == first
+
+
+def test_the_project_generator_refuses_a_size_it_cannot_make(tmp_path: Path) -> None:
+    gen = _project_generator()
+    with pytest.raises(ValueError):
+        gen.Size(blocks=1)
+    with pytest.raises(ValueError):
+        gen.Size(harnesses=4, pairs=2)
+    assert gen.main([str(tmp_path / "p"), "--blocks", "1"]) == 2
+    assert not (tmp_path / "p").exists()
+
+
+def test_the_default_project_is_the_size_of_the_roadmap() -> None:
+    gen = _project_generator()
+    files = gen.files()
+    diagram = files["system.blocks.yaml"]
+    assert len(diagram["blocks"]) == 80 and len(diagram["subsystems"]) == 8
+    harnesses = [n for n in files if n.endswith(".yml")]
+    assert len(harnesses) == 150
+    wires = [sum(c["wirecount"] for c in files[n]["cables"].values()) for n in harnesses]
+    assert min(wires) == 20 and max(wires) == 200
+    inline = [n for n in files if n.endswith(".meta.yaml") and "mates_harness" in str(files[n])]
+    assert len(inline) == 20  # 10 pairs
+
+
+def test_the_project_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(PROJECT_LIMITS) == set(PROJECT_BASELINE)
+    for step, limit in PROJECT_LIMITS.items():
+        assert PROJECT_BASELINE[step] < limit <= max(2.2 * PROJECT_BASELINE[step], 1.0), step
+
+
+@pytest.fixture(scope="module")
+def big_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The default project, with the plan of each harness exported next to it (not timed)."""
+    folder = tmp_path_factory.mktemp("project")
+    _project_generator().write(folder)
+    for yml in sorted(folder.glob("*.yml")):
+        write_plan(load_harness(yml, config_dir=folder / "config"), yml.with_suffix(".ods"))
+    return folder
+
+
+@pytest.mark.slow
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_the_project_commands_of_150_harnesses(big_project: Path) -> None:
+    """R-PERF-04 to R-PERF-06: `drc --project` (with the test results of the plans), the test
+    results alone, `blocks verify`, `wires --project` with its `.ods` export and the plan of
+    `blocks rename` on the big project."""
+    from hds import project_rename
+    from hds.block_verify import verify
+    from hds.blocks import load_blocks
+    from hds.connection_list import load_views
+    from hds.interfaces import read_interfaces, write_project
+    from hds.ods import plan_results
+    from hds.project_status import read_status
+
+    status = timed_project("drc --project", lambda: read_status(big_project))
+    assert len(status.rows) == 150
+    assert re.search(r"Tests: 0 of \d+ written\.", status.summary())  # all 150 plans counted
+    views = load_views(big_project)
+    results = timed_project(
+        "test results", lambda: [plan_results(v, big_project) for _, v in views]
+    )
+    assert all(r.state == "written" and r.total > 0 for r in results)
+    diagram = load_blocks(big_project / "system.blocks.yaml")
+    result = timed_project("blocks verify", lambda: verify(diagram, load_views(big_project)))
+    assert result.errors == () and result.findings == ()
+
+    def wires() -> Path:
+        return write_project(read_interfaces(big_project), big_project.parent / "wires.ods")
+
+    assert timed_project("wires --project", wires).is_file()
+    plan = timed_project(
+        "rename plan", lambda: project_rename.plan_device(big_project, "U01", "U01-NEW")
+    )
+    assert plan.files and not plan.empty
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: Any) -> None:
+    """R-PERF-07: the System tab shows the status of all links of the big project, shows it
+    again after one harness was saved, and finds links by a part of a name."""
+
+    def run(step: Callable[[], T]) -> Callable[[], T]:
+        def go() -> T:
+            out = step()
+            qapp.processEvents()
+            return out
+
+        return go
+
+    assert timed_project("System tab", run(lambda: window.open_project(big_project)))
+    editor = window.system.editor
+    assert editor is not None and editor.status is not None
+    assert len(editor.views) == 150
+    before = dict(editor.views)
+    side = big_project / "H120.meta.yaml"
+    side.write_text(side.read_text(encoding="utf-8") + "# saved again\n", encoding="utf-8")
+    timed_project("System tab again", run(lambda: window.system.refresh()), "one harness saved")
+    after = dict(editor.views)
+    assert after["H120.yml"] is not before["H120.yml"]
+    assert all(after[n] is before[n] for n in before if n != "H120.yml")  # read once (R55)
+    found = timed_project("find", run(lambda: window.find_in_diagram("power")), "power")
+    assert len(found) == 75
+    found = timed_project("find", run(lambda: window.find_in_diagram("H120")), "a harness")
+    assert [f.item for f in found] == ["interface:IF-110"]
+
+
+# ---- the fixes of R55 (in the default run) ------------------------------------------------------
+
+
+@pytest.fixture
+def small_project(tmp_path: Path) -> Path:
+    gen = _project_generator()
+    gen.write(tmp_path, gen.Size(blocks=6, subsystems=2, harnesses=7, pairs=2, open=1))
+    return tmp_path
+
+
+def test_the_tie_rule_parses_each_sidecar_once_for_a_folder(
+    small_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-08: the rule `interface-tie` of each harness of a folder reads the sidecars of the
+    other harnesses, but parses each one once while its text stays; an edit is seen at once,
+    also one that keeps the size and the time of the file."""
+    from hds.drc import diagram_rules
+
+    parsed: list[str] = []
+    real = diagram_rules.meta_from_text
+
+    def counting(path: Path, text: str) -> Any:
+        parsed.append(path.name)
+        return real(path, text)
+
+    monkeypatch.setattr(diagram_rules, "meta_from_text", counting)
+    ymls = sorted(small_project.glob("*.yml"))
+    for yml in ymls:
+        report = run_drc(load_harness(yml))
+        assert not [f for f in report.findings if f.rule_id == "interface-tie"], yml.name
+    assert sorted(parsed) == sorted(f"{y.stem}.meta.yaml" for y in ymls)  # each once
+    # H007 now claims IF-4, the interface of H006, too (same kind): H006 sees it at once
+    side = small_project / "H007.meta.yaml"
+    stat = side.stat()
+    text = side.read_text(encoding="utf-8")
+    side.write_text(text.replace("IF-5", "IF-4"), encoding="utf-8")
+    os.utime(side, ns=(stat.st_atime_ns, stat.st_mtime_ns))  # same size and time
+    report = run_drc(load_harness(small_project / "H006.yml"))
+    assert any(f.rule_id == "interface-tie" and "H007" in f.message for f in report.findings), (
+        report.findings
+    )
+
+
+def test_the_view_cache_reads_again_only_the_changed_harnesses(small_project: Path) -> None:
+    """R-PERF-08: the System tab reads the harnesses of the folder through `ViewCache`: the views
+    of `load_views`, and after a save only the saved harness (its `.yml` or its sidecar) is read
+    again; a new harness is read, one that went is gone, and one that cannot be read raises as
+    `load_views` does."""
+    from hds.connection_list import ProjectError, ViewCache, load_views
+
+    cache = ViewCache()
+    first = dict(cache.load(small_project))
+    plain = dict(load_views(small_project))
+    assert list(first) == list(plain)
+    assert all(first[n].yaml_data == plain[n].yaml_data for n in plain)
+    assert all(first[n].meta == plain[n].meta for n in plain)
+    again = dict(cache.load(small_project))
+    assert all(again[n] is first[n] for n in first)
+    side = small_project / "H003.meta.yaml"
+    side.write_text(side.read_text(encoding="utf-8").replace("kind: EM", "kind: FM"), "utf-8")
+    (small_project / "H005.yml").unlink()
+    shutil.copy(small_project / "H004.yml", small_project / "H099.yml")
+    after = dict(cache.load(small_project))
+    assert after["H003.yml"].meta.harness.kind == "FM"
+    assert "H005.yml" not in after and "H099.yml" in after
+    assert all(after[n] is first[n] for n in first if n not in ("H003.yml", "H005.yml"))
+    (small_project / "H002.yml").write_text("connectors: [", encoding="utf-8")
+    with pytest.raises(ProjectError, match="H002.yml"):
+        cache.load(small_project)

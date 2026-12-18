@@ -1401,13 +1401,18 @@ def load_blocks(path: str | Path, types: Types | None = None) -> Diagram:
     path = Path(path)
     if types is None:
         types = project_types(path.parent / "config")
-    text = read_utf8(path, BlocksError)
+    return replace(blocks_from_text(path, read_utf8(path, BlocksError)), types=types)
+
+
+def blocks_from_text(path: Path, text: str) -> Diagram:
+    """The block diagram of the file `path` whose text is `text`, with the shipped types (as
+    `load_blocks` reads it, before it gives it the types of the project)."""
     try:
         data = load_yaml(text)
     except yaml.YAMLError as exc:
         raise BlocksError(yaml_error(path, exc, text)) from exc
     try:
-        return replace(Diagram.from_dict(data), types=types)
+        return Diagram.from_dict(data)
     except BlocksError as exc:
         unknown = ": unknown " in str(exc)
         raise BlocksError(located(path.name, text, str(exc), key=unknown)) from exc

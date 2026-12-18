@@ -42,9 +42,36 @@ def _odf(prefix: str, name: str) -> str:
     return f"{{{_NS[prefix]}}}{name}"
 
 
-def _content(path: Path) -> Element:
+def _one_sheet(data: bytes, name: str) -> bytes | None:
+    """`content.xml` cut down to its root element and the one sheet `name`, so that a reader of
+    one sheet does not parse the whole book: the *Test* sheet of a plan is a tenth of its
+    content, and `drc --project` and the System tab read it for each harness of a project
+    (roadmap R55). None when the cut is not sure to give the sheet as the whole file has it:
+    the file has a comment, a CDATA section or a declaration (`<!`), the root or the sheet does
+    not start as this module expects (`<table:table table:name="..."` first), or the name needs
+    escaping. The caller then parses the whole file, which also refuses a declaration."""
+    if b"<!" in data or any(c in name for c in "<>&\"'"):
+        return None
+    head = data.find(b"<office:document-content")
+    start = data.find(f'<table:table table:name="{name}"'.encode())
+    if head < 0 or start < 0:
+        return None
+    head_end = data.find(b">", head)
+    end = data.find(b"</table:table>", start)
+    if head_end < 0 or end < 0 or head_end > start:
+        return None
+    return (
+        data[head : head_end + 1]
+        + b"<office:body><office:spreadsheet>"
+        + data[start : end + len(b"</table:table>")]
+        + b"</office:spreadsheet></office:body></office:document-content>"
+    )
+
+
+def _content(path: Path, sheet_name: str | None = None) -> Element:
     """The parsed `content.xml` of an `.ods` file: a zip with at most `MAX_TABLE_BYTES` of
-    content, read with `defusedxml` (a DOCTYPE or an entity declaration is refused)."""
+    content, read with `defusedxml` (a DOCTYPE or an entity declaration is refused). With
+    `sheet_name`, only that sheet when the cut is sure (`_one_sheet`); else the whole file."""
     from defusedxml import ElementTree as SafeET
 
     try:
@@ -67,6 +94,12 @@ def _content(path: Path) -> Element:
         ) from None
     if len(data) > MAX_TABLE_BYTES:
         raise OdsError(f"{path.name}: the table is larger than 50 MB.")
+    part = _one_sheet(data, sheet_name) if sheet_name is not None else None
+    if part is not None:
+        try:
+            return SafeET.fromstring(part, forbid_dtd=True)  # type: ignore[no-any-return]
+        except Exception:  # noqa: S110 (a sheet that nests a table: read the whole file)
+            pass
     try:
         root: Element = SafeET.fromstring(data, forbid_dtd=True)
     except Exception as exc:  # defusedxml raises its own errors and ParseError
@@ -114,7 +147,7 @@ def ods_rows(path: str | Path, sheet_name: str | None = None) -> Iterator[tuple[
     row and empty rows give no cells, so an empty row is not yielded (the row numbers still count
     it). Raises `OdsError` (also when there is no sheet of that name)."""
     path = Path(path)
-    root = _content(path)
+    root = _content(path, sheet_name)
     tables = root.iter(_odf("table", "table"))
     if sheet_name is None:
         sheet = next(tables, None)
