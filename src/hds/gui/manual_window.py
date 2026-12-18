@@ -19,25 +19,30 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QTimer, QUrl
+from PySide6.QtCore import QObject, QPointF, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QGuiApplication,
     QImage,
     QKeyEvent,
     QKeySequence,
+    QMouseEvent,
+    QPixmap,
     QResizeEvent,
     QShortcut,
     QShowEvent,
     QTextCharFormat,
     QTextCursor,
     QTextDocument,
+    QTextOption,
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QSplitter,
     QTextBrowser,
     QTreeWidget,
@@ -60,6 +65,8 @@ MARKDOWN = QTextDocument.MarkdownFeature(
 #: The pictures of `docs/images` are taken at a scale of 2 (docs-shots): drawn at half their
 #: pixels they have the size of the real window, and stay sharp on a 200 % screen.
 PICTURE_SCALE = 2.0
+#: A page this many pixels wider than the view gets no sideways scroll bar (VIS3-18).
+SIDEWAYS_SLACK = 2
 #: Where an item of the contents list goes: (file, anchor).
 TOPIC = Qt.ItemDataRole.UserRole
 #: The deepest heading level that the contents list shows.
@@ -165,6 +172,12 @@ class Page(QTextBrowser):
         # resized, the pictures fitted) moves the text, and the section stays in view
         self.pinned = ""
         self.verticalScrollBar().actionTriggered.connect(self._unpin)
+        # a code line (a sample command output) wraps in the window instead of making the
+        # whole page scroll sideways; a page 1 or 2 px too wide gets no scroll bar (VIS3-18)
+        self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self.horizontalScrollBar().rangeChanged.connect(self._trim_sideways)
+        self.viewport().setMouseTracking(True)
+        self.picture_window: PictureWindow | None = None
 
     def loadResource(self, kind: int, name: QUrl | str) -> object:  # noqa: N802 (Qt name)
         """A picture of the page from the folder of the pictures in the package; nothing else.
@@ -185,6 +198,10 @@ class Page(QTextBrowser):
         doc.setMarkdown(text, MARKDOWN)
         block = doc.begin()
         while block.isValid():
+            if block.blockFormat().nonBreakableLines():  # a code block: it wraps too
+                code = block.blockFormat()
+                code.setNonBreakableLines(False)
+                QTextCursor(block).setBlockFormat(code)
             it = block.begin()
             while not it.atEnd():
                 frag = it.fragment()
@@ -240,6 +257,48 @@ class Page(QTextBrowser):
             fmt.setHeight(width * image.height() / max(image.width(), 1))
             cursor.setCharFormat(fmt)
 
+    def _trim_sideways(self, _low: int, high: int) -> None:
+        off = Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        self.setHorizontalScrollBarPolicy(
+            off if high <= SIDEWAYS_SLACK else Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+
+    # ---- a picture at its real size (VIS3-19) -----------------------------------------------
+    def picture_at(self, pos: QPointF) -> QImage | None:
+        """The picture of the page under the point `pos` of the viewport (None: none)."""
+        layout = self.document().documentLayout()
+        at = QPointF(
+            pos.x() + self.horizontalScrollBar().value(),
+            pos.y() + self.verticalScrollBar().value(),
+        )
+        name = layout.imageAt(at)
+        if not name:
+            return None
+        image = self.document().resource(QTextDocument.ResourceType.ImageResource.value, QUrl(name))
+        return image if isinstance(image, QImage) and not image.isNull() else None
+
+    def show_picture(self, image: QImage) -> PictureWindow:
+        """Show `image` at the size of the real window, in a window that scrolls."""
+        if self.picture_window is None:
+            self.picture_window = PictureWindow(self.window())
+        self.picture_window.set_image(image)
+        self.picture_window.present()
+        return self.picture_window
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt name)
+        super().mouseMoveEvent(event)
+        if not event.buttons():
+            over = self.picture_at(event.position()) is not None
+            shape = Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor
+            self.viewport().setCursor(shape)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt name)
+        super().mouseReleaseEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton and not self.textCursor().hasSelection():
+            image = self.picture_at(event.position())
+            if image is not None:
+                self.show_picture(image)
+
     def go_to(self, anchor: str) -> None:
         """Put the section `anchor` at the top ("" : the top of the page), and keep it there
         until the person scrolls."""
@@ -262,13 +321,69 @@ class Page(QTextBrowser):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt name)
         self.pinned = ""
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            image = self.picture_at_cursor()
+            if image is not None:
+                self.show_picture(image)
+                return
         super().keyPressEvent(event)
+
+    def picture_at_cursor(self) -> QImage | None:
+        """The picture right after the text cursor (moved there with the arrow keys)."""
+        cursor = QTextCursor(self.document())
+        cursor.setPosition(self.textCursor().position())
+        cursor.movePosition(
+            QTextCursor.MoveOperation.NextCharacter, QTextCursor.MoveMode.KeepAnchor
+        )
+        fmt = cursor.charFormat()
+        if not fmt.isImageFormat():
+            return None
+        image = self.document().resource(
+            QTextDocument.ResourceType.ImageResource.value, QUrl(fmt.toImageFormat().name())
+        )
+        return image if isinstance(image, QImage) and not image.isNull() else None
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt name)
         super().resizeEvent(event)
         self.fit_pictures()
         if self.pinned:
             QTimer.singleShot(0, self, self._repin)
+
+
+class PictureWindow(Dialog):
+    """A picture of the manual at the size of the real window (half its pixels, as it was taken:
+    `PICTURE_SCALE`), in a view that scrolls; Escape or Close closes it."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(S.MANUAL_PICTURE_TITLE, parent)
+        self.setObjectName("manual_picture")
+        self.label = QLabel()
+        self.label.setObjectName("manual_picture_label")
+        self.area = QScrollArea()
+        self.area.setWidget(self.label)
+        self.area.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.box.addWidget(self.area, 1)
+        close = QPushButton(S.CLOSE)
+        close.setAutoDefault(False)
+        close.clicked.connect(self.close)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(close)
+        self.box.addLayout(row)
+
+    def set_image(self, image: QImage) -> None:
+        picture = QPixmap.fromImage(image)
+        picture.setDevicePixelRatio(PICTURE_SCALE)
+        self.label.setPixmap(picture)
+        self.label.adjustSize()
+        size = self.label.size()
+        frame = self.sizeHint() - self.area.sizeHint()
+        width, height = size.width() + frame.width() + 4, size.height() + frame.height() + 4
+        if (screen := self.screen()) is not None:
+            room = screen.availableGeometry()
+            width = min(width, room.width() * 9 // 10)
+            height = min(height, room.height() * 9 // 10)
+        self.resize(width, height)
 
 
 class ManualWindow(Dialog):
@@ -311,8 +426,13 @@ class ManualWindow(Dialog):
         split.setChildrenCollapsible(False)
         split.addWidget(self.contents)
         split.addWidget(self.page)
+        split.setStretchFactor(0, 0)
         split.setStretchFactor(1, 1)
+        # in a small window the contents give way first: never more than a third of the width
+        # (the page was 190 px beside 260 px of contents at 520 px: VIS3-20)
+        self.contents.setMinimumWidth(theme.space(12) * 6)
         split.setSizes([theme.space(12) * 22, theme.space(12) * 60])
+        self.split = split
         self.box.addWidget(split, 1)
 
         self.status = note_label(S.MANUAL_OFFLINE)
@@ -378,8 +498,21 @@ class ManualWindow(Dialog):
     def _scroll_to(self, anchor: str) -> None:
         self.page.go_to(anchor)
 
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        self.fit_contents()
+
+    def fit_contents(self) -> None:
+        """Keep the contents list to at most a third of the width, so that the page keeps the
+        room (VIS3-20); a wider window leaves the sizes the person dragged to."""
+        sizes = self.split.sizes()
+        total = sum(sizes)
+        if len(sizes) == 2 and total > 0 and sizes[0] > total // 3:
+            self.split.setSizes([total // 3, total - total // 3])
+
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt name)
         super().showEvent(event)
+        self.fit_contents()
         # the page has its width only now: place the section again
         self.page.fit_pictures()
         if self.page.pinned:

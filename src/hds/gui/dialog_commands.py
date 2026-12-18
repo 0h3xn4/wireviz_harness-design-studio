@@ -145,10 +145,12 @@ class DialogCommands(EditCommands):
         self.commit_edits()
 
         def make() -> GoToDialog:
+            ways = [self.actions_[k] for k in ("open", "block_diagram") if k in self.actions_]
             return GoToDialog(
                 self.go_to_index,
                 self.go_to_target,
                 self,
+                ways,
                 diagram_first=lambda: self.tabs.currentWidget() is self.system,
             )
 

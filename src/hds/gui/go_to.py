@@ -42,7 +42,8 @@ from pathlib import Path
 
 import yaml
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QTreeWidgetItem, QWidget
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QTreeWidgetItem, QWidget
 
 from hds.block_outputs import item_key
 from hds.blocks import FILE_NAME as BLOCKS_FILE
@@ -363,6 +364,7 @@ class GoToDialog(ListSearch):
         index: Callable[[], tuple[Path | None, list[Target]]],
         go: Callable[[Path, Target], bool],
         parent: QWidget | None = None,
+        ways: Sequence[QAction] = (),
         diagram_first: Callable[[], bool] | None = None,
     ) -> None:
         super().__init__(
@@ -380,18 +382,46 @@ class GoToDialog(ListSearch):
         self.folder_label = note_label()  # the path can be selected and copied
         self.folder_label.setObjectName("go_to_folder")
         self.box.insertWidget(0, self.folder_label)
+        # with no project: the ways in (File > Open…, File > Block diagram…) as buttons, the
+        # field and the list greyed out, so that nothing invites typing (VIS3-13)
+        self.ways_box = QWidget()
+        self.ways_box.setObjectName("go_to_ways")
+        row = QHBoxLayout(self.ways_box)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.way_buttons: list[QPushButton] = []
+        for act in ways:
+            button = QPushButton(act.icon(), act.text().replace("&", ""))
+            button.setObjectName(f"go_to_way_{act.objectName() or len(self.way_buttons)}")
+            button.clicked.connect(lambda _c=False, a=act: self._take_way(a))
+            row.addWidget(button)
+            self.way_buttons.append(button)
+        row.addStretch(1)
+        self.ways_box.setVisible(False)
+        self.box.insertWidget(1, self.ways_box)
 
     def present(self) -> None:
         """Read the project folder again, clear the filter and show."""
         self.folder, self.all = self.index()
-        if self.folder is None:
+        none = self.folder is None
+        if none:
             self.folder_label.setText(S.GO_TO_NO_PROJECT)
         else:
             self.folder_label.setText(S.GO_TO_FOLDER.format(folder=self.folder))
+        self.text.setEnabled(not none)
+        self.results.setEnabled(not none)
+        self.ways_box.setVisible(none and bool(self.way_buttons))
         self.text.clear()
         self.search()
         super().present()
-        self.text.setFocus()
+        if none and self.way_buttons:
+            self.way_buttons[0].setFocus()
+        else:
+            self.text.setFocus()
+
+    def _take_way(self, act: QAction) -> None:
+        """Close and run File > Open… or File > Block diagram… (no project yet)."""
+        self.close()
+        QTimer.singleShot(0, act.trigger)
 
     def search(self) -> int:
         """List the rows that match the filter. Returns how many match (also those cut)."""

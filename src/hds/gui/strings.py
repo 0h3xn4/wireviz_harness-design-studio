@@ -71,7 +71,8 @@ START_SETUP_NO_CONFIG: Final = "No config folder: many rules show not checked"
 START_SETUP_LIBRARY: Final = "Connector library: {folder}"
 START_SETUP_NO_LIBRARY: Final = "No connector library set"
 START_SETUP_LIBRARY_GONE: Final = "Connector library: {folder} is not there"
-START_SETUP_LIBRARY_BAD: Final = "config/library.json cannot be read: {error}"
+START_SETUP_LIBRARY_BAD: Final = "config/library.json cannot be read"
+START_SETUP_LIBRARY_BAD_TIP: Final = "config/library.json cannot be read: {error}"
 START_SETUP_DIAGRAM: Final = "Block diagram: system.blocks.yaml"
 START_SETUP_NO_DIAGRAM: Final = "No block diagram"
 START_SETUP_CONFIG_BUTTON: Final = "Config…"
@@ -325,7 +326,7 @@ GO_TO_LIST: Final = (
     "Harnesses, links, blocks, subsystems, connectors and requirements of the project"
 )
 GO_TO_ITEM: Final = "Item"
-GO_TO_WHERE: Final = "File in the project folder"
+GO_TO_WHERE: Final = "File"  # in the project folder (the line above the list)
 GO_TO_FOLDER: Final = "Project folder: {folder}"
 GO_TO_NO_PROJECT: Final = (
     "No project is open. Open a harness (File > Open…) or a block diagram (File > Block "
@@ -976,6 +977,7 @@ a standard to the config folder of a new project.
 The Preview tab needs Graphviz (the "dot" program)."""
 # Help > User manual (R75, hds.gui.manual_window)
 MANUAL_TITLE: Final = "User manual"
+MANUAL_PICTURE_TITLE: Final = "Picture of the user manual"
 MANUAL_SEARCH: Final = "Search the manual"
 MANUAL_CONTENTS: Final = "Contents"
 MANUAL_PAGE: Final = "Page of the manual"
@@ -1368,7 +1370,7 @@ IMPORT_SUMMARY: Final = "Parts: {counts}."
 IMPORT_LEFT_OUT: Final = " {n} rows were left out. First: {first}"
 LIBRARY_RECORD: Final = "Parts library: {record}."
 LIBRARY_NOT_STATED: Final = "not stated (_library)"
-LAST_IMPORT: Final = " Last import: {file}, SHA-256 {sha}…{more}."
+LAST_IMPORT: Final = " Last import: {file}, SHA-256 starting {sha}{more}."
 N_IMPORTS: Final = " ({n} imports)"
 
 # Find
@@ -2153,6 +2155,15 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "paste": ("Paste", ""),
     "delete": ("Delete", "Delete the selected blocks, frames and interfaces"),
     "select_all": ("Select all", ""),
+    "next_block": (
+        "Next block",
+        "Select the next block, top to bottom and left to right (Enter: to its Properties, Esc: "
+        "back to the diagram; the arrow keys move the selection, Shift+arrow five steps)",
+    ),
+    "previous_block": (
+        "Previous block",
+        "Select the block before, in the same order as Next block",
+    ),
     "align_left": ("Align left", "Give the selected blocks the left edge of the leftmost"),
     "align_top": ("Align top", "Give the selected blocks the top edge of the highest"),
     "align_right": ("Align right", "Give the selected blocks the right edge of the rightmost"),
@@ -2241,6 +2252,11 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "The selected links are no longer a redundant pair",
     ),
     "link": ("Link", "Drag from one block to another to add an interface (L)"),
+    "link_selected": (
+        "Link selected blocks",
+        "Add an interface from the first selected block to the second, of the link type of the "
+        "toolbar, as a drag does",
+    ),
     "zoom_in": ("Zoom in", ""),
     "zoom_out": ("Zoom out", ""),
     "fit": ("Fit to window", ""),
@@ -2441,6 +2457,24 @@ BLK_UNDO_ADD_LINKED: Final = "Add {name} linked to {block}"
 BLK_ADDED_LINKED: Final = "Added {name} and its link {id} to {block} (Ctrl+Z to undo): name it."
 BLK_UNDO_LINK: Final = "Add interface {id}"
 BLK_UNDO_MOVE: Final = "Move"
+# the keyboard of the System tab (R86)
+BLK_NUDGED: Final = "Moved {what}: {where} (grid steps). One Ctrl+Z takes the whole run back."
+BLK_NUDGE_MANY: Final = "{n} items"
+BLK_N_BLOCKS: Final = ("{n} block", "{n} blocks")
+BLK_N_ITEMS: Final = ("{n} item", "{n} items")
+# what is selected when Link selected blocks refuses: "1 block", "2 blocks of 3 items"
+BLK_SELECTED_OF: Final = "{blocks} of {items}"
+BLK_SELECTED_NONE: Final = "nothing is"
+BLK_NUDGE_RIGHT: Final = "{n} right"
+BLK_NUDGE_LEFT: Final = "{n} left"
+BLK_NUDGE_UP: Final = "{n} up"
+BLK_NUDGE_DOWN: Final = "{n} down"
+BLK_NUDGE_BACK: Final = "back where it was"
+BLK_WALKED: Final = "{name} ({at} of {of}): Enter edits it, the arrow keys move it."
+BLK_LINK_SELECTED_WHY: Final = (
+    "Select exactly two blocks to link them, the first one first (Ctrl+click adds the second);"
+    " now {selected} selected."
+)
 BLK_UNDO_RESIZE: Final = "Resize {name}"
 BLK_UNDO_DELETE: Final = "Delete {n} items"
 BLK_UNDO_PASTE: Final = "Paste {n} items"
