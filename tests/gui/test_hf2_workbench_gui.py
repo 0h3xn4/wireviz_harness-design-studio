@@ -21,9 +21,11 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
+from conftest import make_active  # the conftest of tests/gui (its folder is on sys.path)
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -219,7 +221,9 @@ def _edit_obc(window: MainWindow, fs: Path) -> NewDeviceDialog:
     return dialog
 
 
-def test_edit_device_undoes_a_removed_connector_and_names_it(window: MainWindow, fs: Path) -> None:
+def test_edit_device_undoes_a_removed_connector_and_names_it(
+    window: MainWindow, fs: Path, qtbot: Any
+) -> None:
     dialog = _edit_obc(window, fs)
     rows = [r[0] for r in dialog.connector_rows]
     pins = len(dialog.pin_rows[0])
@@ -227,11 +231,12 @@ def test_edit_device_undoes_a_removed_connector_and_names_it(window: MainWindow,
     assert [r[0] for r in dialog.connector_rows] == rows[1:]
     gone = S.DEVICE_CONNECTOR_GONE.format(cid=rows[0], pins=S.N_PINS.format(n=pins))
     assert dialog.outcome.text() == S.CONNECTORS_REMOVED.format(what=gone)
-    dialog.activateWindow()
-    QApplication.processEvents()
+    make_active(qtbot, dialog)  # the key reaches the shortcut of the active window only
     QTest.keyClick(dialog.connector_table, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
     QApplication.processEvents()
-    assert [r[0] for r in dialog.connector_rows] == rows
+    assert [r[0] for r in dialog.connector_rows] == rows, (
+        f"Ctrl+Z did not undo: {dialog.outcome.text()!r}, active {QApplication.activeWindow()!r}"
+    )
     assert len(dialog.pin_rows[0]) == pins
     assert dialog.redo() and [r[0] for r in dialog.connector_rows] == rows[1:]
     assert dialog.undo() and dialog.edit_pin(0, 1, "SIG_EX")
@@ -286,7 +291,9 @@ def _row(dialog: RequirementsDialog, rid: str) -> int:
     return [r[0] for r in dialog.rows].index(rid)
 
 
-def test_a_removed_requirement_comes_back_with_ctrl_z(window: MainWindow, fs: Path) -> None:
+def test_a_removed_requirement_comes_back_with_ctrl_z(
+    window: MainWindow, fs: Path, qtbot: Any
+) -> None:
     dialog = _reqs(window, fs)
     config = fs / "config"
     title = dialog.rows[_row(dialog, "REQ-FS-010")][1]
@@ -296,8 +303,7 @@ def test_a_removed_requirement_comes_back_with_ctrl_z(window: MainWindow, fs: Pa
     text = dialog.outcome.text()
     assert "REQ-FS-010" in text and "W101" in text and "block PCDU" in text
     assert S.REQS_UNDO_HINT in text
-    dialog.activateWindow()
-    QApplication.processEvents()
+    make_active(qtbot, dialog)  # the key reaches the shortcut of the active window only
     QTest.keyClick(dialog.table, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
     QApplication.processEvents()
     known = load_requirements(config)
