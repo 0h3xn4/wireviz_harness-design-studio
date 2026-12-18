@@ -20,10 +20,13 @@ from .context import Ctx, E, Q, Rule, name_direction, signal_relation
 from .diagram_rules import (
     DIAGRAM_RULES,
     TieProblem,
+    box_message,
+    box_uses,
     chain_mates,
     chain_views,
     ends_text,
     mated_devices,
+    shared_boxes,
     sibling_ties,
     tie_problems,
 )
@@ -58,7 +61,7 @@ ORDER = (
     "shield-wrong-end", "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired",
     "category-mixed", "emc-mixed", "connector-lookalike", "part-unapproved",
     "depth-missing", "termination-unknown", "connector-check-stale", "library-drift",
-    "interface-tie", *(r.id for r in REVIEW_RULES),
+    "interface-tie", "box-connector-shared", *(r.id for r in REVIEW_RULES),
     *(r.id for r in STANDARD_RULES), *(r.id for r in LINK_RULES), *(r.id for r in REQ_RULES),
 )  # fmt: skip
 RULES: tuple[Rule, ...] = tuple(_ALL[i] for i in ORDER)
@@ -137,6 +140,8 @@ __all__ = [
     "Rule",
     "RuleStatus",
     "TieProblem",
+    "box_message",
+    "box_uses",
     "connector_hash",
     "changed_side",
     "differences",
@@ -148,6 +153,7 @@ __all__ = [
     "name_direction",
     "part_of",
     "side_hash",
+    "shared_boxes",
     "release_check",
     "rule",
     "run_drc",

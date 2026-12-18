@@ -78,8 +78,8 @@ jobs:
           "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - run: python -m pip install -c packaging/constraints.txt -e ".[dev,gui]"
       # The runner is an administrator: firewall block rules for python.exe and dot.exe, the
-      # audit policy (Filtering Platform, Process Creation) and the Security events 5156, 5157,
-      # 5152 and 4688 of the run; the loaded DLLs of each step; the canaries in APPDATA,
+      # audit policy (Filtering Platform, Process Creation and Termination) and the Security
+      # events 5156, 5157, 5152, 4688 and 4689 of the run; the loaded DLLs of each step; the canaries in APPDATA,
       # LOCALAPPDATA, TEMP and HKCU\Software. A part that cannot be collected is named in the
       # report.
       - name: Offline audit (audit hook, firewall, event log, DLLs, canaries)

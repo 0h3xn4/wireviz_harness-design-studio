@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 5,
     "waived": 0,
-    "not_checked": 28
+    "not_checked": 29
   },
   "findings": [
     {
@@ -126,6 +126,11 @@
       "rule_id": "interface-tie",
       "requirement": "",
       "reason": "The harness implements no interface of the block diagram (sidecar harness.implements)"
+    },
+    {
+      "rule_id": "box-connector-shared",
+      "requirement": "",
+      "reason": "No connector names a box connector (sidecar mates_device and mates_connector)"
     },
     {
       "rule_id": "wire-colour",
@@ -321,6 +326,11 @@
     },
     {
       "rule_id": "interface-tie",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "box-connector-shared",
       "requirement": "",
       "status": "not_checked"
     },

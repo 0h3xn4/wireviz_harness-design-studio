@@ -34,7 +34,7 @@ There is no promise of a reply time, a fix, a release date or support. Only the 
 - The Workbench keeps its settings, the copy of a harness that has no file name yet (`unsaved/`) and its error log in its settings folder (`~/.config/harness-design-studio` on Linux, `%APPDATA%\harness-design-studio` on Windows). The team standards are a folder too: `--standards DIR`, the variable `HDS_STANDARDS`, or `standards` in the settings folder. A shared standards folder is a folder that the computer already reaches (a shared drive or a Git working copy); `hds` fetches nothing.
 - The parts import limits the size of a file (8 MB, and 64 MB unpacked for an `.xlsx`), the number of rows and the number of columns.
 - The packages hold no network-capable native file: no Qt Network module or plug-in (TLS, network status, VNC, TUIO), no Python `ssl`, no OpenSSL `libssl` and no Kerberos. `tools/freeze.py` leaves them out and stops the build when one is still there. Each refused file and each kept file that can use a network (Python `socket`, `libcrypto` for the hash functions, D-Bus, GLib GIO) has its reason in `tools/freeze.py`.
-- The Getting started (F1) and About texts of the Workbench are plain text. They load nothing and open no link (`tests/gui/test_help_offline.py`).
+- The user manual of the Workbench (**Help > User manual**, `F1`) shows the Markdown pages that ship in the program (`src/hds/help/`) with no HTML, and its pictures from the program only. It opens no link: a click on a web address copies it to the clipboard. The About text is plain text. Both load nothing (`tests/gui/test_help_offline.py`).
 
 ## The Windows programs are not signed
 
@@ -55,7 +55,7 @@ The Windows setup and the programs in it (`harness-design-studio.exe`, `harness-
 | Network namespace (`--netns`) | Each step runs without a network (`unshare -rn`). | Linux |
 | Installed program (`--installed PROGRAM`) | The steps run the installed program, for example `/usr/bin/harness-design-studio` of the `.deb`, as a user does. | `ci.yml` (package job), `release.yml`, `release-check.yml` |
 | Canaries | The audit plants unique canary strings in the design data (the harness file name and title, a signal name, the sidecar notes). After the run it scans each file written outside the project: the HOME, temp and XDG folders of the steps, the temp folders of the computer and the real HOME (Linux), and APPDATA, LOCALAPPDATA, TEMP and `HKCU\Software` (Windows). The scan follows no symbolic link and no Windows junction. A canary there is a finding. | All runs of the steps |
-| Windows evidence (`--windows-evidence`) | Windows Defender Firewall block rules for the audited programs, the audit policy for the Windows Filtering Platform and for process creation, and the Security events 5156, 5157, 5152 and 4688 of the run. A part that cannot be collected is named in the report with the reason. | `offline-audit.yml` (Windows) |
+| Windows evidence (`--windows-evidence`) | Windows Defender Firewall block rules for the audited programs, the audit policy for the Windows Filtering Platform and for process creation and termination, and the Security events 5156, 5157, 5152, 4688 and 4689 of the run. A started program is tied to its parent by PID and time, so a PID that Windows reuses for a runner program is listed as reused, not counted as a program of the steps. A part that cannot be collected is named in the report with the reason. | `offline-audit.yml` (Windows) |
 
 Each step also lists the native libraries (DLLs) loaded in its process.
 

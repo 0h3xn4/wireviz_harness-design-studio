@@ -31,6 +31,8 @@ from hds.block_outputs import (
     write_drawing,
     write_list,
 )
+from hds.block_outputs.labels import _overlaps
+from hds.block_outputs.placement import _crosses
 from hds.blocks import (
     FILE_NAME,
     Block,
@@ -457,7 +459,7 @@ def test_the_automatic_layout_puts_each_block_in_its_frame() -> None:
     placed = [boxes[b.name] for b in d.blocks]
     for k, a in enumerate(placed):  # no two blocks overlap
         for b in placed[k + 1 :]:
-            assert not block_outputs._overlaps(a, b)
+            assert not _overlaps(a, b)
     assert auto_layout(d) == boxes  # the same places each time
 
 
@@ -467,9 +469,7 @@ def test_the_layout_keeps_lines_out_from_behind_blocks() -> None:
     for i in d.interfaces:
         a, b = boxes[i.from_block].centre, boxes[i.to_block].centre
         behind = [
-            x.name
-            for x in d.blocks
-            if x.name not in i.ends and block_outputs._crosses(boxes[x.name], a, b)
+            x.name for x in d.blocks if x.name not in i.ends and _crosses(boxes[x.name], a, b)
         ]
         assert behind == [], i.id
 
@@ -633,8 +633,10 @@ def test_blocks_without_the_file_or_with_a_bad_file_gives_one_message(
 def test_the_block_diagram_never_touches_a_harness(tmp_path: Path) -> None:
     """Rule 1 exception: the block diagram model reads and writes only its own file; the modules
     of the block diagram import no harness module (adapter, yaml_writer, wireviz)."""
-    for name in ("blocks.py", "block_outputs.py"):
-        source = (ROOT / "src" / "hds" / name).read_text(encoding="utf-8")
+    hds = ROOT / "src" / "hds"
+    for path in [hds / "blocks.py", *sorted((hds / "block_outputs").glob("*.py"))]:
+        name = path.name
+        source = path.read_text(encoding="utf-8")
         for bad in ("wireviz", "hds.adapter", "hds.yaml_writer", "hds.library", "mates_device:"):
             assert f"import {bad}" not in source and f"from {bad}" not in source, (name, bad)
     harness = (EXAMPLES / "power_lead.yml").read_bytes()

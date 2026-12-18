@@ -23,8 +23,6 @@ from hds.block_outputs import (
     JUMP_STEPS,
     Line,
     Text,
-    _crossings,
-    _lines,
     drawing,
     item_key,
     jumped,
@@ -32,6 +30,8 @@ from hds.block_outputs import (
     svg,
     text_width,
 )
+from hds.block_outputs.jumps import _crossings
+from hds.block_outputs.router import _lines
 from hds.blocks import FILE_NAME, RIGHT_ANGLE, STRAIGHT, Block, Box, Diagram, Interface, load_blocks
 
 ROOT = Path(__file__).resolve().parents[1]

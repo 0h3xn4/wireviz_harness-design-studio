@@ -118,7 +118,7 @@
     ["Open warnings", 7.0, "see the sheet Review"],
     ["Waived warnings", 0.0],
     ["Waivers without effect", 0.0],
-    ["Not checked", 35.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/segregation.json: 3; sidecar data: 11; other: 18; see the sheet Review"]
+    ["Not checked", 36.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/segregation.json: 3; sidecar data: 12; other: 18; see the sheet Review"]
   ],
   "Production": [
     ["fanout · Production"],
@@ -245,6 +245,7 @@
     ["not checked", "", "connector-check-stale", "", "No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)"],
     ["not checked", "", "library-drift", "", "No connector names a library entry (sidecar connectors.<c>.library)"],
     ["not checked", "", "interface-tie", "", "The harness implements no interface of the block diagram (sidecar harness.implements)"],
+    ["not checked", "", "box-connector-shared", "", "No connector names a box connector (sidecar mates_device and mates_connector)"],
     ["not checked", "", "wire-colour", "", "config/colours.json does not exist"],
     ["not checked", "", "connector-voltage", "ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140058", "No pin states a voltage as its level (for example 28V)"],
     ["not checked", "", "wire-voltage", "ECSS-Q-ST-30-11_0140213", "No pin at a wire end states a voltage as its level (for example 28V)"],

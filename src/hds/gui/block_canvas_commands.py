@@ -41,6 +41,24 @@ def names_text(names: Sequence[str]) -> str:
     return shown + (S.MULTI_MORE.format(n=rest) if rest > 0 else "")
 
 
+def back_text(back: block_edit.LinksBack | None) -> list[str]:
+    """The sentences of the status bar on the links that a Paste after Cut brought back and on
+    those that stay away (R87); none for the paste of a copy."""
+    if back is None:
+        return []
+    out = []
+    if back.same:
+        out.append(S.SYS_PASTE_SAME.format(ids=", ".join(back.same)))
+    if back.renumbered:
+        moved = ", ".join(S.SYS_PASTE_AS.format(old=a, new=b) for a, b in back.renumbered)
+        out.append(S.SYS_PASTE_NEW_ID.format(ids=moved))
+    if back.gone:
+        away = ", ".join(S.SYS_PASTE_GONE_ONE.format(id=i, block=b) for i, b in back.gone)
+        out.append(S.SYS_PASTE_GONE.format(ids=away))
+    out += [S.SYS_PASTE_PAIR.format(a=a, b=b) for a, b in back.pairs]
+    return out
+
+
 class CanvasCommands(EditorBase):
     # ---- edits -----------------------------------------------------------------------------
     def apply(
@@ -669,12 +687,18 @@ class CanvasCommands(EditorBase):
         if self.read_only:
             self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
             return 0
-        keys = [k for k in self.canvas.selected if kind_of(k) != "interface"]
-        names = [name_of(k) for k in keys]
-        if not self.diagram.part(names).blocks and not self.diagram.part(names).subsystems:
+        names = [name_of(k) for k in self.canvas.selected if kind_of(k) != "interface"]
+        part = self.diagram.part(names)
+        if not part.blocks and not part.subsystems:
             return 0
-        # Cut removes the links of a cut block as Delete does, and Paste does not bring them
-        # back: it asks Delete's question and names what goes (HF4-03, HF4-16)
+        # a cut frame goes with all it holds, as Copy takes it (R87: before, the blocks stayed
+        # and Paste added copies of them)
+        keys = [item_key("subsystem", s.name) for s in part.subsystems]
+        keys += [item_key("block", b.name) for b in part.blocks]
+        every = [name_of(k) for k in keys]
+        # Cut removes the links of a cut block as Delete does; it asks Delete's question and
+        # names what goes (HF4-03, HF4-16). The Paste of these items brings the links back to
+        # the blocks that are still there, with their ids (R87)
         going = self.going_links(keys)
         built = self.built_links(keys)
         lost = self.lost_pairs(going)
@@ -685,13 +709,22 @@ class CanvasCommands(EditorBase):
         if n:
 
             def edit(d: Diagram) -> Diagram:
-                for name in sorted(names, key=lambda x: d.subsystem(x) is not None):
+                for name in sorted(every, key=lambda x: d.subsystem(x) is not None):
                     if name in d.names():
                         d = d.remove(name)
                 return d
 
+            before = self.diagram
             if self.apply(edit, S.BLK_UNDO_CUT.format(n=n), []):
+                text = QGuiApplication.clipboard().text()
+                self.cut_record = (
+                    text,
+                    self.path,
+                    block_edit.cut_links(before, self.diagram, names),
+                )
                 what = ", ".join(names)
+                if len(every) > len(set(names)):
+                    what += S.SYS_CUT_INSIDE.format(n=len(every) - len(set(names)))
                 if going:
                     k = len(going)
                     line = S.SYS_CUT_LINKS.format(
@@ -701,6 +734,14 @@ class CanvasCommands(EditorBase):
                     line = S.SYS_CUT_DONE.format(what=what)
                 self.show_message(" ".join([line, *lost]))
         return n
+
+    def _cut_of(self, text: str) -> block_edit.CutLinks | None:
+        """What the last Cut of this diagram took away, when the clipboard still holds its
+        items (`text`); else None (a Copy, or a Cut of another project)."""
+        record = self.cut_record
+        if record is None or record[0] != text or record[1] != self.path:
+            return None
+        return record[2]
 
     def paste(self) -> list[str]:
         text = QGuiApplication.clipboard().text()
@@ -713,17 +754,20 @@ class CanvasCommands(EditorBase):
             self.show_message(S.BLK_NOTHING_TO_PASTE)
             return []
         made: list[str] = []
+        cut = self._cut_of(text)
         step = block_edit.PASTE_STEP
+        result: list[block_edit.LinksBack | None] = [None]
 
         def edit(d: Diagram) -> Diagram:
-            out, names = d.paste(part, step, step)
+            out, names, back = block_edit.paste_cut(d, part, cut, step, step)
             made[:] = names
+            result[0] = back
             return block_edit.fit_frames(out)
 
-        probe, names = self.diagram.paste(part, step, step)
+        probe, names, _ = block_edit.paste_cut(self.diagram, part, cut, step, step)
         keys = [f"{'block' if probe.block(n) else 'subsystem'}:{n}" for n in names]
         if self.apply(edit, S.BLK_UNDO_PASTE.format(n=len(names)), keys):
-            self.show_message(S.BLK_PASTED.format(n=len(made)))
+            self.show_message(" ".join([S.BLK_PASTED.format(n=len(made)), *back_text(result[0])]))
         return made
 
     # ---- fold a subsystem (R59) ------------------------------------------------------------

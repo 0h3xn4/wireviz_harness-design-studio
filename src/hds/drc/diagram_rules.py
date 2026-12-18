@@ -1,10 +1,13 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The rule on the tie between a harness and the block diagram of its project (roadmap R26):
+"""The rules on a harness and the project around it: its block diagram (roadmap R26) and the
+other harnesses of its folder (roadmap R85):
 
-  interface-tie   a harness that names the interfaces it implements (sidecar
-                  `harness.implements: [IF-1, ...]`, ids of the one `system.blocks.yaml` of its
-                  folder) must really be the harness of each of them
+  interface-tie         a harness that names the interfaces it implements (sidecar
+                        `harness.implements: [IF-1, ...]`, ids of the one `system.blocks.yaml` of
+                        its folder) must really be the harness of each of them
+  box-connector-shared  a box connector (sidecar `mates_device` and `mates_connector`) that
+                        another harness of the same kind takes too (a warning)
 
 For each interface that the harness implements (`tie_problems`):
 
@@ -26,14 +29,30 @@ verify` still matches it by device pair and interface name). Without a folder (a
 not saved) it is not checked. A harness that implements interfaces in a folder without a block
 diagram, or with one that cannot be read, is a finding. An interface that has no harness yet is
 open work, not a problem: `blocks verify` lists it. The rule never changes the harness or the
-diagram."""
+diagram.
+
+`box-connector-shared` (roadmap R85): a box connector takes one plug. When a connector of the
+harness names a box connector (`mates_device: PCDU`, `mates_connector: J3`) that a connector of
+another harness of the folder names too, and both harnesses are of the same kind, only one of
+them can be mated: one warning for each such connector, naming the other harnesses and their
+connectors. Only kinds that are models of the project count (`FM`, `EM`, a model of
+`config/types.json`): an FM and an EM harness are for two units, and a test harness of a kind
+that is no model (`TVAC`) replaces the flight harness on the bench, so it is not counted (the
+rule passes for it: nothing is missing). A box connector of a block without models of the block
+diagram of the folder (an EGSE, GSE or facility block) is not counted either. The open harness
+is read from its view (the edits not saved yet count), the other harnesses from their sidecars,
+with the connectors that their `.yml` still has. No pin, wire or value is judged (rule 5).
+`hds.block_verify` gives the same warning, once for each box connector, in `blocks verify` and
+the System tab Check (`shared_boxes`)."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Generic, TypeVar
+
+import yaml
 
 from hds.adapter import HarnessView, load_harness
 from hds.blocks import (
@@ -45,7 +64,16 @@ from hds.blocks import (
     project_types,
 )
 from hds.inline import InlinePairs, inline_pairs
-from hds.meta import MetaError, meta_from_text, meta_path_for, read_utf8
+from hds.meta import (
+    ConnectorMeta,
+    Meta,
+    MetaError,
+    load_yaml,
+    meta_from_text,
+    meta_path_for,
+    read_utf8,
+)
+from hds.vocabulary import Types
 
 from .context import Ctx, Out, Rule, and_list
 
@@ -235,12 +263,20 @@ class _Parsed(Generic[T]):
         return value
 
 
-def _tie_of(path: Path, text: str) -> Tie:
-    h = meta_from_text(path, text).harness
+def _meta_of(path: Path, text: str) -> Meta:
+    return meta_from_text(path, text)
+
+
+# the sidecars of the other harnesses, parsed once while their text stays (`interface-tie` and
+# `box-connector-shared` read the same parse)
+_sidecar_meta = _Parsed(_meta_of)
+
+
+def _sidecar_ties(path: Path, error: type[ValueError]) -> Tie:
+    h = _sidecar_meta(path, error).harness
     return h.kind, tuple(h.implements)
 
 
-_sidecar_ties = _Parsed(_tie_of)
 _diagrams = _Parsed(blocks_from_text)
 
 
@@ -332,9 +368,173 @@ def _interface_tie(ctx: Ctx, out: Out) -> None:
         out.hit(p.interface, p.message, p.severity)
 
 
+# ---- box-connector-shared (roadmap R85) ------------------------------------------------------
+BOX_RULE_ID = "box-connector-shared"
+BoxUse = tuple[str, str, str]  # (device, box connector, connector of the harness)
+BoxKey = tuple[str, str, str]  # (device, box connector, harness kind)
+
+
+def _uses(
+    connectors: Mapping[str, ConnectorMeta], in_yml: Collection[object]
+) -> tuple[BoxUse, ...]:
+    return tuple(
+        (str(m.mates_device), str(m.mates_connector), str(cid))
+        for cid, m in connectors.items()
+        if cid in in_yml and m.mates_device and m.mates_connector
+    )
+
+
+def box_uses(view: HarnessView) -> tuple[BoxUse, ...]:
+    """The box connectors that the connectors of the harness name (sidecar `mates_device` and
+    `mates_connector`, both given), as (device, box connector, connector). Read from the
+    connectors of the `.yml`, as `mated_devices`: a sidecar entry of a connector that the `.yml`
+    no longer has does not count."""
+    return _uses(view.meta.connectors, view.yaml_data.get("connectors") or {})
+
+
+def counted_kind(types: Types, kind: str | None) -> bool:
+    """Whether harnesses of `kind` count for `box-connector-shared`: a kind that is a model of
+    the project (`FM`, `EM`, a model of `config/types.json`). A test harness of a kind that is no
+    model (`TVAC`) replaces the flight harness on the bench; a harness without a kind is for no
+    model."""
+    return kind is not None and types.model(kind) is not None
+
+
+def counted_device(diagram: Diagram | None, device: str) -> bool:
+    """Whether the box connectors of `device` count: not those of a block of the diagram that has
+    no models (an EGSE, GSE or facility block). Without a diagram, or for a device that is no
+    block of it, they count."""
+    if diagram is None:
+        return True
+    block = diagram.block(device)
+    return block is None or diagram.has_models(block)
+
+
+def shared_boxes(
+    harnesses: Sequence[tuple[str, str | None, Sequence[BoxUse]]],
+    types: Types,
+    diagram: Diagram | None = None,
+) -> dict[BoxKey, list[tuple[str, str]]]:
+    """The box connectors that two or more harnesses of one counted kind take: (device, box
+    connector, kind) -> the (harness, connector) that take it, in the order of `harnesses`
+    (name, kind, `box_uses`). Names compare as written, as in the connection list."""
+    by: dict[BoxKey, list[tuple[str, str]]] = {}
+    for name, kind, uses in harnesses:
+        if kind is None or not counted_kind(types, kind):
+            continue
+        for device, box, cid in uses:
+            if counted_device(diagram, device):
+                by.setdefault((device, box, kind), []).append((name, cid))
+    return {k: v for k, v in by.items() if len({h for h, _ in v}) > 1}
+
+
+def box_message(device: str, box: str, kind: str, takers: Sequence[str]) -> str:
+    """`PCDU J3 takes W104 and W117, both FM: a box connector takes one plug, ...`"""
+    every = "both" if len(takers) == 2 else "all"
+    return (
+        f"{device} {box} takes {and_list(list(takers))}, {every} {kind}: a box connector takes "
+        "one plug, so only one of them can be mated."
+    )
+
+
+def _yml_connectors_of(path: Path, text: str) -> frozenset[str]:
+    try:
+        data = load_yaml(text)
+    except yaml.YAMLError:
+        raise MetaError(f"{path.name}: the harness cannot be read") from None
+    connectors = data.get("connectors") if isinstance(data, dict) else None
+    return frozenset(str(k) for k in connectors) if isinstance(connectors, dict) else frozenset()
+
+
+_yml_connectors = _Parsed(_yml_connectors_of)
+
+
+def sibling_boxes(
+    folder: Path, own: Path, kind: str, boxes: Collection[tuple[str, str]]
+) -> list[tuple[str, str | None, tuple[BoxUse, ...]]]:
+    """The other harnesses of `folder` (`*.yml` with a sidecar) of the kind `kind` that name one
+    of the box connectors `boxes` (device, box connector): their file name, kind and box
+    connectors (`box_uses`). Only the `.yml` of such a harness is read (its connectors: a
+    sidecar entry of a connector that is gone does not count). A file that cannot be read is
+    left out: the rules of that harness report it."""
+    out: list[tuple[str, str | None, tuple[BoxUse, ...]]] = []
+    for path in sorted(folder.glob("*.yml")):
+        if path.resolve() == own.resolve():
+            continue
+        side = meta_path_for(path)
+        if not side.is_file():
+            continue
+        try:
+            meta = _sidecar_meta(side, MetaError)
+            if meta.harness.kind != kind:
+                continue
+            named = _uses(meta.connectors, meta.connectors)
+            if not any((d, b) in boxes for d, b, _ in named):
+                continue
+            in_yml = _yml_connectors(path, MetaError)
+        except (OSError, MetaError):
+            continue
+        out.append((path.name, kind, _uses(meta.connectors, in_yml)))
+    return out
+
+
+def _types_of(view: HarnessView, folder: Path) -> Types:
+    types = view.config.types if view.config.directory is not None else None
+    return types if types is not None else project_types(folder / "config")
+
+
+def _box_connector_shared(ctx: Ctx, out: Out) -> None:
+    view = ctx.view
+    kind = view.meta.harness.kind
+    mine = box_uses(view)
+    if not mine:
+        out.skip("No connector names a box connector (sidecar mates_device and mates_connector)")
+        return
+    if view.path is None:
+        out.skip("The harness is not saved: the other harnesses of its folder are not known")
+        return
+    if kind is None:
+        out.skip(
+            "The harness has no kind (sidecar harness.kind), so it is for no model: a second "
+            "harness on its box connectors is not looked for"
+        )
+        return
+    folder = view.path.parent
+    try:
+        types = _types_of(view, folder)
+    except BlocksError as exc:
+        out.skip(f"The types of the project cannot be read: {exc}")
+        return
+    if not counted_kind(types, kind):
+        return  # a test harness (a kind that is no model) replaces the flight harness: passes
+    name = view.path.name
+    siblings = sibling_boxes(folder, view.path, kind, {(d, b) for d, b, _ in mine})
+    if not siblings:
+        return
+    diagram: Diagram | None = None
+    path = blocks_path(folder)
+    if path.is_file():
+        try:
+            diagram = replace(_diagrams(path, BlocksError), types=types)
+        except (OSError, BlocksError):
+            diagram = None  # its own check reports it; every box connector counts
+    shared = shared_boxes([(name, kind, mine), *siblings], types, diagram)
+    for (device, box, _), takers in shared.items():
+        others = [f"{h.removesuffix('.yml')} {c}" for h, c in takers if h != name]
+        for h, cid in takers:
+            if h == name:
+                out.hit(cid, box_message(device, box, kind, [f"{cid} of this harness", *others]))
+
+
 DIAGRAM_BASIS = (
     "It keeps a harness in step with the block diagram of its project, the plan of the systems "
     "engineer (roadmap R26). The design assessment has no requirement for it."
+)
+
+BOX_BASIS = (
+    "It finds two harnesses of one unit planned onto one box connector at design time, not on "
+    "the bench the day they are mated (roadmap R85). The design assessment has no requirement "
+    "for it."
 )
 
 DIAGRAM_RULES: tuple[Rule, ...] = (
@@ -351,5 +551,20 @@ DIAGRAM_RULES: tuple[Rule, ...] = (
         "harness.implements (Inspector: Implements; block diagram: Implement in open harness).",
         _interface_tie,
         basis=DIAGRAM_BASIS,
+    ),
+    Rule(
+        BOX_RULE_ID,
+        "warning",
+        "Box connector taken by two harnesses of one kind",
+        (),
+        "A connector of the harness names a box connector (mates_device and mates_connector) "
+        "that a connector of another harness of the folder of the same kind names too. A box "
+        "connector takes one plug, so only one of them can be mated. Only kinds that are models "
+        "count, and not the box connectors of a block without models (EGSE, GSE, facility).",
+        "Pick a free box connector of the device (Inspector: Mates connector), or set the right "
+        "kind when the harnesses are for different units. When the harnesses are mated one at a "
+        "time on purpose, waive the warning with the reason.",
+        _box_connector_shared,
+        basis=BOX_BASIS,
     ),
 )

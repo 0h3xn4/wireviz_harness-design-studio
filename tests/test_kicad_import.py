@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-import hds.library as library
+import hds.library.device_import as device_import
 from hds.cli import main
 from hds.config import (
     LIBRARY_KEYS,
@@ -43,11 +43,11 @@ from hds.library import (
     kicad_device_connectors,
     kicad_unticked_reason,
     load_library,
-    natural_key,
     net_function,
     read_kicad_netlist,
     save_device,
 )
+from hds.pin_rows import natural_key
 from hds.sexpr import MAX_DEPTH, SexprError, read_sexpr
 from wireviz import wireviz
 
@@ -210,7 +210,7 @@ def test_a_large_deep_or_binary_file_is_refused(
     binary.write_bytes(b"(export \xff\xfe)")
     with pytest.raises(KicadError, match="not UTF-8"):
         read_kicad_netlist(binary)
-    monkeypatch.setattr(library, "MAX_NETLIST_BYTES", 100)
+    monkeypatch.setattr(device_import, "MAX_NETLIST_BYTES", 100)
     with pytest.raises(KicadError, match="larger than 50 MB"):
         read_kicad_netlist(V6)
     assert isinstance(KicadError("x"), LibraryError)
