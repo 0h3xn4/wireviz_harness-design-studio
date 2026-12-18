@@ -77,6 +77,8 @@ from hds.gui.commands import (
     wire_id,
 )
 from hds.gui.theme import current_theme, mark
+from hds.pigtail import recolour_wire
+from hds.vocabulary import Types
 from hds.wires_io import COLUMNS, WireRow, WiresError, header
 from hds.yaml_writer import DocError, HarnessDoc, Wire, yaml_pin
 
@@ -619,7 +621,8 @@ class WiresTable(QWidget):
             return False
         n = len(rows)
         what = (S.UNDO_PASTE if n != 1 else S.UNDO_PASTE_ONE).format(n=n)
-        result = self.store.apply(what, lambda d: self._apply(d, rows))
+        types = self.store.types()
+        result = self.store.apply(what, lambda d: self._apply(d, rows, types))
         if result is None:
             return False
         self._set_waiting([], {})
@@ -679,9 +682,16 @@ class WiresTable(QWidget):
                 if note:
                     self.store.message.emit(note)
             return done
+        types = self.store.types()
+
+        def move(d: HarnessDoc) -> bool:
+            done = self._move_wire(d, cable, wire, column, text)
+            if column in ("From", "To"):  # an end on a pigtail pin takes its colour (R94)
+                recolour_wire(d, types, cable, wire)
+            return done
+
         moved = self.store.apply(
-            S.UNDO_CHANGE_CELL.format(column=column.lower(), cable=cable, wire=wire),
-            lambda d: self._move_wire(d, cable, wire, column, text),
+            S.UNDO_CHANGE_CELL.format(column=column.lower(), cable=cable, wire=wire), move
         )
         return moved is not None
 
@@ -696,7 +706,8 @@ class WiresTable(QWidget):
             self._refresh_row(self.model.rowCount() - 1)
             return False
         before = self.store.wires()
-        result = self.store.apply(S.UNDO_ADD_WIRE, lambda d: self._apply(d, [draft]))
+        types = self.store.types()
+        result = self.store.apply(S.UNDO_ADD_WIRE, lambda d: self._apply(d, [draft], types))
         if result is None:
             return False
         self.model.draft = WireRow(line=0)
@@ -726,8 +737,12 @@ class WiresTable(QWidget):
 
     # ---- edits --------------------------------------------------------------------------------
     @staticmethod
-    def _apply(doc: HarnessDoc, rows: list[WireRow]) -> wires_io.WireImport:
-        result = wires_io.apply_rows(doc, rows)
+    def _apply(
+        doc: HarnessDoc, rows: list[WireRow], types: Types | None = None
+    ) -> wires_io.WireImport:
+        """Apply the rows; with `types`, a wire without a colour on a pigtail pin gets the colour
+        of its code (R94)."""
+        result = wires_io.apply_rows(doc, rows, types)
         if result.problems:
             raise DocError("; ".join(result.problems))
         return result

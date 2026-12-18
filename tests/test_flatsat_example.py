@@ -106,6 +106,8 @@ OWN_TYPES = {
     "interface_types": {"can", "spacewire", "umbilical", "debug", "data", "power"},
     "harness_kinds": {"Bench"},
     "terminations": {"IDC", "ferrule"},
+    # the shipped MIL-STD-681 is used (OBC J2, R94); the own EX-MAKER-9 is hidden
+    "colour_codes": set(),
 }
 # The shipped or own entries that the project hides (Types window: Hide): they stay readable for
 # older files but are not offered in the lists.
@@ -115,6 +117,7 @@ HIDDEN = {
     "interface_types": {"analog"},
     "harness_kinds": {"TVAC"},
     "terminations": {"weld"},
+    "colour_codes": {"EX-MAKER-9"},
 }
 # The findings that a harness waives on purpose (sidecar waivers, with the text accepted): the
 # bench debug lead uses lab-only parts.
@@ -216,6 +219,8 @@ def test_the_project_shows_its_own_types_and_uses_each_one() -> None:
         for pin in pins.values()
     }
     assert OWN_TYPES["terminations"] <= terminations
+    pigtails = {c.get("pigtail") for p in HARNESSES for c in _meta(p)["connectors"].values()}
+    assert pigtails - {None} == {"MIL-STD-681"}  # the shipped code (R94)
     # the kind folder: a bench cable takes the label written in its sidecar (EGSE ...)
     bench = load_config(CONFIG, "Bench")
     assert bench.file("plan").kind == "Bench"
@@ -293,15 +298,23 @@ def test_a_plan_has_no_value_to_fill_in(path: Path) -> None:
     view = load_harness(path, None, CONFIG)
     assert [o for _, opened in front_sheets(view) for o in opened] == []
     words = {"Notes", "Start here", path.stem}  # the legend, the headings, the length note
+    book = plan_workbook(view)
     left = [
         (sheet.name, cell.value)
-        for sheet in plan_workbook(view).sheets
+        for sheet in book.sheets
         if sheet.name not in words
         for row in sheet.rows
         for cell in row
         if cell is not None and isinstance(cell.value, str) and TO_FILL in cell.value
     ]
-    assert left == []
+    # the location of a splice or joint is written in at the bench (WireViz holds none, R97)
+    nodes = sum(c.is_splice for c in view.connectors())
+    review = [("Review", "value to fill in")] * nodes
+    assert left == [("Workmanship", TO_FILL)] * nodes + review
+    if nodes:  # each one in the column Location
+        sheet = next(sh for sh in book.sheets if sh.name == "Workmanship")
+        locations = [r[3].value for r in sheet.rows[4:] if len(r) > 3 and r[3] is not None]
+        assert locations.count(TO_FILL) == nodes
     cover = front_sheets(view)[0][0]
     prefix = "FS-HP" if path.stem in FLATSAT else "FS-EGSE"
     assert cover.rows[1][5].value == f"{prefix}-{path.stem}-A"

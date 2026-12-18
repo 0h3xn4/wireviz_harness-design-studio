@@ -16,6 +16,7 @@ Every field is optional. A missing value is never replaced by a default; the rul
            checked_by: "EXAMPLE", checked_on: 2026-12-31, checked_sha256: "<64 hex>",
            library: "D38999_26", library_hash: "<16 hex>", reqs: [REQ-PWR-010]}
       S1: {joint: true}
+      J7: {pigtail: MIL-STD-681}   # a connector with a factory pigtail (R94, hds.pigtail)
       P5: {mates_harness: W011, mates_connector: J5}   # an inline connector to W011.yml
     pins:
       J1:
@@ -143,7 +144,8 @@ def _kind_name(path: str, v: object) -> str:
 
 
 def _termination(path: str, v: object) -> str:
-    """A pin termination: a shipped one (`TERMINATIONS`) or one of the project."""
+    """A name of `config/types.json` (`hds.vocabulary.NAME_PATTERN`): a pin termination (a
+    shipped one, `TERMINATIONS`, or one of the project) or a pigtail colour code (R94)."""
     try:
         return check_name(path, v)
     except TypesError as exc:
@@ -485,6 +487,10 @@ class ConnectorMeta(_Record):
     library_hash: str | None = None
     # the requirement IDs that the connector serves (the trace matrix, roadmap R20)
     reqs: tuple[str, ...] | None = None
+    # The pigtail colour code of a connector with a factory pigtail (roadmap R94): the name of a
+    # code of `config/types.json` `colour_codes` (the shipped `MIL-STD-681`). A wire on its pin
+    # n gets the colour n of the code (`hds.pigtail`); the rule pigtail-colour warns about another.
+    pigtail: str | None = None
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "mates_device": _text,
@@ -510,6 +516,7 @@ class ConnectorMeta(_Record):
         "library": _name,
         "library_hash": _short_hash,
         "reqs": _reqs,
+        "pigtail": _termination,  # a name of config/types.json, checked as one
     }
 
     @classmethod
@@ -525,7 +532,15 @@ class ConnectorMeta(_Record):
 
 # The sidecar fields of a connector that describe the part, not its place in one harness: a save
 # to the library keeps them, and library-drift compares them with the library entry.
-PART_FIELDS = ("part_id", "manufacturer", "depth_mm", "length_to", "max_mating_cycles", "rows")
+PART_FIELDS = (
+    "part_id",
+    "manufacturer",
+    "depth_mm",
+    "length_to",
+    "max_mating_cycles",
+    "rows",
+    "pigtail",
+)
 # The fields of the interface and of the box side that a library entry (a device) may give: an
 # add copies them, and library-drift compares each one that the entry gives.
 ICD_FIELDS = ("interface", "icd_doc", "icd_version", "icd_link", "box_type", "box_gender")

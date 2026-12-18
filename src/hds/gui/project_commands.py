@@ -20,6 +20,7 @@ from hds.gui import strings as S
 from hds.gui import window_base
 from hds.gui.block_editor import BlockEditor
 from hds.gui.block_editor_base import cut_waiting
+from hds.gui.check_dialog import CheckDialog
 from hds.gui.device_window import DeviceWindow
 from hds.gui.edit_dialogs import ExampleDialog
 from hds.gui.file_commands import FileCommands
@@ -155,9 +156,13 @@ class ProjectCommands(FileCommands):
 
     def confirm_drafts(self) -> bool:
         """True when the device windows (Edit device…, New device…) can go: each one with typed
-        tables that are not in the library asks Save to library / Discard / Cancel (HF4-08)."""
+        tables that are not in the library asks Save to library / Discard / Cancel (HF4-08);
+        a waive window with a typed reason asks Waive / Discard / Cancel (HF5-29)."""
         devices = self.dialogs.get("devices")
-        return not isinstance(devices, DeviceWindow) or devices.confirm_drafts()
+        if isinstance(devices, DeviceWindow) and not devices.confirm_drafts():
+            return False
+        check = self.dialogs.get("check")
+        return not isinstance(check, CheckDialog) or check.confirm_waiver()
 
     def _update_system(self) -> None:
         """The System tab follows the project of the open harness (it keeps the last project

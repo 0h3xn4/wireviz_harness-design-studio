@@ -211,25 +211,48 @@ def test_replacing_a_filled_plan_names_its_results_and_keeps_it(
 def test_another_harness_file_of_the_same_name_is_asked_about(
     window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    window.open_file(_bench(tmp_path / "lead"))
+    """A harness with no file yet is written into the folder: the window asks before it
+    replaces another harness file of that name (AUD-62)."""
+    window.store.apply("set-up", lambda doc: doc.add_connector("X2", "2"))
+    assert window.store.path is None
     other = tmp_path / "other"
     other.mkdir()
-    (other / "bench.yml").write_text("connectors: {X1: {pins: [1]}}\n", encoding="utf-8")
+    (other / "harness.yml").write_text("connectors: {X1: {pins: [1]}}\n", encoding="utf-8")
     dialog = window.show_export()
     dialog.folder.edit.setText(str(other))
     no = Answers(False)
     monkeypatch.setattr(dialog, "confirm", no)
     assert dialog.export(wait=True) is None
     assert no.asked == ["Replace the harness file?"]
-    assert "X1" in (other / "bench.yml").read_text(encoding="utf-8")
+    assert "X1" in (other / "harness.yml").read_text(encoding="utf-8")
     monkeypatch.setattr(dialog, "confirm", Answers(True))
     assert dialog.export(wait=True) is not None
-    assert "X1" not in (other / "bench.yml").read_text(encoding="utf-8")
-    assert "Wrote the harness file bench.yml into the folder." in dialog.outcome.text()
+    assert "X1" not in (other / "harness.yml").read_text(encoding="utf-8")
+    assert "Wrote the harness file harness.yml into the folder." in dialog.outcome.text()
     asked = Answers()
     monkeypatch.setattr(dialog, "confirm", asked)
     assert dialog.export(wait=True) is not None  # the same file now: no question
     assert asked.asked == []
+
+
+@needs_dot
+def test_a_harness_with_a_file_is_never_copied_into_the_folder(
+    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """HF5-01: a harness with a file is exported from it, so another bench.yml in the folder
+    is left as it is and nothing asks about it."""
+    window.open_file(_bench(tmp_path / "lead"))
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "bench.yml").write_text("connectors: {X1: {pins: [1]}}\n", encoding="utf-8")
+    dialog = window.show_export()
+    dialog.folder.edit.setText(str(other))
+    asked = Answers()
+    monkeypatch.setattr(dialog, "confirm", asked)
+    assert dialog.export(wait=True) is not None
+    assert asked.asked == []
+    assert "X1" in (other / "bench.yml").read_text(encoding="utf-8")
+    assert (other / "bench.svg").is_file()
 
 
 @needs_dot

@@ -10,6 +10,7 @@
 - HF5-22: a requirement ID that `config/requirements.csv` does not hold is named at once; the
   requirement fields offer the known IDs.
 - HF5-23: a "Not changed: …" line does not stay under a later change that was made.
+- HF5-13: the head of the System tab counts the findings of the harnesses too.
 
 All values are EXAMPLE data (the flatsat example), not a real design."""
 
@@ -26,6 +27,7 @@ from hds.blocks import FILE_NAME, load_blocks
 from hds.example_copy import EXAMPLES
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
+from hds.gui.block_editor_base import harness_findings_text
 from hds.gui.block_fields import ReqCompleter
 from hds.gui.main_window import MainWindow
 
@@ -214,3 +216,25 @@ def test_a_step_with_its_own_line_keeps_it(window: MainWindow, flatsat: Path) ->
     assert not editor.rename("OBC", "PCDU")
     iid = editor.link("SCOE", "TRX")
     assert editor.last_message == S.BLK_LINKED.format(id=iid, a="SCOE", b="TRX")
+
+
+# ---- HF5-13 ---------------------------------------------------------------------------------
+def test_the_head_counts_the_harness_findings(window: MainWindow, flatsat: Path) -> None:
+    meta = flatsat / "W103.meta.yaml"
+    text = meta.read_text(encoding="utf-8")
+    meta.write_text(text.replace("mates_connector: J4", "mates_connector: J2", 1), encoding="utf-8")
+    editor = _editor(window, flatsat)
+    assert editor.verification is not None
+    codes = [f.code for f in editor.verification.findings]
+    assert "box-connector-shared" in codes
+    head = editor.head_text()
+    assert S.BLK_PROBLEMS_DIAGRAM.format(errors=0, warnings=0) in head
+    assert harness_findings_text(editor.verification.findings) in head
+    assert "harness warning" in head and "(Check)" in head
+
+
+def test_a_clean_head_keeps_its_short_form(window: MainWindow, flatsat: Path) -> None:
+    editor = _editor(window, flatsat)
+    assert editor.verification is not None
+    if not editor.verification.findings:
+        assert "in the diagram" not in editor.head_text()
