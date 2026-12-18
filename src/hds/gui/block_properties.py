@@ -33,6 +33,7 @@ from hds.blocks import (
     BlocksError,
     Diagram,
     FieldValue,
+    Interface,
     reqs_from_text,
     with_field,
 )
@@ -55,6 +56,12 @@ def type_icon(types: Types, t: BlockType) -> QIcon:
     if pic is None:
         return swatch_icon(t.fill, t.stroke)
     return swatch_icon(t.fill, t.stroke, pic.strokes, pic.filled)
+
+
+def _link_choice(i: Interface) -> str:
+    """A link in the list of Redundant with: `IF-7 28 V power (OBC-B - PCDU)`."""
+    name = f" {i.name}" if i.name else ""
+    return f"{i.id}{name} ({i.from_block} - {i.to_block})"
 
 
 def type_text(t: BlockType | InterfaceType) -> str:
@@ -158,6 +165,11 @@ class Properties(QWidget):
         self.if_type = QComboBox()
         self.if_type.setToolTip(S.BLK_TYPE_TIP)
         form.addRow(S.BLK_TYPE, self.if_type)
+        self.if_redundant = QComboBox()  # the other link of a redundant pair (R72)
+        self.if_redundant.setToolTip(S.BLK_REDUNDANT_TIP)
+        form.addRow(S.BLK_REDUNDANT, self.if_redundant)
+        self.if_redundant_also = note_label()
+        form.addRow(self.if_redundant_also)
         self.if_reqs = QLineEdit()
         self.if_reqs.setToolTip(S.BLK_REQS_TIP)
         form.addRow(S.BLK_REQS, self.if_reqs)
@@ -202,6 +214,7 @@ class Properties(QWidget):
         self.sub_folded.toggled.connect(self._fold)
         self.if_name.editingFinished.connect(self._interface)
         self.if_type.activated.connect(lambda _i: self._interface())
+        self.if_redundant.activated.connect(lambda _i: self._redundant())
         self.if_reqs.editingFinished.connect(self._interface)
         self.if_notes.editingFinished.connect(self._interface)
         self.swap.clicked.connect(self._swap)
@@ -342,6 +355,17 @@ class Properties(QWidget):
                 [(type_text(t), t.key) for t in d.types.offered_interface_types([iface.type])],
                 iface.type,
             )
+            partners = d.redundant_partners(iface.id)
+            self._set_choices(
+                self.if_redundant,
+                [(S.BLK_REDUNDANT_NONE, "")]
+                + [(_link_choice(i), i.id) for i in d.interfaces if i.id != iface.id],
+                partners[0] if partners else "",
+            )
+            self.if_redundant_also.setText(
+                S.BLK_REDUNDANT_ALSO.format(ids=", ".join(partners[1:])) if partners[1:] else ""
+            )
+            self.if_form.setRowVisible(self.if_redundant_also, len(partners) > 1)
             self.if_reqs.setText(reqs_text(iface.reqs))
             self.if_fields.show(d.fields_of(iface), iface.fields, sel[0])
             self.if_notes.setText(iface.notes or "")
@@ -486,6 +510,29 @@ class Properties(QWidget):
         )
         if new != iface and not self._filling:
             self.editor.rename_interface(iface, new, [key])
+
+    def _redundant(self) -> None:
+        """Redundant with changed (R72): the link is paired with the chosen link only (its other
+        pairs go), or with none. One undo step."""
+        key = self.key()
+        iface = None if key is None else self.diagram.interface(name_of(key))
+        if key is None or iface is None or self._filling:
+            return
+        chosen = self.if_redundant.currentData() or None
+        now = self.diagram.redundant_partners(iface.id)
+        if (chosen is None and not now) or (chosen is not None and now == (chosen,)):
+            return
+
+        def edit(d: Diagram) -> Diagram:
+            d = d.unmark_redundant(iface.id)
+            return d if chosen is None else d.mark_redundant(iface.id, chosen)
+
+        text = (
+            S.BLK_UNDO_UNPAIR.format(ids=iface.id)
+            if chosen is None
+            else S.BLK_UNDO_REDUNDANT.format(a=iface.id, b=chosen)
+        )
+        self._apply(edit, text, [key])
 
     def _field(self, kind: str, name: str, value: FieldValue | None) -> None:
         """One own field of the selected block or link changed (R48): one undo step."""

@@ -2030,6 +2030,15 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     ),
     "unfold": ("Unfold", "Draw the selected folded subsystems with all they hold again"),
     "unfold_all": ("Unfold all", "Draw every folded subsystem with all it holds again"),
+    "redundant_pair": (
+        "Mark as redundant pair",
+        "Mark the two selected links as the nominal and the redundant side of one function: "
+        "Check warns when both are built in one harness or pass one connector",
+    ),
+    "unpair": (
+        "Take redundant pair apart",
+        "The selected links are no longer a redundant pair",
+    ),
     "link": ("Link", "Drag from one block to another to add an interface (L)"),
     "zoom_in": ("Zoom in", ""),
     "zoom_out": ("Zoom out", ""),
@@ -2397,6 +2406,29 @@ BLK_COPIES_NOT_COPIED: Final = (
     "requirement IDs and the bend points of the lines stay with the block."
 )
 BLK_COPIES_ADD: Final = "Add"
+BLK_COPIES_REDUNDANT: Final = "Mark the copied links as redundant with the original"
+BLK_COPIES_REDUNDANT_TIP: Final = (
+    "Each new link names the link of the block it copies as its redundant partner: Check then "
+    "warns when both are built in one harness or pass one connector."
+)
+# Redundant pairs of links (R72)
+BLK_REDUNDANT: Final = "Redundant with"
+BLK_REDUNDANT_TIP: Final = (
+    "The other link of a redundant pair (the nominal and the redundant side of one function). "
+    "Check warns when both are built in one harness or pass one connector."
+)
+BLK_REDUNDANT_NONE: Final = "none"
+BLK_REDUNDANT_ALSO: Final = "Also redundant with: {ids}"
+BLK_REDUNDANT_SELECT: Final = "Select two links to mark them as a redundant pair."
+BLK_UNPAIR_SELECT: Final = "Select links of a redundant pair to take it apart."
+BLK_UNDO_REDUNDANT: Final = "Mark {a} and {b} as a redundant pair"
+BLK_UNDO_UNPAIR: Final = "Take the redundant pairs of {ids} apart"
+BLK_REDUNDANT_DONE: Final = (
+    "{a} and {b} are a redundant pair: Check warns when both are built in one harness or pass "
+    "one connector (Ctrl+Z to undo)."
+)
+BLK_REDUNDANT_ALREADY: Final = "{a} and {b} are already a redundant pair."
+BLK_UNPAIR_DONE: Final = "{ids}: no longer a redundant pair (Ctrl+Z to undo)."
 BLK_COPIES_SELECT: Final = "Select one block to add copies of it."
 BLK_UNDO_COPIES: Final = "Add copies of {block}: {names}"
 BLK_COPIES_ADDED: Final = "Added {names} as copies of {block}; links added: {n} (Ctrl+Z to undo)."

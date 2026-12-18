@@ -506,6 +506,8 @@ class EditorBase(QWidget):
         folded = {s.name for s in self.diagram.subsystems if s.folded}
         self.actions_["fold"].setEnabled(any(f not in folded for f in frames))
         self.actions_["unfold"].setEnabled(any(f in folded for f in frames))
+        self.actions_["redundant_pair"].setEnabled(len(ids) == 2)
+        self.actions_["unpair"].setEnabled(any(self.diagram.redundant_partners(i) for i in ids))
         self.properties.fill()
 
     def selected_frames(self) -> list[str]:

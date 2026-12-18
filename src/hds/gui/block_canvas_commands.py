@@ -263,12 +263,15 @@ class CanvasCommands(EditorBase):
         self.properties.focus_name()
         return block
 
-    def ask_copies(self, block: str) -> tuple[list[str], list[str]] | None:
-        """Ask for the names of the copies of `block` and the links they get (None: cancelled)."""
+    def ask_copies(
+        self, block: str
+    ) -> tuple[list[str], list[str]] | tuple[list[str], list[str], bool] | None:
+        """Ask for the names of the copies of `block`, the links they get and whether the
+        copied links are redundant with the originals (R72) (None: cancelled)."""
         dialog = CopiesDialog(self.diagram, block, self)
         if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.names():
             return None
-        return dialog.names(), dialog.links()
+        return dialog.names(), dialog.links(), dialog.redundant()
 
     def add_copies(self, block: str | None = None) -> list[str]:
         """Add copies… (roadmap R38, 5.3 REQ-EDIT-03): redundant copies of `block` (default: the
@@ -285,11 +288,14 @@ class CanvasCommands(EditorBase):
         answer = self.ask_copies(block)
         if answer is None:
             return []
-        names, links = answer
+        names, links = answer[0], answer[1]
+        redundant = len(answer) > 2 and bool(answer[2])
         made: list[tuple[list[str], list[str]]] = []
 
         def edit(d: Diagram) -> Diagram:
-            out, new, ids = block_edit.add_copies(self.pinned(d, [block]), block, names, links)
+            out, new, ids = block_edit.add_copies(
+                self.pinned(d, [block]), block, names, links, redundant
+            )
             made.append((new, ids))
             return out
 
@@ -380,6 +386,59 @@ class CanvasCommands(EditorBase):
         iid = self.canvas.menu_bend[0] if self.canvas.menu_bend else self._bent_link()
         if iid is not None:
             self.canvas.straighten(iid)
+
+    # ---- redundant pairs (R72) ---------------------------------------------------------------
+    def mark_redundant(self, a: str | None = None, b: str | None = None) -> bool:
+        """Mark as redundant pair: the two links `a` and `b` (default: the two selected links)
+        become a redundant pair (`Diagram.mark_redundant`), one undo step, written at once."""
+        if a is None or b is None:
+            ids = self.selected_interfaces()
+            if len(ids) != 2:
+                self.show_message(S.BLK_REDUNDANT_SELECT)
+                return False
+            a, b = ids
+        if b in self.diagram.redundant_partners(a):
+            self.show_message(S.BLK_REDUNDANT_ALREADY.format(a=a, b=b))
+            return False
+        first, second = a, b
+        done = self.apply(
+            lambda d: d.mark_redundant(first, second),
+            S.BLK_UNDO_REDUNDANT.format(a=a, b=b),
+            [item_key("interface", a), item_key("interface", b)],
+        )
+        if done:
+            self._selection()
+            self.show_message(S.BLK_REDUNDANT_DONE.format(a=a, b=b))
+        return done
+
+    def unpair(self, ids: Sequence[str] | None = None) -> bool:
+        """Take redundant pair apart: the selected links (or `ids`) are no longer in a redundant
+        pair; with two links that are a pair, only that pair goes. One undo step."""
+        chosen = list(ids) if ids is not None else self.selected_interfaces()
+        paired = [i for i in chosen if self.diagram.redundant_partners(i)]
+        if not paired:
+            self.show_message(S.BLK_UNPAIR_SELECT)
+            return False
+        d0 = self.diagram
+        both = len(chosen) == 2 and chosen[1] in d0.redundant_partners(chosen[0])
+
+        def edit(d: Diagram) -> Diagram:
+            if both:
+                return d.unmark_redundant(chosen[0], chosen[1])
+            for iid in paired:
+                d = d.unmark_redundant(iid)
+            return d
+
+        text = ", ".join(chosen if both else paired)
+        done = self.apply(
+            edit,
+            S.BLK_UNDO_UNPAIR.format(ids=text),
+            [item_key("interface", i) for i in chosen],
+        )
+        if done:
+            self._selection()
+            self.show_message(S.BLK_UNPAIR_DONE.format(ids=text))
+        return done
 
     def built_links(self, keys: list[str]) -> dict[str, list[str]]:
         """The links that the items `keys` delete (a block takes its links with it) and that a

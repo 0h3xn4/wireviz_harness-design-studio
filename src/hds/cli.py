@@ -249,9 +249,10 @@ def drc_project(args: argparse.Namespace) -> int:
             raise UsageError(f"{name} does not go with --project.")
     if args.json and args.export is not None:
         raise UsageError("--project prints JSON or writes --export FILE, not both.")
-    from hds.block_verify import link_lines
+    from hds.block_verify import link_lines, with_redundant
 
     status = read_status(args.project, args.config, args.outputs, link_lines)
+    status = with_redundant(status, status.config)
     if args.export is not None:
         _out(f"wrote {write_status(status, args.export)}")
         _out(status.summary())

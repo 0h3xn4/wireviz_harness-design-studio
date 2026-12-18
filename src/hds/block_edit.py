@@ -345,7 +345,11 @@ def _grows_into_nothing(before: Diagram, after: Diagram, frame: str) -> bool:
 
 
 def add_copies(
-    diagram: Diagram, block: str, names: Sequence[str], links: Collection[str] | None = None
+    diagram: Diagram,
+    block: str,
+    names: Sequence[str],
+    links: Collection[str] | None = None,
+    redundant: bool = False,
 ) -> tuple[Diagram, list[str], list[str]]:
     """Redundant copies of the block `block` (roadmap R38, 5.3 REQ-EDIT-03), named `names`
     (`copy_names`): plain blocks of the same type, models, subsystem and library device, each
@@ -354,8 +358,10 @@ def add_copies(
     link to the partner of each interface `links` of the block (None: all of them), in the same
     direction and with the same name and type. The notes, the requirement IDs and the bend
     points stay with the block. One change, so one undo step takes all away. Nothing marks the
-    copies as copies: they can be renamed and changed as any block. Returns the diagram, the
-    names of the copies and the ids of their links."""
+    copies as copies: they can be renamed and changed as any block. With `redundant` (roadmap
+    R72), each new link names the link of the block it copies as its redundant partner
+    (`redundant_with`). Returns the diagram, the names of the copies and the ids of their
+    links."""
     source = diagram.block(block)
     if source is None:
         raise BlocksError(f"{block}: the diagram has no block of that name.")
@@ -386,6 +392,8 @@ def add_copies(
         for iface in chosen:
             a, b = (name, iface.to_block) if iface.from_block == block else (iface.from_block, name)
             out, new = out.add_interface(a, b, iface.name, iface.type)
+            if redundant:
+                out = out.update_interface(replace(new, redundant_with=iface.id))
             ids.append(new.id)
     return fit_frames(out), made, ids
 

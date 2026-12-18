@@ -91,6 +91,7 @@ blocks:blocks.*.reqs,flatsat/system.blocks.yaml,System tab: the side panel of a 
 blocks:blocks.*.fields,flatsat/system.blocks.yaml,"System tab: the side panel of a block: one row per own field of its type (Part number, Supplier, Power [W]); the side panel of a subsystem shows the sums",
 blocks:interfaces,flatsat/system.blocks.yaml,"System tab: Link (drag from block to block); the side panel of a link: id, name, type",
 blocks:interfaces.[].route,flatsat/system.blocks.yaml,System tab: select a link and drag it (Add bend point) or drag its bend points,
+blocks:interfaces.[].redundant_with,flatsat/system.blocks.yaml,"System tab: select two links > Diagram > Mark as redundant pair, or the side panel of a link: Redundant with (IF-14 with IF-12)",blocks verify flatsat
 blocks:interfaces.[].reqs,flatsat/system.blocks.yaml,System tab: the side panel of a link: Requirements,
 blocks:interfaces.[].fields,flatsat/system.blocks.yaml,"System tab: the side panel of a link: one row per own field of its type (Bit rate [kbit/s], Data rate [Mbit/s])",
 blocks:interfaces.[].notes,flatsat/system.blocks.yaml,"System tab: the side panel of a link: Notes (IF-15, IF-16)",
@@ -295,3 +296,5 @@ system:highlight_not_built,flatsat/system.blocks.yaml,"System tab: Highlight > N
 system:highlight_empty_field,flatsat/system.blocks.yaml,"System tab: Highlight > A field left empty (CAMERA has no Power, so it stays)",
 system:highlight_requirement,flatsat/system.blocks.yaml,"System tab: Highlight > Requirement ID… > REQ-FS-010 (PCDU and its power links)",
 system:highlight_off,flatsat/system.blocks.yaml,"System tab: Highlight > Power (an interface type of flatsat/config/types.json), then Highlight > Nothing or Esc",
+system:redundant_pair,flatsat/system.blocks.yaml,System tab: select two links > Diagram > Mark as redundant pair (IF-14 with IF-12),
+system:unpair,flatsat/system.blocks.yaml,System tab: select a link of a pair > Diagram > Take redundant pair apart,

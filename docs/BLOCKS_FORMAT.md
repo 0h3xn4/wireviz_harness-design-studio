@@ -116,12 +116,37 @@ An interface joins two blocks. One pair of blocks can have any number of interfa
 | `from`, `to` | block names | The two blocks. You must give them. They are two different blocks, not subsystems. The order does not matter for the harness. |
 | `name` | text | The name of the interface, for example `RS422 data nominal` or `28 V power`. |
 | `type` | name | The type of the interface. You must give it. Shipped: `data`, `power`, `discrete`, `analog`, `rf`, `other`; add your own (`optical`, `spacewire`, `pyro`) in [Your own types](#your-own-types). The drawing gives each type its colour and line pattern. |
+| `redundant_with` | interface id | The other link of a redundant pair, for example `IF-7` on the nominal link when IF-7 is its redundant side. Give it on one of the two links; the pair is read both ways. See [Redundant pairs](#redundant-pairs). |
 | `reqs` | list of requirement IDs | The requirements allocated to the interface, for example `[REQ-COM-012]`. See [Requirement IDs](#requirement-ids). |
 | `fields` | mapping | The values of your own fields of the interface, for example `{Data rate: 2}`. Its type says which fields it has. See [Your own fields](#your-own-fields). |
 | `notes` | text | Free text. |
 | `route` | list of points | The bend points of its line on the canvas, for example `[[300, 120], [300, 240]]`. Used only when every block and subsystem has its place. With `lines: right-angle`, the points are joined by horizontal and vertical runs. |
 
 Harness Design Studio puts no engineering values into the block diagram: currents, lengths and parts of a harness stay in the harness, its sidecar and the config folder. What your team keeps about a unit or an interface (part number, supplier, power, data rate) goes into [your own fields](#your-own-fields), as people type it; nothing judges it.
+
+## Redundant pairs
+
+A nominal and a redundant link (OBC-A to PCDU and OBC-B to PCDU) must not depend on one harness or one connector: one connector failure would take both sides out. The optional key `redundant_with` of an interface names the other link of the pair:
+
+```yaml
+format: 1
+title: Redundant pair (EXAMPLE)
+blocks:
+  OBC-A: {type: flight, models: [FM]}
+  OBC-B: {type: flight, models: [FM]}
+  PCDU: {type: flight, models: [FM]}
+interfaces:
+- {id: IF-2, from: OBC-A, to: PCDU, name: 28V power nominal, type: power, redundant_with: IF-7}
+- {id: IF-7, from: OBC-B, to: PCDU, name: 28V power redundant, type: power}
+```
+
+- The key on one of the two links is enough: the pair is read both ways. A link can be in more than one pair (a cold spare of each side).
+- `blocks check` warns (`redundant-unknown`) when `redundant_with` names the link itself or an id that the diagram does not have.
+- `blocks verify`, **Check** on the System tab and `drc --project` give the warning `redundant-shared` when both links of a pair are built in the same harness (for the same model), or pass the same box connector (`mates_connector`) of a block: `IF-2 / IF-7: IF-2 and IF-7 are a redundant pair and both pass PCDU J3 in W104 (FM)`. Nothing else is judged: no distance, segregation value or routing rule is added.
+- On the System tab, select the two links and choose **Diagram > Mark as redundant pair** (also in the menu of a right-click on a link), or choose the partner in **Redundant with** in the **Properties** of a link (**none** takes the pair apart). **Add copies…** has a tick *Mark the copied links as redundant with the original* (off by default).
+- When a link is deleted, the link that named it as its partner no longer does. A pasted pair stays a pair of the pasted links; a pasted link is not paired with an original.
+
+A file without `redundant_with` is the same file as before; `format` stays `1`. (A Workbench older than 6.33 refuses a file that uses `redundant_with`, as it refuses any key it does not know.)
 
 ## Places on the canvas
 
@@ -323,6 +348,7 @@ The canvas shows exactly the drawing of `blocks export`: **Export picture…** a
 | --- | --- |
 | Add a block | **Unit**, **EGSE**, **GSE** or **Facility** on the toolbar (`B` adds a unit), a type of the project in the **Add** menu, or double-click empty ground. The block gets a free name ("Unit 2"); type its name in **Name** at the right. A new block is a plain named box until you choose its **Library device**. |
 | Add redundant copies of a block | Right-click the block and choose **Add copies…** (also **Diagram > Add > Add copies…** with one block selected). Choose the number of copies (1 to 9) and how they are named: the first copy `{name}-R`, the next ones `{name}-{n}` (`OBC-R`, `OBC-3`, `OBC-4`), where `{name}` is the name of the block and `{n}` the number of the unit (the block is 1). Write any other pattern, such as `{name} B`. A name the diagram has already is skipped: a second **Add copies…** on OBC after `OBC-R` proposes `OBC-3`. The window shows the names it adds and lists each link of the block with a tick: untick a link that the copies do not share, such as a cross-strapped one. Each copy is a plain block of the same type, models, subsystem and library device, next to the block (below first) on free ground of its frame, with each ticked link to the same partner (same name and type, new id). The notes, the requirement IDs and the bend points stay with the block. One **Undo** takes all copies and their links away. Nothing in the file marks a copy: rename or change it as any block. |
+| Mark two links as a redundant pair | Select the two links (Ctrl+click) and choose **Diagram > Mark as redundant pair** (also in the menu of a right-click on a link), or choose the other link in **Redundant with** in the **Properties** of a link. **Check** then warns (`redundant-shared`) when both are built in one harness or pass one box connector. **Diagram > Take redundant pair apart**, or **Redundant with** *none*, removes it. Each is one undo step. **Add copies…** can mark the copied links as redundant with the original (a tick, off by default). See [Redundant pairs](#redundant-pairs). |
 | Add a subsystem | **Subsystem**: a frame round the selected blocks, or an empty frame. Subsystems nest. |
 | Insert a subsystem of another diagram | **Diagram > Add > Insert subsystem…** (also in the menu of a right-click on empty ground): choose any `system.blocks.yaml` (another project, a standard on a shared drive, a team standard, or this diagram for a second copy) and one of its subsystems. A window lists each frame and block it adds with the name it gets here: a name this diagram has already is renamed (`PCDU` becomes `PCDU 2`), never merged, and you can change every name. It also lists the links it adds (new ids), the links to blocks outside the subsystem that it leaves out, and what the check will say after the insert (such as a block type or a library device this project does not know). Requirement IDs are not copied: they belong to the project of the file. **Insert** adds it right of the diagram with the layout of the file, as one undo step, and selects it. The file is only read. |
 | Put a block into a subsystem | Drag it into the frame: it goes into the innermost frame under its centre. Drag it out to take it out. The frame grows to hold what it holds; drag the frame to move it with all it holds. |
@@ -401,6 +427,7 @@ For each planned interface and model the state is *done* (with the harnesses), *
 | `not-in-diagram` | warning | A harness connector mates a device that is no block of the diagram. |
 | `not-named` | warning | A harness joins two blocks without an interface name. |
 | `no-kind` | warning | A harness that implements an interface has no kind, so it counts for no model. |
+| `redundant-shared` | warning | The two links of a redundant pair (`redundant_with`) are built in the same harness, or pass the same box connector of a block, for one model. See [Redundant pairs](#redundant-pairs). |
 
 While the diagram has an error ([The check](#the-check)), nothing is compared. A link that ends at an inline connector (not traced to a box) is left out.
 

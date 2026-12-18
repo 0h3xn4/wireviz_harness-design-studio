@@ -80,7 +80,8 @@ interfaces:
 - {id: IF-12, from: SAS, to: PCDU, name: Solar array input, type: power, reqs: [REQ-FS-060],
   route: [[90, 560]]}
 - {id: IF-13, from: BATSIM, to: BOB, name: Battery line, type: power, reqs: [REQ-FS-061]}
-- {id: IF-14, from: BOB, to: PCDU, name: Battery line, type: power, reqs: [REQ-FS-061],
+- {id: IF-14, from: BOB, to: PCDU, name: Battery line, type: power, redundant_with: IF-12,
+  reqs: [REQ-FS-061],
   route: [[255, 560], [170, 560]]}
 - {id: IF-15, from: SCOE, to: OBC, name: Umbilical, type: umbilical, reqs: [REQ-FS-070],
   notes: Two harnesses joined at the table bracket (W204 P2 - W205 J1) (EXAMPLE)}

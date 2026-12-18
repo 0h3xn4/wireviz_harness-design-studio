@@ -242,7 +242,9 @@ class BlockEditor(EditorActions):
         self.canvas.unfold_requested.connect(lambda name: self.unfold([name]))
         self.canvas.block_actions = [self.actions_["add_port"]]
         self.canvas.port_actions = [self.actions_[k] for k in ("edit_port", "remove_port")]
-        self.canvas.link_actions = [self.actions_["add_bend"], self.actions_["straighten"]]
+        self.canvas.link_actions = [
+            self.actions_[k] for k in ("add_bend", "straighten", "redundant_pair", "unpair")
+        ]
         self.canvas.bend_actions = [self.actions_[k] for k in ("remove_bend", "straighten")]
         self.canvas.port_edit_requested.connect(lambda b, c: self.edit_port(b, c))
         self.undo_stack.indexChanged.connect(lambda _i: self._stack_changed())
