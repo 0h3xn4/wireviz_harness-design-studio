@@ -444,7 +444,7 @@ The Workbench saves the harness first (with the questions of **Save**; if you do
 Before it writes anything, the Workbench asks when:
 
 - the design rules find open errors (*Export with open errors?*). The outputs could reach manufacturing with these errors. Click **Check** to see them first.
-- outputs in the folder were changed after the last export, for example a harness plan that people filled in (*Replace changed outputs?*). The export replaces them. Save a copy first if you need them.
+- outputs in the folder were changed after the last export, for example a harness plan that people filled in (*Replace changed outputs?*). The export replaces them. A harness plan that holds written results or was changed after the export is kept first as `<stem>.results-<date>.ods`; save a copy of any other changed output first if you need it.
 - a harness that has no file yet (File > New, never saved) is written into the folder as `harness.yml`, and the folder holds a different harness file of that name (*Replace the harness file?*).
 
 When the folder holds a provenance file, the **Export** window tells you if the outputs are current. It compares them with the files that the export would read: the saved harness file, or the harness of the editor when it has unsaved changes. If you change the harness after the export, the window shows that the outputs are out of date. Then export again.
