@@ -120,9 +120,7 @@ def _row_places(layout: RowLayout) -> list[PinPlace]:
         offset = (longest - len(row)) / 2  # centred on the longest row
         if (offset - r * STAGGER) % 1:  # not half a pitch from the row above: shift it
             offset += STAGGER
-        out += [
-            PinPlace(name, r + 1, i, offset + i, r * ROW_PITCH) for i, name in enumerate(row)
-        ]
+        out += [PinPlace(name, r + 1, i, offset + i, r * ROW_PITCH) for i, name in enumerate(row)]
     left = min(p.x for p in out)
     return [replace(p, x=p.x - left) for p in out]
 

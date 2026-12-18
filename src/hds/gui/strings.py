@@ -1957,6 +1957,39 @@ CONNECTOR_NOTES: Final = "Notes"
 CONNECTOR_NOTES_TIP: Final = "The WireViz notes of the connector, drawn below it."
 PINS_HEADING: Final = "Pins"
 PIN_PANEL_NAME: Final = "Pins of {cid}"
+# the pin face view of a connector in the Inspector (roadmap R101)
+FACE_HEADING: Final = "Face"
+FACE_SIDES: Final = {
+    "pin_face": "Mating face, pin side",
+    "socket_face": "Mating face, socket side",
+    "wire_side": "Wire side",
+}
+FACE_INSERTS: Final = {"pin": "pin insert", "socket": "socket insert"}
+FACE_TITLE: Final = "{side} · {cid} ({insert})"
+FACE_VIEW: Final = "View"
+FACE_VIEW_TIP: Final = (
+    "Which side the picture shows. The pin rows are written as the mating face of the pin "
+    "(male) insert. The socket face is that face mirrored left to right; the wire side is the "
+    "rear of this connector, the mirror of its own mating face. The insert comes from the "
+    "subtype: female is a socket insert, anything else a pin insert."
+)
+FACE_NAME: Final = "Pin face of {cid}"
+FACE_NO_ROWS: Final = "No face rows given"
+FACE_SET_ROWS: Final = "Set rows…"
+FACE_SET_ROWS_TIP: Final = (
+    "Type the rows of the insert in the field Pin rows, row by row from the top of the pin "
+    "face, such as 1:5 / 6:9; add (rings) for a circular insert. Nothing guesses them."
+)
+FACE_NOT_IN_ROWS: Final = "In no row: {pins}"
+FACE_LEGEND_NONE: Final = "no role or signal"
+FACE_LEGEND_HOLLOW: Final = "hollow: no wire"
+FACE_TIP_PIN: Final = "Pin {pin}"
+FACE_TIP_SIGNAL: Final = "Signal: {signal}"
+FACE_TIP_ROLE: Final = "Role: {role}"
+FACE_TIP_ROLE_AUTO: Final = "Role: {role} (auto, from naming.json)"
+FACE_TIP_END: Final = "Far end: {end} ({wire})"
+FACE_TIP_NO_WIRE: Final = "No wire"
+FACE_TIP_CLICK: Final = "Click: select the pin on the Harness tab. Ctrl+click: add it."
 MENU_IMPORT: Final = "Import"
 IMPORT_TOOL_TITLE: Final = "Import a harness of the tool format"
 IMPORT_TOOL_FILTER: Final = "Harness of the tool (*.yaml *.yml);;All files (*)"

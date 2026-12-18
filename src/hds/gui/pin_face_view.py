@@ -1,0 +1,519 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The pin face of a connector in the Inspector (roadmap R101).
+
+`FacePanel` sits in the Inspector of one connector (after its notes) and of the pins of one
+connector (on top). It reads the sidecar `rows` of the connector (`hds.pin_rows`); the places of
+the pins come from `hds.pin_face`, which the PDF of the connection overview (R102) draws too.
+
+- A connector with rows: a choice **View** (Mating face, pin side / Mating face, socket side /
+  Wire side) and the picture `PinFaceView`. The picture paints its own title, which always names
+  the side, the connector and its insert ("Wire side · J1 (socket insert)"), so that a screenshot
+  carries it too. Each pin is a circle with its pin name, filled in the colour of its group (its
+  role, stated or from the role_map, else its signal name; the colours come from the theme and
+  carry no engineering meaning). A pin without a wire is hollow. A legend line names the groups.
+  Hover a pin: pin, signal, role and far end(s). Click a pin: it is selected (the Harness tab
+  marks it, and the Inspector shows its fields with this face on top); Ctrl+click adds it to the
+  selection or takes it out. The selected pins are ringed in the accent colour.
+- The insert comes from the WireViz subtype (`female`: socket insert, else pin insert; WireViz has
+  no gender field, and the rules read the subtype the same way). The view first shows the
+  connector's own mating face. The choice is remembered (QSettings `pin_face/view`) relative to
+  the insert: "own mating face", "mating partner's face" or "wire side", so a socket connector
+  still opens on its socket face after a pin connector was shown on its pin face.
+- A connector without rows: the line "No face rows given" and the button "Set rows…", which goes
+  to the field Pin rows of the connector (the one place where rows are typed, with its check of
+  the text form; one undo step). Nothing guesses rows.
+
+The panel only reads the document; the click changes only the selection of the store."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import (
+    QFont,
+    QFontInfo,
+    QFontMetricsF,
+    QHelpEvent,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+)
+from PySide6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSizePolicy,
+    QToolTip,
+    QVBoxLayout,
+    QWidget,
+)
+
+from hds.gui import recent
+from hds.gui import strings as S
+from hds.gui.commands import DocStore, pin_id, split_id
+from hds.gui.lookup import auto_role
+from hds.gui.theme import current_theme, mark
+from hds.gui.theme.tokens import FACE_TOKENS, contrast
+from hds.pin_face import (
+    SIDES,
+    Face,
+    Group,
+    Insert,
+    Side,
+    face_places,
+    group_of,
+    group_slots,
+    insert_of,
+)
+from hds.pin_rows import RowLayout, natural_key
+
+#: The QSettings key of the remembered view: `own`, `partner` or `wire`.
+VIEW_KEY = "pin_face/view"
+VIEWS = ("own", "partner", "wire")
+PIN_SHARE = 0.42  # the radius of a pin, in pitches
+MAX_PITCH_LINES = 2.6  # the largest pitch, in lines of the base font
+
+
+def view_of(side: Side, insert: Insert) -> str:
+    """The remembered view of a side: `own` (the mating face of the connector's own insert),
+    `partner` (the mating face of the other insert) or `wire`."""
+    if side == "wire_side":
+        return "wire"
+    own = "socket_face" if insert == "socket" else "pin_face"
+    return "own" if side == own else "partner"
+
+
+def side_of(view: str, insert: Insert) -> Side:
+    """The side of a remembered view for a connector with `insert` (an unknown view: own)."""
+    if view == "wire":
+        return "wire_side"
+    own: Side = "socket_face" if insert == "socket" else "pin_face"
+    if view == "partner":
+        return "pin_face" if own == "socket_face" else "socket_face"
+    return own
+
+
+def remembered_view() -> str:
+    value = recent.settings().value(VIEW_KEY, "own")
+    return value if isinstance(value, str) and value in VIEWS else "own"
+
+
+@dataclass(frozen=True)
+class PinInfo:
+    """What the picture shows of one pin."""
+
+    group: Group | None
+    wired: bool
+    tip: str
+
+
+class PinFaceView(QWidget):
+    """The picture of one face: title, pins and legend. It scales with its width (the height
+    follows: `heightForWidth`) and never asks for more width than the panel has."""
+
+    pin_clicked = Signal(str, bool)  # the pin, and True for Ctrl+click (add or take out)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.face: Face | None = None
+        self.title = ""
+        self.pins: dict[str, PinInfo] = {}
+        self.slots: dict[Group, int] = {}
+        self.selected: set[str] = set()
+        self.setMouseTracking(True)
+        policy = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+        self.setObjectName("inspector_face_picture")
+
+    def set_face(self, face: Face, title: str, pins: dict[str, PinInfo]) -> None:
+        self.face, self.title, self.pins = face, title, pins
+        self.slots = group_slots((pins[p.pin].group for p in face.places), len(FACE_TOKENS))
+        self.setAccessibleDescription(title)
+        self.updateGeometry()
+        self.update()
+
+    def set_selected(self, pins: set[str]) -> None:
+        self.selected = set(pins)
+        self.update()
+
+    # ---- geometry -----------------------------------------------------------------------------
+    def _pad(self) -> float:
+        return float(current_theme().space(4))
+
+    def _title_font(self) -> QFont:
+        return current_theme().font("base", weight=600)
+
+    def _legend_font(self) -> QFont:
+        return current_theme().font("small")
+
+    def _title_rect(self, width: float) -> QRectF:
+        fm = QFontMetricsF(self._title_font())
+        room = QRectF(0, 0, max(width, 1.0), 1e6)
+        flags = int(Qt.TextFlag.TextWordWrap)
+        return fm.boundingRect(room, flags, self.title)
+
+    def _pitch(self, width: float) -> float:
+        if self.face is None:
+            return 0.0
+        largest = QFontMetricsF(current_theme().font("base")).height() * MAX_PITCH_LINES
+        room = max(width - 2 * self._pad(), 1.0)
+        return max(min(largest, room / (self.face.width + 1)), 1.0)
+
+    def _legend_items(self) -> list[tuple[int | None, str, bool]]:
+        """(palette slot or None, text, hollow) of each legend entry."""
+        items: list[tuple[int | None, str, bool]] = [
+            (n, g.name, False) for g, n in self.slots.items()
+        ]
+        if any(info.group is None for info in self.pins.values()):
+            items.append((None, S.FACE_LEGEND_NONE, False))
+        if any(not info.wired for info in self.pins.values()):
+            items.append((None, S.FACE_LEGEND_HOLLOW, True))
+        return items
+
+    def _legend_layout(self, width: float, top: float) -> tuple[list[tuple[QRectF, int]], float]:
+        """The rectangle of each legend entry (swatch and text) and the bottom of the legend."""
+        fm = QFontMetricsF(self._legend_font())
+        line = fm.height()
+        gap = float(current_theme().space(8))
+        x, y = 0.0, top
+        out: list[tuple[QRectF, int]] = []
+        for k, (_, text, _) in enumerate(self._legend_items()):
+            w = line + fm.horizontalAdvance(" ") + fm.horizontalAdvance(text)
+            if x > 0 and x + w > width:
+                x, y = 0.0, y + line
+            out.append((QRectF(x, y, w, line), k))
+            x += w + gap
+        return out, (y + line if out else top)
+
+    def _layout(self, width: float) -> tuple[QRectF, float, float, float]:
+        """The title rectangle, the pitch, the top of the face and the total height."""
+        title = self._title_rect(width)
+        pitch = self._pitch(width)
+        top = title.height() + self._pad()
+        face_h = ((self.face.height if self.face else 0.0) + 1) * pitch + 2 * self._pad()
+        _, bottom = self._legend_layout(width, top + face_h + self._pad())
+        return title, pitch, top, bottom
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        return int(self._layout(float(width))[3]) + 1
+
+    def sizeHint(self) -> QSize:
+        width = current_theme().space(32) * 8
+        return QSize(width, self.heightForWidth(width))
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(current_theme().space(32) * 2, self.heightForWidth(self.width() or 240))
+
+    def _centres(self) -> dict[str, QPointF]:
+        if self.face is None:
+            return {}
+        width = float(self.width())
+        _, pitch, top, _ = self._layout(width)
+        left = (width - self.face.width * pitch) / 2
+        y0 = top + self._pad() + pitch / 2
+        return {p.pin: QPointF(left + p.x * pitch, y0 + p.y * pitch) for p in self.face.places}
+
+    def pin_at(self, pos: QPointF) -> str | None:
+        """The pin under the point (within its circle), or None."""
+        radius = self._pitch(float(self.width())) * PIN_SHARE
+        for pin, c in self._centres().items():
+            if (c.x() - pos.x()) ** 2 + (c.y() - pos.y()) ** 2 <= radius * radius:
+                return pin
+        return None
+
+    def centre_of(self, pin: str) -> QPointF | None:
+        return self._centres().get(pin)
+
+    # ---- painting -----------------------------------------------------------------------------
+    def _fill(self, info: PinInfo | None) -> str:
+        if info is None or info.group is None:
+            return "canvas.splice"
+        return FACE_TOKENS[self.slots[info.group]]
+
+    def _ink_on(self, token: str) -> str:
+        """The text colour on a fill: ink or block, whichever reads better."""
+        tokens = current_theme().tokens
+        fill = tokens[token]
+        ink = contrast(fill, tokens["canvas.ink"])
+        block = contrast(fill, tokens["canvas.block"])
+        return "canvas.ink" if ink >= block else "canvas.block"
+
+    def _pin_font(self, radius: float) -> QFont:
+        """The mono caption font, made smaller until the longest pin name fits in a pin."""
+        font = current_theme().font("caption", mono=True)
+        names = [p.pin for p in self.face.places] if self.face else []
+        fm = QFontMetricsF(font)
+        longest = max((fm.horizontalAdvance(n) for n in names), default=1.0)
+        scale = min(1.7 * radius / max(longest, 1.0), 1.5 * radius / fm.height(), 1.0)
+        font.setPixelSize(max(int(QFontInfo(font).pixelSize() * scale), 1))
+        return font
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        theme = current_theme()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        width = float(self.width())
+        title, pitch, top, _ = self._layout(width)
+        painter.setFont(self._title_font())
+        painter.setPen(theme.color("text.primary"))
+        painter.drawText(
+            QRectF(0, 0, width, title.height()), int(Qt.TextFlag.TextWordWrap), self.title
+        )
+        if self.face is None:
+            return
+        radius = pitch * PIN_SHARE
+        centres = self._centres()
+        # the insert: a rounded outline (a circle for rings) around the pins
+        pad = self._pad()
+        xs = [c.x() for c in centres.values()]
+        ys = [c.y() for c in centres.values()]
+        shell = QRectF(
+            min(xs) - pitch / 2 - pad / 2,
+            min(ys) - pitch / 2 - pad / 2,
+            max(xs) - min(xs) + pitch + pad,
+            max(ys) - min(ys) + pitch + pad,
+        )
+        painter.setPen(QPen(theme.color("border.strong"), 1.5))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if self.face.rings:
+            side = max(shell.width(), shell.height())
+            painter.drawEllipse(shell.center(), side / 2, side / 2)
+        else:
+            painter.drawRoundedRect(shell, pitch / 3, pitch / 3)
+        painter.setFont(self._pin_font(radius))
+        ring = max(radius * 0.28, 1.5)
+        for pin, c in centres.items():
+            info = self.pins.get(pin)
+            token = self._fill(info)
+            if info is not None and not info.wired:  # hollow: a ring of the group colour
+                edge = token if info.group is not None else "wire.none"
+                painter.setPen(QPen(theme.color(edge), ring))
+                painter.setBrush(theme.color("canvas.block"))
+                painter.drawEllipse(c, radius - ring / 2, radius - ring / 2)
+                text = "canvas.ink"
+            else:
+                painter.setPen(QPen(theme.color("canvas.ink"), 1.0))
+                painter.setBrush(theme.color(token))
+                painter.drawEllipse(c, radius, radius)
+                text = self._ink_on(token)
+            if pin in self.selected:
+                painter.setPen(QPen(theme.color("accent"), max(radius * 0.22, 2.0)))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(c, radius + ring, radius + ring)
+            painter.setPen(theme.color(text))
+            box = QRectF(c.x() - radius, c.y() - radius, 2 * radius, 2 * radius)
+            painter.drawText(box, int(Qt.AlignmentFlag.AlignCenter), pin)
+        self._paint_legend(painter, width, top + (self.face.height + 1) * pitch + 3 * pad)
+
+    def _paint_legend(self, painter: QPainter, width: float, top: float) -> None:
+        theme = current_theme()
+        painter.setFont(self._legend_font())
+        fm = QFontMetricsF(self._legend_font())
+        items = self._legend_items()
+        rects, _ = self._legend_layout(width, top)
+        for rect, k in rects:
+            slot, text, hollow = items[k]
+            r = fm.height() * 0.32
+            c = QPointF(rect.x() + fm.height() / 2, rect.center().y())
+            token = FACE_TOKENS[slot] if slot is not None else "canvas.splice"
+            if hollow:
+                painter.setPen(QPen(theme.color("canvas.ink"), max(r * 0.4, 1.5)))
+                painter.setBrush(theme.color("canvas.block"))
+            else:
+                painter.setPen(QPen(theme.color("canvas.ink"), 1.0))
+                painter.setBrush(theme.color(token))
+            painter.drawEllipse(c, r, r)
+            painter.setPen(theme.color("text.secondary"))
+            text_rect = QRectF(
+                rect.x() + fm.height() + fm.horizontalAdvance(" "), rect.y(), width, rect.height()
+            )
+            painter.drawText(text_rect, int(Qt.AlignmentFlag.AlignVCenter), text)
+
+    # ---- pointer ------------------------------------------------------------------------------
+    def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.ToolTip and isinstance(event, QHelpEvent):
+            pin = self.pin_at(QPointF(event.pos()))
+            info = self.pins.get(pin) if pin is not None else None
+            if info is not None:
+                QToolTip.showText(event.globalPos(), info.tip, self)
+            else:
+                QToolTip.hideText()
+                event.ignore()
+            return True
+        return super().event(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        over = self.pin_at(event.position()) is not None
+        self.setCursor(Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor)
+        super().mouseMoveEvent(event)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        pin = self.pin_at(event.position())
+        if pin is None or event.button() != Qt.MouseButton.LeftButton:
+            super().mousePressEvent(event)
+            return
+        add = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
+        self.pin_clicked.emit(pin, add)
+
+
+class FacePanel(QWidget):
+    """The face section of the Inspector for connector `cid` (see the module text)."""
+
+    def __init__(
+        self,
+        store: DocStore,
+        cid: str,
+        roles: Callable[[], dict[str, str]],
+        set_rows: Callable[[str], None],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.store, self.cid, self.roles = store, cid, roles
+        self.setObjectName("inspector_face")
+        theme = current_theme()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(theme.space(4))
+        # with rows: the choice of the side and the picture
+        self.with_rows = QWidget()
+        box = QVBoxLayout(self.with_rows)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(theme.space(4))
+        line = QHBoxLayout()
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(theme.space(8))
+        label = QLabel(S.FACE_VIEW)
+        self.side_box = QComboBox()
+        self.side_box.setObjectName("inspector_face_side")
+        for side in SIDES:
+            self.side_box.addItem(S.FACE_SIDES[side], side)
+        self.side_box.setToolTip(S.FACE_VIEW_TIP)
+        self.side_box.setAccessibleName(S.FACE_VIEW)
+        label.setBuddy(self.side_box)
+        line.addWidget(label)
+        line.addWidget(self.side_box, 1)
+        box.addLayout(line)
+        self.picture = PinFaceView()
+        self.picture.setAccessibleName(S.FACE_NAME.format(cid=cid))
+        self.picture.setToolTip(S.FACE_TIP_CLICK)
+        self.picture.pin_clicked.connect(self._clicked)
+        box.addWidget(self.picture)
+        self.not_in_rows = QLabel()
+        self.not_in_rows.setWordWrap(True)
+        mark(self.not_in_rows, "muted")
+        box.addWidget(self.not_in_rows)
+        outer.addWidget(self.with_rows)
+        # without rows: the line and the button
+        self.without_rows = QWidget()
+        lower = QHBoxLayout(self.without_rows)
+        lower.setContentsMargins(0, 0, 0, 0)
+        lower.setSpacing(theme.space(8))
+        self.no_rows = QLabel(S.FACE_NO_ROWS)
+        self.no_rows.setWordWrap(True)
+        mark(self.no_rows, "muted")
+        self.set_rows_button = QPushButton(S.FACE_SET_ROWS)
+        self.set_rows_button.setObjectName("inspector_face_set_rows")
+        self.set_rows_button.setToolTip(S.FACE_SET_ROWS_TIP)
+        self.set_rows_button.clicked.connect(lambda: set_rows(self.cid))
+        lower.addWidget(self.no_rows, 1)
+        lower.addWidget(self.set_rows_button)
+        outer.addWidget(self.without_rows)
+        self.insert: Insert = "pin"
+        self.side: Side = "pin_face"
+        self.refresh()
+        self.side_box.currentIndexChanged.connect(self._side_chosen)
+
+    def layout_of(self) -> RowLayout | None:
+        doc = self.store.doc
+        if self.cid not in doc.connectors:
+            return None
+        return doc.meta.connector(self.cid).rows
+
+    def has_rows(self) -> bool:
+        return self.layout_of() is not None
+
+    def _pin_info(self, layout: RowLayout) -> dict[str, PinInfo]:
+        doc = self.store.doc
+        signals = doc.signals(self.cid)
+        table = self.roles()
+        out: dict[str, PinInfo] = {}
+        for pin in layout.names():
+            stated = doc.meta.pin(self.cid, pin).role
+            auto = "" if stated else auto_role(doc, self.cid, pin, table)
+            signal = signals.get(pin) or ""
+            lines = [S.FACE_TIP_PIN.format(pin=pin)]
+            if signal:
+                lines.append(S.FACE_TIP_SIGNAL.format(signal=signal))
+            if stated:
+                lines.append(S.FACE_TIP_ROLE.format(role=stated))
+            elif auto:
+                lines.append(S.FACE_TIP_ROLE_AUTO.format(role=auto))
+            wires = doc.wires_at(self.cid, pin)
+            for w in wires:
+                far = (
+                    (w.to_connector, w.to_pin)
+                    if (w.from_connector, w.from_pin) == (self.cid, pin)
+                    else (w.from_connector, w.from_pin)
+                )
+                end = ":".join(str(x) for x in far if x is not None) or "-"
+                lines.append(S.FACE_TIP_END.format(end=end, wire=w.id))
+            if not wires:
+                lines.append(S.FACE_TIP_NO_WIRE)
+            out[pin] = PinInfo(group_of(stated or auto, signal), bool(wires), "\n".join(lines))
+        return out
+
+    def refresh(self) -> None:
+        """Read the connector again (rows, subtype, signals, roles, wires, selection)."""
+        layout = self.layout_of()
+        self.with_rows.setVisible(layout is not None)
+        self.without_rows.setVisible(layout is None)
+        if layout is None:
+            return
+        doc = self.store.doc
+        self.insert = insert_of(doc.connectors[self.cid].get("subtype"))
+        self.side = side_of(remembered_view(), self.insert)
+        self.side_box.blockSignals(True)
+        self.side_box.setCurrentIndex(SIDES.index(self.side))
+        self.side_box.blockSignals(False)
+        face = face_places(layout, self.side, self.insert)
+        title = S.FACE_TITLE.format(
+            side=S.FACE_SIDES[self.side], cid=self.cid, insert=S.FACE_INSERTS[self.insert]
+        )
+        self.picture.set_face(face, title, self._pin_info(layout))
+        loose = sorted((p for p in doc.pins(self.cid) if layout.row_of(p) is None), key=natural_key)
+        self.not_in_rows.setText(S.FACE_NOT_IN_ROWS.format(pins=", ".join(loose)) if loose else "")
+        self.not_in_rows.setVisible(bool(loose))
+        self.picture.set_selected(
+            {
+                p[2]
+                for p in map(split_id, self.store.selection)
+                if p[0] == "pin" and p[1] == self.cid
+            }
+        )
+
+    def _side_chosen(self, index: int) -> None:
+        side = self.side_box.itemData(index)
+        if side not in SIDES:
+            return
+        recent.settings().setValue(VIEW_KEY, view_of(side, self.insert))
+        self.refresh()
+
+    def _clicked(self, pin: str, add: bool) -> None:
+        pid = pin_id(self.cid, pin)
+        ids = list(self.store.selection) if add else []
+        if add and not all(i.startswith(f"pin:{self.cid}:") for i in ids):
+            ids = []  # Ctrl+click adds pins of this connector only
+        ids = [i for i in ids if i != pid] if pid in ids else [*ids, pid]
+        self.store.select(ids)
+
+
+__all__ = ["VIEW_KEY", "FacePanel", "PinFaceView", "side_of", "view_of"]
