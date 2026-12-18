@@ -383,17 +383,17 @@ def assign_lines(
     used: set[str] = set()
     out: dict[str, LineWire] = {}
     for x in wanted:
-        s = next((s for s in names if s not in used and relation(x, s, n) == "equal"), None)
-        if s is not None:
-            used.add(s)
-            out[x] = LineWire(x, s, "equal")
+        same = next((s for s in names if s not in used and relation(x, s, n) == "equal"), None)
+        if same is not None:
+            used.add(same)
+            out[x] = LineWire(x, same, "equal")
     for x in wanted:
         if x in out:
             continue
-        s = next((s for s in part[x] if s not in used), None)
-        if s is not None:
-            used.add(s)
-            out[x] = LineWire(x, s, "shared" if s in shared else "part")
+        taken = next((s for s in part[x] if s not in used), None)
+        if taken is not None:
+            used.add(taken)
+            out[x] = LineWire(x, taken, "shared" if taken in shared else "part")
     return tuple(out[x] for x in wanted if x in out)
 
 

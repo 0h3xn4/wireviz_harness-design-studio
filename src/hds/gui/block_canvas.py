@@ -369,10 +369,10 @@ class BlockCanvas(QGraphicsView):
                 item.setData(KEY, s.key)
                 self._items.setdefault(s.key, []).append(item)
             scene.addItem(item)
-        for line, members in bundles(diagram).items():  # what a bundle line draws (HF4-12)
+        for iid, members in bundles(diagram).items():  # what a bundle line draws (HF4-12)
             tip = S.BLK_BUNDLE_TIP.format(n=len(members), ids=", ".join(members))
-            for item in self._items.get(f"interface:{line}", []):
-                item.setToolTip(tip)
+            for drawn in self._items.get(f"interface:{iid}", []):
+                drawn.setToolTip(tip)
         self._draw_ports(len(d.shapes))
         self._fade()
         rect = scene.itemsBoundingRect().adjusted(-ROOM, -ROOM, ROOM, ROOM)

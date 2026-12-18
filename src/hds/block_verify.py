@@ -51,9 +51,9 @@ interface, as for the box connectors; both ends) are compared with the lines
 (`hds.signal_names.assign_lines`, with the endings and prefixes of `config/naming.json` for the
 two devices; one signal name carries at most one line, so `+28V_RTN` is the return and not also
 the supply, HF4-04): a line with no wire is the warning `link-line-missing`, which names the
-signal names it saw. A type without `lines`, a link that no harness builds yet and a harness without a
-wire between the two blocks (`not-wired`) are not checked. The lines are only compared: nothing
-is created from them.
+signal names it saw. A type without `lines`, a link that no harness builds yet and a harness
+without a wire between the two blocks (`not-wired`) are not checked. The lines are only compared:
+nothing is created from them.
 
 **Redundant pairs** (roadmap R72): two links that the diagram marks as a redundant pair
 (`redundant_with`) give the warning `redundant-shared` when, for one model, both are built in the

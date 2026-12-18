@@ -2697,7 +2697,9 @@ FIELD_AMBIGUOUS_ANY: Final = (
 )
 BLK_SUMS: Final = "Sums"
 BLK_LINK_SUMS: Final = "Link sums"
-BLK_BUNDLE_TIP: Final = "One line for {n} links to a folded subsystem: {ids}. A click selects them all."
+BLK_BUNDLE_TIP: Final = (
+    "One line for {n} links to a folded subsystem: {ids}. A click selects them all."
+)
 BLK_LINK_SUMS_TIP: Final = (
     "The number fields of the interface types that are added up over the links of this block "
     "that have the field: those drawn from it and those drawn to it, apart (the direction of "
