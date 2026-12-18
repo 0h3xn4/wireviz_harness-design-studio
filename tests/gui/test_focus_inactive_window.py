@@ -11,7 +11,7 @@ from typing import Any
 
 import conftest  # the conftest of tests/gui (pytest puts its folder on sys.path)
 import pytest
-from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
+from PySide6.QtWidgets import QApplication, QLineEdit
 
 from hds.gui.main_window import MainWindow
 from hds.yaml_writer import HarnessDoc
@@ -27,27 +27,19 @@ def _two(window: MainWindow) -> None:
     window.store.undo_stack.clear()
 
 
-def _other_program(qtbot: Any) -> QWidget:
-    """Another active window: the Workbench window is not active any more."""
-    other = QWidget()
-    qtbot.addWidget(other)
-    other.show()
-    other.activateWindow()
-    qtbot.waitUntil(other.isActiveWindow)
-    return other
-
-
 def test_a_rename_while_the_window_is_not_active_keeps_the_focus_in_the_panel(
-    qtbot: Any, window: MainWindow
+    qtbot: Any, window: MainWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _two(window)
     window.store.select(["conn:J1"])
-    _other_program(qtbot)
-    assert not window.isActiveWindow()
     name = window.inspector.editors["id"]
     assert isinstance(name, QLineEdit)
-    name.setFocus()  # the focus of the window that is not active
-    assert QApplication.focusWidget() is not name and window.focusWidget() is name
+    name.setFocus()
+    assert window.focusWidget() is name
+    # Another program is active (Alt+Tab): Qt answers no focus widget for the application, the
+    # window keeps its own. Told to Python code so on each platform, without a race of real
+    # window activation (which Windows may hand back to the window under test).
+    monkeypatch.setattr(QApplication, "focusWidget", staticmethod(lambda: None))
     name.setText("X1")
     assert window.inspector.set_value("id", "X1")  # the field lost the focus to the other window
     assert window.store.selection == ["conn:X1"]
