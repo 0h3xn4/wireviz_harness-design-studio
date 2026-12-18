@@ -13,7 +13,7 @@ Every field is optional. A missing value is never replaced by a default; the rul
            icd_link: "ICD-001.pdf", depth_mm: 12.5, length_to: rear, part_id: CONN-001,
            max_mating_cycles: 50, manufacturer: "EXAMPLE", label: "J1 OBC", rows: "1:11 / 12:21",
            checked_by: "EXAMPLE", checked_on: 2026-12-31, checked_sha256: "<64 hex>",
-           library: "D38999_26", reqs: [REQ-PWR-010]}
+           library: "D38999_26", library_hash: "<16 hex>", reqs: [REQ-PWR-010]}
       S1: {joint: true}
       P5: {mates_harness: W011, mates_connector: J5}   # an inline connector to W011.yml
     pins:
@@ -180,6 +180,13 @@ def _sha256(path: str, v: object) -> str:
     raise MetaError(f"{path}: give a SHA-256 hash of 64 hexadecimal characters, in quotes.")
 
 
+def _short_hash(path: str, v: object) -> str:
+    """A short hash: 16 hexadecimal characters (kept in lower case)."""
+    if isinstance(v, str) and re.fullmatch(r"[0-9a-fA-F]{16}", v.strip()):
+        return v.strip().lower()
+    raise MetaError(f"{path}: give a hash of 16 hexadecimal characters, in quotes.")
+
+
 def _name(path: str, v: object) -> str:
     """A short name: a text that is not empty, with no spaces at the ends."""
     t = _text(path, v)
@@ -272,6 +279,7 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
     _rows: {"type": "string", "description": 'The rows of pins, such as "1:11 / 12:21".'},
     _date: {"type": "string", "pattern": r"^\s*[0-9]{4}-[0-9]{2}-[0-9]{2}\s*$"},
     _sha256: {"type": "string", "pattern": r"^\s*[0-9a-fA-F]{64}\s*$"},
+    _short_hash: {"type": "string", "pattern": r"^\s*[0-9a-fA-F]{16}\s*$"},
     _name: {"anyOf": [{"type": "string", "pattern": r"^\S([\s\S]*\S)?$"}, {"type": "number"}]},
     _harness_name: {
         "anyOf": [
@@ -409,6 +417,11 @@ class ConnectorMeta(_Record):
     # The connector library entry that the connector came from (`NAME` or `NAME:ITEM`): an add
     # from the library writes it, and the rule library-drift compares the two.
     library: str | None = None
+    # A short hash (16 hexadecimal characters) of the library entry as it was when the connector
+    # was added or last updated from it (`hds.drc.library_rules.side_hash`). The rule
+    # library-drift then tells "the library changed" from "changed here" (5.3 REQ-LIB-07). Only
+    # the add and the update write it; a sidecar without it works as before.
+    library_hash: str | None = None
     # the requirement IDs that the connector serves (the trace matrix, roadmap R20)
     reqs: tuple[str, ...] | None = None
 
@@ -434,6 +447,7 @@ class ConnectorMeta(_Record):
         "checked_sha256": _sha256,
         "joint": _bool,
         "library": _name,
+        "library_hash": _short_hash,
         "reqs": _reqs,
     }
 

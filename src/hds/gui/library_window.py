@@ -28,6 +28,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QSpinBox,
     QTreeWidget,
@@ -35,7 +36,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.drc import SIDE_WORDS
 from hds.gui import strings as S
+from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label, place_new
 from hds.gui.theme import mark
@@ -48,6 +51,7 @@ from hds.library import (
     LibraryItem,
     add_cable,
     add_entries,
+    changed,
     drift,
     load_library,
     save_cable,
@@ -417,6 +421,25 @@ class LibraryWindow(Dialog):
         self.store.message.emit(saved.format(cid=cid))
         return path
 
+    def confirm_update(self, cid: str, entry: str, why: str, found: list[str]) -> bool:
+        """Ask before the update overwrites a connector that was changed in the harness since
+        the add (sidecar library_hash, 5.3 REQ-LIB-07); True to take the library version. The
+        default button keeps the edit."""
+        shown = found[:12]
+        more = [S.AND_N_MORE.format(n=len(found) - len(shown)).lstrip("; ")] if found[12:] else []
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.UPDATE_CHANGED_HERE_TITLE)
+        box.setText(S.UPDATE_CHANGED_HERE.format(cid=cid, entry=entry, why=why))
+        box.setInformativeText("\n".join([*shown, *more]))
+        take = box.addButton(S.UPDATE_TAKE_LIBRARY, QMessageBox.ButtonRole.AcceptRole)
+        keep = box.addButton(S.UPDATE_KEEP_EDIT, QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(keep)
+        box.setEscapeButton(keep)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is take
+
     def update_selection(self) -> list[str] | None:
         """The selected connector of the harness takes the version of its library entry (the
         sidecar `library`) in one undo step. Returns what differed (empty when it matches the
@@ -437,12 +460,19 @@ class LibraryWindow(Dialog):
         except LibraryError as exc:
             self.outcome.setText(S.CANNOT_UPDATE_ENTRY.format(cid=cid, error=exc))
             return None
-        if not drift(self.store.doc, cid, entry):
+        found = drift(self.store.doc, cid, entry)
+        if not found:
             self.outcome.setText(S.ENTRY_MATCHES.format(cid=cid, entry=name))
             return []
+        side = changed(self.store.doc, cid, entry)
+        if side in ("here", "both"):  # the update would undo an edit made in the harness
+            assert side is not None
+            if not self.confirm_update(cid, name, SIDE_WORDS[side], found):
+                self.outcome.setText(S.UPDATE_KEPT.format(cid=cid))
+                return None
         taken = self.store.apply(
             S.UNDO_UPDATE_ENTRY.format(cid=cid, entry=name),
-            lambda doc: update_entry(doc, cid, entry),
+            lambda doc: update_entry(doc, cid, entry, force=True),
         )
         if taken is None:
             self.outcome.setText(S.UPDATE_FAILED.format(cid=cid))

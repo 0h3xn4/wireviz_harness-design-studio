@@ -64,7 +64,7 @@ import yaml
 
 from hds.adapter import load_harness, parse_harness
 from hds.config import KicadSettings
-from hds.drc import PART_ATTRS, PartSide, differences, part_of
+from hds.drc import PART_ATTRS, SIDE_WORDS, PartSide, changed_side, differences, part_of, side_hash
 from hds.meta import (
     DIRECTIONS,
     ICD_FIELDS,
@@ -375,14 +375,17 @@ def prefix_of(connector: str) -> str:
 
 def add_entry(doc: HarnessDoc, entry: LibraryEntry) -> str:
     """Add the connector of `entry` to `doc` with the next free name and its sidecar data; the
-    sidecar `library` names the entry (the rule library-drift compares the two later).
+    sidecar `library` names the entry and `library_hash` records it as it is now (the rule
+    library-drift compares the two later and tells which side changed).
     Its picture (a relative `image.src`) is read from the folder of the entry file; a save of
     `doc` copies it next to the harness (`hds.yaml_writer`). Returns the new name. Raises
     `DocError` or `HarnessError`; then `doc` does not change."""
     return doc.insert_connector(
         entry.attrs,
         prefix_of(entry.connector),
-        connector_meta=replace(entry.connector_meta, library=entry.name),
+        connector_meta=replace(
+            entry.connector_meta, library=entry.name, library_hash=entry_hash(entry)
+        ),
         pin_meta=entry.pin_meta,
         base=entry.file.parent,
     )
@@ -495,6 +498,34 @@ def doc_side(doc: HarnessDoc, cid: str) -> PartSide:
     )
 
 
+def entry_hash(entry: LibraryEntry) -> str:
+    """The short hash of the library entry as it is now: the sidecar `library_hash` of a
+    connector added or updated from it (`hds.drc.library_rules.side_hash`)."""
+    return side_hash(entry_side(entry))
+
+
+def changed(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> str | None:
+    """Which side changed since the connector `cid` of `doc` was added from `entry`: "library",
+    "here" or "both" (`hds.drc.library_rules.changed_side`), or None when the sidecar has no
+    `library_hash` or neither side changed."""
+    return changed_side(doc_side(doc, cid), entry_side(entry), doc.meta.connector(cid).library_hash)
+
+
+class ChangedHere(LibraryError):
+    """`update_entry` without `force` on a connector that was changed in the harness since the
+    add: the update would undo that edit. `found` lists what the update would overwrite."""
+
+    def __init__(self, cid: str, entry: str, side: str, found: list[str]) -> None:
+        self.found = found
+        self.side = side
+        lines = "\n".join(f"  {line}" for line in found)
+        super().__init__(
+            f"{cid} differs from its library entry {entry} ({SIDE_WORDS[side]}). The update "
+            f"would overwrite:\n{lines}\nGive --force to take the library version anyway; "
+            "nothing was changed."
+        )
+
+
 def drift(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> list[str]:
     """What differs between the connector `cid` of `doc` and the library entry `entry`, in the
     words of the rule library-drift; empty when they match."""
@@ -529,7 +560,9 @@ def _updated_attrs(
     return new
 
 
-def update_entry(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> list[str]:
+def update_entry(
+    doc: HarnessDoc, cid: str, entry: LibraryEntry, *, force: bool = False
+) -> list[str]:
     """Take the library version of the connector `cid` of `doc`, whose sidecar `library` names
     `entry`: the WireViz attributes and pins of the entry, its pin labels, its part fields
     (`PART_FIELDS`), the interface fields and the pin data that it gives. What belongs to the
@@ -537,7 +570,11 @@ def update_entry(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> list[str]:
     the pin labels and pin data that the entry does not give. Returns what differed (the words
     of the rule library-drift); empty when the connector matches the entry, and then `doc` does
     not change. All or nothing: a pin with a wire that the entry does not have, or a result that
-    WireViz refuses, raises `DocError` or `HarnessError`, and `doc` does not change."""
+    WireViz refuses, raises `DocError` or `HarnessError`, and `doc` does not change. When the
+    sidecar `library_hash` shows that the connector was changed in the harness since the add
+    (`changed`: "here" or "both"), the update raises `ChangedHere` unless `force` is given, so a
+    deliberate edit is not lost without a word. The update records the hash of `entry` in
+    `library_hash`."""
     if cid not in doc.connectors:
         raise DocError(f"There is no connector {cid}.")
     named = doc.meta.connector(cid).library
@@ -551,6 +588,10 @@ def update_entry(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> list[str]:
     found = drift(doc, cid, entry)
     if not found:
         return []
+    side = changed(doc, cid, entry)
+    if side in ("here", "both") and not force:
+        assert side is not None
+        raise ChangedHere(cid, entry.name, side, found)
     old_pins = doc.pins(cid)
     for pin in old_pins:
         if pin in entry.pins:
@@ -570,6 +611,7 @@ def update_entry(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> list[str]:
         pictures = doc.new_pictures(part, entry.file.parent)
         doc.pictures.update(pictures)
         values: dict[str, Any] = {f: getattr(entry.connector_meta, f) for f in PART_FIELDS}
+        values["library_hash"] = entry_hash(entry)
         for f in ICD_FIELDS:
             if getattr(entry.connector_meta, f) is not None:
                 values[f] = getattr(entry.connector_meta, f)
@@ -864,7 +906,11 @@ def add_device(
         for c, name in zip(order, names, strict=True):
             e = device.entry(c)
             meta = replace(
-                e.connector_meta, mates_device=device.name, mates_connector=c, library=e.name
+                e.connector_meta,
+                mates_device=device.name,
+                mates_connector=c,
+                library=e.name,
+                library_hash=entry_hash(e),
             )
             doc.insert_connector_as(
                 name, e.attrs, connector_meta=meta, pin_meta=e.pin_meta, base=e.file.parent

@@ -21,8 +21,10 @@ from hds.adapter import load_harness
 from hds.cli import main
 from hds.drc import run_drc
 from hds.library import (
+    ChangedHere,
     add_device,
     add_entry,
+    entry_hash,
     find_device,
     load_library,
     save_entry,
@@ -291,7 +293,9 @@ def test_update_takes_the_library_version_and_keeps_the_place(
     doc.meta.connectors["J1"] = replace(
         doc.meta.connector("J1"), mates_device="PCDU", checked_by="EXAMPLE"
     )
-    taken = update_entry(doc, "J1", load_library(lib).find("D38"))
+    with pytest.raises(ChangedHere):  # SPARE is an edit made here: the update asks first
+        update_entry(doc, "J1", load_library(lib).find("D38"))
+    taken = update_entry(doc, "J1", load_library(lib).find("D38"), force=True)
     assert taken and any("pin label of pin 1" in t for t in taken)
     assert doc.pins("J1") == ["1", "2", "3", "4"]
     assert doc.signals("J1") == {"1": "PWR_28V", "2": "RTN", "3": "SPARE"}
@@ -336,3 +340,119 @@ def test_the_command_updates_and_says_what_it_took(harness: Path, config: Path, 
     assert lines[-1] == f"wrote {harness}" or f"wrote {harness}" in lines
     assert drift(harness, config) == ([], [], "pass")
     assert ConnectorMeta.read("x", {"library": "D38"}).library == "D38"
+
+
+# ---- which side changed: library_hash (roadmap R47, 5.3 REQ-LIB-07) ------------------------------
+LIBRARY_SIDE = "the library entry changed since the add; the connector was not edited here"
+HERE_SIDE = "the connector was changed in this harness; the library entry is as it was at the add"
+BOTH_SIDES = (
+    "the library entry changed since the add, and the connector was changed in this harness"
+)
+
+
+def test_the_hash_field_reads_writes_and_is_strict() -> None:
+    m = Meta.from_dict(
+        {"connectors": {"J1": {"library": "D38", "library_hash": "ABCDEF0123456789"}}}
+    )
+    assert m.connector("J1").library_hash == "abcdef0123456789"
+    for bad in ("", "abc", "x" * 16, "a" * 64, 12, True):
+        with pytest.raises(MetaError, match=r"connectors\.J1\.library_hash"):
+            Meta.from_dict({"connectors": {"J1": {"library_hash": bad}}})
+    props = meta_schema()["properties"]["connectors"]["additionalProperties"]["properties"]
+    assert props["library_hash"]["anyOf"][0]["pattern"] == r"^\s*[0-9a-fA-F]{16}\s*$"
+
+
+def test_an_add_records_the_hash_of_the_entry(harness: Path, lib: Path) -> None:
+    recorded = load_meta(meta_path_for(harness)).connector("J1").library_hash
+    assert recorded == entry_hash(load_library(lib).find("D38"))
+    assert recorded is not None and len(recorded) == 16
+    doc = HarnessDoc()
+    add_device(doc, find_device(load_library(lib), "OBC"))
+    for c in ("J101", "J102"):
+        assert doc.meta.connector(f"OBC_{c}").library_hash == entry_hash(
+            load_library(lib).find(f"OBC:{c}")
+        )
+    assert "library_hash" not in harness.read_text(encoding="utf-8")  # the .yml stays pure
+
+
+def test_a_changed_library_is_named_and_the_update_takes_it_without_asking(
+    harness: Path, config: Path, lib: Path
+) -> None:
+    edit_entry(lib, "pn: P-123", "pn: P-124")
+    (found,), _, _ = drift(harness, config)
+    assert found.startswith(f"J1 differs from its library entry D38 ({LIBRARY_SIDE}): pn:")
+    doc = HarnessDoc.load(harness)
+    assert update_entry(doc, "J1", load_library(lib).find("D38"))
+    assert doc.meta.connector("J1").library_hash == entry_hash(load_library(lib).find("D38"))
+    doc.save(harness)
+    assert drift(harness, config) == ([], [], "pass")
+
+
+def test_a_change_made_here_is_named_and_the_update_asks_first(
+    harness: Path, config: Path, lib: Path
+) -> None:
+    """The human error of R47: `library update` on a connector whose pin fix was made in the
+    harness on purpose. The update lists what it would overwrite and changes nothing."""
+    doc = HarnessDoc.load(harness)
+    doc.set_signal("J1", "2", "RTN_FIXED")  # a deliberate fix in the harness
+    doc.save(harness)
+    (found,), _, _ = drift(harness, config)
+    assert found == (
+        f"J1 differs from its library entry D38 ({HERE_SIDE}): pin label of pin 2: RTN_FIXED in "
+        "the harness, RTN in the library"
+    )
+    doc = HarnessDoc.load(harness)
+    before = (doc.to_yaml(), doc.to_meta())
+    with pytest.raises(ChangedHere) as caught:
+        update_entry(doc, "J1", load_library(lib).find("D38"))
+    assert caught.value.side == "here"
+    assert caught.value.found == [
+        "pin label of pin 2: RTN_FIXED in the harness, RTN in the library"
+    ]
+    assert "--force" in str(caught.value)
+    assert (doc.to_yaml(), doc.to_meta()) == before
+    assert update_entry(doc, "J1", load_library(lib).find("D38"), force=True)
+    assert doc.signals("J1")["2"] == "RTN"
+
+
+def test_both_sides_changed_is_named(harness: Path, config: Path, lib: Path) -> None:
+    doc = HarnessDoc.load(harness)
+    doc.meta.connectors["J1"] = replace(doc.meta.connector("J1"), part_id="CONN-LOCAL")
+    doc.save(harness)
+    edit_entry(lib, "pn: P-123", "pn: P-124")
+    (found,), _, _ = drift(harness, config)
+    assert f"({BOTH_SIDES}):" in found
+    assert "part_id: CONN-LOCAL in the harness, CONN-001 in the library" in found
+    with pytest.raises(ChangedHere, match="part_id: CONN-LOCAL"):
+        update_entry(HarnessDoc.load(harness), "J1", load_library(lib).find("D38"))
+
+
+def test_a_sidecar_without_the_hash_works_as_before(harness: Path, config: Path, lib: Path) -> None:
+    doc = HarnessDoc.load(harness)
+    doc.meta.connectors["J1"] = replace(doc.meta.connector("J1"), library_hash=None)
+    doc.set_signal("J1", "2", "RTN_FIXED")
+    doc.save(harness)
+    (found,), _, _ = drift(harness, config)
+    assert "the sidecar has no library_hash to tell which" in found
+    doc = HarnessDoc.load(harness)
+    assert update_entry(doc, "J1", load_library(lib).find("D38"))  # no question, as before
+    assert doc.meta.connector("J1").library_hash == entry_hash(load_library(lib).find("D38"))
+
+
+def test_the_command_needs_force_for_a_change_made_here(
+    harness: Path, config: Path, lib: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    doc = HarnessDoc.load(harness)
+    doc.set_signal("J1", "2", "RTN_FIXED")
+    doc.save(harness)
+    before = harness.read_text(encoding="utf-8"), meta_path_for(harness).read_text(encoding="utf-8")
+    code, out = run("library", "update", str(harness), "J1", "--config", str(config))
+    err = capsys.readouterr().err
+    assert code == 1 and out == ""
+    assert "pin label of pin 2: RTN_FIXED in the harness, RTN in the library" in err
+    assert "--force" in err and "nothing was changed" in err
+    after = harness.read_text(encoding="utf-8"), meta_path_for(harness).read_text(encoding="utf-8")
+    assert after == before
+    code, out = run("library", "update", str(harness), "J1", "--config", str(config), "--force")
+    assert code == 0 and out.startswith("updated J1 from the library entry D38:")
+    assert drift(harness, config) == ([], [], "pass")

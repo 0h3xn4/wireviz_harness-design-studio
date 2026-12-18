@@ -8,7 +8,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication
+import pytest
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from hds.gui.commands import conn_id
 from hds.gui.library_window import LibraryWindow
@@ -62,3 +63,53 @@ def test_a_connector_without_a_library_entry_cannot_be_updated(window: MainWindo
     assert dialog.update_selection() is None
     assert "X1 names no library entry" in dialog.outcome.text()
     assert store.undo_stack.count() == 1
+
+
+def test_update_asks_before_it_overwrites_an_edit_made_here(
+    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R47 (5.3 REQ-LIB-07): a connector changed in the harness since the add is not overwritten
+    without a question; the default answer keeps the edit."""
+    lib = tmp_path / "lib"
+    shutil.copytree(EXAMPLE_LIBRARY, lib)
+    store = window.store
+    dialog = _open(window, lib)
+    assert dialog.add_selected() == "J1"
+    store.apply("fix", lambda doc: doc.set_signal("J1", "1", "PWR_FIX"))
+    asked: list[tuple[str, str, str, list[str]]] = []
+
+    def answer(take: bool) -> None:
+        def ask(cid: str, entry: str, why: str, found: list[str]) -> bool:
+            asked.append((cid, entry, why, found))
+            return take
+
+        monkeypatch.setattr(dialog, "confirm_update", ask)
+
+    answer(False)
+    count = store.undo_stack.count()
+    assert dialog.update_selection() is None
+    assert asked[0][:2] == ("J1", "dsub9_female")
+    assert "changed in this harness" in asked[0][2]
+    assert asked[0][3] == ["pin label of pin 1: PWR_FIX in the harness, PWR in the library"]
+    assert store.doc.signals("J1")["1"] == "PWR_FIX"
+    assert store.undo_stack.count() == count
+    assert "keeps its edit" in dialog.outcome.text()
+    answer(True)
+    assert dialog.update_selection()
+    assert store.doc.signals("J1")["1"] == "PWR"
+    assert store.undo_stack.count() == count + 1
+
+
+def test_the_question_keeps_the_edit_by_default(
+    window: MainWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dialog = _open(window, EXAMPLE_LIBRARY)
+    seen: list[tuple[str, str, str]] = []
+
+    def shown(box: QMessageBox) -> int:  # no click: as Esc or closing the box
+        seen.append((box.defaultButton().text(), box.escapeButton().text(), box.informativeText()))
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", shown)
+    assert dialog.confirm_update("J1", "dsub9_female", "why", ["a", "b"]) is False
+    assert seen == [("Keep my edit", "Keep my edit", "a\nb")]

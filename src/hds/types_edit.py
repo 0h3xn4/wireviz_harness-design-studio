@@ -18,6 +18,12 @@ all of them in one go, so that nothing is left behind with the old name:
   `hidden` of the entries: `config/types.json` changes, and each new team picture of
   `pictures` (file name -> SVG bytes) is written to `config/icons/` (R36).
 
+- `plan_field_rename(folder, config_dir, section, key, old, new)` and `plan_field_remove(...)`
+  (roadmap R48): an own field of a block type or interface type gets a new name, or goes; the
+  values under `fields:` of the blocks or interfaces of that type in the block diagram follow
+  (a removal of a field that holds values needs `drop_values`, so that no value goes unasked).
+  Adding a field or changing its unit, kind or sum is `plan_change`.
+
 A plan lists what it will do (`Plan.lines`) before `apply` writes it, so that the command line
 and the Workbench can show it first. Each file is written atomically with its `.bak` copy; a
 sidecar changes only in the values of its `harness.kind` or of its pin `termination` (its
@@ -44,7 +50,16 @@ from hds.block_icons import (
     is_file_name,
     read_svg,
 )
-from hds.blocks import FILE_NAME, Block, Diagram, Interface, blocks_path, dump_blocks, load_blocks
+from hds.blocks import (
+    FILE_NAME,
+    Block,
+    Diagram,
+    Interface,
+    blocks_path,
+    dump_blocks,
+    field_value,
+    load_blocks,
+)
 from hds.config import KINDS_DIR
 from hds.files import atomic_write, atomic_write_bytes
 from hds.vocabulary import (
@@ -55,6 +70,8 @@ from hds.vocabulary import (
     TypesError,
     dump_types,
     load_types,
+    remove_field,
+    rename_field,
     section_of_kind,
 )
 from hds.vocabulary import remove as remove_entry
@@ -390,6 +407,104 @@ def plan_change(
             )
         plan.writes[path] = data
         plan.lines.append(f"{ICONS_LABEL}/{name}: added")
+    return plan
+
+
+# ---- the own fields of a type (R48) -----------------------------------------------------------
+def _typed_items(d: Diagram, section: str, key: str) -> list[Block | Interface]:
+    items: tuple[Block | Interface, ...] = d.blocks if section == "block_types" else d.interfaces
+    return [x for x in items if x.type == key]
+
+
+def field_uses(
+    folder: Path, config_dir: Path | None, section: str, key: str, name: str
+) -> list[str]:
+    """The blocks or interfaces of the type `key` that hold a value of the field `name`, one
+    line each (empty: none)."""
+    d = _diagram(Path(folder), load_types(config_dir))
+    if d is None:
+        return []
+    return [
+        f"{FILE_NAME}: {'block' if isinstance(x, Block) else 'interface'} "
+        f"{x.name if isinstance(x, Block) else x.id}"
+        for x in _typed_items(d, section, key)
+        if field_value(x.fields, name) is not None
+    ]
+
+
+def _refield(plan: Plan, folder: Path, section: str, key: str, old: str, new: str | None) -> None:
+    """Add the block diagram to `plan` with the field `old` of the items of type `key` named
+    `new` (None: taken out)."""
+    d = _diagram(folder, plan.types)
+    if d is None:
+        return
+
+    def change(x: Block | Interface) -> Block | Interface:
+        if x.type != key or field_value(x.fields, old) is None:
+            return x
+        if new is None:
+            return replace(x, fields=tuple((k, v) for k, v in x.fields if k != old))
+        if field_value(x.fields, new) is not None:
+            raise TypesEditError(
+                f"{x.name if isinstance(x, Block) else x.id} has values of both {old} and {new}; "
+                "take one of them out first."
+            )
+        return replace(x, fields=tuple((new if k == old else k, v) for k, v in x.fields))
+
+    blocks = tuple(change(b) for b in d.blocks)
+    ifaces = tuple(change(i) for i in d.interfaces)
+    after = replace(d, blocks=blocks, interfaces=ifaces)  # type: ignore[arg-type]
+    n = sum(a != b for a, b in zip((*d.blocks, *d.interfaces), (*blocks, *ifaces), strict=True))
+    if n:
+        plan.writes[blocks_path(folder)] = dump_blocks(after)
+        what = "renamed" if new is not None else "taken out"
+        values = "value" if n == 1 else "values"
+        plan.lines.append(f"{FILE_NAME}: {n} {values} of {old} {what}")
+
+
+def plan_field_rename(
+    folder: Path, config_dir: Path | None, section: str, key: str, old: str, new: str
+) -> Plan:
+    """The plan of the rename of the field `old` of the type `key` (`block_types` or
+    `interface_types`) to `new`, with the values of the block diagram."""
+    folder = Path(folder)
+    before = load_types(config_dir)
+    try:
+        types = rename_field(before, section, key, old, new)
+    except TypesError as exc:
+        raise TypesEditError(str(exc)) from None
+    plan = Plan(types)
+    _types_write(plan, config_dir, before)
+    if new != old:
+        _refield(plan, folder, section, key, old, new)
+        _shared_note(plan, folder, config_dir)
+    return plan
+
+
+def plan_field_remove(
+    folder: Path,
+    config_dir: Path | None,
+    section: str,
+    key: str,
+    name: str,
+    drop_values: bool = False,
+) -> Plan:
+    """The plan of the removal of the field `name` of the type `key`. When blocks or interfaces
+    hold values of it, `drop_values` must say that they go too."""
+    folder = Path(folder)
+    before = load_types(config_dir)
+    try:
+        types = remove_field(before, section, key, name)
+    except TypesError as exc:
+        raise TypesEditError(str(exc)) from None
+    used = field_uses(folder, config_dir, section, key, name)
+    if used and not drop_values:
+        raise TypesEditError(
+            f"{name} holds values ({'; '.join(used)}); say that they go too, or keep the field."
+        )
+    plan = Plan(types)
+    _types_write(plan, config_dir, before)
+    _refield(plan, folder, section, key, name, None)
     return plan
 
 

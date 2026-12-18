@@ -1,6 +1,7 @@
 # EXAMPLE: a complete flatsat on a bench: every link built, checked clean and ready for release.
 # It is not a real design. Format: docs/BLOCKS_FORMAT.md. Open it with File > Block diagram…,
 # or type harness-design-studio blocks verify <this folder>
+# The part numbers, suppliers, power and data rates under fields: are invented EXAMPLE values.
 format: 1
 title: Flatsat with its EGSE bench (EXAMPLE)
 lines: right-angle
@@ -15,19 +16,25 @@ subsystems:
     height: 170}
 blocks:
   PCDU: {type: pcdu, models: [Flatsat], subsystem: Power, library: PCDU,
+    fields: {Part number: FS-PCDU-EM, Supplier: Example Power Ltd (EXAMPLE), Power: 6.5},
     notes: Power conditioning and distribution unit (EXAMPLE), reqs: [REQ-FS-010],
     x: 45, y: 120, width: 150, height: 340}
   ADCS: {type: adcs, models: [Flatsat], subsystem: AOCS, library: ADCS,
+    fields: {Part number: FS-ADCS-EM, Supplier: Example AOCS GmbH (EXAMPLE), Power: 4.2},
     notes: Attitude determination and control unit (EXAMPLE), x: 330, y: 110, width: 150,
     height: 70}
   RW1: {type: wheel, models: [Flatsat], subsystem: AOCS, library: RW1,
+    fields: {Part number: FS-RW-EM, Supplier: Example AOCS GmbH (EXAMPLE), Power: 9},
     notes: Reaction wheel 1 (EXAMPLE), x: 680, y: 110, width: 150, height: 70}
   TRX: {type: radio, models: [Flatsat], subsystem: Avionics, library: TRX,
+    fields: {Part number: FS-TRX-EM, Supplier: Example Radio AB (EXAMPLE), Power: 12},
     notes: S-band transceiver (EXAMPLE), x: 330, y: 390, width: 150, height: 70}
   OBC: {type: obc, models: [Flatsat], subsystem: Avionics, library: OBC,
+    fields: {Part number: FS-OBC-EM, Supplier: Example Avionics SAS (EXAMPLE), Power: 5.5},
     notes: On-board computer (EXAMPLE), reqs: [REQ-FS-001], x: 680, y: 390, width: 150,
     height: 70}
   CAMERA: {type: camera, models: [Flatsat], subsystem: Payload, library: CAMERA,
+    fields: {Part number: FS-CAM-EM},
     notes: Payload camera (EXAMPLE), x: 985, y: 390, width: 150, height: 70}
   SAS: {type: simulator, subsystem: EGSE bench, library: SAS, reqs: [REQ-FS-060],
     notes: Solar array simulator (EXAMPLE), x: 15, y: 660, width: 150, height: 70}
@@ -53,12 +60,17 @@ interfaces:
 - {id: IF-5, from: PCDU, to: CAMERA, name: 28 V power camera, type: power, reqs: [REQ-FS-010],
   route: [[240, 260], [1060, 260]]}
 - {id: IF-6, from: OBC, to: PCDU, name: CAN bus, type: can, reqs: [REQ-FS-020, REQ-FS-021],
+  fields: {Bit rate: 1000},
   route: [[735, 308], [240, 308]]}
 - {id: IF-7, from: PCDU, to: ADCS, name: CAN bus, type: can, reqs: [REQ-FS-020, REQ-FS-021],
+  fields: {Bit rate: 1000},
   route: [[250, 165]]}
-- {id: IF-8, from: OBC, to: TRX, name: RS422 TM/TC, type: data, reqs: [REQ-FS-030]}
-- {id: IF-9, from: ADCS, to: RW1, name: RS422 wheel data, type: data, reqs: [REQ-FS-031]}
-- {id: IF-10, from: OBC, to: CAMERA, name: SpaceWire, type: spacewire, reqs: [REQ-FS-040]}
+- {id: IF-8, from: OBC, to: TRX, name: RS422 TM/TC, type: data, reqs: [REQ-FS-030],
+  fields: {Data rate: 2, Protocol: UART 8N1 (EXAMPLE)}}
+- {id: IF-9, from: ADCS, to: RW1, name: RS422 wheel data, type: data, reqs: [REQ-FS-031],
+  fields: {Data rate: 0.115}}
+- {id: IF-10, from: OBC, to: CAMERA, name: SpaceWire, type: spacewire, reqs: [REQ-FS-040],
+  fields: {Data rate: 100}}
 - {id: IF-11, from: TRX, to: RF-TESTER, name: S-band RF, type: rf, reqs: [REQ-FS-050],
   route: [[405, 560], [585, 560]]}
 - {id: IF-12, from: SAS, to: PCDU, name: Solar array input, type: power, reqs: [REQ-FS-060],

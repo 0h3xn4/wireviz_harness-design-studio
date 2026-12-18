@@ -223,6 +223,15 @@ def blocks_schema() -> dict[str, Any]:
         "uniqueItems": True,
         "description": "Requirement IDs, such as [REQ-COM-012].",
     }
+    fields = {  # the own fields of a block or an interface (roadmap R48)
+        "type": "object",
+        "propertyNames": {"pattern": NAME_PATTERN},
+        "additionalProperties": {
+            "anyOf": [{"type": "string", "pattern": r"^[^\n]*\S[^\n]*$"}, {"type": "number"}]
+        },
+        "description": "The own fields of the item: field name -> text or number; the fields "
+        "come from its type in config/types.json.",
+    }
 
     def record(props: dict[str, Any], required: Sequence[str] = ()) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -256,6 +265,7 @@ def blocks_schema() -> dict[str, Any]:
                 "subsystem": name,
                 "library": name,
                 "reqs": reqs,
+                "fields": fields,
                 "notes": text,
                 **box,
             },
@@ -277,6 +287,7 @@ def blocks_schema() -> dict[str, Any]:
                 "description": "An interface type: a shipped one or one of config/types.json.",
             },
             "reqs": reqs,
+            "fields": fields,
             "notes": text,
             "route": {"type": "array", "items": point},
         },

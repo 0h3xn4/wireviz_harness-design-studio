@@ -36,6 +36,16 @@ names and can rename, recolour or hide the shipped ones:
   name of an SVG picture of the team in `config/icons/` (`pcdu.svg`). No shipped type has one,
   so a diagram draws as before until a project gives one.
 - An interface type has the `colour`, `width` and `dashes` of its line.
+- A block type and an interface type may list `fields` (roadmap R48): the own fields that its
+  blocks or interfaces carry under `fields:` in `system.blocks.yaml` (part number, supplier,
+  power, data rate, whatever the team keeps). Each field has a `name`, an optional `unit` and a
+  `kind`: `text` (the default) or `number`; a number field of a block type with `sum: true` is
+  added up per subsystem in the outputs ("at least ..." while a block has no value). No field is
+  built in, and no value is judged (rule 5):
+
+      "block_types": {"flight": {"fields": [
+        {"name": "Part number"},
+        {"name": "Power", "unit": "W", "kind": "number", "sum": true}]}}
 - Every model is a harness kind too; `harness_kinds` adds kinds that are no model (a test
   harness). A kind is also a folder name (`config/kinds/<KIND>/`), so it has none of
   `/ \\ : * ? " < > |` and does not start with a dot.
@@ -64,8 +74,11 @@ from hds.block_icons import FILE_PATTERN, SHIPPED_PICTURES, check_icon
 TYPES_FILE = "types.json"  # in the config folder of a project
 TYPES_LABEL = f"config/{TYPES_FILE}"
 SECTIONS = ("block_types", "models", "interface_types", "harness_kinds", "terminations")
-BLOCK_TYPE_KEYS = ("name", "models", "fill", "stroke", "icon", "hidden")
-INTERFACE_TYPE_KEYS = ("name", "colour", "width", "dashes", "hidden")
+BLOCK_TYPE_KEYS = ("name", "models", "fill", "stroke", "icon", "fields", "hidden")
+INTERFACE_TYPE_KEYS = ("name", "colour", "width", "dashes", "fields", "hidden")
+FIELD_KEYS = ("name", "unit", "kind", "sum")  # one own field of a block or interface type (R48)
+TEXT, NUMBER = "text", "number"
+FIELD_KINDS = (TEXT, NUMBER)
 NAMED_KEYS = ("name", "hidden")
 TERMINATION_KEYS = ("name", "crimped", "hidden")
 # A name of the files: not empty, no spaces at the ends, no comma and no line break.
@@ -78,6 +91,33 @@ MAX_WIDTH = 12.0  # the widest line of an interface type, in canvas units
 
 class TypesError(ValueError):
     """`config/types.json` cannot be read. The message names the file and the bad value."""
+
+
+@dataclass(frozen=True)
+class FieldDef:
+    """An own field of a block type or an interface type (roadmap R48): its `name` (the key under
+    `fields:` in `system.blocks.yaml`), its `unit` ("" for none), whether it holds a `number`
+    (else a text) and whether a number is added up per subsystem (`sum`)."""
+
+    name: str
+    unit: str = ""
+    number: bool = False
+    sum: bool = False
+
+    @property
+    def label(self) -> str:
+        """The field as a column head: `Power [W]`, `Part number`."""
+        return f"{self.name} [{self.unit}]" if self.unit else self.name
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"name": self.name}
+        if self.unit:
+            out["unit"] = self.unit
+        if self.number:
+            out["kind"] = NUMBER
+        if self.sum:
+            out["sum"] = True
+        return out
 
 
 @dataclass(frozen=True)
@@ -97,6 +137,7 @@ class BlockType:
     shipped: bool = False
     known: bool = True  # False: a type that a file uses and no list has
     icon: str = ""
+    fields: tuple[FieldDef, ...] = ()  # the own fields of its blocks (R48)
 
 
 @dataclass(frozen=True)
@@ -111,6 +152,7 @@ class InterfaceType:
     hidden: bool = False
     shipped: bool = False
     known: bool = True
+    fields: tuple[FieldDef, ...] = ()  # the own fields of its interfaces (R48)
 
 
 @dataclass(frozen=True)
@@ -235,6 +277,13 @@ class Types:
 
     def model(self, key: str) -> Named | None:
         return next((m for m in self.models if m.key == key), None)
+
+    def block_fields(self, key: str) -> tuple[FieldDef, ...]:
+        """The own fields of the blocks of the type `key` (none for a type that no list has)."""
+        return self.block_type(key).fields
+
+    def interface_fields(self, key: str) -> tuple[FieldDef, ...]:
+        return self.interface_type(key).fields
 
     @property
     def harness_kinds(self) -> tuple[Named, ...]:
@@ -412,6 +461,35 @@ def _label(path: str, v: object) -> str:
     return v
 
 
+def read_field(path: str, v: object, sums: bool = True) -> FieldDef:
+    """One field definition of `fields` (`FIELD_KEYS`; `sum` only for a block type: `sums`).
+    Raises `TypesError` with `path`."""
+    e = _object(path, v, FIELD_KEYS if sums else tuple(k for k in FIELD_KEYS if k != "sum"))
+    if "name" not in e:
+        raise TypesError(f"{path}.name: give the name of the field, such as Power.")
+    name = check_name(f"{path}.name", e["name"])
+    unit = _label(f"{path}.unit", e["unit"]) if "unit" in e else ""
+    kind = e.get("kind", TEXT)
+    if kind not in FIELD_KINDS:
+        raise TypesError(f"{path}.kind: give {' or '.join(FIELD_KINDS)}.")
+    total = _bool(f"{path}.sum", e["sum"]) if "sum" in e else False
+    if total and kind != NUMBER:
+        raise TypesError(f"{path}.sum: only a number field (kind: number) can be added up.")
+    return FieldDef(name, unit, kind == NUMBER, total)
+
+
+def _fields(path: str, v: object, sums: bool = True) -> tuple[FieldDef, ...]:
+    if not isinstance(v, list):
+        raise TypesError(f'{path}: give a list of fields, such as [{{"name": "Power"}}].')
+    out: list[FieldDef] = []
+    for i, entry in enumerate(v):
+        f = read_field(f"{path}[{i}]", entry, sums)
+        if any(x.name == f.name for x in out):
+            raise TypesError(f"{path}[{i}].name: the type has a field {f.name} already.")
+        out.append(f)
+    return tuple(out)
+
+
 def _section(data: Mapping[str, Any], name: str) -> Mapping[str, Any]:
     v = data.get(name)
     if v is None:
@@ -434,6 +512,7 @@ def _block_type(key: object, entry: object, shipped: Mapping[str, BlockType]) ->
         fill=_colour(f"{path}.fill", e["fill"]) if "fill" in e else base.fill,
         stroke=_colour(f"{path}.stroke", e["stroke"]) if "stroke" in e else base.stroke,
         icon=_icon(f"{path}.icon", e["icon"]) if "icon" in e else base.icon,
+        fields=_fields(f"{path}.fields", e["fields"]) if "fields" in e else base.fields,
         new_name=base.new_name if base.shipped else _new_name(name),
         hidden=_bool(f"{path}.hidden", e["hidden"]) if "hidden" in e else base.hidden,
         known=True,
@@ -459,6 +538,7 @@ def _interface_type(
         colour=_colour(f"{path}.colour", e["colour"]) if "colour" in e else base.colour,
         width=_number(f"{path}.width", e["width"], MAX_WIDTH) if "width" in e else base.width,
         dashes=_dashes(f"{path}.dashes", e["dashes"]) if "dashes" in e else base.dashes,
+        fields=_fields(f"{path}.fields", e["fields"], False) if "fields" in e else base.fields,
         hidden=_bool(f"{path}.hidden", e["hidden"]) if "hidden" in e else base.hidden,
         known=True,
     )
@@ -556,6 +636,8 @@ def _own_block(t: BlockType, base: BlockType | None) -> dict[str, Any] | None:
         e["stroke"] = t.stroke
     if t.icon != ref.icon:
         e["icon"] = t.icon
+    if t.fields != ref.fields:
+        e["fields"] = [f.to_dict() for f in t.fields]
     if t.hidden:
         e["hidden"] = True
     return e if e or base is None else None
@@ -576,6 +658,8 @@ def _own_line(t: InterfaceType, base: InterfaceType | None) -> dict[str, Any] | 
         e["width"] = _plain(t.width)
     if t.dashes != ref.dashes:
         e["dashes"] = [_plain(d) for d in t.dashes]
+    if t.fields != ref.fields:
+        e["fields"] = [f.to_dict() for f in t.fields]
     if t.hidden:
         e["hidden"] = True
     return e if e or base is None else None
@@ -650,6 +734,31 @@ def types_json_schema() -> dict[str, Any]:
         "additionalProperties": False,
         "properties": {"name": label, "hidden": hidden},
     }
+    field_props: dict[str, Any] = {
+        "name": {"type": "string", "pattern": NAME_PATTERN},
+        "unit": {"type": "string", "description": "The unit of the value (W, kg, ...)."},
+        "kind": {"enum": list(FIELD_KINDS), "description": "text (default) or number."},
+    }
+
+    def fields_of(what: str, sums: bool) -> dict[str, Any]:
+        props = dict(field_props)
+        if sums:
+            props["sum"] = {
+                "type": "boolean",
+                "description": "A number field added up per subsystem in the outputs.",
+            }
+        return {
+            "type": "array",
+            "description": f"The own fields of its {what} (fields: in system.blocks.yaml); none "
+            "is built in and no value is checked.",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["name"],
+                "properties": props,
+            },
+        }
+
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "Harness Design Studio config/types.json",
@@ -683,6 +792,7 @@ def types_json_schema() -> dict[str, Any]:
                                 {"pattern": FILE_PATTERN},
                             ],
                         },
+                        "fields": fields_of("blocks", True),
                         "hidden": hidden,
                     },
                 },
@@ -706,6 +816,7 @@ def types_json_schema() -> dict[str, Any]:
                             "type": "array",
                             "items": {"type": "number", "exclusiveMinimum": 0, "maximum": 50},
                         },
+                        "fields": fields_of("interfaces", False),
                         "hidden": hidden,
                     },
                 },
@@ -832,3 +943,55 @@ def rename(types: Types, section: str, old: str, new: str) -> Types:
     if section == "models" and item(out, "harness_kinds", old) is not None:
         out = rename(out, "harness_kinds", old, new)
     return out
+
+
+# ---- the own fields of a type (R48; `hds.types_edit` carries a rename through the diagram) ----
+FIELD_SECTIONS = ("block_types", "interface_types")
+
+
+def _typed(types: Types, section: str, key: str) -> BlockType | InterfaceType:
+    if section not in FIELD_SECTIONS:
+        raise TypesError(f"{section}: only block types and interface types have fields.")
+    x = item(types, section, key)
+    if not isinstance(x, (BlockType, InterfaceType)):
+        raise TypesError(f"{key}: {section} has no entry of that name.")
+    return x
+
+
+def with_fields(types: Types, section: str, key: str, fields: Iterable[FieldDef]) -> Types:
+    """The types with the fields of the type `key` of `section` set to `fields` (checked: names
+    of the files, each once, a sum only on a number field)."""
+    x = _typed(types, section, key)
+    got = tuple(fields)
+    for f in got:
+        check_name(f"{section}.{key}.fields", f.name)
+        if f.unit:
+            _label(f"{section}.{key}.fields.{f.name}.unit", f.unit)
+        if f.sum and not f.number:
+            raise TypesError(f"{f.name}: only a number field can be added up.")
+        if f.sum and section != "block_types":
+            raise TypesError(f"{f.name}: only a field of a block type is added up per subsystem.")
+    names = [f.name for f in got]
+    twice = next((n for n in names if names.count(n) > 1), None)
+    if twice is not None:
+        raise TypesError(f"{key}: the type has the field {twice} twice.")
+    return put(types, section, replace(x, fields=got))
+
+
+def rename_field(types: Types, section: str, key: str, old: str, new: str) -> Types:
+    """The types with the field `old` of the type `key` named `new`, in its place."""
+    x = _typed(types, section, key)
+    if not any(f.name == old for f in x.fields):
+        raise TypesError(f"{old}: the type {key} has no field of that name.")
+    if new != old and any(f.name == new for f in x.fields):
+        raise TypesError(f"{new}: the type {key} has a field of that name already.")
+    return with_fields(
+        types, section, key, (replace(f, name=new) if f.name == old else f for f in x.fields)
+    )
+
+
+def remove_field(types: Types, section: str, key: str, name: str) -> Types:
+    x = _typed(types, section, key)
+    if not any(f.name == name for f in x.fields):
+        raise TypesError(f"{name}: the type {key} has no field of that name.")
+    return with_fields(types, section, key, (f for f in x.fields if f.name != name))

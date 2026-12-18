@@ -19,6 +19,7 @@ Draw, edit and use it on the **System** tab of the Workbench: **Block diagram** 
 - [Your own types](#your-own-types)
 - [Harness per model](#harness-per-model)
 - [Requirement IDs](#requirement-ids)
+- [Your own fields](#your-own-fields)
 - [The check](#the-check)
 - [Draw and edit on the System tab](#draw-and-edit-on-the-system-tab)
 - [Rename a block, a connector or a harness](#rename-a-block-a-connector-or-a-harness)
@@ -77,6 +78,7 @@ A block is a device of the system: a flight box, an EGSE, a GSE or a facility it
 | `subsystem` | name | The subsystem that holds the block. Without it, the block is at the top of the diagram. |
 | `library` | name | The device entry of the block in the connector library (`library devices`). It gives AIT the box connectors of the device. `blocks check` checks that the library has it. |
 | `reqs` | list of requirement IDs | The requirements allocated to the device, for example `[REQ-OBC-001]`. See [Requirement IDs](#requirement-ids). |
+| `fields` | mapping | The values of your own fields of the block, for example `{Part number: OBC-100, Power: 12.5}`. Its type says which fields it has. See [Your own fields](#your-own-fields). |
 | `notes` | text | Free text. |
 | `x`, `y`, `width`, `height` | numbers | The place of the block on the canvas. See [Places on the canvas](#places-on-the-canvas). |
 
@@ -103,10 +105,11 @@ An interface joins two blocks. One pair of blocks can have any number of interfa
 | `name` | text | The name of the interface, for example `RS422 data nominal` or `28 V power`. |
 | `type` | name | The type of the interface. You must give it. Shipped: `data`, `power`, `discrete`, `analog`, `rf`, `other`; add your own (`optical`, `spacewire`, `pyro`) in [Your own types](#your-own-types). The drawing gives each type its colour and line pattern. |
 | `reqs` | list of requirement IDs | The requirements allocated to the interface, for example `[REQ-COM-012]`. See [Requirement IDs](#requirement-ids). |
+| `fields` | mapping | The values of your own fields of the interface, for example `{Data rate: 2}`. Its type says which fields it has. See [Your own fields](#your-own-fields). |
 | `notes` | text | Free text. |
 | `route` | list of points | The bend points of its line on the canvas, for example `[[300, 120], [300, 240]]`. Used only when every block and subsystem has its place. With `lines: right-angle`, the points are joined by horizontal and vertical runs. |
 
-The block diagram holds no engineering values: no currents, voltages, lengths or parts. They stay in the harness, its sidecar and the config folder.
+Harness Design Studio puts no engineering values into the block diagram: currents, lengths and parts of a harness stay in the harness, its sidecar and the config folder. What your team keeps about a unit or an interface (part number, supplier, power, data rate) goes into [your own fields](#your-own-fields), as people type it; nothing judges it.
 
 ## Places on the canvas
 
@@ -145,9 +148,9 @@ The shipped block types, models, interface types, harness kinds and pin terminat
 
 | Section | Fields of an entry (each optional) |
 | --- | --- |
-| `block_types` | `name` (the text a person reads; default: the key), `models` (`true`: its blocks have models, as a flight unit; `false`, the default: it serves every model, as an EGSE), `fill` and `stroke` (`#rrggbb`), `icon` (the picture of its blocks, see [Pictures of block types](#pictures-of-block-types)), `hidden` |
+| `block_types` | `name` (the text a person reads; default: the key), `models` (`true`: its blocks have models, as a flight unit; `false`, the default: it serves every model, as an EGSE), `fill` and `stroke` (`#rrggbb`), `icon` (the picture of its blocks, see [Pictures of block types](#pictures-of-block-types)), `fields` (the own fields of its blocks, see [Your own fields](#your-own-fields)), `hidden` |
 | `models` | `name`, `hidden`. Each model is also a harness kind. |
-| `interface_types` | `name`, `colour` (`#rrggbb`), `width` (above 0, at most 12), `dashes` (a list of lengths; `[]` is a solid line), `hidden` |
+| `interface_types` | `name`, `colour` (`#rrggbb`), `width` (above 0, at most 12), `dashes` (a list of lengths; `[]` is a solid line), `fields` (the own fields of its interfaces), `hidden` |
 | `harness_kinds` | `name`, `hidden`: a kind that is no model (a test harness). |
 | `terminations` | `name`, `crimped` (`true`, the default: the harness plan shows the crimp tool of the contact part from `parts.json`; `false`: no crimp tool, as `solder`), `hidden`. The shipped ones are `crimp` and `solder`. A termination is the sidecar `termination` of a pin (and the kind of a splice or a joint). |
 
@@ -197,6 +200,53 @@ The IDs are plain text: nothing is looked up or opened. A file without `reqs` is
 
 A harness that implements an interface does **not** take the IDs of the interface. The trace matrix lists both: the row of the interface, from the systems engineer, and the rows of the harness, its connectors and wires, from AIT. Copying the IDs would show a requirement as traced by a harness that no one tied to it on purpose.
 
+## Your own fields
+
+Systems engineers keep more about a unit or an interface than the diagram shows: a part number, a supplier, the power, the mass, a data rate. Kept in a spreadsheet beside the diagram, it drifts. Instead, each block type and each interface type of `config/types.json` can list its own fields, and each block or interface of that type carries their values under `fields:`. No field is built in: the team chooses them.
+
+```json
+{
+  "block_types": {
+    "flight": {"fields": [
+      {"name": "Part number"},
+      {"name": "Supplier"},
+      {"name": "Power", "unit": "W", "kind": "number", "sum": true}
+    ]}
+  },
+  "interface_types": {
+    "data": {"fields": [{"name": "Data rate", "unit": "Mbit/s", "kind": "number"}]}
+  }
+}
+```
+
+```yaml
+format: 1
+title: Own fields (EXAMPLE)
+subsystems:
+  Avionics: {}
+blocks:
+  OBC: {type: flight, models: [FM, EM], subsystem: Avionics, fields: {Part number: OBC-100, Power: 12.5}}
+  Payload: {type: flight, models: [FM, EM], fields: {Part number: PL-7}}
+interfaces:
+  - {id: IF-1, from: OBC, to: Payload, name: RS422 data nominal, type: data, fields: {Data rate: 2}}
+```
+
+| Key of a field | Meaning |
+| --- | --- |
+| `name` | The name of the field: the key under `fields:` in `system.blocks.yaml`. You must give it. No comma, no line break, no spaces at the ends; each name once per type. |
+| `unit` | The unit of the value, as the outputs show it (`W`, `kg`, `Mbit/s`). Optional. |
+| `kind` | `text` (the default) or `number`. |
+| `sum` | `true`: a number field of a block type that is added up per subsystem (for example the power of a subsystem). Interface types have no `sum`. |
+
+- A value is a text or a number. A block or interface without a value of a field is fine: the outputs leave the cell empty. A sum over a subsystem that has a block without a value reads *at least 25 W*; with no value at all it reads *to fill in*. The sum of a subsystem holds the blocks of its subsystems too, and the list also gives the sum of the whole diagram.
+- No limit is checked and no value is judged: the fields hold what people type.
+- `blocks check` warns about a value of a field that the type of its block or interface does not list (`unknown-field`: a typing mistake, or a field taken out of the type) and about a text in a number field (`field-not-number`). The value stays in the file.
+- `blocks list` shows them: the text list after each block and interface (and the sums after each subsystem and at the end), the CSV and the sheet *Interfaces* with one more column per field of the interfaces (`Data rate [Mbit/s]`), the `.ods` file with the sheets *Block fields*, *Interface fields* and *Field sums*, and the JSON list with the keys `fields` and `sums`. **File > Project report…** has the same three sheets. A diagram without fields gives the same columns as before.
+- On the System tab, the side panel of a block or a link shows one field per own field of its type (*Power [W]*); a value of a field that its type does not list shows as *(not a field of its type)*, and clearing it takes it out. A number field takes only a number (`12.5` or `12,5`). The side panel of a subsystem and of the diagram shows the sums.
+- **Diagram > Types…**: choose a block type or an interface type and **Fields…** to add, change, rename or remove its fields. A rename takes the values of the diagram along; a removal of a field that holds values says so first and takes them out too. The command line does the same: `types field`, `types field-rename`, `types field-remove` (see [`types`](CLI.md#harness-design-studio-types)).
+
+A file without `fields` is the same file as before; `format` stays `1`. (A Workbench older than 6.28 refuses a file that uses `fields`, as it refuses any key it does not know.)
+
 ## The check
 
 `harness-design-studio blocks check` reads the file and checks what the values mean together. An error gives code `1`; `blocks export` draws nothing while the diagram has an error.
@@ -220,6 +270,8 @@ A harness that implements an interface does **not** take the IDs of the interfac
 | `unknown-interface-type` | warning | The `type` of an interface is not an interface type of the project. |
 | `picture-unusable` | warning | The picture of a block type that the diagram uses cannot be used: its file in `config/icons/` is missing or refused (see [Pictures of block types](#pictures-of-block-types)). Its blocks are drawn without a picture. |
 | `req-unknown` | warning | A block or an interface names a requirement ID that `config/requirements.csv` does not list: a typing error, or a requirement that was withdrawn or renamed. Checked only when the file exists; otherwise the summary says *requirement IDs not checked*. |
+| `unknown-field` | warning | A block or an interface has a value of a field that its type does not list (see [Your own fields](#your-own-fields)). |
+| `field-not-number` | warning | A number field of a block or an interface holds a text. A sum leaves it out. |
 
 `--config DIR` names the config folder of the library (`library.json`) and of `requirements.csv` (default: `config/` in the project folder). `--json` writes `file`, `errors`, `warnings`, `library` and `requirements` (`checked`, or `not checked` with the reason) and `problems`.
 
@@ -402,9 +454,11 @@ The changes are printed as text, and with `--export` also written to `.ods` (one
 | `version` | `1` |
 | `file` | `"system.blocks.yaml"` |
 | `title` | The title, or `null`. |
-| `subsystems` | One object per subsystem: `name`, `parent`, `path` (the subsystems that hold it, outermost first), `notes`. |
-| `blocks` | One object per block: `name`, `type`, `models`, `subsystem`, `path`, `library`, `reqs` (a list, empty when none), `notes`, `interfaces` (the ids of its interfaces) and `partners` (the blocks it has an interface with). |
-| `interfaces` | One object per interface: `id`, `from`, `to`, `name`, `type`, `reqs`, `notes` and `models`: the models that need a harness, or `null` when one harness of any kind will do. |
+| `subsystems` | One object per subsystem: `name`, `parent`, `path` (the subsystems that hold it, outermost first), `notes`, `sums` (the sums of its blocks, see below). |
+| `blocks` | One object per block: `name`, `type`, `models`, `subsystem`, `path`, `library`, `reqs` (a list, empty when none), `fields` (field name to value, `{}` when none), `notes`, `interfaces` (the ids of its interfaces) and `partners` (the blocks it has an interface with). |
+| `interfaces` | One object per interface: `id`, `from`, `to`, `name`, `type`, `reqs`, `fields`, `notes` and `models`: the models that need a harness, or `null` when one harness of any kind will do. |
+| `fields` | `blocks` and `interfaces`: the field columns (`name`, and `unit`, `kind`, `sum` when given), in the order of the types. |
+| `sums` | The sums of the whole diagram. Each sum: `name`, `unit`, `total`, `given` (the blocks with a number), `missing` (the blocks of a type with the field and no number) and `text` (`25 W`, `at least 25 W`, `to fill in`). |
 
 ## JSON Schema
 
