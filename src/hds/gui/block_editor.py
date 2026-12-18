@@ -59,7 +59,7 @@ from __future__ import annotations
 import contextlib
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -132,6 +132,7 @@ from hds.block_verify import (
     OPEN,
     Verification,
     link_status,
+    same_name,
     short,
     verify,
 )
@@ -146,6 +147,7 @@ from hds.blocks import (
     BlocksError,
     Diagram,
     FieldValue,
+    Interface,
     blocks_path,
     dump_blocks,
     load_blocks,
@@ -171,9 +173,11 @@ from hds.library import (
     add_device_port,
     check_name,
     edit_device_port,
+    last_port,
     make_library,
     remove_device_port,
     restore,
+    restore_checked,
     snapshot,
 )
 from hds.ods import PlanResults, plan_path, plan_results, results_summary
@@ -270,8 +274,12 @@ class _Step(QUndoCommand):
 
 class _PortStep(_Step):
     """A change of a port: the files of a library device (and the diagram, when the block gets
-    its `library` device): undo writes the device files back as they were, redo as they were
-    after the change (the first redo is the change itself, already written)."""
+    its `library` device; and the sidecars that follow a port rename, `plan`): undo writes the
+    device files back as they were, redo as they were after the change (the first redo is the
+    change itself, already written). The files are written back only when they still hold what
+    the step left, byte for byte: a device edited since (Devices…, Edit device…, an editor) is
+    left as it is, and a message box says so (HF2-01, HF2-12). Each replaced or removed device
+    file keeps its `.bak`."""
 
     def __init__(
         self,
@@ -280,18 +288,34 @@ class _PortStep(_Step):
         after: Diagram,
         text: str,
         files: tuple[dict[Path, bytes | None], dict[Path, bytes | None]],
+        plan: project_rename.Plan | None = None,
     ) -> None:
-        super().__init__(window, before, after, text)
+        super().__init__(window, before, after, text, plan)
         self.files_before, self.files_after = files
+
+    def _write(self, expect: dict[Path, bytes | None], files: dict[Path, bytes | None]) -> None:
+        try:
+            _done, left = restore_checked(expect, files)
+        except OSError as exc:
+            self.editor.warn_files(
+                S.BLK_PORT_FILES_FAILED.format(
+                    error=disk_message(exc, Path(exc.filename or self.editor.folder))
+                )
+            )
+            return
+        if left:
+            self.editor.warn_files(
+                S.BLK_PORT_FILES_LEFT.format(files=files_text(sorted({p.name for p in left})))
+            )
 
     def redo(self) -> None:
         if self._pushed:
-            restore(self.files_after)
+            self._write(self.files_before, self.files_after)
         self.editor.library_changed()
         super().redo()
 
     def undo(self) -> None:
-        restore(self.files_before)
+        self._write(self.files_after, self.files_before)
         self.editor.library_changed()
         super().undo()
 
@@ -686,10 +710,8 @@ class Properties(QWidget):
             notes=self.if_notes.text().strip() or None,
             reqs=reqs,
         )
-        if new != iface:
-            self._apply(
-                lambda d: d.update_interface(new), S.BLK_UNDO_EDIT.format(name=iface.id), [key]
-            )
+        if new != iface and not self._filling:
+            self.editor.rename_interface(iface, new, [key])
 
     def _field(self, kind: str, name: str, value: FieldValue | None) -> None:
         """One own field of the selected block or link changed (R48): one undo step."""
@@ -1778,6 +1800,19 @@ class BlockEditor(QWidget):
         self.last_message = text
         self.message.emit(text)
 
+    def warn_files(self, text: str) -> None:
+        """Files of the project or the library were left as they are by an undo or a redo
+        (they changed since the step): the status bar and a message box say which, so that
+        nobody takes the undo for complete (HF2-01, HF2-22)."""
+        self.show_message(text)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.FILES_LEFT_TITLE)
+        box.setText(text)
+        box.addButton(QMessageBox.StandardButton.Ok)
+        name_controls(box)
+        box.exec()
+
     def library_devices(self) -> list[str]:
         """The device names of the connector library of the project (empty: none known)."""
         if self._library is None:
@@ -1840,11 +1875,15 @@ class BlockEditor(QWidget):
         (`mates_device`), the person sees the list first and chooses: *Change them too* writes
         them with the step (Undo writes them back), *Only here* leaves them (R43)."""
         text = S.BLK_UNDO_EDIT.format(name=old)
+
+        def edit(d: Diagram) -> Diagram:
+            return self.pinned(d, [old]).rename(old, new)
+
         try:
             self.diagram.rename(old, new)
             plan = project_rename.plan_device(self.folder, old, new)
         except (BlocksError, ValueError):  # the diagram says why
-            return self.apply(lambda d: d.rename(old, new), text, select)
+            return self.apply(edit, text, select)
         files: project_rename.Plan | None = None
         if not self.read_only and not plan.empty:
             if self._carrying:
@@ -1858,11 +1897,86 @@ class BlockEditor(QWidget):
                 files = plan
             else:
                 self.show_message(S.CARRY_KEPT.format(files=files_text(plan.files), old=old))
-        return self.apply(lambda d: d.rename(old, new), text, select, files=files)
+        return self.apply(edit, text, select, files=files)
 
-    def ask_carry(self, plan: project_rename.Plan, old: str, new: str) -> bool:
+    def pinned(self, diagram: Diagram, blocks: Sequence[str]) -> Diagram:
+        """`diagram` with `library: <device>` written into each block of `blocks` that has no
+        `library` but a device of its name in the library (`device_of`), so that a rename or a
+        copy keeps the ports of the block (HF2-09)."""
+        lib = self.library()
+        out = diagram
+        for name in blocks:
+            b = out.block(name)
+            if b is None or b.library:
+                continue
+            device = device_of(out, name, lib)
+            if device is not None:
+                out = out.update_block(replace(b, library=device.name))
+        return out
+
+    def rename_interface(self, old: Interface, new: Interface, select: list[str]) -> bool:
+        """Change a link (Properties). When its name changes and harnesses tied to it give the
+        old name as the `interface:` of their connectors, the person sees the list first and
+        chooses: *Change them too* writes them with the step (Undo writes them back), *Only
+        here* leaves them (HF2-10). The library devices are not changed: they are shared."""
+        text = S.BLK_UNDO_EDIT.format(name=old.id)
+        files: project_rename.Plan | None = None
+        if not self.read_only and old.name and new.name and old.name != new.name:
+            plan, shared = self.interface_plan(old, new.name)
+            if shared:
+                self.show_message(S.CARRY_IF_SHARED.format(files=files_text(shared), old=old.name))
+            if not plan.empty:
+                if self._carrying:
+                    return False
+                self._carrying = True
+                try:
+                    carry = self.ask_carry(plan, old.name, new.name, S.CARRY_WHY_INTERFACE)
+                finally:
+                    self._carrying = False
+                if carry:
+                    files = plan
+                else:
+                    self.show_message(
+                        S.CARRY_KEPT.format(files=files_text(plan.files), old=old.name)
+                    )
+        return self.apply(lambda d: d.update_interface(new), text, select, files=files)
+
+    def interface_plan(self, iface: Interface, new: str) -> tuple[project_rename.Plan, list[str]]:
+        """The sidecars of the harnesses tied to `iface` (explicitly or by name) whose
+        connectors at its two blocks give its old name (`project_rename.plan_interface`), and
+        the harnesses left out because they are tied to another interface of the same name too
+        (a rename of one of them cannot tell which connector is which)."""
+        empty = project_rename.Plan()
+        if not iface.name:
+            return empty, []
+        self.read_harnesses()
+        views = self.views or []
+        try:
+            covers = verify(self.diagram, views).covers if views else {}
+        except (BlocksError, ValueError):
+            return empty, []
+        twins = {
+            i.id
+            for i in self.diagram.interfaces
+            if i.id != iface.id and same_name(i.name, iface.name)
+        }
+        tied = [h for h, ids in covers.items() if iface.id in ids]
+        shared = [h for h in tied if twins & set(covers[h])]
+        mine = [h.removesuffix(".yml") for h in tied if h not in shared]
+        ends = (iface.from_block, iface.to_block)
+        try:
+            plan = project_rename.plan_interface(
+                self.folder, mine, iface.name, new, ends, same_name
+            )
+        except ValueError:
+            plan = empty
+        return plan, shared
+
+    def ask_carry(
+        self, plan: project_rename.Plan, old: str, new: str, why: str = S.CARRY_WHY_BLOCK
+    ) -> bool:
         """True when the person changes the sidecars that name `old` too."""
-        return ask_carry(self, plan, old, new, S.CARRY_WHY_BLOCK)
+        return ask_carry(self, plan, old, new, why)
 
     def carry_files(
         self, plan: project_rename.Plan, again: bool = False, back: bool = False
@@ -1891,7 +2005,7 @@ class BlockEditor(QWidget):
                 else S.CARRY_DONE.format(files=files_text(names))
             )
         if left:
-            self.show_message(S.CARRY_LEFT.format(files=files_text([p.name for p in left])))
+            self.warn_files(S.CARRY_LEFT.format(files=files_text([p.name for p in left])))
         self.read_harnesses(force=True)
         if changes:
             self.sidecars_written.emit(changes)
@@ -2028,7 +2142,7 @@ class BlockEditor(QWidget):
         made: list[tuple[list[str], list[str]]] = []
 
         def edit(d: Diagram) -> Diagram:
-            out, new, ids = block_edit.add_copies(d, block, names, links)
+            out, new, ids = block_edit.add_copies(self.pinned(d, [block]), block, names, links)
             made.append((new, ids))
             return out
 
@@ -2086,9 +2200,9 @@ class BlockEditor(QWidget):
             return []
         subsystem, renames = answer
         try:
-            probe = block_edit.insert_subsystem(
-                self.diagram, block_edit.insertion(self.diagram, source, subsystem), renames
-            )
+            ins = block_edit.insertion(self.diagram, source, subsystem)
+            ins = block_edit.pin_devices(ins, self.library_devices())
+            probe = block_edit.insert_subsystem(self.diagram, ins, renames)
         except BlocksError as exc:
             self.show_message(S.BLK_REFUSED.format(error=exc))
             return []
@@ -2187,11 +2301,17 @@ class BlockEditor(QWidget):
         return list(dict.fromkeys([*([now] if now else []), *names]))
 
     def _port_change(
-        self, text: str, device: str, write: Callable[[Path], object], block: str
+        self,
+        text: str,
+        device: str,
+        write: Callable[[Path], object],
+        block: str,
+        plan: project_rename.Plan | None = None,
     ) -> object | None:
         """Run `write(library folder)` on the device files as one undo step; a block without a
-        `library` device gets it when the device is new. None: nothing changed (the status bar
-        tells why)."""
+        `library` device gets it, also when the device has the name of the block (a rename or
+        a copy then keeps the ports, HF2-09). `plan`: the sidecars that follow (a port rename).
+        None: nothing changed (the status bar tells why)."""
         if self.read_only:
             self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
             return None
@@ -2208,9 +2328,9 @@ class BlockEditor(QWidget):
         after_files = snapshot(folder, device)
         after = self.diagram
         b = self.diagram.block(block)
-        if b is not None and not b.library and device != block:
+        if b is not None and not b.library:
             after = after.update_block(replace(b, library=device))
-        step = _PortStep(self, self.diagram, after, text, (before, after_files))
+        step = _PortStep(self, self.diagram, after, text, (before, after_files), plan)
         step.selected = [item_key("block", block)]
         self.undo_stack.push(step)
         return out
@@ -2334,10 +2454,24 @@ class BlockEditor(QWidget):
             if result != QDialog.DialogCode.Accepted:
                 return None
             name, interface = dialog.values()
-        renamed = name is not None and name != connector
-        if renamed and port.harnesses and not self.ask_port_built(port, S.BLK_PORT_RENAMING):
-            self.show_message(S.BLK_PORT_KEPT)
-            return None
+        renamed = name is not None and name.strip() != connector
+        plan: project_rename.Plan | None = None
+        if renamed and name is not None:
+            blocks = [block, *self.sharing(block, device)]
+            try:
+                found = project_rename.plan_port(self.folder, blocks, device, connector, name)
+            except ValueError:
+                found = project_rename.Plan()
+            if not found.empty:
+                if self.ask_carry(found, connector, name.strip(), S.CARRY_WHY_PORT):
+                    plan = found
+                else:
+                    self.show_message(
+                        S.CARRY_KEPT.format(files=files_text(found.files), old=connector)
+                    )
+            elif port.harnesses and not self.ask_port_built(port, S.BLK_PORT_RENAMING):
+                self.show_message(S.BLK_PORT_KEPT)
+                return None
         done = self._port_change(
             S.BLK_UNDO_PORT_EDIT.format(block=block, port=connector),
             device,
@@ -2345,6 +2479,7 @@ class BlockEditor(QWidget):
                 folder, device, connector, name=name, interface=interface
             ),
             block,
+            plan,
         )
         if done is None:
             return None
@@ -2361,6 +2496,11 @@ class BlockEditor(QWidget):
             self.show_message(S.BLK_PORT_KEPT)
             return False
         device, _exists = self.device_for(block)
+        folder = self.library_dir()
+        last = folder is not None and last_port(folder, device, connector)
+        if last and not self.ask_remove_device(block, device, connector):
+            self.show_message(S.BLK_PORT_KEPT)
+            return False
         done = self._port_change(
             S.BLK_UNDO_PORT_REMOVE.format(block=block, port=connector),
             device,
@@ -2369,8 +2509,31 @@ class BlockEditor(QWidget):
         )
         if done is None:
             return False
-        self.show_message(S.BLK_PORT_REMOVED.format(port=connector, block=block, device=device))
+        if done is True:
+            self.show_message(
+                S.BLK_PORT_REMOVED_DEVICE.format(port=connector, block=block, device=device)
+            )
+        else:
+            self.show_message(S.BLK_PORT_REMOVED.format(port=connector, block=block, device=device))
         return True
+
+    def ask_remove_device(self, block: str, device: str, connector: str) -> bool:
+        """True when the person removes the last port of a device, and with it the device file
+        of the library (HF2-21): the question names the blocks that share the device."""
+        others = self.sharing(block, device)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.BLK_PORT_LAST_TITLE)
+        text = S.BLK_PORT_LAST_TEXT.format(port=connector, device=device)
+        if others:
+            text += " " + S.BLK_PORT_LAST_SHARED.format(blocks=", ".join(others))
+        box.setText(text)
+        go = box.addButton(S.BLK_PORT_LAST_GO, QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
 
     # ---- the bend points of a link ----------------------------------------------------------
     def _bent_link(self) -> str | None:

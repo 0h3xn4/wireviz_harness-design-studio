@@ -209,13 +209,16 @@ def test_a_device_of_the_same_name_is_replaced_only_when_confirmed(
     assert new.paste_connectors(0, 0, [["P1"]])
     new.select_connector(0)
     assert new.edit_pin(0, 0, "1")
+    # OBC has connectors that the new device has not: the question names them and offers to
+    # update P1 in OBC (HF2-03); Cancel keeps the device
+    new.ask_update = lambda name, _new, _gone: asked.append(name) or None  # type: ignore[method-assign]
     assert new.save() is None
     assert asked == ["OBC"] and new.outcome.text() == S.NOT_REPLACED.format(name="OBC")
     assert (lib / "OBC.yml").read_bytes() == before
     devices.import_name.setText("OBC")
-    assert devices.import_table(TABLE) is None  # the import asks the same question
+    assert devices.import_table(TABLE) is None  # the import asks the replace question
     assert asked == ["OBC", "OBC"]
-    monkeypatch.setattr(devices, "ask_replace", lambda name: True)
+    new.ask_update = lambda *_a: "replace"  # type: ignore[method-assign]
     assert new.save() is not None
     assert _upstream(lib / "OBC.yml") == {"P1"}
 

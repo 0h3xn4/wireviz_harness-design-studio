@@ -15,7 +15,7 @@ import yaml
 
 from hds import project_rename
 from hds.adapter import load_harness
-from hds.block_verify import verify
+from hds.block_verify import same_name, verify
 from hds.blocks import blocks_path, load_blocks
 from hds.cli import main
 from hds.connection_list import load_views
@@ -228,4 +228,63 @@ def test_redo_writes_again_only_where_the_text_of_before_is(project: Path) -> No
     done, left = project_rename.redo(plan)
     assert done == [project / "W010.meta.yaml"] and left == []
     assert load_meta(project / "W010.meta.yaml").connectors["J2"].mates_device == "OBC-A"
-    assert project_rename.redo(plan) == ([], [project / "W010.meta.yaml"])
+    # a second redo finds the value of after already there: nothing to write, nothing left
+    assert project_rename.redo(plan) == ([], [])
+    assert load_meta(project / "W010.meta.yaml").connectors["J2"].mates_device == "OBC-A"
+
+
+# ---- HF2-08, HF2-10, HF2-22 -------------------------------------------------------------------
+def test_a_port_rename_plans_mates_connector_and_library_of_its_blocks(tmp_path: Path) -> None:
+    (tmp_path / "W1.meta.yaml").write_text(
+        "connectors:\n"
+        "  P1: {mates_device: PCDU, mates_connector: J2, library: 'PCDU:J2'}\n"
+        "  P2: {mates_device: OBC, mates_connector: J2, library: 'OBC:J2'}\n"
+        "  P3: {mates_device: PCDU-R, mates_connector: J2}\n",
+        encoding="utf-8",
+    )
+    plan = project_rename.plan_port(tmp_path, ["PCDU", "PCDU-R"], "PCDU", "J2", "J2A")
+    assert plan.lines == [
+        "W1.meta.yaml: P1 mates_connector J2 -> J2A",
+        "W1.meta.yaml: P1 library PCDU:J2 -> PCDU:J2A",
+        "W1.meta.yaml: P3 mates_connector J2 -> J2A",
+    ]
+    project_rename.apply(plan)
+    meta = load_meta(tmp_path / "W1.meta.yaml").connectors
+    assert (meta["P1"].mates_connector, meta["P1"].library) == ("J2A", "PCDU:J2A")
+    assert (meta["P2"].mates_connector, meta["P2"].library) == ("J2", "OBC:J2")
+    assert project_rename.plan_port(tmp_path, ["PCDU"], "PCDU", "J2", "J2").empty
+
+
+def test_a_link_rename_plans_the_interface_of_the_tied_harnesses_at_its_ends(
+    tmp_path: Path,
+) -> None:
+    text = (
+        "connectors:\n"
+        "  A: {mates_device: OBC, interface: CAN_bus}\n"
+        "  B: {mates_device: ADCS, interface: CAN bus}\n"
+        "  C: {mates_device: PCDU, interface: Power}\n"
+    )
+    (tmp_path / "W1.meta.yaml").write_text(text, encoding="utf-8")
+    (tmp_path / "W2.meta.yaml").write_text(text, encoding="utf-8")
+    plan = project_rename.plan_interface(
+        tmp_path, ["W1"], "CAN bus", "CAN nominal", ["OBC", "PCDU"], same_name
+    )
+    assert plan.lines == ["W1.meta.yaml: A interface CAN_bus -> CAN nominal"]
+    assert project_rename.plan_interface(tmp_path, ["W1"], "CAN bus", "", None, same_name).empty
+    assert (
+        len(
+            project_rename.plan_interface(tmp_path, ["W1"], "CAN bus", "X", None, same_name).changes
+        )
+        == 2
+    )
+
+
+def test_undo_goes_back_value_by_value_after_an_edit_elsewhere(project: Path) -> None:
+    plan = plan_device(project, "OBC", "OBC-A")
+    project_rename.apply(plan)
+    path = project / "W010.meta.yaml"
+    path.write_text("# a comment of a later save\n" + path.read_text(encoding="utf-8"), "utf-8")
+    back, left = project_rename.undo(plan)
+    assert back == [path] and left == []
+    assert load_meta(path).connectors["J2"].mates_device == "OBC"
+    assert path.read_text(encoding="utf-8").startswith("# a comment of a later save\n")

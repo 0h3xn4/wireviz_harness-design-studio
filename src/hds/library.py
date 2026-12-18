@@ -60,6 +60,8 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, NoReturn
 
+import yaml
+
 from hds.adapter import load_harness, parse_harness
 from hds.config import KicadSettings
 from hds.drc import PART_ATTRS, SIDE_WORDS, PartSide, changed_side, differences, part_of, side_hash
@@ -1163,6 +1165,46 @@ def device_connectors(device: Device) -> list[DeviceConnector]:
     ]
 
 
+def read_device(library_dir: str | Path, name: str) -> list[DeviceConnector]:
+    """The connectors of the device `name` of the library folder, as `device_connectors` gives
+    them (an empty list: no such device). Raises `LibraryError` when it cannot be read."""
+    if device_file(library_dir, name) is None:
+        return []
+    return device_connectors(find_device(load_library(library_dir), name))
+
+
+def merged_device(
+    old: Sequence[DeviceConnector], new: Sequence[DeviceConnector]
+) -> list[DeviceConnector]:
+    """The device `old` with the connectors of `new` put in (HF2-03, "Update J1 in OBC"): a
+    connector of the same name takes the place of the old one, another one comes at the end;
+    the other connectors of `old` stay as they are."""
+    given = {c.id: c for c in new}
+    out = [given.pop(c.id, c) for c in old]
+    return out + list(given.values())
+
+
+def harnesses_using_device(folder: str | Path, name: str) -> list[str]:
+    """The harnesses of the project folder `folder` (by file name without `.yml`) whose sidecar
+    names a connector of the library device `name` (`library: NAME:CONNECTOR`): the harnesses
+    that a change of the device concerns (HF2-11). A sidecar that cannot be read is left out."""
+    out: list[str] = []
+    for path in sorted(Path(folder).glob("*.meta.yaml")):
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, yaml.YAMLError):
+            continue
+        connectors = data.get("connectors") if isinstance(data, dict) else None
+        if not isinstance(connectors, dict):
+            continue
+        for record in connectors.values():
+            entry = record.get("library") if isinstance(record, dict) else None
+            if isinstance(entry, str) and entry.split(":", 1)[0].strip() == name:
+                out.append(path.name.removesuffix(".meta.yaml"))
+                break
+    return out
+
+
 def device_from_harness(
     doc: HarnessDoc, connectors: Sequence[str]
 ) -> tuple[str, list[DeviceConnector]]:
@@ -1277,6 +1319,40 @@ def restore(files: Mapping[Path, bytes | None]) -> None:
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             atomic_write_bytes(path, data, backup=False)
+
+
+def restore_checked(
+    expect: Mapping[Path, bytes | None], files: Mapping[Path, bytes | None]
+) -> tuple[list[Path], list[Path]]:
+    """Write back the files of a `snapshot` (an undo or a redo of a port step), but only when
+    each file still holds `expect` (the bytes the step left, None: no file), byte for byte:
+    a device file that changed since (Devices…, Edit device…, a text editor) is left as it is
+    (HF2-01). The old content of a file that is replaced or removed stays in `<file>.bak`.
+    Returns (the files written or removed, the files that changed since and were left); when
+    one file of the device changed, none is written."""
+    from hds.files import atomic_write_bytes, remove_with_backup
+
+    left = [p for p in files if _bytes(p) != expect.get(p)]
+    if left:
+        return [], left
+    done: list[Path] = []
+    for path, data in files.items():
+        if data == expect.get(path):
+            continue
+        if data is None:
+            remove_with_backup(path)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write_bytes(path, data, backup=True)
+        done.append(path)
+    return done, []
+
+
+def _bytes(path: Path) -> bytes | None:
+    try:
+        return path.read_bytes() if path.is_file() else None
+    except OSError:
+        return b""  # cannot be read: never the bytes of a step
 
 
 def _load_device(library_dir: str | Path, name: str) -> tuple[HarnessDoc, Path]:
@@ -1397,17 +1473,36 @@ def edit_device_port(
     return new
 
 
+def is_last_port(doc: HarnessDoc, connector: str) -> bool:
+    """True when `connector` is the only connector of the device document (and it has no
+    cable): removing it removes the device files."""
+    return list(doc.connectors) == [connector] and not doc.cables
+
+
+def last_port(library_dir: str | Path, device: str, connector: str) -> bool:
+    """True when removing the port `connector` of the device `device` removes the device file
+    (it is the last connector). False when the device cannot be read."""
+    try:
+        doc, _path = _load_device(library_dir, device)
+    except LibraryError:
+        return False
+    return is_last_port(doc, connector)
+
+
 def remove_device_port(library_dir: str | Path, device: str, connector: str) -> bool:
     """Remove the connector `connector` from the device `device`. The last connector of a device
-    takes its files with it (a device has at least one connector). Returns True when the device
-    files were removed. Raises `LibraryError`; then nothing is written."""
+    takes its files with it (a device has at least one connector); their content stays in
+    `<file>.bak` (HF2-21). Returns True when the device files were removed. Raises
+    `LibraryError`; then nothing is written."""
+    from hds.files import remove_with_backup
+
     device = check_name(device)
     doc, path = _load_device(library_dir, device)
     if connector not in doc.connectors:
         raise LibraryError(f"The device {device} has no connector {connector}.")
-    if len(doc.connectors) == 1 and not doc.cables:
+    if is_last_port(doc, connector):
         for p in _device_files(path):
-            p.unlink(missing_ok=True)
+            remove_with_backup(p)
         return True
     doc.remove_connector(connector)
     doc.data["connections"] = [e for e in doc.data["connections"] if not _only(e, connector)]
