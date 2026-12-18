@@ -284,7 +284,7 @@ def test_the_schema_gives_reqs_on_blocks_and_interfaces() -> None:
 # ---- the trace matrix ---------------------------------------------------------------------------
 def test_the_trace_matrix_lists_the_blocks_and_interfaces(project: Path) -> None:
     trace = read_trace(project)
-    rows = [r.cells() for r in trace.rows]
+    rows = [r.cells()[:4] for r in trace.rows]
     assert ("REQ-OBC-001", "The OBC (EXAMPLE)", FILE_NAME, "block OBC") in rows
     assert ("REQ-SYS-001", "The system (EXAMPLE)", FILE_NAME, "block OBC") in rows
     assert ("REQ-GSE-001", UNKNOWN, FILE_NAME, "block EGSE") in rows
@@ -346,14 +346,14 @@ def test_the_trace_file_and_the_project_report_have_the_diagram_rows(
 ) -> None:
     out = tmp_path / "trace.csv"
     assert main(["wires", "--project", str(project), "--trace", str(out)]) == 0
-    table = list(csv.reader(io.StringIO(out.read_text(encoding="utf-8"))))
+    table = [r[:4] for r in csv.reader(io.StringIO(out.read_text(encoding="utf-8")))]
     assert ["REQ-OBC-001", "The OBC (EXAMPLE)", FILE_NAME, "block OBC"] in table
     report = read_report(project)
     assert report.trace is not None
     got = sheets(write_report(report, tmp_path / "r.ods").read_bytes())
     rows = got["Trace matrix"]
     assert rows == sheets(read_trace(project).ods())["Trace matrix"]
-    assert ["REQ-GSE-001", UNKNOWN, FILE_NAME, "block EGSE"] in rows
+    assert ["REQ-GSE-001", UNKNOWN, FILE_NAME, "block EGSE"] in [r[:4] for r in rows]
     lines = {r[0]: r[1] for r in got["Report"][1:]}
     assert lines["Requirements"].endswith(
         "and system.blocks.yaml; 1 of 6 known not traced; 2 not in config/requirements.csv"
