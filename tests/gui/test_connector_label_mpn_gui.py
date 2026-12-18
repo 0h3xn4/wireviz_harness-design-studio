@@ -109,3 +109,18 @@ def test_the_config_window_names_the_label_formats(qtbot: Any, tmp_path: Path) -
     assert d.choices.stringList() == list(LABEL_FORMATS)
     d.key.setCurrentText("plan.label_not_connected")
     assert '["SGND*"]' in d.hint.text() and d.choices.stringList() == []
+
+
+def test_an_open_file_is_drawn_once_with_its_labels(qtbot: Any, store: DocStore) -> None:
+    """While a file opens the canvas waits (`hold`), so that the blocks are made once, with the
+    label rule of the new config folder, not twice (REQ-PERF-01: 20,000 wires open in time)."""
+    view = _canvas(qtbot, store)
+    view.hold()
+    _set_up(store)
+    view.set_label_rule(LabelRule(LABEL_DEFAULT, PARTS, ()))
+    assert view.blocks == {}  # nothing drawn yet
+    view.release()
+    assert view.block("J1").label == "EX-MD25S-01 [harness:CDH:J3]"
+    made = {cid: id(b) for cid, b in view.blocks.items()}
+    view.release()  # a second release draws nothing again
+    assert {cid: id(b) for cid, b in view.blocks.items()} == made

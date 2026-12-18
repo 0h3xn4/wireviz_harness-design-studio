@@ -374,22 +374,28 @@ class FileCommands(WindowBase):
         lock = self._free_lock(p)
         if lock is False:
             return False
+        # the canvas draws the file once, with the labels of its own config folder (R100)
+        self.canvas.hold()
         try:
-            self.store.open(p)
-        except ToolFormatError:  # a harness of the tool format: import it (nothing is changed)
-            return tool_import_gui.open_tool_harness(self, p)
-        except OSError as exc:
-            error = disk_message(exc, p, writing=False)
-            self.show_error(S.CANNOT_OPEN.format(name=p.name, error=error))
-            return False
-        except OPEN_ERRORS as exc:
-            self.show_error(S.CANNOT_OPEN.format(name=p.name, error=exc))
-            return False
-        self._hold(lock if not self.store.read_only else None)
-        self.save_hint = None
-        self.untitled.drop()
-        self.recent.add(p)
-        self.set_config_dir(self.config_next_to(p))  # D7: never the folder of another harness
+            try:
+                self.store.open(p)
+            except ToolFormatError:  # a harness of the tool format: import it (nothing changes)
+                self.canvas.release()
+                return tool_import_gui.open_tool_harness(self, p)
+            except OSError as exc:
+                error = disk_message(exc, p, writing=False)
+                self.show_error(S.CANNOT_OPEN.format(name=p.name, error=error))
+                return False
+            except OPEN_ERRORS as exc:
+                self.show_error(S.CANNOT_OPEN.format(name=p.name, error=exc))
+                return False
+            self._hold(lock if not self.store.read_only else None)
+            self.save_hint = None
+            self.untitled.drop()
+            self.recent.add(p)
+            self.set_config_dir(self.config_next_to(p))  # D7: never another harness's folder
+        finally:
+            self.canvas.release()
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.fit()
         if self.store.read_only:

@@ -626,6 +626,8 @@ class HarnessCanvas(QGraphicsView):
         self.detail = True  # False below DETAIL_SCALE: the pin rows are hidden
         self._auto: dict[str, QPointF] = {}  # places given by the canvas (not saved)
         self.label_rule: LabelRule | None = None  # the connector labels of the blocks (R100)
+        self._held = False  # True while a file opens: `sync` waits for `release`
+        self._stale = False  # a sync waits for `release`
         self._syncing = False
         self._placing = False  # True while `sync` places the blocks
         self._wire_mode = False
@@ -849,6 +851,18 @@ class HarnessCanvas(QGraphicsView):
             self._auto = {}
             self.sync()
 
+    def hold(self) -> None:
+        """Wait with `sync` until `release`: a file that opens draws once, with the label rule
+        of its own config folder, not once before and once after it (REQ-PERF-01)."""
+        self._held = True
+
+    def release(self) -> None:
+        """End `hold`; the sync that waited runs now."""
+        self._held = False
+        if self._stale:
+            self._stale = False
+            self.sync()
+
     def labels(self, doc: HarnessDoc, wired: set[End]) -> dict[str, str]:
         """The connector label of each block (`block_label`), "" for none."""
         if self.label_rule is None:
@@ -861,6 +875,9 @@ class HarnessCanvas(QGraphicsView):
         """Bring the canvas to the document (after each change, undo and redo): make, change or
         remove the blocks and wires whose content changed, and place and route again only what
         moved. The result is the same as `rebuild`."""
+        if self._held:
+            self._stale = True
+            return
         self._cancel_wire()
         if self.editor is not None:
             self.editor.close_editor()
@@ -1217,6 +1234,9 @@ class HarnessCanvas(QGraphicsView):
         self.store.select(ids)
 
     def _show_selection(self, ids: list[str]) -> None:
+        if self._held:  # the sync after `release` shows the selection
+            self._stale = True
+            return
         chosen = set(ids)
         pins = {(p[1], p[2]) for p in (split_id(i) for i in ids if i.startswith("pin:"))}
         cables = {split_id(i)[1] for i in ids if i.startswith("cable:")}
