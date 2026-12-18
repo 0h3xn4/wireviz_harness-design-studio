@@ -212,7 +212,7 @@ def test_the_trace_matrix_lists_traced_untraced_and_unknown_ids(tmp_path: Path) 
     folder = _project(tmp_path)
     shutil.copy(FIXTURES / "bench.yml", folder / "spare.yml")  # a harness without reqs
     trace = read_trace(folder)
-    assert [r.cells() for r in trace.rows] == [
+    assert [r.cells()[:4] for r in trace.rows] == [
         ("REQ-EMC-020", "HK bus twisted and shielded (EXAMPLE)", "bench.yml", "wire C1:1"),
         ("REQ-EMC-020", "HK bus twisted and shielded (EXAMPLE)", "bench.yml", "wire C1:2"),
         ("REQ-HAR-001", "Each harness has a label (EXAMPLE)", "bench.yml", "harness"),
@@ -237,7 +237,8 @@ def test_the_trace_matrix_is_written_as_ods_tsv_or_csv(tmp_path: Path) -> None:
     trace = read_trace(folder)
     tsv = write_trace(trace, tmp_path / "out" / "trace.tsv")
     rows = list(csv.reader(tsv.read_text(encoding="utf-8").splitlines(), delimiter="\t"))
-    assert rows[0] == ["Requirement", "Title", "Harness", "Item"] and len(rows) == 7
+    head = ["Requirement", "Title", "Harness", "Item", "Built by", "Test results"]
+    assert rows[0] == head and len(rows) == 7
     first = write_trace(trace, tmp_path / "a.ods").read_bytes()
     assert write_trace(trace, tmp_path / "b.ods").read_bytes() == first  # the same bytes
     with zipfile.ZipFile(tmp_path / "a.ods") as z:
@@ -252,7 +253,8 @@ def test_wires_project_trace_on_the_command_line(tmp_path: Path, capsys) -> None
     assert cli.main(["wires", "--project", str(folder), "--trace", str(out)]) == 0
     text = capsys.readouterr().out
     assert f"wrote {out}" in text and "1 of 4 known not traced" in text
-    assert out.read_text(encoding="utf-8").startswith("Requirement,Title,Harness,Item\n")
+    head = "Requirement,Title,Harness,Item,Built by,Test results\n"
+    assert out.read_text(encoding="utf-8").startswith(head)
     other = tmp_path / "other"
     other.mkdir()
     (other / "requirements.csv").write_text("id\nREQ-EMC-020\n", encoding="utf-8")

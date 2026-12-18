@@ -19,6 +19,24 @@ file name `system.blocks.yaml` in the column *Harness* and the item `block OBC` 
 `interface IF-3 (OBC ↔ Payload, RS422 data nominal)`, before the rows of the harnesses. A harness
 that implements an interface does not take its IDs: the matrix lists both, side by side.
 
+Two columns say how far each row got (roadmap R90), so that a systems engineer closing out
+verification sees per requirement what is built and what was written, and per model:
+
+- *Built by*: for a harness row (the harness, a connector, a wire), the harness with its kind
+  (`W101 FM`); for an interface row, the harnesses that build the link per model, as `blocks
+  verify` ties them (`hds.block_verify`): `W101 FM, W111 EM (problem); not built yet: QM`; for a
+  block row, the harnesses of all the links of the block, then the links still to build per model
+  (`not built yet: IF-3 EM, IF-7`). A block diagram with errors is not compared, and the cell says
+  so (`not checked: ...`).
+- *Test results*: for each harness of *Built by*, what the person wrote in the *Result* cells of
+  its plan (`hds.ods.plan_results`, roadmap R49): `W101 FM: 40 of 40 written: "PASS" 40`, or the
+  state of the plan (`W111 EM: not exported`). The plan is read from the folder of the last export
+  of the harness, as `drc --project` reads it.
+
+Each cell names the harness and its model, so a link built and tested for the EM is not read as
+tested on the FM. The tool never says "verified" (rule 5): it shows what is built and what was
+written.
+
 It reads the folder through `hds.connection_list.load_views` (the adapter) and writes nothing next
 to the harnesses. The IDs are plain text: nothing is looked up or opened (rule 6)."""
 
@@ -26,26 +44,35 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Sequence
+import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from hds.adapter import HarnessView
+from hds.block_verify import ANY, OPEN, PROBLEM, Planned, Verification, short, verify
 from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.blocks import BlocksError, Diagram, find_blocks
 from hds.connection_list import ProjectError, load_views
 from hds.drc import items_with_reqs
 from hds.files import atomic_write, atomic_write_bytes
-from hds.ods import Sheet, table_sheet, tables_ods
+from hds.ods import PlanResults, Sheet, outputs_folder, plan_results, table_sheet, tables_ods
 from hds.pin_rows import natural_key
 from hds.reqs import LABEL, KnownRequirements, RequirementsError, load_requirements
 
-TRACE_COLUMNS = ("Requirement", "Title", "Harness", "Item")
-TRACE_WIDTHS = (40, 110, 50, 40)
+TRACE_COLUMNS = ("Requirement", "Title", "Harness", "Item", "Built by", "Test results")
+TRACE_WIDTHS = (32, 80, 40, 50, 60, 90)
 SHEET = "Trace matrix"
 NOT_TRACED = "not traced"
 UNKNOWN = f"not in {LABEL}"
-SUFFIXES = (".ods", ".tsv", ".csv")
+NOT_BUILT = "not built yet"
+NO_MODEL = "no model in common"
+NO_INTERFACE = "no interface"
+NOT_CHECKED = f"not checked: {BLOCKS_FILE} has errors (blocks check)"
+SUFFIXES = (".ods", ".tsv", ".csv", ".json")
+FORMAT = "hds-trace-matrix"  # the JSON of the matrix (R90)
+FORMAT_VERSION = 1
 
 
 def item_text(kind: str, target: str) -> str:
@@ -62,6 +89,32 @@ def title_of(rid: str, known: KnownRequirements | None) -> str:
 
 
 @dataclass(frozen=True)
+class Builder:
+    """A harness that builds the item of a row (roadmap R90): its file name, its kind (the
+    model it is for; None: no kind), `done` or `problem` (`hds.block_verify`), and what its plan
+    holds (None: not read)."""
+
+    harness: str
+    kind: str | None
+    state: str = "done"
+    results: PlanResults | None = None
+
+    @property
+    def label(self) -> str:
+        """`W101 FM`: the harness without `.yml` and its kind."""
+        return f"{short(self.harness)} {self.kind}" if self.kind else short(self.harness)
+
+    def text(self) -> str:
+        return f"{self.label} ({PROBLEM})" if self.state == PROBLEM else self.label
+
+    def results_text(self) -> str:
+        return f"{self.label}: {self.results.text()}" if self.results is not None else ""
+
+    def data(self) -> dict[str, Any]:
+        return {"harness": self.harness, "model": self.kind, "state": self.state}
+
+
+@dataclass(frozen=True)
 class TraceRow:
     requirement: str
     title: str
@@ -69,32 +122,178 @@ class TraceRow:
     # traced
     harness: str
     item: str  # `harness`, `connector J1`, `wire W1:1`, `block OBC`, ... or `not traced`
+    built: tuple[Builder, ...] = ()  # the harnesses that build the item (R90)
+    # the links of a block or an interface that no harness builds yet: (interface id, model)
+    open: tuple[tuple[str, str], ...] = ()
+    note: str = ""  # why *Built by* is not filled in (a diagram with errors, no model in common)
 
-    def cells(self) -> tuple[str, str, str, str]:
-        return (self.requirement, self.title, self.harness, self.item)
+    def built_text(self) -> str:
+        """The cell *Built by*: the harnesses with their kinds, then the links still to build."""
+        if self.note:
+            return self.note
+        parts = [", ".join(b.text() for b in self.built)] if self.built else []
+        if self.open:
+            block = self.item.startswith("block ")
+            todo = [_todo(iid, model, block) for iid, model in self.open]
+            listed = ", ".join(t for t in todo if t)
+            parts.append(f"{NOT_BUILT}: {listed}" if listed else NOT_BUILT)
+        if not parts and self.item.startswith("block "):
+            return NO_INTERFACE
+        return "; ".join(parts)
+
+    def results_text(self) -> str:
+        """The cell *Test results*: what each harness of *Built by* has in its plan."""
+        return "; ".join(t for t in (b.results_text() for b in self.built) if t)
+
+    def cells(self) -> tuple[str, str, str, str, str, str]:
+        return (
+            self.requirement,
+            self.title,
+            self.harness,
+            self.item,
+            self.built_text(),
+            self.results_text(),
+        )
+
+    def data(self) -> dict[str, Any]:
+        """The row as JSON: the four columns, `built_by` and `test_results` (R90)."""
+        out: dict[str, Any] = {
+            "requirement": self.requirement,
+            "title": self.title,
+            "harness": self.harness or None,
+            "item": self.item,
+            "built_by": [b.data() for b in self.built],
+            "not_built": [{"interface": iid, "model": model} for iid, model in self.open],
+            "test_results": [
+                {"harness": b.harness, "model": b.kind, **b.results.to_dict()}
+                for b in self.built
+                if b.results is not None
+            ],
+        }
+        if self.note:
+            out["note"] = self.note
+        return out
+
+
+def _todo(iid: str, model: str, block: bool) -> str:
+    """A link still to build in *Built by*: `IF-3 EM` in a block row, `EM` in the row of the
+    interface itself; the model `any` (a link to an EGSE, GSE or facility block) is left out."""
+    shown = "" if model == ANY else model
+    if not block:
+        return shown
+    return f"{iid} {shown}" if shown else iid
+
+
+Results = Mapping[str, PlanResults | None]  # the plan of each harness, by file name
+
+
+class _Builders:
+    """The builders of the harnesses of a folder, each plan read once and only when a row
+    needs it."""
+
+    def __init__(
+        self, folder: Path, views: Sequence[tuple[str, HarnessView]], results: Results | None
+    ) -> None:
+        self.folder = folder
+        self.views = dict(views)
+        self.given = results
+        self.read: dict[str, PlanResults | None] = {}
+
+    def results(self, harness: str) -> PlanResults | None:
+        if self.given is not None:
+            return self.given.get(harness)
+        if harness not in self.read:
+            view = self.views.get(harness)
+            self.read[harness] = (
+                None if view is None else plan_results(view, outputs_folder(self.folder, view.name))
+            )
+        return self.read[harness]
+
+    def of(self, harness: str, state: str = "done") -> Builder:
+        view = self.views.get(harness)
+        kind = view.meta.harness.kind if view is not None else None
+        return Builder(harness, kind or None, state, self.results(harness))
+
+
+def _collect(
+    planned: Sequence[Planned], builders: _Builders
+) -> tuple[tuple[Builder, ...], tuple[tuple[str, str], ...]]:
+    """The harnesses that build the planned interfaces (each once; `problem` when one of its
+    states is), and the (interface, model) that no harness builds yet."""
+    states: dict[str, str] = {}
+    todo: list[tuple[str, str]] = []
+    for p in planned:
+        for s in p.states:
+            if s.state == OPEN:
+                todo.append((p.interface.id, s.model))
+                continue
+            for h in s.harnesses:
+                if states.get(h) != PROBLEM:
+                    states[h] = s.state
+    return tuple(builders.of(h, st) for h, st in states.items()), tuple(todo)
 
 
 def harness_rows(
-    view: HarnessView, harness: str, known: KnownRequirements | None
+    view: HarnessView,
+    harness: str,
+    known: KnownRequirements | None,
+    builder: Builder | None = None,
 ) -> list[TraceRow]:
     """The rows of one harness (file name `harness`): each requirement ID of each item, in the
-    order of the sidecar."""
+    order of the sidecar. `builder`: the harness in *Built by* (None: left empty)."""
+    built = (builder,) if builder is not None else ()
     return [
-        TraceRow(rid, title_of(rid, known), harness, item_text(kind, target))
+        TraceRow(rid, title_of(rid, known), harness, item_text(kind, target), built)
         for kind, target, reqs in items_with_reqs(view.meta)
         for rid in reqs
     ]
 
 
-def diagram_rows(diagram: Diagram, known: KnownRequirements | None) -> list[TraceRow]:
+def diagram_rows(
+    diagram: Diagram,
+    known: KnownRequirements | None,
+    verification: Verification | None = None,
+    builders: _Builders | None = None,
+) -> list[TraceRow]:
     """The rows of the block diagram: each requirement ID of each block, then of each
-    interface, in the order of the file (roadmap R27)."""
+    interface, in the order of the file (roadmap R27). With the `verification` of the
+    harnesses against the diagram, *Built by* and *Test results* (R90); with `builders` but no
+    verification (a diagram with errors), *Built by* says that it was not checked."""
     rows: list[TraceRow] = []
     for kind, target, reqs in diagram.items_with_reqs():
         iface = diagram.interface(target) if kind == "interface" else None
         item = f"interface {iface.title}" if iface is not None else f"{kind} {target}"
-        rows += [TraceRow(rid, title_of(rid, known), BLOCKS_FILE, item) for rid in reqs]
+        built: tuple[Builder, ...] = ()
+        todo: tuple[tuple[str, str], ...] = ()
+        found: tuple[Planned, ...]
+        note = ""
+        if verification is not None and builders is not None:
+            if iface is not None:
+                planned = verification.planned_of(target)
+                found = (planned,) if planned is not None else ()
+                if planned is not None and not planned.states:
+                    note = NO_MODEL
+            else:
+                found = tuple(
+                    p
+                    for i in diagram.interfaces_of(target)
+                    if (p := verification.planned_of(i.id)) is not None
+                )
+            built, todo = _collect(found, builders)
+        elif builders is not None:
+            note = NOT_CHECKED
+        rows += [
+            TraceRow(rid, title_of(rid, known), BLOCKS_FILE, item, built, todo, note)
+            for rid in reqs
+        ]
     return rows
+
+
+def checked(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verification | None:
+    """The harnesses against the diagram (`blocks verify`); None while it has errors."""
+    if any(p.severity == "error" for p in diagram.check()):
+        return None
+    return verify(diagram, views)
 
 
 @dataclass(frozen=True)
@@ -135,6 +334,17 @@ class Trace:
             f"{len(self.unknown)} not in {LABEL}"
         )
 
+    def json(self) -> str:
+        """The matrix as JSON: the format, the folder, the summary and one object per row (R90)."""
+        data = {
+            "format": FORMAT,
+            "format_version": FORMAT_VERSION,
+            "folder": self.folder.resolve().name,
+            "summary": self.summary(),
+            "rows": [r.data() for r in self.rows],
+        }
+        return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
     def delimited(self, delimiter: str) -> str:
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=delimiter, lineterminator="\n")
@@ -156,19 +366,32 @@ class Trace:
         return tables_ods(self.title, (self.sheet(),))
 
 
+_UNSET: Any = object()
+
+
 def trace_of(
     folder: Path,
     views: Sequence[tuple[str, HarnessView]],
     known: KnownRequirements | None,
     diagram: Diagram | None = None,
+    verification: Verification | None = _UNSET,
+    results: Results | None = None,
 ) -> Trace:
     """The trace matrix of `views` (file name, view), the harnesses of `folder`, and of the
-    block diagram `diagram` of the folder (None: none)."""
+    block diagram `diagram` of the folder (None: none). `verification`: the harnesses against
+    the diagram (default: worked out here; None: the diagram has errors). `results`: the plan of
+    each harness by file name, as the status table read it (default: read from the folder of the
+    last export of each harness)."""
     order = {name: n for n, (name, _) in enumerate(views)}
     order[BLOCKS_FILE] = -1  # the plan of the systems engineer before the harnesses
-    rows: list[TraceRow] = diagram_rows(diagram, known) if diagram is not None else []
+    builders = _Builders(Path(folder), views, results)
+    rows: list[TraceRow] = []
+    if diagram is not None:
+        if verification is _UNSET:
+            verification = checked(diagram, views)
+        rows += diagram_rows(diagram, known, verification, builders)
     for name, view in views:
-        rows += harness_rows(view, name, known)
+        rows += harness_rows(view, name, known, builders.of(name))
     if known is not None:
         named = {r.requirement for r in rows}
         rows += [
@@ -205,25 +428,34 @@ def read_trace(folder: str | Path, config: str | Path | None = None) -> Trace:
 
 
 def write_trace(trace: Trace, path: str | Path) -> Path:
-    """Write the matrix to `path`: `.ods` (one sheet *Trace matrix*), `.tsv` or `.csv`."""
+    """Write the matrix to `path`: `.ods` (one sheet *Trace matrix*), `.tsv`, `.csv` or
+    `.json`."""
     p = Path(path)
     suffix = p.suffix.lower()
     if suffix not in SUFFIXES:
-        raise ProjectError(f"{p.name}: write the trace matrix to a .ods, .tsv or .csv file.")
+        raise ProjectError(f"{p.name}: write the trace matrix to a .ods, .tsv, .csv or .json file.")
     p.parent.mkdir(parents=True, exist_ok=True)
     if suffix == ".ods":
         atomic_write_bytes(p, trace.ods(), backup=False)
+    elif suffix == ".json":
+        atomic_write(p, trace.json(), backup=False)
     else:
         atomic_write(p, trace.delimited("\t" if suffix == ".tsv" else ","), backup=False)
     return p
 
 
 __all__ = [
+    "NOT_BUILT",
+    "NOT_CHECKED",
     "NOT_TRACED",
+    "NO_INTERFACE",
+    "NO_MODEL",
     "TRACE_COLUMNS",
     "UNKNOWN",
+    "Builder",
     "Trace",
     "TraceRow",
+    "checked",
     "diagram_rows",
     "harness_rows",
     "item_text",

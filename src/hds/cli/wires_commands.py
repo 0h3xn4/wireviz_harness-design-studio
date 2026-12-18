@@ -149,7 +149,8 @@ def project_trace(args: argparse.Namespace) -> int:
         if value is not None:
             raise UsageError(f"--trace writes the trace matrix; it does not go with {name}.")
     if Path(args.trace).suffix.lower() not in SUFFIXES:
-        raise UsageError(f"{Path(args.trace).name}: --trace writes an .ods, .tsv or .csv file.")
+        name = Path(args.trace).name
+        raise UsageError(f"{name}: --trace writes an .ods, .tsv, .csv or .json file.")
     result = read_trace(args.project, _config_dir(args.config) if args.config else None)
     _out(f"wrote {write_trace(result, args.trace)}")
     _out(result.summary())
@@ -259,8 +260,8 @@ def add_wires_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
     p.add_argument(
         "--trace",
         metavar="FILE",
-        help="with --project: write the requirement trace matrix (sidecar reqs) to .ods, .tsv "
-        "or .csv",
+        help="with --project: write the requirement trace matrix (sidecar reqs, built by, test "
+        "results) to .ods, .tsv, .csv or .json",
     )
     p.add_argument(
         "--mate",
