@@ -49,6 +49,9 @@ class EndChoice:
     device: str | None = None
     connectors: tuple[str, ...] = ()
     options: tuple[tuple[str, str | None], ...] = ()  # (connector, its interface) of the device
+    # connectors that share the interface name with another one (redundant, daisy chain): not
+    # ticked, the person chooses (HF2-23)
+    choose: tuple[str, ...] = ()
 
 
 def interfaces_of(diagram: Diagram, ids: Sequence[str]) -> list[Interface]:
@@ -89,7 +92,9 @@ def default_ends(
     diagram: Diagram, ids: Sequence[str], library: Library | None = None
 ) -> list[EndChoice]:
     """The ends of a new harness for the interfaces `ids`: per block, its library device and
-    the connectors of it whose interface name is that of a selected interface of the block."""
+    the connector of it whose interface name is that of a selected interface of the block.
+    When more than one connector has that name (a redundant pair, a daisy chain), none of them
+    is picked: they go into `choose` and the person picks one (HF2-23)."""
     chosen = interfaces_of(diagram, ids)
     out = []
     for block in blocks_of(chosen):
@@ -99,8 +104,15 @@ def default_ends(
             continue
         names = [i.name for i in chosen if block in i.ends and i.name]
         options = tuple((e.connector, e.connector_meta.interface) for e in device.entries)
-        picked = tuple(c for c, iface in options if any(same_name(iface, n) for n in names))
-        out.append(EndChoice(block, device.name, picked, options))
+        picked: list[str] = []
+        choose: list[str] = []
+        for n in names:
+            having = [c for c, iface in options if same_name(iface, n)]
+            (picked if len(having) == 1 else choose).extend(having)
+        picked = [c for c in dict.fromkeys(picked) if c not in choose]
+        out.append(
+            EndChoice(block, device.name, tuple(picked), options, tuple(dict.fromkeys(choose)))
+        )
     return out
 
 

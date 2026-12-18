@@ -333,8 +333,9 @@ def test_the_templates_found_must_hold_every_template(tmp_path: Path) -> None:
     part.parent.mkdir()
     part.write_text("connectors:\n  - &amphenol_865609PLTXLF_24_28 {pincount: 9}\n", "utf-8")
     assert find_templates(harness, templates_needed(harness)) == []  # 1 of 3: not enough
-    # a file chosen before (extra) is read too
-    assert find_templates(harness, templates_needed(harness), [TEMPLATES]) == [TEMPLATES]
+    # a file chosen before (extra) is read too, for the templates that the file next to the
+    # harness does not define (HF2-06: the file next to the harness comes first)
+    assert find_templates(harness, templates_needed(harness), [TEMPLATES]) == [part, TEMPLATES]
 
 
 def test_templates_files_come_before_the_files_that_use_them(tmp_path: Path) -> None:

@@ -279,13 +279,14 @@ def test_cli_import_tool(tool: Path, tmp_path: Path, capsys: pytest.CaptureFixtu
     out = tmp_path / "result" / "example.yml"
     args = ["import-tool", str(tool / "EXAMPLE_harness.yaml"), "-o", str(out)]
     code, text, err = run([*args, "--templates", str(tool / "templates")], capsys)
-    assert code == 0, err
+    assert code == 3, err  # written, but a length without a unit is left (HF2-18)
     assert "note: metadata.company: the logo file templates/logo/example.png" in text
-    assert text.splitlines()[-3:] == [
+    assert text.splitlines()[-4:-1] == [
         f"wrote {out}",
         f"wrote {out.with_name('example.meta.yaml')}",
         f"wrote {out.parent / 'resources' / 'EX-D9F.png'}",
     ]
+    assert "--length-unit" in text.splitlines()[-1]
     assert sorted(p.name for p in out.parent.rglob("*")) == [
         "EX-D9F.png",
         "example.meta.yaml",
@@ -393,11 +394,11 @@ def test_cli_import_tool_reads_a_misaligned_list_by_position_only_when_asked(
     args = ["import-tool", str(tool / "EXAMPLE_harness.yaml"), "--templates"]
     args += [str(tool / "templates"), "-o", str(out)]
     code, text, err = run(args, capsys)
-    assert code == 0, err
+    assert code == 3, err  # a length without a unit is left (HF2-18)
     assert "pinlevel has 3 values for 4 pins, so it is left out" in text
     assert BOX_NEW not in load_meta(out.with_name("example.meta.yaml")).pins
     code, text, err = run([*args, "--by-position"], capsys)
-    assert code == 0, err
+    assert code == 3, err  # a length without a unit is left (HF2-18)
     assert "pinlevel has 3 values for 4 pins. They are read in" in text
     pins = load_meta(out.with_name("example.meta.yaml")).pins[BOX_NEW]
     assert {p: r.level for p, r in pins.items()} == {"1": "5V", "2": "5V", "3": "GND"}

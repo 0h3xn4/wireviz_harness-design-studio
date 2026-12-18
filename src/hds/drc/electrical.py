@@ -384,15 +384,16 @@ def names_pair(ctx: Ctx, x: Node, y: Node) -> bool:
     one line, as the project writes them (`Ctx.naming`), also once the name of the far device is
     taken off (`partner_relation`, as Connect by signal names reads it)."""
     sx, sy = ctx.signal(x), ctx.signal(y)
-    return bool(
-        signal_relation(sx, sy, ctx.naming)
-        or partner_relation(sx, sy, ctx.device(x[0]), ctx.device(y[0]), ctx.naming)
-    )
+    dx, dy = ctx.device(x[0]), ctx.device(y[0])
+    naming = ctx.naming.at(dx, dy)  # with the endings of these devices only (HF2-20)
+    return bool(signal_relation(sx, sy, naming) or partner_relation(sx, sy, dx, dy, naming))
 
 
 def _hint(ctx: Ctx, x: Node, y: Node) -> str:
-    """`. If both ICDs mean the same line, add ...` when `naming.json` could pair the names."""
-    hint = naming_hint(ctx.signal(x), ctx.signal(y), ctx.naming)
+    """`. If both ICDs mean the same line, add ...` when `naming.json` could pair the names:
+    for the device that writes its names its own way, when the pins name their devices."""
+    dx, dy = ctx.device(x[0]), ctx.device(y[0])
+    hint = naming_hint(ctx.signal(x), ctx.signal(y), ctx.naming.at(dx, dy), dx, dy)
     return f". If both ICDs mean the same line, {hint}" if hint else ""
 
 
