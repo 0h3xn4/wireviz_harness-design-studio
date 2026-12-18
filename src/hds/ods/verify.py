@@ -24,8 +24,10 @@ the bytes of the file and checks:
    worked out here again with fractions); the strip length at each wire
    end; the lines of the contact parts and of the open ends under the WireViz BOM; the crimp tool
    of the contact part of each pin (from a reviewed `config/parts.json`); the labels in the label
-   format of `config/plan.json` (the sidecar label, HARNESS:DEVICE:DEVICE CONNECTOR, or the type
-   before it: TYPE [HARNESS:DEVICE:DEVICE CONNECTOR]), also in
+   format of `config/plan.json` (by default the typed label, else MPN [HARNESS:DEVICE:DEVICE
+   CONNECTOR]; the sidecar label, HARNESS:DEVICE:DEVICE CONNECTOR, the type or the MPN before
+   it, or the team's pattern with `{no}` for the signals left open on purpose:
+   `hds.ods.verify53.label_of`), also in
    the heading of a connector block, and the label of the harness (sidecar `harness.label`) in the
    first row of *Labels*. *Review* is worked out again from the rule report (`hds.drc.run_drc`),
    the `to fill in` cells of the other sheets and the sources; *Start here* from the open ends,
@@ -84,14 +86,12 @@ from hds.adapter import CableView, ConnectorView, HarnessView, WireView, snapsho
 from hds.colours import COLOUR_HEX, COLOUR_NAMES
 from hds.config import (
     ConfigError,
-    format_label,
-    label_pattern_fields,
     library_entry_candidates,
     library_folder,
     pairs_names,
 )
 from hds.drc import DrcReport, run_drc
-from hds.ods.verify53 import Expect, front_expected
+from hds.ods.verify53 import Expect, front_expected, label_of
 from hds.reqs import RequirementsError, load_requirements
 from hds.vocabulary import Types
 from wireviz import __version__ as WIREVIZ_VERSION
@@ -136,7 +136,6 @@ NOTE = (
 CUT = "Cut length [mm] (rear to rear)"
 CUT_NOTE = f"{NOTE} {CUT}: the length less the depth (depth_mm) of each end measured to the face."
 MM = {"mm": 1, "cm": 10, "m": 1000}
-LABEL_FORMATS = ("sidecar", "harness_device_connector", "type_harness_device_connector")
 NOT_CONNECTED = "not connected"
 PLAN_INPUTS = ("derating", "emc", "segregation", "parts", "plan", "colours")  # of a plan
 # The headings of the `to fill in` cells that manufacture needs (counted first on Start here).
@@ -275,30 +274,6 @@ def _parts(view: HarnessView) -> dict[str, dict[str, Any]]:
     )
 
 
-def _label(view: HarnessView, c: ConnectorView) -> str:
-    """The label of a connector, "" when the sidecar format has none."""
-    f = view.config.file("plan")
-    fmt = f.data.get("label_format") if f.present and not f.placeholder else None
-    device, plug = c.meta.mates_device or c.meta.mates_harness, c.meta.mates_connector
-    if isinstance(fmt, str) and label_pattern_fields(fmt) is not None:  # the team's pattern
-        values = {
-            "harness": view.name,
-            "device": device or TO_FILL,
-            "connector": plug or TO_FILL,
-            "id": c.id,
-            "type": c.type or TO_FILL,
-            "label": c.meta.label or TO_FILL,
-        }
-        return format_label(fmt, values)
-    if fmt not in LABEL_FORMATS[1:]:
-        return c.meta.label or ""
-    if not device and not plug:
-        where = f"{view.name}:{c.id}"
-    else:
-        where = ":".join((view.name, device or TO_FILL, plug or TO_FILL))
-    return where if fmt == LABEL_FORMATS[1] else f"{c.type or TO_FILL} [{where}]"
-
-
 def _mates(device: str | None, harness: str | None) -> str:
     """As `hds.ods.plan.mates_text`, written again so that the check does not trust the plan."""
     if device:
@@ -324,8 +299,8 @@ def _heading(view: HarnessView, cid: str, pinout: bool) -> str:
             f"mates: {_mates(m.mates_device, m.mates_harness)} / {m.mates_connector or TO_FILL}",
             "length to: " + (m.length_to or TO_FILL),
         ]
-        if _label(view, c):
-            words.append("label: " + _label(view, c))
+        if label_of(view, c):
+            words.append("label: " + label_of(view, c))
     if pinout:
         words += [
             "manufacturer: " + (m.manufacturer or TO_FILL),
@@ -888,7 +863,7 @@ def _labels(view: HarnessView) -> Rows:
             f"{kind} ({view.config.types.kind_name(kind) or kind})" if kind else TO_FILL,
         ),
     ]
-    rows += [(c.id, "connector", "", "", _given(_label(view, c))) for c in _plugs(view)]
+    rows += [(c.id, "connector", "", "", _given(label_of(view, c))) for c in _plugs(view)]
     for w in sorted(view.wires(), key=_wire_order):
         wid, text = f"{w.cable}:{w.wire}", _wire_label(w)
         cls = (_given(w.meta.emc_class),) if emc else ()  # no class cell on the other rows

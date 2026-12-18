@@ -30,8 +30,10 @@ pin code) is not shown, or the table is empty with the 5.3 text (`No backshells.
   *used Connectors*, *used Cable Types* (the sidecar `part_id` of the wires) and *used
   Backshells*; one block per connector of the near end with the *Device Side* (from the
   `CON_...` sheet, when the connector mates a device: sidecar `mates_device` and
-  `mates_connector`) and the *Harness Side* (pinout, function, direction as the device sees
-  its pin, colour, cable type, shielding, length in mm from rear to rear, level, and the far end:
+  `mates_connector`) and the *Harness Side* (under its title the connector label of the plan,
+  `hds.ods.plan.connector_label`; without one TYPE [HARNESS:DEVICE:CONNECTOR] as in 5.3; then
+  pinout, function, direction as the device sees its pin, colour, cable type, shielding,
+  length in mm from rear to rear, level, and the far end:
   cable type, colour, direction of the far device pin, function and the far pin in the column of
   its connector); *Further wires* (each wire that ends on no near row); the sums per cable type;
   the reference pinout of each far box connector with *Used in Row*.
@@ -75,6 +77,7 @@ from hds.ods.plan import (
     MM_PER_UNIT,
     SHEETS,
     TO_FILL,
+    connector_label,
     cut_length,
     page_breaks,
     print_scale,
@@ -934,7 +937,10 @@ class _HarnessSheet:
             g.put(row + 4, COL_F, con.description, Style(), _there(con.name, 10, 1))
         g.put(row + 3, COL_H, "Harness Side", BOLD)
         ctype = connector_type(c)
-        if box is not None and con is not None:
+        label = connector_label(view, c)
+        if label:  # the connector label of the plan (R100), as on Labels and the canvas
+            g.put(row + 4, COL_H, label, BOLD)
+        elif box is not None and con is not None:
             value = f"{ctype} [{view.name}:{con.device}:{box.connector}]"
             formula = (
                 f'{_text(ctype + " [")}&{_here(5, COL_N)}&":"&{_there(con.name, 0, 1)}'

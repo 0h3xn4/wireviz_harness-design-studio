@@ -29,8 +29,9 @@ import json
 import math
 import re
 import string
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Container, Mapping, Sequence
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -54,18 +55,38 @@ CONFIG_FILES = ("derating", "emc", "segregation", "parts", "plan", "naming", "co
 # (`pairs_names`): the provenance of an export lists it only when it holds one of them, and a
 # release does not need it.
 OUTPUT_FILES = ("derating", "emc", "segregation", "parts", "plan", "colours")
-# The label formats of the harness plan (`plan.json` `label_format`); the first is the default.
-# `sidecar`: the label of the sidecar. `harness_device_connector`: a connector label
-# HARNESS:DEVICE:DEVICE CONNECTOR, for example W001:MTQ1:J01. `type_harness_device_connector`:
-# the WireViz connector type before it, CONNECTOR TYPE [HARNESS:DEVICE:DEVICE CONNECTOR], for
-# example CONN-EX-25 [H1:CDH:J3].
-LABEL_FORMATS = ("sidecar", "harness_device_connector", "type_harness_device_connector")
+# The label formats of the harness plan (`plan.json` `label_format`). Without a format (no
+# `plan.json`, a placeholder, or no key) the label is the sidecar `label` when one is typed, else
+# the label of `mpn_harness_device_connector` (`LABEL_DEFAULT`, roadmap R100): a typed label is
+# never lost. `sidecar`: the label of the sidecar, or none. `harness_device_connector`: a
+# connector label HARNESS:DEVICE:DEVICE CONNECTOR, for example W001:MTQ1:J01.
+# `type_harness_device_connector`: the WireViz connector type before it, CONNECTOR TYPE
+# [HARNESS:DEVICE:DEVICE CONNECTOR], for example CONN-EX-25 [H1:CDH:J3].
+# `mpn_harness_device_connector`: the manufacturer part number before it (field `mpn`), for
+# example EX-MD25S-01 [H1:CDH:J3], the form AIT teams write on the sleeve.
+LABEL_FORMATS = (
+    "sidecar",
+    "harness_device_connector",
+    "type_harness_device_connector",
+    "mpn_harness_device_connector",
+)
+LABEL_DEFAULT = ""  # `label_format` when plan.json gives none: the typed label, else the MPN form
+# One example text of each format, for the Config window and the error text (EXAMPLE values).
+LABEL_EXAMPLES = {
+    "sidecar": "the label typed in the sidecar, or none",
+    "harness_device_connector": "H1:CDH:J3",
+    "type_harness_device_connector": "CONN-EX-25 [H1:CDH:J3]",
+    "mpn_harness_device_connector": "EX-MD25S-01 [H1:CDH:J3]",
+}
 # A label format may also be a pattern of the team's own, with these fields in braces, such as
 # "{harness}-{device}/{connector}" or "{type} ({harness}.{id})": `harness` the harness name,
 # `device` the device (or the harness of an inline connector) it plugs into, `connector` the
 # device connector, `id` the connector name in the harness, `type` its WireViz type, `label`
-# its sidecar label. A field without a value shows `to fill in`.
-LABEL_FIELDS = ("harness", "device", "connector", "id", "type", "label")
+# its sidecar label, `mpn` the WireViz `mpn` of the connector (else the `part_number` of its
+# sidecar `part_id` in a reviewed `parts.json`), `no` the signals that are left open on purpose
+# ("no SGND", `label_not_connected`). A field without a value shows `to fill in`; `no` is empty
+# then, and the spaces at the end of the label go.
+LABEL_FIELDS = ("harness", "device", "connector", "id", "type", "label", "mpn", "no")
 LABEL_EXAMPLE = "{harness}-{device}/{connector}"
 # The cover of the harness plan (the 5.3 sheet *Cover*): the team's document number, release,
 # company and contact information (`plan.json`). Each is a text, and it may hold these fields in
@@ -395,8 +416,67 @@ def cover_texts(config: Config, values: Mapping[str, str]) -> dict[str, str | No
 
 
 def format_label(pattern: str, values: Mapping[str, str]) -> str:
-    """The label of a pattern (`label_pattern_fields`) with `values` for its fields."""
-    return pattern.format_map({k: values.get(k, "") for k in LABEL_FIELDS})
+    """The label of a pattern (`label_pattern_fields`) with `values` for its fields; the spaces
+    at the end go (an empty `{no}` at the end)."""
+    return pattern.format_map({k: values.get(k, "") for k in LABEL_FIELDS}).rstrip()
+
+
+LABEL_TO_FILL = "to fill in"
+
+
+def connector_label_text(fmt: str, values: Mapping[str, str | None]) -> str | None:
+    """The label of a connector in the label format `fmt` (`label_format`), from `values`: the
+    fields of `LABEL_FIELDS`, None or "" for a field without a value (`no`: the text of
+    `not_connected_text`). None when the format gives no label (`sidecar` without a label).
+
+    The bracket formats name the harness, the device (`device`) and the device connector
+    (`connector`), `to fill in` for the one of the two that is missing, and HARNESS:ID for a
+    connector that plugs into nothing. The default (`LABEL_DEFAULT`) is the sidecar label when
+    one is typed, else `mpn_harness_device_connector`."""
+
+    def given(key: str) -> str:
+        return values.get(key) or ""
+
+    label = given("label")
+    if fmt == "sidecar" or (fmt == LABEL_DEFAULT and label):
+        return label or None
+    if fmt not in LABEL_FORMATS and fmt != LABEL_DEFAULT:
+        filled = {k: given(k) or LABEL_TO_FILL for k in LABEL_FIELDS}
+        filled["no"] = given("no")
+        return format_label(fmt, filled)
+    device, plug = given("device"), given("connector")
+    if not device and not plug:
+        place = f"{given('harness')}:{given('id')}"
+    else:
+        place = f"{given('harness')}:{device or LABEL_TO_FILL}:{plug or LABEL_TO_FILL}"
+    if fmt == "harness_device_connector":
+        return place
+    front = given("type") if fmt == "type_harness_device_connector" else given("mpn")
+    return f"{front or LABEL_TO_FILL} [{place}]"
+
+
+def not_connected_text(
+    patterns: Sequence[str], pins: Sequence[str], signals: Mapping[str, str], wired: Container[str]
+) -> str:
+    """The field `no` of a connector label: "no SGND" for each signal (in pin order, once) of a
+    pin of `pins` that matches one of `patterns` (`label_not_connected`, fnmatch, case matters)
+    and has no wire (not in `wired`), joined by ", "; "" when there is none."""
+    found: dict[str, None] = {}
+    for pin in pins:
+        signal = signals.get(pin, "")
+        if signal and pin not in wired and any(fnmatchcase(signal, p) for p in patterns):
+            found[signal] = None
+    return ", ".join(f"no {s}" for s in found)
+
+
+def label_mpn(mpn: object, part_id: str | None, parts: Mapping[str, Mapping[str, Any]]) -> str:
+    """The field `mpn` of a connector label: the WireViz `mpn` of the connector, else the
+    `part_number` of its sidecar `part_id` in `parts` (`reviewed_parts`), else ""."""
+    text = " ".join(str(mpn).split()) if mpn is not None else ""
+    if text:
+        return text
+    number = parts.get(part_id or "", {}).get("part_number") if part_id else None
+    return " ".join(str(number).split()) if isinstance(number, (str, int, float)) else ""
 
 
 def _label_format(v: object) -> bool:
@@ -581,14 +661,23 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
     ),
     ("plan", "label_format"): ValueCheck(
         _label_format,
-        f"one of {', '.join(LABEL_FORMATS)}, or a pattern of your own with the fields "
-        f"{', '.join('{' + f + '}' for f in LABEL_FIELDS)}, such as {LABEL_EXAMPLE}",
+        "one of "
+        + ", ".join(f"{k} ({LABEL_EXAMPLES[k]})" for k in LABEL_FORMATS)
+        + ", or a pattern of your own with the fields "
+        f"{', '.join('{' + f + '}' for f in LABEL_FIELDS)}, such as {LABEL_EXAMPLE}; "
+        "leave it out for the default: the typed label, else mpn_harness_device_connector",
         {
             "anyOf": [
                 {"enum": list(LABEL_FORMATS)},
                 {"type": "string", "pattern": r"\{(" + "|".join(LABEL_FIELDS) + r")\}"},
             ]
         },
+    ),
+    ("plan", "label_not_connected"): ValueCheck(
+        _names,
+        'a list of signal-name patterns (fnmatch, case matters), for example ["SGND*"]: the '
+        "field {no} of a label names each such signal that is left open on purpose",
+        {"type": "array", "minItems": 1, "items": TEXT},
     ),
     **{
         ("plan", key): ValueCheck(
@@ -977,11 +1066,19 @@ def _check_parts(fname: str, data: dict[str, Any]) -> None:
 
 def label_format(config: Config) -> str:
     """The label format of the harness plan: `plan.json` `label_format` when a person has reviewed
-    the file (a name of `LABEL_FORMATS` or a pattern of the team), else the default (the first
-    of `LABEL_FORMATS`)."""
+    the file (a name of `LABEL_FORMATS` or a pattern of the team), else `LABEL_DEFAULT` (the
+    typed label, else the MPN form)."""
     f = config.file("plan")
     fmt = f.values().get("label_format") if f.usable else None
-    return fmt if isinstance(fmt, str) and _label_format(fmt) else LABEL_FORMATS[0]
+    return fmt if isinstance(fmt, str) and _label_format(fmt) else LABEL_DEFAULT
+
+
+def label_not_connected(config: Config) -> tuple[str, ...]:
+    """`plan.json` `label_not_connected` (signal-name patterns, fnmatch) when a person has
+    reviewed the file, else none: the field `no` of a label is then empty."""
+    f = config.file("plan")
+    v = f.values().get("label_not_connected") if f.usable else None
+    return tuple(str(x) for x in v) if _names(v) and isinstance(v, list) else ()
 
 
 def signal_colours(config: Config) -> dict[str, list[str]] | None:

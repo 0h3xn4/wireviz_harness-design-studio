@@ -125,7 +125,7 @@ def test_the_connector_label_is_a_strict_sidecar_field() -> None:
 @pytest.mark.parametrize(
     "data, message",
     [
-        ({"label_format": "standard"}, "label_format: give one of sidecar, harness_device"),
+        ({"label_format": "standard"}, "label_format: give one of sidecar .*, harness_device"),
         ({"label_format": 1}, "label_format: give one of"),
         ({"labels": "sidecar"}, "labels: unknown key"),
     ],
@@ -145,10 +145,10 @@ def test_the_crimp_tool_of_a_part_is_a_text(tmp_path: Path, tool: object) -> Non
 
 
 def test_the_label_format_is_opt_in(tmp_path: Path) -> None:
-    assert label_format(load_config(None)) == "sidecar"
+    assert label_format(load_config(None)) == ""  # the default: typed label, else MPN (R100)
     path = tmp_path / "plan.json"
     path.write_text('{"placeholder": true, "label_format": "harness_device_connector"}')
-    assert label_format(load_config(tmp_path)) == "sidecar"  # not reviewed: not used
+    assert label_format(load_config(tmp_path)) == ""  # not reviewed: not used
     path.write_text('{"placeholder": false, "label_format": "harness_device_connector"}')
     assert label_format(load_config(tmp_path)) == "harness_device_connector"
 
@@ -360,7 +360,7 @@ def test_a_placeholder_parts_file_gives_no_crimp_tool(bench: Path) -> None:
 
 
 def test_the_labels_sheet_in_the_sidecar_format(bench: Path) -> None:
-    sheets = sheets_of(plan_bytes(view_of_bench(bench)))
+    sheets = sheets_of(plan_bytes(view_of_bench(bench, "sidecar")))
     rows = sheets["Labels"]
     assert rows[2] == ["Item", "Kind", "End", "At", "Label"]
     data = body(rows)
@@ -547,7 +547,10 @@ def test_a_moved_or_removed_page_break_is_found(tmp_path: Path) -> None:
     "change, message",
     [
         (sub(r">TOOL-EX-01 \(EXAMPLE\)<", ">TOOL-EX-99<"), "Pinout I"),
-        (sub(r">J1 TO OBC \(EXAMPLE\)<", ">J1 TO PCDU<"), "Labels E6"),
+        (  # the harness sheet of the 5.3 layout shows the label too (R100)
+            sub(r'(table:name="Labels".*?)>J1 TO OBC \(EXAMPLE\)<', r"\1>J1 TO PCDU<"),
+            "Labels E6",
+        ),
         (sub(r">Contact part C-EX-02<", ">Contact part C-EX-09<"), "BOM B"),
         (sub(r'office:value="5.5"><text:p>5.5<', 'office:value="7"><text:p>7<'), "Production O"),
         (
