@@ -55,8 +55,8 @@ SEVERAL = "\x00several"  # the data of the entry "(several values)"; no name hol
 
 class MixedTick(QCheckBox):
     """The tick of a model: ticked (every selected block that can have models has it), a
-    square (only some) or empty. A click ticks it (the model is added to each block) or, when ticked, clears it (the
-    model is taken away); it never goes back to the square."""
+    square (only some) or empty. A click ticks it (the model is added to each block) or, when
+    ticked, clears it (the model is taken away); it never goes back to the square."""
 
     def __init__(self, text: str) -> None:
         super().__init__(text)
@@ -174,21 +174,7 @@ class SeveralPage(QWidget):
         self.form.setRowVisible(self.reqs_now, all_typed)
         self.form.setRowVisible(self.req_box, all_typed)
         if only_blocks:
-            from hds.gui.block_properties import type_icon, type_text
-
-            offered_b = d.types.offered_block_types([b.type for b in blocks])
-            self._choose(
-                self.type,
-                [(type_text(t), t.key) for t in offered_b],
-                [b.type for b in blocks],
-            )
-            first = 1 if self.type.itemData(0) == SEVERAL else 0
-            for n, t in enumerate(offered_b):
-                self.type.setItemIcon(n + first, type_icon(d.types, t))
-            self._fill_models(d, blocks)
-            parents: list[tuple[str, str | None]] = [(S.BLK_TOP, None)]
-            parents += [(s.name, s.name) for s in d.subsystems]
-            self._choose(self.subsystem, parents, [b.subsystem for b in blocks])
+            self._fill_blocks(d, blocks)
         elif only_links:
             from hds.gui.block_properties import type_text
 
@@ -197,19 +183,36 @@ class SeveralPage(QWidget):
                 self.type, [(type_text(t), t.key) for t in offered_i], [i.type for i in links]
             )
         if all_typed:
-            every = list(dict.fromkeys(r for x in typed for r in x.reqs))
-            common = [r for r in every if all(r in x.reqs for x in typed)]
-            some = [r for r in every if r not in common]
-            lines = []
-            if common:
-                lines.append(S.MULTI_REQS_ALL.format(ids=reqs_text(tuple(common))))
-            if some:
-                lines.append(S.MULTI_REQS_SOME.format(ids=reqs_text(tuple(some))))
-            self.reqs_now.setText("\n".join(lines) if lines else S.MULTI_REQS_NONE)
+            self._fill_reqs(typed)
         self._fill_fields(d, typed if (only_blocks or only_links) else [])
         notes = {x.notes or "" for x in items}
         self.notes.setText(next(iter(notes)) if len(notes) == 1 else "")
         self.notes.setPlaceholderText(S.MULTI_SEVERAL if len(notes) > 1 else "")
+
+    def _fill_blocks(self, d: Diagram, blocks: list[Block]) -> None:
+        from hds.gui.block_properties import type_icon, type_text
+
+        offered = d.types.offered_block_types([b.type for b in blocks])
+        self._choose(self.type, [(type_text(t), t.key) for t in offered], [b.type for b in blocks])
+        first = 1 if self.type.itemData(0) == SEVERAL else 0
+        for n, t in enumerate(offered):
+            self.type.setItemIcon(n + first, type_icon(d.types, t))
+        self._fill_models(d, blocks)
+        parents: list[tuple[str, str | None]] = [(S.BLK_TOP, None)]
+        parents += [(s.name, s.name) for s in d.subsystems]
+        self._choose(self.subsystem, parents, [b.subsystem for b in blocks])
+
+    def _fill_reqs(self, typed: list[Block | Interface]) -> None:
+        """The IDs that every item has and those that only some have."""
+        every = list(dict.fromkeys(r for x in typed for r in x.reqs))
+        common = [r for r in every if all(r in x.reqs for x in typed)]
+        some = [r for r in every if r not in common]
+        lines = []
+        if common:
+            lines.append(S.MULTI_REQS_ALL.format(ids=reqs_text(tuple(common))))
+        if some:
+            lines.append(S.MULTI_REQS_SOME.format(ids=reqs_text(tuple(some))))
+        self.reqs_now.setText("\n".join(lines) if lines else S.MULTI_REQS_NONE)
 
     @staticmethod
     def _choose(
