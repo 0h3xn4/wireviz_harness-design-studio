@@ -9,11 +9,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QFormLayout,
+    QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
@@ -80,6 +81,21 @@ def _value_text(value: object) -> str:
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
 
 
+class _Outcome(QLabel):
+    """The outcome of the last action: a wrapped line that takes no room while it is empty (an
+    empty line left a gap under the folder actions: VIS3-24)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWordWrap(True)
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.setVisible(False)
+
+    def setText(self, text: str) -> None:  # noqa: N802 (Qt name)
+        super().setText(text)
+        self.setVisible(bool(text))
+
+
 class ConfigDialog(Dialog):
     """Choose the config folder, write an opt-in standard profile (the list `profile`), import a
     parts list, set or unset one key (the planner of `config --set`).
@@ -105,8 +121,6 @@ class ConfigDialog(Dialog):
         if folder is not None:
             self.folder.edit.setText(str(folder))
         self.box.addWidget(self.folder)
-        self.outcome = note_label()
-        self.box.addWidget(self.outcome)
         self.use_button = QPushButton(S.USE_FOLDER)
         mark(self.use_button, "primary")
         self.profile = QComboBox()  # the opt-in standard profiles (`config.PROFILES`)
@@ -121,9 +135,13 @@ class ConfigDialog(Dialog):
         self.profile_button.clicked.connect(self.write_profile)
         self.parts_button.clicked.connect(self.choose_parts)
         close.clicked.connect(self.close)
-        buttons = _button_row(self.use_button, self.profile_button, self.parts_button, close)
+        # the three folder actions right under the folder they act on; their outcome under
+        # them; Close alone at the bottom (it stood between the folder and the keys: VIS3-24)
+        buttons = _button_row(self.use_button, self.profile_button, self.parts_button)
         buttons.insertWidget(2, self.profile)  # after the stretch and Use folder
         self.box.addLayout(buttons)
+        self.outcome = _Outcome()
+        self.box.addWidget(self.outcome)
         self.key = QComboBox()
         self.key.addItems(edit_targets())
         self.key.setAccessibleName(S.KEY)
@@ -151,6 +169,9 @@ class ConfigDialog(Dialog):
         self.box.addLayout(_button_row(self.set_button, self.unset_button))
         self.library = note_label()
         self.box.addWidget(self.library)
+        self.close_button = close
+        self.box.addStretch(1)
+        self.box.addLayout(_button_row(close))
         self.show_value()
 
     def present(self) -> None:

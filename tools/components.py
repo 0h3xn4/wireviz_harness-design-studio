@@ -588,6 +588,7 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.meta": ("`<harness>.meta.yaml`", "`Meta`, and the sidecar as text"),
     "hds.ods": ("`HarnessView`", "The harness plan and its check"),
+    "hds.ods.fit": ("A text, a column width", "The lines of a wrapped cell, the row height"),
     "hds.ods.odf": ("Sheets of cells", "An `.ods` file"),
     "hds.ods.layout53": ("`HarnessView`", "The sheets of the 5.3 layout of the plan"),
     "hds.ods.plan": ("`HarnessView`, its `DrcReport`", "The harness plan (`.ods`)"),
