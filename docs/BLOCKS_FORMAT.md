@@ -166,7 +166,7 @@ On the System tab, choose **Lines** in the **Properties** when nothing is select
 
 ## Your own types
 
-The shipped block types, models, interface types, harness kinds and pin terminations are defaults, not a closed list. A project adds its own, changes them and removes them in the optional file `config/types.json` of its config folder, or in the Workbench with **Diagram > Types of the project…** on the System tab (and **Design > Types of the project…**), or with the command [`types`](CLI.md#harness-design-studio-types).
+The shipped block types, models, interface types, harness kinds, pin terminations and pigtail colour codes are defaults, not a closed list. A project adds its own, changes them and removes them in the optional file `config/types.json` of its config folder, or in the Workbench with **Diagram > Types of the project…** on the System tab (and **Design > Types of the project…**), or with the command [`types`](CLI.md#harness-design-studio-types).
 
 ```json
 {
@@ -179,7 +179,8 @@ The shipped block types, models, interface types, harness kinds and pin terminat
   "models": {"PFM": {"name": "protoflight model"}},
   "interface_types": {"optical": {"name": "optical fibre", "colour": "#0b7285", "width": 2, "dashes": [4, 2]}},
   "harness_kinds": {"Vibration": {"name": "vibration test harness"}},
-  "terminations": {"IDC": {"name": "insulation displacement", "crimped": false}}
+  "terminations": {"IDC": {"name": "insulation displacement", "crimped": false}},
+  "colour_codes": {"EX-MAKER-9": {"name": "EXAMPLE maker 9-way", "colours": ["BK", "BN", "RD", "OG", "YE", "GN", "BU", "VT", "GY"], "source": "EXAMPLE data sheet"}}
 }
 ```
 
@@ -191,6 +192,7 @@ The shipped block types, models, interface types, harness kinds and pin terminat
 | `harness_kinds` | `name`, `hidden`: a kind that is no model (a test harness). |
 | `harness_fields` | Not a section of names but a list: the own fields of the harnesses (serial number, cable maker, test house …), each `name`, `unit`, `kind` (`text` or `number`) and `kinds` (the harness kinds that have it; none: every kind). The values go under `harness.fields` of the sidecar. See [Own fields of a harness](META_FORMAT.md#own-fields-of-a-harness). |
 | `terminations` | `name`, `crimped` (`true`, the default: the harness plan shows the crimp tool of the contact part from `parts.json`; `false`: no crimp tool, as `solder`), `hidden`. The shipped ones are `crimp` and `solder`. A termination is the sidecar `termination` of a pin (and the kind of a splice or a joint). |
+| `colour_codes` | `name`, `colours` (the WireViz colour code of the lead of each pin, pin 1 first; `WHBKBN` is white with black and brown stripes; needed for a new code), `source` (where the list comes from), `hidden`. The shipped one is `MIL-STD-681`, pins 1 to 100 (Glenair, *MIL-STD-681 Color Code Chart for Micro-D Connectors*); an entry `MIL-STD-681` with `colours` changes it. A code is the sidecar `pigtail` of a connector: see [Pigtail colour codes](META_FORMAT.md#pigtail-colour-codes). In the Workbench: section *Pigtail colour codes*, **Add…** or **Edit…** (*Colours by pin*, *Source*); on the command line `types add colour_codes NAME --colours 'BK BN RD' --source TEXT` and `types code NAME 'BK BN RD'`. |
 
 The key of an entry is the name that the files write (`type: lab`, `models: [PFM]`, `harness.kind: Vibration`, `termination: IDC`): a text that is not empty, with no spaces at the ends, no comma and no line break; a model or a kind is a folder name too (`config/kinds/<KIND>/`), so it has none of `/ \ : * ? " < > |`. An entry with the key of a shipped name changes its text or colour; `hidden: true` keeps it out of the choices of the Workbench (a file that uses it still works). An unknown key or a wrong value is an error that names the file and the value. The file holds names and colours only, no engineering values.
 
@@ -209,7 +211,7 @@ The tool works offline: a picture of the team is read as a file and nothing else
 
 Choose the picture in **Types of the project…** (**Edit…** of a block type, **Picture**): the pictures of the tool, those in `config/icons/`, or **Add an SVG file…**, which checks the file at once and copies it into `config/icons/` when the change is written (a different file of the same name there is never replaced). The table of the window shows each block type with its colour and its picture, and the **Add** menu and the **Type** box of a block show them too. On the command line: `types add block_types wheel --models --icon reaction_wheel`, `types picture egse test_rack`, `types picture pcdu ~/pictures/pcdu.svg` (copies the file into `config/icons/`) and `types picture pcdu none`. A Workbench older than 6.24 refuses a `config/types.json` that uses `icon`, as it refuses any key it does not know.
 
-**Rename and remove carry through.** `types rename` (or **Rename…** in the Workbench) changes a name everywhere in the project folder: `config/types.json`, `system.blocks.yaml`, the `harness.kind` and the pin `termination` values of each sidecar (only those values change; comments and layout stay) and the kind folder `config/kinds/<KIND>/`. A shipped name stays hidden and its copy takes the new name. Onto a name that is already there, the two become one. `types remove` takes a name out (a shipped one is hidden); a name that a file still uses needs `--replace-with`, which takes its place everywhere. The harness `.yml` files never change: WireViz holds none of these names. Another project folder that shares the config folder keeps the old name; the command says so.
+**Rename and remove carry through.** `types rename` (or **Rename…** in the Workbench) changes a name everywhere in the project folder: `config/types.json`, `system.blocks.yaml`, the `harness.kind`, the pin `termination` and the connector `pigtail` values of each sidecar (only those values change; comments and layout stay) and the kind folder `config/kinds/<KIND>/`. A shipped name stays hidden and its copy takes the new name. Onto a name that is already there, the two become one. `types remove` takes a name out (a shipped one is hidden); a name that a file still uses needs `--replace-with`, which takes its place everywhere. The harness `.yml` files never change: WireViz holds none of these names. Another project folder that shares the config folder keeps the old name; the command says so.
 
 ## Harness per model
 

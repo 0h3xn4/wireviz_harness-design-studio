@@ -1,12 +1,12 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The names a project can extend: block types, models, interface types, harness kinds and pin
-terminations.
+"""The names a project can extend: block types, models, interface types, harness kinds, pin
+terminations and pigtail colour codes.
 
 The tool ships a few of each (`SHIPPED`): the block types `flight`, `egse`, `gse` and `facility`,
 the models `FM`, `EM`, `QM` and `Flatsat`, the interface types `data`, `power`, `discrete`,
-`analog`, `rf` and `other`, the harness kinds of the models plus `TVAC`, and the pin
-terminations `crimp` and `solder`. They are defaults,
+`analog`, `rf` and `other`, the harness kinds of the models plus `TVAC`, the pin
+terminations `crimp` and `solder`, and the pigtail colour code `MIL-STD-681`. They are defaults,
 not a closed list. The optional file `config/types.json` (`TYPES_FILE`) of a project adds its own
 names and can rename, recolour or hide the shipped ones:
 
@@ -21,7 +21,8 @@ names and can rename, recolour or hide the shipped ones:
       "interface_types": {"optical": {"name": "optical fibre", "colour": "#0b7285",
                                       "width": 2, "dashes": [4, 2]}},
       "harness_kinds": {"Vibration": {"name": "vibration test harness"}},
-      "terminations": {"IDC": {"name": "insulation displacement", "crimped": false}}
+      "terminations": {"IDC": {"name": "insulation displacement", "crimped": false}},
+      "colour_codes": {"EX-12": {"colours": ["BK", "BN", "RD", "OG"], "source": "EXAMPLE"}}
     }
 
 - Each key of a section is the value that the files write (`type: lab`, `models: [PFM]`,
@@ -67,12 +68,19 @@ names and can rename, recolour or hide the shipped ones:
 - A pin termination (sidecar `pins.<connector>.<pin>.termination`) with `crimped: true` (the
   default for a new one) is crimped: the harness plan shows the crimp tool of the contact part
   (`parts.json`); `false` (as `solder`) needs no crimp tool.
+- A pigtail colour code (roadmap R94, `colour_codes`) is the list of the WireViz colour codes of
+  the leads of a connector with a factory pigtail, pin 1 first (`WHBKBN`: white with black and
+  brown stripes), and a `source` text that says where the list comes from. A connector names its
+  code in the sidecar (`connectors.<c>.pigtail`, `hds.pigtail`). The shipped `MIL-STD-681` gives
+  pins 1 to 100 as the micro-D pigtail makers print it (Glenair, *MIL-STD-681 Color Code Chart for
+  Micro-D Connectors*); a project changes its colours, renames or hides it, or adds its own.
 
 A name that a file uses and no list has (the block diagram types `lab`, a model `PFM` with no
 `config/types.json`) still reads: the block diagram check warns about it (a typing mistake shows),
 and it is drawn with a colour of its own (`fallback_style`). The file is strict like the other
 config files: an unknown key or a value of the wrong kind is a `TypesError` that names it. No
-engineering value is here (rule 5): only names and colours."""
+engineering value is here (rule 5): only names, colours and the colour code of a cited standard,
+which a project may change."""
 
 from __future__ import annotations
 
@@ -85,10 +93,18 @@ from pathlib import Path
 from typing import Any
 
 from hds.block_icons import FILE_PATTERN, SHIPPED_PICTURES, check_icon
+from hds.colours import COLOUR_HEX
 
 TYPES_FILE = "types.json"  # in the config folder of a project
 TYPES_LABEL = f"config/{TYPES_FILE}"
-SECTIONS = ("block_types", "models", "interface_types", "harness_kinds", "terminations")
+SECTIONS = (
+    "block_types",
+    "models",
+    "interface_types",
+    "harness_kinds",
+    "terminations",
+    "colour_codes",
+)
 HARNESS_FIELDS = "harness_fields"  # the own fields of the harnesses (R74): a list, no section
 TOP_KEYS = (*SECTIONS, HARNESS_FIELDS)
 HARNESS_FIELD_KEYS = ("name", "unit", "kind", "kinds")  # one own field of the harnesses (R74)
@@ -99,6 +115,9 @@ TEXT, NUMBER = "text", "number"
 FIELD_KINDS = (TEXT, NUMBER)
 NAMED_KEYS = ("name", "hidden")
 TERMINATION_KEYS = ("name", "crimped", "hidden")
+COLOUR_CODE_KEYS = ("name", "colours", "source", "hidden")  # a pigtail colour code (R94)
+# A WireViz colour code: one or more colours of two capital letters (`BK`, `WHBKBN`).
+WIREVIZ_COLOUR_PATTERN = r"^(?:[A-Z]{2})+$"
 # A name of the files: not empty, no spaces at the ends, no comma and no line break.
 NAME_PATTERN = r"^[^,\s]([^,\n\r]*[^,\s])?$"
 # A model or harness kind is a folder name too (config/kinds/<KIND>/).
@@ -218,6 +237,23 @@ class Termination:
     shipped: bool = False
 
 
+@dataclass(frozen=True)
+class ColourCode:
+    """A pigtail colour code (roadmap R94): the WireViz colour code of the lead of each pin, pin 1
+    first, and where the list comes from (`source`)."""
+
+    key: str
+    name: str
+    colours: tuple[str, ...] = ()
+    source: str = ""
+    hidden: bool = False
+    shipped: bool = False
+
+    def colour(self, n: int) -> str | None:
+        """The colour of pin number `n` (1 = the first); None when the code has no such pin."""
+        return self.colours[n - 1] if 1 <= n <= len(self.colours) else None
+
+
 # Colours for a type with none of its own: (fill, stroke) of a block, the colour of a line.
 FALLBACK_BLOCKS = (
     ("#f6e3ef", "#8a2f5d"),
@@ -291,13 +327,46 @@ SHIPPED_TERMINATIONS = (
     Termination("crimp", "crimp", True, shipped=True),
     Termination("solder", "solder", False, shipped=True),
 )
+# MIL-STD-681 by pin number, pins 1 to 100, in WireViz codes (base colour, then the stripes), as
+# micro-D pigtail makers print it: Glenair, "MIL-STD-681 Color Code Chart for Micro-D Connectors".
+# fmt: off
+MIL_STD_681 = (
+    "BK", "BN", "RD", "OG", "YE", "GN", "BU", "VT", "GY", "WH",
+    "WHBK", "WHBN", "WHRD", "WHOG", "WHYE", "WHGN", "WHBU", "WHVT", "WHGY", "WHBKBN",
+    "WHBKRD", "WHBKOG", "WHBKYE", "WHBKGN", "WHBKBU", "WHBKVT", "WHBKGY", "WHBNRD", "WHBNOG",
+    "WHBNYE", "WHBNGN", "WHBNBU", "WHBNVT", "WHBNGY", "WHRDOG", "WHRDYE", "WHRDGN", "WHRDBU",
+    "WHRDVT", "WHRDGY", "WHOGYE", "WHOGGN", "WHOGBU", "WHOGVT", "WHOGGY", "WHYEGN", "WHYEBU",
+    "WHYEVT", "WHYEGY", "WHGNBU", "WHGNVT", "WHGNGY", "WHBUVT", "WHBUGY", "WHVTGY",
+    "WHBKBNRD", "WHBKBNOG", "WHBKBNYE", "WHBKBNGN", "WHBKBNBU", "WHBKBNVT", "WHBKBNGY",
+    "WHBKRDOG", "WHBKRDYE", "WHBKRDGN", "WHBKRDBU", "WHBKRDVT", "WHBKRDGY", "WHBKOGYE",
+    "WHBKOGGN", "WHBKOGBU", "WHBKOGVT", "WHBKOGGY", "WHBKYEGN", "WHBKYEBU", "WHBKYEVT",
+    "WHBKYEGY", "WHBKGNBU", "WHBKGNVT", "WHBKGNGY", "WHBKBUVT", "WHBKBUGY", "WHBKVTGY",
+    "WHBNRDOG", "WHBNRDYE", "WHBNRDGN", "WHBNRDBU", "WHBNRDVT", "WHBNRDGY", "WHBNOGYE",
+    "WHBNOGGN", "WHBNOGBU", "WHBNOGVT", "WHBNOGGY", "WHBNYEGN", "WHBNYEBU", "WHBNYEVT",
+    "WHBNYEGY", "WHBNGNBU", "WHBNGNVT",
+)
+# fmt: on
+MIL_STD_681_SOURCE = (
+    "MIL-STD-681 colour code by pin number, pins 1 to 100, as micro-D pigtail makers print it: "
+    "Glenair, MIL-STD-681 Color Code Chart for Micro-D Connectors, "
+    "https://www.glenair.com/micro-d/pdf/mil-std-681-color-code-chart.pdf"
+)
+SHIPPED_COLOUR_CODES = (
+    ColourCode(
+        "MIL-STD-681",
+        "MIL-STD-681 (micro-D pigtail)",
+        MIL_STD_681,
+        MIL_STD_681_SOURCE,
+        shipped=True,
+    ),
+)
 
 
 @dataclass(frozen=True)
 class Types:
-    """The block types, models, interface types, harness kinds and pin terminations of a
-    project: the shipped ones, then those of `config/types.json`, each in the order of the file.
-    `source` is the file that was read (None: the shipped names only)."""
+    """The block types, models, interface types, harness kinds, pin terminations and pigtail
+    colour codes of a project: the shipped ones, then those of `config/types.json`, each in the
+    order of the file. `source` is the file that was read (None: the shipped names only)."""
 
     block_types: tuple[BlockType, ...] = SHIPPED_BLOCK_TYPES
     models: tuple[Named, ...] = SHIPPED_MODELS
@@ -306,6 +375,7 @@ class Types:
     terminations: tuple[Termination, ...] = SHIPPED_TERMINATIONS
     source: Path | None = field(default=None, compare=False)
     harness_fields: tuple[HarnessField, ...] = ()  # the own fields of the harnesses (R74)
+    colour_codes: tuple[ColourCode, ...] = SHIPPED_COLOUR_CODES  # pigtail colour codes (R94)
 
     # ---- looking up -------------------------------------------------------------------------
     def block_type(self, key: str) -> BlockType:
@@ -369,6 +439,13 @@ class Types:
     def termination_keys(self) -> tuple[str, ...]:
         return tuple(t.key for t in self.terminations)
 
+    def colour_code(self, key: str | None) -> ColourCode | None:
+        """The pigtail colour code `key` (R94); None for none or a name that no list has."""
+        return next((c for c in self.colour_codes if c.key == key), None) if key else None
+
+    def colour_code_keys(self) -> tuple[str, ...]:
+        return tuple(c.key for c in self.colour_codes)
+
     def crimped(self, key: str | None) -> bool | None:
         """Whether the pin termination `key` is crimped; None for no termination or one that
         no list has (the plan then cannot tell)."""
@@ -424,6 +501,12 @@ class Types:
     def offered_terminations(self, used: Iterable[str] = ()) -> tuple[str, ...]:
         wanted = [k for k in dict.fromkeys(used) if k]
         out = [t.key for t in self.terminations if not t.hidden or t.key in wanted]
+        return tuple(out + [k for k in wanted if k not in out])
+
+    def offered_colour_codes(self, used: Iterable[str] = ()) -> tuple[str, ...]:
+        """The pigtail colour codes to choose from: those not hidden, and each of `used`."""
+        wanted = [k for k in dict.fromkeys(used) if k]
+        out = [c.key for c in self.colour_codes if not c.hidden or c.key in wanted]
         return tuple(out + [k for k in wanted if k not in out])
 
     # ---- the file -----------------------------------------------------------------------------
@@ -692,6 +775,57 @@ def _terminations(data: Mapping[str, Any]) -> tuple[Termination, ...]:
     return tuple(out.values())
 
 
+def read_colours(path: str, v: object) -> tuple[str, ...]:
+    """The `colours` of a pigtail colour code (R94): a list of one or more WireViz colour codes
+    (`BK`, `WHBKBN`), pin 1 first. Raises `TypesError` with `path`."""
+    if not isinstance(v, list) or not v:
+        raise TypesError(
+            f'{path}: give a list of WireViz colour codes, pin 1 first, such as ["BK", "BN", "RD"].'
+        )
+    out: list[str] = []
+    for i, c in enumerate(v):
+        if (
+            not isinstance(c, str)
+            or not re.fullmatch(WIREVIZ_COLOUR_PATTERN, c)
+            or any(c[j : j + 2] not in COLOUR_HEX for j in range(0, len(c), 2))
+        ):
+            raise TypesError(
+                f"{path}[{i}] (pin {i + 1}): give a WireViz colour code such as BK, WH or WHBKBN "
+                "(two capital letters for each colour, base colour first)."
+            )
+        out.append(c)
+    return tuple(out)
+
+
+def colours_from_text(text: str) -> tuple[str, ...]:
+    """The colours of a code as a person types them in one box, pin 1 first, separated by commas
+    or spaces (`BK, BN, RD` or `BK BN RD`); lower case is read as upper case. Raises
+    `TypesError`."""
+    return read_colours("colours", [t.upper() for t in re.split(r"[\s,;]+", text) if t])
+
+
+def _colour_codes(data: Mapping[str, Any]) -> tuple[ColourCode, ...]:
+    out = {c.key: c for c in SHIPPED_COLOUR_CODES}
+    for key, entry in _section(data, "colour_codes").items():
+        path = f"{TYPES_FILE}: colour_codes.{key}"
+        k = check_name(path, key)
+        e = _object(path, entry, COLOUR_CODE_KEYS)
+        base = out.get(k)
+        if base is None and "colours" not in e:
+            raise TypesError(f'{path}.colours: give the colours of the pins, such as ["BK", "BN"].')
+        base = base or ColourCode(k, k)
+        out[k] = replace(
+            base,
+            name=_label(f"{path}.name", e["name"]) if "name" in e else base.name,
+            colours=read_colours(f"{path}.colours", e["colours"])
+            if "colours" in e
+            else (base.colours),
+            source=_label(f"{path}.source", e["source"]) if "source" in e else base.source,
+            hidden=_bool(f"{path}.hidden", e["hidden"]) if "hidden" in e else base.hidden,
+        )
+    return tuple(out.values())
+
+
 def from_dict(raw: object, source: Path | None = None) -> Types:
     """The types of the parsed content of `config/types.json`: the shipped ones with the entries
     of `raw` added or applied. Raises `TypesError` with the path of a value that is not correct."""
@@ -711,6 +845,7 @@ def from_dict(raw: object, source: Path | None = None) -> Types:
         _named(data, "harness_kinds", SHIPPED_KINDS),
         _terminations(data),
         source,
+        colour_codes=_colour_codes(data),
     )
     fields = _harness_fields(data, out.kind_keys())
     return replace(out, harness_fields=fields) if fields else out
@@ -806,6 +941,19 @@ def _own_termination(t: Termination, base: Termination | None) -> dict[str, Any]
     return e if e or base is None else None
 
 
+def _own_code(c: ColourCode, base: ColourCode | None) -> dict[str, Any] | None:
+    e: dict[str, Any] = {}
+    if c.name != (base.name if base else c.key):
+        e["name"] = c.name
+    if base is None or c.colours != base.colours:
+        e["colours"] = list(c.colours)
+    if c.source != (base.source if base else ""):
+        e["source"] = c.source
+    if c.hidden:
+        e["hidden"] = True
+    return e if e or base is None else None
+
+
 def own_entries(types: Types) -> dict[str, Any]:
     """The content of `config/types.json` that gives `types`: each entry that is not shipped,
     and each shipped one with the fields that differ from the shipped values. Sections with no
@@ -816,6 +964,7 @@ def own_entries(types: Types) -> dict[str, Any]:
         "interface_types": {},
         "harness_kinds": {},
         "terminations": {},
+        "colour_codes": {},
     }
     ship_b = {t.key: t for t in SHIPPED_BLOCK_TYPES}
     for t in types.block_types:
@@ -837,6 +986,10 @@ def own_entries(types: Types) -> dict[str, Any]:
     for term in types.terminations:
         if (e := _own_termination(term, ship_t.get(term.key))) is not None:
             sections["terminations"][term.key] = e
+    ship_c = {c.key: c for c in SHIPPED_COLOUR_CODES}
+    for code in types.colour_codes:
+        if (e := _own_code(code, ship_c.get(code.key))) is not None:
+            sections["colour_codes"][code.key] = e
     out: dict[str, Any] = {k: v for k, v in sections.items() if v}
     if types.harness_fields:
         out[HARNESS_FIELDS] = [f.to_dict() for f in types.harness_fields]
@@ -885,8 +1038,8 @@ def types_json_schema() -> dict[str, Any]:
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "Harness Design Studio config/types.json",
-        "description": "The block types, models, interface types, harness kinds and pin "
-        "terminations of a project "
+        "description": "The block types, models, interface types, harness kinds, pin "
+        "terminations and pigtail colour codes of a project "
         "(added to the shipped ones, which an entry of the same key renames, recolours or hides).",
         "type": "object",
         "additionalProperties": False,
@@ -994,12 +1147,38 @@ def types_json_schema() -> dict[str, Any]:
                     },
                 },
             },
+            "colour_codes": {
+                "type": "object",
+                "description": "Pigtail colour codes (R94): the WireViz colour code of the lead "
+                "of each pin, pin 1 first; a connector names its code in the sidecar "
+                "(connectors.<c>.pigtail). The shipped MIL-STD-681 gives pins 1 to 100.",
+                "propertyNames": {"pattern": NAME_PATTERN},
+                "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {
+                        "name": label,
+                        "colours": {
+                            "type": "array",
+                            "minItems": 1,
+                            "description": "The WireViz colour code of each pin, pin 1 first "
+                            "(WHBKBN: white with black and brown stripes).",
+                            "items": {"type": "string", "pattern": WIREVIZ_COLOUR_PATTERN},
+                        },
+                        "source": {
+                            "type": "string",
+                            "description": "Where the list comes from (a standard, a data sheet).",
+                        },
+                        "hidden": hidden,
+                    },
+                },
+            },
         },
     }
 
 
 # ---- edits (each returns new types; `hds.types_edit` carries them through the files) ---------
-Item = BlockType | InterfaceType | Named | Termination
+Item = BlockType | InterfaceType | Named | Termination | ColourCode
 
 
 def _items(types: Types, section: str) -> tuple[Item, ...]:
@@ -1013,6 +1192,8 @@ def _items(types: Types, section: str) -> tuple[Item, ...]:
         return types.own_kinds
     if section == "terminations":
         return types.terminations
+    if section == "colour_codes":
+        return types.colour_codes
     raise TypesError(f"{section}: not a section; the sections are {', '.join(SECTIONS)}.")
 
 
@@ -1024,6 +1205,8 @@ def _with(types: Types, section: str, items: Iterable[Item]) -> Types:
         return replace(types, interface_types=tuple(x for x in got if isinstance(x, InterfaceType)))
     if section == "terminations":
         return replace(types, terminations=tuple(x for x in got if isinstance(x, Termination)))
+    if section == "colour_codes":
+        return replace(types, colour_codes=tuple(x for x in got if isinstance(x, ColourCode)))
     named = tuple(x for x in got if isinstance(x, Named))
     if section == "models":
         return replace(types, models=named)
@@ -1114,6 +1297,21 @@ def rename(types: Types, section: str, old: str, new: str) -> Types:
     if section in ("models", "harness_kinds"):
         out = _rekind_fields(out, old, new)
     return out
+
+
+def with_colours(
+    types: Types, key: str, colours: Iterable[str], source: str | None = None
+) -> Types:
+    """The types with the colours of the pigtail colour code `key` set (R94), pin 1 first; a code
+    that is not there is added. `source` (None: kept) says where the list comes from. The colours
+    are checked as `read_colours` checks them."""
+    x = item(types, "colour_codes", key)
+    base = x if isinstance(x, ColourCode) else ColourCode(key, key)
+    got = read_colours("colours", list(colours))
+    text = base.source if source is None else source.strip()
+    if text:
+        _label("source", text)
+    return put(types, "colour_codes", replace(base, colours=got, source=text))
 
 
 def with_lines(types: Types, key: str, lines: Iterable[str]) -> Types:
