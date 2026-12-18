@@ -144,6 +144,8 @@ def test_a_missing_file_changes_nothing(tmp_path: Path) -> None:
     blockers = release_check(view, run_drc(view)).blockers
     assert all("workmanship" not in b.target for b in blockers)
     assert "Workmanship" not in sheets_of(plan_bytes(view))
+    record = config.config_record(view.config)
+    assert record is not None and "workmanship.json" not in record["files"]
 
 
 def test_a_placeholder_gives_no_sheet_and_blocks_the_release(tmp_path: Path) -> None:

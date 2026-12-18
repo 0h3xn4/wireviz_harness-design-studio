@@ -996,12 +996,15 @@ def check_config(directory: Path) -> list[Path]:
 def config_record(config: Config) -> dict[str, Any] | None:
     """Which config files a harness used: the kind and, for each file of `CONFIG_FILES`, the file
     in the config folder (`derating.json`, `kinds/FM/derating.json`), or None when there is no
-    such file. None when there is no config folder."""
+    such file (an optional file that is not there is left out). None when there is no config
+    folder."""
     if config.directory is None:
         return None
     files: dict[str, str | None] = {}
     for name in CONFIG_FILES:
         f = config.file(name)
+        if name in OPTIONAL_FILES and not f.present:
+            continue  # a missing optional file changes no report (R97)
         files[f"{name}.json"] = f.source if f.present else None
     return {"kind": config.kind, "files": files}
 

@@ -195,8 +195,10 @@ def test_export_refused_file(broken: Path) -> None:
 def test_config_init(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     d = tmp_path / "config"
     assert main(["config", str(d)]) == 0
-    assert {p.stem for p in d.glob("*.json")} == set(hds_config.CONFIG_FILES)
-    assert all(f.placeholder for f in hds_config.load_config(d).files.values())
+    optional = set(hds_config.OPTIONAL_FILES)  # workmanship.json: no placeholder (R97)
+    assert {p.stem for p in d.glob("*.json")} == set(hds_config.CONFIG_FILES) - optional
+    files = hds_config.load_config(d).files
+    assert all(f.placeholder for n, f in files.items() if n not in optional)
     capsys.readouterr()
     assert main(["config", str(d)]) == 0  # again: nothing is overwritten
     assert "nothing to write" in capsys.readouterr().out
