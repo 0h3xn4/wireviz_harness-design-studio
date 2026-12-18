@@ -1,11 +1,12 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Rename, change or remove a block type, model, interface type, harness kind or pin termination
-of a project, and carry the change through every file that uses it.
+"""Rename, change or remove a block type, model, interface type, harness kind, pin termination or
+pigtail colour code of a project, and carry the change through every file that uses it.
 
 The names live in `config/types.json` (`hds.vocabulary`); the files use them: the block diagram
 `system.blocks.yaml` (block `type`, `models`, interface `type`), the sidecars of the harnesses
-(`harness.kind`, the `termination` of each pin) and the kind folders of the config
+(`harness.kind`, the `termination` of each pin, the `pigtail` of each connector, R94) and the
+kind folders of the config
 (`config/kinds/<KIND>/`). A rename changes
 all of them in one go, so that nothing is left behind with the old name:
 
@@ -167,6 +168,41 @@ def _termination_nodes(text: str) -> list[tuple[str, str, yaml.ScalarNode]]:
     return out
 
 
+def _pigtail_nodes(text: str) -> list[tuple[str, yaml.ScalarNode]]:
+    """(connector, node of the value) of each connector `pigtail` in the sidecar text (R94)."""
+    try:
+        root = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return []
+    if not isinstance(root, yaml.MappingNode):
+        return []
+    out: list[tuple[str, yaml.ScalarNode]] = []
+    for key, value in root.value:
+        if getattr(key, "value", None) != "connectors" or not isinstance(value, yaml.MappingNode):
+            continue
+        for ck, cv in value.value:
+            if not isinstance(cv, yaml.MappingNode):
+                continue
+            for fk, fv in cv.value:
+                if getattr(fk, "value", None) == "pigtail" and isinstance(fv, yaml.ScalarNode):
+                    out.append((str(ck.value), fv))
+    return out
+
+
+def sidecar_pigtails(text: str) -> list[tuple[str, str]]:
+    """(connector, pigtail colour code) of each connector of the sidecar text that names one."""
+    return [(c, str(yaml.safe_load(_value(text, n)))) for c, n in _pigtail_nodes(text)]
+
+
+def repigtail_text(text: str, old: str, new: str) -> tuple[str, int]:
+    """The sidecar text with each connector `pigtail` `old` written as `new` (only those values
+    change), and the number of connectors changed."""
+    nodes = [n for _c, n in _pigtail_nodes(text) if yaml.safe_load(_value(text, n)) == old]
+    for n in sorted(nodes, key=lambda x: x.start_mark.index, reverse=True):
+        text = text[: n.start_mark.index] + _scalar(new) + text[n.end_mark.index :]
+    return text, len(nodes)
+
+
 def sidecar_terminations(text: str) -> list[tuple[str, str, str]]:
     """(connector, pin, termination) of each pin of the sidecar text that states one."""
     return [(c, p, str(yaml.safe_load(_value(text, n)))) for c, p, n in _termination_nodes(text)]
@@ -219,6 +255,14 @@ def uses(folder: Path, config_dir: Path | None, section: str, key: str) -> list[
             pins = [f"{c}:{pin}" for c, pin, t in found if t == key]
             if pins:
                 out.append(f"{p.name}: termination of {', '.join(pins)}")
+    if section == "colour_codes":
+        for p in sidecars(Path(folder)):
+            try:
+                cons = [c for c, k in sidecar_pigtails(p.read_text(encoding="utf-8")) if k == key]
+            except (OSError, UnicodeDecodeError, yaml.YAMLError):
+                continue
+            if cons:
+                out.append(f"{p.name}: pigtail of {', '.join(cons)}")
     if section in KIND_SECTIONS:
         for p in sidecars(Path(folder)):
             if _kind_of(p) == key:
@@ -315,6 +359,14 @@ def _carry(
                 plan.writes[p] = retext
                 pins = "pin" if n == 1 else "pins"
                 plan.lines.append(f"{p.name}: termination {old} -> {new} ({n} {pins})")
+        return
+    if section == "colour_codes":
+        for p in sidecars(folder):
+            retext, n = repigtail_text(p.read_text(encoding="utf-8"), old, new)
+            if n:
+                plan.writes[p] = retext
+                cons = "connector" if n == 1 else "connectors"
+                plan.lines.append(f"{p.name}: pigtail {old} -> {new} ({n} {cons})")
         return
     if section not in KIND_SECTIONS:
         return

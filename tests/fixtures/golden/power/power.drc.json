@@ -365,6 +365,11 @@
       "status": "not_checked"
     },
     {
+      "rule_id": "pigtail-colour",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "part-unused",
       "requirement": "",
       "status": "pass"

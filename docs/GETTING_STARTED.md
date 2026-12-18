@@ -779,24 +779,26 @@ The report reads the saved files and the `config/` folder of the project folder.
 
 ## Part D: make the tool fit your team
 
-Harness Design Studio ships names as defaults, not as closed lists: the block types, the models, the interface types, the harness kinds and the pin terminations. Your project adds its own, renames them and removes them later, and a team saves its whole config folder as a standard for the next project. The tool never adds engineering values for you: the types hold names and colours only.
+Harness Design Studio ships names as defaults, not as closed lists: the block types, the models, the interface types, the harness kinds, the pin terminations and the pigtail colour codes. Your project adds its own, renames them and removes them later, and a team saves its whole config folder as a standard for the next project. The tool never adds engineering values for you: the types hold names and colours only.
 
 ### Add your own types
 
 1. Select **Design > Types of the project…** (on the System tab also **Diagram > Types of the project…**). The window names the file that holds the types: `config/types.json` of the config folder.
-2. Choose the **Section**: *Block types*, *Models*, *Interface types*, *Harness kinds* or *Pin terminations*. The table shows the shipped names and your own, with their text, colour and whether they are hidden.
+2. Choose the **Section**: *Block types*, *Models*, *Interface types*, *Harness kinds*, *Pin terminations* or *Pigtail colour codes*. The table shows the shipped names and your own, with their text, colour and whether they are hidden.
 3. Click **Add…**. Type the **Name in the files**, for example `PFM` (a model), `lab` (a block type), `optical` (an interface type), `Vibration` (a harness kind) or `IDC` (a pin termination), and the **Text** that a person reads. A block type can have models (one harness per common model, as a flight unit); a termination is crimped or not (the harness plan then shows the crimp tool of the contact, or none). Give a colour as `#rrggbb`, or leave it empty for a colour of its own. A block type also has a **Border colour**; an interface type has a **Line width** (above 0, at most 12) and **Dashes** (dash and gap lengths, such as `6 3`; empty: a solid line).
 4. Click **Edit…** to change the text, the colour or **Hidden** of a name, also of a shipped one. A hidden name is no longer offered; files that use it still work.
-5. A block type can have a **Picture**: a battery, a reaction wheel, a computer, a test rack and so on (23 pictures ship with the tool), or an SVG picture of your team (**Add an SVG file…**: it is checked and copied into `config/icons/`). Each block of the type shows the picture in front of its name, on the System tab and in the exported pictures; the name stays the main label. See [Pictures of block types](BLOCKS_FORMAT.md#pictures-of-block-types).
+5. A pigtail colour code has its **Colours by pin**, pin 1 first (`BK BN RD …`; `WHBKBN` is white with black and brown stripes), and its **Source**. The shipped `MIL-STD-681` gives pins 1 to 100; change it, hide it or add the code of your connector maker. See [Pigtail colour codes](#pigtail-colour-codes) below.
+6. A block type can have a **Picture**: a battery, a reaction wheel, a computer, a test rack and so on (23 pictures ship with the tool), or an SVG picture of your team (**Add an SVG file…**: it is checked and copied into `config/icons/`). Each block of the type shows the picture in front of its name, on the System tab and in the exported pictures; the name stays the main label. See [Pictures of block types](BLOCKS_FORMAT.md#pictures-of-block-types).
 
 ![The window Types of the project with the section Block types: the shipped types flight, egse, gse and facility with their text, whether they have models, colour, shipped and hidden, and the buttons Add, Edit, Rename, Remove and Close](images/types.png)
 
-The new names are offered at once: in the **Add** menu and the **Link** box of the System tab, in **File > New…** and the **Harness kind** of the Inspector, and in the **Termination** of a pin or a splice. On the command line:
+The new names are offered at once: in the **Add** menu and the **Link** box of the System tab, in **File > New…** and the **Harness kind** of the Inspector, in the **Termination** of a pin or a splice, and in the **Pigtail code** of a connector. On the command line:
 
 ```
 harness-design-studio types add models PFM --name "protoflight model"
 harness-design-studio types add terminations IDC --not-crimped
 harness-design-studio types add block_types wheel --name "reaction wheel" --models --icon reaction_wheel
+harness-design-studio types add colour_codes EX-MAKER-9 --colours "BK BN RD OG YE GN BU VT GY" --source "EXAMPLE data sheet"
 harness-design-studio types list
 ```
 
@@ -812,6 +814,17 @@ harness-design-studio types remove interface_types rf --replace-with data
 ```
 
 `--dry-run` prints what would change and writes nothing. See [harness-design-studio types](CLI.md#harness-design-studio-types).
+
+### Pigtail colour codes
+
+A micro-D with a factory pigtail comes with its leads already crimped, each in the colour of its pin by the MIL-STD-681 colour code. The bench finds a lead by its colour, so the drawing must show that colour.
+
+1. Select the connector. In the Inspector, choose **Pigtail code** `MIL-STD-681` (or a code of your team).
+2. Draw the wires as usual. A wire on pin 7 gets colour 7 of the code (`BU`, blue); pin 20 gets `WHBKBN` (white with black and brown stripes), which WireViz draws striped. A colour that you type in the same action stays. The place of a pin in the code is its name read as a whole number; a pin named `A` gets no colour.
+3. For the wires that were there before, click **Apply pigtail colours** in the Inspector (or right-click the block). One undo step recolours every wire on the connector; the status line says how many wires changed and which.
+4. **Design > Check ECSS rules** warns `pigtail-colour` about a wire whose colour differs: it names the wire, the pin, the colour found, the colour of the code and the code. The *Notes* sheet of the harness plan prints the table of the code (pin and colour in words).
+
+`wires --import` fills a missing colour from the code too. The code name stays in the sidecar (`connectors.<c>.pigtail`), the colours in the `.yml`. A connector library entry can carry the code, so that a connector added from it brings it. See [Pigtail colour codes](META_FORMAT.md#pigtail-colour-codes).
 
 ### Give harnesses your team's own fields
 

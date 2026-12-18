@@ -26,6 +26,7 @@ connectors:
     length_to: rear
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
+    pigtail: MIL-STD-681
   J3:
     interface: RS422 TM/TC
     icd_doc: ICD-FS-OBC (EXAMPLE)

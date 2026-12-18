@@ -106,6 +106,8 @@ OWN_TYPES = {
     "interface_types": {"can", "spacewire", "umbilical", "debug", "data", "power"},
     "harness_kinds": {"Bench"},
     "terminations": {"IDC", "ferrule"},
+    # the shipped MIL-STD-681 is used (OBC J2, R94); the own EX-MAKER-9 is hidden
+    "colour_codes": set(),
 }
 # The shipped or own entries that the project hides (Types window: Hide): they stay readable for
 # older files but are not offered in the lists.
@@ -115,6 +117,7 @@ HIDDEN = {
     "interface_types": {"analog"},
     "harness_kinds": {"TVAC"},
     "terminations": {"weld"},
+    "colour_codes": {"EX-MAKER-9"},
 }
 # The findings that a harness waives on purpose (sidecar waivers, with the text accepted): the
 # bench debug lead uses lab-only parts.
@@ -216,6 +219,8 @@ def test_the_project_shows_its_own_types_and_uses_each_one() -> None:
         for pin in pins.values()
     }
     assert OWN_TYPES["terminations"] <= terminations
+    pigtails = {c.get("pigtail") for p in HARNESSES for c in _meta(p)["connectors"].values()}
+    assert pigtails - {None} == {"MIL-STD-681"}  # the shipped code (R94)
     # the kind folder: a bench cable takes the label written in its sidecar (EGSE ...)
     bench = load_config(CONFIG, "Bench")
     assert bench.file("plan").kind == "Bench"
