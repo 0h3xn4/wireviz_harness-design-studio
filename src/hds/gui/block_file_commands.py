@@ -198,13 +198,29 @@ class DiagramFileCommands(PortCommands):
             self.check_dialog.close()
         if self.types_dialog is not None:
             self.types_dialog.close()
+        self.end_nudge()  # a run of arrow keys still open is written (R86)
         self.undo_stack.blockSignals(True)
         if self.lock is not None:
             self.lock.release()
             self.lock = None
 
+    def end_nudge(self) -> None:
+        """The end of a run of arrow keys (R86): the diagram is written now, once."""
+        if self._nudge_step is None:
+            return
+        self.forget_nudge()
+        with contextlib.suppress(RuntimeError):  # the tab is being taken down
+            if not self.read_only:
+                self.save()
+
     def _stack_changed(self) -> None:
-        """An edit, an undo or a redo: written at once (no Save, nothing to lose)."""
+        """An edit, an undo or a redo: written at once (no Save, nothing to lose). The first
+        arrow key of a run is written when the run ends (`end_nudge`, R86); any other change
+        ends the run and writes it with itself."""
+        if self._nudge_pushing:
+            self._update_head()
+            return
+        self.forget_nudge()
         # the undo stack also sends its signals while Qt takes the tab down (its children are
         # gone by then): nothing to write any more
         with contextlib.suppress(RuntimeError):

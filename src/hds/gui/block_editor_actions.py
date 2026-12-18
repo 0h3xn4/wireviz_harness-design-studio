@@ -207,6 +207,20 @@ class EditorActions(DiagramFileCommands):
         link.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         link.toggled.connect(self.canvas.set_link_mode)
         self.canvas.addAction(link)
+        # the keyboard of the canvas (R86): Tab and Shift+Tab walk the blocks; they act on the
+        # canvas only and are greyed on a diagram without a block, so that Tab still moves the
+        # focus then. Link selected blocks takes Ctrl+Shift+L: Ctrl+L opens the Library in the
+        # whole Workbench, and one key never means two things
+        for key, back, keys in (
+            ("next_block", False, "Tab"),
+            ("previous_block", True, "Shift+Tab"),
+        ):
+            walk = a(key, lambda b=back: self.canvas.walk(b), keys)  # type: ignore[misc]
+            walk.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            self.canvas.addAction(walk)
+        pair = a("link_selected", lambda: self.link_selected(), "Ctrl+Shift+L")
+        pair.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.addAction(pair)
         a("zoom_in", self.canvas.zoom_in)
         a("zoom_out", self.canvas.zoom_out)
         a("fit", self.canvas.fit)
@@ -250,8 +264,17 @@ class EditorActions(DiagramFileCommands):
         self.link_type.setToolTip(S.BLK_LINK_TYPE)
         self.add_menu = QMenu(S.BLK_MENU_ADD, self)
         self.add_menu.setObjectName("block_menu_add")
-        for key in ("add_flight", "add_egse", "add_gse", "add_facility", "add_subsystem", "link"):
+        for key in (
+            "add_flight",
+            "add_egse",
+            "add_gse",
+            "add_facility",
+            "add_subsystem",
+            "link",
+            "link_selected",
+        ):
             self.add_menu.addAction(self.actions_[key])
+        self.add_menu.setToolTipsVisible(True)  # a greyed Link selected blocks says why (R86)
         self.add_menu.addSeparator()
         self.add_menu.addAction(self.actions_["copies"])
         self.add_menu.addAction(self.actions_["add_port"])
@@ -301,6 +324,8 @@ class EditorActions(DiagramFileCommands):
         "paste",
         "delete",
         "select_all",
+        "next_block",
+        "previous_block",
         ALIGN,
         FOLD,
         "right_angle",
