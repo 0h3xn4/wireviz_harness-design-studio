@@ -1074,6 +1074,15 @@ REPORT_LINE: Final = "{part}: {result}"
 REPORT_SUMMARY: Final = "Summary of the report"
 REPORT_STOPPED: Final = "No report was written: {error}"
 REPORT_CANCELLED: Final = "No report was written."
+# a filled-in Mate or Chain test sheet is never replaced without a word (HF4-01)
+REPORT_BENCH_TITLE: Final = "Replace a filled-in report?"
+REPORT_BENCH_TEXT: Final = (
+    "{name} holds {n} filled-in bench row(s) of its Mate or Chain test sheet (measured values, "
+    "names, dates). The new report replaces it and keeps the old file with these rows as "
+    "{copy}."
+)
+REPORT_BENCH_GO: Final = "Replace and keep a copy"
+REPORT_KEPT: Final = "Kept the old report as {copy}."
 
 # Export
 EXPORT_TITLE: Final = "Export"
@@ -1950,6 +1959,7 @@ BLK_UNREADABLE: Final = "Cannot open the block diagram: {error}"
 BLK_TOOLBAR: Final = "Block diagram tools"
 BLK_MENU_ADD: Final = "&Add"
 BLK_MENU_ALIGN: Final = "A&lign"
+BLK_MENU_FOLD: Final = "F&old"
 BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "save": ("Save", "Save the block diagram (system.blocks.yaml)"),
     "export": ("Export picture…", "Write the drawing as SVG, PNG or a PDF page for a review"),
@@ -2313,7 +2323,6 @@ BLK_HL_TIP: Final = (
     "Highlight interface types, links not built yet, items with a field left empty or a "
     "requirement ID; the rest is drawn faint (a view only: not saved, not in exported pictures)"
 )
-BLK_HL_ON: Final = "Highlight: {what}"
 BLK_HL_ON_TIP: Final = (
     "Highlight is on ({what}): the faint items are still there. Choose Nothing, or press Esc "
     "on the canvas, to draw every item as it is"
@@ -2331,7 +2340,7 @@ BLK_HL_STATE_UNKNOWN: Final = (
 )
 BLK_HL_ENDED: Final = "Highlight off: every item is drawn as it is"
 BLK_HL_REQ_TITLE: Final = "Highlight a requirement ID"
-BLK_HL_REQ_LABEL: Final = "Requirement ID:"
+BLK_HL_REQ_LABEL: Final = "Light up the blocks and links that name this requirement ID:"
 BLK_HL_NO_TYPES: Final = "No interface types in the project"
 BLK_STATUS: Final = "Status"
 # the lines of the interface type against the harnesses that build the link (R71)
@@ -2843,6 +2852,21 @@ SYS_DELETE_BUILT_TEXT: Final = (
 )
 SYS_DELETE_BUILT_LINE: Final = "{id}: {harnesses}"
 SYS_DELETE_BUILT_GO: Final = "Delete"
+# Cut takes the links of a cut block away as Delete does; Paste brings back the blocks only
+SYS_CUT_BUILT_TITLE: Final = "Cut links that harnesses build?"
+SYS_CUT_BUILT_TEXT: Final = (
+    "Cut removes the links of the cut blocks. These links of the plan are built by harnesses:"
+    "\n{lines}\n\nPaste brings back the blocks only, without these links; Undo brings back "
+    "all. The harnesses stay, but they no longer match the plan."
+)
+SYS_CUT_BUILT_GO: Final = "Cut"
+SYS_CUT_KEPT: Final = "Nothing cut."
+SYS_CUT_DONE: Final = "Cut {what}. Ctrl+Z (Undo) brings it back."
+SYS_CUT_LINKS: Final = (
+    "Cut {what} and {n} link{s} ({ids}). Paste brings back the blocks only; Ctrl+Z (Undo) "
+    "brings back all."
+)
+SYS_PAIR_LOST: Final = "{id} is no longer marked as redundant (its pair {pair} goes)."
 
 # ---- the ports of the blocks (`hds.gui.block_canvas`, `hds.block_ports`) ------------------------
 PORT_TIP_NAME: Final = "Port {connector}"

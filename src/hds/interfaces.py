@@ -572,10 +572,14 @@ def project_ods(result: Interfaces) -> bytes:
     return tables_ods(title, (*project_sheets(result, title), *bench_sheets(result, title)))
 
 
-def write_project(result: Interfaces, path: str | Path) -> Path:
+def write_project(result: Interfaces, path: str | Path, force: bool = False) -> Path:
     """Write the project to `path`: `.tsv` or `.csv` (the connection list alone, as before),
     `.ods` (the sheets *Connections*, *Interfaces*, *Devices*, *Mate* and *Chain test*) or
-    `.json` (`Interfaces.json`)."""
+    `.json` (`Interfaces.json`). An `.ods` whose bench sheets hold written cells is not replaced
+    without `force`; with it the old file is kept (`hds.mate_sheet.keep_bench_records`,
+    HF4-01)."""
+    from hds.mate_sheet import keep_bench_records
+
     p = Path(path)
     suffix = p.suffix.lower()
     if suffix not in SUFFIXES:
@@ -584,6 +588,7 @@ def write_project(result: Interfaces, path: str | Path) -> Path:
         return write_connection_list(result.connections, p)
     p.parent.mkdir(parents=True, exist_ok=True)
     if suffix == ".ods":
+        keep_bench_records(p, force)
         atomic_write_bytes(p, project_ods(result), backup=False)
     else:
         atomic_write(p, result.json(), backup=False)

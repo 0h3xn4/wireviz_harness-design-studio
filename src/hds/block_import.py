@@ -28,9 +28,14 @@ How a row changes the diagram:
 - a changed cell changes the type or the subsystem of a block, or the ends, name, type,
   requirement IDs, notes or own fields of an interface. Where a block is in several rows, the
   rows that change a value must agree; else nothing changes and the list says why;
-- a row with an `ID` that the diagram has is that interface; a row without one adds an
-  interface (with the next free id); a row with an `ID` the diagram does not have adds the
-  interface under that id;
+- a row with an `ID` that the diagram has is that interface (IDs are compared without case);
+  a row without one adds an interface (with the next free id); a row with an `ID` the diagram
+  does not have adds the interface under that id. A row without a known `ID` that joins the
+  same blocks with the same name as one link of the diagram adds nothing ("same as IF-1"), so
+  a cleared ID column does not double every link (HF4-18);
+- a column of Export list that the file does not have changes nothing; an empty cell of a
+  present column clears, and the clearings are listed first (HF4-06). Number cells are read as
+  the field editor reads them: `1,200` is refused, never guessed (HF4-15);
 - a block name is renamed only through rows that keep their `ID`: when every row of an
   interface of block `OBC` gives `OBC-A` in its place and no row names `OBC` any more. A block
   that harness sidecars name (`mates_device`) is not renamed here: Rename on the System tab and
@@ -50,6 +55,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -75,6 +81,7 @@ from hds.blocks import (
     Interface,
     Subsystem,
     block_name,
+    number_text,
     reqs_from_text,
     with_field,
 )
@@ -135,6 +142,9 @@ class ListImport:
     notes: tuple[str, ...] = ()
     remove: bool = False
     added: tuple[str, ...] = field(default=(), compare=False)  # the new blocks, to select
+    # the moved or removed links that harnesses of the folder build, with those harnesses
+    built: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    checks: tuple[str, ...] = ()  # read, but worth a look: a near-twin block name (HF4-17)
 
     @property
     def to_fill(self) -> tuple[str, ...]:
@@ -152,9 +162,23 @@ class ListImport:
         out: list[str] = []
         for old, new in self.renames:
             out.append(f"renamed: block {old} -> {new}")
-        out += [c.text() for c in self.changes]
+        built = dict(self.built)
+        cleared = [c for c in self.changes if c.change == "changed" and _clears(c)]
+        if cleared:  # values that the file takes away, before the other changes (HF4-06)
+            out.append(f"cleared ({len(cleared)}): an empty cell of the file takes the value away")
+            out += ["  " + _cleared_text(c) for c in cleared]
+        for c in self.changes:
+            out.append(c.text())
+            if c.kind == "interface" and c.name in built:
+                harnesses = ", ".join(built[c.name])
+                out.append(
+                    f"      built by {harnesses}: the harness no longer matches the plan "
+                    "(blocks verify reports it)"
+                )
         if not out:
             out.append("Nothing in the diagram changes.")
+        if self.checks:
+            out += [f"check: {c}" for c in self.checks]
         if self.to_fill:
             out.append(f"models to fill in on the System tab: {_names(self.to_fill)}")
         if self.kept:
@@ -176,6 +200,15 @@ class ListImport:
     def text(self) -> str:
         head = f"Import of {self.source.name} into the block diagram: {self.counts()}"
         return "\n".join([head, *self.lines()]) + "\n"
+
+
+def _clears(c: ItemChange) -> bool:
+    return any(b and not a for _w, b, a in c.fields)
+
+
+def _cleared_text(c: ItemChange) -> str:
+    gone = ", ".join(f"{w} {b}" for w, b, a in c.fields if b and not a)
+    return f"{c.head}: {gone}"
 
 
 def _names(names: Sequence[str]) -> str:
@@ -221,7 +254,13 @@ def read_list(path: str | Path) -> ListRows:
     sheets: dict[str, tuple[Row, ...]] = {}
     heads: dict[str, tuple[str, ...]] = {}
     if suffix == ".csv":
-        text = path.read_text(encoding="utf-8-sig")
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError as exc:  # Excel's plain "CSV" on Windows (HF4-22)
+            raise ListImportError(
+                f"{path.name} is not a UTF-8 text (byte {exc.start + 1} cannot be read): save "
+                'it as "CSV UTF-8", or as .ods, and import it again.'
+            ) from exc
         sample = text.split("\n", 1)[0]
         delimiter = ";" if sample.count(";") > sample.count(",") else ","
         reader = csv.reader(io.StringIO(text), delimiter=delimiter)
@@ -246,12 +285,34 @@ def read_list(path: str | Path) -> ListRows:
 
 
 # ---- values of the cells ------------------------------------------------------------------------
+# one comma and then exactly three digits (1,200): a decimal comma or a thousands separator,
+# which cannot be told apart; refused as in the field editor of the System tab (HF3-07, HF4-15)
+_GROUPED = re.compile(r"[+-]?[1-9]\d{0,2},\d{3}")
+
+
+class AmbiguousNumber(ValueError):
+    """A cell such as `1,200 W` that may be 1.2 or 1200: refused, with its two readings."""
+
+
 def _number(text: str, unit: str) -> float | int:
     """The number of a cell of a number field: `6.5 W` or `6,5` (the unit of the field may
-    follow). Raises `ValueError`."""
+    follow). A text that may be a thousands-grouped number (`1,200`, `1.200,5`) is refused, not
+    guessed (`AmbiguousNumber`). Raises `ValueError`."""
     t = text.strip()
     if unit and t.endswith(unit):
         t = t[: -len(unit)].strip()
+    if _GROUPED.fullmatch(t) or ("," in t and "." in t):
+        readings = []
+        for reading in (t.replace(".", "").replace(",", "."), t.replace(",", "")):
+            try:
+                readings.append(number_text(float(reading)))
+            except ValueError:
+                raise AmbiguousNumber(
+                    f"{text}: the comma may be a decimal mark or a thousands separator; write "
+                    "the number with a point and no grouping"
+                ) from None
+        a, b = readings
+        raise AmbiguousNumber(f"{text}: is it {a} or {b}? Write {a} or {b}")
     value = float(t.replace(",", "."))
     if value != value or value in (float("inf"), float("-inf")):
         raise ValueError(text)
@@ -323,6 +384,8 @@ class _Work:
     listed: set[str] = field(default_factory=set)  # the block names of the file
     ids: set[str] = field(default_factory=set)  # the interface ids of the file
     bad_types: set[str] = field(default_factory=set)  # blocks of a row with an unknown type
+    row_iface: dict[int, str] = field(default_factory=dict)  # a row number -> its interface
+    checks: list[str] = field(default_factory=list)  # read, but worth a look (HF4-17)
 
     def __post_init__(self) -> None:
         for t in self.before.types.block_types:
@@ -385,8 +448,8 @@ def _interface_rows(w: _Work) -> list[Row]:
         if not to:
             if iid:
                 w.note(row, f"{iid} has no To; not read")
-            elif row.get("From"):
-                req = row.get("Requirements")
+            elif row.get("From") and "Requirements" in w.rows.heads.get(INTERFACES, ()):
+                req = row.get("Requirements")  # a column the file lacks changes nothing (HF4-06)
                 w.props.add(row.get("From"), "reqs", req, row.where)
             continue
         if not row.get("From"):
@@ -492,6 +555,13 @@ def _blocks(w: _Work, d: Diagram) -> tuple[Diagram, list[str]]:
             if len(paths) > 1:
                 w.note(None, f"{name}: the rows give different subsystems; it goes to the top")
             d, sub = _subsystem(w, d, tuple(path), where)  # type: ignore[arg-type]
+            twin = next((n for n in d.names() if _squash(n) == _squash(name)), None)
+            if twin is not None:  # a case typo adds a near-twin block (HF4-17)
+                w.checks.append(
+                    f"{name} is added, but the diagram has {twin}: only the case or spaces "
+                    f"differ. If it is the same unit, write {twin} in the file, or rename or "
+                    "delete it on the System tab"
+                )
             b = Block(name, kinds[0], (), sub)
             d = d.add_block(b)
             added.append(name)
@@ -514,6 +584,10 @@ def _blocks(w: _Work, d: Diagram) -> tuple[Diagram, list[str]]:
                 w.note(None, f"{exc}; not read")
         d = d.update_block(b)
     return d, added
+
+
+def _squash(name: str) -> str:
+    return "".join(name.split()).casefold()
 
 
 def _order(w: _Work) -> Callable[[str], tuple[int, str]]:
@@ -549,8 +623,8 @@ def _field_columns(
         else:
             w.note(
                 None,
-                f"{sheet}: the column {head} is not a field of the project (Types…, "
-                "Fields…); not read",
+                f"{sheet}: the column {head} is neither a column of Export list nor a field of "
+                "the project (Types…, Fields…); not read",
             )
     return out
 
@@ -579,6 +653,9 @@ def _fields_of(
             f = free
         try:
             value = _cell_value(cell, f)
+        except AmbiguousNumber as exc:
+            w.note(row, f"{head}: {exc}; not read")
+            continue
         except ValueError:
             w.note(row, f"{head}: {cell} is not a number; not read")
             continue
@@ -647,6 +724,30 @@ def _changed_interface(w: _Work, d: Diagram, row: Row, iface: Interface) -> Inte
     return iface
 
 
+# the columns of Export list whose absence would otherwise clear a value of every interface
+MISSING_MEANS = (
+    ("Interface", "the interface names"),
+    ("Requirements", "the requirement IDs of the interfaces"),
+    ("Notes", "the notes of the interfaces"),
+)
+
+
+def _same_link(w: _Work, row: Row, heads: set[str]) -> Interface | None:
+    """The interface of the diagram before the import that joins the blocks of a row without a
+    known `ID` and has its name (when the file has the column `Interface`), if exactly one does
+    and no other row names it by its `ID`."""
+    ends = {row.get("From"), row.get("To")}
+    name = row.get("Interface") or None
+    found = [
+        i
+        for i in w.before.interfaces
+        if set(i.ends) == ends
+        and ("Interface" not in heads or i.name == name)
+        and i.id not in w.row_iface.values()
+    ]
+    return found[0] if len(found) == 1 else None
+
+
 def _interfaces(w: _Work, d: Diagram, rows: list[Row]) -> Diagram:
     """The diagram with the interfaces of the rows: changed ones and new ones."""
     columns = _field_columns(w, INTERFACES, "interface", LIST_COLUMNS)
@@ -656,23 +757,52 @@ def _interfaces(w: _Work, d: Diagram, rows: list[Row]) -> Diagram:
         else {}
     )
     extra_rows = {r.get("ID"): r for r in w.rows.sheets.get(INTERFACE_FIELDS, ()) if r.get("ID")}
+    heads = set(w.rows.heads.get(INTERFACES, ()))
+    for col, what in MISSING_MEANS:
+        if col not in heads:  # a deleted or renamed column clears nothing (HF4-06)
+            w.note(None, f"{INTERFACES}: the file has no column {col}: {what} stay as they are")
     for row in rows:
-        known = d.interface(row.get("ID")) if row.get("ID") else None
+        iid = row.get("ID")
+        known = d.interface(iid) if iid else None
+        if iid and known is None:  # IDs are compared without case (HF4-18)
+            folded = [i for i in w.before.interfaces if i.id.casefold() == iid.casefold()]
+            if len(folded) == 1 and d.interface(folded[0].id) is not None:
+                known = d.interface(folded[0].id)
+                w.ids.add(folded[0].id)
+                w.note(row, f"{iid} is read as {folded[0].id} (IDs are compared without case)")
         if known is None:
+            twin = _same_link(w, row, heads)
+            if twin is not None:  # a cleared or retyped ID adds no second link (HF4-18)
+                w.ids.add(twin.id)
+                w.row_iface[row.number] = twin.id
+                w.note(
+                    row,
+                    f"same as {twin.id} ({twin.from_block} - {twin.to_block}"
+                    f"{': ' + twin.name if twin.name else ''}); not added (give it the ID "
+                    f"{twin.id} to change {twin.id})",
+                )
+                continue
             d, iface = _new_interface(w, d, row)
             if iface is None:
                 continue
         else:
             iface = _changed_interface(w, d, row, known)
+        w.row_iface[row.number] = iface.id
         label = iface.id
-        iface = replace(iface, name=row.get("Interface") or None, notes=row.get("Notes") or None)
-        try:
-            iface = replace(
-                iface,
-                reqs=reqs_from_text(f"{row.where}: {label} requirements", row.get("Requirements")),
-            )
-        except BlocksError as exc:
-            w.note(None, f"{exc}; not read")
+        if "Interface" in heads:
+            iface = replace(iface, name=row.get("Interface") or None)
+        if "Notes" in heads:
+            iface = replace(iface, notes=row.get("Notes") or None)
+        if "Requirements" in heads:
+            try:
+                iface = replace(
+                    iface,
+                    reqs=reqs_from_text(
+                        f"{row.where}: {label} requirements", row.get("Requirements")
+                    ),
+                )
+            except BlocksError as exc:
+                w.note(None, f"{exc}; not read")
         _fields_of(w, row, iface, d, columns)
         if iface.id in extra_rows:
             _fields_of(w, extra_rows[iface.id], iface, d, extra)
@@ -705,7 +835,10 @@ def _harness_cells(w: _Work, before: Diagram, after: Diagram, rows: list[Row]) -
         old = before.interface(row.get("ID"))
         if not cell or (old is not None and cell == models_text(before, old)):
             continue
-        new = after.interface(row.get("ID")) if row.get("ID") else None
+        # the interface that the row is after the import: by its ID, or the one it added or
+        # matched (a row without an ID), so that an unchanged cell is no note (HF4-23)
+        iid = w.row_iface.get(row.number) or row.get("ID")
+        new = after.interface(iid) if iid else None
         if new is not None and cell == models_text(after, new):
             continue
         w.note(
@@ -753,12 +886,22 @@ def _place(before: Diagram, d: Diagram, added: Sequence[str]) -> Diagram:
     return d
 
 
+# the interfaces of `ids` that harnesses build, with those harnesses (`hds.block_verify.built_by`
+# for the command line, the status of the System tab in the Workbench): the import names them
+BuiltBy = Callable[[Diagram, Sequence[str]], Mapping[str, tuple[str, ...]]]
+
+
 def plan_import(
-    diagram: Diagram, rows: ListRows, folder: str | Path | None = None, remove: bool = False
+    diagram: Diagram,
+    rows: ListRows,
+    folder: str | Path | None = None,
+    remove: bool = False,
+    built_by: BuiltBy | None = None,
 ) -> ListImport:
     """What importing `rows` into `diagram` changes (nothing is written). `folder` is the
     project folder, to hold back a rename that sidecars follow; `remove` removes the blocks and
-    interfaces that the file does not list."""
+    interfaces that the file does not list; `built_by` names the harnesses of a link that the
+    import moves or removes (HF4-17)."""
     w = _Work(diagram, rows, None if folder is None else Path(folder), remove)
     if_rows = _interface_rows(w)
     renames = _renames(w, if_rows)
@@ -788,6 +931,10 @@ def plan_import(
     for old, new in renames:
         base = base.rename(old, new)
     changes = compare(".", "", base, d).items
+    moved = [
+        i.id for i in base.interfaces if (now := d.interface(i.id)) is None or now.ends != i.ends
+    ]
+    built = dict(built_by(base, moved)) if moved and built_by is not None else {}
     return ListImport(
         rows.path,
         diagram,
@@ -798,17 +945,25 @@ def plan_import(
         tuple(w.notes),
         remove,
         tuple(added),
+        tuple(built.items()),
+        tuple(w.checks),
     )
 
 
 def import_list(
-    diagram: Diagram, path: str | Path, folder: str | Path | None = None, remove: bool = False
+    diagram: Diagram,
+    path: str | Path,
+    folder: str | Path | None = None,
+    remove: bool = False,
+    built_by: BuiltBy | None = None,
 ) -> ListImport:
     """`plan_import` of the list file `path` (`read_list`)."""
-    return plan_import(diagram, read_list(path), folder, remove)
+    return plan_import(diagram, read_list(path), folder, remove, built_by)
 
 
 __all__ = [
+    "AmbiguousNumber",
+    "BuiltBy",
     "ListImport",
     "ListImportError",
     "ListRows",
