@@ -150,14 +150,14 @@ def find_in_diagram(
 ) -> list[Found]:
     """The items of the block diagram that hold `text` (case is not compared): subsystems and
     blocks by name and notes, blocks also by their type, requirement IDs and the ports drawn on
-    the canvas (`ports`: block -> `hds.block_ports.Port`; by the port name, `PCDU_J2`, its
-    interface and the harnesses that plug it); interfaces by id, name, type (its key and the
-    name a person reads), requirement IDs, notes, the values of their own fields (R48: a part
-    number, a supplier) and the harnesses that build them (`built`: interface id -> harness file
-    names). A number field also matches as typed with a decimal comma ("6,5" finds 6.5; HF3-15).
-    Subsystems first, then blocks, then ports, then interfaces, each in the order of the file. An
-    empty text finds nothing. The selection ids are the keys of the diagram (`block:OBC`,
-    `subsystem:Power`, `interface:IF-3`); a port selects its block."""
+    the canvas (`ports`: block -> `hds.block_ports.Port`; by the port name, `PCDU_J2` and its
+    interface; the row names the harnesses that plug it); interfaces by id, name, type (its key
+    and the name a person reads), requirement IDs, notes, the values of their own fields (R48: a
+    part number, a supplier) and the harnesses that build them (`built`: interface id -> harness
+    file names). A number field also matches as typed with a decimal comma ("6,5" finds 6.5;
+    HF3-15). Subsystems first, then blocks, then ports, then interfaces, each in the order of
+    the file. An empty text finds nothing. The selection ids are the keys of the diagram
+    (`block:OBC`, `subsystem:Power`, `interface:IF-3`); a port selects its block."""
     want = text.strip().casefold()
     if not want:
         return []
@@ -204,7 +204,7 @@ def find_in_diagram(
     for b in diagram.blocks:
         for port in ports.get(b.name, ()):
             names = [port.connector, f"{b.name}_{port.connector}", f"{b.name} {port.connector}"]
-            if hits([*names, port.interface, *port.harnesses]):
+            if hits([*names, port.interface]):  # a harness name finds its links
                 plugged = (
                     S.FOUND_PLUGGED.format(harnesses=", ".join(port.harnesses))
                     if port.harnesses

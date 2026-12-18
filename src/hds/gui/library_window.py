@@ -66,6 +66,8 @@ ENTRY_COLUMNS = S.ENTRY_COLUMNS
 PIN_COLUMNS = S.PIN_COLUMNS
 ITEM = Qt.ItemDataRole.UserRole
 MAX_QUANTITY = 50  # the most connectors of one entry that one Add to harness adds
+# one connector of an update: its name, its entry, what differs, which side changed
+_Update = tuple[str, LibraryEntry, list[str], str | None]
 
 
 def pin_data(entry: LibraryEntry, pin: str) -> str:
@@ -501,6 +503,29 @@ class LibraryWindow(Dialog):
         leaves them and updates the others. Returns what differed (for several connectors each
         line starts with the connector), empty when all match the entries (then nothing
         changes), or None when nothing can be updated."""
+        named = self._named_selection()
+        if named is None:
+            return None
+        plan = self._update_plan(named)
+        if plan is None:
+            return None
+        if not plan:
+            if len(named) == 1:
+                entry_name = self.store.doc.meta.connector(named[0]).library
+                self.outcome.setText(S.ENTRY_MATCHES.format(cid=named[0], entry=entry_name))
+            else:
+                self.outcome.setText(S.ENTRIES_MATCH.format(cids=", ".join(named)))
+            return []
+        kept = self._ask_kept(plan)
+        plan = [p for p in plan if p[0] not in {c for c, _ in kept}]
+        if not plan:
+            self._say_kept(kept)
+            return None
+        return self._take(plan, kept)
+
+    def _named_selection(self) -> list[str] | None:
+        """The selected connectors that name a library entry; None (and the reason in the
+        window) when there are none or no library is open."""
         cids = self.selected_connectors()
         if not cids:
             self.outcome.setText(S.SELECT_HARNESS_CONNECTOR)
@@ -512,7 +537,13 @@ class LibraryWindow(Dialog):
         if self.library is None:
             self.outcome.setText(S.CHOOSE_LIBRARY)
             return None
-        plan: list[tuple[str, LibraryEntry, list[str], str | None]] = []
+        return named
+
+    def _update_plan(self, named: list[str]) -> list[_Update] | None:
+        """For each connector of `named` that differs from its entry: the connector, the entry,
+        what differs and which side changed. None when an entry cannot be found."""
+        assert self.library is not None
+        plan: list[_Update] = []
         for cid in named:
             name = self.store.doc.meta.connector(cid).library
             assert name is not None
@@ -524,35 +555,34 @@ class LibraryWindow(Dialog):
             found = drift(self.store.doc, cid, entry)
             if found:
                 plan.append((cid, entry, found, changed(self.store.doc, cid, entry)))
-        if not plan:
-            if len(named) == 1:
-                entry_name = self.store.doc.meta.connector(named[0]).library
-                self.outcome.setText(S.ENTRY_MATCHES.format(cid=named[0], entry=entry_name))
-            else:
-                self.outcome.setText(S.ENTRIES_MATCH.format(cids=", ".join(named)))
-            return []
+        return plan
+
+    def _ask_kept(self, plan: list[_Update]) -> list[tuple[str, str]]:
+        """Ask about the connectors of `plan` changed in the harness (one question); the
+        connectors and sides that keep their edit (empty when the person takes the library)."""
         asks = [(c, e.name, side, f) for c, e, f, side in plan if side in ("here", "both")]
-        kept: list[tuple[str, str]] = []
-        if asks:
-            if len(asks) == 1:
-                cid, name, side, found = asks[0]
-                take = self.confirm_update(cid, name, SIDE_WORDS[side], found)
-            else:
-                take = self.confirm_updates(asks)
-            if not take:
-                kept = [(c, side) for c, _, side, _ in asks]
-                plan = [p for p in plan if p[0] not in {c for c, _ in kept}]
-        if not plan:
-            cid, side = kept[0]
-            if self.shown_entry is not None:
-                self.outcome.setText(S.UPDATE_COMPARE.format(cid=cid, entry=self.shown_entry))
-                self.shown_entry = None
-            elif len(kept) == 1:
-                kept_text = S.UPDATE_KEPT_BOTH if side == "both" else S.UPDATE_KEPT
-                self.outcome.setText(kept_text.format(cid=cid))
-            else:
-                self.outcome.setText(S.UPDATES_KEPT.format(cids=", ".join(c for c, _ in kept)))
-            return None
+        if not asks:
+            return []
+        if len(asks) == 1:
+            cid, name, side, found = asks[0]
+            take = self.confirm_update(cid, name, SIDE_WORDS[side], found)
+        else:
+            take = self.confirm_updates(asks)
+        return [] if take else [(c, side) for c, _, side, _ in asks]
+
+    def _say_kept(self, kept: list[tuple[str, str]]) -> None:
+        cid, side = kept[0]
+        if self.shown_entry is not None:
+            self.outcome.setText(S.UPDATE_COMPARE.format(cid=cid, entry=self.shown_entry))
+            self.shown_entry = None
+        elif len(kept) == 1:
+            kept_text = S.UPDATE_KEPT_BOTH if side == "both" else S.UPDATE_KEPT
+            self.outcome.setText(kept_text.format(cid=cid))
+        else:
+            self.outcome.setText(S.UPDATES_KEPT.format(cids=", ".join(c for c, _ in kept)))
+
+    def _take(self, plan: list[_Update], kept: list[tuple[str, str]]) -> list[str] | None:
+        """Take the library version of each connector of `plan` in one undo step."""
 
         def edit(doc: HarnessDoc) -> list[tuple[str, list[str]]]:
             return [(c, update_entry(doc, c, e, force=True)) for c, e, _, _ in plan]

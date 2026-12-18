@@ -1163,9 +1163,7 @@ N_IMPORTS: Final = " ({n} imports)"
 
 # Find
 FIND_TITLE: Final = "Find"
-FIND_PLACEHOLDER: Final = (
-    "A name, a signal or a part, for example J1, J1:3, CAN_H, W2, a part number or 22 AWG"
-)
+FIND_PLACEHOLDER: Final = "A name, signal or part number, for example J1, CAN_H or W2"
 FIND: Final = "Find"
 FOUND_ITEMS: Final = "Found items"
 FIND_HINT: Final = (
