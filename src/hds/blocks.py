@@ -41,6 +41,12 @@ gives the version of the file.
   text that is not empty, with no spaces at the ends, no comma and no line break, each once; `[]`
   is the same as no key. The IDs are plain text: nothing is looked up or opened (rule 6).
   `check` warns (`req-unknown`) about an ID that `config/requirements.csv` does not list.
+- `fields` (roadmap R48) holds the own fields of a block or an interface: a mapping of field
+  name to a text or a number (`{Part number: OBC-100, Power: 12.5}`). Which fields a block or
+  interface has comes from its type in `config/types.json` (`hds.vocabulary`); `check` warns
+  about a value of a field that its type does not list (`unknown-field`) and about a text in a
+  number field (`field-not-number`). A missing value is not a finding: the outputs show it, and a
+  sum per subsystem then reads "at least ...". No value is judged (rule 5).
 - `lines` says how the interface lines are drawn: `straight` (the default) or `right-angle`
   (horizontal and vertical runs that go around the blocks, as on a systems engineering block
   diagram). It is a look of the whole diagram: `blocks diff` does not compare it.
@@ -73,6 +79,7 @@ from hds.vocabulary import (
     SHIPPED_INTERFACE_TYPES,
     SHIPPED_MODELS,
     TYPES_LABEL,
+    FieldDef,
     Types,
     TypesError,
     check_name,
@@ -96,9 +103,9 @@ TYPE_NAMES = {t.key: t.name for t in SHIPPED_BLOCK_TYPES}
 MODELS = tuple(m.key for m in SHIPPED_MODELS)
 INTERFACE_TYPES = tuple(t.key for t in SHIPPED_INTERFACE_TYPES)
 BOX_KEYS = ("x", "y", "width", "height")
-BLOCK_KEYS = ("type", "models", "subsystem", "library", "reqs", "notes", *BOX_KEYS)
+BLOCK_KEYS = ("type", "models", "subsystem", "library", "reqs", "fields", "notes", *BOX_KEYS)
 SUBSYSTEM_KEYS = ("parent", "notes", *BOX_KEYS)
-INTERFACE_KEYS = ("id", "from", "to", "name", "type", "reqs", "notes", "route")
+INTERFACE_KEYS = ("id", "from", "to", "name", "type", "reqs", "fields", "notes", "route")
 ID_PREFIX = "IF-"  # `add_interface` gives IF-1, IF-2, ...
 ID_PATTERN = INTERFACE_ID  # also the ids of the sidecar `harness.implements`
 SEVERITIES = ("error", "warning")
@@ -201,6 +208,68 @@ def reqs_from_text(path: str, text: str) -> tuple[str, ...]:
     return read_reqs(path, [t.strip() for t in text.split(",") if t.strip()])
 
 
+FieldValue = str | int | float
+FieldValues = tuple[tuple[str, FieldValue], ...]  # (field name, value), in the order of the file
+
+
+def read_fields(path: str, v: object) -> FieldValues:
+    """The own fields of a block or an interface (roadmap R48): a mapping of field name (a name
+    of the files: no comma, no line break, no spaces at the ends) to a text or a finite number.
+    Nothing (no key) and an empty mapping are no fields."""
+    out: list[tuple[str, FieldValue]] = []
+    for k, value in _mapping(path, v).items():
+        name = _type_name(f"{path}.{k}", k)
+        where = f"{path}.{name}"
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            raise BlocksError(f"{where}: give a text or a number, not {_what(value)}.")
+        if isinstance(value, float) and not math.isfinite(value):
+            raise BlocksError(f"{where}: give a finite number.")
+        if isinstance(value, str) and (not value.strip() or "\n" in value):
+            raise BlocksError(f"{where}: give a text that is not empty and has no line break.")
+        out.append((name, value))
+    return tuple(out)
+
+
+def field_value(fields: FieldValues, name: str) -> FieldValue | None:
+    """The value of the field `name` (None: no value)."""
+    return next((v for k, v in fields if k == name), None)
+
+
+def with_field(fields: FieldValues, name: str, value: FieldValue | None) -> FieldValues:
+    """`fields` with the value of `name` set (in its place, else at the end; None: taken out)."""
+    out = [(k, v) for k, v in fields if k != name or value is not None]
+    if value is not None:
+        if any(k == name for k, _v in fields):
+            out = [(k, value if k == name else v) for k, v in out]
+        else:
+            out.append((name, value))
+    return tuple(out)
+
+
+def is_number(value: FieldValue | None) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def number_text(v: float) -> str:
+    """A number as a person reads it: 12.5, 3, 0.1 (no exponent, no float noise)."""
+    text = f"{round(float(v), 6):.6f}".rstrip("0").rstrip(".")
+    return "0" if text in ("", "-0") else text
+
+
+def value_text(value: FieldValue | None, unit: str = "") -> str:
+    """The value of a field as a cell: `12.5 W`, `OBC-100`; "" for no value."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    text = number_text(value)
+    return f"{text} {unit}" if unit else text
+
+
+def fields_to_dict(fields: FieldValues) -> dict[str, FieldValue]:
+    return {k: (_plain(v) if isinstance(v, float) else v) for k, v in fields}
+
+
 def _keys(path: str, raw: Mapping[Any, Any], allowed: tuple[str, ...]) -> None:
     for k in raw:
         if k not in allowed:
@@ -294,6 +363,7 @@ class Block:
     notes: str | None = None
     box: Box | None = None
     reqs: tuple[str, ...] = ()  # the requirement IDs allocated to the device (roadmap R27)
+    fields: FieldValues = ()  # the own fields of the block (roadmap R48)
 
     @classmethod
     def read(cls, name: object, raw: object) -> Block:
@@ -327,6 +397,7 @@ class Block:
             None if notes is None else _text(f"{path}.notes", notes),
             Box.read(path, data),
             read_reqs(f"{path}.reqs", data.get("reqs")),
+            read_fields(f"{path}.fields", data.get("fields")),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -338,6 +409,8 @@ class Block:
                 out[k] = getattr(self, k)
         if self.reqs:
             out["reqs"] = list(self.reqs)
+        if self.fields:
+            out["fields"] = fields_to_dict(self.fields)
         if self.notes is not None:
             out["notes"] = self.notes
         if self.box is not None:
@@ -357,6 +430,7 @@ class Interface:
     notes: str | None = None
     route: tuple[tuple[float, float], ...] = ()
     reqs: tuple[str, ...] = ()  # the requirement IDs allocated to the interface (roadmap R27)
+    fields: FieldValues = ()  # the own fields of the interface (roadmap R48)
 
     @classmethod
     def read(cls, index: int, raw: object) -> Interface:
@@ -396,6 +470,7 @@ class Interface:
             None if notes is None else _text(f"{path}.notes", notes),
             tuple(route),
             read_reqs(f"{path}.reqs", raw.get("reqs")),
+            read_fields(f"{path}.fields", raw.get("fields")),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -405,6 +480,8 @@ class Interface:
         out["type"] = self.type
         if self.reqs:
             out["reqs"] = list(self.reqs)
+        if self.fields:
+            out["fields"] = fields_to_dict(self.fields)
         if self.notes is not None:
             out["notes"] = self.notes
         if self.route:
@@ -453,6 +530,41 @@ class Problem:
             "code": self.code,
             "target": self.target,
             "message": self.message,
+        }
+
+
+@dataclass(frozen=True)
+class FieldSum:
+    """The sum of a number field with `sum: true` over the blocks of a subsystem (or of the
+    whole diagram): `total` of the `given` values, and `missing` blocks whose type has the field
+    but that hold no number in it."""
+
+    name: str
+    unit: str
+    total: float
+    given: int
+    missing: int
+
+    @property
+    def label(self) -> str:
+        return f"{self.name} [{self.unit}]" if self.unit else self.name
+
+    @property
+    def text(self) -> str:
+        """`25 W`, `at least 25 W` while a block has no value, `to fill in` with no value."""
+        if not self.given:
+            return "to fill in"
+        value = value_text(self.total, self.unit)
+        return f"at least {value}" if self.missing else value
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "unit": self.unit,
+            "total": _plain(round(self.total, 6)),
+            "given": self.given,
+            "missing": self.missing,
+            "text": self.text,
         }
 
 
@@ -933,6 +1045,7 @@ class Diagram:
             *_unknown_names(self),
             *_picture_problems(self),
             *_requirement_problems(self, requirements),
+            *_field_problems(self),
         ]
         out.sort(key=lambda p: SEVERITIES.index(p.severity))
         return out
@@ -946,6 +1059,73 @@ class Diagram:
         ]
         out += [("interface", i.id, i.reqs) for i in self.interfaces if i.reqs]
         return out
+
+    # ---- the own fields (R48) -------------------------------------------------------------------
+    def fields_of(self, item: Block | Interface) -> tuple[FieldDef, ...]:
+        """The fields that the type of `item` gives it (`config/types.json`)."""
+        if isinstance(item, Block):
+            return self.types.block_fields(item.type)
+        return self.types.interface_fields(item.type)
+
+    def field_columns(self, kind: str) -> tuple[FieldDef, ...]:
+        """The field columns of the blocks (`kind` `block`) or the interfaces (`interface`): the
+        fields of each type that an item uses, in the order of the types, then each value that
+        no type of its item lists (as a text field), each name and unit once."""
+        items: tuple[Block | Interface, ...] = self.blocks if kind == "block" else self.interfaces
+        out: list[FieldDef] = []
+        seen: set[tuple[str, str]] = set()
+        used = list(dict.fromkeys(x.type for x in items))
+        listed = self.types.block_types if kind == "block" else self.types.interface_types
+        order = [t.key for t in listed if t.key in used]
+        for key in order:
+            sample = next(x for x in items if x.type == key)
+            for f in self.fields_of(sample):
+                if (f.name, f.unit) not in seen:
+                    seen.add((f.name, f.unit))
+                    out.append(f)
+        names = {f.name for f in out}
+        for x in items:
+            for name, _v in x.fields:
+                if name not in names:
+                    names.add(name)
+                    out.append(FieldDef(name))
+        return tuple(out)
+
+    def column_value(self, item: Block | Interface, column: FieldDef) -> FieldValue | None:
+        """The value of `item` for the column `column` (None when its type gives the field
+        another unit, or it has no value)."""
+        own = next((f for f in self.fields_of(item) if f.name == column.name), None)
+        if own is not None and own.unit != column.unit:
+            return None
+        return field_value(item.fields, column.name)
+
+    def field_sums(self, subsystem: str | None = None) -> tuple[FieldSum, ...]:
+        """The sums of the number fields with `sum: true` over the blocks of `subsystem` at any
+        depth (None: every block of the diagram), one per field name and unit, in the order of
+        the block types. A block whose type has the field and that holds no number in it is
+        `missing`."""
+        if subsystem is None:
+            blocks = self.blocks
+        else:
+            inside = set(self.inside(subsystem))
+            blocks = tuple(b for b in self.blocks if b.name in inside)
+        sums: dict[tuple[str, str], list[float]] = {}
+        order = {t.key: n for n, t in enumerate(self.types.block_types)}
+        for b in sorted(blocks, key=lambda b: order.get(b.type, len(order))):
+            for f in self.fields_of(b):
+                if not f.sum:
+                    continue
+                acc = sums.setdefault((f.name, f.unit), [0.0, 0, 0])
+                v = field_value(b.fields, f.name)
+                if is_number(v):
+                    acc[0] += float(v)  # type: ignore[arg-type]
+                    acc[1] += 1
+                else:
+                    acc[2] += 1
+        return tuple(
+            FieldSum(name, unit, total, int(given), int(missing))
+            for (name, unit), (total, given, missing) in sums.items()
+        )
 
     def library_links(self) -> list[str]:
         """The `library` names of the blocks, each once, in the order of the file."""
@@ -1154,6 +1334,43 @@ def _requirement_problems(d: Diagram, known: Collection[str] | None) -> Iterator
             target,
             f"the {kind} names the requirement {word} {_and(unknown)}, not in {REQS_LABEL}.",
         )
+
+
+def _field_problems(d: Diagram) -> Iterator[Problem]:
+    """The warnings about the own fields (R48): a value of a field that the type of its block or
+    interface does not list (a typing mistake, or a field that was taken out of the type), and a
+    text in a number field. Nothing is judged about a value itself (rule 5)."""
+    items: list[tuple[str, Block | Interface]] = [
+        *(("block", b) for b in d.blocks),
+        *(("interface", i) for i in d.interfaces),
+    ]
+    for kind, x in items:
+        if not x.fields:
+            continue
+        target = x.name if isinstance(x, Block) else x.id
+        defs = {f.name: f for f in d.fields_of(x)}
+        unknown = [k for k, _v in x.fields if k not in defs]
+        if unknown:
+            word = "field" if len(unknown) == 1 else "fields"
+            yield Problem(
+                "warning",
+                "unknown-field",
+                target,
+                f"the {kind} has a value of the {word} {_and(unknown)}, which its type "
+                f"{x.type} does not list; add the {word} to the type ({TYPES_LABEL}, fields) or "
+                "take the value out.",
+            )
+        texts = [k for k, v in x.fields if k in defs and defs[k].number and not is_number(v)]
+        if texts:
+            word = "field" if len(texts) == 1 else "fields"
+            yield Problem(
+                "warning",
+                "field-not-number",
+                target,
+                f"the number {word} {_and(texts)} of the {kind} "
+                f"{'holds' if len(texts) == 1 else 'hold'} a text; give a number (a sum leaves "
+                "it out).",
+            )
 
 
 def _and(items: list[str]) -> str:
