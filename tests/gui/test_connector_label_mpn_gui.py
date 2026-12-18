@@ -38,10 +38,11 @@ def _set_up(store: DocStore) -> None:
 
 
 def _canvas(qtbot: Any, store: DocStore) -> HarnessCanvas:
+    """A canvas that is not shown: the blocks and their items are there all the same (a shown
+    bare canvas right after the golden tests in one worker crashed in PySide's paint)."""
     view = HarnessCanvas(store)
     qtbot.addWidget(view)
     view.resize(900, 600)
-    view.show()
     return view
 
 
