@@ -43,11 +43,11 @@ from hds.library import (
     kicad_device_connectors,
     kicad_unticked_reason,
     load_library,
-    natural_key,
     net_function,
     read_kicad_netlist,
     save_device,
 )
+from hds.pin_rows import natural_key
 from hds.sexpr import MAX_DEPTH, SexprError, read_sexpr
 from wireviz import wireviz
 
