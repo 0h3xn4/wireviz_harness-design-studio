@@ -246,6 +246,7 @@ lists each command with its Workbench entry, or the reason why it has none.
 | Draw the system as blocks (flight units with their models, EGSE, GSE, facility, or block types of your own), nested subsystems and typed interfaces; export it as SVG, PNG or a list (`.ods`, `.csv`, `.txt`, `.json`) | [Block diagram format](docs/BLOCKS_FORMAT.md), [`blocks`](docs/CLI.md#harness-design-studio-blocks) |
 | Draw one subsystem with its partners, for a slide or a review (**Diagram > Export subsystem picture…** on the System tab) | [One subsystem with its partners](docs/BLOCKS_FORMAT.md#one-subsystem-with-its-partners) |
 | Allocate requirement IDs to blocks and interfaces before any harness exists | [Requirement IDs](docs/BLOCKS_FORMAT.md#requirement-ids) |
+| Keep your own fields on blocks and links (part number, supplier, power, data rate), with sums per subsystem | [Your own fields](docs/BLOCKS_FORMAT.md#your-own-fields) |
 | List what changed in the diagram since a Git tag, branch or commit, field by field | [Changes since a revision](docs/BLOCKS_FORMAT.md#changes-since-a-revision) |
 | Compare the harnesses of the folder with the planned interfaces, per model | [Harnesses against the diagram](docs/BLOCKS_FORMAT.md#harnesses-against-the-diagram) |
 | See which interfaces have a harness, start a new harness from one or more interfaces, and tie a harness to its interfaces (`harness.implements`) | [Connect the dots](docs/BLOCKS_FORMAT.md#connect-the-dots-status-and-new-harnesses) |
