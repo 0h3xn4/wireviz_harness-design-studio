@@ -15,13 +15,18 @@ Windows itself:
 - Windows Defender Firewall: block rules (inbound and outbound) for the audited programs (the
   Python of the run or the installed harness-design-studio.exe, and Graphviz dot.exe). A firewall
   profile that is off is switched on for the run.
-- The audit policy: "Filtering Platform Connection", "Filtering Platform Packet Drop" and
-  "Process Creation" (with the command line) are switched on for the run.
+- The audit policy: "Filtering Platform Connection", "Filtering Platform Packet Drop",
+  "Process Creation" (with the command line) and "Process Termination" are switched on for the
+  run.
 - The Security event log of the run: the Windows Filtering Platform events 5156 (connection
   allowed), 5157 (connection blocked) and 5152 (packet dropped) of the audited programs, and the
-  process-creation events 4688 of the programs that the steps started.
+  process events 4688 (started) and 4689 (ended) of the programs that the steps started.
 A blocked or dropped connection of an audited program, or an allowed one to an address that is
 not loopback, is a network attempt. A program that a step started and that is not allowed is a
+finding. Windows reuses process IDs, so a started program is tied to its parent by PID and time:
+to the process that held the creator PID at that moment (from its 4688 event until its 4689
+event, or until Windows gave the PID to another program). A program that a runner program starts
+under a PID that an ended step once had is listed as "reused" in the JSON report, not as a
 finding. Each part that cannot be collected is named in the report with the reason; it does not
 change the exit code. After the run the rules are removed and the settings are put back.
 
@@ -54,8 +59,11 @@ SUBCATEGORIES = {
     "Filtering Platform Connection": "{0CCE9226-69AE-11D9-BED3-505054503030}",
     "Filtering Platform Packet Drop": "{0CCE9225-69AE-11D9-BED3-505054503030}",
     "Process Creation": "{0CCE922B-69AE-11D9-BED3-505054503030}",
+    "Process Termination": "{0CCE922C-69AE-11D9-BED3-505054503030}",
 }
-EVENT_IDS = (5156, 5157, 5152, 4688)
+EVENT_IDS = (5156, 5157, 5152, 4688, 4689)
+STARTED, ENDED = 4688, 4689
+PROCESS_PART = "process events (4688, 4689)"
 NETWORK_EVENTS = {5156: "allowed", 5157: "blocked", 5152: "dropped"}
 CMDLINE_KEY = "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\Audit"
 # Programs that Windows itself starts for a console program
@@ -182,7 +190,7 @@ def events_script(start: float, end: float) -> str:
             f"$end = [DateTime]::Parse('{iso(end)}').ToLocalTime()",
             "$ev = @(Get-WinEvent -FilterHashtable @{LogName='Security'; "
             f"Id={ids}; StartTime=$start; EndTime=$end}} -ErrorAction SilentlyContinue)",
-            "$out = foreach ($e in $ev) { $d = [ordered]@{ Id = $e.Id; "
+            "$out = foreach ($e in $ev) { $d = [ordered]@{ Id = $e.Id; Record = $e.RecordId; "
             "Time = $e.TimeCreated.ToUniversalTime().ToString('o') }; "
             "foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { $d[$x.Name] = $x.'#text' }; "
             "[pscustomobject]$d }",
@@ -210,11 +218,80 @@ def _pid(value: Any) -> int | None:
         return None
 
 
+def _event_order(e: dict[str, Any]) -> tuple[datetime, int]:
+    """The place of an event in the log: its time, then its record number (two events can
+    carry the same time). An event without a time keeps its place in the list (stable sort)."""
+    try:
+        when = datetime.fromisoformat(str(e["Time"]).replace("Z", "+00:00"))
+        when = when if when.tzinfo else when.replace(tzinfo=UTC)
+    except (KeyError, ValueError):
+        when = datetime.min.replace(tzinfo=UTC)
+    return when, _pid(e.get("Record")) or 0
+
+
+def _process_tree(
+    events: list[dict[str, Any]],
+    ours: Callable[[object], bool],
+    audit_pid: int,
+    allowed: list[str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int, list[str]]:
+    """The programs that the steps started, by PID and time: (processes, reused, steps,
+    findings).
+
+    The events are read in the order of the log. A 4688 event belongs to the steps when the
+    process that holds its creator PID at that moment is the audit (and the new program is an
+    audited one) or a process of the steps. A PID is held from its 4688 event until its 4689
+    event, or until a later 4688 event gives the PID to another program. A 4688 event whose
+    creator PID was held by a process of the steps that has ended is a reused PID: it goes into
+    `reused`, not into the findings. One pass over the events: no loop on a reused PID."""
+    ok_names = {f"{n.lower()}.exe" for n in allowed} | {"cmd.exe", *SYSTEM_CHILDREN}
+    live: dict[int, dict[str, Any]] = {}  # PID -> process of the steps that holds it now
+    gone: dict[int, dict[str, Any]] = {}  # PID -> process of the steps that held it last
+    processes: list[dict[str, Any]] = []
+    reused: list[dict[str, Any]] = []
+    findings: list[str] = []
+    steps = 0
+    for e in sorted(events, key=_event_order):
+        kind = int(e.get("Id", 0))
+        if kind == ENDED:
+            pid = _pid(e.get("ProcessId"))
+            if pid is not None and pid in live:
+                gone[pid] = {**live.pop(pid), "ended": e.get("Time")}
+            continue
+        if kind != STARTED:
+            continue
+        creator, new = _pid(e.get("ProcessId")), _pid(e.get("NewProcessId"))
+        name = str(e.get("NewProcessName", ""))
+        if new is not None and new in live:  # the PID went to another program: the last ended
+            gone[new] = {**live.pop(new), "ended": f"before {e.get('Time')}"}
+        if creator == audit_pid and ours(name):
+            depth = 0
+            steps += 1
+        elif creator is not None and creator in live:
+            depth = live[creator]["depth"] + 1
+        else:
+            if creator is not None and creator in gone:
+                was = gone[creator]
+                reused.append({"pid": creator, "was": was["program"], "ended": was["ended"],
+                               "program": name, "command_line": e.get("CommandLine", ""),
+                               "time": e.get("Time")})  # fmt: skip
+            continue
+        item = {"program": name, "command_line": e.get("CommandLine", ""),
+                "parent": e.get("ParentProcessName", ""), "depth": depth,
+                "time": e.get("Time")}  # fmt: skip
+        processes.append(item)
+        if depth > 0 and _name(name) not in ok_names and not ours(name):
+            findings.append(f"Windows event 4688: a step started {name} ({e.get('CommandLine')})")
+        if new is not None:
+            live[new] = item
+    return processes, reused, steps, findings
+
+
 def judge_events(
     events: list[dict[str, Any]], programs: list[str], audit_pid: int, allowed: list[str]
 ) -> dict[str, Any]:
     """The events of the run that concern the audited programs: their connections (5156, 5157,
-    5152) and the programs that the steps started (4688), with the findings."""
+    5152) and the programs that the steps started (4688, 4689), with the findings."""
     tails = [_tail(p) for p in programs]
 
     def ours(app: object) -> bool:
@@ -242,32 +319,10 @@ def judge_events(
                 f"Windows event {e['Id']} ({kind}, {direction}): {_name(str(item['program']))} "
                 f"{item['source']} -> {item['destination']}"
             )
-    children: dict[int, list[dict[str, Any]]] = {}
-    for e in events:
-        if int(e.get("Id", 0)) == 4688:
-            creator = _pid(e.get("ProcessId"))
-            if creator is not None:
-                children.setdefault(creator, []).append(e)
-    processes = []
-    ok_names = {f"{n.lower()}.exe" for n in allowed} | {"cmd.exe", *SYSTEM_CHILDREN}
-    steps = [e for e in children.get(audit_pid, []) if ours(e.get("NewProcessName"))]
-    todo = [(e, 0) for e in steps]
-    seen: set[int] = set()  # Windows reuses process IDs: take each event once (no loop)
-    while todo:
-        e, depth = todo.pop(0)
-        if id(e) in seen:
-            continue
-        seen.add(id(e))
-        name = str(e.get("NewProcessName", ""))
-        processes.append({"program": name, "command_line": e.get("CommandLine", ""),
-                          "parent": e.get("ParentProcessName", ""), "depth": depth,
-                          "time": e.get("Time")})  # fmt: skip
-        if depth > 0 and _name(name) not in ok_names and not ours(name):
-            findings.append(f"Windows event 4688: a step started {name} ({e.get('CommandLine')})")
-        new = _pid(e.get("NewProcessId"))
-        todo += [(c, depth + 1) for c in children.get(new, [])] if new is not None else []
-    return {"connections": connections, "processes": processes, "steps": len(steps),
-            "network_findings": network, "findings": findings}  # fmt: skip
+    processes, reused, steps, findings_4688 = _process_tree(events, ours, audit_pid, allowed)
+    findings += findings_4688
+    return {"connections": connections, "processes": processes, "steps": steps,
+            "reused": reused, "network_findings": network, "findings": findings}  # fmt: skip
 
 
 class WindowsEvidence(Evidence):
@@ -339,7 +394,7 @@ class WindowsEvidence(Evidence):
                 time.sleep(2)  # the event log writes the last events a moment later
             data, error = self._json(events_script(self.start_time, end))
             if error:
-                for part in ("network events (5156, 5157, 5152)", "process creation (4688)"):
+                for part in ("network events (5156, 5157, 5152)", PROCESS_PART):
                     self.parts[part] = {"status": f"not collected: {error}"}
             else:
                 events = [e for e in (data or []) if isinstance(e, dict)]
@@ -352,22 +407,33 @@ class WindowsEvidence(Evidence):
                                 f"{c['source']} -> {c['destination']}"
                                 for c in judged["connections"]],
                 }  # fmt: skip
-                n_proc = sum(1 for e in events if int(e.get("Id", 0)) == 4688)
+                n_proc = sum(1 for e in events if int(e.get("Id", 0)) == STARTED)
+                n_end = sum(1 for e in events if int(e.get("Id", 0)) == ENDED)
                 status = (f"{len(judged['processes'])} processes of the {judged['steps']} steps "
-                          f"({n_proc} process events of all programs in the run)")  # fmt: skip
+                          f"({n_proc} process starts and {n_end} ends of all programs in the "
+                          "run)")  # fmt: skip
+                if judged["reused"]:
+                    status += (f"; {len(judged['reused'])} programs started under a reused PID "
+                               "of an ended step, not counted")  # fmt: skip
+                if n_proc and not n_end:
+                    status += ("; no process-end event (4689): a process counts as ended when "
+                               "Windows gives its PID to another program")  # fmt: skip
                 if n_proc == 0:
                     status = "not collected: no process-creation event in the run"
-                self.parts["process creation (4688)"] = {
+                self.parts[PROCESS_PART] = {
                     "status": status,
                     "details": [f"{'  ' * p['depth']}{p['program']}: {p['command_line']}"
-                                for p in judged["processes"]],
+                                for p in judged["processes"]]
+                    + [f"PID reused: {r['pid']} ({_name(str(r['was']))}, ended {r['ended']}) "
+                       f"started {r['program']} at {r['time']}" for r in judged["reused"]],
                 }  # fmt: skip
                 result["events"] = {"connections": judged["connections"],
-                                    "processes": judged["processes"]}  # fmt: skip
+                                    "processes": judged["processes"],
+                                    "reused": judged["reused"]}  # fmt: skip
                 result["findings"] = judged["findings"]
                 result["network_findings"] = judged["network_findings"]
         else:
-            for part in ("network events (5156, 5157, 5152)", "process creation (4688)"):
+            for part in ("network events (5156, 5157, 5152)", PROCESS_PART):
                 self.parts[part] = {"status": "not collected: the audit policy is not on"}
         undo = []
         if "active" in self.parts.get("firewall", {}).get("status", ""):
