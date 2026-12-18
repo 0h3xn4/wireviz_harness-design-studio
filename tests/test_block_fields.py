@@ -140,8 +140,8 @@ def test_types_read_and_write_the_fields_of_a_type() -> None:
         ({"block_types": {"x": {"fields": [{"name": "A"}, {"name": "A"}]}}}, "already"),
         ({"block_types": {"x": {"fields": [{"name": "A", "max": 3}]}}}, "unknown key"),
         (
-            {"interface_types": {"x": {"fields": [{"name": "A", "kind": "number", "sum": True}]}}},
-            "unknown key",
+            {"interface_types": {"x": {"fields": [{"name": "A", "sum": True}]}}},
+            "only a number field",
         ),
     ],
 )
@@ -159,8 +159,8 @@ def test_field_edits_of_the_types_are_checked() -> None:
         rename_field(t, "block_types", "flight", "Power", "Part number")
     with pytest.raises(TypesError, match="twice"):
         with_fields(t, "block_types", "flight", [FieldDef("A"), FieldDef("A")])
-    with pytest.raises(TypesError, match="added up per subsystem"):
-        with_fields(t, "interface_types", "data", [FieldDef("A", number=True, sum=True)])
+    with pytest.raises(TypesError, match="only a number field"):
+        with_fields(t, "interface_types", "data", [FieldDef("A", sum=True)])
     with pytest.raises(TypesError, match="only block types and interface types"):
         with_fields(t, "models", "FM", [FieldDef("A")])
 
@@ -356,7 +356,9 @@ def test_the_command_line_adds_renames_and_removes_fields(
     assert FieldDef("Mass", "kg", True, False) in load_types(folder / "config").block_fields(
         "flight"
     )
-    assert main(["types", "field", "interface_types", "data", "X", f, "--sum"]) == 2
+    assert main(["types", "field", "interface_types", "data", "X", f, "--sum"]) == 0  # R60
+    assert FieldDef("X", "", True, True) in load_types(folder / "config").interface_fields("data")
+    assert main(["types", "field-remove", "interface_types", "data", "X", f]) == 0
     assert main(["types", "field", "block_types", "nothing", "X", f]) == 2
     capsys.readouterr()
     assert main(["types", "list", f]) == 0

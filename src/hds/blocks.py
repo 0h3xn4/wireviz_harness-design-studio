@@ -46,7 +46,8 @@ gives the version of the file.
   interface has comes from its type in `config/types.json` (`hds.vocabulary`); `check` warns
   about a value of a field that its type does not list (`unknown-field`) and about a text in a
   number field (`field-not-number`). A missing value is not a finding: the outputs show it, and a
-  sum per subsystem then reads "at least ...". No value is judged (rule 5).
+  sum per subsystem (or over the links of a block, R60 `link_sums`) then reads "at least ...".
+  No value is judged (rule 5).
 - `lines` says how the interface lines are drawn: `straight` (the default) or `right-angle`
   (horizontal and vertical runs that go around the blocks, as on a systems engineering block
   diagram). It is a look of the whole diagram: `blocks diff` does not compare it.
@@ -62,7 +63,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -79,7 +80,9 @@ from hds.vocabulary import (
     SHIPPED_INTERFACE_TYPES,
     SHIPPED_MODELS,
     TYPES_LABEL,
+    BlockType,
     FieldDef,
+    InterfaceType,
     Types,
     TypesError,
     check_name,
@@ -536,8 +539,8 @@ class Problem:
 @dataclass(frozen=True)
 class FieldSum:
     """The sum of a number field with `sum: true` over the blocks of a subsystem (or of the
-    whole diagram): `total` of the `given` values, and `missing` blocks whose type has the field
-    but that hold no number in it."""
+    whole diagram), or over the links of a block (R60): `total` of the `given` values, and
+    `missing` blocks or links whose type has the field but that hold no number in it."""
 
     name: str
     unit: str
@@ -556,6 +559,11 @@ class FieldSum:
             return "to fill in"
         value = value_text(self.total, self.unit)
         return f"at least {value}" if self.missing else value
+
+    @property
+    def count(self) -> int:
+        """The items added up: those with a number and those without."""
+        return self.given + self.missing
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1109,14 +1117,29 @@ class Diagram:
         else:
             inside = set(self.inside(subsystem))
             blocks = tuple(b for b in self.blocks if b.name in inside)
+        return self._add_up(blocks, self.types.block_types)
+
+    def link_sums(self, block: str) -> tuple[FieldSum, ...]:
+        """The sums of the number fields with `sum: true` of the interface types over the links of
+        `block` (roadmap R60): every interface of the block whose type has the field, in either
+        direction (no direction is guessed), one per field name and unit, in the order of the
+        interface types. A link whose type has the field and that holds no number in it is
+        `missing`; `given + missing` is the number of links added up. No limit is checked."""
+        return self._add_up(self.interfaces_of(block), self.types.interface_types)
+
+    def _add_up(
+        self, items: Iterable[Block | Interface], listed: Iterable[BlockType | InterfaceType]
+    ) -> tuple[FieldSum, ...]:
+        """The sums of the fields with `sum: true` of `items`, in the order of the types
+        `listed` (a type that no list has last)."""
         sums: dict[tuple[str, str], list[float]] = {}
-        order = {t.key: n for n, t in enumerate(self.types.block_types)}
-        for b in sorted(blocks, key=lambda b: order.get(b.type, len(order))):
-            for f in self.fields_of(b):
+        order = {t.key: n for n, t in enumerate(listed)}
+        for x in sorted(items, key=lambda x: order.get(x.type, len(order))):
+            for f in self.fields_of(x):
                 if not f.sum:
                     continue
                 acc = sums.setdefault((f.name, f.unit), [0.0, 0, 0])
-                v = field_value(b.fields, f.name)
+                v = field_value(x.fields, f.name)
                 if is_number(v):
                     acc[0] += float(v)  # type: ignore[arg-type]
                     acc[1] += 1

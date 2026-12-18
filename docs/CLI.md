@@ -1217,7 +1217,7 @@ Lists, adds, renames and removes the block types, models, interface types, harne
 | `NAME` (`field`, `field-remove`) | The name of the own field, as `system.blocks.yaml` writes it under `fields:` (`Part number`, `Power`). `field`, `field-rename` and `field-remove` take only `block_types` and `interface_types` as `SECTION`. |
 | `--unit UNIT` | `field`: the unit of the value (`W`, `kg`, `Mbit/s`); `''` takes it away. |
 | `--number`, `--text` | `field`: the field holds a number, or a text (the default for a new field). |
-| `--sum`, `--no-sum` | `field` of a block type: a number field that the outputs add up per subsystem (`--sum` makes it a number field), or no longer. An interface type has no sum (code `2`). |
+| `--sum`, `--no-sum` | `field`: a number field that the outputs add up (`--sum` makes it a number field), or no longer: that of a block type per subsystem, that of an interface type over the links of each block (`blocks list`: *Link sums*, JSON `link_sums`). |
 | `--drop-values` | `field-remove`: the values of the field in `system.blocks.yaml` go too. A field that holds values is not removed without it (code `1`, with the blocks or interfaces that hold one). |
 | `--replace-with NAME` | `remove`: the name that takes the place of the removed one in every file. A name that a file still uses is not removed without it (code `1`, with the files that use it). |
 | `--dry-run` | Print what would change and write nothing. |

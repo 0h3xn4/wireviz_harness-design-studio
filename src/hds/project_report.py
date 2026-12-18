@@ -14,8 +14,9 @@ writes one by one, from the same modules, and adds nothing of its own:
   project has `config/requirements.csv`;
 - *Planned interfaces* and *Diagram findings*: `blocks verify DIR` (`hds.block_verify`), when the
   folder has its block diagram `system.blocks.yaml` without errors;
-- *Block fields*, *Interface fields* and *Field sums*: the own fields of the block diagram (roadmap
-  R48), the sheets of `blocks list --export FILE.ods` (`hds.block_outputs`), when it has some.
+- *Block fields*, *Interface fields*, *Field sums* and *Link sums*: the own fields of the block
+  diagram (roadmap R48, R60), the sheets of `blocks list --export FILE.ods`
+  (`hds.block_outputs`), when it has some.
 
 The config folder is `config/` in the folder when it exists, as the commands find it. A harness
 that cannot be read is a row of *Status*; the parts that need every harness (the interfaces, the
@@ -66,6 +67,7 @@ SHEETS = (
     ("Block fields", f"the own fields of each block of {FILE_NAME} (config/types.json)"),
     ("Interface fields", f"the own fields of each interface of {FILE_NAME}"),
     ("Field sums", "the number fields added up per subsystem ('at least' while one is missing)"),
+    ("Link sums", "the interface fields added up over the links of each block (all directions)"),
 )
 
 

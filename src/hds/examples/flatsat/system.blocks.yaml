@@ -50,12 +50,16 @@ blocks:
     notes: JTAG debug probe (EXAMPLE), x: 860, y: 660, width: 150, height: 70}
 interfaces:
 - {id: IF-1, from: PCDU, to: OBC, name: 28 V power OBC, type: power, reqs: [REQ-FS-010],
+  fields: {Power: 5.5},
   route: [[240, 285], [775, 285]]}
 - {id: IF-2, from: PCDU, to: TRX, name: 28 V power TRX, type: power, reqs: [REQ-FS-010],
+  fields: {Power: 12},
   route: [[250, 410]]}
 - {id: IF-3, from: PCDU, to: ADCS, name: 28 V power ADCS, type: power, reqs: [REQ-FS-010],
+  fields: {Power: 4.2},
   route: [[250, 130]]}
 - {id: IF-4, from: PCDU, to: RW1, name: 28 V power wheel, type: power, reqs: [REQ-FS-010],
+  fields: {Power: 9},
   route: [[240, 230], [755, 230]]}
 - {id: IF-5, from: PCDU, to: CAMERA, name: 28 V power camera, type: power, reqs: [REQ-FS-010],
   route: [[240, 260], [1060, 260]]}
