@@ -117,6 +117,12 @@ Harness Design Studio puts no engineering values into the block diagram: current
 A nominal and a redundant link (OBC-A to PCDU and OBC-B to PCDU) must not depend on one harness or one connector: one connector failure would take both sides out. The optional key `redundant_with` of an interface names the other link of the pair:
 
 ```yaml
+format: 1
+title: Redundant pair (EXAMPLE)
+blocks:
+  OBC-A: {type: flight, models: [FM]}
+  OBC-B: {type: flight, models: [FM]}
+  PCDU: {type: flight, models: [FM]}
 interfaces:
 - {id: IF-2, from: OBC-A, to: PCDU, name: 28V power nominal, type: power, redundant_with: IF-7}
 - {id: IF-7, from: OBC-B, to: PCDU, name: 28V power redundant, type: power}
