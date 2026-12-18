@@ -708,6 +708,8 @@ harness-design-studio blocks diff harnesses --since v2 --export changes.ods
 
 You see the blocks, subsystems and interfaces added, removed or changed, field by field (`models: FM, EM -> FM, EM, QM`). Moving a box on the canvas is not a change. See [Changes since a revision](BLOCKS_FORMAT.md#changes-since-a-revision).
 
+To see the changes on the diagram itself, choose **Highlight > Changed since…** on the System tab and pick the tag: what was added or changed stays, the rest goes faint, and the head names what was removed. For the review board, **Export picture with changes marked…** (or `blocks export harnesses --pdf --mark-changes v2`) writes the PDF with the changes outlined and a legend line under the title. A plain **Export picture…** never carries marks.
+
 ### Build the harnesses from the diagram (AIT)
 
 The AIT engineer gets the map and connects the dots:

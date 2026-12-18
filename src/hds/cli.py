@@ -48,7 +48,7 @@
     harness-design-studio blocks check [DIR] [--config DIR] [--json]
     harness-design-studio blocks list [DIR] [--export FILE] [--json]
     harness-design-studio blocks export [DIR] [--svg] [--png] [--pdf] [--paper A3|A4] [-o OUT]
-                                       [--subsystem NAME]
+                                       [--subsystem NAME] [--mark-changes REV]
     harness-design-studio blocks verify [DIR] [--model MODEL] [--json] [--tie [--dry-run]]
     harness-design-studio blocks diff [DIR] --since REV [--export FILE.ods|FILE.txt]
     harness-design-studio gui [file]
@@ -1364,9 +1364,24 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     return _blocks_drawings(folder, diagram, args)
 
 
+def _change_marks(folder: Path, rev: str) -> Any:
+    """`blocks export --mark-changes REV`: the marks of the changes of the block diagram since
+    the Git revision REV (roadmap R73). Raises OSError or ValueError when Git or the revision
+    cannot give them (then nothing is written)."""
+    from hds.block_changes import change_marks, read_changes
+
+    marks = change_marks(read_changes(folder, rev))
+    _out(
+        f"marking the changes since {rev}: {_count_of(len(marks.keys), 'item')} added or "
+        f"changed, {len(marks.removed)} removed" + (", the title changed" if marks.title else "")
+    )
+    return marks
+
+
 def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     """`blocks export`: write the drawings that the options choose (SVG and PNG by default),
-    of the whole diagram or of `--subsystem`, into `-o` or the project folder."""
+    of the whole diagram or of `--subsystem`, into `-o` or the project folder; with
+    `--mark-changes REV` the changes since that Git revision are marked (off by default)."""
     from hds.block_outputs import subsystem_stem, write_drawing
     from hds.blocks import FILE_NAME
 
@@ -1379,6 +1394,14 @@ def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> in
                 f"(its subsystems: {known})."
             )
         stem = subsystem_stem(args.subsystem)
+    marks = None
+    if args.mark_changes is not None:
+        try:
+            marks = _change_marks(folder, args.mark_changes)
+        except (OSError, ValueError) as exc:
+            _err(f"{PROG} blocks export --mark-changes: {exc}")
+            _err("Nothing was written: export without --mark-changes for a picture with no marks.")
+            return FAIL
     out = Path(args.output) if args.output else folder
     out.mkdir(parents=True, exist_ok=True)
     chosen = ((".svg", args.svg), (".png", args.png), (".pdf", args.pdf))
@@ -1386,9 +1409,9 @@ def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> in
     for suffix in suffixes:
         path = out / (stem + suffix)
         if suffix == ".pdf":
-            _blocks_pdf(folder, diagram, path, args)
+            _blocks_pdf(folder, diagram, path, args, marks)
             continue
-        _out(f"wrote {write_drawing(diagram, path, subsystem=args.subsystem)}")
+        _out(f"wrote {write_drawing(diagram, path, subsystem=args.subsystem, marks=marks)}")
     _shared_notices(diagram, args.subsystem)
     return OK
 
@@ -1407,14 +1430,18 @@ def _shared_notices(diagram: Any, subsystem: str | None) -> None:
         )
 
 
-def _blocks_pdf(folder: Path, diagram: Any, path: Path, args: argparse.Namespace) -> None:
+def _blocks_pdf(
+    folder: Path, diagram: Any, path: Path, args: argparse.Namespace, marks: Any = None
+) -> None:
     """`blocks export --pdf`: one landscape page (A3 unless --paper A4) with the title line of
     the folder (project, file, Git revision, date); says how high its smallest text prints."""
     from hds.block_outputs import DEFAULT_PAPER, page_heading, write_pdf
 
     paper = args.paper or DEFAULT_PAPER
     heading = page_heading(folder, args.subsystem)
-    page = write_pdf(diagram, path, subsystem=args.subsystem, paper=paper, heading=heading)
+    page = write_pdf(
+        diagram, path, subsystem=args.subsystem, paper=paper, heading=heading, marks=marks
+    )
     _out(f"wrote {page.path} ({paper} landscape, smallest text {page.text_mm:.1f} mm)")
 
 
@@ -2422,6 +2449,13 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME",
         help="draw only this subsystem, with the blocks outside it that it has interfaces with "
         "(system.blocks.NAME.svg and .png, or .pdf)",
+    )
+    q.add_argument(
+        "--mark-changes",
+        metavar="REV",
+        help="for a review: outline the subsystems, blocks and links added or changed since the "
+        "Git revision REV (a tag such as v2, a branch or a commit) and name what was removed in "
+        "a legend line (as blocks diff --since; off by default)",
     )
     q = acts.add_parser(
         "verify",

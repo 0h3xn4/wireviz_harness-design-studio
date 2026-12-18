@@ -20,7 +20,12 @@ the subsystems, the blocks and the interfaces are compared:
 A renamed block is one removed and one added block (and its interfaces change their `from` or
 `to`): the name is all that ties the two revisions together, and nothing is guessed (rule 5).
 Everything here reads; nothing is written next to the diagram, and Git is only asked for the one
-file of the revision. The module reads no harness."""
+file of the revision. The module reads no harness.
+
+The same changes mark a picture for a review board (`blocks export --mark-changes REV`, roadmap
+R73: `change_marks` gives the `ChangeMarks` of `hds.block_outputs`) and keep the changed items
+as they are on the System tab while the rest is faint (Highlight > Changed since…, `changed_keys`
+and `removed_words`)."""
 
 from __future__ import annotations
 
@@ -31,6 +36,7 @@ from typing import Any
 
 import yaml
 
+from hds.block_outputs import ChangeMarks, item_key
 from hds.blocks import BOX_KEYS, FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
 from hds.files import atomic_write, atomic_write_bytes
 from hds.git_show import git_show
@@ -216,6 +222,42 @@ def compare(
     return BlockChanges(Path(folder), rev, tuple(items), note)
 
 
+# ---- the changes as marks on a picture or the System tab (roadmap R73) --------------------------
+def changed_keys(changes: BlockChanges) -> frozenset[str]:
+    """The `item_key` of each subsystem, block and interface that was added or changed (what is
+    still there to be drawn)."""
+    return frozenset(
+        item_key(c.kind, c.name) for c in changes.items if c.change != REMOVED and c.kind != TITLE
+    )
+
+
+def removed_words(changes: BlockChanges) -> tuple[str, ...]:
+    """What was removed, in words for a status line or a legend: "IF-9 (OBC - STR)", "block
+    STR", "subsystem AOCS"; interfaces first, as a reviewer looks for a lost link first."""
+    out: list[str] = []
+    for kind in (INTERFACE, BLOCK, SUBSYSTEM):
+        for c in changes.of(kind):
+            if c.change != REMOVED:
+                continue
+            if kind == INTERFACE:
+                given = {w: b for w, b, _a in c.fields}
+                ends = " - ".join(x for x in (given.get("from", ""), given.get("to", "")) if x)
+                out.append(f"{c.name} ({ends})" if ends else c.name)
+            else:
+                out.append(f"{kind} {c.name}")
+    return tuple(out)
+
+
+def change_marks(changes: BlockChanges) -> ChangeMarks:
+    """The marks of `changes` for a drawing (`hds.block_outputs.drawing`)."""
+    return ChangeMarks(
+        changes.rev,
+        changed_keys(changes),
+        removed_words(changes),
+        any(c.kind == TITLE for c in changes.items),
+    )
+
+
 # ---- reading both sides -------------------------------------------------------------------------
 def parse_blocks(text: str, name: str) -> Diagram:
     """The block diagram in `text`, the file `name` (for the messages), with the checks and the
@@ -289,9 +331,12 @@ __all__ = [
     "BlockChanges",
     "BlockChangesError",
     "ItemChange",
+    "change_marks",
+    "changed_keys",
     "compare",
     "parse_blocks",
     "read_changes",
+    "removed_words",
     "revision_blocks",
     "write_changes",
 ]

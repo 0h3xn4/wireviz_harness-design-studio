@@ -7,6 +7,7 @@ harness…, Implement in open harness and a drag from a port that builds a plann
 
 from __future__ import annotations
 
+import shutil
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -29,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.block_changes import change_marks, compare, revision_blocks
 from hds.block_harness import (
     BatchRow,
     EndChoice,
@@ -42,15 +44,16 @@ from hds.block_harness import (
     new_harness,
     taken_names,
 )
-from hds.block_outputs import item_key
+from hds.block_outputs import ChangeMarks, item_key
 from hds.block_ports import port_of
 from hds.block_verify import short
 from hds.blocks import Diagram
+from hds.git_show import git_tags
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import kind_of, name_of
 from hds.gui.block_canvas_commands import CanvasCommands
-from hds.gui.block_highlight import REQUIREMENT, Highlight, toggled
+from hds.gui.block_highlight import CHANGED, REQUIREMENT, Highlight, toggled
 from hds.gui.dialogs import note_label
 from hds.vocabulary import Types
 
@@ -317,6 +320,62 @@ class HarnessCommands(CanvasCommands):
             return False
         self.set_highlight(Highlight(REQUIREMENT, requirement=req))
         return True
+
+    # ---- Changed since… (roadmap R73): the changes since a Git revision ----------------------
+    def ask_revision(self, title: str) -> str | None:
+        """The Git revision the person compares with: the tags of the repository offered, the
+        latest first (the revision of the highlight on, when there is one); any revision can be
+        typed (a branch, a commit, HEAD~3). None: cancelled, or Git is not installed (said in
+        the status bar)."""
+        if shutil.which("git") is None:
+            self.show_message(S.BLK_NO_GIT)
+            return None
+        tags = git_tags(self.folder)
+        now = self.highlight
+        start = now.rev if now is not None and now.kind == CHANGED else ""
+        choices = list(dict.fromkeys([start, *tags] if start else tags)) or [""]
+        label = S.BLK_HL_CHANGED_LABEL if tags else S.BLK_HL_CHANGED_LABEL_NO_TAGS
+        got, ok = QInputDialog.getItem(self, title, label, choices, 0, True)
+        if not ok or not got.strip():
+            return None
+        return got.strip()
+
+    def revision_diagram(self, rev: str) -> Diagram | None:
+        """The block diagram as it was at `rev` (an empty one when the revision has no
+        system.blocks.yaml here, said in the status bar). None when Git, the folder or the
+        revision cannot give it: the status bar says why."""
+        try:
+            old = revision_blocks(self.folder, rev)
+        except (OSError, ValueError) as exc:  # GitError, BlocksError, BlockChangesError
+            self.show_message(S.BLK_CHANGES_FAILED.format(rev=rev, error=exc))
+            return None
+        return Diagram() if old is None else old
+
+    def highlight_changed(self, rev: str | None = None) -> bool:
+        """Highlight what was added or changed since the Git revision `rev` (None: ask for it,
+        `ask_revision`); the state line names what was removed. False: none given, or the
+        revision cannot be read (the highlight stays as it was)."""
+        if rev is None:
+            rev = self.ask_revision(S.BLK_HL_CHANGED_TITLE)
+            if rev is None:
+                return False
+        old = self.revision_diagram(rev)
+        if old is None:
+            return False
+        self.changes_base = (rev, old)
+        self.set_highlight(Highlight(CHANGED, rev=rev))
+        if not old.blocks and not old.subsystems and not old.interfaces:
+            self.show_message(S.BLK_HL_CHANGED_NO_FILE.format(rev=rev))
+        return True
+
+    def marks_since(self, rev: str) -> ChangeMarks | None:
+        """The marks of the changes since `rev` for an exported picture (the diagram as it is
+        now against the revision, read from Git again: a branch may have moved since the
+        highlight read it); None when the revision cannot be read."""
+        old = self.revision_diagram(rev)
+        if old is None:
+            return None
+        return change_marks(compare(self.folder, rev, old, self.diagram))
 
     def refresh_status(self, reread: bool = False) -> None:
         """Show the status for the Show choice (read the harnesses again with `reread`)."""

@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """Read one file of a Git revision with the local `git show` (for `harness-design-studio diff`),
-and name the revision a file is at (`git_revision`, the title line of a block diagram PDF).
+name the revision a file is at (`git_revision`, the title line of a block diagram PDF), and list
+the tags of the repository (`git_tags`, the revisions offered by Highlight > Changed since…).
 
-This module holds these two functions and nothing else. It is the second hds module that starts a
+This module holds these three functions and nothing else. It is the second hds module that starts a
 process (the first is `hds.gui.graphviz_check`, `dot -V`); `tests/test_offline.py` checks both.
 The call is local: `git show REV:PATH` reads the object store of the repository on disk. It
 cannot reach a remote: the protocol of every transport is off (`protocol.allow=never`), and a
@@ -69,6 +70,32 @@ def git_revision(path: Path) -> str | None:
     if changed.returncode == 0 and changed.stdout.strip():
         return f"{commit} + changes not committed"
     return commit
+
+
+def git_tags(cwd: Path) -> list[str]:
+    """The tags of the repository that holds the folder `cwd`, the newest first (by the date of
+    the tag or of its commit, then the higher version first). An empty list when Git is missing
+    or the folder is in no repository: the tags are only offered, a revision can always be
+    typed."""
+    exe = shutil.which("git")
+    if exe is None or not Path(cwd).is_dir():
+        return []
+    try:
+        done = _run(
+            exe,
+            Path(cwd),
+            "for-each-ref",
+            "--sort=-v:refname",  # a tie of dates: the higher version first
+            "--sort=-creatordate",
+            "--format=%(refname:short)",
+            "refs/tags",
+        )
+    except GitError:
+        return []
+    if done.returncode != 0:
+        return []
+    text = done.stdout.decode("utf-8", "replace")
+    return [line.strip() for line in text.splitlines() if line.strip()]
 
 
 def _run(exe: str, cwd: Path, *args: str) -> subprocess.CompletedProcess[bytes]:

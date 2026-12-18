@@ -172,7 +172,7 @@ cli:library import-templates,flatsat/inputs/tool-format/templates/flatsat-templa
 cli:import-tool,flatsat/inputs/tool-format/W208-tool.yaml,File > Open… (a harness of the tool format is imported); File > Import > Harness from the tool format…,import-tool flatsat/inputs/tool-format/W208-tool.yaml --length-unit m -o W208.yml
 cli:blocks check,flatsat/system.blocks.yaml,System tab: Check,blocks check flatsat
 cli:blocks list,flatsat/system.blocks.yaml,System tab: Export list…,blocks list flatsat
-cli:blocks export,flatsat/system.blocks.yaml,"System tab: Export picture…, Export subsystem picture… (SVG, PNG, or PDF for a review, A3 or A4 landscape)",blocks export flatsat -o out --pdf --paper A3
+cli:blocks export,flatsat/system.blocks.yaml,"System tab: Export picture…, Export subsystem picture…, Export picture with changes marked… (SVG, PNG, or PDF for a review, A3 or A4 landscape)",blocks export flatsat -o out --pdf --paper A3; blocks export flatsat -o out --pdf --mark-changes v6.26.0
 cli:blocks verify,flatsat/system.blocks.yaml,"System tab: the lines show done or open (Read harnesses again); Check > Tie by id… for harnesses tied by name only",blocks verify flatsat; blocks verify flatsat --tie --dry-run
 cli:blocks diff,flatsat/system.blocks.yaml,"- (compare with a Git revision, for a review)",blocks diff flatsat --since v6.26.0
 cli:blocks import-list,flatsat/inputs/blocks-list.csv,"System tab: Import list… (a list of Export list changed in a spreadsheet)",blocks import-list flatsat/inputs/blocks-list.csv flatsat --dry-run
@@ -247,6 +247,7 @@ menu:about,-,Help > About,
 system:save,flatsat/system.blocks.yaml,System tab: Save (each change is saved at once),
 system:export,flatsat/system.blocks.yaml,"System tab: Export picture… (file type SVG, PNG, PDF for a review A3 or A4 landscape)",blocks export --svg --png --pdf --paper
 system:export_subsystem,flatsat/system.blocks.yaml,"System tab: Export subsystem picture… (EGSE bench; SVG, PNG or PDF)",blocks export --subsystem --pdf
+system:export_changes,flatsat/system.blocks.yaml,"System tab: Export picture with changes marked… (the flatsat in this repository since the tag v6.26.0: the units and links added or changed since then outlined, what was removed named under the title; a PDF for the review board)",blocks export flatsat --pdf --mark-changes v6.26.0
 system:export_list,flatsat/system.blocks.yaml,System tab: Export list…,blocks list --export
 system:import_list,flatsat/inputs/blocks-list.csv,"System tab: Import list… (the changes show first; Remove what the file does not list is off)",blocks import-list
 system:copy_picture,flatsat/system.blocks.yaml,System tab: Copy as picture,
@@ -300,4 +301,5 @@ system:highlight_not_built,flatsat/system.blocks.yaml,"System tab: Highlight > N
 system:highlight_empty_field,flatsat/system.blocks.yaml,"System tab: Highlight > A field left empty (CAMERA has no Power, so it stays)",
 system:highlight_redundant,flatsat/system.blocks.yaml,"System tab: Highlight > Redundant pairs (IF-12 and IF-14 with SAS, BOB and PCDU)",
 system:highlight_requirement,flatsat/system.blocks.yaml,"System tab: Highlight > Requirement ID… > REQ-FS-010 (PCDU and its power links)",
+system:highlight_changed,flatsat/system.blocks.yaml,"System tab: Highlight > Changed since… > v6.26.0 (the flatsat in this repository: what was added or changed since that tag stays, the head names what was removed)",blocks diff flatsat --since v6.26.0
 system:highlight_off,flatsat/system.blocks.yaml,"System tab: Highlight > Power (an interface type of flatsat/config/types.json), then Highlight > Nothing or Esc",
