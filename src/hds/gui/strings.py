@@ -168,7 +168,7 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "quit": ("Quit", ""),
     "undo": ("Undo", ""),
     "redo": ("Redo", ""),
-    "add_connector": ("Add connector", "Add a connector"),
+    "add_connector": ("Add connector", "Add a new connector or one from the connector library"),
     "add_splice": ("Add splice", "Add a splice"),
     "library": ("Connector library…", "Add connectors from a library folder, or save one to it"),
     "devices": (
@@ -796,8 +796,9 @@ UNDO_PASTE_ACCESSORIES: Final = "Paste accessories of {name}"
 GETTING_STARTED_TITLE: Final = "Getting started"
 GETTING_STARTED: Final = """\
 1. Click "New harness…" (Ctrl+N) and choose its kind. Then click "Add connector" on the \
-toolbar. Type a name and the pins, for example 1-8, A1-A8 or 1, 2, GND. Click "Add". The \
-dialog stays open for the next connector.
+toolbar. Type a name and the pins, for example 1-8, A1-A8 or 1, 2, GND, or pick a connector \
+of the connector library in "From library". Click "Add". The dialog stays open for the next \
+connector.
 2. Click "Add splice" to add a splice. Right-click a wire to split it.
 3. Click "Wire", then drag from one pin to a different pin. You can also drag from a pin \
 without "Wire". Drag again from the same pin to add more wires to it.
@@ -892,6 +893,30 @@ ADD: Final = "Add"
 UNDO_ADD_CONNECTOR: Final = "Add connector {cid}"
 ADDED: Final = "Added {cid}."
 ADDED_CONNECTOR: Final = "Added connector {cid}."
+FROM_LIBRARY: Final = "From library"
+NEW_CONNECTOR_ITEM: Final = "New connector (type its pins below)"
+#: An entry of the connector library in the From library list: name, then what it is.
+LIBRARY_ITEM: Final = "{name}: {what}"
+LIBRARY_ITEM_PINS: Final = "{n} pins"
+LIBRARY_ITEM_PIN: Final = "1 pin"
+FROM_LIBRARY_TIP: Final = (
+    "Pick a connector of the connector library, or type a part of its name, type or part number."
+    " Its pins, pin labels and part data come from the library."
+)
+BROWSE_LIBRARY: Final = "Library…"
+BROWSE_LIBRARY_TIP: Final = (
+    "Open Insert > Connector library…: the library folder, the devices and cables, the pins of "
+    "each entry"
+)
+NO_LIBRARY_SET: Final = (
+    "No connector library is set. Click Library… to choose its folder, or give it in "
+    "config/library.json."
+)
+LIBRARY_EMPTY: Final = "The library {folder} has no connectors. Click Library… to see it."
+LIBRARY_ENTRY_NOTE: Final = "From {file}. Part: {part}. Pin labels: {labels}."
+PICK_FROM_LIST: Final = (
+    "{text} is not a connector of the library. Pick one from the list, or pick New connector."
+)
 
 # Waive
 WAIVE_TITLE: Final = "Waive a warning"
