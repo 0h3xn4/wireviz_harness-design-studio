@@ -509,7 +509,7 @@ Findings:
   WARNING part-number-missing J1: J1 has no part number: no WireViz pn or mpn, and no part_id in the sidecar
 ```
 
-The other warnings ask for the part numbers of `J2` and `W1` and for the levels of the pins. The part *How to fix* tells what to change for each rule. The exit code is `0`, because there is no open error. For a JSON report, add `--json`.
+The other warnings ask for the part numbers of `J2` and `W1` and for the levels of the pins. The part *How to fix* tells what to change for each rule. The exit code is `0`, because there is no open error. For a JSON report, add `--json`. In a project folder the command reads the folder `config` next to the harness and names it on its first line, as the Workbench does; give `--config DIR` for another one, or `--config none` for none.
 
 ### Waive the warning
 

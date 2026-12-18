@@ -55,7 +55,7 @@ The commands `drc`, `plan` and `export` read a harness through the sidecar and t
 | --- | --- |
 | `file` | The WireViz `.yml` file. |
 | `--meta PATH` | The sidecar file. Default: `<file>.meta.yaml` next to the `.yml` file, when it exists. If you give `--meta` and the file does not exist, the command stops with code `1`. |
-| `--config DIR` | The config folder. Default: no config folder. Then each rule that needs a config value is *not checked*. If the folder does not exist, the command stops with code `1`. |
+| `--config DIR` | The config folder. Default: the folder `config` next to the harness file when it exists, as the Workbench, `drc --project` and `export --project` find it; the command then names it first (`config folder: config (next to the harness; --config none for none)`; `drc` and `verify` on the standard error stream, so that the report stays as it is). `--config none`: no config folder. Without a config folder, each rule that needs a config value is *not checked*. If the folder given does not exist, the command stops with code `1`. |
 
 The format of the sidecar and of the config folder is in [Sidecar and config format](META_FORMAT.md).
 
@@ -115,10 +115,10 @@ The text report has these parts:
 4. `Waived`: each waived warning with the reason of its waiver.
 5. `Waivers without effect`: each waiver that matches no finding, or that names an error.
 6. `Not checked`: each rule (or part of a rule) that did not run, with the reason. Silence is not a pass.
-7. `Config files`: only with `--config`. The harness kind of the sidecar and, for each config file, the file that the rules used: the file of the kind folder (`kinds/FM/derating.json (kind FM)`), the base file (`emc.json (base)`) or `none`. See [Config files of a harness kind](META_FORMAT.md#config-files-of-a-harness-kind).
+7. `Config files`: only with a config folder (`--config` or `config` next to the harness). The harness kind of the sidecar and, for each config file, the file that the rules used: the file of the kind folder (`kinds/FM/derating.json (kind FM)`), the base file (`emc.json (base)`) or `none`. See [Config files of a harness kind](META_FORMAT.md#config-files-of-a-harness-kind).
 8. `Made by`: the Harness Design Studio version and the WireViz version. Then `Inputs (SHA-256)`: the name and the SHA-256 hash of each input file. See [Provenance](#provenance).
 
-The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings` (each with `rule_id`, `severity`, `target`, `message`, `requirement` and `fix`, the text on how to fix it), `waived`, `ignored_waivers`, `not_checked`, `rules` (the status `pass`, `fail` or `not_checked` of each rule), `config` (only with `--config`: `kind` and `files`, the file used for each config file or `null`) and `provenance` (`tool`, `tool_version`, `wireviz_version` and `inputs`).
+The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings` (each with `rule_id`, `severity`, `target`, `message`, `requirement` and `fix`, the text on how to fix it), `waived`, `ignored_waivers`, `not_checked`, `rules` (the status `pass`, `fail` or `not_checked` of each rule), `config` (only with a config folder: `kind` and `files`, the file used for each config file or `null`) and `provenance` (`tool`, `tool_version`, `wireviz_version` and `inputs`).
 
 Exit code: `0` when no open error remains. Warnings and not-checked rules do not change the exit code. `1` when an open error remains, or when a file cannot be read. With `--release`: `0` when no release blocker is open, else `1`.
 
@@ -248,7 +248,7 @@ The heading of a connector block shows its label (`label: ...`) when it has one.
 
 Each work sheet prints on A4 landscape at a fixed scale. The title, the note, the search boxes and the column headings print at the top of each page. On `Production`, `Pin matrix` and `Pinout`, a page starts before a connector block that does not fit on what is left of the page. The page break is an estimate from the row heights.
 
-The command prints `wrote <path>`. With `--config`, it then prints the config files that it used, as the rule report does. If the verifier finds a problem, it prints `plan check: <problem>` on the standard error stream and the exit code is `1`. The verifier also hashes the input files again and compares them with the `Provenance` sheet. The same input always gives the same bytes.
+The command prints `wrote <path>`. With a config folder, it then prints the config files that it used, as the rule report does. If the verifier finds a problem, it prints `plan check: <problem>` on the standard error stream and the exit code is `1`. The verifier also hashes the input files again and compares them with the `Provenance` sheet. The same input always gives the same bytes.
 
 ## harness-design-studio export
 
@@ -282,7 +282,7 @@ Outputs (`<stem>` is the name of the `.yml` file without its extension):
 | `<stem>.drc.json` | Harness Design Studio: the rule report as JSON |
 | `<stem>.provenance.json` | Harness Design Studio: the provenance of the outputs (see [Provenance](#provenance)) |
 
-The command prints `wrote <path>` for each file and then, with `--config`, the config files that it used. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`; the provenance file records it (see [Provenance](#provenance)).
+The command prints `wrote <path>` for each file and then, with a config folder, the config files that it used. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`; the provenance file records it (see [Provenance](#provenance)).
 
 ### The revision on the drawing
 
@@ -322,9 +322,9 @@ W106.yml: cannot be read: ...
 Exported 2 of 6 harnesses; 2 current, skipped; 2 failed: W105.yml, W106.yml; 2 open rule errors.
 ```
 
-A harness that cannot be read or exported is named, and the others are still exported. An output changed after the last export, and a plan with written test results, is not replaced without `--force`, as for one file; with `--force` the old plan is kept as `<stem>.results-<date>.ods`. The warnings of WireViz follow the line of their harness, indented, on the standard error stream. With `--check`, the command writes nothing and prints the state of each harness (`current`, `stale`, `modified`, `missing`, `check failed`, `not exported`, `unreadable` or `cannot be read`) and why.
+A harness that cannot be read or exported is named, and the others are still exported. An output changed after the last export, and a plan with written test results, is not replaced without `--force`, as for one file; with `--force` the old plan is kept as `<stem>.results-<date>.ods`. The warnings of WireViz follow the line of their harness, indented, on the standard error stream. With `--check`, the command writes nothing and prints the state of each harness (`current`, `stale`, `modified`, `missing`, `check failed`, `not exported`, `unreadable` or `cannot be read`) and why; a harness whose plan holds written test results adds `plan holds 2 written test results: needs --force`. The last line names the harnesses that need an export and, apart from them, those that cannot be read: `2 of 15 harness(es) need an export: W102.yml, W105.yml; 1 cannot be read: W199.yml. 12 of 15 are current.`
 
-Exit code: `1` when a harness cannot be read or exported, refused to replace a changed output, or its plan check failed; with `--strict`, also when a harness of the folder has an open error; with `--release`, also while a harness of the folder has a release blocker (each blocker is printed as `release check: <file>: <blocker>`). Both cover the skipped harnesses too: the command runs their rules. With `--check`, `1` when a harness needs an export. A folder that does not exist or holds no `.yml` file gives `2`. The Workbench has **File > Export project…**.
+Exit code: `1` when a harness cannot be read or exported, refused to replace a changed output, or its plan check failed; with `--strict`, also when a harness of the folder has an open error; with `--release`, also while a harness of the folder has a release blocker (each blocker is printed as `release check: <file>: <blocker>`). Both cover the skipped harnesses too: the command runs their rules. With `--check`, `1` when a harness needs an export or cannot be read. A folder that does not exist or holds no `.yml` file gives `2`. The Workbench has **File > Export project…**.
 
 The command gives the Graphviz package the full path of the `dot` program on the PATH. A `dot` program in the current folder never runs. When Python loads a WireViz that is not the copy of Harness Design Studio (for example the PyPI package `wireviz` in the same environment), each command prints a warning first.
 

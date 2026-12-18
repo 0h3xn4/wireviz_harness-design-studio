@@ -50,5 +50,22 @@ def _config_dir(path: str | None) -> Path | None:
     return p
 
 
+# `--config none`: no config folder, also when `config/` is next to the harness (HF5-10)
+NO_CONFIG = "none"
+
+
+def _harness_config(path: str | None, harness: Path) -> tuple[Path | None, bool]:
+    """The config folder of a command on one harness file: `--config DIR`; `none` for none;
+    without `--config`, `config/` next to the harness when it exists, as the Workbench, `drc
+    --project` and `export --project` take it (HF5-10). Returns the folder and whether it was
+    taken by that default (so that the command can say which folder it read)."""
+    if path is not None and path.strip().lower() == NO_CONFIG:
+        return None, False
+    if path is not None:
+        return _config_dir(path), False
+    folder = harness.parent / "config"
+    return (folder, True) if folder.is_dir() else (None, False)
+
+
 def _count_of(n: int, word: str) -> str:
     return f"{n} {word}" + ("" if n == 1 else "s")
