@@ -9,6 +9,7 @@ connectors:
     mates_device: OBC
     mates_connector: J4
     library: OBC:J4
+    library_hash: fd605d924f9031ae
     interface: SpaceWire
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'
@@ -28,6 +29,7 @@ connectors:
     mates_device: CAMERA
     mates_connector: J2
     library: CAMERA:J2
+    library_hash: 1c846a398dcd29a1
     interface: SpaceWire
     icd_doc: ICD-FS-CAM (EXAMPLE)
     icd_version: '3'

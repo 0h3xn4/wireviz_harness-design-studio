@@ -10,6 +10,7 @@ connectors:
     mates_device: SCOE
     mates_connector: J1
     library: SCOE
+    library_hash: 8ea9a168f6a592d9
     interface: Umbilical
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'

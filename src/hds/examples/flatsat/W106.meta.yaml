@@ -9,6 +9,7 @@ connectors:
     mates_device: ADCS
     mates_connector: J3
     library: ADCS:J3
+    library_hash: 84a576e0dc0f0f38
     interface: RS422 wheel data
     icd_doc: ICD-FS-ADCS (EXAMPLE)
     icd_version: '3'
@@ -28,6 +29,7 @@ connectors:
     mates_device: RW1
     mates_connector: J2
     library: RW1:J2
+    library_hash: b8d64baf2165c891
     interface: RS422 wheel data
     icd_doc: ICD-FS-RW (EXAMPLE)
     icd_version: '3'

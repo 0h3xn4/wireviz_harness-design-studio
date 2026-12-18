@@ -123,6 +123,7 @@ To set the label and the kind, write them in the sidecar, for example `harness: 
 | `checked_sha256` | text | 64 hexadecimal characters, in quotes | The hash of what the person checked. |
 | `joint` | true or false | `true`, `false` | `true`: the connector is a joint. All its pins are one electrical node, as the one pin of a splice. See [Joints](#joints). Write `true` or `false` without quotes. |
 | `library` | text | an entry name, not empty, no spaces at the ends | The connector library entry that the connector came from: `NAME`, or `NAME:ITEM` for a file with more items (`OBC:J101`). *Add to harness*, `library add` and `library add-device` write it; the rule `library-drift` compares the connector with the entry. See [Library drift](#library-drift). |
+| `library_hash` | text | 16 hexadecimal characters, in quotes | A short hash of the library entry as it was when the connector was added or last updated from it. *Add to harness*, `library add`, `library add-device` and `library update` write it; do not type it. With it, the rule `library-drift` says which side changed: the library, this harness, or both. See [Library drift](#library-drift). |
 | `reqs` | list of texts | requirement IDs: not empty, no spaces at the ends, no comma, no line break, each once | The requirements that the connector serves, for example `[REQ-PWR-010]`. See [Requirement IDs](#requirement-ids). |
 
 #### Inline connectors
@@ -253,12 +254,21 @@ A connector that comes from the connector library remembers its entry in the sid
 
 The fields of one place in one harness (`mates_device`, `mates_connector`, `label`, the check record) and the look of the connector in the drawing (notes, colours, picture) are not compared. Without a connector that names an entry, or without a library folder, the rule is not checked. An entry that the library no longer has is a warning; an entry file that cannot be read is listed as not checked. The provenance file, the rule report and the plan list the entry files that the rule reads, so `export --check` finds the outputs out of date when an entry changes (see [Library files](CLI.md#library-files)).
 
-To take the library version, type `harness-design-studio library update harness.yml J1 --config config` (see [harness-design-studio library](CLI.md#harness-design-studio-library)), or select the connector and click *Update from library* in the library window of the Workbench (one undo step). The update keeps the name, the wires, the mates, the label and the check record of the connector, and the pin labels and pin data that the entry does not give. A pin with a wire that the entry does not have stops the update: move or delete the wire first. To keep the harness's own version, waive the warning with a reason. A harness made before the field existed has no `library` field: write the entry name into the sidecar to link a connector to its entry. Example (EXAMPLE data):
+The add also records a short hash of the entry as it was, in the sidecar field `library_hash`. The connector keeps that hash as long as nobody edits it, and the entry keeps it as long as the library does not change. So the warning says which side changed:
+
+- *the library entry changed since the add; the connector was not edited here*: an ICD update, for example. Take the library version.
+- *the connector was changed in this harness; the library entry is as it was at the add*: a fix made in the harness. Correct the library entry, or waive the warning with a reason.
+- *the library entry changed since the add, and the connector was changed in this harness*: both. Look at the list before you take anything.
+
+A change in the harness to a value that the entry does not give (an own pin label, for example) also counts as a change here, although the update keeps it. A sidecar without `library_hash` (a harness made before 6.28) works as before: the warning says that it cannot tell which side changed, and the next update records the hash.
+
+To take the library version, type `harness-design-studio library update harness.yml J1 --config config` (see [harness-design-studio library](CLI.md#harness-design-studio-library)), or select the connector and click *Update from library* in the library window of the Workbench (one undo step). The update keeps the name, the wires, the mates, the label and the check record of the connector, and the pin labels and pin data that the entry does not give. A pin with a wire that the entry does not have stops the update: move or delete the wire first. When the connector was changed in this harness since the add, the update would undo that change, so it asks first: the command lists what it would overwrite, changes nothing and needs `--force`; the Workbench shows the list and asks *Take library version* or *Keep my edit* (the default). The update records the hash of the entry it took. To keep the harness's own version, waive the warning with a reason. A harness made before the field existed has no `library` field: write the entry name into the sidecar to link a connector to its entry. Example (EXAMPLE data):
 
 ```yaml
 connectors:
   J1:
     library: dsub9_female
+    library_hash: '3f1c0a9b5d2e4f60'
     part_id: EX-CONN-09
 ```
 

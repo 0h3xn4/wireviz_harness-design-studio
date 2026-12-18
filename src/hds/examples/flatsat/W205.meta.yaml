@@ -25,6 +25,7 @@ connectors:
     mates_device: OBC
     mates_connector: J5
     library: OBC:J5
+    library_hash: d6043fa21b4b74c5
     interface: Umbilical
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'

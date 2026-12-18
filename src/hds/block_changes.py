@@ -144,8 +144,17 @@ def _value(v: Any) -> str:
 
 
 def _fields(raw: Mapping[str, Any], skip: Sequence[str] = ()) -> dict[str, str]:
-    """The fields of one item of the file (its `to_dict`), as text, without the places."""
-    return {k: _value(v) for k, v in raw.items() if k not in PLACE_KEYS and k not in skip}
+    """The fields of one item of the file (its `to_dict`), as text, without the places. Each own
+    field (R48) is a field of its own: `fields.Power`."""
+    out: dict[str, str] = {}
+    for k, v in raw.items():
+        if k in PLACE_KEYS or k in skip:
+            continue
+        if k == "fields" and isinstance(v, Mapping):
+            out.update({f"fields.{name}": _value(value) for name, value in v.items()})
+        else:
+            out[k] = _value(v)
+    return out
 
 
 def _compare(

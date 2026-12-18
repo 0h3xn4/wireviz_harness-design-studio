@@ -61,9 +61,11 @@ from hds.blocks import (
     Diagram,
     Interface,
     Subsystem,
+    fields_to_dict,
+    value_text,
 )
 from hds.files import atomic_write, atomic_write_bytes
-from hds.ods import table_ods
+from hds.ods import Sheet, table_sheet, tables_ods
 from hds.vocabulary import SHIPPED, SHIPPED_BLOCK_TYPES, SHIPPED_INTERFACE_TYPES, Types
 
 DRAWING_SUFFIXES = (".svg", ".png")
@@ -2055,12 +2057,105 @@ def reqs_text(reqs: Sequence[str]) -> str:
     return ", ".join(reqs)
 
 
+FIELD_WIDTH = 30.0  # mm, a column of an own field in the .ods (R48)
+BLOCK_FIELD_HEAD = ("Block", "Type", "Subsystem")
+SUM_HEAD = ("Subsystem",)
+WHOLE = "whole diagram"  # the row of the sums over every block
+
+
+def list_columns(diagram: Diagram) -> tuple[str, ...]:
+    """The columns of the list: `LIST_COLUMNS`, then one per own field of the interfaces (R48:
+    `Data rate [Mbit/s]`), so that a diagram without fields keeps the columns it had."""
+    return (*LIST_COLUMNS, *(f.label for f in diagram.field_columns("interface")))
+
+
+def field_cells(diagram: Diagram, item: Block | Interface, kind: str) -> tuple[str, ...]:
+    """The cells of the own fields of `item` under the columns of `kind` (`field_columns`)."""
+    return tuple(
+        value_text(diagram.column_value(item, c), c.unit) for c in diagram.field_columns(kind)
+    )
+
+
+def block_field_columns(diagram: Diagram) -> tuple[str, ...]:
+    return (*BLOCK_FIELD_HEAD, *(f.label for f in diagram.field_columns("block")))
+
+
+def block_field_rows(diagram: Diagram) -> list[tuple[str, ...]]:
+    """One row per block (in the order of the file): its name, type, subsystem path and the
+    values of its own fields ("" for no value)."""
+    return [
+        (
+            b.name,
+            diagram.types.block_type(b.type).name,
+            _where(diagram, b.name),
+            *field_cells(diagram, b, "block"),
+        )
+        for b in diagram.blocks
+    ]
+
+
+def sum_columns(diagram: Diagram) -> tuple[str, ...]:
+    return (*SUM_HEAD, *(s.label for s in diagram.field_sums()))
+
+
+def sum_rows(diagram: Diagram) -> list[tuple[str, ...]]:
+    """The sums of the number fields with `sum: true`: one row per subsystem (its path, in the
+    order of the file), then the whole diagram. Empty when no type adds a field up."""
+    heads = diagram.field_sums()
+    if not heads:
+        return []
+
+    def row(name: str, subsystem: str | None) -> tuple[str, ...]:
+        got = {(s.name, s.unit): s.text for s in diagram.field_sums(subsystem)}
+        return (name, *(got.get((h.name, h.unit), "") for h in heads))
+
+    rows = [row(" > ".join((*diagram.path(s.name), s.name)), s.name) for s in diagram.subsystems]
+    return [*rows, row(WHOLE, None)]
+
+
+def sums_text(diagram: Diagram, subsystem: str | None) -> str:
+    """The sums of a subsystem in one line: `Power at least 25 W; Mass 3.2 kg` ("" for none)."""
+    return "; ".join(f"{s.name} {s.text}" for s in diagram.field_sums(subsystem))
+
+
+def _fields_line(diagram: Diagram, item: Block | Interface) -> str:
+    """The own fields of an item in a line of the text list: `Power 12.5 W, Part number OBC-1`."""
+    units = {f.name: f.unit for f in diagram.fields_of(item)}
+    return ", ".join(f"{k} {value_text(v, units.get(k, ''))}" for k, v in item.fields)
+
+
+def field_sheets(diagram: Diagram, title: str) -> list[Sheet]:
+    """The sheets of the own fields (R48): *Block fields*, *Interface fields* and *Field sums*,
+    each only when the diagram has such a column. The list and the project report write them."""
+    out: list[Sheet] = []
+    if diagram.field_columns("block"):
+        head = block_field_columns(diagram)
+        widths = (40.0, 25.0, 40.0, *(FIELD_WIDTH,) * (len(head) - 3))
+        out.append(table_sheet(title, "Block fields", head, block_field_rows(diagram), widths))
+    if diagram.field_columns("interface"):
+        cols = diagram.field_columns("interface")
+        head = ("ID", "From", "To", "Interface", "Interface type", *(f.label for f in cols))
+        rows = [
+            (i.id, i.from_block, i.to_block, i.name or "", i.type,
+             *field_cells(diagram, i, "interface"))
+            for i in diagram.interfaces
+        ]  # fmt: skip
+        widths = (18.0, 35.0, 35.0, 45.0, 22.0, *(FIELD_WIDTH,) * len(cols))
+        out.append(table_sheet(title, "Interface fields", head, rows, widths))
+    if diagram.field_sums():
+        head = sum_columns(diagram)
+        widths = (50.0, *(FIELD_WIDTH + 10,) * (len(head) - 1))
+        out.append(table_sheet(title, "Field sums", head, sum_rows(diagram), widths))
+    return out
+
+
 def list_rows(diagram: Diagram) -> list[tuple[str, ...]]:
     """One row per interface (in the order of the file), then one row per block that has no
     interface (with only its From cells and its requirement IDs). The column Requirements of an
     interface row holds the IDs of the interface; those of a block are in the text and the JSON
-    list."""
+    list. The columns of the own fields of the interfaces follow (`list_columns`)."""
     rows: list[tuple[str, ...]] = []
+    n_fields = len(diagram.field_columns("interface"))
     for i in diagram.interfaces:
         rows.append(
             (
@@ -2076,6 +2171,7 @@ def list_rows(diagram: Diagram) -> list[tuple[str, ...]]:
                 models_text(diagram, i),
                 reqs_text(i.reqs),
                 i.notes or "",
+                *field_cells(diagram, i, "interface"),
             )
         )
     for b in diagram.blocks:
@@ -2094,6 +2190,7 @@ def list_rows(diagram: Diagram) -> list[tuple[str, ...]]:
                     "",
                     reqs_text(b.reqs),
                     "",
+                    *("",) * n_fields,
                 )
             )
     return rows
@@ -2112,7 +2209,8 @@ def list_text(diagram: Diagram) -> str:
     for depth, item in diagram.walk():
         pad = "  " * (depth + 1)
         if isinstance(item, Subsystem):
-            out.append(f"{pad}[{item.name}]")
+            sums = sums_text(diagram, item.name)
+            out.append(f"{pad}[{item.name}]" + (f" ({sums})" if sums else ""))
             continue
         parts = [diagram.types.block_type(item.type).name]
         if diagram.has_models(item):
@@ -2121,6 +2219,8 @@ def list_text(diagram: Diagram) -> str:
             parts.append(f"library {item.library}")
         if item.reqs:
             parts.append(f"requirements {reqs_text(item.reqs)}")
+        if item.fields:
+            parts.append(_fields_line(diagram, item))
         n_if, n_partners = len(diagram.interfaces_of(item.name)), len(diagram.partners(item.name))
         parts.append(f"{_count(n_if, 'interface')}, {_count(n_partners, 'partner')}")
         out.append(f"{pad}{item.name} ({'; '.join(parts)})")
@@ -2128,26 +2228,33 @@ def list_text(diagram: Diagram) -> str:
     for i in diagram.interfaces:
         name = i.name or "(no name)"
         reqs = f"; requirements {reqs_text(i.reqs)}" if i.reqs else ""
+        fields = f"; {_fields_line(diagram, i)}" if i.fields else ""
         out.append(
             f"  {i.id}  {i.from_block} - {i.to_block}: {name} ({i.type}; harness per model: "
-            f"{models_text(diagram, i)}{reqs})"
+            f"{models_text(diagram, i)}{reqs}{fields})"
         )
+    sums = sums_text(diagram, None)
+    if sums:
+        out += ["", f"Sums of the {WHOLE}: {sums}"]
     return "\n".join(out) + "\n"
 
 
 def list_csv(diagram: Diagram) -> str:
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
-    w.writerow(LIST_COLUMNS)
+    w.writerow(list_columns(diagram))
     w.writerows(list_rows(diagram))
     return buf.getvalue()
 
 
 def list_ods(diagram: Diagram) -> bytes:
-    title = diagram.title or "Block diagram"
-    return table_ods(
-        f"{title}: interfaces", "Interfaces", LIST_COLUMNS, list_rows(diagram), LIST_WIDTHS
-    )
+    """The list as `.ods`: the sheet *Interfaces*, then the sheets of the own fields
+    (`field_sheets`) when the diagram has some."""
+    title = f"{diagram.title or 'Block diagram'}: interfaces"
+    cols = list_columns(diagram)
+    widths = (*LIST_WIDTHS, *(FIELD_WIDTH,) * (len(cols) - len(LIST_COLUMNS)))
+    first = table_sheet(title, "Interfaces", cols, list_rows(diagram), widths)
+    return tables_ods(title, [first, *field_sheets(diagram, title)])
 
 
 def list_data(diagram: Diagram) -> dict[str, Any]:
@@ -2163,6 +2270,7 @@ def list_data(diagram: Diagram) -> dict[str, Any]:
                 "parent": s.parent,
                 "path": list(diagram.path(s.name)),
                 "notes": s.notes,
+                "sums": [x.to_dict() for x in diagram.field_sums(s.name)],
             }
             for s in diagram.subsystems
         ],
@@ -2175,6 +2283,7 @@ def list_data(diagram: Diagram) -> dict[str, Any]:
                 "path": list(diagram.path(b.name)),
                 "library": b.library,
                 "reqs": list(b.reqs),
+                "fields": fields_to_dict(b.fields),
                 "notes": b.notes,
                 "interfaces": [i.id for i in diagram.interfaces_of(b.name)],
                 "partners": list(diagram.partners(b.name)),
@@ -2189,11 +2298,17 @@ def list_data(diagram: Diagram) -> dict[str, Any]:
                 "name": i.name,
                 "type": i.type,
                 "reqs": list(i.reqs),
+                "fields": fields_to_dict(i.fields),
                 "notes": i.notes,
                 "models": None if (m := diagram.needed_models(i)) is None else list(m),
             }
             for i in diagram.interfaces
         ],
+        "fields": {
+            kind: [f.to_dict() for f in diagram.field_columns(kind[:-1])]
+            for kind in ("blocks", "interfaces")
+        },
+        "sums": [x.to_dict() for x in diagram.field_sums()],
     }
 
 

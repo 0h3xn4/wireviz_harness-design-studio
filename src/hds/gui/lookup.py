@@ -102,7 +102,8 @@ def find_in_diagram(
 ) -> list[Found]:
     """The items of the block diagram that hold `text` (case is not compared): subsystems and
     blocks by name, blocks also by their type and requirement IDs; interfaces by id, name, type
-    (its key and the name a person reads), requirement IDs and the harnesses that build them
+    (its key and the name a person reads), requirement IDs, the values of their own fields (R48:
+    a part number, a supplier) and the harnesses that build them
     (`built`: interface id -> harness file names). Subsystems first, then blocks, then
     interfaces, each in the order of the file. An empty text finds nothing. The selection ids
     are the keys of the diagram (`block:OBC`, `subsystem:Power`, `interface:IF-3`)."""
@@ -119,21 +120,31 @@ def find_in_diagram(
         if hits([sub.name]):
             text = S.FOUND_SUBSYSTEM.format(name=sub.name)
             out.append(Found(item_key("subsystem", sub.name), text))
+
+    def field_hits(fields: Sequence[tuple[str, object]]) -> str:
+        """The own fields whose value holds the text: `  Part number OBC-100`."""
+        got = [f"{k} {v}" for k, v in fields if want in str(v).casefold()]
+        return S.FOUND_FIELDS.format(fields=", ".join(got)) if got else ""
+
     for b in diagram.blocks:
         kind = diagram.types.block_type(b.type)
         reqs = hits(b.reqs)
-        if hits([b.name, b.type, kind.name, b.library]) or reqs:
+        own = field_hits(b.fields)
+        if hits([b.name, b.type, kind.name, b.library]) or reqs or own:
             more = S.FOUND_IN.format(subsystem=b.subsystem) if b.subsystem else ""
             if reqs:
                 more += S.FOUND_REQS.format(reqs=", ".join(reqs))
+            more += own
             text = S.FOUND_BLOCK.format(name=b.name, type=kind.name, more=more)
             out.append(Found(item_key("block", b.name), text))
     for i in diagram.interfaces:
         type_name = diagram.types.interface_type(i.type).name
         reqs = hits(i.reqs)
         harnesses = hits(built.get(i.id, ()))
-        if hits([i.id, i.name, i.type, type_name]) or reqs or harnesses:
+        own = field_hits(i.fields)
+        if hits([i.id, i.name, i.type, type_name]) or reqs or harnesses or own:
             more = S.FOUND_REQS.format(reqs=", ".join(reqs)) if reqs else ""
+            more += own
             if harnesses:
                 more += S.FOUND_BUILT.format(harnesses=", ".join(harnesses))
             text = S.FOUND_INTERFACE.format(

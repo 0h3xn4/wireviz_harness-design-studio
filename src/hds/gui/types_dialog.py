@@ -10,8 +10,9 @@ shipped one that the project does not use. **Rename** changes the name everywher
 (`hds.types_edit`): `config/types.json`, the block diagram, the `harness.kind` and the pin
 `termination` values of each sidecar and the kind folder `config/kinds/<KIND>/`; onto a name
 that is already there, the two become one. **Remove** takes a name out (a shipped one is
-hidden); a name that a file still uses needs the name that takes its place. Each change shows
-what it will write and asks first: the files are shared by the whole project."""
+hidden); a name that a file still uses needs the name that takes its place. **Fields…** edits
+the own fields of a block type or interface type (roadmap R48, `hds.gui.block_fields`). Each
+change shows what it will write and asks first: the files are shared by the whole project."""
 
 from __future__ import annotations
 
@@ -52,11 +53,13 @@ from hds.block_icons import (
 )
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
+from hds.gui.block_fields import FieldsDialog
 from hds.gui.dialogs import Dialog, _button_row, fit_placeholders, note_label
 from hds.gui.icons import swatch_icon
 from hds.gui.theme import current_theme
 from hds.vocabulary import (
     COLOUR_PATTERN,
+    FIELD_SECTIONS,
     MAX_WIDTH,
     SECTIONS,
     BlockType,
@@ -365,17 +368,26 @@ class TypesDialog(Dialog):
         self.edit_button = QPushButton(S.TYPES_EDIT)
         self.rename_button = QPushButton(S.TYPES_RENAME)
         self.remove_button = QPushButton(S.TYPES_REMOVE)
+        self.fields_button = QPushButton(S.TYPES_FIELDS)
+        self.fields_button.setToolTip(S.TYPES_FIELDS_TIP)
         close = QPushButton(S.CLOSE)
         self.add_button.clicked.connect(lambda: self.add())
         self.edit_button.clicked.connect(lambda: self.edit())
         self.rename_button.clicked.connect(lambda: self.rename())
         self.remove_button.clicked.connect(lambda: self.remove())
+        self.fields_button.clicked.connect(lambda: self.show_fields())
         close.clicked.connect(self.close)
         self.box.addLayout(
             _button_row(
-                self.add_button, self.edit_button, self.rename_button, self.remove_button, close
+                self.add_button,
+                self.edit_button,
+                self.rename_button,
+                self.remove_button,
+                self.fields_button,
+                close,
             )
         )
+        self.fields_dialog: FieldsDialog | None = None
         self.section.currentIndexChanged.connect(lambda _i: self.fill())
         self.table.doubleClicked.connect(lambda _i: self.edit())
         self.types = Types()
@@ -414,6 +426,9 @@ class TypesDialog(Dialog):
                 colour_of(x),
                 S.YES if x.shipped else "",
                 S.YES if x.hidden else "",
+                ", ".join(f.label for f in x.fields)
+                if isinstance(x, (BlockType, InterfaceType))
+                else "",
             )
             for c, text in enumerate(cells):
                 item = QTableWidgetItem(text)
@@ -424,6 +439,7 @@ class TypesDialog(Dialog):
                     item.setToolTip(self.picture_tip(x))
                 self.table.setItem(r, c, item)
         self.table.resizeColumnsToContents()
+        self.fields_button.setEnabled(section in FIELD_SECTIONS)
 
     def picture_tip(self, x: BlockType) -> str:
         """The picture of a block type in words: its name, or why it cannot be used."""
@@ -575,6 +591,22 @@ class TypesDialog(Dialog):
         return self._run(
             lambda: types_edit.plan_rename(self.folder, self.config_dir, section, x.key, new), new
         )
+
+    def show_fields(self) -> FieldsDialog | None:
+        """**Fields…**: the own fields of the chosen block type or interface type (R48)."""
+        section = self.current_section()
+        if section not in FIELD_SECTIONS:
+            self.outcome.setText(S.TYPES_FIELDS_ONLY)
+            return None
+        x = self.selected()
+        if x is None:
+            self.outcome.setText(S.TYPES_CHOOSE)
+            return None
+        if self.fields_dialog is not None:
+            self.fields_dialog.close()
+        self.fields_dialog = FieldsDialog(self, section, x.key)
+        self.fields_dialog.present()
+        return self.fields_dialog
 
     def remove(self) -> bool:
         x = self.selected()
