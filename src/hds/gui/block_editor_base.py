@@ -213,6 +213,38 @@ class PortStep(DiagramStep):
         super().undo()
 
 
+CutRecord = tuple[str, Path, block_edit.CutLinks]  # clipboard text, diagram file, what went
+
+
+class CutStore:
+    """The last Cut on the System tab (R87): the clipboard text, the diagram file and what the
+    Cut took away. The System tab keeps one store for all the editors it makes, so that the
+    Paste after a look at another project still brings the cut links back (HF5-03)."""
+
+    def __init__(self) -> None:
+        self.record: CutRecord | None = None
+
+
+def cut_waiting(
+    record: CutRecord | None, path: Path, clip: str, text: str = S.SYS_CUT_WAITING
+) -> str | None:
+    """The sentence of the status bar when the clipboard holds a Cut of another diagram than
+    `path` that took links away: those links come back only in their own project (HF5-03).
+    `text` is the sentence (`S.SYS_CUT_WAITING` at a Paste, `S.SYS_CUT_PENDING` when another
+    project opens). None when there is no such Cut."""
+    if record is None or record[0] != clip or record[1] == path or not record[2].links:
+        return None
+    ids = [i.id for i in record[2].links]
+    k = len(ids)
+    return text.format(
+        n=k,
+        s="" if k == 1 else "s",
+        what=", ".join(record[2].names),
+        ids=", ".join(ids),
+        project=record[1].parent,
+    )
+
+
 class ElidedLabel(QLabel):
     """A one-line label that ends in "…" when it is cut (the folder of the title stopped in the
     middle of a letter: VIS-28); the tooltip has the folder whole."""
@@ -318,8 +350,9 @@ class EditorBase(QWidget):
     stamp: tuple[int, int] | None  # the file as read or written last
     disk_text: str | None  # the diagram as read or written last (dump_blocks), None: not yet
     last_message: str
-    # the last Cut: the clipboard text, the diagram file and what the Cut took away (R87)
-    cut_record: tuple[str, Path, block_edit.CutLinks] | None
+    # the last Cut of the window (R87, HF5-03): kept by the System tab, so that it outlives
+    # the editor of one project (another project shown in between)
+    cuts: CutStore
     canvas: BlockCanvas
     properties: Properties
     splitter: QSplitter
@@ -870,6 +903,15 @@ class EditorBase(QWidget):
             self.canvas.select(keys)
             self.canvas.reveal(keys)
         return keys
+
+    @property
+    def cut_record(self) -> CutRecord | None:
+        """The last Cut of the window (see `CutStore`)."""
+        return self.cuts.record
+
+    @cut_record.setter
+    def cut_record(self, record: CutRecord | None) -> None:
+        self.cuts.record = record
 
     def show_message(self, text: str) -> None:
         self.last_message = text

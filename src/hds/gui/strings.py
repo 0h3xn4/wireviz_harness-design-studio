@@ -3124,6 +3124,22 @@ SYS_CUT_LINKS: Final = (
     "blocks at their other end are there; Ctrl+Z (Undo) brings back all."
 )
 SYS_CUT_INSIDE: Final = " (and the {n} items in it)"
+BLK_REQS_UNKNOWN: Final = (
+    "Saved, but {ids} {verb} not in config/requirements.csv: check the ID{s} "
+    "(Design > Requirements… lists the known ones)."
+)
+SYS_STEP_DONE: Final = "Done: {what}."
+SYS_DELETE_IN_FIELD: Final = (
+    "Nothing deleted: the cursor is in a field. To delete the selected blocks or links, "
+    "click the diagram first, then press Delete."
+)
+SYS_CUT_WAITING: Final = (
+    "Not pasted here: the {n} link{s} cut with {what} ({ids}), which belong to {project}. "
+    "Open that project again and paste there to bring them back."
+)
+SYS_CUT_PENDING: Final = (
+    "The {n} link{s} cut with {what} ({ids}) come back only with a Paste in {project}."
+)
 SYS_PASTE_SAME: Final = "Links back with their IDs: {ids}."
 SYS_PASTE_AS: Final = "{old} as {new}"
 SYS_PASTE_NEW_ID: Final = (

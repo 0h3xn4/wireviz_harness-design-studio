@@ -44,7 +44,7 @@ from hds.blocks import (
 )
 from hds.gui import strings as S
 from hds.gui.block_canvas import kind_of, name_of
-from hds.gui.block_fields import FieldRows
+from hds.gui.block_fields import FieldRows, ReqCompleter, unknown_reqs_text
 from hds.gui.dialogs import note_label
 from hds.vocabulary import FieldDef
 
@@ -138,6 +138,7 @@ class SeveralPage(QWidget):
         self.req_id.setPlaceholderText(S.MULTI_REQ_PLACEHOLDER)
         self.req_id.setToolTip(S.MULTI_REQ_TIP)
         self.req_id.setAccessibleName(S.MULTI_REQ_ID)
+        ReqCompleter(self.req_id, editor.known_requirements)  # HF5-22
         self.req_add = QPushButton(S.MULTI_REQ_ADD)
         self.req_remove = QPushButton(S.MULTI_REQ_REMOVE)
         column.addWidget(self.req_id)
@@ -351,6 +352,9 @@ class SeveralPage(QWidget):
         change = chain([block_edit.set_req(r, on) for r in ids])
         if self.editor.edit_selected(change, "req_on" if on else "req_off", reqs_text(ids)):
             self.req_id.clear()
+            note = unknown_reqs_text(ids, self.editor.known_requirements()) if on else None
+            if note is not None:  # at once, not only in the Check (HF5-22)
+                self.editor.show_message(f"{self.editor.last_message} {note}")
 
     def _field(self, name: str, value: FieldValue | None) -> None:
         label = next((f.label for f in self._defs if f.name == name), name)

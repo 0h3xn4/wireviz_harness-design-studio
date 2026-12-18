@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds import block_edit
 from hds.block_changes import change_marks, compare, revision_blocks
 from hds.block_harness import (
     BatchRow,
@@ -656,9 +657,10 @@ class HarnessCommands(CanvasCommands):
         pb = port_of(ports, b, to_port) if to_port else None
         name = (pa.interface if pa else None) or (pb.interface if pb else None)
         kind = kind or str(self.link_type.currentData())
-        iid = self.diagram.next_interface_id()
+        taken = self.taken_link_ids()
+        iid = block_edit.free_link_id(self.diagram, taken)
         if not self.apply(
-            lambda d: d.add_interface(a, b, name, kind)[0],
+            lambda d: block_edit.add_link(d, a, b, name, kind, taken)[0],
             S.BLK_UNDO_LINK.format(id=iid),
             [item_key("interface", iid)],
         ):
