@@ -9,8 +9,14 @@ The timed tests have the marker `slow`. The default run leaves them out (addopts
 pyproject.toml); CI runs them in the job `performance` with `pytest -m slow`. Each test prints its
 times, and in CI also writes them to the job summary, so that a trend shows. The limits are about
 twice the slower of two runs of the CI job `performance` (ubuntu-24.04, 6.11.0), with at least 1 s,
-so that a slow runner passes but a step that becomes twice as slow fails (AUD-72). The generated
-data is EXAMPLE data, not a design."""
+so that a slow runner passes but a step that becomes twice as slow fails (AUD-72).
+
+Each short Workbench step (an edit, undo, redo, a selection, the redraw) is timed `REPEAT` times
+and its fastest time is held against its limit, with all times in the output. One time alone was
+noise: a full run of Python's garbage collector over the objects of 20,000 wires (about 0.3 s)
+falls into a step or into the next one by chance, and the GitHub runners differ by up to 1.4
+times. A step that really becomes slower makes every time slower, so its fastest time still fails.
+The generated data is EXAMPLE data, not a design."""
 
 from __future__ import annotations
 
@@ -68,6 +74,8 @@ LIMITS = {
     "select": 1.0,
     "redraw": 1.0,
 }
+# The short Workbench steps are timed this many times; the fastest time counts (see above).
+REPEAT = 3
 # pytest-timeout (pyproject.toml: 120 s per test) would stop the rules, plan and check of 20,000
 # wires before their own limits; the timed tests get the sum of their limits and a margin.
 SLOW_TIMEOUT = 900
@@ -100,17 +108,28 @@ def timed(
     what: str = "",
     limits: dict[str, float] | None = None,
     title: str = "REQ-PERF-01: 20,000 wires",
+    repeat: int = 1,
+    between: Callable[[], object] | None = None,
 ) -> T:
     """Run `step`, print its time and fail when it takes longer than its limit (`name` in
-    `limits`, default `LIMITS`)."""
+    `limits`, default `LIMITS`). With `repeat`, run it that many times and call `between` (not
+    timed) before each run after the first, to take back what the step did; the fastest time
+    counts, and all times are printed. Returns the result of the last run."""
     limit = (LIMITS if limits is None else limits)[name]
-    start = time.perf_counter()
-    result = step()
-    seconds = time.perf_counter() - start
+    times: list[float] = []
+    result: T
+    for run in range(repeat):
+        if run and between is not None:
+            between()
+        start = time.perf_counter()
+        result = step()
+        times.append(time.perf_counter() - start)
+    seconds = min(times)
     label = f"{name} ({what})" if what else name
-    print(f"{title.split(':')[0]} {label}: {seconds:.2f} s (limit {limit:g} s)")
-    _summary(f"| {label} | {seconds:.2f} | {limit:g} |", title)
-    assert seconds < limit, f"{label} took {seconds:.1f} s; the limit is {limit} s"
+    runs = f" (runs {', '.join(f'{t:.2f}' for t in times)})" if repeat > 1 else ""
+    print(f"{title.split(':')[0]} {label}: {seconds:.2f} s{runs} (limit {limit:g} s)")
+    _summary(f"| {label} | {seconds:.2f}{runs} | {limit:g} |", title)
+    assert seconds < limit, f"{label} took {seconds:.1f} s{runs}; the limit is {limit} s"
     return result
 
 
@@ -164,6 +183,55 @@ def test_the_times_go_to_the_job_summary(tmp_path: Path, monkeypatch: pytest.Mon
     text = summary.read_text(encoding="utf-8")
     assert text.count("| Step | Seconds | Limit |") == 1
     assert "| redraw | " in text and "| select (one wire) | " in text
+
+
+class _Clock:
+    """A `time.perf_counter` that moves by the given seconds between a start and a stop."""
+
+    def __init__(self, seconds: list[float]) -> None:
+        self.seconds = seconds
+        self.now = 0.0
+        self.started = False
+
+    def __call__(self) -> float:
+        if self.started:
+            self.now += self.seconds.pop(0)
+        self.started = not self.started
+        return self.now
+
+
+def test_the_fastest_of_the_repeated_runs_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A garbage collector pause in one run of a short step no longer fails it (the run of 1.47 s
+    against 1.3 s of the CI job performance of 2026-12-18); `between` takes back each run but the
+    last, and is not timed."""
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    calls: list[str] = []
+    clock = _Clock([1.47, 0.91, 1.02])
+    monkeypatch.setattr(time, "perf_counter", clock)
+
+    def step() -> int:
+        calls.append("step")
+        return len(calls)
+
+    def between() -> None:
+        calls.append("between")
+
+    result = timed("edit", step, "rename a signal", repeat=3, between=between)
+    assert calls == ["step", "between", "step", "between", "step"] and result == 5
+    assert "edit (rename a signal): 0.91 s (runs 1.47, 0.91, 1.02)" in capsys.readouterr().out
+    assert "| edit (rename a signal) | 0.91 (runs 1.47, 0.91, 1.02) | 1.3 |" in summary.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_a_step_that_is_slow_in_every_run_still_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A real slowdown makes every run slow, so the fastest run fails too."""
+    monkeypatch.setattr(time, "perf_counter", _Clock([1.4, 1.35, 1.5]))
+    with pytest.raises(AssertionError, match=r"took 1\.4 s \(runs 1\.40, 1\.35, 1\.50\)"):
+        timed("edit", lambda: None, "rename a signal", repeat=3, between=lambda: None)
 
 
 # ---- the timed steps (marker slow) --------------------------------------------------------------
@@ -240,20 +308,27 @@ def test_the_workbench_opens_edits_and_redraws_20000_wires(
         ("delete a wire", lambda d: d.remove_wire("W2", 1)),
         ("change a wire colour", lambda d: d.set_wire("W1", 1, colour="VT")),
     ]
+    undo, redo = run(store.undo_stack.undo), run(store.undo_stack.redo)
     for what, edit in edits:
-        timed("edit", apply(what, edit), what)
+        # each run is the same edit on the same document: Undo (not timed) between the runs
+        timed("edit", apply(what, edit), what, repeat=REPEAT, between=undo)
+    assert store.undo_stack.count() == len(edits)
     assert store.doc.data["cables"]["W1"]["colors"][0] == "VT"
     after = store.doc.to_yaml()
     for what, _ in reversed(edits):
-        timed("undo", run(store.undo_stack.undo), what)
+        timed("undo", undo, what, repeat=REPEAT, between=redo)
     assert store.doc.data["cables"]["W1"]["colors"][0] == "BK"
     for what, _ in edits:
-        timed("redo", run(store.undo_stack.redo), what)
+        timed("redo", redo, what, repeat=REPEAT, between=undo)
     assert store.doc.to_yaml() == after
-    timed("select", run(lambda: store.select(["wire:W5:1"])), "one wire")
-    timed("select", run(lambda: store.select(["conn:X7"])), "one connector")
-    timed("select", run(lambda: store.select([])), "nothing")
-    timed("redraw", run(window.canvas.viewport().repaint))
+    selections = [("one wire", ["wire:W5:1"]), ("one connector", ["conn:X7"]), ("nothing", [])]
+    before = store.selection
+    for what, ids in selections:
+        back = run(lambda before=before: store.select(before))
+        timed("select", run(lambda ids=ids: store.select(ids)), what, repeat=REPEAT, between=back)
+        assert store.selection == ids
+        before = ids
+    timed("redraw", run(window.canvas.viewport().repaint), repeat=REPEAT)
 
 
 # ---- a big project (roadmap R55) ----------------------------------------------------------------

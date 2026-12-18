@@ -290,6 +290,7 @@ class EditorBase(QWidget):
     _carrying: bool  # the question of a rename is open (R43)
     save_error: str | None  # why the last write failed (None: saved)
     stamp: tuple[int, int] | None  # the file as read or written last
+    disk_text: str | None  # the diagram as read or written last (dump_blocks), None: not yet
     last_message: str
     # the last Cut: the clipboard text, the diagram file and what the Cut took away (R87)
     cut_record: tuple[str, Path, block_edit.CutLinks] | None
