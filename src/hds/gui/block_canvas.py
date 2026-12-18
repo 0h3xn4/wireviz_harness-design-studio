@@ -27,7 +27,14 @@ the diagram are what the person sees.
   type, a port that serves a planned link is outlined in that colour, a free one grey. A drag
   from a port starts a link from it: the ports of the other block that fit (the same interface
   name) light up, and the link snaps to the port under the mouse, else to the best fitting one
-  (`port_link_requested`). Any port can still go to any block.
+  (`port_link_requested`). Any port can still go to any block. A double-click on a port asks
+  for its name and interface (`port_edit_requested`); the right-click menu of a port and of a
+  block (`port_actions`, `block_actions`) adds, edits and removes ports.
+- **Bend points** of a link (`Interface.route`): the one selected link shows a small square at
+  each bend point. Drag a square to move it, drag the selected link elsewhere to add one there,
+  double-click a square to take it away; the right-click menu of a link adds one at the click
+  (`link_actions`), the menu of a square removes it or straightens the link (`bend_actions`).
+  Each is one undo step.
 
 The canvas of the System tab is edited in place. `editable` False is only for a diagram open
 read-only (another Workbench holds it): nothing moves, resizes or is added; click selects, a
@@ -92,6 +99,8 @@ from hds.gui.theme import current_theme
 
 KEY = 0  # the data of an item: the key of the diagram item that it draws (`item_key`)
 PORT = 1  # the data of a port item: (block, connector)
+BEND = 2  # the data of a bend handle: (interface id, index in its route)
+BEND_SIZE = 8.0  # a bend handle of the selected link: a square of this size (file units)
 PORT_W, PORT_H = 14.0, 8.0  # a port: a tab across the edge of its block (file units)
 PORT_GAP = 34.0  # between the ports on one edge (room for the name beside a tab)
 PORT_FREE = FRAME_STROKE  # the outline of a port that serves no link (the drawing's grey)
@@ -247,6 +256,7 @@ class BlockCanvas(QGraphicsView):
     # a link let go on empty ground: from block, its port (None: no port), the point (file units)
     ground_link_requested = Signal(str, object, float, float)
     name_requested = Signal(str)  # a double-click on an item: its key
+    port_edit_requested = Signal(str, str)  # a double-click on a port: (block, connector)
     message = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -268,6 +278,16 @@ class BlockCanvas(QGraphicsView):
         self.item_actions: list[QAction] = []  # the menu of an item (right click)
         self.ground_actions: list[QAction] = []  # the menu of empty ground
         self.frame_actions: list[QAction] = []  # added to the menu of a subsystem frame
+        self.port_actions: list[QAction] = []  # the menu of a port (right click)
+        self.bend_actions: list[QAction] = []  # the menu of a bend point of a link
+        self.link_actions: list[QAction] = []  # added to the menu of a link
+        self.block_actions: list[QAction] = []  # added to the menu of a block
+        # what the last right click was on: its point (file units), port and bend point
+        self.menu_point: tuple[float, float] = (0.0, 0.0)
+        self.menu_port: tuple[str, str] | None = None
+        self.menu_bend: tuple[str, int] | None = None
+        self.bend_items: dict[tuple[str, int], QGraphicsRectItem] = {}
+        self._bend: tuple[str, int] | None = None  # the bend point that a drag moves
         self.overlay: list[QGraphicsItem] = []
         self._items: dict[str, list[QGraphicsItem]] = {}
         self._press: QPoint | None = None  # where the left button went down (view)
@@ -614,8 +634,46 @@ class BlockCanvas(QGraphicsView):
             square.setZValue(10_001)
             self.scene().addItem(square)
             self.overlay.append(square)
+        self._draw_bends()
         if emit:
             self.selection_changed.emit(list(self.selected))
+
+    # ---- the bend points of the selected link ---------------------------------------------------
+    def bend_link(self) -> str | None:
+        """The link whose bend points have handles: the one selected link (None: none)."""
+        if len(self.selected) != 1 or not self.editable or kind_of(self.selected[0]) != "interface":
+            return None
+        return name_of(self.selected[0])
+
+    def _draw_bends(self) -> None:
+        self.bend_items = {}
+        iid = self.bend_link()
+        i = None if iid is None else self.diagram.interface(iid)
+        if i is None:
+            return
+        pen = QPen(_select(), 1.5)
+        pen.setCosmetic(True)
+        for n, (x, y) in enumerate(i.route):
+            square = QGraphicsRectItem(
+                QRectF(x - BEND_SIZE / 2, y - BEND_SIZE / 2, BEND_SIZE, BEND_SIZE)
+            )
+            square.setBrush(QBrush(screen(PAPER)))
+            square.setPen(pen)
+            square.setZValue(10_001)
+            square.setData(BEND, (i.id, n))
+            square.setToolTip(S.BLK_BEND_TIP)
+            square.setCursor(Qt.CursorShape.SizeAllCursor)
+            self.scene().addItem(square)
+            self.overlay.append(square)
+            self.bend_items[(i.id, n)] = square
+
+    def bend_at(self, pos: QPointF) -> tuple[str, int] | None:
+        """The (interface id, index) of the bend handle at the scene point `pos`."""
+        room = 2.0
+        for key, item in self.bend_items.items():
+            if item.rect().adjusted(-room, -room, room, room).contains(pos):
+                return key
+        return None
 
     def handle_rect(self) -> QRectF | None:
         """The resize square of the one selected block or frame (None: none)."""
@@ -736,11 +794,25 @@ class BlockCanvas(QGraphicsView):
             self._mode = "resize"
             event.accept()
             return
+        bend = self.bend_at(pos)
+        if bend is not None:  # a drag of a bend point of the selected link moves it
+            self._mode, self._bend = "bend", bend
+            event.accept()
+            return
         key = self.key_at(pos)
         add = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
         hit = self.port_at(pos)
         if hit is not None and not add:  # a drag from a port: a link from that connector
             self._mode, self._link_from, self._link_port = "link", hit[0], hit[1]
+            event.accept()
+            return
+        if (
+            key is not None
+            and not add
+            and key in self.selected
+            and self.bend_link() == name_of(key)
+        ):
+            self._mode = "bend-new"  # a drag of the selected link adds a bend point
             event.accept()
             return
         block = self.block_at(pos)
@@ -798,6 +870,10 @@ class BlockCanvas(QGraphicsView):
                 self._ghost(QRectF(box.x, box.y, w, h))
         elif self._mode == "band":
             self._ghost(QRectF(self._press_scene, pos).normalized(), band=True)
+        elif self._mode in ("bend", "bend-new"):
+            x, y = block_edit.snap(pos.x()), block_edit.snap(pos.y())
+            size = BEND_SIZE
+            self._ghost(QRectF(x - size / 2, y - size / 2, size, size))
         elif self._mode == "link" and self._link_from is not None:
             start = self.box_of(f"block:{self._link_from}")
             anchor = self.port_items.get((self._link_from, self._link_port or ""))
@@ -873,7 +949,7 @@ class BlockCanvas(QGraphicsView):
     def _clear_drag(self) -> None:
         self._clear_ghosts()
         self._press, self._mode, self._link_from, self._target = None, None, None, None
-        self._link_port = None
+        self._link_port, self._bend = None, None
         self._pan_from = None
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
@@ -888,9 +964,11 @@ class BlockCanvas(QGraphicsView):
         pos = self.mapToScene(event.position().toPoint())
         dragged = (event.position().toPoint() - press).manhattanLength() >= DRAG_START
         start, source, target = self._press_scene, self._link_from, self._target
-        port = self._link_port
+        port, bend = self._link_port, self._bend
         self._clear_drag()
-        if mode == "move" and dragged:
+        if mode in ("bend", "bend-new"):
+            self._release_bend(mode, bend, pos, dragged)
+        elif mode == "move" and dragged:
             self.move_selection(pos.x() - start.x(), pos.y() - start.y())
         elif mode == "resize" and dragged:
             self.resize_selected(pos.x() - start.x(), pos.y() - start.y())
@@ -919,6 +997,17 @@ class BlockCanvas(QGraphicsView):
                 self.ground_link_requested.emit(source, port, pos.x(), pos.y())
         event.accept()
 
+    def _release_bend(
+        self, mode: str, bend: tuple[str, int] | None, pos: QPointF, dragged: bool
+    ) -> None:
+        """The end of a drag of a bend point (it moves) or of the selected link (a new one)."""
+        if not dragged:
+            return
+        if mode == "bend" and bend is not None:
+            self.move_bend(bend[0], bend[1], (pos.x(), pos.y()))
+        elif mode == "bend-new" and self.selected:
+            self.add_bend(name_of(self.selected[0]), (pos.x(), pos.y()))
+
     def move_selection(self, dx: float, dy: float) -> None:
         """Move the selected blocks and frames by (dx, dy) and drop them (one undo step)."""
         names = self._moving()
@@ -940,10 +1029,50 @@ class BlockCanvas(QGraphicsView):
             lambda d: block_edit.resize(d, name, new), S.BLK_UNDO_RESIZE.format(name=name), None
         )
 
+    def add_bend(self, iid: str, pt: tuple[float, float]) -> None:
+        """A new bend point of the link `iid` at `pt` (one undo step)."""
+        self.edit_requested.emit(
+            lambda d: block_edit.add_bend(d, iid, pt)[0],
+            S.BLK_UNDO_BEND_ADD.format(id=iid),
+            None,
+        )
+
+    def move_bend(self, iid: str, index: int, pt: tuple[float, float]) -> None:
+        """The bend point `index` of the link `iid` to `pt` (one undo step)."""
+        self.edit_requested.emit(
+            lambda d: block_edit.move_bend(d, iid, index, pt),
+            S.BLK_UNDO_BEND_MOVE.format(id=iid),
+            None,
+        )
+
+    def remove_bend(self, iid: str, index: int) -> None:
+        """The link `iid` without its bend point `index` (one undo step)."""
+        self.edit_requested.emit(
+            lambda d: block_edit.remove_bend(d, iid, index),
+            S.BLK_UNDO_BEND_REMOVE.format(id=iid),
+            None,
+        )
+
+    def straighten(self, iid: str) -> None:
+        """The link `iid` without bend points (one undo step)."""
+        self.edit_requested.emit(
+            lambda d: block_edit.straighten(d, iid), S.BLK_UNDO_STRAIGHTEN.format(id=iid), None
+        )
+
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             return
         pos = self.mapToScene(event.position().toPoint())
+        bend = self.bend_at(pos)
+        if bend is not None and self.editable:  # a double-click takes a bend point away
+            self.remove_bend(*bend)
+            event.accept()
+            return
+        hit = self.port_at(pos)
+        if hit is not None:  # a double-click on a port: its name and interface
+            self.port_edit_requested.emit(*hit)
+            event.accept()
+            return
         key = self.key_at(pos)
         if key is None or kind_of(key) == "subsystem" and self._in_frame_ground(key, pos):
             if self.editable:
@@ -972,12 +1101,27 @@ class BlockCanvas(QGraphicsView):
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:
         pos = self.mapToScene(event.pos())
-        key = self.key_at(pos)
-        if key is not None and key not in self.selected:
-            self.select([key])
-        actions = self.item_actions if key is not None else self.ground_actions
-        if key is not None and kind_of(key) == "subsystem":
-            actions = [*actions, *self.frame_actions]
+        self.menu_point = (pos.x(), pos.y())
+        self.menu_bend = self.bend_at(pos)
+        self.menu_port = None if self.menu_bend else self.port_at(pos)
+        if self.menu_bend is not None:
+            actions = list(self.bend_actions)
+        elif self.menu_port is not None:
+            block = f"block:{self.menu_port[0]}"
+            if block not in self.selected:
+                self.select([block])
+            actions = list(self.port_actions)
+        else:
+            key = self.key_at(pos)
+            if key is not None and key not in self.selected:
+                self.select([key])
+            actions = self.item_actions if key is not None else self.ground_actions
+            if key is not None and kind_of(key) == "subsystem":
+                actions = [*actions, *self.frame_actions]
+            if key is not None and kind_of(key) == "interface":
+                actions = [*actions, *self.link_actions]
+            if key is not None and kind_of(key) == "block":
+                actions = [*actions, *self.block_actions]
         if not actions:
             return
         menu = QMenu(self)

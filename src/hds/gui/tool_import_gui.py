@@ -3,7 +3,8 @@
 """File > Import of the Workbench: the harness files and the part templates of the tool format
 (`hds.tool_import`; the format is in its module text).
 
-- "Harness from the tool format…" asks for the harness file. When the harness uses part
+- "Harness from the tool format…" asks for the harness file (several files: see below). When
+  the harness uses part
   templates that it does not define (`<<: *name`), the import looks for the templates file
   itself: the files chosen last time and the templates files next to the harness
   (`hds.tool_import.find_templates`). Only when they are not there it asks, in one box that
@@ -14,6 +15,17 @@
   the import. The person saves it: the first save also copies the part pictures next to the
   `.yml` (`ToolHarnessDoc.save`). A problem shows in a message box and changes nothing; a
   file that does not hold all the templates asks again.
+- Several harness files chosen at once (`import_many`, R45): the import asks for the folder
+  to write them into (it does not touch the open harness, so it asks nothing about unsaved
+  work), finds the templates files of each file and asks once for the files that it does not
+  find (choose, import without it, cancel). A trial run (it writes nothing) finds the questions:
+  pin lists of another length and lengths without a unit are asked once for all files. Before
+  it replaces a `.yml` in the folder, it asks. Then each file becomes `<name>.yml` there, and one
+  summary names each file with its notes, or why it was not imported; the notes of all files
+  are in its details. A file that fails does not stop the others.
+- Lengths without a unit (`length: 100.0`; WireViz reads metres): the import asks once, naming
+  the cables with their lengths, for their unit: Millimetres (mm), Metres (m) or Cancel (the
+  default: no unit is guessed). The unit is written into the `.yml`.
 - File > Open of a harness of the tool format (`hds.adapter.ToolFormatError`) runs this
   import at once (`open_tool_harness`): the harness file is not changed, so there is nothing
   to confirm.
@@ -48,9 +60,13 @@ from hds.gui.recent import settings
 from hds.library import LibraryError
 from hds.meta import MetaError
 from hds.tool_import import (
+    FileResult,
     MissingTemplatesError,
+    ToolHarnessDoc,
     ToolImportError,
     find_templates,
+    harness_files,
+    import_tool_files,
     import_tool_harness,
     import_tool_templates,
     templates_needed,
@@ -152,13 +168,21 @@ WITHOUT = "without"
 
 
 def ask_templates(
-    window: QWidget, harness: Path, missing: Sequence[str], wrong: bool = False
+    window: QWidget,
+    harness: Path,
+    missing: Sequence[str],
+    wrong: bool = False,
+    text: str = "",
+    without_label: str = S.OPEN_WITHOUT_TEMPLATES,
 ) -> list[str] | str | None:
     """Ask for the templates file of `harness`, which uses the templates `missing` that no file
-    found defines (`wrong`: the person chose a file that does not define them all). Returns the
-    files chosen, `WITHOUT` to open without them, or None on Cancel."""
+    found defines (`wrong`: the person chose a file that does not define them all; `text`: the
+    question instead of the one about `harness`). Returns the files chosen, `WITHOUT` to open
+    without them, or None on Cancel."""
     names = list(dict.fromkeys(missing))
-    if wrong:
+    if text:
+        pass  # the question of the caller (several files)
+    elif wrong:
         text = S.TEMPLATES_WRONG_TEXT.format(name=harness.name)
     elif len(names) == 1:
         text = S.TEMPLATES_MISSING_TEXT_ONE.format(name=harness.name)
@@ -171,7 +195,7 @@ def ask_templates(
     while True:
         box = message_box(window, QMessageBox.Icon.Question, S.TEMPLATES_MISSING_TITLE, text, more)
         choose = box.addButton(S.CHOOSE_TEMPLATES, QMessageBox.ButtonRole.AcceptRole)
-        without = box.addButton(S.OPEN_WITHOUT_TEMPLATES, QMessageBox.ButtonRole.ActionRole)
+        without = box.addButton(without_label, QMessageBox.ButtonRole.ActionRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(choose)
         name_controls(box)
@@ -194,25 +218,94 @@ def suggested_file(harness: Path) -> Path:
     return out if out != harness else harness.with_name(f"{harness.stem}-imported.yml")
 
 
+Bare = tuple[str, str, str]  # a length without a unit: file, cable, length as written
+
+
+def ask_length_unit(window: QWidget, bare: Sequence[Bare]) -> str | None:
+    """The unit (`mm` or `m`) that the person gives to the cable lengths without a unit `bare`;
+    None on Cancel, the default: no unit is guessed (rule 5)."""
+    found = list(dict.fromkeys(bare))
+    files = list(dict.fromkeys(f for f, _c, _v in found))
+    if len(files) > 1:
+        text = S.LENGTH_UNIT_TEXT_FILES.format(n=len(found), files=len(files))
+        lines = [S.LENGTH_UNIT_FILE_LINE.format(file=f, cable=c, length=v) for f, c, v in found]
+    else:
+        one = S.LENGTH_UNIT_TEXT_ONE if len(found) == 1 else S.LENGTH_UNIT_TEXT
+        text = one.format(n=len(found), name=files[0] if files else "")
+        lines = [S.LENGTH_UNIT_LINE.format(cable=c, length=v) for _f, c, v in found]
+    if len(lines) > MAX_LISTED:
+        lines = [*lines[:MAX_LISTED], S.AND_MORE.format(n=len(lines) - MAX_LISTED).strip()]
+    more = S.LENGTH_UNIT_MORE.format(lines=bullets(lines))
+    box = message_box(window, QMessageBox.Icon.Question, S.LENGTH_UNIT_TITLE, text, more)
+    mm = box.addButton(S.LENGTH_IN_MM, QMessageBox.ButtonRole.AcceptRole)
+    m = box.addButton(S.LENGTH_IN_M, QMessageBox.ButtonRole.AcceptRole)
+    cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+    box.setDefaultButton(cancel)
+    box.setEscapeButton(cancel)
+    name_controls(box)
+    box.exec()
+    clicked = box.clickedButton()
+    return "mm" if clicked is mm else "m" if clicked is m else None
+
+
+def _import_asking(
+    window: QWidget,
+    path: Path,
+    templates: Sequence[str | Path],
+    without: bool,
+    length_unit: str | None,
+) -> tuple[ToolHarnessDoc, list[str]] | None:
+    """The import of `path` after the questions that its first run finds: pin lists that do not
+    fit their pins, and the unit of lengths without one (unless `length_unit`). None when the
+    person cancels the unit question. Raises what `import_tool_harness` raises."""
+    misfits: list[tuple[str, str, int, int]] = []
+    bare: list[tuple[str, str]] = []
+    doc, notes = import_tool_harness(
+        path,
+        templates,
+        misfits=misfits,
+        without_templates=without,
+        length_unit=length_unit,
+        bare=bare,
+    )
+    by_position = bool(misfits) and ask_by_position(window, misfits)
+    unit = length_unit
+    if bare and unit is None:
+        unit = ask_length_unit(window, [(path.name, c, v) for c, v in bare])
+        if unit is None:
+            return None
+    if by_position or unit != length_unit:
+        doc, notes = import_tool_harness(
+            path, templates, by_position=by_position, without_templates=without, length_unit=unit
+        )
+    return doc, notes
+
+
 def import_harness(
     window: MainWindow,
     harness: str | Path | None = None,
     templates: Sequence[str | Path] | None = None,
     confirmed: bool = False,
+    length_unit: str | None = None,
 ) -> bool:
     """File > Import > Harness from the tool format. `harness` and `templates` (files or
     folders) skip the file dialogs; `confirmed`: the question about unsaved work was asked
-    already. True when the import is open as a new harness."""
-    if not confirmed and not window.confirm_discard():
-        return False
+    already; `length_unit` (`m`, `mm`): the unit of the lengths without a unit, not asked. True
+    when the import is open as a new harness. Several files chosen in the dialog go to
+    `import_many` (True when at least one was imported)."""
     if harness is None:
         start = str(window.store.path.parent) if window.store.path else ""
-        chosen, _ = QFileDialog.getOpenFileName(
+        chosen, _ = QFileDialog.getOpenFileNames(
             window, S.IMPORT_TOOL_TITLE, start, S.IMPORT_TOOL_FILTER
         )
         if not chosen:
             return False
-        harness = chosen
+        if len(chosen) > 1:
+            results = import_many(window, chosen) or []
+            return any(r.ok for r in results)
+        harness = chosen[0]
+    if not confirmed and not window.confirm_discard():
+        return False
     path = Path(harness)
     without = False
     found: list[Path] = []  # the templates files found next to the harness or chosen last
@@ -231,16 +324,13 @@ def import_harness(
                 return False
             without = answer == WITHOUT
             templates = [] if isinstance(answer, str) else answer
-    misfits: list[tuple[str, str, int, int]] = []
     while True:
         try:
-            doc, notes = import_tool_harness(
-                path, templates, misfits=misfits, without_templates=without
-            )
-            if misfits and ask_by_position(window, misfits):
-                doc, notes = import_tool_harness(
-                    path, templates, by_position=True, without_templates=without
-                )
+            imported = _import_asking(window, path, templates, without, length_unit)
+            if imported is None:
+                window.show_message(S.IMPORT_LENGTH_CANCELLED.format(name=path.name))
+                return False
+            doc, notes = imported
         except MissingTemplatesError as exc:
             answer = ask_templates(window, path, exc.aliases, wrong=bool(templates))
             if answer is None:
@@ -248,7 +338,6 @@ def import_harness(
                 return False
             without = answer == WITHOUT
             templates = templates if isinstance(answer, str) else answer
-            misfits = []
             continue
         except IMPORT_ERRORS as exc:
             show_failed(window, exc)
@@ -271,6 +360,156 @@ def import_harness(
         )
         box.exec()
     return True
+
+
+def _missing_templates(files: Sequence[Path], extra: Sequence[str]) -> dict[Path, list[str]]:
+    """The files of `files` whose templates files are not found (`find_templates`, also among
+    `extra`), each with the templates that it needs. A file that cannot be read is left out: its
+    import says why."""
+    missing: dict[Path, list[str]] = {}
+    for f in files:
+        try:
+            needed = templates_needed(f)
+            if needed and not find_templates(f, needed, extra):
+                missing[f] = needed
+        except IMPORT_ERRORS:
+            continue
+    return missing
+
+
+def ask_replace_files(window: QWidget, files: Sequence[Path], folder: Path) -> bool:
+    """True when the person replaces the `.yml` files `files` that are in `folder` already."""
+    more = bullets(_shown(list(files), folder))
+    text = S.IMPORT_MANY_REPLACE.format(n=len(files), folder=folder)
+    box = message_box(window, QMessageBox.Icon.Question, S.IMPORT_MANY_REPLACE_TITLE, text, more)
+    go = box.addButton(S.REPLACE, QMessageBox.ButtonRole.AcceptRole)
+    cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+    box.setDefaultButton(cancel)
+    name_controls(box)
+    box.exec()
+    return box.clickedButton() is go
+
+
+def show_summary(window: QWidget, results: Sequence[FileResult], folder: Path) -> None:
+    """One box for many imports: each file with its count of notes, or why it was not imported;
+    the notes of every file in its details."""
+    done = sum(r.ok for r in results)
+    failed = len(results) - done
+    lines = [
+        S.IMPORT_MANY_LINE_OK.format(
+            file=r.source.name, output=r.output.name if r.output else "", n=len(r.notes)
+        )
+        if r.ok
+        else S.IMPORT_MANY_LINE_FAILED.format(file=r.source.name, problem=r.problem)
+        for r in results
+    ]
+    if failed:
+        text = S.IMPORT_MANY_FAILED.format(done=done, n=len(results), folder=folder, failed=failed)
+    else:
+        text = S.IMPORT_MANY_TEXT.format(done=done, n=len(results), folder=folder)
+    icon = QMessageBox.Icon.Warning if failed else QMessageBox.Icon.Information
+    box = message_box(window, icon, S.IMPORT_MANY_TITLE, text, bullets(lines))
+    details = []
+    for r in results:
+        found = (
+            [
+                (S.TEMPLATES_FOUND if len(r.templates) == 1 else S.TEMPLATES_FOUND_MANY).format(
+                    files=", ".join(_place(f, r.source) for f in r.templates)
+                )
+            ]
+            if r.templates
+            else []
+        )
+        body = bullets([*found, *r.notes]) if r.ok else bullets([r.problem])
+        details.append(f"{r.source.name}\n{body}" if body else r.source.name)
+    box.setDetailedText("\n\n".join(details))
+    name_controls(box)
+    box.exec()
+
+
+def import_many(
+    window: MainWindow,
+    files: Sequence[str | Path],
+    folder: str | Path | None = None,
+    length_unit: str | None = None,
+) -> list[FileResult] | None:
+    """File > Import > Harness from the tool format with several files (or folders): each into
+    `<folder>/<name>.yml` (`hds.tool_import.import_tool_files`), then one summary. `folder`
+    skips the folder dialog, `length_unit` the question about lengths without a unit. The open
+    harness is not changed. Returns the result of each file; None when nothing was imported
+    (Cancel)."""
+    paths = [Path(f) for f in files]
+    if folder is None:
+        chosen = QFileDialog.getExistingDirectory(
+            window, S.IMPORT_MANY_FOLDER, str(paths[0].parent) if paths else ""
+        )
+        if not chosen:
+            return None
+        folder = chosen
+    out = Path(folder)
+    try:
+        sources = harness_files(paths)
+    except IMPORT_ERRORS as exc:
+        show_failed(window, exc)
+        return None
+    extra = remembered_templates()
+    without = False
+    chosen_templates: list[str] = []
+    missing = _missing_templates(sources, extra)
+    if missing:
+        names = list(dict.fromkeys(a for needed in missing.values() for a in needed))
+        text = S.TEMPLATES_MISSING_FILES_TEXT.format(files=len(missing), n=len(names))
+        answer = ask_templates(
+            window, next(iter(missing)), names, text=text, without_label=S.IMPORT_WITHOUT_TEMPLATES
+        )
+        if answer is None:
+            window.show_message(S.IMPORT_MANY_CANCELLED)
+            return None
+        without = answer == WITHOUT
+        chosen_templates = [] if isinstance(answer, str) else answer
+    extra_templates = [*chosen_templates, *extra]
+
+    misfits: list[tuple[str, str, int, int]] = []
+    bare: list[tuple[str, str, str]] = []
+    trial = import_tool_files(  # writes nothing: what to ask
+        sources,
+        out,
+        extra_templates=extra_templates,
+        without_templates=without,
+        length_unit=length_unit,
+        write=False,
+        misfits=misfits,
+        bare=bare,
+    )
+    by_position = bool(misfits) and ask_by_position(window, misfits)
+    unit = length_unit
+    if bare and unit is None:
+        unit = ask_length_unit(window, bare)
+        if unit is None:
+            window.show_message(S.IMPORT_MANY_CANCELLED)
+            return None
+    there = [
+        out / f"{r.source.stem}.yml"
+        for r in trial
+        if r.ok and (out / f"{r.source.stem}.yml").exists()
+    ]
+    if there and not ask_replace_files(window, there, out):
+        window.show_message(S.IMPORT_MANY_CANCELLED)
+        return None
+    results = import_tool_files(
+        sources,
+        out,
+        extra_templates=extra_templates,
+        without_templates=without,
+        length_unit=unit,
+        by_position=by_position,
+    )
+    if chosen_templates and any(r.ok for r in results):
+        settings().setValue(TEMPLATES_KEY, [str(Path(t)) for t in chosen_templates])
+    done = sum(r.ok for r in results)
+    window.show_message(S.IMPORT_MANY_DONE.format(done=done, n=len(results), folder=out))
+    show_summary(window, results, out)
+    return results
 
 
 def _place(file: Path, harness: Path) -> str:

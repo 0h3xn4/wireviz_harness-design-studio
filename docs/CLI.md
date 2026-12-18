@@ -988,18 +988,20 @@ harness-design-studio library import-templates templates --dir library
 ## harness-design-studio import-tool
 
 ```
-harness-design-studio import-tool file [--templates FILE]... [--without-templates] [--by-position] -o OUT.yml
+harness-design-studio import-tool file [--templates FILE]... [--without-templates] [--by-position] [--length-unit m|mm] -o OUT.yml
+harness-design-studio import-tool file... | FOLDER [options as above] -o OUT_FOLDER
 ```
 
 Imports a harness file of the tool format (see below) as a pure WireViz `.yml` file with its sidecar `OUT.meta.yaml`. Upstream WireViz reads and draws the result; `drc`, `plan` and the Workbench read it as each other harness. The command works offline and writes only `OUT.yml`, `OUT.meta.yaml` (a `.bak` of an old one) and the pictures of the parts next to `OUT.yml`.
 
 | Option | Meaning |
 | --- | --- |
-| `file` | The harness file of the tool (`.yaml`). |
+| `file` | The harness file of the tool (`.yaml`). Give several files, or a folder, to import them all at once (see [Many files at once](#many-files-at-once)). |
 | `--templates FILE` | A templates file of the tool, or its templates folder (each `.yaml` and `.yml` file in it, in the order of the names). Give it one time for each file or folder. The command puts their text in front of `file`, as the tool does, so that `<<: *name` finds its part. Without `--templates`, the command looks for the templates files in the folder of `file`, in its `templates` folder and in the `templates` folder next to it, uses them when they hold all the templates that `file` needs, and prints `templates file found: <path>` for each. |
 | `--without-templates` | Import a part whose template is not found with only the pins and wires that the harness uses, and no type or part number. The part gets a WireViz note `Template <name> not found` (on the drawing), and the first note of the command says so. A part that no wire uses is left out (a note). |
-| `-o OUT.yml`, `--output OUT.yml` | The WireViz file to write. It must end with `.yml` or `.yaml` and must not be an input file (code `2`). |
+| `-o OUT.yml`, `--output OUT.yml` | The WireViz file to write. It must end with `.yml` or `.yaml` and must not be an input file (code `2`). With several files or a folder, or when `-o` is a folder that is there, `-o` is the output folder (made if it is not there); a name that ends with `.yml` gives code `2`. |
 | `--by-position` | Read a `pinlevel` or `pinfunction` list with more or fewer values than pins in the order of the pins, as the tool reads it. Without it, such a list is not written (a note), because its values may not belong to the pins they would land on. |
+| `--length-unit m`, `--length-unit mm` | The unit of the cable lengths without a unit (`length: 100.0`). The unit is written into the `.yml` (`length: 100` with `length_unit: mm`), with a note for each cable. Without it, such a length stays as written, and a note says that WireViz reads it in metres. The command does not guess the unit: a length in mm read as m orders 1000 times the wire. A length with its unit, and a length of 0, do not change. |
 
 The command prints `note: ...` for each note, then `wrote <path>` for each file. Read the notes: they tell what the import did not take over, and what you must check. In a note, a name with a comma is in quotes (`"Single wire, PTFE, red"` is one cable).
 
@@ -1010,7 +1012,27 @@ Examples (EXAMPLE data):
 ```
 harness-design-studio import-tool EXAMPLE_harness.yaml --templates templates -o example.yml
 harness-design-studio drc example.yml
+harness-design-studio import-tool harnesses --length-unit mm -o imported
 ```
+
+### Many files at once
+
+With several files, or a folder, `import-tool` writes each harness file as `<name>.yml` (and its `.meta.yaml` and pictures) into the folder `-o`. A folder gives its `.yaml` and `.yml` files (not those in subfolders), but not its sidecars, hidden files, templates files of the tool (files that define anchors and have no `connections`) or the `.yml` files that the import wrote. A file you name is always taken.
+
+Each file finds its own templates files (as above), unless you give `--templates`: then they are used for every file. The other options are for every file.
+
+A file that fails does not stop the others. The command prints the name of each file, under it its notes (`note: ...`), the files written (`wrote <path>`) or why it was not imported (`problem: ...`), and then a summary:
+
+```
+summary: 2 of 3 files imported into imported
+FILE                              NOTES  PROBLEM
+EXAMPLE_HTV32-inside.yaml         2      -
+EXAMPLE_SAT_RW-D01-P02-H101.yaml  5      -
+EXAMPLE_TH1-VRW_StandAlone.yaml   -      EXAMPLE_TH1-VRW_StandAlone.yaml, line 14: the part template *microd25mpigtail is not found ...
+Lengths without a unit (WireViz reads them in metres) in 1 of the files: import again with --length-unit m or --length-unit mm to write the unit.
+```
+
+Without `--length-unit`, the last line says how many files have lengths without a unit. Two files with the same name, or an output file that would replace an input file, are problems of that file. An old `.yml` in the folder is replaced; the old file stays as `<file>.bak`. The code is `0` when every file was imported, `1` when one was not, and `1` when the folder holds no harness file.
 
 ### The tool format
 
@@ -1040,7 +1062,8 @@ What the import does:
 | A text with an HTML link (`<a href=...>`, for example in `mpn`) | Kept as text; a note says that it holds a link. Harness Design Studio never opens it. |
 | `metadata.company` with HTML (a picture tag of a logo) | WireViz writes this field into the title block of its HTML page as it is. The logo stays as a local picture: a new `<img>` tag with only its path, `width`, `height` and `alt`. A path inside the folder of the harness stays; a path out of it (`../templates/logo/x.png`) becomes `logo/x.png`. The import finds the picture next to the harness or the templates, and the save copies it next to the `.yml` (a note). A logo that is not found keeps its path, and a note says where to put the picture. A link (`http:`, `data:`, ...) or a file that is no picture is not kept: hds opens no link. Other HTML loses its tags; only its text stays. The logo is your own local file: hds never uploads it. A save to another folder and an HTML page in another output folder copy the logo too. The cover of the harness plan shows only the text of the field. The other `metadata` keys (`title`, `pn`, `authors`, `revisions`, `template`) stay. |
 | Cable `length: 0` (or `0.0`) | The empty value of the tool: not written (a note). |
-| Cable `length` or `gauge` without a unit (`100.0`) | Kept. A note says that WireViz reads it in metres (`m`) or in `mm2`. Write the unit if that is not right, for example `400 mm`. |
+| Cable `length` without a unit (`100.0`) | Kept, and a note says that WireViz reads it in metres (`m`). With `--length-unit` (the Workbench asks), the unit is written into the `.yml`, with a note. |
+| Cable `gauge` without a unit (`24`) | Not written. A note says to give it with its unit, for example `24 AWG` or `24 mm2`. |
 
 Limits: 5 MB for each harness or templates file, 20 MB for each picture. The command reads YAML with the safe loader only. A key that one mapping of one file holds twice gives code `1` with the file and the line.
 
