@@ -67,7 +67,7 @@ ICONS = {
     "fit": "fit",
     "check": "check",
     "new_harness": "harness",
-    "new_harnesses": "harness",
+    "new_harnesses": "bundle",
     "implement": "implement",
     "refresh": "refresh",
     "open_harness": "open",
