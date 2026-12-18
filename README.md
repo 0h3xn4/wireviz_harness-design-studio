@@ -230,7 +230,7 @@ lists each command with its Workbench entry, or the reason why it has none.
 
 | What | How-to |
 |---|---|
-| A status table of all harnesses: kind, revision, open findings, release blockers, mass and whether the outputs are current (`drc --project`, with `--release` to stop while any harness has a blocker; in the Workbench, a sheet of the project report) | [The status table of a project](docs/CLI.md#the-status-table-of-a-project) |
+| A status table of all harnesses: kind, revision, open findings, release blockers, mass, whether the outputs are current and how many test results are written in each plan (`drc --project`, with `--release` to stop while any harness has a blocker; in the Workbench, a sheet of the project report) | [The status table of a project](docs/CLI.md#the-status-table-of-a-project) |
 | The connection list of the box pins that the harnesses reach, with box pins that two harnesses claim | [The connection list of a project](docs/CLI.md#the-connection-list-of-a-project) |
 | The device interface tables: which device connects to which, by which interface and harness (*Interfaces*), and what each device exposes on each pin (*Devices*), as `.ods` or JSON | [The interfaces between devices](docs/CLI.md#the-interfaces-between-devices) |
 | The interfaces and box pins that changed since a Git tag, branch or commit, for change requests | [Interface changes since a Git revision](docs/CLI.md#interface-changes-since-a-git-revision) |

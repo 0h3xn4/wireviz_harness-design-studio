@@ -175,6 +175,7 @@ from hds.library import (
     restore_checked,
     snapshot,
 )
+from hds.ods import plan_results, results_summary
 from hds.vocabulary import SHIPPED, BlockType, InterfaceType, Types
 
 COMBO_CHARS = 6  # the toolbar choices when the window is narrow
@@ -786,6 +787,7 @@ class BlockEditor(QWidget):
         self.show_model = QComboBox()
         self.views: list[tuple[str, HarnessView]] | None = None
         self.views_error: str | None = None
+        self.tests_line = ""  # the written results of the plans of the folder (R49)
         self._views_key: tuple[tuple[str, int, int], ...] | None = None
         self.verification: Verification | None = None
         self.status: dict[str, LinkStatus] | None = None
@@ -1340,6 +1342,8 @@ class BlockEditor(QWidget):
                     done=done, open=opened, problems=self.verification.problems(model or None)
                 )
             )
+            if self.tests_line:
+                parts.append(self.tests_line)
             if self.open_harness:
                 parts.append(S.BLK_OPEN_HARNESS.format(name=self.open_harness))
         return " · ".join(parts)
@@ -1402,7 +1406,8 @@ class BlockEditor(QWidget):
 
     def _harness_key(self) -> tuple[tuple[str, int, int], ...]:
         out = []
-        for path in sorted(self.folder.glob("*.yml")) + sorted(self.folder.glob("*.meta.yaml")):
+        names = ("*.yml", "*.meta.yaml", "*.ods")  # the plans, for the written test results
+        for path in [p for n in names for p in sorted(self.folder.glob(n))]:
             with contextlib.suppress(OSError):
                 st = path.stat()
                 out.append((path.name, st.st_mtime_ns, st.st_size))
@@ -1417,13 +1422,15 @@ class BlockEditor(QWidget):
         from hds.connection_list import load_views
 
         self._views_key = key
-        self.views, self.views_error = [], None
+        self.views, self.views_error, self.tests_line = [], None, ""
         if not any(name.endswith(".yml") for name, _, _ in key):
             return
         try:
             self.views = load_views(self.folder)
         except (OSError, ValueError) as exc:
             self.views_error = str(exc)
+            return
+        self.tests_line = results_summary([plan_results(v, self.folder) for _, v in self.views])
 
     def harnesses_on_disk_changed(self) -> bool:
         return self._harness_key() != self._views_key

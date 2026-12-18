@@ -342,6 +342,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.ods.odf": ("Sheets of cells", "An `.ods` file"),
     "hds.ods.layout53": ("`HarnessView`", "The sheets of the 5.3 layout of the plan"),
     "hds.ods.plan": ("`HarnessView`, its `DrcReport`", "The harness plan (`.ods`)"),
+    "hds.ods.results": (
+        "`HarnessView`, its filled-in plan (`.ods`, sheet *Test*)",
+        "The written test results (`12 of 40 written`) or why they are not counted",
+    ),
     "hds.ods.table": ("A heading and rows of text", "One `.ods` sheet of the table"),
     "hds.ods.verify": ("An `.ods` file, `HarnessView`, its `DrcReport`", "The list of differences"),
     "hds.ods.verify53": ("`HarnessView`", "What the sheets of the 5.3 layout must hold"),
