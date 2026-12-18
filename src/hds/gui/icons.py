@@ -587,6 +587,15 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M3 12h6",
         "m6.5 9 3 3-3 3",
     ),
+    # go to (R76): a target with its cross hairs (an item of the project found and gone to)
+    "go-to": (
+        "M2 12h3",
+        "M19 12h3",
+        "M12 2v3",
+        "M12 19v3",
+        "M19 12a7 7 0 1 1-14 0a7 7 0 1 1 14 0",
+        "M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
+    ),
 }
 
 

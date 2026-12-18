@@ -58,6 +58,7 @@ ACTION_ICONS = {
     "open_recent": "recent",
     "find": "search",
     "find_command": "command",
+    "go_to": "go-to",
     "connect_signals": "connect",
     "connect_pins": "connect-pins",
     "zoom_in": "zoom-in",
@@ -222,6 +223,8 @@ class WindowActions(DialogCommands):
             self.system.addAction(act)  # the block diagram of the System tab
         a("find", self.show_find, sk.Find)
         a("find_command", self.show_command_search, "Ctrl+Shift+P")
+        # Ctrl+P: the key of "go to a file" of many editors; it works with no harness open too
+        a("go_to", self.show_go_to, "Ctrl+P")
         a("delete", self.delete_selection, sk.Delete)
         a("select_all", self.select_all, sk.SelectAll)
         # zoom and fit of the canvas, from the keyboard too (AUD-60)
@@ -336,6 +339,7 @@ class WindowActions(DialogCommands):
                 None,
                 "select_all",
                 "find",
+                "go_to",
             ],
             S.MENU_INSERT: [
                 "add_connector",

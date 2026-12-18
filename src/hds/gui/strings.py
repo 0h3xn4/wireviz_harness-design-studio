@@ -211,6 +211,10 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "ungroup_cable": ("Ungroup cable", "Give each wire of the selected cable a cable of its own"),
     "find": ("Find…", "Find a connector, pin, cable or wire"),
     "find_command": ("Find command…", "Find any command of the menus by its name and run it"),
+    "go_to": (
+        "Go to…",
+        "Go to a harness, block, link or requirement ID of the project by its name",
+    ),
     "delete": ("Delete", ""),
     "select_all": ("Select all", ""),
     "zoom_in": ("Zoom in", "Make the harness larger (also Ctrl+wheel)"),
@@ -279,6 +283,42 @@ COMMAND_SEARCH_KEY: Final = "Key"
 COMMAND_SEARCH_HINT: Final = "Enter runs the selected command; Up and Down choose another one."
 COMMAND_SEARCH_NONE: Final = "No command has these words."
 COMMAND_SEARCH_OFF: Final = "This command is not available now: it is greyed out in its menu too."
+# Edit > Go to… (Ctrl+P, roadmap R76): the harnesses, blocks, links, subsystems and requirement
+# IDs of the project folder
+GO_TO_WINDOW: Final = "Go to"
+GO_TO_PLACEHOLDER: Final = "Type a part of a name, for example W101, OBC, IF-3 or REQ-PWR"
+GO_TO_LIST: Final = "Harnesses, links, blocks, subsystems and requirements of the project"
+GO_TO_ITEM: Final = "Item"
+GO_TO_WHERE: Final = "File in the project folder"
+GO_TO_FOLDER: Final = "Project folder: {folder}"
+GO_TO_NO_PROJECT: Final = (
+    "No project is open. Open a harness (File > Open…) or a block diagram (File > Block "
+    "diagram…) first: Go to lists what is in its folder."
+)
+GO_TO_HINT: Final = "Enter goes to the selected item; Up and Down choose another one."
+GO_TO_NONE: Final = "Nothing in this project folder has these words."
+GO_TO_MORE: Final = "The first {n} of {total} items are shown. Type more of the name to find yours."
+GO_TO_HARNESS: Final = "Harness {name}{title}{more}"
+GO_TO_TITLE_PART: Final = " – {title}"
+GO_TO_KIND: Final = " ({kind})"
+GO_TO_BUILDS: Final = "  builds {ids}"
+GO_TO_OPEN_NOW: Final = "  (open now)"
+GO_TO_LINK: Final = "Link {title} ({type}){more}"
+GO_TO_BUILT: Final = "  built by {harnesses}"
+GO_TO_BLOCK: Final = "Block {name} ({type}){more}"
+GO_TO_IN: Final = " in {subsystem}"
+GO_TO_SUBSYSTEM: Final = "Subsystem {name}"
+GO_TO_REQUIREMENT: Final = "Requirement {id}:  {item}{title}"
+GO_TO_REQ_BLOCK: Final = "block {name}"
+GO_TO_REQ_LINK: Final = "link {title}"
+GO_TO_REQ_IN: Final = "{item} of {harness}"
+GO_TO_REQ_HARNESS: Final = "harness {harness}"
+GO_TO_REQ_CONNECTOR: Final = "connector {cid}"
+GO_TO_REQ_WIRE: Final = "wire {wire}"
+GO_TO_NOT_TRACED: Final = "not traced, no item names it"
+GO_TO_GONE: Final = "{where} is not in the project folder any more."
+GO_TO_IS_OPEN: Final = "{name} is the open harness."
+GO_TO_NO_DIAGRAM: Final = "The block diagram of {folder} cannot be shown."
 MENU_DESIGN: Final = "&Design"
 MENU_DIAGRAM: Final = "&Diagram"
 MENU_HELP: Final = "&Help"
@@ -840,7 +880,9 @@ example J1:3. Write the units: 0.25 mm2, 450 mm.
 8. "Save" writes a pure WireViz .yml file. Extra data goes to a .meta.yaml file next to it.
 9. "File > Open example…" copies an example into a folder and opens it; "flatsat/" is a \
 complete project with its block diagram and 14 harnesses. "Edit > Find…" (Ctrl+F) finds an \
-item by name or signal; "Help > Find command…" (Ctrl+Shift+P) finds any command by its name. \
+item by name or signal; "Edit > Go to…" (Ctrl+P) opens a harness, block, link or requirement \
+ID of the project by its name; "Help > Find command…" (Ctrl+Shift+P) finds any command by its \
+name. \
 Ctrl+1 to Ctrl+5 show the tabs System, Harness, Wires, Pin matrix and Preview (View menu). \
 "Insert > Devices…" adds a device.
 10. "Insert > Connect pins…" adds wires between lists and ranges of pins, for example 1-4 to \

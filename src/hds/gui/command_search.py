@@ -10,6 +10,9 @@ path, in any order and case.
 Enter (or a click) runs the command and closes the window; a command that is greyed out in its
 menu is greyed out here and does not run. Nothing is stored and nothing new is done: the window
 only triggers the actions of the menus.
+
+`ListSearch` is the shared part: the filter field, the list and its keys (Up, Down, Enter). Edit >
+Go to… (`hds.gui.go_to`, roadmap R76) is built on it too.
 """
 
 from __future__ import annotations
@@ -79,26 +82,34 @@ def matches(path: str, text: str) -> bool:
     return all(word in low for word in text.lower().split())
 
 
-class CommandSearch(Dialog):
-    """The window of Find command…: a filter field over the list of the commands."""
+class ListSearch(Dialog):
+    """A filter field over a list of rows that Enter (or a click) acts on: the shared part of
+    Find command… and Go to… (roadmap R76). Up and Down in the field move through the rows
+    that are not greyed out; a subclass fills the list in `search` and acts in `run_item`."""
 
     ROLE = Qt.ItemDataRole.UserRole
+    NAME = "list_search"  # the object names of the field and the list begin with it
 
-    def __init__(self, bar: QMenuBar, parent: QWidget | None = None) -> None:
-        super().__init__(S.COMMAND_SEARCH_TITLE, parent)
-        self.bar = bar
-        self.all: list[Command] = []
+    def __init__(
+        self,
+        title: str,
+        placeholder: str,
+        list_name: str,
+        headers: tuple[str, str],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(title, parent)
         self.text = QLineEdit()
-        self.text.setObjectName("command_search_text")
-        self.text.setPlaceholderText(S.COMMAND_SEARCH_PLACEHOLDER)
-        self.text.setAccessibleName(S.COMMAND_SEARCH_TITLE)
+        self.text.setObjectName(f"{self.NAME}_text")
+        self.text.setPlaceholderText(placeholder)
+        self.text.setAccessibleName(title)
         self.text.setClearButtonEnabled(True)
         self.box.addWidget(self.text)
         self.results = QTreeWidget()
-        self.results.setObjectName("command_search_list")
-        self.results.setAccessibleName(S.COMMAND_SEARCH_LIST)
+        self.results.setObjectName(f"{self.NAME}_list")
+        self.results.setAccessibleName(list_name)
         self.results.setColumnCount(2)
-        self.results.setHeaderLabels([S.COMMAND_SEARCH_COMMAND, S.COMMAND_SEARCH_KEY])
+        self.results.setHeaderLabels(list(headers))
         self.results.setRootIsDecorated(False)
         self.results.setUniformRowHeights(True)
         header = self.results.header()
@@ -115,54 +126,23 @@ class CommandSearch(Dialog):
         width = self.fontMetrics().averageCharWidth() * 64
         self.resize(width, width * 3 // 4)
 
-    def present(self) -> None:
-        """Read the menus again (what is enabled now), clear the filter and show."""
-        self.all = commands(self.bar)
-        self.text.clear()
-        self.search()
-        super().present()
-        self.text.setFocus()
-
     def search(self) -> int:
-        """List the commands that match the filter. Returns how many there are."""
-        text = self.text.text()
-        self.results.clear()
-        found = [c for c in self.all if matches(c.path, text)]
-        for c in found:
-            item = QTreeWidgetItem([c.path, c.keys])
-            item.setIcon(0, c.action.icon())
-            item.setData(0, self.ROLE, c)
-            tip = c.action.toolTip()
-            if tip and tip != _plain(c.action.text()):
-                item.setToolTip(0, tip)
-            if not c.action.isEnabled():
-                item.setFlags(item.flags() & ~_ENABLED)
-            self.results.addTopLevelItem(item)
+        """Fill the list with the rows that match the filter. Returns how many there are."""
+        raise NotImplementedError
+
+    def run_item(self, item: QTreeWidgetItem | None) -> bool:
+        """Act on the row `item` (False when it cannot be acted on)."""
+        raise NotImplementedError
+
+    def select_first(self) -> None:
+        """Make the first row that is not greyed out the current one."""
         first = next((it for it in self._items() if it.flags() & _ENABLED), None)
         if first is not None:
             self.results.setCurrentItem(first)
-        if not found:
-            self.note.setText(S.COMMAND_SEARCH_NONE)
-        else:
-            self.note.setText(S.COMMAND_SEARCH_HINT)
-        return len(found)
 
     def _items(self) -> list[QTreeWidgetItem]:
         n = self.results.topLevelItemCount()
         return [it for i in range(n) if (it := self.results.topLevelItem(i)) is not None]
-
-    def run_item(self, item: QTreeWidgetItem | None) -> bool:
-        """Run the command of `item` and close (False when it is greyed out)."""
-        if item is None:
-            return False
-        command = item.data(0, self.ROLE)
-        if not isinstance(command, Command) or not command.action.isEnabled():
-            self.note.setText(S.COMMAND_SEARCH_OFF)
-            return False
-        self.close()
-        # after the window closed, so that a dialog of the command comes to the front
-        QTimer.singleShot(0, command.action.trigger)
-        return True
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is self.text and isinstance(event, QKeyEvent):
@@ -187,6 +167,66 @@ class CommandSearch(Dialog):
             if items[row].flags() & _ENABLED:
                 self.results.setCurrentItem(items[row])
                 return
+
+
+class CommandSearch(ListSearch):
+    """The window of Find command…: a filter field over the list of the commands."""
+
+    NAME = "command_search"
+
+    def __init__(self, bar: QMenuBar, parent: QWidget | None = None) -> None:
+        super().__init__(
+            S.COMMAND_SEARCH_TITLE,
+            S.COMMAND_SEARCH_PLACEHOLDER,
+            S.COMMAND_SEARCH_LIST,
+            (S.COMMAND_SEARCH_COMMAND, S.COMMAND_SEARCH_KEY),
+            parent,
+        )
+        self.bar = bar
+        self.all: list[Command] = []
+
+    def present(self) -> None:
+        """Read the menus again (what is enabled now), clear the filter and show."""
+        self.all = commands(self.bar)
+        self.text.clear()
+        self.search()
+        super().present()
+        self.text.setFocus()
+
+    def search(self) -> int:
+        """List the commands that match the filter. Returns how many there are."""
+        text = self.text.text()
+        self.results.clear()
+        found = [c for c in self.all if matches(c.path, text)]
+        for c in found:
+            item = QTreeWidgetItem([c.path, c.keys])
+            item.setIcon(0, c.action.icon())
+            item.setData(0, self.ROLE, c)
+            tip = c.action.toolTip()
+            if tip and tip != _plain(c.action.text()):
+                item.setToolTip(0, tip)
+            if not c.action.isEnabled():
+                item.setFlags(item.flags() & ~_ENABLED)
+            self.results.addTopLevelItem(item)
+        self.select_first()
+        if not found:
+            self.note.setText(S.COMMAND_SEARCH_NONE)
+        else:
+            self.note.setText(S.COMMAND_SEARCH_HINT)
+        return len(found)
+
+    def run_item(self, item: QTreeWidgetItem | None) -> bool:
+        """Run the command of `item` and close (False when it is greyed out)."""
+        if item is None:
+            return False
+        command = item.data(0, self.ROLE)
+        if not isinstance(command, Command) or not command.action.isEnabled():
+            self.note.setText(S.COMMAND_SEARCH_OFF)
+            return False
+        self.close()
+        # after the window closed, so that a dialog of the command comes to the front
+        QTimer.singleShot(0, command.action.trigger)
+        return True
 
 
 _ENABLED = Qt.ItemFlag.ItemIsEnabled
