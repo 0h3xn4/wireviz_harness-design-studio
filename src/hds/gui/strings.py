@@ -965,6 +965,7 @@ a standard to the config folder of a new project.
 The Preview tab needs Graphviz (the "dot" program)."""
 # Help > User manual (R75, hds.gui.manual_window)
 MANUAL_TITLE: Final = "User manual"
+MANUAL_PICTURE_TITLE: Final = "Picture of the user manual"
 MANUAL_SEARCH: Final = "Search the manual"
 MANUAL_CONTENTS: Final = "Contents"
 MANUAL_PAGE: Final = "Page of the manual"
@@ -1351,7 +1352,7 @@ IMPORT_SUMMARY: Final = "Parts: {counts}."
 IMPORT_LEFT_OUT: Final = " {n} rows were left out. First: {first}"
 LIBRARY_RECORD: Final = "Parts library: {record}."
 LIBRARY_NOT_STATED: Final = "not stated (_library)"
-LAST_IMPORT: Final = " Last import: {file}, SHA-256 {sha}…{more}."
+LAST_IMPORT: Final = " Last import: {file}, SHA-256 starting {sha}{more}."
 N_IMPORTS: Final = " ({n} imports)"
 
 # Find
