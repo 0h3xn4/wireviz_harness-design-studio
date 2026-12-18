@@ -12,7 +12,8 @@ import io
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from hds.block_import import ListImport
 from hds.block_outputs import LIST_COLUMNS, list_rows
@@ -143,3 +144,51 @@ def test_cancel_and_a_file_that_is_no_list_change_nothing(
     write_list(window.diagram, same)
     assert not window.import_list(same)
     assert "nothing in the diagram changes" in window.last_message
+
+
+def _answer_modal(press: str, seen: list[object]) -> None:
+    """Press `press` ("apply" or "cancel") on the Import list window once it is up (VIS2-01:
+    the real window, not a stub of `ask_import_list`). Tries for 5 s, then closes any modal
+    window, so that a window that never shows fails the test instead of hanging it."""
+    tries = [0]
+
+    def look() -> None:
+        dialog = QApplication.activeModalWidget()
+        if isinstance(dialog, ImportListDialog):
+            dialog.adjustSize()
+            QApplication.processEvents()
+            seen.append(dialog)
+            seen.append(dialog.changes.horizontalScrollBar().maximum())
+            cancel = [b for b in dialog.findChildren(QPushButton) if b is not dialog.apply_button]
+            (dialog.apply_button if press == "apply" else cancel[-1]).click()
+            return
+        tries[0] += 1
+        if tries[0] > 100:
+            if dialog is not None:
+                dialog.close()
+            return
+        QTimer.singleShot(50, look)
+
+    QTimer.singleShot(0, look)
+
+
+def test_the_real_window_opens_and_applies(folder: Path, qtbot: object) -> None:
+    """VIS2-01: Import list… raised "hds dialogs do not block" before it showed anything; the
+    real window must open, show the changes without sideways scrolling (VIS2-07) and apply."""
+    window = _open(folder, qtbot)
+    seen: list[object] = []
+    _answer_modal("apply", seen)
+    assert window.import_list(_list(folder))
+    assert seen and isinstance(seen[0], ImportListDialog)
+    assert seen[1] == 0  # the change lines wrap: no sideways scroll bar
+    assert window.diagram.block("STR") is not None
+
+
+def test_the_real_window_cancels(folder: Path, qtbot: object) -> None:
+    window = _open(folder, qtbot)
+    before = window.diagram
+    seen: list[object] = []
+    _answer_modal("cancel", seen)
+    assert not window.import_list(_list(folder))
+    assert seen and isinstance(seen[0], ImportListDialog)
+    assert window.diagram == before and not window.undo_stack.canUndo()

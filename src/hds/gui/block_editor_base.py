@@ -80,7 +80,8 @@ from hds.vocabulary import Types
 STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, .ods, ...
 
 ALL = ""  # the Show choice "All models" (None is the plan)
-HIGHLIGHT_CHARS = 28  # the Highlight button names what it shows in about this many letters
+TITLE_CHARS = 24  # the title of the diagram keeps about this many letters (VIS2-04)
+STATE_CHARS = 8  # the state line beside it may shrink to this many, ending in "…"
 
 
 class DiagramStep(QUndoCommand):
@@ -293,6 +294,7 @@ class EditorBase(QWidget):
     edit_anyway_button: QPushButton
     add_menu: QMenu
     align_menu: QMenu
+    fold_menu: QMenu
     toolbar: QToolBar
 
     #: a new harness for interfaces of the diagram (`HarnessDoc`) and the project folder
@@ -426,17 +428,16 @@ class EditorBase(QWidget):
         )
 
     def _mark_highlight(self) -> None:
-        """The toolbar button says that a highlight is on (pressed, with what it shows), so
-        that nobody takes the faint items for gone."""
+        """The toolbar button says that a highlight is on (pressed; its tooltip, the head and
+        the status bar say what it shows), so that nobody takes the faint items for gone. The
+        text stays "Highlight": a longer one pushed New harness off the toolbar (VIS2-03)."""
         button = getattr(self, "highlight_button", None)
         if button is None:
             return
         on = self.highlight is not None
         button.setChecked(on)
         what = self.highlight_what()
-        text = S.BLK_HL_ON.format(what=what) if on else S.BLK_HL
-        room = button.fontMetrics().averageCharWidth() * HIGHLIGHT_CHARS  # the tip has it whole
-        button.setText(button.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, room))
+        button.setText(S.BLK_HL)
         button.setToolTip(S.BLK_HL_ON_TIP.format(what=what) if on else S.BLK_HL_TIP)
 
     def head_text(self) -> str:
@@ -475,7 +476,7 @@ class EditorBase(QWidget):
             self.title.setToolTip(str(self.folder))
             self.counts.setText(self.head_text())
             self._mark_highlight()
-            tip = S.SYS_STATE_TIP.format(path=self.path)
+            tip = self.counts.text() + "\n" + S.SYS_STATE_TIP.format(path=self.path)
             if self.tests_line:
                 tip += "\n" + S.SYS_TESTS_TIP
             if self.undo_stack.canUndo():
