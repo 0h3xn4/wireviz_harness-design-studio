@@ -2341,9 +2341,7 @@ def list_data(diagram: Diagram) -> dict[str, Any]:
                 "notes": b.notes,
                 "interfaces": [i.id for i in diagram.interfaces_of(b.name)],
                 "partners": list(diagram.partners(b.name)),
-                "link_sums": [
-                    {**x.to_dict(), "links": x.count} for x in diagram.link_sums(b.name)
-                ],
+                "link_sums": [{**x.to_dict(), "links": x.count} for x in diagram.link_sums(b.name)],
             }
             for b in diagram.blocks
         ],
