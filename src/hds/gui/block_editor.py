@@ -152,6 +152,7 @@ class BlockEditor(EditorActions):
         self._carrying = False  # the question of a rename is open (R43)
         self.save_error = None  # why the last write failed (None: saved)
         self.stamp = None  # the file as read or written last
+        self.disk_text = None  # the diagram as read or written last: a step back to it is no write
         self.last_message = ""
         self.cut_record = None  # the last Cut, for the Paste that brings its links back (R87)
         # a run of arrow keys (R86): one undo step, written when the keys stop
