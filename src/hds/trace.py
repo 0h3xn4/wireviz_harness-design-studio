@@ -51,7 +51,17 @@ from pathlib import Path
 from typing import Any
 
 from hds.adapter import HarnessView
-from hds.block_verify import ANY, OPEN, PROBLEM, Planned, Verification, short, verify
+from hds.block_verify import (
+    ANY,
+    NO_WIRE_YET,
+    OPEN,
+    PROBLEM,
+    STARTED,
+    Planned,
+    Verification,
+    short,
+    verify,
+)
 from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.blocks import BlocksError, Diagram, find_blocks
 from hds.connection_list import ProjectError, load_views
@@ -91,8 +101,9 @@ def title_of(rid: str, known: KnownRequirements | None) -> str:
 @dataclass(frozen=True)
 class Builder:
     """A harness that builds the item of a row (roadmap R90): its file name, its kind (the
-    model it is for; None: no kind), `done` or `problem` (`hds.block_verify`), and what its plan
-    holds (None: not read)."""
+    model it is for; None: no kind), `done`, `not-wired` (it names the link but has no wire
+    between its blocks yet, HF5-02) or `problem` (`hds.block_verify`), and what its plan holds
+    (None: not read)."""
 
     harness: str
     kind: str | None
@@ -105,7 +116,11 @@ class Builder:
         return f"{short(self.harness)} {self.kind}" if self.kind else short(self.harness)
 
     def text(self) -> str:
-        return f"{self.label} ({PROBLEM})" if self.state == PROBLEM else self.label
+        if self.state == PROBLEM:
+            return f"{self.label} ({PROBLEM})"
+        if self.state == NOT_WIRED:
+            return f"{self.label} ({NO_WIRE_YET})"
+        return self.label
 
     def results_text(self) -> str:
         return f"{self.label}: {self.results.text()}" if self.results is not None else ""
@@ -175,6 +190,10 @@ class TraceRow:
         return out
 
 
+NOT_WIRED = "not-wired"  # the state of a Builder whose harness has no wire yet (HF5-02)
+_RANK = {"done": 0, NOT_WIRED: 1, PROBLEM: 2}
+
+
 def _todo(iid: str, model: str, block: bool) -> str:
     """A link still to build in *Built by*: `IF-3 EM` in a block row, `EM` in the row of the
     interface itself; the model `any` (a link to an EGSE, GSE or facility block) is left out."""
@@ -219,7 +238,8 @@ def _collect(
     planned: Sequence[Planned], builders: _Builders
 ) -> tuple[tuple[Builder, ...], tuple[tuple[str, str], ...]]:
     """The harnesses that build the planned interfaces (each once; `problem` when one of its
-    states is), and the (interface, model) that no harness builds yet."""
+    states is, else `not-wired` when one of them has no wire yet), and the (interface, model)
+    that no harness builds yet."""
     states: dict[str, str] = {}
     todo: list[tuple[str, str]] = []
     for p in planned:
@@ -227,10 +247,24 @@ def _collect(
             if s.state == OPEN:
                 todo.append((p.interface.id, s.model))
                 continue
+            state = NOT_WIRED if s.state == STARTED else s.state
             for h in s.harnesses:
-                if states.get(h) != PROBLEM:
-                    states[h] = s.state
+                if _RANK[state] > _RANK.get(states.get(h, ""), -1):
+                    states[h] = state
     return tuple(builders.of(h, st) for h, st in states.items()), tuple(todo)
+
+
+def unwired_harnesses(verification: Verification | None) -> set[str]:
+    """The harnesses that build planned links only with no wire between their blocks yet
+    (HF5-02): their own rows in the trace matrix say so too."""
+    if verification is None:
+        return set()
+    started: set[str] = set()
+    wired: set[str] = set()
+    for p in verification.planned:
+        for s in p.states:
+            (started if s.state == STARTED else wired).update(s.harnesses)
+    return started - wired
 
 
 def harness_rows(
@@ -390,8 +424,10 @@ def trace_of(
         if verification is _UNSET:
             verification = checked(diagram, views)
         rows += diagram_rows(diagram, known, verification, builders)
+    unwired = unwired_harnesses(verification if diagram is not None else None)
     for name, view in views:
-        rows += harness_rows(view, name, known, builders.of(name))
+        state = NOT_WIRED if name in unwired else "done"
+        rows += harness_rows(view, name, known, builders.of(name, state))
     if known is not None:
         named = {r.requirement for r in rows}
         rows += [

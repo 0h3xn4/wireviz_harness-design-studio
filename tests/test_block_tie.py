@@ -19,7 +19,7 @@ import yaml
 from hds.adapter import load_harness
 from hds.block_harness import EndChoice, NewHarnessError, default_ends, new_harness
 from hds.block_outputs import DONE, NOT_NEEDED, OPEN, PROBLEM, drawing, svg
-from hds.block_verify import ANY, link_status, verify
+from hds.block_verify import ANY, STARTED, link_status, verify
 from hds.blocks import FILE_NAME, Diagram, load_blocks
 from hds.cli import main
 from hds.connection_list import load_views
@@ -222,7 +222,7 @@ def test_a_tied_harness_without_wires_is_still_to_be_built(project: Path) -> Non
     p = result.planned_of("IF-2")
     assert p is not None and [(s.model, s.state, s.harnesses) for s in p.states][1] == (
         "EM",
-        DONE,
+        STARTED,  # named, but no wire yet: not done (HF5-02)
         ("W010.yml",),
     )
     assert ("not-wired", "IF-2") in {(f.code, f.target) for f in result.findings}
