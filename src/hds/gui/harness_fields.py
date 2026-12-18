@@ -51,13 +51,15 @@ class HarnessFieldRows(FieldRows):
     """The rows of the own fields of the harness in the side panel (nothing selected): the rows
     of `FieldRows` with the words of the harness."""
 
+    tip = S.HFIELD_TIP
+    unknown_tip = S.HFIELD_UNKNOWN_TIP
+
     def _rebuild(self, shape: tuple[tuple[str, str, bool, bool], ...]) -> None:
         super()._rebuild(shape)
         for name, _label, _number, unknown in shape:
             edit = self.edits.get(name)
             if edit is None:
                 continue
-            edit.setToolTip(S.HFIELD_UNKNOWN_TIP if unknown else S.HFIELD_TIP)
             label = self.form.labelForField(edit)
             if unknown and isinstance(label, QLabel):
                 text = S.HFIELD_UNKNOWN.format(name=name)

@@ -120,6 +120,10 @@ class FieldRows:
     selected, R69) a field changes only after the person typed in it, so that a field that shows
     "several values" is never written by leaving it."""
 
+    # the tooltips of a field of the type and of a value of a field the type does not list
+    tip = S.FIELD_TIP
+    unknown_tip = S.FIELD_UNKNOWN_TIP
+
     def __init__(
         self,
         form: QFormLayout,
@@ -197,7 +201,7 @@ class FieldRows:
             edit.setAccessibleName(text)
             if number:
                 edit.setPlaceholderText(S.FIELD_NUMBER_PLACEHOLDER)
-            edit.setToolTip(S.FIELD_UNKNOWN_TIP if unknown else S.FIELD_TIP)
+            edit.setToolTip(self.unknown_tip if unknown else self.tip)
             edit.editingFinished.connect(lambda name=name: self._edited(name))
             self.form.insertRow(row + n, QLabel(text), edit)
             self.edits[name] = edit
@@ -213,7 +217,7 @@ class FieldRows:
         edit.style().polish(edit)
         if not refused:
             unknown = self._shape and any(n == name and u for n, _l, _num, u in self._shape)
-            edit.setToolTip(S.FIELD_UNKNOWN_TIP if unknown else S.FIELD_TIP)
+            edit.setToolTip(self.unknown_tip if unknown else self.tip)
 
     def _edited(self, name: str) -> None:
         edit = self.edits.get(name)
