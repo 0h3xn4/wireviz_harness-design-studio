@@ -29,7 +29,7 @@ When the folder has all three, the card says so in one line. The card reads thes
 
 1. Click **Block diagram…** on the start card (`Ctrl+Shift+B`). Choose an empty folder for a new project, or the folder of a project you have. The folder is the project: the block diagram, the harnesses and the config folder go into it.
 2. The **System** tab shows **Create diagram**. Click it. Nothing is written before this click.
-3. Add a device with **Unit** on the toolbar of the diagram (or press `B`, or double-click empty ground). Type its name at the right, for example `OBC`. **EGSE**, **GSE** and **Facility** add test equipment such as a bench power supply.
+3. Add a device with **Unit** on the toolbar of the diagram (or press `B`, or double-click empty ground). Type its name at the right, for example `OBC`, and tick its models (FM, EM, … or your own): a harness is made for one model, and a link needs a harness for each model that both its devices have. **EGSE**, **GSE** and **Facility** add test equipment such as a bench power supply; they serve every model and have none to tick.
 4. Drag from the edge of one block to another block to add a link. The type of the new link is the one next to **Link** on the toolbar; change it and the name at the right.
 5. Select some blocks and click **Subsystem** to put a frame round them, for example `Avionics`.
 6. Your own block types, interface types and models: **Diagram > Types of the project…**.
@@ -43,8 +43,8 @@ Next: [Part C of Getting started](GETTING_STARTED.md#part-c-the-block-diagram-fo
 ## Build a harness
 
 1. Open the project: click its row on the start card, or click **Block diagram…** and choose the project folder. The **System** tab shows the devices and their links. A grey dashed link has no harness yet.
-2. Double-click the link whose harness you build (or select it and choose **Diagram > New harness…**, `Ctrl+Shift+H`). Choose the harness kind and the library connector of each end. To start the harnesses of many links at once, choose **Diagram > New harnesses…**: one file per link, each with the next free name.
-3. The new harness opens on the **Harness** tab with its two end connectors from the library, their mates and the link it implements. Save it into the project folder (`Ctrl+S`): it then uses the config folder and the connector library of the project.
+2. Choose the model you build in **Show** on the toolbar (for example **FM**), then double-click the link whose harness you build (or select it and choose **Diagram > New harness…**, `Ctrl+Shift+H`, which asks the kind). While **Show** is the plan or all models, a double-click on a link that is built for one model but not for another offers a small menu: open the harness that is there (*Open W101 (Flatsat)*) or start the missing one (*New harness (FM)…*). Choose the harness kind and the library connector of each end. To start the harnesses of many links at once, choose **Diagram > New harnesses…**: one file per link, each with the next free name.
+3. The new harness opens on the **Harness** tab with its two end connectors from the library, their mates and the link it implements. Save it into the project folder (`Ctrl+S`; Save offers the next free number of the folder, such as `W208.yml`): it then uses the config folder and the connector library of the project.
 4. Add the wires: click **Wire** (`W`) and drag from a pin to a pin, or paste a wire list on the **Wires** tab.
 5. Another connector from the library: **Add connector** (`Ctrl+K`), then **From library**.
 6. **Check** (`Ctrl+R`) runs the rules. A rule that needs a value nobody gave shows *not checked*: the tool never makes up a value.

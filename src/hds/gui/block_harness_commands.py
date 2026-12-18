@@ -48,7 +48,7 @@ from hds.block_harness import (
 )
 from hds.block_outputs import ChangeMarks, item_key
 from hds.block_ports import port_of
-from hds.block_verify import short
+from hds.block_verify import ANY, OPEN, short
 from hds.blocks import Diagram
 from hds.git_show import git_tags
 from hds.gui import strings as S
@@ -346,6 +346,9 @@ class ManyHarnessDialog(QDialog):
 
 
 class HarnessCommands(CanvasCommands):
+    # the model that a new harness of a double-click is for (the menu of HF5-19)
+    _model_hint: str | None = None
+
     # ---- Highlight (roadmap R57): a view of the diagram, never saved --------------------------
     def set_highlight(self, highlight: Highlight | None) -> None:
         """Highlight `highlight` (None: end the highlight) and say so in the status bar."""
@@ -435,7 +438,12 @@ class HarnessCommands(CanvasCommands):
         old = self.revision_diagram(rev)
         if old is None:
             return None
-        return change_marks(compare(self.folder, rev, old, self.diagram))
+        marks = change_marks(compare(self.folder, rev, old, self.diagram))
+        if not old.blocks and not old.subsystems and not old.interfaces:
+            # no block diagram at the revision: every item is new, the legend says so (HF5-27)
+            self.show_message(S.BLK_HL_CHANGED_NO_FILE.format(rev=rev))
+            return replace(marks, all_new=True)
+        return marks
 
     def refresh_status(self, reread: bool = False) -> None:
         """Show the status for the Show choice (read the harnesses again with `reread`)."""
@@ -465,10 +473,69 @@ class HarnessCommands(CanvasCommands):
             return
         iid = name_of(key)
         names = self.harnesses_of(iid)
-        if names:
+        missing = self.open_models(iid) if names else []
+        if names and missing:
+            # built for some models, not others (Show is the plan or all models): open which, or
+            # start which (HF5-19); a double-click never opens another model's harness silently
+            choice = self.choose_open_or_new(iid, names, missing)
+            if choice is None:
+                return
+            what, value = choice
+            if what == "open":
+                self.open_harness_requested.emit(self.folder / value)
+            else:
+                self._model_hint = value
+                try:
+                    self.new_harness([iid])
+                finally:
+                    self._model_hint = None
+        elif names:
             self.open_harness_of(iid, names)
         else:
             self.new_harness([iid])
+
+    def open_models(self, iid: str) -> list[str]:
+        """The models of the interface `iid` that have no harness yet, while Show is the plan or
+        all models (no one model chosen): [] when a model is shown, or every model is built."""
+        if self.model():
+            return []
+        v = self.harness_verification()
+        planned = None if v is None else v.planned_of(iid)
+        if planned is None:
+            return []
+        return [s.model for s in planned.shown(None) if s.state == OPEN and s.model != ANY]
+
+    def built_models(self, iid: str) -> dict[str, str]:
+        """harness file -> the model it builds the interface `iid` for."""
+        v = self.harness_verification()
+        planned = None if v is None else v.planned_of(iid)
+        out: dict[str, str] = {}
+        for st in () if planned is None else planned.shown(None):
+            for h in st.harnesses:
+                out.setdefault(h, st.model)
+        return out
+
+    def choose_open_or_new(
+        self, iid: str, names: list[str], missing: list[str]
+    ) -> tuple[str, str] | None:
+        """A small menu at a double-click on a link built for some models only: "Open W101
+        (Flatsat)" for each harness, "New harness (FM)…" for each model without one. Returns
+        ("open", file) or ("new", model); None when the menu was closed."""
+        models = self.built_models(iid)
+        menu = QMenu(self)
+        menu.setObjectName("system_open_or_new")
+        for n in names:
+            model = models.get(n, ANY)
+            text = short(n) if model == ANY else S.SYS_OPEN_FOR.format(name=short(n), model=model)
+            menu.addAction(text).setData(("open", n))
+        menu.addSeparator()
+        for m in missing:
+            menu.addAction(S.SYS_NEW_FOR.format(model=m)).setData(("new", m))
+        chosen = menu.exec(self.canvas.mapToGlobal(QPoint(self.canvas.width() // 2, 40)))
+        if chosen is None:
+            return None
+        what, value = chosen.data()
+        return str(what), str(value)
 
     def link_between(
         self, a: str, b: str, from_port: str | None = None, to_port: str | None = None
@@ -527,7 +594,8 @@ class HarnessCommands(CanvasCommands):
         self, ids: list[str], kinds: list[str], ends: list[EndChoice]
     ) -> tuple[str | None, list[EndChoice]] | None:
         """Ask for the kind and the end connectors of a new harness (None: cancelled)."""
-        dialog = LinkHarnessDialog(ids, kinds, self.model() or None, ends, self)
+        model = self._model_hint or self.model() or None
+        dialog = LinkHarnessDialog(ids, kinds, model, ends, self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return None
         return dialog.kind(), dialog.ends()
