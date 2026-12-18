@@ -36,8 +36,15 @@ What the import makes of a harness (`import_tool_harness`):
   put the picture there). A link (`http:`, `data:`, ...) or a file that is no picture is not
   kept: hds opens no link. Other HTML loses its tags; only its text stays.
 - A cable `length` of 0 is the empty value of the tool: it is not written. A length without a
-  unit is kept, with a note on the unit that WireViz reads (m). A gauge without a unit is not
-  written, with a note: `24` may mean 24 AWG or 24 mm2, and hds does not guess (AUD-04).
+  unit is kept, with a note on the unit that WireViz reads (m), unless the person gives its unit
+  (`length_unit`, `m` or `mm`): then the unit is written into the `.yml` (`length_unit`), with a
+  note. No unit is guessed (rule 5). A gauge without a unit is not written, with a note: `24`
+  may mean 24 AWG or 24 mm2, and hds does not guess (AUD-04).
+
+Many files at once (`import_tool_files`): each harness file of the given files and folders
+(`harness_files`: a folder gives its harness files, not its templates files, sidecars or the
+files that the import wrote) becomes `<stem>.yml` in one output folder, each with its own notes
+or its problem. A file that fails does not stop the others.
 
 A file is never larger than `MAX_BYTES` (a picture `MAX_PICTURE_BYTES`); YAML is read with the
 safe loader only. `import_tool_harness` writes no file; `ToolHarnessDoc.save` writes the `.yml`,
@@ -52,7 +59,8 @@ import json
 import os
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
+from decimal import Decimal
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
@@ -76,7 +84,14 @@ from hds.adapter import (
 from hds.files import atomic_write, remove_with_backup
 from hds.library import CABLE_PLACE_ATTRS, ENTRY_SUFFIXES, CableEntry, LibraryError, read_file
 from hds.meta import Meta, MetaError, PinMeta, meta_path_for, read_utf8, yaml_error
-from hds.yaml_writer import HarnessDoc, copy_picture, normalise, same_picture
+from hds.yaml_writer import (
+    DocError,
+    HarnessDoc,
+    copy_picture,
+    length_number,
+    normalise,
+    same_picture,
+)
 from wireviz.DataClasses import Cable, Connector
 from wireviz.wv_helper import expand, is_arrow
 
@@ -120,6 +135,11 @@ _MISSING = "__hds_template_not_found__"
 # its harnesses in a folder next to its templates folder).
 TEMPLATE_PLACES = (".", "templates", "../templates")
 _MAX_SEARCHED = 200  # the most files that `find_templates` reads
+# The units that the person can give to the lengths without a unit (`length_unit`), with the
+# words of the notes. WireViz reads a length without a unit in metres.
+BARE_LENGTH_UNITS = {"m": "metres (m)", "mm": "millimetres (mm)"}
+# The first line of a `.yml` that the import writes (`import_tool_harness`).
+IMPORTED_HEADER = "# Imported from "
 
 
 class ToolImportError(ValueError):
@@ -559,8 +579,11 @@ def read_tool_templates(path: str | Path) -> dict[str, dict[str, Any]]:
 class _Notes:
     """The notes for the person, in the order found; the same note once."""
 
-    def __init__(self, by_position: bool = False) -> None:
+    def __init__(self, by_position: bool = False, length_unit: str | None = None) -> None:
         self.lines: list[str] = []
+        # the unit that the person gives to the lengths without a unit (None: kept as written)
+        self.length_unit = length_unit
+        self.bare: list[tuple[str, str]] = []  # (cable, length as written) without a unit
         self.dropped: dict[str, list[str]] = {}  # an unknown key -> the parts with it
         self.links: list[str] = []  # the parts with a link in a text
         self.moved: list[str] = []  # the parts whose pin levels or functions moved
@@ -778,19 +801,30 @@ def _num_text(value: object) -> str:
 
 
 def _cable_values(owner: str, attrs: dict[str, Any], notes: _Notes) -> None:
-    """The length 0 of the tool is no length; a length without a unit gets a note; a gauge
-    without a unit is not written, with a note."""
+    """The length 0 of the tool is no length; a length without a unit gets a note, or the unit
+    that the person gave (`notes.length_unit`); a gauge without a unit is not written, with a
+    note."""
     if "length" in attrs:
         n = _number(attrs["length"])
         if n == 0:
             del attrs["length"]
             notes.group("the length 0 is the empty value of the tool: not written.", owner)
         elif n is not None and "length_unit" not in attrs:
-            notes.group(
-                "the length has no unit; WireViz reads it in metres (m). Write the unit if that "
-                "is not right, for example 400 mm.",
-                owner,
-            )
+            notes.bare.append((owner, _shown(attrs["length"])))
+            if notes.length_unit is None:
+                notes.group(
+                    "the length has no unit; WireViz reads it in metres (m). Write the unit if "
+                    "that is not right, for example 400 mm.",
+                    owner,
+                )
+            else:
+                attrs["length"] = length_number(Decimal(repr(n)))
+                attrs["length_unit"] = notes.length_unit
+                notes.group(
+                    "the length had no unit; it is written in "
+                    f"{BARE_LENGTH_UNITS[notes.length_unit]}, as chosen. Check it.",
+                    owner,
+                )
     gauge = attrs.get("gauge")
     if "gauge" in attrs and _number(gauge) is not None and "gauge_unit" not in attrs:
         del attrs["gauge"]  # 24 may be 24 AWG or 24 mm2: not guessed (AUD-04)
@@ -1224,6 +1258,8 @@ def import_tool_harness(
     misaligned: list[str] | None = None,
     misfits: list[tuple[str, str, int, int]] | None = None,
     without_templates: bool = False,
+    length_unit: str | None = None,
+    bare: list[tuple[str, str]] | None = None,
 ) -> tuple[ToolHarnessDoc, list[str]]:
     """A harness file of the tool as a pure WireViz document with its sidecar, and the notes
     for the person: keys moved and dropped, placeholders, names given anew, pictures, links.
@@ -1237,11 +1273,19 @@ def import_tool_harness(
     list was not written for that reason, so that a caller can ask the person (AUD-52), and
     `misfits` (when given) gets (part, key, values, pins) of each such list.
     `without_templates`: a part whose template no file defines is imported with only what the
-    harness file says (`_fill_stand_ins`), with a note, instead of a `MissingTemplatesError`."""
+    harness file says (`_fill_stand_ins`), with a note, instead of a `MissingTemplatesError`.
+    `length_unit` (`m` or `mm`, `BARE_LENGTH_UNITS`): the unit of the cable lengths without a
+    unit, written into the result; None keeps them as written, with a note (WireViz reads them
+    in metres). `bare` (when given) gets (cable, length as written) of each such length, so that
+    a caller can ask the person for their unit."""
+    if length_unit is not None and length_unit not in BARE_LENGTH_UNITS:
+        raise ToolImportError(
+            f"'{length_unit}' is not a unit for the lengths without a unit; give m or mm."
+        )
     path = Path(path)
     files = template_files(templates)
     data, own = _load_harness(path, files, without_templates)
-    notes = _Notes(by_position)
+    notes = _Notes(by_position, length_unit)
     pictures = _Pictures([path.parent, *(f.parent for f in files)])
     raw = _top_level(data, own, notes, pictures)
     sep = _separator(raw)
@@ -1272,14 +1316,163 @@ def import_tool_harness(
         ) from exc
     shown = "".join(c if c.isprintable() else "_" for c in path.name)
     doc.header_yml = (
-        f"# Imported from {shown} (the harness format of the tool).\n"
+        f"{IMPORTED_HEADER}{shown} (the harness format of the tool).\n"
         "# Pure WireViz YAML; the pin levels and functions are in the sidecar .meta.yaml.\n"
     )
     if misaligned is not None:
         misaligned.extend(notes.misaligned)
     if misfits is not None:
         misfits.extend(notes.misfits)
+    if bare is not None:
+        bare.extend(notes.bare)
     return doc, notes.finish()
+
+
+# ---- many harness files at once -----------------------------------------------------------------
+def _is_templates_file(path: Path) -> bool:
+    """True when `path` defines anchors and has no connections: a templates file of the tool, no
+    harness. A file that cannot be read counts as a harness (its import says why)."""
+    try:
+        text = _one_document(_read(path))
+        own, _used = _anchors(text, path.name)
+    except ToolImportError:
+        return False
+    return bool(own) and re.search(r"(?m)^connections\s*:", text) is None
+
+
+def _written_by_import(path: Path) -> bool:
+    try:
+        with path.open(encoding="utf-8", errors="replace") as f:
+            return f.readline().startswith(IMPORTED_HEADER)
+    except OSError:
+        return False
+
+
+def harness_files(paths: Iterable[str | Path]) -> list[Path]:
+    """The harness files of `paths`, each once, in the order given: a file as it is, a folder as
+    its `.yaml` and `.yml` files (sorted by name, not in subfolders) without sidecars, hidden
+    files, templates files of the tool (`_is_templates_file`) and the `.yml` files that the import
+    wrote (`IMPORTED_HEADER`). Raises `ToolImportError` for a path that is not there."""
+    out: list[Path] = []
+    for p in map(Path, paths):
+        if p.is_dir():
+            found = sorted(
+                (
+                    f
+                    for f in p.iterdir()
+                    if f.is_file()
+                    and f.suffix.lower() in TEMPLATE_SUFFIXES
+                    and not f.name.startswith(".")
+                    and not f.name.lower().endswith(".meta.yaml")
+                ),
+                key=lambda f: (f.name.casefold(), f.name),
+            )
+            out += [f for f in found if not _is_templates_file(f) and not _written_by_import(f)]
+        elif p.is_file():
+            out.append(p)
+        else:
+            raise ToolImportError(f"There is no harness file or folder {p}.")
+    unique: dict[Path, Path] = {}
+    for f in out:
+        unique.setdefault(f.resolve(), f)
+    return list(unique.values())
+
+
+@dataclass
+class FileResult:
+    """What the import of one harness file of `import_tool_files` gave."""
+
+    source: Path
+    output: Path | None = None  # the .yml written (None: not written)
+    notes: list[str] = field(default_factory=list)
+    problem: str = ""  # why the file was not imported ("": it was)
+    written: list[Path] = field(default_factory=list)  # every file written (sidecar, pictures)
+    templates: list[Path] = field(default_factory=list)  # templates files found next to it
+
+    @property
+    def ok(self) -> bool:
+        return not self.problem
+
+
+IMPORT_PROBLEMS = (ToolImportError, DocError, HarnessError, MetaError, LibraryError, OSError)
+
+
+def import_tool_files(
+    sources: Sequence[str | Path],
+    folder: str | Path,
+    templates: Sequence[str | Path] = (),
+    *,
+    extra_templates: Sequence[str | Path] = (),
+    by_position: bool = False,
+    without_templates: bool = False,
+    length_unit: str | None = None,
+    write: bool = True,
+    misfits: list[tuple[str, str, int, int]] | None = None,
+    bare: list[tuple[str, str, str]] | None = None,
+) -> list[FileResult]:
+    """Import each harness file of `sources` (`harness_files`) into `folder/<stem>.yml` with its
+    sidecar and pictures, as `import_tool_harness` does; one `FileResult` for each, in that
+    order. A file that fails gets its `problem` and the others go on. Two files with the same
+    output file, or an output that would replace an input file, are problems too. `templates`
+    are used for every file; without them, the templates files of each file are looked for
+    (`find_templates`, also among `extra_templates`). `without_templates`: a file whose templates
+    are not found is imported with stand-ins (`import_tool_harness`). `write=False`
+    writes nothing (a trial: the results, `misfits` and `bare` tell what to ask the person).
+    `misfits` gets (`<file>: <part>`, key, values, pins) of each pinlevel or pinfunction list
+    of another length, `bare` gets (file, cable, length) of each length without a unit."""
+    out_folder = Path(folder)
+    files = harness_files(sources)
+    taken: dict[Path, Path] = {}  # output -> its source
+    inputs = {f.resolve() for f in files} | {f.resolve() for f in template_files(templates)}
+    results: list[FileResult] = []
+    for src in files:
+        result = FileResult(src)
+        results.append(result)
+        target = out_folder / f"{src.stem}.yml"
+        key = target.resolve()
+        if key in inputs or meta_path_for(target).resolve() in inputs:
+            result.problem = (
+                f"its output file {target} is an input file; import into another folder."
+            )
+            continue
+        if key in taken:
+            result.problem = (
+                f"the same output file {target.name} as {taken[key].name}; import one of them "
+                "into another folder."
+            )
+            continue
+        taken[key] = src
+        try:
+            used: list[str | Path] = list(templates)
+            if not used:
+                needed = templates_needed(src)
+                result.templates = find_templates(src, needed, extra_templates) if needed else []
+                used = list(result.templates)
+            file_misfits: list[tuple[str, str, int, int]] = []
+            file_bare: list[tuple[str, str]] = []
+            doc, result.notes = import_tool_harness(
+                src,
+                used,
+                by_position=by_position,
+                misfits=file_misfits,
+                without_templates=without_templates,
+                length_unit=length_unit,
+                bare=file_bare,
+            )
+            if write:
+                out_folder.mkdir(parents=True, exist_ok=True)
+                result.written = [p for p in doc.save(target) if p is not None]
+                result.written += list(doc.copied)
+                result.output = target
+        except IMPORT_PROBLEMS as exc:
+            result.problem = str(exc) or type(exc).__name__
+            result.notes = []
+            continue
+        if misfits is not None:
+            misfits.extend((f"{src.name}: {p}", k, v, n) for p, k, v, n in file_misfits)
+        if bare is not None:
+            bare.extend((src.name, c, v) for c, v in file_bare)
+    return results
 
 
 # ---- the templates into the library -------------------------------------------------------------
