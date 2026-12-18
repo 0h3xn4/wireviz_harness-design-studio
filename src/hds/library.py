@@ -393,22 +393,31 @@ def prefix_of(connector: str) -> str:
     return prefix or DEFAULT_PREFIX
 
 
-def add_entry(doc: HarnessDoc, entry: LibraryEntry) -> str:
-    """Add the connector of `entry` to `doc` with the next free name and its sidecar data; the
-    sidecar `library` names the entry and `library_hash` records it as it is now (the rule
-    library-drift compares the two later and tells which side changed).
+def add_entry(doc: HarnessDoc, entry: LibraryEntry, name: str | None = None) -> str:
+    """Add the connector of `entry` to `doc` with the next free name (or the name `name`) and
+    its sidecar data; the sidecar `library` names the entry and `library_hash` records it as it
+    is now (the rule library-drift compares the two later and tells which side changed).
     Its picture (a relative `image.src`) is read from the folder of the entry file; a save of
     `doc` copies it next to the harness (`hds.yaml_writer`). Returns the new name. Raises
-    `DocError` or `HarnessError`; then `doc` does not change."""
+    `DocError` (also for a `name` that is taken) or `HarnessError`; then `doc` does not
+    change."""
+    meta = replace(entry.connector_meta, library=entry.name, library_hash=entry_hash(entry))
+    if name is not None:
+        return doc.insert_connector_as(
+            name, entry.attrs, connector_meta=meta, pin_meta=entry.pin_meta, base=entry.file.parent
+        )
     return doc.insert_connector(
         entry.attrs,
         prefix_of(entry.connector),
-        connector_meta=replace(
-            entry.connector_meta, library=entry.name, library_hash=entry_hash(entry)
-        ),
+        connector_meta=meta,
         pin_meta=entry.pin_meta,
         base=entry.file.parent,
     )
+
+
+def next_entry_name(doc: HarnessDoc, entry: LibraryEntry) -> str:
+    """The name that `add_entry` gives the connector of `entry` in `doc` (`J3`)."""
+    return doc.next_id(prefix_of(entry.connector))
 
 
 MAX_ADD = 50  # the most connectors that `add_entries` adds at one time
