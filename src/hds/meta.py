@@ -880,7 +880,12 @@ def load_meta(path: Path | None) -> Meta:
     the line and the column, and never quotes a value of the file."""
     if path is None or not path.is_file():
         return Meta()
-    text = read_utf8(path, MetaError)
+    return meta_from_text(path, read_utf8(path, MetaError))
+
+
+def meta_from_text(path: Path, text: str) -> Meta:
+    """The sidecar `path` whose text is `text` (as `load_meta` reads it), for a caller that has
+    read the file already."""
     try:
         data = load_yaml(text)
     except yaml.YAMLError as exc:

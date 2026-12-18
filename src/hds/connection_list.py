@@ -36,6 +36,7 @@ from pathlib import Path
 from hds.adapter import ConnectorView, HarnessView, load_harness, snapshot
 from hds.files import atomic_write, atomic_write_bytes
 from hds.inline import InlinePairs, inline_pairs
+from hds.meta import meta_path_for
 from hds.ods import TO_FILL, table_ods
 from hds.pin_rows import natural_key
 from hds.verify_icd import Net, Pin, harness_links, nets, normal_names
@@ -329,27 +330,71 @@ def _claims(rows: Sequence[BoxPinRow]) -> tuple[list[BoxPinRow], tuple[Claim, ..
     return out, claims
 
 
-def load_views(folder: str | Path) -> list[tuple[str, HarnessView]]:
-    """Each `.yml` file of `folder` (not of its subfolders), by file name, with its view (read
-    through the adapter with its sidecar). A folder without a `.yml` file, or a harness that
-    cannot be read, is a `ProjectError`: a project view without one harness could miss a link.
-    The project views (`read_project`, `hds.interfaces`) all read a folder with this."""
+def _harness_paths(folder: str | Path) -> list[Path]:
     root = Path(folder)
     if not root.is_dir():
         raise ProjectError(f"There is no folder {root}.")
     paths = sorted((p for p in root.glob("*.yml") if p.is_file()), key=lambda p: p.name)
     if not paths:
         raise ProjectError(f"There is no .yml file in {root}: give the folder of the harnesses.")
-    out: list[tuple[str, HarnessView]] = []
-    for path in paths:
+    return paths
+
+
+def _read_view(path: Path) -> HarnessView:
+    try:
+        return snapshot(load_harness(path))
+    except (OSError, ValueError) as exc:
+        raise ProjectError(
+            f"{path.name}: {exc} No connection list was made: fix or move the file."
+        ) from exc
+
+
+def load_views(folder: str | Path) -> list[tuple[str, HarnessView]]:
+    """Each `.yml` file of `folder` (not of its subfolders), by file name, with its view (read
+    through the adapter with its sidecar). A folder without a `.yml` file, or a harness that
+    cannot be read, is a `ProjectError`: a project view without one harness could miss a link.
+    The project views (`read_project`, `hds.interfaces`) all read a folder with this."""
+    return [(path.name, _read_view(path)) for path in _harness_paths(folder)]
+
+
+class ViewCache:
+    """`load_views` that keeps what it read: a harness is read again only when the text of its
+    `.yml` file or of its sidecar changed, so the System tab of a big project reads again only
+    the harness that was saved, not all of them (roadmap R55). It gives the views that
+    `load_views` gives and raises as it does. A view depends on these two files only (no config
+    folder)."""
+
+    def __init__(self) -> None:
+        self._last: dict[Path, tuple[tuple[bytes, bytes | None], HarnessView]] = {}
+
+    @staticmethod
+    def _texts(path: Path) -> tuple[bytes, bytes | None]:
+        side = meta_path_for(path)
         try:
-            view = snapshot(load_harness(path))
-        except (OSError, ValueError) as exc:
-            raise ProjectError(
-                f"{path.name}: {exc} No connection list was made: fix or move the file."
-            ) from exc
-        out.append((path.name, view))
-    return out
+            meta = side.read_bytes()
+        except FileNotFoundError:
+            meta = None
+        return path.read_bytes(), meta
+
+    def load(self, folder: str | Path) -> list[tuple[str, HarnessView]]:
+        out: list[tuple[str, HarnessView]] = []
+        seen: dict[Path, tuple[tuple[bytes, bytes | None], HarnessView]] = {}
+        for path in _harness_paths(folder):
+            key = path.resolve()
+            try:
+                texts = self._texts(path)
+            except OSError:
+                texts = None
+            hit = self._last.get(key)
+            if texts is not None and hit is not None and hit[0] == texts:
+                view = hit[1]
+            else:
+                view = _read_view(path)  # raises ProjectError as load_views does
+            if texts is not None:
+                seen[key] = (texts, view)
+            out.append((path.name, view))
+        self._last = seen  # a harness that went is forgotten
+        return out
 
 
 def connection_list(

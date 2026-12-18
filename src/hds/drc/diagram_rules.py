@@ -30,14 +30,22 @@ diagram."""
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Generic, TypeVar
 
 from hds.adapter import HarnessView, load_harness
-from hds.blocks import FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
-from hds.inline import inline_pairs
-from hds.meta import MetaError, load_meta, meta_path_for
+from hds.blocks import (
+    FILE_NAME,
+    BlocksError,
+    Diagram,
+    blocks_from_text,
+    blocks_path,
+    project_types,
+)
+from hds.inline import InlinePairs, inline_pairs
+from hds.meta import MetaError, meta_from_text, meta_path_for, read_utf8
 
 from .context import Ctx, Out, Rule, and_list
 
@@ -160,14 +168,17 @@ def mated_devices(view: HarnessView) -> set[str]:
 
 
 def chain_mates(
-    views: Collection[tuple[str, HarnessView]], harness: str
+    views: Collection[tuple[str, HarnessView]],
+    harness: str,
+    pairs: InlinePairs | None = None,
 ) -> tuple[set[str], tuple[str, ...]]:
     """The devices that `harness` (a file name of `views`, the harnesses of one folder) mates,
     with those of the harnesses that matched inline pairs join to it (R31), and the harnesses
-    of that chain (`harness` among them)."""
+    of that chain (`harness` among them). `pairs`: the inline pairs of `views`, for a caller
+    that asks for each harness of a folder (found once, not once per harness)."""
     views = list(views)
     by_name = dict(views)
-    chain = inline_pairs(views).chain(harness)
+    chain = (pairs if pairs is not None else inline_pairs(views)).chain(harness)
     mates: set[str] = set()
     for h in chain:
         mates |= mated_devices(by_name[h])
@@ -201,11 +212,43 @@ def chain_views(view: HarnessView) -> list[tuple[str, HarnessView]]:
     return out
 
 
-def sibling_ties(folder: Path, own: Path | None) -> dict[str, tuple[str | None, tuple[str, ...]]]:
+T = TypeVar("T")
+Tie = tuple[str | None, tuple[str, ...]]  # the kind and the implemented interfaces of a harness
+
+
+class _Parsed(Generic[T]):
+    """The last reading of each file, by its path: the text and what the text gave. The text
+    decides, not the time of the file, so an edit is never missed. One entry per file."""
+
+    def __init__(self, parse: Callable[[Path, str], T]) -> None:
+        self._parse = parse
+        self._last: dict[Path, tuple[str, T]] = {}
+
+    def __call__(self, path: Path, error: type[ValueError]) -> T:
+        text = read_utf8(path, error)
+        key = path.resolve()
+        hit = self._last.get(key)
+        if hit is not None and hit[0] == text:
+            return hit[1]
+        value = self._parse(path, text)
+        self._last[key] = (text, value)
+        return value
+
+
+def _tie_of(path: Path, text: str) -> Tie:
+    h = meta_from_text(path, text).harness
+    return h.kind, tuple(h.implements)
+
+
+_sidecar_ties = _Parsed(_tie_of)
+_diagrams = _Parsed(blocks_from_text)
+
+
+def sibling_ties(folder: Path, own: Path | None) -> dict[str, Tie]:
     """The kind and the implemented interfaces of each other harness of `folder` (`*.yml` with
     a sidecar), by file name. A sidecar that cannot be read is left out: the rules of that
     harness report it."""
-    out: dict[str, tuple[str | None, tuple[str, ...]]] = {}
+    out: dict[str, Tie] = {}
     for path in sorted(folder.glob("*.yml")):
         if own is not None and path.resolve() == own.resolve():
             continue
@@ -213,11 +256,11 @@ def sibling_ties(folder: Path, own: Path | None) -> dict[str, tuple[str | None, 
         if not side.is_file():
             continue
         try:
-            h = load_meta(side).harness
+            kind, implements = _sidecar_ties(side, MetaError)
         except (OSError, MetaError):
             continue
-        if h.implements:
-            out[path.name] = (h.kind, h.implements)
+        if implements:
+            out[path.name] = (kind, implements)
     return out
 
 
@@ -246,7 +289,9 @@ def _interface_tie(ctx: Ctx, out: Out) -> None:
         return
     try:
         types = view.config.types if view.config.directory is not None else None
-        diagram = load_blocks(path, types)
+        if types is None:
+            types = project_types(folder / "config")
+        diagram = replace(_diagrams(path, BlocksError), types=types)
     except (OSError, BlocksError) as exc:
         out.hit(TARGET, f"The block diagram {FILE_NAME} cannot be read: {exc}")
         return

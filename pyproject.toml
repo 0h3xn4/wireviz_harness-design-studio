@@ -100,7 +100,7 @@ addopts = "-ra --strict-markers -m 'not slow and not generated'"
 timeout = 120
 markers = [
     "gui: needs Qt (QT_QPA_PLATFORM=offscreen)",
-    "slow: the timed test of a large harness (REQ-PERF-01); run it with pytest -m slow",
+    "slow: the timed tests of a large harness (REQ-PERF-01) and of a big project (R55); run them with pytest -m slow",
     "generated: the generated pages are current (docs/COMPONENTS.md, the counts table of docs/REQUIREMENTS_5.3.md); a release PR makes them with python tools/components.py, and its CI runs pytest -m generated",
 ]
 

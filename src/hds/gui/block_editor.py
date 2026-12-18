@@ -153,6 +153,7 @@ from hds.blocks import (
     reqs_from_text,
     with_field,
 )
+from hds.connection_list import ViewCache
 from hds.files import FileLock, atomic_write, disk_message
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
@@ -175,7 +176,8 @@ from hds.library import (
     restore,
     snapshot,
 )
-from hds.ods import plan_results, results_summary
+from hds.ods import PlanResults, plan_results, results_summary
+from hds.ods.results import plan_path
 from hds.vocabulary import SHIPPED, BlockType, InterfaceType, Types
 
 COMBO_CHARS = 6  # the toolbar choices when the window is narrow
@@ -822,6 +824,8 @@ class BlockEditor(QWidget):
         self.views_error: str | None = None
         self.tests_line = ""  # the written results of the plans of the folder (R49)
         self._views_key: tuple[tuple[str, int, int], ...] | None = None
+        self._view_cache = ViewCache()  # a harness is read again only when it changed (R55)
+        self._results: dict[str, tuple[HarnessView, tuple[int, int] | None, PlanResults]] = {}
         self.verification: Verification | None = None
         self.status: dict[str, LinkStatus] | None = None
         self.open_harness: str | None = None  # the file name of the harness open in the Workbench
@@ -1452,18 +1456,32 @@ class BlockEditor(QWidget):
         key = self._harness_key()
         if not force and key == self._views_key and self.views is not None:
             return
-        from hds.connection_list import load_views
-
         self._views_key = key
         self.views, self.views_error, self.tests_line = [], None, ""
         if not any(name.endswith(".yml") for name, _, _ in key):
             return
         try:
-            self.views = load_views(self.folder)
+            self.views = self._view_cache.load(self.folder)  # only the changed ones (R55)
         except (OSError, ValueError) as exc:
             self.views_error = str(exc)
             return
-        self.tests_line = results_summary([plan_results(v, self.folder) for _, v in self.views])
+        self.tests_line = results_summary([self._plan_results(v) for _, v in self.views])
+
+    def _plan_results(self, view: HarnessView) -> PlanResults:
+        """The written results of the plan of `view` (R49), read again only when the harness or
+        its plan changed (time or size, as `_harness_key`), not for each saved harness (R55)."""
+        path = plan_path(self.folder, view.name)
+        try:
+            st = path.stat()
+            stamp: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            stamp = None
+        hit = self._results.get(view.name)
+        if hit is not None and hit[0] is view and hit[1] == stamp:
+            return hit[2]
+        result = plan_results(view, self.folder)
+        self._results[view.name] = (view, stamp, result)
+        return result
 
     def harnesses_on_disk_changed(self) -> bool:
         return self._harness_key() != self._views_key
@@ -2659,10 +2677,9 @@ class BlockEditor(QWidget):
             lines.append(S.BLK_CHECK_NO_HARNESS)
         else:
             from hds.block_verify import verify
-            from hds.connection_list import load_views
 
             try:
-                result = verify(self.diagram, load_views(self.folder))
+                result = verify(self.diagram, self._view_cache.load(self.folder))
             except (OSError, ValueError) as exc:
                 lines.append(S.BLK_CHECK_UNREADABLE.format(error=exc))
             else:
