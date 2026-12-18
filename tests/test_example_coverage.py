@@ -6,12 +6,15 @@
 way to make it in the Workbench and the command that makes or uses it. An element is a key of a
 file (`meta:connectors.*.joint`, `derating:ampacity_a_by_mm2`, `wireviz:cables.*.colors`), a
 command (`cli:library import-kicad`) or an entry of a menu (`menu:add_splice`,
-`system:copies`: tests/gui/test_example_coverage_gui.py). These tests fail when:
+`system:copies`: tests/gui/test_example_coverage_gui.py) or a value that a key takes and that
+the schema does not list as a key: a field or a named format of a connector label
+(`label:{mpn}`, `label:mpn_harness_device_connector`, R100). These tests fail when:
 - a key that the sidecar, the config files, the types or the block diagram may hold (their JSON
   Schemas, `hds.schema`) is not in the flatsat example, the complete one;
 - an example holds a key that the list does not name with a way to make it in the Workbench
   (each element of each example must be one that a person makes in the tool);
-- a command has no row, or a row names a file that is not there or an element that is gone."""
+- a command has no row, or a row names a file that is not there or an element that is gone;
+- a `label:` row names no field or format of `hds.config`, or its example file does not hold it."""
 
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ import pytest
 import yaml
 
 from hds.cli import build_parser
+from hds.config import LABEL_FIELDS, LABEL_FORMATS
 from hds.example_copy import EXAMPLES
 from hds.schema import schemas
 
@@ -199,7 +203,7 @@ def test_the_list_is_well_formed() -> None:
             assert r["element"].split(":")[0] in ("cli", "menu", "system"), r["element"]
             continue
         assert (EXAMPLES / r["example"]).exists(), r["example"]
-        if not r["element"].startswith(("cli:", "menu:", "system:")):
+        if not r["element"].startswith(("cli:", "menu:", "system:", "label:")):
             assert r["example"].startswith(COMPLETE), r["element"]
 
 
@@ -237,9 +241,24 @@ def test_each_command_has_a_row_and_no_row_names_a_gone_element() -> None:
     gone = [
         e
         for e in listed
-        if not e.startswith(("menu:", "system:"))
+        if not e.startswith(("menu:", "system:", "label:"))
         and e not in names
         and e not in kinds
         and not any(f == e or f.startswith(e + ".") for f in files)
     ]
     assert gone == []
+
+
+def test_each_label_row_names_a_field_or_format_that_its_example_holds() -> None:
+    """A field of a label pattern (`label:{mpn}`) or a named label format
+    (`label:mpn_harness_device_connector`) is a value, not a key: its row names the flatsat file
+    whose `label_format` holds it, so a person sees it at work there."""
+    known = {"{" + f + "}" for f in LABEL_FIELDS} | set(LABEL_FORMATS)
+    for r in rows():
+        kind, _, name = r["element"].partition(":")
+        if kind != "label":
+            continue
+        assert name in known, r["element"]
+        assert r["example"].startswith(COMPLETE) and r["example"].endswith("plan.json"), r
+        fmt = json.loads((EXAMPLES / r["example"]).read_text(encoding="utf-8"))["label_format"]
+        assert name in fmt, (r["element"], fmt)

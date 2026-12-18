@@ -1,15 +1,19 @@
 {
   "placeholder": false,
   "_sources": {
-    "label_format": "EXAMPLE: each bench connector carries the label written in its sidecar, with the word EGSE (REQ-FS-090)",
+    "label_format": "EXAMPLE: each bench connector carries the label written in its sidecar, with the word EGSE (REQ-FS-090), then its MPN and the signals left open on purpose",
     "cover_document_number": "EXAMPLE: bench harness plans have their own document number pattern",
     "cover_release": "EXAMPLE: a fictitious release status of the bench harness plans",
     "cover_company": "EXAMPLE: a fictitious company",
-    "cover_contact": "EXAMPLE: a fictitious contact"
+    "cover_contact": "EXAMPLE: a fictitious contact",
+    "label_not_connected": "EXAMPLE: a shield that lands on one end only is left open on purpose at the far end, and the label says so"
   },
   "cover_company": "EXAMPLE Flatsat Team",
   "cover_contact": "EXAMPLE EGSE engineer, flatsat-egse@example.org",
   "cover_document_number": "FS-EGSE-{harness}-{revision}",
   "cover_release": "Released for the EGSE bench (EXAMPLE)",
-  "label_format": "sidecar"
+  "label_format": "{label} ({mpn}) {no}",
+  "label_not_connected": [
+    "SHIELD"
+  ]
 }

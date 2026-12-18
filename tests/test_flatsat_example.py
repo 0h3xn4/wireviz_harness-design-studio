@@ -216,10 +216,14 @@ def test_the_project_shows_its_own_types_and_uses_each_one() -> None:
         for pin in pins.values()
     }
     assert OWN_TYPES["terminations"] <= terminations
-    # the kind folder: a bench cable takes the label written in its sidecar (EGSE ...)
+    # the kind folder: a bench cable takes the label written in its sidecar (EGSE ...), its MPN
+    # and the signals left open on purpose (R100); the flatsat cables the MPN form
     bench = load_config(CONFIG, "Bench")
     assert bench.file("plan").kind == "Bench"
-    assert bench.file("plan").values()["label_format"] == "sidecar"
+    assert bench.file("plan").values()["label_format"] == "{label} ({mpn}) {no}"
+    assert bench.file("plan").values()["label_not_connected"] == ["SHIELD"]
+    flatsat_plan = load_config(CONFIG, "Flatsat").file("plan").values()
+    assert flatsat_plan["label_format"] == "mpn_harness_device_connector"
     for p in HARNESSES:
         labels = [c.get("label") for c in _meta(p)["connectors"].values()]
         if p.stem in BENCH:
