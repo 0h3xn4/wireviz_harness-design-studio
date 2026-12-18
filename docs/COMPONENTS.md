@@ -15,7 +15,7 @@ A module imports only from its own layer entry and from lower layers. `tests/tes
 | Layer | Name | Modules |
 | --- | --- | --- |
 | 0 | pictures | `hds.block_icons` |
-| 1 | files | `hds.files`, `hds.pin_rows`, `hds.colours`, `hds.vocabulary`, `hds.signal_names` |
+| 1 | files | `hds.files`, `hds.pin_rows`, `hds.colours`, `hds.vocabulary`, `hds.signal_names`, `hds.manual` |
 | 2 | base | `hds`, `hds.meta`, `hds.config`, `hds.pins`, `hds.git_show`, `hds.git_author`, `hds.sexpr`, `hds.odf_read` |
 | 3 | reqs | `hds.reqs` |
 | 4 | adapter | `hds.adapter` |
@@ -43,8 +43,9 @@ A module imports only from its own layer entry and from lower layers. `tests/tes
 | 26 | report | `hds.project_report` |
 | 27 | import | `hds.tool_import` |
 | 28 | export | `hds.export` |
-| 29 | cli | `hds.cli` |
-| 30 | gui | `hds.gui` |
+| 29 | project export | `hds.project_export` |
+| 30 | cli | `hds.cli` |
+| 31 | gui | `hds.gui` |
 
 ## The modules
 
@@ -55,26 +56,43 @@ The column *Imports* lists the modules of hds and of WireViz that the module imp
 | `hds` | 2 | Harness Design Studio on the WireViz core. | — | The version | — | — |
 | `hds.adapter` | 4 | The one way into a harness: `wireviz.parse()` gives the real WireViz `Harness`, and this module puts the sidecar (`hds.meta`) and the team values (`hds.config`) next to it in one read-only view for the rules and the harness plan. | A WireViz `.yml` file or dict, the sidecar, the config folder | `HarnessView`: the WireViz `Harness` with the sidecar and the config, read only | `hds.config`, `hds.meta`, `wireviz.Harness`, `wireviz.wireviz`, `wireviz.wv_colors` | R-CORE-01, R-CORE-21, R-FILE-01, R-FILE-04, R-FILE-06, R-PERF-01, R-CFG-05, R-CORE-31, R-CORE-41, R-CORE-44, R-CORE-45, R-VER-02, R-UX-05, R-AIT-01, R-AIT-04 |
 | `hds.block_changes` | 11 | The changes of the block diagram of a project since a Git revision (`blocks diff DIR --since REV`, roadmap R28), for a change request or a review board: "what changed in the plan since baseline v2". | The block diagram of a folder and a Git revision (local `git show`) | Subsystems, blocks and interfaces added, removed or changed since the revision; text, `.ods`; the marks of a drawing (`ChangeMarks`) | `hds.block_outputs`, `hds.blocks`, `hds.files`, `hds.git_show`, `hds.meta`, `hds.ods`, `hds.pin_rows` | R-BLK-30, R-BLK-31, R-BLK-32, R-BLK-33, R-BLK-34, R-FLD-07, R-FOLD-01, R-VIEW-10, R-VIEW-14 |
-| `hds.block_edit` | 14 | The edits of the block diagram editor of the Workbench (`hds.gui.block_editor`) that need the geometry of the drawing: new blocks and frames, drag and drop into a frame, resize, align, spread, same size, snap to the grid. | The block diagram (`Diagram`); an edit of the canvas (drop, resize, align, new item) | The edited `Diagram` with a place for each block and frame | `hds.block_outputs`, `hds.blocks`, `hds.vocabulary` | R-BLK-12, R-BLK-13, R-BLK-16, R-BLK-87, R-BLK-90, R-BLK-91, R-BLK-92, R-BLK-93, R-BLK-94, R-RED-01, R-RED-02, R-RED-03, R-RED-04, R-RED-17, R-SUB-01, R-SUB-02, R-SUB-03, R-SUB-04, R-SUB-05, R-SUB-07, R-PORT-05, R-HF-05, R-HF-07, R-FOLD-05, R-FOLD-07, R-BLIST-02, R-MULTI-03, R-MULTI-05, R-MULTI-06, R-MULTI-07, R-HF-68 |
+| `hds.block_edit` | 14 | The edits of the block diagram editor of the Workbench (`hds.gui.block_editor`) that need the geometry of the drawing: new blocks and frames, drag and drop into a frame, resize, align, spread, same size, snap to the grid. | The block diagram (`Diagram`); an edit of the canvas (drop, resize, align, new item) | The edited `Diagram` with a place for each block and frame | `hds.block_outputs`, `hds.blocks`, `hds.vocabulary` | R-BLK-12, R-BLK-13, R-BLK-16, R-BLK-87, R-BLK-90, R-BLK-91, R-BLK-92, R-BLK-93, R-BLK-94, R-RED-01, R-RED-02, R-RED-03, R-RED-04, R-RED-17, R-SUB-01, R-SUB-02, R-SUB-03, R-SUB-04, R-SUB-05, R-SUB-07, R-PORT-05, R-HF-05, R-HF-07, R-FOLD-05, R-FOLD-07, R-BLIST-02, R-MULTI-03, R-MULTI-05, R-MULTI-06, R-MULTI-07, R-HF-68, R-PASTE-01, R-PASTE-02, R-PASTE-03, R-PASTE-04 |
 | `hds.block_harness` | 24 | A new harness from interfaces of the block diagram ("connect the dots", roadmap R26). | Interfaces of the block diagram, the connector library, the model | A new harness document with only the end connectors and harness.implements | `hds.adapter`, `hds.block_verify`, `hds.blocks`, `hds.config`, `hds.library`, `hds.meta`, `hds.yaml_writer` | R-DOC-08, R-BLK-26, R-PORT-02, R-HF-19, R-NEWH-01, R-NEWH-02, R-NEWH-03, R-NEWH-04 |
 | `hds.block_icons` | 0 | The pictures of the block types of the block diagram (roadmap R36, 5.3 REQ-GUI-20): a block type of `config/types.json` may carry `icon`, and each of its blocks then shows the picture in front of its name, in the editor, on the System tab and in `blocks export` (SVG and PNG). | A picture name of `config/types.json`; a team SVG file in `config/icons/` | `Picture`: the polylines of a block type picture, or why it cannot be used | — | R-BLK-80, R-BLK-82, R-BLK-83 |
 | `hds.block_import` | 15 | Read back a block list that was changed in a spreadsheet (roadmap R62): Diagram > Import list… and `blocks import-list FILE [DIR]`. | The block diagram; a list of Export list changed in a spreadsheet (`.ods`, `.csv`) | The diagram after the import and the list of its changes (nothing is written) | `hds.block_changes`, `hds.block_edit`, `hds.block_outputs`, `hds.blocks`, `hds.odf_read`, `hds.project_rename`, `hds.vocabulary` | R-BLIST-01, R-BLIST-02, R-BLIST-03, R-BLIST-04, R-BLIST-05, R-BLIST-06, R-BLIST-07, R-HF-52, R-HF-53, R-HF-54, R-HF-55 |
-| `hds.block_outputs` | 10 | The outputs of the block diagram of a project (`hds.blocks`): the drawing as SVG and PNG, and the list of blocks and interfaces as text, `.csv`, `.ods` or JSON. | The block diagram (`Diagram`) | The drawing (SVG, PNG, a PDF page) and the list of blocks and interfaces (text, CSV, `.ods`, JSON) | `hds.block_icons`, `hds.blocks`, `hds.files`, `hds.git_show`, `hds.ods`, `hds.vocabulary` | R-BLK-01, R-BLK-03, R-BLK-07, R-BLK-08, R-BLK-11, R-BLK-24, R-BLK-40, R-BLK-41, R-BLK-42, R-BLK-43, R-REQ-13, R-BLK-52, R-TYP-01, R-VIS-10, R-VIS-11, R-BLK-73, R-BLK-74, R-BLK-76, R-BLK-77, R-BLK-78, R-BLK-81, R-BLK-86, R-FLD-05, R-FLD-15, R-FLD-16, R-HF-39, R-FOLD-02, R-FOLD-03, R-FOLD-04, R-FOLD-05, R-PDF-01, R-PDF-02, R-PDF-03, R-PDF-05, R-VIEW-14, R-VISC-14, R-HF-60, R-HF-61, R-HF-62 |
+| `hds.block_outputs` | 10 | The outputs of the block diagram of a project (`hds.blocks`): the drawing as SVG and PNG, and the list of blocks and interfaces as text, `.csv`, `.ods` or JSON. | The block diagram (`Diagram`) | The drawing (SVG, PNG, a PDF page) and the list of blocks and interfaces (text, CSV, `.ods`, JSON) | `hds.block_outputs.base`, `hds.block_outputs.jumps`, `hds.block_outputs.labels`, `hds.block_outputs.lists`, `hds.block_outputs.pdf_writer`, `hds.block_outputs.picture`, `hds.block_outputs.placement`, `hds.block_outputs.render`, `hds.block_outputs.router` | — |
+| `hds.block_outputs.base` | 10 | The look and the shapes of the block diagram drawing: colours, line styles, sizes, the shape classes and the size of a block. | A block, its types | The look, the shape classes, the size of a block, the width of a text | `hds.block_icons`, `hds.blocks`, `hds.vocabulary` | — |
+| `hds.block_outputs.jumps` | 10 | The jumps where two lines of the block diagram cross, and the runs of two lines that share a track. | The points of the lines | The jumps of crossing lines; shared tracks | `hds.block_outputs.base`, `hds.block_outputs.placement`, `hds.block_outputs.router`, `hds.blocks` | — |
+| `hds.block_outputs.labels` | 10 | Where the labels of the lines of the block diagram go, and the box connector names at the ends of a built line (R30). | The lines, the blocks, the link states | The shapes of the line labels and of the box connector names at the line ends | `hds.block_outputs.base`, `hds.block_outputs.jumps`, `hds.blocks`, `hds.vocabulary` | — |
+| `hds.block_outputs.lists` | 10 | The list of the blocks and interfaces of the block diagram as text, `.csv`, `.ods` or JSON, with the sheets of the own fields and their sums (R48, R60). | The block diagram (`Diagram`), its types | The list of blocks and interfaces (text, CSV, `.ods`, JSON), the field and sum sheets | `hds.blocks`, `hds.files`, `hds.ods` | — |
+| `hds.block_outputs.pdf_writer` | 10 | The block diagram on one landscape PDF page for a review (R63), and `write_drawing`, which writes the drawing as SVG, PNG or PDF by the suffix of the file. | The drawing; the title data of the page | A one-page PDF file; the drawing file by its suffix (SVG, PNG, PDF) | `hds.block_outputs.base`, `hds.block_outputs.picture`, `hds.block_outputs.render`, `hds.blocks`, `hds.files`, `hds.git_show` | — |
+| `hds.block_outputs.picture` | 10 | The block diagram as a list of shapes (`drawing`): frames, blocks, lines, labels, the change marks (R73) and the legend. | The block diagram; link states, change marks | The drawing as a list of shapes, with the legend | `hds.block_icons`, `hds.block_outputs.base`, `hds.block_outputs.jumps`, `hds.block_outputs.labels`, `hds.block_outputs.placement`, `hds.block_outputs.router`, `hds.blocks`, `hds.vocabulary` | — |
+| `hds.block_outputs.placement` | 10 | Where the blocks and frames of the block diagram go: the places of the file or `auto_layout`, the view of one subsystem with its partners (R29) and the folded subsystems (R59). | The block diagram (`Diagram`) | The places of blocks and frames; the view of one subsystem; folded subsystems | `hds.block_outputs.base`, `hds.blocks` | — |
+| `hds.block_outputs.render` | 10 | The shapes of the block diagram drawn as SVG (`svg`) and as PNG (`png`, `raster`). | The shapes of the drawing | SVG text; a PNG picture | `hds.block_outputs.base`, `hds.block_outputs.picture`, `hds.block_outputs.placement`, `hds.blocks` | — |
+| `hds.block_outputs.router` | 10 | The lines of the block diagram between their blocks: straight, or routed at right angles around the blocks (`_Router`, `lines: right-angle`). | The block diagram and its places | The points of each line (straight or right-angle) | `hds.block_outputs.base`, `hds.blocks` | — |
 | `hds.block_ports` | 25 | The ports of the blocks of a block diagram: the box connectors that the links fit into. | The block diagram, the connector library, the harnesses against the diagram | The ports of each block and the port pairs that fit a link | `hds.block_harness`, `hds.block_verify`, `hds.blocks`, `hds.library` | R-BLK-68, R-BLK-70, R-PORT-02, R-HF-39 |
 | `hds.block_tie` | 23 | Tie harnesses to their planned interfaces by id (roadmap R54, HF2-10). | The block diagram, the harnesses of its folder tied to it by interface name | The `harness.implements` ids to write into their sidecars (a plan; the list first) | `hds.adapter`, `hds.block_verify`, `hds.blocks`, `hds.drc`, `hds.inline`, `hds.interfaces`, `hds.meta`, `hds.project_rename`, `hds.yaml_writer` | R-HF-40, R-HF-41, R-HF-42 |
-| `hds.block_verify` | 22 | The harnesses of a project against its planned block diagram (`blocks verify [DIR]`). | The block diagram, the harnesses of its project folder (`HarnessView`) | Per planned interface and model: done, open or problem; findings (text, JSON) | `hds.adapter`, `hds.block_outputs`, `hds.blocks`, `hds.connection_list`, `hds.drc`, `hds.inline`, `hds.interfaces`, `hds.project_status`, `hds.signal_names` | R-BLK-18, R-BLK-23, R-BLK-24, R-RPT-03, R-BLK-50, R-BLK-51, R-BLK-52, R-BLK-54, R-PRJ-33, R-VIS-16, R-RED-14, R-RED-15, R-PERF-03, R-PERF-05, R-LINE-03, R-LINE-04, R-LINE-05, R-LINE-06, R-HF-63, R-HF-54 |
+| `hds.block_verify` | 22 | The harnesses of a project against its planned block diagram (`blocks verify [DIR]`). | The block diagram, the harnesses of its project folder (`HarnessView`) | Per planned interface and model: done, open or problem; findings (text, JSON) | `hds.adapter`, `hds.block_outputs`, `hds.blocks`, `hds.connection_list`, `hds.drc`, `hds.inline`, `hds.interfaces`, `hds.project_status`, `hds.signal_names` | R-BLK-18, R-BLK-23, R-BLK-24, R-RPT-03, R-BLK-50, R-BLK-51, R-BLK-52, R-BLK-54, R-PRJ-33, R-VIS-16, R-RED-14, R-RED-15, R-PERF-03, R-PERF-05, R-LINE-03, R-LINE-04, R-LINE-05, R-LINE-06, R-HF-63, R-HF-54, R-BOXC-01, R-BOXC-06 |
 | `hds.blocks` | 6 | The system block diagram of a project: blocks, subsystems and typed interfaces between blocks. | The block diagram file `system.blocks.yaml` of a project; an edit; the library devices | `Diagram` (blocks, subsystems, interfaces), its problems; the written file | `hds.block_icons`, `hds.files`, `hds.meta`, `hds.reqs`, `hds.vocabulary` | R-BLK-01, R-BLK-02, R-BLK-03, R-BLK-04, R-BLK-05, R-BLK-06, R-BLK-16, R-REQ-10, R-REQ-11, R-REQ-12, R-TYP-01, R-BLK-73, R-BLK-83, R-RED-10, R-RED-11, R-RED-12, R-RED-13, R-FLD-02, R-FLD-03, R-FLD-04, R-FLD-14, R-FLD-15, R-PERF-03, R-PERF-08, R-FOLD-01, R-HF-60 |
 | `hds.budget` | 8 | The mass and length budget of a harness (roadmap R21), from the WireViz harness, the sidecar and the reviewed `config/parts.json`. | `HarnessView` and the masses of `config/parts.json` | `Budget`: length per gauge and per cable, mass lines and the total (`to fill in` gaps) | `hds.adapter`, `hds.config`, `hds.pin_rows` | R-BUD-02, R-BUD-03, R-BUD-04 |
-| `hds.cli` | 29 | The command line `harness-design-studio` (short alias: `hds`). | Command line arguments, the files they name | Output files, text, exit code | `hds`, `hds.adapter`, `hds.block_changes`, `hds.block_harness`, `hds.block_icons`, `hds.block_import`, `hds.block_outputs`, `hds.block_tie`, `hds.block_verify`, `hds.blocks`, `hds.config`, `hds.connection_list`, `hds.diff`, `hds.drc`, `hds.drc.parts`, `hds.export`, `hds.files`, `hds.gui`, `hds.gui.app`, `hds.interface_changes`, `hds.interfaces`, `hds.library`, `hds.library_users`, `hds.mate_sheet`, `hds.meta`, `hds.ods`, `hds.project_rename`, `hds.project_status`, `hds.provenance`, `hds.reqs`, `hds.schema`, `hds.standards`, `hds.tool_import`, `hds.trace`, `hds.types_edit`, `hds.verify_icd`, `hds.vocabulary`, `hds.wires_io`, `hds.yaml_writer`, `wireviz` | R-CORE-01, R-CORE-30, R-CLI-01, R-CLI-02, R-CLI-03, R-CLI-04, R-CLI-09, R-OUT-02, R-GUI-02, R-DRC-09, R-CFG-01, R-LIB-01, R-CFG-05, R-LIB-03, R-LIB-04, R-LIB-05, R-LIB-10, R-LIB-14, R-LIB-15, R-LIB-21, R-LIB-24, R-LIB-26, R-OUT-04, R-OUT-06, R-OUT-07, R-OUT-09, R-REL-01, R-REL-03, R-LIB-32, R-LIB-35, R-LIB-40, R-VER-01, R-PRJ-01, R-PRJ-02, R-PRJ-03, R-PRJ-04, R-PRJ-09, R-PRJ-10, R-PRJ-11, R-PRJ-13, R-PRJ-15, R-PRJ-16, R-PRJ-17, R-IO-03, R-IO-04, R-IO-05, R-IO-08, R-PRJ-21, R-BLK-06, R-BLK-07, R-BLK-08, R-BLK-18, R-BLK-23, R-BLK-30, R-BLK-33, R-BLK-34, R-BLK-43, R-BUD-06, R-REQ-02, R-REQ-06, R-REQ-07, R-REQ-12, R-REQ-16, R-TYP-05, R-TYP-09, R-STD-03, R-TYP-13, R-AIT-01, R-AIT-05, R-AIT-06, R-AIT-08, R-AIT-09, R-AIT-10, R-AIT-11, R-RED-15, R-REN-04, R-REN-05, R-HF-16, R-FLD-09, R-FLD-13, R-MATE-05, R-MATE-06, R-MATE-09, R-HF-40, R-HF-45, R-HF-20, R-HF-21, R-HF-31, R-HF-38, R-HF-39, R-HF-26, R-HF-27, R-PDF-01, R-PDF-05, R-BLIST-01, R-BLIST-09, R-NEWH-01, R-NEWH-02, R-LIB-74, R-LIB-75, R-LINE-06, R-LINE-07, R-AIT-20, R-AIT-23, R-AIT-24, R-AIT-25, R-VIEW-14, R-HF-66, R-HF-50, R-HF-51, R-HF-54, R-HF-55 |
+| `hds.cli` | 30 | The command line `harness-design-studio` (short alias: `hds`). | Command line arguments, the command modules | The parser, the run of a command: its errors as text and exit code | `hds`, `hds.adapter`, `hds.cli.base`, `hds.cli.blocks_commands`, `hds.cli.harness_commands`, `hds.cli.import_commands`, `hds.cli.library_commands`, `hds.cli.types_commands`, `hds.cli.wires_commands`, `hds.export`, `hds.gui`, `hds.gui.app`, `hds.tool_import`, `wireviz` | — |
+| `hds.cli.__main__` | 30 | `python -m hds.cli`: the command line, as `harness-design-studio`. | Command line arguments | `python -m hds.cli`: the exit code of `main` | `hds.cli` | R-ARCH-18 |
+| `hds.cli.base` | 30 | What every command of the command line shares: the exit codes, the output and the checks of its arguments. | The arguments of a command | The exit codes, text out, checked files | — | — |
+| `hds.cli.blocks_commands` | 30 | The command `blocks` (the block diagram of a project folder) and `rename-connector`. | The block diagram of a project folder, its harnesses | blocks check, list, export, verify, diff, rename, import-list, new-harness; rename-connector | `hds.block_changes`, `hds.block_harness`, `hds.block_import`, `hds.block_outputs`, `hds.block_tie`, `hds.block_verify`, `hds.blocks`, `hds.cli.base`, `hds.config`, `hds.connection_list`, `hds.files`, `hds.library`, `hds.project_rename`, `hds.reqs`, `hds.yaml_writer` | — |
+| `hds.cli.harness_commands` | 30 | The commands on one harness file: render, drc, plan, export, config, import-parts, schema, diff and verify. | A harness file, its sidecar, the config folder | render, drc, plan, export, config, import-parts, schema, diff, verify: files, text | `hds.adapter`, `hds.block_verify`, `hds.cli.base`, `hds.config`, `hds.diff`, `hds.drc`, `hds.drc.parts`, `hds.export`, `hds.meta`, `hds.ods`, `hds.project_export`, `hds.project_status`, `hds.provenance`, `hds.reqs`, `hds.schema`, `hds.verify_icd` | R-PEXP-01, R-PEXP-03, R-PEXP-05 |
+| `hds.cli.import_commands` | 30 | The command `import-tool`: harness files of the tool format as WireViz harnesses. | Harness files and templates of the tool format | WireViz `.yml` files and sidecars; the summary of the import | `hds.cli.base`, `hds.meta`, `hds.tool_import` | — |
+| `hds.cli.library_commands` | 30 | The command `library`: list, add, update, save and import the connectors, cables and devices of a connector library. | A library folder, harness files, device tables, KiCad netlists, templates | Library entries and devices; the lists of the library | `hds.cli.base`, `hds.config`, `hds.library`, `hds.library_users`, `hds.tool_import`, `hds.yaml_writer` | — |
+| `hds.cli.types_commands` | 30 | The commands `types` (the types of config/types.json) and `standard` (a config folder saved as a team standard). | config/types.json, the standards folder | The types listed, added, renamed or removed; standards saved and applied | `hds.block_icons`, `hds.cli.base`, `hds.standards`, `hds.types_edit`, `hds.vocabulary` | — |
+| `hds.cli.wires_commands` | 30 | The command `wires`: the wire list of a harness, and the sheets of a project folder (the connection list, the bench sheets, the trace matrix and the interface changes). | A harness file; a project folder | The wire list; the connection list, bench sheets, trace matrix, interface changes | `hds.cli.base`, `hds.config`, `hds.connection_list`, `hds.interface_changes`, `hds.interfaces`, `hds.mate_sheet`, `hds.ods`, `hds.trace`, `hds.wires_io`, `hds.yaml_writer` | — |
 | `hds.clipboard` | 10 | Copy and paste of connectors and cables as a clipboard text. | A document and the selected connectors and cables; a clipboard text | The clipboard text (`CLIPBOARD_MARK`, then YAML); the pasted objects with free names | `hds.adapter`, `hds.meta`, `hds.yaml_writer`, `wireviz.wv_helper` | R-CORE-24, R-CORE-25, R-ARCH-03, R-GUI-40 |
 | `hds.colours` | 1 | The colour codes of WireViz with their hex values and names, read in one place. | The colour tables of WireViz (`wireviz.wv_colors`) | The hex value and the name of each colour code, read only | `wireviz.wv_colors` | R-ARCH-02 |
 | `hds.config` | 2 | The optional `config/` folder: team values that the rules need and that no tool may invent. | The JSON files of the config folder; the edit of one key | `Config`; a new folder of placeholder files; the opt-in profile; the edited file | `hds.colours`, `hds.files`, `hds.signal_names`, `hds.vocabulary` | R-CORE-04, R-CLI-05, R-GUI-06, R-FILE-04, R-PLAN-03, R-PLAN-04, R-CFG-01, R-CFG-02, R-CFG-03, R-CFG-04, R-LIB-01, R-CFG-05, R-LIB-03, R-LIB-14, R-PLAN-08, R-CFG-06, R-GUI-31, R-CFG-07, R-PLAN-40, R-PLAN-41, R-PLAN-42, R-DRC-25, R-GUI-98, R-LIB-34, R-BLK-09, R-BUD-01, R-TYP-03, R-TYP-10, R-TYP-11, R-SIG-02, R-SIG-03, R-EXC-04, R-HF-19 |
 | `hds.connection_list` | 17 | The connection list of a folder of harnesses (`harness-design-studio wires --project DIR`). | A folder of `.yml` files and their sidecars (`HarnessView`) | The box pins that the harnesses reach and the pins two of them claim; TSV, CSV, `.ods` | `hds.adapter`, `hds.files`, `hds.inline`, `hds.meta`, `hds.ods`, `hds.pin_rows`, `hds.verify_icd` | R-PRJ-01, R-PRJ-02, R-PRJ-03, R-PRJ-04, R-PRJ-07, R-PRJ-32, R-MATE-07, R-PERF-05, R-PERF-08 |
 | `hds.diff` | 8 | The difference of two harnesses (`harness-design-studio diff OLD NEW`). | Two harnesses (files, or a file of a Git revision) with their sidecars | The added, removed and changed objects, as text or JSON | `hds.adapter`, `hds.git_show`, `hds.meta`, `hds.pin_rows` | R-CLI-09, R-META-01, R-CORE-40, R-REL-03 |
-| `hds.drc` | 8 | Design rule check (DRC) of one harness: `run_drc(view)` runs every rule on the `HarnessView` (the WireViz harness, its sidecar and the config folder) and applies the waivers of the sidecar. | `HarnessView` | `DrcReport` | `hds.adapter`, `hds.config`, `hds.drc.build_rules`, `hds.drc.context`, `hds.drc.diagram_rules`, `hds.drc.electrical`, `hds.drc.library_rules`, `hds.drc.release`, `hds.drc.report`, `hds.drc.req_rules`, `hds.drc.review_rules`, `hds.drc.rules`, `hds.drc.standard_rules`, `hds.provenance` | R-CLI-02, R-DRC-11, R-REL-02, R-BLK-21, R-REQ-03 |
+| `hds.drc` | 8 | Design rule check (DRC) of one harness: `run_drc(view)` runs every rule on the `HarnessView` (the WireViz harness, its sidecar and the config folder) and applies the waivers of the sidecar. | `HarnessView` | `DrcReport` | `hds.adapter`, `hds.config`, `hds.drc.build_rules`, `hds.drc.context`, `hds.drc.diagram_rules`, `hds.drc.electrical`, `hds.drc.library_rules`, `hds.drc.release`, `hds.drc.report`, `hds.drc.req_rules`, `hds.drc.review_rules`, `hds.drc.rules`, `hds.drc.standard_rules`, `hds.provenance` | R-CLI-02, R-DRC-11, R-REL-02, R-BLK-21, R-REQ-03, R-BOXC-04 |
 | `hds.drc.build_rules` | 8 | The rules on the build data of the sidecar: where lengths are measured to, where each shield end lands, and the record of a person's check of a connector against its ICD. | The rule context | Findings and not-checked items; the check hash | `hds.adapter`, `hds.drc.context`, `hds.drc.rules`, `hds.pin_rows` | R-DRC-02, R-DRC-05, R-DRC-08, R-DRC-09, R-PRJ-30, R-TYP-08 |
 | `hds.drc.context` | 8 | What the rules share: the rule record, the collector of one rule's results, and a read-only context over the `HarnessView` (config values with their checks, parts, nets, mates, levels and directions). | `HarnessView` | The rule record and the context the rules share | `hds.adapter`, `hds.config`, `hds.drc.report`, `hds.meta`, `hds.pin_rows`, `hds.signal_names` | R-CORE-21, R-DRC-01, R-DRC-02, R-DRC-03, R-DRC-22, R-SIG-01, R-HF-18, R-HF-64 |
-| `hds.drc.diagram_rules` | 8 | The rule on the tie between a harness and the block diagram of its project (roadmap R26). | The sidecar harness.implements, the mates, the block diagram of the folder | The findings of interface-tie; the tie problems that blocks verify shares | `hds.adapter`, `hds.blocks`, `hds.drc.context`, `hds.inline`, `hds.meta` | R-BLK-21, R-BLK-22, R-PRJ-33, R-PERF-08, R-HF-33 |
+| `hds.drc.diagram_rules` | 8 | The rules on a harness and the project around it: its block diagram (roadmap R26) and the other harnesses of its folder (roadmap R85). | The sidecar harness.implements, the mates, the block diagram of the folder | The findings of interface-tie; the tie problems that blocks verify shares | `hds.adapter`, `hds.blocks`, `hds.drc.context`, `hds.inline`, `hds.meta`, `hds.vocabulary` | R-BLK-21, R-BLK-22, R-PRJ-33, R-PERF-08, R-HF-33, R-BOXC-01, R-BOXC-02, R-BOXC-03, R-BOXC-04, R-BOXC-05, R-BOXC-06 |
 | `hds.drc.electrical` | 8 | The electrical rules of the archive (`drc/electrical.py`) and its link rules, on a WireViz harness and its sidecar. | The rule context | Findings and not-checked items of the rules | `hds.adapter`, `hds.drc.context`, `hds.drc.diagram_rules`, `hds.pin_rows`, `hds.signal_names` | R-ARCH-03, R-RULE-01, R-DRC-02, R-DRC-03, R-DRC-20, R-DRC-22, R-DRC-23, R-SIG-01, R-SIG-04, R-HF-19, R-HF-33 |
 | `hds.drc.library_rules` | 8 | The rule on a connector that came from the connector library (roadmap R4). | The rule context; the connector library folder of `config/library.json` | Findings and not-checked items; what differs from a library entry | `hds.adapter`, `hds.config`, `hds.drc.context`, `hds.meta`, `hds.pin_rows` | R-PLAN-44, R-DOC-08, R-LIB-31, R-LIB-34, R-LIB-37, R-LIB-38, R-HF-26 |
 | `hds.drc.numbers` | 8 | Exact arithmetic for the rules that add and multiply values: the net current balance and the voltage drop. | Values written in files | Exact decimal numbers, lengths, AWG sizes | — | R-DRC-06 |
@@ -86,78 +104,91 @@ The column *Imports* lists the modules of hds and of WireViz that the module imp
 | `hds.drc.rules` | 8 | The rules of the archive's `drc/rules.py`: several wires on one pin, mating halves, look-alike connectors, approved parts, contact and wire current, shield grounding, category and EMC class separation. | The rule context | Findings and not-checked items of the rules | `hds.adapter`, `hds.drc.context`, `hds.drc.electrical`, `hds.drc.numbers`, `hds.pin_rows` | R-RULE-01, R-DRC-04, R-DRC-06, R-DRC-07, R-DRC-10, R-DRC-23, R-DRC-25 |
 | `hds.drc.standard_rules` | 8 | The rules of the archive's `drc/standard_rules.py`: requirements of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901. | The rule context | Findings and not-checked items of the rules | `hds.adapter`, `hds.drc.context`, `hds.drc.rules`, `hds.pin_rows` | R-RULE-01, R-ROWS-02, R-DRC-25 |
 | `hds.example_copy` | 10 | The examples that ship with the program (package data `hds/examples`), and a copy of one of them into a folder that a person chooses (File > Open example… of the Workbench). | The examples (package data), a folder | The list of the examples; a copy of one with its sidecar and config folder | `hds.blocks`, `hds.meta` | R-GUI-04, R-EX-06, R-EX-13, R-BLK-85, R-HF-17 |
-| `hds.export` | 28 | The export: every output of one harness into one folder. | A WireViz `.yml` file with its sidecar and config folder, an output folder | The WireViz outputs, the harness plan, the rule report and the provenance file; `ExportResult` | `hds`, `hds.adapter`, `hds.drc`, `hds.files`, `hds.meta`, `hds.ods`, `hds.provenance`, `wireviz`, `wireviz.wireviz` | R-BLD-25, R-CORE-43, R-CORE-45, R-OUT-04, R-OUT-05, R-OUT-07, R-OUT-08, R-OUT-09, R-OUT-11, R-OUT-12, R-REL-01, R-OUT-13, R-AIT-01, R-AIT-04, R-HF-21 |
+| `hds.export` | 28 | The export: every output of one harness into one folder. | A WireViz `.yml` file with its sidecar and config folder, an output folder | The WireViz outputs, the harness plan, the rule report and the provenance file; `ExportResult` | `hds`, `hds.adapter`, `hds.drc`, `hds.files`, `hds.meta`, `hds.ods`, `hds.provenance`, `wireviz`, `wireviz.wireviz` | R-BLD-25, R-CORE-43, R-CORE-45, R-OUT-04, R-OUT-05, R-OUT-07, R-OUT-08, R-OUT-09, R-OUT-11, R-OUT-12, R-REL-01, R-OUT-13, R-AIT-01, R-AIT-04, R-HF-21, R-PEXP-04 |
 | `hds.files` | 1 | Safe file handling for the `.yml` and the `.meta.yaml` of a harness. | A file to write or watch; its lock file and autosave copies | Atomic writes with one `.bak`, lock files, content hashes, disk errors in words | — | R-GUI-03, R-FILE-02, R-FILE-03, R-FILE-05, R-CORE-42, R-CORE-43, R-FILE-07, R-BLK-17 |
 | `hds.git_author` | 2 | The author of the last Git commit of the folder of a file, read from the files of `.git`. | The `.git` files of a folder | The author name of the last commit | — | R-GUI-10 |
 | `hds.git_show` | 2 | Read one file of a Git revision with the local `git show` (for `harness-design-studio diff`), name the revision a file is at (`git_revision`, the title line of a block diagram PDF), and list the tags of the repository (`git_tags`, the revisions offered by Highlight > Changed since…). | A Git revision and a path; a file | The file of that revision (local `git show`); the commit the file is at | — | R-CLI-09, R-PRJ-18, R-BLK-30, R-PDF-03, R-PDF-04, R-VIEW-10 |
-| `hds.gui` | 30 | The hds desktop editor (PySide6). | — | The text shown when Qt is missing | — | R-BLD-24 |
-| `hds.gui.a11y` | 30 | Accessible names: each control of the Workbench has one, for screen readers. | The widgets of a window | The accessible names of its controls | — | R-GUI-15 |
-| `hds.gui.app` | 30 | Start the Workbench: `harness-design-studio-gui [file.yml]` or `harness-design-studio gui [file.yml]` (short aliases: `hds-gui`, `hds gui`). | Command line arguments | The running Workbench | `hds.export`, `hds.gui`, `hds.gui.a11y`, `hds.gui.appicon`, `hds.gui.main_window`, `hds.gui.strings`, `hds.gui.theme`, `hds.gui.untitled` | R-CLI-08, R-OUT-09, R-GUI-88, R-BLK-62, R-VIS-08 |
-| `hds.gui.appicon` | 30 | The application icon and logo (the logo of HDS 5.3). | The logo (package data) | The window icon and the logo | `hds.gui` | — |
-| `hds.gui.block_canvas` | 30 | The canvas of the block diagram editor on the System tab (`hds.gui.block_editor`), draw.io-like. | The block diagram (`Diagram`), the mouse and the keys | The canvas of the block diagram (the drawing of `blocks export`); the edits it asks for | `hds.block_edit`, `hds.block_outputs`, `hds.block_ports`, `hds.blocks`, `hds.gui.strings`, `hds.gui.theme` | R-BLK-11, R-BLK-13, R-BLK-14, R-BLK-25, R-BLK-44, R-BLK-66, R-BLK-69, R-BLK-70, R-VIS-09, R-VIS-12, R-VIS-15, R-UX-46, R-BLK-77, R-BLK-84, R-BLK-87, R-BLK-88, R-BLK-89, R-PORT-03, R-PORT-05, R-VIEW-01, R-VIEW-06, R-VIEW-08, R-FOLD-07, R-VISC-15, R-HF-61 |
-| `hds.gui.block_canvas_commands` | 30 | The edits of the block diagram on the System tab: a change of the Properties, a new block, frame or link (also one dropped on empty ground), Add copies…, Insert subsystem…, a rename and the sidecars that follow it, delete (asking first for a link that a harness builds), Select all, Align, one change on several selected items (R69), Copy, Cut, Paste, the lines and their bend points. | The block diagram, the selection, the clipboard, a block diagram file to insert | Diagram edits: add, link, copies, insert, rename (and the sidecars that follow), delete, align, copy, cut, paste, lines, bend points | `hds.block_edit`, `hds.block_harness`, `hds.block_outputs`, `hds.block_ports`, `hds.block_verify`, `hds.blocks`, `hds.gui.a11y`, `hds.gui.block_canvas`, `hds.gui.block_dialogs`, `hds.gui.block_editor_base`, `hds.gui.carry_dialog`, `hds.gui.strings`, `hds.project_rename` | R-ARCH-09, R-BLK-90, R-BLK-93, R-BLK-95, R-RED-16, R-FOLD-06, R-MULTI-03, R-MULTI-04, R-HF-68, R-HF-56, R-HF-57 |
-| `hds.gui.block_dialogs` | 30 | The small windows of the block diagram editor (`hds.gui.block_editor`) that ask before a larger change: *Add copies…* (redundant copies of a block, roadmap R38) and *Insert subsystem…* (a subsystem of another `system.blocks.yaml`, roadmap R39). | The block diagram, the selected block; a block diagram file to insert a subsystem of | Add copies… and Insert subsystem…: what will be added and the names, before any change | `hds.block_edit`, `hds.blocks`, `hds.gui.a11y`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme` | R-RED-01, R-RED-02, R-RED-04, R-RED-17, R-SUB-03, R-SUB-04, R-SUB-05, R-SUB-06, R-PORT-01, R-VISC-20 |
-| `hds.gui.block_editor` | 30 | The block diagram of a project, edited in place on the System tab of the Workbench (R25, R26; since 6.21 no window of its own). | `system.blocks.yaml` of a project folder, the layers of the editor | The block diagram editor on the System tab: its widgets, signals and head | `hds.blocks`, `hds.connection_list`, `hds.gui.a11y`, `hds.gui.block_canvas`, `hds.gui.block_editor_actions`, `hds.gui.block_editor_base`, `hds.gui.block_properties`, `hds.gui.strings`, `hds.gui.theme`, `hds.vocabulary` | R-ARCH-09, R-ARCH-11, R-DOC-06, R-BLK-10, R-BLK-12, R-BLK-14, R-BLK-15, R-BLK-16, R-BLK-17, R-BLK-18, R-BLK-19, R-BLK-25, R-BLK-27, R-BLK-28, R-BLK-44, R-REQ-18, R-REQ-19, R-BLK-53, R-TYP-06, R-BLK-66, R-BLK-69, R-BLK-71, R-BLK-72, R-VIS-13, R-VIS-14, R-VIS-16, R-VIS-17, R-UX-46, R-BLK-75, R-POL-03, R-POL-06, R-BLK-84, R-BLK-87, R-BLK-88, R-RED-01, R-RED-05, R-RED-06, R-SUB-01, R-SUB-06, R-SUB-07, R-SUB-08, R-REN-07, R-PORT-01, R-PORT-03, R-PORT-04, R-PORT-05, R-UX-54, R-UX-55, R-HF-19, R-HF-01, R-HF-03, R-HF-04, R-HF-05, R-HF-06, R-HF-07, R-FLD-10, R-TST-06, R-PERF-07, R-PERF-08, R-HF-43, R-VIEW-06, R-VISB-04 |
-| `hds.gui.block_editor_actions` | 30 | The actions of the block diagram editor and where they show: the action table (text, key, icon), the Diagram menu of the Workbench, the toolbar and how it fits its width; the Highlight menu (roadmap R57); Export (picture, subsystem picture, list, copy as picture) and Check (a layer of `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`). | The block diagram | The actions, the Diagram menu and the toolbar of the editor; SVG, PNG, the list, Check | `hds.block_edit`, `hds.block_import`, `hds.block_outputs`, `hds.block_ports`, `hds.block_tie`, `hds.block_verify`, `hds.blocks`, `hds.files`, `hds.gui.a11y`, `hds.gui.block_editor_base`, `hds.gui.block_file_commands`, `hds.gui.block_highlight`, `hds.gui.block_properties`, `hds.gui.carry_dialog`, `hds.gui.dialogs`, `hds.gui.icons`, `hds.gui.import_list_dialog`, `hds.gui.strings`, `hds.gui.theme` | R-ARCH-09, R-BLK-90, R-RED-16, R-VIEW-01, R-VIEW-02, R-VIEW-07, R-HF-39, R-FOLD-06, R-PDF-05, R-PDF-06, R-BLIST-01, R-BLIST-08, R-NEWH-05, R-VIEW-10, R-VIEW-15, R-HF-54, R-VISB-05, R-VISB-11 |
-| `hds.gui.block_editor_base` | 30 | The state of the block diagram editor on the System tab and what every part of it needs. | The block diagram, the harnesses of its folder | The state of the editor; the head, the selection, the status of the planned links, the undo steps | `hds.adapter`, `hds.block_changes`, `hds.block_edit`, `hds.block_outputs`, `hds.block_ports`, `hds.block_tie`, `hds.block_verify`, `hds.blocks`, `hds.config`, `hds.connection_list`, `hds.files`, `hds.gui.a11y`, `hds.gui.block_canvas`, `hds.gui.block_highlight`, `hds.gui.block_properties`, `hds.gui.carry_dialog`, `hds.gui.dialogs`, `hds.gui.lookup`, `hds.gui.strings`, `hds.library`, `hds.ods`, `hds.project_rename`, `hds.reqs`, `hds.vocabulary` | R-ARCH-09, R-ARCH-10, R-BLK-95, R-VIEW-01, R-VIEW-02, R-VIEW-05, R-VIEW-07, R-HF-22, R-HF-25, R-HF-30, R-FOLD-07, R-VIEW-11, R-VIEW-13, R-HF-69, R-VISB-03, R-VISB-04 |
-| `hds.gui.block_fields` | 30 | Your own fields of blocks and links in the Workbench (roadmap R48). | The own fields of a block or interface type (`config/types.json`), the selected item | The field rows of the System tab side panel; Fields… of the Types window (R48) | `hds.blocks`, `hds.gui.a11y`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.types_dialog`, `hds.types_edit`, `hds.vocabulary` | R-FLD-10, R-FLD-11, R-FLD-19, R-HF-37, R-HF-38, R-MULTI-02, R-HF-67 |
-| `hds.gui.block_file_commands` | 30 | The file of the block diagram: the lock of another Workbench and Edit anyway, read, read again after a change on disk, every change written at once (the first write keeps the file as opened in `system.blocks.yaml.bak`), close; and the types of the project (`config/types.json`) with Types… (a layer of `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`). | `system.blocks.yaml`, its lock file, `config/types.json` | The diagram read, read again and written at once, with the `.bak` of the file as opened; Types… | `hds.block_edit`, `hds.blocks`, `hds.files`, `hds.gui.block_editor_base`, `hds.gui.block_port_commands`, `hds.gui.block_properties`, `hds.gui.strings`, `hds.gui.types_dialog` | R-ARCH-09, R-HF-39 |
-| `hds.gui.block_harness_commands` | 30 | The harnesses of the links of the block diagram: Show (the status per model), the harness open in the Workbench, Highlight (roadmap R57), a double-click on a link, Open harness, New harness…, Implement in open harness and a drag from a port that builds a planned link (a layer of `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`). | The block diagram, the harnesses of its folder, the library of its config | Show, open a harness of a link, New harness…, Implement in open harness | `hds.block_changes`, `hds.block_harness`, `hds.block_outputs`, `hds.block_ports`, `hds.block_verify`, `hds.blocks`, `hds.git_show`, `hds.gui.a11y`, `hds.gui.block_canvas`, `hds.gui.block_canvas_commands`, `hds.gui.block_dialogs`, `hds.gui.block_highlight`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.vocabulary` | R-ARCH-09, R-VIEW-04, R-NEWH-05, R-NEWH-06, R-VIEW-10, R-VIEW-12, R-VIEW-15, R-VISB-02, R-VISB-06, R-VISB-16 |
-| `hds.gui.block_highlight` | 30 | Highlight on the System tab (roadmap R57): which items of the block diagram stay as they are while the rest is drawn faint. | The block diagram, the Highlight choice, the links not built yet for the model shown | The items that a highlight of the System tab keeps as they are, and their counts (R57) | `hds.block_outputs`, `hds.blocks` | R-RED-16, R-VIEW-01, R-VIEW-02, R-VIEW-03, R-VIEW-04, R-VIEW-10, R-HF-61 |
-| `hds.gui.block_multi` | 30 | The page of the Properties (`hds.gui.block_properties`) when several items of the block diagram are selected (roadmap R69): the values they share, and one change for all of them. | Several selected blocks, links or subsystems of the block diagram | The values they share in the Properties; one change on each of them, one undo step | `hds.block_edit`, `hds.block_outputs`, `hds.blocks`, `hds.gui.block_canvas`, `hds.gui.block_editor`, `hds.gui.block_fields`, `hds.gui.block_properties`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.vocabulary` | R-MULTI-01, R-MULTI-02, R-MULTI-05, R-MULTI-06, R-MULTI-07, R-MULTI-08, R-VISC-13, R-HF-67, R-HF-68 |
-| `hds.gui.block_port_commands` | 30 | The ports of a block on the System tab: the connectors of its library device, added, edited and removed (a new library and a new device when the block has none), each one undo step that writes the device files back (a layer of `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`). | The block diagram, the library of its config | The ports of a block: connectors of its library device added, edited, removed | `hds.block_harness`, `hds.block_outputs`, `hds.block_ports`, `hds.block_verify`, `hds.gui.a11y`, `hds.gui.block_dialogs`, `hds.gui.block_editor_base`, `hds.gui.block_harness_commands`, `hds.gui.carry_dialog`, `hds.gui.strings`, `hds.library`, `hds.project_rename` | R-ARCH-09 |
-| `hds.gui.block_properties` | 30 | The Properties at the right of the block diagram editor on the System tab (`hds.gui.block_editor`): one page per kind of selected item (the diagram, a block, a frame, an interface, several items: `hds.gui.block_multi`), and the texts and icons of the block and interface types in its choice boxes. | The selected item of the block diagram, the types of the project | The Properties at the right of the System tab; each change one undo step | `hds.block_edit`, `hds.block_outputs`, `hds.block_verify`, `hds.blocks`, `hds.gui.block_canvas`, `hds.gui.block_editor`, `hds.gui.block_fields`, `hds.gui.block_multi`, `hds.gui.dialogs`, `hds.gui.icons`, `hds.gui.strings`, `hds.gui.theme`, `hds.vocabulary` | R-ARCH-10, R-RED-16, R-FLD-18, R-HF-37, R-FOLD-06, R-LINE-09, R-MULTI-01, R-HF-68, R-HF-58, R-HF-63 |
-| `hds.gui.carry_dialog` | 30 | The question after a rename that other files of the project follow (roadmap R43): the list of the values that would change (`hds.project_rename.Plan.lines`), then **Change them too** (the default) or **Only here**. | The plan of a rename that other sidecars follow (`hds.project_rename`) | The question with the list: Change them too or Only here | `hds.gui.a11y`, `hds.gui.strings`, `hds.project_rename` | R-REN-07, R-HF-33 |
-| `hds.gui.cell_table` | 30 | A small table of text cells: the authors and revisions of the Inspector and the pin table. | Rows of text cells, pasted cells | A table view; edits of cells | `hds.gui.strings`, `hds.gui.theme` | R-GUI-18, R-GUI-19, R-GUI-52, R-CFG-08 |
-| `hds.gui.command_search` | 30 | Help > Find command… (Ctrl+Shift+P): every command of the menus of a window, found by its name (POL-05). | The menus of the window | Help > Find command…: the commands found by name; the one chosen runs | `hds.gui.dialogs`, `hds.gui.strings` | R-UX-51, R-POL-08 |
-| `hds.gui.commands` | 30 | One undo stack for the whole editor. | Edits of the user | The document, its undo stack and signals | `hds.adapter`, `hds.files`, `hds.gui.strings`, `hds.meta`, `hds.yaml_writer` | R-GUI-01, R-GUI-03, R-FILE-05, R-PERF-02, R-GUI-23, R-GUI-54, R-GUI-72, R-GUI-73, R-GUI-74, R-UX-45, R-REN-08, R-HF-35, R-HF-33 |
-| `hds.gui.device_window` | 30 | The devices of the connector library in the Workbench (Insert > Devices…, `hds.library`). | A connector library folder, `config/library.json`, a device table (CSV, `.ods`), a KiCad netlist, the document | The devices, device and KiCad import windows; added device connectors; library device files (new, edited, saved from harness connectors) | `hds.config`, `hds.gui.a11y`, `hds.gui.cell_table`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme`, `hds.library`, `hds.yaml_writer` | R-GUI-21, R-GUI-22, R-GUI-30, R-GUI-31, R-GUI-32, R-GUI-33, R-VIS-06, R-LIB-53, R-HF-11, R-HF-12, R-HF-45, R-HF-36, R-HF-59 |
-| `hds.gui.dialog_commands` | 30 | The windows that the menus of the main window open: Add connector, Check, Check against ICD, Find, Find command, Go to, Project report, Export, Config, Types, Standards, the library, the devices, the requirements, Getting started and About. | The document, the config folder | The windows of the menus: Check, Find, Export, Config, Types, Library, About | `hds.blocks`, `hds.config`, `hds.gui.command_search`, `hds.gui.commands`, `hds.gui.device_window`, `hds.gui.dialogs`, `hds.gui.edit_commands`, `hds.gui.edit_dialogs`, `hds.gui.go_to`, `hds.gui.graphviz_check`, `hds.gui.library_window`, `hds.gui.lookup`, `hds.gui.requirements_dialog`, `hds.gui.standards_dialog`, `hds.gui.start_card`, `hds.gui.strings`, `hds.gui.types_dialog`, `hds.library`, `hds.meta`, `hds.project_rename`, `hds.reqs`, `hds.yaml_writer` | R-ARCH-06, R-UX-60, R-UX-61, R-UX-62, R-UX-63, R-UX-64, R-UX-65, R-HF-35, R-LIB-60, R-LIB-63 |
-| `hds.gui.dialogs` | 30 | The small windows of the Workbench. | The document, the config folder | Dialogs; exported files | `hds`, `hds.adapter`, `hds.config`, `hds.drc`, `hds.drc.parts`, `hds.export`, `hds.gui.a11y`, `hds.gui.commands`, `hds.gui.icons`, `hds.gui.lookup`, `hds.gui.strings`, `hds.gui.theme`, `hds.library`, `hds.mate_sheet`, `hds.meta`, `hds.ods`, `hds.project_report`, `hds.provenance`, `hds.verify_icd`, `hds.yaml_writer`, `wireviz` | R-CORE-30, R-ARCH-04, R-ARCH-05, R-OUT-02, R-GUI-06, R-GUI-09, R-GUI-16, R-DRC-01, R-CFG-01, R-CFG-04, R-OFF-03, R-GUI-70, R-GUI-71, R-GUI-78, R-OUT-04, R-OUT-06, R-OUT-07, R-OUT-10, R-OUT-12, R-GUI-80, R-GUI-83, R-GUI-89, R-GUI-91, R-GUI-92, R-GUI-93, R-GUI-94, R-GUI-95, R-GUI-96, R-GUI-97, R-GUI-98, R-GUI-99, R-REL-04, R-LIB-35, R-RPT-01, R-RPT-05, R-VIS-03, R-VIS-04, R-UX-30, R-UX-34, R-UX-01, R-UX-02, R-UX-03, R-UX-04, R-UX-05, R-UX-06, R-EXC-04, R-HF-43, R-HF-21, R-LIB-60, R-LIB-61, R-LIB-62, R-LIB-63, R-VISC-08, R-HF-64, R-HF-50 |
-| `hds.gui.edit_commands` | 30 | The edit commands of the main window: add a splice or solder joint, split a wire, copy, cut and paste, group and ungroup wires, delete, select all, connect, undo and redo, zoom (a layer of `hds.gui.main_window.MainWindow`, see `hds.gui.window_base`). | The document, the selection, the clipboard | Harness edits: add, copy, cut, paste, group, delete, connect, undo, zoom | `hds.clipboard`, `hds.gui.a11y`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.edit_dialogs`, `hds.gui.harness_canvas`, `hds.gui.pin_table`, `hds.gui.project_commands`, `hds.gui.strings`, `hds.meta`, `hds.yaml_writer` | R-ARCH-06, R-HF-29 |
-| `hds.gui.edit_dialogs` | 30 | Six small windows of the Workbench: New harness, Find, Open example, Connect by signal names, Connect pins and Add solder joint. | The document, the selection, the examples | The New harness, Find, Open example, Connect by signal names and Connect pins windows; edits | `hds.example_copy`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.lookup`, `hds.gui.strings`, `hds.gui.theme`, `hds.gui.wires_table`, `hds.signal_names`, `hds.vocabulary`, `hds.wires_io`, `hds.yaml_writer` | R-GUI-03, R-GUI-04, R-GUI-07, R-GUI-20, R-EX-06, R-CON-04, R-GUI-23, R-GUI-43, R-GUI-44, R-GUI-46, R-TYP-06, R-VIS-04, R-UX-23, R-UX-24, R-UX-25, R-UX-30, R-UX-31, R-SIG-05, R-UX-55, R-UX-56, R-UX-57, R-HF-18, R-HF-30 |
-| `hds.gui.file_commands` | 30 | The file commands of the main window: New, Open, Open recent, Save, Save As, Close, the lock files, the change on disk, the autosave copies and the copies of untitled work, the config folder of the open harness and its parts (a layer of `hds.gui.main_window.MainWindow`, see `hds.gui.window_base`). | Harness files, lock files, autosave copies, the config folder | New, Open, Save, Save As, Close; the parts and roles of the config | `hds.adapter`, `hds.block_tie`, `hds.blocks`, `hds.config`, `hds.files`, `hds.gui.a11y`, `hds.gui.carry_dialog`, `hds.gui.dialogs`, `hds.gui.edit_dialogs`, `hds.gui.icons`, `hds.gui.inspector`, `hds.gui.start_card`, `hds.gui.strings`, `hds.gui.tool_import_gui`, `hds.gui.untitled`, `hds.gui.window_base`, `hds.meta`, `hds.project_rename`, `hds.signal_names`, `hds.vocabulary`, `hds.yaml_writer` | R-ARCH-06, R-HF-44, R-HF-32, R-HF-33, R-HF-28, R-AIT-27, R-HF-65 |
-| `hds.gui.go_to` | 30 | Edit > Go to… (Ctrl+P): one box that finds a harness, a block, a link, a subsystem or a requirement ID of the project and opens it (roadmap R76). | The harnesses, block diagram and requirements of the project folder | Edit > Go to…: an item found by name; Enter opens it or shows it on the System tab | `hds.block_outputs`, `hds.blocks`, `hds.drc`, `hds.gui.command_search`, `hds.gui.dialogs`, `hds.gui.icons`, `hds.gui.strings`, `hds.meta`, `hds.pin_rows`, `hds.reqs` | R-UX-60, R-UX-61, R-UX-62, R-UX-63, R-UX-64, R-UX-65 |
-| `hds.gui.graphviz_check` | 30 | Tell whether Graphviz `dot` is installed. | The PATH | Whether Graphviz `dot` is installed | `hds.gui.strings` | — |
-| `hds.gui.harness_canvas` | 30 | The Harness tab: an open canvas with one block per connector and the wires between pins. | The document | The Harness tab; edits of the user | `hds.colours`, `hds.gui.commands`, `hds.gui.lookup`, `hds.gui.strings`, `hds.gui.theme`, `hds.gui.theme.tokens`, `hds.meta`, `hds.yaml_writer` | R-ARCH-04, R-ARCH-05, R-GUI-05, R-GUI-12, R-GUI-15, R-PERF-02, R-GUI-24, R-GUI-40, R-GUI-42, R-GUI-43, R-GUI-44, R-GUI-47, R-GUI-48, R-GUI-76, R-GUI-83, R-GUI-85, R-GUI-87, R-VIS-07, R-UX-12, R-UX-16, R-UX-45 |
-| `hds.gui.harness_fields` | 30 | Your own fields of the harnesses in the Workbench (roadmap R74). | The own fields of the harnesses (`harness_fields` of `config/types.json`) | Fields… of the Types window with Harness kinds chosen (R74) | `hds.gui.a11y`, `hds.gui.block_fields`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme`, `hds.gui.types_dialog`, `hds.types_edit`, `hds.vocabulary` | R-FLD-36, R-FLD-37, R-VISC-18, R-VISC-21, R-VISC-22 |
-| `hds.gui.icons` | 30 | The icons of the Workbench (the icon set of HDS 5.3): vector icons painted with QPainter. | The theme | Icons | `hds.gui.theme` | R-GUI-84, R-GUI-88, R-BLK-60, R-VIS-13, R-VIS-17, R-POL-06, R-BLK-84 |
-| `hds.gui.import_list_dialog` | 30 | The question before a list is read back into the block diagram (Diagram > Import list…, roadmap R62): the list of the changes (`hds.block_import.ListImport.lines`) first, then **Apply changes** or **Cancel**. | The changes of an import of a list (`hds.block_import`) | The window with the changes: Remove what the file does not list, Apply changes or Cancel | `hds.block_import`, `hds.gui.a11y`, `hds.gui.block_dialogs`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme` | R-BLIST-06, R-BLIST-08, R-VISB-01, R-VISB-07 |
-| `hds.gui.inspector` | 30 | The panel on the right: it edits what is selected. | The selection, the document | The panel on the right; edits | `hds.adapter`, `hds.blocks`, `hds.drc`, `hds.gui.a11y`, `hds.gui.cell_table`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.harness_fields`, `hds.gui.lookup`, `hds.gui.metadata`, `hds.gui.pin_table`, `hds.gui.strings`, `hds.gui.theme`, `hds.meta`, `hds.vocabulary`, `hds.yaml_writer` | R-ARCH-04, R-ARCH-05, R-GUI-06, R-GUI-08, R-GUI-16, R-GUI-17, R-GUI-18, R-GUI-19, R-PLAN-04, R-GUI-23, R-GUI-24, R-GUI-48, R-GUI-52, R-GUI-53, R-GUI-56, R-CFG-08, R-GUI-72, R-GUI-73, R-GUI-74, R-GUI-86, R-GUI-88, R-ACC-01, R-BLK-29, R-REQ-08, R-PRJ-37, R-TYP-06, R-TYP-09, R-VIS-05, R-UX-11, R-UX-13, R-UX-14, R-UX-15, R-REN-08, R-EXC-06, R-BLD-30, R-FLD-36, R-VISC-22 |
-| `hds.gui.library_users` | 30 | Where a library entry is used in the project, and its update in every harness (R68). | The library, the harnesses of the project folder, the document | The Used in line of the library window; the update list with ticks; written harnesses | `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme`, `hds.library`, `hds.library_users`, `hds.yaml_writer` | R-LIB-76, R-LIB-77, R-VISC-19, R-HF-65 |
-| `hds.gui.library_window` | 30 | The connector library window of the Workbench (`hds.library`). | A connector library folder, the document, the selection | The library window; added connectors; library entries | `hds.config`, `hds.drc`, `hds.gui.a11y`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.library_users`, `hds.gui.strings`, `hds.gui.theme`, `hds.library`, `hds.library_users`, `hds.yaml_writer` | R-LIB-02, R-GUI-25, R-GUI-45, R-LIB-33, R-LIB-41, R-VIS-06, R-UX-34, R-HF-26, R-HF-27, R-LIB-76, R-LIB-77 |
-| `hds.gui.lookup` | 30 | Look-ups on the document for the Workbench; they only read it. | The document | Found items, the items of a finding, filter choices, signal matches | `hds.block_outputs`, `hds.block_ports`, `hds.blocks`, `hds.drc`, `hds.gui.commands`, `hds.gui.strings`, `hds.signal_names`, `hds.yaml_writer` | R-GUI-03, R-GUI-05, R-GUI-06, R-GUI-07, R-GUI-09, R-CON-01, R-CON-02, R-CON-03, R-CFG-07, R-SIG-05, R-UX-53, R-UX-54, R-HF-18, R-FLD-12, R-PERF-07, R-HF-30 |
-| `hds.gui.main_window` | 30 | The main window of the Workbench. | The document, the layers of the window | The window: its widgets, signals, title, status bar and tabs | `hds.git_author`, `hds.gui.a11y`, `hds.gui.appicon`, `hds.gui.commands`, `hds.gui.harness_canvas`, `hds.gui.icons`, `hds.gui.inspector`, `hds.gui.pin_matrix_tab`, `hds.gui.preview_pane`, `hds.gui.recent`, `hds.gui.start_card`, `hds.gui.status_fields`, `hds.gui.strings`, `hds.gui.system_tab`, `hds.gui.theme`, `hds.gui.untitled`, `hds.gui.window_actions`, `hds.gui.window_base`, `hds.gui.wires_table`, `hds.vocabulary` | R-CORE-07, R-ARCH-06, R-ARCH-08, R-GUI-02, R-GUI-04, R-GUI-05, R-GUI-08, R-GUI-10, R-GUI-16, R-GUI-19, R-GUI-20, R-EX-06, R-FILE-03, R-FILE-05, R-LIB-02, R-GUI-21, R-GUI-23, R-GUI-24, R-GUI-25, R-GUI-40, R-GUI-41, R-GUI-42, R-GUI-43, R-GUI-44, R-GUI-46, R-GUI-50, R-GUI-54, R-GUI-56, R-CFG-08, R-GUI-70, R-GUI-71, R-GUI-73, R-GUI-75, R-GUI-76, R-GUI-77, R-GUI-80, R-GUI-82, R-GUI-84, R-GUI-85, R-GUI-87, R-GUI-91, R-GUI-93, R-GUI-95, R-BLK-10, R-BLK-25, R-BLK-27, R-BLK-28, R-BLK-29, R-RPT-01, R-TYP-06, R-STD-04, R-BLK-60, R-BLK-61, R-BLK-62, R-BLK-63, R-VIS-05, R-VIS-08, R-BLK-64, R-BLK-65, R-BLK-72, R-UX-31, R-UX-32, R-UX-33, R-VIS-17, R-UX-10, R-UX-12, R-UX-14, R-UX-15, R-UX-16, R-UX-42, R-UX-43, R-UX-48, R-UX-49, R-UX-50, R-UX-51, R-UX-45, R-UX-47, R-HOME-02, R-HOME-03, R-HOME-05, R-HOME-07, R-HOME-08, R-POL-03, R-POL-04, R-POL-07, R-POL-08, R-POL-09, R-AIT-02, R-SIG-05, R-REN-08, R-REN-09, R-LIB-53, R-REQ-30, R-UX-55, R-UX-56, R-UX-57, R-HF-15, R-HF-08, R-HF-09, R-HF-10, R-HF-69, R-HF-58, R-HF-59 |
-| `hds.gui.metadata` | 30 | The WireViz `metadata` block of the `.yml` file, as the Inspector edits it. | The document, the HTML templates of WireViz | The WireViz metadata of the `.yml`, edited | `hds.adapter`, `hds.gui.strings`, `hds.yaml_writer`, `wireviz` | R-GUI-18, R-EXC-06 |
-| `hds.gui.pin_matrix_tab` | 30 | The Pin matrix tab: the quick review table of the harness, read only. | The document | The Pin matrix tab: the quick review table | `hds.adapter`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme`, `hds.meta`, `hds.pin_matrix` | R-GUI-50, R-GUI-51, R-GUI-56, R-UX-27 |
-| `hds.gui.pin_table` | 30 | The pin table of one connector: in the Inspector when one connector is selected (`PinTablePanel`), and in a larger window that the button "Pin table…" of the Inspector opens (`PinTableDialog`, the same panel). | The document, pasted cells | The pin table of a connector (Inspector and window); edits | `hds.gui.cell_table`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.inspector`, `hds.gui.lookup`, `hds.gui.strings`, `hds.meta`, `hds.yaml_writer` | R-GUI-19, R-GUI-24, R-GUI-52, R-CFG-08, R-UX-26 |
-| `hds.gui.preview_pane` | 30 | The Preview tab: the WireViz diagram of the document, drawn by `wireviz.parse()`. | The document | The Preview tab: the SVG of `wireviz.parse()` | `hds.gui.commands`, `hds.gui.graphviz_check`, `hds.gui.icons`, `hds.gui.strings`, `hds.gui.theme`, `wireviz.wireviz` | R-CORE-01, R-CORE-30, R-BLD-16, R-GUI-81, R-UX-50, R-POL-05 |
-| `hds.gui.project_commands` | 30 | The project of the main window: the block diagram of its folder on the System tab, a new harness from links of the diagram, and the examples (a layer of `hds.gui.main_window.MainWindow`, see `hds.gui.window_base`). | The project folder, its block diagram, the examples | The System tab of a folder; a new harness from links; an example copy | `hds.blocks`, `hds.example_copy`, `hds.gui.block_editor`, `hds.gui.device_window`, `hds.gui.edit_dialogs`, `hds.gui.file_commands`, `hds.gui.inspector`, `hds.gui.strings`, `hds.gui.window_base`, `hds.yaml_writer` | R-ARCH-06, R-HF-58, R-HF-59 |
-| `hds.gui.recent` | 30 | The list of the files that the Workbench opened or saved last (File > Open recent and the start card), kept with `QSettings`. | The settings of the Workbench | The list of recent files and the pins | — | R-GUI-04, R-HOME-03 |
-| `hds.gui.requirements_dialog` | 30 | Design > Requirements…: the known requirement IDs of the project in the Workbench (example gap G5). | `config/requirements.csv` of the config folder | The Requirements window (Design > Requirements…); the file saved at each change, with its `.bak` | `hds.gui.a11y`, `hds.gui.carry_dialog`, `hds.gui.cell_table`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.project_rename`, `hds.reqs` | R-REQ-30, R-REQ-31, R-HF-13, R-HF-34 |
-| `hds.gui.standards_dialog` | 30 | Team standards (Design > Team standards…): save the config folder of the project as a standard of the team, or start a config folder from one (`hds.standards`). | The standards folder, the config folder of the project | Team standards saved or applied (Design > Team standards…) | `hds.gui.a11y`, `hds.gui.dialogs`, `hds.gui.recent`, `hds.gui.strings`, `hds.standards` | R-STD-04, R-VIS-04 |
-| `hds.gui.start_card` | 30 | The home screen of the Workbench: the start card on the empty Harness tab. | The recent and pinned files, their dates on the disk, the kept work, the examples | The home screen on the empty Harness tab: the rows that open the last work | `hds.adapter`, `hds.blocks`, `hds.files`, `hds.gui.appicon`, `hds.gui.icons`, `hds.gui.recent`, `hds.gui.strings`, `hds.gui.theme`, `hds.gui.theme.tokens`, `hds.gui.untitled`, `hds.meta`, `hds.yaml_writer` | R-HOME-01, R-HOME-02, R-HOME-03, R-HOME-04, R-HOME-05, R-HOME-06, R-HOME-07 |
-| `hds.gui.status_fields` | 30 | The permanent fields at the right of the status bar (POL-06): the mode while one is on (Wire mode, Link mode), what is selected ("2 connectors, 3 wires selected") and the zoom ("100 %"). | The selection, the mode and the zoom of the tab that shows | The permanent fields of the status bar | `hds.gui.commands`, `hds.gui.strings`, `hds.gui.theme` | R-POL-09 |
-| `hds.gui.strings` | 30 | Every text that the Workbench shows: window titles, menus, buttons, labels, tooltips, place holders, status bar messages, undo texts and the texts of the question boxes. | — | Every text that the Workbench shows | — | R-GUI-14, R-GUI-17, R-EX-06, R-CON-04, R-GUI-30, R-GUI-33, R-GUI-46, R-GUI-56, R-CFG-08, R-GUI-71, R-GUI-72, R-GUI-74, R-GUI-75, R-GUI-86, R-GUI-91, R-GUI-99, R-LIB-41, R-ACC-01, R-REQ-08, R-REQ-18, R-RPT-01, R-RPT-05, R-BLK-53, R-PRJ-37, R-VIS-06, R-UX-24, R-UX-03, R-UX-48, R-BLK-75, R-POL-07, R-BLK-88, R-BLK-91, R-BLK-95, R-AIT-07, R-AIT-12, R-AIT-13, R-AIT-14, R-RED-05, R-RED-16, R-SUB-08, R-UX-53, R-HF-14, R-HF-03, R-HF-43, R-VIEW-05, R-HF-34, R-HF-35, R-HF-36, R-HF-21, R-HF-39, R-PDF-06, R-LIB-60, R-LIB-76, R-LINE-08, R-LINE-09, R-AIT-26, R-MULTI-04, R-VIEW-11, R-VISC-17, R-HF-69, R-HF-56, R-HF-57, R-VISB-11, R-VISB-16 |
-| `hds.gui.system_tab` | 30 | The System tab of the Workbench: the block diagram of the project, where the systems engineer draws it and the AIT engineer and the harness designer build from it, in one view. | The block diagram and the harnesses of the project folder | The System tab: the block diagram as the canvas of the harness work | `hds.blocks`, `hds.gui.block_editor`, `hds.gui.block_editor_base`, `hds.gui.strings`, `hds.gui.theme`, `hds.vocabulary` | R-BLK-64, R-BLK-65, R-BLK-66, R-BLK-67, R-BLK-69, R-BLK-71, R-BLK-72, R-REN-09, R-PERF-07, R-HF-58 |
-| `hds.gui.theme` | 30 | The look of the Workbench (the design of HDS 5.3): tokens, palette, style sheet, widget style, bundled fonts and the manager that follows the light or dark scheme of the system. | The colour scheme of the system | The look of the Workbench | `hds.gui.theme.manager`, `hds.gui.theme.palette`, `hds.gui.theme.qss` | — |
-| `hds.gui.theme.fonts` | 30 | The bundled fonts: Inter for the interface and JetBrains Mono for IDs, pin numbers and paths. | The bundled fonts (package data) | The font families | `hds.gui`, `hds.gui.theme.tokens` | — |
-| `hds.gui.theme.manager` | 30 | The theme manager: light or dark (following the system), the fonts and the units. | The colour scheme of the system | The applied theme | `hds.gui.theme.fonts`, `hds.gui.theme.palette`, `hds.gui.theme.qss`, `hds.gui.theme.style`, `hds.gui.theme.tokens` | R-POL-02 |
-| `hds.gui.theme.palette` | 30 | The token-to-palette table and the `QPalette` built from it. | The tokens | `QPalette` | — | — |
-| `hds.gui.theme.qss` | 30 | The application style sheet, generated from the tokens. | The tokens | The style sheet | `hds.gui`, `hds.gui.theme.palette`, `hds.gui.theme.tokens` | R-VIS-01, R-VIS-13, R-VISB-12 |
-| `hds.gui.theme.style` | 30 | The widget style: Fusion, with check boxes and radio buttons drawn from the palette, and the gaps of layouts on the 4 px grid of the tokens. | The palette | The widget style | `hds.gui.theme.tokens` | R-VIS-02, R-POL-01 |
-| `hds.gui.theme.tokens` | 30 | Design tokens: the one source of every colour, type size, gap and radius of the Workbench. | — | Colours, type sizes, gaps and radii | — | R-GUI-12, R-POL-01, R-POL-02 |
-| `hds.gui.tool_import_gui` | 30 | File > Import of the Workbench: the harness files and the part templates of the tool format (`hds.tool_import`; the format is in its module text). | A harness file, templates and library folders of the tool format | File > Import: a new unsaved harness, library entries, the notes | `hds.adapter`, `hds.config`, `hds.gui.a11y`, `hds.gui.file_commands`, `hds.gui.recent`, `hds.gui.strings`, `hds.library`, `hds.meta`, `hds.tool_import`, `hds.yaml_writer` | R-GUI-54, R-GUI-55, R-GUI-90, R-AIT-02, R-AIT-05, R-AIT-06, R-AIT-07, R-AIT-12, R-AIT-13, R-AIT-14, R-HF-14, R-HF-16, R-AIT-25, R-AIT-26, R-AIT-27 |
-| `hds.gui.types_dialog` | 30 | Types of the project (Diagram > Types of the project… on the System tab, Design > Types of the project… of the Workbench): the block types, models, interface types, harness kinds and pin terminations of a project. | `config/types.json` and the files of a project that use its names | The Types window: added, changed, renamed and removed types, carried through the files | `hds.block_icons`, `hds.gui.a11y`, `hds.gui.block_fields`, `hds.gui.dialogs`, `hds.gui.harness_fields`, `hds.gui.icons`, `hds.gui.strings`, `hds.gui.theme`, `hds.types_edit`, `hds.vocabulary` | R-TYP-06, R-TYP-09, R-VIS-04, R-TYP-12, R-EXC-05, R-FLD-11, R-LINE-08, R-FLD-37, R-VISC-09, R-VISC-10 |
-| `hds.gui.untitled` | 30 | The autosave copy of a harness that has no file name yet (AUD-34, decision D16). | The document of a harness without a file name | Its autosave copy in the settings folder; the kept copies the start card offers | `hds.files`, `hds.gui.recent`, `hds.yaml_writer` | R-GUI-82 |
-| `hds.gui.window_actions` | 30 | The actions of the main window and where they show: the action table (text, key, icon), the menus, the toolbar and how it fits its width, View > a tab, and the state of Undo and Redo (a layer of `hds.gui.main_window.MainWindow`, see `hds.gui.window_base`). | The commands of the window layers | The actions, the menus, the toolbar and its fit to the width | `hds.gui.a11y`, `hds.gui.dialog_commands`, `hds.gui.icons`, `hds.gui.preview_pane`, `hds.gui.strings`, `hds.gui.theme`, `hds.gui.tool_import_gui`, `hds.gui.window_base` | R-ARCH-06, R-UX-60, R-UX-61, R-UX-62, R-UX-63, R-UX-64, R-UX-65, R-HF-69 |
-| `hds.gui.window_base` | 30 | The state of the main window of the Workbench and what every part of it needs. | The document | The state of the window; messages, errors, the Show box, the registry of its windows | `hds.files`, `hds.gui.a11y`, `hds.gui.block_editor`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.harness_canvas`, `hds.gui.inspector`, `hds.gui.lookup`, `hds.gui.pin_matrix_tab`, `hds.gui.preview_pane`, `hds.gui.recent`, `hds.gui.start_card`, `hds.gui.status_fields`, `hds.gui.strings`, `hds.gui.system_tab`, `hds.gui.theme`, `hds.gui.untitled`, `hds.gui.wires_table`, `hds.vocabulary` | R-ARCH-06 |
-| `hds.gui.wires_table` | 30 | The Wires tab: one row per wire, the columns of `hds.wires_io.COLUMNS`. | The document, pasted rows | The Wires tab; edits; copied rows | `hds.adapter`, `hds.clipboard`, `hds.config`, `hds.gui.commands`, `hds.gui.strings`, `hds.gui.theme`, `hds.wires_io`, `hds.yaml_writer` | R-CFG-03, R-PERF-02, R-GUI-41, R-GUI-47, R-GUI-70, R-GUI-72, R-GUI-74, R-GUI-75, R-GUI-86, R-VIS-06, R-UX-20, R-UX-21, R-UX-22, R-UX-23, R-UX-40, R-UX-41, R-UX-44, R-HF-08 |
+| `hds.gui` | 31 | The hds desktop editor (PySide6). | — | The text shown when Qt is missing | — | R-BLD-24 |
+| `hds.gui.a11y` | 31 | Accessible names: each control of the Workbench has one, for screen readers. | The widgets of a window | The accessible names of its controls | — | R-GUI-15 |
+| `hds.gui.add_connector_dialog` | 31 | The window Add connector: a connector from the parts list or the library, or a new one. | The document, the parts list, the library | A new connector in the document | `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme`, `hds.library`, `hds.yaml_writer` | R-ARCH-16 |
+| `hds.gui.app` | 31 | Start the Workbench: `harness-design-studio-gui [file.yml]` or `harness-design-studio gui [file.yml]` (short aliases: `hds-gui`, `hds gui`). | Command line arguments | The running Workbench | `hds.export`, `hds.gui`, `hds.gui.a11y`, `hds.gui.appicon`, `hds.gui.main_window`, `hds.gui.strings`, `hds.gui.theme`, `hds.gui.untitled` | R-CLI-08, R-OUT-09, R-GUI-88, R-BLK-62, R-VIS-08 |
+| `hds.gui.appicon` | 31 | The application icon and logo (the logo of HDS 5.3). | The logo (package data) | The window icon and the logo | `hds.gui` | — |
+| `hds.gui.block_canvas` | 31 | The canvas of the block diagram editor on the System tab (`hds.gui.block_editor`), draw.io-like. | The block diagram (`Diagram`), the mouse and the keys | The canvas of the block diagram (the drawing of `blocks export`); the edits it asks for | `hds.block_edit`, `hds.block_outputs`, `hds.block_ports`, `hds.blocks`, `hds.gui.strings`, `hds.gui.theme` | R-BLK-11, R-BLK-13, R-BLK-14, R-BLK-25, R-BLK-44, R-BLK-66, R-BLK-69, R-BLK-70, R-VIS-09, R-VIS-12, R-VIS-15, R-UX-46, R-BLK-77, R-BLK-84, R-BLK-87, R-BLK-88, R-BLK-89, R-PORT-03, R-PORT-05, R-VIEW-01, R-VIEW-06, R-VIEW-08, R-FOLD-07, R-VISC-15, R-HF-61 |
+| `hds.gui.block_canvas_commands` | 31 | The edits of the block diagram on the System tab: a change of the Properties, a new block, frame or link (also one dropped on empty ground), Add copies…, Insert subsystem…, a rename and the sidecars that follow it, delete (asking first for a link that a harness builds), Select all, Align, one change on several selected items (R69), Copy, Cut, Paste, the lines and their bend points. | The block diagram, the selection, the clipboard, a block diagram file to insert | Diagram edits: add, link, copies, insert, rename (and the sidecars that follow), delete, align, copy, cut, paste, lines, bend points | `hds.block_edit`, `hds.block_harness`, `hds.block_outputs`, `hds.block_ports`, `hds.block_verify`, `hds.blocks`, `hds.gui.a11y`, `hds.gui.block_canvas`, `hds.gui.block_dialogs`, `hds.gui.block_editor_base`, `hds.gui.carry_dialog`, `hds.gui.strings`, `hds.project_rename` | R-ARCH-09, R-BLK-90, R-BLK-93, R-BLK-95, R-RED-16, R-FOLD-06, R-MULTI-03, R-MULTI-04, R-HF-68, R-HF-56, R-HF-57, R-PASTE-01, R-PASTE-02, R-PASTE-03, R-PASTE-04 |
+| `hds.gui.block_dialogs` | 31 | The small windows of the block diagram editor (`hds.gui.block_editor`) that ask before a larger change: *Add copies…* (redundant copies of a block, roadmap R38) and *Insert subsystem…* (a subsystem of another `system.blocks.yaml`, roadmap R39). | The block diagram, the selected block; a block diagram file to insert a subsystem of | Add copies… and Insert subsystem…: what will be added and the names, before any change | `hds.block_edit`, `hds.blocks`, `hds.gui.a11y`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme` | R-RED-01, R-RED-02, R-RED-04, R-RED-17, R-SUB-03, R-SUB-04, R-SUB-05, R-SUB-06, R-PORT-01, R-VISC-20 |
+| `hds.gui.block_editor` | 31 | The block diagram of a project, edited in place on the System tab of the Workbench (R25, R26; since 6.21 no window of its own). | `system.blocks.yaml` of a project folder, the layers of the editor | The block diagram editor on the System tab: its widgets, signals and head | `hds.blocks`, `hds.connection_list`, `hds.gui.a11y`, `hds.gui.block_canvas`, `hds.gui.block_editor_actions`, `hds.gui.block_editor_base`, `hds.gui.block_properties`, `hds.gui.strings`, `hds.gui.theme`, `hds.vocabulary` | R-ARCH-09, R-ARCH-11, R-DOC-06, R-BLK-10, R-BLK-12, R-BLK-14, R-BLK-15, R-BLK-16, R-BLK-17, R-BLK-18, R-BLK-19, R-BLK-25, R-BLK-27, R-BLK-28, R-BLK-44, R-REQ-18, R-REQ-19, R-BLK-53, R-TYP-06, R-BLK-66, R-BLK-69, R-BLK-71, R-BLK-72, R-VIS-13, R-VIS-14, R-VIS-16, R-VIS-17, R-UX-46, R-BLK-75, R-POL-03, R-POL-06, R-BLK-84, R-BLK-87, R-BLK-88, R-RED-01, R-RED-05, R-RED-06, R-SUB-01, R-SUB-06, R-SUB-07, R-SUB-08, R-REN-07, R-PORT-01, R-PORT-03, R-PORT-04, R-PORT-05, R-UX-54, R-UX-55, R-HF-19, R-HF-01, R-HF-03, R-HF-04, R-HF-05, R-HF-06, R-HF-07, R-FLD-10, R-TST-06, R-PERF-07, R-PERF-08, R-HF-43, R-VIEW-06, R-VISB-04 |
+| `hds.gui.block_editor_actions` | 31 | The actions of the block diagram editor and where they show: the action table (text, key, icon), the Diagram menu of the Workbench, the toolbar and how it fits its width; the Highlight menu (roadmap R57); Export (picture, subsystem picture, list, copy as picture) and Check (a layer of `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`). | The block diagram | The actions, the Diagram menu and the toolbar of the editor; SVG, PNG, the list, Check | `hds.block_edit`, `hds.block_import`, `hds.block_outputs`, `hds.block_ports`, `hds.block_tie`, `hds.block_verify`, `hds.blocks`, `hds.files`, `hds.gui.a11y`, `hds.gui.block_editor_base`, `hds.gui.block_file_commands`, `hds.gui.block_highlight`, `hds.gui.block_properties`, `hds.gui.carry_dialog`, `hds.gui.dialogs`, `hds.gui.icons`, `hds.gui.import_list_dialog`, `hds.gui.strings`, `hds.gui.theme` | R-ARCH-09, R-BLK-90, R-RED-16, R-VIEW-01, R-VIEW-02, R-VIEW-07, R-HF-39, R-FOLD-06, R-PDF-05, R-PDF-06, R-BLIST-01, R-BLIST-08, R-NEWH-05, R-VIEW-10, R-VIEW-15, R-HF-54, R-VISB-05, R-VISB-11 |
+| `hds.gui.block_editor_base` | 31 | The state of the block diagram editor on the System tab and what every part of it needs. | The block diagram, the harnesses of its folder | The state of the editor; the head, the selection, the status of the planned links, the undo steps | `hds.adapter`, `hds.block_changes`, `hds.block_edit`, `hds.block_outputs`, `hds.block_ports`, `hds.block_tie`, `hds.block_verify`, `hds.blocks`, `hds.config`, `hds.connection_list`, `hds.files`, `hds.gui.a11y`, `hds.gui.block_canvas`, `hds.gui.block_highlight`, `hds.gui.block_properties`, `hds.gui.carry_dialog`, `hds.gui.dialogs`, `hds.gui.lookup`, `hds.gui.strings`, `hds.library`, `hds.ods`, `hds.project_rename`, `hds.reqs`, `hds.vocabulary` | R-ARCH-09, R-ARCH-10, R-BLK-95, R-VIEW-01, R-VIEW-02, R-VIEW-05, R-VIEW-07, R-HF-22, R-HF-25, R-HF-30, R-FOLD-07, R-VIEW-11, R-VIEW-13, R-HF-69, R-VISB-03, R-VISB-04 |
+| `hds.gui.block_fields` | 31 | Your own fields of blocks and links in the Workbench (roadmap R48). | The own fields of a block or interface type (`config/types.json`), the selected item | The field rows of the System tab side panel; Fields… of the Types window (R48) | `hds.blocks`, `hds.gui.a11y`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.types_dialog`, `hds.types_edit`, `hds.vocabulary` | R-FLD-10, R-FLD-11, R-FLD-19, R-HF-37, R-HF-38, R-MULTI-02, R-HF-67 |
+| `hds.gui.block_file_commands` | 31 | The file of the block diagram: the lock of another Workbench and Edit anyway, read, read again after a change on disk, every change written at once (the first write keeps the file as opened in `system.blocks.yaml.bak`), close; and the types of the project (`config/types.json`) with Types… (a layer of `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`). | `system.blocks.yaml`, its lock file, `config/types.json` | The diagram read, read again and written at once, with the `.bak` of the file as opened; Types… | `hds.block_edit`, `hds.blocks`, `hds.files`, `hds.gui.block_editor_base`, `hds.gui.block_port_commands`, `hds.gui.block_properties`, `hds.gui.strings`, `hds.gui.types_dialog` | R-ARCH-09, R-HF-39 |
+| `hds.gui.block_harness_commands` | 31 | The harnesses of the links of the block diagram: Show (the status per model), the harness open in the Workbench, Highlight (roadmap R57), a double-click on a link, Open harness, New harness…, Implement in open harness and a drag from a port that builds a planned link (a layer of `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`). | The block diagram, the harnesses of its folder, the library of its config | Show, open a harness of a link, New harness…, Implement in open harness | `hds.block_changes`, `hds.block_harness`, `hds.block_outputs`, `hds.block_ports`, `hds.block_verify`, `hds.blocks`, `hds.git_show`, `hds.gui.a11y`, `hds.gui.block_canvas`, `hds.gui.block_canvas_commands`, `hds.gui.block_dialogs`, `hds.gui.block_highlight`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.vocabulary` | R-ARCH-09, R-VIEW-04, R-NEWH-05, R-NEWH-06, R-VIEW-10, R-VIEW-12, R-VIEW-15, R-VISB-02, R-VISB-06, R-VISB-16 |
+| `hds.gui.block_highlight` | 31 | Highlight on the System tab (roadmap R57): which items of the block diagram stay as they are while the rest is drawn faint. | The block diagram, the Highlight choice, the links not built yet for the model shown | The items that a highlight of the System tab keeps as they are, and their counts (R57) | `hds.block_outputs`, `hds.blocks` | R-RED-16, R-VIEW-01, R-VIEW-02, R-VIEW-03, R-VIEW-04, R-VIEW-10, R-HF-61 |
+| `hds.gui.block_multi` | 31 | The page of the Properties (`hds.gui.block_properties`) when several items of the block diagram are selected (roadmap R69): the values they share, and one change for all of them. | Several selected blocks, links or subsystems of the block diagram | The values they share in the Properties; one change on each of them, one undo step | `hds.block_edit`, `hds.block_outputs`, `hds.blocks`, `hds.gui.block_canvas`, `hds.gui.block_editor`, `hds.gui.block_fields`, `hds.gui.block_properties`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.vocabulary` | R-MULTI-01, R-MULTI-02, R-MULTI-05, R-MULTI-06, R-MULTI-07, R-MULTI-08, R-VISC-13, R-HF-67, R-HF-68 |
+| `hds.gui.block_port_commands` | 31 | The ports of a block on the System tab: the connectors of its library device, added, edited and removed (a new library and a new device when the block has none), each one undo step that writes the device files back (a layer of `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`). | The block diagram, the library of its config | The ports of a block: connectors of its library device added, edited, removed | `hds.block_harness`, `hds.block_outputs`, `hds.block_ports`, `hds.block_verify`, `hds.gui.a11y`, `hds.gui.block_dialogs`, `hds.gui.block_editor_base`, `hds.gui.block_harness_commands`, `hds.gui.carry_dialog`, `hds.gui.strings`, `hds.library`, `hds.project_rename` | R-ARCH-09 |
+| `hds.gui.block_properties` | 31 | The Properties at the right of the block diagram editor on the System tab (`hds.gui.block_editor`): one page per kind of selected item (the diagram, a block, a frame, an interface, several items: `hds.gui.block_multi`), and the texts and icons of the block and interface types in its choice boxes. | The selected item of the block diagram, the types of the project | The Properties at the right of the System tab; each change one undo step | `hds.block_edit`, `hds.block_outputs`, `hds.block_verify`, `hds.blocks`, `hds.gui.block_canvas`, `hds.gui.block_editor`, `hds.gui.block_fields`, `hds.gui.block_multi`, `hds.gui.dialogs`, `hds.gui.icons`, `hds.gui.strings`, `hds.gui.theme`, `hds.vocabulary` | R-ARCH-10, R-RED-16, R-FLD-18, R-HF-37, R-FOLD-06, R-LINE-09, R-MULTI-01, R-HF-68, R-HF-58, R-HF-63 |
+| `hds.gui.carry_dialog` | 31 | The question after a rename that other files of the project follow (roadmap R43): the list of the values that would change (`hds.project_rename.Plan.lines`), then **Change them too** (the default) or **Only here**. | The plan of a rename that other sidecars follow (`hds.project_rename`) | The question with the list: Change them too or Only here | `hds.gui.a11y`, `hds.gui.strings`, `hds.project_rename` | R-REN-07, R-HF-33 |
+| `hds.gui.cell_table` | 31 | A small table of text cells: the authors and revisions of the Inspector and the pin table. | Rows of text cells, pasted cells | A table view; edits of cells | `hds.gui.strings`, `hds.gui.theme` | R-GUI-18, R-GUI-19, R-GUI-52, R-CFG-08 |
+| `hds.gui.check_dialog` | 31 | The Check window (the design rules of the harness) and the window that waives a finding. | The document, the rule report | The Check window; waivers in the sidecar | `hds.adapter`, `hds.config`, `hds.drc`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.icons`, `hds.gui.lookup`, `hds.gui.strings`, `hds.gui.theme`, `hds.meta`, `hds.yaml_writer` | R-ARCH-16 |
+| `hds.gui.command_search` | 31 | Help > Find command… (Ctrl+Shift+P): every command of the menus of a window, found by its name (POL-05). | The menus of the window | Help > Find command…: the commands found by name; the one chosen runs | `hds.gui.dialogs`, `hds.gui.strings` | R-UX-51, R-POL-08 |
+| `hds.gui.commands` | 31 | One undo stack for the whole editor. | Edits of the user | The document, its undo stack and signals | `hds.adapter`, `hds.files`, `hds.gui.strings`, `hds.meta`, `hds.yaml_writer` | R-GUI-01, R-GUI-03, R-FILE-05, R-PERF-02, R-GUI-23, R-GUI-54, R-GUI-72, R-GUI-73, R-GUI-74, R-UX-45, R-REN-08, R-HF-35, R-HF-33 |
+| `hds.gui.config_dialog` | 31 | The Config window: the config folder of the harness, its files, parts list and library. | The config folder, a parts list | Config files, the merged parts list | `hds.config`, `hds.drc.parts`, `hds.gui.a11y`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme` | R-ARCH-16 |
+| `hds.gui.device_window` | 31 | The devices of the connector library in the Workbench (Insert > Devices…, `hds.library`). | A connector library folder, `config/library.json`, a device table (CSV, `.ods`), a KiCad netlist, the document | The devices, device and KiCad import windows; added device connectors; library device files (new, edited, saved from harness connectors) | `hds.config`, `hds.gui.a11y`, `hds.gui.cell_table`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme`, `hds.library`, `hds.yaml_writer` | R-GUI-21, R-GUI-22, R-GUI-30, R-GUI-31, R-GUI-32, R-GUI-33, R-VIS-06, R-LIB-53, R-HF-11, R-HF-12, R-HF-45, R-HF-36, R-HF-59 |
+| `hds.gui.dialog_commands` | 31 | The windows that the menus of the main window open: Add connector, Check, Check against ICD, Find, Find command, Go to, Project report, Export, Config, Types, Standards, the library, the devices, the requirements, the user manual (F1) and About. | The document, the config folder | The windows of the menus: Check, Find, Export, Config, Types, Library, About | `hds.blocks`, `hds.config`, `hds.gui.add_connector_dialog`, `hds.gui.check_dialog`, `hds.gui.command_search`, `hds.gui.commands`, `hds.gui.config_dialog`, `hds.gui.device_window`, `hds.gui.dialogs`, `hds.gui.edit_commands`, `hds.gui.edit_dialogs`, `hds.gui.export_dialog`, `hds.gui.go_to`, `hds.gui.graphviz_check`, `hds.gui.icd_dialog`, `hds.gui.library_window`, `hds.gui.lookup`, `hds.gui.manual_window`, `hds.gui.project_export_dialog`, `hds.gui.report_dialog`, `hds.gui.requirements_dialog`, `hds.gui.standards_dialog`, `hds.gui.start_card`, `hds.gui.strings`, `hds.gui.types_dialog`, `hds.library`, `hds.meta`, `hds.project_rename`, `hds.reqs`, `hds.yaml_writer` | R-ARCH-06, R-UX-60, R-UX-61, R-UX-62, R-UX-63, R-UX-64, R-UX-65, R-HF-35, R-LIB-60, R-LIB-63, R-HELP-01, R-HELP-03, R-HOME-11, R-PEXP-06 |
+| `hds.gui.dialogs` | 31 | The small windows of the Workbench: their base `Dialog`, `TextDialog` and the helpers they share. | Texts, the document, the config folder | The base of the dialogs, the text window, the helpers of the dialogs | `hds`, `hds.adapter`, `hds.gui.a11y`, `hds.gui.commands`, `hds.gui.icons`, `hds.gui.strings`, `hds.gui.theme`, `hds.meta`, `hds.yaml_writer`, `wireviz` | R-CORE-30, R-ARCH-04, R-ARCH-05, R-ARCH-16, R-ARCH-17, R-OUT-02, R-GUI-06, R-GUI-09, R-GUI-16, R-DRC-01, R-CFG-01, R-CFG-04, R-OFF-03, R-GUI-70, R-GUI-71, R-GUI-78, R-OUT-04, R-OUT-06, R-OUT-07, R-OUT-10, R-OUT-12, R-GUI-80, R-GUI-83, R-GUI-89, R-GUI-91, R-GUI-92, R-GUI-93, R-GUI-94, R-GUI-95, R-GUI-96, R-GUI-97, R-GUI-98, R-GUI-99, R-REL-04, R-LIB-35, R-RPT-01, R-RPT-05, R-VIS-03, R-VIS-04, R-UX-30, R-UX-34, R-UX-01, R-UX-02, R-UX-03, R-UX-04, R-UX-05, R-UX-06, R-EXC-04, R-HF-43, R-HF-21, R-LIB-60, R-LIB-61, R-LIB-62, R-LIB-63, R-VISC-08, R-HF-64, R-HF-50 |
+| `hds.gui.edit_commands` | 31 | The edit commands of the main window: add a splice or solder joint, split a wire, copy, cut and paste, group and ungroup wires, delete, select all, connect, undo and redo, zoom (a layer of `hds.gui.main_window.MainWindow`, see `hds.gui.window_base`). | The document, the selection, the clipboard | Harness edits: add, copy, cut, paste, group, delete, connect, undo, zoom | `hds.clipboard`, `hds.gui.a11y`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.edit_dialogs`, `hds.gui.harness_canvas`, `hds.gui.pin_table`, `hds.gui.project_commands`, `hds.gui.strings`, `hds.meta`, `hds.yaml_writer` | R-ARCH-06, R-HF-29 |
+| `hds.gui.edit_dialogs` | 31 | Six small windows of the Workbench: New harness, Find, Open example, Connect by signal names, Connect pins and Add solder joint. | The document, the selection, the examples | The New harness, Find, Open example, Connect by signal names and Connect pins windows; edits | `hds.example_copy`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.lookup`, `hds.gui.strings`, `hds.gui.theme`, `hds.gui.wires_table`, `hds.signal_names`, `hds.vocabulary`, `hds.wires_io`, `hds.yaml_writer` | R-GUI-03, R-GUI-04, R-GUI-07, R-GUI-20, R-EX-06, R-CON-04, R-GUI-23, R-GUI-43, R-GUI-44, R-GUI-46, R-TYP-06, R-VIS-04, R-UX-23, R-UX-24, R-UX-25, R-UX-30, R-UX-31, R-SIG-05, R-UX-55, R-UX-56, R-UX-57, R-HF-18, R-HF-30 |
+| `hds.gui.export_dialog` | 31 | The Export window: every output of the harness, written in a worker thread. | The document, the output folder | Exported files | `hds.adapter`, `hds.config`, `hds.drc`, `hds.export`, `hds.gui.a11y`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme`, `hds.ods`, `hds.provenance` | R-ARCH-16 |
+| `hds.gui.file_commands` | 31 | The file commands of the main window: New, Open, Open recent, Save, Save As, Close, the lock files, the change on disk, the autosave copies and the copies of untitled work, the config folder of the open harness and its parts (a layer of `hds.gui.main_window.MainWindow`, see `hds.gui.window_base`). | Harness files, lock files, autosave copies, the config folder | New, Open, Save, Save As, Close; the parts and roles of the config | `hds.adapter`, `hds.block_tie`, `hds.blocks`, `hds.config`, `hds.files`, `hds.gui.a11y`, `hds.gui.add_connector_dialog`, `hds.gui.carry_dialog`, `hds.gui.edit_dialogs`, `hds.gui.icons`, `hds.gui.inspector`, `hds.gui.start_card`, `hds.gui.strings`, `hds.gui.tool_import_gui`, `hds.gui.untitled`, `hds.gui.window_base`, `hds.meta`, `hds.project_rename`, `hds.signal_names`, `hds.vocabulary`, `hds.yaml_writer` | R-ARCH-06, R-HF-44, R-HF-32, R-HF-33, R-HF-28, R-AIT-27, R-HF-65 |
+| `hds.gui.go_to` | 31 | Edit > Go to… (Ctrl+P): one box that finds a harness, a block, a link, a subsystem or a requirement ID of the project and opens it (roadmap R76). | The harnesses, block diagram and requirements of the project folder | Edit > Go to…: an item found by name; Enter opens it or shows it on the System tab | `hds.block_outputs`, `hds.blocks`, `hds.drc`, `hds.gui.command_search`, `hds.gui.dialogs`, `hds.gui.icons`, `hds.gui.strings`, `hds.meta`, `hds.pin_rows`, `hds.reqs` | R-UX-60, R-UX-61, R-UX-62, R-UX-63, R-UX-64, R-UX-65 |
+| `hds.gui.graphviz_check` | 31 | Tell whether Graphviz `dot` is installed. | The PATH | Whether Graphviz `dot` is installed | `hds.gui.strings` | — |
+| `hds.gui.harness_canvas` | 31 | The Harness tab: an open canvas with one block per connector and the wires between pins. | The document | The Harness tab; edits of the user | `hds.colours`, `hds.gui.commands`, `hds.gui.lookup`, `hds.gui.strings`, `hds.gui.theme`, `hds.gui.theme.tokens`, `hds.meta`, `hds.yaml_writer` | R-ARCH-04, R-ARCH-05, R-GUI-05, R-GUI-12, R-GUI-15, R-PERF-02, R-GUI-24, R-GUI-40, R-GUI-42, R-GUI-43, R-GUI-44, R-GUI-47, R-GUI-48, R-GUI-76, R-GUI-83, R-GUI-85, R-GUI-87, R-VIS-07, R-UX-12, R-UX-16, R-UX-45 |
+| `hds.gui.harness_fields` | 31 | Your own fields of the harnesses in the Workbench (roadmap R74). | The own fields of the harnesses (`harness_fields` of `config/types.json`) | Fields… of the Types window with Harness kinds chosen (R74) | `hds.gui.a11y`, `hds.gui.block_fields`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme`, `hds.gui.types_dialog`, `hds.types_edit`, `hds.vocabulary` | R-FLD-36, R-FLD-37, R-VISC-18, R-VISC-21, R-VISC-22 |
+| `hds.gui.icd_dialog` | 31 | The window Check against ICD: the harness against an ICD wire list or a KiCad netlist. | The document, an ICD wire list or a KiCad netlist | The differences in the window | `hds.config`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.icons`, `hds.gui.lookup`, `hds.gui.strings`, `hds.verify_icd` | R-ARCH-16 |
+| `hds.gui.icons` | 31 | The icons of the Workbench (the icon set of HDS 5.3): vector icons painted with QPainter. | The theme | Icons | `hds.gui.theme` | R-GUI-84, R-GUI-88, R-BLK-60, R-VIS-13, R-VIS-17, R-POL-06, R-BLK-84 |
+| `hds.gui.import_list_dialog` | 31 | The question before a list is read back into the block diagram (Diagram > Import list…, roadmap R62): the list of the changes (`hds.block_import.ListImport.lines`) first, then **Apply changes** or **Cancel**. | The changes of an import of a list (`hds.block_import`) | The window with the changes: Remove what the file does not list, Apply changes or Cancel | `hds.block_import`, `hds.gui.a11y`, `hds.gui.block_dialogs`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme` | R-BLIST-06, R-BLIST-08, R-VISB-01, R-VISB-07 |
+| `hds.gui.inspector` | 31 | The panel on the right: it edits what is selected. | The selection, the document | The panel on the right; edits | `hds.adapter`, `hds.blocks`, `hds.drc`, `hds.gui.a11y`, `hds.gui.cell_table`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.harness_fields`, `hds.gui.lookup`, `hds.gui.metadata`, `hds.gui.pin_table`, `hds.gui.strings`, `hds.gui.theme`, `hds.meta`, `hds.vocabulary`, `hds.yaml_writer` | R-ARCH-04, R-ARCH-05, R-GUI-06, R-GUI-08, R-GUI-16, R-GUI-17, R-GUI-18, R-GUI-19, R-PLAN-04, R-GUI-23, R-GUI-24, R-GUI-48, R-GUI-52, R-GUI-53, R-GUI-56, R-CFG-08, R-GUI-72, R-GUI-73, R-GUI-74, R-GUI-86, R-GUI-88, R-ACC-01, R-BLK-29, R-REQ-08, R-PRJ-37, R-TYP-06, R-TYP-09, R-VIS-05, R-UX-11, R-UX-13, R-UX-14, R-UX-15, R-REN-08, R-EXC-06, R-BLD-30, R-FLD-36, R-VISC-22 |
+| `hds.gui.library_users` | 31 | Where a library entry is used in the project, and its update in every harness (R68). | The library, the harnesses of the project folder, the document | The Used in line of the library window; the update list with ticks; written harnesses | `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme`, `hds.library`, `hds.library_users`, `hds.yaml_writer` | R-LIB-76, R-LIB-77, R-VISC-19, R-HF-65 |
+| `hds.gui.library_window` | 31 | The connector library window of the Workbench (`hds.library`). | A connector library folder, the document, the selection | The library window; added connectors; library entries | `hds.config`, `hds.drc`, `hds.gui.a11y`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.library_users`, `hds.gui.strings`, `hds.gui.theme`, `hds.library`, `hds.library_users`, `hds.yaml_writer` | R-LIB-02, R-GUI-25, R-GUI-45, R-LIB-33, R-LIB-41, R-VIS-06, R-UX-34, R-HF-26, R-HF-27, R-LIB-76, R-LIB-77 |
+| `hds.gui.lookup` | 31 | Look-ups on the document for the Workbench; they only read it. | The document | Found items, the items of a finding, filter choices, signal matches | `hds.block_outputs`, `hds.block_ports`, `hds.blocks`, `hds.drc`, `hds.gui.commands`, `hds.gui.strings`, `hds.signal_names`, `hds.yaml_writer` | R-GUI-03, R-GUI-05, R-GUI-06, R-GUI-07, R-GUI-09, R-CON-01, R-CON-02, R-CON-03, R-CFG-07, R-SIG-05, R-UX-53, R-UX-54, R-HF-18, R-FLD-12, R-PERF-07, R-HF-30 |
+| `hds.gui.main_window` | 31 | The main window of the Workbench. | The document, the layers of the window | The window: its widgets, signals, title, status bar and tabs | `hds.git_author`, `hds.gui.a11y`, `hds.gui.appicon`, `hds.gui.commands`, `hds.gui.harness_canvas`, `hds.gui.icons`, `hds.gui.inspector`, `hds.gui.pin_matrix_tab`, `hds.gui.preview_pane`, `hds.gui.recent`, `hds.gui.start_card`, `hds.gui.status_fields`, `hds.gui.strings`, `hds.gui.system_tab`, `hds.gui.theme`, `hds.gui.untitled`, `hds.gui.window_actions`, `hds.gui.window_base`, `hds.gui.wires_table`, `hds.vocabulary` | R-CORE-07, R-ARCH-06, R-ARCH-08, R-GUI-02, R-GUI-04, R-GUI-05, R-GUI-08, R-GUI-10, R-GUI-16, R-GUI-19, R-GUI-20, R-EX-06, R-FILE-03, R-FILE-05, R-LIB-02, R-GUI-21, R-GUI-23, R-GUI-24, R-GUI-25, R-GUI-40, R-GUI-41, R-GUI-42, R-GUI-43, R-GUI-44, R-GUI-46, R-GUI-50, R-GUI-54, R-GUI-56, R-CFG-08, R-GUI-70, R-GUI-71, R-GUI-73, R-GUI-75, R-GUI-76, R-GUI-77, R-GUI-80, R-GUI-82, R-GUI-84, R-GUI-85, R-GUI-87, R-GUI-91, R-GUI-93, R-GUI-95, R-BLK-10, R-BLK-25, R-BLK-27, R-BLK-28, R-BLK-29, R-RPT-01, R-TYP-06, R-STD-04, R-BLK-60, R-BLK-61, R-BLK-62, R-BLK-63, R-VIS-05, R-VIS-08, R-BLK-64, R-BLK-65, R-BLK-72, R-UX-31, R-UX-32, R-UX-33, R-VIS-17, R-UX-10, R-UX-12, R-UX-14, R-UX-15, R-UX-16, R-UX-42, R-UX-43, R-UX-48, R-UX-49, R-UX-50, R-UX-51, R-UX-45, R-UX-47, R-HOME-02, R-HOME-03, R-HOME-05, R-HOME-07, R-HOME-08, R-POL-03, R-POL-04, R-POL-07, R-POL-08, R-POL-09, R-AIT-02, R-SIG-05, R-REN-08, R-REN-09, R-LIB-53, R-REQ-30, R-UX-55, R-UX-56, R-UX-57, R-HF-15, R-HF-08, R-HF-09, R-HF-10, R-HF-69, R-HF-58, R-HF-59, R-HELP-01, R-HOME-11 |
+| `hds.gui.manual_window` | 31 | Help > User manual (F1): the user manual inside the Workbench (roadmap R75). | The pages of `hds.manual`, the tab or window where F1 was pressed | Help > User manual: the contents, the search and the page; a copied web address | `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme`, `hds.manual` | R-OFF-03, R-HELP-01, R-HELP-03, R-HELP-04, R-HELP-05, R-HELP-06, R-HELP-07, R-HELP-08 |
+| `hds.gui.metadata` | 31 | The WireViz `metadata` block of the `.yml` file, as the Inspector edits it. | The document, the HTML templates of WireViz | The WireViz metadata of the `.yml`, edited | `hds.adapter`, `hds.gui.strings`, `hds.yaml_writer`, `wireviz` | R-GUI-18, R-EXC-06 |
+| `hds.gui.pin_matrix_tab` | 31 | The Pin matrix tab: the quick review table of the harness, read only. | The document | The Pin matrix tab: the quick review table | `hds.adapter`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme`, `hds.meta`, `hds.pin_matrix` | R-GUI-50, R-GUI-51, R-GUI-56, R-UX-27 |
+| `hds.gui.pin_table` | 31 | The pin table of one connector: in the Inspector when one connector is selected (`PinTablePanel`), and in a larger window that the button "Pin table…" of the Inspector opens (`PinTableDialog`, the same panel). | The document, pasted cells | The pin table of a connector (Inspector and window); edits | `hds.gui.cell_table`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.inspector`, `hds.gui.lookup`, `hds.gui.strings`, `hds.meta`, `hds.yaml_writer` | R-GUI-19, R-GUI-24, R-GUI-52, R-CFG-08, R-UX-26 |
+| `hds.gui.preview_pane` | 31 | The Preview tab: the WireViz diagram of the document, drawn by `wireviz.parse()`. | The document | The Preview tab: the SVG of `wireviz.parse()` | `hds.gui.commands`, `hds.gui.graphviz_check`, `hds.gui.icons`, `hds.gui.strings`, `hds.gui.theme`, `wireviz.wireviz` | R-CORE-01, R-CORE-30, R-BLD-16, R-GUI-81, R-UX-50, R-POL-05 |
+| `hds.gui.project_commands` | 31 | The project of the main window: the block diagram of its folder on the System tab, a new harness from links of the diagram, and the examples (a layer of `hds.gui.main_window.MainWindow`, see `hds.gui.window_base`). | The project folder, its block diagram, the examples | The System tab of a folder; a new harness from links; an example copy | `hds.blocks`, `hds.example_copy`, `hds.gui.block_editor`, `hds.gui.device_window`, `hds.gui.edit_dialogs`, `hds.gui.file_commands`, `hds.gui.inspector`, `hds.gui.strings`, `hds.gui.window_base`, `hds.yaml_writer` | R-ARCH-06, R-HF-58, R-HF-59 |
+| `hds.gui.project_export_dialog` | 31 | The window File > Export project…: every harness of a project folder exported in one step (`hds.project_export`, the same as `export --project`, roadmap R88). | A project folder | The outputs of the ticked harnesses (`hds.project_export`); one summary | `hds.gui.a11y`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme`, `hds.project_export` | R-PEXP-06 |
+| `hds.gui.recent` | 31 | The list of the files that the Workbench opened or saved last (File > Open recent and the start card), kept with `QSettings`. | The settings of the Workbench | The list of recent files and the pins | — | R-GUI-04, R-HOME-03 |
+| `hds.gui.report_dialog` | 31 | The window File > Project report…: the project report of a folder, written in a worker thread. | A project folder | The project report (`.ods`) | `hds.gui.a11y`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.gui.theme`, `hds.mate_sheet`, `hds.ods`, `hds.project_report` | R-ARCH-16 |
+| `hds.gui.requirements_dialog` | 31 | Design > Requirements…: the known requirement IDs of the project in the Workbench (example gap G5). | `config/requirements.csv` of the config folder | The Requirements window (Design > Requirements…); the file saved at each change, with its `.bak` | `hds.gui.a11y`, `hds.gui.carry_dialog`, `hds.gui.cell_table`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.project_rename`, `hds.reqs` | R-REQ-30, R-REQ-31, R-HF-13, R-HF-34 |
+| `hds.gui.standards_dialog` | 31 | Team standards (Design > Team standards…): save the config folder of the project as a standard of the team, or start a config folder from one (`hds.standards`). | The standards folder, the config folder of the project | Team standards saved or applied (Design > Team standards…) | `hds.gui.a11y`, `hds.gui.dialogs`, `hds.gui.recent`, `hds.gui.strings`, `hds.standards` | R-STD-04, R-VIS-04 |
+| `hds.gui.start_card` | 31 | The home screen of the Workbench: the start card on the empty Harness tab. | The recent and pinned files, their dates on the disk, the kept work, the examples, the config folder, library and block diagram of the folder of the selected file | The home screen on the empty Harness tab: the rows that open the last work | `hds.adapter`, `hds.blocks`, `hds.config`, `hds.files`, `hds.gui.appicon`, `hds.gui.icons`, `hds.gui.recent`, `hds.gui.strings`, `hds.gui.theme`, `hds.gui.theme.tokens`, `hds.gui.untitled`, `hds.meta`, `hds.yaml_writer` | R-HOME-01, R-HOME-02, R-HOME-03, R-HOME-04, R-HOME-05, R-HOME-06, R-HOME-07, R-HOME-10, R-HOME-11, R-HOME-12, R-DOC-25 |
+| `hds.gui.status_fields` | 31 | The permanent fields at the right of the status bar (POL-06): the mode while one is on (Wire mode, Link mode), what is selected ("2 connectors, 3 wires selected") and the zoom ("100 %"). | The selection, the mode and the zoom of the tab that shows | The permanent fields of the status bar | `hds.gui.commands`, `hds.gui.strings`, `hds.gui.theme` | R-POL-09 |
+| `hds.gui.strings` | 31 | Every text that the Workbench shows: window titles, menus, buttons, labels, tooltips, place holders, status bar messages, undo texts and the texts of the question boxes. | — | Every text that the Workbench shows | — | R-GUI-14, R-GUI-17, R-EX-06, R-CON-04, R-GUI-30, R-GUI-33, R-GUI-46, R-GUI-56, R-CFG-08, R-GUI-71, R-GUI-72, R-GUI-74, R-GUI-75, R-GUI-86, R-GUI-91, R-GUI-99, R-LIB-41, R-ACC-01, R-REQ-08, R-REQ-18, R-RPT-01, R-RPT-05, R-BLK-53, R-PRJ-37, R-VIS-06, R-UX-24, R-UX-03, R-UX-48, R-BLK-75, R-POL-07, R-BLK-88, R-BLK-91, R-BLK-95, R-AIT-07, R-AIT-12, R-AIT-13, R-AIT-14, R-RED-05, R-RED-16, R-SUB-08, R-UX-53, R-HF-14, R-HF-03, R-HF-43, R-VIEW-05, R-HF-34, R-HF-35, R-HF-36, R-HF-21, R-HF-39, R-PDF-06, R-LIB-60, R-LIB-76, R-LINE-08, R-LINE-09, R-AIT-26, R-MULTI-04, R-VIEW-11, R-VISC-17, R-HF-69, R-HF-56, R-HF-57, R-VISB-11, R-VISB-16, R-PEXP-06, R-PASTE-02 |
+| `hds.gui.system_tab` | 31 | The System tab of the Workbench: the block diagram of the project, where the systems engineer draws it and the AIT engineer and the harness designer build from it, in one view. | The block diagram and the harnesses of the project folder | The System tab: the block diagram as the canvas of the harness work | `hds.blocks`, `hds.gui.block_editor`, `hds.gui.block_editor_base`, `hds.gui.strings`, `hds.gui.theme`, `hds.vocabulary` | R-BLK-64, R-BLK-65, R-BLK-66, R-BLK-67, R-BLK-69, R-BLK-71, R-BLK-72, R-REN-09, R-PERF-07, R-HF-58 |
+| `hds.gui.theme` | 31 | The look of the Workbench (the design of HDS 5.3): tokens, palette, style sheet, widget style, bundled fonts and the manager that follows the light or dark scheme of the system. | The colour scheme of the system | The look of the Workbench | `hds.gui.theme.manager`, `hds.gui.theme.palette`, `hds.gui.theme.qss` | — |
+| `hds.gui.theme.fonts` | 31 | The bundled fonts: Inter for the interface and JetBrains Mono for IDs, pin numbers and paths. | The bundled fonts (package data) | The font families | `hds.gui`, `hds.gui.theme.tokens` | — |
+| `hds.gui.theme.manager` | 31 | The theme manager: light or dark (following the system), the fonts and the units. | The colour scheme of the system | The applied theme | `hds.gui.theme.fonts`, `hds.gui.theme.palette`, `hds.gui.theme.qss`, `hds.gui.theme.style`, `hds.gui.theme.tokens` | R-POL-02 |
+| `hds.gui.theme.palette` | 31 | The token-to-palette table and the `QPalette` built from it. | The tokens | `QPalette` | — | — |
+| `hds.gui.theme.qss` | 31 | The application style sheet, generated from the tokens. | The tokens | The style sheet | `hds.gui`, `hds.gui.theme.palette`, `hds.gui.theme.tokens` | R-VIS-01, R-VIS-13, R-VISB-12 |
+| `hds.gui.theme.style` | 31 | The widget style: Fusion, with check boxes and radio buttons drawn from the palette, and the gaps of layouts on the 4 px grid of the tokens. | The palette | The widget style | `hds.gui.theme.tokens` | R-VIS-02, R-POL-01 |
+| `hds.gui.theme.tokens` | 31 | Design tokens: the one source of every colour, type size, gap and radius of the Workbench. | — | Colours, type sizes, gaps and radii | — | R-GUI-12, R-POL-01, R-POL-02 |
+| `hds.gui.tool_import_gui` | 31 | File > Import of the Workbench: the harness files and the part templates of the tool format (`hds.tool_import`; the format is in its module text). | A harness file, templates and library folders of the tool format | File > Import: a new unsaved harness, library entries, the notes | `hds.adapter`, `hds.config`, `hds.gui.a11y`, `hds.gui.file_commands`, `hds.gui.recent`, `hds.gui.strings`, `hds.library`, `hds.meta`, `hds.tool_import`, `hds.yaml_writer` | R-GUI-54, R-GUI-55, R-GUI-90, R-AIT-02, R-AIT-05, R-AIT-06, R-AIT-07, R-AIT-12, R-AIT-13, R-AIT-14, R-HF-14, R-HF-16, R-AIT-25, R-AIT-26, R-AIT-27 |
+| `hds.gui.types_dialog` | 31 | Types of the project (Diagram > Types of the project… on the System tab, Design > Types of the project… of the Workbench): the block types, models, interface types, harness kinds and pin terminations of a project. | `config/types.json` and the files of a project that use its names | The Types window: added, changed, renamed and removed types, carried through the files | `hds.block_icons`, `hds.gui.a11y`, `hds.gui.block_fields`, `hds.gui.dialogs`, `hds.gui.harness_fields`, `hds.gui.icons`, `hds.gui.strings`, `hds.gui.theme`, `hds.types_edit`, `hds.vocabulary` | R-TYP-06, R-TYP-09, R-VIS-04, R-TYP-12, R-EXC-05, R-FLD-11, R-LINE-08, R-FLD-37, R-VISC-09, R-VISC-10 |
+| `hds.gui.untitled` | 31 | The autosave copy of a harness that has no file name yet (AUD-34, decision D16). | The document of a harness without a file name | Its autosave copy in the settings folder; the kept copies the start card offers | `hds.files`, `hds.gui.recent`, `hds.yaml_writer` | R-GUI-82 |
+| `hds.gui.window_actions` | 31 | The actions of the main window and where they show: the action table (text, key, icon), the menus, the toolbar and how it fits its width, View > a tab, and the state of Undo and Redo (a layer of `hds.gui.main_window.MainWindow`, see `hds.gui.window_base`). | The commands of the window layers | The actions, the menus, the toolbar and its fit to the width | `hds.gui.a11y`, `hds.gui.dialog_commands`, `hds.gui.icons`, `hds.gui.manual_window`, `hds.gui.preview_pane`, `hds.gui.strings`, `hds.gui.theme`, `hds.gui.tool_import_gui`, `hds.gui.window_base` | R-ARCH-06, R-UX-60, R-UX-61, R-UX-62, R-UX-63, R-UX-64, R-UX-65, R-HF-69, R-HELP-01, R-HELP-04, R-PEXP-06 |
+| `hds.gui.window_base` | 31 | The state of the main window of the Workbench and what every part of it needs. | The document | The state of the window; messages, errors, the Show box, the registry of its windows | `hds.files`, `hds.gui.a11y`, `hds.gui.block_editor`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.harness_canvas`, `hds.gui.inspector`, `hds.gui.lookup`, `hds.gui.pin_matrix_tab`, `hds.gui.preview_pane`, `hds.gui.recent`, `hds.gui.start_card`, `hds.gui.status_fields`, `hds.gui.strings`, `hds.gui.system_tab`, `hds.gui.theme`, `hds.gui.untitled`, `hds.gui.wires_table`, `hds.vocabulary` | R-ARCH-06 |
+| `hds.gui.wires_table` | 31 | The Wires tab: one row per wire, the columns of `hds.wires_io.COLUMNS`. | The document, pasted rows | The Wires tab; edits; copied rows | `hds.adapter`, `hds.clipboard`, `hds.config`, `hds.gui.commands`, `hds.gui.strings`, `hds.gui.theme`, `hds.wires_io`, `hds.yaml_writer` | R-CFG-03, R-PERF-02, R-GUI-41, R-GUI-47, R-GUI-70, R-GUI-72, R-GUI-74, R-GUI-75, R-GUI-86, R-VIS-06, R-UX-20, R-UX-21, R-UX-22, R-UX-23, R-UX-40, R-UX-41, R-UX-44, R-HF-08 |
 | `hds.inline` | 7 | The inline connectors between the harnesses of a folder (roadmap R31): which connector of which harness plugs into which, and the pairs that do not match. | The `HarnessView`s of a folder (sidecar `mates_harness`, `mates_connector`) | The matched inline pairs between harnesses and the `inline-pair` findings | `hds.adapter`, `hds.meta`, `hds.pin_rows` | R-PRJ-31 |
 | `hds.interface_changes` | 21 | The interface changes of a folder of harnesses since a Git revision (`wires --project DIR --since REV`, R19), for change requests. | A folder of `.yml` files and a Git revision (local `git show`) | Interfaces and box pins added, removed or changed since the revision; text, `.ods` | `hds.adapter`, `hds.connection_list`, `hds.diff`, `hds.files`, `hds.git_show`, `hds.interfaces`, `hds.ods`, `hds.pin_rows` | R-PRJ-18, R-PRJ-19, R-PRJ-20, R-PRJ-21, R-PRJ-35 |
 | `hds.interfaces` | 20 | The interfaces between the devices of a folder of harnesses (`wires --project DIR`, R16). | A folder of `.yml` files and their sidecars (`HarnessView`) | Device-to-device interfaces and the box pins (pin data, ICD, far ends); `.ods`, JSON | `hds.adapter`, `hds.connection_list`, `hds.files`, `hds.mate_sheet`, `hds.ods`, `hds.pin_rows`, `hds.schema` | R-PRJ-05, R-PRJ-06, R-PRJ-07, R-PRJ-08, R-PRJ-09, R-PRJ-10, R-PRJ-11, R-PRJ-12, R-RPT-02, R-PRJ-32, R-MATE-01, R-MATE-09, R-PERF-05, R-HF-50 |
-| `hds.library` | 10 | The connector library: a folder of pure WireViz files, one entry for each connector in them. | A library folder of WireViz `.yml` entries and their sidecars; a document; a device table (CSV, `.ods`); a KiCad netlist | Library entries; a connector added to a document; a new entry file and sidecar | `hds.adapter`, `hds.config`, `hds.drc`, `hds.files`, `hds.meta`, `hds.odf_read`, `hds.pin_rows`, `hds.sexpr`, `hds.yaml_writer` | R-CORE-27, R-CORE-30, R-ARCH-03, R-LIB-01, R-LIB-03, R-LIB-04, R-LIB-05, R-LIB-10, R-LIB-11, R-LIB-12, R-LIB-13, R-LIB-15, R-GUI-21, R-GUI-22, R-GUI-25, R-GUI-31, R-GUI-32, R-GUI-45, R-PLAN-44, R-CORE-40, R-CORE-47, R-LIB-30, R-LIB-32, R-LIB-37, R-LIB-39, R-LIB-42, R-VER-04, R-IO-06, R-IO-09, R-LIB-50, R-LIB-51, R-LIB-52, R-PORT-01, R-PORT-02, R-PORT-03, R-PORT-04, R-HF-11, R-HF-12, R-HF-01, R-HF-02, R-HF-45, R-HF-26, R-LIB-62, R-HF-64 |
+| `hds.library` | 10 | The connector library: a folder of pure WireViz files, one entry for each connector in them. | A library folder of WireViz `.yml` entries and their sidecars; a document; a device table (CSV, `.ods`); a KiCad netlist | Library entries; a connector added to a document; a new entry file and sidecar | `hds.library.device_data`, `hds.library.device_import`, `hds.library.reading`, `hds.library.writing` | — |
+| `hds.library.device_data` | 10 | The devices of a connector library: added to a harness, read and written with the pin data of their sidecar, made from a harness, and their ports (the connectors added on a block). | A library folder; a document | Device connectors with their pin data; device files and their ports | `hds.adapter`, `hds.files`, `hds.library.reading`, `hds.meta`, `hds.yaml_writer` | — |
+| `hds.library.device_import` | 10 | A device of the connector library made from a table (`read_device_table`: CSV or `.ods`) or from the connector parts of a KiCad netlist (`read_kicad_netlist`, `import_kicad`). | A device table (CSV, `.ods`); a KiCad netlist | Device connectors; a new device file and sidecar | `hds.config`, `hds.library.device_data`, `hds.library.reading`, `hds.meta`, `hds.odf_read`, `hds.pin_rows`, `hds.sexpr` | — |
+| `hds.library.reading` | 10 | The entries of a connector library read from its folder (`load_library`), the devices in it, the search, and the drift of a harness connector from its entry (R47). | A library folder of WireViz `.yml` entries and their sidecars; a document | Library entries and devices; search hits; the drift of a connector from its entry | `hds.adapter`, `hds.drc`, `hds.meta`, `hds.yaml_writer` | — |
+| `hds.library.writing` | 10 | Library entries added to a harness, saved from a harness into the library, and updated in a harness (connectors and cables). | Library entries; a document | A connector or cable added or updated in a document; a new entry file and sidecar | `hds.config`, `hds.drc`, `hds.files`, `hds.library.reading`, `hds.meta`, `hds.yaml_writer` | — |
 | `hds.library_users` | 13 | Where the connectors of a library entry are used in a project, and their update in every harness of the project at once (R68). | The library, the harnesses and sidecars of a project folder | Per connector entry the harnesses that use it and their drift state; the update of an entry in every harness (each file with its `.bak`) | `hds.library`, `hds.yaml_writer` | R-LIB-70, R-LIB-71, R-LIB-72, R-LIB-73, R-LIB-74, R-LIB-75, R-HF-65 |
+| `hds.manual` | 1 | The user manual inside the program (roadmap R75): the user pages of `docs/` as Markdown files in the package (`hds/help/`, with the pictures they show), their chapters and sections, a search over them and where a link of a page goes. | The Markdown pages of the manual in the package (`hds/help/`, copies of `docs/`) | The chapters, their sections and anchors, search hits, where a link goes | — | R-HELP-01, R-HELP-02, R-HELP-05, R-HELP-06, R-HELP-07 |
 | `hds.mate_sheet` | 18 | The bench sheets of a folder of harnesses (roadmap R52): *Mate* and *Chain test*. | The connection list and the nets of a folder (`ProjectNets`, matched inline pairs) | The sheets Mate (safe-to-mate, Expected `to fill in`) and Chain test (across harnesses) | `hds.adapter`, `hds.blocks`, `hds.connection_list`, `hds.files`, `hds.odf_read`, `hds.ods`, `hds.pin_rows`, `hds.verify_icd` | R-MATE-01, R-MATE-02, R-MATE-03, R-MATE-04, R-MATE-05, R-MATE-07, R-MATE-08, R-HF-50, R-HF-51 |
 | `hds.meta` | 2 | The optional sidecar `<harness>.meta.yaml`: engineering data that WireViz does not hold. | `<harness>.meta.yaml` | `Meta`, and the sidecar as text | `hds.pin_rows`, `hds.vocabulary` | R-CORE-04, R-CORE-20, R-CORE-26, R-RULE-02, R-FILE-01, R-FILE-04, R-ROWS-01, R-PLAN-04, R-DRC-07, R-DRC-09, R-CFG-02, R-META-01, R-DRC-10, R-PLAN-43, R-PLAN-44, R-DRC-24, R-DRC-26, R-CORE-40, R-LIB-30, R-LIB-37, R-BLK-09, R-BLK-20, R-REQ-01, R-PRJ-30, R-TYP-03, R-TYP-07, R-PERF-08, R-FLD-31 |
 | `hds.odf_read` | 2 | Read the first sheet of an OpenDocument spreadsheet (`.ods`) as rows of text cells. | An `.ods` file (a device table, a wire list, an ICD), read safely | The text rows of its first sheet with their row numbers | — | R-IO-01, R-IO-02, R-IO-03, R-IO-06, R-IO-07, R-IO-09, R-TST-02, R-PERF-08, R-HF-25, R-BLIST-01, R-BLIST-04 |
@@ -172,16 +203,22 @@ The column *Imports* lists the modules of hds and of WireViz that the module imp
 | `hds.pin_matrix` | 8 | The Pin matrix of a harness as rows of text: the quick review table of the Workbench. | `HarnessView` | The rows of the Pin matrix as text (the quick review table of the Workbench) | `hds.adapter`, `hds.colours`, `hds.pin_rows` | R-GUI-50, R-PLAN-34, R-PLAN-36, R-CORE-40 |
 | `hds.pin_rows` | 1 | The row layout of a connector face: the sidecar field `connectors.<connector>.rows`. | The rows of a connector face, as text | `RowLayout`; the place of two pins on the face | — | R-ROWS-01, R-ROWS-02, R-CORE-40 |
 | `hds.pins` | 2 | Pins as a person types them: a count (`12`), a range (`A1-A8`, `1-8`, `8-1` from high to low) or a list (`1, 2, 3, GND`). | Pins as a person types them | A list of pin names | — | R-CORE-35, R-DOC-03 |
+| `hds.project_export` | 29 | The export of every harness of a project folder in one step (`export --project DIR`, File > Export project…, roadmap R88). | A folder of `.yml` files, their sidecars, the config folder, the provenance files | Which harnesses need an export and why; each one exported by `hds.export`; one line each | `hds.adapter`, `hds.drc`, `hds.export`, `hds.ods`, `hds.project_status`, `hds.provenance` | R-PEXP-01, R-PEXP-02, R-PEXP-03, R-PEXP-04, R-PEXP-05 |
 | `hds.project_rename` | 12 | Carry the rename of a block, a connector or a harness through the sidecars of the project (roadmap R43). | A renamed block, connector or harness; the sidecars of its project folder | The sidecars with `mates_device`, `mates_harness` and `mates_connector` changed too | `hds.blocks`, `hds.files`, `hds.meta`, `hds.signal_names`, `hds.types_edit` | R-REN-01, R-REN-02, R-REN-03, R-REN-04, R-REN-05, R-REN-06, R-REN-07, R-HF-13, R-HF-04, R-HF-06, R-HF-07, R-PERF-06, R-HF-33 |
-| `hds.project_report` | 26 | The project report of a folder of harnesses: one `.ods` file for a systems engineer, written by *File > Project report…* of the Workbench (roadmap R22). | A folder of `.yml` files, their sidecars, the config folder, `system.blocks.yaml` | The project report: status, interfaces, devices, connections, trace, diagram; `.ods` | `hds.adapter`, `hds.block_outputs`, `hds.block_verify`, `hds.blocks`, `hds.connection_list`, `hds.files`, `hds.interfaces`, `hds.mate_sheet`, `hds.ods`, `hds.project_status`, `hds.reqs`, `hds.trace` | R-REQ-17, R-RPT-02, R-RPT-03, R-RPT-04, R-BLK-51, R-FLD-07, R-FLD-17, R-MATE-10, R-HF-22, R-FLD-34, R-HF-50, R-HF-51 |
-| `hds.project_status` | 17 | The status table of the harnesses of a folder (`harness-design-studio drc --project DIR`): which harnesses are ready for a review or a delivery (roadmap R18). | A folder of `.yml` files, their sidecars, the config folder, the provenance files | Per harness: errors, warnings, not checked, blockers, outputs; text, JSON, `.ods`, CSV | `hds.adapter`, `hds.budget`, `hds.drc`, `hds.files`, `hds.inline`, `hds.ods`, `hds.provenance`, `hds.vocabulary` | R-PRJ-13, R-PRJ-14, R-PRJ-15, R-PRJ-16, R-PRJ-17, R-BLK-22, R-BUD-06, R-RPT-02, R-PRJ-34, R-RED-15, R-TST-01, R-TST-04, R-PERF-04, R-HF-22, R-HF-25, R-LINE-06, R-FLD-33, R-FLD-34 |
+| `hds.project_report` | 26 | The project report of a folder of harnesses: one `.ods` file for a systems engineer, written by *File > Project report…* of the Workbench (roadmap R22). | A folder of `.yml` files, their sidecars, the config folder, `system.blocks.yaml` | The project report: status, interfaces, devices, connections, trace, diagram; `.ods` | `hds.adapter`, `hds.block_outputs`, `hds.block_verify`, `hds.blocks`, `hds.connection_list`, `hds.files`, `hds.interfaces`, `hds.mate_sheet`, `hds.ods`, `hds.project_status`, `hds.reqs`, `hds.trace` | R-REQ-17, R-RPT-02, R-RPT-03, R-RPT-04, R-BLK-51, R-FLD-07, R-FLD-17, R-MATE-10, R-HF-22, R-FLD-34, R-HF-50, R-HF-51, R-DOC-23 |
+| `hds.project_status` | 17 | The status table of the harnesses of a folder (`harness-design-studio drc --project DIR`): which harnesses are ready for a review or a delivery (roadmap R18). | A folder of `.yml` files, their sidecars, the config folder, the provenance files | Per harness: errors, warnings, not checked, blockers, outputs; text, JSON, `.ods`, CSV | `hds.adapter`, `hds.budget`, `hds.drc`, `hds.files`, `hds.inline`, `hds.ods`, `hds.provenance`, `hds.vocabulary` | R-PRJ-13, R-PRJ-14, R-PRJ-15, R-PRJ-16, R-PRJ-17, R-BLK-22, R-BUD-06, R-RPT-02, R-PRJ-34, R-RED-15, R-TST-01, R-TST-04, R-PERF-04, R-HF-22, R-HF-25, R-LINE-06, R-FLD-33, R-FLD-34, R-BOXC-05 |
 | `hds.provenance` | 5 | Provenance of the outputs: which tool made them, from which input files. | `HarnessView`, its input files; the outputs of an export | The stamp (versions, input hashes), `<stem>.provenance.json`, the list of stale outputs | `hds`, `hds.adapter`, `hds.config`, `hds.files`, `hds.meta`, `hds.reqs`, `wireviz` | R-OUT-01, R-OUT-02, R-CFG-05, R-CORE-43, R-OUT-05, R-OUT-07, R-OUT-08, R-LIB-34, R-LIB-35, R-PRJ-14, R-REQ-05, R-SIG-05 |
 | `hds.reqs` | 3 | The known requirement IDs of a project: the optional `config/requirements.csv` (roadmap R20). | `config/requirements.csv`: the requirement IDs and titles of the project | `KnownRequirements` | `hds.files`, `hds.meta` | R-REQ-02, R-REQ-30, R-REQ-31 |
 | `hds.schema` | 10 | The JSON Schemas (draft 2020-12) of the sidecar, of each config file and of the block diagram `system.blocks.yaml` of a project, for an editor, and of the JSON of the interfaces between the devices of a project (`wires --project DIR --format json`). | The field checks of the sidecar, the keys and checks of the config files, the keys of the block diagram | JSON Schemas of the sidecar, the config files and the block diagram; a VS Code settings fragment | `hds.blocks`, `hds.config`, `hds.drc.parts`, `hds.files`, `hds.meta`, `hds.vocabulary` | R-PLAN-04, R-CFG-02, R-META-01, R-CFG-06, R-CFG-07, R-DRC-24, R-PRJ-10, R-BLK-09, R-BLK-20, R-BUD-01, R-REQ-01, R-REQ-14, R-PRJ-30, R-PRJ-32, R-TYP-02, R-BLK-73, R-RED-10, R-FLD-06, R-FOLD-01, R-LINE-01, R-FLD-30 |
 | `hds.sexpr` | 2 | A small reader of S-expressions, the text form of a KiCad netlist. | S-expression text (a KiCad netlist) | A tree of atoms and lists with lines | — | R-LIB-11 |
 | `hds.signal_names` | 1 | How two signal names pair: the same line, or the two ends of one line (TX and RX). | Two signal names; the line ends, endings and prefixes of `config/naming.json` | Whether they are the same line or the two ends of one line; a hint for `naming.json` | — | R-SIG-01, R-SIG-02, R-SIG-03, R-SIG-04, R-HF-18, R-HF-19, R-HF-33, R-LINE-02, R-HF-63 |
 | `hds.standards` | 10 | Team standards: the config folder of a project, saved under a name, so that a team or a company starts each project from its own settings and keeps them alike. | A config folder, the standards folder of the team | A team standard (the config files and `standard.json`); a config folder from one | `hds`, `hds.block_icons`, `hds.config`, `hds.files`, `hds.vocabulary` | R-STD-01, R-STD-02, R-STD-03, R-TYP-14 |
-| `hds.tool_import` | 27 | Import the harness files and the part templates of a team's own WireViz tool into pure WireViz with the sidecar, and into the connector library. | A harness file and the templates files of the tool format (YAML with pinlevel and pinfunction, parts through anchors) | A pure WireViz document with its sidecar and notes; library entries; copied pictures | `hds.adapter`, `hds.config`, `hds.diff`, `hds.files`, `hds.library`, `hds.meta`, `hds.pin_rows`, `hds.yaml_writer`, `wireviz.DataClasses`, `wireviz.wv_helper` | R-CORE-30, R-ARCH-03, R-LIB-20, R-LIB-21, R-LIB-22, R-LIB-23, R-LIB-24, R-LIB-25, R-GUI-54, R-GUI-55, R-CORE-33, R-CORE-49, R-GUI-90, R-AIT-02, R-AIT-03, R-AIT-04, R-AIT-05, R-AIT-06, R-AIT-07, R-AIT-08, R-AIT-09, R-AIT-11, R-HF-14, R-HF-16, R-HF-31, R-AIT-20, R-AIT-21, R-AIT-22, R-AIT-23, R-AIT-24, R-AIT-25, R-HF-66 |
+| `hds.tool_import` | 27 | Import the harness files and the part templates of a team's own WireViz tool into pure WireViz with the sidecar, and into the connector library. | A harness file and the templates files of the tool format (YAML with pinlevel and pinfunction, parts through anchors) | A pure WireViz document with its sidecar and notes; library entries; copied pictures | `hds.tool_import.batch`, `hds.tool_import.building`, `hds.tool_import.reading`, `hds.tool_import.reimport_merge`, `hds.tool_import.templates` | — |
+| `hds.tool_import.batch` | 27 | Many harness files of the tool format at once (`import_tool_files`, R45): the harness files of the given files and folders, each with its own result. | Harness files and folders of the tool format | One output harness per file, with its notes or its problem | `hds.adapter`, `hds.library`, `hds.meta`, `hds.tool_import.building`, `hds.tool_import.reading`, `hds.tool_import.reimport_merge`, `hds.yaml_writer` | — |
+| `hds.tool_import.building` | 27 | A harness of the tool format made into pure WireViz with the sidecar (`import_tool_harness`): parts, pins, names, pictures, the company logo and the notes of the import. | The YAML data of a harness of the tool format | A pure WireViz document with its sidecar and notes; copied pictures | `hds.adapter`, `hds.meta`, `hds.tool_import.reading`, `hds.yaml_writer`, `wireviz.wv_helper` | — |
+| `hds.tool_import.reading` | 27 | The harness files and templates files of the tool format read as YAML: safe, size-checked, with the anchors of the templates resolved (`find_templates`, `read_tool_templates`). | A harness file and the templates files of the tool format | The YAML data with the templates resolved; the templates found | `hds.meta`, `wireviz.DataClasses` | — |
+| `hds.tool_import.reimport_merge` | 27 | An import over a harness that is there (R67): the new pin `level` and `function` merged into the old sidecar (`merge_sidecar`), with the list of the changes (`Reimport`). | The old harness and sidecar; the imported document | The merged sidecar and the list of the changes | `hds.adapter`, `hds.config`, `hds.diff`, `hds.meta`, `hds.pin_rows`, `hds.tool_import.building`, `hds.tool_import.reading`, `hds.yaml_writer` | — |
+| `hds.tool_import.templates` | 27 | The part templates of the tool written into the connector library (`import_tool_templates`). | The templates files of the tool format | Library entry files with their sidecars and pictures | `hds.adapter`, `hds.files`, `hds.library`, `hds.meta`, `hds.tool_import.building`, `hds.tool_import.reading`, `hds.yaml_writer` | — |
 | `hds.trace` | 19 | The requirement trace matrix of a project (roadmap R20). | A folder of `.yml` files and their sidecars (`HarnessView`), `config/requirements.csv` | The requirement trace matrix (requirement, title, harness, item): `.ods`, TSV, CSV | `hds.adapter`, `hds.blocks`, `hds.connection_list`, `hds.drc`, `hds.files`, `hds.ods`, `hds.pin_rows`, `hds.reqs` | R-REQ-06, R-REQ-15, R-REQ-16, R-RPT-03 |
 | `hds.types_edit` | 10 | Rename, change or remove a block type, model, interface type, harness kind or pin termination of a project, and carry the change through every file that uses it. | `config/types.json`, the block diagram, the sidecars and the kind folders of a project | The same files with a type, model, kind or pin termination renamed or removed everywhere | `hds.block_icons`, `hds.blocks`, `hds.config`, `hds.files`, `hds.meta`, `hds.vocabulary` | R-TYP-04, R-TYP-09, R-TYP-12, R-TYP-13, R-REN-02, R-FLD-08, R-HF-38, R-FLD-32 |
 | `hds.verify_icd` | 16 | Verify a harness against an ICD wire list (`harness-design-studio verify --against`). | `HarnessView`, an ICD wire list (CSV, TSV, XLSX) or a KiCad netlist | The missing, extra, crossed, miswired and duplicated wires and other signal names | `hds.adapter`, `hds.config`, `hds.library`, `hds.wires_io`, `hds.yaml_writer` | R-GUI-92, R-VER-01, R-VER-02, R-VER-03, R-VER-04, R-PRJ-01, R-IO-05 |
@@ -199,7 +236,7 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 
 | Requirement | Components |
 | --- | --- |
-| R-CORE-01 | `hds.adapter`, `hds.cli`, `hds.gui.preview_pane` |
+| R-CORE-01 | `hds.adapter`, `src/hds/cli`, `hds.gui.preview_pane` |
 | R-CORE-02 | `src/wireviz` |
 | R-CORE-03 | `src/hds/yaml_writer` |
 | R-CORE-04 | `hds.meta`, `hds.config` |
@@ -214,11 +251,11 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-CORE-24 | `hds.clipboard`, `src/hds/yaml_writer` |
 | R-CORE-25 | `hds.clipboard`, `src/hds/yaml_writer` |
 | R-CORE-26 | `hds.meta`, `src/hds/yaml_writer` |
-| R-CORE-27 | `hds.library` |
-| R-CORE-30 | `src/hds/yaml_writer`, `hds.library`, `hds.tool_import`, `hds.cli`, `hds.gui.preview_pane`, `hds.gui.dialogs` |
+| R-CORE-27 | `src/hds/library` |
+| R-CORE-30 | `src/hds/yaml_writer`, `src/hds/library`, `src/hds/tool_import`, `src/hds/cli`, `hds.gui.preview_pane`, `hds.gui.dialogs` |
 | R-ARCH-01 | `tools/components.py`, `src/hds` |
 | R-ARCH-02 | `hds.colours` |
-| R-ARCH-03 | `hds.clipboard`, `hds.library`, `hds.tool_import`, `hds.wires_io`, `hds.drc.electrical` |
+| R-ARCH-03 | `hds.clipboard`, `src/hds/library`, `src/hds/tool_import`, `hds.wires_io`, `hds.drc.electrical` |
 | R-ARCH-04 | `hds.gui.dialogs`, `hds.gui.inspector`, `hds.gui.harness_canvas` |
 | R-ARCH-05 | `hds.gui.dialogs`, `hds.gui.inspector`, `hds.gui.harness_canvas` |
 | R-ARCH-06 | `hds.gui.window_base`, `hds.gui.file_commands`, `hds.gui.project_commands`, `hds.gui.edit_commands`, `hds.gui.dialog_commands`, `hds.gui.window_actions`, `hds.gui.main_window` |
@@ -227,23 +264,32 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-ARCH-09 | `hds.gui.block_editor_base`, `hds.gui.block_canvas_commands`, `hds.gui.block_harness_commands`, `hds.gui.block_port_commands`, `hds.gui.block_file_commands`, `hds.gui.block_editor_actions`, `hds.gui.block_editor` |
 | R-ARCH-10 | `hds.gui.block_properties`, `hds.gui.block_editor_base` |
 | R-ARCH-11 | `hds.gui.block_editor` |
-| R-CLI-01 | `hds.cli` |
-| R-CLI-02 | `hds.cli`, `hds.drc` |
-| R-CLI-03 | `hds.cli`, `hds.ods.plan`, `hds.ods.verify` |
-| R-CLI-04 | `hds.cli` |
+| R-ARCH-15 | `src/hds/cli` |
+| R-ARCH-16 | `hds.gui.dialogs`, `hds.gui.add_connector_dialog`, `hds.gui.check_dialog`, `hds.gui.icd_dialog`, `hds.gui.export_dialog`, `hds.gui.report_dialog`, `hds.gui.config_dialog` |
+| R-ARCH-17 | `src/hds/cli`, `hds.gui.dialogs` |
+| R-ARCH-18 | `src/hds/cli`, `hds.cli.__main__` |
+| R-ARCH-20 | `src/hds/block_outputs` |
+| R-ARCH-21 | `src/hds/library` |
+| R-ARCH-22 | `src/hds/tool_import` |
+| R-ARCH-23 | `src/hds/block_outputs`, `src/hds/library`, `src/hds/tool_import` |
+| R-ARCH-24 | `src/hds/block_outputs`, `src/hds/library`, `src/hds/tool_import` |
+| R-CLI-01 | `src/hds/cli` |
+| R-CLI-02 | `src/hds/cli`, `hds.drc` |
+| R-CLI-03 | `src/hds/cli`, `hds.ods.plan`, `hds.ods.verify` |
+| R-CLI-04 | `src/hds/cli` |
 | R-CLI-05 | `hds.config` |
 | R-CLI-06 | `hds.drc.parts` |
 | R-CLI-07 | `hds.wires_io` |
 | R-CLI-08 | `hds.gui.app` |
-| R-CLI-09 | `hds.diff`, `hds.git_show`, `hds.cli` |
+| R-CLI-09 | `hds.diff`, `hds.git_show`, `src/hds/cli` |
 | R-OUT-01 | `hds.provenance`, `hds.ods.plan`, `hds.ods.verify`, `hds.drc.report` |
-| R-OUT-02 | `hds.provenance`, `hds.cli`, `hds.gui.dialogs` |
+| R-OUT-02 | `hds.provenance`, `src/hds/cli`, `hds.gui.dialogs` |
 | R-OUT-03 | `tests/fixtures/golden` |
 | R-RULE-01 | `hds.drc.rules`, `hds.drc.electrical`, `hds.drc.standard_rules` |
 | R-RULE-02 | `hds.drc.report`, `hds.meta` |
 | R-RULE-03 | `docs/FAMILY_GROUPS.md` |
 | R-GUI-01 | `hds.gui.commands` |
-| R-GUI-02 | `hds.cli`, `hds.gui.main_window` |
+| R-GUI-02 | `src/hds/cli`, `hds.gui.main_window` |
 | R-GUI-03 | `hds.gui.edit_dialogs`, `hds.gui.lookup`, `hds.gui.commands`, `hds.files` |
 | R-GUI-04 | `hds.example_copy`, `src/hds/examples`, `hds.gui.edit_dialogs`, `hds.gui.recent`, `hds.gui.main_window`, `pyproject.toml` |
 | R-GUI-05 | `hds.gui.lookup`, `hds.gui.harness_canvas`, `hds.gui.main_window` |
@@ -303,56 +349,60 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-DRC-06 | `hds.drc.rules`, `hds.drc.numbers`, `hds.drc.parts` |
 | R-DRC-07 | `hds.meta`, `hds.drc.rules`, `hds.wires_io`, `hds.ods.plan`, `hds.ods.verify` |
 | R-DRC-08 | `hds.drc.build_rules` |
-| R-DRC-09 | `hds.meta`, `hds.drc.build_rules`, `hds.cli` |
+| R-DRC-09 | `hds.meta`, `hds.drc.build_rules`, `src/hds/cli` |
 | R-CON-01 | `hds.gui.lookup` |
 | R-CON-02 | `hds.gui.lookup` |
 | R-CON-03 | `hds.gui.lookup` |
 | R-CON-04 | `hds.gui.strings`, `hds.gui.edit_dialogs` |
-| R-CFG-01 | `hds.config`, `hds.cli`, `hds.gui.dialogs` |
+| R-CFG-01 | `hds.config`, `src/hds/cli`, `hds.gui.dialogs` |
 | R-CFG-02 | `hds.schema`, `hds.meta`, `hds.config` |
 | R-CFG-03 | `hds.config`, `hds.wires_io`, `hds.gui.wires_table` |
 | R-CFG-04 | `hds.drc.parts`, `hds.config`, `hds.gui.dialogs` |
-| R-LIB-01 | `hds.library`, `src/hds/yaml_writer`, `hds.config`, `hds.cli` |
+| R-LIB-01 | `src/hds/library`, `src/hds/yaml_writer`, `hds.config`, `src/hds/cli` |
 | R-LIB-02 | `hds.gui.library_window`, `hds.gui.main_window` |
 | R-OFF-01 | `tools/offline_audit.py`, `tools/offline_audit_allow.json`, `tools/release_bundle.py`, `.github/workflows/release.yml` |
 | R-OFF-02 | `tools/offline_audit.py`, `tools/offline_audit_allow.json` |
-| R-OFF-03 | `tools/freeze.py`, `tools/build_installer.py`, `hds.gui.dialogs` |
+| R-OFF-03 | `tools/freeze.py`, `tools/build_installer.py`, `hds.gui.dialogs`, `hds.gui.manual_window` |
 | R-OFF-04 | `tools/offline_audit_windows.py`, `.github/workflows/offline-audit.yml` |
+| R-OFF-10 | `tools/offline_audit_windows.py` |
+| R-OFF-11 | `tools/offline_audit_windows.py` |
+| R-OFF-12 | `tools/offline_audit_windows.py` |
+| R-OFF-13 | `tools/offline_audit_windows.py` |
 | R-PERF-01 | `tools/make_large_harness.py`, `hds.adapter`, `hds.ods.plan`, `hds.ods.verify`, `hds.ods.odf`, `.github/workflows/ci.yml` |
 | R-PERF-02 | `hds.gui.harness_canvas`, `hds.gui.wires_table`, `hds.gui.commands`, `src/hds/yaml_writer`, `hds.wires_io` |
 | R-USE-01 | `tools/usability_kit.py` |
 | R-META-01 | `hds.meta`, `hds.schema`, `hds.diff` |
-| R-CFG-05 | `hds.config`, `hds.adapter`, `hds.provenance`, `hds.drc.report`, `hds.ods.plan`, `hds.ods.verify`, `hds.cli` |
+| R-CFG-05 | `hds.config`, `hds.adapter`, `hds.provenance`, `hds.drc.report`, `hds.ods.plan`, `hds.ods.verify`, `src/hds/cli` |
 | R-DRC-10 | `hds.drc.rules`, `hds.meta` |
-| R-LIB-03 | `hds.library`, `hds.config`, `hds.cli` |
-| R-LIB-04 | `hds.library`, `hds.cli` |
+| R-LIB-03 | `src/hds/library`, `hds.config`, `src/hds/cli` |
+| R-LIB-04 | `src/hds/library`, `src/hds/cli` |
 | R-HARN-01 | `src/hds/yaml_writer`, `hds.ods.plan`, `hds.ods.verify` |
-| R-LIB-05 | `hds.library`, `hds.cli` |
-| R-LIB-10 | `hds.library`, `hds.cli` |
-| R-LIB-11 | `hds.library`, `hds.sexpr` |
-| R-LIB-12 | `hds.library` |
-| R-LIB-13 | `hds.library` |
-| R-LIB-14 | `hds.config`, `hds.cli` |
-| R-LIB-15 | `hds.cli`, `hds.library` |
+| R-LIB-05 | `src/hds/library`, `src/hds/cli` |
+| R-LIB-10 | `src/hds/library`, `src/hds/cli` |
+| R-LIB-11 | `src/hds/library`, `hds.sexpr` |
+| R-LIB-12 | `src/hds/library` |
+| R-LIB-13 | `src/hds/library` |
+| R-LIB-14 | `hds.config`, `src/hds/cli` |
+| R-LIB-15 | `src/hds/cli`, `src/hds/library` |
 | R-PLAN-07 | `hds.ods.plan`, `hds.ods.verify` |
 | R-PLAN-08 | `hds.config`, `hds.ods.plan`, `hds.ods.verify` |
 | R-DRC-11 | `hds.drc.review_rules`, `hds.drc` |
 | R-CFG-06 | `hds.config`, `hds.drc.review_rules`, `hds.schema` |
-| R-GUI-21 | `hds.gui.device_window`, `hds.gui.main_window`, `hds.library` |
-| R-GUI-22 | `hds.gui.device_window`, `hds.library` |
+| R-GUI-21 | `hds.gui.device_window`, `hds.gui.main_window`, `src/hds/library` |
+| R-GUI-22 | `hds.gui.device_window`, `src/hds/library` |
 | R-GUI-23 | `hds.gui.edit_dialogs`, `hds.gui.main_window`, `hds.gui.commands`, `hds.gui.inspector` |
 | R-GUI-24 | `hds.gui.inspector`, `hds.gui.pin_table`, `hds.gui.main_window`, `hds.gui.harness_canvas` |
-| R-GUI-25 | `hds.gui.library_window`, `hds.gui.main_window`, `hds.library` |
+| R-GUI-25 | `hds.gui.library_window`, `hds.gui.main_window`, `src/hds/library` |
 | R-GUI-30 | `hds.gui.device_window`, `hds.gui.strings` |
-| R-GUI-31 | `hds.gui.device_window`, `hds.library`, `hds.config` |
-| R-GUI-32 | `hds.gui.device_window`, `hds.library` |
+| R-GUI-31 | `hds.gui.device_window`, `src/hds/library`, `hds.config` |
+| R-GUI-32 | `hds.gui.device_window`, `src/hds/library` |
 | R-GUI-33 | `hds.gui.device_window`, `hds.gui.strings` |
 | R-GUI-40 | `hds.gui.main_window`, `hds.gui.harness_canvas`, `hds.clipboard` |
 | R-GUI-41 | `hds.gui.main_window`, `hds.gui.wires_table` |
 | R-GUI-42 | `hds.gui.main_window`, `hds.gui.harness_canvas` |
 | R-GUI-43 | `hds.gui.edit_dialogs`, `hds.gui.main_window`, `hds.gui.harness_canvas` |
 | R-GUI-44 | `hds.gui.harness_canvas`, `hds.gui.edit_dialogs`, `hds.gui.main_window` |
-| R-GUI-45 | `hds.gui.library_window`, `hds.library` |
+| R-GUI-45 | `hds.gui.library_window`, `src/hds/library` |
 | R-GUI-46 | `hds.gui.main_window`, `hds.gui.strings`, `hds.gui.edit_dialogs` |
 | R-GUI-47 | `hds.gui.harness_canvas`, `hds.gui.wires_table` |
 | R-GUI-48 | `hds.gui.harness_canvas`, `hds.gui.inspector` |
@@ -366,19 +416,19 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-PLAN-27 | `hds.ods.layout53` |
 | R-PLAN-28 | `hds.ods.plan`, `hds.ods.layout53` |
 | R-PLAN-29 | `hds.ods.verify53`, `hds.ods.verify` |
-| R-LIB-20 | `hds.tool_import` |
-| R-LIB-21 | `hds.tool_import`, `hds.cli` |
-| R-LIB-22 | `hds.tool_import` |
-| R-LIB-23 | `hds.tool_import` |
-| R-LIB-24 | `hds.tool_import`, `hds.cli` |
-| R-LIB-25 | `hds.tool_import` |
-| R-LIB-26 | `hds.cli`, `docs/CLI.md` |
+| R-LIB-20 | `src/hds/tool_import` |
+| R-LIB-21 | `src/hds/tool_import`, `src/hds/cli` |
+| R-LIB-22 | `src/hds/tool_import` |
+| R-LIB-23 | `src/hds/tool_import` |
+| R-LIB-24 | `src/hds/tool_import`, `src/hds/cli` |
+| R-LIB-25 | `src/hds/tool_import` |
+| R-LIB-26 | `src/hds/cli`, `docs/CLI.md` |
 | R-GUI-50 | `hds.pin_matrix`, `hds.gui.pin_matrix_tab`, `hds.gui.main_window` |
 | R-GUI-51 | `hds.gui.pin_matrix_tab` |
 | R-GUI-52 | `hds.gui.pin_table`, `hds.gui.inspector`, `hds.gui.cell_table` |
 | R-GUI-53 | `hds.gui.inspector`, `src/hds/yaml_writer` |
-| R-GUI-54 | `hds.gui.tool_import_gui`, `hds.gui.commands`, `hds.gui.main_window`, `hds.tool_import` |
-| R-GUI-55 | `hds.gui.tool_import_gui`, `hds.tool_import` |
+| R-GUI-54 | `hds.gui.tool_import_gui`, `hds.gui.commands`, `hds.gui.main_window`, `src/hds/tool_import` |
+| R-GUI-55 | `hds.gui.tool_import_gui`, `src/hds/tool_import` |
 | R-GUI-56 | `hds.gui.strings`, `hds.gui.inspector`, `hds.gui.main_window`, `hds.gui.pin_matrix_tab` |
 | R-CFG-07 | `hds.config`, `hds.gui.lookup`, `hds.schema` |
 | R-CFG-08 | `hds.gui.inspector`, `hds.gui.pin_table`, `hds.gui.cell_table`, `hds.gui.main_window`, `hds.gui.strings` |
@@ -394,10 +444,10 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-PLAN-41 | `hds.config`, `hds.ods.layout53` |
 | R-PLAN-42 | `hds.config` |
 | R-PLAN-43 | `hds.meta`, `hds.ods.layout53`, `hds.ods.verify53` |
-| R-PLAN-44 | `hds.meta`, `hds.library`, `hds.drc.library_rules` |
+| R-PLAN-44 | `hds.meta`, `src/hds/library`, `hds.drc.library_rules` |
 | R-CORE-31 | `hds.adapter`, `src/hds/yaml_writer`, `hds.wires_io` |
 | R-CORE-32 | `src/hds/yaml_writer`, `hds.wires_io` |
-| R-CORE-33 | `src/hds/yaml_writer`, `hds.wires_io`, `hds.tool_import` |
+| R-CORE-33 | `src/hds/yaml_writer`, `hds.wires_io`, `src/hds/tool_import` |
 | R-CORE-34 | `src/hds/yaml_writer`, `hds.wires_io` |
 | R-CORE-35 | `hds.pins`, `hds.wires_io` |
 | R-CORE-36 | `hds.wires_io` |
@@ -444,22 +494,22 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-GUI-77 | `hds.gui.main_window` |
 | R-GUI-78 | `hds.gui.dialogs` |
 | R-GUI-79 | `tests/gui/conftest.py` |
-| R-CORE-40 | `hds.pin_rows`, `hds.drc.report`, `hds.ods.plan`, `hds.pin_matrix`, `hds.diff`, `hds.meta`, `hds.library` |
+| R-CORE-40 | `hds.pin_rows`, `hds.drc.report`, `hds.ods.plan`, `hds.pin_matrix`, `hds.diff`, `hds.meta`, `src/hds/library` |
 | R-CORE-41 | `hds.adapter`, `hds.drc.review_rules` |
 | R-CORE-42 | `hds.files`, `src/hds/yaml_writer` |
 | R-CORE-43 | `hds.files`, `hds.ods.plan`, `src/hds/yaml_writer`, `hds.provenance`, `hds.export` |
 | R-CORE-44 | `hds.adapter` |
 | R-CORE-45 | `hds.adapter`, `hds.export` |
 | R-CORE-46 | `src/hds/yaml_writer` |
-| R-CORE-47 | `hds.library` |
+| R-CORE-47 | `src/hds/library` |
 | R-CORE-48 | `hds.wires_io` |
-| R-CORE-49 | `hds.tool_import`, `src/hds/yaml_writer` |
-| R-OUT-04 | `hds.export`, `hds.cli`, `hds.gui.dialogs` |
+| R-CORE-49 | `src/hds/tool_import`, `src/hds/yaml_writer` |
+| R-OUT-04 | `hds.export`, `src/hds/cli`, `hds.gui.dialogs` |
 | R-OUT-05 | `hds.export`, `hds.provenance` |
-| R-OUT-06 | `hds.cli`, `hds.gui.dialogs` |
-| R-OUT-07 | `hds.export`, `hds.provenance`, `hds.cli`, `hds.gui.dialogs` |
+| R-OUT-06 | `src/hds/cli`, `hds.gui.dialogs` |
+| R-OUT-07 | `hds.export`, `hds.provenance`, `src/hds/cli`, `hds.gui.dialogs` |
 | R-OUT-08 | `hds.provenance`, `hds.export` |
-| R-OUT-09 | `hds.export`, `hds.cli`, `hds.gui.app` |
+| R-OUT-09 | `hds.export`, `src/hds/cli`, `hds.gui.app` |
 | R-OUT-10 | `hds.gui.dialogs` |
 | R-OUT-11 | `hds.export` |
 | R-OUT-12 | `hds.export`, `hds.gui.dialogs` |
@@ -473,7 +523,7 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-GUI-87 | `hds.gui.harness_canvas`, `hds.gui.main_window` |
 | R-GUI-88 | `hds.gui.app`, `hds.gui.inspector`, `hds.gui.icons` |
 | R-GUI-89 | `hds.gui.dialogs` |
-| R-GUI-90 | `hds.gui.tool_import_gui`, `hds.tool_import` |
+| R-GUI-90 | `hds.gui.tool_import_gui`, `src/hds/tool_import` |
 | R-GUI-91 | `hds.gui.main_window`, `hds.gui.dialogs`, `hds.gui.strings` |
 | R-GUI-92 | `hds.gui.dialogs`, `hds.verify_icd` |
 | R-GUI-93 | `hds.gui.dialogs`, `hds.gui.main_window` |
@@ -492,120 +542,120 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-DOC-08 | `docs/requirements_5.3_map.csv`, `hds.drc.library_rules`, `hds.block_harness` |
 | R-DOC-09 | `docs/requirements_5.3_map.csv` |
 | R-FILE-07 | `hds.files` |
-| R-REL-01 | `hds.drc.release`, `hds.cli`, `hds.export` |
+| R-REL-01 | `hds.drc.release`, `src/hds/cli`, `hds.export` |
 | R-REL-02 | `hds.drc.release`, `hds.drc` |
-| R-REL-03 | `hds.cli`, `hds.diff` |
+| R-REL-03 | `src/hds/cli`, `hds.diff` |
 | R-REL-04 | `hds.gui.dialogs` |
 | R-OUT-13 | `hds.export`, `src/wireviz/Harness.py` |
-| R-LIB-30 | `hds.meta`, `hds.library` |
+| R-LIB-30 | `hds.meta`, `src/hds/library` |
 | R-LIB-31 | `hds.drc.library_rules` |
-| R-LIB-32 | `hds.library`, `hds.cli` |
+| R-LIB-32 | `src/hds/library`, `src/hds/cli` |
 | R-LIB-33 | `hds.gui.library_window` |
 | R-LIB-34 | `hds.provenance`, `hds.config`, `hds.drc.library_rules` |
-| R-LIB-35 | `hds.provenance`, `hds.cli`, `hds.gui.dialogs` |
+| R-LIB-35 | `hds.provenance`, `src/hds/cli`, `hds.gui.dialogs` |
 | R-LIB-36 | `hds.ods.plan`, `hds.ods.verify` |
-| R-LIB-37 | `hds.meta`, `hds.library`, `hds.drc.library_rules` |
+| R-LIB-37 | `hds.meta`, `src/hds/library`, `hds.drc.library_rules` |
 | R-LIB-38 | `hds.drc.library_rules` |
-| R-LIB-39 | `hds.library` |
-| R-LIB-40 | `hds.cli` |
+| R-LIB-39 | `src/hds/library` |
+| R-LIB-40 | `src/hds/cli` |
 | R-LIB-41 | `hds.gui.library_window`, `hds.gui.strings` |
-| R-LIB-42 | `hds.library`, `tools/flatsat_example.py` |
-| R-VER-01 | `hds.verify_icd`, `hds.cli` |
+| R-LIB-42 | `src/hds/library`, `tools/flatsat_example.py` |
+| R-VER-01 | `hds.verify_icd`, `src/hds/cli` |
 | R-VER-02 | `hds.verify_icd`, `hds.adapter` |
 | R-VER-03 | `hds.verify_icd` |
-| R-VER-04 | `hds.verify_icd`, `hds.wires_io`, `hds.library` |
+| R-VER-04 | `hds.verify_icd`, `hds.wires_io`, `src/hds/library` |
 | R-ACC-01 | `hds.gui.inspector`, `hds.gui.strings` |
 | R-ACC-02 | `src/hds/yaml_writer` |
-| R-PRJ-01 | `hds.connection_list`, `hds.verify_icd`, `hds.cli` |
-| R-PRJ-02 | `hds.connection_list`, `hds.cli` |
-| R-PRJ-03 | `hds.connection_list`, `hds.ods.table`, `hds.cli` |
-| R-PRJ-04 | `hds.connection_list`, `hds.cli` |
+| R-PRJ-01 | `hds.connection_list`, `hds.verify_icd`, `src/hds/cli` |
+| R-PRJ-02 | `hds.connection_list`, `src/hds/cli` |
+| R-PRJ-03 | `hds.connection_list`, `hds.ods.table`, `src/hds/cli` |
+| R-PRJ-04 | `hds.connection_list`, `src/hds/cli` |
 | R-PRJ-05 | `hds.interfaces` |
 | R-PRJ-06 | `hds.interfaces` |
 | R-PRJ-07 | `hds.interfaces`, `hds.connection_list` |
 | R-PRJ-08 | `hds.interfaces` |
-| R-PRJ-09 | `hds.interfaces`, `hds.ods.table`, `hds.cli` |
-| R-PRJ-10 | `hds.interfaces`, `hds.schema`, `hds.cli` |
-| R-PRJ-11 | `hds.cli`, `hds.interfaces` |
+| R-PRJ-09 | `hds.interfaces`, `hds.ods.table`, `src/hds/cli` |
+| R-PRJ-10 | `hds.interfaces`, `hds.schema`, `src/hds/cli` |
+| R-PRJ-11 | `src/hds/cli`, `hds.interfaces` |
 | R-PRJ-12 | `hds.interfaces` |
-| R-PRJ-13 | `hds.project_status`, `hds.cli` |
+| R-PRJ-13 | `hds.project_status`, `src/hds/cli` |
 | R-PRJ-14 | `hds.project_status`, `hds.provenance` |
-| R-PRJ-15 | `hds.project_status`, `hds.cli` |
-| R-PRJ-16 | `hds.project_status`, `hds.ods.table`, `hds.cli` |
-| R-PRJ-17 | `hds.cli`, `hds.project_status` |
+| R-PRJ-15 | `hds.project_status`, `src/hds/cli` |
+| R-PRJ-16 | `hds.project_status`, `hds.ods.table`, `src/hds/cli` |
+| R-PRJ-17 | `src/hds/cli`, `hds.project_status` |
 | R-IO-01 | `hds.wires_io`, `hds.odf_read` |
 | R-IO-02 | `hds.wires_io`, `hds.odf_read` |
-| R-IO-03 | `hds.odf_read`, `hds.wires_io`, `hds.cli` |
-| R-IO-04 | `hds.cli`, `hds.wires_io` |
-| R-IO-05 | `hds.verify_icd`, `hds.wires_io`, `hds.cli` |
-| R-IO-06 | `hds.odf_read`, `hds.library`, `hds.wires_io` |
+| R-IO-03 | `hds.odf_read`, `hds.wires_io`, `src/hds/cli` |
+| R-IO-04 | `src/hds/cli`, `hds.wires_io` |
+| R-IO-05 | `hds.verify_icd`, `hds.wires_io`, `src/hds/cli` |
+| R-IO-06 | `hds.odf_read`, `src/hds/library`, `hds.wires_io` |
 | R-IO-07 | `hds.odf_read` |
-| R-IO-08 | `hds.wires_io`, `hds.cli` |
-| R-IO-09 | `hds.library`, `hds.odf_read` |
+| R-IO-08 | `hds.wires_io`, `src/hds/cli` |
+| R-IO-09 | `src/hds/library`, `hds.odf_read` |
 | R-PRJ-18 | `hds.interface_changes`, `hds.git_show` |
 | R-PRJ-19 | `hds.interface_changes` |
 | R-PRJ-20 | `hds.interface_changes`, `hds.ods.table` |
-| R-PRJ-21 | `hds.cli`, `hds.interface_changes` |
-| R-BLK-01 | `CLAUDE.md`, `hds.blocks`, `hds.block_outputs` |
+| R-PRJ-21 | `src/hds/cli`, `hds.interface_changes` |
+| R-BLK-01 | `CLAUDE.md`, `hds.blocks`, `src/hds/block_outputs` |
 | R-BLK-02 | `hds.blocks` |
-| R-BLK-03 | `hds.blocks`, `hds.block_outputs` |
+| R-BLK-03 | `hds.blocks`, `src/hds/block_outputs` |
 | R-BLK-04 | `hds.blocks`, `src/hds/examples/system.blocks.yaml` |
 | R-BLK-05 | `hds.blocks` |
-| R-BLK-06 | `hds.blocks`, `hds.cli` |
-| R-BLK-07 | `hds.block_outputs`, `hds.cli` |
-| R-BLK-08 | `hds.block_outputs`, `hds.cli` |
+| R-BLK-06 | `hds.blocks`, `src/hds/cli` |
+| R-BLK-07 | `src/hds/block_outputs`, `src/hds/cli` |
+| R-BLK-08 | `src/hds/block_outputs`, `src/hds/cli` |
 | R-BLK-09 | `hds.meta`, `hds.config`, `hds.schema`, `docs/BLOCKS_FORMAT.md` |
 | R-BLK-10 | `hds.gui.main_window`, `hds.gui.block_editor` |
-| R-BLK-11 | `hds.gui.block_canvas`, `hds.block_outputs` |
+| R-BLK-11 | `hds.gui.block_canvas`, `src/hds/block_outputs` |
 | R-BLK-12 | `hds.block_edit`, `hds.gui.block_editor` |
 | R-BLK-13 | `hds.block_edit`, `hds.gui.block_canvas` |
 | R-BLK-14 | `hds.gui.block_canvas`, `hds.gui.block_editor` |
 | R-BLK-15 | `hds.gui.block_editor` |
 | R-BLK-16 | `hds.blocks`, `hds.block_edit`, `hds.gui.block_editor` |
 | R-BLK-17 | `hds.gui.block_editor`, `hds.files` |
-| R-BLK-18 | `hds.block_verify`, `hds.cli`, `hds.gui.block_editor` |
+| R-BLK-18 | `hds.block_verify`, `src/hds/cli`, `hds.gui.block_editor` |
 | R-BLK-19 | `hds.gui.block_editor` |
 | R-BLK-20 | `hds.meta`, `hds.schema` |
 | R-BLK-21 | `hds.drc.diagram_rules`, `hds.drc` |
 | R-BLK-22 | `hds.drc.diagram_rules`, `hds.drc.release`, `hds.project_status` |
-| R-BLK-23 | `hds.block_verify`, `hds.cli` |
-| R-BLK-24 | `hds.block_outputs`, `hds.block_verify` |
+| R-BLK-23 | `hds.block_verify`, `src/hds/cli` |
+| R-BLK-24 | `src/hds/block_outputs`, `hds.block_verify` |
 | R-BLK-25 | `hds.gui.block_editor`, `hds.gui.block_canvas`, `hds.gui.main_window` |
 | R-BLK-26 | `hds.block_harness` |
 | R-BLK-27 | `hds.gui.block_editor`, `hds.gui.main_window` |
 | R-BLK-28 | `hds.gui.main_window`, `hds.gui.block_editor` |
 | R-BLK-29 | `hds.gui.inspector`, `hds.gui.main_window` |
-| R-BLK-30 | `hds.block_changes`, `hds.git_show`, `hds.cli` |
+| R-BLK-30 | `hds.block_changes`, `hds.git_show`, `src/hds/cli` |
 | R-BLK-31 | `hds.block_changes` |
 | R-BLK-32 | `hds.block_changes` |
-| R-BLK-33 | `hds.block_changes`, `hds.cli` |
-| R-BLK-34 | `hds.block_changes`, `hds.cli` |
-| R-BLK-40 | `hds.block_outputs` |
-| R-BLK-41 | `hds.block_outputs` |
-| R-BLK-42 | `hds.block_outputs` |
-| R-BLK-43 | `hds.cli`, `hds.block_outputs` |
+| R-BLK-33 | `hds.block_changes`, `src/hds/cli` |
+| R-BLK-34 | `hds.block_changes`, `src/hds/cli` |
+| R-BLK-40 | `src/hds/block_outputs` |
+| R-BLK-41 | `src/hds/block_outputs` |
+| R-BLK-42 | `src/hds/block_outputs` |
+| R-BLK-43 | `src/hds/cli`, `src/hds/block_outputs` |
 | R-BLK-44 | `hds.gui.block_editor`, `hds.gui.block_canvas` |
 | R-BUD-01 | `hds.config`, `hds.schema` |
 | R-BUD-02 | `hds.budget` |
 | R-BUD-03 | `hds.budget` |
 | R-BUD-04 | `hds.budget` |
 | R-BUD-05 | `hds.ods.plan`, `hds.ods.verify` |
-| R-BUD-06 | `hds.project_status`, `hds.drc.parts`, `hds.cli` |
+| R-BUD-06 | `hds.project_status`, `hds.drc.parts`, `src/hds/cli` |
 | R-REQ-01 | `hds.meta`, `hds.schema` |
-| R-REQ-02 | `hds.reqs`, `hds.cli` |
+| R-REQ-02 | `hds.reqs`, `src/hds/cli` |
 | R-REQ-03 | `hds.drc.req_rules`, `hds.drc` |
 | R-REQ-04 | `hds.ods.plan`, `hds.ods.verify` |
 | R-REQ-05 | `hds.provenance`, `hds.ods.verify` |
-| R-REQ-06 | `hds.trace`, `hds.cli` |
-| R-REQ-07 | `hds.cli` |
+| R-REQ-06 | `hds.trace`, `src/hds/cli` |
+| R-REQ-07 | `src/hds/cli` |
 | R-REQ-08 | `hds.gui.inspector`, `hds.gui.strings` |
 | R-REQ-10 | `hds.blocks` |
 | R-REQ-11 | `hds.blocks` |
-| R-REQ-12 | `hds.blocks`, `hds.cli` |
-| R-REQ-13 | `hds.block_outputs` |
+| R-REQ-12 | `hds.blocks`, `src/hds/cli` |
+| R-REQ-13 | `src/hds/block_outputs` |
 | R-REQ-14 | `hds.schema` |
 | R-REQ-15 | `hds.trace` |
-| R-REQ-16 | `hds.trace`, `hds.cli` |
+| R-REQ-16 | `hds.trace`, `src/hds/cli` |
 | R-REQ-17 | `hds.project_report` |
 | R-REQ-18 | `hds.gui.block_editor`, `hds.gui.strings` |
 | R-REQ-19 | `hds.gui.block_editor` |
@@ -616,7 +666,7 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-RPT-05 | `hds.gui.dialogs`, `hds.gui.strings` |
 | R-BLK-50 | `hds.block_verify` |
 | R-BLK-51 | `hds.block_verify`, `hds.project_report` |
-| R-BLK-52 | `hds.block_outputs`, `hds.block_verify` |
+| R-BLK-52 | `src/hds/block_outputs`, `hds.block_verify` |
 | R-BLK-53 | `hds.gui.block_editor`, `hds.gui.strings` |
 | R-BLK-54 | `hds.block_verify` |
 | R-PRJ-30 | `hds.meta`, `hds.schema`, `hds.drc.build_rules` |
@@ -627,20 +677,20 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-PRJ-35 | `hds.interface_changes` |
 | R-PRJ-36 | `hds.ods.plan`, `hds.ods.verify` |
 | R-PRJ-37 | `hds.gui.inspector`, `hds.gui.strings` |
-| R-TYP-01 | `hds.blocks`, `hds.block_outputs`, `hds.vocabulary` |
+| R-TYP-01 | `hds.blocks`, `src/hds/block_outputs`, `hds.vocabulary` |
 | R-TYP-02 | `hds.vocabulary`, `hds.schema` |
 | R-TYP-03 | `hds.meta`, `hds.config`, `hds.ods.plan`, `hds.ods.verify`, `hds.ods.layout53`, `hds.ods.verify53` |
 | R-TYP-04 | `hds.types_edit`, `hds.vocabulary` |
-| R-TYP-05 | `hds.cli` |
+| R-TYP-05 | `src/hds/cli` |
 | R-TYP-06 | `hds.gui.types_dialog`, `hds.gui.block_editor`, `hds.gui.inspector`, `hds.gui.edit_dialogs`, `hds.gui.main_window` |
 | R-TYP-07 | `hds.vocabulary`, `hds.meta`, `hds.ods.plan`, `hds.ods.verify`, `src/hds/yaml_writer` |
 | R-TYP-08 | `hds.drc.build_rules` |
-| R-TYP-09 | `hds.types_edit`, `hds.cli`, `hds.gui.types_dialog`, `hds.gui.inspector` |
+| R-TYP-09 | `hds.types_edit`, `src/hds/cli`, `hds.gui.types_dialog`, `hds.gui.inspector` |
 | R-TYP-10 | `hds.config`, `hds.ods.plan`, `hds.ods.verify` |
 | R-TYP-11 | `hds.config` |
 | R-STD-01 | `hds.standards` |
 | R-STD-02 | `hds.standards` |
-| R-STD-03 | `hds.standards`, `hds.cli` |
+| R-STD-03 | `hds.standards`, `src/hds/cli` |
 | R-STD-04 | `hds.gui.standards_dialog`, `hds.gui.main_window` |
 | R-BLK-60 | `hds.gui.main_window`, `hds.gui.icons` |
 | R-BLK-61 | `hds.gui.main_window` |
@@ -664,8 +714,8 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-BLK-71 | `hds.gui.block_editor`, `hds.gui.system_tab` |
 | R-BLK-72 | `hds.gui.main_window`, `hds.gui.system_tab`, `hds.gui.block_editor` |
 | R-VIS-09 | `hds.gui.block_canvas` |
-| R-VIS-10 | `hds.block_outputs` |
-| R-VIS-11 | `hds.block_outputs` |
+| R-VIS-10 | `src/hds/block_outputs` |
+| R-VIS-11 | `src/hds/block_outputs` |
 | R-VIS-12 | `hds.gui.block_canvas` |
 | R-VIS-13 | `hds.gui.icons`, `hds.gui.block_editor`, `hds.gui.theme.qss` |
 | R-VIS-14 | `hds.gui.block_editor` |
@@ -711,8 +761,8 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-UX-45 | `hds.gui.commands`, `hds.gui.harness_canvas`, `hds.gui.main_window` |
 | R-UX-46 | `hds.gui.block_editor`, `hds.gui.block_canvas` |
 | R-UX-47 | `hds.gui.main_window` |
-| R-BLK-73 | `hds.blocks`, `hds.schema`, `hds.block_outputs` |
-| R-BLK-74 | `hds.block_outputs` |
+| R-BLK-73 | `hds.blocks`, `hds.schema`, `src/hds/block_outputs` |
+| R-BLK-74 | `src/hds/block_outputs` |
 | R-BLK-75 | `hds.gui.block_editor`, `hds.gui.strings` |
 | R-HOME-01 | `hds.gui.start_card` |
 | R-HOME-02 | `hds.gui.start_card`, `hds.gui.main_window` |
@@ -722,9 +772,9 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-HOME-06 | `hds.gui.start_card` |
 | R-HOME-07 | `hds.gui.start_card`, `hds.gui.main_window` |
 | R-HOME-08 | `hds.gui.main_window` |
-| R-BLK-76 | `hds.block_outputs` |
-| R-BLK-77 | `hds.gui.block_canvas`, `hds.block_outputs` |
-| R-BLK-78 | `hds.block_outputs` |
+| R-BLK-76 | `src/hds/block_outputs` |
+| R-BLK-77 | `hds.gui.block_canvas`, `src/hds/block_outputs` |
+| R-BLK-78 | `src/hds/block_outputs` |
 | R-POL-01 | `hds.gui.theme.style`, `hds.gui.theme.tokens` |
 | R-POL-02 | `hds.gui.theme.manager`, `hds.gui.theme.tokens` |
 | R-POL-03 | `hds.gui.main_window`, `hds.gui.block_editor` |
@@ -735,12 +785,12 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-POL-08 | `hds.gui.command_search`, `hds.gui.main_window` |
 | R-POL-09 | `hds.gui.status_fields`, `hds.gui.main_window` |
 | R-BLK-80 | `hds.block_icons`, `hds.vocabulary` |
-| R-BLK-81 | `hds.block_outputs` |
+| R-BLK-81 | `src/hds/block_outputs` |
 | R-BLK-82 | `hds.block_icons` |
 | R-BLK-83 | `hds.block_icons`, `hds.blocks`, `tools/offline_audit.py` |
 | R-BLK-84 | `hds.gui.block_canvas`, `hds.gui.block_editor`, `hds.gui.icons` |
 | R-BLK-85 | `src/hds/examples/flatsat/config/types.json`, `src/hds/examples/flatsat/config/icons/breakout.svg`, `hds.example_copy` |
-| R-BLK-86 | `hds.block_outputs` |
+| R-BLK-86 | `src/hds/block_outputs` |
 | R-BLK-87 | `hds.block_edit`, `hds.gui.block_canvas`, `hds.gui.block_editor` |
 | R-BLK-88 | `hds.gui.block_editor`, `hds.gui.block_canvas`, `hds.gui.strings` |
 | R-BLK-89 | `hds.gui.block_canvas` |
@@ -751,19 +801,19 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-BLK-94 | `hds.block_edit` |
 | R-BLK-95 | `hds.gui.block_canvas_commands`, `hds.gui.block_editor_base`, `hds.gui.strings` |
 | R-TYP-12 | `hds.gui.types_dialog`, `hds.types_edit` |
-| R-TYP-13 | `hds.cli`, `hds.types_edit` |
+| R-TYP-13 | `src/hds/cli`, `hds.types_edit` |
 | R-TYP-14 | `hds.standards` |
-| R-AIT-01 | `hds.adapter`, `src/hds/yaml_writer`, `hds.export`, `hds.cli` |
-| R-AIT-02 | `hds.gui.main_window`, `hds.gui.tool_import_gui`, `hds.tool_import` |
-| R-AIT-03 | `hds.tool_import` |
-| R-AIT-04 | `hds.adapter`, `hds.tool_import`, `src/hds/yaml_writer`, `hds.export`, `hds.ods.layout53`, `hds.ods.verify53` |
-| R-AIT-05 | `hds.tool_import`, `hds.gui.tool_import_gui`, `hds.cli` |
-| R-AIT-06 | `hds.tool_import`, `hds.gui.tool_import_gui`, `hds.cli` |
-| R-AIT-07 | `hds.gui.tool_import_gui`, `hds.gui.strings`, `hds.tool_import` |
-| R-AIT-08 | `hds.tool_import`, `hds.cli` |
-| R-AIT-09 | `hds.tool_import`, `hds.cli` |
-| R-AIT-10 | `hds.cli` |
-| R-AIT-11 | `hds.tool_import`, `hds.cli` |
+| R-AIT-01 | `hds.adapter`, `src/hds/yaml_writer`, `hds.export`, `src/hds/cli` |
+| R-AIT-02 | `hds.gui.main_window`, `hds.gui.tool_import_gui`, `src/hds/tool_import` |
+| R-AIT-03 | `src/hds/tool_import` |
+| R-AIT-04 | `hds.adapter`, `src/hds/tool_import`, `src/hds/yaml_writer`, `hds.export`, `hds.ods.layout53`, `hds.ods.verify53` |
+| R-AIT-05 | `src/hds/tool_import`, `hds.gui.tool_import_gui`, `src/hds/cli` |
+| R-AIT-06 | `src/hds/tool_import`, `hds.gui.tool_import_gui`, `src/hds/cli` |
+| R-AIT-07 | `hds.gui.tool_import_gui`, `hds.gui.strings`, `src/hds/tool_import` |
+| R-AIT-08 | `src/hds/tool_import`, `src/hds/cli` |
+| R-AIT-09 | `src/hds/tool_import`, `src/hds/cli` |
+| R-AIT-10 | `src/hds/cli` |
+| R-AIT-11 | `src/hds/tool_import`, `src/hds/cli` |
 | R-AIT-12 | `hds.gui.tool_import_gui`, `hds.gui.strings` |
 | R-AIT-13 | `hds.gui.tool_import_gui`, `hds.gui.strings` |
 | R-AIT-14 | `hds.gui.tool_import_gui`, `hds.gui.strings` |
@@ -778,7 +828,7 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-RED-12 | `hds.blocks` |
 | R-RED-13 | `hds.blocks` |
 | R-RED-14 | `hds.block_verify` |
-| R-RED-15 | `hds.project_status`, `hds.block_verify`, `hds.cli` |
+| R-RED-15 | `hds.project_status`, `hds.block_verify`, `src/hds/cli` |
 | R-RED-16 | `hds.gui.block_canvas_commands`, `hds.gui.block_editor_actions`, `hds.gui.block_properties`, `hds.gui.block_highlight`, `hds.gui.strings` |
 | R-RED-17 | `hds.block_edit`, `hds.gui.block_dialogs` |
 | R-SUB-01 | `hds.block_edit`, `hds.gui.block_editor` |
@@ -797,15 +847,15 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-REN-01 | `hds.project_rename` |
 | R-REN-02 | `hds.project_rename`, `hds.types_edit` |
 | R-REN-03 | `hds.project_rename` |
-| R-REN-04 | `hds.cli`, `hds.project_rename` |
-| R-REN-05 | `hds.cli`, `hds.project_rename` |
+| R-REN-04 | `src/hds/cli`, `hds.project_rename` |
+| R-REN-05 | `src/hds/cli`, `hds.project_rename` |
 | R-REN-06 | `hds.project_rename` |
 | R-REN-07 | `hds.gui.block_editor`, `hds.gui.carry_dialog`, `hds.project_rename` |
 | R-REN-08 | `hds.gui.main_window`, `hds.gui.inspector`, `hds.gui.commands` |
 | R-REN-09 | `hds.gui.main_window`, `hds.gui.system_tab` |
-| R-LIB-50 | `hds.library` |
-| R-LIB-51 | `hds.library` |
-| R-LIB-52 | `hds.library` |
+| R-LIB-50 | `src/hds/library` |
+| R-LIB-51 | `src/hds/library` |
+| R-LIB-52 | `src/hds/library` |
 | R-LIB-53 | `hds.gui.device_window`, `hds.gui.main_window` |
 | R-REQ-30 | `hds.gui.requirements_dialog`, `hds.reqs`, `hds.gui.main_window` |
 | R-REQ-31 | `hds.gui.requirements_dialog`, `hds.reqs` |
@@ -817,10 +867,10 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-EXC-06 | `hds.gui.inspector`, `hds.gui.metadata`, `src/hds/yaml_writer` |
 | R-EXC-07 | `hds.drc.parts` |
 | R-EXC-08 | `hds.ods.verify` |
-| R-PORT-01 | `hds.library`, `hds.gui.block_editor`, `hds.gui.block_dialogs` |
-| R-PORT-02 | `hds.library`, `hds.block_ports`, `hds.block_harness` |
-| R-PORT-03 | `hds.library`, `hds.gui.block_canvas`, `hds.gui.block_editor` |
-| R-PORT-04 | `hds.library`, `hds.gui.block_editor` |
+| R-PORT-01 | `src/hds/library`, `hds.gui.block_editor`, `hds.gui.block_dialogs` |
+| R-PORT-02 | `src/hds/library`, `hds.block_ports`, `hds.block_harness` |
+| R-PORT-03 | `src/hds/library`, `hds.gui.block_canvas`, `hds.gui.block_editor` |
+| R-PORT-04 | `src/hds/library`, `hds.gui.block_editor` |
 | R-PORT-05 | `hds.block_edit`, `hds.gui.block_canvas`, `hds.gui.block_editor` |
 | R-UX-53 | `hds.gui.lookup`, `hds.gui.strings` |
 | R-UX-54 | `hds.gui.lookup`, `hds.gui.block_editor` |
@@ -833,20 +883,20 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-UX-63 | `hds.gui.go_to`, `hds.gui.dialog_commands`, `hds.gui.window_actions` |
 | R-UX-64 | `hds.gui.go_to`, `hds.gui.dialog_commands`, `hds.gui.window_actions` |
 | R-UX-65 | `hds.gui.go_to`, `hds.gui.dialog_commands`, `hds.gui.window_actions` |
-| R-HF-14 | `hds.tool_import`, `hds.gui.tool_import_gui`, `hds.gui.strings` |
+| R-HF-14 | `src/hds/tool_import`, `hds.gui.tool_import_gui`, `hds.gui.strings` |
 | R-HF-15 | `hds.gui.main_window` |
-| R-HF-16 | `hds.tool_import`, `hds.cli`, `hds.gui.tool_import_gui` |
+| R-HF-16 | `src/hds/tool_import`, `src/hds/cli`, `hds.gui.tool_import_gui` |
 | R-HF-17 | `hds.example_copy` |
 | R-HF-18 | `hds.gui.lookup`, `hds.gui.edit_dialogs`, `hds.drc.context`, `hds.signal_names` |
 | R-HF-19 | `hds.signal_names`, `hds.config`, `hds.drc.electrical`, `hds.block_harness`, `hds.gui.block_editor` |
 | R-HF-08 | `hds.gui.main_window`, `hds.gui.wires_table` |
 | R-HF-09 | `hds.gui.main_window` |
 | R-HF-10 | `src/hds/yaml_writer`, `hds.gui.main_window` |
-| R-HF-11 | `hds.gui.device_window`, `hds.library` |
-| R-HF-12 | `hds.gui.device_window`, `hds.library` |
+| R-HF-11 | `hds.gui.device_window`, `src/hds/library` |
+| R-HF-12 | `hds.gui.device_window`, `src/hds/library` |
 | R-HF-13 | `hds.gui.requirements_dialog`, `hds.project_rename`, `src/hds/yaml_writer` |
-| R-HF-01 | `hds.library`, `hds.gui.block_editor` |
-| R-HF-02 | `hds.library` |
+| R-HF-01 | `src/hds/library`, `hds.gui.block_editor` |
+| R-HF-02 | `src/hds/library` |
 | R-HF-03 | `hds.gui.block_editor`, `hds.gui.strings` |
 | R-HF-04 | `hds.project_rename`, `hds.gui.block_editor` |
 | R-HF-05 | `hds.gui.block_editor`, `hds.block_edit` |
@@ -858,18 +908,18 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-FLD-02 | `hds.blocks` |
 | R-FLD-03 | `hds.blocks` |
 | R-FLD-04 | `hds.blocks` |
-| R-FLD-05 | `hds.block_outputs` |
+| R-FLD-05 | `src/hds/block_outputs` |
 | R-FLD-06 | `hds.schema`, `hds.vocabulary` |
 | R-FLD-07 | `hds.project_report`, `hds.block_changes` |
 | R-FLD-08 | `hds.types_edit` |
-| R-FLD-09 | `hds.cli` |
+| R-FLD-09 | `src/hds/cli` |
 | R-FLD-10 | `hds.gui.block_fields`, `hds.gui.block_editor` |
 | R-FLD-11 | `hds.gui.block_fields`, `hds.gui.types_dialog` |
 | R-FLD-12 | `src/hds/examples/flatsat/system.blocks.yaml`, `hds.gui.lookup` |
-| R-FLD-13 | `hds.vocabulary`, `hds.cli` |
+| R-FLD-13 | `hds.vocabulary`, `src/hds/cli` |
 | R-FLD-14 | `hds.blocks` |
-| R-FLD-15 | `hds.blocks`, `hds.block_outputs` |
-| R-FLD-16 | `hds.block_outputs` |
+| R-FLD-15 | `hds.blocks`, `src/hds/block_outputs` |
+| R-FLD-16 | `src/hds/block_outputs` |
 | R-FLD-17 | `hds.project_report` |
 | R-FLD-18 | `hds.gui.block_properties` |
 | R-FLD-19 | `hds.gui.block_fields` |
@@ -884,11 +934,11 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-MATE-02 | `hds.mate_sheet` |
 | R-MATE-03 | `hds.mate_sheet` |
 | R-MATE-04 | `hds.mate_sheet` |
-| R-MATE-05 | `hds.cli`, `hds.mate_sheet` |
-| R-MATE-06 | `hds.cli` |
+| R-MATE-05 | `src/hds/cli`, `hds.mate_sheet` |
+| R-MATE-06 | `src/hds/cli` |
 | R-MATE-07 | `hds.mate_sheet`, `hds.connection_list` |
 | R-MATE-08 | `hds.mate_sheet` |
-| R-MATE-09 | `hds.interfaces`, `hds.cli` |
+| R-MATE-09 | `hds.interfaces`, `src/hds/cli` |
 | R-MATE-10 | `hds.project_report` |
 | R-PERF-03 | `hds.blocks`, `hds.block_verify` |
 | R-PERF-04 | `hds.project_status`, `hds.ods.results`, `.github/workflows/ci.yml` |
@@ -896,12 +946,12 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-PERF-06 | `hds.project_rename` |
 | R-PERF-07 | `hds.gui.block_editor`, `hds.gui.system_tab`, `hds.gui.lookup` |
 | R-PERF-08 | `hds.drc.diagram_rules`, `hds.connection_list`, `hds.gui.block_editor`, `hds.odf_read`, `hds.meta`, `hds.blocks` |
-| R-HF-40 | `hds.block_tie`, `hds.cli` |
+| R-HF-40 | `hds.block_tie`, `src/hds/cli` |
 | R-HF-41 | `hds.block_tie` |
 | R-HF-42 | `hds.block_tie` |
 | R-HF-43 | `hds.gui.block_editor`, `hds.gui.dialogs`, `hds.gui.strings` |
 | R-HF-44 | `hds.gui.file_commands` |
-| R-HF-45 | `hds.library`, `hds.cli`, `hds.gui.device_window` |
+| R-HF-45 | `src/hds/library`, `src/hds/cli`, `hds.gui.device_window` |
 | R-VIEW-01 | `hds.gui.block_highlight`, `hds.gui.block_editor_actions`, `hds.gui.block_editor_base`, `hds.gui.block_canvas` |
 | R-VIEW-02 | `hds.gui.block_highlight`, `hds.gui.block_editor_actions`, `hds.gui.block_editor_base` |
 | R-VIEW-03 | `hds.gui.block_highlight` |
@@ -913,42 +963,42 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-HF-34 | `hds.gui.requirements_dialog`, `hds.gui.strings` |
 | R-HF-35 | `hds.gui.dialog_commands`, `hds.gui.commands`, `hds.gui.strings` |
 | R-HF-36 | `hds.gui.device_window`, `hds.gui.strings` |
-| R-HF-20 | `hds.cli`, `hds.ods.results` |
-| R-HF-21 | `hds.export`, `hds.cli`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.ods.results` |
+| R-HF-20 | `src/hds/cli`, `hds.ods.results` |
+| R-HF-21 | `hds.export`, `src/hds/cli`, `hds.gui.dialogs`, `hds.gui.strings`, `hds.ods.results` |
 | R-HF-22 | `hds.ods.results`, `hds.project_status`, `hds.project_report`, `hds.gui.block_editor_base` |
 | R-HF-23 | `hds.ods.results` |
 | R-HF-24 | `hds.ods.results` |
 | R-HF-25 | `hds.ods.results`, `hds.project_status`, `hds.gui.block_editor_base`, `hds.odf_read` |
-| R-HF-31 | `hds.tool_import`, `hds.cli` |
+| R-HF-31 | `src/hds/tool_import`, `src/hds/cli` |
 | R-HF-32 | `hds.gui.file_commands` |
 | R-HF-33 | `hds.project_rename`, `hds.drc.electrical`, `hds.drc.diagram_rules`, `hds.signal_names`, `hds.gui.carry_dialog`, `hds.gui.file_commands`, `hds.gui.commands` |
 | R-HF-37 | `hds.gui.block_fields`, `hds.gui.block_properties` |
-| R-HF-38 | `hds.types_edit`, `hds.gui.block_fields`, `hds.cli` |
-| R-HF-39 | `hds.block_outputs`, `hds.block_ports`, `hds.cli`, `hds.gui.block_file_commands`, `hds.gui.block_editor_actions`, `hds.gui.strings` |
-| R-HF-26 | `hds.drc.library_rules`, `hds.library`, `hds.cli`, `hds.gui.library_window` |
-| R-HF-27 | `hds.gui.library_window`, `hds.cli` |
+| R-HF-38 | `hds.types_edit`, `hds.gui.block_fields`, `src/hds/cli` |
+| R-HF-39 | `src/hds/block_outputs`, `hds.block_ports`, `src/hds/cli`, `hds.gui.block_file_commands`, `hds.gui.block_editor_actions`, `hds.gui.strings` |
+| R-HF-26 | `hds.drc.library_rules`, `src/hds/library`, `src/hds/cli`, `hds.gui.library_window` |
+| R-HF-27 | `hds.gui.library_window`, `src/hds/cli` |
 | R-HF-28 | `hds.gui.file_commands` |
 | R-HF-29 | `hds.yaml_writer.document`, `hds.yaml_writer.wires`, `hds.gui.edit_commands` |
 | R-HF-30 | `hds.gui.lookup`, `hds.gui.edit_dialogs`, `hds.gui.block_editor_base` |
 | R-FOLD-01 | `hds.blocks`, `hds.schema`, `hds.block_changes` |
-| R-FOLD-02 | `hds.block_outputs` |
-| R-FOLD-03 | `hds.block_outputs` |
-| R-FOLD-04 | `hds.block_outputs` |
-| R-FOLD-05 | `hds.block_edit`, `hds.block_outputs` |
+| R-FOLD-02 | `src/hds/block_outputs` |
+| R-FOLD-03 | `src/hds/block_outputs` |
+| R-FOLD-04 | `src/hds/block_outputs` |
+| R-FOLD-05 | `hds.block_edit`, `src/hds/block_outputs` |
 | R-FOLD-06 | `hds.gui.block_canvas_commands`, `hds.gui.block_editor_actions`, `hds.gui.block_properties` |
 | R-FOLD-07 | `hds.gui.block_canvas`, `hds.gui.block_editor_base`, `hds.block_edit` |
 | R-FOLD-08 | `src/hds/examples/flatsat/system.blocks.yaml` |
-| R-PDF-01 | `hds.cli`, `hds.block_outputs` |
-| R-PDF-02 | `hds.block_outputs` |
-| R-PDF-03 | `hds.block_outputs`, `hds.git_show` |
+| R-PDF-01 | `src/hds/cli`, `src/hds/block_outputs` |
+| R-PDF-02 | `src/hds/block_outputs` |
+| R-PDF-03 | `src/hds/block_outputs`, `hds.git_show` |
 | R-PDF-04 | `hds.git_show` |
-| R-PDF-05 | `hds.block_outputs`, `hds.cli`, `hds.gui.block_editor_actions` |
+| R-PDF-05 | `src/hds/block_outputs`, `src/hds/cli`, `hds.gui.block_editor_actions` |
 | R-PDF-06 | `hds.gui.block_editor_actions`, `hds.gui.strings` |
 | R-LIB-60 | `hds.gui.dialogs`, `hds.gui.dialog_commands`, `hds.gui.strings` |
 | R-LIB-61 | `hds.gui.dialogs` |
-| R-LIB-62 | `hds.gui.dialogs`, `hds.library` |
+| R-LIB-62 | `hds.gui.dialogs`, `src/hds/library` |
 | R-LIB-63 | `hds.gui.dialogs`, `hds.gui.dialog_commands` |
-| R-BLIST-01 | `hds.block_import`, `hds.odf_read`, `hds.cli`, `hds.gui.block_editor_actions` |
+| R-BLIST-01 | `hds.block_import`, `hds.odf_read`, `src/hds/cli`, `hds.gui.block_editor_actions` |
 | R-BLIST-02 | `hds.block_import`, `hds.block_edit` |
 | R-BLIST-03 | `hds.block_import` |
 | R-BLIST-04 | `hds.block_import`, `hds.odf_read` |
@@ -956,10 +1006,10 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-BLIST-06 | `hds.block_import`, `hds.gui.import_list_dialog` |
 | R-BLIST-07 | `hds.block_import` |
 | R-BLIST-08 | `hds.gui.import_list_dialog`, `hds.gui.block_editor_actions` |
-| R-BLIST-09 | `hds.cli` |
+| R-BLIST-09 | `src/hds/cli` |
 | R-BLIST-10 | `tools/flatsat_example.py`, `src/hds/examples/flatsat/inputs/blocks-list.csv` |
-| R-NEWH-01 | `hds.block_harness`, `hds.cli` |
-| R-NEWH-02 | `hds.block_harness`, `hds.cli` |
+| R-NEWH-01 | `hds.block_harness`, `src/hds/cli` |
+| R-NEWH-02 | `hds.block_harness`, `src/hds/cli` |
 | R-NEWH-03 | `hds.block_harness` |
 | R-NEWH-04 | `hds.block_harness` |
 | R-NEWH-05 | `hds.gui.block_harness_commands`, `hds.gui.block_editor_actions` |
@@ -968,8 +1018,8 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-LIB-71 | `hds.library_users` |
 | R-LIB-72 | `hds.library_users` |
 | R-LIB-73 | `hds.library_users` |
-| R-LIB-74 | `hds.cli`, `hds.library_users` |
-| R-LIB-75 | `hds.cli`, `hds.library_users` |
+| R-LIB-74 | `src/hds/cli`, `hds.library_users` |
+| R-LIB-75 | `src/hds/cli`, `hds.library_users` |
 | R-LIB-76 | `hds.gui.library_window`, `hds.gui.library_users`, `hds.gui.strings` |
 | R-LIB-77 | `hds.gui.library_users`, `hds.gui.library_window` |
 | R-LINE-01 | `hds.vocabulary`, `hds.schema` |
@@ -977,17 +1027,17 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-LINE-03 | `hds.block_verify` |
 | R-LINE-04 | `hds.block_verify` |
 | R-LINE-05 | `hds.block_verify` |
-| R-LINE-06 | `hds.project_status`, `hds.block_verify`, `hds.cli` |
-| R-LINE-07 | `hds.cli` |
+| R-LINE-06 | `hds.project_status`, `hds.block_verify`, `src/hds/cli` |
+| R-LINE-07 | `src/hds/cli` |
 | R-LINE-08 | `hds.gui.types_dialog`, `hds.gui.strings` |
 | R-LINE-09 | `hds.gui.block_properties`, `hds.gui.strings` |
 | R-LINE-10 | `src/hds/examples/flatsat/config/types.json` |
-| R-AIT-20 | `hds.tool_import`, `hds.cli` |
-| R-AIT-21 | `hds.tool_import` |
-| R-AIT-22 | `hds.tool_import` |
-| R-AIT-23 | `hds.tool_import`, `hds.cli` |
-| R-AIT-24 | `hds.cli`, `hds.tool_import` |
-| R-AIT-25 | `hds.tool_import`, `hds.cli`, `hds.gui.tool_import_gui` |
+| R-AIT-20 | `src/hds/tool_import`, `src/hds/cli` |
+| R-AIT-21 | `src/hds/tool_import` |
+| R-AIT-22 | `src/hds/tool_import` |
+| R-AIT-23 | `src/hds/tool_import`, `src/hds/cli` |
+| R-AIT-24 | `src/hds/cli`, `src/hds/tool_import` |
+| R-AIT-25 | `src/hds/tool_import`, `src/hds/cli`, `hds.gui.tool_import_gui` |
 | R-AIT-26 | `hds.gui.tool_import_gui`, `hds.gui.strings` |
 | R-AIT-27 | `hds.gui.tool_import_gui`, `hds.gui.file_commands` |
 | R-MULTI-01 | `hds.gui.block_multi`, `hds.gui.block_properties` |
@@ -1010,13 +1060,13 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-VIEW-11 | `hds.gui.block_editor_base`, `hds.gui.strings` |
 | R-VIEW-12 | `hds.gui.block_harness_commands` |
 | R-VIEW-13 | `hds.gui.block_editor_base` |
-| R-VIEW-14 | `hds.block_outputs`, `hds.block_changes`, `hds.cli` |
+| R-VIEW-14 | `src/hds/block_outputs`, `hds.block_changes`, `src/hds/cli` |
 | R-VIEW-15 | `hds.gui.block_editor_actions`, `hds.gui.block_harness_commands` |
 | R-VISC-08 | `hds.gui.dialogs` |
 | R-VISC-09 | `hds.gui.types_dialog` |
 | R-VISC-10 | `hds.gui.types_dialog` |
 | R-VISC-13 | `hds.gui.block_multi` |
-| R-VISC-14 | `hds.block_outputs` |
+| R-VISC-14 | `src/hds/block_outputs` |
 | R-VISC-15 | `hds.gui.block_canvas` |
 | R-VISC-17 | `hds.gui.strings` |
 | R-VISC-18 | `hds.gui.harness_fields` |
@@ -1024,26 +1074,26 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-VISC-20 | `hds.gui.block_dialogs` |
 | R-VISC-21 | `hds.gui.harness_fields` |
 | R-VISC-22 | `hds.gui.harness_fields`, `hds.gui.inspector` |
-| R-HF-64 | `hds.library`, `hds.drc.context`, `hds.gui.dialogs` |
+| R-HF-64 | `src/hds/library`, `hds.drc.context`, `hds.gui.dialogs` |
 | R-HF-65 | `hds.library_users`, `hds.gui.library_users`, `hds.gui.file_commands` |
-| R-HF-66 | `hds.cli`, `hds.tool_import` |
+| R-HF-66 | `src/hds/cli`, `src/hds/tool_import` |
 | R-HF-67 | `hds.gui.block_fields`, `hds.gui.block_multi` |
 | R-HF-68 | `hds.block_edit`, `hds.gui.block_multi`, `hds.gui.block_properties`, `hds.gui.block_canvas_commands` |
 | R-HF-69 | `hds.gui.strings`, `hds.gui.window_actions`, `hds.gui.main_window`, `hds.gui.block_editor_base` |
 | R-HF-58 | `hds.gui.block_properties`, `hds.gui.system_tab`, `hds.gui.project_commands`, `hds.gui.main_window` |
 | R-HF-59 | `hds.gui.device_window`, `hds.gui.project_commands`, `hds.gui.main_window` |
-| R-HF-60 | `hds.blocks`, `hds.block_outputs` |
-| R-HF-61 | `hds.block_outputs`, `hds.gui.block_highlight`, `hds.gui.block_canvas` |
-| R-HF-62 | `hds.block_outputs` |
+| R-HF-60 | `hds.blocks`, `src/hds/block_outputs` |
+| R-HF-61 | `src/hds/block_outputs`, `hds.gui.block_highlight`, `hds.gui.block_canvas` |
+| R-HF-62 | `src/hds/block_outputs` |
 | R-HF-63 | `hds.signal_names`, `hds.block_verify`, `hds.gui.block_properties` |
-| R-HF-50 | `hds.mate_sheet`, `hds.interfaces`, `hds.project_report`, `hds.cli`, `hds.gui.dialogs` |
-| R-HF-51 | `hds.mate_sheet`, `hds.project_report`, `hds.cli` |
+| R-HF-50 | `hds.mate_sheet`, `hds.interfaces`, `hds.project_report`, `src/hds/cli`, `hds.gui.dialogs` |
+| R-HF-51 | `hds.mate_sheet`, `hds.project_report`, `src/hds/cli` |
 | R-HF-56 | `hds.gui.block_canvas_commands`, `hds.gui.strings` |
 | R-HF-57 | `hds.gui.block_canvas_commands`, `hds.gui.strings` |
 | R-HF-52 | `hds.block_import` |
 | R-HF-53 | `hds.block_import` |
-| R-HF-54 | `hds.block_import`, `hds.block_verify`, `hds.cli`, `hds.gui.block_editor_actions` |
-| R-HF-55 | `hds.block_import`, `hds.cli` |
+| R-HF-54 | `hds.block_import`, `hds.block_verify`, `src/hds/cli`, `hds.gui.block_editor_actions` |
+| R-HF-55 | `hds.block_import`, `src/hds/cli` |
 | R-VISB-01 | `hds.gui.import_list_dialog` |
 | R-VISB-02 | `hds.gui.block_harness_commands` |
 | R-VISB-03 | `hds.gui.block_editor_base` |
@@ -1054,3 +1104,38 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-VISB-11 | `hds.gui.block_editor_actions`, `hds.gui.strings` |
 | R-VISB-12 | `hds.gui.theme.qss` |
 | R-VISB-16 | `hds.gui.strings`, `hds.gui.block_harness_commands` |
+| R-HELP-01 | `hds.manual`, `hds.gui.manual_window`, `hds.gui.dialog_commands`, `hds.gui.window_actions`, `hds.gui.main_window` |
+| R-HELP-02 | `pyproject.toml`, `tools/components.py`, `REUSE.toml`, `hds.manual` |
+| R-HELP-03 | `hds.gui.dialog_commands`, `hds.gui.manual_window` |
+| R-HELP-04 | `hds.gui.manual_window`, `hds.gui.window_actions` |
+| R-HELP-05 | `hds.manual`, `hds.gui.manual_window` |
+| R-HELP-06 | `hds.manual`, `hds.gui.manual_window` |
+| R-HELP-07 | `hds.manual`, `hds.gui.manual_window` |
+| R-HELP-08 | `docs/QUICK_START.md`, `hds.gui.manual_window` |
+| R-HOME-10 | `hds.gui.start_card` |
+| R-HOME-11 | `hds.gui.start_card`, `hds.gui.dialog_commands`, `hds.gui.main_window` |
+| R-HOME-12 | `hds.gui.start_card` |
+| R-BLD-31 | `tests/gui/conftest.py` |
+| R-BLD-32 | `tests/gui/conftest.py` |
+| R-BOXC-01 | `hds.block_verify`, `hds.drc.diagram_rules` |
+| R-BOXC-02 | `hds.drc.diagram_rules` |
+| R-BOXC-03 | `hds.drc.diagram_rules` |
+| R-BOXC-04 | `hds.drc.diagram_rules`, `hds.drc` |
+| R-BOXC-05 | `hds.project_status`, `hds.drc.diagram_rules` |
+| R-BOXC-06 | `hds.block_verify`, `hds.drc.diagram_rules` |
+| R-DOC-20 | `docs/images`, `docs/GETTING_STARTED.md`, `README.md` |
+| R-DOC-21 | `docs/GETTING_STARTED.md` |
+| R-DOC-22 | `docs/GETTING_STARTED.md`, `docs/QUICK_START.md`, `README.md` |
+| R-DOC-23 | `docs/GETTING_STARTED.md`, `hds.project_report` |
+| R-DOC-24 | `.github/SECURITY.md` |
+| R-DOC-25 | `hds.gui.start_card` |
+| R-PEXP-01 | `hds.project_export`, `hds.cli.harness_commands` |
+| R-PEXP-02 | `hds.project_export` |
+| R-PEXP-03 | `hds.project_export`, `hds.cli.harness_commands` |
+| R-PEXP-04 | `hds.project_export`, `hds.export` |
+| R-PEXP-05 | `hds.project_export`, `hds.cli.harness_commands` |
+| R-PEXP-06 | `hds.gui.project_export_dialog`, `hds.gui.dialog_commands`, `hds.gui.window_actions`, `hds.gui.strings` |
+| R-PASTE-01 | `hds.block_edit`, `hds.gui.block_canvas_commands` |
+| R-PASTE-02 | `hds.block_edit`, `hds.gui.block_canvas_commands`, `hds.gui.strings` |
+| R-PASTE-03 | `hds.block_edit`, `hds.gui.block_canvas_commands` |
+| R-PASTE-04 | `hds.block_edit`, `hds.gui.block_canvas_commands` |
