@@ -51,7 +51,7 @@ def test_enter_in_the_export_folder_exports_and_the_folder_path_can_be_copied(
     dialog.folder.edit.setText(str(out))
     QTest.keyClick(dialog.folder.edit, Qt.Key.Key_Return)
     dialog.wait()
-    assert dialog.exported is not None and (out / "bench.yml").is_file()
+    assert dialog.exported is not None and (out / "bench.svg").is_file()
     assert dialog.copy_button.isVisible()
     assert dialog.copy_folder() == str(out)
     assert QGuiApplication.clipboard().text() == str(out)

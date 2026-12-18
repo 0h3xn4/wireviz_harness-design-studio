@@ -42,13 +42,15 @@ PAGE = ROOT / "docs" / "COMPONENTS.md"
 LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the pictures of the block types: shipped line pictures and the reader of team SVG files
     ("pictures", ("hds.block_icons",)),
+    # the colour codes of WireViz, read in one place (the colours of a pigtail code are checked
+    # against them in hds.vocabulary, R94)
+    ("colours", ("hds.colours",)),
     # the block types, models, interface types and harness kinds a project can extend
     (
         "files",
         (
             "hds.files",
             "hds.pin_rows",
-            "hds.colours",
             "hds.vocabulary",
             "hds.signal_names",
             "hds.manual",  # the pages of the user manual in the package
@@ -70,6 +72,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
+    # the pigtail colour codes by pin (R94): the rules, the plan, the wire list and the Workbench
+    ("pigtail", ("hds.pigtail",)),
     # the block diagram model (rule 1 exception) needs only the strict YAML reader of the base;
     # the rules read it (interface-tie) and the new harness of a link writes from it
     ("model", ("hds.blocks",)),
@@ -138,6 +142,11 @@ UPWARD = {("hds.cli", "hds.gui")}
 # What each module reads and what it gives. Keep each text short.
 IO: dict[str, tuple[str, str]] = {
     "hds": ("—", "The version"),
+    "hds.pigtail": (
+        "The sidecar `pigtail` of a connector, the `colour_codes` of `config/types.json`",
+        "The colour of a wire on a pigtail pin; the wires of a connector recoloured; the table "
+        "of a code",
+    ),
     "hds.adapter": (
         "A WireViz `.yml` file or dict, the sidecar, the config folder",
         "`HarnessView`: the WireViz `Harness` with the sidecar and the config, read only",

@@ -10,8 +10,8 @@ harness), *Notes* and one `CON_<device>-<connector>` sheet per box connector. Th
 The data comes from the view only (`hds.adapter`): the WireViz harness (its `metadata`, the
 connectors, pins, pin labels and cables), the sidecar and the config. This module reads no file
 and no library. A value that nothing holds reads `to fill in`; a value that the 5.3 plan had and
-Harness Design Studio 6 does not hold (the backshells, the routing of the lengths, the colour by
-pin code) is not shown, or the table is empty with the 5.3 text (`No backshells.`).
+Harness Design Studio 6 does not hold (the backshells, the routing of the lengths) is not shown,
+or the table is empty with the 5.3 text (`No backshells.`).
 
 - *Cover*: Doc.-No., Version (the last of the WireViz `metadata.revisions`), Release, and, when
   the harness holds them, the part number (`metadata.pn`), the harness label and the harness
@@ -35,7 +35,11 @@ pin code) is not shown, or the table is empty with the 5.3 text (`No backshells.
   cable type, colour, direction of the far device pin, function and the far pin in the column of
   its connector); *Further wires* (each wire that ends on no near row); the sums per cable type;
   the reference pinout of each far box connector with *Used in Row*.
-- *Notes*: the legend.
+- *Notes*: the legend, then the table of each pigtail colour code that a connector of the harness
+  names (sidecar `pigtail`, roadmap R94; `config/types.json` `colour_codes`): the heading
+  `<code> pigtail colour code`, its source, the connectors that use it, and one row per pin (Pin,
+  Color in words, `White/Black/Brown`) up to the highest pin number of those connectors. A code
+  that the project does not have reads `to fill in`.
 - `CON_...`: the device side of one box connector: device, connector, interface, the type and
   the gender of the box connector (sidecar `box_type`, `box_gender`), ICD, and one row per pin
   (function, direction, level, description of the sidecar pin data).
@@ -80,6 +84,7 @@ from hds.ods.plan import (
     print_scale,
     row_heights,
 )
+from hds.pigtail import code_rows, codes_in_use, last_pin
 from hds.pin_rows import natural_key
 from hds.provenance import TOOL_NAME, wireviz_version
 from hds.vocabulary import field_text
@@ -92,6 +97,10 @@ OVERWRITE_TEXT = (
 )
 NOTICE = "Provided as is, without warranty (GPL-3.0). Verify before use."
 NOT_CONNECTED_TEXT = "Not connected pins will be marked yellow"
+PIGTAIL_HEADING = "{code} pigtail colour code"  # a table of the Notes sheet (R94)
+PIGTAIL_USED = "Used by: {connectors}"
+PIGTAIL_WHAT = "the colours of the pigtail colour code {code} (config/types.json colour_codes)"
+PIGTAIL_SOURCE_WHAT = "the source of the pigtail colour code {code}"
 NO_SGND = "[no SGND*]"
 SEARCH_LABEL = "Column Search String"
 SEARCH_TEXT = "#"
@@ -194,8 +203,9 @@ LEGEND = (
     "The change register lists the revisions of the WireViz metadata of this harness "
     "(metadata: revisions); it is not typed into this file.",
     "A value that the harness, the sidecar and the config do not hold reads to fill in; nothing "
-    "is invented. The data of the 5.3 plan that the harness does not hold (backshells, routing, "
-    "colour codes by pin) is not shown.",
+    "is invented. The data of the 5.3 plan that the harness does not hold (backshells, routing) "
+    "is not shown. Each pigtail colour code that a connector names (sidecar pigtail) is printed "
+    "below, pin by pin.",
     "The work sheets follow the CON_ sheets: " + ", ".join(SHEETS) + ".",
     "This file is written by Harness Design Studio. An export overwrites it, formulas and typed "
     "changes alike; work on a copy.",
@@ -1349,8 +1359,33 @@ def notes(view: HarnessView) -> tuple[Sheet, list[Open]]:
     g.put(1, COL_B, "Notes", TITLE)
     for n, line in enumerate(LEGEND):
         g.put(4 + n, COL_B, line, WRAP)
+    row = 4 + len(LEGEND) + 1
+    cons = sorted(view.connectors(), key=lambda c: natural_key(c.id))
+    for name, cids in codes_in_use(view.meta, (c.id for c in cons)).items():
+        row = _pigtail_table(g, view, name, cids, row) + 1
     page = Page("A4", False, portrait_scale(NOTES_WIDTHS), f"{view.name}{DOT}{NOTES}")
-    return Sheet(NOTES, g.rows(), widths=NOTES_WIDTHS, page=page), []
+    return Sheet(NOTES, g.rows(), widths=NOTES_WIDTHS, page=page), g.open_values()
+
+
+def _pigtail_table(g: _Grid, view: HarnessView, name: str, cids: list[str], row: int) -> int:
+    """The table of the pigtail colour code `name` from `row` (R94); the row after it."""
+    g.put(row, COL_B, PIGTAIL_HEADING.format(code=name), BOLD)
+    g.put(row + 1, COL_B, PIGTAIL_USED.format(connectors=", ".join(cids)), WRAP)
+    code = view.config.types.colour_code(name)
+    if code is None:
+        g.given(row + 2, COL_B, None, PIGTAIL_WHAT.format(code=name))
+        return row + 3
+    g.put(row + 2, COL_B, code.source or TO_FILL, WRAP if code.source else FILL)
+    if not code.source:
+        g.open[row + 2, COL_B] = PIGTAIL_SOURCE_WHAT.format(code=name)
+    pins = [p for cid in cids if (c := view.connector(cid)) is not None for p in c.pins]
+    last = min(last_pin(pins) or len(code.colours), len(code.colours))
+    g.put(row + 3, COL_B, "Pin", HEAD)
+    g.put(row + 3, COL_C, "Color", HEAD)
+    for k, (n, words) in enumerate(code_rows(code, last)):
+        g.put(row + 4 + k, COL_B, n)
+        g.put(row + 4 + k, COL_C, words)
+    return row + 4 + last
 
 
 # ---- the front sheets ----------------------------------------------------------------------------

@@ -11,18 +11,21 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFormLayout,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QTreeWidget,
     QTreeWidgetItem,
     QWidget,
 )
+from shiboken6 import isValid
 
 from hds.drc import release_check, run_drc
 from hds.gui import strings as S
+from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import (
     _KEY,
@@ -66,6 +69,7 @@ class WaiveDialog(Dialog):
         super().__init__(S.WAIVE_TITLE, parent)
         self.store = store
         self.finding = finding
+        self._done = False  # waived, or the typed reason was discarded on purpose
         self.rule_id = str(finding.rule_id)
         self.target = str(finding.target)
         # A target such as CONNECTOR:PIN is one long word; let the label break it after ":".
@@ -87,7 +91,7 @@ class WaiveDialog(Dialog):
         mark(self.ok_button, "primary")
         cancel = QPushButton(S.CANCEL)
         self.ok_button.clicked.connect(self.submit)
-        cancel.clicked.connect(self.close)
+        cancel.clicked.connect(self.reject)
         self.reason.returnPressed.connect(self.submit)
         self.by.returnPressed.connect(self.submit)
         self.box.addLayout(_button_row(self.ok_button, cancel))
@@ -98,6 +102,55 @@ class WaiveDialog(Dialog):
     def present(self) -> None:
         super().present()
         self.reason.setFocus()  # type the reason at once; Enter waives
+
+    @property
+    def typed(self) -> bool:
+        """A reason is typed and not yet waived (HF5-29)."""
+        return bool(self.reason.text().strip()) and not self._done
+
+    def ask_typed(self) -> str:
+        """The reason is typed but not waived: "waive", "discard" or "cancel" (the default is
+        Waive)."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.WAIVE_TYPED_TITLE)
+        box.setText(S.WAIVE_TYPED_TEXT.format(rule=self.rule_id, target=self.target))
+        waive = box.addButton(S.WAIVE, QMessageBox.ButtonRole.AcceptRole)
+        discard = box.addButton(S.WAIVE_DISCARD, QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(waive)
+        name_controls(box)
+        box.exec()
+        clicked = box.clickedButton()
+        return "waive" if clicked is waive else "discard" if clicked is discard else "cancel"
+
+    def may_close(self) -> bool:
+        """True when the window can go: no reason is typed, it was waived now, or the person
+        discards it (HF5-29: Esc, Cancel, Waive of another finding, closing the Workbench). The
+        window shows itself for the question."""
+        if not self.typed:
+            return True
+        self.present()
+        answer = self.ask_typed()
+        if answer == "waive":
+            return self.submit()
+        if answer == "discard":
+            self._done = True  # the window closes without asking again
+            return True
+        return False
+
+    def reject(self) -> None:
+        """Esc and Cancel: ask first when a reason is typed (HF5-29)."""
+        if not self.may_close():
+            return
+        super().reject()
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 (Qt name)
+        """The window's X: ask first when a reason is typed (HF5-29)."""
+        if not self.may_close():
+            event.ignore()
+            return
+        super().closeEvent(event)
 
     def submit(self) -> bool:
         reason = self.reason.text().strip()
@@ -125,6 +178,7 @@ class WaiveDialog(Dialog):
             return False
         done = S.WAIVED_REPLACED if old else S.WAIVED_DONE
         self.store.message.emit(done.format(rule=self.rule_id, target=self.target))
+        self._done = True
         self.waived.emit()
         self.close()
         return True
@@ -499,6 +553,8 @@ class CheckDialog(Dialog):
         if f is None or f.severity not in ("warning", "config"):
             return None
         if self.waive_dialog is not None:
+            if not self.waive_dialog.may_close():  # its typed reason stays (HF5-29)
+                return self.waive_dialog
             self.waive_dialog.close()
             self.waive_dialog.deleteLater()
         self.waive_dialog = WaiveDialog(self.store, f, self)
@@ -506,6 +562,12 @@ class CheckDialog(Dialog):
         self.waive_dialog.finished.connect(self._back)  # Waive or Cancel: back to the list
         self.waive_dialog.present()
         return self.waive_dialog
+
+    def confirm_waiver(self) -> bool:
+        """True when the Workbench can close: the waive window has no typed reason, it was
+        waived now, or the person discards it (HF5-29)."""
+        w = self.waive_dialog
+        return w is None or not isValid(w) or not w.isVisible() or w.may_close()
 
     def _back(self, *_: object) -> None:
         self.activateWindow()
