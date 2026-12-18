@@ -85,18 +85,25 @@ def test_the_report_of_a_plain_project_holds_status_and_interfaces(
     out = write_report(report, tmp_path / "out" / "report.ods")
     assert _files(plain) == before  # nothing is written next to the harnesses
     got = sheets(out.read_bytes())
-    assert list(got) == ["Report", "Status", "Interfaces", "Devices", "Connections"]
+    assert list(got) == [
+        "Report", "Status", "Interfaces", "Devices", "Connections", "Mate", "Chain test",
+    ]  # fmt: skip
     # each sheet is the one that the command writes
     status = sheets(status_ods(read_status(plain)))
     assert got["Status"] == status["Status"]
     project = sheets(project_ods(read_interfaces(plain)))
-    for name in ("Interfaces", "Devices", "Connections"):
+    for name in ("Interfaces", "Devices", "Connections", "Mate", "Chain test"):
         assert got[name] == project[name], name
     lines = _report(got["Report"])
     assert lines["Folder"] == "plain"
     assert lines["Config folder"] == "none (no config/ folder)"
     assert lines["Harnesses"] == read_status(plain).summary()
     assert lines["Interfaces"].startswith("6 interfaces between 4 devices")
+    assert lines["Mate"].endswith("Expected is to fill in.")
+    assert (
+        lines["Chain test"] == "no net runs through a matched inline pair (sidecar mates_harness)."
+    )
+    assert lines["Sheet Mate"].startswith("safe-to-mate")
     assert lines["Requirements"] == (
         "not in this report: no item names a requirement ID and there is no config/requirements.csv"
     )
@@ -116,6 +123,8 @@ def test_the_report_adds_the_trace_matrix_and_the_diagram_check(full: Path, tmp_
         "Interfaces",
         "Devices",
         "Connections",
+        "Mate",
+        "Chain test",
         "Trace matrix",
         "Planned interfaces",
     ]
