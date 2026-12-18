@@ -451,7 +451,7 @@ layout:
 
 The config folder holds the values that the rules need. No tool may invent them. To make the folder, type `harness-design-studio config config`. To use it, give `--config config` to `drc`, `plan` or `export`, or use **Design > Config and parts…** in the Workbench.
 
-The folder has these seven files. Each file holds one JSON object.
+The folder has these seven files, and the optional `workmanship.json`. Each file holds one JSON object.
 
 | File | Contents |
 | --- | --- |
@@ -462,6 +462,7 @@ The folder has these seven files. Each file holds one JSON object.
 | `plan.json` | The settings of the harness plan: the label format. |
 | `naming.json` | The signal map of the project (team signal names and the project names that replace them at a wire import), its role map and how its devices write signal names (line ends, endings, prefixes). |
 | `colours.json` | The colour code of the project: the WireViz colours that a wire of a signal may have (rule `wire-colour`). |
+| `workmanship.json` | Optional. The workmanship reference of each process (crimp, splice, test …), a review list for each splice and joint, and the limits of the rules `joint-wire-count` and `shield-splice-count`. |
 
 The folder can also hold `library.json`: the folder of the connector library. It is optional. `harness-design-studio config` does not write it, but checks it when it is there. See [library.json](#libraryjson). The same holds for `requirements.csv`, the requirement IDs of the project. See [requirements.csv](#requirementscsv). `types.json` holds the own block types, models, interface types, harness kinds, pin terminations and pigtail colour codes of the project (see [Your own types](BLOCKS_FORMAT.md#your-own-types)).
 
@@ -681,6 +682,37 @@ This example is fictitious (EXAMPLE). It is not a colour code of a real project:
     "GND": ["BK", "GNYE"],
     "*_P": ["WH", "RD"]
   }
+}
+```
+
+### workmanship.json
+
+`workmanship.json` says which reference the bench follows for each process of a harness: a chapter of a workmanship standard or a work instruction of your team. It is optional: `harness-design-studio config` does not write it, and without it nothing changes (no sheet *Workmanship* in the plan, no input file in the provenance, no release blocker). The file is strict: a value that is not correct is an error that names the key. A file of a kind folder (`kinds/FM/workmanship.json`) replaces the base file for a harness of that kind.
+
+| Key | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `references` | mapping of text to text | process name (not empty, no spaces at the ends) to a reference (a text that is not empty), at least one | The reference of each process. The processes: each pin termination of the project (`crimp`, `solder` and those of `types.json`), `splice`, `joint`, `shield`, `sleeving`, `stripping`, `harness_identification`, `connector_mating`, `test`, and any process of your own (such as `lacing`). |
+| `splice_checks` | list of texts | texts that are not empty, none twice | The review list of each splice and joint, a row each on the sheet *Workmanship*, to tick by hand. |
+| `max_wires_per_joint` | whole number | 1 to 10000 | Rule `joint-wire-count`: the most wire ends (shields too) on one splice or joint. No profile sets it. |
+| `max_shield_wires_per_splice` | whole number | 1 to 10000 | Rule `shield-splice-count`: the most cable shields on one splice; the drain wire is not counted. The profile `nasa-std-8739.4a` writes 4 (NASA-STD-8739.4A 11.3.2). |
+
+- **The sheet *Workmanship*.** When a person has reviewed the file (`"placeholder": false`) and it holds `references`, the harness plan has the sheet *Workmanship* after *Test*. It lists the processes that this harness uses, each with the connectors, splices or cables that use it and its reference: the pin terminations of its connectors, `splice`, `joint`, `shield` (a cable with a shield), `sleeving` (when it has a splice or a joint), `stripping` (when it has a wire on a connector), and always `harness_identification`, `connector_mating` and `test`; then each process of your own in the file. A process of the harness without a reference reads `to fill in`. Then each splice and joint has a block: its termination and its count of wires in the heading, a row with its reference and its *Location*, which always reads `to fill in` (WireViz holds no place along the harness; the bench writes it in), and a row for each item of `splice_checks`, with an empty column *Done*. *Start here* counts the locations with the values for manufacture and the missing references with the other values.
+- **One reference at a time.** `config --set workmanship.references.crimp TEXT` sets one reference, `--set workmanship._sources.references.crimp TEXT` its source. In **Design > Config and parts…** choose `workmanship.references.crimp` (or another process) in **Key**, or `workmanship.references` for all of them as JSON.
+- **The profile.** `config --apply-profile nasa-std-8739.4a` writes the chapter numbers of NASA-STD-8739.4A with Change 2 for each process, its review list for splices and `max_shield_wires_per_splice` 4. It keeps each reference that you wrote. See [The opt-in profile](ECSS_RULES.md#nasa-std-87394a).
+- Save the file in your team standard to start each project with it.
+
+This example is fictitious (EXAMPLE):
+
+```json
+{
+  "placeholder": false,
+  "references": {
+    "crimp": "EXAMPLE WI-12 crimping",
+    "splice": "EXAMPLE WI-14 splices",
+    "lacing": "EXAMPLE WI-20 lacing"
+  },
+  "splice_checks": ["Location marked on the drawing (EXAMPLE)"],
+  "max_wires_per_joint": 6
 }
 ```
 

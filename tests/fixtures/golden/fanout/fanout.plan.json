@@ -115,10 +115,10 @@
     ["Values to fill in for manufacture", 78.0, "fanout 10, Production 30, Cut list 18, Pinout 9, Labels 11"],
     ["Other values to fill in", 35.0, "Cover 5, Budget 15, Pinout 15"],
     ["Open errors", 0.0],
-    ["Open warnings", 7.0, "see the sheet Review"],
+    ["Open warnings", 8.0, "see the sheet Review"],
     ["Waived warnings", 0.0],
     ["Waivers without effect", 0.0],
-    ["Not checked", 36.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/segregation.json: 3; sidecar data: 12; other: 18; see the sheet Review"]
+    ["Not checked", 37.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/segregation.json: 3; config/workmanship.json: 1; sidecar data: 12; other: 18; see the sheet Review"]
   ],
   "Production": [
     ["fanout · Production"],
@@ -221,6 +221,7 @@
     ["fanout · Review"],
     ["Search:"],
     ["Kind", "Item", "Rule", "Requirement", "Text"],
+    ["warning", "S1", "splice-undefined", "", "The splice S1 has no termination type (sidecar pins.S1.1.termination, such as crimp or solder): the bench cannot tell how to make it"],
     ["warning", "J1", "part-number-missing", "", "J1 has no part number: no WireViz pn or mpn, and no part_id in the sidecar"],
     ["warning", "J2", "part-number-missing", "", "J2 has no part number: no WireViz pn or mpn, and no part_id in the sidecar"],
     ["warning", "J3", "part-number-missing", "", "J3 has no part number: no WireViz pn or mpn, and no part_id in the sidecar"],
@@ -242,6 +243,7 @@
     ["not checked", "", "connector-lookalike", "ECSS-Q-ST-30-11_0140054", "No connector names the device it plugs into (sidecar connectors.<ID>.mates_device), so connectors that could be swapped at one device were not looked for"],
     ["not checked", "", "part-unapproved", "ESCC3901-4.4", "No connector, contact or wire names a part (sidecar part_id, contact_part)"],
     ["not checked", "", "depth-missing", "", "The sidecar does not say where the lengths at J1, J2 and J3 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for"],
+    ["not checked", "", "joint-wire-count", "", "config/workmanship.json does not exist"],
     ["not checked", "", "connector-check-stale", "", "No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)"],
     ["not checked", "", "library-drift", "", "No connector names a library entry (sidecar connectors.<c>.library)"],
     ["not checked", "", "interface-tie", "", "The harness implements no interface of the block diagram (sidecar harness.implements)"],

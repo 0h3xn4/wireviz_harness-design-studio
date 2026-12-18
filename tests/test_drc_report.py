@@ -27,7 +27,8 @@ RULE_IDS = [
     "current-unbalanced", "shield-wrong-end",
     "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired", "category-mixed",
     "emc-mixed", "connector-lookalike", "part-unapproved", "depth-missing",
-    "termination-unknown", "connector-check-stale", "library-drift", "interface-tie",
+    "termination-unknown", "splice-undefined", "joint-wire-count", "shield-splice-count",
+    "connector-check-stale", "library-drift", "interface-tie",
     "box-connector-shared",
     "part-number-missing",
     "level-missing", "wire-colour", "pigtail-colour",
@@ -107,8 +108,13 @@ def test_a_finding_carries_how_to_fix_into_the_text_and_the_json(tmp_path: Path)
 def test_the_bench_lead_runs_and_lists_what_was_not_checked() -> None:
     r = run_drc(load_harness(FIX / "bench.yml"))
     assert r.ok and r.errors == []
-    # the bench lead names no part numbers and few levels: only the review rules warn
-    assert {f.rule_id for f in r.warnings} == {"part-number-missing", "level-missing"}
+    # the bench lead names no part numbers and few levels: only the review rules warn, and
+    # its splice S1 has no termination type (R97)
+    assert {f.rule_id for f in r.warnings} == {
+        "part-number-missing",
+        "level-missing",
+        "splice-undefined",
+    }
     for n in ANALYSES:
         assert n in r.not_checked
     assert {n.rule_id for n in r.not_checked} >= {

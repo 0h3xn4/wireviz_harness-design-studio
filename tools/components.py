@@ -83,6 +83,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("numbers", ("hds.field_numbers",)),
     # the inline pairs of a folder (mates_harness): the rule interface-tie and the project views
     ("inline", ("hds.inline",)),
+    # the processes of a harness and the references of config/workmanship.json (roadmap R97):
+    # the rules and the plan read it
+    ("workmanship", ("hds.workmanship",)),
     # the mass and length budget (hds.budget) reads the view and the parts only
     ("core", ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix", "hds.budget")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
@@ -252,6 +255,10 @@ IO: dict[str, tuple[str, str]] = {
         "A renamed block, connector or harness; the sidecars of its project folder",
         "The sidecars with `mates_device`, `mates_harness` and `mates_connector` changed too",
     ),
+    "hds.workmanship": (
+        "`HarnessView` and `config/workmanship.json`",
+        "The processes of a harness with their items, the references, the splices and joints",
+    ),
     "hds.vocabulary": (
         "`config/types.json` of a project",
         "`Types`: the shipped and own block types, models, interface types and harness kinds",
@@ -338,6 +345,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.drc.review_rules": ("The rule context", "Findings and not-checked items of the rules"),
     "hds.drc.rules": ("The rule context", "Findings and not-checked items of the rules"),
     "hds.drc.standard_rules": ("The rule context", "Findings and not-checked items of the rules"),
+    "hds.drc.workmanship_rules": (
+        "The rule context and the limits of `config/workmanship.json`",
+        "Findings and not-checked items of the splice and joint rules",
+    ),
     "hds.files": (
         "A file to write or watch; its lock file and autosave copies",
         "Atomic writes with one `.bak`, lock files, content hashes, disk errors in words",

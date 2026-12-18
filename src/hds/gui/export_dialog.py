@@ -52,9 +52,13 @@ class _ExportJob(QRunnable):
 
 def folder_state(store: DocStore, folder: Path | None, config_dir: Path | None = None) -> str:
     """One line on the outputs in `folder`, from its provenance file: current, or out of date
-    against the document of the editor (as the export would write it) and the config folder.
-    Empty when the folder holds no provenance file of this harness."""
+    against the files that an export would read now and the config folder. A saved harness is
+    the file on disk (the export reads it, HF5-01); a harness with unsaved edits, or one that
+    has no file yet, is the document of the editor as the export would write it (HF5-14). The
+    names are relative to the folder of the harness, as `export_harness` records them. Empty
+    when the folder holds no provenance file of this harness."""
     from hds.adapter import config_for
+    from hds.meta import meta_path_for
     from hds.provenance import (
         InputFile,
         check_outputs,
@@ -65,19 +69,28 @@ def folder_state(store: DocStore, folder: Path | None, config_dir: Path | None =
 
     if folder is None:
         return ""
-    stem = store.path.stem if store.path else "harness"
+    path = store.path
+    stem = path.stem if path else "harness"
     prov = provenance_path(folder, stem)
     if not prov.is_file():
         return ""
     try:
-        doc = [InputFile(f"{stem}.yml", "harness", sha256_bytes(store.doc.to_yaml().encode()))]
-        meta = store.doc.to_meta()
-        if meta is not None:
-            doc.append(InputFile(f"{stem}.meta.yaml", "sidecar", sha256_bytes(meta.encode())))
         kind_config = config_for(config_dir, store.doc.meta)  # the files of its kind too
-        # the config files and the library files of library-drift (roadmap R12)
-        config = input_files(None, None, kind_config, base=folder, meta=store.doc.meta)
-        result = check_outputs(prov, [*doc, *config])
+        if path is not None and store.is_saved and not store.disk_changed():
+            inputs = list(input_files(path, meta_path_for(path), kind_config, meta=store.doc.meta))
+        else:
+            inputs = [
+                InputFile(f"{stem}.yml", "harness", sha256_bytes(store.doc.to_yaml().encode()))
+            ]
+            meta = store.doc.to_meta()
+            if meta is not None:
+                inputs.append(
+                    InputFile(f"{stem}.meta.yaml", "sidecar", sha256_bytes(meta.encode()))
+                )
+            # the config files and the library files of library-drift (roadmap R12)
+            base = path.parent if path is not None else folder
+            inputs += input_files(None, None, kind_config, base=base, meta=store.doc.meta)
+        result = check_outputs(prov, inputs)
     except (OSError, ValueError) as exc:
         return S.OUTPUTS_UNCHECKED.format(error=exc)
     if result.ok:
@@ -86,11 +99,38 @@ def folder_state(store: DocStore, folder: Path | None, config_dir: Path | None =
     return S.OUTPUTS_OUT_OF_DATE.format(first=first)
 
 
+def last_export_elsewhere(store: DocStore, folder: Path | None) -> str:
+    """A line when the folder of the last export of the open harness (`outputs_folder`, the
+    folder that `export --project`, `drc --project` and the trace matrix read) holds outputs and
+    `folder` is another one (HF5-04); else empty."""
+    from hds.ods import outputs_folder, plan_path, written_results
+    from hds.provenance import provenance_path
+
+    path = store.path
+    if path is None or folder is None:
+        return ""
+    last = outputs_folder(path.parent, path.stem)
+    if not provenance_path(last, path.stem).is_file():
+        return ""
+    try:
+        if last.resolve() == folder.resolve():
+            return ""
+        shown = last.resolve().relative_to(path.parent.resolve()).as_posix() or "."
+    except ValueError:
+        shown = str(last)
+    except OSError:
+        return ""
+    n = written_results(plan_path(last, path.stem)) or 0
+    return S.EXPORT_LAST_ELSEWHERE.format(name=path.stem, folder=shown, n=n)
+
+
 class ExportDialog(Dialog):
     """Choose a folder and write the WireViz outputs, the plan (.ods), the rule report and the
     provenance file (`hds.export`, the same as the command line). The questions come first (open
-    rule errors, outputs changed by hand, another harness file of the same name), then the
-    harness is saved or copied, then the export runs in a worker thread."""
+    rule errors, outputs changed by hand), then the harness is saved and its own file is
+    exported into the folder (HF5-01; a harness with no file yet is written into the folder,
+    after a question when the folder holds another harness file of that name), then the export
+    runs in a worker thread. The folder starts at the folder of the last export (HF5-04)."""
 
     finished = Signal(object)  # ExportResult, or None when the export stopped
 
@@ -145,10 +185,14 @@ class ExportDialog(Dialog):
         return not self.export_button.isEnabled()
 
     def present(self) -> None:
-        # the folder of this harness: a folder filled in for another harness is replaced (AUD-24)
+        # the folder of the last export of this harness (HF5-04), else its own folder; a folder
+        # filled in for another harness is replaced (AUD-24)
         path = self.store.path
         if path != self._filled_for and not self.busy:
-            self.folder.edit.setText(str(path.parent) if path is not None else "")
+            from hds.ods import outputs_folder
+
+            start = outputs_folder(path.parent, path.stem) if path is not None else None
+            self.folder.edit.setText(str(start) if start is not None else "")
             self.outcome.setText("")
             self.copy_button.setVisible(False)
             self._filled_for = path
@@ -167,7 +211,10 @@ class ExportDialog(Dialog):
     def check_folder(self) -> str:
         """Show whether the outputs in the folder are current (from its provenance file)."""
         self.config_line.setText(config_line(self.config_dir(), self.store.doc.meta.harness.kind))
-        text = folder_state(self.store, self.folder.folder(), self.config_dir())
+        folder = self.folder.folder()
+        lines = [folder_state(self.store, folder, self.config_dir())]
+        lines.append(last_export_elsewhere(self.store, folder))
+        text = "\n".join(line for line in lines if line)
         self.state.setText(text)
         self.state.setVisible(bool(text))
         return text
@@ -226,9 +273,12 @@ class ExportDialog(Dialog):
         if self.store.is_empty:
             self._show([S.EXPORT_EMPTY])
             return None
+        # A harness with a file is exported from that file (saved first) into any folder, as
+        # `hds export FILE -o OUT`: the folder rules and the provenance read the project, not a
+        # copy outside it (HF5-01). A harness with no file yet is written into the folder.
+        own = self.store.path is not None
         stem = self.store.path.stem if self.store.path else "harness"
-        yml = folder / f"{stem}.yml"
-        own = self.store.path is not None and yml.resolve() == self.store.path.resolve()
+        yml = self.store.path if self.store.path is not None else folder / f"{stem}.yml"
         try:
             changed = modified_outputs(folder, stem)
             if changed and not self.confirm(

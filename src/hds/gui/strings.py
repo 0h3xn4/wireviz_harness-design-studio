@@ -322,7 +322,9 @@ COMMAND_SEARCH_OFF: Final = "This command is not available now: it is greyed out
 # IDs of the project folder
 GO_TO_WINDOW: Final = "Go to"
 GO_TO_PLACEHOLDER: Final = "Type a part of a name, for example W101, OBC, IF-3 or REQ-PWR"
-GO_TO_LIST: Final = "Harnesses, links, blocks, subsystems and requirements of the project"
+GO_TO_LIST: Final = (
+    "Harnesses, links, blocks, subsystems, connectors and requirements of the project"
+)
 GO_TO_ITEM: Final = "Item"
 GO_TO_WHERE: Final = "File"  # in the project folder (the line above the list)
 GO_TO_FOLDER: Final = "Project folder: {folder}"
@@ -331,7 +333,10 @@ GO_TO_NO_PROJECT: Final = (
     "diagram…) first: Go to lists what is in its folder."
 )
 GO_TO_HINT: Final = "Enter goes to the selected item; Up and Down choose another one."
-GO_TO_NONE: Final = "Nothing in this project folder has these words."
+GO_TO_NONE: Final = (
+    "No harness, link, block, subsystem, connector or requirement of this project folder has "
+    "these words. Wires and signals: Edit > Find in the open harness."
+)
 GO_TO_MORE: Final = "The first {n} of {total} items are shown. Type more of the name to find yours."
 GO_TO_HARNESS: Final = "Harness {name}{title}{more}"
 GO_TO_TITLE_PART: Final = " – {title}"
@@ -351,8 +356,15 @@ GO_TO_REQ_HARNESS: Final = "harness {harness}"
 GO_TO_REQ_CONNECTOR: Final = "connector {cid}"
 GO_TO_REQ_WIRE: Final = "wire {wire}"
 GO_TO_NOT_TRACED: Final = "not traced, no item names it"
+GO_TO_NOT_TRACED_SOME: Final = (
+    "not traced in the files that can be read; {files} cannot be read (see its harness row)"
+)
+GO_TO_SIDECAR_BROKEN: Final = "  (sidecar cannot be read: {error})"
+GO_TO_CONNECTOR: Final = "Connector {cid} of {harness}{more}"
+GO_TO_MATES: Final = "  mates {mates}"
 GO_TO_GONE: Final = "{where} is not in the project folder any more."
 GO_TO_IS_OPEN: Final = "{name} is the open harness."
+GO_TO_SWITCHED: Final = "{shown} The System tab now shows {now} (was {was})."
 GO_TO_NO_DIAGRAM: Final = "The block diagram of {folder} cannot be shown."
 MENU_DESIGN: Final = "&Design"
 MENU_DIAGRAM: Final = "&Diagram"
@@ -1004,7 +1016,7 @@ MANUAL_NOT_HERE: Final = (
     "{target} is not a page of this manual. The README is in the PDF documents of the "
     "installer packages (docs folder); the examples open with File > Open example…."
 )
-MANUAL_HITS: Final = "Sections that hold “{text}”: {n}. Enter opens the first."
+MANUAL_HITS: Final = "Sections with all the words “{text}”: {n}, best first. Enter opens the first."
 MANUAL_NO_HITS: Final = "No section holds “{text}”. Try fewer or shorter words."
 MANUAL_MISSING: Final = (
     "The pages of the manual are not installed ({folder}). The PDF documents of the "
@@ -1080,6 +1092,12 @@ WAIVE_TEXT: Final = "Rule {rule} on {target}. Write why it is acceptable."
 REASON_PLACEHOLDER: Final = "Reason (required)"
 REASON: Final = "Reason"
 WAIVE: Final = "Waive"
+WAIVE_TYPED_TITLE: Final = "Waive with the typed reason?"
+WAIVE_TYPED_TEXT: Final = (
+    "The reason for {rule} on {target} is typed but not waived. Waive it now, or discard "
+    "the typed reason?"
+)
+WAIVE_DISCARD: Final = "Discard the reason"
 REASON_MISSING: Final = "Write a reason. A waiver without a reason is not permitted."
 WAIVED_BY: Final = "Waived by"
 WAIVED_BY_PLACEHOLDER: Final = "Who accepts it (required)"
@@ -1316,6 +1334,12 @@ ASK_YML_TEXT: Final = (
     "The folder holds a different {name}. The export replaces it with the harness of the editor."
 )
 ASK_YML_GO: Final = "Replace it"
+# the Export window on a folder that is not the one of the last export (HF5-04)
+EXPORT_LAST_ELSEWHERE: Final = (
+    "The last export of {name} is in {folder} (its plan holds {n} written test result(s)). "
+    "Export there to keep one set of outputs: the project status and the trace matrix read "
+    "that folder."
+)
 OUTPUTS_UNCHECKED: Final = "The outputs in this folder cannot be checked: {error}"
 OUTPUTS_CURRENT: Final = "The {n} outputs in this folder are current."
 OUTPUTS_OUT_OF_DATE: Final = "The outputs in this folder are out of date ({first}). Export again."
@@ -1330,9 +1354,14 @@ CONFIG_TEXT: Final = (
 )
 CONFIG_FOLDER: Final = "Config folder"
 USE_FOLDER: Final = "Use folder"
-WRITE_PROFILE: Final = "Write ECSS profile"
+WRITE_PROFILE: Final = "Write profile"
 WRITE_PROFILE_TIP: Final = (
-    "Writes the ECSS-Q-ST-30-11C files as placeholders. A person must review them."
+    "Writes the values of the chosen standard profile as placeholders. A person must review them."
+)
+PROFILE: Final = "Profile"
+PROFILE_TIP: Final = (
+    "ecss-q-st-30-11c: derating and segregation values of ECSS-Q-ST-30-11C. nasa-std-8739.4a: "
+    "the workmanship references of NASA-STD-8739.4A (with Change 2) in workmanship.json."
 )
 IMPORT_PARTS: Final = "Import parts…"
 KEY: Final = "Key"
@@ -1357,9 +1386,9 @@ MARKS_REVIEWED: Final = (
     "This marks {file} as reviewed by a person: the rules use its values from now on."
 )
 CONFIRM_PROFILE_TEXT: Final = (
-    "Write the values of the ECSS-Q-ST-30-11C profile into the keys that are missing in the "
-    "config files of {folder}? A file that gets values becomes a placeholder until a person "
-    "reviews it."
+    "Write the values of the profile {profile} into the keys that are missing in the config "
+    "files of {folder}? A value a person set is kept. A file that gets values becomes a "
+    "placeholder until a person reviews it."
 )
 CONFIRM_IMPORT_TEXT: Final = "Import the parts of {source} into {file}?"
 WRITE: Final = "Write"
@@ -1368,7 +1397,8 @@ CREATE_FOLDER_TEXT: Final = "There is no folder {folder}. Create it?"
 CREATE_FOLDER: Final = "Create folder"
 NOTHING_WRITTEN: Final = "Nothing was written."
 NOT_CHANGED: Final = "Not changed: {error}"
-PROFILE_MISSING: Final = "The ECSS profile is not installed."
+PROFILE_MISSING: Final = "The profile is not installed."
+PROFILE_KEPT: Final = " Kept {n} value(s) that a person set, first {first}."
 CANNOT_WRITE_PROFILE: Final = "Cannot write the profile: {error}"
 PROFILE_WRITTEN: Final = (
     "Wrote {n} files with placeholder values to {folder}. Review the values, then set "
@@ -2659,6 +2689,7 @@ BLK_CARRIES_SHARED: Final = "  {line} counted for {signal}, a name that holds an
 BLK_STATUS_LINE: Final = "{model}: {what}"
 BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
 BLK_STATUS_OPEN: Final = "not built yet"
+BLK_STATUS_STARTED: Final = "{names} (no wire yet)"
 BLK_STATUS_PROBLEM: Final = "problem"
 BLK_STATUS_ANY: Final = "any kind"
 BLK_STATUS_NOT_NEEDED: Final = "not needed for this model"
@@ -2667,6 +2698,10 @@ BLK_STATUS_ERRORS: Final = "The status is shown when the diagram has no error (C
 BLK_STATUS_NONE: Final = "The folder has no harness yet."
 BLK_STATUS_UNREADABLE: Final = "The harnesses of the folder cannot be read: {error}"
 BLK_STATUS_COUNTS: Final = "{done} done, {open} open, {problems} with a problem"
+# harnesses that name a link but have no wire between its blocks yet are not done (HF5-02)
+BLK_STATUS_COUNTS_STARTED: Final = (
+    "{done} done, {started} started (no wire yet), {open} open, {problems} with a problem"
+)
 BLK_LINK_STATE: Final = "{id} {other}: {name} ({type}) · {state}"
 BLK_OPEN_HARNESS: Final = "Open harness: {name}"
 BLK_SELECT_LINKS: Final = "Select one or more interfaces first."

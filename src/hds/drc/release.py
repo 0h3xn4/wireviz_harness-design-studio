@@ -11,7 +11,9 @@ A blocker is
 - a config file that the outputs read (`hds.config.OUTPUT_FILES`) and that is still a
   placeholder (`config-placeholder`) or does not exist (`config-missing`): the tool has none of its
   values, so the rules that read it are not checked; a harness without a config folder has one
-  `config-missing` blocker with the target `config`.
+  `config-missing` blocker with the target `config`. An optional file
+  (`hds.config.OPTIONAL_FILES`: `workmanship.json`) that does not exist blocks nothing; a
+  placeholder of it blocks as the others do.
 
 A waiver with a written reason clears a blocking warning (as for any warning) and a config
 blocker: `{rule_id: config-placeholder, target: config/derating.json, reason: ...}` or
@@ -24,7 +26,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from hds.adapter import HarnessView
-from hds.config import OUTPUT_FILES
+from hds.config import OPTIONAL_FILES, OUTPUT_FILES
 from hds.meta import Waiver
 
 from .report import DrcReport, Finding, IgnoredWaiver
@@ -150,6 +152,8 @@ def _config_blockers(view: HarnessView, report: DrcReport) -> list[Blocker]:
     out = []
     for name in OUTPUT_FILES:
         f = view.config.file(name)
+        if not f.present and name in OPTIONAL_FILES:
+            continue  # an optional file (workmanship.json) that is not there blocks nothing
         if not f.present:
             text = f"{f.label} does not exist: the tool has none of its values"
             out.append(Blocker(MISSING, "config", f.label, text + _not_checked(f.label, report)))

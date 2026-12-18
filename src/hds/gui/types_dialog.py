@@ -221,6 +221,12 @@ class EntryDialog(QDialog):
     # ---- the picture of a block type (R36) ---------------------------------------------------
     ADD = "\x00add"  # the data of the entry "Add an SVG file…"
 
+    def exec(self) -> int:
+        """Modal to the main window only: the manual (F1, a window of its own) can still be
+        scrolled and searched while this window asks (HF5-16)."""
+        self.setWindowModality(Qt.WindowModality.WindowModal)
+        return super().exec()
+
     def fill_pictures(self, now: str) -> None:
         """No picture, the shipped pictures, the team pictures of config/icons/ and the files
         chosen here, then Add an SVG file…; `now` is chosen (a picture that the list lacks, as a

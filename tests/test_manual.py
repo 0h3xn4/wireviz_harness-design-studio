@@ -100,7 +100,11 @@ def test_search_needs_every_word_and_puts_headings_first() -> None:
     hits = manual.search("Library  CONNECTOR", found)
     assert hits and hits[0].in_title
     assert hits[0].section.anchor == "add-a-connector-from-the-library"
-    assert all(h.in_title for h in hits[: sum(h.in_title for h in hits)])
+    # the headings that hold every word as a whole word come first (HF5-30)
+    whole = [
+        all(w in h.section.title.lower().split() for w in ("library", "connector")) for h in hits
+    ]
+    assert whole == sorted(whole, reverse=True)
     for hit in hits:
         text = f"{hit.section.title}\n{hit.section.text}".lower()
         assert "library" in text and "connector" in text
