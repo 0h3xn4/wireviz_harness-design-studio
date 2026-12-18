@@ -85,18 +85,19 @@ def toggled(now: Highlight | None, type_key: str) -> Highlight | None:
     return Highlight(TYPES, types) if types else None
 
 
+def _changed(diagram: Diagram, changed: Collection[str]) -> tuple[set[str], set[str]]:
+    """The names of the blocks and the ids of the links whose `item_key` is in `changed`."""
+    links = {i.id for i in diagram.interfaces if item_key("interface", i.id) in changed}
+    blocks = {b.name for b in diagram.blocks if item_key("block", b.name) in changed}
+    return blocks, links
+
+
 def _matches(
-    diagram: Diagram,
-    highlight: Highlight,
-    open_links: Collection[str] | None,
-    changed: Collection[str] = (),
+    diagram: Diagram, highlight: Highlight, open_links: Collection[str] | None
 ) -> tuple[set[str], set[str]]:
-    """The names of the blocks and the ids of the links that `highlight` matches."""
+    """The names of the blocks and the ids of the links that `highlight` matches (not for
+    `CHANGED`: `_changed`)."""
     kind = highlight.kind
-    if kind == CHANGED:
-        links = {i.id for i in diagram.interfaces if item_key("interface", i.id) in changed}
-        blocks = {b.name for b in diagram.blocks if item_key("block", b.name) in changed}
-        return blocks, links
     if kind == NOT_BUILT and open_links is None:  # not known: nothing is faint
         return {b.name for b in diagram.blocks}, {i.id for i in diagram.interfaces}
     if kind in LINK_KINDS:
@@ -143,7 +144,10 @@ def lit(
     example while the diagram has errors: then every item stays as it is). `changed`: the
     `item_key` of the items added or changed since the revision (for `CHANGED`,
     `hds.block_changes.changed_keys`)."""
-    blocks, links = _matches(diagram, highlight, open_links, changed)
+    if highlight.kind == CHANGED:
+        blocks, links = _changed(diagram, changed)
+    else:
+        blocks, links = _matches(diagram, highlight, open_links)
     counted = sum(diagram.block(n) is not None for n in blocks)
     shown = set(blocks)
     frames: set[str] = set()

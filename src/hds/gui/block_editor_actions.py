@@ -74,7 +74,7 @@ ICONS = {
     "save": "save",
     "export": "export",
     "export_subsystem": "export-part",
-    "export_changes": "export",
+    "export_changes": "export-changes",
     "export_list": "list",
     "import_list": "import-list",
     "copy_picture": "picture",

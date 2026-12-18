@@ -459,6 +459,18 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M13 13l7 7",
         "M20 14.5V20h-5.5",
     ),
+    # a dashed (marked) part with an arrow out of it: a picture with the changes marked (R73)
+    "export-changes": (
+        "M4 4h3",
+        "M10 4h3",
+        "M13 4v3",
+        "M13 10v3",
+        "M7 13H4",
+        "M4 13v-3",
+        "M4 7V4",
+        "M13 13l7 7",
+        "M20 14.5V20h-5.5",
+    ),
     # a picture: a frame, a hill and a sun
     "picture": (
         "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
