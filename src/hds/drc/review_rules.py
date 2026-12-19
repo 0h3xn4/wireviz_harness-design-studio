@@ -6,6 +6,12 @@ the harness does not give, and the colour code of the project.
   part-number-missing  a connector (not a splice) or a cable with no part number: no WireViz `pn`
                        or `mpn`, and no sidecar `part_id` (of the connector, or of each wire of
                        the cable)
+  part-generic         a connector, cable or wire whose part is a generic part of the reviewed
+                       `parts.json` (R98: a default of the materials list): its sidecar
+                       `part_id`, its WireViz `pn` (a part ID) or `mpn` (a part number) names it
+                       (one finding for each connector and cable; the wires of a cable in one);
+                       the actual part is still to be chosen (R99). A release blocker only when
+                       `plan.json` `release_blockers` lists it
   level-missing        a pin with a wire whose sidecar gives no `level` (one finding for each
                        connector, with its pins)
   wire-colour          a wire whose pin signal (at either end) matches a pattern of
@@ -50,6 +56,8 @@ import re
 from fnmatch import fnmatchcase
 from typing import Any
 
+from hds.config import reviewed_parts
+from hds.drc.parts import generic_numbers
 from hds.pigtail import colour_words, pin_number
 from hds.pin_rows import natural_key
 
@@ -58,6 +66,10 @@ from .context import Ctx, Out, Rule, and_list, pin_ref
 PART_BASIS = (
     "A part without a part number cannot be bought, checked against the list of approved parts "
     "(part-unapproved) or built as designed. The design assessment has no requirement for it."
+)
+GENERIC_BASIS = (
+    "A generic part (a default of the team's materials list) stands in for a part that is not "
+    "chosen yet: it cannot be ordered as such. The design assessment has no requirement for it."
 )
 LEVEL_BASIS = (
     "The rule level-conflict compares the levels at the two ends of a wire; a pin without a "
@@ -115,6 +127,51 @@ def _part_number_missing(ctx: Ctx, out: Out) -> None:
             f"The cable {cid} has no part number: no WireViz pn or mpn{what if own else ''} no "
             "part_id in the sidecar",
         )
+
+
+def _generic_in(value: object, ids: set[str], numbers: set[str]) -> list[str]:
+    """The generic part IDs and part numbers in a WireViz `pn` or `mpn` (a text, or a list of
+    one per wire of a bundle)."""
+    values = value if isinstance(value, list) else [value]
+    return [str(v) for v in values if str(v) in ids or str(v) in numbers]
+
+
+def _part_generic(ctx: Ctx, out: Out) -> None:
+    if ctx.parts(out) is None:  # no reviewed parts.json: says why
+        return
+    ids, numbers = generic_numbers(reviewed_parts(ctx.view.config))
+    if not ids:
+        return
+    yaml = ctx.view.yaml_data
+    for c in sorted(ctx.connectors.values(), key=lambda x: natural_key(x.id)):
+        raw = (yaml.get("connectors") or {}).get(c.id) or {}
+        found = [c.meta.part_id] if c.meta.part_id in ids else []
+        found += _generic_in(raw.get("pn"), ids, numbers) + _generic_in(
+            raw.get("mpn"), ids, numbers
+        )
+        if found:
+            out.hit(
+                c.id,
+                f"{c.id} has the generic part {and_list(list(dict.fromkeys(found)))}: choose the "
+                "actual part",
+            )
+    wires: dict[str, list[str]] = {}
+    for w in ctx.conductors():
+        if w.meta.part_id in ids:
+            wires.setdefault(w.cable, []).append(f"{w.cable}:{w.wire} ({w.meta.part_id})")
+    for cid in sorted(set(ctx.cables) | set(wires), key=natural_key):
+        raw = (yaml.get("cables") or {}).get(cid) or {}
+        found = _generic_in(raw.get("pn"), ids, numbers) + _generic_in(raw.get("mpn"), ids, numbers)
+        parts = []
+        if found:
+            parts.append(
+                f"the cable {cid} has the generic part {and_list(list(dict.fromkeys(found)))}"
+            )
+        if wires.get(cid):
+            parts.append(f"the wires {and_list(wires[cid])} have a generic part")
+        if parts:
+            text = "; ".join(parts)
+            out.hit(cid, f"{text[0].upper()}{text[1:]}: choose the actual part")
 
 
 def _level_missing(ctx: Ctx, out: Out) -> None:
@@ -383,6 +440,12 @@ REVIEW_RULES: tuple[Rule, ...] = (
          "Enter the part number: pn or mpn of the connector or cable in the .yml, or part_id "
          "in the sidecar (of the connector, or of each wire of the cable).",
          _part_number_missing, basis=PART_BASIS),
+    Rule("part-generic", "warning", "Generic parts", (),
+         "A generic part of the materials list stands in for a part that is not chosen yet: the "
+         "harness cannot be ordered or built with it.",
+         "Choose the actual part: Design > Parts of the project… (Replace…) or parts replace "
+         "OLD NEW --project DIR replaces it in every harness; waive the warning with a reason "
+         "while the buy is open.", _part_generic, basis=GENERIC_BASIS),
     Rule("level-missing", "warning", "Signal levels of wired pins", (),
          "A pin with a wire and no level is left out of the check of levels, so a wire between "
          "two levels that must stay apart is not found.",

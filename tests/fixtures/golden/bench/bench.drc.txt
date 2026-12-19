@@ -1,4 +1,4 @@
-Design rule check of bench: 0 error(s), 7 warning(s), 0 waived, 42 not checked. No open error.
+Design rule check of bench: 0 error(s), 7 warning(s), 0 waived, 43 not checked. No open error.
 
 Findings:
   WARNING splice-undefined S1: The splice S1 has no termination type (sidecar pins.S1.1.termination, such as crimp or solder): the bench cannot tell how to make it
@@ -42,6 +42,7 @@ Not checked (silence here is not a pass):
   interface-tie: The harness implements no interface of the block diagram (sidecar harness.implements)
   box-connector-shared: The harness has no kind (sidecar harness.kind), so it is for no model: a second harness on its box connectors is not looked for
   box-connector-unknown: Its folder has no block diagram system.blocks.yaml: the devices are not compared
+  part-generic: config/parts.json does not exist
   wire-colour: config/colours.json does not exist
   connector-voltage [ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140058]: config/derating.json does not exist
   wire-voltage [ECSS-Q-ST-30-11_0140213]: config/derating.json does not exist

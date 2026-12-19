@@ -13,6 +13,8 @@ writes one by one, from the same modules, and adds nothing of its own:
   the tool does not judge them (HF3-06);
 - *Interfaces*, *Devices*, *Connections*, *Mate* and *Chain test*: the project file of `wires
   --project DIR` (`hds.interfaces`, the bench sheets of `hds.mate_sheet`);
+- *Parts*: the parts list of `wires --project DIR --parts FILE` (`hds.project_parts`, roadmap
+  R99): the WireViz BOM rows of all harnesses added up per part number, with *Generic*;
 - *Trace matrix*: the requirement trace matrix of `wires --project DIR --trace FILE`
   (`hds.trace`), with the rows of the block diagram and the columns *Built by* and *Test
   results* (roadmap R90), when an item names a requirement ID or the project has
@@ -45,6 +47,7 @@ from hds.files import atomic_write_bytes
 from hds.interfaces import Interfaces, bench_sheets, interfaces_of, project_sheets
 from hds.mate_sheet import chain_summary, mate_summary, unknown_mates
 from hds.ods import Sheet, table_sheet, tables_ods
+from hds.project_parts import ProjectParts, parts_of
 from hds.project_status import ProjectError as StatusError
 from hds.project_status import ProjectStatus, read_status, status_sheet
 from hds.reqs import LABEL, RequirementsError, load_requirements
@@ -72,6 +75,7 @@ SHEETS = (
     ("Connections", "the connection list: each box pin and the harness connectors on it"),
     ("Mate", "safe-to-mate: each box pin to measure before mating, Expected to fill in"),
     ("Chain test", "continuity and isolation tests of the nets through inline pairs"),
+    ("Parts", "the WireViz BOM rows of all harnesses added up per part number, generic marked"),
     (
         "Trace matrix",
         f"the requirement IDs of the sidecars and {FILE_NAME}, with the harness and model that "
@@ -104,6 +108,7 @@ class ProjectReport:
     missing: tuple[tuple[str, str], ...] = ()
     diagram: Diagram | None = None  # the block diagram, for the sheets of its own fields (R48)
     unknown_mates: tuple[str, ...] = ()  # mates_device that is no block: on no Mate (HF4-20)
+    parts: ProjectParts | None = None  # the parts list of the project (R99)
 
     @property
     def title(self) -> str:
@@ -133,6 +138,8 @@ class ProjectReport:
             out.append(("Mate", mate_summary(i.mate).removeprefix("Mate: ")))
             out += [("Mate", line) for line in self.unknown_mates]
             out.append(("Chain test", chain_summary(i.chain).removeprefix("Chain test: ")))
+        if self.parts is not None:
+            out.append(("Parts", self.parts.summary()))
         if self.trace is not None:
             out.append(("Requirements", self.trace.summary()))
         if self.verification is not None:
@@ -155,6 +162,8 @@ class ProjectReport:
         if self.interfaces is not None:
             connections, interfaces, devices = project_sheets(self.interfaces, title)
             out += [interfaces, devices, connections, *bench_sheets(self.interfaces, title)]
+        if self.parts is not None:
+            out.append(self.parts.sheet(title))
         if self.trace is not None:
             out.append(self.trace.sheet(title))
         if self.verification is not None:
@@ -266,7 +275,7 @@ def read_report(folder: str | Path) -> ProjectReport:
         views = load_views(root)
     except ProjectError as exc:
         why = f"a harness cannot be read ({exc})"
-        parts = ["Interfaces", "Requirements"]
+        parts = ["Interfaces", "Parts", "Requirements"]
         if blocks_path(root).is_file():
             parts.append("Block diagram")
         return ProjectReport(root, status, missing=tuple((part, why) for part in parts))
@@ -290,6 +299,7 @@ def read_report(folder: str | Path) -> ProjectReport:
         tuple(missing),
         diagram,
         unknown,
+        parts_of(root, views),
     )
 
 

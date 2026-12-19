@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 5,
     "waived": 0,
-    "not_checked": 30
+    "not_checked": 31
   },
   "findings": [
     {
@@ -136,6 +136,11 @@
       "rule_id": "box-connector-unknown",
       "requirement": "",
       "reason": "No connector names a device it mates (sidecar mates_device)"
+    },
+    {
+      "rule_id": "part-generic",
+      "requirement": "",
+      "reason": "config/parts.json does not exist"
     },
     {
       "rule_id": "wire-colour",
@@ -363,6 +368,11 @@
       "rule_id": "part-number-missing",
       "requirement": "",
       "status": "fail"
+    },
+    {
+      "rule_id": "part-generic",
+      "requirement": "",
+      "status": "not_checked"
     },
     {
       "rule_id": "level-missing",

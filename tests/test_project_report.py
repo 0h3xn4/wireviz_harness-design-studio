@@ -20,6 +20,7 @@ from hds.block_verify import verify
 from hds.blocks import FILE_NAME, load_blocks
 from hds.connection_list import load_views
 from hds.interfaces import project_ods, read_interfaces
+from hds.project_parts import read_parts
 from hds.project_report import (
     NO_MODEL,
     PLANNED_COLUMNS,
@@ -86,7 +87,7 @@ def test_the_report_of_a_plain_project_holds_status_and_interfaces(
     assert _files(plain) == before  # nothing is written next to the harnesses
     got = sheets(out.read_bytes())
     assert list(got) == [
-        "Report", "Status", "Interfaces", "Devices", "Connections", "Mate", "Chain test",
+        "Report", "Status", "Interfaces", "Devices", "Connections", "Mate", "Chain test", "Parts",
     ]  # fmt: skip
     # each sheet is the one that the command writes
     status = sheets(status_ods(read_status(plain)))
@@ -112,6 +113,9 @@ def test_the_report_of_a_plain_project_holds_status_and_interfaces(
     )
     assert lines["Sheet Status"].endswith("(drc --project)")
     assert "Sheet Trace matrix" not in lines
+    # the parts list of wires --project --parts (R99)
+    assert got["Parts"] == sheets(read_parts(plain).ods())["Parts"]
+    assert lines["Parts"] == read_parts(plain).summary()
 
 
 def test_the_report_adds_the_trace_matrix_and_the_diagram_check(full: Path, tmp_path: Path) -> None:
@@ -125,6 +129,7 @@ def test_the_report_adds_the_trace_matrix_and_the_diagram_check(full: Path, tmp_
         "Connections",
         "Mate",
         "Chain test",
+        "Parts",
         "Trace matrix",
         "Planned interfaces",
     ]

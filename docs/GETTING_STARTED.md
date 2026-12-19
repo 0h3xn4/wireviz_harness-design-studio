@@ -396,6 +396,20 @@ A part without the mark is not generic. If your list marks nothing and a missing
 
 The flatsat example has such a list: `inputs/materials-list.ods`, with the generic parts `FS-GEN-*`.
 
+#### Replace generic parts
+
+Once the buy has chosen the actual parts, replace each generic part in all harnesses of the project in one go:
+
+1. Select **Design > Parts of the project…**. The table lists the part numbers that the harnesses of the project folder use, added up from their WireViz bills of materials: **Part number**, **Kind**, **Description**, **Count**, **Where** (the harnesses) and **Generic**. The generic parts come first. The open harness counts as it is in the Workbench, unsaved changes too.
+2. Choose the row of the generic part.
+3. In **Actual part**, pick the part from the parts list of the project (the list offers the parts of the kind of the row, never a generic one), or type a manufacturer part number. A picked part writes its part ID (**P/N**), its **MPN**, its **Manufacturer** and the sidecar `part_id`; a typed number writes only the **MPN** and removes the part ID that named the generic part. **Manufacturer** is written when you fill it in.
+4. Click **Replace…**. The window lists the changes per harness, item by item (*connector J1: pn FS-GEN-MD09-F -> FS-MD09-F*), and writes nothing before you click **Replace**.
+5. Each harness file is written once, with the file before in `.bak`. The open harness changes in the Workbench in one undo step: Ctrl+Z there takes it back. It is saved when it was saved before; with unsaved changes it stays unsaved. A file that cannot be written is not touched, and the window names it.
+
+Swapping 40 generic connectors by hand in 12 files misses some, and a typed part number with one wrong character orders the wrong part. The list of changes first, the pick from the team's list and one undo step per harness make the swap safe.
+
+The rule `part-generic` (a warning) names each generic part that a harness still uses. It does not block a release, unless your team lists it in `plan.json` `release_blockers` (Config window: the key `plan.release_blockers`, the value `["part-generic"]`). On the command line, `parts replace OLD NEW --project DIR --dry-run` lists the same changes, and without `--dry-run` writes them; `wires --project DIR --parts parts.ods` writes the parts list (see [CLI.md](CLI.md#the-parts-list-of-a-project)). The project report has it as the sheet **Parts**.
+
 ### Read-only files
 
 If the Workbench cannot write a file (a read-only file or folder), it opens the file read-only. The title shows *(read-only)*, and the status bar says so. **File > Save** then asks for a new name, as **Save as…** does. The Workbench writes no lock file and no autosave copy next to a read-only file.
@@ -824,6 +838,7 @@ Click **File > Project report…**, check the project folder (the folder of the 
 - *Test results*: each *Result* text written in the plans of the harnesses, with its count (the tool counts, it does not judge);
 - *Interfaces*, *Devices* and *Connections*: the interfaces between devices, the box pins and the connection list (`wires --project`);
 - *Mate* and *Chain test*: the safe-to-mate sheet of every box connector and the end-to-end tests of the nets through inline pairs (`wires --project`), with the cells for your values left empty;
+- *Parts*: the part numbers of all harnesses, added up from their WireViz bills of materials, with the harnesses, the harness kinds, *at least* when a cable has no length, and *Generic* (`wires --project --parts`; no spare factor);
 - *Trace matrix*: the requirement IDs of the sidecars and of the blocks and interfaces of `system.blocks.yaml` (`wires --project --trace`), when an item names one or the project has `config/requirements.csv`;
 - *Planned interfaces* and *Diagram findings*: the harnesses against `system.blocks.yaml` (`blocks verify`), with the box connectors at both ends of each built link, when the folder has a block diagram without errors;
 - *Block fields*, *Interface fields*, *Field sums* and *Link sums*: the own fields of the blocks and links and their sums (`blocks list`), when the diagram has own fields.

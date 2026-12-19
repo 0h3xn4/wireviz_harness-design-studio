@@ -637,6 +637,7 @@ This example is fictitious (EXAMPLE). The values are not real ratings.
 | Key | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `label_format` | text | `sidecar`, `harness_device_connector`, `type_harness_device_connector`, `mpn_harness_device_connector`, or a pattern of your own | The text of a connector label on the harness plan and on the Harness tab. Leave it out for the default: the typed sidecar `label`, else `mpn_harness_device_connector`. |
+| `release_blockers` | list of rule IDs | rule IDs in lower case, for example `["part-generic"]` | The rules whose open warnings block a release too, besides `part-unapproved`, `wire-end-open` and `connector-check-stale` (`drc --release`, `export --release`, the release line of **Check**). A waiver with a written reason clears such a warning, as any warning. Set it with `config --set plan.release_blockers '["part-generic"]'`. |
 | `label_not_connected` | list of texts | signal-name patterns (`*`, `?`, `[...]`; case matters), for example `["SGND*"]` | The signals that a connector leaves open on purpose: the field `{no}` of a label pattern names each one that a pin of the connector has and that no wire reaches (`no SGND`). |
 | `cover_document_number` | text of one line, may hold fields | any | The document number on the sheet *Cover* of the harness plan (`Doc.-No.`). |
 | `cover_release` | text of one line, may hold fields | any | The release on the sheet *Cover* (`Release`). |

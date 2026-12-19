@@ -7,7 +7,9 @@ a blocker is open. The check stores nothing: no release record, no journal, no l
 A blocker is
 
 - an open error (errors cannot be waived),
-- an open warning of `part-unapproved`, `wire-end-open` or `connector-check-stale`, and
+- an open warning of `part-unapproved`, `wire-end-open` or `connector-check-stale`, or of a
+  rule that the team lists in `plan.json` `release_blockers` (for example `part-generic`, R99),
+  and
 - a config file that the outputs read (`hds.config.OUTPUT_FILES`) and that is still a
   placeholder (`config-placeholder`) or does not exist (`config-missing`): the tool has none of its
   values, so the rules that read it are not checked; a harness without a config folder has one
@@ -26,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from hds.adapter import HarnessView
-from hds.config import OPTIONAL_FILES, OUTPUT_FILES
+from hds.config import OPTIONAL_FILES, OUTPUT_FILES, release_blockers
 from hds.meta import Waiver
 
 from .report import DrcReport, Finding, IgnoredWaiver
@@ -127,8 +129,8 @@ def _of(f: Finding) -> Blocker:
     return Blocker(f.rule_id, f.severity, f.target, f.message, f.waiver_reason)
 
 
-def _blocks(f: Finding) -> bool:
-    return f.severity == "error" or f.rule_id in BLOCKING_RULES
+def _blocks(f: Finding, more: tuple[str, ...] = ()) -> bool:
+    return f.severity == "error" or f.rule_id in BLOCKING_RULES or f.rule_id in more
 
 
 def _not_checked(label: str, report: DrcReport) -> str:
@@ -171,8 +173,9 @@ def _config_blockers(view: HarnessView, report: DrcReport) -> list[Blocker]:
 def release_check(view: HarnessView, report: DrcReport) -> ReleaseCheck:
     """The release blockers of the harness `view`, whose rule report is `report`."""
     rc = ReleaseCheck(harness=view.name)
-    rc.blockers = [_of(f) for f in report.findings if _blocks(f)]
-    rc.cleared = [_of(f) for f in report.waived if _blocks(f)]
+    more = release_blockers(view.config)  # the team's own blocking rules (R99)
+    rc.blockers = [_of(f) for f in report.findings if _blocks(f, more)]
+    rc.cleared = [_of(f) for f in report.waived if _blocks(f, more)]
     waivers = [w for w in view.meta.waivers if w.rule_id in WAIVER_RULES]
     used: set[int] = set()
     for b in _config_blockers(view, report):
