@@ -378,6 +378,9 @@ class ConfigDialog(Dialog):
         old and new value."""
         from hds.config import plan_edits
 
+        # what was typed is taken as seen: a refused or cancelled value does not ask again on
+        # another key or on close (HF6-17); a written one shows the file again
+        self._shown = (self.key.currentText(), self.value.text(), self.source.text())
         folder = self._folder(create=True)
         if folder is None:
             return []

@@ -144,10 +144,11 @@ TITLE_TOPICS: dict[str, Topic] = {
     S.ABOUT_TITLE: (manual.FIRST, ""),
 }
 
-#: The windows that need no part of their own: bases of other windows, and the manual itself.
+#: The windows that need no part of their own: bases of other windows, the manual itself, and
+#: the message box (F1 there opens the part of the window it asks for, `HelpKey.topic_of`).
 #: A test holds every window class of `hds.gui` to `WINDOW_TOPICS` or this list (HF5-21).
 NO_TOPIC = frozenset(
-    {"Dialog", "ListSearch", "TextDialog", "ManualWindow", "PictureWindow", "_Ask"}
+    {"Dialog", "ListSearch", "TextDialog", "ManualWindow", "PictureWindow", "_Ask", "MessageBox"}
 )
 
 
