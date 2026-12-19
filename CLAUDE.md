@@ -26,8 +26,9 @@ not hold it.
    block diagram never writes wires or pins into a harness. Second, the connection overview
    of a harness (`src/hds/overview.py`, `src/hds/overview_pdf.py`, roadmap R102): per harness,
    one box per connector with its label (`MPN [Harness:Device:Connector]`, R100) and item
-   number, the joints and splices as circles, the wires grouped by signal between the same two
-   ends into one line with a count ("7 x VBUS"), coloured by signal group, and the pin face of
+   number, the joints and splices as circles, the wires between the same two ends grouped by role
+   class (power, return, signal, shield) into one line with a count and the signal names
+   ("7 x VBUS"), coloured by role class, and the pin face of
    each connector (`src/hds/pin_face.py`, R101). It reads the harness through `adapter.py`
    and writes nothing into it; it never draws single wires, pins-to-wire routing, the BOM or
    the WireViz drawing. It is drawn in the Workbench and exported as PDF only.
