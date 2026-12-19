@@ -91,7 +91,9 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
     # the colour codes with their hex values and names: the only reader of these private tables
     "hds.colours": {"wireviz.wv_colors"},
     "hds.ods.plan": {"wireviz.wv_bom"},  # the BOM
-    "hds.ods.verify": {"wireviz", "wireviz.wv_bom"},  # the version, the BOM
+    "hds.ods.verify.wire_sheets": {"wireviz.wv_bom"},  # the BOM
+    "hds.ods.verify.other_sheets": {"wireviz"},  # the version
+    "hds.ods.verify.checking": {"wireviz"},  # the version
     "hds.provenance": {"wireviz"},  # the version in the stamp
     "hds.gui.preview_pane": {"wireviz.wireviz"},  # parse() draws the preview
     "hds.gui.dialogs": {"wireviz"},  # the version in About
@@ -116,6 +118,7 @@ PUBLIC = {
     "hds.tool_import": {"hds.tool_import"},
     # the split modules of R108
     "hds.config": {"hds.config"},
+    "hds.ods.verify": {"hds.ods.verify"},
 }
 CORE_FORBIDDEN = ("PySide6", "argparse", "hds.gui", "hds.cli")
 CORE = sorted(n for n in MODULES if C.layer(n) < C.layer("hds.cli"))
@@ -621,7 +624,7 @@ def test_python_m_hds_cli_runs_the_command_line() -> None:
 # and tool_import.py 2,069): each package is a chain of modules, lowest first. A module imports
 # only modules before it in its chain (so the first, the base, imports none of the package), the
 # package itself only re-exports their public names, and no module is longer than the split
-# limit.
+# limit. R108 split config.py (2,359 lines) and ods/verify.py (2,124) the same way.
 SPLIT_PACKAGES = {
     "hds.block_outputs": (
         "base",
@@ -637,6 +640,7 @@ SPLIT_PACKAGES = {
     "hds.library": ("reading", "writing", "device_data", "device_import"),
     "hds.tool_import": ("reading", "building", "reimport_merge", "batch", "templates"),
     "hds.config": ("base", "labels", "value_checks", "library_config", "loading", "edits"),
+    "hds.ods.verify": ("base", "wire_sheets", "other_sheets", "reading", "checking"),
 }
 SPLIT_MODULES = [f"{p}.{m}" for p, chain in SPLIT_PACKAGES.items() for m in chain]
 
