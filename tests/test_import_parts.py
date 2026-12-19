@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from openpyxl import Workbook
 
+from hds.cli import main
 from hds.config import load_config
 from hds.drc.parts import PartsImportError, import_parts, map_columns, parse_json_table
 
@@ -179,3 +180,21 @@ def test_files_that_cannot_be_imported_are_refused(tmp_path: Path) -> None:
     with pytest.raises(PartsImportError, match="approval"):
         import_parts(write(tmp_path, "p.csv", "IPN,Approval,Status\nA,x,y\n"), tmp_path / "c")
     assert not (tmp_path / "c").exists()
+
+
+def test_an_import_into_a_placeholder_says_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """R104 TPL-12: `config` writes parts.json as a placeholder; an import into it keeps the
+    placeholder (a person reviews), but never silently."""
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "parts.json").write_text('{"placeholder": true}', encoding="utf-8")
+    src = tmp_path / "parts.csv"
+    src.write_text("Part,Description\nEX-1,EXAMPLE part\n", encoding="utf-8")
+    assert main(["import-parts", str(src), "--config", str(config)]) == 0
+    out = capsys.readouterr().out
+    assert "parts.json is still a placeholder" in out and "parts.placeholder false" in out
+    (config / "parts.json").write_text('{"placeholder": false}', encoding="utf-8")
+    assert main(["import-parts", str(src), "--config", str(config)]) == 0
+    assert "placeholder" not in capsys.readouterr().out

@@ -28,9 +28,18 @@ from hds.library.device_data import (
     save_device,
 )
 from hds.library.reading import LibraryError, is_excluded
-from hds.meta import DIRECTIONS
 from hds.odf_read import OdsError, ods_rows
 from hds.pin_rows import natural_key
+from hds.pin_words import (
+    DirectionWord,
+    WordError,
+    column_aliases,
+    column_key,
+    direction_words,
+    is_plain,
+    note_with_word,
+    read_direction,
+)
 from hds.sexpr import SexprError, SList, read_sexpr
 
 
@@ -63,21 +72,34 @@ def _ods_rows(path: Path) -> Iterator[tuple[int, list[str]]]:
         raise DeviceTableError(str(exc)) from None
 
 
-def _device_head(cells: list[str], where: str) -> list[str]:
-    """The columns of the header row of a device table, in lower case. An unknown column, a
-    column twice or a missing needed column is a `DeviceTableError`."""
-    head = [c.casefold() for c in cells]
-    for c in head:
-        if c not in DEVICE_COLUMNS:
+def _device_head(
+    cells: list[str],
+    where: str,
+    aliases: Mapping[str, str] | None = None,
+    connector: str | None = None,
+) -> list[str]:
+    """The columns of the header row of a device table, as their column keys: a column key in
+    any case, or a heading of the team (`hds.pin_words`: `Pinout` is `pin`, and `pin_columns` of
+    `naming.json`). An unknown column, a column twice or a missing needed column is a
+    `DeviceTableError`; the column `connector` may be missing when `connector` gives it."""
+    table = column_aliases() if aliases is None else aliases
+    head = []
+    for c in cells:
+        key = column_key(c, DEVICE_COLUMNS, table)
+        if key is None:
             raise DeviceTableError(
-                f"{where}: unknown column {c!r}; the columns are {', '.join(DEVICE_COLUMNS)}."
+                f"{where}: unknown column {c.casefold()!r}; the columns are "
+                f"{', '.join(DEVICE_COLUMNS)} (or a heading of pin_columns of naming.json)."
             )
+        head.append(key)
     twice = [c for c in head if head.count(c) > 1]
     if twice:
         raise DeviceTableError(f"{where}: the column {twice[0]} is there twice.")
-    missing = [c for c in NEEDED_COLUMNS if c not in head]
+    needed = [c for c in NEEDED_COLUMNS if not (c == "connector" and connector)]
+    missing = [c for c in needed if c not in head]
     if missing:
-        raise DeviceTableError(f"{where}: the column {missing[0]} is missing.")
+        hint = " (or give the connector with --connector)" if missing[0] == "connector" else ""
+        raise DeviceTableError(f"{where}: the column {missing[0]} is missing{hint}.")
     return head
 
 
@@ -108,13 +130,17 @@ class _DeviceRows:
     """The pin rows of a device table, read one after the other: the connectors in the order of
     their first row. A row without a connector belongs to the connector of the row above."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self, words: Mapping[str, DirectionWord] | None = None, connector: str | None = None
+    ) -> None:
         self.found: dict[str, _TableConnector] = {}
-        self.current: str | None = None
+        self.current: str | None = connector
+        self.words = direction_words() if words is None else words
+        self.became: dict[str, list[str]] = {}  # what each direction word became -> its pins
 
     def add(self, n: int, value: Mapping[str, str], where: str) -> None:
         """Add the row `n` (cells by column) or raise `DeviceTableError` with `where`."""
-        connector = value["connector"] or self.current
+        connector = value.get("connector") or self.current
         if not connector:
             raise DeviceTableError(f"{where}: give the connector.")
         self.current = connector
@@ -129,14 +155,19 @@ class _DeviceRows:
                 f"{where}: connector {connector} has the pin {pin} on row {rec.pins[pin][0]} "
                 "already."
             )
-        direction = value.get("direction") or None
-        if direction is not None and direction not in DIRECTIONS:
-            raise DeviceTableError(
-                f"{where}: direction: give one of {', '.join(DIRECTIONS)}, or leave it empty."
-            )
+        try:  # the team's word (PWR-IN, I/O, -) through the table of direction words
+            word = read_direction(value.get("direction") or "", self.words)
+        except WordError as exc:
+            raise DeviceTableError(f"{where}: {exc}.") from None
+        direction = word.direction if word is not None else None
         given: dict[str, Any] = {
             k: value.get(k) or None for k in DEVICE_PIN_FIELDS if k != "direction"
         }
+        if word is not None:
+            if word.role and not given.get("role"):  # a role of its own cell comes first
+                given["role"] = word.role
+            given["notes"] = note_with_word(given.get("notes"), word.word)
+            self.became.setdefault(word.became(), []).append(f"{connector}:{pin}")
         device_pin = DevicePin(
             pin,
             direction=direction,
@@ -149,6 +180,16 @@ class _DeviceRows:
         except LibraryError as exc:
             raise DeviceTableError(f"{where}: {exc}") from None
         rec.pins[pin] = (n, device_pin)
+
+    def report(self) -> list[str]:
+        """One line per direction word that is not a plain direction: what it became and on
+        how many pins (`PWR-IN -> direction in, role power: 2 pins`)."""
+        out = []
+        for became, pins in self.became.items():
+            if is_plain(became.split(" -> ", 1)[0]) and " -> nothing" not in became:
+                continue
+            out.append(f"{became}: {len(pins)} pin{'' if len(pins) == 1 else 's'}")
+        return out
 
     def connectors(self) -> list[DeviceConnector]:
         out = []
@@ -167,18 +208,33 @@ class _DeviceRows:
         return out
 
 
-def read_device_table(path: str | Path) -> list[DeviceConnector]:
+def read_device_table(
+    path: str | Path,
+    *,
+    words: Mapping[str, DirectionWord] | None = None,
+    aliases: Mapping[str, str] | None = None,
+    connector: str | None = None,
+    report: list[str] | None = None,
+) -> list[DeviceConnector]:
     """The connectors of a device table: a CSV file in UTF-8, or the first sheet of an `.ods`
     file, with a header row of the columns `DEVICE_COLUMNS` (`connector` and `pin` are needed;
     case and spaces at the ends do not matter) and one row per pin. The connector and its
     connector columns (`CONNECTOR_COLUMNS`: interface, type, ..., rows) can be on each row of a
     connector or only on its first row. Strict: an unknown column, a column twice, a row without
-    a pin, a direction that is not one of `DIRECTIONS`, a pin value that the sidecar refuses (a
-    current that is not a number), a pin twice in one connector, or two different values of one
-    connector column of one connector is a `DeviceTableError` with the row; a connector value
+    a pin, a direction word that the table of direction words does not hold, a pin value that
+    the sidecar refuses (a current that is not a number), a pin twice in one connector, or two
+    different values of one connector column of one connector is a `DeviceTableError` with the
+    row; a connector value
     that the sidecar refuses (a depth that is not a number) is a `LibraryError` of `save_device`
     that names the connector. An `.ods` file that is not a zip, or whose content is larger
-    than 50 MB, is a `DeviceTableError` too."""
+    than 50 MB, is a `DeviceTableError` too.
+
+    A team's pin table reads as it is (R104 TPL-05): its headings through `aliases`
+    (`hds.pin_words.column_aliases`: `Pinout` is `pin`), its direction words through `words`
+    (`hds.pin_words.direction_words`: `PWR-IN` is direction `in` and role `power`, `-` is none;
+    the word is kept in the pin notes). A table without the column `connector` (one sheet per
+    connector) gives its pins to `connector`. `report` (when given) gets one line per direction
+    word that is not a plain direction: what it became and on how many pins."""
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix not in TABLE_SUFFIXES:
@@ -187,14 +243,14 @@ def read_device_table(path: str | Path) -> list[DeviceConnector]:
         )
     rows = _csv_rows(path) if suffix == ".csv" else _ods_rows(path)
     head: list[str] | None = None
-    table = _DeviceRows()
+    table = _DeviceRows(words, connector)
     for n, row in rows:
         cells = [c.strip() for c in row]
         if not any(cells):
             continue
         where = f"{path.name}, row {n}"
         if head is None:
-            head = _device_head(cells, where)
+            head = _device_head(cells, where, aliases, connector)
             continue
         if len(cells) > len(head):
             raise DeviceTableError(f"{where}: the row has more cells than the header.")
@@ -203,15 +259,29 @@ def read_device_table(path: str | Path) -> list[DeviceConnector]:
         raise DeviceTableError(f"{path.name}: the file has no header row.")
     if not table.found:
         raise DeviceTableError(f"{path.name}: the file has no pin rows.")
+    if report is not None:
+        report += table.report()
     return table.connectors()
 
 
 def import_device(
-    table: str | Path, library_dir: str | Path, name: str, *, replace_device: bool = False
+    table: str | Path,
+    library_dir: str | Path,
+    name: str,
+    *,
+    replace_device: bool = False,
+    words: Mapping[str, DirectionWord] | None = None,
+    aliases: Mapping[str, str] | None = None,
+    connector: str | None = None,
+    report: list[str] | None = None,
 ) -> tuple[Path, Path | None]:
-    """Read the device table `table` (`read_device_table`) and write the device `name` into the
-    library folder (`save_device`). Nothing is written when a row has a problem."""
-    return save_device(library_dir, name, read_device_table(table), replace_device=replace_device)
+    """Read the device table `table` (`read_device_table`, with `words`, `aliases`, `connector`
+    and `report`) and write the device `name` into the library folder (`save_device`). Nothing
+    is written when a row has a problem."""
+    found = read_device_table(
+        table, words=words, aliases=aliases, connector=connector, report=report
+    )
+    return save_device(library_dir, name, found, replace_device=replace_device)
 
 
 # ---- a device from a KiCad netlist ---------------------------------------------------------------

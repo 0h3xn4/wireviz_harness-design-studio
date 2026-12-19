@@ -73,6 +73,7 @@ def change_text(plan: ReplacePlan) -> str:
             continue
         lines.append(S.PPARTS_HARNESS.format(name=change.harness))
         lines += [f"    {ln}" for ln in change.lines]
+        lines += [f"    {S.PPARTS_KEPT.format(line=ln)}" for ln in change.refused]
     shown = lines[:MAX_LINES]
     if len(lines) > MAX_LINES:
         shown.append(S.PPARTS_MORE.format(n=len(lines) - MAX_LINES))
@@ -278,6 +279,9 @@ class ProjectPartsDialog(Dialog):
         plan = plan_replace(folder, rep, docs)
         if not plan.changes:
             self.outcome.setText(S.PPARTS_NOT_USED.format(summary=plan.summary()))
+            return
+        if not any(c.lines for c in plan.changes):  # every item is left, with its reason
+            self.outcome.setText(f"{plan.summary()}.\n{change_text(plan)}")
             return
         if not self.ask(S.PPARTS_ASK.format(summary=plan.summary(), lines=change_text(plan))):
             return

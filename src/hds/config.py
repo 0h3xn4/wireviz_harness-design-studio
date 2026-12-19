@@ -38,6 +38,14 @@ from typing import Any, NamedTuple
 
 from hds.colours import COLOUR_HEX
 from hds.files import atomic_write, disk_message
+from hds.pin_words import (
+    DIRECTIONS,
+    DirectionWord,
+    column_aliases,
+    columns_problem,
+    direction_words,
+    word_problem,
+)
 from hds.signal_names import (
     NAMING_KEYS,
     devices_problem,
@@ -981,6 +989,38 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
             "additionalProperties": {"type": "string", "pattern": NAME_PATTERN},
         },
     ),
+    ("naming", "direction_words"): ValueCheck(
+        lambda v: word_problem(v) == "",
+        "a mapping of a team's direction word to its direction (in, out, bidir) and/or pin role, "
+        'for example {"PWR-IN": {"direction": "in", "role": "power"}, "NC": {}}; it adds to '
+        "the built-in words (IN, OUT, IN-OUT, I/O, IO, PWR, PWR-IN, PWR-OUT, PWR-RET, GND, "
+        "SGND, SHIELD, -) or gives one of them another meaning",
+        {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {"pattern": NAME_PATTERN},
+            "additionalProperties": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "direction": {"enum": list(DIRECTIONS)},
+                    "role": {"type": "string", "pattern": NAME_PATTERN},
+                },
+            },
+        },
+    ),
+    ("naming", "pin_columns"): ValueCheck(
+        lambda v: columns_problem(v) == "",
+        "a mapping of a heading of the team's pin tables to the column it is (pin, signal, "
+        'function, direction, level, role, description, ...), for example {"Pin No": "pin"}; '
+        "it adds to the built-in headings (Pinout, Pin no, Pin number, Signal name)",
+        {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {"pattern": NAME_PATTERN},
+            "additionalProperties": {"type": "string", "pattern": NAME_PATTERN},
+        },
+    ),
     ("parts", "families"): ValueCheck(
         lambda v: family_problem(v) is None,
         'a mapping of family name to {"match": [patterns on the WireViz mpn, the WireViz type '
@@ -1378,6 +1418,38 @@ def role_map(config: Config) -> dict[str, str]:
         return {}
     assert isinstance(table, dict)
     return {str(k): str(v) for k, v in table.items()}
+
+
+def team_direction_words(config: Config) -> dict[str, dict[str, str]]:
+    """`naming.json` `direction_words` (word -> direction and role) when a person has reviewed
+    the file, else an empty mapping: the built-in words of `hds.pin_words` alone (R104 TPL-05)."""
+    f = config.file("naming")
+    table = f.values().get("direction_words") if f.usable else None
+    if word_problem(table):
+        return {}
+    assert isinstance(table, dict)
+    return {str(k): {str(a): str(b) for a, b in v.items()} for k, v in table.items()}
+
+
+def team_pin_columns(config: Config) -> dict[str, str]:
+    """`naming.json` `pin_columns` (heading -> column) when a person has reviewed the file, else
+    an empty mapping: the built-in headings of `hds.pin_words` alone (R104 TPL-05)."""
+    f = config.file("naming")
+    table = f.values().get("pin_columns") if f.usable else None
+    if columns_problem(table):
+        return {}
+    assert isinstance(table, dict)
+    return {str(k): str(v) for k, v in table.items()}
+
+
+def pin_table_words(config: Config) -> tuple[dict[str, DirectionWord], dict[str, str]]:
+    """The direction words and the column headings that a team's pin table is read with (the
+    device table import, the pin table paste): the built-in ones of `hds.pin_words` and those of
+    the reviewed `naming.json` (R104 TPL-05)."""
+    return (
+        direction_words(team_direction_words(config)),
+        column_aliases(team_pin_columns(config)),
+    )
 
 
 def reviewed_parts(config: Config) -> dict[str, dict[str, Any]]:

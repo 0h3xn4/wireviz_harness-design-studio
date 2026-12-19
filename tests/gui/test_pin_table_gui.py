@@ -135,15 +135,20 @@ def test_ctrl_v_pastes_the_clipboard(
     assert store.undo_stack.count() == 1
 
 
-def test_a_paste_from_the_pin_column_must_name_the_same_pins(
+def test_a_paste_from_the_pin_column_goes_to_the_pins_it_names(
     dialog: PinTableDialog, store: DocStore
 ) -> None:
+    """R104 TPL-05: the rows of a team's table come in its own order (an ICD order)."""
     assert dialog.paste_cells(0, 0, [["1", "A_EX"], ["2", "B_EX"]])
     assert store.doc.signals("J1") == {"1": "A_EX", "2": "B_EX"}
-    assert not dialog.paste_cells(0, 0, [["2", "X_EX"]])
-    assert S.PASTE_PIN_MISMATCH.format(row=1, text="2", pin="1") in dialog.outcome.text()
+    assert dialog.paste_cells(0, 0, [["4", "D_EX"], ["2", "X_EX"]])
+    assert store.doc.signals("J1") == {"1": "A_EX", "2": "X_EX", "4": "D_EX"}
+    assert not dialog.paste_cells(0, 0, [["9", "X_EX"]])
+    assert S.PASTE_NO_SUCH_PIN.format(row=1, pin="9", cid="J1") in dialog.outcome.text()
+    assert not dialog.paste_cells(0, 0, [["3", "A"], ["3", "B"]])
+    assert S.PASTE_PIN_TWICE.format(row=2, pin="3", first=1) in dialog.outcome.text()
     assert not dialog.paste_cells(0, 0, [["1"]])  # nothing to set
-    assert store.undo_stack.count() == 1
+    assert store.undo_stack.count() == 2
 
 
 @pytest.mark.parametrize(
@@ -207,3 +212,93 @@ def test_the_saved_file_is_pure_wireviz(dialog: PinTableDialog, tmp_path: Path) 
     assert harness.connectors["J1"].pinlabels[:2] == ["PWR_EX", "RTN_EX"]
     sidecar = yaml.safe_load((tmp_path / "pins.meta.yaml").read_text(encoding="utf-8"))
     assert sidecar["pins"]["J1"]["2"] == {"function": "return", "direction": "out"}
+
+
+# ---- R104 TPL-05, TPL-13: a team's pin table pastes as it is -------------------------------------
+
+TEAM_BLOCK = (
+    "Pinout\tFunction\tDirection\tLevel\tDescription\n"
+    "3\tEX_BUS\tI/O\t3V3\tEXAMPLE bus\n"
+    "1\tEX_PWR\tPWR-IN\t28V\tEXAMPLE supply\n"
+    "4\tEX_SPARE\t-\t\tEXAMPLE spare\n"
+)
+
+
+def test_a_team_block_with_headings_goes_into_its_columns_and_pins(
+    dialog: PinTableDialog, store: DocStore
+) -> None:
+    """The headings put Function into Function (not into Pin label), the rows go to the pins
+    they name (any order), and the direction words become direction, role and a kept note."""
+    dialog.table.setCurrentIndex(dialog.model.index(2, 4))  # wherever the paste starts
+    assert dialog.table.paste_text(TEAM_BLOCK)
+    assert store.undo_stack.count() == 1
+    p1, p3, p4 = (store.doc.meta.pin("J1", p) for p in ("1", "3", "4"))
+    assert (p1.function, p1.direction, p1.role, p1.level) == ("EX_PWR", "in", "power", "28V")
+    assert p1.notes == "direction word: PWR-IN"
+    assert (p3.direction, p3.notes, p3.description) == (
+        "bidir",
+        "direction word: I/O",
+        "EXAMPLE bus",
+    )
+    assert p4.direction is None and p4.notes is None and p4.function == "EX_SPARE"
+    assert store.doc.signals("J1") == {"1": "PWR_EX"}  # the pin label is not touched
+    text = dialog.outcome.text()
+    assert "PWR-IN -> direction in, role power (1)" in text and "I/O -> direction bidir" in text
+
+
+def test_an_unknown_heading_or_word_changes_nothing(
+    dialog: PinTableDialog, store: DocStore
+) -> None:
+    assert not dialog.paste_cells(0, 0, [["Pinout", "Remarks"], ["1", "x"]])
+    assert S.PASTE_UNKNOWN_HEADING.format(heading="Remarks") in dialog.outcome.text()
+    assert not dialog.paste_cells(0, 0, [["Pinout", "Direction"], ["1", "UPWARD"]])
+    assert "UPWARD is not a direction word" in dialog.outcome.text()
+    assert store.undo_stack.count() == 0
+
+
+def test_a_typed_direction_word_is_read_too(dialog: PinTableDialog, store: DocStore) -> None:
+    assert _set(dialog, 1, 3, "PWR-RET")
+    pin = store.doc.meta.pin("J1", "2")
+    assert (pin.direction, pin.role, pin.notes) == (None, "return", "direction word: PWR-RET")
+    assert _set(dialog, 1, 3, "out")  # a plain word takes the kept word away
+    assert store.doc.meta.pin("J1", "2").notes is None
+
+
+def test_paste_with_columns_picks_the_column_of_each_pasted_column(
+    dialog: PinTableDialog, store: DocStore
+) -> None:
+    """Without headings the person picks the target of each column; the Pin column matches the
+    rows by pin names."""
+    text = "EX_TM\t4\tOUT\nEX_CMD\t2\tIN\n"
+    assert not dialog.paste_with_columns(text)  # the window of the pick opens first
+    pick = dialog.column_dialog
+    assert pick is not None and pick.isVisible() and len(pick.choices) == 3
+    for combo, key in zip(pick.choices, ("function", "pin", "direction"), strict=True):
+        combo.setCurrentIndex(combo.findData(key))
+    pick.accept()
+    assert store.doc.meta.pin("J1", "4").function == "EX_TM"
+    assert store.doc.meta.pin("J1", "2").direction == "in"
+    assert store.undo_stack.count() == 1
+    # a block with headings needs no pick
+    assert dialog.paste_with_columns("Pinout\tLevel\n3\t5V\n")
+    assert store.doc.meta.pin("J1", "3").level == "5V"
+
+
+def test_the_window_reads_the_team_words_of_naming_json(window: MainWindow, tmp_path: Path) -> None:
+    import json
+
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "naming.json").write_text(
+        json.dumps({"placeholder": False, "direction_words": {"STBY": {"direction": "in"}}}),
+        encoding="utf-8",
+    )
+    doc = HarnessDoc()
+    _harness(doc)
+    doc.save(tmp_path / "EX.yml")
+    window.open_file(tmp_path / "EX.yml")
+    window.store.select([conn_id("J1")])
+    QApplication.processEvents()
+    panel = window.inspector.pin_panel
+    assert panel is not None
+    assert panel.paste_cells(0, 0, [["Pinout", "Direction"], ["2", "STBY"]])
+    assert window.store.doc.meta.pin("J1", "2").direction == "in"

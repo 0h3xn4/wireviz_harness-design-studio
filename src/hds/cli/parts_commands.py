@@ -15,7 +15,8 @@ from hds.cli.base import FAIL, OK, UsageError, _err, _out
 def cmd_parts_replace(args: argparse.Namespace) -> int:
     """`parts replace OLD NEW --project DIR [--manufacturer M] [--pn PN] [--dry-run]`: the
     change list per harness, then (without `--dry-run`) each harness written once with its
-    `.bak`. Code 1 when a harness cannot be read or written (the others are written)."""
+    `.bak`. Code 1 when a harness cannot be read or written (the others are written), or when
+    an item keeps the old part (a wire of a cable with several wires, R104 TPL-10)."""
     from hds.part_replace import ReplaceError, Replacement, plan_replace, write_replace
 
     folder = Path(args.project)
@@ -38,17 +39,22 @@ def cmd_parts_replace(args: argparse.Namespace) -> int:
         _out(f"{change.harness}: {verb}{note}:")
         for line in change.lines:
             _out(f"  {line}")
+        for line in change.refused:
+            _out(f"  left: {line}")
     _out(plan.summary())
+    refused = any(c.refused for c in plan.changes)
+    if refused:
+        _err("some items keep the old part (see 'left:' above); nothing of theirs is written")
     if args.dry_run or not plan.changes:
         if args.dry_run:
             _out("--dry-run: nothing written")
-        return FAIL if plan.problems else OK
+        return FAIL if plan.problems or refused else OK
     result = write_replace(plan)
     for harness, _lines in result.written:
         _out(f"wrote {harness}.yml (the old file kept as .bak)")
     for harness, why in result.left:
         _err(f"{harness}: left as it was: {why}")
-    return FAIL if result.left or plan.problems else OK
+    return FAIL if result.left or plan.problems or refused else OK
 
 
 def add_parts_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:

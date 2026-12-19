@@ -139,3 +139,48 @@ def test_the_command_refuses_options_that_do_not_fit(tmp_path: Path) -> None:
     assert main(["wires", "--project", str(folder), "--parts", "p.txt"]) == 2
     assert main(["wires", "--project", str(folder), "--parts", "p.csv", "--trace", "t.csv"]) == 2
     assert main(["wires", str(folder / "A.yml"), "--parts", "p.csv"]) == 2
+
+
+# ---- R104 TPL-11: wire part IDs and joints -------------------------------------------------------
+
+
+def test_wires_count_by_their_part_id_and_joints_by_their_sleeve(tmp_path: Path) -> None:
+    """A one-wire cable whose wire has a sidecar part ID is listed (and marked generic) by that
+    part, not by the WireViz description; a joint without a sleeve part is left out with a note,
+    never listed as an n-pin connector; a joint with a sleeve part is listed by it."""
+    from dataclasses import replace
+
+    from hds.yaml_writer import HarnessDoc
+
+    folder = tmp_path / "proj"
+    (folder / "config").mkdir(parents=True)
+    src = tmp_path / "parts.csv"
+    src.write_text(
+        PARTS_CSV
+        + "GEN-W26,wire,,,Wire AWG26 generic (EXAMPLE),yes\n"
+        + "EX-SLEEVE,joint,EXAMPLE Co,EX-SL-1,Solder sleeve (EXAMPLE),no\n",
+        encoding="utf-8",
+    )
+    assert import_parts(src, folder / "config").ok
+    doc = HarnessDoc()
+    for cid in ("J1", "J2"):
+        doc.add_connector(cid, "1-3")
+        doc.set_connector(cid, mpn="EX-MD9S-01")
+    s1 = doc.add_solder_joint()
+    s2 = doc.add_solder_joint()
+    doc.meta.connectors[s2] = replace(doc.meta.connector(s2), part_id="EX-SLEEVE")
+    for pin in ("1", "2"):
+        cable, wire = doc.add_wire(("J1", pin), (s1, f"IN{pin}"))
+        doc.set_wire(cable, wire, part_id="GEN-W26", length="0.5 m")
+    cable, wire = doc.add_wire((s1, "OUT"), ("J2", "1"))
+    doc.set_wire(cable, wire, part_id="GEN-W26", length="0.5 m")
+    cable, wire = doc.add_wire(("J1", "3"), (s2, "IN1"))
+    doc.set_wire(cable, wire, length="0.5 m")
+    doc.save(folder / "H.yml")
+    parts = read_parts(folder)
+    rows = {r.part: r for r in parts.rows}
+    assert "GEN-W26" in rows and rows["GEN-W26"].generic and rows["GEN-W26"].qty == 1.5
+    assert not [r for r in parts.rows if "Solder joint" in r.description and r.part != "EX-SLEEVE"]
+    assert "EX-SLEEVE" in rows and rows["EX-SLEEVE"].qty == 1
+    assert any(s1 in n and "sleeve" in n for n in parts.notes)
+    assert "1 generic" in parts.summary() or "generic" in parts.summary()

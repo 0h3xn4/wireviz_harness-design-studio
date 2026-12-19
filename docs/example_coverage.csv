@@ -133,6 +133,8 @@ naming:prefixes,flatsat/config/naming.json,"Design > Config and parts…: choose
 naming:devices,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key devices, type the value as JSON, Set (the wheel maker RW1 only: RS422_TXA is TX+)",
 naming:devices.*.same_endings,flatsat/config/naming.json,"Design > Config and parts…: the key devices, {""RW1"": {""same_endings"": [[""A"", ""P""], [""B"", ""N""]]}}",
 naming:devices.*.prefixes,flatsat/config/naming.json,"Design > Config and parts…: the key devices, {""RW1"": {""prefixes"": [""RS422""]}}",
+naming:direction_words,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key direction_words, type the value as JSON, Set ({""STBY"": {""direction"": ""in"", ""role"": ""standby""}}); read by the Direction column of the pin table and Import table… of the device window",config --set naming.direction_words JSON
+naming:pin_columns,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key pin_columns, type the value as JSON, Set ({""Pin No"": ""pin""}); read by a paste with headings into the pin table and Import table… of the device window",config --set naming.pin_columns JSON
 parts,flatsat/config/parts.json,Design > Config and parts…: Import parts… (inputs/parts-list.csv),import-parts
 parts:placeholder,flatsat/config/parts.json,Import parts… writes a new parts.json reviewed (placeholder false),import-parts
 parts:parts,flatsat/config/parts.json,"Design > Config and parts…: Import parts… (inputs/parts-list.csv: every column, Unverified too; then inputs/materials-list.ods: its column Default marks the generic parts FS-GEN-*, the column Remark is named as left out)",import-parts
