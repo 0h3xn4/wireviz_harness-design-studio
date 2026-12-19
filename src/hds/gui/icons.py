@@ -625,6 +625,14 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M4 16h4v4H4z",
         "M11 18h9",
     ),
+    # a box (a part) and two arrows round in a circle: the parts of the project, swapped (R99)
+    "parts": (
+        "M9 9h6v6H9z",
+        "M4 12a8 8 0 0 1 14.5-4.6",
+        "m18.5 3.5v4h-4",
+        "M20 12a8 8 0 0 1-14.5 4.6",
+        "m5.5 20.5v-4h4",
+    ),
     # a list with an arrow coming in from the left: read a list back (Import list…)
     "import-list": (
         "M12 6h9",
