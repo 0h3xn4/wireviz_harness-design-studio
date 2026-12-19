@@ -128,9 +128,11 @@ To ungroup a cable, select it or one of its wires, then select **Ungroup cable**
 ### Add a solder joint
 
 1. Click **Solder joint** in the toolbar, or select **Insert > Add solder joint…**.
-2. In **Inputs**, type the number of input wires (2 to 16; the default is 2). Click **Add**.
-3. The joint comes in selected, for example `S1`. Its pins are `IN1`, `IN2`, … and `OUT`, and the canvas shows them, so you can draw a wire to each pin. The rules and the harness plan take all the pins of the joint as one electrical node.
+2. In **Inputs**, type the number of wires that go into the joint (the default is 2). In **Outputs**, type the number of wires that leave it (the default is 1). Each is 1 to 64, and a joint has at least 3 pins: one input and one output is a splice of two wires, so use **Add splice** for that. Click **Add**.
+3. The joint comes in selected, for example `S1`. Its pins are `IN1`, `IN2`, … and then `OUT` for one output, or `OUT1`, `OUT2`, … for several outputs. The canvas shows them, so you can draw a wire to each pin. The rules and the harness plan take all the pins of the joint as one electrical node, so one joint with 14 inputs and 2 outputs is one node, as on the bench. The undo text and the status bar name both counts.
 4. In the Inspector, **Termination** of the joint is `solder joint`. Select `crimp splice` for a crimped joint, or a termination of your project.
+
+To change the count later, right-click the block of the joint: **Add input**, **Add output**, **Remove input** and **Remove output**. The Inspector of the joint has **Add input** and **Add output** under its pin table. Each change is one step of **Undo**. A new input comes after the last input; a new output comes at the end. When a joint with the one pin `OUT` gets a second output, `OUT` becomes `OUT1` (its wires and its sidecar data go with it) and the new pin is `OUT2`; when one output is left again, it becomes `OUT`. Remove takes the last input or output away, but only when it has no wires: otherwise the status bar names the wires to delete first. A joint keeps at least one input, one output and 3 pins.
 
 A part that joins wires but came in as a connector (for example an imported lap splice) can be a joint too: right-click its block and select **Treat as solder joint**. All its pins are then one electrical node, and the block keeps its pins. Select the item again to make it a connector again. Each change is one step of **Undo**.
 

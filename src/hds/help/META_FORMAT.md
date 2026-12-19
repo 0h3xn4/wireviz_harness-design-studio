@@ -187,9 +187,9 @@ connectors:
 
 #### Joints
 
-A splice of WireViz (`style: simple`) has one pin, and WireViz draws it as a small node. A solder joint with several inputs and one output is a normal WireViz connector, so that WireViz draws each input pin and the output pin:
+A splice of WireViz (`style: simple`) has one pin, and WireViz draws it as a small node. A solder joint with several inputs and one or more outputs is a normal WireViz connector, so that WireViz draws each input pin and each output pin:
 
-- In the `.yml`: the pins `IN1`, `IN2`, ... and `OUT`, for example `S2: {type: Solder joint, pins: [IN1, IN2, OUT]}`. The `.yml` stays pure WireViz.
+- In the `.yml`: the pins `IN1`, `IN2`, ... and `OUT` for one output, for example `S2: {type: Solder joint, pins: [IN1, IN2, OUT]}`, or `OUT1`, `OUT2`, ... for several outputs, for example `S3: {type: Solder joint, pins: [IN1, IN2, IN3, OUT1, OUT2]}`. The `.yml` stays pure WireViz.
 - In the sidecar: `connectors.S2.joint: true`, and the `termination` of each pin (`solder` or `crimp`).
 
 The mark `joint: true` makes all pins of the connector one electrical node:
@@ -197,7 +197,7 @@ The mark `joint: true` makes all pins of the connector one electrical node:
 - The rules follow a net through a joint as through a splice. Two wire ends on one pin of a joint are by design: the rule `pin-shared` leaves the pins of a joint out. The connector rules (part number, mates, depth) leave a joint out, as a splice.
 - The harness plan gives a joint the heading of a splice, with the termination of its first pin.
 
-A new solder joint has 2 to 16 inputs and the next free name `S<n>` (`HarnessDoc.add_solder_joint`). The mark can also be set on a connector that is drawn as a part, for example a lap splice of 1 or 2 pins from a template (`HarnessDoc.set_joint`). The mark has no effect on a WireViz splice (`style: simple`), which is one node already.
+A new solder joint has 1 to 64 inputs, 1 to 64 outputs and at least 3 pins, and the next free name `S<n>` (`HarnessDoc.add_solder_joint`). A joint with one output keeps the pin `OUT`, so a file written before HDS had several outputs stays the same. `HarnessDoc.add_joint_pin` and `remove_joint_pin` add or remove one input or output; a second output renames `OUT` to `OUT1` (with its wires, its sidecar pin data and its waivers), and a pin with wires is not removed. The mark can also be set on a connector that is drawn as a part, for example a lap splice of 1 or 2 pins from a template (`HarnessDoc.set_joint`). The mark has no effect on a WireViz splice (`style: simple`), which is one node already.
 
 Example (EXAMPLE data):
 
