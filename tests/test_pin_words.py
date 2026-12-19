@@ -53,7 +53,7 @@ def test_the_built_in_words_give_direction_and_role() -> None:
     assert read_direction("-", words) == DirectionWord("-")
     assert read_direction("", words) is None
     assert read_direction("bidir", words).direction == "bidir"
-    assert DIRECTIONS == ("in", "out", "bidir")
+    assert DIRECTIONS == ("in", "out", "bidir", "passive")  # passive: R104 TPL-14
     with pytest.raises(WordError, match=r"UP is not a direction word \(.*PWR-IN.*\)"):
         read_direction("UP", words)
 

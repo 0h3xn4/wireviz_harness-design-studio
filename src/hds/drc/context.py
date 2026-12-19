@@ -182,18 +182,21 @@ def name_direction(signal: str | None) -> str:
     return ""
 
 
-def signal_relation(a: str | None, b: str | None, naming: Naming | None = None) -> str:
+def signal_relation(
+    a: str | None, b: str | None, naming: Naming | None = None, both_ends: bool = True
+) -> str:
     """`equal` when two signal names are the same line (case, separators and the endings + = P
     left out), `counterpart` when they are the two ends of one line (UART_TX and UART_RX,
     SPW_DOUT+ and SPW_DIN_P: the names differ only by words of `COUNTERPARTS`), else "". An
     empty name matches nothing. `naming` adds the line ends, endings and prefixes of the
-    project's `naming.json` (`hds.signal_names`)."""
-    return relation(a, b, naming)
+    project's `naming.json` (`hds.signal_names`); a prefix comes off one end, and with
+    `both_ends` off both ends too (R104 TPL-15)."""
+    return relation(a, b, naming, both_ends)
 
 
 @dataclass(frozen=True)
 class Direction:
-    value: str  # in, out, bidir or "" (not known)
+    value: str  # in, out, bidir, passive or "" (not known)
     stated: bool  # True: PinMeta.direction; False: read from the signal name
 
 

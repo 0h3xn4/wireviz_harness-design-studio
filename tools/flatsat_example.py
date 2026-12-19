@@ -430,7 +430,8 @@ SPW = {
     6: sig("DATA_RX-", "signal", "LVDS", "in", "SpaceWire data in -"),
     2: sig("STROBE_RX+", "signal", "LVDS", "in", "SpaceWire strobe in +"),
     7: sig("STROBE_RX-", "signal", "LVDS", "in", "SpaceWire strobe in -"),
-    3: sig("INNER_SHIELD", "shield", "0V", "bidir", "Inner shields of the pairs"),
+    # passive (R104 TPL-14): a shield never drives
+    3: sig("INNER_SHIELD", "shield", "0V", "passive", "Inner shields of the pairs"),
     8: sig("STROBE_TX+", "signal", "LVDS", "out", "SpaceWire strobe out +"),
     4: sig("STROBE_TX-", "signal", "LVDS", "out", "SpaceWire strobe out -"),
     9: sig("DATA_TX+", "signal", "LVDS", "out", "SpaceWire data out +"),

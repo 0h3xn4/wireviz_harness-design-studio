@@ -125,7 +125,7 @@ def test_a_bad_table_says_why_with_the_row_and_writes_nothing(
     with pytest.raises(DeviceTableError, match=message):
         import_device(path, tmp_path / "lib", "BAD")
     assert not (tmp_path / "lib").exists()
-    assert set(DIRECTIONS) == {"in", "out", "bidir"}
+    assert set(DIRECTIONS) == {"in", "out", "bidir", "passive"}
 
 
 def test_a_table_must_be_csv_in_utf8(tmp_path: Path) -> None:

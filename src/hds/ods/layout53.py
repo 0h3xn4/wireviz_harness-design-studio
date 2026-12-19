@@ -142,7 +142,8 @@ LENGTH_NOTE = (
     "A length that cannot be worked out (no length, no length_to, no depth or a unit other "
     "than mm, cm or m) reads to fill in."
 )
-# The Direction word of a pin: the sidecar role first, then the direction.
+# The Direction word of a pin: the sidecar role first, then the direction; role power with the
+# direction in or out is PWR-IN or PWR-OUT (R104 TPL-13).
 ROLE_WORDS = {
     "power": "PWR",
     "return": "PWR-RET",
@@ -151,7 +152,9 @@ ROLE_WORDS = {
     "shield": "SHIELD",
     "spare": "",
 }
-DIRECTION_WORDS = {"in": "IN", "out": "OUT", "bidir": "IN/OUT"}
+DIRECTION_WORDS = {"in": "IN", "out": "OUT", "bidir": "IN/OUT", "passive": "PASSIVE"}
+POWER_WORDS = {"in": "PWR-IN", "out": "PWR-OUT"}  # role power with a direction
+POWER_CELL_WORDS = ("PWR", *POWER_WORDS.values())  # GND against one of these shows in red
 DEVICE_VIEW = "Direction (device view)"  # the harness side: the direction of the device pin
 
 _BLUE, _GREY, _LIGHT, _RED = "#9bc2e6", "#dddddd", "#eeeeee", "#ce181e"
@@ -232,11 +235,12 @@ LEAD_LEGEND = (
 )
 SEARCH_SHIELD = ("M3 (Shielding)", "N3 (Shielding)")  # the box moves with the lead column
 LEGEND = (
-    "Direction: PWR power, PWR-RET power return, GND ground, SGND signal ground, SHIELD shield, "
-    "IN input, OUT output, IN/OUT both ways (sidecar role, then direction); empty for a spare pin "
-    "or a pin with no direction set. Every Direction column, Direction (device view) on the "
-    "harness side too, gives the direction as the device sees its pin, as the sidecar, the "
-    "Workbench and the sheet Pinout do; IN and OUT are never swapped.",
+    "Direction: PWR-IN power input, PWR-OUT power output, PWR power (no direction set), PWR-RET "
+    "power return, GND ground, SGND signal ground, SHIELD shield, IN input, OUT output, IN/OUT "
+    "both ways, PASSIVE a contact that never drives (sidecar role, then direction); empty for a "
+    "spare pin or a pin with no direction set. Every Direction column, Direction (device view) "
+    "on the harness side too, gives the direction as the device sees its pin, as the sidecar, "
+    "the Workbench and the sheet Pinout do; IN and OUT are never swapped.",
     "A yellow row is a pin of the device connector with no wire in this harness.",
     f"{NO_SGND} in the header: a pin of the role signal ground (SGND) of a device connector of "
     "this harness has no wire.",
@@ -290,8 +294,11 @@ def one_line(value: object) -> str:
 
 
 def direction_word(c: ConnectorView, pin: str) -> str:
-    """The Direction word of a pin: the word of its sidecar role, else of its direction."""
+    """The Direction word of a pin: the word of its sidecar role (PWR-IN, PWR-OUT for the role
+    power with the direction in or out), else of its direction."""
     m = c.pin(pin)
+    if m.role == "power" and m.direction in POWER_WORDS:
+        return POWER_WORDS[m.direction]
     if m.role in ROLE_WORDS:
         return ROLE_WORDS[m.role]
     return DIRECTION_WORDS.get(m.direction or "", "")
@@ -304,6 +311,11 @@ def pin_function(c: ConnectorView, pin: str) -> str:
 
 def _wire_key(w: WireView) -> tuple[object, ...]:
     return (natural_key(w.cable), w.wire == "s", natural_key(w.wire))
+
+
+def _is_power(ref: str) -> str:
+    """A formula that is true when the cell `ref` holds a power word (PWR, PWR-IN, PWR-OUT)."""
+    return "OR(" + ";".join(f'{ref}="{w}"' for w in POWER_CELL_WORDS) + ")"
 
 
 def _text(s: str) -> str:
@@ -935,10 +947,8 @@ class _HarnessSheet:
             last = max(last, self.reference(sums, far))
         conditions = []
         for first, end in self.block_rows:
-            gnd = (
-                f'OR(AND({_here(first, COL_J)}="GND";{_here(first, COL_W)}="PWR");'
-                f'AND({_here(first, COL_W)}="GND";{_here(first, COL_J)}="PWR"))'
-            )
+            a, b = _here(first, COL_J), _here(first, COL_W)
+            gnd = f'OR(AND({a}="GND";{_is_power(b)});AND({b}="GND";{_is_power(a)}))'
             for col in (COL_J, COL_W):
                 conditions.append(
                     Condition(f"{_addr(first, col)}:{_addr(end, col)}", gnd, RED_BOLD)

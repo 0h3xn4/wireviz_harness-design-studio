@@ -68,6 +68,7 @@ meta:connectors.*.pigtail,flatsat/W104.meta.yaml,"Inspector, select a connector:
 meta:connectors.*.pigtail_splice,flatsat/W104.meta.yaml,"Inspector, select a connector with a Pigtail code: Pigtail leads spliced (ADCS J2); the harness sheet of the plan then has the columns Pigtail lead next to each Color, and Apply pigtail colours keeps the wire colours",
 meta:connectors.*.plan_side,flatsat/W201.meta.yaml,"Inspector, select a connector: Plan side (SAS_OUT: near); the near end is the left of View > Connection overview and the near blocks of the harness sheet of the plan",
 meta:pins,flatsat/W101.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Direction, Level, Current, Role, Termination, Contact part, Function, Description, Shared, Notes",
+meta:pins.*.*.direction,flatsat/W107.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Direction; passive (R104 TPL-14) on pin 3 INNER_SHIELD of the SpaceWire connectors, a pin that never drives",
 meta:pins.*.*.description,flatsat/W201.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Description (SAS_OUT 2)",
 meta:pins.*.*.notes,flatsat/W201.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Notes (SAS_OUT 2)",
 meta:pins.*.*.shared,flatsat/W204.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Shared (SCOE_J1 7 feeds two pins)",

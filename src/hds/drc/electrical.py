@@ -13,7 +13,9 @@ connectors; a whole-connector mate (`==>`) pairs no pins and is not checked.
                      (`config/segregation.json` `level_pairs_to_separate`)
   power-return-short  a net (through pins, splices and joints) that joins a pin of role power
                      with a pin of role return, ground or signal_ground (sidecar roles only)
-  wire-direction     a net that joins two outputs, or only inputs
+  wire-direction     a net that joins two outputs, or only inputs; a passive pin (sidecar
+                     direction `passive`, a contact of a switch or a loop) never drives, so it
+                     is no output and a net with one is never "only inputs" (R104 TPL-14)
   wire-signal-mismatch  a wire whose two end pins both have a signal name, and the names are
                      neither the same nor the two ends of one line (UART_TX and UART_RX): a
                      crossed pair or a row shifted by one; and a net through a splice or a
@@ -330,7 +332,7 @@ def _power_return_short(ctx: Ctx, out: Out) -> None:
 
 # ---- wire-direction and link-direction -----------------------------------------------------------
 
-_WORDS = {"out": "an output", "in": "an input"}
+_WORDS = {"out": "an output", "in": "an input", "passive": "a passive pin"}
 
 
 def _dir_text(ctx: Ctx, node: Node, d: Direction) -> str:
@@ -448,12 +450,23 @@ def names_pair(ctx: Ctx, x: Node, y: Node) -> bool:
     return bool(signal_relation(sx, sy, naming) or partner_relation(sx, sy, dx, dy, naming))
 
 
+# The hint of a finding for which naming.json offers nothing to add (R104 TPL-15).
+NAMING_KEYS_HINT = (
+    ". Check the wire for a crossed pair or a row shifted by one. If both ICDs mean the same "
+    "line, name it in config/naming.json: line_ends for two words that are the two ends of one "
+    "line (such as CMD and RSP), same_endings for two endings of one line, prefixes for the "
+    "words in front of a name that the other end leaves out, devices for the endings and "
+    "prefixes of one device only"
+)
+
+
 def _hint(ctx: Ctx, x: Node, y: Node) -> str:
     """`. If both ICDs mean the same line, add ...` when `naming.json` could pair the names:
-    for the device that writes its names its own way, when the pins name their devices."""
+    for the device that writes its names its own way, when the pins name their devices; else
+    the keys of naming.json that pair two names (TPL-15: every finding says how to fix it)."""
     dx, dy = ctx.device(x[0]), ctx.device(y[0])
     hint = naming_hint(ctx.signal(x), ctx.signal(y), ctx.naming.at(dx, dy), dx, dy)
-    return f". If both ICDs mean the same line, {hint}" if hint else ""
+    return f". If both ICDs mean the same line, {hint}" if hint else NAMING_KEYS_HINT
 
 
 def _unknown_device_keys(ctx: Ctx, out: Out) -> None:
@@ -690,7 +703,8 @@ ELECTRICAL_RULES: tuple[Rule, ...] = (
     Rule("wire-direction", "error", "Directions of wires", (),
          "Two outputs on one wire drive against each other, and two inputs have nothing to drive "
          "them.",
-         "Move the wire to a pin that fits, or correct the direction of the pin in the sidecar.",
+         "Move the wire to a pin that fits, or correct the direction of the pin in the sidecar "
+         "(passive for a contact of a switch or a loop, which never drives).",
          _wire_direction, basis=GOOD_PRACTICE),
     Rule("wire-signal-mismatch", "warning", "Signal names at the ends of a wire", (),
          "A wire between two pins whose signal names differ is often a crossed pair, a "

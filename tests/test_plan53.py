@@ -261,8 +261,9 @@ def test_the_harness_sheet_has_the_search_and_power_formats(link_plan: bytes) ->
         content = z.read("content.xml").decode("utf-8")
     assert "ISNUMBER(SEARCH([.$I$3];[.I30]))" in content
     assert "ISNUMBER(SEARCH([.$M$3];[.M30]))" in content
-    # GND on one side and PWR on the other: the row shows red
-    assert "OR(AND([.J30]=&quot;GND&quot;;[.W30]=&quot;PWR&quot;)" in content
+    # GND on one side and PWR (PWR-IN, PWR-OUT) on the other: the row shows red
+    assert "OR(AND([.J30]=&quot;GND&quot;;OR([.W30]=&quot;PWR&quot;;" in content
+    assert "[.W30]=&quot;PWR-IN&quot;;[.W30]=&quot;PWR-OUT&quot;)" in content
 
 
 def test_splices_join_the_wires_of_one_node(splices_plan: bytes) -> None:
@@ -295,7 +296,7 @@ def test_the_notes_explain_the_sheet(link_plan: bytes) -> None:
     rows = sheets_of(link_plan)["Notes"]
     lines = [r[1] for r in rows if len(r) > 1]
     assert lines[0] == "Notes"
-    assert any(line.startswith("Direction: PWR power") for line in lines)
+    assert any(line.startswith("Direction: PWR-IN power input") for line in lines)
     assert any("nothing is invented" in line for line in lines)
 
 
@@ -330,7 +331,14 @@ def test_a_con_sheet_holds_the_box_connector(link_plan: bytes) -> None:
         "Pin row",
         "Current [A]",
     ]
-    assert [text(c, f"{col}19") for col in "ABCDFG"] == ["1", "Main power", "PWR", "28V", "1", "2"]
+    assert [text(c, f"{col}19") for col in "ABCDFG"] == [
+        "1",
+        "Main power",
+        "PWR-OUT",
+        "28V",
+        "1",
+        "2",
+    ]
     assert [text(c, f"{col}23") for col in "ABC"] == ["5", "Signal ground", "SGND"]
     assert text(c, "B24") == "SPARE"  # the pin label where the sidecar has no function
 
