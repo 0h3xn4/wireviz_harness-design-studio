@@ -1418,6 +1418,10 @@ EXPORT_WROTE_NO_PROVENANCE: Final = "Exported {n} outputs to {folder}. No proven
 EXPORT_SAVED_FIRST: Final = "Saved {name} first."
 EXPORT_KEPT_PLAN: Final = "Kept the old plan with its {n} written test result(s) as {name}."
 EXPORT_KEPT_CHANGED: Final = "Kept the old plan (changed after the export) as {name}."
+EXPORT_PLAN_KEPT: Final = (
+    "Plan kept: {name} stays as people filled it in ({n} written test result(s)); the harness "
+    "did not change since it was made."
+)
 EXPORT_COPIED: Final = "Wrote the harness file {name} into the folder."
 EXPORT_NOT_DONE: Final = "Not done: {step}"
 EXPORT_SOME_FAILED: Final = "Export: some steps failed."
@@ -2995,6 +2999,7 @@ BLK_STATUS_LINE: Final = "{model}: {what}"
 BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
 BLK_STATUS_OPEN: Final = "not built yet"
 BLK_STATUS_STARTED: Final = "{names} (no wire yet)"
+BLK_STATUS_LINES_MISSING: Final = "{names} (lines missing: {lines})"  # HF6-06
 BLK_STATUS_PROBLEM: Final = "problem"
 BLK_STATUS_ANY: Final = "any kind"
 BLK_STATUS_NOT_NEEDED: Final = "not needed for this model"

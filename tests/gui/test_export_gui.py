@@ -191,6 +191,8 @@ def test_replacing_a_filled_plan_names_its_results_and_keeps_it(
     _write_results(plan, ["PASS", "FAIL"])
     filled = plan.read_bytes()
     texts: list[str] = []
+    # the harness changed since the plan (else the plan stays, HF6-03)
+    monkeypatch.setattr(export_dialog, "keeps_plan", lambda *a, **k: None)
 
     def answer(title: str, text: str, go: str) -> bool:
         texts.append(text)
@@ -299,3 +301,29 @@ def test_the_window_says_the_revision_on_the_drawing(window: MainWindow, tmp_pat
     result = dialog.export(wait=True)
     assert result is not None and result.revision == "Revision A (2026-12-01)"
     assert "On the drawing: Revision A (2026-12-01)." in dialog.outcome.text()
+
+
+@needs_dot
+def test_a_filled_plan_of_an_unchanged_harness_stays_without_a_question(
+    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """HF6-03: the PDF for print asked after the plan was filled in is written, the plan stays
+    as it is and the window asks nothing."""
+    window.open_file(_bench(tmp_path / "lead"))
+    dialog = window.show_export()
+    out = tmp_path / "out"
+    dialog.folder.edit.setText(str(out))
+    assert dialog.export(wait=True) is not None
+    plan = out / "bench.ods"
+    _write_results(plan, ["PASS", "FAIL"])
+    filled = plan.read_bytes()
+    asked = Answers()
+    monkeypatch.setattr(dialog, "confirm", asked)
+    dialog.pdf_option.tick.setChecked(True)
+    result = dialog.export(wait=True)
+    assert result is not None and result.plan_kept == 2
+    assert asked.asked == [] and plan.read_bytes() == filled
+    assert (out / "bench.pdf").is_file() and not list(out.glob("bench.results-*"))
+    assert "Plan kept: bench.ods stays as people filled it in (2 written test result(s))" in (
+        dialog.outcome.text()
+    )

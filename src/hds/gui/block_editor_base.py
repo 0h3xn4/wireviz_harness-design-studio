@@ -56,6 +56,7 @@ from hds.block_tie import TieOffer
 from hds.block_verify import (
     ANY,
     DONE,
+    LINES_MISSING,
     OPEN,
     STARTED,
     Finding,
@@ -851,9 +852,13 @@ class EditorBase(QWidget):
             what = {
                 DONE: names,
                 STARTED: S.BLK_STATUS_STARTED.format(names=names),
+                LINES_MISSING: S.BLK_STATUS_LINES_MISSING.format(
+                    names=names, lines=", ".join(st.lines_missing)
+                ),
                 OPEN: S.BLK_STATUS_OPEN,
             }.get(st.state, S.BLK_STATUS_PROBLEM)
-            where = st.ends_text(p.interface) if ends and st.state == DONE else ""
+            built = st.state in (DONE, LINES_MISSING)
+            where = st.ends_text(p.interface) if ends and built else ""
             if where:
                 what = S.BLK_STATUS_ENDS.format(what=what, ends=where)
             name = S.BLK_STATUS_ANY if st.model == ANY else st.model

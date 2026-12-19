@@ -3,8 +3,10 @@
 """The rule on the printed drawing of a harness (R104 TPL-17):
 
   pdf-text-size   the smallest text of the WireViz drawing on the PDF for print (`export --pdf`,
-                  `hds.harness_pdf`) on the default paper (A3) is below the team limit
-                  `config/plan.json` `pdf_min_text_mm`
+                  `hds.harness_pdf`) is below the team limit `config/plan.json`
+                  `pdf_min_text_mm`: on the paper of the PDF that the same export writes
+                  (`--paper`, the paper of the Export window), else on the default paper (A3);
+                  the finding names the paper (HF6-04)
 
 The limit is the team's; without it the rule is not checked and draws nothing. With it, the rule
 has WireViz draw the harness as the export does (`hds.print_sheet.drawing_size`, Graphviz `dot`), so
@@ -40,9 +42,8 @@ def _pdf_text_size(ctx: Ctx, out: Out) -> None:
         return
     frame, _logo_notes = title_frame(ctx.view)
     by_paper = text_by_paper(size, dpi, font, frame)
-    text = small_text_warning(
-        "The PDF for print", DEFAULT_SHEET, by_paper[DEFAULT_SHEET], float(limit), by_paper
-    )
+    paper = ctx.paper if ctx.paper in by_paper else DEFAULT_SHEET
+    text = small_text_warning("The PDF for print", paper, by_paper[paper], float(limit), by_paper)
     if text:
         out.hit(ctx.view.name, text)
 

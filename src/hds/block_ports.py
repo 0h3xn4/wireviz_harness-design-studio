@@ -28,7 +28,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from hds.block_harness import device_of
-from hds.block_verify import DONE, STARTED, Verification, same_name
+from hds.block_verify import DONE, LINES_MISSING, STARTED, Verification, same_name
 from hds.blocks import Diagram, Interface
 from hds.library import Library
 
@@ -73,7 +73,7 @@ def _built(
         if planned is None:
             continue
         for st in planned.shown(model):
-            if st.state not in (DONE, STARTED):  # a started harness mates the port too
+            if st.state not in (DONE, STARTED, LINES_MISSING):  # these harnesses mate it too
                 continue
             for end, block in enumerate((i.from_block, i.to_block)):
                 for c in st.connectors[end]:

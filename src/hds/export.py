@@ -350,6 +350,68 @@ def output_names(stem: str) -> list[str]:
     return [*rendered, f"{stem}.ods", f"{stem}.drc.txt", f"{stem}.drc.json", f"{stem}{SUFFIX}"]
 
 
+# the end of the line `plan kept: <plan> (<n> written results; ...)` of the CLI (HF6-03)
+PLAN_KEPT_NOTE = (
+    "the harness did not change since the plan was made, so it stays as people filled it in"
+)
+
+
+def plan_to_keep(out_dir: Path, view: HarnessView, changed: Sequence[str]) -> int | None:
+    """The written results of the plan `<stem>.ods` in `out_dir` when an export may keep it as
+    it is and write the other outputs (HF6-03): the plan holds written test results, it is the
+    only output changed after the last export, and nothing that made the outputs changed since
+    (the inputs, the versions of the tool and WireViz: `hds.provenance.check_outputs`). None
+    when the plan must be written again (or the export refuses without --force)."""
+    from hds.ods import plan_path, written_results
+    from hds.provenance import check_outputs, provenance_path, view_inputs
+
+    plan = plan_path(out_dir, view.name)
+    if list(changed) != [plan.name] or not plan.is_file():
+        return None
+    path = provenance_path(out_dir, view.name)
+    if not path.is_file():
+        return None  # nothing says which harness the plan was made from
+    try:
+        check = check_outputs(path, view_inputs(view))
+    except (OSError, ValueError):
+        return None
+    if check.reasons or check.failed:
+        return None
+    written = written_results(plan)  # test records; any other change by hand is still asked
+    return written if written else None
+
+
+def keeps_plan(yml: Path, out_dir: Path, config_dir: Path | None = None) -> int | None:
+    """`plan_to_keep` for the saved harness `yml` and its outputs in `out_dir`: the written
+    results of a filled plan that an export without --force keeps (the Export window asks
+    nothing then, HF6-03); None when the export would refuse or replace it, or the harness
+    cannot be read."""
+    from hds.adapter import HarnessError, load_harness
+
+    changed = modified_outputs(out_dir, Path(yml).stem) if Path(out_dir).is_dir() else []
+    if not changed:
+        return None
+    try:
+        view = load_harness(Path(yml), None, config_dir)
+    except (HarnessError, OSError, ValueError):
+        return None
+    return plan_to_keep(Path(out_dir), view, changed)
+
+
+def _old_plan_check(out_dir: Path, stem: str) -> str:
+    """The status of the plan check of the last export (`passed`, `failed`), from its
+    provenance file; `not made` when it cannot be read."""
+    from hds.provenance import provenance_path, read_provenance
+
+    try:
+        doc = read_provenance(provenance_path(out_dir, stem))
+    except (OSError, ValueError):
+        return "not made"
+    check = doc.get("plan_check")
+    status = check.get("status") if isinstance(check, dict) else None
+    return status if isinstance(status, str) else "not made"
+
+
 def modified_outputs(out_dir: Path, stem: str) -> list[str]:
     """The outputs in `out_dir` that were changed after the last export of `stem` (a plan that
     people filled in, for example), from its provenance file, and the plan `<stem>.ods` when it
@@ -377,7 +439,10 @@ class ExportResult:
     export refused to replace them (nothing is written then); `release` the release check
     (`hds.drc.release.ReleaseCheck`, None when the rules could not run); `kept` the copy of the
     replaced plan with its test results (`<stem>.results-<date>.ods`, HF3-04) and `kept_written`
-    the results it holds. No output holds it. `sheet`: the PDF for print (`--pdf`, R91), None
+    the results it holds. No output holds it. `plan_kept`: the plan that people filled in
+    stayed as it was, because the harness did not change since it was made and only the plan
+    was changed (HF6-03), with the count of its written results; None when the plan was written.
+    `sheet`: the PDF for print (`--pdf`, R91), None
     without it; `pdf_notes` the warnings on it (also in `warnings`): a logo it cannot show, a
     character its fonts do not hold, an old PDF in the folder."""
 
@@ -393,6 +458,7 @@ class ExportResult:
     release: Any = None
     kept: Path | None = None
     kept_written: int = 0
+    plan_kept: int | None = None  # the filled plan stayed: its written results (HF6-03)
     sheet: SheetResult | None = None
     pdf_notes: list[str] = field(default_factory=list)
 
@@ -471,13 +537,16 @@ def export_harness(
     result.revision = drawing_revision(view.harness.metadata)
     changed = modified_outputs(out_dir, stem) if out_dir.is_dir() else []
     if not force and changed:
-        result.refused = changed
-        return result
+        # a filled plan of a harness that did not change stays; the rest is written (HF6-03)
+        result.plan_kept = plan_to_keep(out_dir, view, changed)
+        if result.plan_kept is None:
+            result.refused = changed
+            return result
+    plan_status = _old_plan_check(out_dir, stem) if result.plan_kept is not None else "not made"
     out_dir.mkdir(parents=True, exist_ok=True)
     # No provenance file vouches for a folder that is half made: the old one goes first, the new
     # one is written last (AUD-27).
     provenance_path(out_dir, stem).unlink(missing_ok=True)
-    plan_status = "not made"
 
     def step(name: str, fn: Callable[[], list[Path]]) -> None:
         if progress is not None:
@@ -529,7 +598,7 @@ def export_harness(
     def rules() -> list[Path]:
         from hds.drc import release_check, run_drc
 
-        report = run_drc(view)
+        report = run_drc(view, paper if pdf else None)  # judge the text on that paper
         result.rules = rule_counts(report)
         result.release = release_check(view, report)
         txt = out_dir / f"{stem}.drc.txt"
@@ -555,7 +624,10 @@ def export_harness(
         step(STEP_OVERVIEW, connection_overview)
     elif (out_dir / f"{stem}{OVERVIEW_SUFFIX}").is_file():
         result.warnings.append(OLD_OVERVIEW.format(name=f"{stem}{OVERVIEW_SUFFIX}", folder=out_dir))
-    step(STEP_PLAN, plan)
+    if result.plan_kept is None:
+        step(STEP_PLAN, plan)
+    else:  # kept as people filled it in; the provenance vouches for it again (HF6-03)
+        result.outputs.append(out_dir / f"{stem}.ods")
     step(STEP_RULES, rules)
     step(STEP_PROVENANCE, provenance)
     return result
@@ -569,6 +641,7 @@ __all__ = [
     "OLD_PDF",
     "OVERVIEW_SUFFIX",
     "PDF_SUFFIX",
+    "PLAN_KEPT_NOTE",
     "PdfRequest",
     "STEPS",
     "STEP_OVERVIEW",
@@ -576,7 +649,9 @@ __all__ = [
     "drawing_revision",
     "export_harness",
     "find_dot",
+    "keeps_plan",
     "modified_outputs",
+    "plan_to_keep",
     "output_names",
     "render_files",
     "rule_counts",
