@@ -2366,6 +2366,19 @@ FACE_TIP_CLASS: Final = "Colour: {klass}, the role class of its net, as in the o
 FACE_TIP_END: Final = "Far end: {end} ({wire})"
 FACE_TIP_NO_WIRE: Final = "No wire"
 FACE_TIP_CLICK: Final = "Click: select the pin on the Harness tab. Ctrl+click: add it."
+# the tooltip of a grouped line lists this many wires, then how many more (VIS4-16)
+OVERVIEW_TIP_MORE: Final = "… and {n} more"
+# the keyboard of the connection overview (A11Y-06): the current line or box, said in the status
+# bar and in the accessible description
+OVERVIEW_KEYS: Final = "Tab and the arrow keys walk the lines and boxes; Enter selects"
+OVERVIEW_FOCUS_LINE: Final = "{klass}, {count} wire{s} {signals}, {a} to {b}"
+OVERVIEW_FOCUS_NODE: Final = "{cid}, {label}, {count} line{s}"
+OVERVIEW_FOCUS_JOINT: Final = "joint {cid}, {count} line{s}"
+OVERVIEW_FOCUS_AT: Final = "{what} ({at} of {of}): Enter selects it, Tab and the arrow keys move on"
+# the keyboard of the pin face (A11Y-07) and its class marks (A11Y-04, A11Y-08)
+FACE_KEYS: Final = "The arrow keys move between the pins; Enter shows the pin in the Pins table"
+FACE_FOCUS_AT: Final = "{tip} ({at} of {of}): Enter shows it in the Pins table"
+FACE_LEGEND_MARK: Final = "{mark} {text}"
 MENU_IMPORT: Final = "Import"
 IMPORT_TOOL_TITLE: Final = "Import a harness of the tool format"
 IMPORT_TOOL_FILTER: Final = "Harness of the tool (*.yaml *.yml);;All files (*)"

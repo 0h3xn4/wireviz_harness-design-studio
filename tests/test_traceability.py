@@ -50,7 +50,7 @@ def test_each_requirement_once_with_its_parts() -> None:
     ids = [r["id"] for r in rows]
     assert len(ids) == len(set(ids))
     for r in rows:
-        assert re.fullmatch(r"R-[A-Z]+-\d{2}", r["id"]), r["id"]
+        assert re.fullmatch(r"R-[A-Z][A-Z0-9]*-\d{2}", r["id"]), r["id"]  # R-A11Y-04 too
         for col in ("requirement", "source", "code", "tests"):
             assert r[col].strip(), f"{r['id']}: no {col}"
 

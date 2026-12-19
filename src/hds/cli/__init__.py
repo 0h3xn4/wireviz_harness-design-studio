@@ -9,8 +9,8 @@
                               [--json | --export FILE]
     harness-design-studio plan <file.yml> [--meta PATH] [--config DIR] [-o out.ods]
     harness-design-studio export <file.yml> [--meta PATH] [--config DIR] [-o DIR] [--check]
-                                 [--strict] [--release] [--force] [--pdf [--paper A0|A1|A2|A3|A4]]
-                                 [--overview-pdf]
+                                 [--strict] [--release] [--force] [--pdf] [--overview-pdf]
+                                 [--paper A0|A1|A2|A3|A4]
     harness-design-studio config <dir> [--apply-profile NAME [--reviewed]]
                                  [--add-family-pattern FAMILY PATTERN]...
     harness-design-studio config <dir> [--set FILE.KEY VALUE]... [--unset FILE.KEY]...

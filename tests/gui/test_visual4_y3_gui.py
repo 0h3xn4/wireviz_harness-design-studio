@@ -116,7 +116,9 @@ def test_signal_names_past_the_palette_share_one_dashed_entry(qtbot: Any, store:
     entries = panel.picture.legend_items()
     looks = [(token, dashed) for token, dashed, _text, _hollow in entries]
     assert len(looks) == len(set(looks)) == 7
-    assert entries[-1][1] and entries[-1][2] == S.FACE_LEGEND_OTHER.format(names="S7, S8, S9, S10")
+    # each signal name with its group number (A11Y-08)
+    others = S.FACE_LEGEND_OTHER.format(names="7 S7, 8 S8, 9 S9, 10 S10")
+    assert entries[-1][1] and entries[-1][2] == others
     assert "Signal: S9" in panel.picture.pins["9"].tip
     palette = [token for token, dashed, *_ in entries if not dashed]
     assert len(set(palette)) == 6
