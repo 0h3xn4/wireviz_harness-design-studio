@@ -2281,8 +2281,9 @@ PPARTS_NO_FOLDER: Final = "Open a harness or choose a project folder first."
 PPARTS_NEW: Final = "Actual part:"
 PPARTS_NEW_TIP: Final = (
     "A part ID of the parts list of the project (parts.json: its part number, manufacturer and "
-    "the sidecar part ID are written) or a manufacturer part number typed in (only the WireViz "
-    "mpn is written). Picking from the list avoids typing errors that order the wrong part."
+    "the sidecar part ID are written) or a manufacturer part number typed in (the WireViz mpn is "
+    "written, and an own part number or part ID that named the old part is taken away). Picking "
+    "from the list avoids typing errors that order the wrong part."
 )
 PPARTS_MANUFACTURER: Final = "Manufacturer:"
 PPARTS_MANUFACTURER_TIP: Final = (
@@ -2323,7 +2324,8 @@ PPARTS_LEFT: Final = "Left as they are: {items}."
 PPARTS_NOT_USED: Final = "{summary}: nothing to replace."
 PPARTS_NOT_A_PART: Final = (
     "{new} is not a part of the parts list of the project: it is written as the manufacturer "
-    "part number only."
+    "part number, and an own part number or part ID that named the old part is taken away (the "
+    "list of changes names them)."
 )
 
 # Design > Requirements…
