@@ -12,6 +12,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+import pytest
 from PySide6.QtCore import QPointF, QRectF
 
 from hds.adapter import view_of
@@ -142,13 +143,23 @@ def test_arrange_places_are_the_function_of_the_sizes() -> None:
     assert {places[c][0] for c in FAR} == {2 * (100.0 + CHANNEL)}
 
 
-def test_a_wire_is_led_round_a_joint_in_its_way_after_each_change(qtbot: Any) -> None:
+@pytest.mark.parametrize("grow", [0, 2, 4])  # the block sizes of another font (Windows, a theme)
+@pytest.mark.parametrize("top", [100, 300, 500, 700])
+def test_a_wire_is_led_round_a_joint_in_its_way_after_each_change(
+    qtbot: Any, grow: int, top: int
+) -> None:
     """Moving a joint into the way of wires between two connectors leads them round it, at
     once while it is dragged and after the move is saved, as a build from nothing does."""
     from test_canvas_sync import canvas_state
 
     store = _store()
     quick, full = HarnessCanvas(store), HarnessCanvas(store)
+    for view in (quick, full):
+        if grow:
+            font = view.font()
+            font.setPointSizeF(font.pointSizeF() + grow)
+            view.setFont(font)
+            view.sync()  # a new font draws all again
     store.changed.disconnect(full.sync)
     store.changed.connect(full.rebuild)
     for view in (quick, full):
@@ -159,7 +170,7 @@ def test_a_wire_is_led_round_a_joint_in_its_way_after_each_change(qtbot: Any) ->
     # the drag: SJ2 into the channel right of the joints, in the band of those wires and of the
     # wires from EX_CAP to SJ3 and EX_LOAD (the canvas routes on each move)
     middle = max(quick.block(c).pos().x() + quick.block(c).rect().width() for c in JOINTS)
-    target = QPointF(middle + 55, 300)
+    target = QPointF(middle + 55, top)
     quick.block("SJ2").setPos(target)
     dragged = {k: [quick._items[k].path().elementAt(i) for i in range(3)] for k in quick._items}
     assert quick._detoured != before

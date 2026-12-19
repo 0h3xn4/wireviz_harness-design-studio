@@ -112,6 +112,7 @@ LABEL_WIDTH = 320.0  # a block grows up to this width for its label; a longer on
 GAP = 90.0  # space between blocks placed by the canvas
 STUB = 40.0  # length of a wire with one end only
 DETOUR = 24.0  # the space between a wire led round a splice or joint and its block
+CLEAR = 10.0  # a wire nearer than this to a splice or joint is led round it (the click band 5)
 CURVE_STEPS = 48  # the points of a wire tested against a splice or joint in its way
 FADE = 0.18  # the opacity of what the Show filter does not keep
 DETAIL_SCALE = 0.3  # below this zoom the pin rows are not drawn (too small to read)
@@ -638,30 +639,89 @@ def _cells(rect: QRectF) -> list[tuple[int, int]]:
     return [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
 
 
+def _segment_hits(x0: float, y0: float, x1: float, y1: float, rect: QRectF) -> bool:
+    """True when the line from (x0, y0) to (x1, y1) passes `rect` (Liang-Barsky clipping)."""
+    lo, hi = 0.0, 1.0
+    dx, dy = x1 - x0, y1 - y0
+    for p, q in (
+        (-dx, x0 - rect.left()),
+        (dx, rect.right() - x0),
+        (-dy, y0 - rect.top()),
+        (dy, rect.bottom() - y0),
+    ):
+        if p == 0:
+            if q < 0:
+                return False
+            continue
+        r = q / p
+        if p < 0:
+            lo = max(lo, r)
+        else:
+            hi = min(hi, r)
+        if lo > hi:
+            return False
+    return True
+
+
 def _curve_hits(curve: tuple[QPointF, QPointF, QPointF, QPointF], rect: QRectF) -> bool:
-    """True when the cubic curve of a wire (its ends and control points) passes `rect`."""
+    """True when the cubic curve of a wire (its ends and control points) passes `rect`: the
+    curve as `CURVE_STEPS` straight pieces, each tested whole (a corner is not missed)."""
     (x0, y0), (x1, y1), (x2, y2), (x3, y3) = ((p.x(), p.y()) for p in curve)
-    for n in range(CURVE_STEPS + 1):
+    if max(x0, x1, x2, x3) < rect.left() or min(x0, x1, x2, x3) > rect.right():
+        return False  # the curve stays within the hull of its points
+    if max(y0, y1, y2, y3) < rect.top() or min(y0, y1, y2, y3) > rect.bottom():
+        return False
+    px, py = x0, y0
+    for n in range(1, CURVE_STEPS + 1):
         t = n / CURVE_STEPS
         u = 1 - t
         x = u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3
         y = u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3
-        if rect.contains(x, y):
+        if _segment_hits(px, py, x, y, rect):
             return True
+        px, py = x, y
     return False
+
+
+Curve = tuple[QPointF, QPointF, QPointF, QPointF]  # the ends and control points of a cubic
+
+
+def _round_curves(
+    pa: QPointF, pb: QPointF, sa: int, around: tuple[float, float, float]
+) -> tuple[Curve, Curve]:
+    """The two curves of a wire led round splices and joints (`HarnessCanvas._detour`): from
+    its pin out to the side and down (or up) to its way, and from its way in to its other pin;
+    a straight line joins them."""
+    out, back, y = around
+    k1 = abs(out - pa.x()) / 2  # the control points at the middle: the curve never runs past
+    k2 = abs(pb.x() - back) / 2  # its ends sideways, into a block beside them
+    lead_out = (pa, pa + QPointF(sa * k1, 0), QPointF(out - sa * k1, y), QPointF(out, y))
+    lead_in = (QPointF(back, y), QPointF(back + sa * k2, y), pb + QPointF(-sa * k2, 0), pb)
+    return lead_out, lead_in
+
+
+def _round_hits(
+    pa: QPointF, pb: QPointF, sa: int, around: tuple[float, float, float], rect: QRectF
+) -> bool:
+    """True when the way of a wire led round splices and joints passes `rect`."""
+    lead_out, lead_in = _round_curves(pa, pb, sa, around)
+    out, back, y = around
+    return (
+        _curve_hits(lead_out, rect)
+        or _curve_hits(lead_in, rect)
+        or _segment_hits(out, y, back, y, rect)
+    )
 
 
 def _lead_round(
     path: QPainterPath, pa: QPointF, pb: QPointF, sa: int, around: tuple[float, float, float]
 ) -> None:
-    """The way of a wire round the splices and joints in its way (`HarnessCanvas._detour`):
-    from its pin out to the side, below (or above) them, and in again to its other pin."""
-    out, back, y = around
-    k1 = max(20.0, abs(out - pa.x()) / 2)
-    k2 = max(20.0, abs(pb.x() - back) / 2)
-    path.cubicTo(pa + QPointF(sa * k1, 0), QPointF(out - sa * k1, y), QPointF(out, y))
-    path.lineTo(back, y)
-    path.cubicTo(QPointF(back + sa * k2, y), pb + QPointF(-sa * k2, 0), pb)
+    """The way of a wire round the splices and joints in its way: out to the side, below (or
+    above, or between) them, and in again to its other pin."""
+    lead_out, lead_in = _round_curves(pa, pb, sa, around)
+    path.cubicTo(*lead_out[1:])
+    path.lineTo(lead_in[0])
+    path.cubicTo(*lead_in[1:])
 
 
 # ---- the view ------------------------------------------------------------------------------------
@@ -977,6 +1037,7 @@ class HarnessCanvas(QGraphicsView):
             self.editor.close_editor()
         font = QFont(self.font())
         if self._font is not None and font != self._font:
+            self._auto = {}  # the blocks change their size: the canvas places them again
             self.rebuild()
             return
         self._font = font
@@ -1245,7 +1306,7 @@ class HarnessCanvas(QGraphicsView):
             dx = max(40.0, abs(pb.x() - pa.x()) / 2)
             c1, c2 = pa + QPointF(sa * dx, 0), pb + QPointF(sb * dx, 0)
             path.moveTo(pa)
-            around = None if a[0] == b[0] else self._detour((a[0], b[0]), (pa, c1, c2, pb))
+            around = None if a[0] == b[0] else self._detour((a[0], b[0]), (pa, c1, c2, pb), sa)
             if around is None:
                 path.cubicTo(c1, c2, pb)
             else:
@@ -1277,38 +1338,79 @@ class HarnessCanvas(QGraphicsView):
         return changed
 
     def _detour(
-        self, ends: tuple[str, str], curve: tuple[QPointF, QPointF, QPointF, QPointF]
+        self, ends: tuple[str, str], curve: Curve, sa: int
     ) -> tuple[float, float, float] | None:
         """Where a wire between the blocks `ends` goes round the splices and joints that its
         curve would cross (a wire over a block reads as landing on its pins): the x where it
-        leaves its line, the x where it comes back, and the y of its way through the column of
-        those blocks: the free space between two of them (or above or below them all) nearest
-        to where the wire would cross. None when no splice or joint stands in its way."""
+        leaves its line, the x where it comes back, and the y of its way through the columns of
+        those blocks. The ways are the free spaces between two of them (or above or below them
+        all), nearest first to where the wire would cross; the first way whose curves out and
+        back in cross no other block is taken. A splice or joint that those curves would cross
+        joins the blocks to go round. None when no splice or joint stands in its way."""
         if not self._joints:
             return None
         pa, pb = curve[0], curve[3]
         lo, hi = sorted((pa.x(), pb.x()))
-        between = [r for r in self._joint_rects(ends) if lo < r.left() and r.right() < hi]
-        hit = [r for r in between if _curve_hits(curve, r.adjusted(-DOT, -DOT, DOT, DOT))]
+        between = [
+            r.adjusted(-CLEAR, -CLEAR, CLEAR, CLEAR)
+            for r in self._joint_rects(ends)
+            if lo < r.left() and r.right() < hi
+        ]
+        hit = [r for r in between if _curve_hits(curve, r)]
         if not hit:
             return None
+        others = [
+            QRectF(b.pos(), b.rect().size()).adjusted(-CLEAR, -CLEAR, CLEAR, CLEAR)
+            for cid, b in self.blocks.items()
+            if cid not in ends
+        ]
+        best: tuple[float, float, float] | None = None
+        for _ in range(len(between)):  # each pass adds a splice or joint, or ends
+            ways, band, xs = self._ways_round(hit, between, pa, pb, (lo, hi))
+            first: list[QRectF] | None = None
+            for y in ways:
+                around = (*xs, y)
+                blocked = [
+                    r for r in others if r not in band and _round_hits(pa, pb, sa, around, r)
+                ]
+                if not blocked:
+                    return around
+                if first is None:
+                    best, first = around, blocked
+            grow = [r for r in first or () if r in between]
+            if not grow:
+                break  # only connectors stand in every way: the nearest way
+            hit = band + grow
+        return best
+
+    @staticmethod
+    def _ways_round(
+        hit: list[QRectF],
+        between: list[QRectF],
+        pa: QPointF,
+        pb: QPointF,
+        span: tuple[float, float],
+    ) -> tuple[list[float], list[QRectF], tuple[float, float]]:
+        """The ways round the blocks `hit` (see `_detour`), nearest first; the blocks of their
+        columns; the x where the wire leaves its line and where it comes back."""
+        lo, hi = span
         left, right = min(r.left() for r in hit), max(r.right() for r in hit)
-        band = [r for r in between if r.right() > left and r.left() < right]  # the column
+        band = [r for r in between if r.right() > left and r.left() < right]  # the columns
         left, right = min(r.left() for r in band), max(r.right() for r in band)
-        spans: list[list[float]] = []  # the heights that the column covers, joined
+        spans: list[list[float]] = []  # the heights that the columns cover, joined
         for r in sorted(band, key=lambda r: r.top()):
-            if spans and r.top() - DOT <= spans[-1][1]:
-                spans[-1][1] = max(spans[-1][1], r.bottom() + DOT)
+            if spans and r.top() <= spans[-1][1]:
+                spans[-1][1] = max(spans[-1][1], r.bottom())
             else:
-                spans.append([r.top() - DOT, r.bottom() + DOT])
+                spans.append([r.top(), r.bottom()])
         ways = [spans[0][0] - DETOUR, spans[-1][1] + DETOUR]
         ways += [(upper[1] + lower[0]) / 2 for upper, lower in zip(spans, spans[1:], strict=False)]
-        t = ((left + right) / 2 - pa.x()) / (pb.x() - pa.x())
-        cross = pa.y() + t * (pb.y() - pa.y())  # where the straight wire meets the column
-        y = min(ways, key=lambda w: (abs(w - cross), w))
+        t = ((left + right) / 2 - pa.x()) / ((pb.x() - pa.x()) or 1.0)
+        cross = pa.y() + t * (pb.y() - pa.y())  # where the straight wire meets the columns
+        ways.sort(key=lambda w: (abs(w - cross), w))
         out = left - min(DETOUR, (left - lo) / 2)
         back = right + min(DETOUR, (hi - right) / 2)
-        return (out, back, y) if pa.x() <= pb.x() else (back, out, y)
+        return ways, band, ((out, back) if pa.x() <= pb.x() else (back, out))
 
     def _reroute_round(self, cid: str) -> None:
         """A splice or joint block moved by hand: route the wires between two other blocks again
