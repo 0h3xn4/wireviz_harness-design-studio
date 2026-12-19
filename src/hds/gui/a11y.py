@@ -178,17 +178,19 @@ def name_controls(root: QWidget) -> int:
 
 def _follow_empty_choices(combo: QComboBox) -> None:
     """The empty choice of a combo box (no subsystem, no device) is read as "None", also after
-    the choices were filled again."""
+    the choices were filled again. Only the rows that came in are looked at: a filter box of
+    2,000 names is filled one row at a time (a scan of all rows per row cost 2 s per edit on
+    20,000 wires)."""
     if combo.property("hds_empty_named"):
         return
     combo.setProperty("hds_empty_named", True)
     model = combo.model()
+    role = Qt.ItemDataRole.AccessibleTextRole
 
-    def name_empty(*_args: object) -> None:
-        role = Qt.ItemDataRole.AccessibleTextRole
+    def name_rows(first: int, last: int) -> None:
         rows = [
             r
-            for r in range(combo.count())
+            for r in range(max(first, 0), min(last, combo.count() - 1) + 1)
             if not combo.itemText(r).strip() and not combo.itemData(r, role)
         ]
         if not rows:
@@ -202,9 +204,10 @@ def _follow_empty_choices(combo: QComboBox) -> None:
         finally:
             model.blockSignals(quiet)
 
-    for change in (model.rowsInserted, model.modelReset, model.dataChanged):
-        change.connect(name_empty)
-    name_empty()
+    model.rowsInserted.connect(lambda _parent, first, last: name_rows(first, last))
+    model.dataChanged.connect(lambda top, bottom, *_r: name_rows(top.row(), bottom.row()))
+    model.modelReset.connect(lambda: name_rows(0, combo.count() - 1))
+    name_rows(0, combo.count() - 1)
 
 
 # ---- Tab and tables (A11Y-01) --------------------------------------------------------------------
@@ -250,13 +253,26 @@ _LEAVE = _LeaveSheet()
 
 
 def leave_table(view: QTableView, forward: bool = True) -> None:
-    """Move the focus to the next (or the previous) widget after `view`, not to its next cell."""
-    keeps = view.tabKeyNavigation()
-    view.setTabKeyNavigation(False)
-    try:
-        view.focusNextPrevChild(forward)
-    finally:
-        view.setTabKeyNavigation(keeps)
+    """Move the focus to the next (or the previous) widget after `view` in the focus chain of its
+    window, not to its next cell. The chain is walked here, not by `focusNextPrevChild`, so the
+    step is the same on every platform and also from the editor of a cell."""
+    widget: QWidget = view
+    for _ in range(10_000):  # a chain is a ring: it comes back to the view
+        step = widget.nextInFocusChain() if forward else widget.previousInFocusChain()
+        if step is None or step is view:
+            return
+        widget = step
+        if (
+            not view.isAncestorOf(widget)
+            and widget.window() is view.window()
+            and widget.isVisible()
+            and widget.isEnabled()
+            and widget.focusPolicy() & Qt.FocusPolicy.TabFocus
+            and widget.focusProxy() is None
+        ):
+            reason = Qt.FocusReason.TabFocusReason if forward else Qt.FocusReason.BacktabFocusReason
+            widget.setFocus(reason)
+            return
 
 
 def keyboard_tables(widget: QWidget) -> None:
