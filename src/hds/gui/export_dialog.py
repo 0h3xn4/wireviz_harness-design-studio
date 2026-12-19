@@ -17,6 +17,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, config_line, document_view, note_label
+from hds.gui.pdf_option import PdfOption, pdf_done_line
 from hds.gui.theme import mark
 
 
@@ -29,12 +30,21 @@ class _ExportRelay(QObject):
 class _ExportJob(QRunnable):
     """`hds.export.export_harness` in a worker thread: the window stays responsive (AUD-27)."""
 
-    def __init__(self, relay: _ExportRelay, yml: Path, folder: Path, config: Path | None) -> None:
+    def __init__(
+        self,
+        relay: _ExportRelay,
+        yml: Path,
+        folder: Path,
+        config: Path | None,
+        pdf: bool = False,
+        paper: str = "A3",
+    ) -> None:
         super().__init__()
         self.relay = relay
         self.yml = yml
         self.folder = folder
         self.config = config
+        self.pdf, self.paper = pdf, paper
 
     def run(self) -> None:
         try:
@@ -44,6 +54,8 @@ class _ExportJob(QRunnable):
                 config_dir=self.config,
                 force=True,  # the window asked about changed outputs before
                 progress=self.relay.step.emit,
+                pdf=self.pdf,  # the tick PDF for print (R91)
+                paper=self.paper,
             )
         except Exception as exc:  # shown in the window; the export of the CLI raises the same
             result = exc
@@ -158,6 +170,8 @@ class ExportDialog(Dialog):
         self.box.addWidget(note_label(S.EXPORT_TEXT))
         self.folder = _FolderRow(S.EXPORT_FOLDER)
         self.box.addWidget(self.folder)
+        self.pdf_option = PdfOption()  # the PDF for the cable maker (R91), remembered
+        self.box.addWidget(self.pdf_option)
         self.state = note_label()
         self.box.addWidget(self.state)
         self.folder.edit.textChanged.connect(self.check_folder)
@@ -320,7 +334,9 @@ class ExportDialog(Dialog):
             return None
         self.exported = None
         self._busy(True)
-        self._pool.start(_ExportJob(self._relay, yml, folder, self.config_dir()))
+        opt = self.pdf_option
+        job = _ExportJob(self._relay, yml, folder, self.config_dir(), opt.pdf, opt.paper)
+        self._pool.start(job)
         if wait:
             self.wait()
         return self.exported
@@ -335,6 +351,7 @@ class ExportDialog(Dialog):
         self.export_button.setEnabled(not on)
         self.export_button.setText(S.EXPORT_BUSY if on else S.EXPORT)
         self.folder.setEnabled(not on)
+        self.pdf_option.setEnabled(not on)
         if on:
             self.copy_button.setVisible(False)  # the folder of the export before
             self.setCursor(Qt.CursorShape.BusyCursor)
@@ -379,6 +396,9 @@ class ExportDialog(Dialog):
                 if result.revision
                 else S.EXPORT_NO_REVISION
             )
+        if result.sheet is not None:
+            lines.append(pdf_done_line(result.sheet))
+        lines += result.pdf_notes
         lines += [S.EXPORT_NOT_DONE.format(step=f) for f in result.failed]
         lines += [
             S.EXPORT_NOT_DONE.format(step=S.PLAN_CHECK.format(problem=p))

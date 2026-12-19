@@ -56,6 +56,24 @@ def test_no_hds_module_holds_a_parallel_renderer_or_model() -> None:
         assert "graphviz" not in _imports(path) or path.name in GRAPHVIZ_USERS, path
 
 
+def test_the_harness_pdf_draws_nothing_of_the_harness() -> None:
+    """The PDF for print (`export --pdf`, R91, CLAUDE.md rule 1) puts WireViz's own PNG and BOM
+    rows on a sheet: its module imports neither WireViz nor Graphviz and has no drawing of its
+    own of connectors, cables or wires. Only `hds.export` hands it what `wireviz.parse()` made."""
+    path = HDS / "harness_pdf.py"
+    mods = _imports(path)
+    assert not {m for m in mods if m.split(".")[0] in ("wireviz", "graphviz")}, mods
+    calls = {
+        n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+        for n in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(n, ast.Call)
+    }
+    assert not calls & {"parse", "Graph", "Digraph", "pipe", "render"}, calls
+    export = (HDS / "export.py").read_text(encoding="utf-8")
+    assert '("png", "harness")' in export  # the picture and the rows of the same parse() call
+    assert "bom_list(harness.bom())" in export and "tuplelist2tsv" in export
+
+
 def test_src_wireviz_is_unchanged() -> None:
     want = {}
     for line in (ROOT / "tests" / "wireviz_upstream.sha256").read_text().splitlines():

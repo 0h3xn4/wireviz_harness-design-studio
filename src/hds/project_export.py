@@ -154,6 +154,12 @@ class ItemDone:
             text += "; plan check failed: " + "; ".join(r.plan_problems)
         if r.kept is not None:
             text += f"; kept the old plan as {r.kept.name}"
+        if r.sheet is not None:
+            s = "" if r.sheet.pages == 1 else "s"
+            text += (
+                f"; PDF {r.sheet.paper}, {r.sheet.pages} page{s}, smallest text "
+                f"{r.sheet.text_mm:.1f} mm"
+            )
         return text + _errors(self.open_errors)
 
     def refused_lines(self) -> list[str]:
@@ -330,6 +336,18 @@ def list_project(
 
 
 # ---- export -------------------------------------------------------------------------------------
+def has_pdf(item: ProjectItem) -> bool:
+    """True when the last export of the harness wrote its PDF for print (R91): its provenance
+    file lists `<stem>.pdf`. `export --project --pdf` exports a current harness without one."""
+    from hds.provenance import provenance_path, read_provenance
+
+    try:
+        doc = read_provenance(provenance_path(item.out_dir, item.stem))
+    except (OSError, ValueError):
+        return False
+    return any(o.get("file") == f"{item.stem}.pdf" for o in doc["outputs"])
+
+
 def export_item(
     item: ProjectItem,
     *,
@@ -338,16 +356,19 @@ def export_item(
     every: bool = False,
     rules: bool = False,
     fresh: bool = False,
+    pdf: bool = False,
+    paper: str = "A3",
 ) -> ItemDone:
     """Export one harness (`hds.export.export_harness`) unless its outputs are current (`every`
     exports it anyway). `force` replaces outputs changed after the last export (a filled-in plan
     is kept as a dated copy). `rules` runs the design rules and the release check of a skipped
     harness too (`--strict`, `--release`). `fresh` reads the harness again (the Workbench: files
-    may have changed since the list was made). Never raises for one harness: the problem is in
+    may have changed since the list was made). `pdf`, `paper`: also the PDF for print (R91).
+    Never raises for one harness: the problem is in
     `error`."""
     if not item.readable:
         return ItemDone(item, error=f"cannot be read: {'; '.join(item.notes)}")
-    if not every and not item.needed:
+    if not every and not item.needed and not (pdf and not has_pdf(item)):
         done = ItemDone(item, skipped=True)
         if rules and item.view is not None:
             from hds.drc import release_check, run_drc
@@ -364,6 +385,8 @@ def export_item(
             config_dir=config,
             view=None if fresh else item.view,
             force=force,
+            pdf=pdf,
+            paper=paper,
         )
     except Exception as exc:  # one harness that fails does not stop the others
         return ItemDone(item, error=f"failed: {' '.join(str(exc).split())}")
@@ -384,6 +407,7 @@ __all__ = [
     "ProjectItem",
     "ProjectListing",
     "export_item",
+    "has_pdf",
     "harness_files",
     "list_project",
 ]

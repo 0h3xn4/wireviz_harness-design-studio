@@ -36,6 +36,8 @@
    17 connect     hds.block_harness (a new harness from interfaces of the block diagram)
    18 report      hds.project_report (the project report of the Workbench)
    19 import      hds.tool_import (the harness files and templates of the tool format)
+      sheet       hds.harness_pdf (the harness drawing for print: WireViz's PNG and BOM rows on a
+                  sheet with a title frame; it imports no WireViz and draws nothing of the harness)
    20 export      hds.export (every output of a harness, for the command line and the Workbench)
    21 cli         hds.cli
    22 gui         hds.gui.*
@@ -74,7 +76,9 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
     # parse() for the Harness object; the colour lookup that finds unknown colour codes
     "hds.adapter": {"wireviz.wireviz", "wireviz.Harness", "wireviz.wv_colors"},
     "hds.cli": {"wireviz"},  # the version
-    "hds.export": {"wireviz", "wireviz.wireviz"},  # its folder; parse() writes the outputs
+    # its folder; parse() writes the outputs; the BOM rows of the PDF for print as WireViz
+    # makes the rows of .bom.tsv (bom_list, tuplelist2tsv, R91)
+    "hds.export": {"wireviz", "wireviz.wireviz", "wireviz.wv_bom", "wireviz.wv_helper"},
     "hds.yaml_writer.values": {
         "wireviz.DataClasses",
         "wireviz.wv_helper",
