@@ -18,6 +18,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio wires](#harness-design-studio-wires)
 - [harness-design-studio diff](#harness-design-studio-diff)
 - [harness-design-studio verify](#harness-design-studio-verify)
+- [harness-design-studio changes](#harness-design-studio-changes)
 - [harness-design-studio schema](#harness-design-studio-schema)
 - [harness-design-studio library](#harness-design-studio-library)
 - [harness-design-studio parts](#harness-design-studio-parts)
@@ -903,6 +904,60 @@ harness.yml against icd.csv: 1 difference (1 crossed) in 4 connections of the IC
 The JSON report has the keys `harness`, `icd`, `match`, `connections`, `counts`, `findings` and `renamed`. Each finding has `kind`, `message`, `icd` (the rows or nets of the ICD) and `harness` (the wires of the harness, `cable:wire`).
 
 The code is `0` when the harness matches the ICD and `1` when it does not. A harness or ICD file that does not exist or that the command cannot read (an unknown column, a row without `From` and `To`, an end that is not `connector:pin`) gives code `2`.
+
+## harness-design-studio changes
+
+```
+harness-design-studio changes <file.yml> [--json] [--config DIR]
+harness-design-studio changes <file.yml> --add [VERSION] --text TEXT [--by NAME] [--date YYYY-MM-DD]
+                              [--revision REV] [--sheets SHEETS] [--config DIR]
+harness-design-studio changes <file.yml> --suggest REV
+```
+
+The change register of a harness from the command line: the sidecar list [`changes`](META_FORMAT.md#changes), the same register as **Design > Change register…** in the Workbench. It is for a script, for example a nightly export of a team that keeps its harnesses in Git, so that nobody edits `changes:` in the sidecar by hand.
+
+| Option | Meaning |
+| --- | --- |
+| `file` | The WireViz `.yml` file. Its sidecar `<file>.meta.yaml` holds the register. |
+| `--json` | List the register as JSON: `harness`, `pattern` (the version pattern), `next_version` and `changes`, one object per row with `version`, `date`, `by`, `text`, `revision` and `sheets` (`null` for a field not given). |
+| `--add [VERSION]` | Add one row at the end of the register. Without `VERSION` the row gets the next version of the pattern `plan.json` `change_version` (`SV{n:03}` without it), as **Add change** does. |
+| `--text TEXT` | With `--add`: what changed, in words the cable maker understands. Necessary. |
+| `--by NAME` | With `--add`: who made the change. |
+| `--date YYYY-MM-DD` | With `--add`: the day of the change. There is no default: a day is written only when you give it. |
+| `--revision REV` | With `--add`: the WireViz revision (a key of `metadata.revisions`) the change belongs to. |
+| `--sheets SHEETS` | With `--add`: the sheets the change touches, for example `all`. |
+| `--suggest REV` | Print the text that **Suggest from Git…** proposes: what was added, removed and changed in the harness since the Git tag, branch or commit `REV` (`Since v1.2: added wire W3:1; changed pin J1:2 (level).`). It writes nothing. |
+| `--config DIR` | The config folder of `plan.json` `change_version`. Default: the folder `config` next to the harness when it exists; `--config none` for none. |
+
+Without `--add` and `--suggest` the command lists the rows, the oldest first, with the latest and the next version:
+
+```
+W201.yml: change register, 2 rows (latest SV002, next version SV003)
+SV001  2026-12-15  EXAMPLE AIT lead  First issue for the flatsat (EXAMPLE)  [revision A; sheets all]
+SV002  2026-12-19  EXAMPLE AIT lead  Remote sense line joined to +SA at the solder joint S1 (EXAMPLE)  [revision A]
+```
+
+A day, a name or a text that is not given reads *to fill in*, as on the sheet *Change_Register* of the plan.
+
+`--add` checks the row as the sidecar is read (each version once, a day in the form `2026-12-31`) and then writes only the sidecar: the old sidecar is kept as `<file>.meta.yaml.bak`, and the `.yml` stays byte for byte as it is. It prints the row it wrote and the file, for example:
+
+```
+added SV003  2026-12-20  A. Person  Since v1: changed cable W1 (length).
+wrote W201.meta.yaml (the old file kept as .bak; W201.yml unchanged)
+```
+
+A version that is in the register already, an empty text or a wrong day writes nothing; the message names the option (`--date: give a day in the form 2026-12-31.`) or the version to take (`VERSION: SV002 is in the change register of W201.yml already (row 2); give another version, or leave it out for the next one, SV004.`). When a Workbench has the harness open, the command says so on the standard error stream: the Workbench asks to read the files again before it saves over the new row.
+
+`--suggest` and `--add` go one after the other, so that the text is read before it is kept:
+
+```
+harness-design-studio changes W201.yml --suggest v1
+harness-design-studio changes W201.yml --add --text "Since v1: changed cable W1 (length)." --by "A. Person"
+```
+
+When nothing but the places of the blocks and the register changed since `REV`, `--suggest` prints nothing on the standard output and a note on the standard error stream. To change or remove a row, use **Design > Change register…**, where each step can be undone.
+
+The code is `0` when the list or the text is printed or the row is written, `1` when the harness or its sidecar cannot be read, the row is refused or the Git revision cannot be read, and `2` for wrong use (`--text`, `--by`, `--date`, `--revision` or `--sheets` without `--add`, `--add` without a text, `--json` with `--add` or `--suggest`, `--add` with `--suggest`).
 
 ## harness-design-studio schema
 

@@ -85,7 +85,7 @@ meta:wires.*.*.shield_end_b,flatsat/W104.meta.yaml,"Inspector, select a cable: S
 meta:wires.*.*.shield_pin_a,flatsat/W204.meta.yaml,"Inspector, select a cable: Shield pin A (SCOE_J1 13)",
 meta:wires.*.*.shield_pin_b,flatsat/W205.meta.yaml,"Inspector, select a cable: Shield pin B (OBC_J5 15)",
 meta:waivers,flatsat/W206.meta.yaml,"Design > Check ECSS rules: select a warning, Waive…: reason, waived by (the finding and the day are recorded)",
-meta:changes,flatsat/W201.meta.yaml,"Design > Change register…: Add change (the next version, today's date), type what changed; Suggest from Git… proposes the text; clear a version or Remove change takes a row out",
+meta:changes,flatsat/W201.meta.yaml,"Design > Change register…: Add change (the next version, today's date), type what changed; Suggest from Git… proposes the text; clear a version or Remove change takes a row out",changes flatsat/W201.yml --add --text TEXT --by NAME
 meta:layout,flatsat/W201.meta.yaml,Harness tab: drag the connectors (the places are saved with the harness),
 blocks:format,flatsat/system.blocks.yaml,System tab: Create diagram (written with each save),
 blocks:title,flatsat/system.blocks.yaml,System tab: the title field of the diagram,
@@ -205,6 +205,7 @@ cli:wires,flatsat/inputs/W104-icd.csv,"the Wires tab (paste a list; copy it out)
 cli:schema,flatsat/W101.meta.yaml,- (for editors and scripts: the JSON Schemas of the sidecar and the config files),schema --out schemas
 cli:diff,flatsat/W204.yml,"- (compare two files of a harness, for a review)",diff flatsat/W204.yml other/W204.yml
 cli:verify,flatsat/inputs/W104-icd.csv,Design > Check against ICD…,verify flatsat/W104.yml --against flatsat/inputs/W104-icd.csv --config flatsat/config
+cli:changes,flatsat/W201.meta.yaml,"Design > Change register…: the table lists the rows; Add change; Suggest from Git…","changes flatsat/W201.yml; changes flatsat/W201.yml --add --text 'J2 pin 3 moved' --by EXAMPLE; changes flatsat/W201.yml --suggest v6.35.0"
 cli:library list,flatsat/library/,Insert > Connector library…,library list --config flatsat/config
 cli:library add,flatsat/library/,Insert > Connector library…: Add to harness,library add OBC:J1 W.yml --config flatsat/config
 cli:library update,flatsat/W101.yml,"Insert > Connector library…: Update from library; Update harnesses of the project… (the entry in every harness of the folder, with ticks)",library update flatsat/W101.yml OBC_J1 --config flatsat/config
