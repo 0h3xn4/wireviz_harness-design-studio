@@ -146,14 +146,18 @@ def pdf_page(
 
 
 def drawing_page(
-    d: Drawing, paper: str = DEFAULT_PAPER, heading: str = ""
+    d: Drawing,
+    paper: str = DEFAULT_PAPER,
+    heading: str = "",
+    papers: Mapping[str, tuple[float, float]] = PAPERS,
 ) -> tuple[Image.Image, float]:
     """A drawing on one landscape page at PDF_DPI, under its title line, fitted to the sheet
     (a small drawing grows to at most MAX_ENLARGE), and the height of its smallest text in mm.
-    The page of the block diagram and of the connection overview of a harness (R102)."""
-    if paper not in PAPERS:
-        raise ValueError(f"{paper}: the paper is one of {', '.join(PAPERS)}.")
-    w_mm, h_mm = PAPERS[paper]
+    The page of the block diagram and of the connection overview of a harness (R102), whose
+    `papers` are those of the harness PDF (A0 to A4, VIS4-07)."""
+    if paper not in papers:
+        raise ValueError(f"{paper}: the paper is one of {', '.join(papers)}.")
+    w_mm, h_mm = papers[paper]
     page = Image.new("RGB", (_mm(w_mm), _mm(h_mm)), PAPER)
     margin = _mm(PAGE_MARGIN)
     top = margin

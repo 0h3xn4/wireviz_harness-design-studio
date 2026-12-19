@@ -17,11 +17,17 @@ the pins come from `hds.pin_face`, which the PDF of the connection overview (R10
   twice: the signal names past the end of the palette share one legend entry, a neutral fill
   with a dashed outline, and the tooltip names the signal of each pin (VIS4-03: the colours
   repeated and followed the order of the pins, so blue was power on one connector and a sense
-  line on the next). A pin without a wire is hollow. A legend line names the groups.
+  line on the next). A pin without a wire is hollow. Beside each pin a small mark repeats its
+  group without colour (A11Y-04, A11Y-08): the letter of its role class (P power, R return, S
+  signal, SH shield, as on the overview PDF), the number of its signal group, or `?` for a
+  wired pin with neither. A legend line names the groups with their marks.
   Hover a pin: pin, signal, role, its colour class and far end(s). Click a pin: it is selected
   (the Harness tab marks it, and the Inspector shows its fields with this face on top);
   Ctrl+click adds it to the selection or takes it out. The selected pins are ringed in the
-  accent colour.
+  accent colour. By keyboard (A11Y-07): Tab gives the picture the focus, the arrow keys move a
+  dashed focus ring from pin to pin, the status bar and the accessible description say the
+  pin as its tooltip does, and Enter shows the pin's row in the Pins table of the Inspector
+  (when the Inspector shows a pin, Enter selects that pin).
 - The insert comes from the WireViz subtype (`hds.pin_face.insert_of`: female, socket,
   receptacle or F is a socket insert; male, pin, plug or M a pin insert, any case; WireViz has
   no gender field). The view first shows the connector's own mating face. When the subtype names
@@ -45,10 +51,12 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor,
+    QFocusEvent,
     QFont,
     QFontInfo,
     QFontMetricsF,
     QHelpEvent,
+    QKeyEvent,
     QMouseEvent,
     QPainter,
     QPaintEvent,
@@ -72,7 +80,7 @@ from hds.gui.commands import DocStore, pin_id, split_id
 from hds.gui.lookup import auto_role
 from hds.gui.theme import current_theme, mark
 from hds.gui.theme.tokens import FACE_TOKENS, contrast
-from hds.overview import net_classes, role_class
+from hds.overview import CLASS_MARKS, UNKNOWN, net_classes, role_class
 from hds.pin_face import (
     ROLE_CLASSES,
     SIDES,
@@ -94,6 +102,8 @@ if TYPE_CHECKING:
 VIEW_KEY = "pin_face/view"
 VIEWS = ("own", "partner", "wire")
 PIN_SHARE = 0.42  # the radius of a pin, in pitches
+MARK_SHARE = 0.34  # the letter of the mark beside a pin, in pitches (as on the overview PDF)
+MARK_AT = 0.36  # the mark sits this far right and down of the pin centre, in pitches
 MAX_PITCH_LINES = 2.6  # the largest pitch, in lines of the base font
 
 
@@ -167,9 +177,19 @@ class PinInfo:
 
 class PinFaceView(QWidget):
     """The picture of one face: title, pins and legend. It scales with its width (the height
-    follows: `heightForWidth`) and never asks for more width than the panel has."""
+    follows: `heightForWidth`) and never asks for more width than the panel has.
+
+    The keyboard (A11Y-07): it takes the focus by Tab and by a click; the arrow keys move a
+    focus ring between the pins (left and right in reading order, up and down to the nearest
+    pin of the row above or below), the accessible description and the status bar say the
+    tooltip text of the pin, and Enter asks for the pin's row in the Pins table
+    (`pin_entered`). Each pin carries a mark beside it (A11Y-04, A11Y-08): the letter of its
+    role class (`hds.overview.CLASS_MARKS`), the number of its signal group, or `?` for a wired
+    pin with neither; the legend says the same marks."""
 
     pin_clicked = Signal(str, bool)  # the pin, and True for Ctrl+click (add or take out)
+    pin_entered = Signal(str)  # Enter on the pin with the focus ring
+    message = Signal(str)  # a line for the status bar (the pin with the focus ring)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -177,7 +197,11 @@ class PinFaceView(QWidget):
         self.title = ""
         self.pins: dict[str, PinInfo] = {}
         self.slots: dict[Group, int | None] = {}
+        self.numbers: dict[Group, int] = {}  # the number of each signal group (A11Y-08)
         self.selected: set[str] = set()
+        self.current: str | None = None  # the pin with the focus ring
+        self.description = ""
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
         policy = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         policy.setHeightForWidth(True)
@@ -188,10 +212,103 @@ class PinFaceView(QWidget):
         self, face: Face, title: str, pins: dict[str, PinInfo], description: str = ""
     ) -> None:
         self.face, self.title, self.pins = face, title, pins
-        self.slots = group_slots((pins[p.pin].group for p in face.places), len(FACE_TOKENS))
-        self.setAccessibleDescription(description or title)
+        groups = [pins[p.pin].group for p in face.places]
+        self.slots = group_slots(groups, len(FACE_TOKENS))
+        self.numbers = {g: n for n, g in enumerate(self.slots, 1)}
+        self.description = description or title
+        if self.current not in pins:
+            self.current = None
+        self._describe()
         self.updateGeometry()
         self.update()
+
+    # ---- the marks and the keyboard -----------------------------------------------------------
+    def mark_of(self, pin: str) -> str:
+        """The mark beside a pin: the letter of its role class, the number of its signal group,
+        `?` for a wired pin with no group, "" for a pin with no wire and no group."""
+        info = self.pins.get(pin)
+        if info is None:
+            return ""
+        if info.group is None:
+            return CLASS_MARKS[UNKNOWN] if info.wired else ""
+        if info.group.kind == "role":
+            return CLASS_MARKS[info.group.name]
+        return str(self.numbers.get(info.group, ""))
+
+    def reading_order(self) -> list[str]:
+        """The pins top down, each row left to right, as the picture shows them."""
+        if self.face is None:
+            return []
+        return [p.pin for p in sorted(self.face.places, key=lambda p: (p.y, p.x))]
+
+    def _next(self, key: int) -> str | None:
+        order = self.reading_order()
+        if not order:
+            return None
+        if self.current not in order:
+            return order[0]
+        at = order.index(self.current)
+        if key == Qt.Key.Key_Right:
+            return order[min(at + 1, len(order) - 1)]
+        if key == Qt.Key.Key_Left:
+            return order[max(at - 1, 0)]
+        assert self.face is not None
+        places = {p.pin: p for p in self.face.places}
+        here = places[self.current]
+        up = key == Qt.Key.Key_Up
+        rows = [p for p in places.values() if (p.y < here.y - 0.25 if up else p.y > here.y + 0.25)]
+        if not rows:
+            return self.current
+        return min(rows, key=lambda p: (abs(p.y - here.y), abs(p.x - here.x), p.x)).pin
+
+    def set_current(self, pin: str | None) -> None:
+        """Put the focus ring on `pin` (None: no ring) and say it."""
+        self.current = pin if pin in self.pins else None
+        self._describe()
+        if self.current is not None:
+            self.message.emit(self.status_text())
+        self.update()
+
+    def status_text(self) -> str:
+        """The line of the pin with the focus ring: its tooltip text, its place, the key."""
+        if self.current is None:
+            return S.FACE_KEYS
+        order = self.reading_order()
+        tip = "; ".join(self.pins[self.current].tip.splitlines())
+        at = order.index(self.current) + 1 if self.current in order else 0
+        return S.FACE_FOCUS_AT.format(tip=tip, at=at, of=len(order))
+
+    def _describe(self) -> None:
+        """The side and the title; with a focus ring, the pin as its tooltip says it too."""
+        if self.current is None:
+            self.setAccessibleDescription(self.description)
+        else:
+            self.setAccessibleDescription(f"{self.description}. {self.status_text()}")
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt name)
+        key = event.key()
+        if key in (Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Up, Qt.Key.Key_Down):
+            self.set_current(self._next(key))
+            event.accept()
+            return
+        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.current is not None:
+            self.pin_entered.emit(self.current)
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802 (Qt name)
+        super().focusInEvent(event)
+        if self.current is None:
+            order = self.reading_order()
+            first = [p for p in order if p in self.selected] or order
+            self.set_current(first[0] if first else None)
+        else:
+            self.update()
+
+    def focusOutEvent(self, event: QFocusEvent) -> None:  # noqa: N802 (Qt name)
+        super().focusOutEvent(event)
+        self.update()  # the ring shows only while the picture has the focus
 
     def set_selected(self, pins: set[str]) -> None:
         self.selected = set(pins)
@@ -236,18 +353,28 @@ class PinFaceView(QWidget):
         order of the overview, the signal names with a palette colour, the other signal names
         in one entry, no group, hollow. No two entries share a fill and an outline."""
         groups = {info.group for info in self.pins.values()}
+
+        def marked(mark: str, text: str) -> str:
+            return S.FACE_LEGEND_MARK.format(mark=mark, text=text) if mark else text
+
         items = [
-            (f"class.{k}", False, S.FACE_LEGEND_ROLES[k], False)
+            (f"class.{k}", False, marked(CLASS_MARKS[k], S.FACE_LEGEND_ROLES[k]), False)
             for k in ROLE_CLASSES
             if Group("role", k) in groups
         ]
-        named = [(g.name, n) for g, n in self.slots.items()]
-        items += [(FACE_TOKENS[n], False, name, False) for name, n in named if n is not None]
-        others = ", ".join(name for name, n in named if n is None)
+        named = [(g, n) for g, n in self.slots.items()]
+        items += [
+            (FACE_TOKENS[n], False, marked(str(self.numbers[g]), g.name), False)
+            for g, n in named
+            if n is not None
+        ]
+        others = ", ".join(marked(str(self.numbers[g]), g.name) for g, n in named if n is None)
         if others:
             items.append((NEUTRAL, True, S.FACE_LEGEND_OTHER.format(names=others), False))
         if None in groups:
-            items.append((NEUTRAL, False, S.FACE_LEGEND_NONE, False))
+            wired = any(i.group is None and i.wired for i in self.pins.values())
+            mark = CLASS_MARKS[UNKNOWN] if wired else ""
+            items.append((NEUTRAL, False, marked(mark, S.FACE_LEGEND_NONE), False))
         if any(not info.wired for info in self.pins.values()):
             items.append(("canvas.block", False, S.FACE_LEGEND_HOLLOW, True))
         return items
@@ -393,10 +520,48 @@ class PinFaceView(QWidget):
                 painter.setPen(QPen(theme.color("accent"), max(radius * 0.22, 2.0)))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawEllipse(c, radius + ring, radius + ring)
+            if pin == self.current and self.hasFocus():  # the focus ring of the keyboard
+                painter.setPen(self._pen(theme.color("focus"), max(radius * 0.16, 2.0), True))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(c, radius + 2.2 * ring, radius + 2.2 * ring)
             painter.setPen(theme.color(text))
             box = QRectF(c.x() - radius, c.y() - radius, 2 * radius, 2 * radius)
             painter.drawText(box, int(Qt.AlignmentFlag.AlignCenter), pin)
+        self._paint_marks(painter, centres, pitch)
         self._paint_legend(painter, width, top + (self.face.height + 1) * pitch + 3 * pad)
+
+    def mark_rect(self, centre: QPointF, pitch: float, mark: str) -> QRectF:
+        """The frame of the mark of a pin: at its lower right, inside the room of its pitch."""
+        size = pitch * MARK_SHARE
+        h = size * 1.15
+        font = self._mark_font(pitch)
+        w = max(h, QFontMetricsF(font).horizontalAdvance(mark) + size * 0.45)
+        c = QPointF(centre.x() + MARK_AT * pitch, centre.y() + MARK_AT * pitch)
+        return QRectF(c.x() - w / 2, c.y() - h / 2, w, h)
+
+    def _mark_font(self, pitch: float) -> QFont:
+        font = current_theme().font("caption", weight=600)
+        font.setPixelSize(max(round(pitch * MARK_SHARE), 6))
+        return font
+
+    def _paint_marks(self, painter: QPainter, centres: dict[str, QPointF], pitch: float) -> None:
+        """The mark beside each pin (A11Y-04, A11Y-08): drawn after all pins, so that a pin of
+        the next row never covers it."""
+        theme = current_theme()
+        painter.setFont(self._mark_font(pitch))
+        for pin, c in centres.items():
+            mark = self.mark_of(pin)
+            if not mark:
+                continue
+            info = self.pins.get(pin)
+            token, dashed = self.swatch(info.group if info is not None else None)
+            edge = token if token != NEUTRAL else "wire.none"
+            rect = self.mark_rect(c, pitch, mark)
+            painter.setPen(self._pen(theme.color(edge), 1.2, dashed))
+            painter.setBrush(theme.color("canvas.block"))
+            painter.drawRoundedRect(rect, rect.height() * 0.25, rect.height() * 0.25)
+            painter.setPen(theme.color("canvas.ink"))
+            painter.drawText(rect, int(Qt.AlignmentFlag.AlignCenter), mark)
 
     def _paint_legend(self, painter: QPainter, width: float, top: float) -> None:
         theme = current_theme()
@@ -446,11 +611,14 @@ class PinFaceView(QWidget):
             super().mousePressEvent(event)
             return
         add = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
+        self.current = pin  # the keys go on from the clicked pin
         self.pin_clicked.emit(pin, add)
 
 
 class FacePanel(QWidget):
     """The face section of the Inspector for connector `cid` (see the module text)."""
+
+    pin_entered = Signal(str)  # Enter on a pin of the picture (the Inspector shows its row)
 
     def __init__(
         self,
@@ -490,6 +658,8 @@ class FacePanel(QWidget):
         self.picture.setAccessibleName(S.FACE_NAME.format(cid=cid))
         self.picture.setToolTip(S.FACE_TIP_CLICK)
         self.picture.pin_clicked.connect(self._clicked)
+        self.picture.message.connect(store.message.emit)  # the pin with the focus ring
+        self.picture.pin_entered.connect(self.pin_entered.emit)
         box.addWidget(self.picture)
         self.not_in_rows = QLabel()
         self.not_in_rows.setWordWrap(True)

@@ -726,6 +726,26 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.ods.table": ("A heading and rows of text", "One `.ods` sheet of the table"),
     "hds.ods.verify": ("An `.ods` file, `HarnessView`, its `DrcReport`", "The list of differences"),
+    "hds.ods.verify.base": (
+        "`HarnessView`",
+        "The words, sheets and columns of the plan; a wire, its ends and lengths worked out again",
+    ),
+    "hds.ods.verify.wire_sheets": (
+        "`HarnessView`",
+        "The rows of Production, Pin matrix, Cut list, BOM, Budget, Pinout and Labels",
+    ),
+    "hds.ods.verify.other_sheets": (
+        "`HarnessView`, its `DrcReport`",
+        "The rows of Test, Start here, Requirements, Workmanship and the provenance",
+    ),
+    "hds.ods.verify.reading": (
+        "An `.ods` file, `HarnessView`",
+        "What the plan must hold; its package, manifest and tables read again",
+    ),
+    "hds.ods.verify.checking": (
+        "An `.ods` file, `HarnessView`, its `DrcReport`",
+        "The list of differences",
+    ),
     "hds.ods.verify53": ("`HarnessView`", "What the sheets of the 5.3 layout must hold"),
     "hds.provenance": (
         "`HarnessView`, its input files; the outputs of an export",

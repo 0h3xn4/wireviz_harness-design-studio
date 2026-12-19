@@ -155,7 +155,7 @@ def test_an_import_into_a_placeholder_offers_the_review_mark(qtbot: Any, tmp_pat
     d = _dialog(qtbot, cfg)
     asked: list[str] = []
 
-    def no(title: str, text: str, go: str) -> bool:
+    def no(title: str, text: str, go: str, details: str = "") -> bool:
         asked.append(go)
         return go != S.IMPORT_REVIEW_GO
 

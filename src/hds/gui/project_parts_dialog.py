@@ -69,6 +69,7 @@ from hds.part_replace import (
 from hds.project_parts import PartRow, ProjectParts, parts_of, project_config_dir
 
 MAX_LINES = 20  # more lines of the change list are summed up in one
+DETAIL_LINES = 3  # the lines kept for the details of the chosen part
 KIND_OF_ROW = {"Connector": "connector", "Cable": "wire", "Wire": "wire"}
 
 
@@ -135,6 +136,10 @@ class ProjectPartsDialog(Dialog):
         form.addRow(S.PPARTS_MANUFACTURER, self.manufacturer)
         self.box.addLayout(form)
         self.details = note_label()
+        # the room of the part details is kept while no part is chosen, so that the table does
+        # not lose rows when the details appear (VIS4-27)
+        self.details.setMinimumHeight(self.details.fontMetrics().lineSpacing() * DETAIL_LINES)
+        self.details.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self.box.addWidget(self.details)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
@@ -191,7 +196,7 @@ class ProjectPartsDialog(Dialog):
                 row.description,
                 f"{row.qty_text()} {row.unit}".strip(),
                 ", ".join(row.by_harness),
-                S.YES if row.generic else "",
+                S.YES if row.generic else S.NO,  # a blank read as "not known" (VIS4-27)
             )
             for c, value in enumerate(cells):
                 self.table.setItem(n, c, QTableWidgetItem(value))
