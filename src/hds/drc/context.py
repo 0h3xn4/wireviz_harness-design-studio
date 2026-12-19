@@ -243,8 +243,9 @@ POWER_ROLES = ("power", "return", "ground")
 class Ctx:
     """The read-only context of one check."""
 
-    def __init__(self, view: HarnessView) -> None:
+    def __init__(self, view: HarnessView, paper: str | None = None) -> None:
         self.view = view
+        self.paper = paper  # the paper of the PDF of this export; None: the default (HF6-04)
         self.connectors: dict[str, ConnectorView] = {c.id: c for c in view.connectors()}
         self.wires: list[WireView] = view.wires()
         self.cables = {c.id: c for c in view.cables()}

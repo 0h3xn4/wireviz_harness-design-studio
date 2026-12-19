@@ -23,7 +23,7 @@ from hds.cli.base import (
     _input,
     _out,
 )
-from hds.export import DEFAULT_FORMATS, RENDER_FORMATS, render_files
+from hds.export import DEFAULT_FORMATS, PLAN_KEPT_NOTE, RENDER_FORMATS, render_files
 
 # the papers of `export --pdf` (`hds.harness_pdf.SHEETS`)
 SHEET_NAMES = ("A0", "A1", "A2", "A3", "A4")
@@ -294,8 +294,7 @@ def cmd_export(args: argparse.Namespace) -> int:
         _out(f"kept a copy of the old plan as {result.kept}")
     for line in result.warnings:
         _err(line)
-    for p in result.outputs:
-        _out(f"wrote {_wrote(p, result)}")
+    _wrote_lines(result, yml.stem)
     _config_used(view)
     for problem in result.plan_problems:
         _err(f"plan check: {problem}")
@@ -326,6 +325,17 @@ def _paper(args: argparse.Namespace) -> str:
     from hds.harness_pdf import DEFAULT_SHEET
 
     return str(args.paper or DEFAULT_SHEET)
+
+
+def _wrote_lines(result: Any, stem: str) -> None:
+    """`wrote ...` for each output; `plan kept: ...` for a filled plan kept (HF6-03)."""
+    for p in result.outputs:
+        n = result.plan_kept
+        if n is None or p.name != f"{stem}.ods":
+            _out(f"wrote {_wrote(p, result)}")
+            continue
+        s = "" if n == 1 else "s"
+        _out(f"plan kept: {p} ({n} written result{s}; {PLAN_KEPT_NOTE})")
 
 
 def _wrote(path: Path, result: Any) -> str:

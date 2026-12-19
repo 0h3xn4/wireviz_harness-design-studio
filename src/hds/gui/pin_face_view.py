@@ -7,14 +7,21 @@ connector (on top). It reads the sidecar `rows` of the connector (`hds.pin_rows`
 the pins come from `hds.pin_face`, which the PDF of the connection overview (R102) draws too.
 
 - A connector with rows: a choice **View** (Mating face, pin side / Mating face, socket side /
-  Wire side) and the picture `PinFaceView`. The picture paints its own title, which always names
-  the side, the connector and its insert ("Wire side · J1 (socket insert)"), so that a screenshot
-  carries it too. Each pin is a circle with its pin name, filled in the colour of its group (its
-  role, stated or from the role_map, else its signal name; the colours come from the theme and
-  carry no engineering meaning). A pin without a wire is hollow. A legend line names the groups.
-  Hover a pin: pin, signal, role and far end(s). Click a pin: it is selected (the Harness tab
-  marks it, and the Inspector shows its fields with this face on top); Ctrl+click adds it to the
-  selection or takes it out. The selected pins are ringed in the accent colour.
+  Wire side) and the picture `PinFaceView`. The picture paints its own title, which names the
+  connector and its insert ("J1 (socket insert)"); the side is the choice right above it, and
+  the accessible description names it too (visual audit 4 VIS4-26: the title repeated it). Each
+  pin is a circle with its pin name, filled in the colour of its group (`hds.pin_face.group_of`):
+  the role class of its net in the colour of that class, the same as in the connection overview
+  (`class.power`, `class.return`, `class.signal`, `class.shield`; `pin_classes`), else its signal
+  name in a colour of the face palette, else the neutral fill. A palette colour is never given
+  twice: the signal names past the end of the palette share one legend entry, a neutral fill
+  with a dashed outline, and the tooltip names the signal of each pin (VIS4-03: the colours
+  repeated and followed the order of the pins, so blue was power on one connector and a sense
+  line on the next). A pin without a wire is hollow. A legend line names the groups.
+  Hover a pin: pin, signal, role, its colour class and far end(s). Click a pin: it is selected
+  (the Harness tab marks it, and the Inspector shows its fields with this face on top);
+  Ctrl+click adds it to the selection or takes it out. The selected pins are ringed in the
+  accent colour.
 - The insert comes from the WireViz subtype (`hds.pin_face.insert_of`: female, socket,
   receptacle or F is a socket insert; male, pin, plug or M a pin insert, any case; WireViz has
   no gender field). The view first shows the connector's own mating face. When the subtype names
@@ -33,9 +40,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
+    QColor,
     QFont,
     QFontInfo,
     QFontMetricsF,
@@ -63,7 +72,9 @@ from hds.gui.commands import DocStore, pin_id, split_id
 from hds.gui.lookup import auto_role
 from hds.gui.theme import current_theme, mark
 from hds.gui.theme.tokens import FACE_TOKENS, contrast
+from hds.overview import net_classes, role_class
 from hds.pin_face import (
+    ROLE_CLASSES,
     SIDES,
     Face,
     Group,
@@ -75,6 +86,9 @@ from hds.pin_face import (
     insert_of,
 )
 from hds.pin_rows import RowLayout, natural_key
+
+if TYPE_CHECKING:
+    from hds.adapter import WireView
 
 #: The QSettings key of the remembered view: `own`, `partner` or `wire`.
 VIEW_KEY = "pin_face/view"
@@ -102,6 +116,41 @@ def side_of(view: str, insert: Insert) -> Side:
     return own
 
 
+NEUTRAL = "canvas.splice"  # the fill of a pin with no colour of its own
+
+
+def _wire_order(w: WireView) -> tuple[object, ...]:
+    """The order in which the connection overview reads the wires (`hds.overview`)."""
+    return (natural_key(w.cable), w.wire == "s", natural_key(w.wire))
+
+
+def pin_classes(store: DocStore, cid: str) -> dict[str, str]:
+    """The role class of each pin of connector `cid`, as the connection overview (R102) colours
+    it: a pin with a wire has the class of its net (`hds.overview.net_classes`, which may be
+    `unknown`), a pin without a wire the class of its stated role. Read through the adapter;
+    while the harness cannot be read (an edit half done), the stated roles alone."""
+    from hds.adapter import HarnessError, view_of
+    from hds.meta import MetaError
+
+    doc = store.doc
+    stated = {p: role_class(doc.meta.pin(cid, p).role) for p in doc.pins(cid)}
+    out: dict[str, str] = {}
+    try:
+        view = view_of(doc.wireviz_data(), doc.meta)
+        wires = sorted(view.wires(), key=_wire_order)
+        classes = net_classes(view, wires)
+    except (HarnessError, MetaError, OSError, ValueError):
+        wires, classes = [], {}
+    for w in wires:
+        for c, p in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
+            if c == cid and p is not None:
+                out.setdefault(str(p), classes[w.id])
+    for p, k in stated.items():
+        if k is not None:
+            out.setdefault(p, k)
+    return out
+
+
 def remembered_view() -> str:
     value = recent.settings().value(VIEW_KEY, "own")
     return value if isinstance(value, str) and value in VIEWS else "own"
@@ -127,7 +176,7 @@ class PinFaceView(QWidget):
         self.face: Face | None = None
         self.title = ""
         self.pins: dict[str, PinInfo] = {}
-        self.slots: dict[Group, int] = {}
+        self.slots: dict[Group, int | None] = {}
         self.selected: set[str] = set()
         self.setMouseTracking(True)
         policy = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -135,10 +184,12 @@ class PinFaceView(QWidget):
         self.setSizePolicy(policy)
         self.setObjectName("inspector_face_picture")
 
-    def set_face(self, face: Face, title: str, pins: dict[str, PinInfo]) -> None:
+    def set_face(
+        self, face: Face, title: str, pins: dict[str, PinInfo], description: str = ""
+    ) -> None:
         self.face, self.title, self.pins = face, title, pins
         self.slots = group_slots((pins[p.pin].group for p in face.places), len(FACE_TOKENS))
-        self.setAccessibleDescription(title)
+        self.setAccessibleDescription(description or title)
         self.updateGeometry()
         self.update()
 
@@ -169,15 +220,36 @@ class PinFaceView(QWidget):
         room = max(width - 2 * self._pad(), 1.0)
         return max(min(largest, room / (self.face.width + 1)), 1.0)
 
-    def _legend_items(self) -> list[tuple[int | None, str, bool]]:
-        """(palette slot or None, text, hollow) of each legend entry."""
-        items: list[tuple[int | None, str, bool]] = [
-            (n, g.name, False) for g, n in self.slots.items()
+    def swatch(self, group: Group | None) -> tuple[str, bool]:
+        """The fill token of a group and whether its outline is dashed: the class colour of a
+        role, the palette colour of a signal name, the neutral fill with a dashed outline for a
+        signal name past the end of the palette, the neutral fill for no group."""
+        if group is None:
+            return NEUTRAL, False
+        if group.kind == "role":
+            return f"class.{group.name}", False
+        slot = self.slots.get(group)
+        return (NEUTRAL, True) if slot is None else (FACE_TOKENS[slot], False)
+
+    def legend_items(self) -> list[tuple[str, bool, str, bool]]:
+        """(fill token, dashed, text, hollow) of each legend entry: the role classes in the
+        order of the overview, the signal names with a palette colour, the other signal names
+        in one entry, no group, hollow. No two entries share a fill and an outline."""
+        groups = {info.group for info in self.pins.values()}
+        items = [
+            (f"class.{k}", False, S.FACE_LEGEND_ROLES[k], False)
+            for k in ROLE_CLASSES
+            if Group("role", k) in groups
         ]
-        if any(info.group is None for info in self.pins.values()):
-            items.append((None, S.FACE_LEGEND_NONE, False))
+        named = [(g.name, n) for g, n in self.slots.items()]
+        items += [(FACE_TOKENS[n], False, name, False) for name, n in named if n is not None]
+        others = ", ".join(name for name, n in named if n is None)
+        if others:
+            items.append((NEUTRAL, True, S.FACE_LEGEND_OTHER.format(names=others), False))
+        if None in groups:
+            items.append((NEUTRAL, False, S.FACE_LEGEND_NONE, False))
         if any(not info.wired for info in self.pins.values()):
-            items.append((None, S.FACE_LEGEND_HOLLOW, True))
+            items.append(("canvas.block", False, S.FACE_LEGEND_HOLLOW, True))
         return items
 
     def _legend_layout(self, width: float, top: float) -> tuple[list[tuple[QRectF, int]], float]:
@@ -187,8 +259,9 @@ class PinFaceView(QWidget):
         gap = float(current_theme().space(8))
         x, y = 0.0, top
         out: list[tuple[QRectF, int]] = []
-        for k, (_, text, _) in enumerate(self._legend_items()):
+        for k, (_, _, text, _) in enumerate(self.legend_items()):
             w = line + fm.horizontalAdvance(" ") + fm.horizontalAdvance(text)
+            w = min(w, max(width, line))  # a longer entry is cut with "…" (its tooltip names it)
             if x > 0 and x + w > width:
                 x, y = 0.0, y + line
             out.append((QRectF(x, y, w, line), k))
@@ -238,10 +311,17 @@ class PinFaceView(QWidget):
         return self._centres().get(pin)
 
     # ---- painting -----------------------------------------------------------------------------
-    def _fill(self, info: PinInfo | None) -> str:
-        if info is None or info.group is None:
-            return "canvas.splice"
-        return FACE_TOKENS[self.slots[info.group]]
+    def fill_of(self, pin: str) -> str:
+        """The fill token of a pin (see `swatch`)."""
+        info = self.pins.get(pin)
+        return self.swatch(info.group if info is not None else None)[0]
+
+    @staticmethod
+    def _pen(colour: QColor, width: float, dashed: bool) -> QPen:
+        pen = QPen(colour, width)
+        if dashed:
+            pen.setStyle(Qt.PenStyle.DashLine)
+        return pen
 
     def _ink_on(self, token: str) -> str:
         """The text colour on a fill: ink or block, whichever reads better."""
@@ -297,15 +377,15 @@ class PinFaceView(QWidget):
         ring = max(radius * 0.28, 1.5)
         for pin, c in centres.items():
             info = self.pins.get(pin)
-            token = self._fill(info)
+            token, dashed = self.swatch(info.group if info is not None else None)
             if info is not None and not info.wired:  # hollow: a ring of the group colour
-                edge = token if info.group is not None else "wire.none"
-                painter.setPen(QPen(theme.color(edge), ring))
+                edge = token if token != NEUTRAL else "wire.none"
+                painter.setPen(self._pen(theme.color(edge), ring, dashed))
                 painter.setBrush(theme.color("canvas.block"))
                 painter.drawEllipse(c, radius - ring / 2, radius - ring / 2)
                 text = "canvas.ink"
             else:
-                painter.setPen(QPen(theme.color("canvas.ink"), 1.0))
+                painter.setPen(self._pen(theme.color("canvas.ink"), 1.5 if dashed else 1.0, dashed))
                 painter.setBrush(theme.color(token))
                 painter.drawEllipse(c, radius, radius)
                 text = self._ink_on(token)
@@ -322,25 +402,25 @@ class PinFaceView(QWidget):
         theme = current_theme()
         painter.setFont(self._legend_font())
         fm = QFontMetricsF(self._legend_font())
-        items = self._legend_items()
+        items = self.legend_items()
         rects, _ = self._legend_layout(width, top)
         for rect, k in rects:
-            slot, text, hollow = items[k]
+            token, dashed, text, hollow = items[k]
             r = fm.height() * 0.32
             c = QPointF(rect.x() + fm.height() / 2, rect.center().y())
-            token = FACE_TOKENS[slot] if slot is not None else "canvas.splice"
             if hollow:
                 painter.setPen(QPen(theme.color("canvas.ink"), max(r * 0.4, 1.5)))
                 painter.setBrush(theme.color("canvas.block"))
             else:
-                painter.setPen(QPen(theme.color("canvas.ink"), 1.0))
+                painter.setPen(self._pen(theme.color("canvas.ink"), 1.0, dashed))
                 painter.setBrush(theme.color(token))
             painter.drawEllipse(c, r, r)
             painter.setPen(theme.color("text.secondary"))
-            text_rect = QRectF(
-                rect.x() + fm.height() + fm.horizontalAdvance(" "), rect.y(), width, rect.height()
-            )
-            painter.drawText(text_rect, int(Qt.AlignmentFlag.AlignVCenter), text)
+            left = rect.x() + fm.height() + fm.horizontalAdvance(" ")
+            room = max(rect.right() - left, 1.0)
+            shown = fm.elidedText(text, Qt.TextElideMode.ElideRight, room)
+            text_rect = QRectF(left, rect.y(), room + 1, rect.height())
+            painter.drawText(text_rect, int(Qt.AlignmentFlag.AlignVCenter), shown)
 
     # ---- pointer ------------------------------------------------------------------------------
     def event(self, event: QEvent) -> bool:
@@ -450,6 +530,7 @@ class FacePanel(QWidget):
         doc = self.store.doc
         signals = doc.signals(self.cid)
         table = self.roles()
+        classes = pin_classes(self.store, self.cid)
         out: dict[str, PinInfo] = {}
         for pin in layout.names():
             stated = doc.meta.pin(self.cid, pin).role
@@ -462,6 +543,9 @@ class FacePanel(QWidget):
                 lines.append(S.FACE_TIP_ROLE.format(role=stated))
             elif auto:
                 lines.append(S.FACE_TIP_ROLE_AUTO.format(role=auto))
+            group = group_of(classes.get(pin), signal)
+            if group is not None and group.kind == "role":
+                lines.append(S.FACE_TIP_CLASS.format(klass=group.name))
             wires = doc.wires_at(self.cid, pin)
             for w in wires:
                 far = (
@@ -473,7 +557,7 @@ class FacePanel(QWidget):
                 lines.append(S.FACE_TIP_END.format(end=end, wire=w.id))
             if not wires:
                 lines.append(S.FACE_TIP_NO_WIRE)
-            out[pin] = PinInfo(group_of(stated or auto, signal), bool(wires), "\n".join(lines))
+            out[pin] = PinInfo(group, bool(wires), "\n".join(lines))
         return out
 
     def refresh(self) -> None:
@@ -497,12 +581,12 @@ class FacePanel(QWidget):
         self.side_box.blockSignals(False)
         face = face_places(layout, self.side, self.insert or "pin")
         if self.insert is None:
-            title = S.FACE_TITLE_UNKNOWN.format(side=S.FACE_SIDES[self.side], cid=self.cid)
+            title = S.FACE_TITLE_UNKNOWN.format(cid=self.cid)
         else:
-            title = S.FACE_TITLE.format(
-                side=S.FACE_SIDES[self.side], cid=self.cid, insert=S.FACE_INSERTS[self.insert]
-            )
-        self.picture.set_face(face, title, self._pin_info(layout))
+            title = S.FACE_TITLE.format(cid=self.cid, insert=S.FACE_INSERTS[self.insert])
+        side = S.FACE_SIDES[self.side]
+        described = S.FACE_DESCRIPTION.format(side=side, title=title)
+        self.picture.set_face(face, title, self._pin_info(layout), described)
         loose = sorted((p for p in doc.pins(self.cid) if layout.row_of(p) is None), key=natural_key)
         self.not_in_rows.setText(S.FACE_NOT_IN_ROWS.format(pins=", ".join(loose)) if loose else "")
         self.not_in_rows.setVisible(bool(loose))
@@ -543,4 +627,4 @@ class FacePanel(QWidget):
         self.store.select(ids)
 
 
-__all__ = ["VIEW_KEY", "FacePanel", "PinFaceView", "side_of", "view_of"]
+__all__ = ["VIEW_KEY", "FacePanel", "PinFaceView", "pin_classes", "side_of", "view_of"]

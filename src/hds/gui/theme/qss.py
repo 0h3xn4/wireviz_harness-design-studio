@@ -59,6 +59,7 @@ QMenu::item {{ padding: {s4} {s16} {s4} {s8}; border-radius: {r_ctl}; }}
 QMenu::item:selected {{ background: {c("bg.hover")}; }}
 QMenu::item:disabled {{ color: {c("text.muted")}; }}
 QMenu::icon {{ padding-left: {s8}; }}
+QMenu::icon:checked {{ background: {c("bg.selected")}; border: 1px solid {c("accent")}; border-radius: {px(3)}; }}
 QMenu::separator {{ height: 1px; background: {c("border.subtle")}; margin: {s4} {s8}; }}
 QStatusBar {{ background: {c("bg.surface")}; color: {c("text.secondary")}; border-top: 1px solid {c("border.subtle")}; }}
 QStatusBar::item {{ border: none; }}

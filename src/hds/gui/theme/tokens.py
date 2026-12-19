@@ -54,12 +54,14 @@ LIGHT: Final[dict[str, str]] = {
     "canvas.drop": "#AE8400",  # the drop target under the pointer
     "wire.casing": "#16181D",  # the thin outline that keeps a white or yellow wire visible
     "wire.none": "#646A72",  # a wire without a colour code
-    "face.1": "#0072B2",  # the colour groups of the pin face view (R101): fills, not meanings
-    "face.2": "#D55E00",
-    "face.3": "#009E73",
-    "face.4": "#E69F00",
+    # the signal names of the pin face view (R101): fills, not meanings; kept apart from the
+    # role classes below, which colour the roles on the face (VIS4-03)
+    "face.1": "#E69F00",
+    "face.2": "#1BBBBB",
+    "face.3": "#A040C8",
+    "face.4": "#F0E442",
     "face.5": "#CC79A7",
-    "face.6": "#56B4E9",
+    "face.6": "#8A6328",
     # the role classes of the connection overview (R102, TPL-07): the bench convention; the
     # label of each line names its class, and an unknown class is dashed
     "class.power": "#C8102E",
@@ -102,12 +104,12 @@ DARK: Final[dict[str, str]] = {
     "canvas.drop": "#8A6600",
     "wire.casing": "#A1A8B3",
     "wire.none": "#868E99",
-    "face.1": "#56B4E9",
-    "face.2": "#E69F00",
-    "face.3": "#22B387",
-    "face.4": "#F0783C",
+    "face.1": "#E69F00",
+    "face.2": "#1BBBBB",
+    "face.3": "#6A3FD0",
+    "face.4": "#F0E442",
     "face.5": "#D58AB4",
-    "face.6": "#F0E442",
+    "face.6": "#8A5928",
     "class.power": "#FF5C5E",
     "class.return": "#E7E9EC",  # "black" on a dark canvas: the ink
     "class.signal": "#3DD68C",
@@ -173,12 +175,22 @@ CATEGORY_TOKENS: Final[tuple[str, ...]] = (
     "accent",
 )
 CATEGORY_DELTA_E: Final[float] = 20.0  # the least CIEDE2000 distance between two categories
-# The colour groups of the pin face view (R101): the fill of a pin by its role or signal name, in
-# the order the groups first appear on the face. They tell the groups apart (CIEDE2000 20 or more
-# for normal sight); the legend and the tooltip name each group, so colour is never the only
-# carrier. A pin number on a fill is drawn in `canvas.ink` or `canvas.block`, whichever reaches
-# 4.5:1 (tests/test_theme_tokens.py). They carry no engineering meaning.
+# The face palette of the pin face view (R101): the fill of a pin by its signal name, when its net
+# has no role class, in the order the names first appear on the face; a role class has its own
+# colour (`class.*`, as in the connection overview: VIS4-03), and a name past the sixth gets the
+# neutral fill with a dashed outline, so that no colour stands for two groups. The palette colours
+# stay CIEDE2000 20 or more apart from each other and from the role classes, the neutral fill, the
+# block and the accent (normal sight); the legend and the tooltip name each group, so colour is
+# never the only carrier. A pin number on a fill is drawn in `canvas.ink` or `canvas.block`,
+# whichever reaches 4.5:1 (tests/test_theme_tokens.py). They carry no engineering meaning.
 FACE_TOKENS: Final[tuple[str, ...]] = tuple(f"face.{n}" for n in range(1, 7))
+# the colours a face palette colour must stay apart from (see above)
+FACE_APART_FROM: Final[tuple[str, ...]] = (
+    *(f"class.{k}" for k in ("power", "return", "signal", "shield", "unknown")),
+    "canvas.splice",
+    "canvas.block",
+    "accent",
+)
 
 # ---- type, space, shape -------------------------------------------------------------------------
 
