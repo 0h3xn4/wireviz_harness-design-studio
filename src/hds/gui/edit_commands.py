@@ -453,7 +453,10 @@ class EditCommands(ProjectCommands):
             self.harness_page.setCurrentWidget(self.overview if on else self.canvas)
             (self.overview if on else self.canvas).setFocus(Qt.FocusReason.OtherFocusReason)
         self.filter_box.setVisible(not self.store.is_empty and not on)
-        self.show_message(S.OVERVIEW_SHOWN if on else S.OVERVIEW_HIDDEN)
+        if on and self.store.is_empty:  # no line to click on the start card (VIS4-23)
+            self.show_message(S.OVERVIEW_NO_HARNESS)
+        else:
+            self.show_message(S.OVERVIEW_SHOWN if on else S.OVERVIEW_HIDDEN)
 
     def start_wire(self) -> None:
         """Wire mode on the canvas: click (or drag from) a pin, then a second pin. The pressed

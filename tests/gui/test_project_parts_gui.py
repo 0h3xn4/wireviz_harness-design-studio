@@ -101,7 +101,7 @@ def test_replace_shows_the_change_list_then_writes(window: MainWindow, folder: P
     assert dialog.outcome.text().startswith(
         S.PPARTS_DONE.format(old="GEN-MD09-F", new="EX-MD09-F", names="A, B")
     )
-    assert _cells(dialog, 0)[5] == ""  # no generic part left
+    assert _cells(dialog, 0)[5] == S.NO  # no generic part left
 
 
 def test_the_open_harness_changes_in_one_undo_step(window: MainWindow, folder: Path) -> None:
@@ -179,4 +179,4 @@ def test_the_question_names_the_wires_left_with_their_reason(tmp_path: Path) -> 
     text = change_text(plan)
     assert "cable W1: mpn (not given) -> EX-W" in text
     assert S.PPARTS_KEPT.format(line="wire W2:1: part_id GEN-W kept: W2 is a 2-wire cable") in text
-    assert plan.summary().endswith("1 item(s) left")
+    assert plan.summary().endswith("1 item left")

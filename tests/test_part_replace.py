@@ -90,7 +90,7 @@ def test_the_plan_lists_the_changes_and_writes_nothing(tmp_path: Path) -> None:
     assert plan.new_is_part == ["A", "B", "C"]
     assert "connector J1: pn GEN-MD09-F -> EX-MD09-F" in plan.changes[0].lines
     assert "connector J1: sidecar part_id GEN-MD09-F -> EX-MD09-F" in plan.changes[1].lines
-    assert plan.summary() == "GEN-MD09-F -> EX-MD09-F: 3 items in 2 harness(es)"
+    assert plan.summary() == "GEN-MD09-F -> EX-MD09-F: 3 items in 2 harnesses"
     assert {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file()} == before
 
 
@@ -312,7 +312,7 @@ def test_a_typed_wire_part_is_written_as_the_mpn_never_dropped(tmp_path: Path) -
     assert not [ln for ln in change.lines if "W3" in ln]
     (why,) = change.refused
     assert why.startswith("wire W3:1: part_id GEN-W24 kept:") and "parts.json" in why
-    assert plan.summary() == "GEN-W24 -> EX-W24-RD: 3 items in 1 harness(es); 1 item(s) left"
+    assert plan.summary() == "GEN-W24 -> EX-W24-RD: 3 items in 1 harness; 1 item left"
     write_replace(plan)
     data = _yml(folder / "D.yml")["cables"]
     assert data["W1"]["mpn"] == "EX-W24-RD" and data["W2"]["mpn"] == "EX-W24-RD"
@@ -356,4 +356,4 @@ def test_the_command_prints_the_mpn_lines_and_the_items_left(
     assert "keep the old part" in captured.err
     assert "  cable W2: mpn (not given) -> EX-W24-RD" in out
     assert "  left: wire W3:1: part_id GEN-W24 kept:" in out
-    assert "3 items in 1 harness(es); 1 item(s) left" in out
+    assert "3 items in 1 harness; 1 item left" in out

@@ -43,9 +43,11 @@ class Answers:
     def __init__(self, *answers: bool) -> None:
         self.answers = list(answers)
         self.asked: list[tuple[str, str, str]] = []
+        self.details: list[str] = []
 
-    def __call__(self, title: str, text: str, go: str) -> bool:
+    def __call__(self, title: str, text: str, go: str, details: str = "") -> bool:
         self.asked.append((title, text, go))
+        self.details.append(details)
         return self.answers.pop(0) if self.answers else False
 
 
@@ -136,7 +138,9 @@ def test_profile_and_parts_import_ask_first(
     source.write_text("part_id,description\nP1,a part\n")
     assert d.import_parts(source) is None
     assert not (tmp_path / "parts.json").exists()
-    assert len(no.asked) == 2 and str(source) in no.asked[1][1]
+    # the file names in the question, the full paths in its details (VIS4-29)
+    assert len(no.asked) == 2 and "parts.csv" in no.asked[1][1]
+    assert str(source) in no.details[1]
 
 
 # ---- AUD-33, AUD-23: the Preview ---------------------------------------------------------------
