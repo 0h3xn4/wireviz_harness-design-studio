@@ -60,7 +60,11 @@ QTY_MULTIPLIERS = {
 
 T = TypeVar("T")
 
-JOINT_INPUTS = (2, 16)  # the fewest and the most inputs of a joint
+# The fewest and the most inputs and outputs of a joint (`add_solder_joint`), and the fewest pins
+# in all: a joint of one input and one output is a splice of two wires (`add_splice`).
+JOINT_INPUTS = (1, 64)
+JOINT_OUTPUTS = (1, 64)
+JOINT_MIN_PINS = 3
 
 # The WireViz keys of the gauge and of the length of a cable: a wire takes them along.
 GAUGE_KEYS = ("gauge", "gauge_unit", "show_equiv")

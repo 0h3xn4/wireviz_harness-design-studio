@@ -17,8 +17,10 @@
   connector while the menu is open. A block that is not a `style: simple` splice also has the
   check item "Treat as solder joint" (`HarnessDoc.set_joint`, one undo step): all pins of the
   connector are then one node, for example an imported lap splice part.
-- A solder joint (`HarnessDoc.add_solder_joint`) is a block with its pins IN1… and OUT, without
-  the "+ pin" row: its pins are fixed.
+- A solder joint (`HarnessDoc.add_solder_joint`) is a block with its pins IN1… and OUT (or
+  OUT1, OUT2, … for several outputs), without the "+ pin" row. Its menu has "Add input", "Add
+  output", "Remove input" and "Remove output" (`change_joint`, one undo step each); a pin with
+  wires is not removed, and the message names its wires.
 - `free_offset` finds a place where new blocks cover no block (Paste).
 - Ctrl+wheel zooms, the middle button pans, `fit()` shows all.
 - `set_filter()` (the Show box of the Harness tab) fades what one pin role, connector or cable
@@ -80,6 +82,7 @@ from hds.gui import strings as S
 from hds.gui.commands import (
     DocStore,
     apply_pigtail_colours,
+    change_joint_pins,
     conn_id,
     pin_id,
     split_id,
@@ -89,7 +92,7 @@ from hds.gui.lookup import FilterOption, filter_items
 from hds.gui.theme import current_theme
 from hds.gui.theme.tokens import RADIUS_CONTROL
 from hds.meta import Point
-from hds.yaml_writer import HarnessDoc
+from hds.yaml_writer import JOINT_MIN_PINS, HarnessDoc
 
 ROW = 20.0  # height of one pin row
 HEAD = 26.0  # height of the block title
@@ -673,6 +676,14 @@ class HarnessCanvas(QGraphicsView):
         self.joint_action.setCheckable(True)
         self.joint_action.setToolTip(S.TREAT_AS_JOINT_TIP)
         self.joint_action.triggered.connect(self._joint_toggled)
+        # Add input, Add output, Remove input, Remove output: in the menu of a solder joint
+        self.joint_pin_actions: dict[tuple[str, bool], QAction] = {}
+        for key, text in S.JOINT_PIN_ACTIONS.items():
+            action = QAction(text, self)
+            action.setObjectName(f"action_{'add' if key[1] else 'remove'}_joint_{key[0]}")
+            action.setToolTip(S.JOINT_PIN_TIPS[key])
+            action.triggered.connect(lambda _on=False, k=key: self._joint_pin(*k))
+            self.joint_pin_actions[key] = action
         # Apply pigtail colours: in the menu of a block whose connector has a pigtail code (R94)
         self.pigtail_action = QAction(S.APPLY_PIGTAIL, self)
         self.pigtail_action.setObjectName("action_apply_pigtail")
@@ -1603,9 +1614,24 @@ class HarnessCanvas(QGraphicsView):
             menu.addSeparator()
             self.joint_action.setChecked(doc.is_joint(item.cid))
             menu.addAction(self.joint_action)
+        sides = doc.joint_sides(item.cid)
+        if sides is not None:  # a solder joint of IN… and OUT… pins (R96)
+            for (side, add), action in self.joint_pin_actions.items():
+                fewer = len(sides[side == "output"]) > 1 and sum(map(len, sides)) > JOINT_MIN_PINS
+                action.setEnabled(add or fewer)  # the doc refuses the rest with a message
+                menu.addAction(action)
         if doc.meta.connector(item.cid).pigtail:  # a factory pigtail (R94)
             menu.addAction(self.pigtail_action)
         return menu
+
+    def change_joint(self, cid: str, side: str, add: bool) -> str | None:
+        """Add one input or output (`side`) to joint `cid`, or remove its last one, in one undo
+        step (`hds.gui.commands.change_joint_pins`). Returns the pin, or None."""
+        return change_joint_pins(self.store, cid, side, add)
+
+    def _joint_pin(self, side: str, add: bool) -> None:
+        if self.menu_cid is not None:
+            self.change_joint(self.menu_cid, side, add)
 
     def set_joint(self, cid: str, on: bool) -> bool:
         """Treat connector `cid` as a solder joint (`on`: all its pins are one node) or as a

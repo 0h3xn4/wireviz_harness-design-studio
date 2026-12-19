@@ -21,7 +21,7 @@ connectors:
     pinlabels: [+SA, SENSE_SA, '', RTN_SA]
   S1:
     type: Solder joint
-    pins: [IN1, IN2, OUT]
+    pins: [IN1, IN2, OUT1, OUT2]
     pn: FS-SJ
     manufacturer: EXAMPLE
     mpn: EX-SJ-3
@@ -32,7 +32,7 @@ connectors:
     manufacturer: EXAMPLE
     mpn: EX-DS09P-BS
     pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
-    pinlabels: [+SA, '', RTN_SA, '', '', '', '', '', '']
+    pinlabels: [+SA, '', RTN_SA, '', +SA, '', '', '', '']
 cables:
   W1:
     category: bundle
@@ -48,11 +48,11 @@ cables:
   W2:
     category: bundle
     type: Wire bundle
-    pn: [FS-W075]
-    manufacturer: [EXAMPLE]
-    mpn: [EX-W075]
-    wirecount: 1
-    colors: [RD]
+    pn: [FS-W075, FS-W075]
+    manufacturer: [EXAMPLE, EXAMPLE]
+    mpn: [EX-W075, EX-W075]
+    wirecount: 2
+    colors: [RD, RD]
     gauge: 0.75 mm2
     length: 0.1
     length_unit: m
@@ -63,6 +63,6 @@ connections:
 - - SAS_OUT: [4]
   - W1: [3]
   - PCDU_J7: [3]
-- - S1: [OUT]
-  - W2: [1]
-  - PCDU_J7: [1]
+- - S1: [OUT1, OUT2]
+  - W2: [1, 2]
+  - PCDU_J7: [1, 5]

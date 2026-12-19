@@ -384,24 +384,25 @@ class EditCommands(ProjectCommands):
 
     # ---- solder joint -----------------------------------------------------------------------
     def ask_solder_joint(self) -> JointDialog:
-        """Insert > Add solder joint…: the number of inputs, then Add."""
+        """Insert > Add solder joint…: the number of inputs and outputs, then Add."""
         dialog = self._dialog("solder_joint", lambda: JointDialog(self.add_solder_joint, self))
         assert isinstance(dialog, JointDialog)
         return dialog
 
-    def add_solder_joint(self, inputs: int = 2) -> str | None:
-        """A new solder joint with `inputs` inputs and one output (`HarnessDoc.add_solder_joint`)
-        in one undo step, placed and selected. Returns its name."""
+    def add_solder_joint(self, inputs: int = 2, outputs: int = 1) -> str | None:
+        """A new solder joint with `inputs` inputs and `outputs` outputs
+        (`HarnessDoc.add_solder_joint`) in one undo step, placed and selected. Returns its
+        name."""
 
         def edit(doc: HarnessDoc) -> str:
-            cid = doc.add_solder_joint(inputs)
+            cid = doc.add_solder_joint(inputs, outputs)
             place_new(doc, cid)
             return cid
 
-        cid = self.store.apply(S.UNDO_ADD_JOINT.format(n=inputs), edit)
+        cid = self.store.apply(S.UNDO_ADD_JOINT.format(n=inputs, m=outputs), edit)
         if cid is not None:
             self.store.select([conn_id(cid)])
-            self.show_message(S.ADDED_JOINT.format(cid=cid, n=inputs))
+            self.show_message(S.ADDED_JOINT.format(cid=cid, n=inputs, m=outputs))
         return cid
 
     def zoom(self, how: Literal["in", "out", "fit"]) -> None:

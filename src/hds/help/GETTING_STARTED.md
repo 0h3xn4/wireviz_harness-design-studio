@@ -426,14 +426,14 @@ The rules need team values: derating factors, ampacity tables, the shield concep
 
 1. Select **Design > Config and parts…**.
 2. Choose a folder, for example `demo/config`. Keep it next to the harness file, so that **Open** finds it the next time.
-3. Click **Write ECSS profile** to write the opt-in values of ECSS-Q-ST-30-11C as placeholders. Or click **Use folder** for a folder that you filled in before.
+3. Choose a profile in the list and click **Write profile** to write its opt-in values as placeholders: `ecss-q-st-30-11c` (derating and segregation values of ECSS-Q-ST-30-11C) or `mil-dtl-83513` (the contact rating of Micro-D connectors, 3 A, as a family in `parts.json`). Or click **Use folder** for a folder that you filled in before.
 4. Click **Import parts…** to merge a parts list (CSV, TSV, JSON or XLSX) into `parts.json`.
 5. To change one value, choose the key in **Key** (for example `derating.contact_current_factor`), type the value in **Value** and click **Set**. Click **Unset** to remove the key. A value that the rules cannot use is refused, and the window says why.
 6. Type where a value comes from in **Source** (for example `ECSS-Q-ST-30-11C Table 6-10`) before you click **Set**: it goes into `_sources` of the file, next to the value. The keys of `library.json` (the library folder, the connectors that **Devices…** leaves out, the KiCad settings) are in **Key** too.
 
 A kind folder (`config/kinds/<KIND>/`) is a config folder of its own: choose it in the folder field to set its values, for example `plan.label_format` of the bench cables.
 
-The config files are shared by every harness that uses the folder. So **Set**, **Unset**, **Write ECSS profile** and **Import parts…** ask before they write. The question names the file and the old and the new value, and says when a change marks a file as reviewed. A folder that does not exist is made only after you click **Create folder**. Only **Use folder** changes the folder that the rules use. When you write into another folder, the window says which folder the rules still use.
+The config files are shared by every harness that uses the folder. So **Set**, **Unset**, **Write profile** and **Import parts…** ask before they write. The question names the file and the old and the new value, and says when a change marks a file as reviewed. A folder that does not exist is made only after you click **Create folder**. Only **Use folder** changes the folder that the rules use. When you write into another folder, the window says which folder the rules still use.
 
 A file with `"placeholder": true` is not reviewed yet. The rules do not use it. Review the values, then set `placeholder` to `false` (for example the key `derating.placeholder` with the value `false`).
 
@@ -564,6 +564,14 @@ To start from the opt-in ECSS profile:
 ```
 harness-design-studio config config --apply-profile ecss-q-st-30-11c
 ```
+
+To give every Micro-D contact (MPN `M83513/*`) the rating of MIL-DTL-83513, 3 A, without listing each part number:
+
+```
+harness-design-studio config config --apply-profile mil-dtl-83513
+```
+
+It writes the family `Micro-D (MIL-DTL-83513)` into `families` of `parts.json`. Add the part numbers of your makers to its `match` (key `parts.families`). See [Contact ratings by connector family](META_FORMAT.md#contact-ratings-by-connector-family).
 
 To import a parts list:
 

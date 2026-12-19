@@ -9,7 +9,8 @@
   text without `CLIPBOARD_MARK`, or with bad data, changes nothing and tells why.
 - Group into one cable, Group into a bundle and Ungroup cable (Wires tab and the menu of a wire
   on the canvas), each ONE undo step.
-- Add solder joint…: a small dialog with the number of inputs; the canvas shows the pins.
+- Add solder joint…: a small dialog with the number of inputs and outputs; the canvas shows the
+  pins.
 - Connect pins… in the menu of a connector (that connector is From) and in the toolbar.
 - The Quantity field of the library window adds that many connectors in ONE undo step."""
 
@@ -23,7 +24,7 @@ import pytest
 import yaml
 from PySide6.QtCore import QPoint
 from PySide6.QtGui import QGuiApplication, QKeySequence
-from PySide6.QtWidgets import QApplication, QLineEdit, QToolButton, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QMenu, QToolButton, QWidget
 
 from hds.clipboard import CLIPBOARD_MARK, copy_items
 from hds.gui import strings as S
@@ -323,7 +324,12 @@ def test_add_solder_joint_shows_its_pins_and_is_one_undo_step(
     store = _filled(window).store
     dialog = window.ask_solder_joint()
     assert isinstance(dialog, JointDialog) and dialog.isVisible() and not dialog.isModal()
-    assert (dialog.inputs.minimum(), dialog.inputs.maximum(), dialog.inputs.value()) == (2, 16, 2)
+    assert (dialog.inputs.minimum(), dialog.inputs.maximum(), dialog.inputs.value()) == (1, 64, 2)
+    assert (dialog.outputs.minimum(), dialog.outputs.maximum(), dialog.outputs.value()) == (
+        1,
+        64,
+        1,
+    )
     dialog.inputs.setValue(4)
     cid = dialog.submit()
     assert cid is not None and not dialog.isVisible()
@@ -339,6 +345,97 @@ def test_add_solder_joint_shows_its_pins_and_is_one_undo_step(
     _check_pure(tmp_path, store.doc)
     store.undo_stack.undo()
     assert cid not in store.doc.connectors
+
+
+def test_the_dialog_asks_inputs_and_outputs_and_the_undo_names_both(
+    window: MainWindow, tmp_path: Path
+) -> None:
+    """R96: 14 inputs and 2 outputs in one joint; the undo text and the message name both."""
+    store = _filled(window).store
+    dialog = window.ask_solder_joint()
+    labels = [w.text() for w in dialog.findChildren(QLabel)]
+    assert S.JOINT_INPUTS in labels and S.JOINT_OUTPUTS in labels
+    dialog.inputs.setValue(1)
+    assert dialog.outputs.value() == 2  # at least 3 pins: one in, one out is a splice
+    dialog.inputs.setValue(14)
+    cid = dialog.submit()
+    assert cid is not None and store.undo_stack.count() == 1
+    assert store.doc.pins(cid)[-3:] == ["IN14", "OUT1", "OUT2"]
+    assert store.undo_stack.undoText() == S.UNDO_ADD_JOINT.format(n=14, m=2)
+    assert window.statusBar().currentMessage() == S.ADDED_JOINT.format(cid=cid, n=14, m=2)
+    QApplication.processEvents()
+    assert {"OUT1", "OUT2"} <= {p for p, _ in window.canvas.block(cid).dots}
+    _check_pure(tmp_path, store.doc)
+    # the next time the dialog starts again at 2 inputs and 1 output
+    dialog = window.ask_solder_joint()
+    assert (dialog.inputs.value(), dialog.outputs.value()) == (2, 1)
+
+
+def _joint_menu(window: MainWindow, cid: str) -> QMenu:
+    canvas = window.canvas
+    QApplication.processEvents()
+    pos = canvas.mapFromScene(canvas.block(cid).sceneBoundingRect().center())
+    menu = canvas.block_menu(pos)
+    assert menu is not None and canvas.menu_cid == cid
+    return menu
+
+
+def test_add_output_in_the_menu_of_a_joint_is_one_undo_step(window: MainWindow) -> None:
+    store = _filled(window).store
+    cid = window.add_solder_joint(2, 1)
+    assert cid is not None
+    assert store.apply("wire", lambda d: d.add_wire((cid, "OUT"), ("J3", "1")))
+    store.undo_stack.clear()
+    canvas = window.canvas
+    menu = _joint_menu(window, cid)
+    actions = canvas.joint_pin_actions
+    assert all(a in menu.actions() for a in actions.values())
+    assert not actions[("output", False)].isEnabled()  # one output: nothing to remove
+    assert not actions[("input", False)].isEnabled()  # 3 pins: the fewest
+    actions[("output", True)].trigger()
+    canvas.menu_cid = None
+    menu.deleteLater()
+    assert store.doc.pins(cid) == ["IN1", "IN2", "OUT1", "OUT2"]
+    assert [w.to_connector for w in store.doc.wires_at(cid, "OUT1")] == ["J3"]  # it followed
+    assert store.undo_stack.count() == 1
+    assert store.undo_stack.undoText() == S.UNDO_JOINT_PIN.format(action="Add output", cid=cid)
+    message = S.JOINT_PIN_DONE[True].format(pin="OUT2", cid=cid, n=2, m=2)
+    assert window.statusBar().currentMessage() == message
+    QApplication.processEvents()
+    assert {"OUT1", "OUT2"} <= {p for p, _ in canvas.block(cid).dots}
+    # remove the output with a wire: refused, the message names the wire
+    assert canvas.change_joint(cid, "output", False) == "OUT2"
+    assert store.doc.pins(cid) == ["IN1", "IN2", "OUT"]
+    store.undo_stack.undo()
+    assert store.apply("wire", lambda d: d.add_wire((cid, "OUT2"), ("J3", "2")))
+    wire = store.doc.wires_at(cid, "OUT2")[0].id
+    assert canvas.change_joint(cid, "output", False) is None
+    assert wire in window.statusBar().currentMessage()
+    assert store.doc.pins(cid) == ["IN1", "IN2", "OUT1", "OUT2"]
+    store.undo_stack.undo()
+    store.undo_stack.undo()
+    assert store.doc.pins(cid) == ["IN1", "IN2", "OUT"]
+    # a connector that is not a joint has no such items
+    menu = _joint_menu(window, "J3")
+    assert not set(actions.values()) & set(menu.actions())
+    canvas.menu_cid = None
+    menu.deleteLater()
+
+
+def test_the_inspector_of_a_joint_adds_an_input(window: MainWindow) -> None:
+    store = _filled(window).store
+    cid = window.add_solder_joint(3, 2)
+    assert cid is not None
+    QApplication.processEvents()
+    buttons = window.inspector.joint_buttons
+    assert set(buttons) == {"input", "output"}
+    assert buttons["input"].text() == S.JOINT_PIN_ACTIONS[("input", True)]
+    buttons["input"].click()
+    assert store.doc.pins(cid) == ["IN1", "IN2", "IN3", "IN4", "OUT1", "OUT2"]
+    assert store.undo_stack.undoText() == S.UNDO_JOINT_PIN.format(action="Add input", cid=cid)
+    store.select([conn_id("J1")])
+    QApplication.processEvents()
+    assert not window.inspector.joint_buttons  # a connector has none
 
 
 def test_the_joint_is_in_the_toolbar_and_the_insert_menu(window: MainWindow) -> None:
