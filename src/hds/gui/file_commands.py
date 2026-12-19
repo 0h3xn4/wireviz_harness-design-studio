@@ -43,7 +43,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.edit_dialogs import ConnectPinsDialog, NewHarnessDialog
-from hds.gui.harness_canvas import LabelRule
+from hds.gui.harness_canvas_items import LabelRule
 from hds.gui.icons import icon
 from hds.gui.inspector import set_connector_meta, set_harness_meta
 from hds.gui.pin_table import built_in_words

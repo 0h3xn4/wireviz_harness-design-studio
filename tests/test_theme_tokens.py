@@ -241,7 +241,8 @@ def test_category_colours_stay_apart_for_colour_blind_people(theme: str) -> None
 
 def test_the_canvas_paints_the_pin_states_in_the_category_colours() -> None:
     """Each category token is painted by the canvas, so the set is the one on the screen."""
-    text = (GUI / "harness_canvas.py").read_text(encoding="utf-8")
+    # the canvas and its layers and items (R108)
+    text = "".join(p.read_text(encoding="utf-8") for p in sorted(GUI.glob("harness_canvas*.py")))
     for token in CATEGORY_TOKENS:
         assert f'"{token}"' in text, token
     assert CATEGORY_DELTA_E == 20.0
