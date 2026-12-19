@@ -2235,8 +2235,9 @@ OVERVIEW_SHOWN: Final = "Connection overview: click a line to select its wires"
 OVERVIEW_HIDDEN: Final = "Wire canvas"
 EXPORT_OVERVIEW: Final = "Connection overview (PDF)"
 EXPORT_OVERVIEW_TIP: Final = (
-    "Also write <harness>.overview.pdf: one A3 page with the wires grouped by signal, the "
-    "joints, the connector labels, item numbers and pin faces; the plan names it "
+    "Also write <harness>.overview.pdf: one A3 page with the wires grouped by end pair and "
+    "role class, the joints, the connector labels, item numbers and pin faces; the plan "
+    "names it "
     "(export --overview-pdf)"
 )
 FACE_TIP_PIN: Final = "Pin {pin}"
