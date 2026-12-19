@@ -1445,6 +1445,14 @@ PEXP_UNSAVED: Final = "{name} has changes that are not saved: save it first to e
 PEXP_STATE_UNSAVED: Final = "unsaved changes"
 PEXP_UNSAVED_LINE: Final = "{name}: not exported, it has changes that are not saved"
 PEXP_FILLED: Final = "its plan holds {n} written test result{s}"
+# a ticked PDF that the last export of a current harness did not write (R121): that harness is
+# ticked too, so that the bench never gets the folder without it
+PEXP_NO_PDF: Final = "its last export wrote no PDF for print"
+PEXP_NO_OVERVIEW: Final = "its last export wrote no connection overview"
+PEXP_LACKS: Final = "{n} current harness{es} {are} ticked too: {why}."
+PEXP_LACKS_PDF: Final = "the last export wrote no PDF for print"
+PEXP_LACKS_OVERVIEW: Final = "the last export wrote no connection overview"
+PEXP_LACKS_BOTH: Final = "the last export wrote no PDF for print or connection overview"
 PEXP_RUNNING: Final = "Exporting {name} ({k} of {n})…"
 PEXP_SUMMARY: Final = "What the last export did"
 PEXP_STOPPED: Final = "The export stopped: {error}"
