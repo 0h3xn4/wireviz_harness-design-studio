@@ -96,6 +96,7 @@ WINDOW_TOPICS: dict[str, Topic] = {
     "AddConnectorDialog": (_GS, "add-two-connectors"),
     "CheckDialog": (_GS, "check-the-rules"),
     "ConfigDialog": (_GS, "give-the-config-folder"),
+    "FamilyPickDialog": (_GS, "give-the-config-folder"),  # Add MPNs to families (VIS4-14)
     "ConnectDialog": (_GS, "connect-two-connectors-by-signal-names"),
     "ConnectPinsDialog": (_GS, "add-the-wires"),
     "DeviceWindow": (_GS, "add-the-connectors-of-a-device"),
