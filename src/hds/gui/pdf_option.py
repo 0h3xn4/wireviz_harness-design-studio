@@ -1,7 +1,10 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The tick *PDF for print* and its paper (roadmap R91) of the Export and Export project windows:
-off by default; the choice is remembered (QSettings `export/pdf`, `export/pdf_paper`)."""
+off by default; the choice is remembered (QSettings `export/pdf`, `export/pdf_paper`). The tick
+*Connection overview (PDF)* of the Export window (R102) is the same row with its own paper
+(`OverviewOption`, `export --overview-pdf --paper`): its paper is remembered
+(`export/overview_paper`), its tick is not, so that an export writes what it wrote before."""
 
 from __future__ import annotations
 
@@ -13,6 +16,7 @@ from hds.harness_pdf import DEFAULT_SHEET, SHEETS, SheetResult
 
 PDF_KEY = "export/pdf"
 PAPER_KEY = "export/pdf_paper"
+OVERVIEW_PAPER_KEY = "export/overview_paper"
 
 
 def _on(value: object) -> bool:
@@ -20,26 +24,38 @@ def _on(value: object) -> bool:
 
 
 class PdfOption(QWidget):
-    """A tick and a paper list in one row; each change is remembered at once."""
+    """A tick and a paper list in one row; each change is remembered at once. `tick_key` None:
+    the tick is not remembered (off when the window opens)."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        label: str = S.EXPORT_PDF,
+        tip: str = S.EXPORT_PDF_TIP,
+        name: str = "export_pdf",
+        paper_name: str = S.EXPORT_PDF_PAPER,
+        tick_key: str | None = PDF_KEY,
+        paper_key: str = PAPER_KEY,
+    ) -> None:
         super().__init__(parent)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
-        self.tick = QCheckBox(S.EXPORT_PDF)
-        self.tick.setObjectName("export_pdf")
-        self.tick.setToolTip(S.EXPORT_PDF_TIP)
+        self.tick = QCheckBox(label)
+        self.tick.setObjectName(name)
+        self.tick.setToolTip(tip)
         self.paper_box = QComboBox()
-        self.paper_box.setObjectName("export_pdf_paper")
-        self.paper_box.setAccessibleName(S.EXPORT_PDF_PAPER)
-        self.paper_box.setToolTip(S.EXPORT_PDF_PAPER)
+        self.paper_box.setObjectName(f"{name}_paper")
+        self.paper_box.setAccessibleName(paper_name)
+        self.paper_box.setToolTip(paper_name)
         self.paper_box.addItems(list(SHEETS))
         s = settings()
-        self.tick.setChecked(_on(s.value(PDF_KEY, False)))
-        paper = s.value(PAPER_KEY, DEFAULT_SHEET)
+        if tick_key is not None:
+            self.tick.setChecked(_on(s.value(tick_key, False)))
+            self.tick.toggled.connect(lambda on: settings().setValue(tick_key, bool(on)))
+        paper = s.value(paper_key, DEFAULT_SHEET)
         self.paper_box.setCurrentText(paper if paper in SHEETS else DEFAULT_SHEET)
-        self.tick.toggled.connect(lambda on: settings().setValue(PDF_KEY, bool(on)))
-        self.paper_box.currentTextChanged.connect(lambda t: settings().setValue(PAPER_KEY, t))
+        self.paper_box.currentTextChanged.connect(lambda t: settings().setValue(paper_key, t))
         row.addWidget(self.tick)
         row.addWidget(self.paper_box)
         row.addStretch(1)
@@ -51,6 +67,22 @@ class PdfOption(QWidget):
     @property
     def paper(self) -> str:
         return self.paper_box.currentText()
+
+
+class OverviewOption(PdfOption):
+    """The tick *Connection overview (PDF)* with its paper (VIS4-07 in the Workbench): A3 until
+    another paper is chosen; the paper is remembered, the tick is off when the window opens."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(
+            parent,
+            label=S.EXPORT_OVERVIEW,
+            tip=S.EXPORT_OVERVIEW_TIP,
+            name="export_overview_pdf",
+            paper_name=S.EXPORT_OVERVIEW_PAPER,
+            tick_key=None,
+            paper_key=OVERVIEW_PAPER_KEY,
+        )
 
 
 def pdf_done_line(sheet: SheetResult) -> str:

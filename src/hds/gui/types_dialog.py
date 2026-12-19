@@ -28,7 +28,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtGui import QCloseEvent, QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -62,7 +62,14 @@ from hds.block_icons import (
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_fields import FieldsDialog
-from hds.gui.dialogs import Dialog, MessageBox, _button_row, fit_placeholders, note_label
+from hds.gui.dialogs import (
+    Dialog,
+    MessageBox,
+    _button_row,
+    ask_typed,
+    fit_placeholders,
+    note_label,
+)
 from hds.gui.harness_fields import HarnessFieldsDialog
 from hds.gui.icons import swatch_icon
 from hds.gui.theme import current_theme
@@ -526,6 +533,7 @@ class TypesDialog(Dialog):
         self.table.doubleClicked.connect(lambda _i: self.edit())
         self.types = Types()
         self.new_pictures: dict[str, bytes] = {}  # the SVG files of the last form (R36)
+        self._prefix_shown: dict[int, str] = {}  # the file value each prefix field showed
         self.reload()
         self.resize(720, 460)
         name_controls(self)
@@ -535,13 +543,71 @@ class TypesDialog(Dialog):
         return str(self.section.currentData())
 
     def reload(self) -> None:
+        """Read the types again. A prefix typed and not set yet stays in its field: another
+        change of the window wrote the file and reloads, which put the file value back over it
+        (HF6-17)."""
         try:
             self.types = load_types(self.config_dir if self.config_dir.is_dir() else None)
         except TypesError as exc:
             self.outcome.setText(S.TYPES_UNREADABLE.format(error=exc))
-        self.joint_prefix.setText(self.types.joint_prefix)
-        self.splice_prefix.setText(self.types.splice_prefix)
+        for edit, value in self._prefix_values():
+            shown = self._prefix_shown.get(id(edit), edit.text())
+            if edit.text() == shown or edit.text().strip() == value:  # nothing typed, or set
+                self._show_prefix(edit, value)
         self.fill()
+
+    def _prefix_values(self) -> list[tuple[QLineEdit, str]]:
+        """Each prefix field with its value in the file."""
+        return [
+            (self.joint_prefix, self.types.joint_prefix),
+            (self.splice_prefix, self.types.splice_prefix),
+        ]
+
+    def _show_prefix(self, edit: QLineEdit, value: str) -> None:
+        edit.setText(value)
+        self._prefix_shown[id(edit)] = value
+
+    # ---- a prefix typed and not set yet (HF6-17) ---------------------------------------------
+    def typed_prefixes(self) -> list[tuple[QLineEdit, Callable[[str | None], bool]]]:
+        """The prefix fields whose text differs from the file, with their Set."""
+        sets = {id(self.joint_prefix): self.set_joint_prefix}
+        sets[id(self.splice_prefix)] = self.set_splice_prefix
+        return [
+            (edit, sets[id(edit)])
+            for edit, value in self._prefix_values()
+            if edit.text().strip() != value
+        ]
+
+    def ask_typed(self, items: str) -> str:
+        """The typed prefixes `items` are not set: "set", "discard" or "cancel" (the tests
+        answer here)."""
+        return ask_typed(self, S.TYPES_TYPED_TITLE, S.TYPES_TYPED_TEXT.format(items=items))
+
+    def may_close(self) -> bool:
+        """True when the window can go: no prefix typed and not set, or the person sets or
+        drops it (Esc, Close, the window's X, closing the Workbench), as the Config window asks
+        for a typed value."""
+        typed = self.typed_prefixes()
+        if not self.isVisible() or not typed:
+            return True
+        self.present()
+        items = "; ".join(f"{e.accessibleName()} {e.text().strip()!r}" for e, _set in typed)
+        answer = self.ask_typed(items)
+        if answer == "discard":
+            for edit, value in self._prefix_values():
+                self._show_prefix(edit, value)
+            return True
+        return answer == "set" and all(apply(edit.text()) for edit, apply in typed)
+
+    def reject(self) -> None:
+        if self.may_close():
+            super().reject()
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 (Qt name)
+        if not self.may_close():
+            event.ignore()
+            return
+        super().closeEvent(event)
 
     def fill(self) -> None:
         section = self.current_section()
@@ -722,7 +788,7 @@ class TypesDialog(Dialog):
             return False
         done = self._run(self._change(types))
         if not done:
-            self.joint_prefix.setText(self.types.joint_prefix)
+            self._show_prefix(self.joint_prefix, self.types.joint_prefix)
         return done
 
     def set_splice_prefix(self, text: str | None = None) -> bool:
@@ -736,7 +802,7 @@ class TypesDialog(Dialog):
             return False
         done = self._run(self._change(types))
         if not done:
-            self.splice_prefix.setText(self.types.splice_prefix)
+            self._show_prefix(self.splice_prefix, self.types.splice_prefix)
         return done
 
     def _prefix_row(

@@ -12,6 +12,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFileDialog
+from shiboken6 import isValid
 
 from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.blocks import BlocksError, Diagram, blocks_path, load_blocks
@@ -158,13 +159,21 @@ class ProjectCommands(FileCommands):
     def confirm_drafts(self) -> bool:
         """True when the device windows (Edit device…, New device…) can go: each one with typed
         tables that are not in the library asks Save to library / Discard / Cancel (HF4-08);
-        a waive window with a typed reason asks Waive / Discard / Cancel (HF5-29)."""
+        a waive window with a typed reason asks Waive / Discard / Cancel (HF5-29); the Config
+        window, Types… and Parts of the project with typed text ask Set / Discard / Cancel
+        (HF6-17)."""
         devices = self.dialogs.get("devices")
         if isinstance(devices, DeviceWindow) and not devices.confirm_drafts():
             return False
         config = self.dialogs.get("config")  # a value typed and not set yet (HF6-17)
         if isinstance(config, ConfigDialog) and not config.may_close():
             return False
+        # a prefix typed in Types… and a replacement typed in Parts of the project (HF6-17)
+        editor = self.system.editor
+        for typed in (getattr(editor, "types_dialog", None), self.dialogs.get("project_parts")):
+            may_close = getattr(typed, "may_close", None) if isValid(typed) else None
+            if may_close is not None and not may_close():
+                return False
         check = self.dialogs.get("check")
         return not isinstance(check, CheckDialog) or check.confirm_waiver()
 

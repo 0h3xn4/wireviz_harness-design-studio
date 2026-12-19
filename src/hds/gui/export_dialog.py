@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QCheckBox, QMessageBox, QPushButton, QWidget
+from PySide6.QtWidgets import QMessageBox, QPushButton, QWidget
 
 from hds.drc import run_drc
 from hds.export import STEPS, ExportResult, export_harness, keeps_plan, modified_outputs
@@ -25,7 +25,7 @@ from hds.gui.dialogs import (
     document_view,
     note_label,
 )
-from hds.gui.pdf_option import PdfOption, pdf_done_line
+from hds.gui.pdf_option import OverviewOption, PdfOption, pdf_done_line
 from hds.gui.theme import mark
 
 
@@ -48,9 +48,11 @@ class _ExportJob(QRunnable):
         pdf: bool = False,
         paper: str = "A3",
         force: bool = True,
+        overview_paper: str = "A3",
     ) -> None:
         super().__init__()
         self.force = force
+        self.overview_paper = overview_paper
         self.relay = relay
         self.yml = yml
         self.folder = folder
@@ -69,6 +71,7 @@ class _ExportJob(QRunnable):
                 overview_pdf=self.overview_pdf,  # the tick Connection overview (PDF), R102
                 pdf=self.pdf,  # the tick PDF for print (R91)
                 paper=self.paper,
+                overview_paper=self.overview_paper,  # the paper beside the overview tick
             )
         except Exception as exc:  # shown in the window; the export of the CLI raises the same
             result = exc
@@ -187,11 +190,11 @@ class ExportDialog(Dialog):
         self.pdf_option = PdfOption()  # the PDF for the cable maker (R91), remembered
         self.box.addWidget(self.pdf_option)
         # the connection overview PDF next to the plan (R102, `export --overview-pdf`): off by
-        # default, so an export writes what it wrote before
-        self.overview_tick = QCheckBox(S.EXPORT_OVERVIEW)
-        self.overview_tick.setObjectName("export_overview_pdf")
-        self.overview_tick.setToolTip(S.EXPORT_OVERVIEW_TIP)
-        self.box.addWidget(self.overview_tick)
+        # default, so an export writes what it wrote before; on the paper chosen beside it, A3
+        # until another one is chosen (`--paper`, VIS4-07)
+        self.overview_option = OverviewOption()
+        self.overview_tick = self.overview_option.tick
+        self.box.addWidget(self.overview_option)
         self.state = note_label()
         self.box.addWidget(self.state)
         self.folder.edit.textChanged.connect(self.check_folder)
@@ -370,6 +373,7 @@ class ExportDialog(Dialog):
             overview_pdf=self.overview_tick.isChecked(),
             pdf=opt.pdf,
             paper=opt.paper,
+            overview_paper=self.overview_option.paper,
             force=keep is None,
         )
         self._pool.start(job)
@@ -388,7 +392,7 @@ class ExportDialog(Dialog):
         self.export_button.setText(S.EXPORT_BUSY if on else S.EXPORT)
         self.folder.setEnabled(not on)
         self.pdf_option.setEnabled(not on)
-        self.overview_tick.setEnabled(not on)
+        self.overview_option.setEnabled(not on)
         if on:
             self.copy_button.setVisible(False)  # the folder of the export before
             self.setCursor(Qt.CursorShape.BusyCursor)
