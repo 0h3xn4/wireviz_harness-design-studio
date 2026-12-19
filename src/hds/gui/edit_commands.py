@@ -422,6 +422,20 @@ class EditCommands(ProjectCommands):
         canvas = self.canvas
         {"in": canvas.zoom_in, "out": canvas.zoom_out, "fit": canvas.fit}[how]()
 
+    def arrange_blocks(self) -> bool:
+        """View > Arrange blocks (R104 TPL-20): the near connectors left, the splices and
+        joints in the middle, the far connectors right, ordered so that fewer wires cross
+        (`HarnessCanvas.arrange`). One undo step; the places are saved as a move by hand. The
+        wire canvas shows, fitted to the window."""
+        if self.actions_["connection_overview"].isChecked():
+            self.show_overview(False)  # the blocks are on the wire canvas
+        self.tabs.setCurrentWidget(self.harness_page)
+        done = self.canvas.arrange()
+        if done:
+            self.canvas.fit()
+        self.show_message(S.ARRANGED if done else S.ARRANGED_ALREADY)
+        return done
+
     def show_overview(self, on: bool | None = None) -> None:
         """View > Connection overview (R102): the overview of the harness in place of the wire
         canvas on the Harness tab, or the canvas again (`on`: None follows the check item). The

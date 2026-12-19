@@ -116,6 +116,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Zoom in",
             "Zoom out",
             "Fit to window",
+            "Arrange blocks",
         ],
         "Design": [
             "Check ECSS rules",

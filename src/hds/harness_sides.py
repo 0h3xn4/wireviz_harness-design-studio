@@ -48,20 +48,58 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict, deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from hds.meta import PLAN_SIDES
 from hds.pin_rows import natural_key
 
 if TYPE_CHECKING:
-    from hds.adapter import ConnectorView, HarnessView, WireView
+    from hds.meta import ConnectorMeta
 
 NEAR, FAR = PLAN_SIDES  # the values of the sidecar `plan_side`
 _IN = re.compile(r"^in[1-9][0-9]*$", re.IGNORECASE)
 _OUT = re.compile(r"^out(?:[1-9][0-9]*)?$", re.IGNORECASE)
 _INPUT, _OUTPUT = "\x00in", "\x00out"  # the two sides of a joint, after its ID
+
+
+class SideConnector(Protocol):
+    """What the rules read of a connector: `hds.adapter.ConnectorView` has it, and so has the
+    light view of the document in the editor that the Harness tab arranges its blocks by."""
+
+    @property
+    def id(self) -> str: ...
+    @property
+    def is_splice(self) -> bool: ...  # `style: simple`, or a joint
+    @property
+    def is_joint(self) -> bool: ...
+    @property
+    def pins(self) -> Sequence[str]: ...
+    @property
+    def meta(self) -> ConnectorMeta: ...
+
+
+class SideWire(Protocol):
+    """What the rules read of a wire (`hds.adapter.WireView` has it)."""
+
+    @property
+    def id(self) -> str: ...
+    @property
+    def from_connector(self) -> str | None: ...
+    @property
+    def from_pin(self) -> str | None: ...
+    @property
+    def to_connector(self) -> str | None: ...
+    @property
+    def to_pin(self) -> str | None: ...
+
+
+class SideSource(Protocol):
+    """A harness as the rules read it (`hds.adapter.HarnessView` is one)."""
+
+    def connectors(self) -> Sequence[SideConnector]: ...
+    def wires(self) -> Sequence[SideWire]: ...
 
 
 @dataclass(frozen=True)
@@ -90,7 +128,7 @@ class HarnessSides:
         return NEAR if cid in self.near else FAR if cid in self.far else None
 
 
-def joint_pins(c: ConnectorView) -> dict[str, str] | None:
+def joint_pins(c: SideConnector) -> dict[str, str] | None:
     """Pin -> `in` or `out` for a joint whose pins are all named `IN<n>` and `OUT`/`OUT<n>`
     (at least one of each, any case); None for any other connector."""
     if not c.is_joint:
@@ -106,7 +144,7 @@ def _node_key(node: str) -> tuple[object, int]:
     return (natural_key(name), 0 if not side else 1 if side == "in" else 2)
 
 
-def _splice_roots(plain: set[str], wires: Iterable[WireView]) -> dict[str, str]:
+def _splice_roots(plain: set[str], wires: Iterable[SideWire]) -> dict[str, str]:
     """Splice -> the splice that names it: the splices joined by wires between them are one
     splice, named by the first of them (natural order)."""
     parent = {x: x for x in plain}
@@ -128,7 +166,7 @@ def _splice_roots(plain: set[str], wires: Iterable[WireView]) -> dict[str, str]:
 class _Graph:
     """The nodes, the edges (pairs that must be on opposite ends) and the place of each edge."""
 
-    def __init__(self, view: HarnessView) -> None:
+    def __init__(self, view: SideSource) -> None:
         cons = view.connectors()
         self.connectors = sorted(
             (c.id for c in cons if not c.is_splice), key=lambda x: _node_key(x)
@@ -197,7 +235,7 @@ class _Graph:
         self.at[place].update(n for n in nodes if "\x00" not in n)
 
 
-def harness_sides(view: HarnessView) -> HarnessSides:
+def harness_sides(view: SideSource) -> HarnessSides:
     """The near and the far end of the harness `view` (see the module text)."""
     g = _Graph(view)
     by_id = {c.id: c for c in view.connectors()}
@@ -277,6 +315,9 @@ __all__ = [
     "PLAN_SIDES",
     "Conflict",
     "HarnessSides",
+    "SideConnector",
+    "SideSource",
+    "SideWire",
     "harness_sides",
     "joint_pins",
 ]

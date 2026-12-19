@@ -1,0 +1,158 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Arrange of the Harness tab (R104 TPL-20): where each block of the canvas goes, in three
+columns, as the connection overview places its boxes.
+
+    places = arrange(doc, sizes)   # connector -> (x, y), the top left corner of its block
+
+- **Left**: the connectors of the near end, **middle**: the splices and solder joints,
+  **right**: the connectors of the far end. The ends are those of the 5.3 harness sheet and the
+  connection overview (`hds.harness_sides`: the inputs of a joint near, its outputs far, or the
+  sidecar `plan_side`). A harness without splices or joints has two columns.
+- **Order** (top to bottom): that of the connection overview (`hds.overview.column_order`): the
+  near connectors in natural order, the joints by the mean place of the blocks they reach, the
+  far connectors by the mean place of the near blocks they reach. Fewer wires cross.
+- **Height**: the near column stands from the top; a joint and a far block go as near as they
+  can to the middle of the blocks they are wired to, never over the block above them.
+- The near blocks stand flush right and the far blocks flush left, so that the wires leave and
+  enter the columns at one line; the channels between the columns are `CHANNEL` wide.
+
+It imports no Qt: the canvas gives the size of each block. It reads the document in the editor
+(the unsaved edits too) through a light view with what `harness_sides` reads, so that a harness
+of 20,000 wires is arranged without a WireViz parse (REQ-PERF-01). It writes nothing; the canvas
+saves the places in the sidecar `layout`, as a move by hand does."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from hds.harness_sides import SideConnector, SideWire, harness_sides
+from hds.overview import column_order
+
+if TYPE_CHECKING:
+    from hds.meta import ConnectorMeta
+    from hds.yaml_writer import HarnessDoc
+
+CHANNEL = 240.0  # the room for the wires between two columns
+ROW_GAP = 30.0  # the space between two blocks of a column
+Size = tuple[float, float]  # width, height
+
+
+@dataclass(frozen=True)
+class _Connector:
+    id: str
+    is_splice: bool
+    is_joint: bool
+    pins: tuple[str, ...]
+    meta: ConnectorMeta
+
+
+@dataclass(frozen=True)
+class _Wire:
+    id: str
+    from_connector: str | None
+    from_pin: str | None
+    to_connector: str | None
+    to_pin: str | None
+
+
+class DocumentSides:
+    """The document in the editor as `harness_sides` reads it: a joint is a connector with the
+    sidecar `joint: true` and a splice one with `style: simple`, as in `hds.adapter`; a wire
+    written in two connection sets is one wire (`HarnessDoc.joined_wires`)."""
+
+    def __init__(self, doc: HarnessDoc) -> None:
+        self._connectors: list[SideConnector] = []
+        for cid, c in doc.connectors.items():
+            joint = doc.is_joint(cid)
+            self._connectors.append(
+                _Connector(
+                    cid,
+                    c.get("style") == "simple" or joint,
+                    joint,
+                    tuple(doc.pins(cid)),
+                    doc.meta.connector(cid),
+                )
+            )
+        self._wires: list[SideWire] = [
+            _Wire(w.id, w.from_connector, w.from_pin, w.to_connector, w.to_pin)
+            for w in doc.joined_wires()
+        ]
+
+    def connectors(self) -> Sequence[SideConnector]:
+        return self._connectors
+
+    def wires(self) -> Sequence[SideWire]:
+        return self._wires
+
+
+def columns(view: DocumentSides) -> tuple[list[str], list[str], list[str]]:
+    """The connectors of the left, middle and right column, each top to bottom."""
+    sides = harness_sides(view)
+    joints = [c.id for c in view.connectors() if c.is_splice]
+    pairs = [(w.from_connector, w.to_connector) for w in view.wires()]
+    return column_order(list(sides.near), list(sides.far), joints, pairs)
+
+
+def _stack(
+    ids: list[str],
+    sizes: Mapping[str, Size],
+    want: Mapping[str, float],
+    top: float = 0.0,
+) -> dict[str, float]:
+    """The top of each block of a column, in order: at the wanted middle `want` (else right
+    under the block above), never over the block above."""
+    out: dict[str, float] = {}
+    y = top
+    for cid in ids:
+        h = sizes[cid][1]
+        at = want[cid] - h / 2 if cid in want else y
+        out[cid] = max(at, y)
+        y = out[cid] + h + ROW_GAP
+    return out
+
+
+def arrange(doc: HarnessDoc, sizes: Mapping[str, Size]) -> dict[str, tuple[float, float]]:
+    """The top left corner of the block of each connector of `doc` (see the module text).
+    `sizes`: the width and height of each block."""
+    if not doc.connectors:
+        return {}
+    view = DocumentSides(doc)
+    left, middle, right = columns(view)
+    links: dict[str, list[str]] = defaultdict(list)  # one entry per wire: more wires, more pull
+    for w in view.wires():
+        a, b = w.from_connector, w.to_connector
+        if a is not None and b is not None and a != b:
+            links[a].append(b)
+            links[b].append(a)
+    tops = _stack(left, sizes, {})
+    mids: dict[str, float] = {cid: tops[cid] + sizes[cid][1] / 2 for cid in left}
+
+    def wanted(ids: list[str]) -> dict[str, float]:
+        out = {}
+        for cid in ids:
+            seen = [mids[n] for n in links[cid] if n in mids]
+            if seen:
+                out[cid] = sum(seen) / len(seen)
+        return out
+
+    tops |= _stack(middle, sizes, wanted(middle))
+    mids |= {cid: tops[cid] + sizes[cid][1] / 2 for cid in middle}
+    tops |= _stack(right, sizes, wanted(right))
+    width = [max((sizes[c][0] for c in ids), default=0.0) for ids in (left, middle, right)]
+    x_mid = width[0] + CHANNEL
+    x_right = x_mid + (width[1] + CHANNEL if middle else 0.0)
+    out: dict[str, tuple[float, float]] = {}
+    for cid in left:
+        out[cid] = (width[0] - sizes[cid][0], tops[cid])
+    for cid in middle:
+        out[cid] = (x_mid + (width[1] - sizes[cid][0]) / 2, tops[cid])
+    for cid in right:
+        out[cid] = (x_right, tops[cid])
+    return out
+
+
+__all__ = ["CHANNEL", "ROW_GAP", "DocumentSides", "arrange", "columns"]

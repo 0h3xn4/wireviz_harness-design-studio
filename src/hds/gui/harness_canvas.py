@@ -22,6 +22,13 @@
   output", "Remove input" and "Remove output" (`change_joint`, one undo step each); a pin with
   wires is not removed, and the message names its wires.
 - `free_offset` finds a place where new blocks cover no block (Paste).
+- `arrange()` (View > Arrange blocks, R104 TPL-20) puts the blocks in three columns, the near
+  connectors left, the splices and joints in the middle, the far connectors right
+  (`hds.gui.harness_arrange`), saved in `meta.layout` in one undo step. A harness with no
+  stored place opens in those columns (not saved); a block dragged there saves the places of
+  the blocks the canvas placed too. A wire between two blocks that a splice or joint stands
+  between is led round it through the free space of its column (`_detour`): a wire drawn over
+  a block reads as landing on its pins.
 - Ctrl+wheel zooms, the middle button pans, `fit()` shows all.
 - `set_filter()` (the Show box of the Harness tab) fades what one pin role, connector or cable
   does not use; the file does not change. `show_items()` scrolls to the items of a selection
@@ -91,6 +98,7 @@ from hds.gui.commands import (
     split_id,
     wire_id,
 )
+from hds.gui.harness_arrange import arrange
 from hds.gui.lookup import FilterOption, filter_items
 from hds.gui.theme import current_theme
 from hds.gui.theme.tokens import RADIUS_CONTROL
@@ -103,6 +111,8 @@ DOT = 5.0  # radius of a pin dot
 LABEL_WIDTH = 320.0  # a block grows up to this width for its label; a longer one is shortened
 GAP = 90.0  # space between blocks placed by the canvas
 STUB = 40.0  # length of a wire with one end only
+DETOUR = 24.0  # the space between a wire led round a splice or joint and its block
+CURVE_STEPS = 48  # the points of a wire tested against a splice or joint in its way
 FADE = 0.18  # the opacity of what the Show filter does not keep
 DETAIL_SCALE = 0.3  # below this zoom the pin rows are not drawn (too small to read)
 ZOOM_STEP = 1.25  # Zoom in and Zoom out of the View menu
@@ -618,6 +628,42 @@ class _InlineEditor(QLineEdit):
         self.canvas.setFocus()
 
 
+GRID_CELL = 256.0  # the size of a cell of the grid of blocks that the tag search reads
+
+
+def _cells(rect: QRectF) -> list[tuple[int, int]]:
+    """The cells of the grid of blocks that `rect` touches."""
+    x0, x1 = int(rect.left() // GRID_CELL), int(rect.right() // GRID_CELL)
+    y0, y1 = int(rect.top() // GRID_CELL), int(rect.bottom() // GRID_CELL)
+    return [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
+
+
+def _curve_hits(curve: tuple[QPointF, QPointF, QPointF, QPointF], rect: QRectF) -> bool:
+    """True when the cubic curve of a wire (its ends and control points) passes `rect`."""
+    (x0, y0), (x1, y1), (x2, y2), (x3, y3) = ((p.x(), p.y()) for p in curve)
+    for n in range(CURVE_STEPS + 1):
+        t = n / CURVE_STEPS
+        u = 1 - t
+        x = u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3
+        y = u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3
+        if rect.contains(x, y):
+            return True
+    return False
+
+
+def _lead_round(
+    path: QPainterPath, pa: QPointF, pb: QPointF, sa: int, around: tuple[float, float, float]
+) -> None:
+    """The way of a wire round the splices and joints in its way (`HarnessCanvas._detour`):
+    from its pin out to the side, below (or above) them, and in again to its other pin."""
+    out, back, y = around
+    k1 = max(20.0, abs(out - pa.x()) / 2)
+    k2 = max(20.0, abs(pb.x() - back) / 2)
+    path.cubicTo(pa + QPointF(sa * k1, 0), QPointF(out - sa * k1, y), QPointF(out, y))
+    path.lineTo(back, y)
+    path.cubicTo(QPointF(back + sa * k2, y), pb + QPointF(-sa * k2, 0), pb)
+
+
 # ---- the view ------------------------------------------------------------------------------------
 class HarnessCanvas(QGraphicsView):
     # True: wire mode began; False: it ended (the Wire button of the toolbar shows it, UX-CANVAS-03)
@@ -649,6 +695,11 @@ class HarnessCanvas(QGraphicsView):
         self._faded = False  # True when the Show filter faded items
         self.detail = True  # False below DETAIL_SCALE: the pin rows are hidden
         self._auto: dict[str, QPointF] = {}  # places given by the canvas (not saved)
+        # the splice and joint blocks, and where they stand: a wire between two other blocks is
+        # led round one that stands in its way (R104 TPL-20)
+        self._joints: list[BlockItem] = []
+        self._joint_state: tuple[tuple[str, float, float, float, float], ...] = ()
+        self._detoured: set[WireKey] = set()  # the wires led round a splice or joint now
         self.label_rule: LabelRule | None = None  # the connector labels of the blocks (R100)
         self._held = False  # True while a file opens: `sync` waits for `release`
         self._stale = False  # a sync waits for `release`
@@ -673,6 +724,7 @@ class HarnessCanvas(QGraphicsView):
         self._extents: dict[str, QRectF] = {}  # connector -> the area its block covers
         self._tag_dirty: list[QRectF] = []  # where blocks went or left since the last full pass
         self._tag_detail: bool | None = None  # the pin rows shown at the last full pass
+        self._grid: dict[tuple[int, int], list[QRectF]] = {}  # the blocks, for the tag search
         self.editor: _InlineEditor | None = None
         self.wire_actions: list[QAction] = []  # the menu of a wire (right click)
         self.block_actions: list[QAction] = []  # the menu of a block (right click)
@@ -876,6 +928,7 @@ class HarnessCanvas(QGraphicsView):
         finally:
             self._syncing = False
         self.blocks, self.wires, self._items, self._ends, self._at_block = {}, {}, {}, {}, {}
+        self._joints, self._joint_state, self._detoured = [], (), set()
         self.cable_labels = {}
         self._tag_keys, self._tag_spans, self._extents = {}, {}, {}
         self._tag_dirty, self._tag_detail = [], None
@@ -936,6 +989,8 @@ class HarnessCanvas(QGraphicsView):
             made, moved = self._sync_blocks(doc, pins, font, wired)
             for cid in moved:  # new or moved: their tags may need another place
                 self._note_block(cid)
+            if self._joints_changed():  # a wire may now pass a splice or joint, or no more:
+                moved = moved | set(self.blocks)  # route the wires again
             if not self._sync_wires(looks, wired, made, moved):
                 self._syncing = False
                 self.rebuild()  # the wires changed their order: draw them again
@@ -979,6 +1034,11 @@ class HarnessCanvas(QGraphicsView):
                 self.blocks[lower].stackBefore(self.blocks[upper])
         self.blocks = {cid: self.blocks[cid] for cid in order}
         self._auto = {k: v for k, v in self._auto.items() if k in doc.connectors}
+        if not layout and not self._auto and order:
+            # no block has a place of its own (a harness opened without a stored layout, or
+            # made by an import): the three columns of Arrange, not one row in which the wires
+            # run over other blocks (R104 TPL-20)
+            self._auto = self.arranged()
         moved = set(made)
         right = -GAP  # the right edge of the blocks placed so far
         placed = False
@@ -1002,6 +1062,34 @@ class HarnessCanvas(QGraphicsView):
         finally:
             self._placing = False
         return made, moved
+
+    def arranged(self) -> dict[str, QPointF]:
+        """The place of each block in the three columns of `hds.gui.harness_arrange`: the near
+        connectors left, the splices and joints in the middle, the far connectors right."""
+        sizes = {cid: (b.rect().width(), b.rect().height()) for cid, b in self.blocks.items()}
+        places = arrange(self.store.doc, sizes)
+        return {cid: QPointF(round(x), round(y)) for cid, (x, y) in places.items()}
+
+    def arrange(self) -> bool:
+        """View > Arrange blocks: put every block in its column (`arranged`) and save the places
+        in the sidecar `layout`, as a move by hand does (one undo step). False when there is
+        nothing to arrange, or every block stands in its place already."""
+        if not self.blocks:
+            return False
+        places = self.arranged()
+        layout = self.store.doc.meta.layout
+        if all(
+            (p := layout.get(cid)) is not None and QPointF(p.x, p.y) == places[cid]
+            for cid in places
+        ):
+            return False
+
+        def edit(d: HarnessDoc) -> None:
+            for cid, p in places.items():
+                d.meta.layout[cid] = Point(p.x(), p.y())
+
+        self.store.apply(S.UNDO_ARRANGE, edit)
+        return True
 
     def _wire_looks(self, doc: HarnessDoc, pins: dict[str, list[str]]) -> dict[WireKey, WireLook]:
         """What each wire item shows (ends, colour code, signal), in the order of the file. A
@@ -1145,6 +1233,7 @@ class HarnessCanvas(QGraphicsView):
         a, b = self._ends[key]
         item = self._items[key]
         path = QPainterPath()
+        self._detoured.discard(key)
         if a is not None and b is not None:
             if a[0] == b[0]:
                 sa = sb = 1
@@ -1154,8 +1243,14 @@ class HarnessCanvas(QGraphicsView):
             pa = self.blocks[a[0]].dot(a[1], sa).scenePos()
             pb = self.blocks[b[0]].dot(b[1], sb).scenePos()
             dx = max(40.0, abs(pb.x() - pa.x()) / 2)
+            c1, c2 = pa + QPointF(sa * dx, 0), pb + QPointF(sb * dx, 0)
             path.moveTo(pa)
-            path.cubicTo(pa + QPointF(sa * dx, 0), pb + QPointF(sb * dx, 0), pb)
+            around = None if a[0] == b[0] else self._detour((a[0], b[0]), (pa, c1, c2, pb))
+            if around is None:
+                path.cubicTo(c1, c2, pb)
+            else:
+                self._detoured.add(key)
+                _lead_round(path, pa, pb, sa, around)
         else:
             end = a if a is not None else b
             assert end is not None
@@ -1165,6 +1260,71 @@ class HarnessCanvas(QGraphicsView):
             path.addEllipse(pa + QPointF(STUB, 0), 2.5, 2.5)
         item.prepareGeometryChange()
         item.setPath(path)
+
+    # ---- wires led round splices and joints (R104 TPL-20) --------------------------------------
+    def _joint_rects(self, skip: tuple[str, ...] = ()) -> list[QRectF]:
+        return [QRectF(b.pos(), b.rect().size()) for b in self._joints if b.cid not in skip]
+
+    def _joints_changed(self) -> bool:
+        """Note the splice and joint blocks and where they stand; True when that changed."""
+        self._joints = [b for b in self.blocks.values() if b.is_splice or b.is_joint]
+        state = tuple(
+            (b.cid, b.pos().x(), b.pos().y(), b.rect().width(), b.rect().height())
+            for b in self._joints
+        )
+        changed = state != self._joint_state
+        self._joint_state = state
+        return changed
+
+    def _detour(
+        self, ends: tuple[str, str], curve: tuple[QPointF, QPointF, QPointF, QPointF]
+    ) -> tuple[float, float, float] | None:
+        """Where a wire between the blocks `ends` goes round the splices and joints that its
+        curve would cross (a wire over a block reads as landing on its pins): the x where it
+        leaves its line, the x where it comes back, and the y of its way through the column of
+        those blocks: the free space between two of them (or above or below them all) nearest
+        to where the wire would cross. None when no splice or joint stands in its way."""
+        if not self._joints:
+            return None
+        pa, pb = curve[0], curve[3]
+        lo, hi = sorted((pa.x(), pb.x()))
+        between = [r for r in self._joint_rects(ends) if lo < r.left() and r.right() < hi]
+        hit = [r for r in between if _curve_hits(curve, r.adjusted(-DOT, -DOT, DOT, DOT))]
+        if not hit:
+            return None
+        left, right = min(r.left() for r in hit), max(r.right() for r in hit)
+        band = [r for r in between if r.right() > left and r.left() < right]  # the column
+        left, right = min(r.left() for r in band), max(r.right() for r in band)
+        spans: list[list[float]] = []  # the heights that the column covers, joined
+        for r in sorted(band, key=lambda r: r.top()):
+            if spans and r.top() - DOT <= spans[-1][1]:
+                spans[-1][1] = max(spans[-1][1], r.bottom() + DOT)
+            else:
+                spans.append([r.top() - DOT, r.bottom() + DOT])
+        ways = [spans[0][0] - DETOUR, spans[-1][1] + DETOUR]
+        ways += [(upper[1] + lower[0]) / 2 for upper, lower in zip(spans, spans[1:], strict=False)]
+        t = ((left + right) / 2 - pa.x()) / (pb.x() - pa.x())
+        cross = pa.y() + t * (pb.y() - pa.y())  # where the straight wire meets the column
+        y = min(ways, key=lambda w: (abs(w - cross), w))
+        out = left - min(DETOUR, (left - lo) / 2)
+        back = right + min(DETOUR, (hi - right) / 2)
+        return (out, back, y) if pa.x() <= pb.x() else (back, out, y)
+
+    def _reroute_round(self, cid: str) -> None:
+        """A splice or joint block moved by hand: route the wires between two other blocks again
+        that are led round a splice or joint now, or whose span covers the moved one."""
+        self._joints_changed()
+        block = self.blocks[cid]
+        left, right = block.pos().x(), block.pos().x() + block.rect().width()
+        for key, (a, b) in self._ends.items():
+            if a is not None and b is not None and cid in (a[0], b[0]):
+                continue  # `_block_moved` routes the wires of the block itself
+            if key in self._detoured:
+                self._route(key)
+            elif a is not None and b is not None and a[0] != b[0]:
+                xa, xb = sorted((self._centre_x(a[0]), self._centre_x(b[0])))
+                if xa < right and left < xb:
+                    self._route(key)
 
     def _note_block(self, cid: str) -> None:
         """Keep where the block of `cid` was and is now (none when it went) for the tags: a tag
@@ -1181,6 +1341,9 @@ class HarnessCanvas(QGraphicsView):
         if self._placing:
             return  # `sync` routes the wires of the blocks it moved
         self._note_block(cid)
+        block = self.blocks.get(cid)
+        if block is not None and (block.is_splice or block.is_joint):
+            self._reroute_round(cid)
         cables: set[str] = set()
         for key in self._at_block.get(cid, ()):
             if key in self._items:
@@ -1204,6 +1367,7 @@ class HarnessCanvas(QGraphicsView):
         # the pin rows shown or hidden (zoom) change what the search finds: all tags again
         everywhere = self._tag_detail != self.detail
         dirty = self._tag_dirty
+        self._grid = self._block_grid()
         for cable, items in by_cable.items():
             if len(items) < 2:
                 continue
@@ -1237,20 +1401,35 @@ class HarnessCanvas(QGraphicsView):
         if only is None:
             self._tag_dirty, self._tag_detail = [], self.detail
 
+    def _block_grid(self) -> dict[tuple[int, int], list[QRectF]]:
+        """The area of each block (`_extents`) in the cells of a grid that it touches: the tag
+        search finds the blocks at a place without the wires there. The scene's index returned
+        every wire in the place too, and a place in a channel of 20,000 wires between columns
+        of blocks took seconds (REQ-PERF-01)."""
+        grid: dict[tuple[int, int], list[QRectF]] = {}
+        for rect in self._extents.values():
+            for cell in _cells(rect):
+                grid.setdefault(cell, []).append(rect)
+        return grid
+
     def _tag_place(self, items: list[WireItem], box: QRectF) -> tuple[QPointF, QRectF]:
         """Where the tag of a cable goes: between its top and bottom wires at the middle of the
         wires, or further along them when a block is there (the tag hid pin labels: VIS-09).
         When the wires run inside blocks only, the tag goes above the cable. Also returns the
         area that the search looked at: the place stays the same while no block comes into it
         or leaves it."""
-        scene = self._scene
         span = QRectF()
+        grid = self._grid
 
-        def blocks_at(rect: QRectF) -> list[QRectF]:  # the scene's index: 20 000 wires stay fast
+        def blocks_at(rect: QRectF) -> list[QRectF]:  # the grid of the blocks (`_block_grid`)
             nonlocal span
             span = span.united(rect)
-            found = (i.topLevelItem() for i in scene.items(rect))
-            return [b.sceneBoundingRect() for b in found if isinstance(b, BlockItem)]
+            found: dict[int, QRectF] = {}
+            for cell in _cells(rect):
+                for r in grid.get(cell, ()):
+                    if r.intersects(rect):
+                        found[id(r)] = r
+            return list(found.values())
 
         def at(t: float) -> QPointF:
             points = [i.path().pointAtPercent(t) for i in items]
@@ -1544,9 +1723,17 @@ class HarnessCanvas(QGraphicsView):
         }
         if moved_to:
             names = ", ".join(moved_to)
+            # the blocks that the canvas placed keep their place too: the harness opens again
+            # as the person saw it while they moved a block (R104 TPL-20)
+            layout = self.store.doc.meta.layout
+            kept = {
+                cid: QPointF(round(b.pos().x()), round(b.pos().y()))
+                for cid, b in self.blocks.items()
+                if cid not in moved_to and cid not in layout and cid in self._auto
+            }
 
             def move(d: HarnessDoc) -> None:
-                for cid, p in moved_to.items():
+                for cid, p in (kept | moved_to).items():
                     d.meta.layout[cid] = Point(p.x(), p.y())
 
             self.store.apply(S.UNDO_MOVE.format(names=names), move)

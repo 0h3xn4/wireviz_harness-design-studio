@@ -547,6 +547,10 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.gui.graphviz_check": ("The PATH", "Whether Graphviz `dot` is installed"),
     "hds.gui.harness_canvas": ("The document", "The Harness tab; edits of the user"),
+    "hds.gui.harness_arrange": (
+        "The document in the editor, the size of each block",
+        "The place of each block of the Harness tab: near end left, joints middle, far end right",
+    ),
     "hds.gui.icons": ("The theme", "Icons"),
     "hds.gui.inspector": ("The selection, the document", "The panel on the right; edits"),
     "hds.gui.lookup": (

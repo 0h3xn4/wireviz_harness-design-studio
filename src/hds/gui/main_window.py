@@ -385,6 +385,10 @@ class MainWindow(WindowActions):
             "connection_overview",
         ):
             self.actions_[key].setEnabled(not empty)
+        # Arrange blocks: the blocks of the harness canvas, not those of the System tab
+        self.actions_["arrange"].setEnabled(
+            not empty and self.tabs.currentWidget() is not self.system
+        )
         # Connect pins needs a connector to choose (AUD-58)
         self.actions_["connect_pins"].setEnabled(bool(self.store.doc.connectors))
         self.filter_box.setVisible(
