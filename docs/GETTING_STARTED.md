@@ -376,7 +376,25 @@ You can tick or untick each connector before you click **Import**.
 
 ### Choose a part
 
-When the config folder holds a reviewed `parts.json` (see [Give the config folder](#give-the-config-folder)), **Add connector** has a field **Part**, and the field **Part** of the Inspector lists the parts. The text below the field tells what the part is: the description, the maker, the approval and the ratings, as `parts.json` gives them. A part that is not in the list can still be typed in the Inspector. Without a reviewed `parts.json`, there is no list: the Workbench does not offer parts that nobody reviewed.
+When the config folder holds a reviewed `parts.json` (see [Give the config folder](#give-the-config-folder)), **Add connector** and **Insert > Connect pins…** have a field **Part**, and the field **Part** of the Inspector lists the parts. The text below the field tells what the part is: the description, the maker, the approval and the ratings, as `parts.json` gives them. A part that is not in the list can still be typed in the Inspector. Without a reviewed `parts.json`, there is no list: the Workbench does not offer parts that nobody reviewed.
+
+Pick the part from the list instead of typing its number: a typed number with one wrong character orders the wrong part.
+
+- **Add connector** lists the connector parts. The part that you pick goes into the sidecar (`part_id`) and into the WireViz part fields of the connector: **P/N** the part ID, **MPN** the part number and **Manufacturer** the maker of the part, each only when `parts.json` gives it. So the WireViz BOM lists the part.
+- **Connect pins…** lists the wire and cable parts. Each new wire gets the part in the sidecar (`part_id`). A cable that the new wires make gets the WireViz part fields of the part, as above. A cable that exists keeps its own.
+
+#### Start with the team's materials list
+
+Many teams keep a list of the materials to use: default parts such as "Micro-D 9 socket" or "Wire AWG24 red", often without a part number yet. Import it, and pick from it while you draw:
+
+1. In the list, mark the default parts in a column **Generic** (also **Default** or **Placeholder**) with `yes`.
+2. Select **Design > Config and parts…** and click **Import parts…**. Choose the list: `.ods`, `.xlsx`, `.csv`, `.tsv` or `.json`. Of a workbook, the first visible sheet is read.
+3. The window says which columns it read (for example *Item -> id, Default -> generic*) and which it left out. A column that was left out has a heading that the import does not know: rename the heading in the list and import again.
+4. The part lists show the generic parts first, marked *(generic)*. The text below the field says *Generic part*.
+
+A part without the mark is not generic. If your list marks nothing and a missing part number means "generic", set the key `parts.generic_without_part_number` to `true` in the Config window (or `config --set parts.generic_without_part_number true`). The Workbench never decides that by itself.
+
+The flatsat example has such a list: `inputs/materials-list.ods`, with the generic parts `FS-GEN-*`.
 
 ### Read-only files
 
@@ -446,7 +464,7 @@ The rules need team values: derating factors, ampacity tables, the shield concep
 1. Select **Design > Config and parts…**.
 2. Choose a folder, for example `demo/config`. Keep it next to the harness file, so that **Open** finds it the next time.
 3. Choose a profile in the list and click **Write profile** to write its opt-in values as placeholders: `ecss-q-st-30-11c` (derating and segregation values of ECSS-Q-ST-30-11C) or `mil-dtl-83513` (the contact rating of Micro-D connectors, 3 A, as a family in `parts.json`). Or click **Use folder** for a folder that you filled in before.
-4. Click **Import parts…** to merge a parts list (CSV, TSV, JSON or XLSX) into `parts.json`.
+4. Click **Import parts…** to merge a parts list (CSV, TSV, JSON, XLSX or ODS) into `parts.json`. The window names the columns that it read and those that it left out. See [Start with the team's materials list](#start-with-the-teams-materials-list).
 5. To change one value, choose the key in **Key** (for example `derating.contact_current_factor`), type the value in **Value** and click **Set**. Click **Unset** to remove the key. A value that the rules cannot use is refused, and the window says why.
 6. Type where a value comes from in **Source** (for example `ECSS-Q-ST-30-11C Table 6-10`) before you click **Set**: it goes into `_sources` of the file, next to the value. The keys of `library.json` (the library folder, the connectors that **Devices…** leaves out, the KiCad settings) are in **Key** too.
 

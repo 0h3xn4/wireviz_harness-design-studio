@@ -1078,6 +1078,12 @@ PART_APPROVAL: Final = "Approval: {approval}."
 PART_UNVERIFIED: Final = "Unverified example data."
 PART_RATINGS: Final = "Ratings: {ratings}."
 PART_ITEM: Final = "{pid}: {description}"
+# a generic part (R98): a default of the materials list, to replace by the actual part later
+PART_GENERIC: Final = (
+    "Generic part: a default of the materials list; replace it by the actual part."
+)
+PART_GENERIC_ITEM: Final = "{item} (generic)"
+PART_WRITES: Final = "Writes the WireViz part fields {fields} and the sidecar part {pid}."
 PART_NO_RATINGS: Final = "Ratings: not given."
 
 # Add connector
@@ -1457,11 +1463,13 @@ PROFILE_WRITTEN: Final = (
     "placeholder to false."
 )
 IMPORT_PARTS_TITLE: Final = "Import parts"
-PARTS_FILTER: Final = "Parts lists (*.csv *.tsv *.json *.xlsx);;All files (*)"
+PARTS_FILTER: Final = "Parts lists (*.csv *.tsv *.json *.xlsx *.ods);;All files (*)"
 CANNOT_IMPORT_PARTS: Final = "Cannot import the parts: {error}"
 IMPORT_COUNT: Final = "{n} {what}"
 IMPORT_SUMMARY: Final = "Parts: {counts}."
 IMPORT_LEFT_OUT: Final = " {n} rows were left out. First: {first}"
+IMPORT_COLUMNS: Final = " Columns read: {taken}. Columns left out: {left}."
+NO_COLUMNS: Final = "none"
 LIBRARY_RECORD: Final = "Parts library: {record}."
 LIBRARY_NOT_STATED: Final = "not stated (_library)"
 LAST_IMPORT: Final = " Last import: {file}, SHA-256 starting {sha}{more}."

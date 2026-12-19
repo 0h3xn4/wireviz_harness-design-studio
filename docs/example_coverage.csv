@@ -130,7 +130,8 @@ naming:devices.*.same_endings,flatsat/config/naming.json,"Design > Config and pa
 naming:devices.*.prefixes,flatsat/config/naming.json,"Design > Config and parts…: the key devices, {""RW1"": {""prefixes"": [""RS422""]}}",
 parts,flatsat/config/parts.json,Design > Config and parts…: Import parts… (inputs/parts-list.csv),import-parts
 parts:placeholder,flatsat/config/parts.json,Import parts… writes a new parts.json reviewed (placeholder false),import-parts
-parts:parts,flatsat/config/parts.json,"Design > Config and parts…: Import parts… (inputs/parts-list.csv: every column, Unverified too)",import-parts
+parts:parts,flatsat/config/parts.json,"Design > Config and parts…: Import parts… (inputs/parts-list.csv: every column, Unverified too; then inputs/materials-list.ods: its column Default marks the generic parts FS-GEN-*, the column Remark is named as left out)",import-parts
+parts:generic_without_part_number,flatsat/config/parts.json,"Design > Config and parts…: the key parts.generic_without_part_number, type true, Set (a part with no part number counts as generic; the part pickers list the generic parts first, marked (generic))",config --set parts.generic_without_part_number true
 parts:_imports,flatsat/config/parts.json,Import parts… records the file it read and its hash,import-parts
 parts:_library,flatsat/config/parts.json,"Design > Config and parts…: choose the file and the key, type the value, Set (parts._library.name, version, source, date)",config --set parts._library.name TEXT
 parts:_sources,flatsat/config/parts.json,Design > Config and parts…: the field Source next to the value (parts._sources.<part>),config --set parts._sources.FS-RIB28 TEXT
@@ -172,7 +173,7 @@ cli:plan,flatsat/W204.yml,File > Export… (the harness plan .ods),plan flatsat/
 cli:export,flatsat/W104.yml,"File > Export…; File > Export project… (every harness of the folder that is not current, the others skipped); the tick PDF for print with its paper in both windows (the drawing for the cable maker, flatsat/W101.yml with its logo logo/example-logo.png and its fields)",export flatsat/W104.yml --config flatsat/config -o out --release; export --project flatsat -o out; export flatsat/W101.yml --config flatsat/config -o out --pdf --paper A3
 option:export --overview-pdf,flatsat/W201.yml,"File > Export…: tick Connection overview (PDF) (writes W201.overview.pdf next to the plan: one A3 page with the lines grouped by signal, the solder joint S1, the connector labels, item numbers and pin faces; the plan names the file in H7 of its harness sheet); File > Export project… does not offer it, type export --project DIR --overview-pdf",export flatsat/W201.yml --config flatsat/config -o out --overview-pdf
 cli:config,flatsat/config/,Design > Config and parts…,"config flatsat/config --set naming.prefixes '[""RS422""]'"
-cli:import-parts,flatsat/inputs/parts-list.csv,Design > Config and parts…: Import parts…,import-parts flatsat/inputs/parts-list.csv --config flatsat/config
+cli:import-parts,flatsat/inputs/parts-list.csv,"Design > Config and parts…: Import parts… (also inputs/materials-list.ods, the first visible sheet; the result names the columns read and left out)",import-parts flatsat/inputs/parts-list.csv --config flatsat/config; import-parts flatsat/inputs/materials-list.ods --config flatsat/config
 cli:wires,flatsat/inputs/W104-icd.csv,"the Wires tab (paste a list; copy it out); File > Project report… (connection list, trace, the safe-to-mate sheet Mate and the Chain test through the W204/W205 umbilical pair)",wires --project flatsat --trace trace.csv
 cli:schema,flatsat/W101.meta.yaml,- (for editors and scripts: the JSON Schemas of the sidecar and the config files),schema --out schemas
 cli:diff,flatsat/W204.yml,"- (compare two files of a harness, for a review)",diff flatsat/W204.yml other/W204.yml
@@ -236,7 +237,7 @@ menu:select_all,-,"Edit > Select all (editing, no element of its own)",
 menu:find,flatsat/W104.yml,"Edit > Find… (a connector, pin, wire or signal such as CAN_H)",
 menu:find_command,-,Help > Find command…,
 menu:go_to,flatsat/system.blocks.yaml,"Edit > Go to… (Ctrl+P): type W104 IF-6 or REQ-FS-021, Enter opens the harness or shows the link",
-menu:add_connector,flatsat/W204.yml,Insert > Add connector (the inline P2),
+menu:add_connector,flatsat/W204.yml,"Insert > Add connector (the inline P2); its row Part lists the generic parts of the materials list first (FS-GEN-MD09-F (generic)) and writes the WireViz pn, mpn and manufacturer and the sidecar part_id",
 menu:add_splice,flatsat/W206.yml,Insert > Add splice (SP1),
 menu:add_solder_joint,flatsat/W201.yml,"Insert > Add solder joint…: Inputs 2, Outputs 2 (S1: IN1, IN2, OUT1, OUT2)",
 menu:add_joint_input,flatsat/W201.yml,"Right-click the block of a solder joint (S1) > Add input, or Add input in the Inspector of the joint",
@@ -249,7 +250,7 @@ menu:devices,flatsat/library/,"Insert > Devices… (Add to harness, New device�
 menu:save_device,flatsat/library/OBC.yml,"Insert > Save as device… (or right-click a connector): the selected harness connectors as one library device, to check and save; Insert > Devices…: New device… / Edit device… for a device made or changed by hand",library import-device
 menu:wire,flatsat/W101.yml,Insert > Wire,
 menu:connect_signals,flatsat/W106.yml,Insert > Connect by signal names… (the wheel maker's RS422_TXA to TX+: naming.json),
-menu:connect_pins,flatsat/W105.yml,Insert > Connect pins…,
+menu:connect_pins,flatsat/W105.yml,"Insert > Connect pins…; its row Part lists the wire parts, generic first (FS-GEN-W24-RD (generic)): each new wire gets the sidecar part_id, a new cable the WireViz pn, mpn and manufacturer",
 menu:group_cable,flatsat/W104.yml,Insert > Group into one cable,
 menu:group_bundle,flatsat/W101.yml,Insert > Group into a bundle,
 menu:ungroup_cable,-,Insert > Ungroup cable (the way back from a group),

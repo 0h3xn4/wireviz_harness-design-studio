@@ -4,8 +4,9 @@
 
 One reader for every `.ods` input of hds: the device tables of the library
 (`hds.library.read_device_table`), the wire list import (`hds.wires_io.read_wires`), the ICD
-of `verify --against` (`hds.verify_icd.read_icd`) and the *Test* sheet of a filled-in plan
-(`hds.plan_results`, roadmap R49). It reads offline with the standard library and
+of `verify --against` (`hds.verify_icd.read_icd`), the *Test* sheet of a filled-in plan
+(`hds.plan_results`, roadmap R49) and the first visible sheet of a parts list (`hds.drc.parts`,
+roadmap R98). It reads offline with the standard library and
 `defusedxml` only. A cell gives the text that LibreOffice shows (a number as shown, not its value).
 
 The read is safe for a file from elsewhere: the file must be a zip, its `content.xml` at most
@@ -196,6 +197,30 @@ def ods_sheet_names(path: str | Path) -> list[str]:
         return names
     root = _content(path)
     return [t.get(_odf("table", "name")) or "" for t in root.iter(_odf("table", "table"))]
+
+
+def visible_sheet(path: str | Path) -> str | None:
+    """The name of the first sheet of an `.ods` table that is not hidden, or None when every
+    sheet is hidden. A sheet is hidden when its table style says `table:display="false"` (as
+    LibreOffice writes Format > Sheet > Hide). Raises `OdsError`."""
+    path = Path(path)
+    root = _content(path)
+    style_tag, props_tag = _odf_style("style"), _odf_style("table-properties")
+    hidden = {
+        s.get(_odf_style("name"))
+        for s in root.iter(style_tag)
+        if s.get(_odf_style("family")) == "table"
+        and any(t.get(_odf("table", "display")) == "false" for t in s.iter(props_tag))
+    }
+    hidden.discard(None)
+    for t in root.iter(_odf("table", "table")):
+        if t.get(_odf("table", "style-name")) not in hidden:
+            return t.get(_odf("table", "name")) or ""
+    return None
+
+
+def _odf_style(name: str) -> str:
+    return f"{{urn:oasis:names:tc:opendocument:xmlns:style:1.0}}{name}"
 
 
 def sheet_names(path: str | Path) -> list[str]:

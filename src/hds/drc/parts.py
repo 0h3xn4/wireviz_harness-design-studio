@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """Import a parts list into `config/parts.json`, offline: CSV, TSV, JSON (a list of flat records,
-or one list inside an object such as a paged export) and XLSX (the first visible sheet), and an
-InvenTree part export in CSV or JSON. Nothing connects to a server.
+or one list inside an object such as a paged export), XLSX and ODS (the first visible sheet, ODS
+through `hds.odf_read`), and an InvenTree part export in CSV or JSON. Nothing connects to a
+server.
 
 Columns are mapped by their heading (with common aliases). In an InvenTree export (a column `IPN`)
 the IPN is the part ID; InvenTree's `ID` column is a database number and is never used as one.
@@ -10,7 +11,15 @@ A column headed with the name of a rating (`contact_current_a`, `rated_voltage_v
 into the part's `ratings`, as a plain number; a column `mass_g` or `mass_g_per_m` (also `Mass [g]`,
 `Mass [g/m]`, `Weight [g]`, `Weight [g/m]`: the heading names the unit) into the part's mass.
 A column `Unverified` (also `Example data`) sets the mark `unverified` of a part: `true`, `yes`
-or `1` marks it, `false`, `no` or `0` clears it; an empty cell keeps it as it was.
+or `1` marks it, `false`, `no` or `0` clears it; an empty cell keeps it as it was. A column
+`Generic` (also `Default`, `Placeholder`) sets the mark `generic` of a part the same way: a
+generic part is a default part of the team's materials list that stands in until the actual part
+number is chosen (roadmap R98). A part without
+the mark is not generic, unless `parts.json` says `"generic_without_part_number": true`: then a
+part with no part number is generic too (`hds.config.reviewed_parts`).
+
+The result names the columns that the import took (heading -> field) and those that it left out,
+so that a list with other headings shows at once what was not read.
 
 `config/parts.json` holds `{"placeholder": ..., "parts": {ID: {field: value}}}`. Rows are merged by
 part ID: a field the file gives replaces the stored one, a field the file leaves empty keeps the
@@ -32,6 +41,7 @@ import json
 import re
 import stat
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -75,6 +85,8 @@ MASS_ALIASES: dict[str, tuple[str, ...]] = {
 }
 # The mark `unverified` (example data that nobody has verified, rule `part-unapproved`).
 UNVERIFIED_ALIASES = ("unverified", "exampledata")
+# The mark `generic` (a default part of the materials list, to be replaced by the actual part).
+GENERIC_ALIASES = ("generic", "default", "placeholder", "genericpart", "defaultpart")
 _YES = ("true", "yes", "1")
 _NO = ("false", "no", "0")
 RATING_KEYS = (
@@ -97,13 +109,15 @@ class PartsImportError(ValueError):
 @dataclass
 class ImportResult:
     path: Path  # the parts.json written
-    source_format: str  # csv, tsv, json, xlsx, inventree-csv, inventree-json
+    source_format: str  # csv, tsv, json, xlsx, ods, inventree-csv, inventree-json
     added: list[str] = field(default_factory=list)
     updated: list[str] = field(default_factory=list)
     unchanged: list[str] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)  # "row N: why" for rows left out
     source: dict[str, str] = field(default_factory=dict)  # the record of `_imports`
     recorded: bool = False  # True when `source` is new in `_imports`
+    columns: list[tuple[str, str]] = field(default_factory=list)  # (heading, field) taken
+    left_out: list[str] = field(default_factory=list)  # the headings that were not read
 
     @property
     def ok(self) -> bool:
@@ -195,6 +209,26 @@ def _read_xlsx(path: Path) -> Table:
         wb.close()
 
 
+def _read_ods(path: Path) -> Table:
+    """The first visible sheet of an `.ods` file (`hds.odf_read`), as rows of text cells."""
+    from hds.odf_read import OdsError, ods_rows, visible_sheet
+
+    try:
+        name = visible_sheet(path)
+        if name is None:
+            raise PartsImportError("The table has no visible sheet.")
+        rows: Table = []
+        for _n, cells in ods_rows(path, name):
+            row = [c.strip() for c in cells[:MAX_COLUMNS]]
+            if any(row):
+                rows.append(row)
+            if len(rows) > MAX_ROWS + 1:
+                raise PartsImportError(f"The sheet has more than {MAX_ROWS} rows.")
+    except OdsError as exc:
+        raise PartsImportError(str(exc)) from exc
+    return rows
+
+
 def _cell_text(v: object) -> str:
     if isinstance(v, float) and v.is_integer():
         return str(int(v))
@@ -202,7 +236,8 @@ def _cell_text(v: object) -> str:
 
 
 def read_table(path: Path) -> tuple[Table, str]:
-    """The rows of a .csv, .tsv, .json or .xlsx file (first row: the headings) and its format."""
+    """The rows of a .csv, .tsv, .json, .xlsx or .ods file (first row: the headings) and its
+    format."""
     try:
         info = path.stat()
     except OSError as exc:
@@ -214,8 +249,10 @@ def read_table(path: Path) -> tuple[Table, str]:
     suffix = path.suffix.lower()
     if suffix in (".xlsx", ".xlsm"):
         return _read_xlsx(path), "xlsx"
+    if suffix == ".ods":
+        return _read_ods(path), "ods"
     if suffix not in (".csv", ".tsv", ".json"):
-        raise PartsImportError("Only .csv, .tsv, .json and .xlsx files can be imported.")
+        raise PartsImportError("Only .csv, .tsv, .json, .xlsx and .ods files can be imported.")
     try:
         text = path.read_bytes().decode("utf-8-sig")
     except UnicodeDecodeError as exc:
@@ -260,10 +297,11 @@ def map_columns(header: list[str]) -> tuple[dict[str, int], dict[str, int], bool
         if hit is not None:
             mapping[key] = hit
             used.add(hit)
-    hit = next((i for i, h in enumerate(norm) if h in UNVERIFIED_ALIASES and i not in used), None)
-    if hit is not None:
-        mapping["unverified"] = hit
-        used.add(hit)
+    for key, marks in (("unverified", UNVERIFIED_ALIASES), ("generic", GENERIC_ALIASES)):
+        hit = next((i for i, h in enumerate(norm) if h in marks and i not in used), None)
+        if hit is not None:
+            mapping[key] = hit
+            used.add(hit)
     if "id" not in mapping:
         raise PartsImportError(
             "No column holds the part ID (headings such as IPN, Part ID, Part or ID)."
@@ -299,6 +337,7 @@ def import_parts(source: Path, config_dir: Path) -> ImportResult:
     data, parts = _load_parts(target)
     result = ImportResult(target, f"inventree-{fmt}" if inventree else fmt)
     result.source = {"file": source.name, "sha256": _sha256(source)}
+    result.columns, result.left_out = _column_report(table[0], mapping, rating_cols)
     seen: set[str] = set()
     for n, row in enumerate(table[1:], start=2):
 
@@ -313,20 +352,7 @@ def import_parts(source: Path, config_dir: Path) -> ImportResult:
             result.problems.append(f"row {n}: part {pid} is in the file twice; the first is kept")
             continue
         seen.add(pid)
-        new: dict[str, Any] = {}
-        for key in FIELDS:
-            value = cell(mapping.get(key))
-            if value:
-                new[key] = value  # approval too: copied as written, only when stated
-        ratings, bad = _plain_numbers({k: cell(c) for k, c in rating_cols.items()}, n)
-        masses, bad_mass = _plain_numbers({k: cell(mapping.get(k)) for k in MASS_ALIASES}, n)
-        new.update(masses)
-        mark = cell(mapping.get("unverified")).casefold()
-        if mark in _YES or mark in _NO:
-            new["unverified"] = mark in _YES
-        elif mark:
-            bad_mass = bad_mass or f"row {n}: unverified '{mark}' is not true or false"
-        bad = bad or bad_mass
+        new, ratings, bad = _row_record(cell, n, mapping, rating_cols)
         if bad:
             result.problems.append(bad)
             continue
@@ -353,6 +379,46 @@ def import_parts(source: Path, config_dir: Path) -> ImportResult:
     return result
 
 
+def _column_report(
+    header: list[str], mapping: dict[str, int], rating_cols: dict[str, int]
+) -> tuple[list[tuple[str, str]], list[str]]:
+    """The columns read (heading, field) and the headings left out, in the order of the file."""
+    taken = {col: key for key, col in mapping.items()}
+    taken.update({col: f"ratings.{key}" for key, col in rating_cols.items()})
+    columns: list[tuple[str, str]] = []
+    left_out: list[str] = []
+    for col, heading in enumerate(header):
+        if col in taken:
+            columns.append((heading, taken[col]))
+        elif heading.strip():
+            left_out.append(heading)
+    return columns, left_out
+
+
+def _row_record(
+    cell: Callable[[int | None], str],
+    n: int,
+    mapping: dict[str, int],
+    rating_cols: dict[str, int],
+) -> tuple[dict[str, Any], dict[str, float], str]:
+    """The fields, the ratings and the first problem (or "") of row `n`."""
+    new: dict[str, Any] = {}
+    for key in FIELDS:
+        value = cell(mapping.get(key))
+        if value:
+            new[key] = value  # approval too: copied as written, only when stated
+    ratings, bad = _plain_numbers({k: cell(c) for k, c in rating_cols.items()}, n)
+    masses, bad_mass = _plain_numbers({k: cell(mapping.get(k)) for k in MASS_ALIASES}, n)
+    new.update(masses)
+    for key in ("unverified", "generic"):
+        mark = cell(mapping.get(key)).casefold()
+        if mark in _YES or mark in _NO:
+            new[key] = mark in _YES
+        elif mark:
+            bad_mass = bad_mass or f"row {n}: {key} '{mark}' is not true or false"
+    return new, ratings, bad or bad_mass
+
+
 def _plain_numbers(cells: dict[str, str], row: int) -> tuple[dict[str, float], str]:
     """The cells that are not empty as numbers, and the first that is not a plain number
     (`row N: NAME 'TEXT' is not a plain number`, else "")."""
@@ -371,3 +437,32 @@ def _sha256(path: Path) -> str:
         return hashlib.sha256(path.read_bytes()).hexdigest()
     except OSError as exc:
         raise PartsImportError(f"The file could not be read ({exc.strerror}).") from exc
+
+
+# ---- generic parts (roadmap R98) -----------------------------------------------------------
+
+
+def is_generic(rec: dict[str, Any] | None) -> bool:
+    """True when the part record is marked `generic` (a default part of the materials list).
+    `hds.config.reviewed_parts` marks the parts without a part number too, when `parts.json`
+    says `"generic_without_part_number": true`."""
+    return isinstance(rec, dict) and rec.get("generic") is True
+
+
+def generic_first(parts: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The parts with the generic ones first, each group by part ID: the designer picks a
+    default of the materials list first and replaces it with the actual part later."""
+    return dict(sorted(parts.items(), key=lambda kv: (not is_generic(kv[1]), kv[0])))
+
+
+def wireviz_part(pid: str, rec: dict[str, Any] | None) -> dict[str, str]:
+    """The WireViz part fields that a pick of part `pid` writes into a harness: `pn` the part
+    ID (the team's own number, as the IPN of InvenTree), `mpn` its part number and
+    `manufacturer` its maker, each only when the record gives it. Nothing is filled in."""
+    out = {"pn": pid}
+    rec = rec or {}
+    for key, field_name in (("manufacturer", "manufacturer"), ("mpn", "part_number")):
+        value = rec.get(field_name)
+        if isinstance(value, str) and value.strip():
+            out[key] = value.strip()
+    return out

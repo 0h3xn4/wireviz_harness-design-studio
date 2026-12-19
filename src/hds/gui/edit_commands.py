@@ -626,7 +626,9 @@ class EditCommands(ProjectCommands):
         connectors (one or two) are its From and To connectors. `from_cid` (or the connector
         whose menu is open on the canvas) is its From connector."""
         from_cid = from_cid or self.canvas.menu_cid
-        dialog = self._dialog("connect_pins", lambda: ConnectPinsDialog(self.store, self))
+        dialog = self._dialog(
+            "connect_pins", lambda: ConnectPinsDialog(self.store, self, lambda: self.parts)
+        )
         assert isinstance(dialog, ConnectPinsDialog)
         if from_cid is not None:
             dialog.set_from(from_cid)

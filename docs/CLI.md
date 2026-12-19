@@ -459,6 +459,7 @@ The command prints `wrote <path>` for each file, or `<dir>: nothing to write`. T
 - `VALUE` is JSON: `0.5`, `true`, `["CAN_H", "CAN_L"]`, `{"TEAM_TX": "UART1_TX"}`. For a key that holds a text, write the text as it is, for example `--set emc.shield_end_a pigtail`.
 - A value that the rules cannot use gives code `1` and the message says what a good value is, for example `derating.contact_current_factor: give a number above 0 and at most 1, not 1.5.` The command then writes no file.
 - `placeholder` is a key too. A person who reviewed a file types `--set derating.placeholder false`. A new value does not change `placeholder`. When the file stays a placeholder, the command says that the tools do not use the file yet.
+- In `parts.json`, `generic_without_part_number` (`true` or `false`) says whether a part with no part number is a generic part (default: only the parts marked `generic`).
 - In `parts.json`, you can set `families`, the contact ratings by connector family, as one JSON value, for example `--set parts.families '{"EXAMPLE micro": {"match": ["M83513/*"], "ratings": {"contact_current_a": 3}}}'`. See [parts.json](META_FORMAT.md#partsjson).
 - In `parts.json`, you can set the keys of the parts library `_library`: `parts._library.name`, `parts._library.version`, `parts._library.source` and `parts._library.date` (a day such as `2026-12-31`). A person types them. No tool fills them in.
 - In `workmanship.json`, you can set one reference at a time: `--set workmanship.references.ferrule "EX-WI-07 ferrules"` (any process name: a termination of the project, `splice`, `joint`, `shield`, `sleeving`, `stripping`, `harness_identification`, `connector_mating`, `test`, or a process of your own), and its source with `--set workmanship._sources.references.ferrule TEXT`. `--unset workmanship.references.ferrule` removes it. See [workmanship.json](META_FORMAT.md#workmanshipjson).
@@ -475,7 +476,7 @@ Merges a parts list into `config/parts.json`. The import works offline. It recor
 
 | Option | Meaning |
 | --- | --- |
-| `file` | The parts list: `.csv`, `.tsv`, `.json` or `.xlsx` (also `.xlsm`). An InvenTree part export (CSV or JSON, with a column `IPN`) is also accepted. |
+| `file` | The parts list: `.csv`, `.tsv`, `.json`, `.xlsx` (also `.xlsm`) or `.ods`. Of a workbook, the command reads the first visible sheet (a hidden sheet is left out). An InvenTree part export (CSV or JSON, with a column `IPN`) is also accepted. |
 | `--config CONFIG` | The config folder. This option is necessary. The folder must exist, else the code is `1`. |
 
 Rules of the import:
@@ -484,13 +485,14 @@ Rules of the import:
 - A column with the name of a rating (`contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated`, `conductive_finish`, `resistance_ohm_per_km`) goes into the `ratings` of the part. The cell must be a plain number.
 - A column `mass_g` (also `Mass [g]`, `Weight [g]`) goes into the `mass_g` of the part, a column `mass_g_per_m` (also `Mass [g/m]`, `Weight [g/m]`) into its `mass_g_per_m`. The cell must be a plain number. A heading without the unit (`Mass`, `Weight`) is not read: the unit would be a guess.
 - A column `Unverified` (also `Example data`) sets the mark `unverified` of the part (see [parts.json](META_FORMAT.md#partsjson)): `true`, `yes` or `1` marks it as example data that nobody has verified, `false`, `no` or `0` clears the mark. Any other text is a problem of the row.
+- A column `Generic` (also `Default`, `Placeholder`) sets the mark `generic` of the part in the same way: `true`, `yes` or `1` marks it as a generic part, a default of the team's materials list that stands in until the actual part number is chosen. The Workbench lists the generic parts first when you pick a part. A part without the mark is not generic, unless `parts.json` says `"generic_without_part_number": true` (`config --set parts.generic_without_part_number true`): then a part with no part number is generic too. The tool never decides that by itself.
 - The command merges the rows by part ID. A filled cell replaces the stored value. An empty cell keeps the stored value.
 - The command copies the approval status only when a column states it. It never guesses an approval status.
 - Limits: 8 MB for the file, 20000 rows, 200 columns.
 
 Each import adds the record `{"file": <file name>, "sha256": <SHA-256 of the file>}` to `_imports` in `parts.json`, and prints `recorded <file> (sha256 <hash>) in _imports`. The same file with the same content is recorded one time only. The import does not write `_library`: a person types it with `config --set parts._library.name ...`. See [parts.json](META_FORMAT.md#partsjson).
 
-The command prints `parts: <n> added, <n> updated, <n> unchanged; wrote <path>`. It prints each row that it cannot use on the standard error stream (for example `row 3: no part ID`) and gives code `1`. It writes the other rows.
+The command prints `parts: <n> added, <n> updated, <n> unchanged; wrote <path>`, then `columns read: <heading> -> <field>, ...` and `columns left out: <heading>, ...` (or `none`). A list with other headings than the ones above shows at once which columns the import did not read: rename the heading and import again. It prints each row that it cannot use on the standard error stream (for example `row 3: no part ID`) and gives code `1`. It writes the other rows.
 
 ## harness-design-studio wires
 
