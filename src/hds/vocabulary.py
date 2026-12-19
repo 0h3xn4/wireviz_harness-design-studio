@@ -23,7 +23,8 @@ names and can rename, recolour or hide the shipped ones:
       "harness_kinds": {"Vibration": {"name": "vibration test harness"}},
       "terminations": {"IDC": {"name": "insulation displacement", "crimped": false}},
       "colour_codes": {"EX-12": {"colours": ["BK", "BN", "RD", "OG"], "source": "EXAMPLE"}},
-      "joint_prefix": "SJ"
+      "joint_prefix": "SJ",
+      "splice_prefix": "SP"
     }
 
 - Each key of a section is the value that the files write (`type: lab`, `models: [PFM]`,
@@ -73,6 +74,9 @@ names and can rename, recolour or hide the shipped ones:
   (Insert > Add solder joint): `"SJ"` names the next joint SJ1, SJ2, ... The shipped `S` names
   them as before; the joints of a file keep their names. One joint is one electrical node (one
   net): a plan that writes one joint name on two nets needs two joints (SJ3 and SJ3B).
+- `splice_prefix` (roadmap R111) does the same for a new splice (Insert > Add splice, Split wire
+  at a splice, a splice of a wire list): `"SP"` names the next splice SP1, SP2, ... The shipped
+  `S` names them as before; the splices of a file keep their names.
 - A pigtail colour code (roadmap R94, `colour_codes`) is the list of the WireViz colour codes of
   the leads of a connector with a factory pigtail, pin 1 first (`WHBKBN`: white with black and
   brown stripes), and a `source` text that says where the list comes from. A connector names its
@@ -119,7 +123,10 @@ SHIPPED_JOINT_PREFIX = "S"
 # a letter first, then letters, digits, _ + or -, and no digit at the end (`SJ1` + 2 would read
 # as joint 12)
 JOINT_PREFIX_PATTERN = r"^[A-Za-z]([A-Za-z0-9_+-]*[A-Za-z_+-])?$"
-TOP_KEYS = (*SECTIONS, HARNESS_FIELDS, JOINT_PREFIX)
+# The same for the name of a new splice (`SP` gives SP1, SP2, ...; roadmap R111).
+SPLICE_PREFIX = "splice_prefix"
+SHIPPED_SPLICE_PREFIX = "S"
+TOP_KEYS = (*SECTIONS, HARNESS_FIELDS, JOINT_PREFIX, SPLICE_PREFIX)
 HARNESS_FIELD_KEYS = ("name", "unit", "kind", "kinds")  # one own field of the harnesses (R74)
 BLOCK_TYPE_KEYS = ("name", "models", "fill", "stroke", "icon", "fields", "hidden")
 INTERFACE_TYPE_KEYS = ("name", "colour", "width", "dashes", "fields", "lines", "hidden")
@@ -390,6 +397,7 @@ class Types:
     harness_fields: tuple[HarnessField, ...] = ()  # the own fields of the harnesses (R74)
     colour_codes: tuple[ColourCode, ...] = SHIPPED_COLOUR_CODES  # pigtail colour codes (R94)
     joint_prefix: str = SHIPPED_JOINT_PREFIX  # the name of a new solder joint (R104 TPL-21)
+    splice_prefix: str = SHIPPED_SPLICE_PREFIX  # the name of a new splice (roadmap R111)
 
     # ---- looking up -------------------------------------------------------------------------
     def block_type(self, key: str) -> BlockType:
@@ -866,16 +874,27 @@ def from_dict(raw: object, source: Path | None = None) -> Types:
         out = replace(out, harness_fields=fields)
     if JOINT_PREFIX in data:
         out = replace(out, joint_prefix=check_joint_prefix(data[JOINT_PREFIX]))
+    if SPLICE_PREFIX in data:
+        out = replace(
+            out,
+            splice_prefix=check_joint_prefix(
+                data[SPLICE_PREFIX], f"{TYPES_FILE}: {SPLICE_PREFIX}", "splice"
+            ),
+        )
     return out
 
 
-def check_joint_prefix(v: object, path: str = f"{TYPES_FILE}: {JOINT_PREFIX}") -> str:
-    """`v` as the first letters of the name of a new solder joint (R104 TPL-21): a letter first,
-    then letters, digits, `_`, `+` or `-`, and no digit at the end. Raises `TypesError` that
-    names `path`."""
+def check_joint_prefix(
+    v: object, path: str = f"{TYPES_FILE}: {JOINT_PREFIX}", what: str = "joint"
+) -> str:
+    """`v` as the first letters of the name of a new solder joint (R104 TPL-21) or, with `what`
+    "splice", of a new splice (R111): a letter first, then letters, digits, `_`, `+` or `-`, and
+    no digit at the end. Raises `TypesError` that names `path`."""
     if not isinstance(v, str) or not re.match(JOINT_PREFIX_PATTERN, v):
+        example = "SJ" if what == "joint" else "SP"
         raise TypesError(
-            f"{path}: give the first letters of a joint name, such as SJ (a letter first, then "
+            f"{path}: give the first letters of a {what} name, such as {example} (a letter "
+            "first, then "
             f"letters, digits, _ + or -, no digit at the end), not "
             f"{repr(v) if isinstance(v, str) else _what(v)}"
         )
@@ -885,6 +904,11 @@ def check_joint_prefix(v: object, path: str = f"{TYPES_FILE}: {JOINT_PREFIX}") -
 def with_joint_prefix(types: Types, prefix: str) -> Types:
     """The types with the joint name prefix `prefix` (checked; R104 TPL-21)."""
     return replace(types, joint_prefix=check_joint_prefix(prefix.strip(), JOINT_PREFIX))
+
+
+def with_splice_prefix(types: Types, prefix: str) -> Types:
+    """The types with the splice name prefix `prefix` (checked; roadmap R111)."""
+    return replace(types, splice_prefix=check_joint_prefix(prefix.strip(), SPLICE_PREFIX, "splice"))
 
 
 def types_path(config_dir: Path | None) -> Path | None:
@@ -1031,6 +1055,8 @@ def own_entries(types: Types) -> dict[str, Any]:
         out[HARNESS_FIELDS] = [f.to_dict() for f in types.harness_fields]
     if types.joint_prefix != SHIPPED_JOINT_PREFIX:
         out[JOINT_PREFIX] = types.joint_prefix
+    if types.splice_prefix != SHIPPED_SPLICE_PREFIX:
+        out[SPLICE_PREFIX] = types.splice_prefix
     return out
 
 
@@ -1153,6 +1179,12 @@ def types_json_schema() -> dict[str, Any]:
                 "pattern": JOINT_PREFIX_PATTERN,
                 "description": "The first letters of the name of a new solder joint (SJ gives "
                 "SJ1, SJ2, ...; default S). The joints of a file keep their names.",
+            },
+            SPLICE_PREFIX: {
+                "type": "string",
+                "pattern": JOINT_PREFIX_PATTERN,
+                "description": "The first letters of the name of a new splice (SP gives SP1, "
+                "SP2, ...; default S). The splices of a file keep their names.",
             },
             HARNESS_FIELDS: {
                 "type": "array",

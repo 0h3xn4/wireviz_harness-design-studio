@@ -96,8 +96,12 @@ class ConnectorEdits(WireEdits):
             self.meta.pins[cid] = {p: r for p, r in pin_meta.items() if r.to_dict()}
         return cid
 
-    def add_splice(self, cid: str | None = None, termination: str | None = None) -> str:
-        cid = (cid or self.next_id("S")).strip()
+    def add_splice(
+        self, cid: str | None = None, termination: str | None = None, prefix: str = "S"
+    ) -> str:
+        """A new splice `cid`, else the next free name with `prefix` (the `splice_prefix` of
+        config/types.json, roadmap R111; `S<n>` by default)."""
+        cid = (cid or self.next_id(prefix.strip() or "S")).strip()
         self._new_id(cid)
         self.connectors[cid] = {"style": "simple", "type": "Splice"}
         if termination is not None:
@@ -375,6 +379,7 @@ class ConnectorEdits(WireEdits):
         splice_id: str | None = None,
         *,
         termination: str | None = None,
+        prefix: str = "S",
     ) -> tuple[str, tuple[str, int]]:
         """Cut wire `cable:wire` (A to B) at a new splice S: the wire then goes from A to S, and
         a new wire goes from S to B. Returns the splice and the new wire (cable, wire).
@@ -387,7 +392,8 @@ class ConnectorEdits(WireEdits):
         to both parts: `part_id` and `emc_class`; the strip length at end B (`strip_b_mm`)
         moves to it, because end B is now its end. The other fields (label, note, twisted
         group, shield fields) stay on the first part. `termination` (`crimp` or `solder`) is
-        the kind of the splice. All or nothing: WireViz checks the result; on an error
+        the kind of the splice; without `splice_id` the splice is named with `prefix` (R111).
+        All or nothing: WireViz checks the result; on an error
         (`DocError`) the document does not change."""
         w = self.wire(cable, wire)
         if w.from_connector is None and w.to_connector is None:
@@ -396,7 +402,7 @@ class ConnectorEdits(WireEdits):
         try:
             fields = self.wire_fields(cable, wire)
             old = self.meta.wire(cable, wire)
-            sid = self.add_splice(splice_id, termination)
+            sid = self.add_splice(splice_id, termination, prefix)
             entry = self.data["connections"][w.index]
             if w.to_connector is not None:
                 entry[-1] = {sid: [1]}
