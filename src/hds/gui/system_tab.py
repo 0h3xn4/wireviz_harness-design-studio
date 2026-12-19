@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
 from hds.blocks import BlocksError, Diagram, blocks_path
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
-from hds.gui.block_editor_base import ALL
+from hds.gui.block_editor_base import ALL, CutStore
 from hds.gui.theme import mark
 from hds.vocabulary import SHIPPED, Types
 
@@ -73,6 +73,7 @@ class SystemTab(QWidget):
         self.open_harness: str | None = None  # the file name of the harness open in the folder
         self.editor: BlockEditor | None = None
         self.problem: str | None = None  # why the diagram cannot be shown
+        self.cuts = CutStore()  # the last Cut, for the editors of all projects (HF5-03)
 
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
@@ -159,6 +160,7 @@ class SystemTab(QWidget):
             self._show_note(S.SYS_NO_DIAGRAM.format(folder=folder), S.SYS_CREATE)
             return False
         editor = BlockEditor(folder, self.config_folder, self.lock_files, self)
+        editor.cuts = self.cuts
         try:
             editor.load()
         except (OSError, BlocksError) as exc:

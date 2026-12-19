@@ -697,6 +697,7 @@ class EditorActions(DiagramFileCommands):
         if done:
             text = S.BLK_IMPORT_LIST_DONE.format(file=source.name, counts=result.counts())
             self.show_message(text)
+        self.canvas.setFocus()  # not a combo of the toolbar: Delete acts on the diagram (HF5-08)
         return done
 
     def ask_import_list(self, plan: Callable[[bool], ListImport]) -> ListImport | None:

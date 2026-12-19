@@ -37,6 +37,7 @@ canvas shows and `blocks export` draws the same picture. Nothing here reads or w
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 
@@ -50,6 +51,7 @@ from hds.block_outputs import (
     layout,
 )
 from hds.blocks import (
+    ID_PREFIX,
     Block,
     BlocksError,
     Box,
@@ -275,17 +277,19 @@ def add_linked_block(
     at: tuple[float, float],
     name: str | None = None,
     link_type: str = "other",
+    taken: Collection[str] = (),
 ) -> tuple[Diagram, str, str]:
     """A link dragged from the block `source` and let go on empty ground at `at` (roadmap R37,
     5.3 REQ-GUI-28 "a loose end"): a new plain block of the type `kind` there, as `add_block`
     makes it (a free name, in the frame under `at`), and an interface from `source` to it,
     named `name` (None: no name yet) and of the type `link_type`. One change, so one undo step
-    takes both away. Returns the diagram, the name of the new block and the id of the link."""
+    takes both away. Returns the diagram, the name of the new block and the id of the link
+    (none of `taken`, `free_link_id`)."""
     if diagram.block(source) is None:
         raise BlocksError(f"{source}: the diagram has no block of that name.")
     out, block = add_block(diagram, kind, at)
-    out, iface = out.add_interface(source, block, name, link_type)
-    return out, block, iface.id
+    out, iid = add_link(out, source, block, name, link_type, taken)
+    return out, block, iid
 
 
 def copy_names(
@@ -769,6 +773,36 @@ class LinksBack:
     pairs: tuple[tuple[str, str], ...] = ()
 
 
+def free_link_id(diagram: Diagram, taken: Collection[str] = ()) -> str:
+    """The id of a new link: one above the highest IF-<n> of the diagram and of `taken`, the
+    ids that a new link must not take although the diagram has no such link now: those of a
+    Cut that a Paste may bring back, and those that harnesses name in `harness.implements`
+    (HF5-11). With no `taken`, `Diagram.next_interface_id`."""
+    top = 0
+    for iid in (*(i.id for i in diagram.interfaces), *taken):
+        m = re.fullmatch(rf"{re.escape(ID_PREFIX)}(\d+)", iid)
+        if m:
+            top = max(top, int(m.group(1)))
+    return f"{ID_PREFIX}{top + 1}"
+
+
+def add_link(
+    diagram: Diagram,
+    a: str,
+    b: str,
+    name: str | None,
+    kind: str,
+    taken: Collection[str] = (),
+) -> tuple[Diagram, str]:
+    """The diagram with a new link from block `a` to block `b` (as `Diagram.add_interface`),
+    with an id that is none of `taken` (`free_link_id`), and that id."""
+    out, new = diagram.add_interface(a, b, name, kind)
+    iid = free_link_id(diagram, taken)
+    if iid != new.id:
+        out = replace(out, interfaces=(*out.interfaces[:-1], replace(new, id=iid)))
+    return out, iid
+
+
 def cut_links(before: Diagram, after: Diagram, names: Collection[str]) -> CutLinks:
     """What the Cut of the items `names` took away when it made `after` of `before`
     (`CutLinks`): the links of `before` that `after` does not have, and their pairs."""
@@ -900,7 +934,12 @@ def paste_offset(diagram: Diagram, part: Diagram, cut: CutLinks | None) -> tuple
 
 
 def paste_cut(
-    diagram: Diagram, part: Diagram, cut: CutLinks | None, dx: float, dy: float
+    diagram: Diagram,
+    part: Diagram,
+    cut: CutLinks | None,
+    dx: float,
+    dy: float,
+    taken: Collection[str] = (),
 ) -> tuple[Diagram, list[str], LinksBack | None]:
     """The diagram with the copied or cut items `part` pasted, moved by (dx, dy), and the new
     names (as `Diagram.paste`). When `cut` is what the Cut of these items took away and every
@@ -910,7 +949,8 @@ def paste_cut(
     redundant pair comes back when the partner is there and free. A link to a block that is
     no longer in the diagram stays away and is named. Otherwise (a Copy, or the names are
     taken: the paste is a copy) the paste is that of `Diagram.paste` and the third value is
-    None: a copy never takes the id of a link."""
+    None: a copy never takes the id of a link. A renumbered link takes none of `taken`
+    (`free_link_id`, HF5-11)."""
     moved = [x.name for x in part.items()]
     if cut is None or not _is_move(diagram, part, cut):
         out, names = diagram.paste(part, dx, dy)
@@ -936,7 +976,7 @@ def paste_cut(
     for i in back:
         if i.id in ids:
             continue
-        new = out.next_interface_id()
+        new = free_link_id(out, taken)
         out = replace(out, interfaces=(*out.interfaces, replace(i, id=new)))
         ids[i.id] = new
         renumbered.append((i.id, new))
