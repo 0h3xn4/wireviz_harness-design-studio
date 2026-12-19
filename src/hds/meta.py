@@ -457,6 +457,11 @@ class ConnectorMeta(_Record):
     icd_doc: str | None = None
     icd_version: str | None = None
     icd_link: str | None = None
+    # Where the CON sheet of the plan was copied from (another harness plan, as text) and the
+    # day of its last update (roadmap R103: the header of the team template). Only a person
+    # types them; the plan shows `to fill in` without them.
+    icd_copied_from: str | None = None
+    icd_updated: str | None = None
     # The connector of the device itself (the box side, which the harness connector plugs into):
     # its type and its gender, in the words of the team (no fixed list). A library device entry
     # gives them; the CON sheets of the harness plan show them.
@@ -500,6 +505,8 @@ class ConnectorMeta(_Record):
         "icd_doc": _text,
         "icd_version": _text,
         "icd_link": _text,
+        "icd_copied_from": _text,
+        "icd_updated": _date,
         "box_type": _text,
         "box_gender": _text,
         "depth_mm": _size,

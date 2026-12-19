@@ -24,6 +24,8 @@ connectors:
     length_to: rear
     max_mating_cycles: 500
     rows: '1:3'
+    icd_copied_from: ICD-FS-EGSE pinout table (EXAMPLE)
+    icd_updated: '2026-12-14'
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: d20a9268a3b4e3b44c206338ce6dd8d76a42e3868b73eeb9ff7ba9509acf25bd
@@ -45,6 +47,8 @@ connectors:
     length_to: rear
     max_mating_cycles: 500
     rows: '1:3'
+    icd_copied_from: ICD-FS-EGSE pinout table (EXAMPLE)
+    icd_updated: '2026-12-14'
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: 38ae51b988be60328f0777239412fddf2447cc728e732767f91583c6b0733428

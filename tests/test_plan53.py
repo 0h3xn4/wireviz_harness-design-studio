@@ -186,8 +186,8 @@ def test_the_harness_sheet_has_the_header_of_5_3(link_plan: bytes) -> None:
     c = cells_of(link_plan, "link")
     assert text(c, "H6") == "Power and data link (EXAMPLE)"
     assert text(c, "N6") == "link"
-    assert text(c, "Q6") == "VERSION: B"
-    assert text(c, "T6") == "[no SGND*]"  # X1 pin 5 is a signal ground with no wire
+    assert text(c, "V6") == "VERSION: B"
+    assert text(c, "Y6") == "[no SGND*]"  # X1 pin 5 is a signal ground with no wire
     assert text(c, "H8") == (
         "Harness Power and data link (EXAMPLE)-link: PCDU (EXAMPLE) <–> OBC (EXAMPLE)"
     )
@@ -203,16 +203,16 @@ def test_the_harness_sheet_has_the_header_of_5_3(link_plan: bytes) -> None:
 def test_the_part_tables_list_the_parts_in_use(link_plan: bytes) -> None:
     c = cells_of(link_plan, "link")
     assert text(c, "H10") == "used Connectors"
-    assert [text(c, a) for a in ("I12", "M12", "N12")] == ["CONN-EX-09F", "1", "X2"]
-    assert [text(c, a) for a in ("I13", "M13", "N13")] == ["CONN-EX-09M", "1", "X1"]
+    assert [text(c, a) for a in ("I12", "O12", "P12")] == ["CONN-EX-09F", "1", "X2"]
+    assert [text(c, a) for a in ("I13", "O13", "P13")] == ["CONN-EX-09M", "1", "X1"]
     assert text(c, "H15") == "used Cable Types"
-    assert [text(c, a) for a in ("I17", "K17", "O17", "R17")] == [
+    assert [text(c, a) for a in ("I17", "M17", "P17", "R17")] == [
         "CABLE-EX-24S",
         "0.25 mm²",
         "BU, WH",
         "2",
     ]
-    assert (text(c, "S17"), formula(c, "S17")) == ("1478", "[.N39]")
+    assert (text(c, "T17"), formula(c, "T17")) == ("1478", "[.N39]")
     assert (text(c, "H20"), text(c, "I22")) == ("used Backshells", "No backshells.")
 
 
@@ -234,8 +234,8 @@ def test_the_near_block_copies_the_con_sheet_and_its_direction(
         "1478",  # 1500 mm less the depths 10 mm and 12 mm (both measured to the face)
     ]
     # the far side: the pin and the data of the far CON sheet
-    assert (text(c, "T32"), text(c, "S32")) == ("3", "RX")
-    assert text(c, "R32") == "IN"  # the far device pin RX, as its device sees it
+    assert (text(c, "Y32"), text(c, "X32")) == ("3", "RX")
+    assert text(c, "W32") == "IN"  # the far device pin RX, as its device sees it
     # a pin with no wire: a yellow row, with the note on the first one
     assert text(c, "I34") == "Not connected pins will be marked yellow"
     assert text(c, "H34") == ""
@@ -246,12 +246,12 @@ def test_the_sums_and_the_used_in_row_are_formulas(link_plan: bytes) -> None:
     assert text(c, "H37") == "Total length of each cable type"
     assert (text(c, "N39"), formula(c, "N39")) == (
         "1478",
-        "(SUMIF([.L30:.L35];[.H39];[.N30:.N35]))/[.R17]",
+        "(SUMIF([.L30:.L35];[.H39];[.N30:.N35])+SUMIF([.Q30:.Q35];[.H39];[.R30:.R35]))/[.R17]",
     )
-    assert text(c, "AA40") == "Used in Row"
-    assert text(c, "AA41") == "30"
-    assert text(c, "AA45") == ""  # pin 5 of the far box is used in no row
-    assert formula(c, "AA45").startswith("IF(ISNA(MATCH([.V45];[.V30:.V35];0))")
+    assert text(c, "AF40") == "Used in Row"
+    assert text(c, "AF41") == "30"
+    assert text(c, "AF45") == ""  # pin 5 of the far box is used in no row
+    assert formula(c, "AF45").startswith("IF(ISNA(MATCH([.AA45];[.AA30:.AA35];0))")
 
 
 def test_the_harness_sheet_has_the_search_and_power_formats(link_plan: bytes) -> None:
@@ -260,7 +260,7 @@ def test_the_harness_sheet_has_the_search_and_power_formats(link_plan: bytes) ->
     assert "ISNUMBER(SEARCH([.$I$3];[.I30]))" in content
     assert "ISNUMBER(SEARCH([.$M$3];[.M30]))" in content
     # GND on one side and PWR on the other: the row shows red
-    assert "OR(AND([.J30]=&quot;GND&quot;;[.R30]=&quot;PWR&quot;)" in content
+    assert "OR(AND([.J30]=&quot;GND&quot;;[.W30]=&quot;PWR&quot;)" in content
 
 
 def test_splices_join_the_wires_of_one_node(splices_plan: bytes) -> None:
@@ -271,13 +271,15 @@ def test_splices_join_the_wires_of_one_node(splices_plan: bytes) -> None:
     assert [text(c, f"I{r}") for r in (16, 17, 18)] == ["to fill in"] * 3
     assert text(c, "B24") == "OBC (EXAMPLE)-J1"
     assert text(c, "B33") == "RIU (EXAMPLE)-J2"
-    # each near pin reaches the far pin through a splice
-    assert [text(c, a) for a in ("H30", "T30", "Q30")] == ["1", "1", "RD"]
-    assert [text(c, a) for a in ("H40", "T40", "Q40")] == ["2", "2", "BK"]
-    # the wires from the far box to the splices are further wires
+    # each near pin of OBC reaches the far pin through a splice: the splice is named, the wire
+    # after it (from the splice to the far box) is on the row (R103)
+    assert [text(c, a) for a in ("H30", "O30", "P30", "Y30", "V30")] == ["1", "S1", "RD", "1", "RD"]
+    assert [text(c, a) for a in ("H31", "O31", "P31", "Y31", "V31")] == ["2", "S2", "BK", "2", "BK"]
+    # RIU meets the same splices, and no wire after them is left: the splice, no far end
+    assert [text(c, a) for a in ("H39", "O39", "Y39")] == ["1", "S1", ""]
+    assert [text(c, a) for a in ("H40", "O40", "Y40")] == ["2", "S2", ""]
     rows = sheets_of(splices_plan)["splices"]
-    further = [r[7:10] for r in rows if len(r) > 9 and str(r[7]).startswith("W1:")]
-    assert further == [["W1:1", "P1.1", "S1.1"], ["W1:2", "P1.2", "S2.1"]]
+    assert not any(len(r) > 7 and r[7] == "Further wires" for r in rows)
 
 
 # ---- Notes and the CON sheets -----------------------------------------------------------------
@@ -334,7 +336,7 @@ def test_start_here_counts_the_open_values_of_the_new_sheets(link_plan: bytes) -
     assert making[1] + other[1] == to_fill_count(link_plan, skip=("Start here",))
     # the harness sheet holds no open value here, so it is not listed; the 5.3 sheets first
     assert str(other[2]).startswith(
-        "Cover 4, CON_OBC (EXAMPLE)-J3 3, CON_PCDU (EXAMPLE)-J1 2, Budget "
+        "Cover 4, CON_OBC (EXAMPLE)-J3 5, CON_PCDU (EXAMPLE)-J1 4, Budget "
     )
 
 
@@ -353,7 +355,7 @@ def test_the_check_passes_a_plan_as_written(yml: Path, tmp_path: Path) -> None:
         (sub(r">HAR-EX-0001<", ">HAR-EX-0002<"), "Cover F5"),
         (sub(r">Designer \(EXAMPLE\)<", ">Someone (EXAMPLE)<"), "Change_Register E5"),
         (sub(r"\[\.R17\]", "[.R18]"), "link N39"),
-        (sub(r'office:value="1478"', 'office:value="1500"'), "link S17"),
+        (sub(r'office:value="1478"', 'office:value="1500"'), "link T17"),
         (sub(r">Power and data<", ">Data<"), "CON_PCDU (EXAMPLE)-J1 B3"),
         (sub(r"ISNUMBER\(SEARCH\(\[\.\$I\$3\]", "ISNUMBER(FIND([.$I$3]"), "link I"),
     ],

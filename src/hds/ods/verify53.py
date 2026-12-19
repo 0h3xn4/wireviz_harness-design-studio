@@ -42,9 +42,15 @@ MM = {"mm": 1, "cm": 10, "m": 1000}
 LENGTH_HEAD = "Length [mm] rear to rear"
 SIDE_HEAD = (
     "Pinout", "Function", "Direction (device view)", "Color", "Cable / Type",
-    "Shielding / (Grouping)", LENGTH_HEAD, "Level", "Cable / Type", "Color",
+    "Shielding / (Grouping)", LENGTH_HEAD, "Solder / Connection", "Color", "Cable / Type",
+    LENGTH_HEAD, "Shielding / (Grouping)", "Level", "Cable / Type", "Color",
     "Direction (device view)", "Function",
 )  # fmt: skip
+# The columns of a near pin row (0-based), as the team template orders them: the wire from the
+# near pin K:N, the joint O, the wire after it P:S, the level T, the far end U:X, far pins from Y.
+K_COLOR, K_TYPE, K_SHIELD, K_LENGTH, K_JOINT = 10, 11, 12, 13, 14
+K2_COLOR, K2_TYPE, K2_LENGTH, K2_SHIELD = 15, 16, 17, 18
+K_LEVEL, K_FAR_TYPE, K_FAR_COLOR, K_FAR_DIR, K_FAR_FN, K_FAR_PINS = 19, 20, 21, 22, 23, 24
 DEVICE_HEAD = ("Pin No.", "Function", "Direction", "Level", "Description")
 CON_HEAD = ("Pinout", "Function", "Direction", "Level", "Description")
 OVERVIEW_LINE = "Connection overview: {file} (one page per harness, with the pin faces)"
@@ -63,9 +69,16 @@ LEGEND = (
     "A yellow row is a pin of the device connector with no wire in this harness.",
     "[no SGND*] in the header: a pin of the role signal ground (SGND) of a device connector of "
     "this harness has no wire.",
+    "[no ...] in the header (after [no SGND*]): each signal that plan.json label_not_connected "
+    "names and that a connector of this harness leaves without a wire on purpose.",
+    "Solder / Connection: the solder joint or splice that the wire of the row runs into; the next "
+    "four columns are the wire after it (Color, Cable / Type, Length, Shielding), and the far end "
+    "follows it. Each wire is cut to its own length. A run of rows into the same joint names it "
+    "on its first row; a row with no wire after the joint of its own names its joint and has no "
+    "far end. A wire after a joint that no row takes is a further wire.",
     "Formulas: the device side and the far device side copy the CON_ sheets; Pinout, Function, "
     "Direction and Level of the harness side copy the device side, the far Direction the far "
-    "CON_ sheet; the "
+    "CON_ sheet, the far Cable / Type the wire before it; the "
     "title, the connector descriptions, the sums per cable type, the cable type lengths and Used "
     "in Row are formulas too. Every other cell is a value of the design.",
     "Total length of a cable type: the lengths (rear to rear) of its wires added up and divided "
@@ -80,9 +93,9 @@ LEGEND = (
     "The change register lists the revisions of the WireViz metadata of this harness "
     "(metadata: revisions); it is not typed into this file.",
     "A value that the harness, the sidecar and the config do not hold reads to fill in; nothing "
-    "is invented. The data of the 5.3 plan that the harness does not hold (backshells, routing) "
-    "is not shown. Each pigtail colour code that a connector names (sidecar pigtail) is printed "
-    "below, pin by pin.",
+    "is invented. The data of the 5.3 plan that the harness does not hold (backshells) "
+    "is not shown. The team notes (plan.json notes) follow below, then each pigtail colour code "
+    "that a connector names (sidecar pigtail), pin by pin.",
     "The work sheets follow the CON_ sheets: " + ", ".join(WORK_SHEETS) + ".",
     "This file is written by Harness Design Studio. An export overwrites it, formulas and typed "
     "changes alike; work on a copy.",
@@ -327,7 +340,8 @@ def _con(view: HarnessView, mate: _Mate) -> _Con:
                     (5, "Connector Type"), (6, "Number of Pins"), (7, "Gender"),
                     (8, "Connector Name/Part Number"), (10, "Connector Description"),
                     (12, "Link to ICD"), (13, "ICD version"),
-                    (14, "CON sheet copied from")):  # fmt: skip
+                    (14, "CON sheet copied from"),
+                    (15, "This subsheet entry's last update")):  # fmt: skip
         e.set(r, 0, text)
     e.set(0, 1, mate.device)
     e.set(1, 1, mate.plug)
@@ -343,6 +357,8 @@ def _con(view: HarnessView, mate: _Mate) -> _Con:
     if m.icd_link:
         e.set(12, 2, str(m.icd_link))
     e.given(13, 1, m.icd_version, "ICD version")
+    e.given(14, 1, m.icd_copied_from, "CON sheet copied from")
+    e.given(15, 1, m.icd_updated, "This subsheet entry's last update")
     heads = list(CON_HEAD)
     if m.rows is not None:
         heads.append("Pin row")
@@ -606,10 +622,19 @@ def _match_key(v: Value) -> tuple[int, Value]:
     return (0, v.casefold()) if isinstance(v, str) else (1, v)
 
 
-# One near pin row: the pin, whether it is a row of the CON_ sheet (boxed), whether it has a
-# wire, the wire chosen for it and the far ends that wire reaches (connector, pin, wire there).
-_Reach = list[tuple[str, str, WireView]]
-_Line = tuple[str, bool, bool, WireView | None, _Reach]
+@dataclass
+class _Line:
+    """One near pin row: the pin, whether it is a row of the CON_ sheet (boxed), whether it has
+    a wire, the wire chosen for it, the joint (the splices of its group, ` + `) and the wire
+    after it, and the far end (connector, pin, the wire that ends there)."""
+
+    pin: str
+    boxed: bool
+    wired: bool
+    wire: WireView | None = None
+    joint: str = ""
+    second: WireView | None = None
+    end: tuple[str, str, WireView] | None = None
 
 
 class _HarnessSheet:
@@ -639,21 +664,24 @@ class _HarnessSheet:
                     self.on_pin[cid, pin].append(w)
         self.shielded = {c.id for c in view.cables() if c.shield}
         self.bundles = {c.id for c in view.cables() if c.category == "bundle"}
+        self.cores = {c.id: c.wirecount for c in view.cables()}
         self.types = sorted({str(w.meta.part_id) for w in self.wires if w.meta.part_id}, key=_nat)
         self.number = {t: n for n, t in enumerate(self.types, 1)}
         self.by_id = {c.id: c for c in view.connectors()}
-        self.far_at = {c.id: 19 + n for n, c in enumerate(self.far)}
+        self.far_at = {c.id: K_FAR_PINS + n for n, c in enumerate(self.far)}
         self.group_at: dict[str, int] = {}
-        nxt = 19 + len(self.far) + 1
+        nxt = K_FAR_PINS + len(self.far) + 1
         for c in self.far:
             if c.id in mates:
                 self.group_at[c.id] = nxt
                 nxt += 7
-        self.last_col = 19 + max(len(self.far), 1) - 1
+        self.last_col = K_FAR_PINS + max(len(self.far), 1) - 1
         self.e.scale_columns = (7, self.last_col)
         self.type_row: dict[str, int] = {}  # cable type -> its row in the cable type table
         self.per: dict[str, Value] = {}  # cable type -> its wires per cable
-        self.wire_ranges: list[tuple[int, int]] = []  # the rows of wires, for the sums
+        # the rows of wires for the sums, and whether they are near rows (a wire after a joint
+        # in Q and R)
+        self.wire_ranges: list[tuple[int, int, bool]] = []
         self.pin_rows: list[int] = []  # the near pin rows, for Used in Row
         self.noted = False  # the yellow-row note is written once
 
@@ -710,42 +738,50 @@ class _HarnessSheet:
             key=_nat,
         )  # fmt: skip
         if gauges:
-            self.e.set(r, 10, ", ".join(gauges))
+            self.e.set(r, 12, ", ".join(gauges))
+        cores = sorted(
+            {1 if w.cable in self.bundles else self.cores.get(w.cable, 0) for w in mine
+             if w.cable in self.cores}
+        )  # fmt: skip
+        if cores:
+            self.e.set(r, 14, cores[0] if len(cores) == 1 else ", ".join(map(str, cores)))
         colours = sorted({w.colour for w in mine if w.colour}, key=str.casefold)
         if colours:
-            self.e.set(r, 14, ", ".join(colours))
+            self.e.set(r, 15, ", ".join(colours))
+        self.e.set(r, 16, sum(not w.is_shield for w in mine))
 
-    def wire_cells(self, r: int, w: WireView) -> Value:
-        """Cable / Type, Shielding and the length of `w` in row `r`; the type as shown."""
+    def wire_cells(
+        self,
+        r: int,
+        w: WireView,
+        at: int = K_TYPE,
+        shield_at: int = K_SHIELD,
+        length_at: int = K_LENGTH,
+    ) -> Value:
+        """Cable / Type, Shielding and the length of `w` in row `r` (the wire from the near
+        pin, or with the other columns the wire after a joint); the type as shown."""
         e = self.e
         k = self.kind(w)
-        e.given(r, 11, k, "Cable / Type")
+        e.given(r, at, k, "Cable / Type")
         s = _shielding(w, self.shielded)
         if s:
-            e.set(r, 12, s)
-        e.given(r, 13, _mm(self.view, w), LENGTH_HEAD)
+            e.set(r, shield_at, s)
+        e.given(r, length_at, _mm(self.view, w), LENGTH_HEAD)
         return TO_FILL if k == "" else k
 
-    def group(self, r: int, cid: str, pins: list[str]) -> None:
-        """The five columns of the far box connector `cid` for its `pins` in row `r`."""
+    def group(self, r: int, cid: str, p: str) -> None:
+        """The five columns of the far box connector `cid` for its pin `p` in row `r`."""
         if cid not in self.group_at:
             return
         e = self.e
         col, con = self.group_at[cid], self.con_of(self.by_id[cid])
         assert con is not None
-        if len(pins) == 1:
-            p = pins[0]
-            if p not in con.five:
-                e.set(r, col, _pin_cell(p))
-                return
-            e.set(r, col, con.five[p][0])
-            for k in range(1, 5):
-                self.copy(r, col + k, con.five[p][k], _far_ref(con.want.name, con.row[p], k))
+        if p not in con.five:
+            e.set(r, col, _pin_cell(p))
             return
-        for k in range(5):
-            words = [str(con.five[p][k]) if p in con.five else (p if k == 0 else "") for p in pins]
-            if any(words):
-                e.set(r, col + k, " + ".join(words))
+        e.set(r, col, con.five[p][0])
+        for k in range(1, 5):
+            self.copy(r, col + k, con.five[p][k], _far_ref(con.want.name, con.row[p], k))
 
     # ---- the header and the part tables
 
@@ -754,14 +790,26 @@ class _HarnessSheet:
         e.given(5, 7, _meta_text(view, "title"), "Title (WireViz metadata: title)")
         e.set(5, 13, view.name)
         revs = _revisions(view)
-        e.set(5, 16, "VERSION: " + (revs[-1][0] if revs else TO_FILL))
+        e.set(5, 21, "VERSION: " + (revs[-1][0] if revs else TO_FILL))
+        marks = []
         if any(
             c.pin(p).role == "signal_ground" and not on_pin.get((c.id, p))
             for c in view.connectors()
             if c.id in self.mates
             for p in c.pins
         ):
-            e.set(5, 19, "[no SGND*]")
+            marks.append("[no SGND*]")
+        left_open: list[str] = []
+        for c in sorted(view.connectors(), key=lambda x: _nat(x.id)):
+            if c.is_splice:
+                continue
+            for word in _open_on_purpose(view, c).split(", ") if _open_on_purpose(view, c) else ():
+                if word not in left_open:
+                    left_open.append(word)
+        if left_open:
+            marks.append("[" + ", ".join(left_open) + "]")
+        if marks:
+            e.set(5, 24, " ".join(marks))
         if self.overview:
             e.set(6, 7, OVERVIEW_LINE.format(file=self.overview))
         e.set(8, 7, LENGTH_NOTE)
@@ -773,7 +821,7 @@ class _HarnessSheet:
         """The table of the connector parts from row `r`; the row after it."""
         e, view = self.e, self.view
         e.set(r, 7, "used Connectors")
-        for col, t in ((7, "No."), (8, "Part No."), (12, "Quantity"), (13, "Remark")):
+        for col, t in ((7, "No."), (8, "Part No."), (14, "Quantity"), (15, "Remark")):
             self.wide(r + 1, col, t)
         r += 2
         parts: dict[str, list[str]] = defaultdict(list)
@@ -782,8 +830,8 @@ class _HarnessSheet:
         for n, part in enumerate(sorted(parts, key=lambda p: (p == "", _nat(p))), 1):
             e.set(r, 7, n)
             e.given(r, 8, part, "Part No.")
-            e.set(r, 12, len(parts[part]))
-            e.set(r, 13, ", ".join(sorted(parts[part], key=_nat)))
+            e.set(r, 14, len(parts[part]))
+            e.set(r, 15, ", ".join(sorted(parts[part], key=_nat)))
             r += 1
         return r
 
@@ -793,9 +841,10 @@ class _HarnessSheet:
         e, wires = self.e, self.wires
         e.set(r, 7, "used Cable Types")
         per_head = "Wires of the type per cable (1 in a bundle)"
-        for col, t in ((7, "No."), (8, "Part No."), (10, "Gauge"), (11, "Conductor"),
-                       (13, "Remark"), (14, "Colours"), (17, per_head),
-                       (18, "Total length [mm] rear to rear")):  # fmt: skip
+        for col, t in ((7, "No."), (8, "Part No."), (12, "Gauge"), (13, "Remark"),
+                       (14, "Conductors per cable"), (15, "Colours"),
+                       (16, "Wires of the type in this harness"), (17, per_head),
+                       (19, "Total length [mm] rear to rear")):  # fmt: skip
             self.wide(r + 1, col, t)
         r += 2
         for n, t in enumerate(self.types, 1):
@@ -820,7 +869,7 @@ class _HarnessSheet:
     def _backshell_table(self, r: int) -> int:
         """The (empty) table of the backshells from row `r`; the first row of the blocks."""
         self.e.set(r, 7, "used Backshells")
-        for col, t in ((7, "No."), (8, "Part No."), (12, "Quantity"), (13, "Remark")):
+        for col, t in ((7, "No."), (8, "Part No."), (14, "Quantity"), (15, "Remark")):
             self.wide(r + 1, col, t)
         self.e.set(r + 2, 8, "No backshells.")
         return r + 4
@@ -844,23 +893,40 @@ class _HarnessSheet:
                 ]
             lines: list[_Line] = []
             for p, boxed in pins:
-                chosen: WireView | None = None
-                reach: _Reach = []
+                line = _Line(p, boxed, bool(self.on_pin.get((c.id, p))) if boxed else True)
+                lines.append(line)
                 for w in self.on_pin.get((c.id, p), []):
                     if w.id in taken:
                         continue
                     g = self.groups[w.id]
-                    hit = [x for x in _pins_of(g, self.splices) if x[0] in far_rank]
-                    if hit:
-                        hit.sort(key=lambda x: (far_rank[x[0]], _nat(x[1])))
-                        chosen = w
-                        reach = [(cid, pin, _wire_at(g, cid, pin)) for cid, pin in hit]
-                        taken.add(w.id)
-                        break
-                wired = bool(self.on_pin.get((c.id, p))) if boxed else True
-                lines.append((p, boxed, wired, chosen, reach))
+                    if not any(x[0] in far_rank for x in _pins_of(g, self.splices)):
+                        continue
+                    self._take(line, w, far_rank, taken)
+                    break
             plan_rows.append((c, lines))
         return plan_rows, [w for w in self.wires if w.id not in taken]
+
+    def _take(self, line: _Line, w: WireView, far_rank: dict[str, int], taken: set[str]) -> None:
+        """Row `line` takes the wire `w`; through a joint (the splices of its group) also the
+        first wire of the group to a far pin that no row has, in far, pin and wire order."""
+        g = self.groups[w.id]
+        line.wire = w
+        taken.add(w.id)
+        met = {cid for v in g for cid in (v.from_connector, v.to_connector) if cid in self.splices}
+        free = [
+            (far_rank[cid], _nat(pin), k, cid, pin, v)
+            for k, v in enumerate(g)
+            for cid, pin in ((v.from_connector, v.from_pin), (v.to_connector, v.to_pin))
+            if cid in far_rank and pin is not None and (v.id not in taken or v is w)
+        ]
+        best = min(free, key=lambda f: f[:3]) if free else None
+        if met:
+            line.joint = " + ".join(sorted(met, key=_nat))
+            if best is not None:
+                line.second = best[5]
+                taken.add(best[5].id)
+        if best is not None:
+            line.end = (best[3], best[4], best[5])
 
     def _side_text(self, cs: list[ConnectorView]) -> tuple[str, str]:
         """The formula part and the text of one side of the title."""
@@ -895,12 +961,17 @@ class _HarnessSheet:
         con = self.con_of(c)
         top = self._block_head(n, row, c, con)
         first_pin = top + 1
+        above = ""
         for k, line in enumerate(lines):
-            self._pin_line(first_pin + k, c, con, line)
+            # a run of rows into one joint names it on its first row; a row with no wire after
+            # the joint names it always
+            name = line.joint and (line.second is None or line.joint != above)
+            self._pin_line(first_pin + k, c, con, line, bool(name))
+            above = line.joint
         last = first_pin + max(len(lines), 1) - 1
         self.e.blocks.append((row, last))
         if lines:
-            self.wire_ranges.append((first_pin, last))
+            self.wire_ranges.append((first_pin, last, True))
             self.pin_rows.extend(range(first_pin, first_pin + len(lines)))
             self._block_conditions(first_pin, last)
         return last + 2
@@ -954,18 +1025,21 @@ class _HarnessSheet:
                     self.wide(top, col + k, t)
         return top
 
-    def _pin_line(self, r: int, c: ConnectorView, con: _Con | None, line: _Line) -> None:
-        """Row `r` of a near pin: the device side, the harness side and the far end(s)."""
+    def _pin_line(
+        self, r: int, c: ConnectorView, con: _Con | None, line: _Line, name: bool
+    ) -> None:
+        """Row `r` of a near pin: the device side, the harness side, the joint, the wire after
+        it and the far end."""
         e = self.e
-        p, boxed, wired, near_w, reach = line
-        if boxed and con is not None:
+        p = line.pin
+        if line.boxed and con is not None:
             at, five = con.row[p], con.five[p]
             e.set(r, 1, five[0], _far_ref(con.want.name, at, 0))
             for j in range(1, 5):
                 self.copy(r, 1 + j, five[j], _far_ref(con.want.name, at, j))
             if con.face is not None:
                 self.copy(r, 0, con.face[p], _far_ref(con.want.name, at, 5))
-            if not wired:
+            if not line.wired:
                 if not self.noted:
                     e.set(r, 8, "Not connected pins will be marked yellow")
                     self.noted = True
@@ -973,7 +1047,7 @@ class _HarnessSheet:
             e.set(r, 7, five[0], _ref(r, 1))
             self.copy(r, 8, five[1], _ref(r, 2))
             self.copy(r, 9, five[2], _ref(r, 3))
-            self.copy(r, 14, five[3], _ref(r, 4))
+            self.copy(r, K_LEVEL, five[3], _ref(r, 4))
         else:
             e.set(r, 7, _pin_cell(p))
             if _function(c, p):
@@ -982,67 +1056,44 @@ class _HarnessSheet:
             if word:
                 e.set(r, 9, word)
             if c.pin(p).level:
-                e.set(r, 14, str(c.pin(p).level))
-        if near_w is None or not reach:
+                e.set(r, K_LEVEL, str(c.pin(p).level))
+        w = line.wire
+        if w is None:
             return
-        e.given(r, 10, near_w.colour, "Color")
-        k_shown = self.wire_cells(r, near_w)
-        if len(reach) > 1:
-            self._far_many(r, reach)
-        else:
-            self._far_one(r, near_w, reach[0], k_shown)
-
-    def _far_many(self, r: int, reach: _Reach) -> None:
-        """The far side of a row whose wire group reaches more than one far pin."""
-        e = self.e
-        for f in self.far:
-            far_pins = [pin for cid, pin, _ in reach if cid == f.id]
-            if far_pins:
-                e.set(
-                    r,
-                    self.far_at[f.id],
-                    _pin_cell(far_pins[0]) if len(far_pins) == 1 else " + ".join(far_pins),
-                )
-                self.group(r, f.id, far_pins)
-        cols = (
-            [str(self.kind(v) or TO_FILL) for _, _, v in reach],
-            [v.colour or TO_FILL for _, _, v in reach],
-            [self.far_words(cid, pin)[0] for cid, pin, _ in reach],
-            [self.far_words(cid, pin)[1] for cid, pin, _ in reach],
-        )
-        for col, words in zip((15, 16, 17, 18), cols, strict=True):
-            if any(words):
-                e.set(r, col, " + ".join(words))
-
-    def _far_one(self, r: int, w: WireView, end: tuple[str, str, WireView], k_shown: Value) -> None:
-        """The far side of a row whose wire `w` reaches one far pin (by the wire `v` there)."""
-        e = self.e
-        cid, pin, v = end
+        e.given(r, K_COLOR, w.colour, "Color")
+        shown = self.wire_cells(r, w)
+        if name:
+            e.set(r, K_JOINT, line.joint)
+        typed_at = K_TYPE
+        if line.second is not None:
+            e.given(r, K2_COLOR, line.second.colour, "Color")
+            shown = self.wire_cells(r, line.second, K2_TYPE, K2_SHIELD, K2_LENGTH)
+            typed_at = K2_TYPE
+        if line.end is None:
+            return
+        cid, pin, v = line.end
         e.set(r, self.far_at[cid], _pin_cell(pin))
-        if v.id == w.id:
-            e.set(r, 15, k_shown, _ref(r, 11))
-        else:
-            e.given(r, 15, self.kind(v), "Cable / Type")
-        e.given(r, 16, v.colour, "Color")
+        e.set(r, K_FAR_TYPE, shown, _ref(r, typed_at))
+        e.given(r, K_FAR_COLOR, v.colour, "Color")
         fcon = self.con_of(self.by_id[cid])
         if fcon is not None and pin in fcon.five:
-            self.copy(r, 17, fcon.five[pin][2], _far_ref(fcon.want.name, fcon.row[pin], 2))
-            self.copy(r, 18, fcon.five[pin][1], _far_ref(fcon.want.name, fcon.row[pin], 1))
+            self.copy(r, K_FAR_DIR, fcon.five[pin][2], _far_ref(fcon.want.name, fcon.row[pin], 2))
+            self.copy(r, K_FAR_FN, fcon.five[pin][1], _far_ref(fcon.want.name, fcon.row[pin], 1))
         else:
             word, fn = self.far_words(cid, pin)
             if word:
-                e.set(r, 17, word)
+                e.set(r, K_FAR_DIR, word)
             if fn:
-                e.set(r, 18, fn)
-        self.group(r, cid, [pin])
+                e.set(r, K_FAR_FN, fn)
+        self.group(r, cid, pin)
 
     def _block_conditions(self, first_pin: int, last: int) -> None:
         """The conditional styles of a block: GND against PWR, and the two search boxes."""
         e, name = self.e, self.name
-        for col in (9, 17):
+        for col in (9, K_FAR_DIR):
             gnd = (
-                f'OR(AND({_ref(first_pin, 9)}="GND";{_ref(first_pin, 17)}="PWR");'
-                f'AND({_ref(first_pin, 17)}="GND";{_ref(first_pin, 9)}="PWR"))'
+                f'OR(AND({_ref(first_pin, 9)}="GND";{_ref(first_pin, K_FAR_DIR)}="PWR");'
+                f'AND({_ref(first_pin, K_FAR_DIR)}="GND";{_ref(first_pin, 9)}="PWR"))'
             )
             for x in range(first_pin, last + 1):
                 e.conditions.setdefault((x, col), set()).add(
@@ -1077,7 +1128,7 @@ class _HarnessSheet:
             e.set(r, 9, "open end" if w.to_connector is None else f"{w.to_connector}.{w.to_pin}")
             e.given(r, 10, w.colour, "Color")
             self.wire_cells(r, w)
-        self.wire_ranges.append((start, start + len(further) - 1))
+        self.wire_ranges.append((start, start + len(further) - 1, False))
         return start + len(further) + 1
 
     def _sums(self, row: int) -> tuple[int, int]:
@@ -1091,15 +1142,16 @@ class _HarnessSheet:
         for n, t in enumerate(self.types, 1):
             r += 1
             total, missing = Fraction(0), 0
-            for a, b in self.wire_ranges:
+            for a, b, near in self.wire_ranges:
                 for x in range(a, b + 1):
-                    if e.cells.get((x, 11), ("", ""))[0] != n or (x, 13) not in e.cells:
-                        continue
-                    got = e.cells[x, 13][0]
-                    if isinstance(got, str):
-                        missing += 1
-                    else:
-                        total += Fraction(repr(got))
+                    for tc, lc in ((11, 13), (16, 17)) if near else ((11, 13),):
+                        if e.cells.get((x, tc), ("", ""))[0] != n or (x, lc) not in e.cells:
+                            continue
+                        got = e.cells[x, lc][0]
+                        if isinstance(got, str):
+                            missing += 1
+                        else:
+                            total += Fraction(repr(got))
             e.set(r, 7, n)
             e.set(r, 8, t)
             wires_in = self.per[t]
@@ -1109,13 +1161,14 @@ class _HarnessSheet:
                 whole = float(total / Fraction(repr(wires_in)))
                 shown: Value = int(whole) if whole.is_integer() else round(whole, 9)
                 terms = "+".join(
-                    f"SUMIF([.L{a + 1}:.L{b + 1}];[.H{r + 1}];[.N{a + 1}:.N{b + 1}])"
-                    for a, b in self.wire_ranges
+                    f"SUMIF([.{t}{a + 1}:.{t}{b + 1}];[.H{r + 1}];[.{n_}{a + 1}:.{n_}{b + 1}])"
+                    for a, b, near in self.wire_ranges
+                    for t, n_ in ((("L", "N"), ("Q", "R")) if near else (("L", "N"),))
                 )
                 e.set(r, 13, shown, f"({terms})/[.R{self.type_row[t] + 1}]")
             if missing:
                 e.set(r, 14, f"{missing} wire{'s' if missing != 1 else ''} without a length")
-            e.set(self.type_row[t], 18, e.cells[r, 13][0], f"[.N{r + 1}]")
+            e.set(self.type_row[t], 19, e.cells[r, 13][0], f"[.N{r + 1}]")
         return sums, r
 
     def _reference_pinouts(self, sums: int, end: int) -> int:
@@ -1308,6 +1361,13 @@ def _notes(view: HarnessView) -> Expect:
         if c.meta.pigtail:
             users.setdefault(c.meta.pigtail, []).append(c)
     r = 4 + len(LEGEND) + 1
+    f = view.config.file("plan")
+    team = f.values().get("notes") if f.usable else None
+    if isinstance(team, list) and team and all(isinstance(t, str) and t.strip() for t in team):
+        e.set(r, 1, "Team notes")
+        for k, t in enumerate(team, 1):
+            e.set(r + k, 1, t)
+        r += len(team) + 2
     for name, cons in users.items():
         e.set(r, 1, f"{name} pigtail colour code")
         e.set(r + 1, 1, "Used by: " + ", ".join(c.id for c in cons))
