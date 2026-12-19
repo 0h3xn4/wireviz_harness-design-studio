@@ -82,6 +82,10 @@ LEVEL_BASIS = (
     "The rule level-conflict compares the levels at the two ends of a wire; a pin without a "
     "level is not compared. The design assessment has no requirement for it."
 )
+PLAN_ENDS_BASIS = (
+    "The harness sheet of the team template is read row by row from the near end to the far end: "
+    "a wrong split names wrong far connectors. The design assessment has no requirement for it."
+)
 REVIEW_PRACTICE = (
     "Good practice of harness design: the BOM, the cut list and the other rules need it. The "
     "design assessment has no requirement for it."
@@ -490,7 +494,7 @@ REVIEW_RULES: tuple[Rule, ...] = (
          "connector and the real ends land among the further wires.",
          "Set Plan side (near or far) of the connectors that the finding names, in the "
          "Inspector (sidecar plan_side), or correct the wiring (connectors on the IN pins of a "
-         "solder joint are near, on its OUT pins far).", _plan_ends, basis=REVIEW_PRACTICE),
+         "solder joint are near, on its OUT pins far).", _plan_ends, basis=PLAN_ENDS_BASIS),
     Rule("part-unused", "warning", "Declared but unused parts", (),
          "A connector or cable that no connection set uses is not in the drawing, the BOM or "
          "the plan, so it is neither ordered, labelled nor checked.",

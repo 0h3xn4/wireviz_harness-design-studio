@@ -16,20 +16,27 @@ own and imports nothing from here.
   `OUT1` …, without regard to case) is directional: the connectors wired to its inputs are on one
   end, the connectors wired to its outputs on the other. A wire from an output of one joint to an
   input of the next keeps the direction: the inputs of both are on the near end.
-- A splice (WireViz `style: simple`), or a joint with other pin names, joins its pins in one
-  node and gives no direction: the connectors that it joins are on opposite ends, two by two (a
-  splice of two connectors is a wire through it; of three or more, the split is not clear).
+- A splice (WireViz `style: simple`), or a joint with other pin names, takes its direction from
+  its wires: WireViz reads a connection set from left to right, so the connectors on the wires
+  that end at the splice are its inputs and those on the wires that start there its outputs (a
+  fan-out `J1 -> S1`, `S1 -> J2`, `S1 -> J3` puts J1 on one end, J2 and J3 on the other; which
+  end is near, the walk below decides). The splices joined by
+  wires between them are one. A splice whose wires all end there (or all start there) gives no
+  direction: the connectors that it joins are on opposite ends, two by two (two connectors are
+  a wire through it; with three or more, the split is not clear).
 - The person decides: a connector with the sidecar `plan_side` (`near` or `far`) is on that
   end, whatever the wiring says.
 
-**The walk.** The connectors and the two sides of each joint are the nodes; each rule above is
-an edge between two nodes that must be on opposite ends (the input side and the output side of
-one joint too). The nodes are walked in breadth, each group of joined nodes from its seeds: the
-connectors with a `plan_side`, else the input side of its first joint (natural order: its
-connectors are near), else its first connector (near). Neighbours are walked in natural order
-(a connector before the sides of a joint of the same name). A group with no `plan_side` and no
-joint is turned over when it has more connectors far than near (all such groups together), so
-that a harness without joints reads as before: the end with more connectors is near.
+**The walk.** The connectors and the two sides of each joint (and directional splice) are the
+nodes; each rule above is an edge between two nodes that must be on opposite ends (the input side
+and the output side of one joint too). The nodes are walked in breadth, each group of joined nodes
+from its seeds: the input side of its first joint with IN/OUT pin names (natural order: its
+connectors are near), then the connectors with a `plan_side` (they keep their end), else its first
+connector (near). Neighbours are walked in natural order (a connector before the sides of a joint
+of the same name). A group with no `plan_side` and no such joint (splices only give which
+connectors are apart, not which end is near) is turned over when it has more connectors far than
+near (all such groups together), so that a harness without named joints reads as before: the end
+with more connectors is near.
 
 **A split that cannot be made.** An edge whose two nodes end on the same end is a conflict (an
 odd ring of connectors on a splice, a connector both on an input and on an output, two
@@ -130,11 +137,12 @@ class _Graph:
         plain = {c.id for c in cons if c.is_splice and c.id not in self.directional}
         self.edges: list[tuple[str, str, str]] = []
         self.at: dict[str, set[str]] = defaultdict(set)  # place -> the connectors wired there
+        self.terminals: set[str] = set()  # the input and output sides of joints and splices
         for j in sorted(self.directional, key=natural_key):
-            self.edges.append((j + _INPUT, j + _OUTPUT, j))
+            self._sides_apart(j)
         wires = [w for w in view.wires() if w.from_connector and w.to_connector]
         root = _splice_roots(plain, wires)
-        attached: dict[str, list[str]] = defaultdict(list)
+        attached: dict[str, list[tuple[str, str]]] = defaultdict(list)
         for w in wires:
             ends = [(str(w.from_connector), w.from_pin), (str(w.to_connector), w.to_pin)]
             nodes = [self.node(cid, pin) for cid, pin in ends]
@@ -145,22 +153,34 @@ class _Graph:
                     self.edges.append((x, y, place))
                     self._note(place, (x, y))
                 continue
-            for (cid, _pin), other in ((ends[0], nodes[1]), (ends[1], nodes[0])):
-                if cid in plain and other is not None:
-                    group = attached[root[cid]]
-                    if other not in group:
-                        group.append(other)
+            # WireViz reads a connection set from left to right: the other end of a wire that
+            # ends at the splice is an input of it, of a wire that starts there an output
+            for (cid, _pin), other, way in ((ends[0], y, "out"), (ends[1], x, "in")):
+                if cid in plain and other is not None and (other, way) not in attached[root[cid]]:
+                    attached[root[cid]].append((other, way))
         self._splice_edges(attached)
         self.links: dict[str, set[str]] = defaultdict(set)
         for x, y, _ in self.edges:
             self.links[x].add(y)
             self.links[y].add(x)
 
-    def _splice_edges(self, attached: dict[str, list[str]]) -> None:
-        """Every two nodes on one splice are on opposite ends."""
+    def _sides_apart(self, name: str) -> None:
+        self.terminals |= {name + _INPUT, name + _OUTPUT}
+        self.edges.append((name + _INPUT, name + _OUTPUT, name))
+
+    def _splice_edges(self, attached: dict[str, list[tuple[str, str]]]) -> None:
+        """A splice with inputs and outputs is directional, as a joint; on a splice whose wires
+        all end there (or all start there), every two nodes are on opposite ends."""
         for name in sorted(attached, key=natural_key):
-            group = sorted(attached[name], key=_node_key)
-            self._note(name, group)
+            ins = sorted({x for x, way in attached[name] if way == "in"}, key=_node_key)
+            outs = sorted({x for x, way in attached[name] if way == "out"}, key=_node_key)
+            self._note(name, (*ins, *outs))
+            if ins and outs:
+                self._sides_apart(name)
+                self.edges += [(x, name + _INPUT, name) for x in ins]
+                self.edges += [(x, name + _OUTPUT, name) for x in outs]
+                continue
+            group = ins or outs
             for i, x in enumerate(group):
                 for y in group[i + 1 :]:
                     self.edges.append((x, y, name))
@@ -186,10 +206,7 @@ def harness_sides(view: HarnessView) -> HarnessSides:
         for cid in g.connectors
         if by_id[cid].meta.plan_side in PLAN_SIDES
     }
-    nodes = sorted(
-        {*g.connectors, *(j + s for j in g.directional for s in (_INPUT, _OUTPUT))},
-        key=_node_key,
-    )
+    nodes = sorted({*g.connectors, *g.terminals}, key=_node_key)
     side: dict[str, int] = {}
     free: list[list[str]] = []  # the groups with no plan_side and no joint
     for start in nodes:
@@ -197,12 +214,12 @@ def harness_sides(view: HarnessView) -> HarnessSides:
             continue
         group = _group(start, g.links)
         seeds = [n for n in group if n in chosen]
-        joints = [n for n in group if n.endswith(_INPUT)]
-        if seeds:
-            starts = [(n, chosen[n]) for n in seeds]
-        elif joints:
-            starts = [(joints[0], 1)]  # the input side of the first joint: its connectors near
-        else:
+        joints = [n for n in group if n.endswith(_INPUT) and n[: -len(_INPUT)] in g.directional]
+        # the input side of the first joint first (its connectors near), then the connectors
+        # that the person put on an end: they keep it, and the wiring decides the others
+        starts = [(joints[0], 1)] if joints else []
+        starts += [(n, chosen[n]) for n in seeds]
+        if not starts:
             starts = [(group[0], 0)]
             free.append(group)
         _walk(starts, g.links, side)

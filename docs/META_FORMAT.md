@@ -146,6 +146,7 @@ harness: {label: "W101 EXAMPLE", kind: FM, fields: {Serial number: SN-0042, Mass
 | `library_hash` | text | 16 hexadecimal characters, in quotes | A short hash of the library entry as it was when the connector was added or last updated from it. *Add to harness*, `library add`, `library add-device`, `library update` and a save of the connector under its own entry name write it; do not type it. With it, the rule `library-drift` says which side changed: the library, this harness, or both. See [Library drift](#library-drift). |
 | `reqs` | list of texts | requirement IDs: not empty, no spaces at the ends, no comma, no line break, each once | The requirements that the connector serves, for example `[REQ-PWR-010]`. See [Requirement IDs](#requirement-ids). |
 | `pigtail` | text | a name of a pigtail colour code: `MIL-STD-681` or a code of `config/types.json` `colour_codes` | The connector has a factory pigtail whose leads follow this colour code by pin number. A wire put on pin *n* gets colour *n* of the code; the rule `pigtail-colour` warns about a wire in another colour. A field of the part: a save to the connector library keeps it, and an add from the library brings it. See [Pigtail colour codes](#pigtail-colour-codes). |
+| `plan_side` | text | `near`, `far` | The end of the harness that the connector is on in the harness sheet of the plan (the near blocks, the far columns) and in the connection overview (left or right). Without it the wiring decides. Set it where the rule `plan-ends` says that the ends cannot be told. Inspector: **Plan side** (not on a splice or a joint). See [Near and far ends](#near-and-far-ends). |
 
 #### Pigtail colour codes
 
@@ -163,6 +164,25 @@ connectors:
 - **`wires --import`** fills the colour of a row without one (no Colour column, or an empty cell) from the code; the command says how many. The codes are those of `--config` (the shipped `MIL-STD-681` without it).
 - **The rule `pigtail-colour`** (warning) names the wire, the connector and pin, the colour found, the colour of the code and the code. A wire between two pigtail connectors whose codes ask for two colours is one finding that names both. A connector that names a code the project does not have is a finding of its own. `wire-colour` (`colours.json`) leaves a wire on a pigtail pin to `pigtail-colour`: the factory lead cannot follow the colour code of the signals.
 - **The plan.** The *Notes* sheet prints the table of each code that a connector of the harness names: the heading `<code> pigtail colour code`, its source, the connectors that use it and one row per pin (*Pin*, *Color* in words, such as `White/Black/Brown`), up to the highest pin number of those connectors.
+
+#### Near and far ends
+
+The harness sheet of the harness plan reads like the team template: one block per connector of the **near** end, row by row, each row naming the far connector and pin in a column per **far** connector. The connection overview draws the near end on the left and the far end on the right. One rule decides the ends for both (and for the rule `plan-ends`):
+
+- A wire between two connectors puts them on opposite ends.
+- A solder joint made with **Add solder joint…** has the pins `IN1` … and `OUT` or `OUT1` …: the connectors on its inputs are near, the connectors on its outputs far. A wire from an output of one joint to an input of the next keeps the direction.
+- A splice (WireViz `style: simple`), or a joint with other pin names, takes its direction from its wires: WireViz reads a connection from left to right, so the connectors on wires that end at the splice are on one end and those on wires that start there on the other (a normal fan-out is clear). A splice whose wires all end there (or all start there) joins its connectors two by two on opposite ends: with three or more connectors on it, the split is not clear.
+- Without a joint with `IN`/`OUT` pins (splices tell which connectors are apart, not which end is near), the end with more connectors is near.
+- `plan_side: near` or `plan_side: far` decides over all of these.
+
+When the wiring gives no clear split (an odd ring of connectors on a splice, a connector on an input and on an output of a joint, two `plan_side` that the wiring contradicts), the rule `plan-ends` warns at the joint, splice or wire, and *Start here* of the plan has the row *Near and far ends not clear*. Give the connectors there a `plan_side`; a place whose connectors all have one is decided.
+
+```yaml
+connectors:
+  EX_EGSE_A: {plan_side: near}   # EXAMPLE: the two EGSE plugs on the left
+  EX_EGSE_B: {plan_side: near}
+  EX_UNIT_J1: {plan_side: far}
+```
 
 #### Inline connectors
 

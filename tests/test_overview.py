@@ -376,3 +376,125 @@ def test_the_project_export_makes_a_missing_overview(tmp_path: Path) -> None:
     assert export_item(item, config=yml.parent / "config").skipped
     done = export_item(item, config=yml.parent / "config", overview_pdf=True)
     assert not done.skipped and has_overview(item)
+
+
+# ---- a harness of the size of a team template (R104: TPL-07, TPL-08, TPL-09) ---------------------
+# R-TPLFIX-06 to R-TPLFIX-09. An invented harness of 7 connectors, 6 joints and 76 wires: two
+# controller plugs (near) whose returns and supplies meet in two 14-in joints, four 2-in joints
+# for two temperature sensors, data pairs, shields and lines with no role.
+
+
+def _template_sized() -> HarnessView:
+    from hds.meta import ConnectorMeta, PinMeta
+    from hds.pin_rows import parse_rows
+    from hds.yaml_writer import HarnessDoc
+
+    d = HarnessDoc()
+    a, b = "EX_CTRL_A", "EX_CTRL_B"
+    for cid, pins, sub in ((a, "44", "male"), (b, "44", "male"), ("EX_DRIVE_1", "15", "female"),
+                           ("EX_DRIVE_2", "15", "female"), ("EX_SENS_1", "9", "socket"),
+                           ("EX_TEMP_1", "3", None), ("EX_TEMP_2", "3", None)):  # fmt: skip
+        d.add_connector(cid, pins, type="EX-MD", subtype=sub)
+    for cid, rows in ((a, "1:15 / 16:30 / 31:44"), (b, "1:15 / 16:30 / 31:44"),
+                      ("EX_DRIVE_1", "1:8 / 9:15"), ("EX_DRIVE_2", "1:8 / 9:15"),
+                      ("EX_SENS_1", "1:5 / 6:9")):  # fmt: skip
+        d.meta.connectors[cid] = ConnectorMeta(rows=parse_rows(rows))
+
+    def sig(cid: str, pin: int, name: str, role: str | None = None) -> None:
+        d.set_signal(cid, str(pin), name)
+        if role:
+            d.meta.pins.setdefault(cid, {})[str(pin)] = PinMeta(role=role)
+
+    def joint(name: str, ins: list[tuple[str, int]], outs: list[tuple[str, int]], s: str,
+              role: str) -> None:  # fmt: skip
+        d.add_solder_joint(len(ins), len(outs), name)
+        pins = d.pins(name)
+        for (c, p), j in zip(ins, [p for p in pins if p.startswith("IN")], strict=True):
+            sig(c, p, s, role)
+            d.add_wire((c, str(p)), (name, j))
+        for (c, p), j in zip(outs, [p for p in pins if p.startswith("OUT")], strict=True):
+            sig(c, p, s, role)
+            d.add_wire((name, j), (c, str(p)))
+
+    joint("SJ3", [(a, p) for p in range(30, 37)] + [(b, p) for p in range(30, 37)],
+          [("EX_DRIVE_1", 15), ("EX_DRIVE_2", 15)], "RTN", "return")  # fmt: skip
+    joint("SJ4", [(a, p) for p in range(20, 27)] + [(b, p) for p in range(20, 27)],
+          [("EX_DRIVE_1", 14), ("EX_DRIVE_2", 14)], "VBUS", "power")  # fmt: skip
+    joint("SJ1", [(a, 40), (b, 40)], [("EX_TEMP_1", 1)], "T1_PWR", "power")
+    joint("SJ2", [(a, 41), (b, 41)], [("EX_TEMP_1", 2)], "T1_RTN", "ground")
+    joint("SJ5", [(a, 42), (b, 42)], [("EX_TEMP_2", 1)], "T2_PWR", "power")
+    joint("SJ6", [(a, 43), (b, 43)], [("EX_TEMP_2", 2)], "T2_RTN", "ground")
+    for n, (c, far) in enumerate(((a, "EX_DRIVE_1"), (b, "EX_DRIVE_2")), 1):
+        for k in range(1, 9):
+            sig(c, k, f"D{n}_DATA_{k}", "signal")
+            d.add_wire((c, str(k)), (far, str(k)), cable=f"C{n}")
+        sig(c, 9, "SHIELD", "shield")
+        d.add_wire((c, "9"), (far, "9"), cable=f"C{n}S")
+    for k in range(4):
+        sig(a, 10 + k, f"SENS_A{k + 1}")
+        d.add_wire((a, str(10 + k)), ("EX_SENS_1", str(1 + k)), cable="C5")
+        sig(b, 10 + k, f"SENS_B{k + 1}")
+        d.add_wire((b, str(10 + k)), ("EX_SENS_1", str(5 + k)), cable="C6")
+        sig(a, 15 + k, f"AUX_{k + 1}")
+        d.add_wire((a, str(15 + k)), ("EX_DRIVE_1", str(10 + k)), cable="C7")
+    sig(a, 14, "T1_DATA", "signal")
+    d.add_wire((a, "14"), ("EX_TEMP_1", "3"))
+    sig(b, 14, "T2_DATA", "signal")
+    d.add_wire((b, "14"), ("EX_TEMP_2", "3"))
+    assert len(list(d.wires())) == 76
+    return view_of(d.data, d.meta, None, Path("EX_BIG.yml"))
+
+
+def test_one_net_keeps_its_class_through_every_joint() -> None:
+    ov = overview(_template_sized())
+    by_node: dict[str, set[str]] = {}
+    for g in ov.groups:
+        for n in (g.a, g.b):
+            by_node.setdefault(n, set()).add(g.klass)
+    # before: a colour per signal name from a recycled palette, the same net in two colours
+    assert by_node["SJ3"] == {"return"} and by_node["SJ4"] == {POWER}
+    assert by_node["SJ2"] == by_node["SJ6"] == {"return"}  # ground reads as return, black
+    assert ov.pin_classes["EX_DRIVE_1"]["15"] == "return"
+    assert ov.pin_classes["EX_SENS_1"]["1"] == UNKNOWN  # no stated role: unknown, dashed
+    assert CLASS_COLOURS[POWER] != CLASS_COLOURS["return"] != CLASS_COLOURS["signal"]
+    sens = next(g for g in ov.groups if g.b == "EX_SENS_1" and g.a == "EX_CTRL_A")
+    assert sens.text == "4 x no role" and sens.sub.startswith("SENS_A1, SENS_A2")
+
+
+def test_a_template_sized_harness_is_grouped_labelled_and_ordered() -> None:
+    ov = overview(_template_sized())
+    assert [n.id for n in ov.nodes if n.side == NEAR] == ["EX_CTRL_A", "EX_CTRL_B"]
+    assert len(ov.groups) <= 30  # 76 wires; before, one line per signal name (about 60)
+    far = [n.id for n in ov.nodes if n.side == FAR]
+    assert far.index("EX_DRIVE_1") < far.index("EX_SENS_1") < far.index("EX_DRIVE_2")
+    lay = layout(ov)
+    for r in lay.routes:  # a label beside every box that a line reaches
+        boxes = [n for n in (r.group.a, r.group.b) if not ov.node(n).joint]  # type: ignore[union-attr]
+        assert len(r.labels) == max(len(boxes), 1)
+    spots = [(round(x), round(y)) for r in lay.routes for x, y in r.labels]
+    assert len(set(spots)) == len(spots)
+
+
+def test_the_pdf_page_is_filled_and_the_legend_is_in_columns() -> None:
+    from hds.block_outputs import Line
+    from hds.overview_pdf import page_aspect
+
+    ov = overview(_template_sized())
+    drawing = overview_drawing(ov, aspect=page_aspect("A3"))
+    ratio = drawing.width / drawing.height
+    assert page_aspect("A3") * 0.8 < ratio < page_aspect("A3") * 1.25  # the shape of the page
+    legend = [s for s in drawing.shapes if isinstance(s, Line) and s.key is None]
+    assert len({round(s.points[0][1]) for s in legend}) < len(legend)  # side by side
+    assert any(s.dashes for s in legend)  # the unknown class is dashed in the legend too
+    _, text_mm, _ = overview_pages([_template_sized()], today=DAY, revision="abc1234")
+    assert text_mm > 1.5
+
+
+def test_a_face_whose_insert_is_not_known_names_no_side() -> None:
+    from hds.overview import INSERT_UNKNOWN, face_title
+
+    ov = overview(_template_sized())
+    sens, temp, drive = (ov.node(c) for c in ("EX_SENS_1", "EX_TEMP_1", "EX_DRIVE_1"))
+    assert sens is not None and face_title(sens)[0] == "Mating face, socket side"  # "socket"
+    assert drive is not None and face_title(drive)[0] == "Mating face, socket side"
+    assert temp is not None and face_title(temp) == (INSERT_UNKNOWN, "EX_TEMP_1 · 3 contacts")

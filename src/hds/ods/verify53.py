@@ -487,19 +487,29 @@ def _apart_nodes(
 
     for j in kinds:
         apart((j, 1), (j, 2))
-    on_splice: dict[str, list[Node]] = defaultdict(list)
+    on_splice: dict[str, list[tuple[Node, int]]] = defaultdict(list)
     for w in full:
         x, y = str(w.from_connector), str(w.to_connector)
         nx, ny = node(x, w.from_pin), node(y, w.to_pin)
         if nx is not None and ny is not None:
             if nx != ny:
                 apart(nx, ny)
-        elif x in splice and ny is not None:
-            on_splice[label[x]].append(ny)
-        elif y in splice and nx is not None:
-            on_splice[label[y]].append(nx)
-    for members in on_splice.values():
-        unique = list(dict.fromkeys(members))
+            continue
+        if x in splice and ny is not None:  # the wire starts at the splice: an output
+            on_splice[label[x]].append((ny, 2))
+        if y in splice and nx is not None:  # the wire ends at the splice: an input
+            on_splice[label[y]].append((nx, 1))
+    for name, members in on_splice.items():
+        ins = list(dict.fromkeys(n for n, k in members if k == 1))
+        outs = list(dict.fromkeys(n for n, k in members if k == 2))
+        if ins and outs:  # directional, as a joint
+            apart((name, 1), (name, 2))
+            for n in ins:
+                apart(n, (name, 1))
+            for n in outs:
+                apart(n, (name, 2))
+            continue
+        unique = ins or outs
         for i, one in enumerate(unique):
             for two in unique[i + 1 :]:
                 apart(one, two)
@@ -530,20 +540,20 @@ def _node_order(n: Node) -> tuple[Any, int]:
 
 def _two_ends(view: HarnessView) -> tuple[list[ConnectorView], list[ConnectorView]]:
     """The near and the far end, stated a second time: a node is a connector (kind 0) or the
-    inputs (1) or the outputs (2) of a joint with IN/OUT pin names; every wire between two
-    nodes, the inputs and outputs of each such joint, and every two nodes on one splice (the
-    splices joined by wires are one) must be on opposite ends. The plan_side of a connector is
-    its end; each other group of nodes starts from the inputs of its first joint (far: their
-    connectors near), else from its first connector (near); a walk in breadth with the
-    neighbours in natural order; the groups with neither are turned over when more of their
-    connectors are far."""
+    inputs (1) or the outputs (2) of a joint with IN/OUT pin names, or of a splice (the splices
+    joined by wires are one) with wires that end there (inputs) and wires that start there
+    (outputs); every wire between two nodes, the inputs and outputs of each such joint or
+    splice, and every two nodes on a splice whose wires all end there (or all start there) must
+    be on opposite ends. A group of nodes starts from the inputs of its first joint with IN/OUT
+    pin names (far: their connectors near), then from the connectors with a plan_side (they
+    keep it), else from its first connector (near); a walk in breadth with the neighbours in
+    natural order; the groups with neither (splices give no near end) are turned over when more
+    of their connectors are far."""
     cons = view.connectors()
     plugs = sorted((c for c in cons if not c.is_splice), key=lambda c: _nat(c.id))
     kinds = {c.id: k for c in cons if (k := _joint_kinds(c)) is not None}
     nbr = _apart_nodes(view, kinds, {c.id for c in plugs})
-    every = sorted(
-        {*((c.id, 0) for c in plugs), *((j, k) for j in kinds for k in (1, 2))}, key=_node_order
-    )
+    every = sorted({*((c.id, 0) for c in plugs), *nbr}, key=_node_order)
     stated = {c.id: ("near", "far").index(c.meta.plan_side) for c in plugs if c.meta.plan_side}
     end: dict[Node, int] = {}
     loose: list[Node] = []
@@ -551,12 +561,12 @@ def _two_ends(view: HarnessView) -> tuple[list[ConnectorView], list[ConnectorVie
         if first in end:
             continue
         members = _joined(first, nbr)
-        start = [(n, stated[n[0]]) for n in members if n[1] == 0 and n[0] in stated]
+        ins = [n for n in members if n[1] == 1 and n[0] in kinds]
+        start = [(ins[0], 1)] if ins else []
+        start += [(n, stated[n[0]]) for n in members if n[1] == 0 and n[0] in stated]
         if not start:
-            ins = [n for n in members if n[1] == 1]
-            start = [(ins[0], 1)] if ins else [(members[0], 0)]
-            if not ins:
-                loose += members
+            start = [(members[0], 0)]
+            loose += members
         _breadth(start, nbr, end)
     plugs_loose = [n for n in loose if n[1] == 0]
     if 2 * sum(end[n] for n in plugs_loose) > len(plugs_loose):

@@ -33,12 +33,12 @@ the label of a splice end, else none.
 two ends of the 5.3 harness sheet, `hds.harness_sides`: the inputs of a solder joint near, its
 outputs far, or the sidecar `plan_side`), the joints in a middle column ordered by the mean place
 of the boxes they reach, the far boxes ordered by the mean place of the near boxes they reach
-(fewer crossings), the ports of each box ordered by the place of the far end. The lines run at
-right angles in channels between the columns; each line has its label beside every box it
-leaves or enters (both ends of a line between two boxes; the box end of a line to a joint). A
-line from the near end to the far end that would cross a joint goes round below the joints.
-`layout(..., aspect=)` widens the channels until the picture has the shape of the page, so that
-the PDF fills its sheet. The same harness always gives the same places."""
+with one weight per wire (fewer crossings), the ports of each box ordered by the place of the
+far end. The lines run at right angles in channels between the columns; each line has its label
+beside every box it leaves or enters (both ends of a line between two boxes; the box end of a
+line to a joint). A line from the near end to the far end that would cross a joint goes round
+below the joints. `layout(..., aspect=)` widens the channels until the picture has the shape of
+the page, so that the PDF fills its sheet. The same harness always gives the same places."""
 
 from __future__ import annotations
 
@@ -250,6 +250,27 @@ def _mean_order(
     return sorted(nodes, key=key)
 
 
+def _far_key(cid: str, wires: list[WireView], near_place: dict[str, float]) -> tuple[float, object]:
+    """The place of a far box: the mean place of the near boxes its wires reach, one weight per
+    wire (a wire from a joint counts at the mean place of the near boxes on that joint), then
+    its name."""
+    near_of: dict[str, list[float]] = defaultdict(list)  # a joint -> the near places on it
+    for w in wires:
+        for x, y in ((w.from_connector, w.to_connector), (w.to_connector, w.from_connector)):
+            if x is not None and y in near_place:
+                near_of[x].append(near_place[y])
+    seen: list[float] = []
+    for w in wires:
+        for x, y in ((w.from_connector, w.to_connector), (w.to_connector, w.from_connector)):
+            if x != cid or y is None:
+                continue
+            if y in near_place:
+                seen.append(near_place[y])
+            elif near_of.get(y):
+                seen.append(sum(near_of[y]) / len(near_of[y]))
+    return (sum(seen) / len(seen) if seen else math.inf, natural_key(cid))
+
+
 def sides(view: HarnessView) -> tuple[list[str], list[str]]:
     """The near and the far end (`hds.harness_sides`, the ends of the 5.3 harness sheet)."""
     found = harness_sides(view)
@@ -270,14 +291,8 @@ def _nodes(view: HarnessView, wires: list[WireView]) -> tuple[Node, ...]:
             links[w.from_connector].add(w.to_connector)
             links[w.to_connector].add(w.from_connector)
     joints = sorted((c for c in cons if c.is_splice), key=lambda c: natural_key(c.id))
-    # a far box reaches the near boxes directly and through the joints
-    reach = {c: set(links[c]) for c in far}
-    for c in far:
-        for j in list(reach[c]):
-            if j in by_id and by_id[j].is_splice:
-                reach[c] |= links[j]
     near_place = {c: float(n) for n, c in enumerate(near)}
-    far_order = _mean_order([by_id[c] for c in far], near_place, reach)
+    far_order = sorted((by_id[c] for c in far), key=lambda c: _far_key(c.id, wires, near_place))
     place = near_place | {c.id: float(n) for n, c in enumerate(far_order)}
     joints = _mean_order(joints, place, links)
     ordered = [(by_id[c], NEAR) for c in near] + [(c, MIDDLE) for c in joints]

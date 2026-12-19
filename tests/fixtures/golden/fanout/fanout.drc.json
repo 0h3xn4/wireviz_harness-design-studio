@@ -454,6 +454,11 @@
       "status": "pass"
     },
     {
+      "rule_id": "plan-ends",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "part-unused",
       "requirement": "",
       "status": "pass"
