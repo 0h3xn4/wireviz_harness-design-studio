@@ -406,10 +406,11 @@ class _Recheck(QObject):
 
 
 def _keep_place(tree: QTreeWidget) -> Callable[[], None]:
-    """Remember the selected row of `tree` (by its key) and the scroll position; the function
-    that is returned selects it again after the list was made again. When the row is gone (the
-    finding is fixed or waived), the row that took its place in its group is selected: the next
-    finding."""
+    """Remember the selected row of `tree` (by its key), the rows that are open or closed (by
+    their keys) and the scroll position; the function that is returned selects the row again
+    after the list was made again, at any depth, and opens and closes the rows as they were.
+    When the row is gone (the finding is fixed or waived), the row that took its place in its
+    group is selected: the next finding."""
     bar = tree.verticalScrollBar()
     scroll = bar.value()
     item = tree.currentItem() if tree.selectedItems() else None
@@ -421,15 +422,31 @@ def _keep_place(tree: QTreeWidget) -> Callable[[], None]:
     def rows(of: QTreeWidgetItem) -> list[QTreeWidgetItem]:
         return [c for c in (of.child(i) for i in range(of.childCount())) if c is not None]
 
+    def walk(of: QTreeWidgetItem) -> list[QTreeWidgetItem]:
+        out: list[QTreeWidgetItem] = []
+        for c in rows(of):
+            out += [c, *walk(c)]
+        return out
+
+    opened = {
+        k: c.isExpanded()
+        for c in walk(tree.invisibleRootItem())
+        if c.childCount() and (k := c.data(0, _KEY)) is not None and _hashable(k)
+    }
+
     def restore() -> None:
+        everything = walk(tree.invisibleRootItem())
+        for c in everything:
+            k = c.data(0, _KEY)
+            if c.childCount() and k is not None and _hashable(k) and k in opened:
+                c.setExpanded(opened[k])
         bar.setValue(scroll)
         if key is None:
             return
         root = tree.invisibleRootItem()
-        groups = [root, *rows(root)]
-        found = next((c for g in groups for c in rows(g) if c.data(0, _KEY) == key), None)
+        found = next((c for c in everything if c.data(0, _KEY) == key), None)
         if found is None and row >= 0:
-            home = next((g for g in groups if g.data(0, _KEY) == group), None)
+            home = next((g for g in [root, *everything] if g.data(0, _KEY) == group), None)
             if home is not None and home.childCount():
                 found = home.child(min(row, home.childCount() - 1))
         if found is not None:
@@ -438,6 +455,14 @@ def _keep_place(tree: QTreeWidget) -> Callable[[], None]:
             tree.scrollToItem(found)
 
     return restore
+
+
+def _hashable(value: object) -> bool:
+    try:
+        hash(value)
+    except TypeError:
+        return False
+    return True
 
 
 def widen(dialog: QWidget, chars: int) -> None:

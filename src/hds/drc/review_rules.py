@@ -11,7 +11,8 @@ the harness does not give, and the colour code of the project.
                        `part_id`, its WireViz `pn` (a part ID) or `mpn` (a part number) names it
                        (one finding for each connector and cable; the wires of a cable in one);
                        the actual part is still to be chosen (R99). A release blocker only when
-                       `plan.json` `release_blockers` lists it
+                       `plan.json` `release_blockers` lists it. The report groups its findings
+                       by the generic part (R104 TPL-06)
   level-missing        a pin with a wire whose sidecar gives no `level` (one finding for each
                        connector, with its pins)
   wire-colour          a wire whose pin signal (at either end) matches a pattern of
@@ -21,7 +22,8 @@ the harness does not give, and the colour code of the project.
   pigtail-colour       a wire on a pin of a connector with a pigtail colour code (sidecar
                        `pigtail`, roadmap R94) whose colour is not the colour of that pin in the
                        code (`config/types.json` `colour_codes`); a wire between two pigtail
-                       pins whose codes ask for two colours is one finding that names both
+                       pins whose codes ask for two colours is one finding that names both. The
+                       report groups its findings by the pigtail connector (R104 TPL-06)
   part-unused          a connector or cable of the .yml that no connection set uses: WireViz
                        leaves it out of the drawing and the BOM, and no rule checks it
   length-missing       a cable with no length, or a length of 0 or less: the BOM orders 0 m
@@ -150,15 +152,18 @@ def _part_generic(ctx: Ctx, out: Out) -> None:
             raw.get("mpn"), ids, numbers
         )
         if found:
+            named = list(dict.fromkeys(found))
             out.hit(
                 c.id,
-                f"{c.id} has the generic part {and_list(list(dict.fromkeys(found)))}: choose the "
-                "actual part",
+                f"{c.id} has the generic part {and_list(named)}: choose the actual part",
+                group=", ".join(named),
             )
     wires: dict[str, list[str]] = {}
+    wire_parts: dict[str, list[str]] = {}
     for w in ctx.conductors():
         if w.meta.part_id in ids:
             wires.setdefault(w.cable, []).append(f"{w.cable}:{w.wire} ({w.meta.part_id})")
+            wire_parts.setdefault(w.cable, []).append(str(w.meta.part_id))
     for cid in sorted(set(ctx.cables) | set(wires), key=natural_key):
         raw = (yaml.get("cables") or {}).get(cid) or {}
         found = _generic_in(raw.get("pn"), ids, numbers) + _generic_in(raw.get("mpn"), ids, numbers)
@@ -171,7 +176,8 @@ def _part_generic(ctx: Ctx, out: Out) -> None:
             parts.append(f"the wires {and_list(wires[cid])} have a generic part")
         if parts:
             text = "; ".join(parts)
-            out.hit(cid, f"{text[0].upper()}{text[1:]}: choose the actual part")
+            group = ", ".join(dict.fromkeys(found + wire_parts.get(cid, [])))
+            out.hit(cid, f"{text[0].upper()}{text[1:]}: choose the actual part", group=group)
 
 
 def _level_missing(ctx: Ctx, out: Out) -> None:
@@ -246,6 +252,7 @@ def _pigtail_colour(ctx: Ctx, out: Out) -> None:
                 f"{cid}: the pigtail colour code {name} is not a code of the project "
                 f"(config/types.json colour_codes: {and_list(list(types.colour_code_keys()))}); "
                 "its wires are not checked",
+                group=cid,
             )
     for w in sorted(ctx.conductors(), key=lambda x: (natural_key(x.cable), natural_key(x.wire))):
         wanted: list[tuple[str, str, str, str]] = []  # (connector, pin, code, colour)
@@ -280,6 +287,7 @@ def _pigtail_colour(ctx: Ctx, out: Out) -> None:
                 f"{w.id} joins {pin_ref(a, p)} (pigtail colour code {na}: {ca}) and "
                 f"{pin_ref(b, q)} (pigtail colour code {nb}: {cb}): the two codes ask for "
                 f"different colours; the wire is {shown}",
+                group=a,
             )
             continue
         cid, pid, name, colour = wanted[0]
@@ -288,6 +296,7 @@ def _pigtail_colour(ctx: Ctx, out: Out) -> None:
                 w.id,
                 f"{w.id} on {pin_ref(cid, pid)} is {shown}; the pigtail colour code {name} gives "
                 f"pin {pid} the colour {colour} ({colour_words(colour)})",
+                group=cid,
             )
 
 

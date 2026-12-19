@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from hds.drc import release_check, run_drc
+from hds.drc import FIRST_TARGETS, finding_groups, release_check, run_drc
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore
@@ -400,7 +400,7 @@ class CheckDialog(Dialog):
                 not_checked=len(not_checked),
             )
         )
-        self._fill_findings(findings)
+        self._fill_findings(report)
         self._fill_waived(waived, list(rc.cleared) if rc is not None else [])
         ignored = list(getattr(report, "ignored_waivers", []))
         ignored += list(rc.ignored_waivers) if rc is not None else []
@@ -411,17 +411,49 @@ class CheckDialog(Dialog):
         self._fit_columns()
         self._update_buttons()
 
-    def _fill_findings(self, findings: list[Any]) -> None:
-        """The group of open findings; each one can be waived (a warning)."""
+    def _fill_findings(self, report: Any) -> None:
+        """The group of open findings; each one can be waived (a warning). The errors come
+        first, then the design rules, then the review of the plan data; the warnings of one rule
+        and part or connector that the text report folds into one line are one row here, closed,
+        that opens to each finding (R104 TPL-06)."""
+        findings = list(report.findings)
         group = self._group(S.GROUP_FINDINGS.format(n=len(findings)), _G_FINDINGS)
-        for f in findings:
-            rule = S.FINDING_RULE.format(severity=f.severity, rule=f.rule_id)
-            item = self._item(group, [rule, f.target, f.message], f.target, [])
-            item.setIcon(0, icon(*SEVERITY_ICONS.get(f.severity, SEVERITY_ICONS["info"])))
-            tip = (f.message, f.requirement, _fix_text(getattr(f, "fix", "")))
-            item.setToolTip(2, "\n".join(x for x in tip if x))
-            item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
-            self._findings.append(f)
+        # a report of the rules has its groups; any other list of findings gets them here
+        for g in finding_groups(findings, tuple(getattr(report, "review_rules", ()))):
+            parent = self._rule_group(group, g) if g.folded else group
+            for f in g.findings:
+                self._finding_item(parent, f)
+
+    def _rule_group(self, group: QTreeWidgetItem, g: Any) -> QTreeWidgetItem:
+        """The row of a folded group: the rule, the part or connector, the count and the first
+        targets. Show selects all its targets on the canvas; it cannot be waived (each waiver
+        records the one finding a person read)."""
+        from hds.drc import rule
+
+        rule_text = S.FINDING_RULE.format(severity=g.severity, rule=g.rule_id)
+        shown = g.targets[:FIRST_TARGETS]
+        more = len(g.targets) - len(shown)
+        targets = ", ".join(shown) + (S.RULE_GROUP_MORE.format(n=more) if more else "")
+        text = S.RULE_GROUP_TEXT.format(
+            n=len(g.findings), title=rule(g.rule_id).title, targets=targets
+        )
+        key = "+".join(g.targets)
+        item = QTreeWidgetItem(group, [rule_text, g.group, text])
+        item.setData(0, _KEY, (_G_FINDINGS, g.severity, g.rule_id, g.group))
+        item.setData(0, _TARGET, key)
+        item.setIcon(0, icon(*SEVERITY_ICONS.get(g.severity, SEVERITY_ICONS["info"])))
+        item.setToolTip(2, "\n".join((text, S.RULE_GROUP_TIP)))
+        item.setExpanded(False)
+        return item
+
+    def _finding_item(self, parent: QTreeWidgetItem, f: Any) -> None:
+        rule = S.FINDING_RULE.format(severity=f.severity, rule=f.rule_id)
+        item = self._item(parent, [rule, f.target, f.message], f.target, [])
+        item.setIcon(0, icon(*SEVERITY_ICONS.get(f.severity, SEVERITY_ICONS["info"])))
+        tip = (f.message, f.requirement, _fix_text(getattr(f, "fix", "")))
+        item.setToolTip(2, "\n".join(x for x in tip if x))
+        item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
+        self._findings.append(f)
 
     def _fill_waived(self, waived: list[Any], cleared: list[Any]) -> None:
         """The group of waived findings and of config blockers that a waiver cleared."""

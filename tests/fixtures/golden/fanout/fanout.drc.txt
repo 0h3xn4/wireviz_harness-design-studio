@@ -19,8 +19,8 @@ Not checked (silence here is not a pass):
   mate-mismatch [ECSS-Q-ST-30-11_0140054]: The gender of J2 or J3 is not known (WireViz subtype male or female)
   signal-unshielded: config/emc.json does not exist
   level-conflict: config/segregation.json does not exist
+  power-return-short: No pin with a wire has the role power (sidecar pins.<connector>.<pin>.role), so no net was checked for a short of power to return
   wire-direction: Directions were not checked for 1 net(s) (first: wire W1:1): a pin at an end has no stated direction and its signal name says none
-  wire-signal-mismatch: Signal names were not compared for 3 wire(s) that end on a splice or a joint (first: W1:1): the pins beyond the splice are not compared
   current-over-contact [ECSS-Q-ST-30-11_0140050]: No pin states a current (sidecar pins.<connector>.<pin>.current_a)
   current-over-wire [ECSS-Q-ST-30-11_0140217]: No pin at a wire end states a current, so no wire current is known
   voltage-drop: No pin at a wire end states a current, so no wire current is known
