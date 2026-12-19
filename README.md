@@ -209,13 +209,20 @@ lists each command with its Workbench entry, or the reason why it has none.
 | Keep connectors and the devices (units) with all their connectors in a library folder; make a device from a table or a KiCad netlist; add a library connector with **Add connector** (`Ctrl+K`, **From library**); warn when a connector drifts from its library entry | [`library`](docs/CLI.md#harness-design-studio-library) |
 | See which harnesses of the project use a library connector, and update it in all of them at once (`library used`, `library update --project`, **Update harnesses of the project…**) | [Where an entry is used](docs/CLI.md#where-an-entry-is-used) |
 | Import a harness and the part templates of the tool format, one file or a whole folder; import a new revision over the harness and keep what you added in HDS | [`import-tool`](docs/CLI.md#harness-design-studio-import-tool) |
-| Import a parts list (CSV, TSV, JSON or XLSX) into `parts.json`, with its source | [`import-parts`](docs/CLI.md#harness-design-studio-import-parts) |
+| Import a parts list (CSV, TSV, JSON, XLSX or ODS) into `parts.json`, with its source; mark generic parts, which **Add connector** and **Connect pins…** offer first | [`import-parts`](docs/CLI.md#harness-design-studio-import-parts), [Start with the team's materials list](docs/GETTING_STARTED.md#start-with-the-teams-materials-list) |
+| Replace a generic part number by the actual part in every harness of the project at once (**Design > Parts of the project…**, `parts replace`) | [Replace generic parts](docs/GETTING_STARTED.md#replace-generic-parts), [`parts`](docs/CLI.md#harness-design-studio-parts) |
+| Solder joints with several inputs and outputs (`IN1..INn`, `OUT1..OUTm`), one node on the drawing as on the bench; factory pigtails with their colour code (MIL-STD-681 shipped), their lead length and leads spliced to the harness wires | [Add a solder joint](docs/GETTING_STARTED.md#add-a-solder-joint), [Pigtail colour codes](docs/META_FORMAT.md#pigtail-colour-codes) |
+| See the face of a connector in the Inspector, from the mating side or the wire side with the side always named, each pin marked with its class (`P`, `R`, `S`, `SH`) | [See the pin face of a connector](docs/GETTING_STARTED.md#see-the-pin-face-of-a-connector) |
+| See the harness as AIT plans it (**View > Connection overview**): one box per connector with its label `MPN [harness:device:connector]`, the joints as circles, the wires between the same two ends grouped by role class into one line (`7 x power`) | [See the connection overview](docs/GETTING_STARTED.md#see-the-connection-overview) |
+| Lay the blocks out from the near end to the far end (**View > Arrange blocks**, `Ctrl+Shift+A`), and move and walk them by keyboard | [Edit pins, cables and shields](docs/GETTING_STARTED.md#edit-pins-cables-and-shields) |
+| Keep the change register of a harness for the cable maker (`SV001`, `SV002`, … with date, name and what changed; **Design > Change register…**, **Suggest from Git…**) | [Record what changed](docs/GETTING_STARTED.md#record-what-changed), [changes](docs/META_FORMAT.md#changes) |
 
 ### Check
 
 | What | How-to |
 |---|---|
-| Check the design rules of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901; waive a warning with a reason | [ECSS rules](docs/ECSS_RULES.md) |
+| Check the design rules of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901; waive a warning with a reason; many findings of one rule fold into one row | [ECSS rules](docs/ECSS_RULES.md) |
+| Find a short of power to return through splices and joints, two outputs on one net, near and far ends the wiring does not tell, a box connector the project does not know and a joint that is not marked as one | [The rules](docs/ECSS_RULES.md#the-rules) |
 | Check what still blocks handing a harness over: open errors, parts that are not approved, loose wire ends, missing config files | [The release check](docs/CLI.md#the-release-check) |
 | Check a harness against its ICD wire list (`.csv`, `.tsv`, `.xlsx`, `.ods`) or a KiCad netlist: missing, crossed, extra and duplicated wires (**Design > Check against ICD…**) | [`verify`](docs/CLI.md#harness-design-studio-verify) |
 | Compare two harnesses, or a harness with a Git revision | [`diff`](docs/CLI.md#harness-design-studio-diff) |
@@ -227,11 +234,14 @@ lists each command with its Workbench entry, or the reason why it has none.
 | The diagram (SVG, PNG), the HTML page and the BOM, made by WireViz, with the revision on the drawing | [`render`](docs/CLI.md#harness-design-studio-render) |
 | The harness plan, an `.ods` file: open items, production, pin matrix, cut list, BOM, mass and length budget, pinout, labels, test, review and provenance; a plan with written test results is never replaced without `--force`, and then kept as a dated copy | [`plan`](docs/CLI.md#harness-design-studio-plan) |
 | All outputs in one go, with a provenance file that shows if they are still current | [`export`](docs/CLI.md#harness-design-studio-export) |
+| The drawing and the BOM on a print sheet with a title frame for the cable maker (`export --pdf`, **PDF for print** in the Export window): portrait for a tall drawing, and over several sheets at 100 % with overlap marks rather than shrunk below its natural size | [The PDF for print](docs/CLI.md#the-pdf-for-print) |
+| The connection overview of each harness as a PDF with the pin face of each connector (`export --overview-pdf`, A0 to A4) | [The connection overview](docs/CLI.md#the-connection-overview) |
 
 ### A project: a folder of harnesses
 
 | What | How-to |
 |---|---|
+| Every part of the project in one list, wires counted by part ID and joints by sleeve (`wires --project --parts`, sheet *Parts* of the project report) | [The parts list of a project](docs/CLI.md#the-parts-list-of-a-project) |
 | A status table of all harnesses: kind, revision, open findings, release blockers, mass, your own harness fields, whether the outputs are current and which test results are written in each plan (`drc --project`, with `--release` to stop while any harness has a blocker; in the Workbench, a sheet of the project report) | [The status table of a project](docs/CLI.md#the-status-table-of-a-project) |
 | The connection list of the box pins that the harnesses reach, with box pins that two harnesses claim | [The connection list of a project](docs/CLI.md#the-connection-list-of-a-project) |
 | The safe-to-mate sheet of a unit (each box pin to measure before the first mating) and the chain tests of the nets through inline pairs | [Safe-to-mate and chain test sheets](docs/CLI.md#safe-to-mate-and-chain-test-sheets) |
@@ -267,11 +277,13 @@ lists each command with its Workbench entry, or the reason why it has none.
 | Currents, levels, roles, shield ends, twisted groups, harness kind, requirement IDs and waivers in the sidecar | [The sidecar file](docs/META_FORMAT.md#the-sidecar-file) |
 | Your team's own fields of each harness (serial number, cable maker, test house), in the Inspector, the status table and the plan cover | [Own fields of a harness](docs/META_FORMAT.md#own-fields-of-a-harness) |
 | Derating, EMC, segregation, parts, masses, plan settings, naming and colours of the team in a config folder, also per harness kind | [The config folder](docs/META_FORMAT.md#the-config-folder) |
+| Contact ratings given once per connector family, and the workmanship chapter of each process on the bench sheets (opt-in profile `nasa-std-8739.4a`) | [Contact ratings by connector family](docs/META_FORMAT.md#contact-ratings-by-connector-family), [workmanship.json](docs/META_FORMAT.md#workmanshipjson) |
 | Set one config key from the command line or the Config window; JSON Schemas for the editor | [`config`](docs/CLI.md#harness-design-studio-config), [`schema`](docs/CLI.md#harness-design-studio-schema) |
 | Your own block types, models, interface types, harness kinds and pin terminations; rename, recolour, hide or remove them later, and the change goes through every file of the project (**Design > Types of the project…**) | [Your own types](docs/BLOCKS_FORMAT.md#your-own-types), [`types`](docs/CLI.md#harness-design-studio-types) |
-| The connector label of your team on the harness plan, as a pattern such as `{harness}-{device}/{connector}`, and the cover of the plan (document number, release, company, contact) | [plan.json](docs/META_FORMAT.md#planjson) |
+| The connector label of your team on the harness plan, as a pattern such as `{harness}-{device}/{connector}` (by default `MPN [harness:device:connector]`), the cover of the plan (document number, release, company, contact, sub-version) and the notes of the cable maker beside the pigtail tables | [plan.json](docs/META_FORMAT.md#planjson) |
 | Save the config folder as a team standard and start each new project from it (**Design > Team standards…**) | [`standard`](docs/CLI.md#harness-design-studio-standard) |
 | Four example harnesses and a block diagram, with a shared config folder; an example project with work in progress (built, open and problem links); and `flatsat/`, a finished project with 14 harnesses that checks clean | [Examples](docs/EXAMPLES.md) |
+| Work by keyboard and with a screen reader: the focus is always visible, Tab never gets caught in a table or on a canvas, Enter presses the focused button, and each control has a name | [Work by keyboard and with a screen reader](docs/GETTING_STARTED.md#work-by-keyboard-and-with-a-screen-reader) |
 | Nothing goes over a network; an audit checks each release | [Security](.github/SECURITY.md#what-hds-does-about-security) |
 
 ## Where to go next
