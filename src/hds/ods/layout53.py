@@ -129,11 +129,13 @@ from hds.ods.plan import (
     connector_label,
     cut_length,
     fitted_heights,
+    has_leads,
+    lead_colour,
     page_breaks,
     print_scale,
     row_heights,
 )
-from hds.pigtail import code_rows, codes_in_use, colour_text, last_pin, pin_number
+from hds.pigtail import code_rows, codes_in_use, colour_text, last_pin
 from hds.pin_rows import natural_key
 from hds.provenance import TOOL_NAME, wireviz_version
 from hds.vocabulary import field_text
@@ -415,21 +417,6 @@ def moved_formula(formula: str) -> str:
 def moved_range(cells: str) -> str:
     """A range such as `L5:L9` moved."""
     return _RANGE_COL.sub(lambda c: _letters_moved(c.group(1)), cells)
-
-
-def has_leads(view: HarnessView) -> bool:
-    """True when a connector of the harness has a pigtail colour code whose leads are spliced
-    to the harness wires (sidecar pigtail and pigtail_splice): the harness sheet then has the
-    lead columns (TPL-04)."""
-    return any(c.meta.pigtail and c.meta.pigtail_splice for c in view.connectors())
-
-
-def lead_colour(view: HarnessView, c: ConnectorView, pin: str) -> str | None:
-    """The colour code of the factory lead on pin `pin` of `c` (its pigtail colour code); None
-    when the code is not a code of the project or gives the pin no colour."""
-    code = view.config.types.colour_code(c.meta.pigtail)
-    n = pin_number(pin)
-    return code.colour(n) if code is not None and n is not None else None
 
 
 def _same(a: Value, b: Value) -> bool:

@@ -320,6 +320,8 @@ def test_a_plan_has_no_value_to_fill_in(path: Path) -> None:
     ]
     # the location of a splice or joint is written in at the bench (WireViz holds none, R97)
     nodes = sum(c.is_splice for c in view.connectors())
+    # and the place of the splices of pigtail leads to harness wires (HF6-01)
+    nodes += any(c.meta.pigtail and c.meta.pigtail_splice for c in view.connectors())
     review = [("Review", "value to fill in")] * nodes
     assert left == [("Workmanship", TO_FILL)] * nodes + review
     if nodes:  # each one in the column Location
