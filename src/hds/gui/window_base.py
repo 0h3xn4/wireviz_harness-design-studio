@@ -315,6 +315,8 @@ class WindowBase(QMainWindow):
         label.setBuddy(self.show_filter)
         self.filter_box = FilterBox(label, self.show_filter)
         self.tabs.setCornerWidget(self.filter_box, Qt.Corner.TopRightCorner)
+        # Tab reaches the Show box above the canvas before the canvas, as it shows (A11Y-12)
+        QWidget.setTabOrder(self.tabs.tabBar(), self.show_filter)
         self._options = []
         self.show_filter.activated.connect(lambda i: self.set_filter(self._option(i)))
         self._fill_filter()

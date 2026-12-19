@@ -437,7 +437,7 @@ GO_TO_IS_OPEN: Final = "{name} is the open harness."
 GO_TO_SWITCHED: Final = "{shown} The System tab now shows {now} (was {was})."
 GO_TO_NO_DIAGRAM: Final = "The block diagram of {folder} cannot be shown."
 MENU_DESIGN: Final = "&Design"
-MENU_DIAGRAM: Final = "&Diagram"
+MENU_DIAGRAM: Final = "Dia&gram"  # Alt+G: Alt+D is Design (A11Y-11, decision D3)
 MENU_HELP: Final = "&Help"
 
 SHOW_LABEL: Final = "Show"
@@ -1323,6 +1323,10 @@ RELEASE_TIP: Final = (
 GROUP_FINDINGS: Final = "Findings ({n})"
 GROUP_WAIVED: Final = "Waived ({n})"
 GROUP_NOT_CHECKED: Final = "Not checked ({n})"
+# a row of the Check window as a screen reader reads it (A11Y-19): "Findings (2). error:
+# wire-gauge on W1:1: …" (in a folded group the group row names the rule)
+CHECK_ROW_SPOKEN: Final = "{group}. {what}: {text}"
+CHECK_ROW_ON: Final = " on {target}"
 GROUP_NO_LONGER: Final = "Waivers that no longer apply ({n})"
 GROUP_CONFIG_BLOCKERS: Final = "Config files that block a release ({n})"
 CONFIG_BLOCKER_TIP: Final = (
@@ -3353,6 +3357,11 @@ TYPES_WIDTH: Final = "Line width"
 TYPES_WIDTH_PLACEHOLDER: Final = "a number above 0, at most 12 (empty: the width it has)"
 TYPES_DASHES: Final = "Dashes"
 TYPES_DASHES_PLACEHOLDER: Final = "dash and gap lengths, such as 6 3 (empty: a solid line)"
+TYPES_PREVIEW: Final = "Line"  # the line of an interface type as the diagram draws it (A11Y-18)
+TYPES_LOOK_ALIKE: Final = (
+    "For a red-green colour blind reader this line looks like {types}: same dashes and nearly "
+    "the same colour. Give it other dashes or a colour further apart."
+)
 TYPES_BAD_WIDTH: Final = "Line width: give a number above 0 and at most 12."
 # the lines that a link of an interface type must carry (R71)
 TYPES_LINES: Final = "Lines it must carry"
@@ -3543,6 +3552,7 @@ FIELD_BAD_NUMBER: Final = "give a number, such as 12.5"
 FIELD_BAD_NUMBER_UNIT: Final = "give a number in {unit}, such as 12.5 or 12.5 {unit}"
 FIELD_BAD_TEXT: Final = "give a text with no line break"
 FIELD_REFUSED: Final = "Not changed: {name}: {error}."
+FIELD_REFUSED_SIGN: Final = "Not taken: the reason is in the tooltip of the field."
 FIELD_AMBIGUOUS: Final = "{text}: is it {a} or {b}? Type {a} or {b}"
 FIELD_AMBIGUOUS_ANY: Final = (
     "{text}: the comma may be a decimal mark or a thousands separator; type the number with a "

@@ -714,6 +714,7 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.theme.qss": ("The tokens", "The style sheet"),
     "hds.gui.theme.style": ("The palette", "The widget style"),
     "hds.gui.theme.tokens": ("—", "Colours, type sizes, gaps and radii"),
+    "hds.gui.theme.vision": ("Two colours", "Their distance in simulated colour blindness"),
     "hds.gui.wires_table": ("The document, pasted rows", "The Wires tab; edits; copied rows"),
     "hds.library": (
         "A library folder of WireViz `.yml` entries and their sidecars; a document; a device "
