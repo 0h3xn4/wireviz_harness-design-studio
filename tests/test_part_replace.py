@@ -293,9 +293,7 @@ def _wire_project(tmp_path: Path) -> Path:
         "  - - J1: [5, 6]\n    - B1: [1, 2]\n    - J2: [5, 6]\n"
     )
     (folder / "D.yml").write_text(text, encoding="utf-8")
-    side = "".join(
-        f"  {c}:\n    '1':\n      part_id: GEN-W24\n" for c in ("W1", "W2", "W3", "B1")
-    )
+    side = "".join(f"  {c}:\n    '1':\n      part_id: GEN-W24\n" for c in ("W1", "W2", "W3", "B1"))
     (folder / "D.meta.yaml").write_text(f"wires:\n{side}", encoding="utf-8")
     return folder
 

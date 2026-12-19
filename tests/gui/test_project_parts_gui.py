@@ -169,7 +169,10 @@ def test_the_question_names_the_wires_left_with_their_reason(tmp_path: Path) -> 
     plan = part_replace.ReplacePlan(tmp_path, part_replace.Replacement("GEN-W", "EX-W"))
     plan.changes.append(
         part_replace.HarnessChange(
-            "A", tmp_path / "A.yml", ["cable W1: mpn (not given) -> EX-W"], True,
+            "A",
+            tmp_path / "A.yml",
+            ["cable W1: mpn (not given) -> EX-W"],
+            True,
             ["wire W2:1: part_id GEN-W kept: W2 is a 2-wire cable"],
         )  # fmt: skip
     )
