@@ -34,6 +34,9 @@
     "ferrule": {"name": "crimped ferrule in a screw terminal", "crimped": true},
     "weld": {"name": "resistance weld (older bench cables only)", "crimped": false, "hidden": true}
   },
+  "colour_codes": {
+    "EX-MAKER-9": {"name": "EXAMPLE maker 9-way pigtail (older stock)", "colours": ["BK", "WH", "RD", "GN", "OG", "BU", "WHBK", "RDBK", "GNBK"], "source": "EXAMPLE: data sheet of a fictitious connector maker", "hidden": true}
+  },
   "harness_fields": [
     {"name": "Serial number"},
     {"name": "Cable maker", "kinds": ["Flatsat"]},

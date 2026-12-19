@@ -36,7 +36,11 @@
   number, company, description, notes, the HTML template and its sheet size, and the tables
   Authors and Revisions. An empty field removes the key;
 - a connector also has the button "Pin table…": it opens the same pin table in a larger window
-  (`hds.gui.pin_table`, signal `pin_table_requested`).
+  (`hds.gui.pin_table`, signal `pin_table_requested`);
+- one connector (after its notes, not a splice or a joint) and the pins of one connector with
+  rows (on top): the pin face (`hds.gui.pin_face_view.FacePanel`, roadmap R101): the picture of
+  its face from the sidecar `rows`, always titled with the side it shows, or "No face rows
+  given" and "Set rows…", which goes to the field Pin rows.
 
 When the panel is narrower than a label and its field (a large text size), the field goes
 below its label (`QFormLayout.WrapLongRows`), so the panel never needs more width than that.
@@ -109,6 +113,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.cell_table import CellModel, CellTable
 from hds.gui.commands import (
     DocStore,
+    apply_pigtail_colours,
     cable_field_message,
     cable_id,
     change_joint_pins,
@@ -121,6 +126,7 @@ from hds.gui.commands import (
 from hds.gui.dialogs import breakable, part_details, parts_for
 from hds.gui.harness_fields import HarnessFieldRows
 from hds.gui.lookup import auto_direction, auto_role
+from hds.gui.pin_face_view import FacePanel
 from hds.gui.theme import current_theme, mark
 from hds.meta import (
     DIRECTIONS,
@@ -294,6 +300,7 @@ FIELD_TIPS = {
     "cable_type": S.CABLE_TYPE_TIP,
     "reqs": S.REQS_TIP,
     "harness_reqs": S.REQS_TIP,
+    "pigtail": S.PIGTAIL_TIP,
 }
 
 
@@ -558,6 +565,7 @@ class Inspector(QWidget):
         self.logo_button: QPushButton | None = None
         self.no_logo_button: QPushButton | None = None
         self.hash_button: QPushButton | None = None
+        self.pigtail_button: QPushButton | None = None  # Apply pigtail colours (R94)
         self._part_list: dict[str, dict[str, Any]] = {}
         self.part_note: QLabel | None = None
         self.cable_button: QPushButton | None = None
@@ -565,6 +573,7 @@ class Inspector(QWidget):
         # Add input and Add output of a solder joint (R96)
         self.joint_buttons: dict[str, QPushButton] = {}
         self.pin_panel: PinTablePanel | None = None  # the pin table of a connector
+        self.face_panel: FacePanel | None = None  # the pin face of a connector (R101)
         self.harness_rows: HarnessFieldRows | None = None  # the own fields of the harness (R74)
         self.tables: dict[str, CellTable] = {}  # the metadata tables of the harness
         self.accessories: CellTable | None = None  # of the selected connector or cable
@@ -671,10 +680,12 @@ class Inspector(QWidget):
         self.logo_button = None
         self.no_logo_button = None
         self.hash_button = None
+        self.pigtail_button = None
         self.cable_button = None
         self.pin_button = None
         self.joint_buttons = {}
         self.pin_panel = None
+        self.face_panel = None
         self.accessories = None
         self.harness_rows = None
         specs = self._title_and_fields()
@@ -686,6 +697,8 @@ class Inspector(QWidget):
         self.title.setFont(
             current_theme().font("section" if heading else "base", weight=600 if heading else 400)
         )
+        if self._kind == "pin" and len({t[1] for t in self._targets}) == 1:
+            self._add_face(form, self._targets[0][1], only_rows=True)
         for spec in specs:
             self._add_field(form, spec)
         if self._kind == "cable":
@@ -779,9 +792,13 @@ class Inspector(QWidget):
             )
         if spec.key == "company":  # the logo in front of the company (G7)
             self._add_logo(form)
+        if spec.key == "pigtail" and self._kind == "conn":  # recolour its wires (R94)
+            self._add_pigtail_button(form)
         if spec.key == "checked_sha256" and len(self._targets) == 1:  # the hash to record
             self._add_check_hash(form, self._targets[0][1])
-        if spec.key == "connector_notes" and len(self._targets) == 1:  # pins, accessories
+        if spec.key == "connector_notes" and len(self._targets) == 1:  # face, pins, accessories
+            if not self._splice_like():
+                self._add_face(form, self._targets[0][1])
             self._add_pins(form, self._targets[0][1])
             self._add_accessories(form, "connector", self._targets[0][1])
 
@@ -830,6 +847,31 @@ class Inspector(QWidget):
         self.hash_button.setToolTip(S.COPY_CHECK_HASH_TIP)
         self.hash_button.clicked.connect(lambda: self.copy_check_hash(cid))
         form.addRow("", self.hash_button)
+
+    def _add_pigtail_button(self, form: QFormLayout) -> None:
+        self.pigtail_button = ElidedButton(S.APPLY_PIGTAIL)
+        self.pigtail_button.setObjectName("inspector_apply_pigtail")
+        self.pigtail_button.setToolTip(S.APPLY_PIGTAIL_TIP)
+        self.pigtail_button.clicked.connect(lambda: self.apply_pigtail())
+        form.addRow("", self.pigtail_button)
+
+    def apply_pigtail(self) -> int:
+        """Apply pigtail colours on each selected connector (R94): its wires take the colours of
+        its pigtail colour code, one undo step per connector. Returns the wires recoloured."""
+        if not self.commit_pending():
+            return 0
+        n = 0
+        for t in list(self._targets):
+            if t[0] == "conn":
+                done = apply_pigtail_colours(self.store, t[1])
+                n += len(done.changed) if done is not None else 0
+        return n
+
+    def _pigtail_codes(self) -> tuple[str, ...]:
+        """The pigtail colour codes to choose from: those of the project (`config/types.json`)
+        and those the selected connectors name."""
+        used = [str(v.get("pigtail") or "") for v in self._values()]
+        return self.types().offered_colour_codes(used)
 
     def copy_check_hash(self, cid: str) -> str | None:
         """Copy the check hash of connector `cid` as the editor holds it to the clipboard (the
@@ -915,6 +957,31 @@ class Inspector(QWidget):
         if len(cables) == 1:
             return S.CABLE_FIELD_LABEL.format(label=label, cable=cables[0])
         return S.CABLES_FIELD_LABEL.format(label=label)
+
+    def _add_face(self, form: QFormLayout, cid: str, only_rows: bool = False) -> None:
+        """The pin face of connector `cid` (R101); with `only_rows`, only when it has rows."""
+        if cid not in self.store.doc.connectors:
+            return
+        panel = FacePanel(self.store, cid, self.roles, self.go_to_rows)
+        if only_rows and not panel.has_rows():
+            panel.deleteLater()
+            return
+        heading = QLabel(S.FACE_HEADING)
+        heading.setFont(current_theme().font("base", weight=600))
+        form.addRow(heading)
+        form.addRow(panel)
+        self.face_panel = panel
+
+    def go_to_rows(self, cid: str) -> None:
+        """Set rows…: the field Pin rows of connector `cid`, with the focus (the connector is
+        selected first when its pins are)."""
+        if self._kind != "conn" or [t[1] for t in self._targets] != [cid]:
+            self.store.select([conn_id(cid)])
+        editor = self.editors.get("rows")
+        if editor is None:
+            return
+        self.scroll_area.ensureWidgetVisible(editor)
+        editor.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _add_pins(self, form: QFormLayout, cid: str) -> None:
         """The pin table of connector `cid` (as wide as the panel; it scrolls inside) and the
@@ -1142,6 +1209,28 @@ class Inspector(QWidget):
             box.setObjectName(f"inspector_{spec.key}")
             box.activated.connect(lambda _i, k=spec.key: self._commit_choice(k))
             return box
+        if spec.key == "pigtail":  # the codes of the project; a name may be typed (R94)
+            box = QComboBox()
+            box.setEditable(True)
+            box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+            box.setSizeAdjustPolicy(
+                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+            )
+            box.setMinimumContentsLength(8)
+            box.setObjectName(f"inspector_{spec.key}")
+            box.addItem("")
+            types = self.types()
+            for key in self._pigtail_codes():
+                box.addItem(key)
+                code = types.colour_code(key)
+                if code is not None:
+                    box.setItemData(box.count() - 1, code.name, Qt.ItemDataRole.ToolTipRole)
+            line = box.lineEdit()
+            if line is not None:
+                line.setPlaceholderText(S.NOT_GIVEN)
+                line.editingFinished.connect(lambda k=spec.key: self._commit_part(k))
+            box.activated.connect(lambda _i, k=spec.key: self._commit_part(k))
+            return box
         if spec.key == "part_id" and self._part_list:
             box = QComboBox()
             box.setEditable(True)
@@ -1277,6 +1366,8 @@ class Inspector(QWidget):
         self._show_tables()
         self._show_accessories()
         self._show_harness_fields()
+        if self.face_panel is not None:
+            self.face_panel.refresh()
 
     def _show_harness_fields(self) -> None:
         """The rows of the own fields of the harness: those of its kind, with their values."""

@@ -25,6 +25,7 @@ read-only (it cannot be written: a save needs a new name, and no autosave copy i
 
 from __future__ import annotations
 
+import gc
 import pickle
 import re
 import zlib
@@ -46,6 +47,8 @@ from hds.files import (
 )
 from hds.gui import strings as S
 from hds.meta import HarnessMeta, MetaError, meta_path_for
+from hds.pigtail import Applied, apply_pigtail, fill_wires
+from hds.vocabulary import SHIPPED, Types
 from hds.yaml_writer import DocError, HarnessDoc, Wire
 
 T = TypeVar("T")
@@ -151,6 +154,24 @@ def split_id(item: str) -> tuple[str, ...]:
     return (kind, head, tail)
 
 
+# Python runs a full collection of reference cycles when 10 younger collections (the third value
+# of `gc.get_threshold()`) have passed and the objects made since the last one are a quarter of the
+# rest. Each edit makes a whole new document (`Snapshot.doc`): on a big harness (20,000 wires)
+# hundreds of thousands of dicts and lists, so a full collection, about 0.3 s over everything the
+# Workbench holds, came in most edits (REQ-PERF-01). The old document is freed by reference
+# counting at once (a document holds no cycles), so the Workbench waits for 100 younger
+# collections instead: a full collection then comes about once in ten edits of a big harness.
+FULL_COLLECTION_AFTER = 100
+
+
+def collect_cycles_less_often() -> None:
+    """Raise the third threshold of the cycle collector to `FULL_COLLECTION_AFTER` (never lower
+    it; the other two thresholds stay). The collector stays on."""
+    young, middle, old = gc.get_threshold()
+    if old < FULL_COLLECTION_AFTER:
+        gc.set_threshold(young, middle, FULL_COLLECTION_AFTER)
+
+
 class Snapshot:
     """A document packed into bytes (pickle, then zlib). `doc()` gives a new document that is
     equal to the one packed, with all its values (the same as `copy.deepcopy`). The bytes are
@@ -226,6 +247,7 @@ class DocStore(QObject):
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
+        collect_cycles_less_often()
         self._doc = HarnessDoc()
         self._path: Path | None = None
         self._disk: tuple[str | None, ...] = ()
@@ -237,6 +259,9 @@ class DocStore(QObject):
         self.carry: dict[str, str] = {}
         self.undo_stack = QUndoStack(self)
         self.undo_stack.cleanChanged.connect(self.path_changed)
+        # the types of the config folder of the harness (its pigtail colour codes, R94); the
+        # window sets it
+        self.types: Callable[[], Types] = lambda: SHIPPED
 
     # ---- state ------------------------------------------------------------------------------
     @property
@@ -295,6 +320,21 @@ class DocStore(QObject):
             return None
         self.undo_stack.push(_Swap(self, text, before, work))
         return result
+
+    def apply_wiring(self, text: str, edit: Callable[[HarnessDoc], T]) -> T | None:
+        """`apply` for an edit that adds wires: each new wire without a colour that ends on a pin
+        of a connector with a pigtail colour code gets the colour of that pin, in the same undo
+        step (R94). A colour typed in the same edit stays."""
+        types = self.types()
+
+        def run(doc: HarnessDoc) -> T:
+            before = {(w.cable, w.wire) for w in doc.wires()}
+            result = edit(doc)
+            new = [(w.cable, w.wire) for w in doc.wires() if (w.cable, w.wire) not in before]
+            fill_wires(doc, types, new)
+            return result
+
+        return self.apply(text, run)
 
     def follow(self, edit: Callable[[HarnessDoc], object]) -> None:
         """Run `edit` on the document and on every state of the undo stack, without a step of
@@ -488,3 +528,39 @@ class DocStore(QObject):
         if kept != self._selection:
             self._selection = kept
             self.selection_changed.emit(list(kept))
+
+
+def apply_pigtail_colours(store: DocStore, cid: str) -> Applied | None:
+    """Apply pigtail colours (R94): every wire on the connector `cid` gets the colour of its pin
+    in the pigtail colour code of the connector, in one undo step; the status line says how many
+    wires changed and which. None when refused (no code; the message says why) or when nothing
+    changed (no undo step then)."""
+    types = store.types()
+    name = store.doc.meta.connector(cid).pigtail if cid in store.doc.connectors else None
+    if not name:
+        store.message.emit(S.PIGTAIL_NO_CODE.format(cid=cid))
+        return None
+    try:
+        preview = apply_pigtail(store.doc.copy(), types, cid)
+    except ValueError as exc:
+        store.message.emit(S.EDIT_FAILED.format(what=S.APPLY_PIGTAIL, error=exc))
+        return None
+    skipped = S.PIGTAIL_SKIPPED.format(pins=", ".join(preview.skipped)) if preview.skipped else ""
+    if not preview.changed:
+        store.message.emit(S.PIGTAIL_APPLIED_NONE.format(code=name, cid=cid, skipped=skipped))
+        return None
+    done = store.apply(S.UNDO_APPLY_PIGTAIL.format(cid=cid), lambda d: apply_pigtail(d, types, cid))
+    if done is None:
+        return None
+    shown = [c.text for c in done.changed[:4]]
+    more = ", …" if len(done.changed) > 4 else ""
+    store.message.emit(
+        S.PIGTAIL_APPLIED.format(
+            code=name,
+            cid=cid,
+            n=len(done.changed),
+            changes=f" ({', '.join(shown)}{more})",
+            skipped=skipped,
+        )
+    )
+    return done

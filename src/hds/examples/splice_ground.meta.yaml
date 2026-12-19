@@ -5,3 +5,5 @@ pins:
     "2": {role: ground, function: Chassis ground of unit B (EXAMPLE)}
   J2:
     "1": {role: ground, function: Ground stud (EXAMPLE)}
+  S1:
+    "1": {termination: crimp}

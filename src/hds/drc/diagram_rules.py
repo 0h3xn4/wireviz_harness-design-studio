@@ -8,6 +8,9 @@ other harnesses of its folder (roadmap R85):
                         its folder) must really be the harness of each of them
   box-connector-shared  a box connector (sidecar `mates_device` and `mates_connector`) that
                         another harness of the same kind takes too (a warning)
+  box-connector-unknown a `mates_device` that is no block of the block diagram, or a
+                        `mates_connector` that the library device of the block does not have (a
+                        warning, HF5-06)
 
 For each interface that the harness implements (`tie_problems`):
 
@@ -63,6 +66,7 @@ from hds.blocks import (
     blocks_path,
     project_types,
 )
+from hds.config import ConfigError, library_entry_candidates, library_folder
 from hds.inline import InlinePairs, inline_pairs
 from hds.meta import (
     ConnectorMeta,
@@ -526,6 +530,110 @@ def _box_connector_shared(ctx: Ctx, out: Out) -> None:
                 out.hit(cid, box_message(device, box, kind, [f"{cid} of this harness", *others]))
 
 
+# ---- box-connector-unknown (HF5-06) -------------------------------------------------------------
+UNKNOWN_RULE_ID = "box-connector-unknown"
+
+
+def _device_connectors_of(path: Path, text: str) -> tuple[str, ...]:
+    try:
+        data = load_yaml(text)
+    except yaml.YAMLError:
+        raise MetaError(f"{path.name}: the library device cannot be read") from None
+    connectors = data.get("connectors") if isinstance(data, dict) else None
+    return tuple(str(k) for k in connectors) if isinstance(connectors, dict) else ()
+
+
+_device_files = _Parsed(_device_connectors_of)
+
+
+def device_connectors(config: Path | None, device: str) -> tuple[str, ...] | None:
+    """The connectors of the library device `device` (the entry file of that name in the library
+    folder of `config/library.json`, as `hds.library` reads a device), in file order. None when
+    there is no library, no such device, or it cannot be read: nothing is then compared."""
+    try:
+        lib = library_folder(config) if config is not None else None
+        if lib is None or not lib.is_dir():
+            return None
+        files = [p for p in library_entry_candidates(lib, device) if p.stem == device]
+        if not files:
+            return None
+        found = _device_files(files[0], MetaError)
+    except (ConfigError, MetaError, OSError):
+        return None
+    return found or None
+
+
+def near_name(name: str, names: Collection[str]) -> str | None:
+    """The one name of `names` that differs from `name` only in case (`pcdu` -> `PCDU`); None
+    when there is none or more than one. Names are never folded silently: the finding names
+    it as a question."""
+    found = [n for n in names if n != name and n.casefold() == name.casefold()]
+    return found[0] if len(found) == 1 else None
+
+
+def unknown_device_text(device: str, blocks: Collection[str]) -> str:
+    """`... names pcdu, which is no block of the block diagram (did you mean PCDU?) ...`"""
+    near = near_name(device, blocks)
+    hint = f" (did you mean {near}?)" if near else ""
+    return f"{device} is no block of the block diagram{hint}"
+
+
+def unknown_connector_text(
+    device: str, connector: str, library_device: str, connectors: Sequence[str]
+) -> str:
+    """`... the library device PCDU has no connector j4 (did you mean J4?); it has J1, J2 ...`"""
+    near = near_name(connector, connectors)
+    hint = f" (did you mean {device} {near}?)" if near else ""
+    return (
+        f"the library device {library_device} has no connector {connector}{hint}; it has "
+        f"{and_list(list(connectors))}"
+    )
+
+
+def _box_connector_unknown(ctx: Ctx, out: Out) -> None:
+    view = ctx.view
+    in_yml = view.yaml_data.get("connectors") or {}
+    mine = [
+        (str(cid), m) for cid, m in view.meta.connectors.items() if cid in in_yml and m.mates_device
+    ]
+    if not mine:
+        out.skip("No connector names a device it mates (sidecar mates_device)")
+        return
+    if view.path is None:
+        out.skip("The harness is not saved: the block diagram of its folder is not known")
+        return
+    folder = view.path.parent
+    path = blocks_path(folder)
+    if not path.is_file():
+        out.skip(f"Its folder has no block diagram {FILE_NAME}: the devices are not compared")
+        return
+    try:
+        diagram = _diagrams(path, BlocksError)
+    except (OSError, BlocksError) as exc:
+        out.skip(f"The block diagram {FILE_NAME} cannot be read: {exc}")
+        return
+    blocks = {b.name for b in diagram.blocks}
+    config = view.config.directory
+    # A harness of the project (it implements a link or mates a block) must mate blocks only; a
+    # loose harness of the folder that mates none is only told about a case slip.
+    of_project = bool(view.meta.harness.implements) or any(
+        str(m.mates_device) in blocks for _, m in mine
+    )
+    for cid, m in mine:
+        device = str(m.mates_device)
+        if device not in blocks:
+            if of_project or near_name(device, blocks):
+                out.hit(cid, f"{cid} mates {unknown_device_text(device, blocks)}.")
+            continue
+        box = m.mates_connector
+        block = diagram.block(device)
+        name = (block.library if block is not None else None) or device
+        connectors = device_connectors(config, name) if box else None
+        if box and connectors and str(box) not in connectors:
+            text = unknown_connector_text(device, str(box), name, connectors)
+            out.hit(cid, f"{cid} mates {device} {box}, but {text}.")
+
+
 DIAGRAM_BASIS = (
     "It keeps a harness in step with the block diagram of its project, the plan of the systems "
     "engineer (roadmap R26). The design assessment has no requirement for it."
@@ -535,6 +643,12 @@ BOX_BASIS = (
     "It finds two harnesses of one unit planned onto one box connector at design time, not on "
     "the bench the day they are mated (roadmap R85). The design assessment has no requirement "
     "for it."
+)
+
+UNKNOWN_BASIS = (
+    "It finds a box connector typed by hand with a slip (a case slip, an old name after a device "
+    "change) at design time, where box-connector-shared and the mate sheets would compare it "
+    "with nothing (HF5-06). The design assessment has no requirement for it."
 )
 
 DIAGRAM_RULES: tuple[Rule, ...] = (
@@ -566,5 +680,19 @@ DIAGRAM_RULES: tuple[Rule, ...] = (
         "time on purpose, waive the warning with the reason.",
         _box_connector_shared,
         basis=BOX_BASIS,
+    ),
+    Rule(
+        UNKNOWN_RULE_ID,
+        "warning",
+        "Box connector that the project does not know",
+        (),
+        "A connector of the harness names a device it mates (mates_device) that is no block of "
+        "the block diagram of the folder, or a box connector (mates_connector) that the library "
+        "device of that block does not have. A name that differs only in case is named, never "
+        "taken as the same.",
+        "Correct mates_device or mates_connector (Inspector: Mates device, Mates connector), or "
+        "add the block or the connector of the device.",
+        _box_connector_unknown,
+        basis=UNKNOWN_BASIS,
     ),
 )

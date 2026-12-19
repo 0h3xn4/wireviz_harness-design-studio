@@ -29,8 +29,12 @@ A harness implements a planned interface in one of two ways:
 **Per model:** an interface between two flight blocks needs one harness per model that both
 blocks have (`Diagram.needed_models`); the harness kind (`harness.kind`) tells which model a
 harness is for. A link to an EGSE, GSE or facility block needs one harness of any kind. The state
-of a planned interface for a model is `done` (the harnesses), `open` (no harness yet: work to do,
-not a fault) or `problem` (a harness of that model implements it with an error).
+of a planned interface for a model is `done` (the harnesses), `started` (its harnesses name it in
+`harness.implements` but none has a wire that joins the two blocks yet: made by New harnesses…,
+still to be built, HF5-02), `open` (no harness yet: work to do, not a fault) or `problem` (a
+harness of that model implements it with an error). A started link is not counted as done: the
+summary, the System tab head, Highlight > Not built yet and the *Built by* column of the trace
+matrix name it apart.
 
 The other findings are warnings: `not-planned` (a harness joins two blocks with an interface that
 the diagram does not plan), `not-in-diagram` (a harness end names a device that is no block of
@@ -72,7 +76,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -89,7 +93,17 @@ from hds.blocks import (
     load_blocks,
     project_types,
 )
-from hds.drc import TieProblem, box_message, box_uses, chain_mates, shared_boxes, tie_problems
+from hds.drc import (
+    TieProblem,
+    box_message,
+    box_uses,
+    chain_mates,
+    device_connectors,
+    near_name,
+    shared_boxes,
+    tie_problems,
+    unknown_connector_text,
+)
 from hds.inline import inline_pairs
 from hds.interfaces import NOT_GIVEN, DevicePin, InterfaceRow, device_pins, interface_rows
 from hds.project_status import LineFinding, ProjectStatus
@@ -99,6 +113,8 @@ VERIFY_FORMAT = "hds-blocks-verify"  # the `format` of the JSON result
 VERIFY_VERSION = 1
 ANY = "any"  # the model of a link to an EGSE, GSE or facility block: one harness of any kind
 DONE, OPEN, PROBLEM = "done", "open", "problem"
+STARTED = "started"  # harnesses that join the two blocks with no wire yet (HF5-02)
+NO_WIRE_YET = "no wire yet"
 _IGNORED = re.compile(r"[\s_-]+")
 
 
@@ -126,7 +142,8 @@ def connector_names(names: Sequence[str | None]) -> str:
 @dataclass(frozen=True)
 class ModelState:
     """The state of a planned interface for one model (`ANY` for a link to a non-flight
-    block): `done` with the harnesses that implement it, or `open`. `connectors`: the box
+    block): `done` with the harnesses that implement it, `started` with harnesses that have no
+    wire between its blocks yet, or `open`. `connectors`: the box
     connectors of the harnesses at the from end and at the to end of the interface (empty while
     no harness builds it)."""
 
@@ -153,6 +170,8 @@ class ModelState:
             names = f"{names} ({ends})" if names else ends
         if self.state == PROBLEM:
             return f"{self.model}: problem" + (f" ({names})" if names else "")
+        if self.state == STARTED:
+            return f"{self.model}: {names} ({NO_WIRE_YET})"
         return f"{self.model}: {names}"
 
     def data(self) -> dict[str, Any]:
@@ -248,19 +267,26 @@ class Verification:
     findings: tuple[Finding, ...]
     # the planned interfaces that each harness implements (explicitly or by name), by harness
     covers: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # warnings that every harness involved waived in its sidecar (HF5-06): listed, not counted
+    waived: tuple[Finding, ...] = ()
 
     def counts(self, model: str | None = None) -> tuple[int, int]:
         """(done, open) over the states of all planned interfaces (of `model` only, when given;
         a link to a non-flight block counts for every model). A problem is not done: it counts
-        as open (`problems` counts it)."""
+        as open (`problems` counts it). A started link (no wire yet) is neither: `started`
+        counts it (HF5-02)."""
         done = opened = 0
         for p in self.planned:
             for s in p.shown(model):
                 if s.state == DONE:
                     done += 1
-                else:
+                elif s.state != STARTED:
                     opened += 1
         return done, opened
+
+    def started(self, model: str | None = None) -> int:
+        """The states whose harnesses have no wire between the two blocks yet (HF5-02)."""
+        return sum(s.state == STARTED for p in self.planned for s in p.shown(model))
 
     def problems(self, model: str | None = None) -> int:
         """The number of states with a problem (of `model` only, when given). An interface with
@@ -286,13 +312,16 @@ class Verification:
             what = "; ".join(s.text(i) for s in states) if states else "no model in common"
             out.append(f"{i.id}  {i.from_block} - {i.to_block}: {i.label} ({i.type}): {what}")
         out += [f.text() for f in self.findings]
+        out += [f"WAIVED {f.code} {f.target}: {f.message}" for f in self.waived]
         done, opened = self.counts(model)
         scope = f" for {model}" if model else ""
         bad = self.problems(model)
         trouble = f", {bad} of them with a problem" if bad else ""
+        started = self.started(model)
+        built = f"{done} done, {started} started ({NO_WIRE_YET})" if started else f"{done} done"
         out.append(
             f"{FILE_NAME}: {_count(len(self.planned), 'planned interface')}, "
-            f"{_count(len(self.harnesses), 'harness', 'harnesses')}; {done} done and {opened} "
+            f"{_count(len(self.harnesses), 'harness', 'harnesses')}; {built} and {opened} "
             f"open{scope}{trouble}; {_count(len(self.findings), 'finding')}"
         )
         return "\n".join(out) + "\n"
@@ -306,6 +335,7 @@ class Verification:
             "model": model,
             "harnesses": list(self.harnesses),
             "done": done,
+            "started": self.started(model),
             "open": opened,
             "problems": self.problems(model),
             "interfaces": [
@@ -334,6 +364,7 @@ class Verification:
                 for p in self.planned
             ],
             "findings": [f.to_dict() for f in self.findings],
+            "waived": [f.to_dict() for f in self.waived],
         }
 
     def json(self, model: str | None = None) -> str:
@@ -367,8 +398,9 @@ def _by_pair(
         Finding(
             "not-in-diagram",
             d,
-            f"{', '.join(hs)} mates this device, which is no block of the block diagram: add the "
-            "block, or correct mates_device.",
+            f"{', '.join(hs)} mates this device, which is no block of the block diagram"
+            + (f" (did you mean {near}?)" if (near := near_name(d, blocks)) else "")
+            + ": add the block, or correct mates_device.",
         )
         for d, hs in unknown.items()
     ]
@@ -442,10 +474,17 @@ def _planned(
     kinds: dict[str, str | None],
     explicit: set[str],
     problems: Sequence[tuple[str, TieProblem]],
+    unwired: Collection[tuple[str, str]] = (),
 ) -> tuple[Planned, list[Finding], list[str]]:
     """The state per model of the planned interface `i`, the `kind-not-model` findings of the
     harnesses tied by name and the harnesses without a kind. `problems`: the errors of the
-    harnesses that implement `i` explicitly, as (harness, problem)."""
+    harnesses that implement `i` explicitly, as (harness, problem). `unwired`: the (harness,
+    interface id) ties with no wire between the two blocks yet: a model built only by such
+    harnesses is `started`, not `done` (HF5-02)."""
+
+    def built(harnesses: tuple[str, ...]) -> str:
+        return STARTED if all((h, i.id) in unwired for h in harnesses) else DONE
+
     errors = tuple(
         Finding(t.code, i.id, t.message, "error") for _, t in problems if t.severity == "error"
     )
@@ -455,7 +494,7 @@ def _planned(
         if bad:
             state = ModelState(ANY, PROBLEM, built_by)
         elif built_by:
-            state = ModelState(ANY, DONE, built_by)
+            state = ModelState(ANY, built(built_by), built_by)
         else:
             state = ModelState(ANY, OPEN)
         return Planned(i, built_by, (state,), errors), [], []
@@ -465,7 +504,7 @@ def _planned(
         if any(kinds.get(h) == m for h in bad):
             states.append(ModelState(m, PROBLEM, mine))
         elif mine:
-            states.append(ModelState(m, DONE, mine))
+            states.append(ModelState(m, built(mine), mine))
         else:
             states.append(ModelState(m, OPEN))
     have = ", ".join(need) if need else "none"
@@ -499,13 +538,15 @@ def _explicit(
     rows: Sequence[InterfaceRow],
     blocks: set[str],
     found: Found,
-) -> tuple[dict[str, list[tuple[str, TieProblem]]], list[Finding]]:
+) -> tuple[dict[str, list[tuple[str, TieProblem]]], list[Finding], set[tuple[str, str]]]:
     """Tie the harnesses with `harness.implements` to the interfaces they name. Returns the
-    errors by interface id (as (harness, problem)) and the other findings."""
+    errors by interface id (as (harness, problem)), the other findings and the (harness,
+    interface id) of the ties with no wire between the two blocks yet (`not-wired`)."""
     ties = {name: view.meta.harness.implements for name, view in views}
     kinds = {name: view.meta.harness.kind for name, view in views}
     problems: dict[str, list[tuple[str, TieProblem]]] = {}
     findings: list[Finding] = []
+    unwired: set[tuple[str, str]] = set()
     pairs = inline_pairs(views)
     for name, _ in views:
         ids = ties[name]
@@ -535,6 +576,7 @@ def _explicit(
             ):
                 found[iid] += [name] if name not in found[iid] else []
             if iid not in failed and _pair(*i.ends) not in wired:
+                unwired.add((name, iid))
                 findings.append(
                     Finding(
                         "not-wired",
@@ -555,7 +597,7 @@ def _explicit(
                     "this pair: add its id, or remove the link from the harness.",
                 )
             )
-    return problems, findings
+    return problems, findings, unwired
 
 
 def _add(out: list[str | None], names: Sequence[str]) -> None:
@@ -750,7 +792,7 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
     rows = [r for r in interface_rows(pins) if r.device_b is not None and r.device_a != r.device_b]
     blocks = {b.name for b in diagram.blocks}
     found: Found = {i.id: [] for i in diagram.interfaces}
-    problems, findings = _explicit(diagram, views, rows, blocks, found)
+    problems, findings, unwired = _explicit(diagram, views, rows, blocks, found)
     by_pair, unknown = _by_pair(rows, blocks)
     findings = unknown + findings
     plans_of: dict[Pair, list[Interface]] = {}
@@ -772,7 +814,7 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
     views_of = dict(views)
     for i in diagram.interfaces:
         p, more, kindless = _planned(
-            diagram, i, tuple(found[i.id]), kinds, explicit, problems.get(i.id, [])
+            diagram, i, tuple(found[i.id]), kinds, explicit, problems.get(i.id, []), unwired
         )
         states = tuple(
             replace(s, connectors=_ends(diagram, i, s.harnesses, rows_of, views_of))
@@ -787,7 +829,9 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
         findings += [*more, *p.problems]
         no_kind.update(dict.fromkeys(kindless))
     findings += redundant_shared(diagram, planned)
-    findings += box_connector_shared(diagram, views)
+    shared, waived = box_connector_shared_waived(diagram, views)
+    findings += shared
+    findings += port_not_on_device(diagram, views)
     findings += [
         Finding(
             "no-kind",
@@ -804,7 +848,9 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
         else tuple(iid for iid, hs in found.items() if name in hs)
         for name, view in views
     }
-    return Verification(tuple(name for name, _ in views), tuple(planned), tuple(findings), covers)
+    return Verification(
+        tuple(name for name, _ in views), tuple(planned), tuple(findings), covers, tuple(waived)
+    )
 
 
 def _at(state: ModelState, i: Interface, block: str) -> tuple[str, ...]:
@@ -862,19 +908,81 @@ def redundant_shared(diagram: Diagram, planned: Sequence[Planned]) -> list[Findi
 def box_connector_shared(
     diagram: Diagram, views: Sequence[tuple[str, HarnessView]]
 ) -> list[Finding]:
+    """The open warnings `box-connector-shared` (see `box_connector_shared_waived`)."""
+    return box_connector_shared_waived(diagram, views)[0]
+
+
+def _waived(view: HarnessView | None, code: str, target: str) -> bool:
+    return view is not None and any(
+        w.rule_id == code and w.target == target for w in view.meta.waivers
+    )
+
+
+def box_connector_shared_waived(
+    diagram: Diagram, views: Sequence[tuple[str, HarnessView]]
+) -> tuple[list[Finding], list[Finding]]:
     """The warnings `box-connector-shared` (roadmap R85): one for each box connector (sidecar
     `mates_device` and `mates_connector`) that two or more harnesses of one kind take, kinds
     that are models of the project only and not the box connectors of a block without models
     (`hds.drc.shared_boxes`, the rule of the same name in the rule report of each harness). The
-    target is `PCDU J3`; the message names the harnesses and their kind."""
+    target is `PCDU J3`; the message names the harnesses and their kind. Returns the open
+    warnings and those that every harness involved waived in its rule report (sidecar
+    `waivers`, rule `box-connector-shared`, target its connector, HF5-06): one waiver alone
+    leaves the warning open, since the other harnesses keep their own."""
     uses = [(name, view.meta.harness.kind, box_uses(view)) for name, view in views]
-    return [
-        Finding(
+    views_of = dict(views)
+    open_: list[Finding] = []
+    waived: list[Finding] = []
+    for (device, box, kind), takers in shared_boxes(uses, diagram.types, diagram).items():
+        f = Finding(
             "box-connector-shared",
             f"{device} {box}",
             box_message(device, box, kind, list(dict.fromkeys(short(h) for h, _ in takers))),
         )
-        for (device, box, kind), takers in shared_boxes(uses, diagram.types, diagram).items()
+        every = all(_waived(views_of.get(h), "box-connector-shared", c) for h, c in takers)
+        (waived if every else open_).append(f)
+    return open_, waived
+
+
+def _config_of(view: HarnessView) -> Path | None:
+    """The config folder of a harness: the one it was read with, else `config/` next to it (the
+    project views read the harnesses without one)."""
+    if view.config.directory is not None:
+        return Path(view.config.directory)
+    if view.path is not None and (view.path.parent / "config").is_dir():
+        return view.path.parent / "config"
+    return None
+
+
+def port_not_on_device(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> list[Finding]:
+    """The warnings `port-not-on-device` (HF5-06): a box connector (`mates_connector`) of a
+    block of the diagram that the library device of the block does not have (the device of its
+    `library`, else of its name; read from the library of the config folder of each harness).
+    A name that differs only in case is named. Nothing is compared without a library or a
+    device of that name."""
+    takers: dict[tuple[str, str], list[str]] = {}
+    known: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {}
+    for name, view in views:
+        for device, box, _ in box_uses(view):
+            block = diagram.block(device)
+            if block is None:
+                continue  # not-in-diagram
+            lib_name = block.library or device
+            connectors = device_connectors(_config_of(view), lib_name)
+            if not connectors or box in connectors:
+                continue
+            known[(device, box)] = (lib_name, connectors)
+            got = takers.setdefault((device, box), [])
+            got += [short(name)] if short(name) not in got else []
+    return [
+        Finding(
+            "port-not-on-device",
+            f"{device} {box}",
+            f"{', '.join(hs)} mate{'s' if len(hs) == 1 else ''} {device} {box}, but "
+            f"{unknown_connector_text(device, box, *known[(device, box)])}: correct "
+            "mates_connector, or give the device that connector.",
+        )
+        for (device, box), hs in takers.items()
     ]
 
 
@@ -912,7 +1020,12 @@ def _state_text(states: Sequence[ModelState], several: bool) -> str:
     parts = []
     for st in states:
         names = ", ".join(short(h) for h in st.harnesses)
-        what = {DONE: names, OPEN: "not built yet", PROBLEM: "problem"}[st.state]
+        what = {
+            DONE: names,
+            STARTED: f"{names} ({NO_WIRE_YET})",
+            OPEN: "not built yet",
+            PROBLEM: "problem",
+        }[st.state]
         parts.append(f"{st.model} {what}" if several and st.model != ANY else what)
     return "; ".join(parts)
 

@@ -92,7 +92,7 @@
     ["", "Total length of a cable type: the lengths (rear to rear) of its wires added up and divided by its wires per cable (1 for a wire of a WireViz bundle, which is a part of its own; else the wires of the type in one cable). It reads to fill in while a wire of the type has no length. Wires without a part number (sidecar part_id) are a row of their cable that asks for it."],
     ["", "Search: type a text into I3 (Function) or M3 (Shielding); a cell of that column in the rows of the near connectors that contains it, without regard to case, shows in red bold. An empty box marks nothing. LibreOffice reads the text as typed; Excel reads *, ? and ~ as wildcards."],
     ["", "The change register lists the revisions of the WireViz metadata of this harness (metadata: revisions); it is not typed into this file."],
-    ["", "A value that the harness, the sidecar and the config do not hold reads to fill in; nothing is invented. The data of the 5.3 plan that the harness does not hold (backshells, routing, colour codes by pin) is not shown."],
+    ["", "A value that the harness, the sidecar and the config do not hold reads to fill in; nothing is invented. The data of the 5.3 plan that the harness does not hold (backshells, routing) is not shown. Each pigtail colour code that a connector names (sidecar pigtail) is printed below, pin by pin."],
     ["", "The work sheets follow the CON_ sheets: Start here, Production, Pin matrix, Cut list, BOM, Budget, Pinout, Labels, Test, Review, Provenance."],
     ["", "This file is written by Harness Design Studio. An export overwrites it, formulas and typed changes alike; work on a copy."]
   ],
@@ -108,7 +108,7 @@
     ["Open warnings", 5.0, "see the sheet Review"],
     ["Waived warnings", 0.0],
     ["Waivers without effect", 0.0],
-    ["Not checked", 29.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/segregation.json: 3; sidecar data: 12; other: 11; see the sheet Review"]
+    ["Not checked", 30.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/segregation.json: 3; sidecar data: 13; other: 11; see the sheet Review"]
   ],
   "Production": [
     ["power · Production"],
@@ -224,6 +224,7 @@
     ["not checked", "", "library-drift", "", "No connector names a library entry (sidecar connectors.<c>.library)"],
     ["not checked", "", "interface-tie", "", "The harness implements no interface of the block diagram (sidecar harness.implements)"],
     ["not checked", "", "box-connector-shared", "", "No connector names a box connector (sidecar mates_device and mates_connector)"],
+    ["not checked", "", "box-connector-unknown", "", "No connector names a device it mates (sidecar mates_device)"],
     ["not checked", "", "wire-colour", "", "config/colours.json does not exist"],
     ["not checked", "", "connector-voltage", "ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140058", "No pin states a voltage as its level (for example 28V)"],
     ["not checked", "", "wire-voltage", "ECSS-Q-ST-30-11_0140213", "No pin at a wire end states a voltage as its level (for example 28V)"],

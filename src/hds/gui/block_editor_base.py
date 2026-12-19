@@ -28,11 +28,11 @@ layer knows them. The Properties at the right are `hds.gui.block_properties`."""
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtCore import QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QPainter, QPaintEvent, QUndoCommand, QUndoStack
 from PySide6.QtWidgets import (
     QComboBox,
@@ -49,11 +49,21 @@ from PySide6.QtWidgets import (
 
 from hds import block_edit, project_rename
 from hds.adapter import HarnessView
-from hds.block_changes import changed_keys, compare, removed_words
-from hds.block_outputs import LinkStatus, item_key, list_rows
+from hds.block_changes import change_marks, changed_keys, compare, removed_words
+from hds.block_outputs import ChangeMarks, LinkStatus, item_key, list_rows
 from hds.block_ports import Port, block_ports, port_of
 from hds.block_tie import TieOffer
-from hds.block_verify import ANY, DONE, OPEN, Verification, link_status, short, verify
+from hds.block_verify import (
+    ANY,
+    DONE,
+    OPEN,
+    STARTED,
+    ModelState,
+    Verification,
+    link_status,
+    short,
+    verify,
+)
 from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, Diagram
 from hds.connection_list import ViewCache
 from hds.files import FileLock, disk_message
@@ -85,6 +95,31 @@ ALL = ""  # the Show choice "All models" (None is the plan)
 REMOVED_NAMED = 3  # the head names this many removed items (Changed since…), the rest counted
 TITLE_CHARS = 24  # the title of the diagram keeps about this many letters (VIS2-04)
 STATE_CHARS = 8  # the state line beside it may shrink to this many, ending in "…"
+
+
+def _only_started(states: Sequence[ModelState]) -> bool:
+    """True when some of `states` are started (harnesses with no wire yet) and the others open:
+    nothing of the link is built (HF5-02)."""
+    return any(st.state == STARTED for st in states) and all(
+        st.state in (STARTED, OPEN) for st in states
+    )
+
+
+def selected_words(keys: Sequence[str]) -> str:
+    """What is selected, in words with the right plural: "nothing is", "1 block", "2 blocks of
+    3 items" (Link selected blocks, R86)."""
+    if not keys:
+        return S.BLK_SELECTED_NONE
+
+    def count(forms: tuple[str, str], n: int) -> str:
+        return forms[0 if n == 1 else 1].format(n=n)
+
+    blocks = sum(1 for k in keys if kind_of(k) == "block")
+    if blocks == len(keys):
+        return count(S.BLK_N_BLOCKS, blocks)
+    return S.BLK_SELECTED_OF.format(
+        blocks=count(S.BLK_N_BLOCKS, blocks), items=count(S.BLK_N_ITEMS, len(keys))
+    )
 
 
 class DiagramStep(QUndoCommand):
@@ -284,12 +319,22 @@ class EditorBase(QWidget):
     # an edit is compared at once without Git), and what was removed since (for the state line)
     changes_base: tuple[str, Diagram] | None
     removed_since: tuple[str, ...]
+    # the changes that the canvas outlines while Changed since… is on (VIS3-07); else None
+    change_marks: ChangeMarks | None
     open_harness: str | None  # the file name of the harness open in the Workbench
     _pinned: dict[str, str]  # block -> the port that a drag chose, for its harness
     _backed_up: bool  # the file as opened is kept in system.blocks.yaml.bak
     _carrying: bool  # the question of a rename is open (R43)
+    # a run of arrow keys (R86): its undo step (None: no run), the stack index after it, how
+    # far it moved in all, the first press being pushed (not written yet) and the pause timer
+    _nudge_step: DiagramStep | None
+    _nudge_at: int
+    _nudge_sum: tuple[float, float]
+    _nudge_pushing: bool
+    _nudge_timer: QTimer
     save_error: str | None  # why the last write failed (None: saved)
     stamp: tuple[int, int] | None  # the file as read or written last
+    disk_text: str | None  # the diagram as read or written last (dump_blocks), None: not yet
     last_message: str
     # the last Cut: the clipboard text, the diagram file and what the Cut took away (R87)
     cut_record: tuple[str, Path, block_edit.CutLinks] | None
@@ -370,16 +415,20 @@ class EditorBase(QWidget):
         self.diagram = diagram
         errors = self._errors()
         self._compare(errors)
+        self.change_marks = None
         self.lit_items = self._lit()
         keys = None if self.lit_items is None else self.lit_items.keys
-        self.canvas.show_diagram(diagram, selected, self.status, self.ports(), keys)
+        self.canvas.show_diagram(
+            diagram, selected, self.status, self.ports(), keys, self.change_marks
+        )
         self._selection()
         self._update_head()
 
     # ---- Highlight (roadmap R57) -------------------------------------------------------------
     def open_links(self) -> set[str] | None:
-        """The interfaces with no harness yet for the model that Show shows (every model for
-        the plan); None while the diagram has errors or the harnesses cannot be read."""
+        """The interfaces with no harness yet, or only harnesses with no wire between the two
+        blocks (HF5-02), for the model that Show shows (every model for the plan); None while
+        the diagram has errors or the harnesses cannot be read."""
         v = self.harness_verification()
         if v is None:
             return None
@@ -388,7 +437,8 @@ class EditorBase(QWidget):
             planned = v.planned_of(i.id)
             # a link that the model shown does not need is not open
             needed = planned is None or bool(planned.shown(self.model() or None))
-            if needed and self.is_open(i.id):
+            started = planned is not None and _only_started(planned.shown(self.model() or None))
+            if needed and (started or self.is_open(i.id)):
                 out.add(i.id)
         return out
 
@@ -401,6 +451,9 @@ class EditorBase(QWidget):
             old = base[1] if base is not None and base[0] == hl.rev else Diagram()
             changes = compare(self.folder, hl.rev, old, self.diagram)
             self.removed_since = removed_words(changes)
+            # the changed items get the dashed outline of the exported picture, so that they
+            # do not look like the unchanged ends of a changed link (VIS3-07)
+            self.change_marks = change_marks(changes)
             return lit(self.diagram, hl, changed=changed_keys(changes))
         return lit(self.diagram, hl, self.open_links() if hl.kind == NOT_BUILT else None)
 
@@ -449,7 +502,13 @@ class EditorBase(QWidget):
     def _changed_text(self, what: str, got: Lit) -> str:
         """The state line of Changed since…: the changed blocks and links, and what was removed
         (it cannot be drawn, so it is named: the first few, the rest counted)."""
-        text = S.BLK_HL_STATE_CHANGED.format(what=what, blocks=got.blocks, links=got.links)
+        text = S.BLK_HL_STATE_CHANGED.format(
+            what=what,
+            blocks=got.blocks,
+            bs="" if got.blocks == 1 else "s",
+            links=got.links,
+            ls="" if got.links == 1 else "s",
+        )
         removed = self.removed_since
         if removed:
             names = ", ".join(removed[:REMOVED_NAMED])
@@ -492,10 +551,14 @@ class EditorBase(QWidget):
         if self.verification is not None:
             model = self.model()
             done, opened = self.verification.counts(model or None)
+            started = self.verification.started(model or None)
+            bad = self.verification.problems(model or None)
             parts.append(
-                S.BLK_STATUS_COUNTS.format(
-                    done=done, open=opened, problems=self.verification.problems(model or None)
+                S.BLK_STATUS_COUNTS_STARTED.format(
+                    done=done, started=started, open=opened, problems=bad
                 )
+                if started  # harnesses with no wire yet are not done (HF5-02)
+                else S.BLK_STATUS_COUNTS.format(done=done, open=opened, problems=bad)
             )
             if self.tests_line:
                 parts.append(self.tests_line)
@@ -566,6 +629,25 @@ class EditorBase(QWidget):
             self.actions_[key].setEnabled(bool(d.blocks))
         self.actions_["export_subsystem"].setEnabled(bool(d.subsystems))
         self.highlight_menu.setEnabled(bool(d.blocks))
+        # the keys of R86: Tab walks the blocks while there is one (else Tab moves the focus,
+        # as everywhere); Link selected blocks with two blocks selected, else its tooltip says
+        # what to select
+        walkable = bool(self.canvas.walk_order())
+        for key in ("next_block", "previous_block"):
+            self.actions_[key].setEnabled(walkable)
+        two = len(self.canvas.selected) == 2
+        two = two and all(kind_of(k) == "block" for k in self.canvas.selected)
+        link = self.actions_["link_selected"]
+        link.setEnabled(editing and two)
+        link.setToolTip(
+            S.BLK_ACTIONS["link_selected"][1] if editing and two else self.link_selected_why()
+        )
+
+    def link_selected_why(self) -> str:
+        """Why Link selected blocks (R86) does nothing now: what to select."""
+        if self.read_only:
+            return S.SYS_READ_ONLY.format(holder=self.holder or "-")
+        return S.BLK_LINK_SELECTED_WHY.format(selected=selected_words(self.canvas.selected))
 
     def _selection(self) -> None:
         ids = self.selected_interfaces()
@@ -709,8 +791,10 @@ class EditorBase(QWidget):
         model = self.model() or None
         parts = []
         for st in p.shown(model):
+            names = ", ".join(short(h) for h in st.harnesses)
             what = {
-                DONE: ", ".join(short(h) for h in st.harnesses),
+                DONE: names,
+                STARTED: S.BLK_STATUS_STARTED.format(names=names),
                 OPEN: S.BLK_STATUS_OPEN,
             }.get(st.state, S.BLK_STATUS_PROBLEM)
             where = st.ends_text(p.interface) if ends and st.state == DONE else ""

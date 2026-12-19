@@ -3,11 +3,19 @@
   "ok": true,
   "counts": {
     "errors": 0,
-    "warnings": 6,
+    "warnings": 7,
     "waived": 0,
-    "not_checked": 40
+    "not_checked": 42
   },
   "findings": [
+    {
+      "rule_id": "splice-undefined",
+      "severity": "warning",
+      "target": "S1",
+      "message": "The splice S1 has no termination type (sidecar pins.S1.1.termination, such as crimp or solder): the bench cannot tell how to make it",
+      "requirement": "",
+      "fix": "Give the splice or joint its termination (Inspector: Termination of the splice, or the sidecar termination of its pin), for example crimp or solder."
+    },
     {
       "rule_id": "part-number-missing",
       "severity": "warning",
@@ -158,6 +166,11 @@
       "reason": "The sidecar does not say where the lengths at J2 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for"
     },
     {
+      "rule_id": "joint-wire-count",
+      "requirement": "",
+      "reason": "config/workmanship.json does not exist"
+    },
+    {
       "rule_id": "connector-check-stale",
       "requirement": "",
       "reason": "No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)"
@@ -176,6 +189,11 @@
       "rule_id": "box-connector-shared",
       "requirement": "",
       "reason": "The harness has no kind (sidecar harness.kind), so it is for no model: a second harness on its box connectors is not looked for"
+    },
+    {
+      "rule_id": "box-connector-unknown",
+      "requirement": "",
+      "reason": "Its folder has no block diagram system.blocks.yaml: the devices are not compared"
     },
     {
       "rule_id": "wire-colour",
@@ -385,6 +403,21 @@
       "status": "pass"
     },
     {
+      "rule_id": "splice-undefined",
+      "requirement": "",
+      "status": "fail"
+    },
+    {
+      "rule_id": "joint-wire-count",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "shield-splice-count",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "connector-check-stale",
       "requirement": "",
       "status": "not_checked"
@@ -405,6 +438,11 @@
       "status": "not_checked"
     },
     {
+      "rule_id": "box-connector-unknown",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
       "rule_id": "part-number-missing",
       "requirement": "",
       "status": "fail"
@@ -418,6 +456,11 @@
       "rule_id": "wire-colour",
       "requirement": "",
       "status": "not_checked"
+    },
+    {
+      "rule_id": "pigtail-colour",
+      "requirement": "",
+      "status": "pass"
     },
     {
       "rule_id": "part-unused",

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Solder joints with several inputs and several outputs (roadmap R96, R-SJ-01..R-SJ-09):
+"""Solder joints with several inputs and several outputs (roadmap R96, R-SJ-01..R-SJ-10):
 `HarnessDoc.add_solder_joint(inputs, outputs)` makes the pins IN1..INn and OUT1..OUTm (one output
 stays `OUT`, as before); `add_joint_pin` and `remove_joint_pin` add or remove one input or output
 of a joint. The rules, the nets and the plan take all pins of the joint as one node, and upstream
@@ -289,3 +289,53 @@ def test_an_old_joint_file_is_the_same_byte_for_byte_after_load_and_save(tmp_pat
     again.save(path)
     assert path.read_bytes() == yml and (tmp_path / "old.meta.yaml").read_bytes() == meta
     assert again.joint_sides("S1") == (["IN1", "IN2"], ["OUT"])
+
+
+# ---- the workmanship rules (R97) and the pigtail colours (R94) on IN… and OUT… pins ------------
+
+
+def test_the_workmanship_rules_count_the_wires_on_every_input_and_output(tmp_path: Path) -> None:
+    from hds import config
+    from hds.drc import run_drc
+
+    doc = power_joint()
+    yml = tmp_path / "pj.yml"
+    doc.save(yml)
+    cfg = tmp_path / "config"
+    config.init_config(cfg)
+    config.write_json(cfg / "workmanship.json", {"placeholder": False, "max_wires_per_joint": 15})
+
+    def hits(rule: str) -> list[tuple[str, str]]:
+        report = run_drc(load_harness(yml, None, cfg))
+        return [(f.target, f.message) for f in report.findings if f.rule_id == rule]
+
+    # 14 inputs and 2 outputs: 16 wires, the two on OUT1 and OUT2 counted too
+    [(target, text)] = hits("joint-wire-count")
+    assert target == "S1" and text.startswith("16 wires end on the joint S1")
+    config.write_json(cfg / "workmanship.json", {"placeholder": False, "max_wires_per_joint": 16})
+    assert hits("joint-wire-count") == []
+    assert hits("splice-undefined") == []  # every pin of the joint has its termination
+    doc.add_joint_pin("S1", "output")  # OUT3 takes the termination too
+    doc.save(yml)
+    assert hits("splice-undefined") == []
+
+
+def test_a_wire_from_a_pigtail_pin_to_a_joint_output_takes_the_pigtail_colour() -> None:
+    from hds.meta import ConnectorMeta
+    from hds.pigtail import expected, fill_wire
+    from hds.vocabulary import SHIPPED
+
+    doc = HarnessDoc()
+    doc.add_connector("J1", "1-9")
+    doc.meta.connectors["J1"] = ConnectorMeta(pigtail="MIL-STD-681")
+    doc.add_solder_joint(2, 1)
+    doc.add_wire(("J1", "1"), ("S1", "IN1"))
+    cable, wire = doc.add_wire(("S1", "OUT"), ("J1", "7"))
+    assert fill_wire(doc, SHIPPED, cable, wire) == "BU"  # pin 7 of the code
+    out2 = doc.add_joint_pin("S1", "output")  # OUT becomes OUT1; its wire keeps its colour
+    assert doc.wire_fields(cable, wire)["colour"] == "BU"
+    for pin in doc.pins("S1"):  # the pins of a joint are no pigtail pins
+        assert expected(SHIPPED, doc.meta, "S1", pin) is None
+    new = doc.add_wire(("S1", out2), ("J1", "8"))
+    assert fill_wire(doc, SHIPPED, *new) == "VT"
+    doc.check()

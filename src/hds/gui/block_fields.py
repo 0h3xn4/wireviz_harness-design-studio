@@ -19,7 +19,6 @@ No field is built in and no value is judged (rule 5): the fields hold what peopl
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Collection
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -43,6 +42,7 @@ from PySide6.QtWidgets import (
 
 from hds import types_edit
 from hds.blocks import FieldValue, FieldValues, number_text
+from hds.field_numbers import AmbiguousNumber, read_number
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.dialogs import Dialog, _button_row, fit_placeholders, note_label
@@ -60,14 +60,6 @@ if TYPE_CHECKING:
     from hds.gui.types_dialog import TypesDialog
 
 
-# one comma and then exactly three digits (1,200 or -12,500): a decimal comma or a thousands
-# separator, which cannot be told apart (HF3-07)
-_GROUPED = re.compile(r"[+-]?[1-9]\d{0,2},\d{3}")
-# one point and then three digits that end in 0 (1.200, 2.000, -12.500): a thousands point of a
-# German data sheet far more often than a decimal written so (HF4-14); 0.125 and 1.125 stay
-_POINT_GROUPED = re.compile(r"[+-]?[1-9]\d{0,2}\.\d\d0")
-
-
 def parse_value(text: str, number: bool, unit: str = "") -> FieldValue | None:
     """The value that a person typed: None for an empty text; for a number field a number (a
     decimal comma is a point; a whole number stays whole; the unit `unit` of the field may
@@ -82,30 +74,21 @@ def parse_value(text: str, number: bool, unit: str = "") -> FieldValue | None:
     if not number:
         return text
     unit = unit.strip()
-    if unit and text.endswith(unit) and text[: -len(unit)].strip():
-        text = text[: -len(unit)].strip()  # the unit of the field itself: 12.5 W
-    if _GROUPED.fullmatch(text) or _POINT_GROUPED.fullmatch(text) or ("," in text and "." in text):
-        raise ValueError(_ambiguous(text))
     bad = S.FIELD_BAD_NUMBER_UNIT.format(unit=unit) if unit else S.FIELD_BAD_NUMBER
-    try:
-        value = float(text.replace(",", "."))
+    try:  # one rule with Import list (HF5-07)
+        return read_number(text, unit)
+    except AmbiguousNumber as exc:
+        raise ValueError(_ambiguous(exc)) from None
     except ValueError:
         raise ValueError(bad) from None
-    if value != value or value in (float("inf"), float("-inf")):
-        raise ValueError(bad)
-    return int(value) if value.is_integer() and abs(value) < 1e15 else value
 
 
-def _ambiguous(text: str) -> str:
-    """Why `text` (`1,200`, `1.200,5`) is refused: its two readings, to type one of them."""
-    readings = []
-    for reading in (text.replace(".", "").replace(",", "."), text.replace(",", "")):
-        try:
-            readings.append(number_text(float(reading)))
-        except ValueError:
-            return S.FIELD_AMBIGUOUS_ANY.format(text=text)
-    a, b = readings
-    return S.FIELD_AMBIGUOUS.format(text=text, a=a, b=b)
+def _ambiguous(exc: AmbiguousNumber) -> str:
+    """Why `1,200` or `1.200` is refused: its two readings, to type one of them."""
+    if not exc.readings:
+        return S.FIELD_AMBIGUOUS_ANY.format(text=exc.text)
+    a, b = exc.readings
+    return S.FIELD_AMBIGUOUS.format(text=exc.text, a=a, b=b)
 
 
 def edit_text(value: FieldValue | None) -> str:
@@ -327,6 +310,12 @@ class FieldForm(QDialog):
         form.addRow(buttons)
         fit_placeholders(self)
         name_controls(self)
+
+    def exec(self) -> int:
+        """Modal to the main window only: the manual (F1, a window of its own) can still be
+        scrolled and searched while this window asks (HF5-16)."""
+        self.setWindowModality(Qt.WindowModality.WindowModal)
+        return super().exec()
 
     def _sum_state(self) -> None:
         self.sum.setEnabled(self.number.isChecked())

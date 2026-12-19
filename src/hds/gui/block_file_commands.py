@@ -100,6 +100,7 @@ class DiagramFileCommands(PortCommands):
         if same or not self.undo_stack.count():
             self._show(diagram, list(self.canvas.selected))
             self.stamp = file_stamp(self.path)
+            self.disk_text = dump_blocks(self.diagram)
             self._update_head()
             return
         self._reset(diagram)
@@ -153,6 +154,7 @@ class DiagramFileCommands(PortCommands):
         self.actions_["undo"].setEnabled(False)
         self.actions_["redo"].setEnabled(False)
         self.stamp = file_stamp(self.path)
+        self.disk_text = dump_blocks(diagram)
         self._update_head()
 
     def changed_on_disk(self) -> bool:
@@ -179,8 +181,9 @@ class DiagramFileCommands(PortCommands):
         """Write the diagram now (every change is written at once anyway)."""
         if self.read_only:
             return False
+        text = dump_blocks(self.diagram)
         try:
-            written = atomic_write(self.path, dump_blocks(self.diagram), backup=not self._backed_up)
+            written = atomic_write(self.path, text, backup=not self._backed_up)
         except OSError as exc:
             self.save_error = disk_message(exc, self.path)
             self.show_message(S.BLK_SAVE_FAILED.format(error=self.save_error))
@@ -189,6 +192,7 @@ class DiagramFileCommands(PortCommands):
         self._backed_up = self._backed_up or written
         self.save_error = None
         self.stamp = file_stamp(self.path)
+        self.disk_text = text
         self._update_head()
         return True
 
@@ -198,16 +202,39 @@ class DiagramFileCommands(PortCommands):
             self.check_dialog.close()
         if self.types_dialog is not None:
             self.types_dialog.close()
+        self.end_nudge()  # a run of arrow keys still open is written (R86)
         self.undo_stack.blockSignals(True)
         if self.lock is not None:
             self.lock.release()
             self.lock = None
 
+    def end_nudge(self) -> None:
+        """The end of a run of arrow keys (R86): the diagram is written now, once."""
+        if self._nudge_step is None:
+            return
+        self.forget_nudge()
+        with contextlib.suppress(RuntimeError):  # the tab is being taken down
+            if not self.read_only and (
+                self.save_error is not None or dump_blocks(self.diagram) != self.disk_text
+            ):
+                self.save()
+
     def _stack_changed(self) -> None:
-        """An edit, an undo or a redo: written at once (no Save, nothing to lose)."""
+        """An edit, an undo or a redo: written at once (no Save, nothing to lose). A diagram
+        that is the one read or written last is not written again: a step that changed nothing,
+        and the undo stack that empties itself when Qt deletes an editor that was not closed (a
+        write then could undo the change of another Workbench, and made a .bak of nothing). The
+        first arrow key of a run is written when the run ends (`end_nudge`, R86); any other
+        change ends the run and writes it with itself (an Undo of the run: nothing to write)."""
+        if self._nudge_pushing:
+            self._update_head()
+            return
+        self.forget_nudge()
         # the undo stack also sends its signals while Qt takes the tab down (its children are
         # gone by then): nothing to write any more
         with contextlib.suppress(RuntimeError):
-            if not self.read_only:
+            if not self.read_only and (
+                self.save_error is not None or dump_blocks(self.diagram) != self.disk_text
+            ):
                 self.save()
             self._update_head()

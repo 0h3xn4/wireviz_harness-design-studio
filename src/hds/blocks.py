@@ -267,6 +267,20 @@ def is_number(value: FieldValue | None) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def no_common_model_text(d: Diagram, i: Interface) -> str:
+    """Why no model needs a harness for the interface `i` of two flight blocks: the blocks that
+    have no model ticked yet ("OBC and PL have no models yet: tick them in the Properties"), or
+    two model lists with nothing in common (HF5-17)."""
+    empty = [n for n in (i.from_block, i.to_block) if (b := d.block(n)) and not b.models]
+    if len(empty) == 2:
+        return f"{empty[0]} and {empty[1]} have no models yet: tick them in the Properties"
+    if empty:
+        return f"{empty[0]} has no models yet: tick them in the Properties"
+    return (
+        "the two flight blocks have no model in common, so no harness can implement the interface"
+    )
+
+
 def number_text(v: float) -> str:
     """A number as a person reads it: 12.5, 3, 0.1 (no exponent, no float noise)."""
     text = f"{round(float(v), 6):.6f}".rstrip("0").rstrip(".")
@@ -1448,13 +1462,7 @@ def _open_points(d: Diagram) -> Iterator[Problem]:
             yield Problem("warning", "no-name", i.id, "the interface has no name.")
         joined = i.from_block != i.to_block and d.block(i.from_block) and d.block(i.to_block)
         if joined and d.needed_models(i) == ():
-            yield Problem(
-                "warning",
-                "no-common-model",
-                i.id,
-                "the two flight blocks have no model in common, so no harness can implement the "
-                "interface.",
-            )
+            yield Problem("warning", "no-common-model", i.id, no_common_model_text(d, i) + ".")
 
 
 def _unknown_names(d: Diagram) -> Iterator[Problem]:

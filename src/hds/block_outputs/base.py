@@ -172,6 +172,9 @@ class ChangeMarks:
     keys: frozenset[str] = frozenset()
     removed: tuple[str, ...] = ()
     title: bool = False
+    # the folder had no block diagram at `rev`: every item is new, and the legend says why
+    # (HF5-27)
+    all_new: bool = False
 
 
 def item_key(kind: str, name: str) -> str:

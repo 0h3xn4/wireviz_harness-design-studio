@@ -138,6 +138,7 @@ def _waive(store: DocStore) -> Dialog:
     d.present()
     d.reason.setText(NAME)
     d.error.setText(f"{NAME} " * 3)
+    d.ask_typed = lambda: "discard"  # type: ignore[method-assign]  # no question at teardown (HF5-29)
     return d
 
 

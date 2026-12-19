@@ -325,7 +325,10 @@ def mark_legend_text(marks: ChangeMarks, counted: tuple[int, int, int]) -> str:
         )
         if n
     ]
-    if parts:
+    if marks.all_new:  # the folder had no block diagram at the revision (HF5-27)
+        text = f"{marks.rev} has no block diagram in this folder: every item is new"
+        text += f" ({', '.join(parts)})" if parts else ""
+    elif parts:
         text = f"Outlined: added or changed since {marks.rev} ({', '.join(parts)})"
     else:
         text = f"Nothing drawn here was added or changed since {marks.rev}"
