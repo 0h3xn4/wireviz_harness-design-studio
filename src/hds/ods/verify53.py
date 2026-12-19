@@ -426,8 +426,8 @@ def _con(view: HarnessView, mate: _Mate) -> _Con:
     e.set(8, 1, b9, '[.B6]&" "&[.B7]&" "&[.B8]')
     desc = f"{mate.device} [{mate.plug}]: {m.interface or TO_FILL}; {b9}"
     e.set(10, 1, desc, '[.B1]&" ["&[.B2]&"]: "&[.B3]&"; "&[.B9]')
-    e.given(12, 1, m.icd_doc, "Link to ICD")
-    if m.icd_link:
+    e.given(12, 1, m.icd_doc or m.icd_link, "Link to ICD")  # a link alone in B13 (TPL-22)
+    if m.icd_link and m.icd_doc:
         e.set(12, 2, str(m.icd_link))
     e.given(13, 1, m.icd_version, "ICD version")
     e.given(14, 1, m.icd_copied_from, "CON sheet copied from")
@@ -765,12 +765,17 @@ def _label_fields(fmt: object) -> list[str] | None:
     return names
 
 
-def _open_on_purpose(view: HarnessView, c: ConnectorView) -> str:
-    """The field `no`: "no SGND" for each signal of `label_not_connected` on a pin of `c` with no
-    wire, in pin order, once, joined by ", "."""
+def _open_on_purpose(view: HarnessView, c: ConnectorView, roles: bool = True) -> str:
+    """The field `no`, for the pins of `c` with no wire, in pin order, once, joined by ", ": the
+    short name of the pin role in `label_not_connected_roles` ("no SGND"; without the key
+    signal_ground reads SGND), else the signal when `label_not_connected` names it. Without
+    `roles` only the signals (the header mark after [no SGND*])."""
     patterns = _plan_value(view, "label_not_connected")
-    if not isinstance(patterns, list) or not patterns:
-        return ""
+    if not isinstance(patterns, list):
+        patterns = []
+    named = _plan_value(view, "label_not_connected_roles") if roles else {}
+    if not isinstance(named, dict):
+        named = {"signal_ground": "SGND"}
     ends = {
         (cid, pin)
         for w in view.wires()
@@ -778,12 +783,18 @@ def _open_on_purpose(view: HarnessView, c: ConnectorView) -> str:
     }
     seen: list[str] = []
     for pin in c.pins:
-        sig = c.signals.get(pin, "")
-        if not sig or (c.id, pin) in ends or sig in seen:
+        if (c.id, pin) in ends:
             continue
-        if any(isinstance(p, str) and fnmatchcase(sig, p) for p in patterns):
-            seen.append(sig)
-    return ", ".join("no " + sig for sig in seen)
+        role, sig = c.pin(pin).role, c.signals.get(pin, "")
+        if role and isinstance(named.get(role), str):
+            text = str(named[role])
+        elif sig and any(isinstance(p, str) and fnmatchcase(sig, p) for p in patterns):
+            text = sig
+        else:
+            continue
+        if text not in seen:
+            seen.append(text)
+    return ", ".join("no " + t for t in seen)
 
 
 def _mpn_of(view: HarnessView, c: ConnectorView) -> str:
@@ -802,7 +813,7 @@ def _mpn_of(view: HarnessView, c: ConnectorView) -> str:
 def label_of(view: HarnessView, c: ConnectorView) -> str:
     """The label of a connector as the plan must show it, "" when its format gives none; worked
     out again from `plan.json` (the check of the Labels sheet, the headings and the harness
-    sheet). Without a format: the typed label, else the MPN form (R100)."""
+    sheet). Without a format: the typed label, else the MPN form (R100) and the field `no`."""
     fmt = _plan_value(view, "label_format")
     names = _label_fields(fmt)
     if names is None and fmt not in LABEL_FORMATS:
@@ -820,6 +831,7 @@ def label_of(view: HarnessView, c: ConnectorView) -> str:
         return fmt.format(**values).rstrip()
     if fmt == "sidecar" or (fmt is None and m.label):
         return m.label or ""
+    no = _open_on_purpose(view, c) if fmt is None else ""  # the default ends with it (TPL-18)
     if not device and not plug:
         where = f"{view.name}:{c.id}"
     else:
@@ -827,7 +839,7 @@ def label_of(view: HarnessView, c: ConnectorView) -> str:
     if fmt == "harness_device_connector":
         return where
     front = c.type if fmt == "type_harness_device_connector" else _mpn_of(view, c)
-    return f"{front or TO_FILL} [{where}]"
+    return f"{front or TO_FILL} [{where}] {no}".rstrip()
 
 
 def _match_key(v: Value) -> tuple[int, Value]:
@@ -1059,7 +1071,8 @@ class _HarnessSheet:
         for c in sorted(view.connectors(), key=lambda x: _nat(x.id)):
             if c.is_splice:
                 continue
-            for word in _open_on_purpose(view, c).split(", ") if _open_on_purpose(view, c) else ():
+            texts = _open_on_purpose(view, c, roles=False)
+            for word in texts.split(", ") if texts else ():
                 if word not in left_open:
                     left_open.append(word)
         if left_open:

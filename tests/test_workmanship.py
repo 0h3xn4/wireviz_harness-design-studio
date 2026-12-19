@@ -319,16 +319,20 @@ def test_the_sheet_lists_the_processes_and_a_review_per_splice(wk: Path, tmp_pat
         ["harness", "test", "EX-WI-9 test"],
         ["harness", "lacing", "EX-WI-5 lacing"],
     ]
-    assert body[12:16] == [
-        ["S1 · joint · termination: to fill in · wires: 3"],
+    # each splice and joint: its band with the limit of the team and its location row; the
+    # review list once, naming them all (R104 TPL-29)
+    assert body[12:14] == [
+        ["S1 · joint · termination: to fill in · wires: 3 (max_wires_per_joint 2)"],
         ["S1", "joint", T, T],
-        ["S1", "EXAMPLE check A"],
-        ["S1", "EXAMPLE check B"],
     ]
-    assert body[16] == ["SP1 · splice · termination: crimp · wires: 3"]
-    assert body[17] == ["SP1", "splice", "EX-WI-2 splices", T]
-    assert body[20] == ["SP2 · splice · termination: crimp · wires: 3"]
-    assert len(body) == 24
+    assert body[14] == ["SP1 · splice · termination: crimp · wires: 3 (max_wires_per_joint 2)"]
+    assert body[15] == ["SP1", "splice", "EX-WI-2 splices", T]
+    assert body[16] == ["SP2 · splice · termination: crimp · wires: 3 (max_wires_per_joint 2)"]
+    assert body[18:] == [
+        ["Review list of each splice and joint: S1, SP1, SP2"],
+        ["S1, SP1, SP2", "EXAMPLE check A"],
+        ["S1, SP1, SP2", "EXAMPLE check B"],
+    ]
     # the locations count for manufacture, the missing references with the other values
     start = {r[0]: r for r in sheets["Start here"][3:] if r}
     assert "Workmanship 3" in str(start["Values to fill in for manufacture"][2])
@@ -359,3 +363,27 @@ def test_a_sheet_without_splice_checks_has_the_location_rows(tmp_path: Path) -> 
     assert not any(len(r) > 1 and r[1].startswith("EXAMPLE check") for r in rows)
     out = write_plan(view, tmp_path / "wk.ods")
     assert verify_plan(out, view) == []
+
+
+def test_connectors_without_termination_and_an_unset_joint_limit(tmp_path: Path) -> None:
+    """R104 TPL-29: a connector whose wired pins have no termination gets the row `connector
+    termination` with `to fill in` (counted on Start here); without max_wires_per_joint the band
+    of a joint says that the count is not checked, with the count."""
+    sidecar = {**SIDECAR, "pins": {k: v for k, v in SIDECAR["pins"].items() if k != "J2"}}
+    yml = _write(tmp_path, {k: v for k, v in WORK.items() if k != "max_wires_per_joint"})
+    (tmp_path / "wk.meta.yaml").write_text(yaml.safe_dump(sidecar), encoding="utf-8")
+    view = _view(yml)
+    sheets = sheets_of(plan_bytes(view))
+    body = sheets["Workmanship"][4:]
+    assert ["J2", "connector termination", "to fill in"] in body
+    assert ["J2", "solder", "to fill in"] not in body
+    assert [
+        "S1 · joint · termination: to fill in · wires: 3 (joint-wire-count not checked: no "
+        "max_wires_per_joint)"
+    ] in body
+    opened = sum(c == "to fill in" for r in body for c in r)
+    start = {r[0]: r for r in sheets["Start here"][3:] if r}
+    counted = str(start["Values to fill in for manufacture"][2])
+    counted += str(start["Other values to fill in"][2])
+    assert opened == 11 and "Workmanship 3" in counted and "Workmanship 8" in counted
+    assert verify_plan(write_plan(view, tmp_path / "wk.ods"), view) == []

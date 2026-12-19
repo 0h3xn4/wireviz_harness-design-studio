@@ -1,4 +1,4 @@
-Design rule check of power: 0 error(s), 5 warning(s), 0 waived, 32 not checked. No open error.
+Design rule check of power: 0 error(s), 5 warning(s), 0 waived, 33 not checked. No open error.
 
 Findings:
   WARNING part-number-missing J1: J1 has no part number: no WireViz pn or mpn, and no part_id in the sidecar
@@ -25,6 +25,7 @@ Not checked (silence here is not a pass):
   connector-lookalike [ECSS-Q-ST-30-11_0140054]: No connector names the device it plugs into (sidecar connectors.<ID>.mates_device), so connectors that could be swapped at one device were not looked for
   part-unapproved [ESCC3901-4.4]: No connector, contact or wire names a part (sidecar part_id, contact_part)
   depth-missing: The sidecar does not say where the lengths at J1 and J2 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for
+  pdf-text-size: config/plan.json does not exist
   connector-check-stale: No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)
   library-drift: No connector names a library entry (sidecar connectors.<c>.library)
   interface-tie: The harness implements no interface of the block diagram (sidecar harness.implements)

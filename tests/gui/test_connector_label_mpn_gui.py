@@ -124,3 +124,18 @@ def test_an_open_file_is_drawn_once_with_its_labels(qtbot: Any, store: DocStore)
     made = {cid: id(b) for cid, b in view.blocks.items()}
     view.release()  # a second release draws nothing again
     assert {cid: id(b) for cid, b in view.blocks.items()} == made
+
+
+def test_the_block_label_names_an_open_signal_ground(qtbot: Any, store: DocStore) -> None:
+    """R104 TPL-18: an open pin of role signal_ground reads `no SGND` on the default label and
+    in {no}; the short name is the team's (plan.json label_not_connected_roles)."""
+    from hds.meta import PinMeta
+
+    _set_up(store)
+    store.apply("role", lambda d: d.meta.pins.update(J1={"3": PinMeta(role="signal_ground")}))
+    view = _canvas(qtbot, store)
+    view.set_label_rule(LabelRule(LABEL_DEFAULT, PARTS, ()))
+    assert view.block("J1").label == "EX-MD25S-01 [harness:CDH:J3] no SGND"
+    view.set_label_rule(LabelRule("{connector} {no}", PARTS, (), {"signal_ground": "0V-S"}))
+    assert view.block("J1").label == "J3 no 0V-S"
+    assert view.block("J2").label == "J7"

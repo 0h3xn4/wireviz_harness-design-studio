@@ -111,7 +111,7 @@
     ["Open warnings", 5.0, "see the sheet Review"],
     ["Waived warnings", 0.0],
     ["Waivers without effect", 0.0],
-    ["Not checked", 32.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/parts.json: 1; config/segregation.json: 3; sidecar data: 14; other: 11; see the sheet Review"]
+    ["Not checked", 33.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/parts.json: 1; config/plan.json: 1; config/segregation.json: 3; sidecar data: 14; other: 11; see the sheet Review"]
   ],
   "Production": [
     ["power · Production"],
@@ -224,6 +224,7 @@
     ["not checked", "", "connector-lookalike", "ECSS-Q-ST-30-11_0140054", "No connector names the device it plugs into (sidecar connectors.<ID>.mates_device), so connectors that could be swapped at one device were not looked for"],
     ["not checked", "", "part-unapproved", "ESCC3901-4.4", "No connector, contact or wire names a part (sidecar part_id, contact_part)"],
     ["not checked", "", "depth-missing", "", "The sidecar does not say where the lengths at J1 and J2 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for"],
+    ["not checked", "", "pdf-text-size", "", "config/plan.json does not exist"],
     ["not checked", "", "connector-check-stale", "", "No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)"],
     ["not checked", "", "library-drift", "", "No connector names a library entry (sidecar connectors.<c>.library)"],
     ["not checked", "", "interface-tie", "", "The harness implements no interface of the block diagram (sidecar harness.implements)"],

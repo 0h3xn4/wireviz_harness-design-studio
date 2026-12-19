@@ -12,7 +12,12 @@ reaches is one row of the list:
 - `Harness` (the file name) and `Connector` (the connector of the harness, by its normal name);
 - `Wire`: the wires on the pin (`cable:wire`);
 - `Far end`: the other pins of its net in the harness, also through a splice or a joint (the nets
-  of `hds.verify_icd`), each with the device and connector it mates when its sidecar names one;
+  of `hds.verify_icd`), each with the device and connector it mates when its sidecar names one.
+  A pin reached through a splice or joint is a far end only when it is on the other end of the
+  harness (`hds.harness_sides`, the near and far ends of the plan): the connectors on the inputs
+  of a joint are not far ends of each other, and the far end names the joints passed (`J2:3
+  (Payload J2) via SJ1`, R104 TPL-19). Where the harness gives no clear split there (a conflict
+  of `harness_sides`), every pin of the net stays a far end;
   A far end on an inline connector whose pair matches (sidecar `mates_harness`, `hds.inline`)
   is followed into the next harness, pin by pin name, through any number of breaks: the list
   gives the pins reached there, with the harnesses passed (`J1:3 (Payload J1) via W011.yml`);
@@ -32,6 +37,7 @@ from __future__ import annotations
 
 import csv
 import io
+from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,7 +48,7 @@ from hds.inline import InlinePairs, inline_pairs
 from hds.meta import meta_path_for
 from hds.ods import TO_FILL, table_ods
 from hds.pin_rows import natural_key
-from hds.verify_icd import Net, Pin, harness_links, nets, normal_names
+from hds.verify_icd import End, Net, Pin, harness_links, nets, normal_names
 
 COLUMNS = (
     "Device",
@@ -178,6 +184,16 @@ class _Harness:
     names: dict[str, str]  # connector id (and normal name) -> normal name
     nets: tuple[Net, ...]
     net_of: dict[Pin, Net]
+    view: HarnessView
+
+
+@dataclass(frozen=True)
+class _Sides:
+    """The end of each connector of a harness (normal name -> near or far) and the connectors
+    of the places where the wiring gives no clear split (`hds.harness_sides`)."""
+
+    side: dict[str, str]
+    unclear: frozenset[str]
 
 
 class ProjectNets:
@@ -190,6 +206,7 @@ class ProjectNets:
     ) -> None:
         self.pairs = inline_pairs(views) if pairs is None else pairs
         self._of: dict[str, _Harness] = {}
+        self._sides: dict[str, _Sides] = {}
         for name, view in views:
             names = normal_names(view)
             found = tuple(nets(harness_links(view)))
@@ -198,6 +215,7 @@ class ProjectNets:
                 names,
                 found,
                 {pin: net for net in found for pin in net.pins},
+                view,
             )
 
     @property
@@ -225,6 +243,21 @@ class ProjectNets:
     def connector(self, harness: str, name: str) -> ConnectorView | None:
         """The connector of `harness` by its normal name."""
         return self._of[harness].by_name.get(name)
+
+    def sides(self, harness: str) -> _Sides:
+        """The near and far end of each connector of `harness` (read once, when a net of it
+        runs through a splice or a joint)."""
+        found = self._sides.get(harness)
+        if found is None:
+            from hds.harness_sides import harness_sides
+
+            h = self._of[harness]
+            got = harness_sides(h.view)
+            side = {h.names.get(c, c): "near" for c in got.near}
+            side.update({h.names.get(c, c): "far" for c in got.far})
+            unclear = {h.names.get(c, c) for k in got.conflicts for c in k.connectors}
+            found = self._sides[harness] = _Sides(side, frozenset(unclear))
+        return found
 
     def beyond(
         self,
@@ -279,22 +312,60 @@ def pin_signal(c: ConnectorView, pin: str, labels: Sequence[str]) -> str:
     return c.signals.get(pin) or c.pin(pin).function or ", ".join(dict.fromkeys(labels))
 
 
+def route_joints(net: Net, start: Pin) -> dict[Pin, tuple[str, ...]]:
+    """For each pin of `net`, the splices and joints on the way from `start` to it, the way with
+    the fewest of them first (none for a direct wire); in the order passed."""
+    links: dict[End, list[End]] = {}
+    for k in net.links:
+        if k.a is not None and k.b is not None:
+            links.setdefault(k.a, []).append(k.b)
+            links.setdefault(k.b, []).append(k.a)
+    cost: dict[End, int] = {start: 0}
+    path: dict[End, tuple[str, ...]] = {start: ()}
+    todo: deque[End] = deque([start])
+    while todo:  # 0-1 breadth first: a splice or joint costs 1, a pin 0
+        node = todo.popleft()
+        for nxt in links.get(node, ()):
+            step = 1 if nxt[1] is None else 0
+            if nxt in cost and cost[nxt] <= cost[node] + step:
+                continue
+            cost[nxt] = cost[node] + step
+            path[nxt] = path[node] + ((nxt[0],) if step else ())
+            if step:
+                todo.append(nxt)
+            else:
+                todo.appendleft(nxt)
+    return {(e[0], e[1]): path[e] for e in path if e[1] is not None}
+
+
 def far_pins(
     project: ProjectNets, harness: str, net: Net, pin: Pin
-) -> list[tuple[Pin, Reached | None]]:
+) -> list[tuple[Pin, Reached | None, tuple[str, ...]]]:
     """The far ends of `pin` on its `net` of `harness`: each other pin of the net (with None),
     and in place of a pin on a matched inline connector the pins reached beyond it (with their
-    `Reached`). An inline pin without a wire on the other side stays a far end of its own."""
+    `Reached`), each with the splices and joints passed in `harness` (`route_joints`). A pin
+    reached through a splice or joint on the same end of the harness as `pin` (`harness_sides`)
+    is no far end, unless the split is not clear there. An inline pin without a wire on the
+    other side stays a far end of its own."""
     seen = {(harness, p) for p in net.pins}
-    out: list[tuple[Pin, Reached | None]] = []
+    through = any(e is not None and e[1] is None for k in net.links for e in (k.a, k.b))
+    joints = route_joints(net, pin) if through else {}
+    out: list[tuple[Pin, Reached | None, tuple[str, ...]]] = []
     for other in net.pins:
         if other == pin:
             continue
+        passed = joints.get(other, ())
+        if passed:
+            sides = project.sides(harness)
+            here, there = sides.side.get(pin[0]), sides.side.get(other[0])
+            clear = not {pin[0], other[0]} & sides.unclear
+            if here is not None and here == there and clear:
+                continue  # both on one end of the joint: no far end of each other
         reached = project.beyond(harness, other, seen)
         if reached is None:
-            out.append((other, None))
+            out.append((other, None, passed))
         else:
-            out += [((r.connector, r.pin), r) for r in reached]
+            out += [((r.connector, r.pin), r, passed) for r in reached]
     return out
 
 
@@ -308,12 +379,13 @@ def _rows_of(project: ProjectNets, harness: str) -> list[BoxPinRow]:
                 continue
             on_pin = [k for k in net.links if pin in (k.a, k.b)]
             far = []
-            for other, reached in far_pins(project, harness, net, pin):
+            for other, reached, passed in far_pins(project, harness, net, pin):
                 where = harness if reached is None else reached.harness
                 box = _box(project.connector(where, other[0]))
                 text = f"{other[0]}:{other[1]}" + ("" if box is None else f" ({box})")
-                if reached is not None:
-                    text += f" via {', '.join(reached.via)}"
+                through = (*passed, *(reached.via if reached is not None else ()))
+                if through:
+                    text += f" via {', '.join(through)}"
                 far.append(text)
             out.append(
                 BoxPinRow(
@@ -504,6 +576,7 @@ __all__ = [
     "connection_list",
     "connection_list_ods",
     "far_pins",
+    "route_joints",
     "load_views",
     "pin_signal",
     "same_unit",

@@ -30,6 +30,7 @@ from hds.config import (
     ConfigError,
     label_format,
     label_not_connected,
+    label_open_roles,
     pin_table_words,
     project_types,
     reviewed_parts,
@@ -752,7 +753,10 @@ class FileCommands(WindowBase):
             self.roles = role_map(config)
             self.pin_words = pin_table_words(config)
             # the connector labels of the Harness tab, as the plan writes them (R100)
-            rule = LabelRule(label_format(config), self.parts, label_not_connected(config))
+            rule = LabelRule(
+                label_format(config), self.parts, label_not_connected(config),
+                label_open_roles(config),
+            )  # fmt: skip
         except (ConfigError, OSError) as exc:
             self.parts = {}
             self.roles = {}

@@ -90,6 +90,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the processes of a harness and the references of config/workmanship.json (roadmap R97):
     # the rules and the plan read it
     ("workmanship", ("hds.workmanship",)),
+    # the papers, the title frame and the smallest text of the PDF for print, and the size of
+    # the WireViz drawing (R104 TPL-17): the rule pdf-text-size, the export and hds.harness_pdf
+    ("print sheet", ("hds.print_sheet",)),
     # the mass and length budget (hds.budget) reads the view and the parts only
     ("core", ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix", "hds.budget")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
@@ -354,9 +357,18 @@ IO: dict[str, tuple[str, str]] = {
         "The WireViz outputs, the harness plan, the rule report and the provenance file; "
         "`ExportResult`",
     ),
+    "hds.print_sheet": (
+        "The harness (title frame, WireViz drawing through `wireviz.parse()`), a paper",
+        "The places on the sheet, the smallest text of the drawing on each paper, the warning "
+        "on text below the team limit",
+    ),
     "hds.harness_pdf": (
         "The PNG and the BOM rows of `wireviz.parse()`, the harness (title frame), a paper",
         "The PDF for the cable maker: the picture, the BOM table, a title frame on each page",
+    ),
+    "hds.drc.print_rules": (
+        "The rule context, `plan.json` `pdf_min_text_mm`",
+        "Findings and not-checked items of pdf-text-size",
     ),
     "hds.drc.build_rules": ("The rule context", "Findings and not-checked items; the check hash"),
     "hds.drc.context": ("`HarnessView`", "The rule record and the context the rules share"),

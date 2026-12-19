@@ -22,54 +22,54 @@ no Graphviz. The writer of the PDF file is `hds.block_outputs.pdf_document`.
     sheet = write_sheet(path, png, rows, frame, paper="A3", font_pt=14.0)
     sheet.pages, sheet.text_mm      # 3 pages, smallest text 2.1 mm
 
-The paper is landscape, A3 unless chosen (`SHEETS`): A3 is the common sheet of a harness
-drawing, large enough for the picture and the table, and most offices print it. A missing value
-of the title frame reads `to fill in` (rule 5)."""
+The paper is landscape, A3 unless chosen (`SHEETS`, A0 to A4): A3 is the common sheet of a
+harness drawing, large enough for the picture and the table, and most offices print it; a
+drawing of many wires gets larger text on A1 or A0 (R104 TPL-17). A missing value of the title
+frame reads `to fill in` (rule 5).
+
+`text_by_paper` gives the smallest text of the picture on each paper, so that the export and the
+rule `pdf-text-size` can compare it with the team limit (`plan.json` `pdf_min_text_mm`,
+`small_text_warning`); no limit is built in."""
 
 from __future__ import annotations
 
 import io
-import math
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image
 
 from hds.block_outputs import PdfSheet, pdf_document, pdf_string, text_width_pt, unprintable
 from hds.files import atomic_write_bytes
-from hds.git_show import git_revision
-from hds.vocabulary import field_text
+from hds.print_sheet import (
+    CELL_MM,
+    DEFAULT_SHEET,
+    GRAPHVIZ_FONT_PT,
+    PAD_MM,
+    SHEETS,
+    TITLE_MM,
+    TO_FILL,
+    Box,
+    SheetLayout,
+    TitleFrame,
+    last_revision,
+    natural_pt,
+    picture_mm,
+    png_size,
+    small_text_warning,
+    smallest_font_pt,
+    text_by_paper,
+    title_frame,
+)
+from hds.print_sheet import mm as _mm
+from hds.print_sheet import pt as _pt
 
-if TYPE_CHECKING:
-    from hds.adapter import HarnessView
-
-SHEETS: dict[str, tuple[float, float]] = {
-    "A2": (594.0, 420.0),
-    "A3": (420.0, 297.0),
-    "A4": (297.0, 210.0),
-}  # mm, landscape
-DEFAULT_SHEET = "A3"
-TO_FILL = "to fill in"
 SUFFIX = ".pdf"
 
-# Graphviz draws a text at 14 pt when nothing sets its size, and WireViz sets none; a `tweak` of
-# the harness may (`smallest_font_pt` reads the graph).
-GRAPHVIZ_FONT_PT = 14.0
-GRAPHVIZ_DPI = 96.0  # the PNG of Graphviz, when the file names no resolution of its own
-MAX_ENLARGE = 2.0  # a small picture grows to at most twice its size: a PNG gets blurred
-
 # the layout of the sheet (mm and pt): a frame inside the paper edge, the title frame at its foot
-MARGIN_MM = 10.0
-PAD_MM = 1.5
 FRAME_LINE_MM = 0.35
 CELL_LINE_MM = 0.18
-CELL_MM = 9.0  # the height of a cell of the title frame
-TITLE_MM = 11.0  # the height of the title row
-CELL_MIN_MM = 85.0  # the narrowest column of the title frame
-LOGO_MM = 50.0  # the width of the cell of the logo and the company
 LABEL_PT = 7.0  # the name of a cell
 VALUE_PT = 9.0  # the value of a cell
 TITLE_PT = 11.0
@@ -77,130 +77,9 @@ TABLE_PT = 8.0  # the BOM table
 TABLE_MIN_PT = 6.0  # a wide table gets smaller text down to this size, then its cells wrap
 LINE = 1.25  # the line height for a font size
 
-PT_PER_MM = 72 / 25.4
 INK = "0 0 0"
 GREY = "0.45 0.45 0.45"
 HEAD_FILL = "0.9 0.9 0.9"
-
-
-def _mm(pt: float) -> float:
-    return pt / PT_PER_MM
-
-
-def _pt(mm: float) -> float:
-    return mm * PT_PER_MM
-
-
-# ---- the data of the title frame ----------------------------------------------------------------
-@dataclass(frozen=True)
-class TitleFrame:
-    """What the title frame of every page shows. `cells` are (name, value) in their order after
-    the title; `logo` the picture of `metadata.company` (RGB) or None."""
-
-    title: str
-    cells: tuple[tuple[str, str], ...]
-    company: str = ""
-    logo: Image.Image | None = None
-    name: str = "harness"
-
-
-def _given(value: Any) -> bool:
-    return value is not None and str(value).strip() != ""
-
-
-def last_revision(metadata: Any) -> str | None:
-    """The last entry of the WireViz `metadata.revisions` with its date (`B, 2026-12-18`), in the
-    order of the file (as `hds.export.drawing_revision`); None without one."""
-    revisions = metadata.get("revisions") if isinstance(metadata, dict) else None
-    if not isinstance(revisions, dict) or not revisions:
-        return None
-    key, entry = list(revisions.items())[-1]
-    date = entry.get("date") if isinstance(entry, dict) else None
-    return f"{key}, {date}" if _given(date) else str(key)
-
-
-def _logo(folder: Path, company: Any) -> tuple[Image.Image | None, list[str]]:
-    """The first picture of `metadata.company` that Pillow can read, as RGB on white, and the
-    warnings on the ones it cannot (an SVG picture, a missing file)."""
-    from hds.adapter import company_logos, logo_path
-
-    warnings: list[str] = []
-    for attrs in company_logos(company):
-        rel = logo_path(attrs.get("src", ""))
-        if rel is None:
-            continue
-        path = folder / rel
-        if not path.is_file():
-            warnings.append(f"The logo {rel} is not there: the PDF shows no logo.")
-            continue
-        if path.suffix.lower() == ".svg":
-            warnings.append(
-                f"The logo {rel} is an SVG picture: the PDF takes a PNG or JPEG logo "
-                "(Logo… in the Inspector). The PDF shows the company without it."
-            )
-            continue
-        try:
-            with Image.open(path) as img:
-                img.load()
-                rgba = img.convert("RGBA")
-        except (OSError, UnidentifiedImageError, ValueError) as exc:
-            warnings.append(f"The logo {rel} cannot be read ({exc}): the PDF shows no logo.")
-            continue
-        white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
-        return Image.alpha_composite(white, rgba).convert("RGB"), warnings
-    return None, warnings
-
-
-def title_frame(view: HarnessView, yml: Path | None = None) -> tuple[TitleFrame, list[str]]:
-    """The title frame of the harness `view` (its file `yml`, default `view.path`), and the
-    warnings on its logo. The Git revision is that of the file (`hds.git_show.git_revision`)."""
-    from hds.adapter import company_text
-
-    yml = Path(yml) if yml is not None else view.path
-    metadata = view.yaml_data.get("metadata")
-    metadata = metadata if isinstance(metadata, dict) else {}
-    meta = view.meta.harness
-    types = view.config.types
-    name = yml.stem if yml is not None else view.name
-    cells: list[tuple[str, str]] = [("Harness", name)]
-    if _given(meta.label):
-        cells.append(("Label", str(meta.label)))
-    pn = metadata.get("pn")
-    cells.append(("Part number", str(pn) if _given(pn) else TO_FILL))
-    cells.append(("Revision", last_revision(metadata) or TO_FILL))
-    if meta.kind:
-        kind_name = types.kind_name(meta.kind)
-        shown = f"{meta.kind} ({kind_name})" if kind_name and kind_name != meta.kind else meta.kind
-        cells.append(("Kind", shown))
-    values = dict(meta.fields)
-    for f in types.fields_of_kind(meta.kind):
-        text = field_text(values.get(f.name), f.unit)
-        cells.append((f.name, text or TO_FILL))
-    revision = git_revision(yml) if yml is not None else None
-    cells.append(("Git revision", revision or "not in Git"))
-    title = metadata.get("title")
-    folder = yml.parent if yml is not None else Path.cwd()
-    logo, warnings = _logo(folder, metadata.get("company"))
-    frame = TitleFrame(
-        title=str(title) if _given(title) else TO_FILL,
-        cells=tuple(cells),
-        company=company_text(metadata.get("company")),
-        logo=logo,
-        name=name,
-    )
-    return frame, warnings
-
-
-def smallest_font_pt(graph_source: str) -> float:
-    """The smallest font size of a WireViz graph (Graphviz source): 14 pt, the size of Graphviz
-    when nothing sets one, or a smaller `fontsize` or `point-size` that a `tweak` sets."""
-    sizes = [
-        float(m.group(1))
-        for m in re.finditer(
-            r"""(?:fontsize|point-size)\s*=\s*["']?([0-9]*\.?[0-9]+)""", graph_source
-        )
-    ]
-    return min([GRAPHVIZ_FONT_PT, *(s for s in sizes if s > 0)])
 
 
 # ---- the layout ---------------------------------------------------------------------------------
@@ -214,10 +93,17 @@ class SheetResult:
     pages: int
     page_text_mm: tuple[float, ...]
     unprintable: str = ""  # characters the standard fonts do not hold (written as `?`)
+    # the smallest text of the drawing (page 1, without the title frame) on each paper, in mm
+    drawing_by_paper: tuple[tuple[str, float], ...] = ()
 
     @property
     def text_mm(self) -> float:
         return min(self.page_text_mm)
+
+    @property
+    def drawing_mm(self) -> float | None:
+        """The smallest text of the drawing on the paper of the PDF, in mm."""
+        return dict(self.drawing_by_paper).get(self.paper)
 
     def line(self) -> str:
         """`W101.pdf (A3 landscape, 2 pages, smallest text 2.1 mm)`."""
@@ -297,41 +183,8 @@ def _wrap(text: str, width: float, size: float, bold: bool = False) -> list[str]
     return lines
 
 
-@dataclass(frozen=True)
-class _Box:
-    x: float
-    y: float
-    w: float
-    h: float
-
-
-class _Layout:
-    """The places on one paper: the frame, the title frame at its foot and the room above it."""
-
-    def __init__(self, paper: str, frame: TitleFrame) -> None:
-        if paper not in SHEETS:
-            raise ValueError(f"{paper}: the paper is one of {', '.join(SHEETS)}.")
-        w_mm, h_mm = SHEETS[paper]
-        self.paper, self.frame = paper, frame
-        self.width, self.height = _pt(w_mm), _pt(h_mm)
-        m = _pt(MARGIN_MM)
-        self.inner = _Box(m, m, self.width - 2 * m, self.height - 2 * m)
-        has_logo = frame.logo is not None or bool(frame.company)
-        self.logo_w = _pt(LOGO_MM) if has_logo else 0.0
-        cells_w = self.inner.w - self.logo_w
-        self.cols = max(2, int(_mm(cells_w) // CELL_MIN_MM))
-        self.col_w = cells_w / self.cols
-        n = len(frame.cells) + 2  # and the page, and the print line
-        self.rows = math.ceil(n / self.cols)
-        self.strip_h = _pt(TITLE_MM) + self.rows * _pt(CELL_MM)
-        pad = _pt(PAD_MM) * 2
-        top = self.inner.y + self.strip_h
-        self.room = _Box(
-            self.inner.x + pad,
-            top + pad,
-            self.inner.w - 2 * pad,
-            self.inner.h - self.strip_h - 2 * pad,
-        )
+class _Layout(SheetLayout):
+    """The places on one paper (`hds.print_sheet.SheetLayout`) and the drawing of its frame."""
 
     def draw_frame(
         self, page: _Page, number: int, count: int, text_mm: float, logo: int = 0
@@ -387,7 +240,7 @@ class _Layout:
 
 
 def _bom_pages(
-    rows: Sequence[Sequence[str]], room: _Box
+    rows: Sequence[Sequence[str]], room: Box
 ) -> tuple[list[list[tuple[list[list[str]], float]]], list[float], float]:
     """The table of `rows` (the first is the header) split into pages: for each page its rows
     (the lines of each cell, the row height); the column widths and the font size."""
@@ -442,7 +295,7 @@ def _bom_pages(
 
 def _draw_table(
     page: _Page,
-    room: _Box,
+    room: Box,
     rows: list[tuple[list[list[str]], float]],
     widths: list[float],
     size: float,
@@ -482,16 +335,13 @@ def sheet_pdf(
         rgba = img.convert("RGBA")
     picture = Image.alpha_composite(Image.new("RGBA", rgba.size, (255, 255, 255, 255)), rgba)
     picture = picture.convert("RGB")
-    px_dpi = float(dpi[0]) if dpi and dpi[0] and float(dpi[0]) > 1 else GRAPHVIZ_DPI
-    nat_w, nat_h = picture.width * 72 / px_dpi, picture.height * 72 / px_dpi  # in pt
+    nat_w, nat_h = natural_pt(picture.size, dpi)  # in pt
     room = layout.room
-    scale = min(room.w / nat_w, room.h / nat_h, MAX_ENLARGE)
-    w, h = nat_w * scale, nat_h * scale
+    w, h, drawn_mm = picture_mm(layout, nat_w, nat_h, font_pt)
     frame_mm = _mm(layout.smallest_frame_pt)
-    picture_mm = _mm(font_pt * scale)
     bom, widths, size = _bom_pages(rows, room) if rows and rows[0] else ([], [], TABLE_PT)
     count = 1 + len(bom)
-    texts = [min(picture_mm, frame_mm), *(min(_mm(size), frame_mm) for _ in bom)]
+    texts = [min(drawn_mm, frame_mm), *(min(_mm(size), frame_mm) for _ in bom)]
     images = (picture,) + ((frame.logo,) if frame.logo is not None else ())
     sheets = []
     first = _Page()
@@ -521,7 +371,9 @@ def write_sheet(
     path = Path(path)
     data, texts, missing = sheet_pdf(png, rows, frame, paper, font_pt)
     atomic_write_bytes(path, data, backup=False)
-    return SheetResult(path, paper, len(texts), texts, missing)
+    size, dpi = png_size(png)
+    by_paper = tuple(text_by_paper(size, dpi, font_pt, frame).items())
+    return SheetResult(path, paper, len(texts), texts, missing, by_paper)
 
 
 def unprintable_warning(result: SheetResult) -> str | None:
@@ -542,8 +394,11 @@ __all__ = [
     "SheetResult",
     "TitleFrame",
     "last_revision",
+    "png_size",
     "sheet_pdf",
+    "small_text_warning",
     "smallest_font_pt",
+    "text_by_paper",
     "title_frame",
     "unprintable_warning",
     "write_sheet",

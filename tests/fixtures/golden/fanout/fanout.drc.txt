@@ -1,4 +1,4 @@
-Design rule check of fanout: 0 error(s), 8 warning(s), 0 waived, 39 not checked. No open error.
+Design rule check of fanout: 0 error(s), 8 warning(s), 0 waived, 40 not checked. No open error.
 
 Findings:
   WARNING splice-undefined S1: The splice S1 has no termination type (sidecar pins.S1.1.termination, such as crimp or solder): the bench cannot tell how to make it
@@ -31,6 +31,7 @@ Not checked (silence here is not a pass):
   part-unapproved [ESCC3901-4.4]: No connector, contact or wire names a part (sidecar part_id, contact_part)
   depth-missing: The sidecar does not say where the lengths at J1, J2 and J3 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for
   joint-wire-count: config/workmanship.json does not exist
+  pdf-text-size: config/plan.json does not exist
   connector-check-stale: No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)
   library-drift: No connector names a library entry (sidecar connectors.<c>.library)
   interface-tie: The harness implements no interface of the block diagram (sidecar harness.implements)

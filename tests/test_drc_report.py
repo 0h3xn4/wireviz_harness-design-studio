@@ -28,6 +28,7 @@ RULE_IDS = [
     "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired", "category-mixed",
     "emc-mixed", "connector-lookalike", "part-unapproved", "depth-missing",
     "termination-unknown", "splice-undefined", "joint-wire-count", "shield-splice-count",
+    "pdf-text-size",
     "connector-check-stale", "library-drift", "interface-tie",
     "box-connector-shared",
     "box-connector-unknown",
