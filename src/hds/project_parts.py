@@ -15,7 +15,14 @@ rounding to pack sizes: the list holds what the harnesses hold (rule 5).
 
 *Generic* says `yes` for a part that the reviewed `parts.json` of the project marks generic (R98):
 by its part ID (WireViz `pn` or the sidecar `part_id` of a connector of the row) or by its part
-number. With `model`, only the harnesses of that kind and those without a kind count.
+number.
+
+A row that WireViz gives no part number takes the sidecar part (R104 TPL-11, `side_parts`): a
+cable whose wires all have one sidecar `part_id` is listed by that part (and *Generic* by it); a
+solder joint is listed by its sleeve part (its sidecar `part_id`), and a joint without one is
+left out with a note, never listed as an n-pin connector.
+
+With `model`, only the harnesses of that kind and those without a kind count.
 
     parts = read_parts(folder, model="FM")
     write_parts(parts, "parts.ods")"""
@@ -223,6 +230,51 @@ def _entry_generic(
     return False
 
 
+def _names(entry: Mapping[str, Any]) -> list[str]:
+    names = entry.get("designators") or []
+    return [str(n) for n in (names if isinstance(names, list) else [names])]
+
+
+def side_parts(entry: Mapping[str, Any], view: HarnessView) -> dict[str | None, float] | None:
+    """The sidecar parts of a BOM row that WireViz gives no part number (R104 TPL-11): per part,
+    the quantity of the row that it holds. A cable (not a bundle, whose rows are per wire) whose
+    wires all have one sidecar `part_id` holds its length under that part; a solder joint holds 1
+    under its sleeve part (its sidecar `part_id`). None under None: the rest of the row (no part,
+    or wires of different parts). Returns None for a row that is no such cable or joint row (it
+    stays as WireViz gives it); `bare_joints` names the joints without a sleeve part."""
+    names = _names(entry)
+    if not names or _text(entry.get("mpn")) or _text(entry.get("pn")):
+        return None
+    kind = _kind(_text(entry.get("description")))
+    connectors, cables = view.harness.connectors, view.harness.cables
+    out: dict[str | None, float] = {}
+    if kind == "Connector" and all(
+        n in connectors and view.meta.connector(n).joint for n in names
+    ):
+        for n in names:
+            pid = view.meta.connector(n).part_id
+            out[pid] = out.get(pid, 0.0) + 1.0
+        return out
+    if kind == "Cable" and all(n in cables and cables[n].category != "bundle" for n in names):
+        for n in names:
+            ids = {view.meta.wire(n, w).part_id for w in range(1, cables[n].wirecount + 1)}
+            pid = ids.pop() if len(ids) == 1 else None
+            out[pid] = out.get(pid, 0.0) + float(cables[n].length or 0)
+        return out
+    return None
+
+
+def bare_joints(entry: Mapping[str, Any], view: HarnessView) -> list[str]:
+    """The joints of a BOM row of joints that have no sleeve part (sidecar `part_id`)."""
+    return [
+        n
+        for n in _names(entry)
+        if n in view.harness.connectors
+        and view.meta.connector(n).joint
+        and view.meta.connector(n).part_id is None
+    ]
+
+
 def parts_of(
     folder: str | Path,
     views: Sequence[tuple[str, HarnessView]],
@@ -247,21 +299,41 @@ def parts_of(
             description = _text(entry.get("description"))
             mpn, pn = _text(entry.get("mpn")), _text(entry.get("pn"))
             unit = _text(entry.get("unit"))
-            key = (mpn or pn or description, unit)
-            row = rows.get(key)
-            if row is None:
-                row = rows[key] = PartRow(
-                    key[0], unit, _kind(description), description,
-                    _text(entry.get("manufacturer")), mpn, pn,
-                )  # fmt: skip
-            qty = float(entry.get("qty") or 0)
-            row.by_harness[harness] = row.by_harness.get(harness, 0.0) + qty
-            if qty == 0 and row.kind in ("Cable", "Wire") and harness not in row.length_missing:
-                row.length_missing.append(harness)
-            word = kind or NO_KIND
-            if word not in row.harness_kinds:
-                row.harness_kinds.append(word)
-            row.generic = row.generic or _entry_generic(entry, view, ids, numbers)
+            split = side_parts(entry, view)
+            if split is None:
+                pieces: list[tuple[str | None, float]] = [(None, float(entry.get("qty") or 0))]
+            else:
+                pieces = list(split.items())
+                if None in split and _kind(description) == "Connector":
+                    # a joint is no n-pin connector: its sleeve part, else no row
+                    out.notes.append(
+                        f"{harness}: no sleeve part given for the joint(s) "
+                        f"{', '.join(bare_joints(entry, view))}; left out of the list (give the "
+                        "joint a part to list it)"
+                    )
+                    pieces = [(p, q) for p, q in pieces if p is not None]
+            for part, qty in pieces:
+                key = (mpn or pn or part or description, unit)
+                row = rows.get(key)
+                if row is None:
+                    row = rows[key] = PartRow(
+                        key[0], unit, _kind(description), description,
+                        _text(entry.get("manufacturer")), mpn, pn,
+                    )  # fmt: skip
+                row.by_harness[harness] = row.by_harness.get(harness, 0.0) + qty
+                if (
+                    qty == 0
+                    and row.kind in ("Cable", "Wire")
+                    and harness not in row.length_missing
+                ):
+                    row.length_missing.append(harness)
+                word = kind or NO_KIND
+                if word not in row.harness_kinds:
+                    row.harness_kinds.append(word)
+                if split is None:
+                    row.generic = row.generic or _entry_generic(entry, view, ids, numbers)
+                else:  # the part of the piece alone
+                    row.generic = row.generic or (part is not None and part in ids)
     out.rows = sorted(rows.values(), key=lambda r: (not r.generic, r.kind, r.part, r.unit))
     return out
 
@@ -296,5 +368,7 @@ __all__ = [
     "parts_of",
     "project_config_dir",
     "read_parts",
+    "bare_joints",
+    "side_parts",
     "write_parts",
 ]
