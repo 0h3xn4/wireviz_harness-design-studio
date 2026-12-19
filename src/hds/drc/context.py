@@ -282,15 +282,18 @@ class Ctx:
         c = self.connectors.get(cid)
         return c.meta.mates_device if c is not None and c.meta.mates_device else None
 
-    def parts(self, out: Out) -> dict[str, Part] | None:
+    def parts(self, out: Out, families: bool = False) -> dict[str, Part] | None:
         """The parts of `config/parts.json` (`{"parts": {ID: {...}}}`), or None after recording why
-        they cannot be used."""
+        they cannot be used. `families`: a file that holds `families` and no table of parts gives
+        no parts (`{}`), so that the families can be used."""
         f = self.view.config.file("parts")
         problem = file_problem(f)
         if problem:
             out.skip(problem)
             return None
         raw = f.values().get("parts")
+        if raw is None and families and f.values().get("families"):
+            return {}
         if not isinstance(raw, dict) or not all(isinstance(p, dict) for p in raw.values()):
             out.skip('config/parts.json holds no table of parts ({"parts": {ID: {...}}})')
             return None

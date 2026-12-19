@@ -4,7 +4,7 @@ FS-3W3-M,connector,EXAMPLE,EX-3W3P-BS,D-sub 3W3 pin connector for power contacts
 FS-CT20,contact,EXAMPLE,EX-CT20S,"Crimp socket contact, size 20, for D-sub (EXAMPLE)",,approved,,datasheets/FS-CT20.pdf (EXAMPLE),EX-CRIMP-20 with positioner EX-POS-20,0.25,,5,,,125,,,,,
 FS-CT20P,contact,EXAMPLE,EX-CT20P,"Crimp pin contact, size 20, for D-sub (EXAMPLE)",,approved,,datasheets/FS-CT20P.pdf (EXAMPLE),EX-CRIMP-20 with positioner EX-POS-20,0.25,,5,,,125,,,,,
 FS-CTIDC,contact,EXAMPLE,EX-CTIDC,Insulation displacement contact of an IDC socket (EXAMPLE),,approved,,datasheets/FS-CTIDC.pdf (EXAMPLE),,0.02,,1,,,105,,,,,
-FS-CTMD,contact,EXAMPLE,EX-CTMD26,Crimp contact for Micro-D and SpaceWire connectors (EXAMPLE),,approved,,datasheets/FS-CTMD.pdf (EXAMPLE),EX-CRIMP-MD with positioner EX-POS-MD,0.05,,3,,,125,,,,,
+FS-CTMD,contact,EXAMPLE,EX-CTMD26,Crimp contact for Micro-D and SpaceWire connectors (EXAMPLE),,approved,,datasheets/FS-CTMD.pdf (EXAMPLE),EX-CRIMP-MD with positioner EX-POS-MD,0.05,,,,,125,,,,,
 FS-CTPWR,contact,EXAMPLE,EX-CTPWR20,"Crimp power contact, 20 A, for D-sub W-series (EXAMPLE)",,approved,,datasheets/FS-CTPWR.pdf (EXAMPLE),EX-CRIMP-PWR with die EX-DIE-12,1.6,,20,,,125,,,,,
 FS-CTRF,contact,EXAMPLE,EX-CTRF316,"Centre contact of an RF plug, soldered (EXAMPLE)",,approved,,datasheets/FS-CTRF.pdf (EXAMPLE),,0.1,,1,,,125,,,,,
 FS-DS09-F,connector,EXAMPLE,EX-DS09S-BS,D-sub 9 socket connector with backshell (EXAMPLE),,approved,,datasheets/FS-DS09-F.pdf (EXAMPLE),,14,,,300,1000,125,500,,1,,
