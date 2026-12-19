@@ -34,7 +34,11 @@
   number, company, description, notes, the HTML template and its sheet size, and the tables
   Authors and Revisions. An empty field removes the key;
 - a connector also has the button "Pin table…": it opens the same pin table in a larger window
-  (`hds.gui.pin_table`, signal `pin_table_requested`).
+  (`hds.gui.pin_table`, signal `pin_table_requested`);
+- one connector (after its notes, not a splice or a joint) and the pins of one connector with
+  rows (on top): the pin face (`hds.gui.pin_face_view.FacePanel`, roadmap R101): the picture of
+  its face from the sidecar `rows`, always titled with the side it shows, or "No face rows
+  given" and "Set rows…", which goes to the field Pin rows.
 
 When the panel is narrower than a label and its field (a large text size), the field goes
 below its label (`QFormLayout.WrapLongRows`), so the panel never needs more width than that.
@@ -119,6 +123,7 @@ from hds.gui.commands import (
 from hds.gui.dialogs import breakable, part_details, parts_for
 from hds.gui.harness_fields import HarnessFieldRows
 from hds.gui.lookup import auto_direction, auto_role
+from hds.gui.pin_face_view import FacePanel
 from hds.gui.theme import current_theme, mark
 from hds.meta import (
     DIRECTIONS,
@@ -563,6 +568,7 @@ class Inspector(QWidget):
         self.cable_button: QPushButton | None = None
         self.pin_button: QPushButton | None = None
         self.pin_panel: PinTablePanel | None = None  # the pin table of a connector
+        self.face_panel: FacePanel | None = None  # the pin face of a connector (R101)
         self.harness_rows: HarnessFieldRows | None = None  # the own fields of the harness (R74)
         self.tables: dict[str, CellTable] = {}  # the metadata tables of the harness
         self.accessories: CellTable | None = None  # of the selected connector or cable
@@ -673,6 +679,7 @@ class Inspector(QWidget):
         self.cable_button = None
         self.pin_button = None
         self.pin_panel = None
+        self.face_panel = None
         self.accessories = None
         self.harness_rows = None
         specs = self._title_and_fields()
@@ -684,6 +691,8 @@ class Inspector(QWidget):
         self.title.setFont(
             current_theme().font("section" if heading else "base", weight=600 if heading else 400)
         )
+        if self._kind == "pin" and len({t[1] for t in self._targets}) == 1:
+            self._add_face(form, self._targets[0][1], only_rows=True)
         for spec in specs:
             self._add_field(form, spec)
         if self._kind == "cable":
@@ -781,7 +790,9 @@ class Inspector(QWidget):
             self._add_pigtail_button(form)
         if spec.key == "checked_sha256" and len(self._targets) == 1:  # the hash to record
             self._add_check_hash(form, self._targets[0][1])
-        if spec.key == "connector_notes" and len(self._targets) == 1:  # pins, accessories
+        if spec.key == "connector_notes" and len(self._targets) == 1:  # face, pins, accessories
+            if not self._splice_like():
+                self._add_face(form, self._targets[0][1])
             self._add_pins(form, self._targets[0][1])
             self._add_accessories(form, "connector", self._targets[0][1])
 
@@ -940,6 +951,31 @@ class Inspector(QWidget):
         if len(cables) == 1:
             return S.CABLE_FIELD_LABEL.format(label=label, cable=cables[0])
         return S.CABLES_FIELD_LABEL.format(label=label)
+
+    def _add_face(self, form: QFormLayout, cid: str, only_rows: bool = False) -> None:
+        """The pin face of connector `cid` (R101); with `only_rows`, only when it has rows."""
+        if cid not in self.store.doc.connectors:
+            return
+        panel = FacePanel(self.store, cid, self.roles, self.go_to_rows)
+        if only_rows and not panel.has_rows():
+            panel.deleteLater()
+            return
+        heading = QLabel(S.FACE_HEADING)
+        heading.setFont(current_theme().font("base", weight=600))
+        form.addRow(heading)
+        form.addRow(panel)
+        self.face_panel = panel
+
+    def go_to_rows(self, cid: str) -> None:
+        """Set rows…: the field Pin rows of connector `cid`, with the focus (the connector is
+        selected first when its pins are)."""
+        if self._kind != "conn" or [t[1] for t in self._targets] != [cid]:
+            self.store.select([conn_id(cid)])
+        editor = self.editors.get("rows")
+        if editor is None:
+            return
+        self.scroll_area.ensureWidgetVisible(editor)
+        editor.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _add_pins(self, form: QFormLayout, cid: str) -> None:
         """The pin table of connector `cid` (as wide as the panel; it scrolls inside) and the
@@ -1309,6 +1345,8 @@ class Inspector(QWidget):
         self._show_tables()
         self._show_accessories()
         self._show_harness_fields()
+        if self.face_panel is not None:
+            self.face_panel.refresh()
 
     def _show_harness_fields(self) -> None:
         """The rows of the own fields of the harness: those of its kind, with their values."""

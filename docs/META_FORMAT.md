@@ -230,6 +230,7 @@ WireViz holds the pins of a connector as a list. It does not hold where each con
 
 The text form:
 
+- Write the rows as seen on the mating face of the pin (male) insert, from the front: the pins of a row from left to right (for a circular insert, each ring clockwise from the top). The pin face view of the Workbench mirrors them for the socket face and the wire side. See [See the pin face of a connector](GETTING_STARTED.md#see-the-pin-face-of-a-connector).
 - Separate the rows with `/`. Start at the top of the face (for a circular insert, at the outer ring).
 - Separate the pins of a row with spaces or commas. Write them in their order along the row.
 - Write a run of whole-number pins as `1:11` or `1–11` (an en dash). A run can count down, for example `11:1`. A hyphen `-` is a part of a pin name: `1-11` is the pin named `1-11`, not a run.
@@ -249,6 +250,7 @@ Harness Design Studio never guesses the rows. Without `rows`:
 - The rule `power-return-adjacent` reads the order of the pin list and says that the neighbours across the rows were *not checked*. With `rows`, it reads the face. See [ECSS rules](ECSS_RULES.md).
 - The harness plan has no column *Pin row*. When one connector of the harness has `rows`, the sheet *Pinout* has the last column *Pin row*: the row of each pin, from 1. The cell is empty for a pin in no row and for a connector without `rows`.
 - The wire list of `harness-design-studio wires --export` has no row columns. When one connector has `rows`, it has the columns `From pin row` and `To pin row`. An import does not change the rows. See [harness-design-studio wires](CLI.md#harness-design-studio-wires).
+- The Inspector of the Workbench shows no pin face for the connector: it says *No face rows given*, with **Set rows…**. With `rows`, it draws the face, titled with the side it shows.
 
 When you rename a pin in the Workbench, the pin keeps its place in `rows`.
 

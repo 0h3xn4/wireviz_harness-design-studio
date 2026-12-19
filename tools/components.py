@@ -67,6 +67,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.git_author",
             "hds.sexpr",
             "hds.odf_read",
+            "hds.pin_face",  # the places of the pins on a picture of the face (R101)
         ),
     ),
     ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
@@ -552,6 +553,10 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram and the harnesses of the project folder",
         "The System tab: the block diagram as the canvas of the harness work",
     ),
+    "hds.gui.pin_face_view": (
+        "The document (the sidecar rows, subtype, signals, roles, wires), the selection",
+        "The pin face of a connector in the Inspector; a pin selection",
+    ),
     "hds.gui.pin_table": (
         "The document, pasted cells",
         "The pin table of a connector (Inspector and window); edits",
@@ -622,6 +627,11 @@ IO: dict[str, tuple[str, str]] = {
     "hds.pin_rows": (
         "The rows of a connector face, as text",
         "`RowLayout`; the place of two pins on the face",
+    ),
+    "hds.pin_face": (
+        "`RowLayout`, the side (pin face, socket face, wire side) and the insert; pin roles and "
+        "signals",
+        "The place of each pin on the face picture; the colour group of each pin",
     ),
     "hds.pins": ("Pins as a person types them", "A list of pin names"),
     "hds.signal_names": (

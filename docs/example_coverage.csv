@@ -10,7 +10,7 @@ wireviz:metadata.revisions,flatsat/W101.yml,Inspector with nothing selected (the
 wireviz:metadata,flatsat/W101.yml,Inspector with nothing selected (the harness),
 wireviz:connectors,flatsat/W101.yml,"Insert > Add connector, or Insert > Devices… / Connector library…: Add to harness",library add-device
 wireviz:connectors.*.type,flatsat/W101.yml,"Inspector, select a connector: Type",
-wireviz:connectors.*.subtype,flatsat/W101.yml,"Inspector, select a connector: Subtype",
+wireviz:connectors.*.subtype,flatsat/W101.yml,"Inspector, select a connector: Subtype (female: the pin face view opens on the socket face, e.g. ADCS_J1 of W102.yml; anything else on the pin face)",
 wireviz:connectors.*.pn,flatsat/W101.yml,"Inspector, select a connector: BOM part number",
 wireviz:connectors.*.manufacturer,flatsat/W101.yml,"Inspector, select a connector: BOM manufacturer",
 wireviz:connectors.*.mpn,flatsat/W101.yml,"Inspector, select a connector: BOM manufacturer part number",
@@ -48,7 +48,7 @@ meta:connectors.*.manufacturer,flatsat/W101.meta.yaml,"Inspector, select a conne
 meta:connectors.*.depth_mm,flatsat/W101.meta.yaml,"Inspector, select a connector: Depth; or from the device in the library (Insert > Devices…)",
 meta:connectors.*.length_to,flatsat/W101.meta.yaml,"Inspector, select a connector: Length to; or from the device in the library (Insert > Devices…)",
 meta:connectors.*.max_mating_cycles,flatsat/W101.meta.yaml,"Inspector, select a connector: Mating cycles; or from the device in the library (Insert > Devices…)",
-meta:connectors.*.rows,flatsat/W101.meta.yaml,"Inspector, select a connector: Pin rows; or from the device in the library (Insert > Devices…)",
+meta:connectors.*.rows,flatsat/W101.meta.yaml,"Inspector, select a connector: Pin rows; or from the device in the library (Insert > Devices…). With rows the Inspector draws the pin face (Face, roadmap R101: in W102.yml select PCDU_J3, a pin connector, or ADCS_J1, a socket; View switches Mating face, pin side / Mating face, socket side / Wire side; click a pin to select it); a connector without rows shows No face rows given and Set rows… (to the field Pin rows)",
 meta:connectors.*.box_type,flatsat/W101.meta.yaml,"Inspector, select a connector: Box connector type; or from the device in the library (Insert > Devices…)",
 meta:connectors.*.box_gender,flatsat/W101.meta.yaml,"Inspector, select a connector: Box connector gender; or from the device in the library (Insert > Devices…)",
 meta:connectors.*.mates_device,flatsat/W101.meta.yaml,"Insert > Devices…: Add to harness (DEVICE_CONNECTOR); or Inspector, select a connector: Mates device",library add-device
