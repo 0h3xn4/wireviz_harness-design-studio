@@ -127,6 +127,8 @@ harness: {label: "W101 EXAMPLE", kind: FM, fields: {Serial number: SN-0042, Mass
 | `icd_doc` | text | any | The interface control document (ICD). |
 | `icd_version` | text | any | The version of the ICD. |
 | `icd_link` | text | any | A link to the ICD, as text. Harness Design Studio does not open it. |
+| `icd_copied_from` | text | any | Where the `CON_...` sheet of the harness plan was copied from, for example another harness plan (as text). The sheet shows it as *CON sheet copied from*; without it the cell shows *to fill in*. Inspector: **CON sheet copied from**. |
+| `icd_updated` | day | `2026-12-31` | The day of the last update of the `CON_...` sheet of the connector. The sheet shows it as *This subsheet entry's last update*; without it the cell shows *to fill in*. Inspector: **CON sheet last update**. |
 | `box_type` | text | any | The type of the connector of the device itself (the box side that this connector plugs into), in the words of your team, for example `D-sub 9` (EXAMPLE). A device of the connector library gives it. The `CON_...` sheet of the harness plan shows it as *Connector Type*; without it the cell shows *to fill in*. |
 | `box_gender` | text | any | The gender of the connector of the device itself, in the words of your team, for example `male`, `female`, `plug`, `socket` or `hermaphroditic` (there is no fixed list). A device of the connector library gives it. The `CON_...` sheet of the harness plan shows it as *Gender*; without it the cell shows *to fill in*. |
 | `depth_mm` | number | 0 or more | The depth of the connector, in millimetres: the length of a wire inside the connector, from its rear to its mating face. |
@@ -634,6 +636,7 @@ This example is fictitious (EXAMPLE). The values are not real ratings.
 | --- | --- | --- | --- |
 | `label_format` | text | `sidecar`, `harness_device_connector`, `type_harness_device_connector`, `mpn_harness_device_connector`, or a pattern of your own | The text of a connector label on the harness plan and on the Harness tab. Leave it out for the default: the typed sidecar `label`, else `mpn_harness_device_connector`. |
 | `label_not_connected` | list of texts | signal-name patterns (`*`, `?`, `[...]`; case matters), for example `["SGND*"]` | The signals that a connector leaves open on purpose: the field `{no}` of a label pattern names each one that a pin of the connector has and that no wire reaches (`no SGND`). |
+| `notes` | list of texts | any texts, at least one | The team notes, for example the labelling rule or the level words of the team (`["Labelling: a label says when a line is left open on purpose (no SGND)."]`). The sheet *Notes* of the harness plan prints them under the heading *Team notes*, after its legend. |
 | `cover_document_number` | text of one line, may hold fields | any | The document number on the sheet *Cover* of the harness plan (`Doc.-No.`). |
 | `cover_release` | text of one line, may hold fields | any | The release on the sheet *Cover* (`Release`). |
 | `cover_company` | text of one line, may hold fields | any | The company on the sheet *Cover*. The WireViz `metadata.company` of a harness comes first. |

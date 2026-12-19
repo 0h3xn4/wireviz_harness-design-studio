@@ -812,6 +812,12 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
         "field {no} of a label names each such signal that is left open on purpose",
         {"type": "array", "minItems": 1, "items": TEXT},
     ),
+    ("plan", "notes"): ValueCheck(
+        _names,
+        'a list of texts, for example ["Labels name each line left open on purpose (no SGND)."]: '
+        "the team notes that the sheet Notes of the harness plan prints after its legend",
+        {"type": "array", "minItems": 1, "items": TEXT},
+    ),
     **{
         ("plan", key): ValueCheck(
             lambda v: cover_pattern_fields(v) is not None,
@@ -1284,6 +1290,14 @@ def label_not_connected(config: Config) -> tuple[str, ...]:
     reviewed the file, else none: the field `no` of a label is then empty."""
     f = config.file("plan")
     v = f.values().get("label_not_connected") if f.usable else None
+    return tuple(str(x) for x in v) if _names(v) and isinstance(v, list) else ()
+
+
+def plan_notes(config: Config) -> tuple[str, ...]:
+    """`plan.json` `notes` (the team notes of the sheet Notes, roadmap R103) when a person has
+    reviewed the file, else none."""
+    f = config.file("plan")
+    v = f.values().get("notes") if f.usable else None
     return tuple(str(x) for x in v) if _names(v) and isinstance(v, list) else ()
 
 

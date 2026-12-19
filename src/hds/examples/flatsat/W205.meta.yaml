@@ -39,6 +39,8 @@ connectors:
     length_to: rear
     max_mating_cycles: 500
     rows: '1:8 / 9:15'
+    icd_copied_from: ICD-FS-OBC pinout table (EXAMPLE)
+    icd_updated: '2026-12-14'
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: 9d7e4bb5f1bdaf4bf55224d553f289ecb6877ac5685362da2926c1add103a022

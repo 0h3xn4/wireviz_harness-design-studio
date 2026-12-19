@@ -23,6 +23,8 @@ connectors:
     length_to: rear
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
+    icd_copied_from: ICD-FS-ADCS pinout table (EXAMPLE)
+    icd_updated: '2026-12-14'
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: 76175d838693ff6be0c9b74063683dce712dfda0db05233f5f7f5ea92c03ceab
@@ -43,6 +45,8 @@ connectors:
     length_to: rear
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
+    icd_copied_from: ICD-FS-RW pinout table (EXAMPLE)
+    icd_updated: '2026-12-14'
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: 0e8d2ecb10b5ef5ca27905d4b1efb9bd6f38cd861301b85e926a51afb626704e

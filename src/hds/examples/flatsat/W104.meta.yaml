@@ -24,6 +24,8 @@ connectors:
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
     pigtail: MIL-STD-681
+    icd_copied_from: ICD-FS-OBC pinout table (EXAMPLE)
+    icd_updated: '2026-12-14'
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: b3b12f3eeeb1a1111f74ba2bb04280542473c5e967e221167a47f74d91bc0ded
@@ -44,6 +46,8 @@ connectors:
     length_to: rear
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
+    icd_copied_from: ICD-FS-PCDU pinout table (EXAMPLE)
+    icd_updated: '2026-12-14'
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: aebb1bad4797fd7dd4a4972eb558a3f1aa909e25a39a9a5fb1f4b8ea5199a898
@@ -64,6 +68,8 @@ connectors:
     length_to: rear
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
+    icd_copied_from: ICD-FS-PCDU pinout table (EXAMPLE)
+    icd_updated: '2026-12-14'
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: 21e18fa581e0b5d9fae42b9e401cec6acf1af60bc6aeb84b36f0b56b2e663def
@@ -84,6 +90,8 @@ connectors:
     length_to: rear
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
+    icd_copied_from: ICD-FS-ADCS pinout table (EXAMPLE)
+    icd_updated: '2026-12-14'
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: 3e165b5a5474c52b9057cbc89848795cb71100316faf638320af2bda37700cdc

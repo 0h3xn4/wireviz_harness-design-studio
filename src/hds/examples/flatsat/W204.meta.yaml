@@ -24,6 +24,8 @@ connectors:
     length_to: rear
     max_mating_cycles: 500
     rows: '1:13 / 14:25'
+    icd_copied_from: ICD-FS-EGSE pinout table (EXAMPLE)
+    icd_updated: '2026-12-14'
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: 029efe3cc9722906ea1010753866c50a4760c5d95259723faf89a30ba6fe968a

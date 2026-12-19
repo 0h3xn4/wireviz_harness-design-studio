@@ -1485,6 +1485,10 @@ def _connector(
         if entry in LIB_HASHES:
             m["library_hash"] = LIB_HASHES[entry]
         m.update(box_meta(ctype, b))
+        # the header of the CON sheet of the plan (R103): where its pinout was copied from and
+        # when it was last brought up to date (Inspector: CON sheet copied from, last update)
+        m["icd_copied_from"] = f"{b['icd']} pinout table (EXAMPLE)"
+        m["icd_updated"] = CHECKED_ON
         signals, dirs = b["signals"], None
     else:
         _, _hid, _ct, signals, dirs, mh, mc = e
