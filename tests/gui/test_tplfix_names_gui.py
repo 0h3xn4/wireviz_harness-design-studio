@@ -4,8 +4,8 @@
 
 TPL-21: the Types window sets the joint name prefix, and Insert > Add solder joint names the
 next joint with it. TPL-28: the Config window names the connectors that no rating family
-matches after Write profile, and Add MPNs to families adds their MPNs after one question. All
-names and part numbers here are invented EXAMPLE values."""
+matches after Write profile, and Add MPNs to families adds their MPNs to the family chosen for
+each (VIS4-14). All names and part numbers here are invented EXAMPLE values."""
 
 from __future__ import annotations
 
@@ -73,14 +73,19 @@ def test_the_config_window_names_the_gaps_and_adds_the_mpns(qtbot: Any, tmp_path
     text = d.outcome.text()
     assert "EX_PIG of EX_H1.yml (EX-MDM-9S, pigtail MIL-STD-681)" in text
     assert "Add MPNs to families" in text
-    questions.clear()
-    d.confirm = lambda _t, text, _go: questions.append(text) and False  # type: ignore[method-assign]
-    assert d.add_family_patterns() == []  # the person says no: nothing is added
+    d.add_family_patterns()  # the window of the choice opens; nothing preselected (VIS4-14)
+    pick = d.family_dialog
+    assert pick is not None and pick.patterns == ["EX-MDM-9S"]
+    assert "EX_PIG of EX_H1.yml" in pick.table.item(0, 0).text()
+    pick.reject()  # the person says no: nothing is added
     data = json.loads((cfg / "parts.json").read_text(encoding="utf-8"))
     assert data["families"][FAMILY]["match"] == ["M83513/*"]
-    assert f"{FAMILY}: EX-MDM-9S" in questions[0]
-    d.confirm = lambda *_a: True  # type: ignore[method-assign]
-    assert d.add_family_patterns() == [cfg / "parts.json"]
+    d.add_family_patterns()
+    pick = d.family_dialog
+    assert pick is not None
+    pick.choices[0].setCurrentIndex(pick.choices[0].findData(FAMILY))
+    assert pick.add_button.isEnabled()
+    pick.accept()
     data = json.loads((cfg / "parts.json").read_text(encoding="utf-8"))
     assert data["families"][FAMILY]["match"] == ["M83513/*", "EX-MDM-9S"]
     assert "Added to the families" in d.outcome.text()
@@ -97,12 +102,16 @@ def test_the_person_chooses_the_family_when_none_is_named(qtbot: Any, tmp_path: 
     d = ConfigDialog(cfg)
     qtbot.addWidget(d)
     d.present()
-    d.confirm = lambda *_a: True  # type: ignore[method-assign]
-    offered: list[list[str]] = []
-    d.ask_family = lambda fams, _g: offered.append(fams) and None  # type: ignore[method-assign]
-    assert d.add_family_patterns() == []  # cancelled
-    assert offered == [[FAMILY, "EX-Nano (EXAMPLE)"]]
-    d.ask_family = lambda _f, _g: "EX-Nano (EXAMPLE)"  # type: ignore[method-assign]
-    assert d.add_family_patterns()
+    d.add_family_patterns()
+    pick = d.family_dialog
+    assert pick is not None
+    offered = [pick.choices[0].itemData(i) for i in range(pick.choices[0].count())]
+    assert offered == [None, FAMILY, "EX-Nano (EXAMPLE)"]
+    pick.reject()  # cancelled
+    d.add_family_patterns()
+    pick = d.family_dialog
+    assert pick is not None
+    pick.choices[0].setCurrentIndex(pick.choices[0].findData("EX-Nano (EXAMPLE)"))
+    pick.accept()
     data = json.loads((cfg / "parts.json").read_text(encoding="utf-8"))
     assert data["families"]["EX-Nano (EXAMPLE)"]["match"] == ["EX-N*", "EX-MDM-9S"]

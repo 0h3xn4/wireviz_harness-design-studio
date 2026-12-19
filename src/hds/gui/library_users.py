@@ -260,8 +260,11 @@ class ProjectUpdateDialog(Dialog):
         left += [(h, why) for h, why in result.left if h in pick]
         text = ""
         if done:
+            many = S.UPDATE_PROJECT_MANY.format(n=len(done))
             text = S.UPDATE_PROJECT_DONE.format(
-                n=len(done), entry=self.entry, names=", ".join(done)
+                harnesses=S.UPDATE_PROJECT_ONE if len(done) == 1 else many,
+                entry=self.entry,
+                names=", ".join(done),
             )
             self.store.message.emit(text)
             self.updated.emit()

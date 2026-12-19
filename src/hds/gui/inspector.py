@@ -120,6 +120,7 @@ from hds.gui.commands import (
     conn_id,
     length_entry,
     length_text,
+    pin_id,
     split_id,
     wire_id,
 )
@@ -1009,11 +1010,29 @@ class Inspector(QWidget):
         if only_rows and not panel.has_rows():
             panel.deleteLater()
             return
+        panel.pin_entered.connect(lambda pin: self.face_pin_entered(cid, pin))
         heading = QLabel(S.FACE_HEADING)
         heading.setFont(current_theme().font("base", weight=600))
         form.addRow(heading)
         form.addRow(panel)
         self.face_panel = panel
+
+    def face_pin_entered(self, cid: str, pin: str) -> None:
+        """Enter on pin `pin` of the face (A11Y-07): its row in the Pins table, with the focus;
+        where the Inspector shows no Pins table of the connector (it shows a pin), the pin is
+        selected, as a click on it does."""
+        panel = self.pin_panel
+        if panel is None or panel.cid != cid:
+            self.store.select([pin_id(cid, pin)])
+            return
+        table, model = panel.table, panel.model
+        for row in range(model.rowCount()):
+            if model.text(row, 0) == pin:
+                table.setCurrentIndex(model.index(row, 0))
+                table.selectRow(row)
+                self.scroll_area.ensureWidgetVisible(table)
+                table.setFocus(Qt.FocusReason.OtherFocusReason)
+                return
 
     def go_to_rows(self, cid: str) -> None:
         """Set rows…: the field Pin rows of connector `cid`, with the focus (the connector is

@@ -311,12 +311,19 @@ class ReplacePlan:
         if not self.changes:
             text = f"{r.old} is used in no harness of {self.folder.name or self.folder}"
         else:
-            text = f"{r.old} -> {r.new}: {items} items in {n} harness(es)"
+            text = f"{r.old} -> {r.new}: {_count(items, 'item')} in {_count(n, 'harness')}"
         if left:
-            text += f"; {left} item(s) left"
+            text += f"; {_count(left, 'item')} left"
         if self.problems:
-            text += f"; {len(self.problems)} harness(es) cannot be read"
+            text += f"; {_count(len(self.problems), 'harness')} cannot be read"
         return text
+
+
+def _count(n: int, word: str) -> str:
+    """`1 item`, `3 items`, `1 harness`, `2 harnesses` (VIS4-22: no `item(s)`)."""
+    if n == 1:
+        return f"1 {word}"
+    return f"{n} {word}es" if word.endswith(("s", "sh", "ch", "x")) else f"{n} {word}s"
 
 
 def doc_parts(doc: HarnessDoc, folder: Path) -> dict[str, dict[str, Any]]:

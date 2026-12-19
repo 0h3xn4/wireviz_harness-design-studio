@@ -15,7 +15,8 @@ from test_ods_plan import sheets_of
 from test_ods_verify import rewrite, sub
 
 from hds.adapter import load_harness
-from hds.ods import verify, verify_plan, write_plan
+from hds.ods import verify_plan, write_plan
+from hds.ods.verify.checking import _check
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = ROOT / "tests" / "fixtures" / "bench.yml"
@@ -36,7 +37,7 @@ def test_a_changed_shown_text_of_a_number_is_found(tmp_path: Path) -> None:
             count=0,
         ),
     )
-    problems = verify._check(plan, view)  # all of them, not the first 50
+    problems = _check(plan, view)  # all of them, not the first 50
     for sheet in ("bench ", "Start here ", "Production ", "Test "):  # 5.3 layout and work sheets
         assert any(p.startswith(sheet) and "shows" in p and "X'" in p for p in problems), sheet
 

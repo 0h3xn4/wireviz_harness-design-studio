@@ -24,7 +24,7 @@ splices, read as a class: `power` is *power*; `return`, `ground` and `signal_gro
 classes of more than one kind takes the first of power, return, shield, signal; a net with no
 stated role is *unknown*. A shield wire (WireViz wire `s`) is *shield*. So one net keeps one
 class (and one colour) along its whole path, through every joint. The classes colour the picture
-(power red, return black, signal green, shield grey, unknown grey and dashed) and are always
+(power red, return black, signal green, shield grey, unknown indigo and dashed) and are always
 named in the label, so colour is never the only cue. **The signal of a wire** is the pin label
 (WireViz `pinlabels`) of its end on a connector that is not a splice, the from end first, else
 the label of a splice end, else none.
@@ -33,19 +33,26 @@ the label of a splice end, else none.
 two ends of the 5.3 harness sheet, `hds.harness_sides`: the inputs of a solder joint near, its
 outputs far, or the sidecar `plan_side`), the joints in a middle column ordered by the mean place
 of the boxes they reach, the far boxes ordered by the mean place of the near boxes they reach
-with one weight per wire (fewer crossings), the ports of each box ordered by the place of the
-far end. The lines run at right angles in channels between the columns; each line has its label
+with one weight per wire (fewer crossings), the ports of each box ordered by the ports at the
+other ends (`_Builder.place_ports`), the vertical runs of each gap ordered by their crossings
+(`channel_order`). The lines run at right angles in channels between the columns; a line that
+does not enter a joint keeps a joint radius clear of the joint column, and a joint port takes the
+height of the box port at its other end when that lies in its circle. Each line has its label
 beside every box it leaves or enters (both ends of a line between two boxes; the box end of a
 line to a joint). A line from the near end to the far end that would cross a joint goes round
-below the joints. `layout(..., aspect=)` widens the channels until the picture has the shape of
-the page, so that the PDF fills its sheet. The same harness always gives the same places."""
+below the joints. `layout(..., aspect=)` lays the picture out for the room of the page (more room
+between the lines and the boxes, or wider gaps between the columns, and the pin faces beside or
+under the boxes), so that the PDF fills its sheet. The same harness always gives the same
+places. Each pin of a face carries the letter of its class (`CLASS_MARKS`, A11Y-04)."""
 
 from __future__ import annotations
 
 import math
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from functools import cmp_to_key
+from typing import TYPE_CHECKING, Any
 
 from hds.block_outputs import text_width as _paper_width
 from hds.harness_sides import harness_sides
@@ -82,6 +89,14 @@ CLASS_WORDS = {
     SIGNAL: "signal",
     SHIELD: "shield",
     UNKNOWN: "no role",
+}
+#: the class mark beside a pin of a pin face (A11Y-04): colour is never the only cue of a class
+CLASS_MARKS = {
+    POWER: "P",
+    RETURN: "R",
+    SIGNAL: "S",
+    SHIELD: "SH",
+    UNKNOWN: "?",
 }
 #: the stated roles that are not `signal` (any other stated role is a signal)
 ROLE_CLASSES = {
@@ -125,7 +140,11 @@ PITCH = 22.0  # between two pins of a face
 FACE_GAP = 24.0  # between a box and its pin face
 FACE_HEAD = 36.0  # the two title lines of a face
 MAX_STRETCH = 2.5  # the most that the room between lines grows to fill a page
+FILL_ROUNDS = 6  # the most layouts tried to give a picture the shape of its page
 LEGEND_ROOM = 90.0  # the legend under the picture, when it is fitted to a page
+JOINT_CLEAR = 12.0  # a line that does not enter a joint passes at least this far from its circle
+MAX_TRIED_GROUPS = 400  # up to this many lines, two orders of the ports are tried
+SWAP_ROUNDS = 50  # the most rounds of neighbour swaps that order the runs of one gap
 
 
 @dataclass(frozen=True)
@@ -505,7 +524,9 @@ def face_title(node: Node) -> tuple[str, str]:
     return side, f"{node.id} · {count} {insert}{'s' if count != 1 else ''}"
 
 
-INSERT_UNKNOWN = "Insert not known: set the subtype"
+# what the sheet shows: the instruction to set the subtype stays in the Workbench and the Check
+# (VIS4-24: the printed sheet told its reader to edit the harness)
+INSERT_UNKNOWN = "Insert not known"
 SIDE_NAMES = {
     "pin_face": "Mating face, pin side",
     "socket_face": "Mating face, socket side",
@@ -526,9 +547,12 @@ class _Size:
     fw: float = 0.0
     fh: float = 0.0
     no_rows: bool = False
+    below: bool = False  # the face under the box (else beside it)
 
     @property
     def block_h(self) -> float:
+        if self.below and self.fh:
+            return self.h + FACE_GAP + self.fh
         return max(self.h, self.fh)
 
 
@@ -544,15 +568,72 @@ class _Plan:
     lane_y: tuple[float, ...] = ()
 
 
+@dataclass(frozen=True)
+class _Run:
+    """The vertical run of a line in one gap: the heights where it comes in from the left
+    (`left`) and goes out to the right (`right`), and the index of its line."""
+
+    left: tuple[float, ...]
+    right: tuple[float, ...]
+    k: int
+
+    @property
+    def lo(self) -> float:
+        return min((*self.left, *self.right))
+
+    @property
+    def hi(self) -> float:
+        return max((*self.left, *self.right))
+
+    def holds(self, y: float) -> bool:
+        return self.lo - 0.5 <= y <= self.hi + 0.5
+
+
+def _crossings(a: _Run, b: _Run) -> int:
+    """How often the runs cross when `a` runs left of `b`: a horizontal of `a` that goes out
+    right crosses the run of `b`, a horizontal of `b` that comes in from the left crosses the
+    run of `a`."""
+    return sum(b.holds(y) for y in a.right) + sum(a.holds(y) for y in b.left)
+
+
+def channel_order(runs: list[_Run]) -> list[_Run]:
+    """The runs of one gap from left to right, with as few crossings as the order can give
+    (VIS4-08: before, they were in the order of their top end, and two parallel lines going
+    down crossed). A sort by pairs, then neighbours swap while that saves a crossing; ties keep
+    the order of the top end, so the same lines always give the same order."""
+    base = sorted(runs, key=lambda r: (r.lo, r.hi, r.k))
+
+    def compare(a: _Run, b: _Run) -> int:
+        return _crossings(a, b) - _crossings(b, a)
+
+    out = sorted(base, key=cmp_to_key(compare))
+    for _ in range(min(len(out), SWAP_ROUNDS)):
+        swapped = False
+        for i in range(len(out) - 1):
+            if _crossings(out[i + 1], out[i]) < _crossings(out[i], out[i + 1]):
+                out[i], out[i + 1] = out[i + 1], out[i]
+                swapped = True
+        if not swapped:
+            break
+    return out
+
+
 class _Builder:
     """The steps of `layout`: the ports of each node side, the sizes, the places in their
     columns, the plan of each line, the gaps and their channels, then the points of each line.
     Gap i is the room right of column i (gap -1: left of the first column)."""
 
     def __init__(
-        self, ov: Overview, faces: bool, aspect: float | None = None, stretch: float = 1.0
+        self,
+        ov: Overview,
+        faces: bool,
+        aspect: float | None = None,
+        stretch: float = 1.0,
+        below: bool = False,
+        room: float = LEGEND_ROOM,
     ) -> None:
         self.ov, self.faces, self.aspect = ov, faces, aspect
+        self.below, self.room = below, room
         self.port_gap, self.node_gap = PORT_GAP * stretch, NODE_GAP * stretch
         cols = [[n for n in ov.nodes if n.side == s] for s in (NEAR, MIDDLE, FAR)]
         self.cols = [c for c in cols if c]
@@ -596,6 +677,7 @@ class _Builder:
         size = _Size(w, HEAD_H + max(ports, 1) * self.port_gap + BOX_PAD / 2)
         if not self.faces:
             return size
+        size.below = self.below
         if n.rows is None:
             size.no_rows = True
             size.fw, size.fh = text_width(NO_ROWS, FACE_SIZE), FACE_HEAD / 2
@@ -626,14 +708,65 @@ class _Builder:
     def joint_centre_y(self, nid: str) -> float:
         return self.top[nid] + JOINT_HEAD + self.sizes[nid].r
 
-    def place_ports(self) -> None:
+    def place_ports(self, sweep: bool = True) -> None:
+        """The ports of each node side, top down in the order of the other ends: first all by
+        the middle of the other node; then, from left to right, the joints and the far end
+        again by the port of the other end, so that two lines between the same two nodes, or a
+        line to a joint and one to the box beside it, keep one order on both sides and do not
+        cross (VIS4-08: before, a tie kept the order of the groups); without `sweep`, every
+        side once more by the first ports of the other ends. Then a joint port takes the
+        height of the box port at its other end when that lies in its circle (VIS4-28: no short
+        step just before the joint)."""
+
+        def other_node(e: tuple[int, int]) -> tuple[float, tuple[int, int]]:
+            g = self.ov.groups[e[0]]
+            return (self.centre_y(g.b if e[1] == 0 else g.a), e)
+
+        def other_port(e: tuple[int, int]) -> tuple[Any, ...]:
+            return (self.port_y[e[0], 1 - e[1]], *other_node(e))
+
+        self._place_ports(other_node)
+        for side in (MIDDLE, FAR) if sweep else (None,):
+            self._place_ports(other_port, side)
+        self._level_joint_ports()
+
+    def ports_and_plans(self) -> list[_Plan]:
+        """The ports (`place_ports`: the sweep from left to right, or, when that gives more
+        crossings in the gaps, every side once more by the first ports of the other ends) and
+        the plan of each line."""
+        best: tuple[int, dict[tuple[int, int], float], list[_Plan]] | None = None
+        tries = (True, False) if len(self.ov.groups) <= MAX_TRIED_GROUPS else (True,)
+        for sweep in tries:
+            self.place_ports(sweep)
+            plans = [self.plan(k, g) for k, g in enumerate(self.ov.groups)]
+            self.lanes(plans)
+            cost = self.gap_crossings(plans) if len(tries) > 1 else 0
+            if best is None or cost < best[0]:
+                best = (cost, dict(self.port_y), plans)
+        assert best is not None
+        self.port_y = best[1]
+        return best[2]
+
+    def gap_crossings(self, plans: list[_Plan]) -> int:
+        """The crossings of the vertical runs in the gaps, each gap in its `channel_order`."""
+        runs: dict[int, list[_Run]] = defaultdict(list)
+        for k, (g, p) in enumerate(zip(self.ov.groups, plans, strict=True)):
+            for gap, run in zip(p.gaps, self.runs(k, g, p), strict=True):
+                runs[gap].append(run)
+        total = 0
+        for used in runs.values():
+            order = channel_order(used)
+            for i, a in enumerate(order):
+                total += sum(_crossings(a, b) for b in order[i + 1 :])
+        return total
+
+    def _place_ports(
+        self, key: Callable[[tuple[int, int]], tuple[Any, ...]], side: str | None = None
+    ) -> None:
         for (nid, _side), here in self.ends.items():
-
-            def other(e: tuple[int, int]) -> tuple[float, tuple[int, int]]:
-                g = self.ov.groups[e[0]]
-                return (self.centre_y(g.b if e[1] == 0 else g.a), e)
-
-            here.sort(key=other)
+            if side is not None and self.nodes[nid].side != side:
+                continue
+            here.sort(key=key)
             n = len(here)
             for i, e in enumerate(here):
                 if self.nodes[nid].joint:
@@ -642,12 +775,32 @@ class _Builder:
                     y = self.top[nid] + HEAD_H + (i + 0.5) * self.port_gap
                 self.port_y[e] = y
 
+    def _level_joint_ports(self) -> None:
+        """A port of a joint moves to the height of the box port at the other end of its line
+        when that is inside the circle and stays half a JOINT_GAP from the other ports of the
+        side: the line then runs straight into the joint (VIS4-28)."""
+        for (nid, _side), here in self.ends.items():
+            if not self.nodes[nid].joint:
+                continue
+            cy, r = self.joint_centre_y(nid), self.sizes[nid].r
+            for i, e in enumerate(here):
+                g = self.ov.groups[e[0]]
+                if self.nodes[g.b if e[1] == 0 else g.a].joint:
+                    continue
+                want = self.port_y[e[0], 1 - e[1]]
+                if abs(want - cy) > r - 3.0 or abs(want - self.port_y[e]) >= JOINT_GAP:
+                    continue
+                lo = self.port_y[here[i - 1]] + JOINT_GAP / 2 if i else -math.inf
+                hi = self.port_y[here[i + 1]] - JOINT_GAP / 2 if i + 1 < len(here) else math.inf
+                if lo <= want <= hi:
+                    self.port_y[e] = want
+
     # -- the plan of each line
 
     def blocked(self, y: float) -> bool:
         """True when a horizontal run at `y` through the joints would cross a joint."""
         return any(
-            abs(y - self.joint_centre_y(n.id)) < self.sizes[n.id].r + 4.0
+            abs(y - self.joint_centre_y(n.id)) < self.sizes[n.id].r + JOINT_CLEAR
             for n in self.ov.nodes
             if n.side == MIDDLE
         )
@@ -677,6 +830,23 @@ class _Builder:
             labels.append((end, gap, room))
         return _Plan(kind, gaps, tuple(labels))
 
+    def runs(self, k: int, g: WireGroup, p: _Plan) -> list[_Run]:
+        """The vertical run of line `k` in each of its gaps (`p.gaps`), with the heights at
+        which it comes in from the left and goes out to the right."""
+        ya, yb = self.port_y[k, 0], self.port_y[k, 1]
+        if p.kind == "lane":
+            lane = p.lane_y[0]
+            return [_Run((ya,), (lane,), k), _Run((lane,), (yb,), k)]
+        if p.kind == "same":  # both ends on one side of one column: a loop into the gap
+            if self.port_side(g.a, g.b) == "right":
+                return [_Run((ya, yb), (), k)]
+            return [_Run((), (ya, yb), k)]
+        return [_Run((ya,), (yb,), k)]
+
+    def touches_joint(self, k: int) -> bool:
+        g = self.ov.groups[k]
+        return self.nodes[g.a].joint or self.nodes[g.b].joint
+
     def lanes(self, plans: list[_Plan]) -> None:
         middle = [n for n in self.ov.nodes if n.side == MIDDLE]
         bottom = max((self.top[n.id] + self.sizes[n.id].h for n in middle), default=0.0)
@@ -695,16 +865,15 @@ class _Builder:
         self.channel_x = {}
         groups = self.ov.groups
         rooms: dict[tuple[int, str], float] = defaultdict(float)
-        runs: dict[int, list[tuple[float, float, int]]] = defaultdict(list)
+        runs: dict[int, list[_Run]] = defaultdict(list)
         for k, (g, p) in enumerate(zip(groups, plans, strict=True)):
             w = label_width(g)
             for _end, gap, part in p.labels:
                 rooms[gap, part] = max(rooms[gap, part], w)
-            ya, yb = self.port_y[k, 0], self.port_y[k, 1]
-            ys = (ya, p.lane_y[0]) if p.kind == "lane" else (ya, yb)
-            for n, gap in enumerate(p.gaps):
-                pair = ys if n == 0 else ((p.lane_y[0], yb) if p.kind == "lane" else ys)
-                runs[gap].append((min(pair), max(pair), k))
+            for gap, run in zip(p.gaps, self.runs(k, g, p), strict=True):
+                runs[gap].append(run)
+        middle = next((c for c, col in enumerate(self.cols) if col[0].side == MIDDLE), None)
+        clear = max((self.sizes[n.id].r for n in self.ov.nodes if n.joint), default=0.0)
         last = len(self.cols) - 1
         x = MARGIN
         for gap in range(-1, last + 1):
@@ -713,27 +882,50 @@ class _Builder:
                 self.col_x.append(x)
                 self.box_w.append(max(self.sizes[n.id].w for n in col))
                 faces = [self.sizes[n.id].fw for n in col if self.sizes[n.id].fw]
-                room = max(faces) + FACE_GAP if faces and col[0].side != MIDDLE else 0.0
-                self.face_room.append(room)
-                self.col_w.append(self.box_w[-1] + room)
+                if self.below:  # the faces under the boxes: the column as wide as the widest
+                    self.face_room.append(0.0)
+                    self.col_w.append(max([self.box_w[-1], *faces]))
+                else:
+                    room = max(faces) + FACE_GAP if faces and col[0].side != MIDDLE else 0.0
+                    self.face_room.append(room)
+                    self.col_w.append(self.box_w[-1] + room)
                 x += self.col_w[-1]
             used = runs.get(gap, [])
             left, right = rooms.get((gap, "left"), 0.0), rooms.get((gap, "right"), 0.0)
             between = 0 <= gap < last
             more = extra if between else 0.0
             start = x + LABEL_PAD + (left + LABEL_PAD if left else 0.0) + more / 2
-            for j, (_lo, _hi, k) in enumerate(sorted(used)):
-                self.channel_x[k, gap] = start + j * CHANNEL_GAP
-            need = start - x + max(len(used) - 1, 0) * CHANNEL_GAP + LABEL_PAD + more / 2
+            # the joints left of the gap (after) or right of it (before)
+            side = None if middle is None else {middle: "after", middle - 1: "before"}.get(gap)
+            end = self.channels(gap, used, x, start, clear if side else 0.0, side)
+            need = end - x + LABEL_PAD + more / 2
             need += right + LABEL_PAD if right else 0.0
             if between or used or left or right:
                 x += max(need, GAP_MIN + more) if between else need
         self.width = x + MARGIN
 
+    def channels(
+        self, gap: int, used: list[_Run], x: float, start: float, clear: float, side: str | None
+    ) -> float:
+        """The x of each vertical run of gap `gap` (which starts at `x`; the first run at
+        `start`), in `channel_order`; returns where the runs end. A run of a line that does not
+        enter a joint keeps `clear` (a joint radius) from the joint column on `side` (`after`:
+        the joints are left of the gap, `before`: right of it), so that its bends never sit at
+        a joint (VIS4-08)."""
+        prev, end = -math.inf, start
+        for run in channel_order(used):
+            free = not self.touches_joint(run.k)
+            at = max(start, prev + CHANNEL_GAP)
+            if free and side == "after":
+                at = max(at, x + clear)
+            self.channel_x[run.k, gap] = prev = at
+            end = max(end, at + (clear if free and side == "before" else 0.0))
+        return end
+
     def natural_height(self, plans: list[_Plan]) -> float:
         bottoms = [self.top[n.id] + self.sizes[n.id].block_h for n in self.ov.nodes]
         bottoms += [p.lane_y[0] for p in plans if p.lane_y]
-        return max(bottoms, default=0.0) + MARGIN + LEGEND_ROOM
+        return max(bottoms, default=0.0) + MARGIN + self.room
 
     # -- the places and the routes
 
@@ -741,8 +933,8 @@ class _Builder:
         c = self.col_of[n.id]
         if n.side == MIDDLE:
             return self.col_x[c] + (self.col_w[c] - self.sizes[n.id].w) / 2
-        if n.side == NEAR:
-            return self.col_x[c] + self.face_room[c]
+        if n.side == NEAR:  # against the gap that its lines go into
+            return self.col_x[c] + self.col_w[c] - self.box_w[c]
         return self.col_x[c]
 
     def place(self, n: Node) -> Place:
@@ -750,7 +942,10 @@ class _Builder:
         x, y = self.box_x(n), self.top[n.id]
         w = size.w if n.joint else self.box_w[c]
         face_box = None
-        if size.fw:
+        if size.fw and self.below:  # under the box, on the side of its lines
+            fx = x + w - size.fw if n.side == NEAR else x
+            face_box = (fx, y + size.h + FACE_GAP, size.fw, size.fh)
+        elif size.fw:
             fx = x - FACE_GAP - size.fw if n.side == NEAR else x + w + FACE_GAP
             face_box = (fx, y, size.fw, size.fh)
         return Place(n, x, y, w, size.h, size.face, face_box, size.no_rows)
@@ -791,9 +986,7 @@ class _Builder:
             self.ends[g.b, self.port_side(g.b, g.a)].append((k, 1))
         self.sizes = {n.id: self.size(n) for n in ov.nodes}
         self.stack()
-        self.place_ports()
-        plans = [self.plan(k, g) for k, g in enumerate(ov.groups)]
-        self.lanes(plans)
+        plans = self.ports_and_plans()
         self.columns(plans)
         if self.aspect:  # widen the gaps until the picture has the shape of the page
             height = self.natural_height(plans)
@@ -807,7 +1000,10 @@ class _Builder:
             self.route(k, g, p, by_id)
             for k, (g, p) in enumerate(zip(ov.groups, plans, strict=True))
         )
-        bottoms = [p.y + max(p.height, p.face_box[3] if p.face_box else 0.0) for p in places]
+        bottoms = [
+            max(p.y + p.height, p.face_box[1] + p.face_box[3] if p.face_box else 0.0)
+            for p in places
+        ]
         bottoms += [p.lane_y[0] for p in plans if p.lane_y]
         return Layout(ov, places, routes, self.width, max(bottoms, default=0.0) + MARGIN)
 
@@ -829,18 +1025,39 @@ def _simplified(points: list[tuple[float, float]]) -> tuple[tuple[float, float],
     return tuple(out)
 
 
-def layout(ov: Overview, faces: bool = False, aspect: float | None = None) -> Layout:
+def layout(
+    ov: Overview, faces: bool = False, aspect: float | None = None, room: float = LEGEND_ROOM
+) -> Layout:
     """The places of the overview (see the module text). `faces`: room for the pin face of each
-    connector beside its box (the PDF); the Workbench shows the face in the Inspector. `aspect`:
-    the width over the height of the page; the gaps between the columns widen until the picture
-    (with room for a legend) is that wide, and a picture that is wider than the page gets more
-    room between its lines and boxes (at most MAX_STRETCH times), so that it fills the page."""
-    lay = _Builder(ov, faces, aspect).build()
-    height = lay.height + LEGEND_ROOM
-    if aspect and lay.width / height > aspect * 1.02:
-        # wider than the page: more room between the lines of a box and between the boxes
-        stretch = min(lay.width / (aspect * height), MAX_STRETCH)
-        lay = _Builder(ov, faces, aspect, stretch).build()
+    connector (the PDF); the Workbench shows the face in the Inspector. `aspect`: the width over
+    the height of the page, and `room` the height kept under the picture for its legend. The
+    picture is laid out for the room of the page (VIS4-07: before, a wide picture was fitted by
+    its width and left a third of the sheet empty): a picture that is wider than the page gets
+    more room between its lines and boxes (at most MAX_STRETCH times) until it has the shape of
+    the page, and one that is taller gets wider gaps between its columns. With faces, the faces
+    sit beside their boxes or under them, whichever lets the picture be printed larger."""
+    if not aspect:
+        return _Builder(ov, faces).build()
+    best: tuple[float, Layout] | None = None
+    for below in (False, True) if faces else (False,):
+        lay = _filled(ov, faces, aspect, below, room)
+        scale = min(aspect / lay.width, 1.0 / (lay.height + room))  # the size on the page
+        if best is None or scale > best[0] * 1.01:
+            best = (scale, lay)
+    assert best is not None
+    return best[1]
+
+
+def _filled(ov: Overview, faces: bool, aspect: float, below: bool, room: float) -> Layout:
+    """The layout with more room between lines and boxes until it has the shape of the page."""
+    stretch = 1.0
+    lay = _Builder(ov, faces, aspect, stretch, below, room).build()
+    for _ in range(FILL_ROUNDS):
+        ratio = lay.width / (lay.height + room)
+        if ratio <= aspect * 1.02 or stretch >= MAX_STRETCH:
+            break
+        stretch = min(stretch * ratio / aspect, MAX_STRETCH)
+        lay = _Builder(ov, faces, aspect, stretch, below, room).build()
     return lay
 
 
@@ -851,6 +1068,7 @@ def label_width(g: WireGroup) -> float:
 
 __all__ = [
     "CLASSES",
+    "CLASS_MARKS",
     "CLASS_WORDS",
     "FAR",
     "INSERT_UNKNOWN",

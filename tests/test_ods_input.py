@@ -251,13 +251,17 @@ def test_one_reader_reads_every_ods_input() -> None:
         } | {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
         assert "hds.odf_read" in imported, name
         assert not imported & {"zipfile", "zlib", "defusedxml", "defusedxml.ElementTree"}, name
+    texts: dict[str, str] = {}  # the package hds.ods.verify (R108) counts as one holder
+    for p in src.rglob("*.py"):
+        name = p.relative_to(src).as_posix()
+        name = "ods/verify" if name.startswith("ods/verify/") else name
+        texts[name] = texts.get(name, "") + p.read_text(encoding="utf-8")
     holders = sorted(
-        p.relative_to(src).as_posix()
-        for p in src.rglob("*.py")
-        if "opendocument:xmlns:table" in p.read_text(encoding="utf-8")
-        and "fromstring" in p.read_text(encoding="utf-8")
+        name
+        for name, text in texts.items()
+        if "opendocument:xmlns:table" in text and "fromstring" in text
     )
-    assert holders == ["odf_read.py", "ods/verify.py"]
+    assert holders == ["odf_read.py", "ods/verify"]
 
 
 def test_the_device_table_and_the_wire_list_give_the_same_error_texts(tmp_path: Path) -> None:

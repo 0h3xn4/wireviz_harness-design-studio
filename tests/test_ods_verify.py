@@ -17,7 +17,8 @@ import pytest
 
 from hds.adapter import HarnessView, load_harness, view_of
 from hds.meta import ConnectorMeta
-from hds.ods import TO_FILL, verify, verify_plan, write_plan
+from hds.ods import TO_FILL, verify_plan, write_plan
+from hds.ods.verify.checking import _check
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = ROOT / "tests" / "fixtures" / "bench.yml"
@@ -145,7 +146,7 @@ def test_a_plan_of_another_harness_is_found(plan: Path, bench: HarnessView) -> N
     meta = replace(bench.meta, connectors=dict(bench.meta.connectors))
     meta.connectors["J2"] = ConnectorMeta(part_id="CONN-EX-02", length_to="face")
     other = replace(bench, meta=meta)
-    problems = verify._check(plan, other)  # every problem, not the first 50
+    problems = _check(plan, other)  # every problem, not the first 50
     assert any("length to: face" in p for p in problems)
     assert any(f"expected 'face', found '{TO_FILL}'" in p for p in problems)
 
@@ -251,9 +252,12 @@ def test_a_manifest_that_lists_other_entries_is_found(plan: Path, bench: Harness
 
 
 def test_the_verifier_imports_nothing_of_the_writer() -> None:
-    tree = ast.parse((ROOT / "src" / "hds" / "ods" / "verify.py").read_text(encoding="utf-8"))
-    modules = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module} | {
-        a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names
-    }
-    assert not {m for m in modules if m.startswith(("hds.ods.plan", "hds.ods.odf"))}
-    assert not any(isinstance(n, ast.ImportFrom) and n.level for n in ast.walk(tree))
+    files = sorted((ROOT / "src" / "hds" / "ods" / "verify").glob("*.py"))  # the package (R108)
+    assert len(files) > 1
+    for path in files:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        modules = {
+            n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module
+        } | {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        assert not {m for m in modules if m.startswith(("hds.ods.plan", "hds.ods.odf"))}, path
+        assert not any(isinstance(n, ast.ImportFrom) and n.level for n in ast.walk(tree)), path
