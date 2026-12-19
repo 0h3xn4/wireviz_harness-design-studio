@@ -70,8 +70,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QResizeEvent, QUndoStack
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QKeySequence, QResizeEvent, QShortcut, QUndoStack
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -152,8 +152,17 @@ class BlockEditor(EditorActions):
         self._carrying = False  # the question of a rename is open (R43)
         self.save_error = None  # why the last write failed (None: saved)
         self.stamp = None  # the file as read or written last
+        self.disk_text = None  # the diagram as read or written last: a step back to it is no write
         self.last_message = ""
         self.cut_record = None  # the last Cut, for the Paste that brings its links back (R87)
+        # a run of arrow keys (R86): one undo step, written when the keys stop
+        self._nudge_step = None
+        self._nudge_at = -1
+        self._nudge_sum = (0.0, 0.0)
+        self._nudge_pushing = False
+        self._nudge_timer = QTimer(self)
+        self._nudge_timer.setSingleShot(True)
+        self._nudge_timer.timeout.connect(self.end_nudge)
         theme = current_theme()
 
         self.canvas = BlockCanvas()
@@ -232,6 +241,14 @@ class BlockEditor(EditorActions):
         self.canvas.ground_link_requested.connect(self.link_to_ground)
         self.canvas.name_requested.connect(self.activate)
         self.canvas.message.connect(self.show_message)
+        # the keyboard (R86): arrows move, Enter goes to the Properties, Esc there comes back
+        self.canvas.nudge_requested.connect(self.nudge)
+        self.canvas.nudge_ended.connect(self.end_nudge)
+        self.canvas.properties_requested.connect(self.properties.focus_name)
+        self.canvas.link_selected_action = self.actions_["link_selected"]
+        back = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.properties)
+        back.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        back.activated.connect(self.canvas.setFocus)
         self.canvas.highlight_end_requested.connect(lambda: self.set_highlight(None))
         self.canvas.item_actions = [
             *(self.actions_[k] for k in ("cut", "copy", "delete", "copies")),
@@ -253,7 +270,7 @@ class BlockEditor(EditorActions):
             self.actions_[k] for k in ("fold", "unfold", "export_subsystem")
         ]
         self.canvas.unfold_requested.connect(lambda name: self.unfold([name]))
-        self.canvas.block_actions = [self.actions_["add_port"]]
+        self.canvas.block_actions = [self.actions_[k] for k in ("add_port", "link_selected")]
         self.canvas.port_actions = [self.actions_[k] for k in ("edit_port", "remove_port")]
         self.canvas.link_actions = [
             self.actions_[k] for k in ("add_bend", "straighten", "redundant_pair", "unpair")

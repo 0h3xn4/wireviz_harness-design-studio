@@ -111,6 +111,9 @@ ICONS = {
     "unfold": "unfold",
     "unfold_all": "unfold-all",
     "link": "link",
+    "link_selected": "link-selected",
+    "next_block": "next-block",
+    "previous_block": "previous-block",
     "zoom_in": "zoom-in",
     "zoom_out": "zoom-out",
     "fit": "fit",
@@ -131,6 +134,37 @@ ICON_ONLY_FIRST = (
     "check",
     "open_harness",
 )  # well-known icons: text goes first
+
+
+CHECK_HEAD_NAMED = 3  # the findings named in the first line of the Check, the rest counted
+
+
+def check_head(found: Sequence[tuple[str, str]]) -> str:
+    """The first line of the Check of the System tab (VIS3-08): how many errors and warnings
+    were found, errors first, and the short names of the first ones ("1 warning:
+    box-connector-shared PCDU J2"); that nothing was found when `found` is empty."""
+    if not found:
+        return S.BLK_CHECK_NOTHING
+    errors = [name for sev, name in found if sev == "error"]
+    warnings = [name for sev, name in found if sev != "error"]
+    counts = []
+    if errors:
+        counts.append(S.BLK_CHECK_ERRORS.format(n=len(errors), s="" if len(errors) == 1 else "s"))
+    if warnings:
+        k = len(warnings)
+        counts.append(S.BLK_CHECK_WARNINGS.format(n=k, s="" if k == 1 else "s"))
+    names = [*errors, *warnings]
+    text = ", ".join(names[:CHECK_HEAD_NAMED])
+    if len(names) > CHECK_HEAD_NAMED:
+        text += S.BLK_CHECK_HEAD_MORE.format(n=len(names) - CHECK_HEAD_NAMED)
+    return S.BLK_CHECK_HEAD.format(counts=" and ".join(counts), names=text)
+
+
+def picture_filter(name: str) -> str:
+    """The file type of the picture export dialog that fits the suffix of `name`: SVG, PNG or
+    the A3 PDF (`S.BLK_EXPORT_FILTER`); SVG for any other name."""
+    suffix = Path(name).suffix.lower()
+    return {".png": S.BLK_EXPORT_PNG, ".pdf": S.BLK_EXPORT_PDF_A3}.get(suffix, S.BLK_EXPORT_SVG)
 
 
 class EditorActions(DiagramFileCommands):
@@ -207,6 +241,20 @@ class EditorActions(DiagramFileCommands):
         link.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         link.toggled.connect(self.canvas.set_link_mode)
         self.canvas.addAction(link)
+        # the keyboard of the canvas (R86): Tab and Shift+Tab walk the blocks; they act on the
+        # canvas only and are greyed on a diagram without a block, so that Tab still moves the
+        # focus then. Link selected blocks takes Ctrl+Shift+L: Ctrl+L opens the Library in the
+        # whole Workbench, and one key never means two things
+        for key, back, keys in (
+            ("next_block", False, "Tab"),
+            ("previous_block", True, "Shift+Tab"),
+        ):
+            walk = a(key, lambda b=back: self.canvas.walk(b), keys)  # type: ignore[misc]
+            walk.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            self.canvas.addAction(walk)
+        pair = a("link_selected", lambda: self.link_selected(), "Ctrl+Shift+L")
+        pair.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.addAction(pair)
         a("zoom_in", self.canvas.zoom_in)
         a("zoom_out", self.canvas.zoom_out)
         a("fit", self.canvas.fit)
@@ -250,8 +298,17 @@ class EditorActions(DiagramFileCommands):
         self.link_type.setToolTip(S.BLK_LINK_TYPE)
         self.add_menu = QMenu(S.BLK_MENU_ADD, self)
         self.add_menu.setObjectName("block_menu_add")
-        for key in ("add_flight", "add_egse", "add_gse", "add_facility", "add_subsystem", "link"):
+        for key in (
+            "add_flight",
+            "add_egse",
+            "add_gse",
+            "add_facility",
+            "add_subsystem",
+            "link",
+            "link_selected",
+        ):
             self.add_menu.addAction(self.actions_[key])
+        self.add_menu.setToolTipsVisible(True)  # a greyed Link selected blocks says why (R86)
         self.add_menu.addSeparator()
         self.add_menu.addAction(self.actions_["copies"])
         self.add_menu.addAction(self.actions_["add_port"])
@@ -301,6 +358,8 @@ class EditorActions(DiagramFileCommands):
         "paste",
         "delete",
         "select_all",
+        "next_block",
+        "previous_block",
         ALIGN,
         FOLD,
         "right_angle",
@@ -533,9 +592,10 @@ class EditorActions(DiagramFileCommands):
 
     def _picture_file(self, title: str, start: str) -> tuple[str, str] | None:
         """The file the user names for a picture, and the sheet of a PDF (the filter chosen:
-        A4 only when the A4 filter was chosen)."""
+        A4 only when the A4 filter was chosen). The file type shown at first is the one of the
+        suffix of `start` (VIS3-06: a proposed .pdf with the SVG type let a dialog rewrite it)."""
         name, picked = QFileDialog.getSaveFileName(
-            self, title, str(self.folder / start), S.BLK_EXPORT_FILTER
+            self, title, str(self.folder / start), S.BLK_EXPORT_FILTER, picture_filter(start)
         )
         if not name:
             return None
@@ -678,11 +738,16 @@ class EditorActions(DiagramFileCommands):
     # ---- the check -------------------------------------------------------------------------
     def check_text(self) -> str:
         """The problems of the diagram, then the harnesses of the folder against it, then the
-        harnesses tied by name only that Tie by id… can tie by id (R54)."""
+        harnesses tied by name only that Tie by id… can tie by id (R54). The first line counts
+        every error and warning found in all parts and names the first ones, so that a warning
+        far down the list is not missed; "no problem" is said only when nothing was found
+        (VIS3-08)."""
         self.ties = None
         library = self.library_devices() if self.diagram.library_links() else None
         known = self.known_requirements() if self.diagram.items_with_reqs() else None
         problems = self.diagram.check(library or None, known)
+        # every finding of all parts as (severity, short name), for the first line
+        found: list[tuple[str, str]] = [(p.severity, f"{p.code} {p.target}") for p in problems]
         lines = [S.BLK_CHECK_DIAGRAM]
         lines += [p.text() for p in problems] or [S.BLK_CHECK_CLEAN]
         lines += ["", S.BLK_CHECK_HARNESSES]
@@ -702,15 +767,22 @@ class EditorActions(DiagramFileCommands):
                 result = verify(self.diagram, views)
             except (OSError, ValueError) as exc:
                 lines.append(S.BLK_CHECK_UNREADABLE.format(error=exc))
+                found.append(("warning", S.BLK_CHECK_HEAD_UNREAD))
             else:
                 lines.append(result.text().rstrip("\n"))
-                lines += self._ports_not_on_device(result)
+                found += [(f.severity, f"{f.code} {f.target}") for f in result.findings]
+                missing = self._ports_not_on_device(result)
+                lines += missing
+                found += [("warning", S.BLK_CHECK_HEAD_PORT)] * len(missing)
                 self.ties = offer_ties(self.folder, self.diagram, views, result)
                 lines += self._tie_lines(self.ties)
         shared = shared_tracks(self.diagram)
         if shared:
             lines += ["", *(S.BLK_CHECK_SHARED.format(a=a, b=b, at=at) for a, b, at in shared)]
-        return "\n".join(lines)
+            found += [("warning", S.BLK_CHECK_HEAD_SHARED.format(a=a, b=b)) for a, b, _ in shared]
+        if not problems and found:  # the diagram is fine, the harnesses are not
+            lines[lines.index(S.BLK_CHECK_CLEAN)] = S.BLK_CHECK_DIAGRAM_CLEAN
+        return "\n".join([check_head(found), "", *lines])
 
     @staticmethod
     def _tie_lines(offer: TieOffer) -> list[str]:

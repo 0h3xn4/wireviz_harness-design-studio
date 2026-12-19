@@ -4,7 +4,7 @@
 frame or link (also one dropped on empty ground), Add copies…, Insert subsystem…, a rename and
 the sidecars that follow it, delete (asking first for a link that a harness builds), Select all,
 Align, one change on several selected items (R69), Copy, Cut, Paste, the lines and their bend
-points. Each is one undo step (a layer of
+points, the arrow keys and Link selected blocks (R86). Each is one undo step (a layer of
 `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`)."""
 
 from __future__ import annotations
@@ -32,6 +32,20 @@ from hds.gui.carry_dialog import files_text
 
 CLIP_MARK = "#hds-blocks-part\n"  # the first line of copied blocks on the clipboard
 NAMES_SHOWN = 20  # the status bar names this many items of a change on several, then "and n more"
+NUDGE_PAUSE = 800  # ms without an arrow key that end a run of them (one undo step, R86)
+
+
+def nudge_where(dx: float, dy: float) -> str:
+    """How far a run of arrow keys moved, in grid steps: "3 right, 1 down" (R86)."""
+    steps = []
+    for v, plus, minus in (
+        (dx, S.BLK_NUDGE_RIGHT, S.BLK_NUDGE_LEFT),
+        (dy, S.BLK_NUDGE_DOWN, S.BLK_NUDGE_UP),
+    ):
+        n = round(v / block_edit.GRID)
+        if n:
+            steps.append((plus if n > 0 else minus).format(n=abs(n)))
+    return ", ".join(steps) or S.BLK_NUDGE_BACK
 
 
 def names_text(names: Sequence[str]) -> str:
@@ -246,6 +260,61 @@ class CanvasCommands(EditorBase):
         self.show_message(S.BLK_LINKED.format(id=iid, a=a, b=b))
         self.properties.focus_name()
         return iid
+
+    def link_selected(self) -> str | None:
+        """Diagram > Add > Link selected blocks (Ctrl+Shift+L, R86): with exactly two blocks
+        selected, a link from the first selected to the second, of the type of the toolbar, as
+        a drag adds it (one undo step, the link selected with the cursor in its Name). Else
+        nothing, and the status bar says what to select."""
+        keys = self.canvas.selected
+        if len(keys) != 2 or any(kind_of(k) != "block" for k in keys):
+            self.show_message(self.link_selected_why())
+            return None
+        return self.link(name_of(keys[0]), name_of(keys[1]))
+
+    def nudge_open(self) -> bool:
+        """True while a run of arrow keys is open: its step is the last one of the undo stack
+        and was not undone."""
+        stack = self.undo_stack
+        return self._nudge_step is not None and stack.index() == stack.count() == self._nudge_at
+
+    def nudge(self, names: list[str], dx: float, dy: float) -> bool:
+        """Move the blocks and frames `names` by (dx, dy): an arrow key on the canvas (R86).
+        The presses of one run (until another key, a click, the focus elsewhere or
+        `NUDGE_PAUSE` ms without one) are one undo step, written once when the run ends
+        (`DiagramFileCommands.end_nudge`); the status bar says what moved and how far in all,
+        and that one Ctrl+Z takes the run back. Nothing changes its subsystem
+        (`block_edit.nudge`)."""
+        if self.read_only:
+            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            return False
+        after = block_edit.nudge(self.diagram, names, dx, dy)
+        if after == self.diagram:
+            return False
+        if self.nudge_open():
+            assert self._nudge_step is not None
+            self._nudge_step.after = after
+            self._show(after, None)
+        else:  # a new run (an earlier one is written: the stack changed since)
+            self.forget_nudge()
+            self._nudge_step = DiagramStep(self, self.diagram, after, S.BLK_UNDO_MOVE)
+            self._nudge_sum = (0.0, 0.0)
+            self._nudge_pushing = True  # the first press: written when the run ends
+            try:
+                self.undo_stack.push(self._nudge_step)
+            finally:
+                self._nudge_pushing = False
+            self._nudge_at = self.undo_stack.index()
+        sx, sy = self._nudge_sum = (self._nudge_sum[0] + dx, self._nudge_sum[1] + dy)
+        what = names[0] if len(names) == 1 else S.BLK_NUDGE_MANY.format(n=len(names))
+        self.show_message(S.BLK_NUDGED.format(what=what, where=nudge_where(sx, sy)))
+        self._nudge_timer.start(NUDGE_PAUSE)
+        return True
+
+    def forget_nudge(self) -> None:
+        """The run of arrow keys is over without a write (another change writes the file)."""
+        self._nudge_step = None
+        self._nudge_timer.stop()
 
     def link_to_ground(
         self, source: str, port: str | None, x: float, y: float, kind: str | None = None
@@ -755,19 +824,23 @@ class CanvasCommands(EditorBase):
             return []
         made: list[str] = []
         cut = self._cut_of(text)
-        step = block_edit.PASTE_STEP
+        # each paste goes where it lies on nothing, a move back to the old places (VIS3-01, -22)
+        dx, dy = block_edit.paste_offset(self.diagram, part, cut)
         result: list[block_edit.LinksBack | None] = [None]
 
         def edit(d: Diagram) -> Diagram:
-            out, names, back = block_edit.paste_cut(d, part, cut, step, step)
+            out, names, back = block_edit.paste_cut(d, part, cut, dx, dy)
             made[:] = names
             result[0] = back
             return block_edit.fit_frames(out)
 
-        probe, names, _ = block_edit.paste_cut(self.diagram, part, cut, step, step)
+        probe, names, _ = block_edit.paste_cut(self.diagram, part, cut, dx, dy)
         keys = [f"{'block' if probe.block(n) else 'subsystem'}:{n}" for n in names]
         if self.apply(edit, S.BLK_UNDO_PASTE.format(n=len(names)), keys):
-            self.show_message(" ".join([S.BLK_PASTED.format(n=len(made)), *back_text(result[0])]))
+            self.canvas.reveal(keys)
+            n = len(made)
+            pasted = S.BLK_PASTED.format(n=n, s="" if n == 1 else "s")
+            self.show_message(" ".join([pasted, *back_text(result[0])]))
         return made
 
     # ---- fold a subsystem (R59) ------------------------------------------------------------

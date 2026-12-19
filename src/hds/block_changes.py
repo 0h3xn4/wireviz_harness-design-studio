@@ -30,7 +30,7 @@ and `removed_words`)."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -105,6 +105,7 @@ class BlockChanges:
     rev: str
     items: tuple[ItemChange, ...]
     note: str | None = None  # why one side is empty, when it is
+    old_missing: bool = False  # the folder had no block diagram at `rev` (HF5-27)
 
     @property
     def changed(self) -> bool:
@@ -255,6 +256,7 @@ def change_marks(changes: BlockChanges) -> ChangeMarks:
         changed_keys(changes),
         removed_words(changes),
         any(c.kind == TITLE for c in changes.items),
+        changes.old_missing,
     )
 
 
@@ -302,7 +304,8 @@ def read_changes(folder: str | Path, rev: str) -> BlockChanges:
         note = f"{rev} has no {FILE_NAME} in this folder: every item is added."
     elif new is None:
         note = f"There is no {FILE_NAME} in this folder now: every item is removed."
-    return compare(folder, rev, old or Diagram(), new or Diagram(), note)
+    result = compare(folder, rev, old or Diagram(), new or Diagram(), note)
+    return replace(result, old_missing=True) if old is None else result
 
 
 def write_changes(result: BlockChanges, path: str | Path) -> Path:

@@ -33,7 +33,10 @@ Applying a list is all or nothing: the rows go into a copy of the document, and 
 changes only when no row has a problem and WireViz accepts the result. A row that matches a wire
 of the document (same ends, and the same cable when one is given) updates that wire; any other
 row adds a wire. A column that is not in the file leaves its values as they are; an empty cell
-clears the value. Nothing is filled in that the list does not hold.
+clears the value. Nothing is filled in that the list does not hold, with one exception: given
+the types of the project (`types`), a wire that has no colour after its row and ends on a pin of
+a connector with a pigtail colour code (sidecar `pigtail`, roadmap R94) gets the colour of that
+pin from the code (`hds.pigtail.fill_wire`); a colour that the row gives is kept.
 
 `rename_signals` applies the project signal map (`config/naming.json` `signal_map`, team name ->
 project name) to the rows before they are applied, and lists each rename. Without the file (or
@@ -54,7 +57,9 @@ from hds.adapter import HarnessError
 from hds.config import colour_code
 from hds.meta import MetaError
 from hds.odf_read import OdsError, ods_rows
+from hds.pigtail import fill_wire
 from hds.pins import PinSpecError, check_dashes, range_items
+from hds.vocabulary import Types
 from hds.yaml_writer import (
     DocError,
     HarnessDoc,
@@ -159,6 +164,7 @@ class WireImport:
     problems: list[str]
     added: int = 0
     updated: int = 0
+    filled: int = 0  # wires that got the colour of their pigtail pin (R94)
 
     @property
     def ok(self) -> bool:
@@ -663,11 +669,12 @@ class _RowApply:
     """The rows applied one after the other to `work`, a copy of the document: the wires that
     rows have matched or added, the gauge and length that rows gave each cable, the counts."""
 
-    def __init__(self, work: HarnessDoc) -> None:
+    def __init__(self, work: HarnessDoc, types: Types | None = None) -> None:
         self.work = work
+        self.types = types  # the pigtail colour codes of the project (R94); None: no fill
         self.seen: dict[tuple[str, str], tuple[str, int]] = {}  # (cable, key) -> (value, row)
         self.taken: set[tuple[str, int]] = set()
-        self.added = self.updated = 0
+        self.added = self.updated = self.filled = 0
 
     def apply(self, row: WireRow) -> None:
         """Match the row to a wire (by its ends, and its cable when given) and change that wire,
@@ -691,6 +698,8 @@ class _RowApply:
             self.added += 1
         self.taken.add(target)
         self._one_value_per_cable(row, target[0])
+        if self.types is not None and fill_wire(work, self.types, *target) is not None:
+            self.filled += 1
 
     def _update(self, found: tuple[str, int], wanted: Mapping[str, str]) -> None:
         """Set the values of the matched wire that differ from the wanted ones."""
@@ -727,10 +736,11 @@ class _RowApply:
                 )
 
 
-def apply_rows(doc: HarnessDoc, rows: Sequence[WireRow]) -> WireImport:
+def apply_rows(doc: HarnessDoc, rows: Sequence[WireRow], types: Types | None = None) -> WireImport:
     """Apply the rows to `doc`, all or nothing (see the module). The result names every problem;
-    `doc` changes only when there is none."""
-    run = _RowApply(doc.copy())
+    `doc` changes only when there is none. With `types`, a wire without a colour on a pigtail pin
+    gets the colour of its code (R94)."""
+    run = _RowApply(doc.copy(), types)
     problems: list[str] = []
     for row in rows:
         try:
@@ -747,7 +757,7 @@ def apply_rows(doc: HarnessDoc, rows: Sequence[WireRow]) -> WireImport:
         return WireImport(problems)
     doc.data = run.work.data
     doc.meta = run.work.meta
-    return WireImport([], run.added, run.updated)
+    return WireImport([], run.added, run.updated, run.filled)
 
 
 def rename_signals(

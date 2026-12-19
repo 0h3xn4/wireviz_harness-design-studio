@@ -70,10 +70,12 @@ from hds.ods import (
     PlanResults,
     Sheet,
     outputs_folder,
+    plan_path,
     plan_results,
     results_summary,
     table_sheet,
     tables_ods,
+    written_results,
 )
 from hds.provenance import OutputCheck, check_outputs, file_label, provenance_path, view_inputs
 from hds.vocabulary import HarnessField, field_text
@@ -416,31 +418,64 @@ def revision_of(view: HarnessView) -> str | None:
     return key or None
 
 
-def _outputs(view: HarnessView, folder: Path) -> tuple[str, tuple[str, ...]]:
-    """The output state of `view` from its provenance file in `folder`, and why."""
+@dataclass(frozen=True)
+class OutputState:
+    """The state of the outputs of one harness in its outputs folder, the same for `drc
+    --project` and `export --project` (HF5-05): `state` (one of the words above), `notes` (why),
+    `changed` (the outputs that an export would replace: changed after the export, or the plan
+    with written test results) and `filled` (the written test results of the plan). The status
+    table adds a note on `filled`; `export --project` says it in its own words."""
+
+    state: str
+    notes: tuple[str, ...] = ()
+    changed: tuple[str, ...] = ()
+    filled: int = 0
+
+
+def output_state(view: HarnessView, folder: Path) -> OutputState:
+    """The state of the outputs of `view` in `folder`, from its provenance file. A plan with
+    written test results alone is test records, not a changed output: `current`, with a note
+    on its results. An input that changed since the export (`stale`: export again) is shown
+    before an output changed by hand (`modified`), whose note stays."""
+    plan = plan_path(folder, view.name)
+    filled = written_results(plan) or 0
     path = provenance_path(folder, view.name)
     if not path.is_file():
-        return NOT_EXPORTED, ()
+        return OutputState(NOT_EXPORTED, (), (plan.name,) if filled else (), filled)
     try:
         check: OutputCheck = check_outputs(path, view_inputs(view))
     except (OSError, ValueError) as exc:
-        return UNREADABLE, (str(exc),)
+        return OutputState(UNREADABLE, (" ".join(str(exc).split()),), (), filled)
     notes = [*check.reasons, *check.failed]
-    if check.modified:
-        notes.append(f"modified: {', '.join(check.modified)} (changed after the export)")
+    changed = list(check.modified)
+    if filled and plan.name not in changed:
+        changed.append(plan.name)  # written results are protected also when the bytes match
+    by_hand = [f for f in check.modified if not (f == plan.name and filled)]
+    if by_hand:
+        notes.append(f"modified: {', '.join(by_hand)} (changed after the export)")
     if check.missing:
         notes.append(f"missing: {', '.join(check.missing)}")
-    if check.modified:
+    if check.reasons:
+        state = STALE
+    elif by_hand:
         state = MODIFIED
     elif check.missing:
         state = MISSING
-    elif check.reasons or check.stale:
+    elif check.stale:
         state = STALE
     elif check.failed:
         state = FAILED
     else:
         state = CURRENT
-    return state, tuple(notes)
+    return OutputState(state, tuple(notes), tuple(changed), filled)
+
+
+def _outputs(view: HarnessView, folder: Path) -> tuple[str, tuple[str, ...]]:
+    """The output state of `view` from its provenance file in `folder`, and why."""
+    found = output_state(view, folder)
+    n = found.filled
+    held = (f"its plan holds {n} written test result{'' if n == 1 else 's'}",) if n else ()
+    return found.state, (*found.notes, *held)
 
 
 @dataclass(frozen=True)

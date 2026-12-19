@@ -32,9 +32,9 @@
   },
   "rule_check": {
     "errors": 0,
-    "warnings": 6,
+    "warnings": 7,
     "waived": 0,
-    "not_checked": 40
+    "not_checked": 42
   },
   "outputs": [
     {

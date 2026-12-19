@@ -10,7 +10,7 @@ wireviz:metadata.revisions,flatsat/W101.yml,Inspector with nothing selected (the
 wireviz:metadata,flatsat/W101.yml,Inspector with nothing selected (the harness),
 wireviz:connectors,flatsat/W101.yml,"Insert > Add connector, or Insert > Devices… / Connector library…: Add to harness",library add-device
 wireviz:connectors.*.type,flatsat/W101.yml,"Inspector, select a connector: Type",
-wireviz:connectors.*.subtype,flatsat/W101.yml,"Inspector, select a connector: Subtype",
+wireviz:connectors.*.subtype,flatsat/W101.yml,"Inspector, select a connector: Subtype (female: the pin face view opens on the socket face, e.g. ADCS_J1 of W102.yml; anything else on the pin face)",
 wireviz:connectors.*.pn,flatsat/W101.yml,"Inspector, select a connector: BOM part number",
 wireviz:connectors.*.manufacturer,flatsat/W101.yml,"Inspector, select a connector: BOM manufacturer",
 wireviz:connectors.*.mpn,flatsat/W101.yml,"Inspector, select a connector: BOM manufacturer part number",
@@ -48,7 +48,7 @@ meta:connectors.*.manufacturer,flatsat/W101.meta.yaml,"Inspector, select a conne
 meta:connectors.*.depth_mm,flatsat/W101.meta.yaml,"Inspector, select a connector: Depth; or from the device in the library (Insert > Devices…)",
 meta:connectors.*.length_to,flatsat/W101.meta.yaml,"Inspector, select a connector: Length to; or from the device in the library (Insert > Devices…)",
 meta:connectors.*.max_mating_cycles,flatsat/W101.meta.yaml,"Inspector, select a connector: Mating cycles; or from the device in the library (Insert > Devices…)",
-meta:connectors.*.rows,flatsat/W101.meta.yaml,"Inspector, select a connector: Pin rows; or from the device in the library (Insert > Devices…)",
+meta:connectors.*.rows,flatsat/W101.meta.yaml,"Inspector, select a connector: Pin rows; or from the device in the library (Insert > Devices…). With rows the Inspector draws the pin face (Face, roadmap R101: in W102.yml select PCDU_J3, a pin connector, or ADCS_J1, a socket; View switches Mating face, pin side / Mating face, socket side / Wire side; click a pin to select it); a connector without rows shows No face rows given and Set rows… (to the field Pin rows)",
 meta:connectors.*.box_type,flatsat/W101.meta.yaml,"Inspector, select a connector: Box connector type; or from the device in the library (Insert > Devices…)",
 meta:connectors.*.box_gender,flatsat/W101.meta.yaml,"Inspector, select a connector: Box connector gender; or from the device in the library (Insert > Devices…)",
 meta:connectors.*.mates_device,flatsat/W101.meta.yaml,"Insert > Devices…: Add to harness (DEVICE_CONNECTOR); or Inspector, select a connector: Mates device",library add-device
@@ -62,6 +62,7 @@ meta:connectors.*.checked_sha256,flatsat/W101.meta.yaml,"Inspector, select a con
 meta:connectors.*.label,flatsat/W201.meta.yaml,"Inspector, select a connector: Label (the bench connectors: EGSE ...)",
 meta:connectors.*.reqs,flatsat/W204.meta.yaml,"Inspector, select a connector: Requirements (P2)",
 meta:connectors.*.joint,flatsat/W201.meta.yaml,"Insert > Add solder joint… (S1), or Treat as solder joint in the menu of a connector",
+meta:connectors.*.pigtail,flatsat/W104.meta.yaml,"Inspector, select a connector: Pigtail code (OBC J2: MIL-STD-681), or from the device in the library (Insert > Devices…); Apply pigtail colours in the Inspector or the menu of the connector; a new wire on a pin takes the colour of the pin",wires --import
 meta:pins,flatsat/W101.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Direction, Level, Current, Role, Termination, Contact part, Function, Description, Shared, Notes",
 meta:pins.*.*.description,flatsat/W201.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Description (SAS_OUT 2)",
 meta:pins.*.*.notes,flatsat/W201.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Notes (SAS_OUT 2)",
@@ -133,6 +134,13 @@ parts:families,flatsat/config/parts.json,"Design > Config and parts…: the key 
 parts:families.*.match,flatsat/config/parts.json,"Design > Config and parts…: parts.families, the patterns of a family (fnmatch on the contact part, WireViz mpn, WireViz type or part ID)",config --set parts.families JSON
 parts:families.*.ratings,flatsat/config/parts.json,"Design > Config and parts…: parts.families, the ratings of a family (contact_current_a)",config --set parts.families JSON
 parts:families.*.description,flatsat/config/parts.json,"Design > Config and parts…: parts.families, the optional description of a family",config --set parts.families JSON
+workmanship,flatsat/config/workmanship.json,"Design > Config and parts…: choose the profile nasa-std-8739.4a in the list next to Write profile and click Write profile; or choose the file and the key, type the value, Set",config --apply-profile nasa-std-8739.4a
+workmanship:placeholder,flatsat/config/workmanship.json,"Design > Config and parts…: choose the key workmanship.placeholder, type false, Set (the file is reviewed: the plan gets the sheet Workmanship)",config --apply-profile nasa-std-8739.4a --reviewed
+workmanship:_sources,flatsat/config/workmanship.json,"Design > Config and parts…: the field Source next to the value (workmanship._sources.references.ferrule); the profile writes the sources of its values",config --set workmanship._sources.references.ferrule TEXT
+workmanship:references,flatsat/config/workmanship.json,"Design > Config and parts…: Write profile (nasa-std-8739.4a), then the key workmanship.references.<process> (or workmanship.references as JSON), type the reference, Set (the flatsat adds IDC and ferrule)",config --set workmanship.references.ferrule TEXT
+workmanship:splice_checks,flatsat/config/workmanship.json,"Design > Config and parts…: Write profile (nasa-std-8739.4a), or the key workmanship.splice_checks, the review list as JSON, Set",config --set workmanship.splice_checks JSON
+workmanship:max_wires_per_joint,flatsat/config/workmanship.json,"Design > Config and parts…: choose the key workmanship.max_wires_per_joint, type the team's number, Set (rule joint-wire-count)",config --set workmanship.max_wires_per_joint 4
+workmanship:max_shield_wires_per_splice,flatsat/config/workmanship.json,"Design > Config and parts…: Write profile (nasa-std-8739.4a), or the key workmanship.max_shield_wires_per_splice, Set (rule shield-splice-count)",config --set workmanship.max_shield_wires_per_splice 4
 library,flatsat/config/library.json,"Design > Config and parts…: choose the file and the key, type the value, Set (the file library.json)",config --set library.KEY VALUE
 library:placeholder,flatsat/config/library.json,"Design > Config and parts…: choose the file and the key, type the value, Set",
 library:folder,flatsat/config/library.json,"Design > Config and parts…: choose the file and the key, type the value, Set; or the folder chosen in Insert > Connector library…",
@@ -150,6 +158,7 @@ types:interface_types.*.lines,flatsat/config/types.json,"Design > Types of the p
 types:harness_kinds,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Harness kinds (text, hidden)",types add harness_kinds
 types:harness_fields,flatsat/config/types.json,"Design > Types of the project…: Harness kinds, Fields…: Add… (name, unit, holds a number, harness kinds), Edit…, Rename…, Remove…",
 types:terminations,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Pin terminations (text, crimped, hidden)",types add terminations
+types:colour_codes,flatsat/config/types.json,"Design > Types of the project…: Pigtail colour codes, Add… or Edit…: text, Colours by pin (pin 1 first), Source, hidden (EX-MAKER-9); the shipped MIL-STD-681 is there too",types add colour_codes
 types:block_types.*.hidden,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Edit…, Hidden (facility); Remove… hides a shipped one",types remove
 requirements:id,flatsat/config/requirements.csv,Design > Requirements…: the column ID,
 requirements:title,flatsat/config/requirements.csv,Design > Requirements…: the column Title,
@@ -189,6 +198,7 @@ cli:types picture,flatsat/config/icons/breakout.svg,"Design > Types of the proje
 cli:types rename,flatsat/config/types.json,Design > Types of the project…: Rename…,types rename terminations ferrule crimp_ferrule flatsat
 cli:types remove,flatsat/config/types.json,Design > Types of the project…: Remove…,types remove interface_types analog flatsat
 cli:types lines,flatsat/config/types.json,"Design > Types of the project…: Interface types, Edit…: Lines it must carry",types lines can 'CAN_H, CAN_L, GND' flatsat
+cli:types code,flatsat/config/types.json,"Design > Types of the project…: Pigtail colour codes, Edit…: Colours by pin",types code EX-MAKER-9 'BK WH RD GN OG BU WHBK RDBK GNBK' flatsat
 cli:types field,flatsat/config/types.json,"Design > Types of the project…: Fields…: Add… or Edit…",types field block_types obc Power flatsat --unit W --sum
 cli:types field-rename,flatsat/system.blocks.yaml,"Design > Types of the project…: Fields…: Rename…",types field-rename block_types obc Supplier Manufacturer flatsat
 cli:types field-remove,flatsat/config/types.json,"Design > Types of the project…: Fields…: Remove…",types field-remove interface_types data Protocol --drop-values flatsat
@@ -267,6 +277,9 @@ system:select_all,-,"System tab: Select all (editing, no element of its own)",
 system:zoom_in,-,"System tab: Zoom in (editing, no element of its own)",
 system:zoom_out,-,"System tab: Zoom out (editing, no element of its own)",
 system:fit,-,"System tab: Fit to window (editing, no element of its own)",
+system:next_block,-,"System tab: Next block, Tab (selecting, no element of its own)",
+system:previous_block,-,"System tab: Previous block, Shift+Tab (selecting, no element of its own)",
+system:link_selected,flatsat/system.blocks.yaml,"System tab: select two blocks, then Diagram > Add > Link selected blocks, Ctrl+Shift+L (any link of IF-1 to IF-16, as Link makes it)",
 system:align_left,flatsat/system.blocks.yaml,System tab: Align left (the EGSE blocks in a column),
 system:align_top,flatsat/system.blocks.yaml,System tab: Align top (the units of a subsystem in a row),
 system:align_right,-,"System tab: Align right (editing, no element of its own)",

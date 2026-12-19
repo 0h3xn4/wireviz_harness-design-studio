@@ -164,6 +164,8 @@ def _change_marks(folder: Path, rev: str) -> Any:
     from hds.block_changes import change_marks, read_changes
 
     marks = change_marks(read_changes(folder, rev))
+    if marks.all_new:  # every item is outlined: say why (HF5-27)
+        _out(f"{rev} has no block diagram in this folder: every item is new.")
     _out(
         f"marking the changes since {rev}: {_count_of(len(marks.keys), 'item')} added or "
         f"changed, {len(marks.removed)} removed" + (", the title changed" if marks.title else "")

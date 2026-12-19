@@ -75,7 +75,7 @@ def test_the_stale_harnesses_are_ticked_and_exported(window: MainWindow, project
     assert [dialog.table.item(n, 0).text() for n in range(4)] == NAMES
     assert _ticked(dialog) == ["W002.yml"]
     assert dialog.table.item(1, 1).text() == "stale"
-    assert dialog.export_button.text() == S.PEXP_EXPORT.format(n=1)
+    assert dialog.export_button.text() == "Export 1 harness"
     stamp = (project / "W001.svg").stat().st_mtime_ns
     messages: list[str] = []
     window.store.message.connect(messages.append)
@@ -112,8 +112,13 @@ def test_an_unsaved_open_harness_is_skipped_and_named(window: MainWindow, projec
     assert not (project / "W001.svg").exists()
     lines = dialog.summary.toPlainText().splitlines()
     assert lines[0] == S.PEXP_UNSAVED_LINE.format(name="W001.yml")
-    assert "1 not exported, unsaved changes: W001.yml" in dialog.outcome.text()
-    assert "2 not chosen: W002.yml, W004.yml" in dialog.outcome.text()
+    # the result line counts; the names are in the summary box (VIS3-05)
+    assert "1 not exported, unsaved changes;" in dialog.outcome.text()
+    assert "2 not chosen" in dialog.outcome.text()
+    assert "W002.yml" not in dialog.outcome.text()
+    assert "W001.yml" in dialog.summary.toPlainText()
+    assert S.PEXP_NEED_AGAIN.format(n=2, need="need") in dialog.outcome.text()  # ticked again
+    assert "are ticked." not in dialog.outcome.text()
 
 
 @needs_dot
@@ -155,3 +160,52 @@ def test_a_folder_without_harnesses_says_why(window: MainWindow, tmp_path: Path)
     assert dialog.table.rowCount() == 0
     assert "There is no .yml file" in dialog.outcome.text()
     assert not dialog.export_button.isEnabled()
+
+
+# ---- visual audit 3, batch X3 ----------------------------------------------------------------
+@needs_dot
+def test_rows_that_will_ask_are_marked_and_the_root_folder_is_named(
+    window: MainWindow, project: Path
+) -> None:
+    """VIS3-17: a guarded row has the warning icon and says why; "." reads "(project folder)";
+    VIS3-16: "Export 1 harness", not "harness(es)"."""
+    _export_all(project)
+    (project / "W003.svg").write_text("<svg/>", encoding="utf-8")  # changed by hand
+    dialog = _dialog(window, project)
+    row = NAMES.index("W003.yml")
+    state = dialog.table.item(row, ProjectExportDialog.COL_STATE)
+    assert not state.icon().isNull()
+    assert S.PEXP_GUARDED_TIP in state.toolTip()
+    other = dialog.table.item(NAMES.index("W001.yml"), ProjectExportDialog.COL_STATE)
+    assert other.icon().isNull()
+    folder = dialog.table.item(row, ProjectExportDialog.COL_FOLDER)
+    assert folder.text() == S.PEXP_ROOT
+    assert dialog.export_button.text() == "Export 1 harness"
+    assert "(es)" not in dialog.outcome.text() and "is not current and is ticked" in (
+        dialog.outcome.text()
+    )
+
+
+@needs_dot
+def test_the_window_fits_its_rows_and_never_lays_text_over_the_list(
+    window: MainWindow, project: Path
+) -> None:
+    """VIS3-04: the list shows all its rows; VIS3-03: after an export the window cannot be made
+    so low that the result line or the summary box lies over the list."""
+    dialog = _dialog(window, project)
+    table = dialog.table
+    last = table.visualItemRect(table.item(table.rowCount() - 1, 0))
+    assert table.viewport().rect().contains(last)  # every row shows without scrolling
+    dialog.set_ticked(["W001.yml"])
+    dialog.export(wait=True)
+    dialog.resize(dialog.width(), 100)  # as low as the person can drag it
+    for _ in range(3):
+        window.repaint()
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.processEvents()
+    geo = [w.geometry() for w in (table, dialog.outcome, dialog.summary, dialog.export_button)]
+    for i, a in enumerate(geo):
+        for b in geo[i + 1 :]:
+            assert not a.intersects(b)
+    assert dialog.summary.height() < dialog.summary.fontMetrics().lineSpacing() * 8

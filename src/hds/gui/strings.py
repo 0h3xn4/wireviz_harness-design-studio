@@ -71,9 +71,15 @@ START_SETUP_NO_CONFIG: Final = "No config folder: many rules show not checked"
 START_SETUP_LIBRARY: Final = "Connector library: {folder}"
 START_SETUP_NO_LIBRARY: Final = "No connector library set"
 START_SETUP_LIBRARY_GONE: Final = "Connector library: {folder} is not there"
-START_SETUP_LIBRARY_BAD: Final = "config/library.json cannot be read: {error}"
+START_SETUP_LIBRARY_BAD: Final = "config/library.json cannot be read"
+START_SETUP_LIBRARY_BAD_TIP: Final = "config/library.json cannot be read: {error}"
 START_SETUP_DIAGRAM: Final = "Block diagram: system.blocks.yaml"
 START_SETUP_NO_DIAGRAM: Final = "No block diagram"
+START_SETUP_ABOVE: Final = (
+    "The project seems to be the folder above ({above}): its config folder or block diagram is "
+    "there, and this harness is in its subfolder {folder}. Open the project folder with "
+    "Block diagram…, or move the harness there."
+)
 START_SETUP_CONFIG_BUTTON: Final = "Config…"
 START_SETUP_CONFIG_TIP: Final = (
     "Open the Config window with config/ of this folder; it writes nothing until you set a "
@@ -321,16 +327,21 @@ COMMAND_SEARCH_OFF: Final = "This command is not available now: it is greyed out
 # IDs of the project folder
 GO_TO_WINDOW: Final = "Go to"
 GO_TO_PLACEHOLDER: Final = "Type a part of a name, for example W101, OBC, IF-3 or REQ-PWR"
-GO_TO_LIST: Final = "Harnesses, links, blocks, subsystems and requirements of the project"
+GO_TO_LIST: Final = (
+    "Harnesses, links, blocks, subsystems, connectors and requirements of the project"
+)
 GO_TO_ITEM: Final = "Item"
-GO_TO_WHERE: Final = "File in the project folder"
+GO_TO_WHERE: Final = "File"  # in the project folder (the line above the list)
 GO_TO_FOLDER: Final = "Project folder: {folder}"
 GO_TO_NO_PROJECT: Final = (
     "No project is open. Open a harness (File > Open…) or a block diagram (File > Block "
     "diagram…) first: Go to lists what is in its folder."
 )
 GO_TO_HINT: Final = "Enter goes to the selected item; Up and Down choose another one."
-GO_TO_NONE: Final = "Nothing in this project folder has these words."
+GO_TO_NONE: Final = (
+    "No harness, link, block, subsystem, connector or requirement of this project folder has "
+    "these words. Wires and signals: Edit > Find in the open harness."
+)
 GO_TO_MORE: Final = "The first {n} of {total} items are shown. Type more of the name to find yours."
 GO_TO_HARNESS: Final = "Harness {name}{title}{more}"
 GO_TO_TITLE_PART: Final = " – {title}"
@@ -350,8 +361,15 @@ GO_TO_REQ_HARNESS: Final = "harness {harness}"
 GO_TO_REQ_CONNECTOR: Final = "connector {cid}"
 GO_TO_REQ_WIRE: Final = "wire {wire}"
 GO_TO_NOT_TRACED: Final = "not traced, no item names it"
+GO_TO_NOT_TRACED_SOME: Final = (
+    "not traced in the files that can be read; {files} cannot be read (see its harness row)"
+)
+GO_TO_SIDECAR_BROKEN: Final = "  (sidecar cannot be read: {error})"
+GO_TO_CONNECTOR: Final = "Connector {cid} of {harness}{more}"
+GO_TO_MATES: Final = "  mates {mates}"
 GO_TO_GONE: Final = "{where} is not in the project folder any more."
 GO_TO_IS_OPEN: Final = "{name} is the open harness."
+GO_TO_SWITCHED: Final = "{shown} The System tab now shows {now} (was {was})."
 GO_TO_NO_DIAGRAM: Final = "The block diagram of {folder} cannot be shown."
 MENU_DESIGN: Final = "&Design"
 MENU_DIAGRAM: Final = "&Diagram"
@@ -717,7 +735,30 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "length_to": "Length measured to",
     "reqs": "Requirements",
     "harness_reqs": "Harness requirements",
+    "pigtail": "Pigtail code",
 }
+# the pigtail colour code of a connector (R94, hds.pigtail)
+PIGTAIL_TIP: Final = (
+    "The colour code of the factory pigtail of this connector (MIL-STD-681 or a code of your "
+    "team, Design > Types of the project…). A wire put on pin n gets colour n of the code; the "
+    "Check warns (pigtail-colour) about a wire in another colour."
+)
+APPLY_PIGTAIL: Final = "Apply pigtail colours"
+APPLY_PIGTAIL_TIP: Final = (
+    "Give every wire on this connector the colour of its pin in the pigtail colour code, in one "
+    "step (Ctrl+Z takes it back)."
+)
+UNDO_APPLY_PIGTAIL: Final = "Apply pigtail colours to {cid}"
+PIGTAIL_APPLIED: Final = (
+    "Apply pigtail colours ({code}) on {cid}: {n} wires recoloured{changes}{skipped}."
+)
+PIGTAIL_APPLIED_NONE: Final = (
+    "Apply pigtail colours ({code}) on {cid}: every wire already has its colour{skipped}."
+)
+PIGTAIL_SKIPPED: Final = "; no colour in the code for pin {pins}"
+PIGTAIL_NO_CODE: Final = (
+    "{cid} has no pigtail colour code: choose one in the Inspector (Pigtail code) first."
+)
 REQS_TIP: Final = (
     "The requirement IDs that this item serves, with a comma between them, as the requirement "
     "tool writes them (sidecar reqs). The harness plan lists them on the sheet Requirements."
@@ -964,6 +1005,7 @@ a standard to the config folder of a new project.
 The Preview tab needs Graphviz (the "dot" program)."""
 # Help > User manual (R75, hds.gui.manual_window)
 MANUAL_TITLE: Final = "User manual"
+MANUAL_PICTURE_TITLE: Final = "Picture of the user manual"
 MANUAL_SEARCH: Final = "Search the manual"
 MANUAL_CONTENTS: Final = "Contents"
 MANUAL_PAGE: Final = "Page of the manual"
@@ -979,7 +1021,7 @@ MANUAL_NOT_HERE: Final = (
     "{target} is not a page of this manual. The README is in the PDF documents of the "
     "installer packages (docs folder); the examples open with File > Open example…."
 )
-MANUAL_HITS: Final = "Sections that hold “{text}”: {n}. Enter opens the first."
+MANUAL_HITS: Final = "Sections with all the words “{text}”: {n}, best first. Enter opens the first."
 MANUAL_NO_HITS: Final = "No section holds “{text}”. Try fewer or shorter words."
 MANUAL_MISSING: Final = (
     "The pages of the manual are not installed ({folder}). The PDF documents of the "
@@ -1055,6 +1097,12 @@ WAIVE_TEXT: Final = "Rule {rule} on {target}. Write why it is acceptable."
 REASON_PLACEHOLDER: Final = "Reason (required)"
 REASON: Final = "Reason"
 WAIVE: Final = "Waive"
+WAIVE_TYPED_TITLE: Final = "Waive with the typed reason?"
+WAIVE_TYPED_TEXT: Final = (
+    "The reason for {rule} on {target} is typed but not waived. Waive it now, or discard "
+    "the typed reason?"
+)
+WAIVE_DISCARD: Final = "Discard the reason"
 REASON_MISSING: Final = "Write a reason. A waiver without a reason is not permitted."
 WAIVED_BY: Final = "Waived by"
 WAIVED_BY_PLACEHOLDER: Final = "Who accepts it (required)"
@@ -1205,15 +1253,25 @@ PEXP_TEXT: Final = (
 )
 PEXP_FOLDER: Final = "Project folder (the folder of the harnesses)"
 PEXP_COLUMNS: Final = ("Harness", "Outputs", "Output folder", "Why")
-PEXP_EXPORT: Final = "Export {n} harness(es)"
+PEXP_ROOT: Final = "(project folder)"  # the output folder is the project folder itself
+PEXP_GUARDED_TIP: Final = (
+    "Export asks first: outputs of this harness were changed after the last export, or its "
+    "plan holds written test results."
+)
+PEXP_EXPORT: Final = "Export {n} harness{es}"
 PEXP_READING: Final = "Reading the harnesses of {folder}…"
 PEXP_NO_LIST: Final = "The harnesses cannot be listed: {error}"
-PEXP_NEED: Final = "{n} of {total} harness(es) are not current and are ticked."
-PEXP_ALL_CURRENT: Final = "The outputs of all {total} harness(es) are current."
+PEXP_NEED: Final = "{n} of {total} harness{es} {are} not current and {are} ticked."
+# after an export the list is read again: the ones still not current are ticked again (VIS3-05)
+PEXP_NEED_AGAIN: Final = "{n} still {need} an export (ticked again)."
+PEXP_ALL_CURRENT: Final = "The outputs of all {total} harness{es} are current."
+# some are not current but none is ticked: unreadable, or open with unsaved changes (HF5-18)
+PEXP_SOME_CURRENT: Final = "The outputs of {n} of {total} harness{es} are current."
+PEXP_CANNOT_READ: Final = "Cannot be read, so not exported: {names}."
 PEXP_UNSAVED: Final = "{name} has changes that are not saved: save it first to export it."
 PEXP_STATE_UNSAVED: Final = "unsaved changes"
 PEXP_UNSAVED_LINE: Final = "{name}: not exported, it has changes that are not saved"
-PEXP_FILLED: Final = "its plan holds {n} written test result(s)"
+PEXP_FILLED: Final = "its plan holds {n} written test result{s}"
 PEXP_RUNNING: Final = "Exporting {name} ({k} of {n})…"
 PEXP_SUMMARY: Final = "What the last export did"
 PEXP_STOPPED: Final = "The export stopped: {error}"
@@ -1222,9 +1280,9 @@ PEXP_CANCELLED: Final = "Nothing was exported."
 PEXP_REPLACE_TITLE: Final = "Replace changed outputs?"
 PEXP_REPLACE_TEXT: Final = (
     "The export replaces these files:\n{files}\n\nA plan with written test results is kept "
-    "as <name>.results-<date>.ods next to it. Save a copy of any other changed file first."
+    "as <name>.results\u2011<date>.ods next to it. Save a copy of any other changed file first."
 )
-PEXP_HOLDS: Final = "{name} holds {n} written test result(s)"
+PEXP_HOLDS: Final = "{name} holds {n} written test result{s}"
 PEXP_CHANGED: Final = "{name} was changed after the last export"
 PEXP_REPLACE_GO: Final = "Replace and keep copies"
 PEXP_REPLACE_OTHERS: Final = "Export the others"
@@ -1284,6 +1342,12 @@ ASK_YML_TEXT: Final = (
     "The folder holds a different {name}. The export replaces it with the harness of the editor."
 )
 ASK_YML_GO: Final = "Replace it"
+# the Export window on a folder that is not the one of the last export (HF5-04)
+EXPORT_LAST_ELSEWHERE: Final = (
+    "The last export of {name} is in {folder} (its plan holds {n} written test result(s)). "
+    "Export there to keep one set of outputs: the project status and the trace matrix read "
+    "that folder."
+)
 OUTPUTS_UNCHECKED: Final = "The outputs in this folder cannot be checked: {error}"
 OUTPUTS_CURRENT: Final = "The {n} outputs in this folder are current."
 OUTPUTS_OUT_OF_DATE: Final = "The outputs in this folder are out of date ({first}). Export again."
@@ -1305,7 +1369,8 @@ WRITE_PROFILE_TIP: Final = (
 PROFILE: Final = "Profile"
 PROFILE_TIP: Final = (
     "ecss-q-st-30-11c: derating and segregation values of ECSS-Q-ST-30-11C. mil-dtl-83513: the "
-    "family Micro-D (MIL-DTL-83513) in parts.json, 3 A per contact."
+    "family Micro-D (MIL-DTL-83513) in parts.json, 3 A per contact. nasa-std-8739.4a: the "
+    "workmanship references of NASA-STD-8739.4A (with Change 2) in workmanship.json."
 )
 IMPORT_PARTS: Final = "Import parts…"
 KEY: Final = "Key"
@@ -1356,7 +1421,7 @@ IMPORT_SUMMARY: Final = "Parts: {counts}."
 IMPORT_LEFT_OUT: Final = " {n} rows were left out. First: {first}"
 LIBRARY_RECORD: Final = "Parts library: {record}."
 LIBRARY_NOT_STATED: Final = "not stated (_library)"
-LAST_IMPORT: Final = " Last import: {file}, SHA-256 {sha}…{more}."
+LAST_IMPORT: Final = " Last import: {file}, SHA-256 starting {sha}{more}."
 N_IMPORTS: Final = " ({n} imports)"
 
 # Find
@@ -1963,6 +2028,39 @@ CONNECTOR_NOTES: Final = "Notes"
 CONNECTOR_NOTES_TIP: Final = "The WireViz notes of the connector, drawn below it."
 PINS_HEADING: Final = "Pins"
 PIN_PANEL_NAME: Final = "Pins of {cid}"
+# the pin face view of a connector in the Inspector (roadmap R101)
+FACE_HEADING: Final = "Face"
+FACE_SIDES: Final = {
+    "pin_face": "Mating face, pin side",
+    "socket_face": "Mating face, socket side",
+    "wire_side": "Wire side",
+}
+FACE_INSERTS: Final = {"pin": "pin insert", "socket": "socket insert"}
+FACE_TITLE: Final = "{side} · {cid} ({insert})"
+FACE_VIEW: Final = "View"
+FACE_VIEW_TIP: Final = (
+    "Which side the picture shows. The pin rows are written as the mating face of the pin "
+    "(male) insert. The socket face is that face mirrored left to right; the wire side is the "
+    "rear of this connector, the mirror of its own mating face. The insert comes from the "
+    "subtype: female is a socket insert, anything else a pin insert."
+)
+FACE_NAME: Final = "Pin face of {cid}"
+FACE_NO_ROWS: Final = "No face rows given"
+FACE_SET_ROWS: Final = "Set rows…"
+FACE_SET_ROWS_TIP: Final = (
+    "Type the rows of the insert in the field Pin rows, row by row from the top of the pin "
+    "face, such as 1:5 / 6:9; add (rings) for a circular insert. Nothing guesses them."
+)
+FACE_NOT_IN_ROWS: Final = "In no row: {pins}"
+FACE_LEGEND_NONE: Final = "no role or signal"
+FACE_LEGEND_HOLLOW: Final = "hollow: no wire"
+FACE_TIP_PIN: Final = "Pin {pin}"
+FACE_TIP_SIGNAL: Final = "Signal: {signal}"
+FACE_TIP_ROLE: Final = "Role: {role}"
+FACE_TIP_ROLE_AUTO: Final = "Role: {role} (auto, from naming.json)"
+FACE_TIP_END: Final = "Far end: {end} ({wire})"
+FACE_TIP_NO_WIRE: Final = "No wire"
+FACE_TIP_CLICK: Final = "Click: select the pin on the Harness tab. Ctrl+click: add it."
 MENU_IMPORT: Final = "Import"
 IMPORT_TOOL_TITLE: Final = "Import a harness of the tool format"
 IMPORT_TOOL_FILTER: Final = "Harness of the tool (*.yaml *.yml);;All files (*)"
@@ -2141,6 +2239,15 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "paste": ("Paste", ""),
     "delete": ("Delete", "Delete the selected blocks, frames and interfaces"),
     "select_all": ("Select all", ""),
+    "next_block": (
+        "Next block",
+        "Select the next block, top to bottom and left to right (Enter: to its Properties, Esc: "
+        "back to the diagram; the arrow keys move the selection, Shift+arrow five steps)",
+    ),
+    "previous_block": (
+        "Previous block",
+        "Select the block before, in the same order as Next block",
+    ),
     "align_left": ("Align left", "Give the selected blocks the left edge of the leftmost"),
     "align_top": ("Align top", "Give the selected blocks the top edge of the highest"),
     "align_right": ("Align right", "Give the selected blocks the right edge of the rightmost"),
@@ -2229,6 +2336,11 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "The selected links are no longer a redundant pair",
     ),
     "link": ("Link", "Drag from one block to another to add an interface (L)"),
+    "link_selected": (
+        "Link selected blocks",
+        "Add an interface from the first selected block to the second, of the link type of the "
+        "toolbar, as a drag does",
+    ),
     "zoom_in": ("Zoom in", ""),
     "zoom_out": ("Zoom out", ""),
     "fit": ("Fit to window", ""),
@@ -2383,8 +2495,10 @@ BLK_WROTE: Final = "Wrote {path}."
 BLK_EXPORT_TITLE: Final = "Export the drawing"
 BLK_EXPORT_PDF_A3: Final = "PDF for a review, A3 landscape (*.pdf)"
 BLK_EXPORT_PDF_A4: Final = "PDF for a review, A4 landscape (*.pdf)"
+BLK_EXPORT_SVG: Final = "SVG drawing (*.svg)"
+BLK_EXPORT_PNG: Final = "PNG picture (*.png)"
 BLK_EXPORT_FILTER: Final = (
-    f"SVG drawing (*.svg);;PNG picture (*.png);;{BLK_EXPORT_PDF_A3};;{BLK_EXPORT_PDF_A4}"
+    f"{BLK_EXPORT_SVG};;{BLK_EXPORT_PNG};;{BLK_EXPORT_PDF_A3};;{BLK_EXPORT_PDF_A4}"
 )
 BLK_WROTE_PDF: Final = "Wrote {path} ({paper} landscape, smallest text {mm:.1f} mm)."
 BLK_EXPORT_LIST_TITLE: Final = "Export the list of blocks and interfaces"
@@ -2416,7 +2530,7 @@ BLK_PICK_SUBSYSTEM: Final = "Subsystem"
 BLK_NO_SUBSYSTEM: Final = "The diagram has no subsystem: add a Subsystem frame first."
 BLK_COPIED_PICTURE: Final = "Copied the drawing to the clipboard."
 BLK_COPIED: Final = "Copied {n} items."
-BLK_PASTED: Final = "Pasted {n} items."
+BLK_PASTED: Final = "Pasted {n} item{s}."
 BLK_NOTHING_TO_PASTE: Final = "The clipboard holds no blocks."
 BLK_REFUSED: Final = "Not changed: {error}"
 BLK_LINK_HINT: Final = (
@@ -2429,6 +2543,24 @@ BLK_UNDO_ADD_LINKED: Final = "Add {name} linked to {block}"
 BLK_ADDED_LINKED: Final = "Added {name} and its link {id} to {block} (Ctrl+Z to undo): name it."
 BLK_UNDO_LINK: Final = "Add interface {id}"
 BLK_UNDO_MOVE: Final = "Move"
+# the keyboard of the System tab (R86)
+BLK_NUDGED: Final = "Moved {what}: {where} (grid steps). One Ctrl+Z takes the whole run back."
+BLK_NUDGE_MANY: Final = "{n} items"
+BLK_N_BLOCKS: Final = ("{n} block", "{n} blocks")
+BLK_N_ITEMS: Final = ("{n} item", "{n} items")
+# what is selected when Link selected blocks refuses: "1 block", "2 blocks of 3 items"
+BLK_SELECTED_OF: Final = "{blocks} of {items}"
+BLK_SELECTED_NONE: Final = "nothing is"
+BLK_NUDGE_RIGHT: Final = "{n} right"
+BLK_NUDGE_LEFT: Final = "{n} left"
+BLK_NUDGE_UP: Final = "{n} up"
+BLK_NUDGE_DOWN: Final = "{n} down"
+BLK_NUDGE_BACK: Final = "back where it was"
+BLK_WALKED: Final = "{name} ({at} of {of}): Enter edits it, the arrow keys move it."
+BLK_LINK_SELECTED_WHY: Final = (
+    "Select exactly two blocks to link them, the first one first (Ctrl+click adds the second);"
+    " now {selected} selected."
+)
 BLK_UNDO_RESIZE: Final = "Resize {name}"
 BLK_UNDO_DELETE: Final = "Delete {n} items"
 BLK_UNDO_PASTE: Final = "Paste {n} items"
@@ -2451,6 +2583,18 @@ BLK_UNDO_LINES: Final[dict[str, str]] = {
 }
 BLK_CHECK_TITLE: Final = "Check of the block diagram"
 BLK_CHECK_CLEAN: Final = "The block diagram has no problem."
+# the first line of the Check of the System tab (VIS3-08)
+BLK_CHECK_NOTHING: Final = "Nothing found: no error and no warning."
+BLK_CHECK_HEAD: Final = "Found {counts}: {names}. Read them below."
+BLK_CHECK_ERRORS: Final = "{n} error{s}"
+BLK_CHECK_WARNINGS: Final = "{n} warning{s}"
+BLK_CHECK_HEAD_MORE: Final = " and {n} more"
+BLK_CHECK_HEAD_UNREAD: Final = "harnesses not compared"
+BLK_CHECK_HEAD_PORT: Final = "harness on a connector the device does not have"
+BLK_CHECK_HEAD_SHARED: Final = "{a} and {b} share a line"
+BLK_CHECK_DIAGRAM_CLEAN: Final = (
+    "No problem in the diagram itself; the findings are in the harnesses below."
+)
 BLK_CHECK_DIAGRAM: Final = "The block diagram:"
 BLK_CHECK_HARNESSES: Final = "The harnesses of the folder against the diagram:"
 BLK_CHECK_NO_HARNESS: Final = "The folder has no harness yet: nothing to compare."
@@ -2516,7 +2660,7 @@ BLK_HL_REQ_LABEL: Final = "Light up the blocks and links that name this requirem
 BLK_HL_NO_TYPES: Final = "No interface types in the project"
 # Highlight > Changed since… and Export picture with changes marked… (roadmap R73)
 BLK_HL_CHANGED_SHORT: Final = "changed since {rev}"
-BLK_HL_STATE_CHANGED: Final = "Highlight: {what}, {blocks} blocks, {links} links"
+BLK_HL_STATE_CHANGED: Final = "Highlight: {what}, {blocks} block{bs} and {links} link{ls} outlined"
 BLK_HL_STATE_UNCHANGED: Final = "Highlight: {what}: nothing was added, changed or removed"
 BLK_HL_REMOVED: Final = ", removed: {names}"
 BLK_HL_REMOVED_MORE: Final = " and {n} more"
@@ -2554,6 +2698,7 @@ BLK_CARRIES_SHARED: Final = "  {line} counted for {signal}, a name that holds an
 BLK_STATUS_LINE: Final = "{model}: {what}"
 BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
 BLK_STATUS_OPEN: Final = "not built yet"
+BLK_STATUS_STARTED: Final = "{names} (no wire yet)"
 BLK_STATUS_PROBLEM: Final = "problem"
 BLK_STATUS_ANY: Final = "any kind"
 BLK_STATUS_NOT_NEEDED: Final = "not needed for this model"
@@ -2562,6 +2707,10 @@ BLK_STATUS_ERRORS: Final = "The status is shown when the diagram has no error (C
 BLK_STATUS_NONE: Final = "The folder has no harness yet."
 BLK_STATUS_UNREADABLE: Final = "The harnesses of the folder cannot be read: {error}"
 BLK_STATUS_COUNTS: Final = "{done} done, {open} open, {problems} with a problem"
+# harnesses that name a link but have no wire between its blocks yet are not done (HF5-02)
+BLK_STATUS_COUNTS_STARTED: Final = (
+    "{done} done, {started} started (no wire yet), {open} open, {problems} with a problem"
+)
 BLK_LINK_STATE: Final = "{id} {other}: {name} ({type}) · {state}"
 BLK_OPEN_HARNESS: Final = "Open harness: {name}"
 BLK_SELECT_LINKS: Final = "Select one or more interfaces first."
@@ -2706,8 +2855,8 @@ TYPES_TITLE: Final = "Types of the project"
 TYPES_NOTE: Final = (
     "The shipped names are defaults: add your own, change their text and colour, hide the ones "
     "you do not use. Rename and Remove change every file of the project that uses the name (the "
-    "block diagram, the harness sidecars with their kinds and pin terminations, the kind "
-    "folders). The names are kept in "
+    "block diagram, the harness sidecars with their kinds, pin terminations and pigtail codes, "
+    "the kind folders). The names are kept in "
     "{config}/types.json."
 )
 TYPES_SECTION: Final = "Section"
@@ -2717,6 +2866,7 @@ TYPES_SECTIONS: Final[dict[str, str]] = {
     "interface_types": "Interface types",
     "harness_kinds": "Harness kinds",
     "terminations": "Pin terminations",
+    "colour_codes": "Pigtail colour codes",
 }
 TYPES_TABLE: Final = "Types"
 TYPES_ADD: Final = "Add…"
@@ -2754,6 +2904,18 @@ TYPES_BAD_DASHES: Final = (
     "Dashes: give lengths above 0 and at most 50 with spaces between them, such as 6 3."
 )
 TYPES_HIDDEN: Final = "Hidden (not offered; files that use it still work)"
+# a pigtail colour code (R94)
+TYPES_CODE_COLOURS: Final = "Colours by pin"
+TYPES_CODE_COLOURS_PLACEHOLDER: Final = "pin 1 first, such as BK BN RD OG WHBK"
+TYPES_CODE_COLOURS_TIP: Final = (
+    "The WireViz colour code of the lead of each pin, pin 1 first, with spaces or commas between "
+    "them: BK black, BN brown, RD red, OG orange, YE yellow, GN green, BU blue, VT violet, GY "
+    "grey, WH white; WHBKBN is white with black and brown stripes."
+)
+TYPES_CODE_SOURCE: Final = "Source"
+TYPES_CODE_SOURCE_PLACEHOLDER: Final = "where the code comes from (a standard, a data sheet)"
+TYPES_CODE_COLUMN: Final = "Pins"
+TYPES_CODE_PINS: Final = "{n} pins: {first}"
 TYPES_RENAME_TITLE: Final = "Rename"
 TYPES_RENAME_TEXT: Final = (
     "New name for {key}. Every file of the project that uses it changes too; onto a name that "
@@ -2874,8 +3036,9 @@ BLK_CHECK_SHARED: Final = (
 )
 BLK_CHECK_PORT_MISSING: Final = (
     "{harnesses} plugs into {block} {port}, a connector that the device {device} does not have "
-    "(the harness check reports it as library drift). Change the harness, or give the device "
-    "that port again."
+    "(the harness check reports it as box-connector-unknown, and as library drift when the "
+    "connector came from the library; blocks verify as port-not-on-device). Change the "
+    "harness, or give the device that port again."
 )
 BLK_UNDO_CLEARED_TYPES: Final = (
     "The types changed the block diagram file, so Undo cannot take back the earlier edits any "
@@ -3085,6 +3248,8 @@ SYS_PASTE_GONE_ONE: Final = "{id} ({block} is gone)"
 SYS_PASTE_GONE: Final = "Not back, a block at the other end is no longer in the diagram: {ids}."
 SYS_PASTE_PAIR: Final = "{a} and {b} are marked as redundant again."
 SYS_PAIR_LOST: Final = "{id} is no longer marked as redundant (its pair {pair} goes)."
+SYS_OPEN_FOR: Final = "Open {name} ({model})"
+SYS_NEW_FOR: Final = "New harness ({model})…"
 
 # ---- the ports of the blocks (`hds.gui.block_canvas`, `hds.block_ports`) ------------------------
 PORT_TIP_NAME: Final = "Port {connector}"

@@ -136,6 +136,7 @@ class MainWindow(WindowActions):
         self.parts = {}
         # the block types, models, interface types and harness kinds of the config folder
         self.types = SHIPPED
+        self.store.types = lambda: self.types  # the pigtail colour codes of new wires (R94)
         self.roles = {}  # the reviewed role_map of naming.json (REQ-GUI-19)
         self.recent = RecentFiles(self)
         self._git_path = None

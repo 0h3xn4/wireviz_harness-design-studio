@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QDialog, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
 
 from hds.block_import import ListImport
@@ -68,7 +67,6 @@ class ImportListDialog(_Ask):
         cancel.clicked.connect(self.reject)
         self.box.addLayout(_button_row(self.apply_button, cancel))
         self.setModal(True)
-        self.setWindowModality(Qt.WindowModality.ApplicationModal)
         self._fill()
         name_controls(self)
 

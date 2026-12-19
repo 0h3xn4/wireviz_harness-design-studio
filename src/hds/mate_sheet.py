@@ -10,17 +10,19 @@ of the folder (`ProjectNets`). Nothing is stored and no harness file or sidecar 
   a box connector that a wire reaches (each row of the connection list), grouped by device, box
   connector, harness and harness connector, so that each block is one mating:
 
-  - `Device`, `Box connector`, `Harness`, `Connector`, `Pin`, `Signal`, `Wire`, `Far end` (as in
-    the connection list);
+  - `Device`, `Box connector`, `Harness`, `Kind` (the harness kind, the unit it is for, HF5-09),
+    `Connector`, `Pin`, `Signal`, `Wire`, `Far end` (as in the connection list);
   - `Pin data`: the sidecar `direction`, `level`, `current_a` and `function` of the pin, as a
     hint for the person who writes the expected value;
-  - `Also on this box connector`: the other harness connectors that reach a pin of the same box
-    connector (`(same pin)` when they reach this pin), so that a second harness is not missed;
+  - `Also on this box connector`: the other harness connectors of the same kind (or without a
+    kind) that reach a pin of the same box connector (`(same pin)` when they reach this pin), so
+    that a second harness is not missed; a Flatsat harness is not named on the FM rows;
   - `Expected` reads `to fill in`: the tool never writes an expected value (rule 5);
   - `Measured`, `Checked by`, `Mated on`: empty cells for the person (no journal is kept).
 
   `mate_rows(..., device=...)` gives the rows of one unit only (`wires --project DIR --mate
-  DEVICE`).
+  DEVICE`), and `model=...` only the harnesses of that kind and those without a kind (`--model`).
+  The rows are grouped by kind within each box connector.
 
 - **Chain test**: a chain net is a net that runs through at least one matched inline pair
   (`hds.inline`, sidecar `mates_harness`), so it spans two or more harnesses. Its ends are the
@@ -43,7 +45,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hds.adapter import ConnectorView, HarnessView
-from hds.connection_list import ConnectionList, ProjectError, ProjectNets, pin_signal
+from hds.connection_list import ConnectionList, ProjectError, ProjectNets, pin_signal, same_unit
 from hds.odf_read import OdsError, ods_rows, ods_sheet_names
 from hds.ods import (
     CONTINUITY,
@@ -66,6 +68,7 @@ MATE_COLUMNS = (
     "Device",
     "Box connector",
     "Harness",
+    "Kind",
     "Connector",
     "Pin",
     "Signal",
@@ -78,7 +81,7 @@ MATE_COLUMNS = (
     "Checked by",
     "Mated on",
 )
-MATE_WIDTHS: tuple[float, ...] = (30.0, 22.0, 26.0, 20.0, 12.0, 28.0, 44.0, 22.0, 60.0)
+MATE_WIDTHS: tuple[float, ...] = (30.0, 22.0, 26.0, 16.0, 20.0, 12.0, 28.0, 44.0, 22.0, 60.0)
 MATE_WIDTHS += (40.0, 30.0, 30.0, 26.0, 24.0)  # mm, in the .ods
 CHAIN_COLUMNS = TEST_HEAD
 CHAIN_WIDTHS: tuple[float, ...] = tuple(float(w) for w in TEST_WIDTHS)
@@ -101,12 +104,14 @@ class MateRow:
     wires: tuple[str, ...]
     far_ends: tuple[str, ...]
     also: tuple[str, ...]  # "W102.yml P1", "W102.yml P1 (same pin)"
+    kind: str | None = None  # the harness kind (None: no kind)
 
     def cells(self) -> tuple[str, ...]:
         return (
             self.device,
             self.box_connector or TO_FILL,
             self.harness,
+            self.kind or "",
             self.connector,
             self.pin,
             self.signal,
@@ -161,26 +166,33 @@ def pin_data(c: ConnectorView | None, pin: str) -> str:
 
 
 def mate_rows(
-    result: ConnectionList, project: ProjectNets, device: str | None = None
+    result: ConnectionList,
+    project: ProjectNets,
+    device: str | None = None,
+    model: str | None = None,
 ) -> list[MateRow]:
     """The rows of the sheet *Mate*: each row of the connection list, sorted by device, box
-    connector, harness (in the order of the folder), harness connector and pin. `device`: only
-    the box connectors of this device."""
-    rows = [r for r in result.rows if device is None or r.device == device]
-    on_box: dict[tuple[str, str], dict[str, set[str]]] = {}
+    connector, kind, harness (in the order of the folder), harness connector and pin. `device`:
+    only the box connectors of this device; `model`: only the harnesses of this kind and those
+    without a kind (HF5-09)."""
+    rows = [
+        r
+        for r in result.rows
+        if (device is None or r.device == device) and (model is None or same_unit(r.kind, model))
+    ]
+    on_box: dict[tuple[str, str], dict[str, tuple[str | None, set[str]]]] = {}
     for r in result.rows:
         if r.box_connector:
-            on_box.setdefault((r.device, r.box_connector), {}).setdefault(r.claimant, set()).add(
-                r.pin
-            )
+            place = on_box.setdefault((r.device, r.box_connector), {})
+            place.setdefault(r.claimant, (r.kind, set()))[1].add(r.pin)
     order = {name: n for n, name in enumerate(result.harnesses)}
     out = []
     for r in rows:
         others = on_box.get((r.device, r.box_connector), {}) if r.box_connector else {}
         also = tuple(
             who + (f" ({SAME_PIN})" if r.pin in pins else "")
-            for who, pins in others.items()
-            if who != r.claimant
+            for who, (kind, pins) in others.items()
+            if who != r.claimant and same_unit(kind, r.kind)
         )
         out.append(
             MateRow(
@@ -194,12 +206,14 @@ def mate_rows(
                 wires=r.wires,
                 far_ends=r.far_ends,
                 also=also,
+                kind=r.kind,
             )
         )
     out.sort(
         key=lambda m: (
             natural_key(m.device),
             natural_key(m.box_connector),
+            natural_key(m.kind or ""),
             order.get(m.harness, len(order)),
             natural_key(m.connector),
             natural_key(m.pin),

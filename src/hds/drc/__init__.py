@@ -24,11 +24,15 @@ from .diagram_rules import (
     box_uses,
     chain_mates,
     chain_views,
+    device_connectors,
     ends_text,
     mated_devices,
+    near_name,
     shared_boxes,
     sibling_ties,
     tie_problems,
+    unknown_connector_text,
+    unknown_device_text,
 )
 from .electrical import ELECTRICAL_RULES, LINK_RULES
 from .library_rules import (
@@ -47,10 +51,11 @@ from .req_rules import REQ_RULES, items_with_reqs
 from .review_rules import REVIEW_RULES
 from .rules import RULES as _CONNECTOR_RULES
 from .standard_rules import STANDARD_RULES
+from .workmanship_rules import WORKMANSHIP_RULES
 
 _ALL = {r.id: r for r in (*_CONNECTOR_RULES, *ELECTRICAL_RULES, *BUILD_RULES, *STANDARD_RULES,
                           *LINK_RULES, *REVIEW_RULES, *LIBRARY_RULES, *DIAGRAM_RULES,
-                          *REQ_RULES)}  # fmt: skip
+                          *REQ_RULES, *WORKMANSHIP_RULES)}  # fmt: skip
 
 # Report order: the archive's (connectors and parts, electrical, ratings, standards, links), with
 # the rules on the build data of the sidecar next to the rules on the same things; the requirement
@@ -60,8 +65,10 @@ ORDER = (
     "current-over-contact", "current-over-wire", "voltage-drop", "current-unbalanced",
     "shield-wrong-end", "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired",
     "category-mixed", "emc-mixed", "connector-lookalike", "part-unapproved",
-    "depth-missing", "termination-unknown", "connector-check-stale", "library-drift",
-    "interface-tie", "box-connector-shared", *(r.id for r in REVIEW_RULES),
+    "depth-missing", "termination-unknown", *(r.id for r in WORKMANSHIP_RULES),
+    "connector-check-stale", "library-drift",
+    "interface-tie", "box-connector-shared", "box-connector-unknown",
+    *(r.id for r in REVIEW_RULES),
     *(r.id for r in STANDARD_RULES), *(r.id for r in LINK_RULES), *(r.id for r in REQ_RULES),
 )  # fmt: skip
 RULES: tuple[Rule, ...] = tuple(_ALL[i] for i in ORDER)
@@ -160,4 +167,8 @@ __all__ = [
     "sibling_ties",
     "signal_relation",
     "tie_problems",
+    "device_connectors",
+    "near_name",
+    "unknown_connector_text",
+    "unknown_device_text",
 ]
