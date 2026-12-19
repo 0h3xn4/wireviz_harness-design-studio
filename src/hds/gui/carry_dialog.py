@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QMessageBox, QWidget
 
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
+from hds.gui.dialogs import MessageBox
 from hds.project_rename import NAMING_DEVICES, Plan
 
 MAX_LINES = 12  # more lines are summed up in one
@@ -35,7 +36,7 @@ def files_text(names: list[str]) -> str:
 def ask_carry(parent: QWidget, plan: Plan, old: str, new: str, why: str) -> bool:
     """True when the person changes the other files too (*Change them too*); False for *Only
     here* or Esc."""
-    box = QMessageBox(parent)
+    box = MessageBox(parent)
     box.setIcon(QMessageBox.Icon.Question)
     box.setWindowTitle(S.CARRY_TITLE)
     box.setText(carry_text(plan, old, new, why))

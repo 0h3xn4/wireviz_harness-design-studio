@@ -60,7 +60,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_editor import BlockEditor
 from hds.gui.commands import DocStore
-from hds.gui.dialogs import Dialog, config_line
+from hds.gui.dialogs import Dialog, MessageBox, config_line
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.inspector import Inspector
 from hds.gui.lookup import FilterOption, filter_options
@@ -365,7 +365,7 @@ class WindowBase(QMainWindow):
         self.show_message(text)
         box = self.error_box
         if box is None:
-            box = self.error_box = QMessageBox(self)
+            box = self.error_box = MessageBox(self)
             box.setIcon(QMessageBox.Icon.Warning)
             box.setWindowTitle(S.ERROR_TITLE)
             box.setStandardButtons(QMessageBox.StandardButton.Ok)

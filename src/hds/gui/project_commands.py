@@ -21,6 +21,7 @@ from hds.gui import window_base
 from hds.gui.block_editor import BlockEditor
 from hds.gui.block_editor_base import cut_waiting
 from hds.gui.check_dialog import CheckDialog
+from hds.gui.config_dialog import ConfigDialog
 from hds.gui.device_window import DeviceWindow
 from hds.gui.edit_dialogs import ExampleDialog
 from hds.gui.file_commands import FileCommands
@@ -160,6 +161,9 @@ class ProjectCommands(FileCommands):
         a waive window with a typed reason asks Waive / Discard / Cancel (HF5-29)."""
         devices = self.dialogs.get("devices")
         if isinstance(devices, DeviceWindow) and not devices.confirm_drafts():
+            return False
+        config = self.dialogs.get("config")  # a value typed and not set yet (HF6-17)
+        if isinstance(config, ConfigDialog) and not config.may_close():
             return False
         check = self.dialogs.get("check")
         return not isinstance(check, CheckDialog) or check.confirm_waiver()

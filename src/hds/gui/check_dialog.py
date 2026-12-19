@@ -30,6 +30,7 @@ from hds.gui.commands import DocStore
 from hds.gui.dialogs import (
     _KEY,
     Dialog,
+    MessageBox,
     _button_row,
     _check_size,
     _fade,
@@ -111,7 +112,7 @@ class WaiveDialog(Dialog):
     def ask_typed(self) -> str:
         """The reason is typed but not waived: "waive", "discard" or "cancel" (the default is
         Waive)."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.WAIVE_TYPED_TITLE)
         box.setText(S.WAIVE_TYPED_TEXT.format(rule=self.rule_id, target=self.target))

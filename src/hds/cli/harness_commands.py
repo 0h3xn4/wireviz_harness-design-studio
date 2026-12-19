@@ -473,19 +473,17 @@ def cmd_config(args: argparse.Namespace) -> int:
         known = ", ".join(config.PROFILES)
         raise UsageError(f"Unknown profile '{args.apply_profile}'; known: {known}.")
     directory = Path(args.dir)
-    written = list(config.init_config(directory))
+    written, notes = list(config.init_config(directory)), []
     if args.apply_profile:
-        written += config.write_profile(directory, args.apply_profile, args.reviewed)
-        if not args.reviewed:
-            for setting, value in config.profile_kept(directory, args.apply_profile):
-                _out(
-                    f"kept {setting.file}.{setting.key} = {value!r} "
-                    f"(the profile has {setting.value!r}, {setting.source})"
-                )
+        before = config.reviewed_files(directory, args.apply_profile)
+        profiled = config.write_profile(directory, args.apply_profile, args.reviewed)
+        written += profiled
+        if not args.reviewed:  # HF6-13: a reviewed file made a placeholder again is named
+            notes = config.profile_lines(directory, args.apply_profile, before, profiled)
     if args.family_patterns:
         written += config_family_patterns(directory, args.family_patterns)
-    for p in dict.fromkeys(written):
-        _out(f"wrote {p}")
+    for line in [f"wrote {p}" for p in dict.fromkeys(written)] + notes:
+        _out(line)
     if not written:
         _out(f"{directory}: nothing to write")
     if args.apply_profile or args.family_patterns:

@@ -16,7 +16,15 @@ from hds.export import STEPS, ExportResult, export_harness, keeps_plan, modified
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore
-from hds.gui.dialogs import Dialog, _button_row, _FolderRow, config_line, document_view, note_label
+from hds.gui.dialogs import (
+    Dialog,
+    MessageBox,
+    _button_row,
+    _FolderRow,
+    config_line,
+    document_view,
+    note_label,
+)
 from hds.gui.pdf_option import PdfOption, pdf_done_line
 from hds.gui.theme import mark
 
@@ -247,7 +255,7 @@ class ExportDialog(Dialog):
 
     def confirm(self, title: str, text: str, go: str) -> bool:
         """Ask one question; True when the person chooses `go`."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(title)
         box.setText(text)

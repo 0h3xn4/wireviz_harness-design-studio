@@ -56,7 +56,7 @@ from hds.blocks import FieldValue, FieldValues, number_text
 from hds.field_numbers import AmbiguousNumber, read_number
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.dialogs import Dialog, _button_row, fit_placeholders, note_label
+from hds.gui.dialogs import Dialog, MessageBox, _button_row, fit_placeholders, note_label
 from hds.vocabulary import (
     BlockType,
     FieldDef,
@@ -476,7 +476,7 @@ class FieldsDialog(Dialog):
         """Whether a change of the field `name` acts on this type only (False, the default) or
         on the other types `others` that have a field of that name too (True); None: cancelled
         (HF3-08)."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.FIELD_SCOPE_TITLE)
         box.setText(S.FIELD_SCOPE_TEXT.format(name=name, type=self.key, n=len(others)))
@@ -504,7 +504,7 @@ class FieldsDialog(Dialog):
 
     def ask_drop(self, name: str, used: list[str]) -> bool:
         """Whether the values of the field `name` (in `used`) go with it."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.FIELD_REMOVE_TITLE)
         box.setText(S.FIELD_DROP_TEXT.format(name=name, n=len(used)))

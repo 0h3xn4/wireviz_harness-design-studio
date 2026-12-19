@@ -35,7 +35,7 @@ from hds import standards as st
 from hds.gui import recent
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.dialogs import Dialog, _button_row, fit_placeholders, note_label
+from hds.gui.dialogs import Dialog, MessageBox, _button_row, fit_placeholders, note_label
 
 SETTINGS_KEY = "standards_folder"
 COLUMNS = S.STD_COLUMNS
@@ -166,7 +166,7 @@ class StandardsDialog(Dialog):
 
     def confirm(self, title: str, lines: list[str], other: str = "") -> str:
         """ "go", "other" (the button `other`, when given) or "cancel"."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(title)
         box.setText(S.STD_CONFIRM_TEXT)

@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QStyle,
@@ -195,6 +196,19 @@ def _button_row(*buttons: QPushButton) -> QHBoxLayout:
         b.setAutoDefault(False)
         row.addWidget(b)
     return row
+
+
+class MessageBox(QMessageBox):
+    """A message or question box of the Workbench (HF6-14): modal to its own window only, so
+    the manual (F1, a window of its own) can still be scrolled, searched and followed while the
+    box waits. A QMessageBox is modal to the whole program by default; a box without a parent
+    stays so."""
+
+    def exec(self) -> int:
+        app_modal = self.windowModality() == Qt.WindowModality.ApplicationModal
+        if self.parentWidget() is not None and app_modal:
+            self.setWindowModality(Qt.WindowModality.WindowModal)
+        return super().exec()
 
 
 class Dialog(QDialog):

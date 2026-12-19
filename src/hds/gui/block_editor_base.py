@@ -85,7 +85,7 @@ from hds.gui.block_highlight import (
 )
 from hds.gui.block_properties import Properties, type_text
 from hds.gui.carry_dialog import ask_carry, files_text
-from hds.gui.dialogs import TextDialog
+from hds.gui.dialogs import MessageBox, TextDialog
 from hds.gui.lookup import Found, find_in_diagram
 from hds.library import Library, restore_checked
 from hds.ods import PlanResults, outputs_folder, plan_path, plan_results, results_summary
@@ -976,7 +976,7 @@ class EditorBase(QWidget):
         (they changed since the step): the status bar and a message box say which, so that
         nobody takes the undo for complete (HF2-01, HF2-22)."""
         self.show_message(text)
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.FILES_LEFT_TITLE)
         box.setText(text)

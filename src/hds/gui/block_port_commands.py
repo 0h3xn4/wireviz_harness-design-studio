@@ -26,6 +26,7 @@ from hds.gui.block_dialogs import PortDialog
 from hds.gui.block_editor_base import PortStep
 from hds.gui.block_harness_commands import HarnessCommands
 from hds.gui.carry_dialog import files_text
+from hds.gui.dialogs import MessageBox
 from hds.library import (
     LibraryError,
     add_device_port,
@@ -49,7 +50,7 @@ def device_name(block: str) -> str:
 class PortCommands(HarnessCommands):
     def ask_make_library(self, folder: Path) -> bool:
         """True when the person makes the connector library of the project in `folder`."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.BLK_PORT_LIBRARY_TITLE)
         box.setText(S.BLK_PORT_LIBRARY_TEXT.format(folder=folder))
@@ -200,7 +201,7 @@ class PortCommands(HarnessCommands):
         """True when the person changes a port that harnesses plug into (their sidecar keeps
         the old connector name)."""
         harnesses = ", ".join(short(h) for h in port.harnesses)
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.BLK_PORT_BUILT_TITLE)
         box.setText(
