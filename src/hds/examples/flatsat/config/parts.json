@@ -3,7 +3,7 @@
   "_imports": [
     {
       "file": "parts-list.csv",
-      "sha256": "206e265537c0d621a179a2e9151d5aa82a3f8d58c50fcf350a52221c751e2aba"
+      "sha256": "c3eb874328ca843bb009a1d945a26fe7e065759fe7525f4b8a2fb2723ba63e2e"
     },
     {
       "file": "materials-list.ods",
@@ -590,6 +590,7 @@
       "approval": "approved",
       "link": "datasheets/FS-W18.pdf (EXAMPLE)",
       "mass_g_per_m": 9.0,
+      "plan_no": 2,
       "ratings": {
         "rated_voltage_v": 600.0,
         "max_temp_c": 200.0,
@@ -605,6 +606,7 @@
       "approval": "approved",
       "link": "datasheets/FS-W20.pdf (EXAMPLE)",
       "mass_g_per_m": 6.0,
+      "plan_no": 3,
       "ratings": {
         "rated_voltage_v": 600.0,
         "max_temp_c": 200.0,
@@ -620,6 +622,7 @@
       "approval": "approved",
       "link": "datasheets/FS-W22.pdf (EXAMPLE)",
       "mass_g_per_m": 4.0,
+      "plan_no": 1,
       "ratings": {
         "rated_voltage_v": 600.0,
         "max_temp_c": 200.0,

@@ -23,7 +23,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from fractions import Fraction
-from itertools import groupby
+from itertools import count, groupby
 from typing import Any
 
 from hds.adapter import ConnectorView, HarnessView, WireView, company_text
@@ -104,8 +104,8 @@ LEGEND = (
     "(metadata: revisions); it is not typed into this file.",
     "A value that the harness, the sidecar and the config do not hold reads to fill in; nothing "
     "is invented. The data of the 5.3 plan that the harness does not hold (backshells) "
-    "is not shown. The team notes (plan.json notes) follow below, then each pigtail colour code "
-    "that a connector names (sidecar pigtail), pin by pin.",
+    "is not shown. The team notes (plan.json notes) stand above this legend; each pigtail colour "
+    "code that a connector names (sidecar pigtail) follows below, pin by pin.",
     "The work sheets follow the CON_ sheets: " + ", ".join(WORK_SHEETS) + ".",
     "This file is written by Harness Design Studio. An export overwrites it, formulas and typed "
     "changes alike; work on a copy.",
@@ -404,6 +404,18 @@ def _rows_order(c: ConnectorView) -> list[str]:
     return seen + [p for p in c.pins if p not in seen]
 
 
+def _icd_order(c: ConnectorView) -> list[str]:
+    """The sidecar icd_order of a connector (TPL-23): the pins it names that the connector has,
+    then the rest in the order of the harness; [] without it."""
+    first: list[str] = []
+    for p in c.meta.icd_order or ():
+        if p in c.pins and p not in first:
+            first.append(p)
+    if not c.meta.icd_order:
+        return []
+    return first + [p for p in c.pins if p not in first]
+
+
 def _con(view: HarnessView, mate: _Mate) -> _Con:
     c = view.connector(mate.source)
     assert c is not None
@@ -418,12 +430,18 @@ def _con(view: HarnessView, mate: _Mate) -> _Con:
         e.set(r, 0, text)
     e.set(0, 1, mate.device)
     e.set(1, 1, mate.plug)
+    if m.icd_note:  # the note of the team beside the Connector ID (TPL-23)
+        e.set(1, 2, str(m.icd_note))
     e.given(2, 1, m.interface, "Interface Name")
     e.given(5, 1, m.box_type, "Connector Type")
     e.set(6, 1, len(c.pins))
     e.given(7, 1, m.box_gender, "Gender")
-    b9 = f"{m.box_type or TO_FILL} {len(c.pins)} {m.box_gender or TO_FILL}"
-    e.set(8, 1, b9, '[.B6]&" "&[.B7]&" "&[.B8]')
+    if m.box_name:  # typed as the ICD writes it, no formula (TPL-23)
+        b9 = str(m.box_name)
+        e.set(8, 1, b9)
+    else:
+        b9 = f"{m.box_type or TO_FILL} {len(c.pins)} {m.box_gender or TO_FILL}"
+        e.set(8, 1, b9, '[.B6]&" "&[.B7]&" "&[.B8]')
     desc = f"{mate.device} [{mate.plug}]: {m.interface or TO_FILL}; {b9}"
     e.set(10, 1, desc, '[.B1]&" ["&[.B2]&"]: "&[.B3]&"; "&[.B9]')
     e.given(12, 1, m.icd_doc or m.icd_link, "Link to ICD")  # a link alone in B13 (TPL-22)
@@ -444,7 +462,8 @@ def _con(view: HarnessView, mate: _Mate) -> _Con:
     row: dict[str, int] = {}
     five: dict[str, tuple[Value, str, str, str, str]] = {}
     face: dict[str, Value] | None = {} if m.rows is not None else None
-    for n, p in enumerate(c.pins):
+    icd = _icd_order(c)
+    for n, p in enumerate(icd or c.pins):
         r = 18 + n
         pm = c.pin(p)
         five[p] = (_pin_cell(p), _function(c, p), _word(c, p), pm.level or "", pm.description or "")
@@ -461,7 +480,7 @@ def _con(view: HarnessView, mate: _Mate) -> _Con:
             k += 1
         if amps and pm.current_a is not None:
             e.set(r, k, pm.current_a)
-    return _Con(e, row, five, face, _rows_order(c), desc)
+    return _Con(e, row, five, face, icd or _rows_order(c), desc)
 
 
 # ---- the two ends --------------------------------------------------------------------------------
@@ -727,6 +746,20 @@ def _description_of(view: HarnessView, part: str) -> str:
     return _flat(text) if isinstance(text, str) and text.strip() else ""
 
 
+def _plan_nos(view: HarnessView) -> dict[str, int]:
+    """Part ID -> plan_no of a reviewed parts.json (TPL-30)."""
+    f = view.config.file("parts")
+    if not f.present or f.placeholder:
+        return {}
+    parts = f.data.get("parts")
+    out: dict[str, int] = {}
+    for pid, rec in parts.items() if isinstance(parts, dict) else ():
+        no = rec.get("plan_no") if isinstance(rec, dict) else None
+        if type(no) is int and no >= 1:
+            out[str(pid)] = no
+    return out
+
+
 def _link_of(view: HarnessView, c: ConnectorView) -> str:
     f = view.config.file("parts")
     if not f.present or f.placeholder:
@@ -889,8 +922,16 @@ class _HarnessSheet:
         self.shielded = {c.id for c in view.cables() if c.shield}
         self.bundles = {c.id for c in view.cables() if c.category == "bundle"}
         self.cores = {c.id: c.wirecount for c in view.cables()}
-        self.types = sorted({str(w.meta.part_id) for w in self.wires if w.meta.part_id}, key=_nat)
-        self.number = {t: n for n, t in enumerate(self.types, 1)}
+        used = sorted({str(w.meta.part_id) for w in self.wires if w.meta.part_id}, key=_nat)
+        given = _plan_nos(view)  # parts.json plan_no (TPL-30)
+        self.number = {t: given[t] for t in used if t in given}
+        free = (k for k in count(1) if k not in self.number.values())
+        for t in used:
+            if t not in self.number:
+                self.number[t] = next(free)
+        self.types = sorted(used, key=lambda t: self.number[t])
+        # the blocks by the connector name, or by device and connector (TPL-27)
+        self.by_device = _plan_value(view, "block_names") == "device"
         self.by_id = {c.id: c for c in view.connectors()}
         self.far_at = {c.id: K_FAR_PINS + n for n, c in enumerate(self.far)}
         self.group_at: dict[str, int] = {}
@@ -1122,9 +1163,9 @@ class _HarnessSheet:
                        (19, "Total length [mm] rear to rear")):  # fmt: skip
             self.wide(r + 1, col, t)
         r += 2
-        for n, t in enumerate(self.types, 1):
+        for t in self.types:
             mine = [w for w in wires if w.meta.part_id and str(w.meta.part_id) == t]
-            e.set(r, 7, n)
+            e.set(r, 7, self.number[t])
             e.set(r, 8, t)
             self.gauge_colours(r, mine)
             self.per[t] = self.per_cable(mine)
@@ -1160,7 +1201,7 @@ class _HarnessSheet:
         for c in self.near:
             con = self.con_of(c)
             if con is None:
-                pins = [(p, False) for p in (_rows_order(c) or list(c.pins))]
+                pins = [(p, False) for p in (_icd_order(c) or _rows_order(c) or list(c.pins))]
             else:
                 pins = [(p, True) for p in (con.order or list(con.row))]
                 pins += [
@@ -1203,12 +1244,16 @@ class _HarnessSheet:
         if best is not None:
             line.end = (best[3], best[4], best[5])
 
+    def _far_title(self, f: ConnectorView) -> str:
+        m = self.mates[f.id]
+        return f"{m.device}-{m.plug}" if self.by_device else f.id
+
     def _side_text(self, cs: list[ConnectorView]) -> tuple[str, str]:
         """The formula part and the text of one side of the title."""
         refs, words = [], []
         for c in cs:
             con = self.con_of(c)
-            if con is not None:
+            if con is not None and self.by_device:
                 refs.append(_far_ref(con.want.name, 0, 1))
                 words.append(self.mates[c.id].device)
             else:
@@ -1256,7 +1301,7 @@ class _HarnessSheet:
         block; the row of the heads."""
         e, view, mates = self.e, self.view, self.mates
         mate = mates.get(c.id)
-        e.set(row, 1, f"{mate.device}-{mate.plug}" if mate else c.id)
+        e.set(row, 1, f"{mate.device}-{mate.plug}" if mate and self.by_device else c.id)
         e.sizes[row, 1] = 14
         link = _link_of(view, c)
         if link:
@@ -1294,7 +1339,7 @@ class _HarnessSheet:
             self.wide(top, self.far_at[f.id], f"Pinout (of {mates[f.id].device if fcon else f.id})")
             if n == 0 and fcon is not None:
                 col = self.group_at[f.id]
-                e.set(top - 2, col, f"{mates[f.id].device}-{mates[f.id].plug}")
+                e.set(top - 2, col, self._far_title(f))
                 e.sizes[top - 2, col] = 14
                 e.set(top - 1, col, f"Data from {fcon.want.name}")
                 for k, t in enumerate(CON_HEAD):
@@ -1422,7 +1467,8 @@ class _HarnessSheet:
         for col, t in ((7, "No."), (8, "Part No."), (13, "Total length [mm]")):
             self.wide(row + 1, col, t)
         r = row + 1
-        for n, t in enumerate(self.types, 1):
+        for t in self.types:
+            n = self.number[t]
             r += 1
             total, missing = Fraction(0), 0
             for a, b, near in self.wire_ranges:
@@ -1456,13 +1502,13 @@ class _HarnessSheet:
 
     def _reference_pinouts(self, sums: int, end: int) -> int:
         """The reference pinout of each far box connector, next to the sums; the last row."""
-        e, mates, pin_rows = self.e, self.mates, self.pin_rows
+        e, pin_rows = self.e, self.pin_rows
         for f in self.far:
             if f.id not in self.group_at:
                 continue
             col, con = self.group_at[f.id], self.con_of(f)
             assert con is not None
-            e.set(sums, col, f"{mates[f.id].device}-{mates[f.id].plug}")
+            e.set(sums, col, self._far_title(f))
             e.sizes[sums, col] = 14
             if f.meta.icd_doc:
                 e.set(sums + 1, col, str(f.meta.icd_doc))
@@ -1533,6 +1579,17 @@ def _cover_text(view: HarnessView, key: str) -> str | None:
     return "".join(out)
 
 
+def _cover_given(view: HarnessView, key: str) -> bool:
+    """True when a reviewed plan.json gives the cover text `key` in a form that it takes."""
+    text = _plan_value(view, key)
+    if not isinstance(text, str) or not text.strip() or "\n" in text or text != text.strip():
+        return False
+    return all(
+        n is None or (n in COVER_FIELDS and not s and not c)
+        for _l, n, s, c in _formatter_parts(text)
+    )
+
+
 def _formatter_parts(text: str) -> list[tuple[str, str | None, str | None, str | None]]:
     try:
         return list(string.Formatter().parse(text))
@@ -1565,8 +1622,18 @@ def _cover(view: HarnessView, tool_line: str) -> Expect:
     last = _cover_fields(e, view)
     if last > 40:
         e.print_range = f"A2:F{last}"
-    e.set(16, 0, _meta_text(view, "title") or view.name)
-    e.set(18, 0, f"{view.name} Harness Plan")
+    # A17 and A19 (TPL-24): plan.json cover_title and cover_plan_line when given, else the title
+    # and the plan line; a field of them without a value: to fill in
+    for r, key, default, what in (
+        (16, "cover_title", _meta_text(view, "title") or view.name,
+         "Cover title (plan.json cover_title: a field has no value)"),
+        (18, "cover_plan_line", f"{view.name} Harness Plan",
+         "Cover plan line (plan.json cover_plan_line: a field has no value)"),
+    ):  # fmt: skip
+        if _cover_given(view, key):
+            e.given(r, 0, _cover_text(view, key), what)
+        else:
+            e.set(r, 0, default)
     if _meta_text(view, "description"):
         e.set(19, 0, _meta_text(view, "description"))
     company = company_text(_meta_text(view, "company"))  # a logo tag gives no text
@@ -1633,6 +1700,28 @@ def _register(view: HarnessView, harness: str) -> Expect:
     return e
 
 
+def _team_notes(view: HarnessView) -> list[tuple[str | None, list[str]]]:
+    """plan.json notes of a reviewed file: (None, [line]) for a text, (heading, lines) for a
+    group; [] when the value is not such a list."""
+    team = _plan_value(view, "notes")
+    if not isinstance(team, list) or not team:
+        return []
+    out: list[tuple[str | None, list[str]]] = []
+    for t in team:
+        if isinstance(t, str) and t.strip():
+            out.append((None, [t]))
+            continue
+        if not isinstance(t, dict) or sorted(t) != ["heading", "lines"]:
+            return []
+        head, said = t["heading"], t["lines"]
+        if not (isinstance(head, str) and head.strip() and isinstance(said, list) and said):
+            return []
+        if not all(isinstance(x, str) and x.strip() for x in said):
+            return []
+        out.append((head, list(said)))
+    return out
+
+
 def _notes(view: HarnessView) -> Expect:
     e = Expect("Notes", landscape=False)
     e.set(1, 1, "Notes")
@@ -1641,21 +1730,30 @@ def _notes(view: HarnessView) -> Expect:
         lines = [x.replace("M3 (Shielding)", "N3 (Shielding)") for x in lines]
         at = next(i for i, x in enumerate(lines) if x.startswith("Color: "))
         lines.insert(at + 1, LEAD_LINE)
+    # the team notes first (TPL-26): plain lines and headed groups, then the legend's heading
+    r = 4
+    team = _team_notes(view)
+    if team:
+        e.set(r, 1, "Team notes")
+        r += 1
+        for k, (heading, said) in enumerate(team):
+            if heading is not None:
+                r += 1 if k else 0
+                e.set(r, 1, heading)
+                r += 1
+            for t in said:
+                e.set(r, 1, t)
+                r += 1
+        e.set(r + 1, 1, "Legend of Harness Design Studio")
+        r += 2
     for n, line in enumerate(lines):
-        e.set(4 + n, 1, line)
+        e.set(r + n, 1, line)
+    r += len(lines) + 1
     # the pigtail colour codes of the connectors (R94), in the natural order of first use
     users: dict[str, list[ConnectorView]] = {}
     for c in sorted(view.connectors(), key=lambda x: _nat(x.id)):
         if c.meta.pigtail:
             users.setdefault(c.meta.pigtail, []).append(c)
-    r = 4 + len(lines) + 1
-    f = view.config.file("plan")
-    team = f.values().get("notes") if f.usable else None
-    if isinstance(team, list) and team and all(isinstance(t, str) and t.strip() for t in team):
-        e.set(r, 1, "Team notes")
-        for k, t in enumerate(team, 1):
-            e.set(r + k, 1, t)
-        r += len(team) + 2
     for name, cons in users.items():
         e.set(r, 1, f"{name} pigtail colour code")
         e.set(r + 1, 1, "Used by: " + ", ".join(c.id for c in cons))

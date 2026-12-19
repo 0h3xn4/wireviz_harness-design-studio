@@ -735,8 +735,11 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "icd_link": "ICD link",
     "icd_copied_from": "CON sheet copied from",
     "icd_updated": "CON sheet last update (YYYY-MM-DD)",
+    "icd_order": "ICD pin order",
+    "icd_note": "CON sheet note",
     "box_type": "Box connector type",
     "box_gender": "Box connector gender",
+    "box_name": "Box connector name/part number",
     "depth_mm": "Depth (mm)",
     "part_id": "Part",
     "max_mating_cycles": "Max mating cycles",
@@ -781,6 +784,21 @@ PLAN_SIDE_TIP: Final = (
     "the connection overview: near (left) or far (right). Without it the wiring decides: the "
     "connectors on the inputs of a solder joint are near, those on its outputs far. Set it when "
     "the Check says that the ends cannot be told (plan-ends)."
+)
+# the CON sheet as the ICD gives it (R104 TPL-23)
+ICD_ORDER_TIP: Final = (
+    "The pins in the order of the pin table of the ICD, separated by commas (8, 9, 11, 12). The "
+    "CON sheet and the near block of the harness sheet of the plan list them in this order, the "
+    "other pins after them. Leave it empty for the pin order of the harness."
+)
+ICD_NOTE_TIP: Final = (
+    "A note of your team that the CON sheet of the plan shows next to the Connector ID, for "
+    "example why a default connector ID is used because the ICD names none."
+)
+BOX_NAME_TIP: Final = (
+    "The Connector Name/Part Number of the CON sheet as the ICD writes it, such as the MPN of the "
+    "box connector. Leave it empty and the sheet joins the box connector type, the pin count and "
+    "the gender."
 )
 # the pigtail colour code of a connector (R94, hds.pigtail)
 PIGTAIL_TIP: Final = (
@@ -909,6 +927,7 @@ A_NUMBER: Final = "a number"
 NOT_A_NUMBER: Final = "{label}: '{text}' is not {kind}."
 NO_CONNECTOR: Final = "There is no connector {cid}."
 PIN_ROWS_NO_PIN: Final = "Pin rows: {cid} has no pin {pin}."
+ICD_ORDER_NO_PIN: Final = "ICD pin order: {cid} has no pin {pin}."
 NO_PIN: Final = "There is no pin {cid}:{pin}."
 NAME_THE_CONNECTOR: Final = "Give the connector a name."
 INSPECTOR_EMPTY: Final = "Select a connector, a pin or wires to change their values."

@@ -8,12 +8,18 @@
     "cover_contact": "EXAMPLE: a fictitious contact",
     "label_not_connected": "EXAMPLE: a shield that lands on one end only is left open on purpose at the far end, and the label says so",
     "pdf_min_text_mm": "EXAMPLE: the same limit for the bench harness drawings",
-    "label_not_connected_roles": "EXAMPLE: the bench team's short name for an open signal ground on a label (no SGND), written out although it is the default"
+    "label_not_connected_roles": "EXAMPLE: the bench team's short name for an open signal ground on a label (no SGND), written out although it is the default",
+    "cover_title": "EXAMPLE: the bench plans carry the project name in the big title of the cover; the harness sheet keeps the WireViz title",
+    "cover_plan_line": "EXAMPLE: the plan line of the team, its document prefix with the harness",
+    "block_names": "EXAMPLE: the bench team names the blocks of the harness sheet by device and connector (the default names them by the connector names)"
   },
+  "block_names": "device",
   "cover_company": "EXAMPLE Flatsat Team",
   "cover_contact": "EXAMPLE EGSE engineer, flatsat-egse@example.org",
   "cover_document_number": "FS-EGSE-{harness}-{revision}",
+  "cover_plan_line": "FS-EGSE-{harness} Harness Plan",
   "cover_release": "Released for the EGSE bench (EXAMPLE)",
+  "cover_title": "FLATSAT BENCH (EXAMPLE)",
   "label_format": "{label} ({mpn}) {no}",
   "label_not_connected": [
     "SHIELD"

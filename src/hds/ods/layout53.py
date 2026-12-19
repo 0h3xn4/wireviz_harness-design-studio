@@ -18,7 +18,8 @@ the 5.3 text (`No backshells.`). The columns follow the newer team template (roa
   kind (sidecar `harness`), then the own fields of the harness (`harness_fields` of
   `config/types.json` that its kind has, roadmap R74: the value of `harness.fields`, else `to
   fill in`; a value of a field that the project no longer lists is shown as typed); the title
-  (`metadata.title`, else the harness name), the line `<harness> Harness Plan`, the description
+  (plan.json `cover_title`, else `metadata.title`, else the harness name), the line `<harness>
+  Harness Plan` (plan.json `cover_plan_line`, R104 TPL-24), the description
   (`metadata.description`), the company and the contact information. The document number, the
   release, the company and the contact information come from `plan.json`
   (`cover_document_number`, `cover_release`, `cover_company`, `cover_contact`; the harness's own
@@ -26,11 +27,14 @@ the 5.3 text (`No backshells.`). The columns follow the newer team template (roa
 - *Change_Register*: one row per entry of `metadata.revisions` in the order of the file (the key,
   the date, the name, the sheet, the change log); `No entry ...` when there is none.
 - The harness sheet: the search boxes (I3, M3), the header (title, harness, version in V6, the
-  marks `[no SGND*]` and `[no ...]` of plan.json `label_not_connected` in Y6), in H7 the file of
+  marks `[no SGND*]` and `[no ...]` of plan.json `label_not_connected` in Y6; the version as
+  typed), in H7 the file of
   the connection overview PDF when the export writes one (R102), the title
-  `Harness <title>-<harness>: <near devices> <–> <far devices>`, the length note, the tables
+  `Harness <title>-<harness>: <near blocks> <–> <far blocks>` (each block by its connector name,
+  or with plan.json `block_names` `device` by its device, R104 TPL-27), the length note, the tables
   *used Connectors*, *used Cable Types* (the sidecar `part_id` of the wires: gauge, conductors
-  per cable, colours, wires in the harness, wires per cable, total length) and *used
+  per cable, colours, wires in the harness, wires per cable, total length; numbered by the
+  `plan_no` of the part in parts.json, the others after them, R104 TPL-30) and *used
   Backshells*; one block per connector of the near end with the *Device Side* (from the
   `CON_...` sheet, when the connector mates a device: sidecar `mates_device` and
   `mates_connector`) and the *Harness Side* (under its title the connector label of the plan,
@@ -46,17 +50,20 @@ the 5.3 text (`No backshells.`). The columns follow the newer team template (roa
   `pigtail` and `pigtail_splice`, TPL-04) has a column *Pigtail lead* after the near and after
   the far Color (the factory lead colour of a spliced end); they are inserted once the sheet is
   built, the way a spreadsheet inserts a column: every cell and every reference after them moves.
-- *Notes*: the legend, the team notes (plan.json `notes`, under *Team notes*), then the table
+- *Notes*: the team notes (plan.json `notes`, under *Team notes*, each heading of a group in
+  bold, R104 TPL-26), the legend (under its heading when team notes stand above it), then the table
   of each pigtail colour code that a connector of the harness names (sidecar `pigtail`,
   roadmap R94; `config/types.json` `colour_codes`): the heading
   `<code> pigtail colour code`, its source, the connectors that use it, and one row per pin (Pin,
   Color in words, `White/Black/Brown`) up to the highest pin number of those connectors. A code
   that the project does not have reads `to fill in`.
-- `CON_...`: the device side of one box connector: device, connector, interface, the type and
-  the gender of the box connector (sidecar `box_type`, `box_gender`), ICD (B13 the document
-  `icd_doc`, else its link `icd_link`; C13 the link next to a document), where the sheet was
-  copied from and its last update (sidecar `icd_copied_from`, `icd_updated`), and one row per pin
-  (function, direction, level, description of the sidecar pin data).
+- `CON_...`: the device side of one box connector: device, connector (with the sidecar `icd_note`
+  beside it), interface, the type and the gender of the box connector (sidecar `box_type`,
+  `box_gender`; the name in B9 the sidecar `box_name` as typed, else a formula), ICD (B13 the
+  document `icd_doc`, else its link `icd_link`; C13 the link next to a document), where the sheet
+  was copied from and its last update (sidecar `icd_copied_from`, `icd_updated`), and one row per
+  pin (function, direction, level, description of the sidecar pin data) in the order of the sidecar
+  `icd_order` (R104 TPL-23), else of the harness.
 
 The near and far ends come from `hds.harness_sides` (the connection overview and the rule plan-ends
 use the same): a wire between two connectors puts them on opposite ends; the connectors on the
@@ -92,7 +99,15 @@ from typing import Any
 
 from hds import __version__
 from hds.adapter import ConnectorView, HarnessView, WireView, company_text
-from hds.config import cover_texts, label_not_connected, not_connected_text, plan_notes
+from hds.config import (
+    block_names,
+    cover_texts,
+    cover_titles,
+    label_not_connected,
+    not_connected_text,
+    plan_notes,
+    plan_numbers,
+)
 from hds.harness_sides import harness_sides
 from hds.meta import field_value
 from hds.ods.odf import Cell, Condition, Page, Sheet, Style, column, sheet_ref
@@ -121,6 +136,7 @@ OVERWRITE_TEXT = (
 NOTICE = "Provided as is, without warranty (GPL-3.0). Verify before use."
 NOT_CONNECTED_TEXT = "Not connected pins will be marked yellow"
 TEAM_NOTES = "Team notes"  # the heading of the lines of plan.json notes on Notes (R103)
+LEGEND_HEAD = "Legend of Harness Design Studio"  # under the team notes (R104 TPL-26)
 PIGTAIL_HEADING = "{code} pigtail colour code"  # a table of the Notes sheet (R94)
 PIGTAIL_USED = "Used by: {connectors}"
 PIGTAIL_WHAT = "the colours of the pigtail colour code {code} (config/types.json colour_codes)"
@@ -271,8 +287,8 @@ LEGEND = (
     "(metadata: revisions); it is not typed into this file.",
     "A value that the harness, the sidecar and the config do not hold reads to fill in; nothing "
     "is invented. The data of the 5.3 plan that the harness does not hold (backshells) "
-    "is not shown. The team notes (plan.json notes) follow below, then each pigtail colour code "
-    "that a connector names (sidecar pigtail), pin by pin.",
+    "is not shown. The team notes (plan.json notes) stand above this legend; each pigtail colour "
+    "code that a connector names (sidecar pigtail) follows below, pin by pin.",
     "The work sheets follow the CON_ sheets: " + ", ".join(SHEETS) + ".",
     "This file is written by Harness Design Studio. An export overwrites it, formulas and typed "
     "changes alike; work on a copy.",
@@ -614,7 +630,9 @@ class ConSheet:
     device: str  # B1
     description: str  # B11
     pin_rows: dict[str, Value] | None = None  # pin -> the cell in F, with a row layout
-    order: tuple[str, ...] = ()  # the pins row by row, then the pins in no row
+    # the pins of the near block: in the ICD order (sidecar icd_order), else row by row and then
+    # the pins in no row; () for the order of the sheet
+    order: tuple[str, ...] = ()
 
 
 def row_order(c: ConnectorView) -> tuple[str, ...]:
@@ -623,6 +641,16 @@ def row_order(c: ConnectorView) -> tuple[str, ...]:
         return ()
     listed = [p for row in c.meta.rows.rows for p in row if p in c.pins]
     listed = list(dict.fromkeys(listed))
+    return (*listed, *(p for p in c.pins if p not in listed))
+
+
+def icd_pins(c: ConnectorView) -> tuple[str, ...]:
+    """The pins of a connector in the order of its ICD (sidecar `icd_order`, R104 TPL-23): the
+    pins it names that the connector has, then the other pins of the connector; () without
+    it."""
+    if not c.meta.icd_order:
+        return ()
+    listed = [p for p in c.meta.icd_order if p in c.pins]
     return (*listed, *(p for p in c.pins if p not in listed))
 
 
@@ -642,12 +670,18 @@ def con_sheet(view: HarnessView, box: Box) -> ConSheet:
         g.put(r, COL_A, label, BOLD)
     g.put(0, COL_B, box.device, Style())
     g.put(1, COL_B, box.connector, Style())
+    if m.icd_note:  # the team's note beside the Connector ID (R104 TPL-23)
+        g.put(1, COL_C, str(m.icd_note), NOTE)
     g.given(2, COL_B, m.interface, "Interface Name", Style())
     g.given(5, COL_B, m.box_type, "Connector Type", Style())  # the device's own connector
     g.put(6, COL_B, len(c.pins), Style())
     g.given(7, COL_B, m.box_gender, "Gender", Style())
-    part = f"{m.box_type or TO_FILL} {len(c.pins)} {m.box_gender or TO_FILL}"
-    g.put(8, COL_B, part, Style(), '[.B6]&" "&[.B7]&" "&[.B8]')
+    if m.box_name:  # as the ICD writes it (R104 TPL-23)
+        part = str(m.box_name)
+        g.put(8, COL_B, part, Style())
+    else:
+        part = f"{m.box_type or TO_FILL} {len(c.pins)} {m.box_gender or TO_FILL}"
+        g.put(8, COL_B, part, Style(), '[.B6]&" "&[.B7]&" "&[.B8]')
     interface = m.interface or TO_FILL
     desc = f"{box.device} [{box.connector}]: {interface}; {part}"
     g.put(10, COL_B, desc, Style(), '[.B1]&" ["&[.B2]&"]: "&[.B3]&"; "&[.B9]')
@@ -661,7 +695,8 @@ def con_sheet(view: HarnessView, box: Box) -> ConSheet:
     g.given(15, COL_B, m.icd_updated, LAST_UPDATE, Style())
     for n, head in enumerate(PIN_HEAD):
         g.put(CON_FIRST_PIN_ROW - 1, n, head, HEAD)
-    order = row_order(c)
+    listed = icd_pins(c)
+    order = listed or row_order(c)
     faced = c.meta.rows is not None
     amps = any(c.pin(p).current_a is not None for p in c.pins)
     extra = COL_F
@@ -673,7 +708,7 @@ def con_sheet(view: HarnessView, box: Box) -> ConSheet:
     pins: dict[str, int] = {}
     values: dict[str, tuple[Value, str, str, str, str]] = {}
     pin_rows: dict[str, Value] | None = {} if faced else None
-    for n, p in enumerate(c.pins):
+    for n, p in enumerate(listed or c.pins):
         r = CON_FIRST_PIN_ROW + n
         pm = c.pin(p)
         row = (
@@ -799,6 +834,21 @@ class _Far:
     group_col: int | None
 
 
+def type_numbers(parts: set[str], fixed: dict[str, int]) -> dict[str, int]:
+    """Cable type (part ID) -> its No. in the harness sheet: the `plan_no` of the part in
+    `parts.json` (`fixed`, R104 TPL-30), else the next number that no part takes, in the order
+    of the part IDs."""
+    out = {p: fixed[p] for p in parts if p in fixed}
+    taken = set(out.values())
+    n = 0
+    for p in sorted(parts - set(out), key=natural_key):
+        n += 1
+        while n in taken:
+            n += 1
+        out[p] = n
+    return out
+
+
 class _HarnessSheet:
     def __init__(
         self,
@@ -823,10 +873,11 @@ class _HarnessSheet:
                 if cid is not None and pin is not None:
                     self.attached[cid, pin].append(w)
         self.shielded = frozenset(c.id for c in view.cables() if c.shield)
-        self.cable_types = sorted(
-            {str(w.meta.part_id) for w in wires if w.meta.part_id}, key=natural_key
+        self.type_no = type_numbers(
+            {str(w.meta.part_id) for w in wires if w.meta.part_id}, plan_numbers(view.config)
         )
-        self.type_no = {p: n for n, p in enumerate(self.cable_types, start=1)}
+        self.cable_types = sorted(self.type_no, key=lambda p: self.type_no[p])
+        self.names = block_names(view.config)  # how the blocks are named (R104 TPL-27)
         self.type_rows: dict[str, int] = {}
         self.per_cable: dict[str, Value] = {}
         group = COL_Y + len(self.sides.far) + 1
@@ -858,6 +909,12 @@ class _HarnessSheet:
         box = self.box.get(c.id)
         return self.cons[box.sheet] if box is not None else None
 
+    def block_name(self, c: ConnectorView) -> str:
+        """The title of the block of a connector: its name in the harness, or with plan.json
+        block_names device the device and its connector (R104 TPL-27)."""
+        box = self.box.get(c.id)
+        return f"{box.device}-{box.connector}" if box and self.names == "device" else c.id
+
     # -- the rows of the near end
 
     def near_rows(self, c: ConnectorView) -> list[_Row]:
@@ -866,7 +923,7 @@ class _HarnessSheet:
         a box connector, the pins of the connector (in the order of its row layout, if any)."""
         con = self.con_of(c)
         if con is None:
-            pins = row_order(c) or c.pins
+            pins = icd_pins(c) or row_order(c) or c.pins
             return [_Row(c, p, False, bool(self.attached.get((c.id, p)))) for p in pins]
         rows = [
             _Row(c, p, True, bool(self.attached.get((c.id, p)))) for p in (con.order or con.pins)
@@ -1061,13 +1118,15 @@ class _HarnessSheet:
         return False
 
     def title(self, row: int) -> None:
-        """H8: Harness <H6>-<N6>: the near devices <–> the far devices."""
+        """H8: Harness <H6>-<N6>: the near blocks <–> the far blocks, each by its connector name
+        in the harness, or with plan.json block_names device by the device of its CON_ sheet
+        (R104 TPL-27)."""
         parts, shown = [], []
         for end in (self.sides.near, self.sides.far):
             refs, texts = [], []
             for c in end:
                 con = self.con_of(c)
-                if con is not None:
+                if con is not None and self.names == "device":
                     refs.append(_there(con.name, 0, 1))
                     texts.append(con.device)
                 else:
@@ -1109,10 +1168,10 @@ class _HarnessSheet:
         for col, head in heads:
             g.put(row + 1, col, head, HEAD)
         row += 2
-        for n, part in enumerate(self.cable_types, start=1):
+        for part in self.cable_types:
             ws = [w for w in self.wires if w.meta.part_id and str(w.meta.part_id) == part]
             per = self.wires_per_cable(ws)
-            g.put(row, COL_H, n)
+            g.put(row, COL_H, self.type_no[part])
             g.put(row, COL_I, part)
             self.type_cells(row, ws)
             g.given(row, COL_R, "" if per == TO_FILL else per, WIRES_PER)
@@ -1178,7 +1237,7 @@ class _HarnessSheet:
         g, view = self.g, self.view
         box = self.box.get(c.id)
         con = self.con_of(c)
-        g.put(row, COL_B, f"{box.device}-{box.connector}" if box else c.id, TITLE)
+        g.put(row, COL_B, self.block_name(c), TITLE)
         link = _part_link(view, c)
         if link:
             g.put(row + 1, COL_H, f"Part link: {link}", Style())
@@ -1215,8 +1274,7 @@ class _HarnessSheet:
             of = far.con.device if far.con is not None else far.connector.id
             g.put(head, far.pin_col, f"Pinout (of {of})", HEAD)
             if first and far.con is not None and far.group_col is not None:
-                fbox = self.box[far.connector.id]
-                g.put(head - 2, far.group_col, f"{fbox.device}-{fbox.connector}", TITLE)
+                g.put(head - 2, far.group_col, self.block_name(far.connector), TITLE)
                 g.put(head - 1, far.group_col, f"Data from {far.con.name}", Style())
                 for n, text in enumerate(PIN_HEAD):
                     g.put(head, far.group_col + n, text, HEAD)
@@ -1388,7 +1446,8 @@ class _HarnessSheet:
                     else:
                         lengths[int(t.value)].append(Fraction(repr(length.value)))
         r = row + 1
-        for no, part in enumerate(self.cable_types, start=1):
+        for part in self.cable_types:
+            no = self.type_no[part]
             r += 1
             type_row, per = self.type_rows[part], self.per_cable[part]
             g.put(r, COL_H, no)
@@ -1423,8 +1482,7 @@ class _HarnessSheet:
         if far.con is None or far.group_col is None:
             return row
         g, col, con = self.g, far.group_col, far.con
-        fbox = self.box[far.connector.id]
-        g.put(row, col, f"{fbox.device}-{fbox.connector}", TITLE)
+        g.put(row, col, self.block_name(far.connector), TITLE)
         if far.connector.meta.icd_doc:
             g.put(row + 1, col, str(far.connector.meta.icd_doc), Style())
         g.put(row + 2, col, f"Data from {con.name}", Style())
@@ -1482,18 +1540,21 @@ def _part_link(view: HarnessView, c: ConnectorView) -> str:
 # ---- Cover, Change_Register, Notes ---------------------------------------------------------------
 
 
-def cover_texts_of(view: HarnessView) -> dict[str, str | None]:
-    """The document number, release, company and contact of the cover (`plan.json`, the keys of
-    `hds.config.COVER_KEYS`); the harness's own WireViz `metadata.company` comes first."""
-    title = _meta_text(view, "title") or view.name
-    values = {
+def _cover_values(view: HarnessView) -> dict[str, str]:
+    """The values of the fields of the cover texts of `plan.json` (`hds.config.COVER_FIELDS`)."""
+    return {
         "harness": view.name,
         "kind": view.meta.harness.kind or "",
         "pn": _meta_text(view, "pn"),
         "revision": latest_revision(view) or "",
-        "title": title,
+        "title": _meta_text(view, "title") or view.name,
     }
-    texts = cover_texts(view.config, values)
+
+
+def cover_texts_of(view: HarnessView) -> dict[str, str | None]:
+    """The document number, release, company and contact of the cover (`plan.json`, the keys of
+    `hds.config.COVER_KEYS`); the harness's own WireViz `metadata.company` comes first."""
+    texts = cover_texts(view.config, _cover_values(view))
     # the text of the harness's company (a logo tag of the HTML page gives none)
     texts["cover_company"] = company_text(_meta_text(view, "company")) or texts["cover_company"]
     return texts
@@ -1525,9 +1586,19 @@ def cover(view: HarnessView) -> tuple[Sheet, list[Open]]:
             g.put(r, 4, label, BOLD)
             g.put(r, 5, value)
     last = _cover_fields(g, view)
-    title = _meta_text(view, "title") or view.name
-    g.cells[16, 0] = Cell(title, BIG, span=6)
-    g.cells[18, 0] = Cell(PLAN_LINE.format(name=view.name), BIG, span=6)
+    # A17 and A19: plan.json cover_title and cover_plan_line, else the title and the plan line
+    # (R104 TPL-24)
+    titles = cover_titles(view.config, _cover_values(view))
+    for r, key, default in (
+        (16, "cover_title", _meta_text(view, "title") or view.name),
+        (18, "cover_plan_line", PLAN_LINE.format(name=view.name)),
+    ):
+        text = titles.get(key, default)
+        if text:
+            g.cells[r, 0] = Cell(text, BIG, span=6)
+        else:
+            g.cells[r, 0] = Cell(TO_FILL, BIG_FILL, span=6)
+            g.open[r, 0] = COVER_TITLE_WHAT[key]
     description = _meta_text(view, "description")
     if description:
         g.cells[19, 0] = Cell(description, CENTRE, span=6)
@@ -1553,6 +1624,10 @@ def cover(view: HarnessView) -> tuple[Sheet, list[Open]]:
     return sheet, g.open_values()
 
 
+COVER_TITLE_WHAT = {
+    "cover_title": "Cover title (plan.json cover_title: a field has no value)",
+    "cover_plan_line": "Cover plan line (plan.json cover_plan_line: a field has no value)",
+}
 # The rows of the cover that hold the own fields of the harness (R74): below the harness kind,
 # then below the notice, then after the contact information.
 COVER_FIELD_ROWS = (*range(7, 16), *range(26, 35))
@@ -1622,18 +1697,32 @@ def legend(view: HarnessView) -> tuple[str, ...]:
 
 
 def notes(view: HarnessView) -> tuple[Sheet, list[Open]]:
+    """The sheet Notes: the team notes (plan.json notes, R103) first, each heading in bold, then
+    the legend under its heading (R104 TPL-26), then the pigtail colour codes; without team
+    notes the legend starts in B5."""
     g = _Grid(NOTES)
     g.put(1, COL_B, "Notes", TITLE)
+    row = 4
+    team = plan_notes(view.config)
+    if team:
+        g.put(row, COL_B, TEAM_NOTES, TITLE)
+        row += 1
+        for n, (heading, lines) in enumerate(team):
+            if heading is not None:
+                if n:  # an empty row before each heading but the first
+                    row += 1
+                g.put(row, COL_B, heading, BOLD)
+                row += 1
+            for line in lines:
+                g.put(row, COL_B, line, WRAP)
+                row += 1
+        row += 1
+        g.put(row, COL_B, LEGEND_HEAD, TITLE)
+        row += 1
     lines = legend(view)
     for n, line in enumerate(lines):
-        g.put(4 + n, COL_B, line, WRAP)
-    row = 4 + len(lines) + 1
-    team = plan_notes(view.config)
-    if team:  # the team's own note lines (plan.json notes, R103)
-        g.put(row, COL_B, TEAM_NOTES, BOLD)
-        for n, line in enumerate(team, start=1):
-            g.put(row + n, COL_B, line, WRAP)
-        row += len(team) + 2
+        g.put(row + n, COL_B, line, WRAP)
+    row += len(lines) + 1
     cons = sorted(view.connectors(), key=lambda c: natural_key(c.id))
     for name, cids in codes_in_use(view.meta, (c.id for c in cons)).items():
         row = _pigtail_table(g, view, name, cids, row) + 1
