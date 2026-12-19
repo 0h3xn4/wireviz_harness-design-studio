@@ -6,8 +6,10 @@ it in place of the wire canvas, and the same entry shows the canvas again.
 The picture comes from `hds.overview` (the second exception of CLAUDE.md rule 1), read through
 the adapter from the document in the editor (the unsaved edits too): one box per connector with
 its connector label (R100) and the item number of *used Connectors*, the joints and splices as
-circles, the wires between the same two ends grouped by signal into one line `7 x VBUS`,
-coloured by group (the colours of the pin face view, light and dark theme).
+circles, the wires between the same two ends grouped by role class into one line `7 x power`
+with its signals under it, labelled beside each box it reaches, coloured by class (theme tokens
+`class.*`: power red, return black (the ink in the dark theme), signal green, shield grey,
+unknown grey and dashed; the label names the class, so colour is never the only cue).
 
 - Click a line (or its label): its wires are selected in the store, so the Wires tab and the
   canvas show them selected. Click a box or a joint: the connector is selected, and the Inspector
@@ -47,7 +49,6 @@ from PySide6.QtWidgets import (
 from hds.gui import strings as S
 from hds.gui.commands import DocStore, cable_id, conn_id, wire_id
 from hds.gui.theme import current_theme
-from hds.gui.theme.tokens import FACE_TOKENS
 from hds.overview import (
     ID_SIZE,
     ITEM_R,
@@ -55,13 +56,15 @@ from hds.overview import (
     JOINT_HEAD,
     LABEL_SIZE,
     LINE_SIZE,
+    SUB_GAP,
+    SUB_SIZE,
+    UNKNOWN,
     Layout,
     Overview,
     WireGroup,
     layout,
     overview,
 )
-from hds.pin_face import Group
 
 KEY = 0  # the data slot of an item: "group:<n>" or "node:<id>"
 ZOOM_STEP = 1.25
@@ -159,11 +162,10 @@ class OverviewView(QGraphicsView):
             self.fit()
 
     # ---- drawing ------------------------------------------------------------------------------
-    def colour_of(self, group: Group | None) -> QColor:
-        theme = current_theme()
-        if self.ov is None or group is None or group not in self.ov.slots:
-            return theme.color("wire.none")
-        return theme.color(FACE_TOKENS[self.ov.slots[group] % len(FACE_TOKENS)])
+    @staticmethod
+    def colour_of(klass: str | None) -> QColor:
+        """The colour of a role class in the current theme (`class.unknown` for none)."""
+        return current_theme().color(f"class.{klass or UNKNOWN}")
 
     @staticmethod
     def _font(size: float, bold: bool = False) -> QFont:
@@ -219,8 +221,10 @@ class OverviewView(QGraphicsView):
             for pt in r.points[1:]:
                 path.lineTo(QPointF(*pt))
             item = _LineItem(path)
-            pen = QPen(self.colour_of(r.group.group), LINE_WIDTH)
+            pen = QPen(self.colour_of(r.group.klass), LINE_WIDTH)
             pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+            if r.group.klass == UNKNOWN:
+                pen.setStyle(Qt.PenStyle.DashLine)
             item.setPen(pen)
             item.setData(KEY, f"group:{k}")
             item.setToolTip(self._tip(r.group))
@@ -275,19 +279,23 @@ class OverviewView(QGraphicsView):
         assert self.lay is not None
         theme = current_theme()
         for k, r in enumerate(self.lay.routes):
-            t = self._text(r.group.text, LINE_SIZE, theme.color("text.primary"), r.label_x,
-                           r.label_y, bold=True)  # fmt: skip
-            rect = t.sceneBoundingRect().adjusted(-3, -1, 3, 1)
-            back = QGraphicsRectItem(rect)
-            back.setPen(QPen(Qt.PenStyle.NoPen))
-            back.setBrush(QBrush(theme.color("bg.canvas")))
-            t.setZValue(3.0)  # over the lines, also over a selected line
-            back.setZValue(2.5)
-            self.scene().addItem(back)
-            for item in (t, back):
-                item.setData(KEY, f"group:{k}")
-                item.setToolTip(self._tip(r.group))
-                item.setCursor(Qt.CursorShape.PointingHandCursor)
+            for x, y in r.labels:  # beside each box the line reaches (both ends of a line)
+                t = self._text(r.group.text, LINE_SIZE, theme.color("text.primary"), x, y,
+                               bold=True)  # fmt: skip
+                sub = self._text(r.group.sub, SUB_SIZE, theme.color("text.muted"), x,
+                                 y + SUB_GAP)  # fmt: skip
+                for item in (t, sub):
+                    rect = item.sceneBoundingRect().adjusted(-3, -1, 3, 1)
+                    back = QGraphicsRectItem(rect)
+                    back.setPen(QPen(Qt.PenStyle.NoPen))
+                    back.setBrush(QBrush(theme.color("bg.canvas")))
+                    item.setZValue(3.0)  # over the lines, also over a selected line
+                    back.setZValue(2.5)
+                    self.scene().addItem(back)
+                    for one in (item, back):
+                        one.setData(KEY, f"group:{k}")
+                        one.setToolTip(self._tip(r.group))
+                        one.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def mark_selection(self) -> None:
         """Lines whose wires are all selected, and selected connectors, are marked."""

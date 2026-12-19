@@ -75,6 +75,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("provenance", ("hds.provenance",)),
     # the pigtail colour codes by pin (R94): the rules, the plan, the wire list and the Workbench
     ("pigtail", ("hds.pigtail",)),
+    # the near and the far end of a harness: one statement for the 5.3 harness sheet, the
+    # connection overview and the rule plan-ends (hds.ods.verify53 states it again on its own)
+    ("sides", ("hds.harness_sides",)),
     # the block diagram model (rule 1 exception) needs only the strict YAML reader of the base;
     # the rules read it (interface-tie) and the new harness of a link writes from it
     ("model", ("hds.blocks",)),
@@ -158,6 +161,10 @@ UPWARD = {("hds.cli", "hds.gui")}
 # What each module reads and what it gives. Keep each text short.
 IO: dict[str, tuple[str, str]] = {
     "hds": ("—", "The version"),
+    "hds.harness_sides": (
+        "The connectors, joints and wires of the view; the sidecar `plan_side` of a connector",
+        "The near and the far end of the harness, and where the wiring gives no clear split",
+    ),
     "hds.pigtail": (
         "The sidecar `pigtail` of a connector, the `colour_codes` of `config/types.json`",
         "The colour of a wire on a pigtail pin; the wires of a connector recoloured; the table "

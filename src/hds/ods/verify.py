@@ -1077,8 +1077,15 @@ def _start(
         return len(cells), ", ".join(f"{s} {n}" for s, n in per if n)
 
     unwired = _unwired(view)
-    rows: Rows = [
-        ("Ends not decided", len(loose), ", ".join(loose)),
+    rows: Rows = [("Ends not decided", len(loose), ", ".join(loose))]
+    places = [f.target for f in report.findings if f.rule_id == "plan-ends"]
+    if places:
+        rows.append((
+            "Near and far ends not clear", len(places),
+            f"{', '.join(places)}: set Plan side (near or far) of their connectors; see the sheet "
+            "Review",
+        ))  # fmt: skip
+    rows += [
         ("Parts without a wire", len(unwired), ", ".join(f"{n} ({k})" for k, n in unwired)),
         ("Values to fill in for manufacture",
          *counted([x for x in open_cells if x[2] in FOR_MAKING])),

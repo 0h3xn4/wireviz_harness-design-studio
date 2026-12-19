@@ -15,11 +15,14 @@ the pins come from `hds.pin_face`, which the PDF of the connection overview (R10
   Hover a pin: pin, signal, role and far end(s). Click a pin: it is selected (the Harness tab
   marks it, and the Inspector shows its fields with this face on top); Ctrl+click adds it to the
   selection or takes it out. The selected pins are ringed in the accent colour.
-- The insert comes from the WireViz subtype (`female`: socket insert, else pin insert; WireViz has
-  no gender field, and the rules read the subtype the same way). The view first shows the
-  connector's own mating face. The choice is remembered (QSettings `pin_face/view`) relative to
-  the insert: "own mating face", "mating partner's face" or "wire side", so a socket connector
-  still opens on its socket face after a pin connector was shown on its pin face.
+- The insert comes from the WireViz subtype (`hds.pin_face.insert_of`: female, socket,
+  receptacle or F is a socket insert; male, pin, plug or M a pin insert, any case; WireViz has
+  no gender field). The view first shows the connector's own mating face. When the subtype names
+  neither, the insert is not known: the title says "insert not known: set the subtype", the
+  view shows the rows as written (the pin face) or the socket face, and the wire side (which
+  needs the insert) cannot be chosen. The choice is remembered (QSettings `pin_face/view`)
+  relative to the insert: "own mating face", "mating partner's face" or "wire side", so a
+  socket connector still opens on its socket face after a pin connector was shown on its pin face.
 - A connector without rows: the line "No face rows given" and the button "Set rows…", which goes
   to the field Pin rows of the connector (the one place where rows are typed, with its check of
   the text form; one undo step). Nothing guesses rows.
@@ -41,6 +44,7 @@ from PySide6.QtGui import (
     QPainter,
     QPaintEvent,
     QPen,
+    QStandardItemModel,
 )
 from PySide6.QtWidgets import (
     QComboBox,
@@ -427,8 +431,9 @@ class FacePanel(QWidget):
         lower.addWidget(self.no_rows, 1)
         lower.addWidget(self.set_rows_button)
         outer.addWidget(self.without_rows)
-        self.insert: Insert = "pin"
+        self.insert: Insert | None = "pin"
         self.side: Side = "pin_face"
+        self._unknown_side: Side = "pin_face"  # the side chosen while the insert is not known
         self.refresh()
         self.side_box.currentIndexChanged.connect(self._side_chosen)
 
@@ -480,14 +485,23 @@ class FacePanel(QWidget):
             return
         doc = self.store.doc
         self.insert = insert_of(doc.connectors[self.cid].get("subtype"))
-        self.side = side_of(remembered_view(), self.insert)
+        known = self.insert is not None
+        self.side = (
+            side_of(remembered_view(), self.insert)
+            if self.insert is not None
+            else self._unknown_side
+        )
+        self._wire_side_enabled(known)
         self.side_box.blockSignals(True)
         self.side_box.setCurrentIndex(SIDES.index(self.side))
         self.side_box.blockSignals(False)
-        face = face_places(layout, self.side, self.insert)
-        title = S.FACE_TITLE.format(
-            side=S.FACE_SIDES[self.side], cid=self.cid, insert=S.FACE_INSERTS[self.insert]
-        )
+        face = face_places(layout, self.side, self.insert or "pin")
+        if self.insert is None:
+            title = S.FACE_TITLE_UNKNOWN.format(side=S.FACE_SIDES[self.side], cid=self.cid)
+        else:
+            title = S.FACE_TITLE.format(
+                side=S.FACE_SIDES[self.side], cid=self.cid, insert=S.FACE_INSERTS[self.insert]
+            )
         self.picture.set_face(face, title, self._pin_info(layout))
         loose = sorted((p for p in doc.pins(self.cid) if layout.row_of(p) is None), key=natural_key)
         self.not_in_rows.setText(S.FACE_NOT_IN_ROWS.format(pins=", ".join(loose)) if loose else "")
@@ -500,11 +514,24 @@ class FacePanel(QWidget):
             }
         )
 
+    def _wire_side_enabled(self, on: bool) -> None:
+        """The wire side can be chosen only when the insert is known (TPL-09)."""
+        model = self.side_box.model()
+        item = (
+            model.item(SIDES.index("wire_side")) if isinstance(model, QStandardItemModel) else None
+        )
+        if item is not None:
+            item.setEnabled(on)
+            item.setToolTip("" if on else S.FACE_WIRE_SIDE_UNKNOWN)
+
     def _side_chosen(self, index: int) -> None:
         side = self.side_box.itemData(index)
         if side not in SIDES:
             return
-        recent.settings().setValue(VIEW_KEY, view_of(side, self.insert))
+        if self.insert is None:  # an unknown insert: this panel only, nothing remembered
+            self._unknown_side = side if side != "wire_side" else "pin_face"
+        else:
+            recent.settings().setValue(VIEW_KEY, view_of(side, self.insert))
         self.refresh()
 
     def _clicked(self, pin: str, add: bool) -> None:

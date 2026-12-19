@@ -52,14 +52,16 @@ the 5.3 text (`No backshells.`). The columns follow the newer team template (roa
   copied from and its last update (sidecar `icd_copied_from`, `icd_updated`), and one row per pin
   (function, direction, level, description of the sidecar pin data).
 
-The near and far ends: a connector that is not a splice is a node, and two nodes are joined when
-a group of wires joined through splices reaches both (all the pins of a splice, or of a solder
-joint, are one electrical node). A walk in breadth in natural order colours the nodes in two; the
-end with more connectors is the near end. A near row takes the first wire on its pin that
-reaches a far pin, directly or through splices. A wire into a joint names the splices of its
-group and takes the first wire of the group to a far pin that no row has yet (far connector
-order, pin, wire order): the wire after the joint. The joint is named on the first row of a run
-of rows into it; a row with no wire after the joint names it always and has no far end. Every
+The near and far ends come from `hds.harness_sides` (the connection overview and the rule plan-ends
+use the same): a wire between two connectors puts them on opposite ends; the connectors on the
+inputs (`IN<n>`) of a solder joint are on one end and those on its outputs (`OUT`, `OUT<n>`) on the
+other, the inputs near; a splice puts the connectors it joins on opposite ends; the sidecar
+`plan_side` of a connector (`near`, `far`) decides over the wiring. A group of connectors with no
+joint and no `plan_side` is near on the end with more connectors. A near row takes the first wire
+on its pin that reaches a far pin, directly or through splices. A wire into a joint names the
+splices of its group and takes the first wire of the group to a far pin that no row has yet (far
+connector order, pin, wire order): the wire after the joint. The joint is named on the first row of
+a run of rows into it; a row with no wire after the joint names it always and has no far end. Every
 other wire is a further wire.
 
 Formulas (OpenFormula, each cell also holds its value): the device side and the far device side
@@ -85,6 +87,7 @@ from typing import Any
 from hds import __version__
 from hds.adapter import ConnectorView, HarnessView, WireView, company_text
 from hds.config import cover_texts, label_not_connected, not_connected_text, plan_notes
+from hds.harness_sides import harness_sides
 from hds.meta import field_value
 from hds.ods.odf import Cell, Condition, Page, Sheet, Style, column, sheet_ref
 from hds.ods.plan import (
@@ -117,6 +120,7 @@ PIGTAIL_USED = "Used by: {connectors}"
 PIGTAIL_WHAT = "the colours of the pigtail colour code {code} (config/types.json colour_codes)"
 PIGTAIL_SOURCE_WHAT = "the source of the pigtail colour code {code}"
 NO_SGND = "[no SGND*]"
+USED_IN = "Connectors"  # the IDs of the connectors of a row of used Connectors (TPL-16)
 SEARCH_LABEL = "Column Search String"
 SEARCH_TEXT = "#"
 SEARCH_ROW = 2  # 0-based: the row of the search boxes I3 and M3
@@ -447,32 +451,11 @@ def reached_pins(group: Sequence[WireView], splices: set[str]) -> list[tuple[str
 
 
 def plan_sides(view: HarnessView) -> Sides:
-    """The near and far ends: see the module text."""
-    splices = {c.id for c in view.connectors() if c.is_splice}
-    order = sorted(
-        (c for c in view.connectors() if not c.is_splice), key=lambda c: natural_key(c.id)
-    )
-    links: dict[str, set[str]] = defaultdict(set)
-    groups = {g[0].id: g for g in joined_wires(view.wires(), splices).values()}
-    for group in groups.values():
-        reached = {cid for cid, _ in reached_pins(group, splices)}
-        for a in reached:
-            links[a] |= reached - {a}
-    end: dict[str, int] = {}
-    for start in order:
-        if start.id in end:
-            continue
-        end[start.id] = 0
-        queue = [start.id]
-        while queue:
-            here = queue.pop(0)
-            for nxt in sorted(links[here], key=natural_key):
-                if nxt not in end:
-                    end[nxt] = 1 - end[here]
-                    queue.append(nxt)
-    first = tuple(c for c in order if end.get(c.id) == 0)
-    second = tuple(c for c in order if end.get(c.id) == 1)
-    return Sides(first, second) if len(first) >= len(second) else Sides(second, first)
+    """The near and far ends (`hds.harness_sides`, the statement that the connection overview
+    and the rule plan-ends share)."""
+    sides = harness_sides(view)
+    by_id = {c.id: c for c in view.connectors()}
+    return Sides(tuple(by_id[c] for c in sides.near), tuple(by_id[c] for c in sides.far))
 
 
 # ---- a grid of cells -----------------------------------------------------------------------------
@@ -677,11 +660,16 @@ def connector_part(view: HarnessView, c: ConnectorView) -> str:
 
 def used_connectors(view: HarnessView) -> list[tuple[str, tuple[str, ...]]]:
     """The rows of *used Connectors*, in their order: each part (`connector_part`, "" last) with
-    its connectors in natural order. The row number (from 1) is the item number of a connector,
-    which the connection overview (R102) writes beside it (`item_numbers`)."""
+    its connectors in natural order. A splice or solder joint is listed only when it names a
+    part (a solder sleeve to buy); one without a part is no connector to order. The row number
+    (from 1) is the item number of a connector, which the connection overview (R102) writes
+    beside it (`item_numbers`)."""
     by_part: dict[str, list[str]] = defaultdict(list)
     for c in view.connectors():
-        by_part[connector_part(view, c)].append(c.id)
+        part = connector_part(view, c)
+        if c.is_splice and not part:
+            continue
+        by_part[part].append(c.id)
     order = sorted(by_part, key=lambda p: (p == "", natural_key(p)))
     return [(part, tuple(sorted(by_part[part], key=natural_key))) for part in order]
 
@@ -958,14 +946,17 @@ class _HarnessSheet:
         g = self.g
         g.put(row, COL_H, "used Connectors", BOLD)
         for col, head in ((COL_H, "No."), (COL_I, "Part No."), (COL_O, "Quantity"),
-                          (COL_P, "Remark")):  # fmt: skip
+                          (COL_P, "Remark"), (COL_Q, USED_IN)):  # fmt: skip
             g.put(row + 1, col, head, HEAD)
         row += 2
         for n, (part, ids) in enumerate(used_connectors(self.view), start=1):
             g.put(row, COL_H, n)
             g.given(row, COL_I, part, "Part No.")
             g.put(row, COL_O, len(ids))
-            g.put(row, COL_P, ", ".join(ids))
+            remark = part_description(self.view, part)
+            if remark:
+                g.put(row, COL_P, remark)
+            g.put(row, COL_Q, ", ".join(ids))
             row += 1
         row += 1
         g.put(row, COL_H, "used Cable Types", BOLD)
@@ -1314,6 +1305,16 @@ class _HarnessSheet:
 
 def _end_text(cid: str | None, pin: str | None) -> str:
     return "open end" if cid is None else f"{cid}.{pin}"
+
+
+def part_description(view: HarnessView, part: str) -> str:
+    """The description of a part in a usable `config/parts.json` (the Remark of *used
+    Connectors*, as the team template writes it), or ""."""
+    f = view.config.file("parts")
+    raw = f.values().get("parts") if f.usable and part else None
+    entry = raw.get(part) if isinstance(raw, dict) else None
+    text = entry.get("description") if isinstance(entry, dict) else None
+    return one_line(text) if isinstance(text, str) and text.strip() else ""
 
 
 def _part_link(view: HarnessView, c: ConnectorView) -> str:

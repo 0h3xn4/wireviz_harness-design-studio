@@ -84,16 +84,40 @@ class Face:
         return next((p for p in self.places if p.pin == pin), None)
 
 
-def insert_of(subtype: object) -> Insert:
-    """The insert of a connector from its WireViz `subtype` (WireViz has no gender field; the
-    rules read the subtype `male` or `female` in the same way): `socket` for `female`, else
-    `pin` (also when the subtype says neither)."""
-    return "socket" if str(subtype or "").strip().casefold() == "female" else "pin"
+#: the words of a WireViz subtype (without regard to case) that name the insert. As in
+#: MIL-DTL-83513, a receptacle carries sockets and a plug carries pins; a connector whose
+#: receptacle carries pins is given the subtype `male` or `pin`.
+INSERT_WORDS: dict[str, Insert] = {
+    "female": "socket",
+    "socket": "socket",
+    "receptacle": "socket",
+    "f": "socket",
+    "male": "pin",
+    "pin": "pin",
+    "plug": "pin",
+    "m": "pin",
+}
 
 
-def default_side(subtype: object) -> Side:
-    """The side shown first: the mating face of the connector's own insert."""
-    return "socket_face" if insert_of(subtype) == "socket" else "pin_face"
+def insert_of(subtype: object) -> Insert | None:
+    """The insert of a connector from its WireViz `subtype` (WireViz has no gender field):
+    `socket` for female, socket, receptacle or F; `pin` for male, pin, plug or M (any case);
+    None when the subtype says neither: the insert is not known, and no side is named."""
+    return INSERT_WORDS.get(str(subtype or "").strip().casefold())
+
+
+def default_side(subtype: object) -> Side | None:
+    """The side shown first: the mating face of the connector's own insert (None when the
+    insert is not known)."""
+    insert = insert_of(subtype)
+    return None if insert is None else "socket_face" if insert == "socket" else "pin_face"
+
+
+def face_view(subtype: object) -> tuple[Side, Insert]:
+    """The side and the insert that a face is drawn with: the connector's own mating face, or,
+    when the insert is not known, the rows as they are written (the pin face; the title then
+    says that the insert is not known)."""
+    return default_side(subtype) or "pin_face", insert_of(subtype) or "pin"
 
 
 def is_mirrored(side: Side, insert: Insert = "pin") -> bool:
@@ -213,8 +237,10 @@ __all__ = [
     "Insert",
     "PinPlace",
     "Side",
+    "INSERT_WORDS",
     "default_side",
     "face_places",
+    "face_view",
     "group_of",
     "group_slots",
     "insert_of",

@@ -133,6 +133,7 @@ from hds.meta import (
     KIND_NAMES,
     KINDS,
     LENGTH_TO,
+    PLAN_SIDES,
     TERMINATIONS,
     ConnectorMeta,
     FieldValue,
@@ -158,6 +159,7 @@ CHOICES: dict[str, tuple[str, ...]] = {
     "direction": DIRECTIONS,
     "termination": TERMINATIONS,
     "length_to": LENGTH_TO,
+    "plan_side": PLAN_SIDES,
 }
 LABELS = S.FIELD_LABELS
 MIXED = S.MIXED
@@ -283,7 +285,12 @@ HARNESS_FIELDS = [
 SPLICE_FIELD = Field(
     "splice_termination", TERMINATIONS, texts=dict(S.SPLICE_TERMINATIONS), empty=S.NOT_SET
 )
-SPLICE_FIELDS = [*CONNECTOR_FIELDS[:3], SPLICE_FIELD, *CONNECTOR_FIELDS[3:]]
+# a splice or joint is no end of the harness: it has no Plan side
+SPLICE_FIELDS = [
+    *CONNECTOR_FIELDS[:3],
+    SPLICE_FIELD,
+    *(f for f in CONNECTOR_FIELDS[3:] if f.key != "plan_side"),
+]
 #: The columns of the accessories table: the headers of `ACCESSORY_KEYS`.
 ACCESSORY_COLUMNS = S.ACCESSORY_COLUMNS
 ACCESSORY_ROWS = 4  # the rows of the accessories table before it scrolls
@@ -301,6 +308,7 @@ FIELD_TIPS = {
     "reqs": S.REQS_TIP,
     "harness_reqs": S.REQS_TIP,
     "pigtail": S.PIGTAIL_TIP,
+    "plan_side": S.PLAN_SIDE_TIP,
 }
 
 

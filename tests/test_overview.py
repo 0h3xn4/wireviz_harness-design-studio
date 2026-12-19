@@ -3,8 +3,9 @@
 """R102: the connection overview of a harness (R-OVW-01 to R-OVW-08).
 
 The model (`hds.overview.overview`): one node per connector and per joint, the wires between
-the same two nodes grouped by signal (`2 x VBUS`, `2 x (no signal)`), a many-to-many solder
-joint as one node; the item numbers of *used Connectors* and the connector labels of the plan.
+the same two nodes grouped by role class (`2 x power`, `2 x no role`) with their signals, a
+many-to-many solder joint as one node; the item numbers of *used Connectors* and the connector
+labels of the plan.
 The layout (`hds.overview.layout`): deterministic, near end left, far end right, joints in the
 middle, right angles, a label per line. The PDF (`hds.overview_pdf`): one A3 page per harness
 with the pin faces, and `export --overview-pdf`, whose plan names the file in H7.
@@ -27,16 +28,15 @@ from hds.cli import main
 from hds.export import OVERVIEW_SUFFIX, STEP_OVERVIEW, export_harness
 from hds.meta import Meta
 from hds.ods import OVERVIEW_LINE, connector_label, item_numbers, used_connectors, verify_plan
-from hds.overview import FAR, MIDDLE, NEAR, NO_SIGNAL, layout, overview
+from hds.overview import FAR, MIDDLE, NEAR, NO_SIGNAL, POWER, UNKNOWN, layout, overview
 from hds.overview_pdf import (
-    GROUP_COLOURS,
+    CLASS_COLOURS,
     colour_of,
     overview_drawing,
     overview_heading,
     overview_pages,
     write_overview_pdf,
 )
-from hds.pin_face import Group
 
 ROOT = Path(__file__).resolve().parents[1]
 FLATSAT = ROOT / "src" / "hds" / "examples" / "flatsat"
@@ -105,18 +105,21 @@ def _texts(ov_groups: Any) -> dict[tuple[str, str], set[str]]:
 # ---- the model (R-OVW-01, R-OVW-02) -------------------------------------------------------------
 
 
-def test_the_wires_are_grouped_by_signal_between_the_same_two_nodes() -> None:
+def test_the_wires_are_grouped_by_role_class_between_the_same_two_nodes() -> None:
     ov = overview(_view())
     assert _texts(ov.groups) == {
-        ("EGSE_A", "SJ1"): {"2 x VBUS"},
-        ("EGSE_B", "SJ1"): {"2 x VBUS"},
-        ("SJ1", "UNIT"): {"2 x VBUS"},  # the signal of the box end: the joint pins have none
-        ("EGSE_A", "UNIT"): {"1 x DATA", f"1 x {NO_SIGNAL}"},
-        ("EGSE_B", "UNIT"): {f"2 x {NO_SIGNAL}"},  # wires without a signal: one line per pair
+        # one net through the joint: the role power of EGSE_A reaches EGSE_B and UNIT too
+        ("EGSE_A", "SJ1"): {"2 x power"},
+        ("EGSE_B", "SJ1"): {"2 x power"},
+        ("SJ1", "UNIT"): {"2 x power"},
+        ("EGSE_A", "UNIT"): {"2 x no role"},  # no stated role: one line, its signals under it
+        ("EGSE_B", "UNIT"): {"2 x no role"},
     }
     vbus = next(g for g in ov.groups if (g.a, g.b) == ("EGSE_A", "SJ1"))
-    assert vbus.wires == ("W1:1", "W1:2") and vbus.count == 2
+    assert vbus.wires == ("W1:1", "W1:2") and vbus.count == 2 and vbus.sub == "VBUS"
     assert vbus.details[0] == "W1:1  EGSE_A.1 – SJ1.IN1"
+    data = next(g for g in ov.groups if (g.a, g.b) == ("EGSE_A", "UNIT"))
+    assert data.sub == f"DATA, {NO_SIGNAL}"
 
 
 def test_a_many_to_many_joint_is_one_node_in_the_middle() -> None:
@@ -136,14 +139,14 @@ def test_a_wire_with_an_open_end_is_named_not_drawn() -> None:
     assert all("W6:1" not in g.wires for g in ov.groups)
 
 
-def test_the_colour_group_is_the_role_else_the_signal() -> None:
+def test_the_colour_is_the_role_class_of_the_net() -> None:
     ov = overview(_view())
-    by_text = {(g.a, g.b, g.signal): g.group for g in ov.groups}
-    assert by_text["EGSE_A", "SJ1", "VBUS"] == Group("role", "power")
-    assert by_text["EGSE_B", "SJ1", "VBUS"] == Group("signal", "VBUS")
-    assert by_text["EGSE_B", "UNIT", ""] is None
-    assert colour_of(ov, None) != colour_of(ov, Group("role", "power"))
-    assert colour_of(ov, Group("role", "power")) in GROUP_COLOURS
+    by_pair = {(g.a, g.b): g.klass for g in ov.groups}
+    assert by_pair["EGSE_A", "SJ1"] == by_pair["EGSE_B", "SJ1"] == by_pair["SJ1", "UNIT"] == POWER
+    assert by_pair["EGSE_B", "UNIT"] == UNKNOWN
+    assert colour_of(UNKNOWN) != colour_of(POWER) == CLASS_COLOURS[POWER]
+    # the pin faces: a wired pin takes the class of its net, also where no role is stated
+    assert ov.pin_classes["UNIT"]["1"] == POWER and ov.pin_classes["UNIT"]["3"] == UNKNOWN
 
 
 def test_the_boxes_carry_the_label_and_the_item_number_of_the_plan() -> None:
@@ -152,10 +155,13 @@ def test_the_boxes_carry_the_label_and_the_item_number_of_the_plan() -> None:
     items = item_numbers(view)
     rows = used_connectors(view)
     for n in ov.nodes:
-        assert n.item == items[n.id]
-        assert n.id in rows[n.item - 1][1]  # the row of used Connectors
+        assert n.item == items.get(n.id)
+        if n.item is not None:
+            assert n.id in rows[n.item - 1][1]  # the row of used Connectors
         if not n.joint:
             assert n.label == connector_label(view, view.connector(n.id))  # type: ignore[arg-type]
+    joint = ov.node("SJ1")
+    assert joint is not None and joint.item is None  # a joint without a part is no row (TPL-16)
     a = ov.node("EGSE_A")
     assert a is not None and a.label == "EX-MD9P-01 [H9:EGSE:J1]"  # R100
 
@@ -182,12 +188,12 @@ def test_the_layout_is_deterministic_and_reads_left_to_right() -> None:
         for (x0, y0), (x1, y1) in zip(r.points, r.points[1:], strict=False):
             assert x0 == pytest.approx(x1) or y0 == pytest.approx(y1)  # right angles
         assert 0 <= r.label_x <= first.width
-    assert {r.group.text for r in first.routes} >= {"2 x VBUS", "1 x DATA"}
+    assert {r.group.text for r in first.routes} >= {"2 x power", "2 x no role"}
 
 
 def test_the_labels_of_one_side_do_not_overlap() -> None:
     lay = layout(overview(_view()))
-    ys = sorted((round(r.label_x), r.label_y) for r in lay.routes)
+    ys = sorted((round(x), y) for r in lay.routes for x, y in r.labels)
     assert len(set(ys)) == len(ys)
 
 
@@ -210,8 +216,9 @@ def test_the_faces_sit_beside_their_box_with_the_side_named() -> None:
     words = {s.text for s in overview_drawing(ov, lay).shapes if isinstance(s, Text)}
     assert {"Mating face, pin side", "Mating face, socket side"} <= words
     assert "Pin face: rows not given" in words
-    assert {"2 x VBUS", "EX-MD9P-01 [H9:EGSE:J1]", "SJ1"} <= words
+    assert {"2 x power", "VBUS", "EX-MD9P-01 [H9:EGSE:J1]", "SJ1"} <= words
     assert {str(n.item) for n in ov.nodes if not n.joint} <= words  # the item numbers
+    assert "power" in words and "no role stated (dashed)" in words  # the legend by class
 
 
 # ---- the PDF (R-OVW-05, R-OVW-06) ---------------------------------------------------------------

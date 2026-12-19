@@ -203,8 +203,10 @@ def test_the_harness_sheet_has_the_header_of_5_3(link_plan: bytes) -> None:
 def test_the_part_tables_list_the_parts_in_use(link_plan: bytes) -> None:
     c = cells_of(link_plan, "link")
     assert text(c, "H10") == "used Connectors"
-    assert [text(c, a) for a in ("I12", "O12", "P12")] == ["CONN-EX-09F", "1", "X2"]
-    assert [text(c, a) for a in ("I13", "O13", "P13")] == ["CONN-EX-09M", "1", "X1"]
+    # TPL-16: the connector IDs in their own column; the Remark is the part description
+    assert text(c, "Q11") == "Connectors"
+    assert [text(c, a) for a in ("I12", "O12", "Q12")] == ["CONN-EX-09F", "1", "X2"]
+    assert [text(c, a) for a in ("I13", "O13", "Q13")] == ["CONN-EX-09M", "1", "X1"]
     assert text(c, "H15") == "used Cable Types"
     assert [text(c, a) for a in ("I17", "M17", "P17", "R17")] == [
         "CABLE-EX-24S",

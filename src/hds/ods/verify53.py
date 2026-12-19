@@ -9,7 +9,8 @@
 writer (`hds.ods.odf`) nor the layouts (`hds.ods.plan`, `hds.ods.layout53`): the words, the
 places and the formulas of the sheets are stated here a second time. It works from the wires: the
 groups of wires joined at splices (a splice or a solder joint is one node), the two ends of the
-harness (a colouring of the connectors in two by a walk in breadth), the row of each near pin and
+harness (a colouring in two by a walk in breadth, the inputs of a solder joint near, the sidecar
+plan_side first: `_two_ends`), the row of each near pin and
 the wire it takes, and then the cells. Each cell is a value and, for a formula cell, its formula
 (OpenFormula, as the file stores it without `of:=`); a copy of an empty cell is no cell."""
 
@@ -443,34 +444,153 @@ def _pins_of(group: list[WireView], splices: set[str]) -> list[tuple[str, str]]:
     return out
 
 
-def _two_ends(
-    view: HarnessView, groups: dict[str, list[WireView]], splices: set[str]
-) -> tuple[list[ConnectorView], list[ConnectorView]]:
-    plugs = sorted((c for c in view.connectors() if c.id not in splices), key=lambda c: _nat(c.id))
-    near: dict[str, set[str]] = defaultdict(set)
-    seen_groups: set[int] = set()
-    for group in groups.values():
-        if id(group) in seen_groups:
+def _joint_kinds(c: ConnectorView) -> dict[str, int] | None:
+    """Pin -> 1 (an input `IN<n>`) or 2 (an output `OUT`, `OUT<n>`) of a joint whose pins all
+    have these names, any case, with at least one of each; None otherwise."""
+    if not c.is_joint:
+        return None
+    kinds: dict[str, int] = {}
+    for p in c.pins:
+        word = p.casefold()
+        if re.fullmatch(r"in[1-9][0-9]*", word):
+            kinds[p] = 1
+        elif re.fullmatch(r"out(?:[1-9][0-9]*)?", word):
+            kinds[p] = 2
+        else:
+            return None
+    return kinds if set(kinds.values()) == {1, 2} else None
+
+
+Node = tuple[str, int]
+
+
+def _apart_nodes(
+    view: HarnessView, kinds: dict[str, dict[str, int]], plug_ids: set[str]
+) -> dict[Node, set[Node]]:
+    """Node -> the nodes that must be on the other end (see `_two_ends`)."""
+    cons = view.connectors()
+    splice = {c.id for c in cons if c.is_splice and c.id not in kinds}
+
+    def node(cid: str, pin: str | None) -> Node | None:
+        if cid in kinds:
+            k = kinds[cid].get(str(pin)) if pin is not None else None
+            return None if k is None else (cid, k)
+        return (cid, 0) if cid in plug_ids else None
+
+    full = [w for w in view.wires() if w.from_connector is not None and w.to_connector is not None]
+    label = _splice_labels(splice, full)
+    nbr: dict[Node, set[Node]] = defaultdict(set)
+
+    def apart(x: Node, y: Node) -> None:
+        nbr[x].add(y)
+        nbr[y].add(x)
+
+    for j in kinds:
+        apart((j, 1), (j, 2))
+    on_splice: dict[str, list[Node]] = defaultdict(list)
+    for w in full:
+        x, y = str(w.from_connector), str(w.to_connector)
+        nx, ny = node(x, w.from_pin), node(y, w.to_pin)
+        if nx is not None and ny is not None:
+            if nx != ny:
+                apart(nx, ny)
+        elif x in splice and ny is not None:
+            on_splice[label[x]].append(ny)
+        elif y in splice and nx is not None:
+            on_splice[label[y]].append(nx)
+    for members in on_splice.values():
+        unique = list(dict.fromkeys(members))
+        for i, one in enumerate(unique):
+            for two in unique[i + 1 :]:
+                apart(one, two)
+    return nbr
+
+
+def _splice_labels(splice: set[str], full: list[WireView]) -> dict[str, str]:
+    """Splice -> the first name (natural order) of the splices that wires join to it."""
+    label = {s: s for s in splice}
+    changed = True
+    while changed:
+        changed = False
+        for w in full:
+            x, y = str(w.from_connector), str(w.to_connector)
+            if x in splice and y in splice and label[x] != label[y]:
+                keep = min(label[x], label[y], key=_nat)
+                gone = max(label[x], label[y], key=_nat)
+                for s in label:
+                    if label[s] == gone:
+                        label[s] = keep
+                changed = True
+    return label
+
+
+def _node_order(n: Node) -> tuple[Any, int]:
+    return _nat(n[0]), n[1]
+
+
+def _two_ends(view: HarnessView) -> tuple[list[ConnectorView], list[ConnectorView]]:
+    """The near and the far end, stated a second time: a node is a connector (kind 0) or the
+    inputs (1) or the outputs (2) of a joint with IN/OUT pin names; every wire between two
+    nodes, the inputs and outputs of each such joint, and every two nodes on one splice (the
+    splices joined by wires are one) must be on opposite ends. The plan_side of a connector is
+    its end; each other group of nodes starts from the inputs of its first joint (far: their
+    connectors near), else from its first connector (near); a walk in breadth with the
+    neighbours in natural order; the groups with neither are turned over when more of their
+    connectors are far."""
+    cons = view.connectors()
+    plugs = sorted((c for c in cons if not c.is_splice), key=lambda c: _nat(c.id))
+    kinds = {c.id: k for c in cons if (k := _joint_kinds(c)) is not None}
+    nbr = _apart_nodes(view, kinds, {c.id for c in plugs})
+    every = sorted(
+        {*((c.id, 0) for c in plugs), *((j, k) for j in kinds for k in (1, 2))}, key=_node_order
+    )
+    stated = {c.id: ("near", "far").index(c.meta.plan_side) for c in plugs if c.meta.plan_side}
+    end: dict[Node, int] = {}
+    loose: list[Node] = []
+    for first in every:
+        if first in end:
             continue
-        seen_groups.add(id(group))
-        ids = {cid for cid, _ in _pins_of(group, splices)}
-        for x in ids:
-            near[x] |= ids - {x}
-    side: dict[str, int] = {}
-    for c in plugs:
-        if c.id in side:
-            continue
-        side[c.id] = 0
-        queue = deque([c.id])
-        while queue:
-            x = queue.popleft()
-            for y in sorted(near[x], key=_nat):
-                if y not in side:
-                    side[y] = 1 - side[x]
-                    queue.append(y)
-    a = [c for c in plugs if side[c.id] == 0]
-    b = [c for c in plugs if side[c.id] == 1]
-    return (a, b) if len(a) >= len(b) else (b, a)
+        members = _joined(first, nbr)
+        start = [(n, stated[n[0]]) for n in members if n[1] == 0 and n[0] in stated]
+        if not start:
+            ins = [n for n in members if n[1] == 1]
+            start = [(ins[0], 1)] if ins else [(members[0], 0)]
+            if not ins:
+                loose += members
+        _breadth(start, nbr, end)
+    plugs_loose = [n for n in loose if n[1] == 0]
+    if 2 * sum(end[n] for n in plugs_loose) > len(plugs_loose):
+        for n in loose:
+            end[n] = 1 - end[n]
+    a = [c for c in plugs if end[c.id, 0] == 0]
+    b = [c for c in plugs if end[c.id, 0] == 1]
+    return a, b
+
+
+def _joined(first: Node, nbr: dict[Node, set[Node]]) -> list[Node]:
+    """The nodes joined to `first`, in natural order."""
+    group, todo = {first}, [first]
+    while todo:
+        for other in nbr[todo.pop()]:
+            if other not in group:
+                group.add(other)
+                todo.append(other)
+    return sorted(group, key=_node_order)
+
+
+def _breadth(
+    start: list[tuple[Node, int]], nbr: dict[Node, set[Node]], end: dict[Node, int]
+) -> None:
+    queue: deque[Node] = deque()
+    for n, e in start:
+        end[n] = e
+        queue.append(n)
+    while queue:
+        here = queue.popleft()
+        for nxt in sorted(nbr[here], key=_node_order):
+            if nxt not in end:
+                end[nxt] = 1 - end[here]
+                queue.append(nxt)
 
 
 # ---- the harness sheet ---------------------------------------------------------------------------
@@ -513,6 +633,16 @@ def _part_of(view: HarnessView, c: ConnectorView) -> str:
         return str(c.meta.part_id)
     pn = getattr(view.harness.connectors[c.id], "pn", None)
     return "" if pn in (None, "") else _flat(pn)
+
+
+def _description_of(view: HarnessView, part: str) -> str:
+    f = view.config.file("parts")
+    if not part or not f.present or f.placeholder:
+        return ""
+    parts = f.data.get("parts")
+    entry = parts.get(part) if isinstance(parts, dict) else None
+    text = entry.get("description") if isinstance(entry, dict) else None
+    return _flat(text) if isinstance(text, str) and text.strip() else ""
 
 
 def _link_of(view: HarnessView, c: ConnectorView) -> str:
@@ -656,7 +786,7 @@ class _HarnessSheet:
         self.splices = {c.id for c in view.connectors() if c.is_splice}
         self.wires = sorted(view.wires(), key=_order)
         self.groups = _groups(self.wires, self.splices)
-        self.near, self.far = _two_ends(view, self.groups, self.splices)
+        self.near, self.far = _two_ends(view)
         self.on_pin: dict[tuple[str, str], list[WireView]] = defaultdict(list)
         for w in self.wires:
             for cid, pin in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
@@ -821,17 +951,23 @@ class _HarnessSheet:
         """The table of the connector parts from row `r`; the row after it."""
         e, view = self.e, self.view
         e.set(r, 7, "used Connectors")
-        for col, t in ((7, "No."), (8, "Part No."), (14, "Quantity"), (15, "Remark")):
+        for col, t in ((7, "No."), (8, "Part No."), (14, "Quantity"), (15, "Remark"),
+                       (16, "Connectors")):  # fmt: skip
             self.wide(r + 1, col, t)
         r += 2
         parts: dict[str, list[str]] = defaultdict(list)
         for c in view.connectors():
-            parts[_part_of(view, c)].append(c.id)
+            part = _part_of(view, c)
+            if part or not c.is_splice:  # a splice or joint only with a part of its own
+                parts[part].append(c.id)
         for n, part in enumerate(sorted(parts, key=lambda p: (p == "", _nat(p))), 1):
             e.set(r, 7, n)
             e.given(r, 8, part, "Part No.")
             e.set(r, 14, len(parts[part]))
-            e.set(r, 15, ", ".join(sorted(parts[part], key=_nat)))
+            words = _description_of(view, part)
+            if words:
+                e.set(r, 15, words)
+            e.set(r, 16, ", ".join(sorted(parts[part], key=_nat)))
             r += 1
         return r
 

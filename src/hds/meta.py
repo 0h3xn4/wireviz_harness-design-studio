@@ -66,6 +66,9 @@ class MetaError(ValueError):
 
 DIRECTIONS = ("in", "out", "bidir")
 LENGTH_TO = ("rear", "face")
+# the end of the harness that a connector is on in the 5.3 harness sheet and the connection
+# overview, when the person decides it (`hds.harness_sides`)
+PLAN_SIDES = ("near", "far")
 # The shipped pin terminations: defaults, not a closed list. A project adds its own in
 # `config/types.json` (`terminations`); the sidecar takes any name, and the rule
 # termination-unknown warns about one that the project does not know.
@@ -496,6 +499,10 @@ class ConnectorMeta(_Record):
     # code of `config/types.json` `colour_codes` (the shipped `MIL-STD-681`). A wire on its pin
     # n gets the colour n of the code (`hds.pigtail`); the rule pigtail-colour warns about another.
     pigtail: str | None = None
+    # The end of the harness (`near` or `far`) that the person puts this connector on in the
+    # 5.3 harness sheet of the plan and in the connection overview (`hds.harness_sides`); without
+    # it the wiring decides (the inputs and the outputs of each solder joint).
+    plan_side: str | None = None
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "mates_device": _text,
@@ -524,6 +531,7 @@ class ConnectorMeta(_Record):
         "library_hash": _short_hash,
         "reqs": _reqs,
         "pigtail": _termination,  # a name of config/types.json, checked as one
+        "plan_side": _choice(PLAN_SIDES),
     }
 
     @classmethod
