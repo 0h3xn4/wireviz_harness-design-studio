@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from hds.config.base import SCHEMA_DIALECT, ConfigError, _json, _name
-from hds.config.checks import NAME_PATTERN
+from hds.config.value_checks import NAME_PATTERN
 
 LIBRARY_FILE = "library.json"
 LIBRARY_KEYS = ("placeholder", "folder", "exclude", "kicad")

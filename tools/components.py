@@ -370,7 +370,7 @@ IO: dict[str, tuple[str, str]] = {
         "The label format, cover fields and colour codes of the config; a connector",
         "The connector label text, the cover texts, the signal colours",
     ),
-    "hds.config.checks": (
+    "hds.config.value_checks": (
         "The keys and values of a config file",
         "What each file may hold (`CHECKS`), family problems, plan numbers, project kinds",
     ),

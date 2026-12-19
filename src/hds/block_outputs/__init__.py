@@ -136,7 +136,7 @@ from hds.block_outputs.jumps import (
     JUMP,
     JUMP_STEPS,
     Crossing,
-    Jumps,
+    JumpPlaces,
     jumped,
     shared_tracks,
 )
@@ -276,7 +276,7 @@ __all__ = [
     "Icon",
     "JUMP",
     "JUMP_STEPS",
-    "Jumps",
+    "JumpPlaces",
     "LEG",
     "LEGEND_ICON",
     "LINE_STYLE",

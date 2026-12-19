@@ -28,7 +28,9 @@ from hds.config.base import (
     _rule_ids,
     _text,
 )
-from hds.config.checks import (
+from hds.config.labels import _label_format, _role_map, _signal_colours
+from hds.config.library_config import check_library
+from hds.config.value_checks import (
     CHECKS,
     LIBRARY_CHECKS,
     PART_MASS_KEYS,
@@ -42,8 +44,6 @@ from hds.config.checks import (
     project_kinds,
     project_types,
 )
-from hds.config.labels import _label_format, _role_map, _signal_colours
-from hds.config.library_config import check_library
 from hds.pin_words import (
     DirectionWord,
     column_aliases,

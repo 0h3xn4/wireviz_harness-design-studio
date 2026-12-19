@@ -23,10 +23,11 @@ key). Without a kind, or without the file in the kind folder, the base file is u
 ships no values for a kind.
 
 The package (roadmap R108): `base` (file names, `ConfigError`, `Config`, profiles, value
-readers), `labels` (connector label, cover fields, colour codes), `checks` (`CHECKS`, families,
-plan numbers, kinds), `library_config` (`library.json`), `loading` (`load_config`, `check_config`,
-the team values) and `edits` (`init_config`, profiles, `plan_edits`, the JSON schema). Each module
-imports only the ones before it; code outside the package imports `hds.config`."""
+readers), `labels` (connector label, cover fields, colour codes), `value_checks` (`CHECKS`,
+families, plan numbers, kinds), `library_config` (`library.json`), `loading` (`load_config`,
+`check_config`, the team values) and `edits` (`init_config`, profiles, `plan_edits`, the JSON
+schema). Each module imports only the ones before it; code outside the package imports
+`hds.config`."""
 
 from __future__ import annotations
 
@@ -69,27 +70,6 @@ from hds.config.base import (
     Q,
     gauge_table,
     number,
-)
-from hds.config.checks import (
-    CHECKS,
-    FACTOR,
-    FAMILY_FIELDS,
-    LIBRARY_CHECKS,
-    LIBRARY_EDITS,
-    NAME_PATTERN,
-    PART_MASS_KEYS,
-    PLACEHOLDER,
-    PLAN_NO_KEY,
-    REFERENCE_CHECK,
-    SHA256_PATTERN,
-    TEXT,
-    ValueCheck,
-    family_problem,
-    file_keys,
-    plan_numbers,
-    project_kinds,
-    project_types,
-    settable,
 )
 from hds.config.edits import (
     EDITABLE_FILES,
@@ -158,6 +138,27 @@ from hds.config.loading import (
     signal_map,
     team_direction_words,
     team_pin_columns,
+)
+from hds.config.value_checks import (
+    CHECKS,
+    FACTOR,
+    FAMILY_FIELDS,
+    LIBRARY_CHECKS,
+    LIBRARY_EDITS,
+    NAME_PATTERN,
+    PART_MASS_KEYS,
+    PLACEHOLDER,
+    PLAN_NO_KEY,
+    REFERENCE_CHECK,
+    SHA256_PATTERN,
+    TEXT,
+    ValueCheck,
+    family_problem,
+    file_keys,
+    plan_numbers,
+    project_kinds,
+    project_types,
+    settable,
 )
 
 __all__ = [

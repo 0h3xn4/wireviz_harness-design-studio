@@ -26,7 +26,8 @@ from hds.config.base import (
     _name,
     _text,
 )
-from hds.config.checks import (
+from hds.config.loading import check_file
+from hds.config.value_checks import (
     CHECKS,
     LIBRARY_CHECKS,
     REFERENCE_CHECK,
@@ -36,7 +37,6 @@ from hds.config.checks import (
     file_keys,
     settable,
 )
-from hds.config.loading import check_file
 from hds.files import atomic_write
 
 
