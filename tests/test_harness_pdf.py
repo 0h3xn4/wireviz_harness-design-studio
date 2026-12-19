@@ -398,14 +398,24 @@ def test_the_flatsat_w101_pdf_has_its_logo_fields_and_bom(tmp_path: Path) -> Non
     args = ["export", str(project / "W101.yml"), "--config", str(project / "config")]
     assert main([*args, "-o", str(out), "--pdf"]) == 0
     pdf = Pdf((out / "W101.pdf").read_bytes())
-    assert len(pdf.pages) == 1  # the 4 BOM rows fit under the drawing (VIS4-25)
+    # the 4 BOM rows fit under the drawing (VIS4-25) as Graphviz of Ubuntu 24.04 draws it; a
+    # Graphviz that draws it larger leaves them a page of their own
+    pages = len(pdf.pages)
+    assert pages in (1, 2)
     with Image.open(project / "logo" / "example-logo.png") as logo:
         assert pdf.images(0)[1][:2] == logo.size == (160, 40)  # the placeholder, not a real logo
     text = pdf.text(0)
-    for want in ("W101", "A, 2026-12-15", "Flatsat", "Serial number", "Cable maker", "1 of 1"):
+    for want in (
+        "W101",
+        "A, 2026-12-15",
+        "Flatsat",
+        "Serial number",
+        "Cable maker",
+        f"1 of {pages}",
+    ):
         assert want in text, want
     rows = (out / "W101.bom.tsv").read_text("utf-8").splitlines()
-    assert len(rows) - 1 == 4 and all(r.split("\t")[1] in pdf.texts(0) for r in rows)
+    assert len(rows) - 1 == 4 and all(r.split("\t")[1] in pdf.texts(pages - 1) for r in rows)
 
 
 # ---- visual audit 4: tall drawings, the BOM table, missing lengths (VIS4-01, 04, 05, 25) -------
@@ -454,7 +464,9 @@ def test_a_tall_harness_prints_portrait_at_its_natural_size_on_several_sheets(
     assert sheet.orientation == "portrait" and sheet.scale == 1.0
     assert sheet.drawing_mm == pytest.approx(NATURAL_MM)  # the natural size of WireViz
     n = sheet.drawing_sheets
-    assert n > 1 and n == sheet.across * sheet.down and sheet.pages == n + 1  # + the BOM
+    assert n > 1 and n == sheet.across * sheet.down
+    pages = sheet.pages  # the BOM under the last part when it fits there, else a page of its own
+    assert pages in (n, n + 1)
     pdf = Pdf((out / "T1.pdf").read_bytes())
     w_mm, h_mm = SHEETS["A3"]
     for page in range(len(pdf.pages)):
@@ -474,12 +486,13 @@ def test_a_tall_harness_prints_portrait_at_its_natural_size_on_several_sheets(
     for k in range(n):
         text = pdf.text(k)
         assert f"Drawing sheet {k + 1} of {n}" in text
-        assert f"{k + 1} of {n + 1} (drawing sheet {k + 1} of {n})" in text
+        assert f"{k + 1} of {pages} (drawing sheet {k + 1} of {n})" in text
         assert b"] 0 d" in pdf.content(k)  # the dashed overlap marks
-    assert f"A3 portrait, {n + 1} pages, drawing at 100 % of its natural size on {n} sheets" in (
+    assert f"A3 portrait, {pages} pages, drawing at 100 % of its natural size on {n} sheets" in (
         sheet.line()
     )
     assert any("split over" in w and "dashed lines" in w for w in result.warnings)
+    assert "to fill in" in pdf.texts(pages - 1)  # the BOM: cables without a length (VIS4-05)
 
 
 @pytest.mark.parametrize("paper", list(SHEETS))
@@ -587,7 +600,7 @@ def test_the_pdf_bom_says_to_fill_in_where_the_bom_tsv_says_0(
     cable = next(r for r in tsv if r[1].startswith("Cable"))
     assert cable[2] == "0" and cable[3] == "m"
     pdf = Pdf((out / "W1.pdf").read_bytes())
-    texts = pdf.texts(0)
+    texts = [t for page in range(len(pdf.pages)) for t in pdf.texts(page)]
     assert "to fill in" in texts[texts.index(cable[1]) :][:3]
     assert "0" not in texts[texts.index(cable[1]) :][:3]
 
