@@ -69,9 +69,7 @@ def test_a_face_without_a_known_insert_says_so(qtbot: Any, store: DocStore) -> N
     panel = FacePanel(store, "J1", roles=dict, set_rows=lambda _c: None)
     qtbot.addWidget(panel)
     assert panel.insert is None
-    assert panel.picture.title == S.FACE_TITLE_UNKNOWN.format(
-        side=S.FACE_SIDES["pin_face"], cid="J1"
-    )
+    assert panel.picture.title == S.FACE_TITLE_UNKNOWN.format(cid="J1")
     model = panel.side_box.model()
     assert isinstance(model, QStandardItemModel)
     wire = model.item(SIDES.index("wire_side"))

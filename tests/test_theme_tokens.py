@@ -36,6 +36,7 @@ from hds.gui.theme.tokens import (  # noqa: E402
     CONTROL_HEIGHT,
     DARK,
     DISTINCT_TOKENS,
+    FACE_APART_FROM,
     FACE_TOKENS,
     FONT_MONO,
     FONT_UI,
@@ -259,6 +260,23 @@ def test_the_face_groups_differ_and_carry_a_readable_pin_number(theme: str) -> N
         best = max(contrast(t[token], t["canvas.ink"]), contrast(t[token], t["canvas.block"]))
         assert best >= 4.5, (theme, token)
     assert (GUI / "pin_face_view.py").read_text(encoding="utf-8").count("FACE_TOKENS") >= 1
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_the_face_palette_stays_apart_from_the_role_classes(theme: str) -> None:
+    """VIS4-03: the face paints the roles in the class colours of the overview and the signal
+    names in the face palette. A palette colour near a class colour (the old bluish green next
+    to the green of `signal`, sky blue next to the grey of `shield`) would mean a role that the
+    pin does not have; a class colour carries a readable pin number too."""
+    t = THEMES[theme]
+    for face in FACE_TOKENS:
+        for other in FACE_APART_FROM:
+            d = _de2000(_views(t[face])[0], _views(t[other])[0])
+            assert d >= CATEGORY_DELTA_E, f"{theme}: {face} and {other} (dE00 {d:.1f})"
+    for k in ("power", "return", "signal", "shield"):
+        token = t[f"class.{k}"]
+        best = max(contrast(token, t["canvas.ink"]), contrast(token, t["canvas.block"]))
+        assert best >= 4.5, (theme, k)
 
 
 @pytest.mark.parametrize("theme", THEMES)

@@ -344,6 +344,15 @@ def sheets_by_paper(
     return {p: place_drawing(p, frame, size, dpi, font_pt, min_text_mm).sheets for p in SHEETS}
 
 
+def below_text(text_mm: float, limit_mm: float) -> str:
+    """A height below the limit as text that reads below it (HF6-04): one decimal when that
+    is below the limit, else two decimals rounded down (1.96 against 2: `1.96`, never `2.0`)."""
+    shown = f"{text_mm:.1f}"
+    if float(shown) < limit_mm:
+        return shown
+    return f"{math.floor(text_mm * 100) / 100:.2f}"
+
+
 def small_text_warning(
     name: str, paper: str, text_mm: float, limit_mm: float, by_paper: dict[str, float]
 ) -> str | None:
@@ -352,6 +361,7 @@ def small_text_warning(
     reach the limit (from `by_paper`) and the grouping of wires that makes the drawing smaller."""
     if text_mm >= limit_mm:
         return None
+    shown = below_text(text_mm, limit_mm)
     larger = [p for p in SHEETS if SHEETS[p][0] > SHEETS[paper][0]]
     enough = [p for p in larger if by_paper.get(p, 0.0) >= limit_mm]
     if enough:
@@ -361,7 +371,7 @@ def small_text_warning(
         best = larger[0] if larger else paper
         papers = f"Even {best} gives {by_paper.get(best, text_mm):.1f} mm: group"
     return (
-        f"{name}: the smallest text of the drawing is {text_mm:.1f} mm on {paper}, below the "
+        f"{name}: the smallest text of the drawing is {shown} mm on {paper}, below the "
         f"team limit of {limit_mm:g} mm (plan.json pdf_min_text_mm). {papers} the wires that "
         "run between the same two connectors into one cable or bundle (one WireViz cable with "
         "several wires): WireViz then draws one block for them, and the drawing gets smaller."

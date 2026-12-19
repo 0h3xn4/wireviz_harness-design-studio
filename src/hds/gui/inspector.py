@@ -80,7 +80,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QKeyEvent, QKeySequence, QPaintEvent
+from PySide6.QtGui import QKeyEvent, QKeySequence, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QAbstractScrollArea,
@@ -241,7 +241,9 @@ CONNECTOR_FIELDS = [
     Field("connector_notes"),  # the WireViz `notes` of the connector
     *(f for f in _meta_fields(ConnectorMeta) if f.key != "joint"),
 ]
-PIN_ROWS = 8  # the rows of the pin table in the panel before it scrolls
+# the pin table in the panel shows all its rows: the panel scrolls, the table never scrolls inside
+# it (a wheel over the table scrolled the table, not the panel, and showed one row: VIS4-26)
+PIN_ROWS = 100_000
 PIN_FIELDS = [Field("signal"), *_meta_fields(PinMeta)]
 WIRE_FIELDS = [
     Field("cable"),
@@ -375,6 +377,30 @@ def _text(value: Any) -> str:
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return str(value)
+
+
+class FitNote(QLabel):
+    """A word-wrapped note that is as tall as its text at its width. A form row of a wrapped
+    label got the height of the width the form had first; when the label column or the scroll
+    bar then took room, the note kept that height and its first and last lines were cut: the
+    part note under Part lost the line "Generic part" (visual audit 4 VIS4-10)."""
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self.setWordWrap(True)
+
+    def _fit(self) -> None:
+        need = self.heightForWidth(self.width()) if self.text() else 0
+        if need != self.minimumHeight():
+            self.setMinimumHeight(max(need, 0))
+
+    def setText(self, text: str) -> None:  # noqa: N802 (Qt name)
+        super().setText(text)
+        self._fit()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        self._fit()
 
 
 class ElidedButton(QPushButton):
@@ -797,8 +823,7 @@ class Inspector(QWidget):
         else:
             form.addRow(self._label(spec.key), editor)
         if spec.key == "part_id" and self._part_list:
-            self.part_note = QLabel()
-            self.part_note.setWordWrap(True)
+            self.part_note = FitNote()
             self.part_note.setObjectName("inspector_part_note")
             mark(self.part_note, "muted")
             form.addRow("", self.part_note)
@@ -1023,9 +1048,12 @@ class Inspector(QWidget):
         panel.setObjectName("inspector_pins")
         table = panel.table
         table.setObjectName("inspector_pin_cells")
-        table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        model = table.model()  # a pin more or less: the table asks for its new height
+        for change in (model.modelReset, model.rowsInserted, model.rowsRemoved):
+            change.connect(table.updateGeometry)
         policy = table.sizePolicy()
-        policy.setVerticalPolicy(QSizePolicy.Policy.Fixed)  # PIN_ROWS rows, then it scrolls
+        policy.setVerticalPolicy(QSizePolicy.Policy.Fixed)  # all its rows
         policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)  # never wider than the panel
         table.setSizePolicy(policy)
         policy = panel.sizePolicy()

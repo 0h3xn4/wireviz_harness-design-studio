@@ -70,12 +70,14 @@ def test_a_connector_with_rows_shows_its_face_with_the_side_named(inspector: Ins
     inspector.store.select([conn_id("J1")])
     panel = _face(inspector)
     assert panel.with_rows.isVisibleTo(inspector) and not panel.without_rows.isVisibleTo(inspector)
-    assert panel.picture.title == "Mating face, pin side · J1 (pin insert)"
+    assert panel.picture.title == "J1 (pin insert)"  # the side is the View choice (VIS4-26)
+    assert panel.picture.accessibleDescription() == "Mating face, pin side · J1 (pin insert)"
     assert panel.side_box.currentText() == S.FACE_SIDES["pin_face"]
     assert _x(panel, "1") < _x(panel, "5")  # pin 1 at the left of the pin face
     info = panel.picture.pins
     assert info["1"].group is not None and info["1"].group.name == "power"
-    assert info["2"].group is not None and info["2"].group.name == "return"  # role_map (auto)
+    # an auto role of the role_map colours nothing: the overview reads stated roles only (VIS4-03)
+    assert info["2"].group is not None and info["2"].group.kind == "signal"
     assert info["3"].group is not None and info["3"].group.kind == "signal"
     assert info["1"].wired and not info["3"].wired  # pin 3 is hollow
     assert "Far end: J2:1" in info["1"].tip and "Signal: V28_EX" in info["1"].tip
@@ -87,7 +89,8 @@ def test_a_socket_opens_on_its_socket_face(inspector: Inspector) -> None:
     inspector.store.select([conn_id("J2")])
     panel = _face(inspector)
     assert panel.side == "socket_face"
-    assert panel.picture.title.startswith(S.FACE_SIDES["socket_face"])
+    assert panel.side_box.currentText() == S.FACE_SIDES["socket_face"]
+    assert panel.picture.accessibleDescription().startswith(S.FACE_SIDES["socket_face"])
     assert _x(panel, "1") > _x(panel, "5")  # mirrored: pin 1 at the right
 
 
@@ -96,7 +99,7 @@ def test_the_switch_mirrors_names_the_side_and_is_remembered(inspector: Inspecto
     panel = _face(inspector)
     left = _x(panel, "1")
     panel.side_box.setCurrentIndex(panel.side_box.findData("wire_side"))
-    assert panel.picture.title == "Wire side · J1 (pin insert)"
+    assert panel.picture.accessibleDescription() == "Wire side · J1 (pin insert)"
     assert _x(panel, "1") > left  # the rear of a pin insert is mirrored
     assert recent.settings().value(VIEW_KEY) == "wire"
     inspector.store.select([conn_id("J2")])  # the wire side of a socket: not mirrored
@@ -172,7 +175,7 @@ def test_without_rows_set_rows_goes_to_the_rows_field(inspector: Inspector) -> N
     assert not inspector.set_value("rows", "1 / 1")  # the check of the text form
     assert inspector.set_value("rows", "1 2")  # one undo step
     assert _face(inspector).with_rows.isVisibleTo(inspector)
-    assert _face(inspector).picture.title.startswith(S.FACE_SIDES["pin_face"])
+    assert _face(inspector).picture.title == "J3 (insert not known: set the subtype)"
     store.undo_stack.undo()
     assert store.doc.meta.connector("J3").rows is None
     assert _face(inspector).without_rows.isVisibleTo(inspector)
