@@ -19,13 +19,22 @@ No field is built in and no value is judged (rule 5): the fields hold what peopl
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import (
+    QEvent,
+    QModelIndex,
+    QObject,
+    QPersistentModelIndex,
+    QPoint,
+    QStringListModel,
+    Qt,
+)
 from PySide6.QtWidgets import (
     QCheckBox,
+    QCompleter,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
@@ -58,6 +67,55 @@ from hds.vocabulary import (
 
 if TYPE_CHECKING:
     from hds.gui.types_dialog import TypesDialog
+
+
+class ReqCompleter(QCompleter):
+    """The requirement IDs of `config/requirements.csv` offered while an ID is typed in
+    `field` (HF5-22). The field holds IDs with a comma between them; the completer completes
+    the last one. The IDs are read again (`ids`) each time the field gets the focus, so that a
+    change of the file shows without a new project."""
+
+    def __init__(self, field: QLineEdit, ids: Callable[[], Sequence[str] | None]) -> None:
+        super().__init__(field)
+        self._ids = ids
+        self._list = QStringListModel(self)
+        self.setModel(self._list)
+        self.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.setFilterMode(Qt.MatchFlag.MatchStartsWith)
+        field.setCompleter(self)
+        field.installEventFilter(self)
+
+    def refresh(self) -> None:
+        self._list.setStringList(list(self._ids() or ()))
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.FocusIn:
+            self.refresh()
+        return super().eventFilter(watched, event)
+
+    def splitPath(self, path: str) -> list[str]:  # noqa: N802
+        return [path.rsplit(",", 1)[-1].strip()]
+
+    def pathFromIndex(self, index: QModelIndex | QPersistentModelIndex) -> str:  # noqa: N802
+        chosen = super().pathFromIndex(index)
+        field = self.widget()
+        text = field.text() if isinstance(field, QLineEdit) else ""
+        head, comma, _ = text.rpartition(",")
+        return f"{head}, {chosen}" if comma else chosen
+
+
+def unknown_reqs_text(added: Sequence[str], known: Collection[str] | None) -> str | None:
+    """The status bar sentence on requirement IDs just typed that `config/requirements.csv`
+    does not hold (HF5-22); None when all are known or the project has no such file."""
+    if known is None:
+        return None
+    unknown = [r for r in dict.fromkeys(added) if r not in known]
+    if not unknown:
+        return None
+    k = len(unknown)
+    return S.BLK_REQS_UNKNOWN.format(
+        ids=", ".join(unknown), verb="is" if k == 1 else "are", s="" if k == 1 else "s"
+    )
 
 
 def parse_value(text: str, number: bool, unit: str = "") -> FieldValue | None:

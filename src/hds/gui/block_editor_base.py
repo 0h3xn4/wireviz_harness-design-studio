@@ -58,6 +58,7 @@ from hds.block_verify import (
     DONE,
     OPEN,
     STARTED,
+    Finding,
     ModelState,
     Verification,
     link_status,
@@ -231,6 +232,52 @@ class PortStep(DiagramStep):
         super().undo()
 
 
+CutRecord = tuple[str, Path, block_edit.CutLinks]  # clipboard text, diagram file, what went
+
+
+class CutStore:
+    """The last Cut on the System tab (R87): the clipboard text, the diagram file and what the
+    Cut took away. The System tab keeps one store for all the editors it makes, so that the
+    Paste after a look at another project still brings the cut links back (HF5-03)."""
+
+    def __init__(self) -> None:
+        self.record: CutRecord | None = None
+
+
+def cut_waiting(
+    record: CutRecord | None, path: Path, clip: str, text: str = S.SYS_CUT_WAITING
+) -> str | None:
+    """The sentence of the status bar when the clipboard holds a Cut of another diagram than
+    `path` that took links away: those links come back only in their own project (HF5-03).
+    `text` is the sentence (`S.SYS_CUT_WAITING` at a Paste, `S.SYS_CUT_PENDING` when another
+    project opens). None when there is no such Cut."""
+    if record is None or record[0] != clip or record[1] == path or not record[2].links:
+        return None
+    ids = [i.id for i in record[2].links]
+    k = len(ids)
+    return text.format(
+        n=k,
+        s="" if k == 1 else "s",
+        what=", ".join(record[2].names),
+        ids=", ".join(ids),
+        project=record[1].parent,
+    )
+
+
+def harness_findings_text(found: Sequence[Finding]) -> str:
+    """The findings of the harnesses against the diagram (`blocks verify`) in the head of the
+    System tab: "1 harness warning (Check)", "2 harness errors, 1 harness warning (Check)"
+    (HF5-13)."""
+    errors = sum(f.severity == "error" for f in found)
+    warnings = len(found) - errors
+    words = []
+    if errors:
+        words.append(S.BLK_HARNESS_ERRORS[0 if errors == 1 else 1].format(n=errors))
+    if warnings:
+        words.append(S.BLK_HARNESS_WARNINGS[0 if warnings == 1 else 1].format(n=warnings))
+    return S.BLK_HARNESS_FINDINGS.format(what=", ".join(words))
+
+
 class ElidedLabel(QLabel):
     """A one-line label that ends in "…" when it is cut (the folder of the title stopped in the
     middle of a letter: VIS-28); the tooltip has the folder whole."""
@@ -336,8 +383,9 @@ class EditorBase(QWidget):
     stamp: tuple[int, int] | None  # the file as read or written last
     disk_text: str | None  # the diagram as read or written last (dump_blocks), None: not yet
     last_message: str
-    # the last Cut: the clipboard text, the diagram file and what the Cut took away (R87)
-    cut_record: tuple[str, Path, block_edit.CutLinks] | None
+    # the last Cut of the window (R87, HF5-03): kept by the System tab, so that it outlives
+    # the editor of one project (another project shown in between)
+    cuts: CutStore
     canvas: BlockCanvas
     properties: Properties
     splitter: QSplitter
@@ -547,7 +595,15 @@ class EditorBase(QWidget):
             parts.append(S.SYS_STATE_SAVED)
         if self.highlight is not None:
             parts.append(self.highlight_text())
-        parts.append(S.BLK_PROBLEMS.format(errors=errors, warnings=len(problems) - errors))
+        found = self.verification.findings if self.verification is not None else ()
+        if found:
+            # the findings of the harnesses count too, not only those of the diagram (HF5-13)
+            parts.append(
+                S.BLK_PROBLEMS_DIAGRAM.format(errors=errors, warnings=len(problems) - errors)
+            )
+            parts.append(harness_findings_text(found))
+        else:
+            parts.append(S.BLK_PROBLEMS.format(errors=errors, warnings=len(problems) - errors))
         if self.verification is not None:
             model = self.model()
             done, opened = self.verification.counts(model or None)
@@ -896,6 +952,15 @@ class EditorBase(QWidget):
             self.canvas.select(keys)
             self.canvas.reveal(keys)
         return keys
+
+    @property
+    def cut_record(self) -> CutRecord | None:
+        """The last Cut of the window (see `CutStore`)."""
+        return self.cuts.record
+
+    @cut_record.setter
+    def cut_record(self, record: CutRecord | None) -> None:
+        self.cuts.record = record
 
     def show_message(self, text: str) -> None:
         self.last_message = text

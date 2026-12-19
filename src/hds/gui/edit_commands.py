@@ -487,9 +487,19 @@ class EditCommands(ProjectCommands):
     def delete_selection(self) -> bool:
         """Remove the selected connectors, pins, wires and cables (with their wires) in one
         undo step. A pin with wires goes only when the person says so; its wires go with it."""
-        if (editor := self.diagram_editor()) is not None:
-            return editor.delete_selection() > 0
         held = self.focusWidget()
+        if (editor := self.diagram_editor()) is not None:
+            if (
+                held is not None
+                and editor.isAncestorOf(held)
+                and not editor.canvas.isAncestorOf(held)
+                and held is not editor.canvas
+            ):
+                # Delete in a field of the Properties or the toolbar is no delete of the
+                # selected block or link (HF5-08), as on the Harness tab (UX-CANVAS-10)
+                self.show_message(S.SYS_DELETE_IN_FIELD)
+                return False
+            return editor.delete_selection() > 0
         if held is not None and self.filter_box.isAncestorOf(held):
             return False  # Delete in the Show box is no delete of the harness (UX-CANVAS-10)
         if not self._harness_tab(S.DELETE_WHAT):

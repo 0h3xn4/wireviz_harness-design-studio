@@ -27,7 +27,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import kind_of, name_of
 from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog
-from hds.gui.block_editor_base import DiagramStep, EditorBase
+from hds.gui.block_editor_base import DiagramStep, EditorBase, cut_waiting
 from hds.gui.carry_dialog import files_text
 
 CLIP_MARK = "#hds-blocks-part\n"  # the first line of copied blocks on the clipboard
@@ -100,7 +100,12 @@ class CanvasCommands(EditorBase):
             return False
         step = DiagramStep(self, self.diagram, after, text, files)
         step.selected = select
+        refused = self.last_message.startswith(S.BLK_REFUSED.split("{", 1)[0])
         self.undo_stack.push(step)
+        if refused and self.last_message.startswith(S.BLK_REFUSED.split("{", 1)[0]):
+            # a "Not changed: …" of an earlier value does not stay under a change that was
+            # made (HF5-23); a step with its own sentence replaces this one
+            self.show_message(S.SYS_STEP_DONE.format(what=text))
         return True
 
     def rename(self, old: str, new: str, select: list[str] | None = None) -> bool:
@@ -250,9 +255,10 @@ class CanvasCommands(EditorBase):
     def link(self, a: str, b: str, kind: str | None = None) -> str | None:
         """Add an interface from block `a` to block `b`, of the type of the toolbar."""
         kind = kind or str(self.link_type.currentData())
-        iid = self.diagram.next_interface_id()
+        taken = self.taken_link_ids()
+        iid = block_edit.free_link_id(self.diagram, taken)
         if not self.apply(
-            lambda d: d.add_interface(a, b, None, kind)[0],
+            lambda d: block_edit.add_link(d, a, b, None, kind, taken)[0],
             S.BLK_UNDO_LINK.format(id=iid),
             [item_key("interface", iid)],
         ):
@@ -260,6 +266,22 @@ class CanvasCommands(EditorBase):
         self.show_message(S.BLK_LINKED.format(id=iid, a=a, b=b))
         self.properties.focus_name()
         return iid
+
+    def tied_link_ids(self) -> set[str]:
+        """The link ids that the harnesses of the folder name in `harness.implements` (read as
+        for the status, again only when a file changed)."""
+        self.read_harnesses()
+        return {i for _, view in self.views or () for i in view.meta.harness.implements}
+
+    def taken_link_ids(self) -> set[str]:
+        """The ids that a new link must not take although the diagram has no such link now
+        (HF5-11): those of the last Cut of this diagram, which a Paste brings back, and those
+        that harnesses of the folder name in `harness.implements`."""
+        taken = self.tied_link_ids()
+        record = self.cut_record
+        if record is not None and record[1] == self.path:
+            taken |= {i.id for i in record[2].links}
+        return taken
 
     def link_selected(self) -> str | None:
         """Diagram > Add > Link selected blocks (Ctrl+Shift+L, R86): with exactly two blocks
@@ -330,10 +352,11 @@ class CanvasCommands(EditorBase):
         link_type = kind or str(self.link_type.currentData())
         block_type = self.first_type()
         made: list[tuple[str, str]] = []
+        taken = self.taken_link_ids()
 
         def edit(d: Diagram) -> Diagram:
             out, block, iid = block_edit.add_linked_block(
-                d, source, block_type, (x, y), name, link_type
+                d, source, block_type, (x, y), name, link_type, taken
             )
             made.append((block, iid))
             return out
@@ -824,23 +847,28 @@ class CanvasCommands(EditorBase):
             return []
         made: list[str] = []
         cut = self._cut_of(text)
+        # a Cut of another project: its links come back only there; say so (HF5-03)
+        elsewhere = cut_waiting(self.cut_record, self.path, text)
         # each paste goes where it lies on nothing, a move back to the old places (VIS3-01, -22)
         dx, dy = block_edit.paste_offset(self.diagram, part, cut)
         result: list[block_edit.LinksBack | None] = [None]
 
+        tied = self.tied_link_ids()
+
         def edit(d: Diagram) -> Diagram:
-            out, names, back = block_edit.paste_cut(d, part, cut, dx, dy)
+            out, names, back = block_edit.paste_cut(d, part, cut, dx, dy, tied)
             made[:] = names
             result[0] = back
             return block_edit.fit_frames(out)
 
-        probe, names, _ = block_edit.paste_cut(self.diagram, part, cut, dx, dy)
+        probe, names, _ = block_edit.paste_cut(self.diagram, part, cut, dx, dy, tied)
         keys = [f"{'block' if probe.block(n) else 'subsystem'}:{n}" for n in names]
         if self.apply(edit, S.BLK_UNDO_PASTE.format(n=len(names)), keys):
             self.canvas.reveal(keys)
             n = len(made)
             pasted = S.BLK_PASTED.format(n=n, s="" if n == 1 else "s")
-            self.show_message(" ".join([pasted, *back_text(result[0])]))
+            notes = back_text(result[0]) if elsewhere is None else [elsewhere]
+            self.show_message(" ".join([pasted, *notes]))
         return made
 
     # ---- fold a subsystem (R59) ------------------------------------------------------------
