@@ -14,8 +14,9 @@ Harness Design Studio 6 does not hold (the backshells) is not shown, or the tabl
 the 5.3 text (`No backshells.`). The columns follow the newer team template (roadmap R103).
 
 - *Cover*: Doc.-No., Version (the last of the WireViz `metadata.revisions`), Release, and, when
-  the harness holds them, the part number (`metadata.pn`), the harness label and the harness
-  kind (sidecar `harness`), then the own fields of the harness (`harness_fields` of
+  the harness holds them, the part number (`metadata.pn`), the harness label, the harness kind
+  (sidecar `harness`) and the Sub-Version (the version of the last row of the sidecar change
+  register `changes`, roadmap R110), then the own fields of the harness (`harness_fields` of
   `config/types.json` that its kind has, roadmap R74: the value of `harness.fields`, else `to
   fill in`; a value of a field that the project no longer lists is shown as typed); the title
   (plan.json `cover_title`, else `metadata.title`, else the harness name), the line `<harness>
@@ -25,7 +26,11 @@ the 5.3 text (`No backshells.`). The columns follow the newer team template (roa
   (`cover_document_number`, `cover_release`, `cover_company`, `cover_contact`; the harness's own
   `metadata.company` first), else they read `to fill in`.
 - *Change_Register*: one row per entry of `metadata.revisions` in the order of the file (the key,
-  the date, the name, the sheet, the change log); `No entry ...` when there is none.
+  the date, the name, the sheet, the change log), each followed by the rows of the sidecar change
+  register (`changes`, R110) that belong to it (`revision`): the revision, the Sub-Version (the
+  version of the row), the date, the name (`by`), the sheets (else the harness sheet) and the
+  text, a missing date, name or text `to fill in`; then the rows of the register that belong to
+  no revision of the harness, in the order of the file; `No entry ...` when there is none.
 - The harness sheet: the search boxes (I3, M3), the header (title, harness, version in V6, the
   marks `[no SGND*]` and `[no ...]` of plan.json `label_not_connected` in Y6; the version as
   typed), in H7 the file of
@@ -119,7 +124,7 @@ from hds.config import (
     plan_numbers,
 )
 from hds.harness_sides import harness_sides
-from hds.meta import field_value
+from hds.meta import Change, field_value
 from hds.ods.fit import PADDING_MM, text_mm, word_mm
 from hds.ods.odf import Cell, Condition, Page, Sheet, Style, column, sheet_ref
 from hds.ods.plan import (
@@ -142,6 +147,7 @@ from hds.provenance import TOOL_NAME, wireviz_version
 from hds.vocabulary import field_text
 
 COVER, REGISTER, NOTES = "Cover", "Change_Register", "Notes"
+SUB_VERSION = "Sub-Version"  # the Cover row of the latest change of the register (R110)
 CON_PREFIX = "CON_"
 HARNESS_PREFIX = "Harness_"  # before a harness name that reads as another sheet
 OVERWRITE_TEXT = (
@@ -168,7 +174,10 @@ SEARCH_ROW = 2  # 0-based: the row of the search boxes I3 and M3
 OVERVIEW_ROW = 6
 OVERVIEW_LINE = "Connection overview: {file} (one page per harness, with the pin faces)"
 NO_BACKSHELLS = "No backshells."
-NO_REVISION = "No entry in the revisions of this harness yet (WireViz metadata: revisions)."
+NO_REVISION = (
+    "No entry in the change register or the revisions of this harness yet (Design > Change "
+    "register…, WireViz metadata: revisions)."
+)
 PLAN_LINE = "{name} Harness Plan"
 LENGTH_NOTE = (
     "Lengths [mm] run from rear to rear: the cable length of WireViz less the depth (depth_mm) "
@@ -1639,6 +1648,7 @@ def _cover_values(view: HarnessView) -> dict[str, str]:
         "pn": _meta_text(view, "pn"),
         "revision": latest_revision(view) or "",
         "title": _meta_text(view, "title") or view.name,
+        "change": latest.version if (latest := view.meta.latest_change) else "",
     }
 
 
@@ -1663,6 +1673,7 @@ def cover(view: HarnessView) -> tuple[Sheet, list[Open]]:
         g.put(r, 4, label, BOLD)
         g.given(r, 5, value, label)
     kind = view.meta.harness.kind
+    change = view.meta.latest_change
     held = (
         (4, "Part No.", _meta_text(view, "pn")),
         (5, "Harness label", view.meta.harness.label or ""),
@@ -1671,6 +1682,7 @@ def cover(view: HarnessView) -> tuple[Sheet, list[Open]]:
             "Harness kind",
             f"{kind} ({view.config.types.kind_name(kind) or kind})" if kind else "",
         ),
+        (7, SUB_VERSION, change.version if change is not None else ""),
     )
     for r, label, value in held:
         if value:
@@ -1745,7 +1757,7 @@ COVER_TITLE_WHAT = {
 }
 # The rows of the cover that hold the own fields of the harness (R74): below the harness kind,
 # then below the notice, then after the contact information.
-COVER_FIELD_ROWS = (*range(7, 16), *range(26, 35))
+COVER_FIELD_ROWS = (*range(8, 16), *range(26, 35))
 COVER_MORE_ROW = 38
 
 
@@ -1769,24 +1781,55 @@ def _cover_fields(g: _Grid, view: HarnessView) -> int:
     return last
 
 
+def register_rows(view: HarnessView, harness_sheet: str) -> list[tuple[str | None, ...]]:
+    """The rows of the sheet Change_Register: each WireViz revision (key, "", date, name, the
+    harness sheet, change log), followed by the rows of the sidecar change register that belong
+    to it (revision, version, date, by, sheets, text; None for a date, name or text that is not
+    given), then the rows of the register that belong to no revision of the harness."""
+
+    def change_row(c: Change) -> tuple[str | None, ...]:
+        return (
+            c.revision or "",
+            c.version,
+            c.date,
+            one_line(c.by) if c.by else None,
+            one_line(c.sheets) if c.sheets else harness_sheet,
+            one_line(c.text) if c.text else None,
+        )
+
+    changes = view.meta.changes
+    out: list[tuple[str | None, ...]] = []
+    keys: set[str] = set()
+    for key, rec in revisions(view):
+        keys.add(key)
+        out.append(
+            (
+                key,
+                "",
+                one_line(rec.get("date")),
+                one_line(rec.get("name")),
+                harness_sheet,
+                one_line(rec.get("changelog")),
+            )
+        )
+        out += [change_row(c) for c in changes if c.revision == key]
+    out += [change_row(c) for c in changes if c.revision not in keys]
+    return out
+
+
 def change_register(view: HarnessView, harness_sheet: str) -> tuple[Sheet, list[Open]]:
     g = _Grid(REGISTER)
     g.put(1, COL_B, f"Change register of {view.name}", TITLE)
     heads = ("Version", "Sub-Version", "Date", "Name", "Sheets", "Description")
     for n, text in enumerate(heads):
         g.put(3, COL_B + n, text, REGISTER_HEAD)
-    entries = revisions(view)
-    for n, (key, rec) in enumerate(entries):
-        row = (
-            key,
-            "",
-            one_line(rec.get("date")),
-            one_line(rec.get("name")),
-            harness_sheet,
-            one_line(rec.get("changelog")),
-        )
+    entries = register_rows(view, harness_sheet)
+    for n, row in enumerate(entries):
         for k, v in enumerate(row):
-            g.put(4 + n, COL_B + k, v)
+            if v is None:  # a value of a row of the change register that nobody typed
+                g.given(4 + n, COL_B + k, None, f"{heads[k]} of {row[1]}")
+            else:
+                g.put(4 + n, COL_B + k, v)
     if not entries:
         g.put(4, COL_B, NO_REVISION, Style())
     last = 4 + max(len(entries), 1) - 1

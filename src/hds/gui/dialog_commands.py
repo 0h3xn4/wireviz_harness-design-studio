@@ -26,7 +26,7 @@ from hds.gui.command_search import CommandSearch
 from hds.gui.commands import split_id
 from hds.gui.config_dialog import ConfigDialog
 from hds.gui.device_window import DeviceWindow
-from hds.gui.dialogs import Dialog, TextDialog, about_text
+from hds.gui.dialogs import Dialog, TextDialog, about_text, document_view
 from hds.gui.edit_commands import EditCommands
 from hds.gui.edit_dialogs import FIND_DIAGRAM, FIND_HARNESS, FIND_NO_DIAGRAM, FindDialog
 from hds.gui.export_dialog import ExportDialog
@@ -526,6 +526,29 @@ class DialogCommands(EditCommands):
         if isinstance(dialog, RequirementsDialog) and not fresh:
             dialog.reload()  # the file can have changed since the window was open
         return dialog
+
+    def show_change_register(self) -> Dialog:
+        """Design > Change register…: the changes of the open harness for the cable maker
+        (roadmap R110, `hds.gui.change_register_dialog`): one undo step for each change, kept
+        with File > Save. The version pattern is `plan.json` `change_version` of the config of
+        the harness (else SV001, SV002 …)."""
+        from hds.gui.change_register_dialog import ChangeRegisterDialog
+
+        def pattern() -> str:
+            from hds.adapter import config_for
+            from hds.config import CHANGE_VERSION_DEFAULT, change_version
+
+            try:
+                return change_version(config_for(self.config_dir, self.store.doc.meta))
+            except (ConfigError, OSError, ValueError):
+                return CHANGE_VERSION_DEFAULT
+
+        def make() -> Dialog:
+            return ChangeRegisterDialog(
+                self.store, pattern, lambda: document_view(self.store, self.config_dir), self
+            )
+
+        return self._dialog("change_register", make)
 
     def show_project_parts(self) -> Dialog | None:
         """Design > Parts of the project… (R99): the part numbers in use in the harnesses of the

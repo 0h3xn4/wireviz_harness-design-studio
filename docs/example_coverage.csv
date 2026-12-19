@@ -85,6 +85,7 @@ meta:wires.*.*.shield_end_b,flatsat/W104.meta.yaml,"Inspector, select a cable: S
 meta:wires.*.*.shield_pin_a,flatsat/W204.meta.yaml,"Inspector, select a cable: Shield pin A (SCOE_J1 13)",
 meta:wires.*.*.shield_pin_b,flatsat/W205.meta.yaml,"Inspector, select a cable: Shield pin B (OBC_J5 15)",
 meta:waivers,flatsat/W206.meta.yaml,"Design > Check ECSS rules: select a warning, Waive…: reason, waived by (the finding and the day are recorded)",
+meta:changes,flatsat/W201.meta.yaml,"Design > Change register…: Add change (the next version, today's date), type what changed; Suggest from Git… proposes the text; clear a version or Remove change takes a row out",
 meta:layout,flatsat/W201.meta.yaml,Harness tab: drag the connectors (the places are saved with the harness),
 blocks:format,flatsat/system.blocks.yaml,System tab: Create diagram (written with each save),
 blocks:title,flatsat/system.blocks.yaml,System tab: the title field of the diagram,
@@ -138,6 +139,7 @@ plan:cover_title,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts
 plan:cover_plan_line,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.cover_plan_line, type the line under the title with fields such as {harness} (FS-EGSE-{harness} Harness Plan), Set",config --set plan.cover_plan_line TEXT
 plan:notes_layout,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.notes_layout, type stacked, Set (the sheet Notes keeps the team notes, the legend and the pigtail tables one under the other; Unset gives the default beside: the pigtail tables in column B, the team notes beside them)",config --set plan.notes_layout stacked
 plan:block_names,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.block_names, type device, Set (the blocks of the harness sheet and its title name the device and its connector; Unset gives the default connector: the connector names in the harness)",config --set plan.block_names device
+plan:change_version,flatsat/config/plan.json,"Design > Config and parts…: choose the key plan.change_version, type the pattern of a new version with {n} once (SV{n:03}, C-{n}), Set (Design > Change register… gives a new row the next version of it)",config --set plan.change_version 'SV{n:03}'
 naming:signal_map,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set; used by Check against ICD… (inputs/W104-icd.csv) and a paste on the Wires tab",
 naming:line_ends,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (UMB_TM_OUT pairs with UMB_TM_IN)",
 naming:same_endings,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (for every device: T is +, C is -)",
@@ -300,6 +302,7 @@ menu:project_parts,flatsat/W104.yml,"Design > Parts of the project… (the part 
 menu:types,flatsat/config/types.json,Design > Types of the project…,types
 menu:standards,flatsat/config/,Design > Team standards…,standard
 menu:requirements,flatsat/config/requirements.csv,"Design > Requirements…: type or paste the ID and title rows, saved at once",
+menu:change_register,flatsat/W201.meta.yaml,"Design > Change register…: the changes of the harness for the cable maker (version, date, by, what changed), one undo step each, kept with File > Save; the plan prints them on Change_Register and Cover, the PDF in its title frame",
 menu:help,-,Help > User manual (F1),
 menu:about,-,Help > About,
 system:save,flatsat/system.blocks.yaml,System tab: Save (each change is saved at once),

@@ -43,7 +43,7 @@
     ["", "Change register of power"],
     [],
     ["", "Version", "Sub-Version", "Date", "Name", "Sheets", "Description"],
-    ["", "No entry in the revisions of this harness yet (WireViz metadata: revisions)."]
+    ["", "No entry in the change register or the revisions of this harness yet (Design > Change register…, WireViz metadata: revisions)."]
   ],
   "power": [
     [],

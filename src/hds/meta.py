@@ -33,6 +33,9 @@ Every field is optional. A missing value is never replaced by a default; the rul
               reqs: [REQ-EMC-020, REQ-PWR-010]}
     waivers:
       - {rule_id: wire-direction, target: "W1:1", reason: "Bench test only"}
+    changes:   # the change register of the harness (roadmap R110), the oldest first
+      - {version: SV001, date: 2026-12-19, by: "EXAMPLE", text: "First issue", revision: A,
+         sheets: all}
     layout:
       J1: {x: 0, y: 0}
 """
@@ -754,12 +757,89 @@ class Waiver:
 
 
 @dataclass(frozen=True)
+class Change:
+    """One row of the change register of the harness (roadmap R110): a version of the team's
+    own pattern (`plan.json` `change_version`, `SV001` by default), the day, who made it, what
+    changed, and, optional, the WireViz revision it belongs to (a key of `metadata.revisions`)
+    and the sheets it touches. Only `version` must be given: the harness plan shows `to fill
+    in` for a missing day, name or text, and nothing is filled in for the person (rule 5)."""
+
+    version: str
+    date: str | None = None
+    by: str | None = None
+    text: str | None = None
+    revision: str | None = None
+    sheets: str | None = None
+
+    REQUIRED: ClassVar[tuple[str, ...]] = ("version",)
+    OPTIONAL: ClassVar[tuple[str, ...]] = ("date", "by", "text", "revision", "sheets")
+    # the checks of the fields (`field_schema` gives their JSON Schema)
+    CHECKS: ClassVar[dict[str, Any]] = {
+        "version": _name,
+        "date": _date,
+        "by": _name,
+        "text": _name,
+        "revision": _name,
+        "sheets": _name,
+    }
+
+    @classmethod
+    def read(cls, path: str, raw: object) -> Change:
+        if not isinstance(raw, Mapping) or "version" not in raw:
+            raise MetaError(f"{path}: a change has a version, such as {{version: SV001}}.")
+        unknown = sorted(str(k) for k in set(raw) - set(cls.CHECKS))
+        if unknown:
+            raise MetaError(
+                f"{path}.{unknown[0]}: unknown field {unknown[0]!r}; the fields are "
+                f"{', '.join(cls.CHECKS)}."
+            )
+        if raw["version"] is None:
+            raise MetaError(f"{path}.version: give the version of the change, such as SV001.")
+        values = {k: cls.CHECKS[k](f"{path}.{k}", v) for k, v in raw.items() if v is not None}
+        return cls(**values)
+
+    @property
+    def line(self) -> str:
+        """The change as the PDF title frame shows it: the version and its day (`SV003,
+        2026-12-19`), the version alone without a day."""
+        return f"{self.version}, {self.date}" if self.date else self.version
+
+    def to_dict(self) -> dict[str, str]:
+        out = {"version": self.version}
+        for key in self.OPTIONAL:
+            value = getattr(self, key)
+            if value is not None:
+                out[key] = value
+        return out
+
+
+def read_changes(raw: object) -> list[Change]:
+    """The sidecar list `changes`, each version once (the register names a change by it)."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise MetaError("changes: give a list of changes, such as [{version: SV001, ...}].")
+    out: list[Change] = []
+    seen: set[str] = set()
+    for i, rec in enumerate(raw):
+        change = Change.read(f"changes[{i}]", rec)
+        if change.version in seen:
+            raise MetaError(
+                f"changes[{i}].version: {change.version} is in the list twice; give each "
+                "version once."
+            )
+        seen.add(change.version)
+        out.append(change)
+    return out
+
+
+@dataclass(frozen=True)
 class Point:
     x: float
     y: float
 
 
-TOP_KEYS = ("harness", "connectors", "pins", "wires", "waivers", "layout")
+TOP_KEYS = ("harness", "connectors", "pins", "wires", "waivers", "changes", "layout")
 
 
 @dataclass
@@ -772,6 +852,9 @@ class Meta:
     pins: dict[str, dict[str, PinMeta]] = field(default_factory=dict)
     wires: dict[str, dict[str, WireMeta]] = field(default_factory=dict)
     waivers: list[Waiver] = field(default_factory=list)
+    # the change register of the harness (roadmap R110), in the order of the file: the last row
+    # is the latest change
+    changes: list[Change] = field(default_factory=list)
     layout: dict[str, Point] = field(default_factory=dict)
 
     # ---- reading ----------------------------------------------------------------------------
@@ -804,6 +887,7 @@ class Meta:
         if not isinstance(waivers, list):
             raise MetaError("waivers: give a list.")
         m.waivers = [Waiver.read(f"waivers[{i}]", w) for i, w in enumerate(waivers)]
+        m.changes = read_changes(raw.get("changes"))
         for cid, pos in _mapping("layout", raw.get("layout")).items():
             if not isinstance(pos, Mapping) or set(pos) != {"x", "y"}:
                 raise MetaError(f"layout.{cid}: give x and y.")
@@ -845,6 +929,8 @@ class Meta:
             out["wires"] = wires
         if self.waivers:
             out["waivers"] = [w.to_dict() for w in self.waivers]
+        if self.changes:
+            out["changes"] = [c.to_dict() for c in self.changes]
         if self.layout:
             out["layout"] = {
                 k: {"x": _plain(p.x), "y": _plain(p.y)} for k, p in sorted(self.layout.items())
@@ -903,6 +989,11 @@ class Meta:
         return out
 
     # ---- look-up ----------------------------------------------------------------------------
+    @property
+    def latest_change(self) -> Change | None:
+        """The last row of the change register (the latest change), or None."""
+        return self.changes[-1] if self.changes else None
+
     def connector(self, cid: str) -> ConnectorMeta:
         return self.connectors.get(cid, ConnectorMeta())
 

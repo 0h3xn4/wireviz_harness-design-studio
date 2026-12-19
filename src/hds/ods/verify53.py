@@ -1584,7 +1584,7 @@ def _harness(
 # ---- Cover, Change_Register, Notes ---------------------------------------------------------------
 
 
-COVER_FIELDS = ("harness", "kind", "pn", "revision", "title")
+COVER_FIELDS = ("harness", "kind", "pn", "revision", "title", "change")
 
 
 def _cover_text(view: HarnessView, key: str) -> str | None:
@@ -1601,6 +1601,7 @@ def _cover_text(view: HarnessView, key: str) -> str | None:
         "pn": _meta_text(view, "pn"),
         "revision": revs[-1][0] if revs else "",
         "title": _meta_text(view, "title") or view.name,
+        "change": view.meta.changes[-1].version if view.meta.changes else "",
     }
     out: list[str] = []
     for literal, name, spec, conv in _formatter_parts(text):
@@ -1649,6 +1650,7 @@ def _cover(view: HarnessView, tool_line: str) -> Expect:
             "Harness kind",
             f"{kind} ({view.config.types.kind_name(kind) or kind})" if kind else "",
         ),
+        (7, "Sub-Version", view.meta.changes[-1].version if view.meta.changes else ""),
     ):
         if value:
             e.set(r, 4, label)
@@ -1698,7 +1700,7 @@ def _field_cell(value: str | int | float | None, unit: str) -> str:
 
 def _cover_fields(e: Expect, view: HarnessView) -> int:
     """The own fields of the harness (R74): those of its kind, then the values of fields the
-    project does not list; rows 8 to 16, then 27 to 35, then from row 39 on. Returns the last
+    project does not list; rows 9 to 16, then 27 to 35, then from row 39 on. Returns the last
     row (1-based; 0: none)."""
     kind = view.meta.harness.kind
     values = dict(view.meta.harness.fields)
@@ -1707,7 +1709,7 @@ def _cover_fields(e: Expect, view: HarnessView) -> int:
             for f in wanted]  # fmt: skip
     names = {f.name for f in wanted}
     rows += [(k, _field_cell(v, "")) for k, v in view.meta.harness.fields if k not in names]
-    places = [*range(7, 16), *range(26, 35)]
+    places = [*range(8, 16), *range(26, 35)]
     last = 0
     for n, (label, value) in enumerate(rows):
         r = places[n] if n < len(places) else 38 + n - len(places)
@@ -1722,16 +1724,34 @@ def _register(view: HarnessView, harness: str) -> Expect:
     e.set(1, 1, f"Change register of {view.name}")
     for k, t in enumerate(("Version", "Sub-Version", "Date", "Name", "Sheets", "Description")):
         e.set(3, 1 + k, t)
-    revs = _revisions(view)
-    for n, (key, rec) in enumerate(revs):
-        for k, v in enumerate((key, "", _flat(rec.get("date")), _flat(rec.get("name")), harness,
-                               _flat(rec.get("changelog")))):  # fmt: skip
-            if v != "":
+    heads = ("Version", "Sub-Version", "Date", "Name", "Sheets", "Description")
+    rows: list[tuple[str | None, ...]] = []
+    keys = []
+    for key, rec in _revisions(view):
+        keys.append(key)
+        rows.append((key, "", _flat(rec.get("date")), _flat(rec.get("name")), harness,
+                     _flat(rec.get("changelog"))))  # fmt: skip
+        rows += [_change_row(c, harness) for c in view.meta.changes if c.revision == key]
+    rows += [_change_row(c, harness) for c in view.meta.changes if c.revision not in keys]
+    for n, row in enumerate(rows):
+        for k, v in enumerate(row):
+            if v is None:  # the change register (R110): a date, name or text nobody typed
+                e.given(4 + n, 1 + k, None, f"{heads[k]} of {row[1]}")
+            elif v != "":
                 e.set(4 + n, 1 + k, v)
-    if not revs:
-        e.set(4, 1, "No entry in the revisions of this harness yet (WireViz metadata: revisions).")
-    e.print_range = f"B4:G{4 + max(len(revs), 1)}"
+    if not rows:
+        e.set(4, 1, "No entry in the change register or the revisions of this harness yet "
+                    "(Design > Change register…, WireViz metadata: revisions).")  # fmt: skip
+    e.print_range = f"B4:G{4 + max(len(rows), 1)}"
     return e
+
+
+def _change_row(c: Any, harness: str) -> tuple[str | None, ...]:
+    """A row of the sidecar change register (R110) on the sheet Change_Register: revision,
+    version, date, by, sheets (else the harness sheet), text."""
+    by = _flat(c.by) if c.by else None
+    text = _flat(c.text) if c.text else None
+    return (c.revision or "", c.version, c.date or None, by, _flat(c.sheets) or harness, text)
 
 
 def _team_notes(view: HarnessView) -> list[tuple[str | None, list[str]]]:

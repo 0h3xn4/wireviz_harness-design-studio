@@ -1245,6 +1245,24 @@ harness(
             "The remote sense line is joined to +SA at the solder joint S1 on purpose (EXAMPLE)",
         ),
     ],
+    # the change register of the harness (R110): Design > Change register…
+    changes=[
+        {
+            "version": "SV001",
+            "date": "2026-12-15",
+            "by": "EXAMPLE AIT lead",
+            "text": "First issue for the flatsat (EXAMPLE)",
+            "revision": "A",
+            "sheets": "all",
+        },
+        {
+            "version": "SV002",
+            "date": "2026-12-19",
+            "by": "EXAMPLE AIT lead",
+            "text": "Remote sense line joined to +SA at the solder joint S1 (EXAMPLE)",
+            "revision": "A",
+        },
+    ],
     layout={"SAS_OUT": (40, 80), "S1": (420, 60), "PCDU_J7": (700, 80)},
 )
 harness(
@@ -1690,6 +1708,8 @@ def harness_files(h: dict[Any, Any]) -> tuple[str, dict[Any, Any]]:
         for w in meta["waivers"]:
             if w["finding"] is None:
                 del w["finding"]
+    if h.get("changes"):
+        meta["changes"] = [dict(c) for c in h["changes"]]
     if h.get("layout"):
         meta["layout"] = {k: {"x": x, "y": y} for k, (x, y) in h["layout"].items()}
     return dump(yml), meta

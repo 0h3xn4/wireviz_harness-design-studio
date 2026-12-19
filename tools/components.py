@@ -100,6 +100,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("print sheet", ("hds.print_sheet",)),
     # the mass and length budget (hds.budget) reads the view and the parts only
     ("core", ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix", "hds.budget")),
+    # the change register of a harness (R110): the next version and a text from the diff
+    ("change register", ("hds.change_register",)),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
     (
         "io",
@@ -390,6 +392,10 @@ IO: dict[str, tuple[str, str]] = {
         "Two harnesses (files, or a file of a Git revision) with their sidecars",
         "The added, removed and changed objects, as text or JSON",
     ),
+    "hds.change_register": (
+        "The sidecar change register; the harness now and at a Git revision",
+        "The next version of the team pattern; the rows of the window; a suggested change text",
+    ),
     "hds.drc": ("`HarnessView`", "`DrcReport`"),
     "hds.export": (
         "A WireViz `.yml` file with its sidecar and config folder, an output folder",
@@ -455,6 +461,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.a11y": ("The widgets of a window", "The accessible names of its controls"),
     "hds.gui.app": ("Command line arguments", "The running Workbench"),
     "hds.gui.appicon": ("The logo (package data)", "The window icon and the logo"),
+    "hds.gui.change_register_dialog": (
+        "The open harness (its sidecar change register), the version pattern, a Git revision",
+        "Design > Change register…: rows added, edited and removed, one undo step each",
+    ),
     "hds.gui.carry_dialog": (
         "The plan of a rename that other sidecars follow (`hds.project_rename`)",
         "The question with the list: Change them too or Only here",

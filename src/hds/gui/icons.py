@@ -625,6 +625,15 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M4 16h4v4H4z",
         "M11 18h9",
     ),
+    # a sheet with a folded corner and its rows, and a pen on it: the change register (R110)
+    "change-register": (
+        "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h5",
+        "M14 3v5h5",
+        "M14 3l5 5v3",
+        "M8 11h6",
+        "M8 15h3",
+        "m13.5 20.5 1-3.5 5-5 2.5 2.5-5 5z",
+    ),
     # a box (a part) and two arrows round in a circle: the parts of the project, swapped (R99)
     "parts": (
         "M9 9h6v6H9z",

@@ -251,6 +251,10 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Requirements…",
         "The requirement IDs and titles of the project (config/requirements.csv)",
     ),
+    "change_register": (
+        "Change register…",
+        "The changes of this harness for the cable maker: version, date, by and what changed",
+    ),
     "split_wire": ("Split wire at a splice", "Cut the selected wire at a new splice"),
     "wire": ("Wire", "Drag from a pin to a pin to add a wire"),
     "connect_signals": (
@@ -2301,6 +2305,66 @@ PPARTS_NOT_A_PART: Final = (
 )
 
 # Design > Requirements…
+CHG_TITLE: Final = "Change register"
+CHG_TEXT: Final = (
+    "What changed in this harness, for the cable maker: one row per version, the oldest first. "
+    "The plan prints the rows on its sheet Change_Register and the latest version on its Cover; "
+    "the PDF of the drawing shows the latest version. Add change gives a row with the next "
+    "version and today's date; type in the empty last row or paste rows from a spreadsheet "
+    "(Ctrl+V). Clear a version to remove its row. Each change is one step of Undo and is kept "
+    "with File > Save."
+)
+CHG_TABLE: Final = "Change register of the harness"
+CHG_COLUMNS: Final = ("Version", "Date", "By", "What changed", "Revision", "Sheets")
+CHG_COLUMN_TIPS: Final = (
+    "The version of the change (plan.json change_version gives the pattern, SV001 by default); "
+    "each version once",
+    "The day of the change, as 2026-12-31",
+    "Who made the change",
+    "What changed, in words the cable maker understands",
+    "The WireViz revision the change belongs to (Inspector > Revisions); may stay empty",
+    "The sheets the change touches; empty: the harness sheet",
+)
+CHG_HARNESS: Final = "Harness: {name} ({n} changes, the latest {latest})"
+CHG_HARNESS_ONE: Final = "Harness: {name} (1 change)"
+CHG_HARNESS_NONE: Final = "Harness: {name} (no change yet)"
+CHG_TO_FILL: Final = "to fill in"
+CHG_TO_FILL_TIP: Final = "Not given: the plan shows to fill in here"
+CHG_ADD: Final = "Add change"
+CHG_ADD_TIP: Final = "A new row with the next version, today's date and the name of the row before"
+CHG_SUGGEST: Final = "Suggest from Git…"
+CHG_SUGGEST_TIP: Final = (
+    "A new row whose text names what changed in the harness since a Git tag or revision, for you "
+    "to read and change"
+)
+CHG_REMOVE: Final = "Remove change"
+CHG_REMOVE_TIP: Final = "Take the selected row out of the register (Ctrl+Z puts it back)"
+CHG_NOT_CHANGED: Final = "Nothing changed: {error}"
+CHG_ADDED: Final = "Added {version}. Type what changed in its row."
+CHG_REMOVED: Final = "Removed {version}. Ctrl+Z puts it back."
+CHG_SUGGESTED: Final = (
+    "Added {version} with what changed since {rev}. Read the text and change it as needed."
+)
+CHG_NO_DIFFERENCE: Final = "The harness is the same as at {rev}: nothing to suggest."
+CHG_NO_SELECTION: Final = "Select a row of the register first."
+CHG_NEEDS_SAVED: Final = "Save the harness in a folder that is in Git first."
+CHG_NO_GIT: Final = (
+    "Git is not installed (or not on the PATH), so there is nothing to compare with."
+)
+CHG_GIT_FAILED: Final = "Cannot compare with {rev}: {error}"
+CHG_ASK_TITLE: Final = "Suggest from Git"
+CHG_ASK_LABEL: Final = (
+    "Compare the harness with this Git tag or revision (the newest tag first; a branch or a "
+    "commit can be typed):"
+)
+CHG_ASK_LABEL_NO_TAGS: Final = (
+    "The repository has no tag. Compare the harness with this Git revision (HEAD: the last "
+    "commit; a branch or a commit can be typed):"
+)
+CHG_UNDO_ADD: Final = "Add change {version}"
+CHG_UNDO_REMOVE: Final = "Remove change {version}"
+CHG_UNDO_SET: Final = "Change {version}: {column}"
+CHG_UNDO_PASTE: Final = "Paste into the change register"
 REQS_TITLE: Final = "Requirements"
 REQS_TEXT: Final = (
     "The requirement IDs that the project knows, as your requirement tool lists them. The rule "

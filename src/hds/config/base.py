@@ -84,14 +84,20 @@ LABEL_OPEN_ROLES: dict[str, str] = {"signal_ground": "SGND"}
 # company and contact information (`plan.json`). Each is a text, and it may hold these fields in
 # braces: `harness` the harness name, `kind` the harness kind, `pn` the WireViz `metadata.pn`,
 # `revision` the latest key of `metadata.revisions`, `title` the WireViz `metadata.title` (else
-# the harness name). The harness's own WireViz `metadata.company` comes before `cover_company`.
-COVER_FIELDS = ("harness", "kind", "pn", "revision", "title")
+# the harness name), `change` the version of the last row of the change register (sidecar
+# `changes`, R110). The harness's own WireViz `metadata.company` comes before `cover_company`.
+COVER_FIELDS = ("harness", "kind", "pn", "revision", "title", "change")
 COVER_KEYS = ("cover_document_number", "cover_release", "cover_company", "cover_contact")
 COVER_EXAMPLE = "DOC-{harness}-{revision}"
 # The two big lines of the cover (R104 TPL-24), texts with the same fields: `cover_title` (A17,
 # such as the project name; without it the WireViz `metadata.title`, else the harness name, which
 # the harness sheet keeps in H6) and `cover_plan_line` (A19; without it "<harness> Harness Plan").
 COVER_TITLE_KEYS = ("cover_title", "cover_plan_line")
+# The version of a new row of the change register of a harness (roadmap R110, plan.json
+# `change_version`): a text with the running number `{n}` once, with an optional width such as
+# `{n:03}` (SV001, SV002, ...). The default is the pattern of the team template; a team writes
+# its own (`C-{n}`, `{n:02}`).
+CHANGE_VERSION_DEFAULT = "SV{n:03}"
 # The names of the blocks of the 5.3 harness sheet (R104 TPL-27, plan.json `block_names`): its
 # title (H8), the title of each near block and of each far device side name `connector`, the
 # connector name in the harness (the WireViz connector ID, as the team template names the CON

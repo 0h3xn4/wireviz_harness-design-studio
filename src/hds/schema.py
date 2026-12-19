@@ -77,6 +77,15 @@ def meta_schema() -> dict[str, Any]:
         "required": list(meta.Waiver.REQUIRED),
         "additionalProperties": False,
     }
+    change = {
+        "type": "object",
+        "properties": {
+            f.name: meta.field_schema(meta.Change.CHECKS[f.name])
+            for f in dataclasses.fields(meta.Change)
+        },
+        "required": list(meta.Change.REQUIRED),
+        "additionalProperties": False,
+    }
     point = {
         "type": "object",
         "properties": {f.name: {"type": "number"} for f in dataclasses.fields(meta.Point)},
@@ -89,6 +98,12 @@ def meta_schema() -> dict[str, Any]:
         "pins": _table(_table(_record(meta.PinMeta))),
         "wires": _table(_table(_record(meta.WireMeta))),
         "waivers": {"type": ["array", "null"], "items": waiver},
+        "changes": {
+            "type": ["array", "null"],
+            "items": change,
+            "description": "The change register of the harness, the oldest first; each version "
+            "once.",
+        },
         "layout": _table(point),
     }
     if list(props) != list(meta.TOP_KEYS):  # a new top key needs its schema here

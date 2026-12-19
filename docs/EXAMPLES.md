@@ -226,6 +226,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Design > Team standards…** | `standard list`, `standard save`, `standard apply` |
 | **Design > Requirements…** | No command: it writes config/requirements.csv, which `config DIR` checks and `wires --project --trace` lists. |
 | **Design > Parts of the project…** | `wires --project DIR --parts FILE` writes the same list; `parts replace OLD NEW --project DIR` replaces a part number in all harnesses. |
+| **Design > Change register…** | No command: it writes the sidecar list `changes`; `plan` and `export` print it (sheet *Change_Register*, *Cover*, the PDF title frame) and `diff` compares it. |
 | **Help > Find command…** | No command: it finds a menu entry of the Workbench by its name; `--help` lists the commands. |
 | **Help > User manual** | No command: read [Quick start](QUICK_START.md) and [Getting started](GETTING_STARTED.md) (`F1` opens the part about the tab or window you are in). |
 | **Help > About** | `--version` |
