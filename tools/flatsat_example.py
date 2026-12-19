@@ -323,6 +323,10 @@ for pid, desc, mpn, gpm, ohm, spec, extra in [
         {**WIRE_R, "resistance_ohm_per_km": ohm, **extra},
         specification=f"{spec} (EXAMPLE)",
     )
+# the Cable / Type numbers that the team gives its single wires by hand (R104 TPL-30, parts.json
+# plan_no; Import parts… reads the column Plan No.): the other wire parts are numbered after them
+for pid, no in (("FS-W22", 1), ("FS-W18", 2), ("FS-W20", 3)):
+    PARTS[pid]["plan_no"] = no
 for pid, desc, mpn, gpm in [
     ("FS-STP24-S", "Overall braid shield of a shielded twisted cable", "EX-STP24-S", 6.5),
     ("FS-SPW-S", "Overall shield of a SpaceWire cable", "EX-SPW-S", 8.0),
@@ -936,6 +940,15 @@ harness(
     implements=["IF-1", "IF-2"],
     reqs=["REQ-FS-010", "REQ-FS-011"],
     ends=[dev_end("PCDU", "J2"), dev_end("OBC", "J1"), dev_end("TRX", "J1")],
+    # the CON sheet as the ICD of the PCDU gives it (R104 TPL-23; Inspector: ICD pin order, CON
+    # sheet note, Box connector name/part number): the power pins first, as its pin table
+    icd_details={
+        "PCDU_J2": {
+            "icd_order": ["1", "3", "5", "7"],
+            "icd_note": "The ICD names the connector J2 only; the label adds the harness (EXAMPLE)",
+            "box_name": "EX-DS15P-BS (EXAMPLE)",
+        }
+    },
     currents={
         ("PCDU_J2", 1): 0.8,
         ("PCDU_J2", 3): 0.8,
@@ -1503,6 +1516,7 @@ def _connector(
         # when it was last brought up to date (Inspector: CON sheet copied from, last update)
         m["icd_copied_from"] = f"{b['icd']} pinout table (EXAMPLE)"
         m["icd_updated"] = CHECKED_ON
+        m.update(h.get("icd_details", {}).get(hid, {}))
         signals, dirs = b["signals"], None
     else:
         _, _hid, _ct, signals, dirs, mh, mc = e
@@ -1786,6 +1800,7 @@ PART_COLUMNS = [
         "contact_current_a", "rated_voltage_v", "dielectric_withstand_v", "max_temp_c",
         "mating_cycles", "shield_insulated", "conductive_finish", "resistance_ohm_per_km",
     )],
+    ("Plan No.", "plan_no"),
     ("Unverified", "unverified"),
 ]  # fmt: skip
 

@@ -25,6 +25,13 @@ connectors:
     rows: '1:8 / 9:15'
     icd_copied_from: ICD-FS-PCDU pinout table (EXAMPLE)
     icd_updated: '2026-12-14'
+    icd_order:
+    - '1'
+    - '3'
+    - '5'
+    - '7'
+    icd_note: The ICD names the connector J2 only; the label adds the harness (EXAMPLE)
+    box_name: EX-DS15P-BS (EXAMPLE)
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: f4735f694b60fb5bb17a439e15671b366c37e7600288df1981b652f5a7d7cb61

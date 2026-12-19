@@ -22,7 +22,8 @@ names and can rename, recolour or hide the shipped ones:
                                       "width": 2, "dashes": [4, 2]}},
       "harness_kinds": {"Vibration": {"name": "vibration test harness"}},
       "terminations": {"IDC": {"name": "insulation displacement", "crimped": false}},
-      "colour_codes": {"EX-12": {"colours": ["BK", "BN", "RD", "OG"], "source": "EXAMPLE"}}
+      "colour_codes": {"EX-12": {"colours": ["BK", "BN", "RD", "OG"], "source": "EXAMPLE"}},
+      "joint_prefix": "SJ"
     }
 
 - Each key of a section is the value that the files write (`type: lab`, `models: [PFM]`,
@@ -68,6 +69,10 @@ names and can rename, recolour or hide the shipped ones:
 - A pin termination (sidecar `pins.<connector>.<pin>.termination`) with `crimped: true` (the
   default for a new one) is crimped: the harness plan shows the crimp tool of the contact part
   (`parts.json`); `false` (as `solder`) needs no crimp tool.
+- `joint_prefix` (R104 TPL-21) gives the first letters of the name of a new solder joint
+  (Insert > Add solder joint): `"SJ"` names the next joint SJ1, SJ2, ... The shipped `S` names
+  them as before; the joints of a file keep their names. One joint is one electrical node (one
+  net): a plan that writes one joint name on two nets needs two joints (SJ3 and SJ3B).
 - A pigtail colour code (roadmap R94, `colour_codes`) is the list of the WireViz colour codes of
   the leads of a connector with a factory pigtail, pin 1 first (`WHBKBN`: white with black and
   brown stripes), and a `source` text that says where the list comes from. A connector names its
@@ -106,7 +111,14 @@ SECTIONS = (
     "colour_codes",
 )
 HARNESS_FIELDS = "harness_fields"  # the own fields of the harnesses (R74): a list, no section
-TOP_KEYS = (*SECTIONS, HARNESS_FIELDS)
+# The first letters of the name of a new solder joint (`SJ` gives SJ1, SJ2, ...; R104 TPL-21):
+# a text, no section. The shipped `S` names joints as before.
+JOINT_PREFIX = "joint_prefix"
+SHIPPED_JOINT_PREFIX = "S"
+# a letter first, then letters, digits, _ + or -, and no digit at the end (`SJ1` + 2 would read
+# as joint 12)
+JOINT_PREFIX_PATTERN = r"^[A-Za-z]([A-Za-z0-9_+-]*[A-Za-z_+-])?$"
+TOP_KEYS = (*SECTIONS, HARNESS_FIELDS, JOINT_PREFIX)
 HARNESS_FIELD_KEYS = ("name", "unit", "kind", "kinds")  # one own field of the harnesses (R74)
 BLOCK_TYPE_KEYS = ("name", "models", "fill", "stroke", "icon", "fields", "hidden")
 INTERFACE_TYPE_KEYS = ("name", "colour", "width", "dashes", "fields", "lines", "hidden")
@@ -376,6 +388,7 @@ class Types:
     source: Path | None = field(default=None, compare=False)
     harness_fields: tuple[HarnessField, ...] = ()  # the own fields of the harnesses (R74)
     colour_codes: tuple[ColourCode, ...] = SHIPPED_COLOUR_CODES  # pigtail colour codes (R94)
+    joint_prefix: str = SHIPPED_JOINT_PREFIX  # the name of a new solder joint (R104 TPL-21)
 
     # ---- looking up -------------------------------------------------------------------------
     def block_type(self, key: str) -> BlockType:
@@ -848,7 +861,29 @@ def from_dict(raw: object, source: Path | None = None) -> Types:
         colour_codes=_colour_codes(data),
     )
     fields = _harness_fields(data, out.kind_keys())
-    return replace(out, harness_fields=fields) if fields else out
+    if fields:
+        out = replace(out, harness_fields=fields)
+    if JOINT_PREFIX in data:
+        out = replace(out, joint_prefix=check_joint_prefix(data[JOINT_PREFIX]))
+    return out
+
+
+def check_joint_prefix(v: object, path: str = f"{TYPES_FILE}: {JOINT_PREFIX}") -> str:
+    """`v` as the first letters of the name of a new solder joint (R104 TPL-21): a letter first,
+    then letters, digits, `_`, `+` or `-`, and no digit at the end. Raises `TypesError` that
+    names `path`."""
+    if not isinstance(v, str) or not re.match(JOINT_PREFIX_PATTERN, v):
+        raise TypesError(
+            f"{path}: give the first letters of a joint name, such as SJ (a letter first, then "
+            f"letters, digits, _ + or -, no digit at the end), not "
+            f"{repr(v) if isinstance(v, str) else _what(v)}"
+        )
+    return v
+
+
+def with_joint_prefix(types: Types, prefix: str) -> Types:
+    """The types with the joint name prefix `prefix` (checked; R104 TPL-21)."""
+    return replace(types, joint_prefix=check_joint_prefix(prefix.strip(), JOINT_PREFIX))
 
 
 def types_path(config_dir: Path | None) -> Path | None:
@@ -993,6 +1028,8 @@ def own_entries(types: Types) -> dict[str, Any]:
     out: dict[str, Any] = {k: v for k, v in sections.items() if v}
     if types.harness_fields:
         out[HARNESS_FIELDS] = [f.to_dict() for f in types.harness_fields]
+    if types.joint_prefix != SHIPPED_JOINT_PREFIX:
+        out[JOINT_PREFIX] = types.joint_prefix
     return out
 
 
@@ -1109,6 +1146,12 @@ def types_json_schema() -> dict[str, Any]:
                 "type": "object",
                 "propertyNames": {"pattern": KIND_PATTERN},
                 "additionalProperties": named,
+            },
+            JOINT_PREFIX: {
+                "type": "string",
+                "pattern": JOINT_PREFIX_PATTERN,
+                "description": "The first letters of the name of a new solder joint (SJ gives "
+                "SJ1, SJ2, ...; default S). The joints of a file keep their names.",
             },
             HARNESS_FIELDS: {
                 "type": "array",

@@ -747,8 +747,11 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "icd_link": "ICD link",
     "icd_copied_from": "CON sheet copied from",
     "icd_updated": "CON sheet last update (YYYY-MM-DD)",
+    "icd_order": "ICD pin order",
+    "icd_note": "CON sheet note",
     "box_type": "Box connector type",
     "box_gender": "Box connector gender",
+    "box_name": "Box connector name/part number",
     "depth_mm": "Depth (mm)",
     "part_id": "Part",
     "max_mating_cycles": "Max mating cycles",
@@ -793,6 +796,21 @@ PLAN_SIDE_TIP: Final = (
     "the connection overview: near (left) or far (right). Without it the wiring decides: the "
     "connectors on the inputs of a solder joint are near, those on its outputs far. Set it when "
     "the Check says that the ends cannot be told (plan-ends)."
+)
+# the CON sheet as the ICD gives it (R104 TPL-23)
+ICD_ORDER_TIP: Final = (
+    "The pins in the order of the pin table of the ICD, separated by commas (8, 9, 11, 12). The "
+    "CON sheet and the near block of the harness sheet of the plan list them in this order, the "
+    "other pins after them. Leave it empty for the pin order of the harness."
+)
+ICD_NOTE_TIP: Final = (
+    "A note of your team that the CON sheet of the plan shows next to the Connector ID, for "
+    "example why a default connector ID is used because the ICD names none."
+)
+BOX_NAME_TIP: Final = (
+    "The Connector Name/Part Number of the CON sheet as the ICD writes it, such as the MPN of the "
+    "box connector. Leave it empty and the sheet joins the box connector type, the pin count and "
+    "the gender."
 )
 # the pigtail colour code of a connector (R94, hds.pigtail)
 PIGTAIL_TIP: Final = (
@@ -921,6 +939,7 @@ A_NUMBER: Final = "a number"
 NOT_A_NUMBER: Final = "{label}: '{text}' is not {kind}."
 NO_CONNECTOR: Final = "There is no connector {cid}."
 PIN_ROWS_NO_PIN: Final = "Pin rows: {cid} has no pin {pin}."
+ICD_ORDER_NO_PIN: Final = "ICD pin order: {cid} has no pin {pin}."
 NO_PIN: Final = "There is no pin {cid}:{pin}."
 NAME_THE_CONNECTOR: Final = "Give the connector a name."
 INSPECTOR_EMPTY: Final = "Select a connector, a pin or wires to change their values."
@@ -1467,6 +1486,39 @@ PROFILE_TIP: Final = (
     "workmanship references of NASA-STD-8739.4A (with Change 2) in workmanship.json."
 )
 IMPORT_PARTS: Final = "Import parts…"
+# connectors with a pigtail or a family-like type that no family of parts.json matches (R104
+# TPL-28): the person adds their MPNs to a family, or not
+FAMILY_GAPS_BUTTON: Final = "Add MPNs to families…"
+FAMILY_GAPS_TIP: Final = (
+    "Finds the connectors of the project with a pigtail code or a type like a family name "
+    "(Micro-D) whose MPN no family of parts.json matches, so their contact current is not "
+    "checked, and offers to add their MPNs to the family. Nothing is added unasked."
+)
+FAMILY_GAPS_NOTE: Final = (
+    " {n} connector(s) match no family of parts.json, so their contact current is not checked: "
+    "{gaps}. Add MPNs to families… adds their MPNs."
+)
+FAMILY_GAPS_NONE: Final = (
+    "Every connector of the project with a pigtail code or a family-like type matches a family "
+    "of parts.json."
+)
+FAMILY_GAPS_NO_FAMILY: Final = (
+    "parts.json of {folder} has no family yet: write the profile mil-dtl-83513 or set "
+    "parts.families first."
+)
+FAMILY_GAPS_NO_MPN: Final = (
+    "{gaps}: no WireViz mpn and no part ID, so there is no pattern to add. Give them an MPN in "
+    "the Inspector first."
+)
+FAMILY_GAPS_CHOOSE_TITLE: Final = "Family"
+FAMILY_GAPS_CHOOSE_TEXT: Final = "Which family of parts.json do these connectors belong to?\n{gaps}"
+FAMILY_GAPS_CONFIRM_TITLE: Final = "Add MPNs to families"
+FAMILY_GAPS_CONFIRM_TEXT: Final = (
+    "Add these patterns to the families of {file}? The rating of the family then applies to "
+    "these connectors.\n\n{lines}"
+)
+FAMILY_GAPS_ADD: Final = "Add"
+FAMILY_GAPS_ADDED: Final = "Added to the families of parts.json: {lines}."
 KEY: Final = "Key"
 VALUE: Final = "Value"
 VALUE_HINT: Final = "Give {what}."  # under the value field of the Config window
@@ -3164,6 +3216,14 @@ TYPES_FIELDS_TIP: Final = (
     "System tab."
 )
 TYPES_FIELDS_ONLY: Final = "Only block types, interface types and harness kinds have fields."
+# the joint name prefix (joint_prefix of config/types.json, R104 TPL-21)
+TYPES_JOINT_PREFIX: Final = "New solder joints start with"
+TYPES_JOINT_PREFIX_TIP: Final = (
+    "The first letters of the name of a new solder joint (Insert > Add solder joint): SJ names "
+    "the next joints SJ1, SJ2, …; S is the shipped one. The joints of the harnesses keep their "
+    "names. One joint is one net: two nets need two joints (SJ3 and SJ3B)."
+)
+TYPES_JOINT_PREFIX_SET: Final = "Set prefix"
 TYPES_HARNESS_FIELDS_TIP: Final = (
     "The own fields of the harnesses: serial number, cable maker, test house, whatever your "
     "team keeps per harness, for every kind or for some kinds. Their values are typed in the "

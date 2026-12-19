@@ -391,11 +391,14 @@ class EditCommands(ProjectCommands):
 
     def add_solder_joint(self, inputs: int = 2, outputs: int = 1) -> str | None:
         """A new solder joint with `inputs` inputs and `outputs` outputs
-        (`HarnessDoc.add_solder_joint`) in one undo step, placed and selected. Returns its
+        (`HarnessDoc.add_solder_joint`) in one undo step, placed and selected, named with the
+        joint name prefix of the project (`joint_prefix` of config/types.json). Returns its
         name."""
 
+        prefix = self.store.types().joint_prefix  # config/types.json (R104 TPL-21)
+
         def edit(doc: HarnessDoc) -> str:
-            cid = doc.add_solder_joint(inputs, outputs)
+            cid = doc.add_solder_joint(inputs, outputs, prefix=prefix)
             place_new(doc, cid)
             return cid
 

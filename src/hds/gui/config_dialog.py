@@ -155,14 +155,19 @@ class ConfigDialog(Dialog):
         self.profile_button = QPushButton(S.WRITE_PROFILE)
         self.profile_button.setToolTip(S.WRITE_PROFILE_TIP)
         self.parts_button = QPushButton(S.IMPORT_PARTS)
+        self.family_button = QPushButton(S.FAMILY_GAPS_BUTTON)  # R104 TPL-28
+        self.family_button.setToolTip(S.FAMILY_GAPS_TIP)
         close = QPushButton(S.CLOSE)
         self.use_button.clicked.connect(self.use_folder)
         self.profile_button.clicked.connect(self.write_profile)
         self.parts_button.clicked.connect(self.choose_parts)
+        self.family_button.clicked.connect(lambda: self.add_family_patterns())
         close.clicked.connect(self.close)
         # the three folder actions right under the folder they act on; their outcome under
         # them; Close alone at the bottom (it stood between the folder and the keys: VIS3-24)
-        buttons = _button_row(self.use_button, self.profile_button, self.parts_button)
+        buttons = _button_row(
+            self.use_button, self.profile_button, self.parts_button, self.family_button
+        )
         buttons.insertWidget(2, self.profile)  # after the stretch and Use folder
         self.box.addLayout(buttons)
         self.outcome = _Outcome()
@@ -361,7 +366,79 @@ class ConfigDialog(Dialog):
         if kept:
             first = f"{kept[0][0].file}.{kept[0][0].key}"
             text += S.PROFILE_KEPT.format(n=len(kept), first=first)
+        text += self._family_note(folder)
         self._written(folder, text)
+        return written
+
+    # ---- the connectors that no family rates (R104 TPL-28) ------------------------------------
+    def _family_note(self, folder: Path) -> str:
+        """The note on the connectors of the project that no family matches ("" for none)."""
+        from hds.family_gaps import gaps_line, project_gaps
+
+        gaps = project_gaps(folder.resolve().parent, folder)
+        return S.FAMILY_GAPS_NOTE.format(n=len(gaps), gaps=gaps_line(gaps)) if gaps else ""
+
+    def ask_family(self, families: list[str], gaps: str) -> str | None:
+        """The family of the connectors whose type names none (None: cancelled)."""
+        from PySide6.QtWidgets import QInputDialog
+
+        text, ok = QInputDialog.getItem(
+            self,
+            S.FAMILY_GAPS_CHOOSE_TITLE,
+            S.FAMILY_GAPS_CHOOSE_TEXT.format(gaps=gaps),
+            families,
+            0,
+            False,
+        )
+        return text if ok and text else None
+
+    def add_family_patterns(self) -> list[Path]:
+        """**Add MPNs to families…**: the connectors of the project (the folder of the config
+        folder) with a pigtail code or a family-like type that no family of parts.json matches
+        (`hds.family_gaps`); their MPNs are added to the family that their type names (else the
+        one the person chooses) after one question that lists each pattern. No family is made
+        and no rating is typed here."""
+        from hds.family_gaps import additions, gaps_line, plan_add_patterns, project_gaps
+
+        folder = self._folder(create=False)
+        if folder is None:
+            return []
+        try:
+            data = json.loads((folder / "parts.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        families = data.get("families") if isinstance(data, dict) else None
+        if not isinstance(families, dict) or not families:
+            self.outcome.setText(S.FAMILY_GAPS_NO_FAMILY.format(folder=folder))
+            return []
+        gaps = project_gaps(folder.resolve().parent, folder)
+        if not gaps:
+            self.outcome.setText(S.FAMILY_GAPS_NONE)
+            return []
+        bare = [g for g in gaps if g.pattern is None]
+        open_ = [g for g in gaps if g.pattern is not None and g.family is None]
+        fallback = self.ask_family(list(families), gaps_line(open_)) if open_ else None
+        if open_ and fallback is None:
+            self.outcome.setText(S.NOTHING_WRITTEN)
+            return []
+        adding = additions(gaps, fallback)
+        if not adding:
+            self.outcome.setText(S.FAMILY_GAPS_NO_MPN.format(gaps=gaps_line(bare)))
+            return []
+        lines = [f"{family}: {', '.join(patterns)}" for family, patterns in adding.items()]
+        text = S.FAMILY_GAPS_CONFIRM_TEXT.format(file=folder / "parts.json", lines="\n".join(lines))
+        if not self.confirm(S.FAMILY_GAPS_CONFIRM_TITLE, text, S.FAMILY_GAPS_ADD):
+            self.outcome.setText(S.NOTHING_WRITTEN)
+            return []
+        try:
+            written = list(plan_add_patterns(folder, adding).write())
+        except (OSError, ValueError) as exc:
+            self.outcome.setText(S.NOT_CHANGED.format(error=exc))
+            return []
+        done = S.FAMILY_GAPS_ADDED.format(lines="; ".join(lines))
+        if bare:
+            done += " " + S.FAMILY_GAPS_NO_MPN.format(gaps=gaps_line(bare))
+        self._written(folder, done)
         return written
 
     def choose_parts(self) -> None:

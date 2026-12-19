@@ -188,9 +188,9 @@ def test_the_harness_sheet_has_the_header_of_5_3(link_plan: bytes) -> None:
     assert text(c, "N6") == "link"
     assert text(c, "V6") == "VERSION: B"
     assert text(c, "Y6") == "[no SGND*]"  # X1 pin 5 is a signal ground with no wire
-    assert text(c, "H8") == (
-        "Harness Power and data link (EXAMPLE)-link: PCDU (EXAMPLE) <–> OBC (EXAMPLE)"
-    )
+    # the blocks by their connector names in the harness (R104 TPL-27; block_names device
+    # names the devices: tests/test_r104_plan_template_details.py)
+    assert text(c, "H8") == "Harness Power and data link (EXAMPLE)-link: X1 <–> X2"
     assert formula(c, "H8").startswith('"Harness "&[.H6]&"-"&[.N6]')
     assert [text(c, a) for a in ("I2", "M2", "I3", "M3")] == [
         "Column Search String",
@@ -269,11 +269,11 @@ def test_the_harness_sheet_has_the_search_and_power_formats(link_plan: bytes) ->
 def test_splices_join_the_wires_of_one_node(splices_plan: bytes) -> None:
     c = cells_of(splices_plan, "splices")
     # PCDU on one side, OBC and RIU on the other: the larger side is near
-    assert text(c, "H8").endswith("OBC (EXAMPLE) + RIU (EXAMPLE) <–> PCDU (EXAMPLE)")
+    assert text(c, "H8").endswith(": P2 + P3 <–> P1")  # the connector names (TPL-27)
     # its three cables have no part number: three rows of used Cable Types ask for one
     assert [text(c, f"I{r}") for r in (16, 17, 18)] == ["to fill in"] * 3
-    assert text(c, "B24") == "OBC (EXAMPLE)-J1"
-    assert text(c, "B33") == "RIU (EXAMPLE)-J2"
+    assert text(c, "B24") == "P2"  # the connector names (TPL-27)
+    assert text(c, "B33") == "P3"
     # each near pin of OBC reaches the far pin through a splice: the splice is named, the wire
     # after it (from the splice to the far box) is on the row (R103)
     assert [text(c, a) for a in ("H30", "O30", "P30", "Y30", "V30")] == [
@@ -458,5 +458,5 @@ def test_a_solder_joint_is_one_node_as_a_splice(tmp_path: Path) -> None:
         "CON_RIU (EXAMPLE)-J3",
     ]  # no CON_ sheet for the joint
     c = cells_of(data, "joint")
-    assert text(c, "H8").endswith("OBC (EXAMPLE) + RIU (EXAMPLE) <–> PCDU (EXAMPLE)")
+    assert text(c, "H8").endswith(": P2 + P3 <–> P1")  # the connector names (TPL-27)
     assert verify_plan(write_plan(view, tmp_path / "joint.ods"), view) == []

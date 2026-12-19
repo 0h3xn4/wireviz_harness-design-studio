@@ -79,6 +79,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the near and the far end of a harness: one statement for the 5.3 harness sheet, the
     # connection overview and the rule plan-ends (hds.ods.verify53 states it again on its own)
     ("sides", ("hds.harness_sides",)),
+    # the connectors with a pigtail or a family-like type that no rating family of parts.json
+    # matches (R104 TPL-28): the plan, the command config and the Config window name them
+    ("family gaps", ("hds.family_gaps",)),
     # the block diagram model (rule 1 exception) needs only the strict YAML reader of the base;
     # the rules read it (interface-tie) and the new harness of a link writes from it
     ("model", ("hds.blocks",)),
@@ -168,6 +171,11 @@ IO: dict[str, tuple[str, str]] = {
     "hds.harness_sides": (
         "The connectors, joints and wires of the view; the sidecar `plan_side` of a connector",
         "The near and the far end of the harness, and where the wiring gives no clear split",
+    ),
+    "hds.family_gaps": (
+        "The connectors of a harness or a project folder, the `families` of `parts.json`",
+        "The connectors that no family rates, with the MPN to add; the edit of `parts.families` "
+        "that adds it",
     ),
     "hds.pigtail": (
         "The sidecar `pigtail` of a connector, the `colour_codes` of `config/types.json`",
