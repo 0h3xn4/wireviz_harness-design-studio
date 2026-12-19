@@ -456,12 +456,22 @@ def lead_colour(view: HarnessView, c: ConnectorView, pin: str) -> str | None:
     return code.colour(n) if code is not None and n is not None else None
 
 
+def lead_text(view: HarnessView, c: ConnectorView, pin: str) -> str:
+    """The lead on pin `pin` of `c` as the plan prints it: its colour in words with its code
+    (`Brown (BN)`) and, when a person typed it, the length the leads are cut to (sidecar
+    `pigtail_length`, roadmap R111): `Brown (BN), 150 mm`; "" when the code gives the pin no
+    colour (the cell reads `to fill in`)."""
+    text = colour_text(lead_colour(view, c, pin))
+    if text and c.meta.pigtail_length:
+        return f"{text}, {c.meta.pigtail_length}"
+    return text
+
+
 def _lead_cell(view: HarnessView, c: ConnectorView, pin: str) -> Cell:
-    """The Pigtail lead cell of a Production row at a spliced end: the lead colour in words with
-    its code (`Brown (BN)`) on the colour of the lead; `to fill in` when the code gives none."""
-    code = lead_colour(view, c, pin)
-    text = colour_text(code)
-    return Cell(text, colour_style(code)) if text else _cell(TO_FILL)
+    """The Pigtail lead cell of a Production row at a spliced end: the lead (`lead_text`) on the
+    colour of the lead; `to fill in` when the code gives none."""
+    text = lead_text(view, c, pin)
+    return Cell(text, colour_style(lead_colour(view, c, pin))) if text else _cell(TO_FILL)
 
 
 def leads_text(view: HarnessView, w: WireView) -> tuple[str, bool]:
@@ -472,7 +482,7 @@ def leads_text(view: HarnessView, w: WireView) -> tuple[str, bool]:
         c = view.connector(cid) if cid is not None else None
         if c is None or pin is None or not spliced_end(c):
             continue
-        text = colour_text(lead_colour(view, c, pin))
+        text = lead_text(view, c, pin)
         missing = missing or not text
         parts.append(f"{_end_text(cid, pin)}: {text or TO_FILL}")
     return "; ".join(parts), missing
@@ -489,7 +499,7 @@ def lead_rows(view: HarnessView) -> list[tuple[str, str, str, str, str]]:
             continue
         for p in c.pins:
             for w, _end in at.get((c.id, p), []):
-                lead = colour_text(lead_colour(view, c, p)) or TO_FILL
+                lead = lead_text(view, c, p) or TO_FILL
                 rows.append((c.id, p, lead, w.id, colour_text(w.colour) or TO_FILL))
     return rows
 

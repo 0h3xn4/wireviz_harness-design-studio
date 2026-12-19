@@ -464,6 +464,12 @@ def plan_change(
             f"New solder joints are named {new}1, {new}2, … (before: {old}1, {old}2, …); the "
             "joints of the harnesses keep their names"
         )
+    if types.splice_prefix != before.splice_prefix:  # R111
+        old, new = before.splice_prefix, types.splice_prefix
+        plan.lines.append(
+            f"New splices are named {new}1, {new}2, … (before: {old}1, {old}2, …); the splices "
+            "of the harnesses keep their names"
+        )
     for name, data in (pictures or {}).items():
         if config_dir is None:
             raise TypesEditError("There is no config folder, so there is no config/icons/.")

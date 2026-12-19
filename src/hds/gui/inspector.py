@@ -312,6 +312,7 @@ FIELD_TIPS = {
     "harness_reqs": S.REQS_TIP,
     "pigtail": S.PIGTAIL_TIP,
     "pigtail_splice": S.PIGTAIL_SPLICE_TIP,
+    "pigtail_length": S.PIGTAIL_LENGTH_TIP,
     "plan_side": S.PLAN_SIDE_TIP,
     "icd_order": S.ICD_ORDER_TIP,
     "icd_note": S.ICD_NOTE_TIP,

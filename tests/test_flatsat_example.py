@@ -206,6 +206,7 @@ def test_the_project_shows_its_own_types_and_uses_each_one() -> None:
     types = json.loads((CONFIG / "types.json").read_text(encoding="utf-8"))
     fields = types.pop("harness_fields")  # a list, not a section of names (R74)
     assert types.pop("joint_prefix") == "SJ"  # a text, not a section (R104 TPL-21)
+    assert types.pop("splice_prefix") == "SP"  # a text, not a section (R111)
     assert [f["name"] for f in fields] == ["Serial number", "Cable maker", "Mass measured"]
     for p in HARNESSES:  # each harness gives a value to each field of its kind
         kind = _meta(p)["harness"]["kind"]

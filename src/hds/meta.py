@@ -17,7 +17,8 @@ Every field is optional. A missing value is never replaced by a default; the rul
            library: "D38999_26", library_hash: "<16 hex>", reqs: [REQ-PWR-010]}
       S1: {joint: true}
       J7: {pigtail: MIL-STD-681}   # a connector with a factory pigtail (R94, hds.pigtail)
-      J8: {pigtail: MIL-STD-681, pigtail_splice: true}   # its leads spliced to the harness wires
+      J8: {pigtail: MIL-STD-681, pigtail_splice: true,   # its leads spliced to the harness wires
+           pigtail_length: 150 mm}   # the leads cut to this length at the bench (R111)
       P5: {mates_harness: W011, mates_connector: J5}   # an inline connector to W011.yml
     pins:
       J1:
@@ -74,6 +75,9 @@ LENGTH_TO = ("rear", "face")
 # the end of the harness that a connector is on in the 5.3 harness sheet and the connection
 # overview, when the person decides it (`hds.harness_sides`)
 PLAN_SIDES = ("near", "far")
+# the units of the pigtail lead length of a connector (roadmap R111), as typed: a number and one
+# of these, `150 mm` or `18 in`; a bare number is refused (mm or inch cannot be told)
+LEAD_UNITS = ("mm", "cm", "m", "in")
 # The shipped pin terminations: defaults, not a closed list. A project adds its own in
 # `config/types.json` (`terminations`); the sidecar takes any name, and the rule
 # termination-unknown warns about one that the project does not know.
@@ -332,6 +336,27 @@ def _int(path: str, v: object) -> int:
     return v
 
 
+def lead_length(v: object) -> str | None:
+    """`v` as a pigtail lead length (roadmap R111): `150 mm`, `0.45 m`, `18 in` (a number above
+    0 and a unit of `LEAD_UNITS`, a space between them; `150mm` is read too), else None."""
+    if not isinstance(v, str):
+        return None
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([a-z]+)\s*", v)
+    if m is None or m.group(2) not in LEAD_UNITS or float(m.group(1)) <= 0:
+        return None
+    return f"{m.group(1)} {m.group(2)}"
+
+
+def _lead_length(path: str, v: object) -> str:
+    text = lead_length(v)
+    if text is None:
+        raise MetaError(
+            f"{path}: give the length of the pigtail leads with its unit, such as 150 mm or "
+            f"18 in ({', '.join(LEAD_UNITS)}), not {v!r}."
+        )
+    return text
+
+
 def _bool(path: str, v: object) -> bool:
     """true or false, as YAML writes them (not a text, not a number)."""
     if not isinstance(v, bool):
@@ -360,6 +385,11 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
     },
     _int: {"type": "integer", "minimum": 0},
     _bool: {"type": "boolean"},
+    _lead_length: {
+        "type": "string",
+        "pattern": r"^\s*[0-9]+(\.[0-9]+)?\s*(mm|cm|m|in)\s*$",
+        "description": "The length of the pigtail leads with its unit, such as 150 mm or 18 in.",
+    },
     _kind_name: {
         "type": "string",
         "pattern": KIND_PATTERN,
@@ -540,6 +570,11 @@ class ConnectorMeta(_Record):
     # plan prints the lead colour of each pin of the code next to it, and the rule
     # pigtail-colour and Apply pigtail colours leave the wire colour at this end alone.
     pigtail_splice: bool | None = None
+    # The length that the bench cuts the factory leads of the pigtail to, as typed with its unit
+    # (`150 mm`, `18 in`; roadmap R111). Only a person types it; nothing is worked out from it.
+    # The plan prints it next to each lead colour and in the pigtail table of the Notes sheet; a
+    # connector with spliced leads (pigtail_splice) and no length reads `to fill in` there.
+    pigtail_length: str | None = None
     # The end of the harness (`near` or `far`) that the person puts this connector on in the
     # 5.3 harness sheet of the plan and in the connection overview (`hds.harness_sides`); without
     # it the wiring decides (the inputs and the outputs of each solder joint).
@@ -576,6 +611,7 @@ class ConnectorMeta(_Record):
         "reqs": _reqs,
         "pigtail": _termination,  # a name of config/types.json, checked as one
         "pigtail_splice": _bool,
+        "pigtail_length": _lead_length,
         "plan_side": _choice(PLAN_SIDES),
     }
 

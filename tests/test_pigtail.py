@@ -334,12 +334,14 @@ def test_the_notes_sheet_prints_the_table_of_each_code_used(harness: Path, tmp_p
     cells = [[c.value if c is not None else "" for c in row] for row in notes.rows]
     flat = [r for r in cells if any(v != "" for v in r)]
     at = next(i for i, r in enumerate(flat) if r[1:2] == ["MIL-STD-681 pigtail colour code"])
-    assert flat[at + 1][1] == "Used by: J1"
-    assert "Glenair" in str(flat[at + 2][1])
+    # the connectors that use it with their lead length (R111: J1 is not spliced)
+    assert flat[at + 1][1:3] == ["Used by", "Lead length"]
+    assert flat[at + 2][1:3] == ["J1", "not spliced"]
     assert flat[at + 3][1:3] == ["Pin", "Color"]
     assert flat[at + 4][1:3] == [1, "Black"]
-    assert flat[at + 12][1:3] == [9, "Grey"]
-    assert len(flat) == at + 13  # pins 1 to 9: the highest pin of J1
+    assert flat[at + 12][1:3] == [9, "Grey"]  # pins 1 to 9: the highest pin of J1
+    assert "Glenair" in str(flat[at + 13][1])  # the source under the table
+    assert flat[at + 14][1] == "Legend of Harness Design Studio"  # under the table (R111)
     sheets = sheets_of(plan_bytes(view))
     assert any("MIL-STD-681 pigtail colour code" in map(str, r) for r in sheets["Notes"])
     out = write_plan(view, tmp_path / "W9.ods")
