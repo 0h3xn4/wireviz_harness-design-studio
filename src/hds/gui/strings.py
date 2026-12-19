@@ -2806,6 +2806,14 @@ IMPORT_LIST_REMOVE_TIP: Final = (
     "Off: blocks and interfaces that the file does not list stay (an old copy of the list "
     "takes nothing away). On: they are removed; each removal shows in the list first."
 )
+# a block renamed in the list that harness sidecars name (mates_device): offered as the rename
+# of the Properties, with its sidecars (HF6-11)
+IMPORT_LIST_CARRY: Final = "Rename and change the sidecars too"
+IMPORT_LIST_CARRY_TIP: Final = (
+    "On: a block renamed in the list is renamed, and the harness sidecars that name it "
+    "(mates_device) get the new name in the same step (Undo writes them back), as a rename in "
+    "the Properties does. Off: the old block stays and the new name is not added."
+)
 IMPORT_LIST_APPLY: Final = "Apply changes"
 BLK_EXPORT_LIST_FILTER: Final = (
     "Spreadsheet (*.ods);;CSV table (*.csv);;Text (*.txt);;JSON (*.json)"
@@ -3534,6 +3542,12 @@ SYS_CUT_LINKS: Final = (
     "blocks at their other end are there; Ctrl+Z (Undo) brings back all."
 )
 SYS_CUT_INSIDE: Final = " (and the {n} items in it)"
+# every applied change of the requirement IDs says what was saved, so that a refusal of an
+# earlier value does not stay under its correction (HF6-18)
+BLK_REQS_SAVED: Final = "Saved: requirement IDs of {name}: {ids}."
+BLK_REQS_CLEARED: Final = "Saved: {name} has no requirement IDs now."
+# a type changed in the Properties says so (HF6-09: arrow keys in the Type box changed it)
+BLK_TYPE_CHANGED: Final = "{name}: type {old} → {new}. Ctrl+Z (Undo) takes it back."
 BLK_REQS_UNKNOWN: Final = (
     "Saved, but {ids} {verb} not in config/requirements.csv: check the ID{s} "
     "(Design > Requirements… lists the known ones)."
