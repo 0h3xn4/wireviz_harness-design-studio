@@ -361,6 +361,11 @@
       "status": "pass"
     },
     {
+      "rule_id": "joint-unmarked",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "wire-direction",
       "requirement": "",
       "status": "not_checked"
