@@ -126,16 +126,15 @@ def _cover(view: HarnessView, tool_line: str) -> Expect:
     return e
 
 
-def _field_cell(value: str | int | float | None, unit: str) -> str:
+def _field_cell(value: str | int | float | None) -> str:
     """An own field of the harness as the cover shows it: the text, or the number (at most six
-    decimals, no trailing zeros) with its unit."""
+    decimals, no trailing zeros); its unit stands in the label (VIS5-19)."""
     if value is None:
         return ""
     if isinstance(value, str):
         return value
     shown = ("%.6f" % round(float(value), 6)).rstrip("0").rstrip(".")  # noqa: UP031
-    shown = "0" if shown in ("", "-0") else shown
-    return f"{shown} {unit}" if unit else shown
+    return "0" if shown in ("", "-0") else shown
 
 
 def _cover_fields(e: Expect, view: HarnessView) -> int:
@@ -145,10 +144,11 @@ def _cover_fields(e: Expect, view: HarnessView) -> int:
     kind = view.meta.harness.kind
     values = dict(view.meta.harness.fields)
     wanted = [f for f in view.config.types.harness_fields if not f.kinds or kind in f.kinds]
-    rows = [(f"{f.name} [{f.unit}]" if f.unit else f.name, _field_cell(values.get(f.name), f.unit))
+    # the unit once, in the label: "Mass measured [g]" over "96.5" (VIS5-19)
+    rows = [(f"{f.name} [{f.unit}]" if f.unit else f.name, _field_cell(values.get(f.name)))
             for f in wanted]  # fmt: skip
     names = {f.name for f in wanted}
-    rows += [(k, _field_cell(v, "")) for k, v in view.meta.harness.fields if k not in names]
+    rows += [(k, _field_cell(v)) for k, v in view.meta.harness.fields if k not in names]
     places = [*range(8, 16), *range(26, 35)]
     last = 0
     for n, (label, value) in enumerate(rows):
@@ -179,6 +179,8 @@ def _register(view: HarnessView, harness: str) -> Expect:
                 e.given(4 + n, 1 + k, None, f"{heads[k]} of {row[1]}")
             elif v != "":
                 e.set(4 + n, 1 + k, v)
+                if k >= 3:  # Name, Sheets and Description wrap (VIS5-02)
+                    e.wrapped.add((4 + n, 1 + k))
     if not rows:
         e.set(4, 1, "No entry in the change register or the revisions of this harness yet "
                     "(Design > Change register…, WireViz metadata: revisions).")  # fmt: skip

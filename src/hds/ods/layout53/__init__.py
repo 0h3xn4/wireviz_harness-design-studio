@@ -218,6 +218,7 @@ from hds.ods.layout53.base import (
     REGISTER,
     REGISTER_HEAD,
     REGISTER_WIDTHS,
+    REGISTER_WRAPPED,
     ROLE_WORDS,
     SEARCH_LABEL,
     SEARCH_ROW,
@@ -254,6 +255,7 @@ from hds.ods.layout53.base import (
     pin_function,
     portrait_scale,
     revisions,
+    version_heading,
 )
 from hds.ods.layout53.connector_sheets import (
     Box,
@@ -407,6 +409,7 @@ __all__ = [
     "REGISTER",
     "REGISTER_HEAD",
     "REGISTER_WIDTHS",
+    "REGISTER_WRAPPED",
     "ROLE_WORDS",
     "SEARCH_LABEL",
     "SEARCH_ROW",
@@ -447,6 +450,7 @@ __all__ = [
     "item_numbers",
     "joined_wires",
     "latest_revision",
+    "version_heading",
     "lead_length_cell",
     "legend",
     "length_mm",

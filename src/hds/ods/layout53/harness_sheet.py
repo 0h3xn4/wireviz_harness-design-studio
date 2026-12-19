@@ -68,8 +68,8 @@ from hds.ods.layout53.base import (
     _there,
     cell_value,
     direction_word,
-    latest_revision,
     pin_function,
+    version_heading,
 )
 from hds.ods.layout53.connector_sheets import (
     ConSheet,
@@ -166,7 +166,7 @@ class _HarnessSheet(_HarnessFrame):
         title = _meta_text(view, "title")
         g.given(5, COL_H, title, "Title (WireViz metadata: title)", BOLD)
         g.put(5, COL_N, view.name, BOLD)
-        g.put(5, COL_V, f"VERSION: {latest_revision(view) or TO_FILL}", BOLD)
+        g.put(5, COL_V, version_heading(view), BOLD)
         marks = self.head_marks()
         if marks:
             g.put(5, COL_Y, marks, RED_BOLD)
