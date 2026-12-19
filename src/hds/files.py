@@ -12,8 +12,12 @@
 - `disk_message`: an `OSError` in plain words.
 - `can_write`: whether a save can write a file and its sidecar (else the Workbench opens the file
   read-only).
+- `check_new_file`: a name that Windows keeps for a device (`hds.file_names`) is refused for a
+  new file on every computer, with a message that says why (a project is shared between Linux
+  and Windows). A file of such a name that exists already (made on Linux before) still opens and
+  saves.
 
-Only the standard library; nothing here knows the harness."""
+Only the standard library (and `hds.file_names`); nothing here knows the harness."""
 
 from __future__ import annotations
 
@@ -31,8 +35,27 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from hds.file_names import device_name_message, windows_device
+
 BACKUP_SUFFIX = ".bak"
 AUTOSAVE_SUFFIX = ".autosave"
+
+
+# ---- a new file whose name Windows keeps for a device --------------------------------------------
+class DeviceNameError(OSError):
+    """A new file whose name Windows keeps for a device (`device_name_message` is its text)."""
+
+    def __init__(self, path: Path, message: str | None = None) -> None:
+        self.path = Path(path)
+        super().__init__(errno.EINVAL, message or device_name_message(self.path.name))
+
+
+def check_new_file(path: Path) -> None:
+    """Raise `DeviceNameError` when `path` is not a file yet and its name is a Windows device
+    name. A file that exists (made on Linux) is left alone: it still opens and saves."""
+    path = Path(path)
+    if windows_device(path.name) is not None and not path.is_file():
+        raise DeviceNameError(path)
 
 
 # ---- writing ------------------------------------------------------------------------------------
@@ -56,6 +79,7 @@ def atomic_write_bytes(path: Path, data: bytes, *, backup: bool = True) -> bool:
     with contextlib.suppress(OSError):
         if path.is_file() and path.read_bytes() == data:
             return False
+    check_new_file(path)
     tmp = _temporary(path, data)
     try:
         _replace(tmp, path, backup)
@@ -128,6 +152,11 @@ def write_pair(first: Path, first_text: str, second: Path, second_text: str | No
     `<file>.bak`). When the second replace fails, the first file is put back as it was. Raises
     `PairError`. Returns True when a file changed."""
     first, second = Path(first), Path(second)
+    for path in (first, second) if second_text is not None else (first,):
+        try:
+            check_new_file(path)
+        except DeviceNameError as exc:
+            raise PairError(exc, path, None) from exc
     data1 = first_text.encode("utf-8")
     data2 = None if second_text is None else second_text.encode("utf-8")
     old1 = _read(first)
@@ -201,6 +230,9 @@ def disk_message(exc: OSError, path: Path, *, writing: bool = True) -> str:
     """One sentence in plain words for an error of the disk."""
     name = Path(path).name
     verb = "write" if writing else "read"
+    cause = exc.cause if isinstance(exc, PairError) else exc
+    if isinstance(cause, DeviceNameError):
+        return cause.strerror or device_name_message(cause.path.name)
     code = exc.errno
     if isinstance(exc, PermissionError) or code in (errno.EACCES, errno.EPERM):
         return f"You have no permission to {verb} {name}. Choose another folder or file."

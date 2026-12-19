@@ -8,6 +8,10 @@ two sheets and without the BOM. This module puts WireViz's own outputs on a fixe
 - page 1: the PNG that WireViz drew of the harness, fitted to the sheet;
 - the pages after it: the rows of the WireViz BOM (the rows of `<stem>.bom.tsv`, in WireViz's
   column order), as a table that repeats its header on each page;
+- when a connector's factory pigtail leads are spliced to the harness wires (sidecar pigtail and
+  pigtail_splice), then a table of those leads (`LEADS_HEAD`): connector, pin, lead colour, the
+  harness wire and its colour, so that the bench does not match a lead to a wire by colour
+  (HF6-01);
 - on every page a title frame: the title (WireViz `metadata.title`), the harness (file name and
   sidecar label), the part number, the last revision and its date, the kind and the own fields of
   its kind (R74), the Git revision of the file, the page (`1 of 3`), the paper with "print at
@@ -78,6 +82,10 @@ TABLE_MIN_PT = 6.0  # a wide table gets smaller text down to this size, then its
 LINE = 1.25  # the line height for a font size
 
 INK = "0 0 0"
+# the table of spliced pigtail leads after the BOM (HF6-01)
+LEADS_HEAD = (
+    "Pigtail leads: connector", "Pin", "Lead colour", "Spliced to wire", "Wire colour",
+)  # fmt: skip
 GREY = "0.45 0.45 0.45"
 HEAD_FILL = "0.9 0.9 0.9"
 
@@ -323,6 +331,7 @@ def sheet_pdf(
     frame: TitleFrame,
     paper: str = DEFAULT_SHEET,
     font_pt: float = GRAPHVIZ_FONT_PT,
+    leads: Sequence[Sequence[str]] = (),
 ) -> tuple[bytes, tuple[float, ...], str]:
     """The PDF of the harness: page 1 the WireViz `png` fitted to the sheet, then the BOM `rows`
     (the header first), with the title `frame` on each page. `font_pt` is the smallest font of
@@ -339,22 +348,27 @@ def sheet_pdf(
     room = layout.room
     w, h, drawn_mm = picture_mm(layout, nat_w, nat_h, font_pt)
     frame_mm = _mm(layout.smallest_frame_pt)
-    bom, widths, size = _bom_pages(rows, room) if rows and rows[0] else ([], [], TABLE_PT)
-    count = 1 + len(bom)
-    texts = [min(drawn_mm, frame_mm), *(min(_mm(size), frame_mm) for _ in bom)]
+    tables = []  # (pages, widths, size) of the BOM, then of the spliced leads (HF6-01)
+    if rows and rows[0]:
+        tables.append(_bom_pages(rows, room))
+    if leads:
+        tables.append(_bom_pages([LEADS_HEAD, *leads], room))
+    pages = [(p, widths, size) for bom, widths, size in tables for p in bom]
+    count = 1 + len(pages)
+    texts = [min(drawn_mm, frame_mm), *(min(_mm(size), frame_mm) for _p, _w, size in pages)]
     images = (picture,) + ((frame.logo,) if frame.logo is not None else ())
     sheets = []
     first = _Page()
     first.image(0, room.x + (room.w - w) / 2, room.y + room.h - h, w, h)
     layout.draw_frame(first, 1, count, texts[0], logo=1)
     sheets.append(PdfSheet(layout.width, layout.height, first.content(), images))
-    for n, page_rows in enumerate(bom, start=2):
+    for n, (page_rows, widths, size) in enumerate(pages, start=2):
         page = _Page()
         _draw_table(page, room, page_rows, widths, size)
         layout.draw_frame(page, n, count, texts[n - 1], logo=0)
         sheets.append(PdfSheet(layout.width, layout.height, page.content(), images[1:]))
     all_text = " ".join([frame.title, frame.company, *(v for c in frame.cells for v in c)])
-    all_text += " " + " ".join(" ".join(r) for r in rows)
+    all_text += " " + " ".join(" ".join(r) for r in (*rows, *leads))
     title = f"{frame.name}: {frame.title}" if frame.title != TO_FILL else frame.name
     return pdf_document(sheets, title), tuple(texts), unprintable(all_text)
 
@@ -366,10 +380,11 @@ def write_sheet(
     frame: TitleFrame,
     paper: str = DEFAULT_SHEET,
     font_pt: float = GRAPHVIZ_FONT_PT,
+    leads: Sequence[Sequence[str]] = (),
 ) -> SheetResult:
     """Write the PDF of `sheet_pdf` to `path`."""
     path = Path(path)
-    data, texts, missing = sheet_pdf(png, rows, frame, paper, font_pt)
+    data, texts, missing = sheet_pdf(png, rows, frame, paper, font_pt, leads)
     atomic_write_bytes(path, data, backup=False)
     size, dpi = png_size(png)
     by_paper = tuple(text_by_paper(size, dpi, font_pt, frame).items())
@@ -389,6 +404,7 @@ def unprintable_warning(result: SheetResult) -> str | None:
 __all__ = [
     "DEFAULT_SHEET",
     "GRAPHVIZ_FONT_PT",
+    "LEADS_HEAD",
     "SHEETS",
     "SUFFIX",
     "SheetResult",
