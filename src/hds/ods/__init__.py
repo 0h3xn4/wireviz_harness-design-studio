@@ -30,6 +30,7 @@ from hds.ods.plan import (
     TEST_WIDTHS,
     TO_FILL,
     connector_label,
+    lead_rows,
     write_plan,
 )
 from hds.ods.results import (
@@ -47,6 +48,7 @@ from hds.ods.table import table_ods, table_sheet, tables_ods
 from hds.ods.verify import verify_plan
 
 __all__ = [
+    "lead_rows",
     "CONTINUITY",
     "ISOLATION",
     "NO_TEST",
