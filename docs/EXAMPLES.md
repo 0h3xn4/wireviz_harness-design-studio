@@ -97,6 +97,7 @@ What the project shows:
 | `export W104.yml --config config -o out --release` | The diagram, the BOM, the harness plan (with the sheets *Budget* and *Requirements*), the rule report and the provenance file. The plan verifies. |
 | `export W101.yml --config config -o out --pdf` | Also `out/W101.pdf` for the cable maker: an A3 landscape sheet of 2 pages, the WireViz drawing and then its 4 BOM rows, each page with the title frame (title, part number `W101`, revision `A, 2026-12-15`, label, kind `Flatsat (flatsat harness)`, the fields *Serial number* and *Cable maker*, the Git revision, the logo and *EXAMPLE Flatsat Team*, page *1 of 2*, smallest text). `--paper A4` makes the same on A4. |
 | `export --project flatsat -o out` | The 14 harnesses exported into `out/`, one line each. Run again, each line says `current, skipped`. |
+| `export W201.yml --config config -o out --overview-pdf` | The outputs of `export` and `W201.overview.pdf`: one A3 page with `PCDU_J7` on the left, the solder joint `S1` in the middle and `SAS_OUT` on the right; `2 x +SA` into `S1`, `1 x +SA` and `1 x SENSE_SA` out of it, `1 x RTN_SA` straight through; the item numbers of *used Connectors* and the pin faces (`Mating face, pin side`). The plan names the PDF in H7 of its harness sheet. In the Workbench: **View > Connection overview**, or tick **Connection overview (PDF)** in **File > Export…**. |
 | **File > Project report…** | One `.ods` file with every sheet; the status shows 14 harnesses without a blocker. |
 | `verify W104.yml --against inputs/W104-icd.csv --config config` | The four team names are renamed (`CANH -> CAN_H`); the harness matches the ICD. |
 | `library import-kicad inputs/OBC-board.net --config config --list` | Six connectors ticked; the test points `J9` start unticked (`exclude_footprints`). |
@@ -177,7 +178,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **File > Close** | No command: a command reads its file and stops; nothing stays open. |
 | **File > Save** | No command: the command line does not edit a harness. `wires --import` saves the file that it changes. |
 | **File > Save as…** | No command: copy the `.yml` file and its sidecar. |
-| **File > Export…** | `export` |
+| **File > Export…** | `export`; the tick **Connection overview (PDF)** is `export --overview-pdf` |
 | **File > Export project…** | `export --project DIR` (the harnesses that are not current); `export --project DIR --all` when you tick every one |
 | **File > Project report…** | `drc --project DIR --export FILE.ods`, `wires --project DIR --export FILE.ods`, `wires --project DIR --trace FILE` and `blocks verify DIR`, in one spreadsheet file with a sheet *Report* first. |
 | **File > Quit** | No command: a command stops when it is done. |
@@ -208,6 +209,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **View > Wires** | `wires FILE --export LIST.csv` writes the wires as a wire list. |
 | **View > Pin matrix** | `plan` writes the harness plan; its sheet *Pin matrix* has the same rows. |
 | **View > Preview** | `render` writes the WireViz diagram. |
+| **View > Connection overview** | `export --overview-pdf` writes the same overview as a PDF page, with the pin faces. |
 | **View > Zoom in** | No command: the command line draws no canvas (`render` writes the diagram). |
 | **View > Zoom out** | No command: the command line draws no canvas. |
 | **View > Fit to window** | No command: the command line draws no canvas. |

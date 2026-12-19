@@ -63,6 +63,7 @@ from hds.gui.dialogs import Dialog, config_line
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.inspector import Inspector
 from hds.gui.lookup import FilterOption, filter_options
+from hds.gui.overview_view import OverviewView
 from hds.gui.pin_matrix_tab import PinMatrixTab
 from hds.gui.preview_pane import PreviewPane
 from hds.gui.recent import RecentFiles
@@ -260,6 +261,7 @@ class WindowBase(QMainWindow):
     autosave_timer: QTimer
     untitled: UntitledAutosave  # the copy of work without a file name
     canvas: HarnessCanvas
+    overview: OverviewView  # View > Connection overview (R102)
     wires: WiresTable
     preview: PreviewPane
     pin_matrix: PinMatrixTab

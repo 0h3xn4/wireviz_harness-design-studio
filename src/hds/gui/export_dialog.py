@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QMessageBox, QPushButton, QWidget
+from PySide6.QtWidgets import QCheckBox, QMessageBox, QPushButton, QWidget
 
 from hds.drc import run_drc
 from hds.export import STEPS, ExportResult, export_harness, modified_outputs
@@ -36,6 +36,7 @@ class _ExportJob(QRunnable):
         yml: Path,
         folder: Path,
         config: Path | None,
+        overview_pdf: bool = False,
         pdf: bool = False,
         paper: str = "A3",
     ) -> None:
@@ -44,6 +45,7 @@ class _ExportJob(QRunnable):
         self.yml = yml
         self.folder = folder
         self.config = config
+        self.overview_pdf = overview_pdf
         self.pdf, self.paper = pdf, paper
 
     def run(self) -> None:
@@ -54,6 +56,7 @@ class _ExportJob(QRunnable):
                 config_dir=self.config,
                 force=True,  # the window asked about changed outputs before
                 progress=self.relay.step.emit,
+                overview_pdf=self.overview_pdf,  # the tick Connection overview (PDF), R102
                 pdf=self.pdf,  # the tick PDF for print (R91)
                 paper=self.paper,
             )
@@ -138,9 +141,10 @@ def last_export_elsewhere(store: DocStore, folder: Path | None) -> str:
 
 class ExportDialog(Dialog):
     """Choose a folder and write the WireViz outputs, the plan (.ods), the rule report and the
-    provenance file (`hds.export`, the same as the command line). The questions come first (open
-    rule errors, outputs changed by hand), then the harness is saved and its own file is
-    exported into the folder (HF5-01; a harness with no file yet is written into the folder,
+    provenance file (`hds.export`, the same as the command line); with the tick Connection
+    overview (PDF) also `<harness>.overview.pdf` (R102, `export --overview-pdf`). The questions
+    come first (open rule errors, outputs changed by hand), then the harness is saved and its own
+    file is exported into the folder (HF5-01; a harness with no file yet is written into the folder,
     after a question when the folder holds another harness file of that name), then the export
     runs in a worker thread. The folder starts at the folder of the last export (HF5-04)."""
 
@@ -172,6 +176,12 @@ class ExportDialog(Dialog):
         self.box.addWidget(self.folder)
         self.pdf_option = PdfOption()  # the PDF for the cable maker (R91), remembered
         self.box.addWidget(self.pdf_option)
+        # the connection overview PDF next to the plan (R102, `export --overview-pdf`): off by
+        # default, so an export writes what it wrote before
+        self.overview_tick = QCheckBox(S.EXPORT_OVERVIEW)
+        self.overview_tick.setObjectName("export_overview_pdf")
+        self.overview_tick.setToolTip(S.EXPORT_OVERVIEW_TIP)
+        self.box.addWidget(self.overview_tick)
         self.state = note_label()
         self.box.addWidget(self.state)
         self.folder.edit.textChanged.connect(self.check_folder)
@@ -335,7 +345,15 @@ class ExportDialog(Dialog):
         self.exported = None
         self._busy(True)
         opt = self.pdf_option
-        job = _ExportJob(self._relay, yml, folder, self.config_dir(), opt.pdf, opt.paper)
+        job = _ExportJob(
+            self._relay,
+            yml,
+            folder,
+            self.config_dir(),
+            overview_pdf=self.overview_tick.isChecked(),
+            pdf=opt.pdf,
+            paper=opt.paper,
+        )
         self._pool.start(job)
         if wait:
             self.wait()
@@ -352,6 +370,7 @@ class ExportDialog(Dialog):
         self.export_button.setText(S.EXPORT_BUSY if on else S.EXPORT)
         self.folder.setEnabled(not on)
         self.pdf_option.setEnabled(not on)
+        self.overview_tick.setEnabled(not on)
         if on:
             self.copy_button.setVisible(False)  # the folder of the export before
             self.setCursor(Qt.CursorShape.BusyCursor)

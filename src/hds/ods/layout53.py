@@ -26,7 +26,8 @@ the 5.3 text (`No backshells.`). The columns follow the newer team template (roa
 - *Change_Register*: one row per entry of `metadata.revisions` in the order of the file (the key,
   the date, the name, the sheet, the change log); `No entry ...` when there is none.
 - The harness sheet: the search boxes (I3, M3), the header (title, harness, version in V6, the
-  marks `[no SGND*]` and `[no ...]` of plan.json `label_not_connected` in Y6), the title
+  marks `[no SGND*]` and `[no ...]` of plan.json `label_not_connected` in Y6), in H7 the file of
+  the connection overview PDF when the export writes one (R102), the title
   `Harness <title>-<harness>: <near devices> <–> <far devices>`, the length note, the tables
   *used Connectors*, *used Cable Types* (the sidecar `part_id` of the wires: gauge, conductors
   per cable, colours, wires in the harness, wires per cable, total length) and *used
@@ -119,6 +120,10 @@ NO_SGND = "[no SGND*]"
 SEARCH_LABEL = "Column Search String"
 SEARCH_TEXT = "#"
 SEARCH_ROW = 2  # 0-based: the row of the search boxes I3 and M3
+# H7 of the harness sheet names the PDF of the connection overview when the export writes one
+# (roadmap R102: the owner prefers the PDF to a picture in the plan)
+OVERVIEW_ROW = 6
+OVERVIEW_LINE = "Connection overview: {file} (one page per harness, with the pin faces)"
 NO_BACKSHELLS = "No backshells."
 NO_REVISION = "No entry in the revisions of this harness yet (WireViz metadata: revisions)."
 PLAN_LINE = "{name} Harness Plan"
@@ -670,6 +675,22 @@ def connector_part(view: HarnessView, c: ConnectorView) -> str:
     return one_line(pn) if pn not in (None, "") else ""
 
 
+def used_connectors(view: HarnessView) -> list[tuple[str, tuple[str, ...]]]:
+    """The rows of *used Connectors*, in their order: each part (`connector_part`, "" last) with
+    its connectors in natural order. The row number (from 1) is the item number of a connector,
+    which the connection overview (R102) writes beside it (`item_numbers`)."""
+    by_part: dict[str, list[str]] = defaultdict(list)
+    for c in view.connectors():
+        by_part[connector_part(view, c)].append(c.id)
+    order = sorted(by_part, key=lambda p: (p == "", natural_key(p)))
+    return [(part, tuple(sorted(by_part[part], key=natural_key))) for part in order]
+
+
+def item_numbers(view: HarnessView) -> dict[str, int]:
+    """Connector -> its item number: the No. of its row in *used Connectors* (from 1)."""
+    return {cid: n for n, (_, ids) in enumerate(used_connectors(view), start=1) for cid in ids}
+
+
 def connector_type(c: ConnectorView) -> str:
     return " ".join(x for x in (c.type, c.subtype) if x) or TO_FILL
 
@@ -698,8 +719,15 @@ class _Far:
 
 
 class _HarnessSheet:
-    def __init__(self, view: HarnessView, name: str, cons: dict[str, ConSheet]) -> None:
+    def __init__(
+        self,
+        view: HarnessView,
+        name: str,
+        cons: dict[str, ConSheet],
+        overview: str | None = None,
+    ) -> None:
         self.view, self.name = view, name
+        self.overview = overview
         self.g = _Grid(name)
         self.box = boxes(view)
         self.cons = cons
@@ -814,6 +842,8 @@ class _HarnessSheet:
         marks = self.head_marks()
         if marks:
             g.put(5, COL_Y, marks, RED_BOLD)
+        if self.overview:
+            g.put(OVERVIEW_ROW, COL_H, OVERVIEW_LINE.format(file=self.overview), NOTE)
         g.put(8, COL_H, LENGTH_NOTE, NOTE)
         for col in (COL_I, COL_M):
             g.put(SEARCH_ROW - 1, col, SEARCH_LABEL, BOLD)
@@ -925,18 +955,13 @@ class _HarnessSheet:
 
     def part_tables(self, row: int) -> int:
         """*used Connectors*, *used Cable Types* and *used Backshells*; the next free row."""
-        g, view = self.g, self.view
-        by_part: dict[str, list[str]] = defaultdict(list)
-        for c in view.connectors():
-            by_part[connector_part(view, c)].append(c.id)
+        g = self.g
         g.put(row, COL_H, "used Connectors", BOLD)
         for col, head in ((COL_H, "No."), (COL_I, "Part No."), (COL_O, "Quantity"),
                           (COL_P, "Remark")):  # fmt: skip
             g.put(row + 1, col, head, HEAD)
         row += 2
-        order = sorted(by_part, key=lambda p: (p == "", natural_key(p)))
-        for n, part in enumerate(order, start=1):
-            ids = sorted(by_part[part], key=natural_key)
+        for n, (part, ids) in enumerate(used_connectors(self.view), start=1):
             g.put(row, COL_H, n)
             g.given(row, COL_I, part, "Part No.")
             g.put(row, COL_O, len(ids))
@@ -1475,14 +1500,16 @@ def _pigtail_table(g: _Grid, view: HarnessView, name: str, cids: list[str], row:
 # ---- the front sheets ----------------------------------------------------------------------------
 
 
-def front_sheets(view: HarnessView) -> list[tuple[Sheet, list[Open]]]:
+def front_sheets(view: HarnessView, overview: str | None = None) -> list[tuple[Sheet, list[Open]]]:
     """The sheets of the 5.3 layout, each with its `to fill in` cells (sheet, cell, what): Cover,
-    Change_Register, the harness sheet, Notes and the `CON_...` sheets (natural order)."""
+    Change_Register, the harness sheet, Notes and the `CON_...` sheets (natural order).
+    `overview`: the file name of the connection overview PDF written with the plan (R102); the
+    harness sheet names it in H7."""
     name = harness_sheet_name(view)
     found = boxes(view)
     firsts = {b.sheet: b for b in found.values()}
     cons = {s: con_sheet(view, b) for s, b in firsts.items()}
-    harness = _HarnessSheet(view, name, cons).build()
+    harness = _HarnessSheet(view, name, cons, overview).build()
     return [
         cover(view),
         change_register(view, name),
@@ -1496,8 +1523,12 @@ __all__ = [
     "COVER",
     "MANUFACTURE_53",
     "NOTES",
+    "OVERVIEW_LINE",
     "REGISTER",
     "front_sheets",
     "harness_sheet_name",
+    "item_numbers",
+    "latest_revision",
     "plan_sides",
+    "used_connectors",
 ]

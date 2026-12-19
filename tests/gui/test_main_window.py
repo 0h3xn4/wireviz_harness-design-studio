@@ -112,6 +112,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Wires",
             "Pin matrix",
             "Preview",
+            "Connection overview",
             "Zoom in",
             "Zoom out",
             "Fit to window",

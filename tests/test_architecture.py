@@ -23,6 +23,9 @@
                   hds.clipboard (the clipboard text of copy and paste), hds.block_outputs (the
                   drawing and the list of the block diagram), hds.block_changes (the block
                   diagram of now against a Git revision)
+      overview    hds.overview (the connection overview of a harness, the second exception of
+                  rule 1: nodes and grouped lines from the view), hds.overview_pdf (its PDF, with
+                  the PDF writer of hds.block_outputs)
     9 edit        hds.block_edit (the canvas edits of the block diagram)
    10 verify      hds.verify_icd (a harness against an ICD wire list or a KiCad netlist)
    11 project     hds.connection_list (the box pins that the harnesses of a folder reach),

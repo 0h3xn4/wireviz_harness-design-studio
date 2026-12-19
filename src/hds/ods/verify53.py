@@ -53,6 +53,7 @@ K2_COLOR, K2_TYPE, K2_LENGTH, K2_SHIELD = 15, 16, 17, 18
 K_LEVEL, K_FAR_TYPE, K_FAR_COLOR, K_FAR_DIR, K_FAR_FN, K_FAR_PINS = 19, 20, 21, 22, 23, 24
 DEVICE_HEAD = ("Pin No.", "Function", "Direction", "Level", "Description")
 CON_HEAD = ("Pinout", "Function", "Direction", "Level", "Description")
+OVERVIEW_LINE = "Connection overview: {file} (one page per harness, with the pin faces)"
 LENGTH_NOTE = (
     "Lengths [mm] run from rear to rear: the cable length of WireViz less the depth (depth_mm) "
     "of each end that is measured to the face (sidecar length_to).\n"
@@ -642,9 +643,15 @@ class _HarnessSheet:
     sums per cable type and the reference pinout of each far box connector. `build()` gives it."""
 
     def __init__(
-        self, view: HarnessView, name: str, mates: dict[str, _Mate], cons: dict[str, _Con]
+        self,
+        view: HarnessView,
+        name: str,
+        mates: dict[str, _Mate],
+        cons: dict[str, _Con],
+        overview: str | None = None,
     ) -> None:
         self.view, self.name, self.mates, self.cons = view, name, mates, cons
+        self.overview = overview
         self.e = Expect(name, landscape=True, heading=(5, 8))
         self.splices = {c.id for c in view.connectors() if c.is_splice}
         self.wires = sorted(view.wires(), key=_order)
@@ -803,6 +810,8 @@ class _HarnessSheet:
             marks.append("[" + ", ".join(left_open) + "]")
         if marks:
             e.set(5, 24, " ".join(marks))
+        if self.overview:
+            e.set(6, 7, OVERVIEW_LINE.format(file=self.overview))
         e.set(8, 7, LENGTH_NOTE)
         for col in (8, 12):
             e.set(1, col, "Column Search String")
@@ -1200,9 +1209,13 @@ class _HarnessSheet:
 
 
 def _harness(
-    view: HarnessView, name: str, mates: dict[str, _Mate], cons: dict[str, _Con]
+    view: HarnessView,
+    name: str,
+    mates: dict[str, _Mate],
+    cons: dict[str, _Con],
+    overview: str | None = None,
 ) -> Expect:
-    return _HarnessSheet(view, name, mates, cons).build()
+    return _HarnessSheet(view, name, mates, cons, overview).build()
 
 
 # ---- Cover, Change_Register, Notes ---------------------------------------------------------------
@@ -1379,9 +1392,10 @@ def _notes(view: HarnessView) -> Expect:
     return e
 
 
-def front_expected(view: HarnessView, tool_line: str) -> list[Expect]:
+def front_expected(view: HarnessView, tool_line: str, overview: str | None = None) -> list[Expect]:
     """The sheets of the 5.3 layout as they must be, in their order; `tool_line` is the line of
-    the versions on the Cover ("Harness Design Studio X, WireViz Y")."""
+    the versions on the Cover ("Harness Design Studio X, WireViz Y"); `overview` the file of the
+    connection overview PDF that the harness sheet names in H7 (R102), None for none."""
     name = harness_sheet(view)
     mates = _mates(view, name)
     sheets: dict[str, _Mate] = {}
@@ -1391,7 +1405,7 @@ def front_expected(view: HarnessView, tool_line: str) -> list[Expect]:
     return [
         _cover(view, tool_line),
         _register(view, name),
-        _harness(view, name, mates, cons),
+        _harness(view, name, mates, cons, overview),
         _notes(view),
         *(c.want for c in cons.values()),
     ]

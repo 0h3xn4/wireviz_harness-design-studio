@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from PySide6.QtCore import QPointF, QRectF
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
@@ -415,8 +415,28 @@ class EditCommands(ProjectCommands):
             view = self.preview.svg_widget
             {"in": view.zoom_in, "out": view.zoom_out, "fit": view.fit}[how]()
             return
+        if self.harness_page.currentWidget() is self.overview:
+            ov = self.overview
+            {"in": ov.zoom_in, "out": ov.zoom_out, "fit": ov.fit}[how]()
+            return
         canvas = self.canvas
         {"in": canvas.zoom_in, "out": canvas.zoom_out, "fit": canvas.fit}[how]()
+
+    def show_overview(self, on: bool | None = None) -> None:
+        """View > Connection overview (R102): the overview of the harness in place of the wire
+        canvas on the Harness tab, or the canvas again (`on`: None follows the check item). The
+        file does not change; a wire mode ends."""
+        act = self.actions_["connection_overview"]
+        on = act.isChecked() if on is None else on
+        act.setChecked(on)
+        if on and self.canvas.wire_mode:
+            self.canvas.stop_wire()
+        self.tabs.setCurrentWidget(self.harness_page)
+        if not self.store.is_empty:
+            self.harness_page.setCurrentWidget(self.overview if on else self.canvas)
+            (self.overview if on else self.canvas).setFocus(Qt.FocusReason.OtherFocusReason)
+        self.filter_box.setVisible(not self.store.is_empty and not on)
+        self.show_message(S.OVERVIEW_SHOWN if on else S.OVERVIEW_HIDDEN)
 
     def start_wire(self) -> None:
         """Wire mode on the canvas: click (or drag from) a pin, then a second pin. The pressed
@@ -424,6 +444,8 @@ class EditCommands(ProjectCommands):
         if self.canvas.wire_mode and not self.actions_["wire"].isChecked():
             self.canvas.stop_wire()
             return
+        if self.actions_["connection_overview"].isChecked():
+            self.show_overview(False)  # wires are drawn on the canvas
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.start_wire()
         self.actions_["wire"].setChecked(self.canvas.wire_mode)

@@ -102,6 +102,11 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.standards",  # a config folder saved as a team standard, and applied again
         ),
     ),
+    # the connection overview of a harness (roadmap R102, the second exception of rule 1): the
+    # nodes and grouped lines from the view, with the item numbers and labels of the plan
+    ("overview", ("hds.overview",)),
+    # the connection overview as a PDF page per harness, with the PDF writer of the block diagram
+    ("overview pdf", ("hds.overview_pdf",)),
     # the block diagram of now against a Git revision (an .ods sheet), and the marks of those
     # changes on its drawing (roadmap R73): above the drawing
     ("plan changes", ("hds.block_changes",)),
@@ -165,6 +170,15 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram (`Diagram`)",
         "The drawing (SVG, PNG, a PDF page) and the list of blocks and interfaces (text, CSV, "
         "`.ods`, JSON)",
+    ),
+    "hds.overview": (
+        "`HarnessView`",
+        "The connection overview: one node per connector and joint, the wires grouped by signal "
+        "(`7 x VBUS`), the places of boxes, joints, lines and labels",
+    ),
+    "hds.overview_pdf": (
+        "`HarnessView`s",
+        "The connection overview as a PDF (one A3 page per harness, with the pin faces)",
     ),
     "hds.block_outputs.base": (
         "A block, its types",
@@ -562,6 +576,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.system_tab": (
         "The block diagram and the harnesses of the project folder",
         "The System tab: the block diagram as the canvas of the harness work",
+    ),
+    "hds.gui.overview_view": (
+        "The document in the editor (through the adapter), the config folder, the selection",
+        "The connection overview on the Harness tab; the wires or connector selected by a click",
     ),
     "hds.gui.pin_face_view": (
         "The document (the sidecar rows, subtype, signals, roles, wires), the selection",

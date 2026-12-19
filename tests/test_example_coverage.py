@@ -8,7 +8,8 @@ file (`meta:connectors.*.joint`, `derating:ampacity_a_by_mm2`, `wireviz:cables.*
 command (`cli:library import-kicad`) or an entry of a menu (`menu:add_splice`,
 `system:copies`: tests/gui/test_example_coverage_gui.py) or a value that a key takes and that
 the schema does not list as a key: a field or a named format of a connector label
-(`label:{mpn}`, `label:mpn_harness_device_connector`, R100). These tests fail when:
+(`label:{mpn}`, `label:mpn_harness_device_connector`, R100), or an option of a command that
+makes an output of its own (`option:export --overview-pdf`, R102). These tests fail when:
 - a key that the sidecar, the config files, the types or the block diagram may hold (their JSON
   Schemas, `hds.schema`) is not in the flatsat example, the complete one;
 - an example holds a key that the list does not name with a way to make it in the Workbench
@@ -203,7 +204,7 @@ def test_the_list_is_well_formed() -> None:
             assert r["element"].split(":")[0] in ("cli", "menu", "system"), r["element"]
             continue
         assert (EXAMPLES / r["example"]).exists(), r["example"]
-        if not r["element"].startswith(("cli:", "menu:", "system:", "label:")):
+        if not r["element"].startswith(("cli:", "option:", "menu:", "system:", "label:")):
             assert r["example"].startswith(COMPLETE), r["element"]
 
 
@@ -241,7 +242,7 @@ def test_each_command_has_a_row_and_no_row_names_a_gone_element() -> None:
     gone = [
         e
         for e in listed
-        if not e.startswith(("menu:", "system:", "label:"))
+        if not e.startswith(("menu:", "system:", "label:", "option:"))
         and e not in names
         and e not in kinds
         and not any(f == e or f.startswith(e + ".") for f in files)
@@ -262,3 +263,23 @@ def test_each_label_row_names_a_field_or_format_that_its_example_holds() -> None
         assert r["example"].startswith(COMPLETE) and r["example"].endswith("plan.json"), r
         fmt = json.loads((EXAMPLES / r["example"]).read_text(encoding="utf-8"))["label_format"]
         assert name in fmt, (r["element"], fmt)
+
+
+def options(command: str) -> set[str]:
+    """The option strings of a command of the command line (`export`, `blocks export`)."""
+    parser: argparse.ArgumentParser = build_parser()
+    for word in command.split():
+        sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+        parser = sub.choices[word]
+    return {s for a in parser._actions for s in a.option_strings}
+
+
+def test_each_option_row_names_an_option_of_its_command() -> None:
+    """An `option:` row (`option:export --overview-pdf`) names an option that its command has,
+    and its example and its command use it (R102)."""
+    found = [r for r in rows() if r["element"].startswith("option:")]
+    assert found
+    for r in found:
+        command, _, option = r["element"].removeprefix("option:").rpartition(" ")
+        assert option in options(command), r["element"]
+        assert option in r["command"] and r["example"].startswith(COMPLETE), r
