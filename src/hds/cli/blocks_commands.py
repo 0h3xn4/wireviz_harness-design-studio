@@ -149,12 +149,28 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     # export
     if args.paper is not None and not args.pdf:
         raise UsageError("--paper is the sheet of the PDF: give it with --pdf.")
+    _output_is_a_folder(args.output)
     if errors:
         for p in errors:
             _err(p.text())
         _err(f"{FILE_NAME} is not drawn: fix the errors above (blocks check).")
         return FAIL
     return _blocks_drawings(folder, diagram, args)
+
+
+def _output_is_a_folder(output: str | None) -> None:
+    """`blocks export -o diagram.pdf`: -o names a folder; a name that ends in .svg, .png or .pdf
+    and is no folder yet is refused with the options that write that file (HF6-21), so that no
+    folder named like a file is made and no PDF is missing from a review."""
+    suffix = Path(output).suffix.lower() if output else ""
+    if suffix not in (".svg", ".png", ".pdf") or Path(output or "").is_dir():
+        return
+    kind = suffix[1:]
+    raise UsageError(
+        f"-o {output}: -o is the output folder, not a file name. For a {kind.upper()} give "
+        f"--{kind} -o FOLDER (the file is named system.blocks.{kind}, or "
+        f"system.blocks.NAME.{kind} with --subsystem). Nothing was written."
+    )
 
 
 def _change_marks(folder: Path, rev: str) -> Any:
@@ -522,7 +538,12 @@ def add_blocks_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         choices=("A3", "A4"),
         help="the sheet of the PDF (default: A3)",
     )
-    q.add_argument("-o", "--output", metavar="OUT", help="the output folder (default: DIR)")
+    q.add_argument(
+        "-o",
+        "--output",
+        metavar="OUT",
+        help="the output folder (default: DIR); the files are named system.blocks.svg, .png, .pdf",
+    )
     q.add_argument(
         "--subsystem",
         metavar="NAME",

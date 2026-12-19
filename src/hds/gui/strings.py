@@ -2968,6 +2968,7 @@ BLK_STATUS_LINE: Final = "{model}: {what}"
 BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
 BLK_STATUS_OPEN: Final = "not built yet"
 BLK_STATUS_STARTED: Final = "{names} (no wire yet)"
+BLK_STATUS_LINES_MISSING: Final = "{names} (lines missing: {lines})"  # HF6-06
 BLK_STATUS_PROBLEM: Final = "problem"
 BLK_STATUS_ANY: Final = "any kind"
 BLK_STATUS_NOT_NEEDED: Final = "not needed for this model"
