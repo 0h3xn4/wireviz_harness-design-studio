@@ -356,9 +356,12 @@ class ConfigDialog(Dialog):
             self.outcome.setText(S.NOTHING_WRITTEN)
             return []
         try:
+            before = config.reviewed_files(folder, name)
             written = list(getattr(config, "init_config", lambda d: [])(folder))
-            written += list(writer(folder, name, False))
+            profiled = list(writer(folder, name, False))
+            written += profiled
             kept = config.profile_kept(folder, name)
+            again = config.unreviewed_again(before, profiled)  # HF6-13
         except (OSError, ValueError) as exc:
             self.outcome.setText(S.CANNOT_WRITE_PROFILE.format(error=exc))
             return []
@@ -366,6 +369,8 @@ class ConfigDialog(Dialog):
         if kept:
             first = f"{kept[0][0].file}.{kept[0][0].key}"
             text += S.PROFILE_KEPT.format(n=len(kept), first=first)
+        if again:
+            text += S.PROFILE_UNREVIEWED.format(files=", ".join(again))
         text += self._family_note(folder)
         self._written(folder, text)
         return written
