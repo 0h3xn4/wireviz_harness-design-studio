@@ -60,6 +60,8 @@ from collections.abc import Callable, Mapping
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
+    QAccessible,
+    QAccessibleEvent,
     QAction,
     QBrush,
     QColor,
@@ -129,7 +131,9 @@ NEAR = 12  # pixels of the screen: a link let go this near a block goes to it (a
 ZOOM_STEP = 1.2
 MIN_ZOOM, MAX_ZOOM = 0.1, 6.0
 ROOM = 400.0  # free canvas round the drawing, to drop new blocks
-FAINT = 0.2  # the opacity of an item that a highlight leaves out (roadmap R57)
+# the opacity of an item that a highlight leaves out (roadmap R57): 0.4 keeps a faint label
+# readable (about 2.6:1 instead of 1.6:1 at 0.2) while it still recedes (A11Y-15)
+FAINT = 0.4
 
 
 def _select() -> QColor:
@@ -737,8 +741,51 @@ class BlockCanvas(QGraphicsView):
             self.overlay.append(square)
         self._draw_bends()
         self._lift_labels()
+        self._announce()
         if emit:
             self.selection_changed.emit(list(self.selected))
+
+    # ---- what a screen reader hears (A11Y-03) -------------------------------------------------
+    def describe(self) -> str:
+        """What the canvas shows in one text (its accessible description): what is selected,
+        what the diagram holds and the keys, so a screen reader says what Delete or Enter acts
+        on."""
+        d = self.diagram
+        if not d.blocks and not d.subsystems:
+            return S.SYS_CANVAS_EMPTY
+        content = S.SYS_CANVAS_CONTENT.format(
+            blocks=len(d.blocks), subsystems=len(d.subsystems), links=len(d.interfaces)
+        )
+        return self.selection_words() + content + S.SYS_CANVAS_KEYS
+
+    def selection_words(self) -> str:
+        """ "Selected: block OBC. " (one item), "3 items selected. ", or "" for none."""
+        keys = self.selected
+        if not keys:
+            return ""
+        if len(keys) > 1:
+            return S.SYS_CANVAS_SELECTED_MANY.format(n=len(keys))
+        kind, name = kind_of(keys[0]), name_of(keys[0])
+        words = S.SYS_CANVAS_SELECTED_ONE.get(kind)
+        if words is None:
+            return S.SYS_CANVAS_SELECTED_MANY.format(n=1)
+        if kind == "interface":
+            link = self.diagram.interface(name)
+            if link is not None:
+                name = S.SYS_CANVAS_LINK.format(
+                    name=link.name or link.id, a=link.from_block, b=link.to_block
+                )
+        return S.CANVAS_SELECTED.format(what=words.format(name=name))
+
+    def _announce(self) -> None:
+        """Set the description and tell a screen reader that it changed."""
+        text = self.describe()
+        if text == self.accessibleDescription():
+            return
+        self.setAccessibleDescription(text)
+        QAccessible.updateAccessibility(
+            QAccessibleEvent(self, QAccessible.Event.DescriptionChanged)
+        )
 
     def _lift_labels(self) -> None:
         """Move the label of the selected link up off its bend handles while it is selected
@@ -1268,9 +1315,17 @@ class BlockCanvas(QGraphicsView):
 
     def walk(self, back: bool = False) -> str | None:
         """Select the next block in reading order (`back`: the previous one), from the last
-        selected one, round from the end to the start, and bring it into view. Returns its key
-        (None: the diagram has no block)."""
+        selected one, and bring it into view; with none selected the first (`back`: the last).
+        After the last block (before the first) the focus moves on from the canvas, as on the
+        Harness tab, so that Tab never traps the keyboard (A11Y-05). Returns its key (None: the
+        diagram has no block, or the focus moved on)."""
         order = self.walk_order()
+        at = [order.index(k) for k in self.selected if k in order]
+        if at and not 0 <= at[-1] + (-1 if back else 1) < len(order):
+            words = S.SYS_LEFT_FIRST if back else S.SYS_LEFT_LAST
+            self.message.emit(words.format(name=name_of(order[at[-1]])))
+            super().focusNextPrevChild(not back)
+            return None
         key = block_edit.next_in_order(order, self.selected, back)
         if key is None:
             return None

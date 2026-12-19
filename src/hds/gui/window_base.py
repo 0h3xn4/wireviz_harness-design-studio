@@ -57,7 +57,7 @@ from PySide6.QtWidgets import (
 
 from hds.files import FileLock
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import announce, name_controls, text_changed
 from hds.gui.block_editor import BlockEditor
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, MessageBox, config_line
@@ -147,6 +147,14 @@ class MessageBar(QStatusBar):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.messageChanged.connect(self.setToolTip)
+        self.messageChanged.connect(self._announce)
+
+    def _announce(self, text: str) -> None:
+        """A screen reader says each new message (a refusal, "wrote 7 files"): the status bar
+        changes without the focus going there (A11Y-03)."""
+        self.setAccessibleDescription(text)
+        text_changed(self)
+        announce(self, text)
 
     def message_rect(self) -> QRect:
         """Where the message is drawn: from the left edge to the first field that shows."""

@@ -30,7 +30,14 @@ from __future__ import annotations
 from functools import partial
 
 from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut
+from PySide6.QtGui import (
+    QAccessible,
+    QAccessibleAnnouncementEvent,
+    QAccessibleEvent,
+    QKeyEvent,
+    QKeySequence,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
@@ -210,6 +217,23 @@ def _follow_empty_choices(combo: QComboBox) -> None:
     model.dataChanged.connect(lambda top, bottom, *_r: name_rows(top.row(), bottom.row()))
     model.modelReset.connect(lambda: name_rows(0, combo.count() - 1))
     name_rows(0, combo.count() - 1)
+
+
+# ---- announcements (A11Y-03) ---------------------------------------------------------------------
+
+
+def announce(widget: QWidget, text: str) -> None:
+    """Ask a screen reader to say `text` (politely: after what it is saying), for a result or
+    a refusal that appears in a label or the status bar without the focus moving there."""
+    if text.strip() and widget.isVisible():
+        event = QAccessibleAnnouncementEvent(widget, text)
+        event.setPoliteness(QAccessible.AnnouncementPoliteness.Polite)
+        QAccessible.updateAccessibility(event)
+
+
+def text_changed(widget: QWidget) -> None:
+    """Tell a screen reader that the text (the name) of `widget` changed."""
+    QAccessible.updateAccessibility(QAccessibleEvent(widget, QAccessible.Event.NameChanged))
 
 
 # ---- Tab and tables (A11Y-01) --------------------------------------------------------------------

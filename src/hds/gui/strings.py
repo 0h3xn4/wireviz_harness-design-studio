@@ -3626,6 +3626,28 @@ SYS_TAB_TIP: Final = (
     "once); a double-click on a link opens or starts its harness"
 )
 SYS_CANVAS: Final = "Block diagram of the project"
+# the accessible description of the System canvas (A11Y-03, A11Y-05): what is selected, what
+# the diagram holds and the keys
+SYS_CANVAS_SELECTED_ONE: Final = {
+    "block": "block {name}",
+    "subsystem": "subsystem {name}",
+    "interface": "link {name}",
+}
+SYS_CANVAS_LINK: Final = "{name} ({a} to {b})"
+SYS_CANVAS_SELECTED_MANY: Final = "{n} items selected. "
+SYS_CANVAS_CONTENT: Final = "{blocks} blocks, {subsystems} subsystems and {links} links."
+SYS_CANVAS_EMPTY: Final = "The block diagram is empty."
+SYS_CANVAS_KEYS: Final = (
+    " Tab walks the blocks and moves on after the last one, Enter edits, the arrow keys move."
+)
+SYS_LEFT_LAST: Final = (
+    "{name} is the last block: Tab moved on from the canvas. Shift+Tab comes back; Esc, then Tab "
+    "starts again at the first."
+)
+SYS_LEFT_FIRST: Final = (
+    "{name} is the first block: Shift+Tab moved on from the canvas. Tab comes back; Esc, then "
+    "Shift+Tab starts again at the last."
+)
 SYS_CHOOSE: Final = "Open project…"
 SYS_CREATE: Final = "Create diagram"
 SYS_CREATE_MENU_TIP: Final = (
