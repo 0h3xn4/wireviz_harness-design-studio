@@ -96,6 +96,8 @@ from hds.config import (
 )
 from hds.drc import DrcReport, run_drc
 from hds.ods.verify53 import Expect, front_expected, label_of
+from hds.ods.verify53 import _lead as lead_words
+from hds.ods.verify53 import _spliced as spliced_end
 from hds.reqs import RequirementsError, load_requirements
 from hds.vocabulary import Types
 from wireviz import __version__ as WIREVIZ_VERSION
@@ -420,6 +422,7 @@ def _end_row(
     end: str,
     shielded: frozenset[str],
     emc: bool,
+    leads: bool = False,
 ) -> tuple[Value, ...]:
     if end == "a":
         far, far_pin, strip = w.to_connector, w.to_pin, w.meta.strip_a_mm
@@ -437,6 +440,7 @@ def _end_row(
         _given(w.meta.part_id),
         _given(w.colour),
         _colour_words(w.colour),
+        *((_lead_here(view, cid, pin),) if leads else ()),
         _gauge(w),
         _length(w),
         _measured_to(view, cid),
@@ -449,6 +453,38 @@ def _end_row(
     )
 
 
+def _leads(view: HarnessView) -> bool:
+    """Whether a connector has spliced pigtail leads: Production and Cut list then have the
+    column Pigtail lead after Colour name (HF6-01)."""
+    return any(spliced_end(c) for c in view.connectors())
+
+
+def _lead_here(view: HarnessView, cid: str, pin: str) -> Value:
+    """The Pigtail lead cell of a Production row: the lead in words at a spliced end, `to fill
+    in` when the code gives none, empty at any other end."""
+    c = view.connector(cid)
+    if c is None or not spliced_end(c):
+        return ""
+    return lead_words(view, c, pin) or TO_FILL
+
+
+def _leads_of(view: HarnessView, w: WireView) -> str:
+    """The Pigtail lead cell of a Cut list row: `J1.2: Brown (BN)` for each spliced end."""
+    out = []
+    for cid, pin in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
+        c = view.connector(cid) if cid is not None else None
+        if c is not None and pin is not None and spliced_end(c):
+            out.append(f"{cid}.{pin}: {lead_words(view, c, pin) or TO_FILL}")
+    return "; ".join(out)
+
+
+def _with_lead(head: tuple[str, ...], view: HarnessView) -> tuple[str, ...]:
+    if not _leads(view):
+        return head
+    at = head.index("Colour name") + 1
+    return (*head[:at], "Pigtail lead", *head[at:])
+
+
 def _emc(view: HarnessView) -> bool:
     """Whether a wire has an EMC class in the sidecar (then Production has the last column)."""
     return any(w.meta.emc_class for w in view.wires())
@@ -458,6 +494,7 @@ def _production(view: HarnessView) -> Rows:
     ends = _ends(view)
     shielded = frozenset(c.id for c in view.cables() if c.shield)
     emc = _emc(view)
+    leads = _leads(view)
     rows: Rows = []
     order = sorted(view.connectors(), key=lambda c: (c.is_splice, _nat(c.id)))
     for c in order:
@@ -477,7 +514,7 @@ def _production(view: HarnessView) -> Rows:
                 break
             if not here:
                 rows.append((p, signal, NOT_CONNECTED))
-            rows += [_end_row(view, c.id, p, w, end, shielded, emc) for w, end in here]
+            rows += [_end_row(view, c.id, p, w, end, shielded, emc, leads) for w, end in here]
     return rows
 
 
@@ -569,12 +606,14 @@ def _cut(view: HarnessView, w: WireView) -> Value:
 
 
 def _cut_list(view: HarnessView) -> Rows:
+    leads = _leads(view)
     return [
         (
             f"{w.cable}:{w.wire}",
             w.cable,
             _given(w.colour),
             _colour_words(w.colour),
+            *((_leads_of(view, w),) if leads else ()),
             _gauge(w),
             _length(w),
             _measured_to(view, w.from_connector),
@@ -1285,11 +1324,13 @@ def _work_processes(view: HarnessView, refs: dict[str, str]) -> list[tuple[str, 
         found.append((WORK_TERMINATION, ", ".join(bare)))
     splices = [c.id for c in plugs if c.is_splice and not c.is_joint]
     joints = [c.id for c in plugs if c.is_joint]
+    pigtails = [c.id for c in plugs if not c.is_splice and spliced_end(c)]
     nodes = [c for c in plugs if c.is_splice]
     shields = sorted((c.id for c in view.cables() if c.shield), key=_nat)
     for process, items in (
         ("splice", splices),
         ("joint", joints),
+        ("pigtail_splice", pigtails),
         ("shield", shields),
         ("sleeving", [c.id for c in nodes]),
     ):
@@ -1300,7 +1341,8 @@ def _work_processes(view: HarnessView, refs: dict[str, str]) -> list[tuple[str, 
     mating = ", ".join(c.id for c in plugs if not c.is_splice) or "harness"
     found += [("harness_identification", "harness"), ("connector_mating", mating)]
     found.append(("test", "harness"))
-    seen = {p for p, _ in found} | set(known) | set(WORK_PROCESSES) | {WORK_TERMINATION}
+    seen = {p for p, _ in found} | set(known) | set(WORK_PROCESSES)
+    seen |= {WORK_TERMINATION, "pigtail_splice"}
     return found + [(p, "harness") for p in refs if p not in seen]
 
 
@@ -1314,6 +1356,9 @@ def _workmanship(view: HarnessView) -> Rows:
     rows: Rows = [(WORK_BAND,)]
     for p, item in _work_processes(view, refs):
         ref = TO_FILL if p == WORK_TERMINATION else refs.get(p) or TO_FILL
+        if p == "pigtail_splice":  # the reference of splice when none of its own; place open
+            rows.append((item, p, refs.get(p) or refs.get("splice") or TO_FILL, TO_FILL, ""))
+            continue
         rows.append((item, p, ref, "", ""))
     wires = view.wires()
     limit = _work_limit(view)
@@ -1449,10 +1494,12 @@ def _expected(view: HarnessView, front: list[Expect] | None = None) -> dict[str,
     matrix_head, matrix_rows = _pin_matrix(view)
     out = {
         "Production": _Want(
-            HEADS["Production"] + (("EMC class",) if _emc(view) else ()), _production(view), NOTE
+            _with_lead(HEADS["Production"] + (("EMC class",) if _emc(view) else ()), view),
+            _production(view),
+            NOTE,
         ),
         "Pin matrix": _Want(matrix_head, matrix_rows, NOTE),
-        "Cut list": _Want(HEADS["Cut list"], _cut_list(view), CUT_NOTE),
+        "Cut list": _Want(_with_lead(HEADS["Cut list"], view), _cut_list(view), CUT_NOTE),
         "BOM": _Want(bom_head, bom_rows),
         "Budget": _Want(HEADS["Budget"], _budget(view), BUDGET_NOTE),
         "Pinout": _Want(HEADS["Pinout"] + pin_row, _pinout(view)),

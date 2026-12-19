@@ -196,6 +196,8 @@ class PdfRequest:
     done: SheetResult | None = None
     notes: list[str] = field(default_factory=list)  # a character its fonts do not hold
     min_text_mm: float | None = None  # plan.json pdf_min_text_mm: the team limit (TPL-17)
+    # the spliced pigtail leads (`hds.ods.lead_rows`): a table after the BOM (HF6-01)
+    leads: list[tuple[str, ...]] = field(default_factory=list)
 
 
 def render_files(
@@ -290,7 +292,7 @@ def _write_pdf(path: Path, got: Any, pdf: PdfRequest, warnings: list[str]) -> Pa
     png, harness = got
     rows = [line.split("\t") for line in tuplelist2tsv(bom_list(harness.bom())).splitlines()]
     font = smallest_font_pt(harness.graph.source)
-    pdf.done = write_sheet(path, png, rows, pdf.frame, pdf.paper, font)
+    pdf.done = write_sheet(path, png, rows, pdf.frame, pdf.paper, font, pdf.leads)
     notes = [unprintable_warning(pdf.done)]
     drawing = pdf.done.drawing_mm
     if pdf.min_text_mm is not None and drawing is not None:
@@ -480,10 +482,16 @@ def export_harness(
         if pdf:
             from hds.config import pdf_min_text_mm
             from hds.harness_pdf import title_frame
+            from hds.ods import lead_rows
 
             frame, notes = title_frame(view, yml)
             result.pdf_notes.extend(notes)
-            request = PdfRequest(frame, paper, min_text_mm=pdf_min_text_mm(view.config))
+            request = PdfRequest(
+                frame,
+                paper,
+                min_text_mm=pdf_min_text_mm(view.config),
+                leads=list(lead_rows(view)),
+            )
         elif (out_dir / f"{stem}{PDF_SUFFIX}").is_file():
             result.pdf_notes.append(OLD_PDF.format(name=f"{stem}{PDF_SUFFIX}", folder=out_dir))
         result.warnings.extend(result.pdf_notes)
