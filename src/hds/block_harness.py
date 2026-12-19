@@ -30,7 +30,7 @@ from pathlib import Path
 
 from hds.adapter import HarnessView
 from hds.block_verify import Verification, same_name
-from hds.blocks import Diagram, Interface
+from hds.blocks import Diagram, Interface, no_common_model_text
 from hds.library import Device, Library, LibraryError, add_device, find_device
 from hds.meta import ConnectorMeta, HarnessMeta
 from hds.yaml_writer import DocError, HarnessDoc
@@ -294,7 +294,7 @@ def batch_rows(
         if need is not None and (kind not in need if kind is not None else not need):
             if ids is None and kind is not None:
                 continue  # every link: only those that the model needs
-            note = f"not needed for {kind}" if need else "the two blocks have no model in common"
+            note = f"not needed for {kind}" if need else no_common_model_text(diagram, i)
         built = _built_for(result, i.id, kind)
         if built:
             note = "built by " + ", ".join(h.removesuffix(".yml") for h in built)

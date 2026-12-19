@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from hds import project_rename
 from hds.adapter import HarnessError, ToolFormatError, config_for
+from hds.block_harness import name_series, next_names, taken_names
 from hds.block_tie import KEY as TIE_KEY
 from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.config import (
@@ -343,6 +344,19 @@ class FileCommands(WindowBase):
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.fit()
 
+    def proposed_name(self) -> str:
+        """The file name that Save offers a new harness: the next free number of the series of
+        the folder (W208 after W207, as New harnesses… names them), else `harness.yml`
+        (HF5-19)."""
+        folder = self.start_folder()
+        try:
+            stems = [p.name[: -len(p.suffix)] for p in folder.glob("*.yml") if p.is_file()]
+        except OSError:
+            return S.DEFAULT_FILE_NAME
+        if name_series(stems) is None:
+            return S.DEFAULT_FILE_NAME
+        return next_names(stems, taken_names(folder), 1)[0] + ".yml"
+
     def start_folder(self) -> Path:
         """Where the Open and Save dialogs start: the folder of the open harness, of the links
         of a new one, of the newest recent file that is still there, else Documents. Never the
@@ -548,7 +562,7 @@ class FileCommands(WindowBase):
             return False
         if path is None:
             start = str(
-                self.store.path or self.save_hint or self.start_folder() / S.DEFAULT_FILE_NAME
+                self.store.path or self.save_hint or self.start_folder() / self.proposed_name()
             )
             chosen, _ = QFileDialog.getSaveFileName(self, S.SAVE_TITLE, start, FILE_FILTER)
             if not chosen:

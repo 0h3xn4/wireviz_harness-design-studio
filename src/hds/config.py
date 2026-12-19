@@ -3,17 +3,18 @@
 """The optional `config/` folder: team values that the rules need and that no tool may invent.
 
 Files: `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`,
-`naming.json`, `colours.json`. Each holds one JSON object. `"placeholder": true` in a file says
-that a person has not reviewed its values yet: the rules that need them report `not checked` and
-name the file, and the harness plan and the wire import do not use it. A file that is missing is
-the same as a file with no values. Nothing here has a built-in default.
+`naming.json`, `colours.json`, and the optional `workmanship.json` (`OPTIONAL_FILES`). Each holds
+one JSON object. `"placeholder": true` in a file says that a person has not reviewed its values
+yet: the rules that need them report `not checked` and name the file, and the harness plan and
+the wire import do not use it. A file that is missing is the same as a file with no values.
+Nothing here has a built-in default.
 
 Each file holds only its own keys (`file_keys`); another key is a `ConfigError`. A value of the
 rules that is not correct is not an error: the rule that reads it is `not checked` and says why
 (`CHECKS`, `hds.drc.context`). Four parts are strict, because a tool uses them as they are: the
 `crimp_tool`, `_library` and `_imports` of `parts.json`, all of `plan.json`, all of
-`naming.json` and all of `colours.json`. `plan_edits` is the one planner of an edit of a single
-key (`config --set` and the Config window of the Workbench).
+`naming.json`, all of `colours.json` and all of `workmanship.json`. `plan_edits` is the one
+planner of an edit of a single key (`config --set` and the Config window of the Workbench).
 
 The kinds of harness (`KINDS`, the sidecar `harness.kind`): the optional folder
 `config/kinds/<KIND>/` holds config files with the names of `CONFIG_FILES`. For a harness of that
@@ -49,12 +50,25 @@ from hds.vocabulary import SHIPPED, SHIPPED_KINDS, TYPES_LABEL, Types, TypesErro
 # The colour codes of WireViz (two capital letters each), for `colours.json`.
 WIREVIZ_COLOURS = frozenset(COLOUR_HEX)
 
-CONFIG_FILES = ("derating", "emc", "segregation", "parts", "plan", "naming", "colours")
+CONFIG_FILES = (
+    "derating", "emc", "segregation", "parts", "plan", "naming", "colours", "workmanship",
+)  # fmt: skip
 # The files that an output (diagram, plan, rule report) reads. `naming.json` steers the wire
 # import and the (auto) roles of the Workbench, and the rules only through its `NAMING_KEYS`
 # (`pairs_names`): the provenance of an export lists it only when it holds one of them, and a
 # release does not need it.
-OUTPUT_FILES = ("derating", "emc", "segregation", "parts", "plan", "colours")
+OUTPUT_FILES = ("derating", "emc", "segregation", "parts", "plan", "colours", "workmanship")
+# The optional files (roadmap R97): `init_config` writes no placeholder for them, and a missing
+# one is no release blocker and changes no output (a harness plan has no sheet *Workmanship*,
+# the provenance lists no file). A placeholder is still a blocker: a profile wrote it and no
+# person has reviewed it.
+OPTIONAL_FILES = ("workmanship",)
+# The processes of `workmanship.json` `references` besides the pin terminations of the project
+# (`hds.workmanship`); a team may add any other process name.
+WORKMANSHIP_PROCESSES = (
+    "splice", "joint", "shield", "sleeving", "stripping", "harness_identification",
+    "connector_mating", "test",
+)  # fmt: skip
 # The label formats of the harness plan (`plan.json` `label_format`). Without a format (no
 # `plan.json`, a placeholder, or no key) the label is the sidecar `label` when one is typed, else
 # the label of `mpn_harness_device_connector` (`LABEL_DEFAULT`, roadmap R100): a typed label is
@@ -96,7 +110,12 @@ LABEL_EXAMPLE = "{harness}-{device}/{connector}"
 COVER_FIELDS = ("harness", "kind", "pn", "revision", "title")
 COVER_KEYS = ("cover_document_number", "cover_release", "cover_company", "cover_contact")
 COVER_EXAMPLE = "DOC-{harness}-{revision}"
-STRICT_FILES = ("plan", "naming", "colours")  # every value is checked when the file is read
+STRICT_FILES = (
+    "plan",
+    "naming",
+    "colours",
+    "workmanship",
+)  # every value is checked when the file is read
 SOURCES_KEY = "_sources"  # in a file the profile wrote: key -> "requirement ID: note"
 # `parts.json`: the table of parts, the library record that a person types, and the record of
 # each file that `import-parts` read (`hds.drc.parts`).
@@ -178,7 +197,7 @@ class Config:
 # ---- the opt-in standard profile -----------------------------------------------------------------
 
 # The standard profiles that `write_profile` knows. A profile is never applied by default.
-PROFILES = ("ecss-q-st-30-11c",)
+PROFILES = ("ecss-q-st-30-11c", "nasa-std-8739.4a")
 
 Q = "ECSS-Q-ST-30-11_"
 
@@ -234,6 +253,55 @@ PROFILE_SETTINGS: dict[str, tuple[ProfileSetting, ...]] = {
                        "6.11.3 a: power and return separated by at least one unassigned contact"),
     ),
 }  # fmt: skip
+
+# `nasa-std-8739.4a`: the workmanship references of NASA-STD-8739.4A, "Workmanship Standard for
+# Crimping, Interconnecting Cables, Harnesses, and Wiring", as the cover of the edition used
+# names it: with Change 2, approved 2016-06-30. Chapter and paragraph numbers with short titles
+# in own words (no text of the standard), one per process of `hds.workmanship`; the review list
+# of a splice from the design practice 7.2.32 to 7.2.41; and the one number that the standard
+# gives for a splice: 11.3.2, at most four shield grounding wires plus a drain wire in one splice
+# when shields are grounded as a group. It sets no `max_wires_per_joint`: the standard gives no
+# general count of wires in a splice.
+NASA = "NASA-STD-8739.4A with Change 2"
+NASA_CHECKS = [
+    "7.2.32: the splice is needed (splices are kept to a minimum)",
+    "7.2.33: the sleeving over the splice is protected from cold flow and abrasion",
+    "7.2.34: one layer of heat-shrinkable sleeving (or insulation) covers it, with the "
+    "isolation that the drawing asks for",
+    "7.2.35: staggered with the other splices (bundle diameter)",
+    "7.2.36: not where the cable flexes, not in a bend",
+    "7.2.37: not within two harness diameters of a breakout",
+    "7.2.38: type and location are on the drawing",
+    "7.2.39: no solder sleeve near sensors, optics or parts that contamination harms",
+    "7.2.40: alloy and flux of a solder sleeve suit the wire",
+    "7.2.41: the parts around are protected from the heat while it is made",
+]
+
+
+def _nasa(process: str, where: str, what: str) -> ProfileSetting:
+    return ProfileSetting(
+        "workmanship", f"references.{process}", f"{NASA}, {where} ({what})", NASA, where
+    )
+
+
+PROFILE_SETTINGS["nasa-std-8739.4a"] = (
+    _nasa("crimp", "chapter 12, 13.2", "crimp connections; crimp-type connectors"),
+    _nasa("solder", "13.3, 13.4", "solder-type connectors; non-removable solder cups"),
+    _nasa("splice", "chapter 19, 7.2.32 to 7.2.41", "splicing; design of splices"),
+    _nasa("joint", "chapter 19, 19.3, 7.2.32 to 7.2.41", "splicing, soldered splices"),
+    _nasa("shield", "chapter 11", "cable shielding and shield termination"),
+    _nasa("sleeving", "9.8 to 9.11", "insulation and heat-shrinkable sleeving"),
+    _nasa("stripping", "chapter 10", "stripping insulation"),
+    _nasa("forming", "chapter 9", "forming wires into cables and harnesses"),
+    _nasa("harness_identification", "chapter 14", "harness identification"),
+    _nasa("connector_mating", "chapter 17", "connector mating"),
+    _nasa("test", "chapter 18", "testing and inspection"),
+    ProfileSetting("workmanship", "splice_checks", NASA_CHECKS, NASA,
+                   "7.2.32 to 7.2.41, design practice for splices, in short"),
+    ProfileSetting("workmanship", "max_shield_wires_per_splice", 4, NASA,
+                   "11.3.2: at most four conductors plus a drain wire in one splice (group "
+                   "grounding of shields; the drain wire is not counted)"),
+)  # fmt: skip
 
 
 # ---- the values and their checks -----------------------------------------------------------------
@@ -541,6 +609,22 @@ def _day(v: object) -> bool:
     return day(v) is not None
 
 
+def _references(v: object) -> bool:
+    """`workmanship.json` `references`: process name -> reference text (both not empty, with no
+    spaces at the ends of the name), at least one."""
+    return isinstance(v, dict) and bool(v) and all(_name(k) and _text(x) for k, x in v.items())
+
+
+def _checks(v: object) -> bool:
+    """`workmanship.json` `splice_checks`: a list of texts that are not empty, none twice."""
+    return (
+        isinstance(v, list)
+        and bool(v)
+        and all(_text(x) for x in v)
+        and len(set(map(str, v))) == len(v)
+    )
+
+
 class ValueCheck(NamedTuple):
     """The check of a value, what a good value is (in words), and its JSON Schema."""
 
@@ -709,6 +793,34 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
             },
         },
     ),
+    ("workmanship", "references"): ValueCheck(
+        _references,
+        "a mapping of process (a pin termination such as crimp, or splice, joint, shield, "
+        "sleeving, stripping, harness_identification, connector_mating, test, or a process of "
+        "your own) to the reference that the bench follows, a text such as a chapter of a "
+        "standard or a work instruction",
+        {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {"pattern": NAME_PATTERN},
+            "additionalProperties": TEXT,
+        },
+    ),
+    ("workmanship", "splice_checks"): ValueCheck(
+        _checks,
+        "a list of short texts, the review list of each splice and joint (no text twice)",
+        {"type": "array", "minItems": 1, "uniqueItems": True, "items": TEXT},
+    ),
+    ("workmanship", "max_wires_per_joint"): ValueCheck(
+        _whole(1, 10_000),
+        "a whole number from 1 to 10000",
+        {"type": "integer", "minimum": 1, "maximum": 10_000},
+    ),
+    ("workmanship", "max_shield_wires_per_splice"): ValueCheck(
+        _whole(1, 10_000),
+        "a whole number from 1 to 10000: cable shields in one splice, the drain wire not counted",
+        {"type": "integer", "minimum": 1, "maximum": 10_000},
+    ),
     ("naming", "signal_map"): ValueCheck(
         _signal_map,
         "a mapping of team signal name to project signal name (names with no spaces at the ends; "
@@ -845,7 +957,19 @@ def settable(name: str) -> dict[str, ValueCheck]:
     out.update({k: c for (f, k), c in CHECKS.items() if f == name})
     if name == "parts":
         out.update({f"_library.{k}": c for k, c in LIBRARY_CHECKS.items()})
+    if name == "workmanship":  # one reference at a time (any other process: split_target)
+        processes = (*SHIPPED.termination_keys(), *WORKMANSHIP_PROCESSES)
+        out.update({f"references.{p}": REFERENCE_CHECK for p in processes})
     return out
+
+
+#: One entry of `workmanship.json` `references` (`workmanship.references.<process>`).
+REFERENCE_CHECK = ValueCheck(
+    _text,
+    "the reference that the bench follows for the process, a text such as a chapter of a "
+    "standard or a work instruction",
+    TEXT,
+)
 
 
 # ---- reading -------------------------------------------------------------------------------------
@@ -961,12 +1085,15 @@ def check_config(directory: Path) -> list[Path]:
 def config_record(config: Config) -> dict[str, Any] | None:
     """Which config files a harness used: the kind and, for each file of `CONFIG_FILES`, the file
     in the config folder (`derating.json`, `kinds/FM/derating.json`), or None when there is no
-    such file. None when there is no config folder."""
+    such file (an optional file that is not there is left out). None when there is no config
+    folder."""
     if config.directory is None:
         return None
     files: dict[str, str | None] = {}
     for name in CONFIG_FILES:
         f = config.file(name)
+        if name in OPTIONAL_FILES and not f.present:
+            continue  # a missing optional file changes no report (R97)
         files[f"{name}.json"] = f.source if f.present else None
     return {"kind": config.kind, "files": files}
 
@@ -1447,11 +1574,14 @@ def _carries_values(data: dict[str, Any]) -> bool:
 
 def init_config(directory: Path) -> list[Path]:
     """Create `directory` and an empty placeholder file (`{"placeholder": true}`) for each of
-    `CONFIG_FILES` that is missing. An existing file is never touched. Returns the files written."""
+    `CONFIG_FILES` that is missing, but not for `OPTIONAL_FILES`. An existing file is never
+    touched. Returns the files written."""
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
     for name in CONFIG_FILES:
+        if name in OPTIONAL_FILES:
+            continue
         path = directory / f"{name}.json"
         if not path.exists():
             write_json(path, {"placeholder": True})
@@ -1465,13 +1595,23 @@ def _settings(name: str) -> tuple[ProfileSetting, ...]:
     return PROFILE_SETTINGS[name]
 
 
+def _profile_value(data: dict[str, Any], key: str) -> Any:
+    """The value of `key` in a config file; `references.<process>` is one entry of
+    `references`."""
+    head, dot, sub = key.partition(".")
+    if not dot:
+        return data.get(key)
+    inner = data.get(head)
+    return inner.get(sub) if isinstance(inner, dict) else None
+
+
 def profile_kept(directory: Path, name: str) -> list[tuple[ProfileSetting, object]]:
     """The values of profile `name` that `write_profile` leaves alone because a person has set
     another value (setting, the person's value), in the order of the profile."""
     directory = Path(directory)
     out: list[tuple[ProfileSetting, object]] = []
     for s in _settings(name):
-        current = _read_json(directory / f"{s.file}.json").get(s.key)
+        current = _profile_value(_read_json(directory / f"{s.file}.json"), s.key)
         if current is not None and current != s.value:
             out.append((s, current))
     return out
@@ -1511,9 +1651,9 @@ def write_profile(directory: Path, name: str, reviewed: bool = False) -> list[Pa
         added = False
         sources = dict(data.get(SOURCES_KEY) or {})
         for s in settings:
-            if s.file != fname or data.get(s.key) is not None:
+            if s.file != fname or _profile_value(data, s.key) is not None:
                 continue
-            data[s.key] = copy.deepcopy(s.value)  # never shared with the table
+            _put(data, s.key, copy.deepcopy(s.value))  # never shared with the table
             sources[s.key] = f"{s.source}: {s.note}"
             added = True
         if added:
@@ -1607,10 +1747,14 @@ def split_target(target: str) -> tuple[str, str, ValueCheck]:
     if head == SOURCES_KEY and sub and name != "library":
         if name == "parts" and _name(sub):  # the source of a part record, by its part ID
             return name, key, SOURCE_CHECK
+        if name == "workmanship" and _reference_key(sub):  # the source of one reference
+            return name, key, SOURCE_CHECK
         if sub not in keys or sub == "placeholder" or sub.startswith("_library."):
             known = ", ".join(k for k in keys if k != "placeholder" and "." not in k)
             raise ConfigError(f"{target}: give the source of a key of {name}.json: {known}.")
         return name, key, SOURCE_CHECK
+    if key not in keys and name == "workmanship" and _reference_key(key):
+        return name, key, REFERENCE_CHECK  # a process of the team's own
     if key not in keys:
         if key in file_keys(name):
             raise ConfigError(
@@ -1629,10 +1773,19 @@ SOURCE_CHECK = ValueCheck(
 )
 
 
+def _reference_key(key: str) -> bool:
+    """`references.<process>` with a process name (no spaces at its ends, no dot)."""
+    head, dot, sub = key.partition(".")
+    return head == "references" and bool(dot) and _name(sub) and "." not in sub
+
+
 def source_target(target: str) -> str | None:
     """The target of the source of `FILE.KEY` (`FILE._sources.KEY`), or None for a key that has
-    no source (`placeholder`, `_library.*`, any key of `library.json`)."""
+    no source (`placeholder`, `_library.*`, any key of `library.json`). One reference of
+    `workmanship.json` has its own source (`workmanship._sources.references.<process>`)."""
     name, _dot, key = target.partition(".")
+    if name == "workmanship" and _reference_key(key):
+        return f"{name}.{SOURCES_KEY}.{key}"
     if name in ("library", "parts") or key == "placeholder" or "." in key or not key:
         return None
     return f"{name}.{SOURCES_KEY}.{key}"

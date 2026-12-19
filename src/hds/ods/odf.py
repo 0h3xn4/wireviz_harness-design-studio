@@ -6,8 +6,9 @@ The caller fills a frozen model (`Workbook` of `Sheet`s of rows of `Cell`s, styl
 `write_ods` turns it into bytes. The same model always gives the same bytes:
 
 - the entries `mimetype`, `META-INF/manifest.xml`, `meta.xml`, `styles.xml`, `content.xml` in
-  that order, all stored (not compressed), each dated 1980-01-01 with `create_system` 3 and the
-  mode 0o644; `mimetype` is first, so a reader finds it at a fixed offset;
+  that order (then `settings.xml` when a sheet freezes rows, `Sheet.freeze_rows`), all stored
+  (not compressed), each dated 1980-01-01 with `create_system` 3 and the mode 0o644;
+  `mimetype` is first, so a reader finds it at a fixed offset;
 - the XML is written here, UTF-8, with a fixed attribute order and no pretty printing;
 - automatic styles are numbered in the order of one walk of the sheets;
 - numbers are written without an exponent; `meta.xml` holds the title and the generator only
@@ -118,7 +119,9 @@ class Sheet:
     `widths` are column widths in mm from column A. `repeat_rows` (first, last), 0-based, are
     printed at the top of every page. `print_range` is "A1:N40" or empty for the whole sheet.
     `breaks`, 0-based and rising, are the rows before which a printed page starts; a break is
-    never inside the heading rows."""
+    never inside the heading rows. `freeze_rows` rows at the top stay in view when the sheet
+    scrolls (0: none); they are written in `settings.xml`, the view settings of a reader.
+    `heights` are row heights in mm from row 1; 0 or a missing height: the reader sizes the row."""
 
     name: str
     rows: tuple[tuple[Cell | None, ...], ...] = ()
@@ -128,6 +131,8 @@ class Sheet:
     conditions: tuple[Condition, ...] = ()
     repeat_rows: tuple[int, int] | None = None
     breaks: tuple[int, ...] = ()
+    freeze_rows: int = 0
+    heights: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -385,6 +390,9 @@ def _check_heading_and_breaks(sh: Sheet, name: str, n: int) -> None:
         raise ValueError(f"{name}: the page breaks {sh.breaks!r} are not rising rows of the sheet")
     if head is not None and any(head[0] < b <= head[1] for b in sh.breaks):
         raise ValueError(f"{name}: a page break {sh.breaks!r} is inside the heading rows")
+    f = sh.freeze_rows
+    if isinstance(f, bool) or not isinstance(f, int) or not 0 <= f <= n:
+        raise ValueError(f"{name}: {f!r} frozen rows are not rows of the sheet")
 
 
 def _columns_xml(sh: Sheet, styles: _Styles, name: str, width: int) -> list[str]:
@@ -441,7 +449,17 @@ def _row_xml(
         items.append(_cell_xml(cell, style, where))
     items += ["<table:covered-table-cell/>"] * covered  # a span past the last cell
     cells = "".join(items) or EMPTY_CELL
-    style = f' table:style-name="{styles.row(BREAK_ROW)}"' if r in sh.breaks else ""
+    h = sh.heights[r] if r < len(sh.heights) else 0
+    if isinstance(h, bool) or not isinstance(h, int | float) or h < 0 or not math.isfinite(h):
+        raise ValueError(f"{name}, row {r + 1}: {h!r} is not a height in mm")
+    props = BREAK_ROW if r in sh.breaks else ""
+    if h:
+        brk = 'fo:break-before="page" ' if props else ""
+        props = (
+            f'<style:table-row-properties {brk}style:row-height="{number(h)}mm" '
+            'style:use-optimal-row-height="false"/>'
+        )
+    style = f' table:style-name="{styles.row(props)}"' if props else ""
     return f"<table:table-row{style}>{cells}</table:table-row>"
 
 
@@ -572,6 +590,47 @@ def _meta(book: Workbook) -> str:
     )
 
 
+def _settings(book: Workbook) -> str:
+    """The view settings of a reader (`settings.xml`): the frozen rows of each sheet that has any
+    (`Sheet.freeze_rows`), written as LibreOffice writes a freeze below a row."""
+
+    def item(name: str, kind: str, value: int | str) -> str:
+        return (
+            f'<config:config-item config:name="{name}" config:type="{kind}">{value}'
+            "</config:config-item>"
+        )
+
+    tables = "".join(
+        f'<config:config-item-map-entry config:name="{attr(sh.name)}">'
+        + item("HorizontalSplitMode", "short", 0)
+        + item("VerticalSplitMode", "short", 2)
+        + item("HorizontalSplitPosition", "int", 0)
+        + item("VerticalSplitPosition", "int", sh.freeze_rows)
+        + item("ActiveSplitRange", "short", 2)
+        + item("PositionLeft", "int", 0)
+        + item("PositionRight", "int", 0)
+        + item("PositionTop", "int", 0)
+        + item("PositionBottom", "int", sh.freeze_rows)
+        + "</config:config-item-map-entry>"
+        for sh in book.sheets
+        if sh.freeze_rows
+    )
+    ns = (
+        'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+        'xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0"'
+    )
+    return (
+        f'{_HEAD}<office:document-settings {ns} office:version="1.3"><office:settings>'
+        '<config:config-item-set config:name="ooo:view-settings">'
+        '<config:config-item-map-indexed config:name="Views"><config:config-item-map-entry>'
+        + item("ViewId", "string", "view1")
+        + f'<config:config-item-map-named config:name="Tables">{tables}'
+        "</config:config-item-map-named></config:config-item-map-entry>"
+        "</config:config-item-map-indexed></config:config-item-set>"
+        "</office:settings></office:document-settings>"
+    )
+
+
 def _manifest(names: list[str]) -> str:
     files = "".join(
         f'<manifest:file-entry manifest:full-path="{n}" manifest:media-type="text/xml"/>'
@@ -590,6 +649,8 @@ def write_ods(book: Workbook) -> bytes:
     styles = _Styles()
     content = _content(book, styles)  # first: the walk of the sheets numbers the styles
     parts = {"meta.xml": _meta(book), "styles.xml": _styles(styles), "content.xml": content}
+    if any(sh.freeze_rows for sh in book.sheets):
+        parts["settings.xml"] = _settings(book)
     entries = {"mimetype": MIMETYPE, "META-INF/manifest.xml": _manifest(list(parts)), **parts}
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:

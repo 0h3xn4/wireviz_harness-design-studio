@@ -77,7 +77,14 @@ from hds.config import (
     not_connected_text,
 )
 from hds.gui import strings as S
-from hds.gui.commands import DocStore, conn_id, pin_id, split_id, wire_id
+from hds.gui.commands import (
+    DocStore,
+    apply_pigtail_colours,
+    conn_id,
+    pin_id,
+    split_id,
+    wire_id,
+)
 from hds.gui.lookup import FilterOption, filter_items
 from hds.gui.theme import current_theme
 from hds.gui.theme.tokens import RADIUS_CONTROL
@@ -307,6 +314,14 @@ def block_key(doc: HarnessDoc, cid: str, pins: list[str], label: str = "") -> Bl
         doc.is_joint(cid),
         label,
     )
+
+
+def _extent(item: QGraphicsItem) -> QRectF:
+    """The area of the scene that `item` and all its children (also the hidden pin rows) can
+    cover, with a margin of 1: `QGraphicsScene.items(rect)` finds an item that only touches the
+    rect, and an item drawn with a pen reaches half its width outside its rect."""
+    rect = item.sceneBoundingRect().united(item.mapRectToScene(item.childrenBoundingRect()))
+    return rect.adjusted(-1.0, -1.0, 1.0, 1.0)
 
 
 class BlockItem(QGraphicsRectItem):
@@ -642,10 +657,13 @@ class HarnessCanvas(QGraphicsView):
         self._filter: FilterOption | None = None
         # the name of each cable of two or more wires, as a tag on the cable (AUD-60)
         self.cable_labels: dict[str, CableTag] = {}
-        # where each tag went, for which wire ends and blocks: an edit of 20 000 wires places
-        # only the tags whose cable or blocks changed
+        # where each tag went, for which wire ends and size: an edit of 20 000 wires places only
+        # the tags whose cable changed, or whose search (`_tag_place`) a changed block touches
         self._tag_keys: dict[str, tuple[object, ...]] = {}
-        self._blocks_version = 0
+        self._tag_spans: dict[str, QRectF] = {}  # cable -> the area its tag search looked at
+        self._extents: dict[str, QRectF] = {}  # connector -> the area its block covers
+        self._tag_dirty: list[QRectF] = []  # where blocks went or left since the last full pass
+        self._tag_detail: bool | None = None  # the pin rows shown at the last full pass
         self.editor: _InlineEditor | None = None
         self.wire_actions: list[QAction] = []  # the menu of a wire (right click)
         self.block_actions: list[QAction] = []  # the menu of a block (right click)
@@ -655,6 +673,11 @@ class HarnessCanvas(QGraphicsView):
         self.joint_action.setCheckable(True)
         self.joint_action.setToolTip(S.TREAT_AS_JOINT_TIP)
         self.joint_action.triggered.connect(self._joint_toggled)
+        # Apply pigtail colours: in the menu of a block whose connector has a pigtail code (R94)
+        self.pigtail_action = QAction(S.APPLY_PIGTAIL, self)
+        self.pigtail_action.setObjectName("action_apply_pigtail")
+        self.pigtail_action.setToolTip(S.APPLY_PIGTAIL_TIP)
+        self.pigtail_action.triggered.connect(self._pigtail_chosen)
         self.setAccessibleName(S.CANVAS)
         store.changed.connect(self.sync)
         current_theme().changed.connect(self.rebuild)
@@ -837,7 +860,8 @@ class HarnessCanvas(QGraphicsView):
             self._syncing = False
         self.blocks, self.wires, self._items, self._ends, self._at_block = {}, {}, {}, {}, {}
         self.cable_labels = {}
-        self._tag_keys = {}
+        self._tag_keys, self._tag_spans, self._extents = {}, {}, {}
+        self._tag_dirty, self._tag_detail = [], None
         self._wired, self._dot_selection = set(), set()
         self._font = None
         self.sync()
@@ -893,8 +917,8 @@ class HarnessCanvas(QGraphicsView):
             looks = self._wire_looks(doc, pins)
             wired = {e for look in looks.values() for e in look[:2] if e is not None}
             made, moved = self._sync_blocks(doc, pins, font, wired)
-            if made or moved:
-                self._blocks_version += 1
+            for cid in moved:  # new or moved: their tags may need another place
+                self._note_block(cid)
             if not self._sync_wires(looks, wired, made, moved):
                 self._syncing = False
                 self.rebuild()  # the wires changed their order: draw them again
@@ -920,6 +944,7 @@ class HarnessCanvas(QGraphicsView):
         ]
         for cid in stale:
             self._scene.removeItem(self.blocks.pop(cid))
+            self._note_block(cid)
         layout = doc.meta.layout
         order = [c for c in doc.connectors if c in layout]
         order += [c for c in doc.connectors if c not in layout]
@@ -1124,9 +1149,21 @@ class HarnessCanvas(QGraphicsView):
         item.prepareGeometryChange()
         item.setPath(path)
 
+    def _note_block(self, cid: str) -> None:
+        """Keep where the block of `cid` was and is now (none when it went) for the tags: a tag
+        whose search looked at either area is placed again at the next full pass."""
+        block = self.blocks.get(cid)
+        new = None if block is None else _extent(block)
+        old = self._extents.pop(cid, None)
+        if new is not None:
+            self._extents[cid] = new
+        if old != new:
+            self._tag_dirty.extend(r for r in (old, new) if r is not None)
+
     def _block_moved(self, cid: str) -> None:
         if self._placing:
             return  # `sync` routes the wires of the blocks it moved
+        self._note_block(cid)
         cables: set[str] = set()
         for key in self._at_block.get(cid, ()):
             if key in self._items:
@@ -1146,6 +1183,10 @@ class HarnessCanvas(QGraphicsView):
             for cable in [c for c in self.cable_labels if len(by_cable.get(c, ())) < 2]:
                 self._scene.removeItem(self.cable_labels.pop(cable))
                 self._tag_keys.pop(cable, None)
+                self._tag_spans.pop(cable, None)
+        # the pin rows shown or hidden (zoom) change what the search finds: all tags again
+        everywhere = self._tag_detail != self.detail
+        dirty = self._tag_dirty
         for cable, items in by_cable.items():
             if len(items) < 2:
                 continue
@@ -1165,18 +1206,32 @@ class HarnessCanvas(QGraphicsView):
                 path = item.path()
                 first, last = path.elementAt(0), path.elementAt(path.elementCount() - 1)
                 ends.append((first.x, first.y, last.x, last.y))
-            key = (self._blocks_version, label.boundingRect().size().toTuple(), *ends)
-            if self._tag_keys.get(cable) != key:
-                label.setPos(self._tag_place(items, label.boundingRect()))
+            key = (label.boundingRect().size().toTuple(), *ends)
+            span = self._tag_spans.get(cable)
+            if (
+                everywhere
+                or self._tag_keys.get(cable) != key
+                or span is None
+                or any(span.intersects(r) for r in dirty)
+            ):
+                place, self._tag_spans[cable] = self._tag_place(items, label.boundingRect())
+                label.setPos(place)
                 self._tag_keys[cable] = key
+        if only is None:
+            self._tag_dirty, self._tag_detail = [], self.detail
 
-    def _tag_place(self, items: list[WireItem], box: QRectF) -> QPointF:
+    def _tag_place(self, items: list[WireItem], box: QRectF) -> tuple[QPointF, QRectF]:
         """Where the tag of a cable goes: between its top and bottom wires at the middle of the
         wires, or further along them when a block is there (the tag hid pin labels: VIS-09).
-        When the wires run inside blocks only, the tag goes above the cable."""
+        When the wires run inside blocks only, the tag goes above the cable. Also returns the
+        area that the search looked at: the place stays the same while no block comes into it
+        or leaves it."""
         scene = self._scene
+        span = QRectF()
 
         def blocks_at(rect: QRectF) -> list[QRectF]:  # the scene's index: 20 000 wires stay fast
+            nonlocal span
+            span = span.united(rect)
             found = (i.topLevelItem() for i in scene.items(rect))
             return [b.sceneBoundingRect() for b in found if isinstance(b, BlockItem)]
 
@@ -1191,7 +1246,7 @@ class HarnessCanvas(QGraphicsView):
         for step in (0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8):
             place = at(0.5 + step * 0.05)
             if not blocks_at(box.translated(place)):
-                return place
+                return place, span
         top = min(i.path().pointAtPercent(0.5).y() for i in items)
         place = QPointF(at(0.5).x(), top - box.height() - 2)
         for _ in self.blocks:  # above the blocks in the way (the gap is narrower than the tag)
@@ -1199,7 +1254,7 @@ class HarnessCanvas(QGraphicsView):
             if not hit:
                 break
             place.setY(min(r.top() for r in hit) - box.height() - 2)
-        return place
+        return place, span
 
     # ---- detail -------------------------------------------------------------------------------
     def _update_detail(self) -> None:
@@ -1356,7 +1411,7 @@ class HarnessCanvas(QGraphicsView):
             for w in self.store.wires()
             if {(w.from_connector, str(w.from_pin)), (w.to_connector, str(w.to_pin))} == {a, b}
         ]
-        made = self.store.apply(what, lambda d: d.add_wire(a, b))
+        made = self.store.apply_wiring(what, lambda d: d.add_wire(a, b))
         if made is not None:
             self.store.select([wire_id(*made)])
             ends = {"a": f"{a[0]}:{a[1]}", "b": f"{b[0]}:{b[1]}", "new": f"{made[0]}:{made[1]}"}
@@ -1548,6 +1603,8 @@ class HarnessCanvas(QGraphicsView):
             menu.addSeparator()
             self.joint_action.setChecked(doc.is_joint(item.cid))
             menu.addAction(self.joint_action)
+        if doc.meta.connector(item.cid).pigtail:  # a factory pigtail (R94)
+            menu.addAction(self.pigtail_action)
         return menu
 
     def set_joint(self, cid: str, on: bool) -> bool:
@@ -1566,6 +1623,10 @@ class HarnessCanvas(QGraphicsView):
             return False
         self.store.message.emit(done.format(cid=cid))
         return True
+
+    def _pigtail_chosen(self) -> None:
+        if self.menu_cid is not None:
+            apply_pigtail_colours(self.store, self.menu_cid)
 
     def _joint_toggled(self, on: bool) -> None:
         if self.menu_cid is not None:

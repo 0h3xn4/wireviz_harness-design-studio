@@ -136,7 +136,7 @@ def test_new_harness_opens_a_harness_with_its_end_connectors(
     QApplication.processEvents()
     assert blocks.open_harness == "W010.yml"
     assert blocks.status is not None and blocks.status["IF-2"].highlight
-    assert blocks.status["IF-2"].text == "FM W001; EM W010"
+    assert blocks.status["IF-2"].text == "FM W001; EM W010 (no wire yet)"  # HF5-02
     # Undo of the new harness is the empty harness; nothing selected: a message
     blocks.canvas.select([])
     assert not blocks.actions_["new_harness"].isEnabled()

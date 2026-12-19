@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QUndoCommand
 from PySide6.QtWidgets import QApplication, QToolButton
 
 from hds.block_edit import placed
@@ -447,6 +447,49 @@ def test_every_change_is_written_at_once_with_a_backup(folder: Path, qtbot: obje
     assert window.last_message == S.SYS_RELOADED
 
 
+def test_a_diagram_that_did_not_change_is_not_written_again(
+    folder: Path, qtbot: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An undo step that leaves the diagram as written last writes nothing, and neither does
+    the undo stack that empties itself when Qt deletes an editor that was not closed: that
+    write came after the change of another Workbench (Edit anyway) and undid it. A real change,
+    and an Undo back to the file as opened, are still written; the .bak stays the file as
+    opened."""
+    from shiboken6 import delete
+
+    from hds.gui import block_file_commands
+
+    writes: list[str] = []
+    real = block_file_commands.atomic_write
+
+    def counted(path: Path, text: str, **kw: bool) -> bool:
+        writes.append(text)
+        return bool(real(path, text, **kw))
+
+    monkeypatch.setattr(block_file_commands, "atomic_write", counted)
+    window = BlockEditor(folder, lock_files=False)  # not given to qtbot: deleted below
+    window.load()
+    path = folder / FILE_NAME
+    bak = folder / (FILE_NAME + ".bak")
+    window.add_block("facility", (300, 600))
+    assert len(writes) == 1 and _on_disk(folder).block("Facility") is not None
+    window.undo_stack.undo()  # back to the file as opened: written
+    assert len(writes) == 2 and _on_disk(folder).block("Facility") is None
+    window.undo_stack.redo()
+    assert len(writes) == 3 and bak.read_text("utf-8") == SMALL
+    # a step that changes nothing in the diagram (the selection is not in the file)
+    window.undo_stack.push(QUndoCommand("nothing"))
+    assert len(writes) == 3 and window.counts.text().startswith(S.SYS_STATE_SAVED)
+    # another Workbench writes the file; this editor is deleted without close_editor()
+    other = path.read_text("utf-8").replace("title: Small", "title: Other")
+    path.write_text(other, "utf-8")
+    window.canvas.fit = lambda *a: None  # type: ignore[method-assign]
+    delete(window)
+    QApplication.processEvents()
+    assert len(writes) == 3
+    assert path.read_text("utf-8") == other and bak.read_text("utf-8") == SMALL
+
+
 def test_a_second_workbench_opens_the_diagram_read_only(folder: Path, qtbot: object) -> None:
     first = _open(folder, qtbot, lock=True)
     assert first.lock is not None and lock_path(first.path).is_file()
@@ -476,7 +519,10 @@ def test_the_check_shows_the_diagram_and_the_harnesses_of_the_folder(
     window = _open(project, qtbot)
     dialog = window.show_check()
     text = dialog.text.text()
-    assert text.startswith("The block diagram:\nThe block diagram has no problem.")
+    # the first line counts the findings of the harnesses (VIS3-08), then the parts follow
+    head, rest = text.split("\n\n", 1)
+    assert head.startswith("Found ") and "not-in-diagram EGSE" in head
+    assert rest.startswith(f"The block diagram:\n{S.BLK_CHECK_DIAGRAM_CLEAN}")
     assert "IF-4  PCDU - OBC: 28 V power (power): FM: open" in text
     assert "not-in-diagram EGSE" in text and "not-planned OBC - PCDU" in text
     assert not dialog.isModal()

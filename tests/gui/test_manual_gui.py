@@ -127,7 +127,7 @@ def test_the_search_lists_the_sections_with_every_word(window: MainWindow) -> No
     assert tops and all(t is not None and t.childCount() for t in tops)
     first = tops[0].child(0)  # type: ignore[union-attr]
     assert first.text(0) == "Add a connector from the library"
-    assert "Sections that hold" in m.status.text()
+    assert "Sections with all the words" in m.status.text()
     QTest.keyClick(m.search, Qt.Key.Key_Return)
     assert m.current == ("GETTING_STARTED.md", "add-a-connector-from-the-library")
     assert m.page.textCursor().selectedText().lower() == "library"

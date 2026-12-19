@@ -63,7 +63,7 @@ def _shown(win: MainWindow) -> dict[str, tuple[str, bool]]:
 def test_setup_of_reads_the_three_things(tmp_path: Path) -> None:
     empty = tmp_path / "empty"
     empty.mkdir()
-    assert setup_of(empty) == (False, "none", "", False)
+    assert setup_of(empty) == (False, "none", "", False, "")
     full = tmp_path / "full"
     _complete(full)
     state = setup_of(full)

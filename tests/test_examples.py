@@ -115,7 +115,7 @@ def test_the_config_values_come_from_the_profile_or_are_marked_example() -> None
         assert pid.startswith("EX-") and part["unverified"] is True
         assert "EXAMPLE" in part["description"] and part["manufacturer"] == "EXAMPLE"
     assert sorted(p.name for p in CONFIG.iterdir()) == sorted(
-        f"{n}.json" for n in config.CONFIG_FILES
+        f"{n}.json" for n in config.CONFIG_FILES if n not in config.OPTIONAL_FILES
     )
 
 

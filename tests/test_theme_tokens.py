@@ -36,6 +36,7 @@ from hds.gui.theme.tokens import (  # noqa: E402
     CONTROL_HEIGHT,
     DARK,
     DISTINCT_TOKENS,
+    FACE_TOKENS,
     FONT_MONO,
     FONT_UI,
     GRAPHIC_TOKENS,
@@ -243,6 +244,21 @@ def test_the_canvas_paints_the_pin_states_in_the_category_colours() -> None:
     for token in CATEGORY_TOKENS:
         assert f'"{token}"' in text, token
     assert CATEGORY_DELTA_E == 20.0
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_the_face_groups_differ_and_carry_a_readable_pin_number(theme: str) -> None:
+    """The colour groups of the pin face view (R101) differ by CIEDE2000 20 or more for normal
+    sight, and a pin number reaches 4.5:1 on each fill in the ink or the block colour."""
+    t = THEMES[theme]
+    views = {c: _views(t[c]) for c in FACE_TOKENS}
+    for a, b in itertools.combinations(FACE_TOKENS, 2):
+        d = _de2000(views[a][0], views[b][0])
+        assert d >= CATEGORY_DELTA_E, f"{theme}: {a} and {b} (dE00 {d:.1f})"
+    for token in FACE_TOKENS:
+        best = max(contrast(t[token], t["canvas.ink"]), contrast(t[token], t["canvas.block"]))
+        assert best >= 4.5, (theme, token)
+    assert (GUI / "pin_face_view.py").read_text(encoding="utf-8").count("FACE_TOKENS") >= 1
 
 
 @pytest.mark.parametrize("theme", THEMES)
