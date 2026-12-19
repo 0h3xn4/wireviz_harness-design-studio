@@ -1031,10 +1031,10 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
     ),
     ("naming", "direction_words"): ValueCheck(
         lambda v: word_problem(v) == "",
-        "a mapping of a team's direction word to its direction (in, out, bidir) and/or pin role, "
-        'for example {"PWR-IN": {"direction": "in", "role": "power"}, "NC": {}}; it adds to '
-        "the built-in words (IN, OUT, IN-OUT, I/O, IO, PWR, PWR-IN, PWR-OUT, PWR-RET, GND, "
-        "SGND, SHIELD, -) or gives one of them another meaning",
+        "a mapping of a team's direction word to its direction (in, out, bidir, passive) and/or "
+        'pin role, for example {"PWR-IN": {"direction": "in", "role": "power"}, "NC": {}}; it '
+        "adds to the built-in words (IN, OUT, IN-OUT, I/O, IO, PASSIVE, PWR, PWR-IN, PWR-OUT, "
+        "PWR-RET, GND, SGND, SHIELD, -) or gives one of them another meaning",
         {
             "type": "object",
             "minProperties": 1,

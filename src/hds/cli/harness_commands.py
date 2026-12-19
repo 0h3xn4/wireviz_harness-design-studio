@@ -759,8 +759,8 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
         "--overview-pdf",
         action="store_true",
         help="also write the connection overview <file>.overview.pdf (one A3 page: the wires "
-        "grouped by signal, the joints, the connector labels, item numbers and pin faces); "
-        "the plan names it",
+        "grouped by end pair and role class, the joints, the connector labels, item numbers "
+        "and pin faces); the plan names it",
     )
     p.set_defaults(fn=cmd_export)
 

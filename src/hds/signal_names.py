@@ -19,7 +19,12 @@ line when the words that differ are line-end pairs (UART_TX and UART_RX, SPW_DOU
 that are the two ends of one line; `same_endings`, endings that are the same line at the two ends
 (a device that writes `TXA` for the `TX_P` of the far device: `["A", "P"]`); `prefixes`, words in
 front of a name that the far end may leave out (an interface name: `RS422_TXA` and `TXA`). A
-prefix is taken off one end only, so `RS422_TX` and `UART_RX` stay different. No A/B rule is
+prefix is taken off one end or off both ends (R104 TPL-15): two devices that each put their own
+interface name in front (`RS422_TX` and `UART_RX`) pair once the team lists both prefixes. With no
+prefixes (the built-in naming) nothing is taken off. Connect by signal names reads the same
+comparison; it proposes the wires that pair with a prefix off at most one end first
+(`both_ends=False`), so that a name with the same prefix on the other connector is taken before
+one that pairs only with both prefixes off. No A/B rule is
 built in: makers differ on whether A is the + or the - line of RS-422 and RS-485, so a built-in
 rule would pass a crossed pair. Endings that would make the two lines of a pair the same (P and
 N, + and -, H and L, A and B) are refused (`same_endings_problem`).
@@ -281,9 +286,12 @@ def _without_prefix(words: list[str], n: Naming) -> Iterator[list[str]]:
             yield words[len(p) :]
 
 
-def relation(a: str | None, b: str | None, naming: Naming | None = None) -> str:
+def relation(
+    a: str | None, b: str | None, naming: Naming | None = None, both_ends: bool = True
+) -> str:
     """`equal` when two signal names are the same line, `counterpart` when they are the two ends
-    of one line, else "" (see the module). An empty name matches nothing."""
+    of one line, else "" (see the module). An empty name matches nothing. A prefix of the
+    naming is taken off one end, and with `both_ends` off both ends too (TPL-15)."""
     n = naming or BUILT_IN
     x, y = (a or "").strip(), (b or "").strip()
     if not x or not y:
@@ -292,8 +300,10 @@ def relation(a: str | None, b: str | None, naming: Naming | None = None) -> str:
         return "equal"
     wa, wb = [w.word for w in n.words(x)], [w.word for w in n.words(y)]
     tries = [(wa, wb)]
-    tries += [(rest, wb) for rest in _without_prefix(wa, n)]  # a prefix off one end only
+    tries += [(rest, wb) for rest in _without_prefix(wa, n)]  # a prefix off one end
     tries += [(wa, rest) for rest in _without_prefix(wb, n)]
+    if both_ends:  # a prefix off each end: two interface names in front (TPL-15)
+        tries += [(p, q) for p in _without_prefix(wa, n) for q in _without_prefix(wb, n)]
     found = {_compare(p, q, n) for p, q in tries}
     return "equal" if "equal" in found else "counterpart" if "counterpart" in found else ""
 
@@ -495,19 +505,44 @@ def _hint_ending(a: Word, b: Word, n: Naming) -> bool:
     return other.isalpha() and other not in _PAIR_LETTERS and other not in n.same
 
 
-def _tries(x: str, y: str, n: Naming) -> Iterator[tuple[list[Word], list[Word], str, bool]]:
-    """The words of the names `x` and `y`, with the first words of one name taken off (none
-    first), the words taken off as the name writes them (`RS422`, `RS-422`), and whether they
-    were taken off `x`."""
+Taken = tuple[tuple[str, bool], ...]  # the words taken off, as written, and whether off `x`
+
+
+def _taken(words: list[Word], text: str, k: int, n: Naming) -> str | None:
+    """The first `k` words of a name as it writes them (`RS422`, `RS-422`), "" when the naming
+    holds them as a prefix already, None when they are not all letters and digits."""
+    if not all(w.word.isalnum() for w in words[:k]):
+        return None
+    if tuple(w.word for w in words[:k]) in n.prefixes:  # named already
+        return ""
+    return text[words[0].start : words[k - 1].end]
+
+
+def _tries(x: str, y: str, n: Naming) -> Iterator[tuple[list[Word], list[Word], Taken]]:
+    """The words of the names `x` and `y`: whole first, then with the first words of one name
+    taken off, then with the first words of each name taken off so that as many words are left
+    on both (TPL-15: `SE_CMD_TX_P` and `UART_RX_P`), the fewest first, and the words taken off.
+    What is left of both names holds a line-end word (TX, RX ...), so that two names that only
+    end alike (`PWR_ON` and `HTR_ON`) get no offer of two prefixes."""
     wa, wb = n.words(x), n.words(y)
-    yield wa, wb, "", True
+    yield wa, wb, ()
     for words, text, first in ((wa, x, True), (wb, y, False)):
         for k in range(1, len(words)):
-            if not all(w.word.isalnum() for w in words[:k]):
+            taken = _taken(words, text, k, n)
+            if taken is None:
                 break
-            known = tuple(w.word for w in words[:k]) in n.prefixes  # named already
-            taken = "" if known else text[words[0].start : words[k - 1].end]
-            yield (words[k:], wb, taken, True) if first else (wa, words[k:], taken, False)
+            yield (words[k:], wb, ((taken, True),)) if first else (wa, words[k:], ((taken, False),))
+    for ka in range(1, len(wa)):
+        kb = len(wb) - len(wa) + ka
+        if not 1 <= kb < len(wb):
+            continue
+        ta, tb = _taken(wa, x, ka, n), _taken(wb, y, kb, n)
+        if ta is None:
+            break
+        rest_a, rest_b = wa[ka:], wb[kb:]
+        if tb is None or not any(w.word in n.end_words for w in (*rest_a, *rest_b)):
+            continue
+        yield rest_a, rest_b, ((ta, True), (tb, False))
 
 
 def naming_hint(
@@ -528,33 +563,55 @@ def naming_hint(
     x, y = (a or "").strip(), (b or "").strip()
     if not x or not y or relation(x, y, n):
         return ""
-    for pa, pb, taken, on_a in _tries(x, y, n):
+    for pa, pb, takes in _tries(x, y, n):
         if len(pa) != len(pb) or not pa:
             continue
         wa, wb = [w.word for w in pa], [w.word for w in pb]
-        if taken and _compare(wa, wb, n):
-            return _hint_text(None, taken, device_a if on_a else device_b)
+        named = [(t, on_a) for t, on_a in takes if t]
+        if named and _compare(wa, wb, n):
+            return _hint_text(None, [(t, device_a if on_a else device_b) for t, on_a in named])
         if _hint_ending(pa[-1], pb[-1], n) and _compare([*wa[:-1], "~"], [*wb[:-1], "~"], n):
             own_way = device_a if pa[-1].word not in _POLARITY else device_b
-            return _hint_text((pa[-1].text, pb[-1].text), taken, own_way)
+            # one prefix goes with the endings to the device that writes its names its own way
+            prefixes = (
+                [(t, own_way) for t, _ in named]
+                if len(named) == 1
+                else [(t, device_a if on_a else device_b) for t, on_a in named]
+            )
+            return _hint_text((pa[-1].text, pb[-1].text), prefixes, own_way)
     return ""
 
 
-def _hint_text(ending: tuple[str, str] | None, taken: str, device: str | None = None) -> str:
-    if device:
-        own: dict[str, Any] = {}
-        if ending is not None:
-            own["same_endings"] = [[ending[0].upper(), ending[1].upper()]]
-        if taken:
-            own["prefixes"] = [taken]
-        text = json.dumps({"devices": {device: own}}, ensure_ascii=False)
-        return f"add {text} to {NAMING_FILE} (for {device} only)"
-    parts = []
+def _hint_text(
+    ending: tuple[str, str] | None,
+    prefixes: Sequence[tuple[str, str | None]],
+    ending_device: str | None = None,
+) -> str:
+    """What to add to naming.json: the endings (for `ending_device`, else for every device)
+    and each prefix (for its device, else for every device)."""
+    own: dict[str, dict[str, list[Any]]] = {}
+    common: list[str] = []
     if ending is not None:
-        parts.append(f'["{ending[0].upper()}", "{ending[1].upper()}"] to same_endings')
-    if taken:
-        parts.append(f'"{taken}" to prefixes')
-    return f"add {' and '.join(parts)} in {NAMING_FILE} (for every device of the project)"
+        pair = [ending[0].upper(), ending[1].upper()]
+        if ending_device:
+            own.setdefault(ending_device, {}).setdefault("same_endings", []).append(pair)
+        else:
+            common.append(f'["{pair[0]}", "{pair[1]}"] to same_endings')
+    loose = [t for t, d in prefixes if not d]
+    for t, d in prefixes:
+        if d:
+            own.setdefault(d, {}).setdefault("prefixes", []).append(t)
+    if loose:
+        common.append(" and ".join(f'"{t}"' for t in loose) + " to prefixes")
+    parts = []
+    if own:
+        text = json.dumps({"devices": own}, ensure_ascii=False)
+        parts.append(f"add {text} to {NAMING_FILE} (for {' and '.join(own)} only)")
+    if common:
+        parts.append(
+            f"add {' and '.join(common)} in {NAMING_FILE} (for every device of the project)"
+        )
+    return "; ".join(parts)
 
 
 BUILT_IN = naming_of()
