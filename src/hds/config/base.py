@@ -105,6 +105,12 @@ CHANGE_VERSION_DEFAULT = "SV{n:03}"
 # sidecar mates_device and mates_connector; HDS 6.32 and before).
 BLOCK_NAMES = ("connector", "device")
 BLOCK_NAMES_DEFAULT = "connector"
+# The layout of the sheet Notes of the harness plan (roadmap R111, plan.json `notes_layout`):
+# `beside`, the table of each pigtail colour code in column B and the team notes beside it in
+# column E as the team template has them, the legend below both (the default), or `stacked`, the
+# team notes, the legend and the tables one under the other in column B (HDS 6.33 and before).
+NOTES_LAYOUTS = ("beside", "stacked")
+NOTES_LAYOUT_DEFAULT = "beside"
 STRICT_FILES = (
     "plan",
     "naming",

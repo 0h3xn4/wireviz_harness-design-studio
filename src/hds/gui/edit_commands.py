@@ -66,8 +66,10 @@ class EditCommands(ProjectCommands):
         if not self._harness_tab(S.SPLICE_WHAT):  # not into a harness that is not shown (HF3-14)
             return None
 
+        prefix = self.store.types().splice_prefix  # config/types.json (R111)
+
         def edit(doc: HarnessDoc) -> str:
-            cid = doc.add_splice()
+            cid = doc.add_splice(prefix=prefix)
             place_new(doc, cid)
             return cid
 
@@ -85,10 +87,11 @@ class EditCommands(ProjectCommands):
             self.show_message(S.SELECT_ONE_WIRE)
             return None
         _, cable, wire = wires[0]
+        prefix = self.store.types().splice_prefix  # config/types.json (R111)
 
         def edit(doc: HarnessDoc) -> tuple[str, tuple[str, int]]:
             w = doc.wire(cable, int(wire))
-            sid, new = doc.split_wire(cable, int(wire))
+            sid, new = doc.split_wire(cable, int(wire), prefix=prefix)
             ends = [
                 doc.meta.layout[c]
                 for c in (w.from_connector, w.to_connector)

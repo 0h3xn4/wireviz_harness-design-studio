@@ -42,5 +42,6 @@
     {"name": "Cable maker", "kinds": ["Flatsat"]},
     {"name": "Mass measured", "unit": "g", "kind": "number", "kinds": ["Bench"]}
   ],
-  "joint_prefix": "SJ"
+  "joint_prefix": "SJ",
+  "splice_prefix": "SP"
 }

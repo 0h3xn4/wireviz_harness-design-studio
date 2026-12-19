@@ -20,6 +20,7 @@ from hds.config.base import (
     LABEL_FIELDS,
     LABEL_FORMATS,
     LABEL_OPEN_ROLES,
+    NOTES_LAYOUTS,
     PARTIAL_L,
     PARTS_KEYS,
     SOURCES_KEY,
@@ -293,6 +294,13 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
         "connector (the blocks of the harness sheet of the plan and its title name the connector "
         "name in the harness, the default) or device (they name the device and its connector)",
         {"enum": list(BLOCK_NAMES)},
+    ),
+    ("plan", "notes_layout"): ValueCheck(
+        lambda v: v in NOTES_LAYOUTS,
+        "beside (the sheet Notes of the harness plan has each pigtail colour code table in "
+        "column B and the team notes beside it in column E, the legend below both; the default) "
+        "or stacked (the team notes, the legend and the tables one under the other)",
+        {"enum": list(NOTES_LAYOUTS)},
     ),
     # R110: the version of a new row of the change register of a harness
     ("plan", "change_version"): ValueCheck(
