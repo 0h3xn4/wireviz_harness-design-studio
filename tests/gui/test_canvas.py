@@ -11,7 +11,8 @@ from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtWidgets import QApplication
 
 from hds.gui.commands import DocStore
-from hds.gui.harness_canvas import AddPinItem, HarnessCanvas, PinField, wire_colours
+from hds.gui.harness_canvas import HarnessCanvas
+from hds.gui.harness_canvas_items import AddPinItem, PinField, wire_colours
 from hds.yaml_writer import HarnessDoc
 
 

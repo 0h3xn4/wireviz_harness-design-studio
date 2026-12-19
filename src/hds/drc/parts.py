@@ -91,7 +91,7 @@ PLAN_NO_ALIASES = ("planno", "plannumber", "plannr")
 UNVERIFIED_ALIASES = ("unverified", "exampledata")
 # The mark `generic` (a default part of the materials list, to be replaced by the actual part).
 GENERIC_ALIASES = ("generic", "default", "placeholder", "genericpart", "defaultpart")
-_YES = ("true", "yes", "1")
+_YES = ("true", "yes", "1", "x", "✓", "✔")  # a tick of a team list counts (HF6-20)
 _NO = ("false", "no", "0")
 RATING_KEYS = (
     "contact_current_a",
@@ -129,6 +129,12 @@ class ImportResult:
     @property
     def ok(self) -> bool:
         return not self.problems
+
+    @property
+    def rows_left_out(self) -> str:
+        """The rows left out for the head line of `import-parts` (HF6-20): ", 3 left out (listed
+        below)", or "" when every row was read."""
+        return f", {len(self.problems)} left out (listed below)" if self.problems else ""
 
 
 # ---- reading tables ------------------------------------------------------------------------

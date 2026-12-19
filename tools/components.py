@@ -586,6 +586,18 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.gui.graphviz_check": ("The PATH", "Whether Graphviz `dot` is installed"),
     "hds.gui.harness_canvas": ("The document", "The Harness tab; edits of the user"),
+    "hds.gui.harness_canvas_items": (
+        "A connector, a wire, a cable of the document",
+        "The items of the canvas: blocks, pin dots and fields, wires, cable tags",
+    ),
+    "hds.gui.harness_canvas_base": (
+        "The document",
+        "The state of the canvas; the routes of the wires, the cable tags",
+    ),
+    "hds.gui.harness_canvas_sync": (
+        "The document, its changes",
+        "The view of the canvas; the blocks and wires built and kept in sync",
+    ),
     "hds.gui.harness_arrange": (
         "The document in the editor, the size of each block",
         "The place of each block of the Harness tab: near end left, joints middle, far end right",
