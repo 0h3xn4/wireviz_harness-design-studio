@@ -60,7 +60,8 @@ def test_the_export_window_writes_the_pdf_when_ticked(window: MainWindow, tmp_pa
     assert result is not None and result.sheet is not None
     assert (tmp_path / "out" / "bench.pdf").is_file() and result.sheet.paper == "A4"
     text = dialog.outcome.text()
-    assert "PDF for print: bench.pdf, A4 landscape" in text and "smallest text" in text
+    assert "PDF for print: bench.pdf, A4 " in text and "smallest text" in text
+    assert "% of its natural size" in text  # how far the drawing was shrunk (VIS4-01)
 
 
 @needs_dot

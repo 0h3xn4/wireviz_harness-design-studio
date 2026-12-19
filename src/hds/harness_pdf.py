@@ -81,6 +81,7 @@ TITLE_PT = 11.0
 TABLE_PT = 8.0  # the BOM table
 TABLE_MIN_PT = 6.0  # only when the longest words of the columns do not fit side by side
 LINE = 1.25  # the line height for a font size
+GAP_MM = 6.0  # between the drawing and a BOM table on the same page
 
 INK = "0 0 0"
 GREY = "0.45 0.45 0.45"
@@ -355,18 +356,15 @@ class _Table:
     def height(self) -> float:
         return self.head[1] + sum(h for _, h in self.body)
 
-    def pages(
-        self, first_h: float | None, room_h: float
-    ) -> list[list[tuple[list[list[str]], float]]]:
-        """The rows split into pages of `room_h` (the first of `first_h` when given), the header
-        repeated on each."""
+    def pages(self, room_h: float) -> list[list[tuple[list[list[str]], float]]]:
+        """The rows split into pages of `room_h`, the header repeated on each."""
         pages: list[list[tuple[list[list[str]], float]]] = []
         page = [self.head]
-        used, limit = self.head[1], first_h if first_h is not None else room_h
+        used = self.head[1]
         for lines, h in self.body:
-            if used + h > limit and len(page) > 1:
+            if used + h > room_h and len(page) > 1:
                 pages.append(page)
-                page, used, limit = [self.head], self.head[1], room_h
+                page, used = [self.head], self.head[1]
             page.append((lines, h))
             used += h
         pages.append(page)
@@ -483,7 +481,7 @@ def _first_page_bom(
     """Where the whole BOM goes on page 1 (VIS4-25): `below` or `beside` the drawing, with the
     scale of the drawing and the table; None when it fits on neither side. The drawing keeps its
     scale; only a drawing enlarged beyond its natural size gives back room, down to 100 %."""
-    gap = 2 * _pt(PAD_MM) * 2
+    gap = _pt(GAP_MM)
     least = min(1.0, scale) - 1e-9
     options: list[tuple[float, int, str, _Table]] = []
     below = _table(rows, room.w)
@@ -537,7 +535,7 @@ def _build(
         text = _mm(font_pt * scale)
         if first_bom is not None:
             side, table = first_bom
-            gap = 2 * _pt(PAD_MM) * 2
+            gap = _pt(GAP_MM)
             if side == "below":
                 tx, top = room.x, room.y + room.h - h - gap
             else:
@@ -550,7 +548,7 @@ def _build(
         if bom_rows:  # the BOM under the part of the last sheet, when it fits there
             x0, y0, x1, y1 = placement.boxes[-1]
             area = layout.sheet_room
-            gap = 2 * _pt(PAD_MM) * 2
+            gap = _pt(GAP_MM)
             below = area.h - (y1 - y0) * nat_w / picture.size[0] - gap
             table = _table(bom_rows, room.w)
             if table.height <= below:
@@ -564,7 +562,7 @@ def _build(
     widths: list[float] = []
     if bom_rows and first_bom is None:
         table = _table(bom_rows, room.w)
-        bom, widths, table_size = table.pages(None, room.h), table.widths, table.size
+        bom, widths, table_size = table.pages(room.h), table.widths, table.size
     count = len(drawn) + len(bom)
     texts = [t for _, _, t, _ in drawn] + [min(_mm(table_size), frame_mm) for _ in bom]
     sheets = []
