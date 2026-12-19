@@ -107,7 +107,11 @@ class ThemeManager(QObject):
     @staticmethod
     def base_font() -> QFont:
         """The application font: Inter at the base size (13 px at 100 %), in points so that it
-        follows the text scale of the system."""
+        follows the display scaling of the system (and the text scale of the Ubuntu desktop,
+        which reaches Qt as the logical DPI). The Windows text size (Settings > Accessibility >
+        Text size) does not reach Qt 6.12: on Windows Server 2022 and 2025, at 100 to 225 %,
+        Qt reported Segoe UI 9 pt as its default and system font every time, before the start
+        and while running (R123, A11Y-16). The display scaling of Windows covers that case."""
         f = QFont()
         f.setFamily(fonts.ui_family())
         f.setPointSizeF(TYPE_SCALE["base"] / PX_PER_PT)
