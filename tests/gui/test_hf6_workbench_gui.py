@@ -62,7 +62,9 @@ def test_two_columns_on_one_table_column_turn_paste_off_and_say_why(
     """Fails before the fix: Paste stayed on and column 3 overwrote the labels of column 2."""
     assert not dialog.paste_with_columns("1\tVBUS_A\tmain bus A\n2\tVRTN_A\treturn A\n")
     pick = dialog.column_dialog
-    assert pick is not None and pick.go.isEnabled() and pick.clash.isHidden()
+    assert pick is not None
+    pick.choices[1].setCurrentIndex(pick.choices[1].findData("signal"))  # VIS4-15: not preset
+    assert pick.go.isEnabled() and pick.clash.isHidden()
     pick.choices[2].setCurrentIndex(pick.choices[2].findData("signal"))
     text = S.PASTE_COLUMNS_TWICE.format(columns="2 and 3", column="Pin label")
     assert not pick.go.isEnabled() and pick.clash.text() == text and not pick.clash.isHidden()
@@ -85,15 +87,16 @@ def test_a_block_without_pin_names_starts_with_one_column_only(
     dialog: PinTableDialog, store: DocStore
 ) -> None:
     """Fails before the fix: the defaults Pin, Pin label sent "in" and "out" to the labels once
-    column 1 was set to Pin label."""
+    column 1 was set to Pin label. Since VIS4-15 no column is preset by its position: only what
+    the values name (the direction words "in" and "out", the pin names) is."""
     assert not dialog.paste_with_columns("PWR_X\tin\nPWR_Y\tout\n")
     pick = dialog.column_dialog
     assert pick is not None
-    assert pick.chosen() == ["signal", None]
-    # a block that starts with the pin names keeps the order of the table
+    assert pick.chosen() == [None, "direction"]
+    # a block that starts with the pin names: Pin, the names left out (VIS4-15)
     assert not dialog.paste_with_columns("1\tVBUS_A\n2\tVRTN_A\n")
     pick = dialog.column_dialog
-    assert pick is not None and pick.chosen() == ["pin", "signal"]
+    assert pick is not None and pick.chosen() == ["pin", None]
 
 
 # ---- HF6-10 -------------------------------------------------------------------------------------

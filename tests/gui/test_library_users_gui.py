@@ -135,12 +135,12 @@ def test_a_harness_changed_here_starts_unticked(window: MainWindow, fs: Path) ->
     assert "pn: FS-DS09-G" in (fs / "W101.yml").read_text(encoding="utf-8")
     assert (fs / "W101.yml.bak").is_file()
     assert (fs / "W102.yml").read_bytes() == before
-    assert update.outcome.text().startswith("Updated 1 harness(es) from OBC:J1: W101.")
+    assert update.outcome.text().startswith("Updated 1 harness from OBC:J1: W101.")
     assert _rows(update) == {"W102": (False, True, S.UPDATE_PROJECT_EDITED)}
     update.set_ticked("W102", True)  # its own tick overwrites the edit
     assert update.update_ticked() == ["W102"]
     assert "subtype: female" in (fs / "W102.yml").read_text(encoding="utf-8").split("OBC_J1:")[1]
-    assert update.outcome.text().startswith("Updated 1 harness(es)")
+    assert update.outcome.text().startswith("Updated 1 harness ")
     assert not update.update_button.isEnabled()
 
 

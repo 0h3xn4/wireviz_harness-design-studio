@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QGroupBox,
     QInputDialog,
     QLabel,
     QLineEdit,
@@ -393,6 +394,23 @@ class TypesDialog(Dialog):
         self.folder = Path(folder)
         self.config_dir = Path(config_dir)
         self.box.addWidget(note_label(S.TYPES_NOTE.format(config=self.config_dir)))
+        # the joint name prefix (R104 TPL-21): one field of the file, not a section; in a box
+        # of its own above the sections, so that it does not read as a row of the table of the
+        # chosen section (it showed under Block types: VIS4-19)
+        self.joint_prefix = QLineEdit()
+        self.joint_prefix.setAccessibleName(S.TYPES_JOINT_PREFIX)
+        self.joint_prefix.setToolTip(S.TYPES_JOINT_PREFIX_TIP)
+        self.joint_prefix.setMaximumWidth(self.joint_prefix.fontMetrics().averageCharWidth() * 14)
+        self.joint_prefix.returnPressed.connect(lambda: self.set_joint_prefix())
+        self.joint_prefix_button = QPushButton(S.TYPES_JOINT_PREFIX_SET)
+        self.joint_prefix_button.setToolTip(S.TYPES_JOINT_PREFIX_TIP)
+        self.joint_prefix_button.clicked.connect(lambda: self.set_joint_prefix())
+        prefix_row = _button_row(self.joint_prefix_button)
+        prefix_row.insertWidget(0, QLabel(S.TYPES_JOINT_PREFIX))
+        prefix_row.insertWidget(1, self.joint_prefix)
+        self.harness_box = QGroupBox(S.TYPES_HARNESS_BOX)
+        self.harness_box.setLayout(prefix_row)
+        self.box.addWidget(self.harness_box)
         self.section = QComboBox()
         for key in SECTIONS:
             self.section.addItem(S.TYPES_SECTIONS[key], key)
@@ -412,19 +430,6 @@ class TypesDialog(Dialog):
         self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.table.setWordWrap(False)
         self.box.addWidget(self.table, 1)
-        # the joint name prefix (R104 TPL-21): one field of the file, not a section
-        self.joint_prefix = QLineEdit()
-        self.joint_prefix.setAccessibleName(S.TYPES_JOINT_PREFIX)
-        self.joint_prefix.setToolTip(S.TYPES_JOINT_PREFIX_TIP)
-        self.joint_prefix.setMaximumWidth(self.joint_prefix.fontMetrics().averageCharWidth() * 14)
-        self.joint_prefix.returnPressed.connect(lambda: self.set_joint_prefix())
-        self.joint_prefix_button = QPushButton(S.TYPES_JOINT_PREFIX_SET)
-        self.joint_prefix_button.setToolTip(S.TYPES_JOINT_PREFIX_TIP)
-        self.joint_prefix_button.clicked.connect(lambda: self.set_joint_prefix())
-        prefix_row = _button_row(self.joint_prefix_button)
-        prefix_row.insertWidget(0, QLabel(S.TYPES_JOINT_PREFIX))
-        prefix_row.insertWidget(1, self.joint_prefix)
-        self.box.addLayout(prefix_row)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
         self.add_button = QPushButton(S.TYPES_ADD)

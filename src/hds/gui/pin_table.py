@@ -56,6 +56,7 @@ from hds.gui.inspector import PIN_FIELDS, label_of, set_pin_meta
 from hds.gui.lookup import auto_role
 from hds.meta import DIRECTIONS
 from hds.pin_words import (
+    NONE_WORD,
     DirectionWord,
     column_aliases,
     column_key,
@@ -438,6 +439,47 @@ class PinTablePanel(QWidget):
         return ok
 
 
+def guess_columns(
+    block: list[list[str]], pins: list[str], words: Mapping[str, DirectionWord]
+) -> list[str | None]:
+    """The column key that Paste with columns… preselects for each pasted column (VIS4-15):
+    None (leave out) unless the values say what the column is. The first column is Pin when
+    each of its values is a pin name of the connector; a column whose values are all direction
+    words (`naming.json` `direction_words`, at least one that is not `-`) is Direction; a column
+    of `true` and `false` only is Shared. Each key once, the first column that fits. Colour
+    codes, notes and names are left out: the pin table has no colour column, and a text column
+    cannot be told from another by its values (a guess by position wrote colours into Function
+    and notes into Direction)."""
+    width = max((len(line) for line in block), default=0)
+    out: list[str | None] = []
+    for j in range(width):
+        values = [line[j].strip() for line in block if j < len(line) and line[j].strip()]
+        out.append(_guess(j, values, pins, words) if values else None)
+    seen: set[str] = set()
+    for j, key in enumerate(out):  # each key once: the first column keeps it
+        if key is not None and key in seen:
+            out[j] = None
+        elif key is not None:
+            seen.add(key)
+    return out
+
+
+def _guess(
+    j: int, values: list[str], pins: list[str], words: Mapping[str, DirectionWord]
+) -> str | None:
+    if j == 0 and all(v in pins for v in values):
+        return PIN_KEY
+    if {v.casefold() for v in values} <= {"true", "false"}:
+        return "shared"
+    try:
+        read = [read_direction(v, words) for v in values]
+    except ValueError:
+        return None
+    if any(w is not None and w.word != NONE_WORD for w in read):
+        return "direction"
+    return None
+
+
 def column_clash(keys: list[str | None], titles: Mapping[str, str]) -> str:
     """The refusal when two or more pasted columns go to one column of the table ("" when none
     does), naming the pasted columns and the column (HF6-08)."""
@@ -453,10 +495,10 @@ class ColumnPickDialog(Dialog):
     """Paste with columns…: the column of the pin table for each column of a pasted block
     without headings (R104 TPL-05). Each pasted column shows its first values and a choice of
     the columns (Pin, the columns of the table, or left out); a column Pin matches the rows by
-    their pin names. A block whose first column holds pin names of the connector starts in the
-    order of the table; any other block puts its first column on the first column after Pin and
-    leaves the others out, so that no column lands somewhere by default. While two columns go to
-    one column of the table, the window says so and Paste is off (HF6-08)."""
+    their pin names. Every choice starts at "leave out" unless the values say what the column
+    is (`guess_columns`, VIS4-15: a guess by position wrote colours into Function), and a
+    preview line shows what the first row becomes. While two columns go to one column of the
+    table, the window says so (HF6-08); Paste is off then and while nothing would be pasted."""
 
     SHOWN = 3  # values of each pasted column that the choice shows
 
@@ -466,29 +508,28 @@ class ColumnPickDialog(Dialog):
         self.keys = panel.keys()
         self.titles = panel.titles()
         titles = [S.PIN, *(c.title for c in panel.columns)]
-        pins = {r[0] for r in panel.model.rows}
-        first = [line[0].strip() for line in block if line and line[0].strip()]
-        by_pin = bool(first) and all(v in pins for v in first)
         self.box.addWidget(note_label(S.PASTE_COLUMNS_TEXT))
         form = QFormLayout()
         self.choices: list[QComboBox] = []
         width = max(len(line) for line in block)
+        pins = [r[0] for r in panel.model.rows]
+        guessed = guess_columns(block, pins, panel.words()[0])
         for j in range(width):
             values = [line[j] for line in block if j < len(line) and line[j].strip()]
             combo = QComboBox()
             combo.addItem(S.PASTE_LEAVE_OUT, None)
             for key, title in zip(self.keys, titles, strict=True):
                 combo.addItem(title, key)
-            if by_pin and j < len(self.keys):  # the order of the table, as a paste from Pin
-                combo.setCurrentIndex(j + 1)
-            elif not by_pin and j == 0 and len(self.keys) > 1:  # no pin names: one column only
-                combo.setCurrentIndex(2)
+            combo.setCurrentIndex(max(combo.findData(guessed[j]), 0))
             combo.setAccessibleName(S.PASTE_COLUMN_NAME.format(n=j + 1))
+            combo.currentIndexChanged.connect(lambda _i: self.show_preview())
             shown = ", ".join(values[: self.SHOWN]) + (" …" if len(values) > self.SHOWN else "")
             form.addRow(S.PASTE_COLUMN_LABEL.format(n=j + 1, values=shown or "—"), combo)
             self.choices.append(combo)
         self.box.addLayout(form)
-        self.clash = note_label("")
+        self.preview = note_label()  # what the first row becomes
+        self.box.addWidget(self.preview)
+        self.clash = note_label("")  # two pasted columns on one column of the table (HF6-08)
         self.box.addWidget(self.clash)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
@@ -498,21 +539,30 @@ class ColumnPickDialog(Dialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         self.box.addWidget(buttons)
-        for combo in self.choices:
-            combo.currentIndexChanged.connect(self._check)
-        self._check()
-
-    def _check(self) -> None:
-        """Name a clash of two pasted columns on one column of the table, and turn Paste off
-        while there is one."""
-        text = column_clash(self.chosen(), self.titles)
-        self.clash.setText(text)
-        self.clash.setVisible(bool(text))
-        self.go.setEnabled(not text)
+        self.show_preview()
 
     def chosen(self) -> list[str | None]:
         """The column key of each pasted column (None: left out)."""
         return [c.currentData() for c in self.choices]
+
+    def show_preview(self) -> None:
+        """The preview line (the first non-empty row with the column each cell goes to), the
+        clash line, and Paste on only when something is pasted and nothing clashes."""
+        keys = self.chosen()
+        first = next((line for line in self.block if any(c.strip() for c in line)), [])
+        cells = [
+            S.PASTE_PREVIEW_CELL.format(column=self.titles[k], value=v.strip() or "—")
+            for k, v in zip(keys, first, strict=False)
+            if k is not None
+        ]
+        pasted = any(k is not None and k != PIN_KEY for k in keys)
+        self.preview.setText(
+            S.PASTE_PREVIEW.format(cells="; ".join(cells)) if pasted else S.PASTE_PREVIEW_NONE
+        )
+        clash = column_clash(keys, self.titles)
+        self.clash.setText(clash)
+        self.clash.setVisible(bool(clash))
+        self.go.setEnabled(pasted and not clash)
 
 
 class PinTableDialog(Dialog):
