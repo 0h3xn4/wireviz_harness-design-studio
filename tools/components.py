@@ -40,6 +40,8 @@ PAGE = ROOT / "docs" / "COMPONENTS.md"
 
 # The layers, lowest first. A module imports only from its own entry and from lower layers.
 LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    # the names that Windows keeps for a device (CON, AUX, NUL...), refused for new files (R107)
+    ("names", ("hds.file_names",)),
     # the pictures of the block types: shipped line pictures and the reader of team SVG files
     ("pictures", ("hds.block_icons",)),
     # the colour codes of WireViz, read in one place (the colours of a pigtail code are checked
@@ -189,6 +191,11 @@ IO: dict[str, tuple[str, str]] = {
     "hds.block_icons": (
         "A picture name of `config/types.json`; a team SVG file in `config/icons/`",
         "`Picture`: the polylines of a block type picture, or why it cannot be used",
+    ),
+    "hds.file_names": (
+        "A name that becomes a file or folder name (a harness, a library device, a kind)",
+        "The Windows device name it stands for (CON, AUX, NUL...), and a message that says why "
+        "it is refused, with another name",
     ),
     "hds.block_outputs": (
         "The block diagram (`Diagram`)",

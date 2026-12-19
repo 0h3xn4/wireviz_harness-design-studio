@@ -99,6 +99,7 @@ from typing import Any
 
 from hds.block_icons import FILE_PATTERN, SHIPPED_PICTURES, check_icon
 from hds.colours import COLOUR_HEX
+from hds.file_names import device_name_message, windows_device
 
 TYPES_FILE = "types.json"  # in the config folder of a project
 TYPES_LABEL = f"config/{TYPES_FILE}"
@@ -1266,12 +1267,21 @@ def item(types: Types, section: str, key: str) -> Item | None:
     return next((x for x in _items(types, section) if x.key == key), None)
 
 
+def _check_folder_name(section: str, key: str) -> None:
+    """A new model or harness kind is also a folder name (`config/kinds/<kind>/`): refuse one
+    that Windows keeps for a device. A types.json that holds one already still opens."""
+    if section in ("models", "harness_kinds") and windows_device(key) is not None:
+        raise TypesError(f"{section}.{key}: {device_name_message(key)}")
+
+
 def put(types: Types, section: str, new: Item) -> Types:
     """The types with the entry `new` of `section`: in place of the entry of the same key, else
     added at the end. The key is checked as a name of the section."""
     check_name(f"{section}.{new.key}", new.key, kind=section in ("models", "harness_kinds"))
     items = list(_items(types, section))
     keys = [x.key for x in items]
+    if new.key not in keys:
+        _check_folder_name(section, new.key)
     if new.key in keys:
         items[keys.index(new.key)] = new
     else:
@@ -1319,6 +1329,8 @@ def rename(types: Types, section: str, old: str, new: str) -> Types:
     check_name(f"{section}.{new}", new, kind=section in ("models", "harness_kinds"))
     if new == old:
         return types
+    if item(types, section, new) is None:
+        _check_folder_name(section, new)
     if item(types, section, new) is not None:
         out = remove(types, section, old)
     else:

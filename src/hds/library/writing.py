@@ -25,6 +25,7 @@ from hds.library.reading import (
     LibraryError,
     changed,
     check_name,
+    check_new_entry,
     device_connector_name,
     drift,
     entry_device,
@@ -146,6 +147,7 @@ def save_entry(
     that WireViz refuses is reported."""
     name = check_name(name or connector)
     folder = Path(folder)
+    check_new_entry(folder, name)
     entry = entry_doc(doc, connector)
     taken = [folder / f"{name}{s}" for s in ENTRY_SUFFIXES if (folder / f"{name}{s}").exists()]
     if taken and not replace_entry:
@@ -378,6 +380,7 @@ def save_cable(
     back as a library entry before this returns. Returns the files written."""
     name = check_name(name or cable)
     folder = Path(folder)
+    check_new_entry(folder, name)
     entry = cable_doc(doc, cable)
     taken = [folder / f"{name}{s}" for s in ENTRY_SUFFIXES if (folder / f"{name}{s}").exists()]
     if taken and not replace_entry:

@@ -17,6 +17,7 @@ from typing import Any, NoReturn
 
 from hds.adapter import load_harness
 from hds.drc import SIDE_WORDS, PartSide, changed_side, differences, part_of, side_hash
+from hds.file_names import device_name_message, windows_device
 from hds.meta import ConnectorMeta, PinMeta, WireMeta
 from hds.yaml_writer import HarnessDoc, normalise
 
@@ -348,6 +349,17 @@ def check_name(name: str) -> str:
             f"'{name}' cannot be an entry name: use letters, digits, _ + - and dots inside."
         )
     return name
+
+
+def check_new_entry(folder: Path, name: str) -> None:
+    """Raise `LibraryError` when the library `folder` has no entry `name` yet and the name is one
+    that Windows keeps for a device (`AUX` becomes `AUX.yml`, which Windows does not open as a
+    file). An entry of that name that exists (made on Linux before) can still be changed."""
+    if windows_device(name) is None:
+        return
+    if any((Path(folder) / f"{name}{s}").is_file() for s in ENTRY_SUFFIXES):
+        return
+    raise LibraryError(device_name_message(name, f"{name}.yml"))
 
 
 # The WireViz lists of a connector with one value per pin.

@@ -34,7 +34,12 @@ search boxes and the column headings) repeated at the top of every page:
   after *Colour* gives the name of the colour code in the words of WireViz (`GNYE`:
   green/yellow) on the WireViz colour of the code (its first colour) as the background; *Cut
   list* and *Pin matrix* have it too. The colour names and the blocks of *Pin matrix* come from
-  `hds.pin_matrix`, the rows of the Workbench.
+  `hds.pin_matrix`, the rows of the Workbench. When a connector's factory pigtail leads are
+  spliced to the harness wires (sidecar `pigtail` and `pigtail_splice`), the column *Pigtail
+  lead* after *Colour name* gives the colour of the lead at each spliced end (`Brown (BN)`,
+  `to fill in` when the code gives the pin none; empty at the other ends), so that the bench
+  does not match a lead to a wire by colour (HF6-01); *Cut list* has it too, naming each
+  spliced end (`ADCS_J2.2: Brown (BN)`). Without such a connector the column is not there.
 - *Pin matrix*: one block per connector and splice (in the order of *Production*), with a
   heading row that names the far ends, and a row under it with a column pair (pin, pin label)
   for each far connector or splice (and `open end`). Then one row per wire at each pin where
@@ -97,10 +102,11 @@ search boxes and the column headings) repeated at the top of every page:
   termination` names the connectors with a wired pin that has no termination, its reference
   always `to fill in`), then a block per splice and joint: its count of wires with the limit of
   the team (`joint-wire-count not checked` without `max_wires_per_joint`), its reference and its
-  location (always `to fill in`: WireViz holds none); then the review list once, a row per item
-  of `splice_checks` that names all the splices and joints, with an empty column *Done*. Its
-  `to fill in` cells count on *Start here* (the locations for manufacture) and are listed on
-  *Review*.
+  location (always `to fill in`: WireViz holds none; the row `pigtail_splice` of the connectors
+  with spliced pigtail leads has its location `to fill in` too, HF6-01); then the review list
+  once, a row per item of `splice_checks` that names all the splices and joints, with an empty
+  column *Done*. Its `to fill in` cells count on *Start here* (the locations for manufacture)
+  and are listed on *Review*.
 - *Requirements* (only when an item of the harness names a requirement ID: sidecar `reqs` of the
   harness, a connector or a wire; else the sheet is not there, roadmap R20): one row per ID of
   each item, in the order of the sidecar: the harness file, the requirement ID, its title in
@@ -176,6 +182,7 @@ from hds.ods.odf import (
     column,
     write_ods,
 )
+from hds.pigtail import colour_text, pin_number
 from hds.pin_matrix import NOT_CONNECTED, colour_name
 from hds.pin_matrix import blocks as matrix_blocks
 from hds.pin_rows import natural_key
@@ -185,10 +192,12 @@ from hds.reqs import KnownRequirements, RequirementsError, load_requirements
 from hds.vocabulary import SHIPPED, Types
 from hds.workmanship import (
     CONNECTOR_TERMINATION,
+    PIGTAIL_SPLICE,
     node_kind,
     node_termination,
     nodes,
     processes,
+    reference,
     wires_at,
     wires_text,
     workmanship,
@@ -261,7 +270,7 @@ MANUFACTURE = frozenset({
     "Length to (far end)", "Length to (A)", "Length to (B)", "Cut length [mm] (rear to rear)",
     "Strip (here) [mm]", "Strip A [mm]", "Strip B [mm]", "Label", "Shield end (here)",
     "Shield end (far end)", "Qty", "P/N", "Termination", "Contact part", "Crimp tool",
-    "Location",
+    "Location", "Pigtail lead",
 })  # fmt: skip
 NOT_CHECKED_BY = re.compile(r"config/[\w./-]+?\.(?:json|csv)")
 SIDECAR_DATA = "sidecar data"
@@ -277,13 +286,18 @@ PRODUCTION_HEAD = (
     "Shield end (far end)", "Strip (here) [mm]", "Done",
 )  # fmt: skip
 PRODUCTION_WIDTHS = (14, 24, 14, 22, 22, 14, 22, 16, 22, 20, 20, 20, 30, 30, 18, 12)
-PRODUCTION_SEARCH = (1, 2, 3, 11)  # Signal, Wire, Goes to, Label
+PRODUCTION_SEARCHED = ("Signal", "Wire", "Goes to", "Label")
+# The column after Colour name on Production and Cut list when a connector of the harness has
+# spliced pigtail leads (HF6-01): the colour of the factory lead, as on the 5.3 harness sheet.
+LEAD = "Pigtail lead"
+LEAD_WIDTH = 22
+LEAD_AFTER = COLOUR_NAME
 CUT_HEAD = (
     "Wire", "Cable", "Colour", COLOUR_NAME, "Gauge", LENGTH, "Length to (A)",
     "Length to (B)", CUT_LENGTH, "Strip A [mm]", "Strip B [mm]", "From (A)", "To (B)", "Label",
 )  # fmt: skip
 CUT_WIDTHS = (16, 14, 14, 22, 16, 22, 20, 20, 24, 16, 16, 22, 22, 24)
-CUT_SEARCH = (1, 11, 12, 13)  # Cable, From (A), To (B), Label (A holds the word Search:)
+CUT_SEARCHED = ("Cable", "From (A)", "To (B)", "Label")  # (A holds the word Search:)
 # Pin matrix: the columns of each pin, then a pair of columns for each far connector.
 MATRIX_HEAD = ("Pin", "Pin label", "Wire", "Colour", COLOUR_NAME, "Gauge", LENGTH)
 MATRIX_WIDTHS = (14, 24, 16, 14, 22, 16, 22)
@@ -417,6 +431,64 @@ def colour_style(code: str | None) -> Style:
 def _colour_cells(code: str | None) -> tuple[Cell, Cell]:
     """The colour code (`to fill in` when there is none) and the colour name cells of a wire."""
     return _cell(_or_fill(code)), Cell(colour_name(code), colour_style(code) if code else CELL)
+
+
+def spliced_end(c: ConnectorView | None) -> bool:
+    """True when `c` has a pigtail colour code whose factory leads the bench splices to the
+    harness wires (sidecar pigtail and pigtail_splice, R104 TPL-04)."""
+    return c is not None and bool(c.meta.pigtail and c.meta.pigtail_splice)
+
+
+def has_leads(view: HarnessView) -> bool:
+    """True when a connector of the harness has spliced pigtail leads (`spliced_end`): the 5.3
+    harness sheet, Production and Cut list then have the column Pigtail lead (TPL-04, HF6-01)."""
+    return any(spliced_end(c) for c in view.connectors())
+
+
+def lead_colour(view: HarnessView, c: ConnectorView, pin: str) -> str | None:
+    """The colour code of the factory lead on pin `pin` of `c` (its pigtail colour code); None
+    when the code is not a code of the project or gives the pin no colour."""
+    code = view.config.types.colour_code(c.meta.pigtail)
+    n = pin_number(pin)
+    return code.colour(n) if code is not None and n is not None else None
+
+
+def _lead_cell(view: HarnessView, c: ConnectorView, pin: str) -> Cell:
+    """The Pigtail lead cell of a Production row at a spliced end: the lead colour in words with
+    its code (`Brown (BN)`) on the colour of the lead; `to fill in` when the code gives none."""
+    code = lead_colour(view, c, pin)
+    text = colour_text(code)
+    return Cell(text, colour_style(code)) if text else _cell(TO_FILL)
+
+
+def leads_text(view: HarnessView, w: WireView) -> tuple[str, bool]:
+    """The leads of the spliced ends of a wire, `ADCS_J2.2: Brown (BN)` (`; ` between two), and
+    whether one reads `to fill in`; ("", False) when no end of the wire is spliced."""
+    parts, missing = [], False
+    for cid, pin in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
+        c = view.connector(cid) if cid is not None else None
+        if c is None or pin is None or not spliced_end(c):
+            continue
+        text = colour_text(lead_colour(view, c, pin))
+        missing = missing or not text
+        parts.append(f"{_end_text(cid, pin)}: {text or TO_FILL}")
+    return "; ".join(parts), missing
+
+
+def lead_rows(view: HarnessView) -> list[tuple[str, str, str, str, str]]:
+    """The spliced pigtail leads of the harness for the PDF for print (HF6-01): one row per wire
+    end on a spliced connector (natural order of connector and pin), with the connector, the pin,
+    the lead colour, the harness wire and its colour (`to fill in` for a missing colour)."""
+    at = wire_ends(view)
+    rows = []
+    for c in sorted(view.connectors(), key=lambda x: natural_key(x.id)):
+        if not spliced_end(c):
+            continue
+        for p in c.pins:
+            for w, _end in at.get((c.id, p), []):
+                lead = colour_text(lead_colour(view, c, p)) or TO_FILL
+                rows.append((c.id, p, lead, w.id, colour_text(w.colour) or TO_FILL))
+    return rows
 
 
 def _wire_key(w: WireView) -> tuple[object, ...]:
@@ -795,6 +867,7 @@ def _wire_row(
     end: str,
     shielded: frozenset[str],
     emc: bool,
+    leads: bool = False,
 ) -> tuple[Cell, ...]:
     far_cid, far_pin = (w.to_connector, w.to_pin) if end == "a" else (w.from_connector, w.from_pin)
     far = view.connector(far_cid) if far_cid is not None else None
@@ -817,7 +890,10 @@ def _wire_row(
         _shield_end(view, w, "b" if end == "a" else "a", shielded),
         _or_fill(strip),
     )
-    cells = (*_cells(first), *_colour_cells(w.colour), *_cells(rest))
+    lead: tuple[Cell, ...] = ()
+    if leads:  # the lead of a spliced end here; an empty cell at the other ends (HF6-01)
+        lead = (_lead_cell(view, here, pin) if spliced_end(here) else Cell("", CELL),)
+    cells = (*_cells(first), *_colour_cells(w.colour), *lead, *_cells(rest))
     cells += (Cell("", CELL),)  # Done: an empty box to tick by hand
     if emc:
         cells += _cells((_or_fill(w.meta.emc_class),))
@@ -853,6 +929,7 @@ def production_body(view: HarnessView) -> Body:
     at = wire_ends(view)
     shielded = _shielded(view)
     emc = has_emc_class(view)
+    leads = has_leads(view)
     body: Body = []
     for c in sorted(view.connectors(), key=lambda x: (x.is_splice, natural_key(x.id))):
         body.append((Cell(connector_heading(view, c), BAND),))
@@ -867,7 +944,7 @@ def production_body(view: HarnessView) -> Body:
             if not ends:
                 body.append(_plain_row(p, signal, NOT_CONNECTED))
             for w, end in ends:
-                body.append(_wire_row(view, c, p, w, end, shielded, emc))
+                body.append(_wire_row(view, c, p, w, end, shielded, emc, leads))
         _close_run(body, spare)
     return body
 
@@ -911,6 +988,7 @@ def cut_length_mm(w: WireView, a: ConnectorView | None, b: ConnectorView | None)
 
 
 def cut_list_body(view: HarnessView) -> Body:
+    leads = has_leads(view)
     body: Body = []
     for w in sorted(view.wires(), key=_wire_key):
         a = view.connector(w.from_connector) if w.from_connector is not None else None
@@ -927,7 +1005,11 @@ def cut_list_body(view: HarnessView) -> Body:
             _end_text(w.to_connector, w.to_pin),
             _wire_label(w),
         )
-        body.append((*_cells((w.id, w.cable)), *_colour_cells(w.colour), *_cells(values)))
+        lead: tuple[Cell, ...] = ()
+        if leads:  # the leads of its spliced ends, `ADCS_J2.2: Brown (BN)` (HF6-01)
+            text, missing = leads_text(view, w)
+            lead = (Cell(text, FILL if missing else CELL),)
+        body.append((*_cells((w.id, w.cable)), *_colour_cells(w.colour), *lead, *_cells(values)))
     return body
 
 
@@ -1395,8 +1477,9 @@ def workmanship_body(view: HarnessView) -> Body:
     refs = wk.references
     rows: Body = [(Cell(PROCESSES_BAND, BAND),)]
     for process, item in processes(view, refs):
-        ref = TO_FILL if process == CONNECTOR_TERMINATION else _or_fill(refs.get(process))
-        rows.append(_cells((item, process, ref, "", "")))
+        ref = TO_FILL if process == CONNECTOR_TERMINATION else _or_fill(reference(refs, process))
+        where = TO_FILL if process == PIGTAIL_SPLICE else ""  # WireViz holds no splice place
+        rows.append(_cells((item, process, ref, where, "")))
     wires = view.wires()
     found = nodes(view)
     for c in found:
@@ -1546,6 +1629,22 @@ def provenance_body(view: HarnessView) -> Body:
 # ---- the workbook -------------------------------------------------------------------------------
 
 
+def with_lead(
+    items: tuple[Any, ...], view: HarnessView, head: tuple[str, ...] | None = None
+) -> tuple[Any, ...]:
+    """The headings (or, with the headings `head`, the widths) of Production or Cut list with
+    the column Pigtail lead after Colour name when the harness has spliced leads (HF6-01)."""
+    if not has_leads(view):
+        return items
+    at = (head if head is not None else items).index(LEAD_AFTER) + 1
+    return (*items[:at], LEAD_WIDTH if head is not None else LEAD, *items[at:])
+
+
+def searched(head: Sequence[str], names: Sequence[str]) -> tuple[int, ...]:
+    """The columns of `head` with a search box: those named `names`."""
+    return tuple(head.index(n) for n in names)
+
+
 def plan_workbook(view: HarnessView, overview: str | None = None) -> Workbook:
     """The sheets of the plan. `overview`: the file of the connection overview PDF that the
     export writes next to the plan (R102), named on the harness sheet; None for none."""
@@ -1561,21 +1660,26 @@ def plan_workbook(view: HarnessView, overview: str | None = None) -> Workbook:
     pinout_head = (*PINOUT_HEAD, *pin_row)
     emc = (EMC_CLASS,) if has_emc_class(view) else ()
     emc_width = (EMC_CLASS_WIDTH,) if emc else ()
-    production_head = (*PRODUCTION_HEAD, *emc)
+    production_head = with_lead((*PRODUCTION_HEAD, *emc), view)
+    production_widths = with_lead((*PRODUCTION_WIDTHS, *emc_width), view, PRODUCTION_HEAD)
+    cut_head = with_lead(CUT_HEAD, view)
+    cut_widths = with_lead(CUT_WIDTHS, view, CUT_HEAD)
     labels_head = (*LABELS_HEAD, *emc)
     matrix, matrix_widths = matrix_head(view)
     middle: tuple[tuple[Sheet, Sequence[str]], ...] = (
         (_sheet(
-            view, PRODUCTION, production_head, (*PRODUCTION_WIDTHS, *emc_width),
-            PRODUCTION_SEARCH, production_body(view), LENGTH_NOTE, breaks=True,
+            view, PRODUCTION, production_head, production_widths,
+            searched(production_head, PRODUCTION_SEARCHED), production_body(view), LENGTH_NOTE,
+            breaks=True,
         ), production_head),
         (_sheet(
             view, PIN_MATRIX, matrix, matrix_widths, MATRIX_SEARCH, pin_matrix_body(view),
             LENGTH_NOTE, breaks=True,
         ), matrix),
         (_sheet(
-            view, CUT_LIST, CUT_HEAD, CUT_WIDTHS, CUT_SEARCH, cut_list_body(view), CUT_NOTE,
-        ), CUT_HEAD),
+            view, CUT_LIST, cut_head, cut_widths, searched(cut_head, CUT_SEARCHED),
+            cut_list_body(view), CUT_NOTE,
+        ), cut_head),
         (_sheet(
             view, BOM, head, bom_widths, bom_search,
             [_cells(row) for row in bom_rows] + bom_extra(view, head),

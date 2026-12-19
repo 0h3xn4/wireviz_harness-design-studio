@@ -20,6 +20,7 @@ from hds.library.reading import (
     Device,
     LibraryError,
     check_name,
+    check_new_entry,
     device_connector_name,
     entry_hash,
     find_device,
@@ -459,6 +460,7 @@ def save_device(
     written."""
     name = check_name(name)
     folder = Path(library_dir)
+    check_new_entry(folder, name)
     doc = device_doc(connectors)
     taken = [folder / f"{name}{s}" for s in ENTRY_SUFFIXES if (folder / f"{name}{s}").exists()]
     if taken and not replace_device:
@@ -607,6 +609,7 @@ def add_device_port(
     folder = Path(library_dir)
     path = device_file(folder, name)
     if path is None:
+        check_new_entry(folder, name)
         cid = (connector or "").strip() or f"{DEFAULT_PREFIX}1"
         pins = tuple(DevicePin(p) for p in PORT_PINS)
         doc = device_doc([DeviceConnector(cid, interface=interface, pins=pins)])

@@ -36,7 +36,7 @@ from hds.config import (
     reviewed_parts,
     role_map,
 )
-from hds.files import FileLock, LockInfo, disk_message
+from hds.files import DeviceNameError, FileLock, LockInfo, check_new_file, disk_message
 from hds.gui import strings as S
 from hds.gui import tool_import_gui, untitled, window_base
 from hds.gui.a11y import name_controls
@@ -574,6 +574,11 @@ class FileCommands(WindowBase):
         p = Path(path)
         if p.suffix.lower() not in (".yml", ".yaml"):
             p = p.with_name(p.name + ".yml")
+        try:
+            check_new_file(p)  # CON.yml, AUX.yml...: before the lock file is made
+        except DeviceNameError as exc:
+            self.show_error(S.CANNOT_SAVE.format(name=p.name, error=exc.strerror))
+            return False
         return self._save_to(p)
 
     def _save_to(self, path: Path) -> bool:
