@@ -14,8 +14,9 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QGuiApplication, QImage, QKeySequence
+from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QImage, QKeySequence
 from PySide6.QtWidgets import (
+    QComboBox,
     QFileDialog,
     QInputDialog,
     QLabel,
@@ -296,6 +297,12 @@ class EditorActions(DiagramFileCommands):
         self.fill_link_types()
         self.link_type.setAccessibleName(S.BLK_LINK_TYPE)
         self.link_type.setToolTip(S.BLK_LINK_TYPE)
+        # the menu twins of the two choices of the toolbar, so the keyboard reaches them from
+        # the Diagram menu too (A11Y-05)
+        self.show_menu = self._choice_menu(S.BLK_SHOW, self.show_model, "block_menu_show")
+        self.link_type_menu = self._choice_menu(
+            S.BLK_LINK_TYPE, self.link_type, "block_menu_link_type"
+        )
         self.add_menu = QMenu(S.BLK_MENU_ADD, self)
         self.add_menu.setObjectName("block_menu_add")
         for key in (
@@ -417,10 +424,36 @@ class EditorActions(DiagramFileCommands):
             act.setChecked(hl is not None and hl.kind == kind)
             menu.addAction(act)
 
+    def _choice_menu(self, title: str, box: QComboBox, name: str) -> QMenu:
+        """A submenu that offers the choices of `box` (filled when it opens) and picks one as
+        the box would (`activated`, so the box's own reaction runs)."""
+        menu = QMenu(title, self)
+        menu.setObjectName(name)
+
+        def fill() -> None:
+            menu.clear()
+            group = QActionGroup(menu)
+            for i in range(box.count()):
+                act = menu.addAction(box.itemText(i))
+                act.setCheckable(True)
+                act.setChecked(i == box.currentIndex())
+                group.addAction(act)
+                act.triggered.connect(lambda _on=False, k=i: self._choose(box, k))
+
+        menu.aboutToShow.connect(fill)
+        return menu
+
+    @staticmethod
+    def _choose(box: QComboBox, index: int) -> None:
+        box.setCurrentIndex(index)
+        box.activated.emit(index)
+
     def fill_menu(self, menu: QMenu) -> None:
         """Put the actions of the diagram into `menu` (the Diagram menu of the Workbench)."""
         menu.addMenu(self.add_menu)
         menu.addMenu(self.highlight_menu)
+        menu.addMenu(self.show_menu)
+        menu.addMenu(self.link_type_menu)
         menu.addSeparator()  # the submenus apart from Undo (VIS2-11)
         for key in self.MENU:
             if key is None:

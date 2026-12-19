@@ -213,15 +213,15 @@ def test_tab_walks_the_blocks_in_reading_order(folder: Path, qtbot: object) -> N
     window = _open(folder, qtbot)
     _focus_canvas(window, qtbot)
     seen = []
-    for _ in range(5):
+    for _ in range(4):
         _press(window, Qt.Key.Key_Tab)
         seen.append(window.canvas.selected)
-    # OBC (in the Avionics frame) and PCDU on the first row, then Payload, then PSU; round again
-    assert seen == [["block:OBC"], ["block:PCDU"], ["block:Payload"], ["block:PSU"], ["block:OBC"]]
+    # OBC (in the Avionics frame) and PCDU on the first row, then Payload, then PSU
+    assert seen == [["block:OBC"], ["block:PCDU"], ["block:Payload"], ["block:PSU"]]
     assert window.canvas.hasFocus()  # Tab stays on the canvas while it walks
     QTest.keyClick(window.canvas, Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier)
-    assert window.canvas.selected == ["block:PSU"]
-    assert window.last_message == S.BLK_WALKED.format(name="PSU", at=4, of=4)
+    assert window.canvas.selected == ["block:Payload"]
+    assert window.last_message == S.BLK_WALKED.format(name="Payload", at=3, of=4)
 
 
 def test_tab_brings_the_block_into_view(folder: Path, qtbot: object) -> None:

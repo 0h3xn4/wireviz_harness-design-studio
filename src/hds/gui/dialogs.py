@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
 
 from hds.drc.parts import generic_first, is_generic
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import announce, name_controls, text_changed
 from hds.gui.commands import DocStore
 from hds.gui.icons import icon
 from hds.gui.theme import current_theme
@@ -131,8 +131,16 @@ class NoteLabel(QLabel):
         self._follow_text()
 
     def setText(self, text: str) -> None:
+        changed = text != self.text()
         super().setText(text)
         self._follow_text()
+        if changed and self.isVisible():
+            text_changed(self)
+            # a result in a window of its own (Export, Project report…) is said aloud; the
+            # notes of the main window change with each selection, the canvas and the status
+            # bar say those (A11Y-03)
+            if isinstance(self.window(), QDialog):
+                announce(self, text)
 
     def clear(self) -> None:
         super().clear()

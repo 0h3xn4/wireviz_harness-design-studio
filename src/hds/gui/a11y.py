@@ -28,7 +28,7 @@ fields."""
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent, QAccessibleEvent, QKeyEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
@@ -205,6 +205,23 @@ def _follow_empty_choices(combo: QComboBox) -> None:
     for change in (model.rowsInserted, model.modelReset, model.dataChanged):
         change.connect(name_empty)
     name_empty()
+
+
+# ---- announcements (A11Y-03) ---------------------------------------------------------------------
+
+
+def announce(widget: QWidget, text: str) -> None:
+    """Ask a screen reader to say `text` (politely: after what it is saying), for a result or
+    a refusal that appears in a label or the status bar without the focus moving there."""
+    if text.strip() and widget.isVisible():
+        event = QAccessibleAnnouncementEvent(widget, text)
+        event.setPoliteness(QAccessible.AnnouncementPoliteness.Polite)
+        QAccessible.updateAccessibility(event)
+
+
+def text_changed(widget: QWidget) -> None:
+    """Tell a screen reader that the text (the name) of `widget` changed."""
+    QAccessible.updateAccessibility(QAccessibleEvent(widget, QAccessible.Event.NameChanged))
 
 
 # ---- Tab and tables (A11Y-01) --------------------------------------------------------------------
