@@ -27,8 +27,10 @@ fields."""
 
 from __future__ import annotations
 
+from functools import partial
+
 from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
@@ -225,12 +227,12 @@ def mark_sheet(view: QTableView, hint: str = "") -> None:
 
 
 class _LeaveSheet(QObject):
-    """Ctrl+Tab and Ctrl+Shift+Tab move the focus out of a sheet (before any window shortcut
-    on the same keys)."""
+    """A Ctrl+Tab or Ctrl+Shift+Tab key press that reached a sheet moves the focus out of it. The
+    shortcuts of `keyboard_tables` take the keys first; this is the way when a shortcut of the
+    platform or of the window takes them instead."""
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        kind = event.type()
-        if kind not in (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride):
+        if event.type() != QEvent.Type.KeyPress:
             return False
         if not isinstance(event, QKeyEvent) or not isinstance(watched, QTableView):
             return False
@@ -241,12 +243,17 @@ class _LeaveSheet(QObject):
         ):
             return False
         event.accept()
-        if kind == QEvent.Type.KeyPress:
-            forward = event.key() == Qt.Key.Key_Tab and not (
-                event.modifiers() & Qt.KeyboardModifier.ShiftModifier
-            )
-            leave_table(watched, forward)
+        forward = event.key() == Qt.Key.Key_Tab and not (
+            event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+        )
+        leave_table(watched, forward)
         return True
+
+
+def _leave_by(shortcut: QShortcut, forward: bool) -> None:
+    view = shortcut.parent()
+    if isinstance(view, QTableView):
+        leave_table(view, forward)
 
 
 _LEAVE = _LeaveSheet()
@@ -285,6 +292,11 @@ def keyboard_tables(widget: QWidget) -> None:
     if sheet and not widget.property("hds_sheet_keys"):
         widget.setProperty("hds_sheet_keys", True)
         widget.installEventFilter(_LEAVE)
+        for keys, forward in (("Ctrl+Tab", True), ("Ctrl+Shift+Tab", False)):
+            # a shortcut of the sheet and its cell editors, before the Ctrl+Tab of QTabWidget
+            shortcut = QShortcut(QKeySequence(keys), widget)
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(partial(_leave_by, shortcut, forward))
 
 
 def unnamed(root: QWidget) -> list[QWidget]:
