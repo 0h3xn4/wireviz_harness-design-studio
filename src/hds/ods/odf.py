@@ -22,7 +22,9 @@ the writer of HDS 5.3 (`core/outputs/ods.py`) without links. A cell can span col
 (`Cell.span`: the cells it covers are written as covered cells) and hold a formula
 (`Cell.formula`, OpenFormula as LibreOffice writes it, such as `[.B1]&" "&[.B2]`): the cell then
 holds the formula and its value, which the caller works out, so a reader that does not calculate
-shows the same value. A run of empty cells without a style is written once with a repeat count."""
+shows the same value. The heading rows hold no formula: LibreOffice shows 0 for a formula there,
+on screen and on paper (VIS4-02). A run of empty cells without a style is written once with a
+repeat count."""
 
 from __future__ import annotations
 
@@ -390,6 +392,13 @@ def _check_heading_and_breaks(sh: Sheet, name: str, n: int) -> None:
         raise ValueError(f"{name}: the page breaks {sh.breaks!r} are not rising rows of the sheet")
     if head is not None and any(head[0] < b <= head[1] for b in sh.breaks):
         raise ValueError(f"{name}: a page break {sh.breaks!r} is inside the heading rows")
+    for r in range(head[0], head[1] + 1) if head is not None else ():
+        for c, cell in enumerate(sh.rows[r] if r < len(sh.rows) else ()):
+            if cell is not None and cell.formula:
+                raise ValueError(
+                    f"{name}, cell {column(c)}{r + 1}: a formula in the heading rows, which "
+                    "LibreOffice shows as 0; write its value"
+                )
     f = sh.freeze_rows
     if isinstance(f, bool) or not isinstance(f, int) or not 0 <= f <= n:
         raise ValueError(f"{name}: {f!r} frozen rows are not rows of the sheet")

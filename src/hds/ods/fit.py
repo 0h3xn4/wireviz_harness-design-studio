@@ -9,9 +9,11 @@ them, and a print or a PDF of the whole file then draws a long cell over the row
 
 The width of a text is worked out from the character widths of Liberation Sans, the default font
 of a LibreOffice sheet (the same widths as Arial and Helvetica, in 1/1000 of the font size), at
-10 pt. A character outside the table counts as wide. The estimate errs on the long side (`SLACK`),
-so a row is at most a little too tall, never too short. The line heights are those LibreOffice
-gives a row of 10 pt text."""
+10 pt or at the size given. A character outside the table counts as wide. The estimate errs on the
+long side (`SLACK`), so a row is at most a little too tall, never too short. The line heights are
+those LibreOffice gives a row of 10 pt text, in proportion for a larger font. The plan sheets use
+the same widths for their columns (`word_mm`: a column as wide as the longest word of its heading,
+VIS4-12)."""
 
 from __future__ import annotations
 
@@ -47,34 +49,44 @@ def _char(c: str) -> int:
     return 556 if n < 0x250 else _WIDE  # Latin letters as an average letter; arrows, signs wide
 
 
-def text_mm(text: str, bold: bool = False) -> float:
-    """The printed width of `text` on one line, in mm."""
+def text_mm(text: str, bold: bool = False, size_pt: float = 10) -> float:
+    """The printed width of `text` on one line, in mm, at `size_pt`."""
     units = sum(_char(c) for c in text)
-    return units / 1000 * SIZE_MM * SLACK * (BOLD if bold else 1.0)
+    return units / 1000 * SIZE_MM * size_pt / 10 * SLACK * (BOLD if bold else 1.0)
 
 
-def lines(text: str, width_mm: float, bold: bool = False) -> int:
+def word_mm(text: str, bold: bool = False, size_pt: float = 10) -> float:
+    """The width a cell needs so that no word of `text` breaks: its longest word (between
+    spaces, so that `PWR-RET` stays on one line too) and the room the cell keeps from its
+    borders, in mm."""
+    words = text.split()
+    return max((text_mm(w, bold, size_pt) for w in words), default=0.0) + PADDING_MM
+
+
+def lines(text: str, width_mm: float, bold: bool = False, size_pt: float = 10) -> int:
     """The lines `text` takes in a wrapped cell `width_mm` wide: each line of the text breaks
     after a space or a hyphen, and a word longer than the cell breaks anywhere."""
-    room = max(width_mm - PADDING_MM, SIZE_MM)
+    room = max(width_mm - PADDING_MM, SIZE_MM * size_pt / 10)
     total = 0
     for paragraph in text.split("\n"):
         count, used = 1, 0.0
         for word in re.findall(r"[^ -]*[ -]*|.+", paragraph):
             if not word:
                 continue
-            w = text_mm(word.rstrip(" "), bold)  # a space at the end of a line takes no room
+            # a space at the end of a line takes no room
+            w = text_mm(word.rstrip(" "), bold, size_pt)
             if used and used + w > room:
                 count, used = count + 1, 0.0
             if w > room:  # a word longer than the cell breaks at the edge
                 count += math.ceil(w / room) - 1
                 used = w - (math.ceil(w / room) - 1) * room
             else:
-                used += text_mm(word, bold)
+                used += text_mm(word, bold, size_pt)
         total += count
     return total
 
 
-def height_mm(n: int) -> float:
-    """The height of a row of `n` lines of 10 pt text, in mm."""
-    return round(FIRST_LINE_MM + max(n - 1, 0) * NEXT_LINE_MM, 2)
+def height_mm(n: int, size_pt: float = 10) -> float:
+    """The height of a row of `n` lines of text at `size_pt` (10 pt by default), in mm."""
+    scale = max(size_pt, 10) / 10
+    return round((FIRST_LINE_MM + max(n - 1, 0) * NEXT_LINE_MM) * scale, 2)
