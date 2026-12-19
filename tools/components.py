@@ -102,6 +102,11 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.standards",  # a config folder saved as a team standard, and applied again
         ),
     ),
+    # the connection overview of a harness (roadmap R102, the second exception of rule 1): the
+    # nodes and grouped lines from the view, with the item numbers and labels of the plan
+    ("overview", ("hds.overview",)),
+    # the connection overview as a PDF page per harness, with the PDF writer of the block diagram
+    ("overview pdf", ("hds.overview_pdf",)),
     # the block diagram of now against a Git revision (an .ods sheet), and the marks of those
     # changes on its drawing (roadmap R73): above the drawing
     ("plan changes", ("hds.block_changes",)),
@@ -163,6 +168,15 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram (`Diagram`)",
         "The drawing (SVG, PNG, a PDF page) and the list of blocks and interfaces (text, CSV, "
         "`.ods`, JSON)",
+    ),
+    "hds.overview": (
+        "`HarnessView`",
+        "The connection overview: one node per connector and joint, the wires grouped by signal "
+        "(`7 x VBUS`), the places of boxes, joints, lines and labels",
+    ),
+    "hds.overview_pdf": (
+        "`HarnessView`s",
+        "The connection overview as a PDF (one A3 page per harness, with the pin faces)",
     ),
     "hds.block_outputs.base": (
         "A block, its types",

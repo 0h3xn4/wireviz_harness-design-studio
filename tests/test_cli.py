@@ -143,7 +143,7 @@ def test_plan_verifier_problems_are_exit_1(
     bench: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ods = pytest.importorskip("hds.ods")
-    monkeypatch.setattr(ods, "verify_plan", lambda path, view: ["sheet missing (test)"])
+    monkeypatch.setattr(ods, "verify_plan", lambda path, view, *_: ["sheet missing (test)"])
     assert main(["plan", str(bench), "-o", str(tmp_path / "p.ods")]) == 1
 
 

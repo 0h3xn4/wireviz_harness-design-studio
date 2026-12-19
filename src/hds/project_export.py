@@ -338,13 +338,14 @@ def export_item(
     every: bool = False,
     rules: bool = False,
     fresh: bool = False,
+    overview_pdf: bool = False,
 ) -> ItemDone:
     """Export one harness (`hds.export.export_harness`) unless its outputs are current (`every`
     exports it anyway). `force` replaces outputs changed after the last export (a filled-in plan
     is kept as a dated copy). `rules` runs the design rules and the release check of a skipped
     harness too (`--strict`, `--release`). `fresh` reads the harness again (the Workbench: files
-    may have changed since the list was made). Never raises for one harness: the problem is in
-    `error`."""
+    may have changed since the list was made). `overview_pdf`: the connection overview PDF too
+    (R102). Never raises for one harness: the problem is in `error`."""
     if not item.readable:
         return ItemDone(item, error=f"cannot be read: {'; '.join(item.notes)}")
     if not every and not item.needed:
@@ -364,6 +365,7 @@ def export_item(
             config_dir=config,
             view=None if fresh else item.view,
             force=force,
+            overview_pdf=overview_pdf,
         )
     except Exception as exc:  # one harness that fails does not stop the others
         return ItemDone(item, error=f"failed: {' '.join(str(exc).split())}")

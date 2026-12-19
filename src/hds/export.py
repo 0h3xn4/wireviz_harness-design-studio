@@ -57,7 +57,9 @@ STEP_RENDER = "diagram and BOM"
 STEP_PLAN = "harness plan"
 STEP_RULES = "design rules"
 STEP_PROVENANCE = "provenance"
+STEP_OVERVIEW = "connection overview"  # only with `overview_pdf` (roadmap R102)
 STEPS = (STEP_RENDER, STEP_PLAN, STEP_RULES, STEP_PROVENANCE)
+OVERVIEW_SUFFIX = ".overview.pdf"
 
 
 # ---- Graphviz and WireViz -----------------------------------------------------------------------
@@ -388,10 +390,13 @@ def export_harness(
     view: HarnessView | None = None,
     force: bool = False,
     progress: Callable[[str], None] | None = None,
+    overview_pdf: bool = False,
 ) -> ExportResult:
     """Export the harness `yml` (with its sidecar `meta`, default next to it, and the config
     folder) into `out_dir`: the WireViz outputs, the harness plan, the rule report and the
-    provenance file. `view` is the harness when it was read already.
+    provenance file. `view` is the harness when it was read already. `overview_pdf` also writes
+    the connection overview `<stem>.overview.pdf` (`hds.overview_pdf`, roadmap R102; off by
+    default), after the drawing, and the plan names it on its harness sheet.
 
     Without `force` the export writes nothing when an output of the last export into the
     folder was changed after it (`refused`, AUD-25). Each step that fails is reported in
@@ -436,8 +441,9 @@ def export_harness(
         # a replaced plan that people filled in is kept, never overwritten (HF3-04)
         result.kept_written = written_results(old) or 0
         result.kept = keep_old_plan(old, always=old.name in changed)
-        path = write_plan(view, old)
-        result.plan_problems = list(verify_plan(path, view))
+        overview = f"{stem}{OVERVIEW_SUFFIX}" if overview_pdf else None
+        path = write_plan(view, old, overview)
+        result.plan_problems = list(verify_plan(path, view, overview))
         plan_status = "failed" if result.plan_problems else "passed"
         return [path]
 
@@ -455,11 +461,18 @@ def export_harness(
         )
         return [txt, js]
 
+    def connection_overview() -> list[Path]:
+        from hds.overview_pdf import write_overview_pdf
+
+        return [write_overview_pdf([view], out_dir / f"{stem}{OVERVIEW_SUFFIX}").path]
+
     def provenance() -> list[Path]:
         checks = Checks(plan_status, tuple(result.plan_problems), result.rules)
         return [write_provenance(view, out_dir, result.outputs, checks)]
 
     step(STEP_RENDER, render)
+    if overview_pdf:
+        step(STEP_OVERVIEW, connection_overview)
     step(STEP_PLAN, plan)
     step(STEP_RULES, rules)
     step(STEP_PROVENANCE, provenance)
@@ -470,7 +483,9 @@ __all__ = [
     "DEFAULT_FORMATS",
     "RENDER_FORMATS",
     "NO_REVISION",
+    "OVERVIEW_SUFFIX",
     "STEPS",
+    "STEP_OVERVIEW",
     "ExportResult",
     "drawing_revision",
     "export_harness",

@@ -6,7 +6,7 @@ writes the drawing as SVG, PNG or PDF by the suffix of the file."""
 from __future__ import annotations
 
 import zlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -20,6 +20,7 @@ from hds.block_outputs.base import (
     SEP,
     SMALL_SIZE,
     ChangeMarks,
+    Drawing,
     LinkStatus,
     Text,
     _font,
@@ -139,6 +140,17 @@ def pdf_page(
         heading += SEP + f"changes since {marks.rev} marked"
     if paper not in PAPERS:
         raise ValueError(f"{paper}: the paper is one of {', '.join(PAPERS)}.")
+    return drawing_page(drawing(diagram, status, subsystem, marks), paper, heading)
+
+
+def drawing_page(
+    d: Drawing, paper: str = DEFAULT_PAPER, heading: str = ""
+) -> tuple[Image.Image, float]:
+    """A drawing on one landscape page at PDF_DPI, under its title line, fitted to the sheet
+    (a small drawing grows to at most MAX_ENLARGE), and the height of its smallest text in mm.
+    The page of the block diagram and of the connection overview of a harness (R102)."""
+    if paper not in PAPERS:
+        raise ValueError(f"{paper}: the paper is one of {', '.join(PAPERS)}.")
     w_mm, h_mm = PAPERS[paper]
     page = Image.new("RGB", (_mm(w_mm), _mm(h_mm)), PAPER)
     margin = _mm(PAGE_MARGIN)
@@ -152,7 +164,6 @@ def pdf_page(
         top += round(size * 1.3)
         draw.line((margin, top, page.width - margin, top), fill=FRAME_STROKE, width=_mm(0.25))
         top += _mm(HEADING_GAP)
-    d = drawing(diagram, status, subsystem, marks)
     room_w, room_h = page.width - 2 * margin, page.height - top - margin
     scale = min(room_w / d.width, room_h / d.height, MAX_ENLARGE * PDF_DPI / 96)
     picture = raster(d, scale)
@@ -204,30 +215,46 @@ def _pdf_text(text: str) -> bytes:
 
 
 def _pdf_bytes(image: Image.Image, title: str) -> bytes:
-    """A PDF of one page that shows `image` at PDF_DPI (Flate, lossless), with `title` in its
-    document information."""
-    w_pt, h_pt = (f"{v * 72 / PDF_DPI:.2f}" for v in image.size)
-    data = zlib.compress(image.tobytes(), 6)
-    content = f"q {w_pt} 0 0 {h_pt} 0 0 cm /Im0 Do Q".encode()
-    image_head = (
-        f"<< /Type /XObject /Subtype /Image /Width {image.width} /Height {image.height} "
-        f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length {len(data)} >>"
-    )
-    info = b"<< /Title %s /Creator %s >>" % (_pdf_text(title), _pdf_text("Harness Design Studio"))
+    """A PDF of one page that shows `image` at PDF_DPI (`pdf_document`)."""
+    return pdf_document([image], title)
+
+
+def pdf_document(images: Sequence[Image.Image], title: str) -> bytes:
+    """A PDF with one page per image, each shown at PDF_DPI (Flate, lossless), with `title` in
+    its document information. The same images and title always give the same bytes. The block
+    diagram writes one page, the connection overview one page per harness (R102)."""
+    if not images:
+        raise ValueError("a PDF has at least one page")
+    n = len(images)
+    kids = " ".join(f"{3 + 3 * k} 0 R" for k in range(n))
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w_pt} {h_pt}] "
-        f"/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>".encode(),
-        image_head.encode() + b"\nstream\n" + data + b"\nendstream",
-        f"<< /Length {len(content)} >>".encode() + b"\nstream\n" + content + b"\nendstream",
-        info,
+        f"<< /Type /Pages /Kids [{kids}] /Count {n} >>".encode(),
     ]
+    for k, image in enumerate(images):
+        w_pt, h_pt = (f"{v * 72 / PDF_DPI:.2f}" for v in image.size)
+        data = zlib.compress(image.tobytes(), 6)
+        content = f"q {w_pt} 0 0 {h_pt} 0 0 cm /Im0 Do Q".encode()
+        image_head = (
+            f"<< /Type /XObject /Subtype /Image /Width {image.width} /Height {image.height} "
+            "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode "
+            f"/Length {len(data)} >>"
+        )
+        objects += [
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w_pt} {h_pt}] "
+            f"/Resources << /XObject << /Im0 {4 + 3 * k} 0 R >> >> "
+            f"/Contents {5 + 3 * k} 0 R >>".encode(),
+            image_head.encode() + b"\nstream\n" + data + b"\nendstream",
+            f"<< /Length {len(content)} >>".encode() + b"\nstream\n" + content + b"\nendstream",
+        ]
+    objects.append(
+        b"<< /Title %s /Creator %s >>" % (_pdf_text(title), _pdf_text("Harness Design Studio"))
+    )
     out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     offsets = []
-    for n, body in enumerate(objects, 1):
+    for num, body in enumerate(objects, 1):
         offsets.append(len(out))
-        out += f"{n} 0 obj\n".encode() + body + b"\nendobj\n"
+        out += f"{num} 0 obj\n".encode() + body + b"\nendobj\n"
     xref = len(out)
     count = len(objects) + 1
     out += f"xref\n0 {count}\n0000000000 65535 f \n".encode()

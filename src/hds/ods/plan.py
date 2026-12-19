@@ -1500,11 +1500,13 @@ def provenance_body(view: HarnessView) -> Body:
 # ---- the workbook -------------------------------------------------------------------------------
 
 
-def plan_workbook(view: HarnessView) -> Workbook:
+def plan_workbook(view: HarnessView, overview: str | None = None) -> Workbook:
+    """The sheets of the plan. `overview`: the file of the connection overview PDF that the
+    export writes next to the plan (R102), named on the harness sheet; None for none."""
     from hds.ods.layout53 import MANUFACTURE_53, front_sheets  # it uses this module
 
     view = snapshot(view)  # each list of the harness once, not once per row
-    front = front_sheets(view)
+    front = front_sheets(view, overview)
     head, bom_rows = bom_table(view)
     bom_widths = [BOM_WIDTHS.get(h, BOM_WIDTH) for h in head]
     bom_search = [head.index(h) for h in BOM_SEARCH if h in head]
@@ -1584,15 +1586,17 @@ def plan_workbook(view: HarnessView) -> Workbook:
     return Workbook(f"{view.name} harness plan", sheets)
 
 
-def plan_bytes(view: HarnessView) -> bytes:
-    """The `.ods` bytes of the plan: the same view always gives the same bytes."""
-    return write_ods(plan_workbook(view))
+def plan_bytes(view: HarnessView, overview: str | None = None) -> bytes:
+    """The `.ods` bytes of the plan: the same view always gives the same bytes (`overview`: see
+    `plan_workbook`)."""
+    return write_ods(plan_workbook(view, overview))
 
 
-def write_plan(view: HarnessView, out_path: Path) -> Path:
-    """Write the harness plan of `view` to `out_path` (an `.ods`) and return the path."""
+def write_plan(view: HarnessView, out_path: Path, overview: str | None = None) -> Path:
+    """Write the harness plan of `view` to `out_path` (an `.ods`) and return the path
+    (`overview`: the file of the connection overview PDF, see `plan_workbook`)."""
     out = Path(out_path)
-    data = plan_bytes(view)
+    data = plan_bytes(view, overview)
     out.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_bytes(out, data, backup=False)
     return out

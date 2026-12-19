@@ -9,7 +9,7 @@
                               [--json | --export FILE]
     harness-design-studio plan <file.yml> [--meta PATH] [--config DIR] [-o out.ods]
     harness-design-studio export <file.yml> [--meta PATH] [--config DIR] [-o DIR] [--check]
-                                 [--strict] [--release] [--force]
+                                 [--strict] [--release] [--force] [--overview-pdf]
     harness-design-studio config <dir> [--apply-profile NAME [--reviewed]]
     harness-design-studio config <dir> [--set FILE.KEY VALUE]... [--unset FILE.KEY]...
     harness-design-studio import-parts <file> --config <dir>
