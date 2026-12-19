@@ -895,23 +895,32 @@ class _Builder:
             between = 0 <= gap < last
             more = extra if between else 0.0
             start = x + LABEL_PAD + (left + LABEL_PAD if left else 0.0) + more / 2
-            # a vertical run of a line that does not enter a joint keeps a joint radius clear
-            # of the joint column, so that its bends never sit at a joint (VIS4-08)
-            after_joints = middle is not None and gap == middle
-            before_joints = middle is not None and gap == middle - 1
-            prev, end = -math.inf, start
-            for run in channel_order(used):
-                free = not self.touches_joint(run.k)
-                at = max(start, prev + CHANNEL_GAP)
-                if free and after_joints:
-                    at = max(at, x + clear)
-                self.channel_x[run.k, gap] = prev = at
-                end = max(end, at + (clear if free and before_joints else 0.0))
+            # the joints left of the gap (after) or right of it (before)
+            side = None if middle is None else {middle: "after", middle - 1: "before"}.get(gap)
+            end = self.channels(gap, used, x, start, clear if side else 0.0, side)
             need = end - x + LABEL_PAD + more / 2
             need += right + LABEL_PAD if right else 0.0
             if between or used or left or right:
                 x += max(need, GAP_MIN + more) if between else need
         self.width = x + MARGIN
+
+    def channels(
+        self, gap: int, used: list[_Run], x: float, start: float, clear: float, side: str | None
+    ) -> float:
+        """The x of each vertical run of gap `gap` (which starts at `x`; the first run at
+        `start`), in `channel_order`; returns where the runs end. A run of a line that does not
+        enter a joint keeps `clear` (a joint radius) from the joint column on `side` (`after`:
+        the joints are left of the gap, `before`: right of it), so that its bends never sit at
+        a joint (VIS4-08)."""
+        prev, end = -math.inf, start
+        for run in channel_order(used):
+            free = not self.touches_joint(run.k)
+            at = max(start, prev + CHANNEL_GAP)
+            if free and side == "after":
+                at = max(at, x + clear)
+            self.channel_x[run.k, gap] = prev = at
+            end = max(end, at + (clear if free and side == "before" else 0.0))
+        return end
 
     def natural_height(self, plans: list[_Plan]) -> float:
         bottoms = [self.top[n.id] + self.sizes[n.id].block_h for n in self.ov.nodes]

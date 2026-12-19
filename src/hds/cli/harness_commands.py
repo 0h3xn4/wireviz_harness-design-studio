@@ -315,8 +315,7 @@ def cmd_export(args: argparse.Namespace) -> int:
 
 
 def _pdf_usage(args: argparse.Namespace) -> None:
-    """`--paper` goes with `--pdf` or `--overview-pdf` (the sheet of both, VIS4-07); `--check`
-    writes nothing, so no PDF either (R91)."""
+    """`--paper` goes with `--pdf` or `--overview-pdf`; `--check` writes no PDF (R91, VIS4-07)."""
     if args.paper is not None and not (args.pdf or args.overview_pdf):
         raise UsageError("--paper is the sheet of the PDF: give it with --pdf or --overview-pdf.")
     if args.check and args.pdf:
@@ -824,9 +823,8 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
         "--overview-pdf",
         action="store_true",
         help="also write the connection overview <file>.overview.pdf (one page, A3 unless "
-        "--paper: the wires "
-        "grouped by end pair and role class, the joints, the connector labels, item numbers "
-        "and pin faces); the plan names it",
+        "--paper: the wires grouped by end pair and role class, the joints, the connector "
+        "labels, item numbers and pin faces); the plan names it",
     )
     p.set_defaults(fn=cmd_export)
 
