@@ -296,6 +296,16 @@ class Dialog(QDialog):
         gap = theme.space(16)
         self.box.setContentsMargins(gap, gap, gap, gap)
         self.box.setSpacing(theme.space(12))
+        self.asked = False  # the questions about typed text were asked already (close_now)
+
+    def close_now(self) -> bool:
+        """Close without asking again about typed text: the caller asked (closing the
+        Workbench asks `confirm_drafts` first, HF6-17)."""
+        self.asked = True
+        try:
+            return self.close()
+        finally:
+            self.asked = False
 
     def present(self) -> None:
         self.show()

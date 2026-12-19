@@ -33,7 +33,6 @@ class PdfOption(QWidget):
         *,
         label: str = S.EXPORT_PDF,
         tip: str = S.EXPORT_PDF_TIP,
-        name: str = "export_pdf",
         paper_name: str = S.EXPORT_PDF_PAPER,
         tick_key: str | None = PDF_KEY,
         paper_key: str = PAPER_KEY,
@@ -42,10 +41,10 @@ class PdfOption(QWidget):
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         self.tick = QCheckBox(label)
-        self.tick.setObjectName(name)
+        self.tick.setObjectName("export_pdf")
         self.tick.setToolTip(tip)
         self.paper_box = QComboBox()
-        self.paper_box.setObjectName(f"{name}_paper")
+        self.paper_box.setObjectName("export_pdf_paper")
         self.paper_box.setAccessibleName(paper_name)
         self.paper_box.setToolTip(paper_name)
         self.paper_box.addItems(list(SHEETS))
@@ -78,11 +77,12 @@ class OverviewOption(PdfOption):
             parent,
             label=S.EXPORT_OVERVIEW,
             tip=S.EXPORT_OVERVIEW_TIP,
-            name="export_overview_pdf",
             paper_name=S.EXPORT_OVERVIEW_PAPER,
             tick_key=None,
             paper_key=OVERVIEW_PAPER_KEY,
         )
+        self.tick.setObjectName("export_overview_pdf")
+        self.paper_box.setObjectName("export_overview_pdf_paper")
 
 
 def pdf_done_line(sheet: SheetResult) -> str:

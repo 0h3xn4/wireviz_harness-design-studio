@@ -588,7 +588,7 @@ class TypesDialog(Dialog):
         drops it (Esc, Close, the window's X, closing the Workbench), as the Config window asks
         for a typed value."""
         typed = self.typed_prefixes()
-        if not self.isVisible() or not typed:
+        if self.asked or not self.isVisible() or not typed:
             return True
         self.present()
         items = "; ".join(f"{e.accessibleName()} {e.text().strip()!r}" for e, _set in typed)

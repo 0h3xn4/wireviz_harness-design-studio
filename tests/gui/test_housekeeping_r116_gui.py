@@ -4,7 +4,8 @@
 overview PDF beside its tick (VIS4-07 had it on the command line only, `--paper`). HF6-17 rest:
 a prefix typed in Types… and a replacement typed in Parts of the project are not dropped without
 a word: closing asks Set / Discard / Cancel, and another change of the Types window keeps a typed
-prefix. EXAMPLE data only."""
+prefix. The focus frame of a table cell (A11Y-02) no longer cuts a name that just fits its
+column ("Flight harness …" in Team standards). EXAMPLE data only."""
 
 from __future__ import annotations
 
@@ -13,7 +14,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import (
+    QApplication,
+    QStyle,
+    QStyleOptionViewItem,
+    QTableWidget,
+    QTableWidgetItem,
+)
 
 from hds.drc.parts import import_parts
 from hds.gui import export_dialog
@@ -189,3 +196,36 @@ def test_closing_the_workbench_asks_about_typed_text(
     assert not window.confirm_drafts()
     parts.ask_typed = lambda new, old: "discard"  # type: ignore[method-assign]
     assert window.confirm_drafts()
+
+
+# ---- the focus frame of a table cell ------------------------------------------------------------
+def _text_width(table: QTableWidget, row: int, focus: bool) -> int:
+    """The width the style gives the text of the cell (row, 0), with or without the focus."""
+    opt = QStyleOptionViewItem()
+    index = table.model().index(row, 0)
+    opt.rect = table.visualRect(index)
+    opt.index = index
+    opt.text = index.data()
+    opt.features |= QStyleOptionViewItem.ViewItemFeature.HasDisplay
+    if focus:
+        opt.state |= QStyle.StateFlag.State_HasFocus
+    return table.style().subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, table).width()
+
+
+def test_the_focus_frame_of_a_cell_does_not_cut_its_text(qtbot: Any) -> None:
+    """Fails before: the 2 px focus frame of a cell came on top of a column sized to its text,
+    so the focused name lost 4 px and was cut ("Flight harness …", Team standards window)."""
+    table = QTableWidget(2, 2)
+    qtbot.addWidget(table)
+    for row, text in enumerate(["Flight harness", "EGSE harness (EXAMPLE)"]):
+        table.setItem(row, 0, QTableWidgetItem(text))
+        table.setItem(row, 1, QTableWidgetItem("x"))
+    table.resizeColumnsToContents()
+    table.show()
+    table.setFocus()
+    table.setCurrentCell(0, 0)
+    QApplication.processEvents()
+    for row in (0, 1):
+        assert _text_width(table, row, True) == _text_width(table, row, False)
+    need = table.fontMetrics().horizontalAdvance("Flight harness")
+    assert _text_width(table, 0, True) >= need

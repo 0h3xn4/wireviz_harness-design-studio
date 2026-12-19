@@ -303,7 +303,7 @@ class ProjectPartsDialog(Dialog):
         replaces or drops it (Esc, Close, the window's X, closing the Workbench), as the Config
         window asks for a typed value (HF6-17)."""
         row = self.chosen()
-        if not self.isVisible() or not self.typed or row is None:
+        if self.asked or not self.isVisible() or not self.typed or row is None:
             return True
         self.present()
         answer = self.ask_typed(self._typed()[0], row.mpn or row.pn or row.part)

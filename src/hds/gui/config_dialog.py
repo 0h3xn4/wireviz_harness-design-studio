@@ -445,7 +445,7 @@ class ConfigDialog(Dialog):
     def may_close(self) -> bool:
         """True when the window can go: nothing typed and not set, or the person sets or drops
         it (Esc, Close, the window's X, closing the Workbench)."""
-        if not self.isVisible() or not self.typed:
+        if self.asked or not self.isVisible() or not self.typed:
             return True
         self.present()
         answer = self.ask_typed(self.key.currentText())
