@@ -95,19 +95,25 @@ QLineEdit QToolButton {{ background: transparent; border: none; padding: 0; min-
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{ background: {c("bg.canvas")}; color: {c("text.muted")}; border-color: {c("border.subtle")}; }}
 QLineEdit[refused="true"] {{ border: {ring} solid {c("status.critical")}; }}
 QTextEdit, QPlainTextEdit {{ background: {c("bg.surface")}; border: 1px solid {c("border.control")}; border-radius: {r_ctl}; padding: {s4} {s8}; selection-background-color: {c("accent")}; selection-color: {c("accent.text")}; }}
-QComboBox QAbstractItemView {{ background: {c("bg.raised")}; border: 1px solid {c("border.strong")}; selection-background-color: {c("bg.selected")}; selection-color: {c("text.primary")}; }}
+
 QTabWidget::pane {{ background: {c("bg.surface")}; border: none; border-top: 1px solid {c("border.subtle")}; }}
 QTabBar {{ qproperty-drawBase: 0; }}
-QTabBar::tab {{ background: transparent; color: {c("text.secondary")}; padding: {s8} {s16}; border: none; border-bottom: {ring} solid transparent; }}
+QTabBar::tab {{ background: transparent; color: {c("text.secondary")}; padding: {s8} {s16}; border: {ring} solid transparent; border-radius: {r_ctl}; }}
 QTabBar::tab:hover:!selected {{ background: {c("bg.hover")}; color: {c("text.primary")}; }}
-QTabBar::tab:selected {{ color: {c("text.primary")}; font-weight: 600; border-bottom: {ring} solid {c("accent")}; }}
-QTabBar::tab:focus {{ border-bottom: {ring} solid {c("focus")}; }}
-QTableView, QTreeView, QListView, QListWidget {{ background: {c("bg.surface")}; alternate-background-color: {c("bg.surface")}; gridline-color: {c("border.subtle")}; selection-background-color: {c("bg.selected")}; selection-color: {c("text.primary")}; border: 1px solid {c("border.subtle")}; border-radius: {r_ctl}; }}
+QTabBar::tab:selected {{ color: {c("text.primary")}; font-weight: 600; border-bottom-color: {c("accent")}; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }}
+QTabBar::tab:focus {{ border-color: {c("focus")}; border-radius: {r_ctl}; }}
+QTableView, QTreeView, QListView, QListWidget {{ background: {c("bg.surface")}; alternate-background-color: {c("bg.surface")}; gridline-color: {c("border.subtle")}; selection-background-color: {c("bg.selected")}; selection-color: {c("text.primary")}; border: {ring} solid {c("border.subtle")}; border-radius: {r_ctl}; }}
+QTableView:focus, QTreeView:focus, QListView:focus, QListWidget:focus {{ border-color: {c("focus")}; }}
+QTableView::item:focus, QTreeView::item:focus, QListView::item:focus {{ border: {ring} solid {c("focus")}; }}
+QComboBox QAbstractItemView {{ background: {c("bg.raised")}; border: 1px solid {c("border.strong")}; selection-background-color: {c("bg.selected")}; selection-color: {c("text.primary")}; }}
+QComboBox QAbstractItemView:focus {{ border: 1px solid {c("border.strong")}; }}
+QComboBox QAbstractItemView::item:focus {{ border: none; }}
 QTableView::item:hover, QTreeView::item:hover, QListView::item:hover {{ background: {c("bg.hover")}; }}
 QTableView::item:selected, QTreeView::item:selected, QListView::item:selected {{ background: {c("bg.selected")}; color: {c("text.primary")}; }}
 QHeaderView::section {{ background: {c("bg.surface")}; color: {c("text.secondary")}; border: 0; border-bottom: 1px solid {c("border.subtle")}; border-right: 1px solid {c("border.subtle")}; padding: {s4} {s8}; font-weight: 500; }}
 QTableCornerButton::section {{ background: {c("bg.surface")}; border: 0; }}
-QGraphicsView {{ background: {c("bg.canvas")}; border: none; }}
+QGraphicsView {{ background: {c("bg.canvas")}; border: {ring} solid transparent; }}
+QGraphicsView:focus {{ border-color: {c("focus")}; }}
 QScrollArea {{ border: none; background: transparent; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
 QScrollBar:vertical {{ background: transparent; width: {bar}; margin: 0; }}

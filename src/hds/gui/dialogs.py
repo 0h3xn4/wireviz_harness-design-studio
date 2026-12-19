@@ -117,12 +117,57 @@ def part_details(pid: str, rec: dict[str, Any] | None) -> str:
     return " ".join(parts)
 
 
+class NoteLabel(QLabel):
+    """A note: it wraps its words, its text can be selected and copied, and it is hidden while
+    it has no text, so that a screen reader meets no empty text (an outcome line before the
+    first result, A11Y-20). A hide or show by the caller is kept: the label only shows itself
+    again when it was the one that hid itself."""
+
+    def __init__(self, text: str = "") -> None:
+        super().__init__(text)
+        self._self_hidden = False
+        self.setWordWrap(True)
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._follow_text()
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self._follow_text()
+
+    def clear(self) -> None:
+        super().clear()
+        self._follow_text()
+
+    def setVisible(self, visible: bool) -> None:
+        self._self_hidden = False  # the caller decides from now on
+        self._keep_room(False)
+        super().setVisible(visible)
+
+    def _keep_room(self, keep: bool) -> None:
+        policy = self.sizePolicy()
+        policy.setRetainSizeWhenHidden(keep)
+        self.setSizePolicy(policy)
+
+    def _follow_text(self) -> None:
+        """Hidden while empty, but keeping its room, so that nothing in the window moves when
+        the text comes (a table under it kept its height: VIS4)."""
+        if not self.text():
+            if not self.isHidden() or not self.testAttribute(
+                Qt.WidgetAttribute.WA_WState_ExplicitShowHide
+            ):
+                self._keep_room(True)
+                super().setVisible(False)
+                self._self_hidden = True
+        elif self._self_hidden:
+            self._self_hidden = False
+            super().setVisible(True)
+            self._keep_room(False)
+
+
 def note_label(text: str = "") -> QLabel:
-    """A label that wraps its words and whose text can be selected and copied."""
-    label = QLabel(text)
-    label.setWordWrap(True)
-    label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    return label
+    """A label that wraps its words and whose text can be selected and copied; hidden while it
+    has no text (`NoteLabel`)."""
+    return NoteLabel(text)
 
 
 FOLDER_CHARS = 40  # the width of a folder field, in characters

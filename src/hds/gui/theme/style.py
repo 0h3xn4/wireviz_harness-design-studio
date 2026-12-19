@@ -66,6 +66,15 @@ class ThemeStyle(QProxyStyle):
     def __init__(self) -> None:
         super().__init__("Fusion")
 
+    def polish(self, target: object) -> object:  # type: ignore[override]
+        """Fusion's polish; a widget also gets the keyboard rules of `hds.gui.a11y` (Tab leaves
+        a table of a form, A11Y-01), so every table of every window follows them."""
+        if isinstance(target, QWidget):
+            from hds.gui.a11y import keyboard_tables  # a11y imports no theme: no cycle
+
+            keyboard_tables(target)
+        return super().polish(target)  # type: ignore[call-overload]
+
     def pixelMetric(
         self,
         metric: QStyle.PixelMetric,

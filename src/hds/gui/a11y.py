@@ -11,13 +11,30 @@ parts of a composite control (the line edit of a combo box, the scroll buttons o
 clear button of a line edit) and the internal widgets of Qt are not controls of their own.
 
 `tests/gui/test_accessibility.py` walks every widget of the main window and of each dialog and
-fails on a control without a name."""
+fails on a control without a name; it also walks the accessibility tree that a screen reader
+sees, so the line edit of an editable combo box (it takes the combo box's name) and the text area
+of a text window (it takes the window title) are covered too (A11Y-10). A note label (an outcome
+line of a dialog) is hidden while it has no text, so a screen reader meets no empty text
+(A11Y-20).
+
+Tab and tables (A11Y-01, decision D1). Qt lets a table keep Tab: one press per cell, so the
+fields below a table in a form (the Inspector, a dialog) were practically out of reach by
+keyboard. `keyboard_tables`, called by the style for every widget it polishes, turns that off:
+Tab and Shift+Tab leave the table, the arrows move between cells, typing or F2 edits. A table
+that is an editing sheet (`mark_sheet`: the Wires tab, the Pin matrix, the Pin table window)
+keeps Tab between its cells, and Ctrl+Tab / Ctrl+Shift+Tab leave it, as in Qt's own text
+fields."""
 
 from __future__ import annotations
 
+from functools import partial
+
+from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
+    QAbstractScrollArea,
     QAbstractSlider,
     QAbstractSpinBox,
     QComboBox,
@@ -28,12 +45,16 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenuBar,
     QPlainTextEdit,
+    QScrollArea,
     QScrollBar,
     QTabBar,
+    QTableView,
     QTextEdit,
     QToolButton,
     QWidget,
 )
+
+from hds.gui import strings as S
 
 CONTROLS: tuple[type[QWidget], ...] = (
     QAbstractButton,
@@ -117,7 +138,9 @@ def visible_name(widget: QWidget, labels: dict[int, str] | None = None) -> str:
 
 def name_controls(root: QWidget) -> int:
     """Give each control of `root` without an accessible name its visible name. Returns how many
-    controls got a name."""
+    controls got a name. The parts that a screen reader still reaches as a field of their own
+    get the name of their whole: the line edit of an editable combo box, and a scroll area that
+    takes focus (the text of a text window) the title of its window."""
     labels = _label_texts(root)
     named = 0
     for widget in controls(root):
@@ -127,7 +150,153 @@ def name_controls(root: QWidget) -> int:
         if name:
             widget.setAccessibleName(name)
             named += 1
+    for combo in [root, *root.findChildren(QComboBox)]:
+        if not isinstance(combo, QComboBox):
+            continue
+        edit = combo.lineEdit()
+        if edit is not None and not edit.accessibleName() and combo.accessibleName():
+            edit.setAccessibleName(combo.accessibleName())
+        _follow_empty_choices(combo)
+    for view in [root, *root.findChildren(QAbstractScrollArea)]:
+        port = view.viewport() if isinstance(view, QAbstractScrollArea) else None
+        if (
+            port is not None
+            and port.focusPolicy() != Qt.FocusPolicy.NoFocus
+            and not port.accessibleName()
+            and view.accessibleName()
+        ):
+            port.setAccessibleName(view.accessibleName())  # the view and its viewport are one
+    for area in [root, *root.findChildren(QScrollArea)]:
+        if (
+            isinstance(area, QScrollArea)
+            and not isinstance(area, CONTROLS)
+            and area.focusPolicy() & Qt.FocusPolicy.TabFocus
+            and not area.accessibleName()
+            and area.window().windowTitle()
+        ):
+            area.setAccessibleName(_plain(area.window().windowTitle()))
     return named
+
+
+def _follow_empty_choices(combo: QComboBox) -> None:
+    """The empty choice of a combo box (no subsystem, no device) is read as "None", also after
+    the choices were filled again. Only the rows that came in are looked at: a filter box of
+    2,000 names is filled one row at a time (a scan of all rows per row cost 2 s per edit on
+    20,000 wires)."""
+    if combo.property("hds_empty_named"):
+        return
+    combo.setProperty("hds_empty_named", True)
+    model = combo.model()
+    role = Qt.ItemDataRole.AccessibleTextRole
+
+    def name_rows(first: int, last: int) -> None:
+        rows = [
+            r
+            for r in range(max(first, 0), min(last, combo.count() - 1) + 1)
+            if not combo.itemText(r).strip() and not combo.itemData(r, role)
+        ]
+        if not rows:
+            return
+        # quietly: an editable combo box puts the text of its current item into its line edit
+        # on any change of that item, which wiped a typed interface name
+        quiet = model.blockSignals(True)
+        try:
+            for row in rows:
+                combo.setItemData(row, S.EMPTY_CHOICE, role)
+        finally:
+            model.blockSignals(quiet)
+
+    model.rowsInserted.connect(lambda _parent, first, last: name_rows(first, last))
+    model.dataChanged.connect(lambda top, bottom, *_r: name_rows(top.row(), bottom.row()))
+    model.modelReset.connect(lambda: name_rows(0, combo.count() - 1))
+    name_rows(0, combo.count() - 1)
+
+
+# ---- Tab and tables (A11Y-01) --------------------------------------------------------------------
+
+SHEET = "hds_sheet"  # the property of a table that keeps Tab between its cells
+
+
+def mark_sheet(view: QTableView, hint: str = "") -> None:
+    """Make `view` an editing sheet: Tab moves between its cells, Ctrl+Tab leaves it. `hint`
+    (the keys, for a screen reader) becomes its accessible description when it has none."""
+    view.setProperty(SHEET, True)
+    if hint and not view.accessibleDescription():
+        view.setAccessibleDescription(hint)
+    keyboard_tables(view)
+
+
+class _LeaveSheet(QObject):
+    """A Ctrl+Tab or Ctrl+Shift+Tab key press that reached a sheet moves the focus out of it. The
+    shortcuts of `keyboard_tables` take the keys first; this is the way when a shortcut of the
+    platform or of the window takes them instead."""
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() != QEvent.Type.KeyPress:
+            return False
+        if not isinstance(event, QKeyEvent) or not isinstance(watched, QTableView):
+            return False
+        mods = event.modifiers() & ~Qt.KeyboardModifier.ShiftModifier
+        if mods != Qt.KeyboardModifier.ControlModifier or event.key() not in (
+            Qt.Key.Key_Tab,
+            Qt.Key.Key_Backtab,
+        ):
+            return False
+        event.accept()
+        forward = event.key() == Qt.Key.Key_Tab and not (
+            event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+        )
+        leave_table(watched, forward)
+        return True
+
+
+def _leave_by(shortcut: QShortcut, forward: bool) -> None:
+    view = shortcut.parent()
+    if isinstance(view, QTableView):
+        leave_table(view, forward)
+
+
+_LEAVE = _LeaveSheet()
+
+
+def leave_table(view: QTableView, forward: bool = True) -> None:
+    """Move the focus to the next (or the previous) widget after `view` in the focus chain of its
+    window, not to its next cell. The chain is walked here, not by `focusNextPrevChild`, so the
+    step is the same on every platform and also from the editor of a cell."""
+    widget: QWidget = view
+    for _ in range(10_000):  # a chain is a ring: it comes back to the view
+        step = widget.nextInFocusChain() if forward else widget.previousInFocusChain()
+        if step is None or step is view:
+            return
+        widget = step
+        if (
+            not view.isAncestorOf(widget)
+            and widget.window() is view.window()
+            and widget.isVisible()
+            and widget.isEnabled()
+            and widget.focusPolicy() & Qt.FocusPolicy.TabFocus
+            and widget.focusProxy() is None
+        ):
+            reason = Qt.FocusReason.TabFocusReason if forward else Qt.FocusReason.BacktabFocusReason
+            widget.setFocus(reason)
+            return
+
+
+def keyboard_tables(widget: QWidget) -> None:
+    """Tab leaves a table in a form; a sheet (`mark_sheet`) keeps Tab and leaves on Ctrl+Tab.
+    Called for every widget the style polishes, so each table of every window follows it."""
+    if not isinstance(widget, QTableView):
+        return
+    sheet = bool(widget.property(SHEET))
+    widget.setTabKeyNavigation(sheet)
+    if sheet and not widget.property("hds_sheet_keys"):
+        widget.setProperty("hds_sheet_keys", True)
+        widget.installEventFilter(_LEAVE)
+        for keys, forward in (("Ctrl+Tab", True), ("Ctrl+Shift+Tab", False)):
+            # a shortcut of the sheet and its cell editors, before the Ctrl+Tab of QTabWidget
+            shortcut = QShortcut(QKeySequence(keys), widget)
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(partial(_leave_by, shortcut, forward))
 
 
 def unnamed(root: QWidget) -> list[QWidget]:

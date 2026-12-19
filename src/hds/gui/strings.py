@@ -157,6 +157,8 @@ TOOLBAR: Final = "Main"
 # the accessible names and descriptions of the controls without a visible text
 MENU_BAR: Final = "Menu bar"
 TAB_BAR: Final = "Tabs"
+TABS_NAME: Final = "Work area"  # the tab widget itself, a focus stop of its own (A11Y-10)
+EMPTY_CHOICE: Final = "None"  # how a screen reader reads the empty choice of a combo box
 CANVAS: Final = "Harness canvas"
 #: The accessible description of the canvas: what it shows.
 CANVAS_CONTENT: Final = "{connectors} connectors, {splices} splices and {wires} wires."
@@ -193,6 +195,8 @@ HKEY_NOTHING_TO_EDIT: Final = "The Inspector has no field for this selection."
 INLINE_PIN: Final = "Pin name of {cid}:{pin}"
 INLINE_SIGNAL: Final = "Signal of {cid}:{pin}"
 WIRES_TABLE: Final = "Wires"
+# the keys of an editing sheet (the Wires tab, the Pin matrix, the Pin table window; A11Y-01)
+SHEET_KEYS: Final = "Tab moves between the cells. Ctrl+Tab leaves the table."
 WIRES_FILTER: Final = "Filter wires"
 WIRES_FILTER_PLACEHOLDER: Final = "Filter wires: type a connector, pin, cable, signal…"
 WIRES_FILTER_TIP: Final = (
