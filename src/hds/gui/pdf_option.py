@@ -55,10 +55,4 @@ class PdfOption(QWidget):
 
 def pdf_done_line(sheet: SheetResult) -> str:
     """The line of the window on the written PDF."""
-    return S.EXPORT_PDF_DONE.format(
-        name=sheet.path.name,
-        paper=sheet.paper,
-        pages=sheet.pages,
-        s="" if sheet.pages == 1 else "s",
-        mm=f"{sheet.text_mm:.1f}",
-    )
+    return S.EXPORT_PDF_DONE.format(name=sheet.path.name, summary=sheet.summary())

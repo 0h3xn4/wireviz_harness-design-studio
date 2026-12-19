@@ -5,9 +5,14 @@
 WireViz 0.4.1 writes no PDF, and a browser prints its HTML page at a scale of its own, often on
 two sheets and without the BOM. This module puts WireViz's own outputs on a fixed print sheet:
 
-- page 1: the PNG that WireViz drew of the harness, fitted to the sheet;
-- the pages after it: the rows of the WireViz BOM (the rows of `<stem>.bom.tsv`, in WireViz's
-  column order), as a table that repeats its header on each page;
+- page 1: the PNG that WireViz drew of the harness, fitted to the sheet, but never below its
+  natural size (or the team limit `pdf_min_text_mm`): a drawing that would be is split over
+  several sheets at 100 %, with overlap marks and `drawing sheet n of m` (VIS4-01);
+- the rows of the WireViz BOM (the rows of `<stem>.bom.tsv`, in WireViz's column order), as a
+  table at 8 pt whose columns are at least as wide as their longest word and whose part numbers
+  never break (VIS4-04), a quantity of 0 with a unit read as `to fill in` (VIS4-05): under or
+  beside the drawing when it fits there (VIS4-25), else on the pages after it, its header
+  repeated on each;
 - when a connector's factory pigtail leads are spliced to the harness wires (sidecar pigtail and
   pigtail_splice), then a table of those leads (`LEADS_HEAD`): connector, pin, lead colour, the
   harness wire and its colour, so that the bench does not match a lead to a wire by colour
@@ -24,12 +29,12 @@ no Graphviz. The writer of the PDF file is `hds.block_outputs.pdf_document`.
 
     frame, warnings = title_frame(view, yml)
     sheet = write_sheet(path, png, rows, frame, paper="A3", font_pt=14.0)
-    sheet.pages, sheet.text_mm      # 3 pages, smallest text 2.1 mm
+    sheet.line()    # W101.pdf (A3 landscape, 1 page, drawing at 93 % of its natural size, ...)
 
-The paper is landscape, A3 unless chosen (`SHEETS`, A0 to A4): A3 is the common sheet of a
-harness drawing, large enough for the picture and the table, and most offices print it; a
-drawing of many wires gets larger text on A1 or A0 (R104 TPL-17). A missing value of the title
-frame reads `to fill in` (rule 5).
+The paper is A3 unless chosen (`SHEETS`, A0 to A4), landscape, or portrait for a drawing taller
+than wide: A3 is the common sheet of a harness drawing, large enough for the picture and the
+table, and most offices print it; a drawing of many wires takes fewer sheets on A1 or A0 (R104
+TPL-17). A missing value of the title frame reads `to fill in` (rule 5).
 
 `text_by_paper` gives the smallest text of the picture on each paper, so that the export and the
 rule `pdf-text-size` can compare it with the team limit (`plan.json` `pdf_min_text_mm`,
@@ -38,6 +43,8 @@ rule `pdf-text-size` can compare it with the team limit (`plan.json` `pdf_min_te
 from __future__ import annotations
 
 import io
+import math
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,17 +57,20 @@ from hds.print_sheet import (
     CELL_MM,
     DEFAULT_SHEET,
     GRAPHVIZ_FONT_PT,
+    OVERLAP_MM,
     PAD_MM,
     SHEETS,
     TITLE_MM,
     TO_FILL,
     Box,
+    Placement,
     SheetLayout,
     TitleFrame,
     last_revision,
     natural_pt,
-    picture_mm,
+    place_drawing,
     png_size,
+    sheets_by_paper,
     small_text_warning,
     smallest_font_pt,
     text_by_paper,
@@ -78,8 +88,9 @@ LABEL_PT = 7.0  # the name of a cell
 VALUE_PT = 9.0  # the value of a cell
 TITLE_PT = 11.0
 TABLE_PT = 8.0  # the BOM table
-TABLE_MIN_PT = 6.0  # a wide table gets smaller text down to this size, then its cells wrap
+TABLE_MIN_PT = 6.0  # only when the longest words of the columns do not fit side by side
 LINE = 1.25  # the line height for a font size
+GAP_MM = 6.0  # between the drawing and a BOM table on the same page
 
 INK = "0 0 0"
 # the table of spliced pigtail leads after the BOM (HF6-01)
@@ -88,13 +99,22 @@ LEADS_HEAD = (
 )  # fmt: skip
 GREY = "0.45 0.45 0.45"
 HEAD_FILL = "0.9 0.9 0.9"
+MARK = "0.1 0.35 0.8"  # the dashed lines of the overlap of a split drawing
+DASH_PT = 4.0
+
+# the columns of the WireViz BOM (`wireviz.wv_bom.bom_list`) that are read by their name: the
+# quantity and its unit (VIS4-05), and those that never wrap (VIS4-04): an Id, a quantity, a
+# unit and the part numbers (`HEADER_PN`, `HEADER_MPN`, `HEADER_SPN` of WireViz)
+QTY, UNIT = "Qty", "Unit"
+NO_WRAP = frozenset({"Id", QTY, UNIT, "P/N", "MPN", "SPN"})
 
 
 # ---- the layout ---------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class SheetResult:
-    """A written PDF: where, on which paper, how many pages, and the height of the smallest text
-    of each page in mm (`text_mm` the smallest of them)."""
+    """A written PDF: where, on which paper and in which orientation, how many pages, the
+    height of the smallest text of each page in mm (`text_mm` the smallest of them), the scale
+    of the drawing (1.0 = its natural size) and the number of sheets it is split over."""
 
     path: Path
     paper: str
@@ -103,6 +123,14 @@ class SheetResult:
     unprintable: str = ""  # characters the standard fonts do not hold (written as `?`)
     # the smallest text of the drawing (page 1, without the title frame) on each paper, in mm
     drawing_by_paper: tuple[tuple[str, float], ...] = ()
+    orientation: str = "landscape"
+    scale: float = 1.0
+    drawing_sheets: int = 1
+    across: int = 1
+    down: int = 1
+    # the number of sheets the drawing takes on each paper, and the team limit it was placed by
+    sheets_by_paper: tuple[tuple[str, int], ...] = ()
+    min_text_mm: float | None = None
 
     @property
     def text_mm(self) -> float:
@@ -113,13 +141,32 @@ class SheetResult:
         """The smallest text of the drawing on the paper of the PDF, in mm."""
         return dict(self.drawing_by_paper).get(self.paper)
 
-    def line(self) -> str:
-        """`W101.pdf (A3 landscape, 2 pages, smallest text 2.1 mm)`."""
+    def drawing(self) -> str:
+        """`drawing at 94 % of its natural size` (`on 12 sheets` when it is split)."""
+        text = f"drawing at {percent(self.scale)} of its natural size"
+        if self.drawing_sheets > 1:
+            text += f" on {self.drawing_sheets} sheets"
+        return text
+
+    def summary(self) -> str:
+        """`A3 landscape, 1 page, drawing at 94 % of its natural size, smallest text 2.5 mm`."""
         s = "" if self.pages == 1 else "s"
         return (
-            f"{self.path} ({self.paper} landscape, {self.pages} page{s}, smallest text "
-            f"{self.text_mm:.1f} mm)"
+            f"{self.paper} {self.orientation}, {self.pages} page{s}, {self.drawing()}, "
+            f"smallest text {self.text_mm:.1f} mm"
         )
+
+    def line(self) -> str:
+        """`W101.pdf (A3 landscape, 1 page, drawing at 94 % of its natural size, smallest text
+        2.5 mm)`."""
+        return f"{self.path} ({self.summary()})"
+
+
+def percent(scale: float) -> str:
+    """The scale of a drawing as a percentage: rounded down while it is shrunk, so that a
+    drawing below its natural size never reads `100 %`."""
+    value = math.floor(scale * 100 + 1e-9) if scale < 1 else round(scale * 100)
+    return f"{value} %"
 
 
 class _Page:
@@ -149,6 +196,14 @@ class _Page:
             b"%s RG %.2f w %.2f %.2f m %.2f %.2f l S" % (GREY.encode(), width, x1, y1, x2, y2)
         )
 
+    def dashed(self, x1: float, y1: float, x2: float, y2: float, width: float) -> None:
+        """A dashed line in the colour of the marks: the edge of a band that two sheets of a
+        split drawing share."""
+        self.ops.append(
+            b"q %s RG %.2f w [%.2f %.2f] 0 d %.2f %.2f m %.2f %.2f l S Q"
+            % (MARK.encode(), width, DASH_PT, DASH_PT, x1, y1, x2, y2)
+        )
+
     def image(self, n: int, x: float, y: float, w: float, h: float) -> None:
         self.ops.append(b"q %.2f 0 0 %.2f %.2f %.2f cm /Im%d Do Q" % (w, h, x, y, n))
 
@@ -168,161 +223,435 @@ def _fit(text: str, width: float, size: float, low: float, bold: bool = False) -
     return text + "…", size
 
 
-def _wrap(text: str, width: float, size: float, bold: bool = False) -> list[str]:
-    """`text` in lines of at most `width` pt (at the spaces; a longer word is cut)."""
+def _pieces(text: str, commas: bool) -> list[str]:
+    """`text` cut after each space (and after each comma when `commas`): the places where a
+    line may break. Joined, the pieces give `text` again."""
+    pattern = r"(?<=[ ,])" if commas else r"(?<= )"
+    return [p for p in re.split(pattern, text) if p]
+
+
+def _longest_piece(text: str, size: float, bold: bool, commas: bool) -> float:
+    return max((text_width_pt(p.strip(), size, bold) for p in _pieces(text, commas)), default=0.0)
+
+
+def _wrap(
+    text: str, width: float, size: float, bold: bool = False, commas: bool = True
+) -> list[str]:
+    """`text` in lines of at most `width` pt, broken after a space (or a comma when `commas`).
+    A piece wider than `width` is cut only when nothing else fits: the table gives each column
+    at least its longest piece (VIS4-04), so a part number is never cut on a sheet it fits."""
     lines: list[str] = []
     line = ""
-    for word in text.split(" "):
-        candidate = f"{line} {word}" if line else word
-        if text_width_pt(candidate, size, bold) <= width:
+    for piece in _pieces(text, commas):
+        candidate = line + piece if line else piece.lstrip()
+        if text_width_pt(candidate.rstrip(), size, bold) <= width:
             line = candidate
             continue
-        if line:
-            lines.append(line)
-        line = ""
+        if line.strip():
+            lines.append(line.rstrip())
+        word = piece.strip()
         while text_width_pt(word, size, bold) > width and len(word) > 1:
             n = len(word)
             while n > 1 and text_width_pt(word[:n], size, bold) > width:
                 n -= 1
             lines.append(word[:n])
             word = word[n:]
-        line = word
-    lines.append(line)
+        line = word + (" " if piece.endswith(" ") else "")
+    lines.append(line.rstrip())
     return lines
 
 
-class _Layout(SheetLayout):
-    """The places on one paper (`hds.print_sheet.SheetLayout`) and the drawing of its frame."""
+def _draw_frame(
+    layout: SheetLayout,
+    page: _Page,
+    number: int,
+    count: int,
+    text_mm: float,
+    logo: int = 0,
+    sheet: str = "",
+) -> None:
+    """The border and the title frame of page `number` of `count`; `logo`: the number of the
+    logo picture of the page (/Im1 is /Im`logo`); `sheet`: the sheet of a split drawing that
+    the page holds (`drawing sheet 2 of 12`)."""
+    f, inner = layout.frame, layout.inner
+    page.rect(inner.x, inner.y, inner.w, inner.h, _pt(FRAME_LINE_MM))
+    x0 = inner.x + layout.logo_w
+    pad = _pt(PAD_MM)
+    line = _pt(CELL_LINE_MM)
+    page.rect(inner.x, inner.y, inner.w, layout.strip_h, line)
+    if layout.logo_w:
+        page.rect(inner.x, inner.y, layout.logo_w, layout.strip_h, line)
+        _draw_logo(layout, page, pad, logo)
+    # the title row at the top of the strip
+    ty = inner.y + layout.rows * _pt(CELL_MM)
+    page.rect(x0, ty, inner.w - layout.logo_w, _pt(TITLE_MM), line)
+    page.text(x0 + pad, ty + _pt(TITLE_MM) - pad - LABEL_PT, "Title", LABEL_PT, colour=GREY)
+    title, size = _fit(f.title, inner.w - layout.logo_w - 2 * pad, TITLE_PT, LABEL_PT, True)
+    page.text(x0 + pad, ty + pad, title, size, bold=True)
+    where = f"{number} of {count}" + (f" ({sheet})" if sheet else "")
+    cells = [
+        *f.cells,
+        ("Page", where),
+        (
+            "Print",
+            f"{layout.paper} {layout.orientation} at 100 %; smallest text {text_mm:.1f} mm",
+        ),
+    ]
+    for k, (name, value) in enumerate(cells):
+        col, row = k % layout.cols, k // layout.cols
+        cx = x0 + col * layout.col_w
+        cy = ty - (row + 1) * _pt(CELL_MM)
+        page.rect(cx, cy, layout.col_w, _pt(CELL_MM), line)
+        page.text(cx + pad, cy + _pt(CELL_MM) - pad - LABEL_PT, name, LABEL_PT, colour=GREY)
+        text, size = _fit(value, layout.col_w - 2 * pad, VALUE_PT, LABEL_PT)
+        page.text(cx + pad, cy + pad, text, size)
 
-    def draw_frame(
-        self, page: _Page, number: int, count: int, text_mm: float, logo: int = 0
-    ) -> None:
-        """The border and the title frame of page `number` of `count`; `logo`: the number of
-        the logo picture of the page (/Im1 is /Im`logo`)."""
-        f, inner = self.frame, self.inner
-        page.rect(inner.x, inner.y, inner.w, inner.h, _pt(FRAME_LINE_MM))
-        x0 = inner.x + self.logo_w
-        pad = _pt(PAD_MM)
-        line = _pt(CELL_LINE_MM)
-        page.rect(inner.x, inner.y, inner.w, self.strip_h, line)
-        if self.logo_w:
-            page.rect(inner.x, inner.y, self.logo_w, self.strip_h, line)
-            self._logo(page, pad, logo)
-        # the title row at the top of the strip
-        ty = inner.y + self.rows * _pt(CELL_MM)
-        page.rect(x0, ty, inner.w - self.logo_w, _pt(TITLE_MM), line)
-        page.text(x0 + pad, ty + _pt(TITLE_MM) - pad - LABEL_PT, "Title", LABEL_PT, colour=GREY)
-        title, size = _fit(f.title, inner.w - self.logo_w - 2 * pad, TITLE_PT, LABEL_PT, True)
-        page.text(x0 + pad, ty + pad, title, size, bold=True)
-        cells = [
-            *f.cells,
-            ("Page", f"{number} of {count}"),
-            ("Print", f"{self.paper} landscape at 100 %; smallest text {text_mm:.1f} mm"),
-        ]
-        for k, (name, value) in enumerate(cells):
-            col, row = k % self.cols, k // self.cols
-            cx = x0 + col * self.col_w
-            cy = ty - (row + 1) * _pt(CELL_MM)
-            page.rect(cx, cy, self.col_w, _pt(CELL_MM), line)
-            page.text(cx + pad, cy + _pt(CELL_MM) - pad - LABEL_PT, name, LABEL_PT, colour=GREY)
-            text, size = _fit(value, self.col_w - 2 * pad, VALUE_PT, LABEL_PT)
-            page.text(cx + pad, cy + pad, text, size)
 
-    def _logo(self, page: _Page, pad: float, n: int) -> None:
-        f, inner = self.frame, self.inner
-        x, w = inner.x + pad, self.logo_w - 2 * pad
-        bottom = inner.y + pad
-        if f.company:
-            text, size = _fit(f.company, w, VALUE_PT, LABEL_PT)
-            page.text(x, bottom, text, size)
-            bottom += size * LINE + pad
-        if f.logo is not None:
-            room_h = inner.y + self.strip_h - pad - bottom
-            scale = min(w / f.logo.width, room_h / f.logo.height)
-            lw, lh = f.logo.width * scale, f.logo.height * scale
-            page.image(n, x, inner.y + self.strip_h - pad - lh, lw, lh)
+def _draw_logo(layout: SheetLayout, page: _Page, pad: float, n: int) -> None:
+    f, inner = layout.frame, layout.inner
+    x, w = inner.x + pad, layout.logo_w - 2 * pad
+    bottom = inner.y + pad
+    if f.company:
+        text, size = _fit(f.company, w, VALUE_PT, LABEL_PT)
+        page.text(x, bottom, text, size)
+        bottom += size * LINE + pad
+    if f.logo is not None:
+        room_h = inner.y + layout.strip_h - pad - bottom
+        scale = min(w / f.logo.width, room_h / f.logo.height)
+        lw, lh = f.logo.width * scale, f.logo.height * scale
+        page.image(n, x, inner.y + layout.strip_h - pad - lh, lw, lh)
+
+
+# ---- the BOM table ------------------------------------------------------------------------------
+def fill_in_lengths(rows: Sequence[Sequence[str]]) -> list[list[str]]:
+    """The BOM `rows` (the header first) for the PDF (VIS4-05): a quantity of 0 with a unit is
+    a length that the harness does not give (a cable or wire without `length`, or a part counted
+    by it): it reads `to fill in`, as in the plan. The `.bom.tsv` keeps WireViz's 0."""
+    out = [list(r) for r in rows]
+    if not out:
+        return out
+    header = out[0]
+    if QTY not in header or UNIT not in header:
+        return out
+    q, u = header.index(QTY), header.index(UNIT)
+    for row in out[1:]:
+        if len(row) <= max(q, u) or not row[u].strip():
+            continue
+        try:
+            zero = float(row[q]) == 0
+        except ValueError:
+            continue
+        if zero:
+            row[q] = TO_FILL
+    return out
+
+
+@dataclass
+class _Table:
+    """The BOM table laid out for one width: the column widths, the font size, the lines of the
+    header and of each row and their heights."""
+
+    widths: list[float]
+    size: float
+    head: tuple[list[list[str]], float]
+    body: list[tuple[list[list[str]], float]]
 
     @property
-    def smallest_frame_pt(self) -> float:
-        return LABEL_PT
+    def width(self) -> float:
+        return sum(self.widths)
+
+    @property
+    def rows(self) -> list[tuple[list[list[str]], float]]:
+        """The header and all the rows, for a table on one page."""
+        return [self.head, *self.body]
+
+    @property
+    def height(self) -> float:
+        return self.head[1] + sum(h for _, h in self.body)
+
+    def pages(self, room_h: float) -> list[list[tuple[list[list[str]], float]]]:
+        """The rows split into pages of `room_h`, the header repeated on each."""
+        pages: list[list[tuple[list[list[str]], float]]] = []
+        page = [self.head]
+        used = self.head[1]
+        for lines, h in self.body:
+            if used + h > room_h and len(page) > 1:
+                pages.append(page)
+                page, used = [self.head], self.head[1]
+            page.append((lines, h))
+            used += h
+        pages.append(page)
+        return pages
 
 
-def _bom_pages(
-    rows: Sequence[Sequence[str]], room: Box
-) -> tuple[list[list[tuple[list[list[str]], float]]], list[float], float]:
-    """The table of `rows` (the first is the header) split into pages: for each page its rows
-    (the lines of each cell, the row height); the column widths and the font size."""
+def _table(rows: Sequence[Sequence[str]], width: float) -> _Table:
+    """The BOM table of `rows` (the header first) laid out in `width` pt (VIS4-04): each column
+    gets at least its longest word (of the heading and its cells) and its whole cells when they
+    fit; the rest of the width goes to the text columns, which wrap at spaces and commas. A part
+    number, an MPN, an Id, a quantity and a unit never wrap. The text stays at 8 pt; a long
+    table takes more rows and pages. Only when the longest words of all the columns do not fit
+    side by side does the text get smaller (down to 6 pt) and, beyond that, a word is cut."""
     header, body = list(rows[0]), [list(r) for r in rows[1:]]
     pad = _pt(PAD_MM)
     n = len(header)
+    whole = [header[c] in NO_WRAP for c in range(n)]
 
-    def natural(size: float) -> list[float]:
-        return [
-            max(
-                [text_width_pt(header[c], size, True)]
-                + [text_width_pt(r[c] if c < len(r) else "", size) for r in body]
+    def cell(r: Sequence[str], c: int) -> str:
+        return r[c] if c < len(r) else ""
+
+    def measure(size: float) -> tuple[list[float], list[float]]:
+        nat, least = [], []
+        for c in range(n):
+            texts = [cell(r, c) for r in body]
+            full = max(
+                [text_width_pt(header[c], size, True)] + [text_width_pt(t, size) for t in texts]
             )
-            + 2 * pad
-            + 0.01  # a text that fits does not wrap on a rounding
-            for c in range(n)
-        ]
+            words = [_longest_piece(header[c], size, True, False)] + [
+                text_width_pt(t, size) if whole[c] else _longest_piece(t, size, False, True)
+                for t in texts
+            ]
+            extra = 2 * pad + 0.01  # a text that fits does not wrap on a rounding
+            nat.append(full + extra)
+            least.append(max(words) + extra)
+        return nat, least
 
-    widths = natural(TABLE_PT)
     size = TABLE_PT
-    if sum(widths) > room.w:
-        size = max(TABLE_MIN_PT, TABLE_PT * room.w / sum(widths))
-        widths = natural(size)
-    if sum(widths) > room.w:  # the cells wrap
-        widths = [w * room.w / sum(widths) for w in widths]
+    nat, least = measure(size)
+    while sum(least) > width and size > TABLE_MIN_PT:
+        size = max(TABLE_MIN_PT, size - 0.5)
+        nat, least = measure(size)
+    if sum(nat) <= width:
+        widths = nat
+    elif sum(least) <= width:
+        want = [a - b for a, b in zip(nat, least, strict=True)]
+        share = (width - sum(least)) / sum(want)
+        widths = [b + w * share for b, w in zip(least, want, strict=True)]
+    else:  # even the longest words do not fit side by side: they are cut
+        widths = [b * width / sum(least) for b in least]
     line_h = size * LINE
 
-    def cell_lines(row: Sequence[str], bold: bool) -> list[list[str]]:
+    def lines_of(row: Sequence[str], is_head: bool) -> list[list[str]]:
         return [
-            _wrap(row[c] if c < len(row) else "", widths[c] - 2 * pad, size, bold) for c in range(n)
+            _wrap(
+                cell(row, c),
+                widths[c] - 2 * pad,
+                size,
+                bold=is_head,
+                commas=not is_head and not whole[c],
+            )
+            if is_head or not whole[c] or text_width_pt(cell(row, c), size) > widths[c] - 2 * pad
+            else [cell(row, c)]
+            for c in range(n)
         ]
 
     def height(lines: list[list[str]]) -> float:
         return max(len(x) for x in lines) * line_h + pad
 
-    head = cell_lines(header, True)
-    head_h = height(head)
-    pages: list[list[tuple[list[list[str]], float]]] = []
-    page: list[tuple[list[list[str]], float]] = [(head, head_h)]
-    used = head_h
-    for r in body:
-        lines = cell_lines(r, False)
-        h = height(lines)
-        if used + h > room.h and len(page) > 1:
-            pages.append(page)
-            page, used = [(head, head_h)], head_h
-        page.append((lines, h))
-        used += h
-    pages.append(page)
-    return pages, widths, size
+    head = lines_of(header, True)
+    rows_out = [(lines, height(lines)) for lines in (lines_of(r, False) for r in body)]
+    return _Table(widths, size, (head, height(head)), rows_out)
 
 
 def _draw_table(
     page: _Page,
-    room: Box,
+    x: float,
+    top: float,
     rows: list[tuple[list[list[str]], float]],
     widths: list[float],
     size: float,
 ) -> None:
+    """The rows of a table (the header first) from the top left corner `x`, `top`."""
     pad = _pt(PAD_MM)
     line_h = size * LINE
-    y = room.y + room.h
+    y = top
     total = sum(widths)
     for k, (cells, h) in enumerate(rows):
         y -= h
-        page.rect(room.x, y, total, h, _pt(CELL_LINE_MM), HEAD_FILL if k == 0 else None)
-        x = room.x
+        page.rect(x, y, total, h, _pt(CELL_LINE_MM), HEAD_FILL if k == 0 else None)
+        cx = x
         for c, lines in enumerate(cells):
             if c:
-                page.line(x, y, x, y + h, _pt(CELL_LINE_MM))
+                page.line(cx, y, cx, y + h, _pt(CELL_LINE_MM))
             for i, text in enumerate(lines):
                 ty = y + h - pad / 2 - (i + 1) * line_h + (line_h - size) / 2 + size * 0.2
-                page.text(x + pad, ty, text, size, bold=k == 0)
-            x += widths[c]
+                page.text(cx + pad, ty, text, size, bold=k == 0)
+            cx += widths[c]
+
+
+# ---- the sheet ----------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class _Built:
+    data: bytes
+    texts: tuple[float, ...]
+    missing: str
+    placement: Placement
+    scale: float
+
+
+def _first_page_bom(
+    rows: Sequence[Sequence[str]], room: Box, nat_w: float, nat_h: float, scale: float
+) -> tuple[str, float, _Table] | None:
+    """Where the whole BOM goes on page 1 (VIS4-25): `below` or `beside` the drawing, with the
+    scale of the drawing and the table; None when it fits on neither side. The drawing keeps its
+    scale; only a drawing enlarged beyond its natural size gives back room, down to 100 %."""
+    gap = _pt(GAP_MM)
+    least = min(1.0, scale) - 1e-9
+    options: list[tuple[float, int, str, _Table]] = []
+    below = _table(rows, room.w)
+    s = min(scale, (room.h - below.height - gap) / nat_h)
+    if s >= least and below.height <= room.h:
+        options.append((s, 1, "below", below))
+    beside = _table(rows, max(1.0, room.w - nat_w * min(1.0, scale) - gap))
+    s = min(scale, (room.w - beside.width - gap) / nat_w, room.h / nat_h)
+    if s >= least and beside.height <= room.h:
+        options.append((s, 0, "beside", beside))
+    if not options:
+        return None
+    s, _, where, table = max(options, key=lambda o: (o[0], o[1]))
+    return where, s, table
+
+
+def _build(
+    png: bytes,
+    rows: Sequence[Sequence[str]],
+    frame: TitleFrame,
+    paper: str,
+    font_pt: float,
+    min_text_mm: float | None,
+    leads: Sequence[Sequence[str]] = (),
+) -> _Built:
+    with Image.open(io.BytesIO(png)) as img:
+        img.load()
+        dpi = img.info.get("dpi")
+        rgba = img.convert("RGBA")
+    picture = Image.alpha_composite(Image.new("RGBA", rgba.size, (255, 255, 255, 255)), rgba)
+    picture = picture.convert("RGB")
+    nat_w, nat_h = natural_pt(picture.size, dpi)  # in pt
+    placement = place_drawing(paper, frame, picture.size, dpi, font_pt, min_text_mm)
+    layout = placement.layout
+    room = layout.room
+    frame_mm = _mm(LABEL_PT)
+    bom_rows = fill_in_lengths(rows) if rows and rows[0] else []
+    logo = (frame.logo,) if frame.logo is not None else ()
+    scale = placement.scale
+    drawn: list[tuple[_Page, tuple[Image.Image, ...], float, str]] = []  # the drawing pages
+    first_bom: tuple[str, _Table] | None = None
+    if not placement.split:
+        where = _first_page_bom(bom_rows, room, nat_w, nat_h, scale) if bom_rows else None
+        if where is not None:
+            side, scale, table = where
+            first_bom = (side, table)
+        w, h = nat_w * scale, nat_h * scale
+        first = _Page()
+        beside = first_bom is not None and first_bom[0] == "beside"
+        x = room.x if beside else room.x + (room.w - w) / 2
+        first.image(0, x, room.y + room.h - h, w, h)
+        text = _mm(font_pt * scale)
+        if first_bom is not None:
+            side, table = first_bom
+            gap = _pt(GAP_MM)
+            if side == "below":
+                tx, top = room.x, room.y + room.h - h - gap
+            else:
+                tx, top = room.x + w + gap, room.y + room.h
+            _draw_table(first, tx, top, table.rows, table.widths, table.size)
+            text = min(text, _mm(table.size))
+        drawn.append((first, (picture, *logo), min(text, frame_mm), ""))
+    else:
+        drawn = _split_pages(picture, nat_w, placement, frame_mm, logo)
+        if bom_rows:  # the BOM under the part of the last sheet, when it fits there
+            x0, y0, x1, y1 = placement.boxes[-1]
+            area = layout.sheet_room
+            gap = _pt(GAP_MM)
+            below = area.h - (y1 - y0) * nat_w / picture.size[0] - gap
+            table = _table(bom_rows, room.w)
+            if table.height <= below:
+                page, images, text, sheet = drawn[-1]
+                top = area.y + below
+                _draw_table(page, room.x, top, table.rows, table.widths, table.size)
+                drawn[-1] = (page, images, min(text, _mm(table.size)), sheet)
+                first_bom = ("below", table)
+    # the pages of the BOM (unless it is on a drawing page), then of the spliced leads (HF6-01)
+    tables = [_table(bom_rows, room.w)] if bom_rows and first_bom is None else []
+    if leads:
+        tables.append(_table([list(LEADS_HEAD), *(list(r) for r in leads)], room.w))
+    bom = [(rows_, t.widths, t.size) for t in tables for rows_ in t.pages(room.h)]
+    count = len(drawn) + len(bom)
+    texts = [t for _, _, t, _ in drawn] + [min(_mm(size), frame_mm) for _, _, size in bom]
+    sheets = []
+    for n, (page, images, text, sheet) in enumerate(drawn, start=1):
+        _draw_frame(layout, page, n, count, text, logo=len(images) - len(logo), sheet=sheet)
+        sheets.append(PdfSheet(layout.width, layout.height, page.content(), images))
+    for n, (page_rows, widths, size) in enumerate(bom, start=len(drawn) + 1):
+        page = _Page()
+        _draw_table(page, room.x, room.y + room.h, page_rows, widths, size)
+        _draw_frame(layout, page, n, count, texts[n - 1], logo=0)
+        sheets.append(PdfSheet(layout.width, layout.height, page.content(), logo))
+    all_text = " ".join([frame.title, frame.company, *(v for c in frame.cells for v in c)])
+    all_text += " " + " ".join(" ".join(r) for r in (*rows, *leads))
+    title = f"{frame.name}: {frame.title}" if frame.title != TO_FILL else frame.name
+    return _Built(
+        pdf_document(sheets, title), tuple(texts), unprintable(all_text), placement, scale
+    )
+
+
+def _split_pages(
+    picture: Image.Image,
+    nat_w: float,
+    placement: Placement,
+    frame_mm: float,
+    logo: tuple[Image.Image, ...],
+) -> list[tuple[_Page, tuple[Image.Image, ...], float, str]]:
+    """The pages of a drawing split over several sheets at its natural size (VIS4-01): each
+    sheet its part of the picture at the top left of the room, two lines above it that name the
+    sheet and its neighbours, and dashed lines where the part of each neighbour ends on it."""
+    layout = placement.layout
+    area, room = layout.sheet_room, layout.room
+    px = picture.size[0] / nat_w  # pixels per pt
+    across, down, n = placement.across, placement.down, placement.sheets
+    boxes = placement.boxes
+    mark = _pt(CELL_LINE_MM) * 2
+    pages = []
+    for k, (x0, y0, x1, y1) in enumerate(boxes):
+        r, c = divmod(k, across)
+        w, h = (x1 - x0) / px, (y1 - y0) / px
+        left, top = area.x, area.y + area.h
+        page = _Page()
+        page.image(0, left, top - h, w, h)
+        near: list[str] = []
+        for name, dr, dc in (("left", 0, -1), ("right", 0, 1), ("above", -1, 0), ("below", 1, 0)):
+            if not (0 <= r + dr < down and 0 <= c + dc < across):
+                continue
+            m = (r + dr) * across + (c + dc)
+            near.append(f"sheet {m + 1} ({name})")
+            nx0, ny0, nx1, ny1 = boxes[m]
+            if dc:  # the edge of the neighbour's part, across this sheet
+                x = left + ((nx1 if dc < 0 else nx0) - x0) / px
+                page.dashed(x, top - h, x, top, mark)
+            else:
+                y = top - ((ny1 if dr < 0 else ny0) - y0) / px
+                page.dashed(left, y, left + w, y, mark)
+        heads = [
+            (
+                f"Drawing sheet {k + 1} of {n}: row {r + 1} of {down}, column {c + 1} of "
+                f"{across}, at 100 % of its natural size",
+                True,
+            ),
+            (
+                f"Lay it together with {', '.join(near)}. A dashed line marks where the part "
+                f"of a neighbour ends: the {OVERLAP_MM:g} mm band beyond it is on both sheets.",
+                False,
+            ),
+        ]
+        sizes = []
+        for i, (text, bold) in enumerate(heads):
+            line, size = _fit(text, room.w, VALUE_PT, LABEL_PT, bold)
+            page.text(room.x, room.y + room.h - (i + 1) * VALUE_PT * LINE, line, size, bold)
+            sizes.append(size)
+        text_mm = min(placement.text_mm, frame_mm, *(_mm(z) for z in sizes))
+        part = picture.crop((x0, y0, x1, y1))
+        pages.append((page, (part, *logo), text_mm, f"drawing sheet {k + 1} of {n}"))
+    return pages
 
 
 def sheet_pdf(
@@ -332,45 +661,17 @@ def sheet_pdf(
     paper: str = DEFAULT_SHEET,
     font_pt: float = GRAPHVIZ_FONT_PT,
     leads: Sequence[Sequence[str]] = (),
+    min_text_mm: float | None = None,
 ) -> tuple[bytes, tuple[float, ...], str]:
-    """The PDF of the harness: page 1 the WireViz `png` fitted to the sheet, then the BOM `rows`
-    (the header first), with the title `frame` on each page. `font_pt` is the smallest font of
-    the picture (`smallest_font_pt`). Returns the bytes, the smallest text of each page in mm
-    and the characters that the standard fonts do not hold. The same input gives the same bytes."""
-    layout = _Layout(paper, frame)
-    with Image.open(io.BytesIO(png)) as img:
-        img.load()
-        dpi = img.info.get("dpi")
-        rgba = img.convert("RGBA")
-    picture = Image.alpha_composite(Image.new("RGBA", rgba.size, (255, 255, 255, 255)), rgba)
-    picture = picture.convert("RGB")
-    nat_w, nat_h = natural_pt(picture.size, dpi)  # in pt
-    room = layout.room
-    w, h, drawn_mm = picture_mm(layout, nat_w, nat_h, font_pt)
-    frame_mm = _mm(layout.smallest_frame_pt)
-    tables = []  # (pages, widths, size) of the BOM, then of the spliced leads (HF6-01)
-    if rows and rows[0]:
-        tables.append(_bom_pages(rows, room))
-    if leads:
-        tables.append(_bom_pages([LEADS_HEAD, *leads], room))
-    pages = [(p, widths, size) for bom, widths, size in tables for p in bom]
-    count = 1 + len(pages)
-    texts = [min(drawn_mm, frame_mm), *(min(_mm(size), frame_mm) for _p, _w, size in pages)]
-    images = (picture,) + ((frame.logo,) if frame.logo is not None else ())
-    sheets = []
-    first = _Page()
-    first.image(0, room.x + (room.w - w) / 2, room.y + room.h - h, w, h)
-    layout.draw_frame(first, 1, count, texts[0], logo=1)
-    sheets.append(PdfSheet(layout.width, layout.height, first.content(), images))
-    for n, (page_rows, widths, size) in enumerate(pages, start=2):
-        page = _Page()
-        _draw_table(page, room, page_rows, widths, size)
-        layout.draw_frame(page, n, count, texts[n - 1], logo=0)
-        sheets.append(PdfSheet(layout.width, layout.height, page.content(), images[1:]))
-    all_text = " ".join([frame.title, frame.company, *(v for c in frame.cells for v in c)])
-    all_text += " " + " ".join(" ".join(r) for r in (*rows, *leads))
-    title = f"{frame.name}: {frame.title}" if frame.title != TO_FILL else frame.name
-    return pdf_document(sheets, title), tuple(texts), unprintable(all_text)
+    """The PDF of the harness: the WireViz `png` on the sheet (`place_drawing`: portrait for a
+    drawing taller than wide; split over several sheets at its natural size rather than shrunk
+    below it, or below the team limit `min_text_mm`), then the BOM `rows` (the header first),
+    on page 1 when they fit under or beside the drawing, then the table of the spliced pigtail
+    `leads` (HF6-01), with the title `frame` on each page. `font_pt` is the smallest font of the
+    picture (`smallest_font_pt`). Returns the bytes, the smallest text of each page in mm and
+    the characters that the standard fonts do not hold. The same input gives the same bytes."""
+    built = _build(png, rows, frame, paper, font_pt, min_text_mm, leads)
+    return built.data, built.texts, built.missing
 
 
 def write_sheet(
@@ -381,14 +682,58 @@ def write_sheet(
     paper: str = DEFAULT_SHEET,
     font_pt: float = GRAPHVIZ_FONT_PT,
     leads: Sequence[Sequence[str]] = (),
+    min_text_mm: float | None = None,
 ) -> SheetResult:
     """Write the PDF of `sheet_pdf` to `path`."""
     path = Path(path)
-    data, texts, missing = sheet_pdf(png, rows, frame, paper, font_pt, leads)
-    atomic_write_bytes(path, data, backup=False)
+    built = _build(png, rows, frame, paper, font_pt, min_text_mm, leads)
+    atomic_write_bytes(path, built.data, backup=False)
     size, dpi = png_size(png)
-    by_paper = tuple(text_by_paper(size, dpi, font_pt, frame).items())
-    return SheetResult(path, paper, len(texts), texts, missing, by_paper)
+    by_paper = tuple(text_by_paper(size, dpi, font_pt, frame, min_text_mm).items())
+    sheets = tuple(sheets_by_paper(size, dpi, font_pt, frame, min_text_mm).items())
+    p = built.placement
+    return SheetResult(
+        path,
+        paper,
+        len(built.texts),
+        built.texts,
+        built.missing,
+        by_paper,
+        orientation=p.layout.orientation,
+        scale=built.scale,
+        drawing_sheets=p.sheets,
+        across=p.across,
+        down=p.down,
+        sheets_by_paper=sheets,
+        min_text_mm=min_text_mm,
+    )
+
+
+def split_note(result: SheetResult) -> str | None:
+    """The note on a drawing split over several sheets (VIS4-01), else None: why, how many
+    sheets, and the paper that takes it on fewer."""
+    if result.drawing_sheets <= 1:
+        return None
+    why = (
+        f"below the team limit of {result.min_text_mm:g} mm (plan.json pdf_min_text_mm)"
+        if result.min_text_mm is not None
+        else "below its natural size"
+    )
+    counts = dict(result.sheets_by_paper)
+    larger = [p for p in SHEETS if SHEETS[p][0] > SHEETS[result.paper][0] and p in counts]
+    one = [p for p in larger if counts[p] == 1]
+    if one:
+        hint = f" {one[-1]} takes it on one sheet."
+    elif larger:
+        hint = f" {larger[0]} takes it on {counts[larger[0]]} sheets."
+    else:
+        hint = ""
+    return (
+        f"{result.path.name}: on one {result.paper} sheet the drawing would print {why}, so it "
+        f"is split over {result.drawing_sheets} sheets ({result.across} across, {result.down} "
+        f"down) at {percent(result.scale)} of its natural size; lay them together at the dashed "
+        f"lines ({OVERLAP_MM:g} mm overlap).{hint}"
+    )
 
 
 def unprintable_warning(result: SheetResult) -> str | None:
@@ -411,9 +756,12 @@ __all__ = [
     "TitleFrame",
     "last_revision",
     "png_size",
+    "fill_in_lengths",
+    "percent",
     "sheet_pdf",
     "small_text_warning",
     "smallest_font_pt",
+    "split_note",
     "text_by_paper",
     "title_frame",
     "unprintable_warning",
