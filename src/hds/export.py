@@ -39,7 +39,6 @@ one of an earlier export."""
 
 from __future__ import annotations
 
-import html
 import io
 import json
 import os
@@ -51,6 +50,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
 from hds.files import atomic_write
+from hds.print_sheet import drawing_revision, with_revision_label
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
@@ -152,51 +152,6 @@ NO_REVISION = (
 )
 
 
-def _given(value: Any) -> bool:
-    return value is not None and str(value).strip() != ""
-
-
-def drawing_revision(metadata: Any) -> str | None:
-    """The line that the drawing shows: the last entry of the WireViz `metadata.revisions` (in
-    the order of the file, as the change register of the plan), with its date and the part
-    number (`metadata.pn`) when they are given. None when the metadata has no revision."""
-    if not isinstance(metadata, dict):
-        return None
-    revisions = metadata.get("revisions")
-    if not isinstance(revisions, dict) or not revisions:
-        return None
-    key, entry = list(revisions.items())[-1]
-    line = f"Revision {key}"
-    date = entry.get("date") if isinstance(entry, dict) else None
-    if _given(date):
-        line += f" ({date})"
-    pn = metadata.get("pn")
-    if _given(pn):
-        line += f", P/N {pn}"
-    return " ".join(line.split())  # one line
-
-
-def with_revision_label(data: dict[str, Any], line: str) -> dict[str, Any]:
-    """A copy of the WireViz data whose drawing shows `line` at its bottom right: a Graphviz
-    graph label, through the `tweak.append` of WireViz. An `append` of the harness comes after
-    it, so a label of its own wins. Data with a `tweak` that WireViz would refuse is returned
-    unchanged (WireViz reports it)."""
-    tweak = data.get("tweak")
-    if tweak is None:
-        tweak = {}
-    if not isinstance(tweak, dict):
-        return data
-    own = tweak.get("append")
-    if own is None:
-        own = []
-    elif isinstance(own, str):
-        own = [own]
-    elif not isinstance(own, list):
-        return data
-    label = f"\tgraph [label=<{html.escape(line)}> labelloc=b labeljust=r]\n"
-    return {**data, "tweak": {**tweak, "append": [label, *own]}}
-
-
 # ---- WireViz ------------------------------------------------------------------------------------
 class _ThreadOutput(io.TextIOBase):
     """`sys.stdout` that keeps what one thread prints (WireViz prints its warnings) and passes
@@ -240,6 +195,7 @@ class PdfRequest:
     paper: str = "A3"
     done: SheetResult | None = None
     notes: list[str] = field(default_factory=list)  # a character its fonts do not hold
+    min_text_mm: float | None = None  # plan.json pdf_min_text_mm: the team limit (TPL-17)
 
 
 def render_files(
@@ -322,7 +278,12 @@ def render_files(
 def _write_pdf(path: Path, got: Any, pdf: PdfRequest, warnings: list[str]) -> Path:
     """The PDF for print of the PNG and the Harness object that `wireviz.parse()` returned:
     the BOM rows are those of `.bom.tsv`, made by WireViz's own `bom_list` and `tuplelist2tsv`."""
-    from hds.harness_pdf import smallest_font_pt, unprintable_warning, write_sheet
+    from hds.harness_pdf import (
+        small_text_warning,
+        smallest_font_pt,
+        unprintable_warning,
+        write_sheet,
+    )
     from wireviz.wv_bom import bom_list
     from wireviz.wv_helper import tuplelist2tsv
 
@@ -330,10 +291,15 @@ def _write_pdf(path: Path, got: Any, pdf: PdfRequest, warnings: list[str]) -> Pa
     rows = [line.split("\t") for line in tuplelist2tsv(bom_list(harness.bom())).splitlines()]
     font = smallest_font_pt(harness.graph.source)
     pdf.done = write_sheet(path, png, rows, pdf.frame, pdf.paper, font)
-    note = unprintable_warning(pdf.done)
-    if note:
-        warnings.append(note)
-        pdf.notes.append(note)
+    notes = [unprintable_warning(pdf.done)]
+    drawing = pdf.done.drawing_mm
+    if pdf.min_text_mm is not None and drawing is not None:
+        by_paper = dict(pdf.done.drawing_by_paper)
+        notes.append(small_text_warning(path.name, pdf.paper, drawing, pdf.min_text_mm, by_paper))
+    for note in notes:
+        if note:
+            warnings.append(note)
+            pdf.notes.append(note)
     return path
 
 
@@ -512,11 +478,12 @@ def export_harness(
     def render() -> list[Path]:
         request = None
         if pdf:
+            from hds.config import pdf_min_text_mm
             from hds.harness_pdf import title_frame
 
             frame, notes = title_frame(view, yml)
             result.pdf_notes.extend(notes)
-            request = PdfRequest(frame, paper)
+            request = PdfRequest(frame, paper, min_text_mm=pdf_min_text_mm(view.config))
         elif (out_dir / f"{stem}{PDF_SUFFIX}").is_file():
             result.pdf_notes.append(OLD_PDF.format(name=f"{stem}{PDF_SUFFIX}", folder=out_dir))
         result.warnings.extend(result.pdf_notes)

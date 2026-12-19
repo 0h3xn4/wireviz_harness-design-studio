@@ -78,7 +78,9 @@ search boxes and the column headings) repeated at the top of every page:
   end (`to fill in` for a wire without one; empty on the harness and connector rows); else it is
   not there. The connector label follows the label format of
   `config/plan.json` (`hds.config.label_format`): by default the sidecar `label` when one is
-  typed, else the MPN before HARNESS:DEVICE:DEVICE CONNECTOR (`EX-MD25S-01 [H1:CDH:J3]`); or the
+  typed, else the MPN before HARNESS:DEVICE:DEVICE CONNECTOR (`EX-MD25S-01 [H1:CDH:J3]`), and
+  after it the lines left open on purpose (`no SGND` for an open pin of role signal_ground,
+  plan.json `label_not_connected_roles`, and the signals of `label_not_connected`); or the
   sidecar `label` only, or HARNESS:DEVICE:DEVICE CONNECTOR (`W001:MTQ1:J01`), or the WireViz type
   or the MPN before that (`CONN-EX-25 [H1:CDH:J3]`), or the team's pattern. The heading of a
   connector block shows it, and so does the harness sheet of the 5.3 layout.
@@ -90,10 +92,14 @@ search boxes and the column headings) repeated at the top of every page:
   Result and Checked by stay empty for the person who tests.
 - *Workmanship* (only when a reviewed `config/workmanship.json` gives `references`; else the
   sheet is not there, roadmap R97): the processes of the harness (`hds.workmanship.processes`)
-  with their item and reference (`to fill in` when the file gives none), then a block per splice
-  and joint: its reference, its location (always `to fill in`: WireViz holds none) and a row per
-  item of `splice_checks`, with an empty column *Done*. Its `to fill in` cells count on *Start
-  here* (the locations for manufacture) and are listed on *Review*.
+  with their item and reference (`to fill in` when the file gives none; the row `connector
+  termination` names the connectors with a wired pin that has no termination, its reference
+  always `to fill in`), then a block per splice and joint: its count of wires with the limit of
+  the team (`joint-wire-count not checked` without `max_wires_per_joint`), its reference and its
+  location (always `to fill in`: WireViz holds none); then the review list once, a row per item
+  of `splice_checks` that names all the splices and joints, with an empty column *Done*. Its
+  `to fill in` cells count on *Start here* (the locations for manufacture) and are listed on
+  *Review*.
 - *Requirements* (only when an item of the harness names a requirement ID: sidecar `reqs` of the
   harness, a connector or a wire; else the sheet is not there, roadmap R20): one row per ID of
   each item, in the order of the sidecar: the harness file, the requirement ID, its title in
@@ -145,11 +151,13 @@ from hds.budget import NOT_COUNTED, MassLine, harness_budget
 from hds.colours import COLOUR_HEX
 from hds.config import (
     KINDS_DIR,
+    LABEL_DEFAULT,
     OUTPUT_FILES,
     connector_label_text,
     label_format,
     label_mpn,
     label_not_connected,
+    label_open_roles,
     label_pattern_fields,
     not_connected_text,
 )
@@ -173,7 +181,16 @@ from hds.provenance import ROLES, TOOL_NAME, stamp
 from hds.reqs import LABEL as REQS_LABEL
 from hds.reqs import KnownRequirements, RequirementsError, load_requirements
 from hds.vocabulary import SHIPPED, Types
-from hds.workmanship import node_kind, node_termination, nodes, processes, wires_at, workmanship
+from hds.workmanship import (
+    CONNECTOR_TERMINATION,
+    node_kind,
+    node_termination,
+    nodes,
+    processes,
+    wires_at,
+    wires_text,
+    workmanship,
+)
 from wireviz.wv_bom import bom_list
 
 TO_FILL = "to fill in"
@@ -293,11 +310,12 @@ WORKMANSHIP_WIDTHS = (34, 84, 116, 28, 12)
 WORKMANSHIP_SEARCH = (1, 2)  # Process or check, Reference (A holds the word Search:)
 WORKMANSHIP_NOTE = (
     "The processes of this harness, each with the reference that the bench follows "
-    "(config/workmanship.json); then a review list for each splice and joint, to tick in Done "
-    "by hand. WireViz holds no place along the harness: fill in the location of each splice "
-    "and joint."
+    "(config/workmanship.json); then a block for each splice and joint, and the review list "
+    "of the splices and joints once for all of them, to tick in Done by hand. WireViz holds no "
+    "place along the harness: fill in the location of each splice and joint."
 )
 PROCESSES_BAND = "Processes of the harness and their references"
+CHECKS_BAND = "Review list of each splice and joint: {names}"
 PROVENANCE_HEAD = ("Item", "Value", "SHA-256")
 PROVENANCE_WIDTHS = (34, 80, 150)
 PROVENANCE_SEARCH = (1,)  # Value
@@ -610,15 +628,18 @@ def connector_label(view: HarnessView, c: ConnectorView) -> str | None:
     m = c.meta
     fmt = label_format(view.config)
     no = ""
-    patterns = label_not_connected(view.config)
-    if patterns and "no" in (label_pattern_fields(fmt) or ()):
+    if fmt == LABEL_DEFAULT or "no" in (label_pattern_fields(fmt) or ()):
         wired = {
             pin
             for w in view.wires()
             for cid, pin in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin))
             if cid == c.id and pin is not None
         }
-        no = not_connected_text(patterns, c.pins, c.signals, wired)
+        roles = {p: c.pin(p).role for p in c.pins}
+        no = not_connected_text(
+            label_not_connected(view.config), c.pins, c.signals, wired, roles,
+            label_open_roles(view.config),
+        )  # fmt: skip
     wv = view.harness.connectors.get(c.id)
     values = {
         "harness": view.name,
@@ -1353,27 +1374,34 @@ def workmanship_body(view: HarnessView) -> Body:
     """The sheet *Workmanship* (empty without a reviewed `config/workmanship.json` that gives
     references: then the sheet is not there). A band, then one row per process of the harness
     (`hds.workmanship.processes`): its item, the process and its reference (`to fill in` when
-    the file gives none). Then a block per splice and joint (natural order): its band (name,
-    kind, termination, count of wires), its row (the reference of `splice` or `joint` and the
-    location, always `to fill in`: WireViz holds none) and a row per item of `splice_checks`,
-    with Done empty."""
+    the file gives none; always for `connector termination`). Then a block per splice and joint
+    (natural order): its band (name, kind, termination, count of wires and the limit of the
+    team, `wires_text`) and its row (the reference of `splice` or `joint` and the location,
+    always `to fill in`: WireViz holds none). Then the review list once (it is the same for
+    each): a band that names the splices and joints, and a row per item of `splice_checks`
+    with them all as its item and Done empty."""
     wk = workmanship(view.config)
     if wk is None:
         return []
     refs = wk.references
     rows: Body = [(Cell(PROCESSES_BAND, BAND),)]
     for process, item in processes(view, refs):
-        rows.append(_cells((item, process, _or_fill(refs.get(process)), "", "")))
+        ref = TO_FILL if process == CONNECTOR_TERMINATION else _or_fill(refs.get(process))
+        rows.append(_cells((item, process, ref, "", "")))
     wires = view.wires()
-    for c in nodes(view):
+    found = nodes(view)
+    for c in found:
         kind = node_kind(c)
         head = DOT.join((
             c.id, kind, f"termination: {node_termination(c) or TO_FILL}",
-            f"wires: {len(wires_at(wires, c.id))}",
+            wires_text(len(wires_at(wires, c.id)), wk.max_wires),
         ))  # fmt: skip
         rows.append((Cell(head, BAND),))
         rows.append(_cells((c.id, kind, _or_fill(refs.get(kind)), TO_FILL, "")))
-        rows += [_cells((c.id, check, "", "", "")) for check in wk.splice_checks]
+    if found and wk.splice_checks:
+        named = ", ".join(c.id for c in found)
+        rows.append((Cell(CHECKS_BAND.format(names=named), BAND),))
+        rows += [_cells((named, check, "", "", "")) for check in wk.splice_checks]
     return rows
 
 

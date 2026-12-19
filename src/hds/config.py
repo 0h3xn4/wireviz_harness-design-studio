@@ -105,11 +105,17 @@ LABEL_EXAMPLES = {
 # `device` the device (or the harness of an inline connector) it plugs into, `connector` the
 # device connector, `id` the connector name in the harness, `type` its WireViz type, `label`
 # its sidecar label, `mpn` the WireViz `mpn` of the connector (else the `part_number` of its
-# sidecar `part_id` in a reviewed `parts.json`), `no` the signals that are left open on purpose
-# ("no SGND", `label_not_connected`). A field without a value shows `to fill in`; `no` is empty
-# then, and the spaces at the end of the label go.
+# sidecar `part_id` in a reviewed `parts.json`), `no` the lines that are left open on purpose:
+# the short name of each pin role of `label_not_connected_roles` with an open pin ("no SGND"),
+# then the signals of `label_not_connected` ("no SHIELD"). A field without a value shows `to
+# fill in`; `no` is empty then, and the spaces at the end of the label go. The default label
+# (`LABEL_DEFAULT`, no typed label) ends with `no` too (R104 TPL-18).
 LABEL_FIELDS = ("harness", "device", "connector", "id", "type", "label", "mpn", "no")
 LABEL_EXAMPLE = "{harness}-{device}/{connector}"
+# pin role -> its short name in the field `no` of a label: a pin of the role that has no wire
+# reads "no SGND" (R104 TPL-18). A default: plan.json `label_not_connected_roles` replaces it
+# (other short names, other roles, or {} for none).
+LABEL_OPEN_ROLES: dict[str, str] = {"signal_ground": "SGND"}
 # The cover of the harness plan (the 5.3 sheet *Cover*): the team's document number, release,
 # company and contact information (`plan.json`). Each is a text, and it may hold these fields in
 # braces: `harness` the harness name, `kind` the harness kind, `pn` the WireViz `metadata.pn`,
@@ -530,7 +536,7 @@ def connector_label_text(fmt: str, values: Mapping[str, str | None]) -> str | No
     The bracket formats name the harness, the device (`device`) and the device connector
     (`connector`), `to fill in` for the one of the two that is missing, and HARNESS:ID for a
     connector that plugs into nothing. The default (`LABEL_DEFAULT`) is the sidecar label when
-    one is typed, else `mpn_harness_device_connector`."""
+    one is typed, else `mpn_harness_device_connector` followed by the field `no`."""
 
     def given(key: str) -> str:
         return values.get(key) or ""
@@ -538,6 +544,9 @@ def connector_label_text(fmt: str, values: Mapping[str, str | None]) -> str | No
     label = given("label")
     if fmt == "sidecar" or (fmt == LABEL_DEFAULT and label):
         return label or None
+    if fmt == LABEL_DEFAULT:  # the MPN form with the lines left open on purpose (TPL-18)
+        shown = connector_label_text("mpn_harness_device_connector", values)
+        return f"{shown} {given('no')}".rstrip()
     if fmt not in LABEL_FORMATS and fmt != LABEL_DEFAULT:
         filled = {k: given(k) or LABEL_TO_FILL for k in LABEL_FIELDS}
         filled["no"] = given("no")
@@ -554,15 +563,28 @@ def connector_label_text(fmt: str, values: Mapping[str, str | None]) -> str | No
 
 
 def not_connected_text(
-    patterns: Sequence[str], pins: Sequence[str], signals: Mapping[str, str], wired: Container[str]
+    patterns: Sequence[str],
+    pins: Sequence[str],
+    signals: Mapping[str, str],
+    wired: Container[str],
+    roles: Mapping[str, str | None] | None = None,
+    role_names: Mapping[str, str] | None = None,
 ) -> str:
-    """The field `no` of a connector label: "no SGND" for each signal (in pin order, once) of a
-    pin of `pins` that matches one of `patterns` (`label_not_connected`, fnmatch, case matters)
-    and has no wire (not in `wired`), joined by ", "; "" when there is none."""
+    """The field `no` of a connector label, for the pins of `pins` that have no wire (not in
+    `wired`), in pin order, each text once, joined by ", ": "no SGND" for a pin whose role
+    (`roles`: pin -> role) has a short name in `role_names` (`label_not_connected_roles`), else
+    "no SHIELD" for a pin whose signal matches one of `patterns` (`label_not_connected`,
+    fnmatch, case matters); "" when there is none."""
     found: dict[str, None] = {}
+    named = role_names or {}
     for pin in pins:
+        if pin in wired:
+            continue
+        role = (roles or {}).get(pin)
         signal = signals.get(pin, "")
-        if signal and pin not in wired and any(fnmatchcase(signal, p) for p in patterns):
+        if role and role in named:
+            found[named[role]] = None
+        elif signal and any(fnmatchcase(signal, p) for p in patterns):
             found[signal] = None
     return ", ".join(f"no {s}" for s in found)
 
@@ -827,6 +849,24 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
         'a list of signal-name patterns (fnmatch, case matters), for example ["SGND*"]: the '
         "field {no} of a label names each such signal that is left open on purpose",
         {"type": "array", "minItems": 1, "items": TEXT},
+    ),
+    ("plan", "label_not_connected_roles"): ValueCheck(
+        _role_map,
+        'a mapping of pin role to its short name, for example {"signal_ground": "SGND"}: the '
+        "field {no} of a label (and the default label) says no SGND when a pin of the role has "
+        "no wire; {} for no role. Without the key: "
+        + ", ".join(f"{k} {v}" for k, v in LABEL_OPEN_ROLES.items()),
+        {
+            "type": "object",
+            "propertyNames": {"pattern": NAME_PATTERN},
+            "additionalProperties": {"type": "string", "pattern": NAME_PATTERN},
+        },
+    ),
+    ("plan", "pdf_min_text_mm"): ValueCheck(
+        _positive,
+        "a height in mm above 0, the smallest text that your team reads on a printed drawing "
+        "(export --pdf warns, and the rule pdf-text-size, when the drawing has smaller text)",
+        {"type": "number", "exclusiveMinimum": 0},
     ),
     ("plan", "notes"): ValueCheck(
         _names,
@@ -1364,6 +1404,25 @@ def label_not_connected(config: Config) -> tuple[str, ...]:
     f = config.file("plan")
     v = f.values().get("label_not_connected") if f.usable else None
     return tuple(str(x) for x in v) if _names(v) and isinstance(v, list) else ()
+
+
+def label_open_roles(config: Config) -> dict[str, str]:
+    """`plan.json` `label_not_connected_roles` (pin role -> short name) when a person has reviewed
+    the file and gives the key, else the default `LABEL_OPEN_ROLES` (signal_ground SGND)."""
+    f = config.file("plan")
+    v = f.values().get("label_not_connected_roles") if f.usable else None
+    if isinstance(v, dict) and _role_map(v):
+        return {str(k): str(x) for k, x in v.items()}
+    return dict(LABEL_OPEN_ROLES)
+
+
+def pdf_min_text_mm(config: Config) -> float | None:
+    """`plan.json` `pdf_min_text_mm` (the smallest text height of the team on a printed drawing,
+    R104 TPL-17) when a person has reviewed the file and gives it, else None: not checked. No
+    height is built in."""
+    f = config.file("plan")
+    v = f.values().get("pdf_min_text_mm") if f.usable else None
+    return float(v) if _positive(v) and isinstance(v, int | float) else None
 
 
 def plan_notes(config: Config) -> tuple[str, ...]:

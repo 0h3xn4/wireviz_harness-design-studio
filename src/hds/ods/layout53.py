@@ -48,7 +48,8 @@ the 5.3 text (`No backshells.`). The columns follow the newer team template (roa
   Color in words, `White/Black/Brown`) up to the highest pin number of those connectors. A code
   that the project does not have reads `to fill in`.
 - `CON_...`: the device side of one box connector: device, connector, interface, the type and
-  the gender of the box connector (sidecar `box_type`, `box_gender`), ICD, where the sheet was
+  the gender of the box connector (sidecar `box_type`, `box_gender`), ICD (B13 the document
+  `icd_doc`, else its link `icd_link`; C13 the link next to a document), where the sheet was
   copied from and its last update (sidecar `icd_copied_from`, `icd_updated`), and one row per pin
   (function, direction, level, description of the sidecar pin data).
 
@@ -572,8 +573,10 @@ def con_sheet(view: HarnessView, box: Box) -> ConSheet:
     interface = m.interface or TO_FILL
     desc = f"{box.device} [{box.connector}]: {interface}; {part}"
     g.put(10, COL_B, desc, Style(), '[.B1]&" ["&[.B2]&"]: "&[.B3]&"; "&[.B9]')
-    g.given(12, COL_B, m.icd_doc, "Link to ICD", Style())
-    if m.icd_link:
+    # B13 the ICD document, else its link (R104 TPL-22: a link alone is no open item); C13 the
+    # link next to a named document
+    g.given(12, COL_B, m.icd_doc or m.icd_link, "Link to ICD", Style())
+    if m.icd_link and m.icd_doc:
         g.put(12, COL_C, str(m.icd_link), Style())
     g.given(13, COL_B, m.icd_version, "ICD version", Style())
     g.given(14, COL_B, m.icd_copied_from, "CON sheet copied from", Style())

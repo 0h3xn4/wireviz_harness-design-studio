@@ -37,10 +37,12 @@ def test_the_tick_is_off_by_default_and_remembered(qtbot: object) -> None:
     again = PdfOption()
     assert again.pdf and again.paper == "A4"
     assert [again.paper_box.itemText(i) for i in range(again.paper_box.count())] == [
+        "A0",
+        "A1",
         "A2",
         "A3",
         "A4",
-    ]
+    ]  # A1 and A0 for a drawing of many wires (R104 TPL-17)
 
 
 @needs_dot

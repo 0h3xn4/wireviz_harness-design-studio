@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 5,
     "waived": 0,
-    "not_checked": 32
+    "not_checked": 33
   },
   "findings": [
     {
@@ -139,6 +139,11 @@
       "rule_id": "depth-missing",
       "requirement": "",
       "reason": "The sidecar does not say where the lengths at J1 and J2 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for"
+    },
+    {
+      "rule_id": "pdf-text-size",
+      "requirement": "",
+      "reason": "config/plan.json does not exist"
     },
     {
       "rule_id": "connector-check-stale",
@@ -371,6 +376,11 @@
       "rule_id": "shield-splice-count",
       "requirement": "",
       "status": "pass"
+    },
+    {
+      "rule_id": "pdf-text-size",
+      "requirement": "",
+      "status": "not_checked"
     },
     {
       "rule_id": "connector-check-stale",

@@ -11,12 +11,19 @@ opt-in profile `nasa-std-8739.4a` writes chapter numbers and short titles; nothi
 built-in reference or limit.
 
 The processes of a harness (`processes`): each pin termination of its connectors (`crimp`,
-`solder` and those of the project), then `splice`, `joint`, `shield`, `sleeving` (a splice or a
+`solder` and those of the project), then `connector termination` for the connectors with a wired
+pin that has no termination (its reference reads `to fill in`: the termination of those pins is
+not known, R104 TPL-29), then `splice`, `joint`, `shield`, `sleeving` (a splice or a
 joint is covered with sleeving) and `stripping` when the harness has them, then always
 `harness_identification`, `connector_mating` and `test`, then each other process of
 `references` (the team's own, such as `lacing`: the tool cannot tell whether a harness uses it).
 The harness plan shows them on the sheet *Workmanship*; the independent check
-(`hds.ods.verify`) works them out again without this module."""
+(`hds.ods.verify`) works them out again without this module.
+
+The band of each splice and joint on the sheet gives its count of wires and the limit of the team
+(`wires_text`): `wires: 48 (max_wires_per_joint 24)`, or `wires: 48 (joint-wire-count not
+checked: no max_wires_per_joint)` when the file gives no limit. The review list (`splice_checks`)
+is the same for every splice and joint, so the sheet prints it once and names them all."""
 
 from __future__ import annotations
 
@@ -31,6 +38,10 @@ FILE = "workmanship"
 # the sheet. `harness_identification`, `connector_mating` and `test` are on every harness.
 SPLICE, JOINT, SHIELD, SLEEVING, STRIPPING = "splice", "joint", "shield", "sleeving", "stripping"
 IDENTIFICATION, MATING, TEST = "harness_identification", "connector_mating", "test"
+# the row of the connectors whose wired pins have no termination; its reference is `to fill in`
+CONNECTOR_TERMINATION = "connector termination"
+TO_FILL = "to fill in"
+LIMIT_KEY = "max_wires_per_joint"
 PROCESSES = WORKMANSHIP_PROCESSES
 ALWAYS = (IDENTIFICATION, MATING, TEST)
 HARNESS = "harness"  # the item of a process of the whole harness
@@ -43,6 +54,7 @@ class Workmanship:
 
     references: dict[str, str]
     splice_checks: tuple[str, ...] = ()
+    max_wires: int | None = None  # max_wires_per_joint, None: not given (not checked)
 
 
 def workmanship(config: Config) -> Workmanship | None:
@@ -56,7 +68,32 @@ def workmanship(config: Config) -> Workmanship | None:
         return None
     checks = f.values().get("splice_checks")
     listed = tuple(str(c) for c in checks) if isinstance(checks, list) else ()
-    return Workmanship({str(k): str(v) for k, v in refs.items()}, listed)
+    limit = f.values().get(LIMIT_KEY)
+    most = limit if isinstance(limit, int) and not isinstance(limit, bool) else None
+    return Workmanship({str(k): str(v) for k, v in refs.items()}, listed, most)
+
+
+def wires_text(count: int, limit: int | None) -> str:
+    """The count of wires of a splice or joint on the sheet, with the limit of the team."""
+    if limit is None:
+        return f"wires: {count} (joint-wire-count not checked: no {LIMIT_KEY})"
+    return f"wires: {count} ({LIMIT_KEY} {limit})"
+
+
+def unterminated(connectors: list[ConnectorView], wires: list[WireView]) -> list[str]:
+    """The connectors (not the splices and joints) with a pin that a wire reaches and that has
+    no sidecar `termination`, in the order of `connectors`."""
+    ends = {
+        (str(cid), str(pin))
+        for w in wires
+        for cid, pin in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin))
+        if cid is not None and pin is not None
+    }
+    return [
+        c.id
+        for c in connectors
+        if not c.is_splice and any((c.id, p) in ends and not c.pin(p).termination for p in c.pins)
+    ]
 
 
 def nodes(view: HarnessView) -> list[ConnectorView]:
@@ -111,6 +148,9 @@ def processes(view: HarnessView, references: dict[str, str]) -> list[tuple[str, 
     connectors = sorted(view.connectors(), key=lambda c: natural_key(c.id))
     known = view.config.types.termination_keys()
     out = _terminations(connectors, known)
+    open_ends = unterminated(connectors, view.wires())
+    if open_ends:
+        out.append((CONNECTOR_TERMINATION, _joined(open_ends)))
     splices = [c.id for c in connectors if c.is_splice and not c.is_joint]
     joints = [c.id for c in connectors if c.is_joint]
     shielded = sorted((c.id for c in view.cables() if c.shield), key=natural_key)
@@ -131,13 +171,14 @@ def processes(view: HarnessView, references: dict[str, str]) -> list[tuple[str, 
         (MATING, _joined(plugs) or HARNESS),
         (TEST, HARNESS),
     ]
-    named = {p for p, _ in out} | set(known) | set(PROCESSES)
+    named = {p for p, _ in out} | set(known) | set(PROCESSES) | {CONNECTOR_TERMINATION}
     out += [(p, HARNESS) for p in references if p not in named]
     return out
 
 
 __all__ = [
     "ALWAYS",
+    "CONNECTOR_TERMINATION",
     "FILE",
     "HARNESS",
     "PROCESSES",
@@ -146,6 +187,8 @@ __all__ = [
     "node_termination",
     "nodes",
     "processes",
+    "unterminated",
     "wires_at",
+    "wires_text",
     "workmanship",
 ]

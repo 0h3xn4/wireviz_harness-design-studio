@@ -199,11 +199,13 @@ SEARCHED = {
 }
 WORK_NOTE = (
     "The processes of this harness, each with the reference that the bench follows "
-    "(config/workmanship.json); then a review list for each splice and joint, to tick in Done "
-    "by hand. WireViz holds no place along the harness: fill in the location of each splice "
-    "and joint."
+    "(config/workmanship.json); then a block for each splice and joint, and the review list "
+    "of the splices and joints once for all of them, to tick in Done by hand. WireViz holds no "
+    "place along the harness: fill in the location of each splice and joint."
 )
 WORK_BAND = "Processes of the harness and their references"
+WORK_CHECKS = "Review list of each splice and joint: {names}"
+WORK_TERMINATION = "connector termination"  # the connectors with a wired pin without termination
 # the processes besides the pin terminations, in the order of the sheet
 WORK_PROCESSES = (
     "splice", "joint", "shield", "sleeving", "stripping", "harness_identification",
@@ -1190,6 +1192,13 @@ def _work_file(view: HarnessView) -> tuple[dict[str, str], list[str]] | None:
     return {str(k): str(v) for k, v in refs.items()}, [str(c) for c in checks or []]
 
 
+def _work_limit(view: HarnessView) -> int | None:
+    """`max_wires_per_joint` of the reviewed `config/workmanship.json`, else None."""
+    f = view.config.files.get("workmanship")
+    value = f.data.get("max_wires_per_joint") if f is not None and f.present else None
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
 def _work_terminations(plugs: list[ConnectorView], known: list[str]) -> list[tuple[str, str]]:
     """Each termination of a connector pin (not of a splice or joint) and its connectors."""
     used: dict[str, list[str]] = {}
@@ -1208,12 +1217,30 @@ def _work_terminations(plugs: list[ConnectorView], known: list[str]) -> list[tup
     return [(t, ", ".join(used[t])) for t in names]
 
 
+def _work_bare(view: HarnessView, plugs: list[ConnectorView]) -> list[str]:
+    """The connectors (not splices or joints) with a wired pin that has no termination."""
+    ends = {(w.from_connector, w.from_pin) for w in view.wires() if w.from_pin is not None}
+    ends |= {(w.to_connector, w.to_pin) for w in view.wires() if w.to_pin is not None}
+    return [
+        c.id
+        for c in plugs
+        if not c.is_splice
+        and any(
+            (c.id, p) in ends and not getattr(c.pin_meta.get(p), "termination", None)
+            for p in c.pins
+        )
+    ]
+
+
 def _work_processes(view: HarnessView, refs: dict[str, str]) -> list[tuple[str, str]]:
     """The processes of the harness and the item of each, connector by connector and cable by
     cable: the pin terminations, then the processes that the tool knows, then the team's own."""
     plugs = sorted(view.connectors(), key=lambda c: _nat(c.id))
     known = [t.key for t in view.config.types.terminations]
     found = _work_terminations(plugs, known)
+    bare = _work_bare(view, plugs)
+    if bare:
+        found.append((WORK_TERMINATION, ", ".join(bare)))
     splices = [c.id for c in plugs if c.is_splice and not c.is_joint]
     joints = [c.id for c in plugs if c.is_joint]
     nodes = [c for c in plugs if c.is_splice]
@@ -1231,7 +1258,7 @@ def _work_processes(view: HarnessView, refs: dict[str, str]) -> list[tuple[str, 
     mating = ", ".join(c.id for c in plugs if not c.is_splice) or "harness"
     found += [("harness_identification", "harness"), ("connector_mating", mating)]
     found.append(("test", "harness"))
-    seen = {p for p, _ in found} | set(known) | set(WORK_PROCESSES)
+    seen = {p for p, _ in found} | set(known) | set(WORK_PROCESSES) | {WORK_TERMINATION}
     return found + [(p, "harness") for p in refs if p not in seen]
 
 
@@ -1243,16 +1270,28 @@ def _workmanship(view: HarnessView) -> Rows:
         return []
     refs, checks = got
     rows: Rows = [(WORK_BAND,)]
-    rows += [(item, p, refs.get(p) or TO_FILL, "", "") for p, item in _work_processes(view, refs)]
+    for p, item in _work_processes(view, refs):
+        ref = TO_FILL if p == WORK_TERMINATION else refs.get(p) or TO_FILL
+        rows.append((item, p, ref, "", ""))
     wires = view.wires()
-    for c in sorted((c for c in view.connectors() if c.is_splice), key=lambda c: _nat(c.id)):
+    limit = _work_limit(view)
+    found = sorted((c for c in view.connectors() if c.is_splice), key=lambda c: _nat(c.id))
+    for c in found:
         kind = "joint" if c.is_joint else "splice"
         first = c.pin_meta.get(c.pins[0]) if c.pins else None
         term = (first.termination if first is not None else None) or TO_FILL
         n = sum((w.from_connector == c.id) + (w.to_connector == c.id) for w in wires)
-        rows.append((SEP.join((c.id, kind, f"termination: {term}", f"wires: {n}")),))
+        count = (
+            f"wires: {n} (joint-wire-count not checked: no max_wires_per_joint)"
+            if limit is None
+            else f"wires: {n} (max_wires_per_joint {limit})"
+        )
+        rows.append((SEP.join((c.id, kind, f"termination: {term}", count)),))
         rows.append((c.id, kind, refs.get(kind) or TO_FILL, TO_FILL, ""))
-        rows += [(c.id, text, "", "", "") for text in checks]
+    if found and checks:
+        names = ", ".join(c.id for c in found)
+        rows.append((WORK_CHECKS.format(names=names),))
+        rows += [(names, text, "", "", "") for text in checks]
     return rows
 
 

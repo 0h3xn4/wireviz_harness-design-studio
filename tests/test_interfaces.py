@@ -183,12 +183,14 @@ def test_an_interface_without_a_name_reads_not_given(tmp_path: Path) -> None:
     (tmp_path / "W005.meta.yaml").write_text(SPLICE_META, encoding="utf-8")
     rows = read_interfaces(tmp_path).interfaces
     assert [i.cells() for i in rows] == [
-        ("OBC", "J5", "PCDU", "to fill in", NOT_GIVEN, "W005.yml", "1"),
+        ("OBC", "J5", "PCDU", "to fill in", NOT_GIVEN, "W005.yml via S1", "1"),
         ("OBC", "J5", INLINE, "P3", NOT_GIVEN, "W005.yml", "1"),
-        # two PCDU pins joined through the splice: one device, one connector pair
-        ("PCDU", "to fill in", "PCDU", "to fill in", NOT_GIVEN, "W005.yml", "1"),
+        # the two PCDU pins on the far side of the splice are no interface of the PCDU with
+        # itself (R104 TPL-19)
     ]
     assert rows[0].interface is None and rows[1].device_b is None
+    assert rows[0].joints == ("S1",) and rows[0].data()["joints"] == ["S1"]
+    assert "joints" not in rows[1].data()
 
 
 def test_two_names_of_one_link_show_both(tmp_path: Path) -> None:
@@ -198,7 +200,7 @@ def test_two_names_of_one_link_show_both(tmp_path: Path) -> None:
     )
     (tmp_path / "W005.meta.yaml").write_text(meta, encoding="utf-8")
     names = [i.interface for i in read_interfaces(tmp_path).interfaces]
-    assert names == ["CAN / CAN bus", "CAN", "CAN bus"]
+    assert names == ["CAN / CAN bus", "CAN"]
 
 
 # ---- the box pins (AIT) -------------------------------------------------------------------------
@@ -260,9 +262,12 @@ def test_far_ends_follow_the_net_through_a_splice(tmp_path: Path) -> None:
     (tmp_path / "W005.meta.yaml").write_text(SPLICE_META, encoding="utf-8")
     rows = rows_of(read_interfaces(tmp_path))
     # the PCDU connector is not named: its far ends read "to fill in" for the box connector
-    assert rows[("OBC", "J5", "3")]["Far end"] == "PCDU : to fill in : 3, PCDU : to fill in : 4"
+    assert rows[("OBC", "J5", "3")]["Far end"] == (
+        "PCDU : to fill in : 3 via S1, PCDU : to fill in : 4 via S1"
+    )
     assert rows[("OBC", "J5", "3")]["Wire"] == "W2:1"
-    assert rows[("PCDU", "", "4")]["Far end"] == "OBC : J5 : 3, PCDU : to fill in : 3"
+    # the other PCDU pin is on the same side of the splice: no far end (R104 TPL-19)
+    assert rows[("PCDU", "", "4")]["Far end"] == "OBC : J5 : 3 via S1"
     assert rows[("PCDU", "", "4")]["Box connector"] == "to fill in"
     assert rows[("OBC", "J5", "1")]["Far end"] == f"P3:1 ({INLINE})"
 
@@ -287,8 +292,7 @@ def test_box_links_join_each_pair_of_box_pins_once(tmp_path: Path) -> None:
     assert got == [
         (BoxEnd("OBC", "J5", "3"), BoxEnd("PCDU", "", "3"), "W005.yml"),
         (BoxEnd("OBC", "J5", "3"), BoxEnd("PCDU", "", "4"), "W005.yml"),
-        (BoxEnd("PCDU", "", "3"), BoxEnd("PCDU", "", "4"), "W005.yml"),
-    ]  # the inline end P3:1 gives no link
+    ]  # the inline end P3:1 gives no link; the PCDU pins on one side of S1 none either
     assert links[0].a.text() == "OBC : J5 : 3"
 
 
