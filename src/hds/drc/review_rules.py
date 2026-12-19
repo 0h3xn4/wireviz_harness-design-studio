@@ -365,18 +365,29 @@ def template_of(ctx: Ctx, section: str, name: str) -> dict[str, Any] | None:
     """The YAML of the connector or cable `name` of the WireViz harness: its own entry, or the
     entry of the template it was made from (`T.name`, or `T.` for the name `__T_<n>` that
     WireViz makes up). None when neither is found."""
-    entries = declared(ctx, section)
+    entries, made = ctx.cached(("templates", section), lambda: _templates(ctx, section))
     if name in entries:
         return entries[name]
-    sep = ctx.view.harness.options.template_separator
     m = re.fullmatch(r"__(.+)_\d+", name)
     if m and m.group(1) in entries:
         return entries[m.group(1)]
+    return made.get(name)
+
+
+def _templates(
+    ctx: Ctx, section: str
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """The entries of `section` as written, and the designator -> the entry of its template for
+    each `T.designator` of the connection sets (the first one when a designator is made twice).
+    Read once per check: a rule asks for each of 2,000 cables (R119)."""
+    entries = declared(ctx, section)
+    sep = ctx.view.harness.options.template_separator
+    made: dict[str, dict[str, Any]] = {}
     for n in connection_names(ctx):
         template, s, designator = n.partition(sep)
-        if s and designator == name and template in entries:
-            return entries[template]
-    return None
+        if s and template in entries:
+            made.setdefault(designator, entries[template])
+    return entries, made
 
 
 # ---- part-unused -------------------------------------------------------------------------------

@@ -10,6 +10,8 @@ one of test_arrange_gui: five connectors and three solder joints)."""
 from __future__ import annotations
 
 import types
+import warnings
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -32,8 +34,11 @@ NO = Qt.KeyboardModifier.NoModifier
 SHIFT = Qt.KeyboardModifier.ShiftModifier
 
 
+_BOT: list[Any] = []  # the qtbot of the running test, for `_press`
+
+
 @pytest.fixture
-def win(window: MainWindow, qtbot: Any) -> MainWindow:
+def win(window: MainWindow, qtbot: Any) -> Iterator[MainWindow]:
     """The main window with the invented harness, arranged (saved places), the canvas focused."""
     window.store.apply("Build", build)
     window.store.undo_stack.clear()
@@ -42,7 +47,9 @@ def win(window: MainWindow, qtbot: Any) -> MainWindow:
     window.store.undo_stack.clear()
     window.tabs.setCurrentWidget(window.harness_page)
     _focus(window, qtbot)
-    return window
+    _BOT[:] = [qtbot]
+    yield window
+    _BOT.clear()
 
 
 def _focus(window: MainWindow, qtbot: Any) -> None:
@@ -52,9 +59,17 @@ def _focus(window: MainWindow, qtbot: Any) -> None:
 
 
 def _press(window: MainWindow, key: Qt.Key, mods: Qt.KeyboardModifier = NO) -> None:
+    """A key press of the user: on the active window, with no events run after it (R119).
+
+    The parallel test processes take the foreground of Windows from one another. While another
+    one has it, Qt has no active window: Tab, Shift+Tab and Ctrl+Z, which are shortcuts, then do
+    nothing, and the canvas loses the focus, which ends a run of arrow keys as a switch to another
+    program does. So the window is made the active one right before each press (no events in
+    between), and no events run between the presses of a run: the keys act at once, and a test
+    that needs the event loop (a pause that ends a run) waits for it itself."""
+    make_active(_BOT[0], window)
     target = QApplication.focusWidget() or window.canvas
     QTest.keyClick(target, key, mods)
-    QApplication.processEvents()
 
 
 def _msg(window: MainWindow) -> str:
@@ -200,6 +215,19 @@ def test_tab_walks_the_blocks_in_the_order_of_arrange(win: MainWindow) -> None:
     assert win.canvas.hasFocus()
 
 
+def test_a_key_after_another_program_took_the_foreground_still_walks(win: MainWindow) -> None:
+    """R119 (R-BLD-51): on Windows the parallel test processes take the foreground from one
+    another; a shortcut finds no active window then. `_press` makes the window active first."""
+    order = _order(win)
+    _press(win, Qt.Key.Key_Tab)
+    with warnings.catch_warnings():  # deprecated for programs; here it stands in another program
+        warnings.simplefilter("ignore", DeprecationWarning)
+        QApplication.setActiveWindow(None)
+    assert QApplication.activeWindow() is None
+    _press(win, Qt.Key.Key_Tab)
+    assert win.store.selection == [f"conn:{order[1]}"]
+
+
 def test_the_walk_follows_a_block_moved_by_hand_in_its_column(win: MainWindow) -> None:
     top = min(_pos(win, c).y() for c in NEAR)
     win.store.apply("Move", lambda d: d.meta.layout.update({"EX_SEP": Point(0, top - 500)}))
@@ -319,10 +347,13 @@ def test_tab_and_enter_in_the_pin_editor_keep_the_text_and_stay(win: MainWindow)
     for key, mods in ((Qt.Key.Key_Tab, NO), (Qt.Key.Key_Return, NO)):
         editor = canvas.edit_field(field)
         editor.setText(f"P{int(key)}")
+        make_active(_BOT[0], win)
         QTest.keyClick(editor, key, mods)
         QApplication.processEvents()
         assert canvas.editor is None  # taken and closed
-        assert canvas.hasFocus()  # back on the canvas, not on to the next block or the Inspector
+        # back on the canvas, not on to the next block or the Inspector: the focus widget of the
+        # window (hasFocus needs the active window, and another test process may hold it now)
+        assert win.focusWidget() is canvas
         field = canvas.block("EX_CAP").fields[f"P{int(key)}"][0]
     assert win.store.undo_stack.count() == 2
 
