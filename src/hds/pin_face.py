@@ -31,9 +31,14 @@ row is offset by half a pitch to the row above (the staggered rows of a D-type i
 19 over 18, or 5, 5 and 5). Rings are concentric circles, at least one pitch apart along a ring
 and between rings; a ring of one pin is the centre.
 
-`group_of` gives the colour group of a pin (its role, else its signal name) and `group_slots` the
-place of each group in a palette. The groups only colour the picture; they say nothing about
-engineering values (rule 5).
+**The colours.** `group_of` gives the colour group of a pin: the role class of its net, as the
+connection overview of R102 reads it (`hds.overview.role_class`: power, return, signal, shield),
+else its signal name, else none. A role class always has the colour of that class (the same as
+in the overview, whatever the order of the pins), so a colour means the same on every connector.
+`group_slots` gives the signal names a place in the face palette, in the order they first appear
+on the face, and never a place twice: the names past the end of the palette get none (a neutral
+fill with a second mark; the legend and the tooltip name them). The groups only colour the
+picture; they say nothing about engineering values (rule 5).
 """
 
 from __future__ import annotations
@@ -189,48 +194,55 @@ def face_places(layout: RowLayout, side: Side = "pin_face", insert: Insert = "pi
 
 # ---- colour groups ---------------------------------------------------------------------------
 
+#: the role classes that have a colour of their own, in the order of the legend (those of the
+#: connection overview, `hds.overview.CLASSES`, without `unknown`)
+ROLE_CLASSES: tuple[str, ...] = ("power", "return", "signal", "shield")
+
 
 @dataclass(frozen=True, order=True)
 class Group:
-    """The colour group of a pin: `kind` is `role` or `signal`, `name` the role or the signal
-    name as the harness writes it."""
+    """The colour group of a pin: `kind` is `role` (`name` is a role class of `ROLE_CLASSES`)
+    or `signal` (`name` is the signal name as the harness writes it)."""
 
     kind: Literal["role", "signal"]
     name: str
 
 
-def group_of(role: str | None, signal: str | None) -> Group | None:
-    """The colour group of a pin: its role (stated in the sidecar, or given by the reviewed
-    role_map), else its signal name, else None (no group)."""
-    if role and role.strip():
-        return Group("role", role.strip())
+def group_of(klass: str | None, signal: str | None) -> Group | None:
+    """The colour group of a pin: the role class of its net (one of `ROLE_CLASSES`; `unknown`
+    or None is no class), else its signal name, else None (no group)."""
+    if klass and klass.strip() in ROLE_CLASSES:
+        return Group("role", klass.strip())
     if signal and signal.strip():
         return Group("signal", signal.strip())
     return None
 
 
-def group_slots(groups: Iterable[Group | None], size: int) -> dict[Group, int]:
-    """The palette place (0 to size - 1) of each group, in the order of first appearance (the
-    order of the pins on the face). With more groups than places, the places repeat; the legend
-    and the tooltips still name each group."""
+def group_slots(groups: Iterable[Group | None], size: int) -> dict[Group, int | None]:
+    """The palette place (0 to size - 1) of each signal-name group, in the order of first
+    appearance (the order of the pins on the face). A place is never given twice: the groups
+    past the end of the palette get None (no colour of their own). Role groups are not in the
+    result: they have the colour of their class."""
     if size < 1:
         raise ValueError("a palette has at least one colour")
-    out: dict[Group, int] = {}
+    out: dict[Group, int | None] = {}
     for g in groups:
-        if g is not None and g not in out:
-            out[g] = len(out) % size
+        if g is not None and g.kind == "signal" and g not in out:
+            out[g] = len(out) if len(out) < size else None
     return out
 
 
 def pin_groups(
-    layout: RowLayout, roles: Mapping[str, str | None], signals: Mapping[str, str | None]
+    layout: RowLayout, classes: Mapping[str, str | None], signals: Mapping[str, str | None]
 ) -> dict[str, Group | None]:
-    """The group of each pin of the layout, in layout order."""
-    return {name: group_of(roles.get(name), signals.get(name)) for name in layout.names()}
+    """The group of each pin of the layout, in layout order, from the role class and the
+    signal name of each pin."""
+    return {name: group_of(classes.get(name), signals.get(name)) for name in layout.names()}
 
 
 __all__ = [
     "INSERTS",
+    "ROLE_CLASSES",
     "SIDES",
     "Face",
     "Group",
