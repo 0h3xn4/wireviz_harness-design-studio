@@ -106,6 +106,9 @@ def test_the_wires_sheet_keeps_tab_and_ctrl_tab_leaves(win: MainWindow, qtbot: A
     QTest.keyClick(view, Qt.Key.Key_Tab)
     assert view.hasFocus() and view.currentIndex().column() == 1  # the next cell
     tab = win.tabs.currentWidget()
+    # Right before the key: on Windows a parallel test process may take the foreground, and a
+    # window that is not active only notes the focus (`setFocus`) and does not move it.
+    make_active(qtbot, win)
     QTest.keyClick(view, Qt.Key.Key_Tab, CTRL)
     QApplication.processEvents()
     assert not _inside(QApplication.focusWidget(), view), "Ctrl+Tab did not leave the sheet"
