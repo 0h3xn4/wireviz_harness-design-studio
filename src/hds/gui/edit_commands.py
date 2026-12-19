@@ -6,6 +6,7 @@ zoom (a layer of `hds.gui.main_window.MainWindow`, see `hds.gui.window_base`).""
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Literal
 
 from PySide6.QtCore import QPointF, QRectF, Qt
@@ -41,6 +42,22 @@ from hds.yaml_writer import (
 def _count(n: int, one: str, many: str) -> str:
     """`one` for 1, else `many` with `n` ("1 connector", "2 connectors"; UX-CANVAS-08)."""
     return one if n == 1 else many.format(n=n)
+
+
+def _connectors_text(
+    doc: HarnessDoc, conns: Collection[str], counted: Collection[tuple[str, int]]
+) -> str:
+    """The deleted connectors in words, with the wires at them that go with them and are not
+    `counted` already ("1 connector with 2 wires at them", HF6-10)."""
+    what = _count(len(conns), S.N_CONNECTOR, S.N_CONNECTORS)
+    at = {
+        (w.cable, w.wire)
+        for w in doc.wires()
+        if {w.from_connector, w.to_connector} & set(conns) and (w.cable, w.wire) not in counted
+    }
+    if not at:
+        return what
+    return S.WITH_THEIR_WIRES.format(what=what, wires=_count(len(at), S.N_WIRE, S.N_WIRES))
 
 
 class EditCommands(ProjectCommands):
@@ -527,6 +544,14 @@ class EditCommands(ProjectCommands):
                 wires.append((w.cable, w.wire))
         return conns, pins, wires, cables
 
+    def _on_overview(self) -> bool:
+        """True while the Harness tab shows the connection overview, which reads the harness
+        and writes nothing into it (R102, HF6-10)."""
+        return (
+            self.tabs.currentWidget() is self.harness_page
+            and self.harness_page.currentWidget() is self.overview
+        )
+
     def delete_selection(self) -> bool:
         """Remove the selected connectors, pins, wires and cables (with their wires) in one
         undo step. A pin with wires goes only when the person says so; its wires go with it."""
@@ -546,6 +571,9 @@ class EditCommands(ProjectCommands):
         if held is not None and self.filter_box.isAncestorOf(held):
             return False  # Delete in the Show box is no delete of the harness (UX-CANVAS-10)
         if not self._harness_tab(S.DELETE_WHAT):
+            return False
+        if self._on_overview():
+            self.show_message(S.OVERVIEW_DELETE)
             return False
         chosen, left = self._shown_selection()
         conns, pins, wires, cables = self._delete_targets(chosen)
@@ -579,7 +607,7 @@ class EditCommands(ProjectCommands):
                     doc.meta.wires.pop(cable, None)
             return True
 
-        parts = [_count(len(conns), S.N_CONNECTOR, S.N_CONNECTORS)] if conns else []
+        parts = [_connectors_text(doc, conns, {*wires, *on_pins})] if conns else []
         parts += [_count(len(cables), S.N_CABLE, S.N_CABLES)] if cables else []
         parts += [_count(len(pins), S.N_PIN, S.N_PINS)] if pins else []
         n_wires = len(wires) + len(on_pins)

@@ -85,6 +85,7 @@ TAB_TOPICS: dict[str, Topic] = {
     "system": (_GS, "part-c-the-block-diagram-for-systems-engineers"),
     "system_empty": (manual.FIRST, "plan-the-system"),  # no project on the System tab yet
     "harness": (_GS, "part-a-the-workbench"),
+    "overview": (_GS, "see-the-connection-overview"),  # View > Connection overview (HF6-22)
     "wires": (_GS, "add-the-wires"),
     "pin_matrix": (_GS, "review-the-pin-matrix"),
     "preview": (_GS, "export"),

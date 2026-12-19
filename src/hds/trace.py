@@ -53,12 +53,14 @@ from typing import Any
 from hds.adapter import HarnessView
 from hds.block_verify import (
     ANY,
+    LINES_MISSING,
     NO_WIRE_YET,
     OPEN,
     PROBLEM,
     STARTED,
     Planned,
     Verification,
+    missing_text,
     short,
     verify,
 )
@@ -102,13 +104,15 @@ def title_of(rid: str, known: KnownRequirements | None) -> str:
 class Builder:
     """A harness that builds the item of a row (roadmap R90): its file name, its kind (the
     model it is for; None: no kind), `done`, `not-wired` (it names the link but has no wire
-    between its blocks yet, HF5-02) or `problem` (`hds.block_verify`), and what its plan holds
+    between its blocks yet, HF5-02), `lines-missing` (it has no wire for the lines `missing` of
+    the interface type, HF6-06) or `problem` (`hds.block_verify`), and what its plan holds
     (None: not read)."""
 
     harness: str
     kind: str | None
     state: str = "done"
     results: PlanResults | None = None
+    missing: tuple[str, ...] = ()
 
     @property
     def label(self) -> str:
@@ -120,13 +124,18 @@ class Builder:
             return f"{self.label} ({PROBLEM})"
         if self.state == NOT_WIRED:
             return f"{self.label} ({NO_WIRE_YET})"
+        if self.state == LINES_MISSING:
+            return f"{self.label} ({missing_text(self.missing)})"
         return self.label
 
     def results_text(self) -> str:
         return f"{self.label}: {self.results.text()}" if self.results is not None else ""
 
     def data(self) -> dict[str, Any]:
-        return {"harness": self.harness, "model": self.kind, "state": self.state}
+        out: dict[str, Any] = {"harness": self.harness, "model": self.kind, "state": self.state}
+        if self.state == LINES_MISSING:
+            out["missing"] = list(self.missing)
+        return out
 
 
 @dataclass(frozen=True)
@@ -191,7 +200,7 @@ class TraceRow:
 
 
 NOT_WIRED = "not-wired"  # the state of a Builder whose harness has no wire yet (HF5-02)
-_RANK = {"done": 0, NOT_WIRED: 1, PROBLEM: 2}
+_RANK = {"done": 0, NOT_WIRED: 1, LINES_MISSING: 2, PROBLEM: 3}
 
 
 def _todo(iid: str, model: str, block: bool) -> str:
@@ -228,30 +237,37 @@ class _Builders:
             )
         return self.read[harness]
 
-    def of(self, harness: str, state: str = "done") -> Builder:
+    def of(self, harness: str, state: str = "done", missing: tuple[str, ...] = ()) -> Builder:
         view = self.views.get(harness)
         kind = view.meta.harness.kind if view is not None else None
-        return Builder(harness, kind or None, state, self.results(harness))
+        return Builder(harness, kind or None, state, self.results(harness), missing)
 
 
 def _collect(
     planned: Sequence[Planned], builders: _Builders
 ) -> tuple[tuple[Builder, ...], tuple[tuple[str, str], ...]]:
     """The harnesses that build the planned interfaces (each once; `problem` when one of its
-    states is, else `not-wired` when one of them has no wire yet), and the (interface, model)
-    that no harness builds yet."""
+    states is, else `lines-missing` when it lacks the wire of a line of one of them, else
+    `not-wired` when one of them has no wire yet), and the (interface, model) that no harness
+    builds yet."""
     states: dict[str, str] = {}
+    missing: dict[str, dict[str, None]] = {}
     todo: list[tuple[str, str]] = []
     for p in planned:
         for s in p.states:
             if s.state == OPEN:
                 todo.append((p.interface.id, s.model))
                 continue
-            state = NOT_WIRED if s.state == STARTED else s.state
             for h in s.harnesses:
+                state = NOT_WIRED if s.state == STARTED else s.state
+                lines = s.missing_of(h)
+                if state == LINES_MISSING and not lines:
+                    state = "done"  # another harness of the model lacks the line
+                missing.setdefault(h, {}).update(dict.fromkeys(lines))
                 if _RANK[state] > _RANK.get(states.get(h, ""), -1):
                     states[h] = state
-    return tuple(builders.of(h, st) for h, st in states.items()), tuple(todo)
+    built = tuple(builders.of(h, st, tuple(missing.get(h, ()))) for h, st in states.items())
+    return built, tuple(todo)
 
 
 def unwired_harnesses(verification: Verification | None) -> set[str]:

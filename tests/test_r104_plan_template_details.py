@@ -203,7 +203,7 @@ def test_a_notes_entry_of_another_form_is_refused(bad: list[Any]) -> None:
 def test_the_blocks_are_named_by_the_connector_names(data: bytes) -> None:
     c = cells_of(data, "ex")
     assert text(c, "H8") == "Harness EX-SUB (EXAMPLE)-ex: EX_PWR <–> EX_LOAD"
-    assert formula(c, "H8").endswith('&"EX_PWR"&" <–> "&"EX_LOAD"')
+    assert formula(c, "H8") == ""  # a text in the heading rows (VIS4-02)
     head = _row_of(c, "O", "Solder / Connection")
     assert text(c, f"B{head - 5}") == "EX_PWR"  # the title of the near block
     far_titles = {t for a, (t, _f) in c.items() if t in ("EX_LOAD", "LOAD (EXAMPLE)-J2")}
@@ -215,7 +215,7 @@ def test_block_names_device_names_the_devices(tmp_path: Path) -> None:
     data = plan_bytes(view)
     c = cells_of(data, "ex")
     assert text(c, "H8") == "Harness EX-SUB (EXAMPLE)-ex: PSU (EXAMPLE) <–> LOAD (EXAMPLE)"
-    assert "[$'CON_PSU (EXAMPLE)-J1'.B1]" in formula(c, "H8")
+    assert formula(c, "H8") == ""  # a text in the heading rows (VIS4-02)
     head = _row_of(c, "O", "Solder / Connection")
     assert text(c, f"B{head - 5}") == "PSU (EXAMPLE)-J1"
     assert verify_plan(write_plan(view, tmp_path / "ex.ods"), view) == []

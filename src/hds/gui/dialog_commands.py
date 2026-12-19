@@ -587,13 +587,16 @@ class DialogCommands(EditCommands):
     # ---- the user manual (R75) ------------------------------------------------------------
     def help_topic(self) -> Topic:
         """The part of the manual about where the person is in the main window: the start
-        card, or the tab that shows (the System tab with no project: Plan the system)."""
+        card, the connection overview, or the tab that shows (the System tab with no project:
+        Plan the system)."""
         page = self.tabs.currentWidget()
         if page is self.system:
             return TAB_TOPICS["system" if self.system.editor is not None else "system_empty"]
         if page is self.harness_page:
-            home = self.harness_page.currentWidget() is self.start_card
-            return TAB_TOPICS["start" if home else "harness"]
+            shown = self.harness_page.currentWidget()
+            if shown is self.overview:  # the connection overview has a part of its own (HF6-22)
+                return TAB_TOPICS["overview"]
+            return TAB_TOPICS["start" if shown is self.start_card else "harness"]
         if page is self.wires:
             return TAB_TOPICS["wires"]
         if page is self.pin_matrix:

@@ -537,6 +537,12 @@ MODE_WIRE: Final = "Wire mode (Esc ends it)"
 MODE_LINK: Final = "Link mode (Esc ends it)"
 UNDO_DELETE: Final = "Delete {what}"
 DELETED: Final = "Deleted {what}."
+# the overview of a harness only reads it (R102): Delete there deletes nothing (HF6-10)
+OVERVIEW_DELETE: Final = (
+    "The connection overview changes nothing: hide it (View > Connection overview) to delete "
+    "on the wire drawing."
+)
+WITH_THEIR_WIRES: Final = "{what} with {wires} at them"  # the wires that go with a connector
 NOT_IN_HARNESS: Final = "The item is not in the harness."
 AND_MORE: Final = " and {n} more"
 SELECTED: Final = "Selected {what}{more}."
@@ -1533,7 +1539,6 @@ FAMILY_GAPS_NONE_CHOSEN: Final = "No family chosen; nothing written."
 PASTE_PREVIEW: Final = "The first row goes in as: {cells}."
 PASTE_PREVIEW_CELL: Final = "{column} {value}"
 PASTE_PREVIEW_NONE: Final = "Nothing is pasted yet: pick the column of each pasted column."
-PASTE_PICKED_TWICE: Final = "The column {column} is picked twice: pick it for one column only."
 CONFIRM_IMPORT_DETAILS: Final = "From: {source}\nInto: {file}"  # VIS4-29: the full paths
 OVERVIEW_NO_HARNESS: Final = "Connection overview: open or start a harness to see it"  # VIS4-23
 TYPES_HARNESS_BOX: Final = "Harness"  # VIS4-19: the joint prefix, apart from the sections
@@ -1774,6 +1779,11 @@ PASTE_COLUMNS_TEXT: Final = (
 PASTE_COLUMN_LABEL: Final = "Column {n} ({values}):"
 PASTE_COLUMN_NAME: Final = "Column {n} of the paste"
 PASTE_LEAVE_OUT: Final = "(leave out)"
+# two pasted columns picked for one column of the table: the later would win (HF6-08)
+PASTE_COLUMNS_TWICE: Final = (
+    "Columns {columns} of the paste all go to {column}: pick another column or (leave out) "
+    "for all but one."
+)
 PASTE_GO: Final = "Paste"
 
 # Connect pins
@@ -3000,6 +3010,7 @@ BLK_STATUS_LINE: Final = "{model}: {what}"
 BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
 BLK_STATUS_OPEN: Final = "not built yet"
 BLK_STATUS_STARTED: Final = "{names} (no wire yet)"
+BLK_STATUS_LINES_MISSING: Final = "{names} (lines missing: {lines})"  # HF6-06
 BLK_STATUS_PROBLEM: Final = "problem"
 BLK_STATUS_ANY: Final = "any kind"
 BLK_STATUS_NOT_NEEDED: Final = "not needed for this model"

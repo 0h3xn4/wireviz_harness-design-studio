@@ -110,15 +110,14 @@ def test_paste_with_columns_leaves_out_what_the_values_do_not_name(
     assert pick is not None
     assert pick.chosen() == ["pin", None, "direction", None]
     assert pick.preview.text() == S.PASTE_PREVIEW.format(cells="Pin 1; Direction PWR-IN")
-    assert pick.paste_button.isEnabled()
+    assert pick.go.isEnabled()
     pick.choices[1].setCurrentIndex(pick.choices[1].findData("direction"))
-    assert not pick.paste_button.isEnabled()  # a column picked twice
-    assert "picked twice" in pick.preview.text()
+    assert not pick.go.isEnabled() and not pick.clash.isHidden()  # two columns on Direction
     pick.close()
     pin_dialog.paste_with_columns("RD\tEX note\nBK\tEX other\n")
     pick = pin_dialog.column_dialog
     assert pick is not None and pick.chosen() == [None, None]
-    assert pick.preview.text() == S.PASTE_PREVIEW_NONE and not pick.paste_button.isEnabled()
+    assert pick.preview.text() == S.PASTE_PREVIEW_NONE and not pick.go.isEnabled()
 
 
 # ---- VIS4-19: the joint prefix in a box of its own ---------------------------------------------

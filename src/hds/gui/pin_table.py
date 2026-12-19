@@ -342,10 +342,18 @@ class PinTablePanel(QWidget):
             raise DocError(S.PASTE_HEADING_TWICE.format(heading=twice[0]))
         return found
 
+    def titles(self) -> dict[str, str]:
+        """The title of each column key, Pin first."""
+        return {PIN_KEY: S.PIN} | {c.key: c.title for c in self.columns}
+
     def paste_columns(self, row: int, keys: list[str | None], block: list[list[str]]) -> bool:
         """Paste `block` with the column key of each of its columns (`keys`; None: left out), in
         ONE undo step. With a column Pin, each row goes to the pin it names, in any order; else
-        the rows go in from `row`."""
+        the rows go in from `row`. Two pasted columns for one column of the table are refused
+        (HF6-08): the later one would win without a word."""
+        clash = column_clash(keys, self.titles())
+        if clash:
+            return self._refuse(clash)
         rows = self.model.rows
         pins = [r[0] for r in rows]
         block = [line for line in block if any(c.strip() for c in line)]
@@ -472,13 +480,25 @@ def _guess(
     return None
 
 
+def column_clash(keys: list[str | None], titles: Mapping[str, str]) -> str:
+    """The refusal when two or more pasted columns go to one column of the table ("" when none
+    does), naming the pasted columns and the column (HF6-08)."""
+    for key in dict.fromkeys(k for k in keys if k is not None):
+        columns = [str(j + 1) for j, k in enumerate(keys) if k == key]
+        if len(columns) > 1:
+            named = ", ".join(columns[:-1]) + S.AND + columns[-1]
+            return S.PASTE_COLUMNS_TWICE.format(columns=named, column=titles.get(key, key))
+    return ""
+
+
 class ColumnPickDialog(Dialog):
     """Paste with columns…: the column of the pin table for each column of a pasted block
     without headings (R104 TPL-05). Each pasted column shows its first values and a choice of
     the columns (Pin, the columns of the table, or left out); a column Pin matches the rows by
     their pin names. Every choice starts at "leave out" unless the values say what the column
-    is (`guess_columns`, VIS4-15), and a preview line shows what the first row becomes; Paste
-    stays off while nothing would be pasted or a column is picked twice."""
+    is (`guess_columns`, VIS4-15: a guess by position wrote colours into Function), and a
+    preview line shows what the first row becomes. While two columns go to one column of the
+    table, the window says so (HF6-08); Paste is off then and while nothing would be pasted."""
 
     SHOWN = 3  # values of each pasted column that the choice shows
 
@@ -486,8 +506,8 @@ class ColumnPickDialog(Dialog):
         super().__init__(S.PASTE_COLUMNS_TITLE, parent)
         self.block = block
         self.keys = panel.keys()
+        self.titles = panel.titles()
         titles = [S.PIN, *(c.title for c in panel.columns)]
-        self.titles = dict(zip(self.keys, titles, strict=True))
         self.box.addWidget(note_label(S.PASTE_COLUMNS_TEXT))
         form = QFormLayout()
         self.choices: list[QComboBox] = []
@@ -509,11 +529,13 @@ class ColumnPickDialog(Dialog):
         self.box.addLayout(form)
         self.preview = note_label()  # what the first row becomes
         self.box.addWidget(self.preview)
+        self.clash = note_label("")  # two pasted columns on one column of the table (HF6-08)
+        self.box.addWidget(self.clash)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
-        self.paste_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
-        self.paste_button.setText(S.PASTE_GO)
+        self.go = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self.go.setText(S.PASTE_GO)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         self.box.addWidget(buttons)
@@ -524,24 +546,23 @@ class ColumnPickDialog(Dialog):
         return [c.currentData() for c in self.choices]
 
     def show_preview(self) -> None:
-        """The preview line: the first non-empty row with the column each cell goes to."""
+        """The preview line (the first non-empty row with the column each cell goes to), the
+        clash line, and Paste on only when something is pasted and nothing clashes."""
         keys = self.chosen()
-        named = [k for k in keys if k is not None]
-        twice = next((k for k in named if named.count(k) > 1), None)
         first = next((line for line in self.block if any(c.strip() for c in line)), [])
         cells = [
             S.PASTE_PREVIEW_CELL.format(column=self.titles[k], value=v.strip() or "—")
             for k, v in zip(keys, first, strict=False)
             if k is not None
         ]
-        if twice is not None:
-            text = S.PASTE_PICKED_TWICE.format(column=self.titles[twice])
-        elif not [k for k in named if k != PIN_KEY]:
-            text = S.PASTE_PREVIEW_NONE
-        else:
-            text = S.PASTE_PREVIEW.format(cells="; ".join(cells))
-        self.preview.setText(text)
-        self.paste_button.setEnabled(twice is None and any(k != PIN_KEY for k in named))
+        pasted = any(k is not None and k != PIN_KEY for k in keys)
+        self.preview.setText(
+            S.PASTE_PREVIEW.format(cells="; ".join(cells)) if pasted else S.PASTE_PREVIEW_NONE
+        )
+        clash = column_clash(keys, self.titles)
+        self.clash.setText(clash)
+        self.clash.setVisible(bool(clash))
+        self.go.setEnabled(pasted and not clash)
 
 
 class PinTableDialog(Dialog):
