@@ -159,6 +159,7 @@ def test_the_provenance_file(harness: Path) -> None:
         "harness",
         "inputs",
         "counts",
+        "change_register",
         "outputs",
     ]
     assert doc["format"] == "harness-design-studio-provenance" and doc["format_version"] == 2

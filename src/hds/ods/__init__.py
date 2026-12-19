@@ -31,10 +31,12 @@ from hds.ods.plan import (
     TO_FILL,
     connector_label,
     lead_rows,
+    register_problems,
     write_plan,
 )
 from hds.ods.results import (
     PlanResults,
+    carried_results,
     copy_name,
     keep_old_plan,
     outputs_folder,
@@ -60,6 +62,7 @@ __all__ = [
     "TO_FILL",
     "PlanResults",
     "Sheet",
+    "carried_results",
     "connector_label",
     "copy_name",
     "item_numbers",
@@ -69,6 +72,7 @@ __all__ = [
     "plan_path",
     "plan_results",
     "plan_sides",
+    "register_problems",
     "results_summary",
     "table_ods",
     "table_sheet",

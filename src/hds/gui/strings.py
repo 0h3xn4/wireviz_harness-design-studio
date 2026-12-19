@@ -1502,6 +1502,11 @@ EXPORT_PLAN_KEPT: Final = (
     "Plan kept: {name} stays as people filled it in ({n} written test result(s)); the harness "
     "did not change since it was made."
 )
+EXPORT_PLAN_CARRIED: Final = (
+    "Plan rewritten for the change register: {name} carries over its {n} written test result(s); "
+    "only the change register changed since the last export."
+)
+EXPORT_REGISTER_ROW: Final = "Change register: {text}; correct it in Design > Change register…"
 EXPORT_COPIED: Final = "Wrote the harness file {name} into the folder."
 EXPORT_NOT_DONE: Final = "Not done: {step}"
 EXPORT_SOME_FAILED: Final = "Export: some steps failed."

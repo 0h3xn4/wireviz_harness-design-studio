@@ -31,6 +31,11 @@
     "waived": 0,
     "not_checked": 33
   },
+  "change_register": {
+    "latest_version": null,
+    "design_sha256": "faf4ba4b2af296214436e3f99b7b468692d754f7f4098e0b1706b651dd2338db",
+    "version_design_sha256": "faf4ba4b2af296214436e3f99b7b468692d754f7f4098e0b1706b651dd2338db"
+  },
   "outputs": [
     {
       "file": "power.bom.tsv",

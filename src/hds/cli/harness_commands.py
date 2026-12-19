@@ -23,7 +23,7 @@ from hds.cli.base import (
     _input,
     _out,
 )
-from hds.export import DEFAULT_FORMATS, PLAN_KEPT_NOTE, RENDER_FORMATS, render_files
+from hds.export import DEFAULT_FORMATS, RENDER_FORMATS, render_files
 
 # the papers of `export --pdf` (`hds.harness_pdf.SHEETS`)
 SHEET_NAMES = ("A0", "A1", "A2", "A3", "A4")
@@ -329,14 +329,9 @@ def _paper(args: argparse.Namespace) -> str:
 
 
 def _wrote_lines(result: Any, stem: str) -> None:
-    """`wrote ...` for each output; `plan kept: ...` for a filled plan kept (HF6-03)."""
+    """`wrote ...` for each output; a plan kept (HF6-03) or rewritten (HF7-04) says so."""
     for p in result.outputs:
-        n = result.plan_kept
-        if n is None or p.name != f"{stem}.ods":
-            _out(f"wrote {_wrote(p, result)}")
-            continue
-        s = "" if n == 1 else "s"
-        _out(f"plan kept: {p} ({n} written result{s}; {PLAN_KEPT_NOTE})")
+        _out(result.plan_line(p) or f"wrote {_wrote(p, result)}")
 
 
 def _wrote(path: Path, result: Any) -> str:

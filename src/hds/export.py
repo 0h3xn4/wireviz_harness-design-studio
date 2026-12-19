@@ -32,6 +32,16 @@ Workbench) is `<stem>.pdf`: the PNG and the BOM rows that the same `wireviz.pars
 title frame by `hds.harness_pdf`, which draws nothing of the harness. An export without it warns
 when the folder holds a `<stem>.pdf` of an earlier export: that PDF does not show this export.
 
+The change register of the harness (sidecar `changes`) is compared with the last export into
+the folder (`hds.provenance.register_not_moved`, HF7-01): when the harness changed since its
+latest change version was exported and the register has no new row, the export warns (the
+command line, the Export window and a row of the plan's *Start here*); a row of the register
+whose revision or sheets name nothing of the harness and its plan is a warning too (HF7-05).
+When only the register (or the layout of the connection overview) changed since the last export
+and the plan holds written test results, the tests of the plan are the same: the export writes
+the plan again with the new register and carries each written *Result* and *Checked by* over,
+cell by cell (`plan_to_carry`, HF7-04); the old plan is kept as `<stem>.results-<date>.ods`.
+
 The connection overview (roadmap R102, off by default: `export --overview-pdf`, the tick
 *Connection overview (PDF)*) is `<stem>.overview.pdf`, written by `hds.overview_pdf`; the plan
 names it on its harness sheet. An export without it warns, the same way, when the folder holds
@@ -384,11 +394,38 @@ def plan_to_keep(out_dir: Path, view: HarnessView, changed: Sequence[str]) -> in
     return written if written else None
 
 
+# the end of the line `wrote <plan> (...)` of the CLI when the results were carried over (HF7-04)
+PLAN_CARRIED_NOTE = "plan rewritten for the change register; {n} written result{s} carried over"
+
+
+def plan_carried_note(n: int) -> str:
+    """`plan rewritten for the change register; 2 written results carried over` (HF7-04)."""
+    return PLAN_CARRIED_NOTE.format(n=n, s="" if n == 1 else "s")
+
+
+def plan_to_carry(
+    out_dir: Path, view: HarnessView, changed: Sequence[str], before: dict[str, Any] | None
+) -> dict[tuple[str, ...], tuple[str, str]] | None:
+    """The *Result* and *Checked by* of the test rows of the plan `<stem>.ods` in `out_dir`
+    that an export carries over into the plan it writes again (HF7-04): the plan is the only
+    output changed after the last export, it holds written results, its rows are the test rows
+    of the harness now, and only the change register or the layout changed since that export
+    (`before`, its provenance: `hds.provenance.register_only_change`). None when the export
+    must refuse without --force."""
+    from hds.ods import carried_results, plan_path
+    from hds.provenance import register_only_change
+
+    plan = plan_path(out_dir, view.name)
+    if list(changed) != [plan.name] or not register_only_change(before, view):
+        return None
+    return carried_results(view, plan)
+
+
 def keeps_plan(yml: Path, out_dir: Path, config_dir: Path | None = None) -> int | None:
-    """`plan_to_keep` for the saved harness `yml` and its outputs in `out_dir`: the written
-    results of a filled plan that an export without --force keeps (the Export window asks
-    nothing then, HF6-03); None when the export would refuse or replace it, or the harness
-    cannot be read."""
+    """`plan_to_keep` (or `plan_to_carry`) for the saved harness `yml` and its outputs in
+    `out_dir`: the written results of a filled plan that an export without --force keeps or
+    carries over into the new plan (the Export window asks nothing then, HF6-03, HF7-04); None
+    when the export would refuse or replace it, or the harness cannot be read."""
     from hds.adapter import HarnessError, load_harness
 
     changed = modified_outputs(out_dir, Path(yml).stem) if Path(out_dir).is_dir() else []
@@ -398,7 +435,16 @@ def keeps_plan(yml: Path, out_dir: Path, config_dir: Path | None = None) -> int 
         view = load_harness(Path(yml), None, config_dir)
     except (HarnessError, OSError, ValueError):
         return None
-    return plan_to_keep(Path(out_dir), view, changed)
+    kept = plan_to_keep(Path(out_dir), view, changed)
+    if kept is not None:
+        return kept
+    from hds.provenance import provenance_path, read_quietly
+
+    before = read_quietly(provenance_path(Path(out_dir), view.name))
+    carried = plan_to_carry(Path(out_dir), view, changed, before)
+    if carried is None:
+        return None
+    return sum(1 for result, _ in carried.values() if result)
 
 
 def _old_plan_check(out_dir: Path, stem: str) -> str:
@@ -445,6 +491,12 @@ class ExportResult:
     the results it holds. No output holds it. `plan_kept`: the plan that people filled in
     stayed as it was, because the harness did not change since it was made and only the plan
     was changed (HF6-03), with the count of its written results; None when the plan was written.
+    `carried`: the written results carried over into the plan written again, when only the
+    change register changed since the last export (HF7-04); None when none were carried.
+    `register_note`: the warning that the harness changed since its latest change version was
+    exported and the change register has no new row (HF7-01; also in `warnings`);
+    `register_problems`: the rows of the register that name a revision or a sheet that the
+    harness and its plan do not have (HF7-05; also in `warnings`).
     `sheet`: the PDF for print (`--pdf`, R91), None
     without it; `pdf_notes` the warnings on it (also in `warnings`): a logo it cannot show, a
     character its fonts do not hold, an old PDF in the folder."""
@@ -462,6 +514,9 @@ class ExportResult:
     kept: Path | None = None
     kept_written: int = 0
     plan_kept: int | None = None  # the filled plan stayed: its written results (HF6-03)
+    carried: int | None = None  # the written results carried into the new plan (HF7-04)
+    register_note: str = ""  # the harness changed, its change register did not (HF7-01)
+    register_problems: list[str] = field(default_factory=list)  # HF7-05
     sheet: SheetResult | None = None
     pdf_notes: list[str] = field(default_factory=list)
 
@@ -470,6 +525,20 @@ class ExportResult:
         """True when every step was made and the plan check passed (open rule errors do not
         count here; see `open_errors`)."""
         return not (self.failed or self.plan_problems or self.refused)
+
+    def plan_line(self, path: Path) -> str | None:
+        """The line of the command line for the plan `path` when it was kept as people filled it
+        in (HF6-03) or written again with the results carried over (HF7-04); else None."""
+        if path.name != f"{self.stem}.ods":
+            return None
+        if self.carried is not None:
+            return f"wrote {path} ({plan_carried_note(self.carried)})"
+        if self.plan_kept is not None:
+            n = self.plan_kept
+            return (
+                f"plan kept: {path} ({n} written result{'' if n == 1 else 's'}; {PLAN_KEPT_NOTE})"
+            )
+        return None
 
     @property
     def open_errors(self) -> int:
@@ -517,7 +586,13 @@ def export_harness(
     the same, VIS4-07: `export --overview-pdf --paper`). Raises HarnessError (and the errors of
     the sidecar and the config) when the harness cannot be read."""
     from hds.adapter import load_harness
-    from hds.provenance import Checks, provenance_path, write_provenance
+    from hds.provenance import (
+        Checks,
+        provenance_path,
+        read_quietly,
+        register_not_moved,
+        write_provenance,
+    )
 
     yml, out_dir = Path(yml), Path(out_dir)
     if pdf:
@@ -539,12 +614,23 @@ def export_harness(
         view = load_harness(yml, meta, config_dir)
     result.revision = drawing_revision(view.harness.metadata)
     changed = modified_outputs(out_dir, stem) if out_dir.is_dir() else []
+    # the provenance of the last export: what the change register was then (HF7-01, HF7-04)
+    before = read_quietly(provenance_path(out_dir, stem)) if out_dir.is_dir() else None
+    carry: dict[tuple[str, ...], tuple[str, str]] | None = None
     if not force and changed:
         # a filled plan of a harness that did not change stays; the rest is written (HF6-03)
         result.plan_kept = plan_to_keep(out_dir, view, changed)
         if result.plan_kept is None:
-            result.refused = changed
-            return result
+            # only the change register changed: the plan is written again with the results
+            # carried over (HF7-04)
+            carry = plan_to_carry(out_dir, view, changed, before)
+            if carry is None:
+                result.refused = changed
+                return result
+            result.carried = sum(1 for written, _ in carry.values() if written)
+    result.register_note = register_not_moved(before, view) or ""
+    if result.register_note:
+        result.warnings.append(result.register_note)
     plan_status = _old_plan_check(out_dir, stem) if result.plan_kept is not None else "not made"
     out_dir.mkdir(parents=True, exist_ok=True)
     # No provenance file vouches for a folder that is half made: the old one goes first, the new
@@ -593,10 +679,29 @@ def export_harness(
         result.kept_written = written_results(old) or 0
         result.kept = keep_old_plan(old, always=old.name in changed)
         overview = f"{stem}{OVERVIEW_SUFFIX}" if overview_pdf else None
-        path = write_plan(view, old, overview)
-        result.plan_problems = list(verify_plan(path, view, overview))
+        note = result.register_note
+        path = write_plan(view, old, overview, register_note=note, carried=carry)
+        result.plan_problems = list(
+            verify_plan(path, view, overview, register_note=note, carried=carry)
+        )
         plan_status = "failed" if result.plan_problems else "passed"
         return [path]
+
+    def register_check() -> None:
+        """The rows of the change register that name a revision or a sheet that the harness and
+        its plan do not have (HF7-05)."""
+        plan = out_dir / f"{stem}.ods"
+        if not view.meta.changes or plan not in result.outputs:
+            return
+        from hds.odf_read import OdsError, ods_sheet_names
+        from hds.ods import register_problems
+
+        try:
+            names = ods_sheet_names(plan)
+        except (OSError, OdsError):
+            return
+        result.register_problems = register_problems(view, names)
+        result.warnings += [f"{stem}: change register: {text}" for text in result.register_problems]
 
     def rules() -> list[Path]:
         from hds.drc import release_check, run_drc
@@ -620,7 +725,7 @@ def export_harness(
 
     def provenance() -> list[Path]:
         checks = Checks(plan_status, tuple(result.plan_problems), result.rules)
-        return [write_provenance(view, out_dir, result.outputs, checks)]
+        return [write_provenance(view, out_dir, result.outputs, checks, before)]
 
     step(STEP_RENDER, render)
     if overview_pdf:
@@ -631,6 +736,7 @@ def export_harness(
         step(STEP_PLAN, plan)
     else:  # kept as people filled it in; the provenance vouches for it again (HF6-03)
         result.outputs.append(out_dir / f"{stem}.ods")
+    register_check()
     step(STEP_RULES, rules)
     step(STEP_PROVENANCE, provenance)
     return result
@@ -644,6 +750,7 @@ __all__ = [
     "OLD_PDF",
     "OVERVIEW_SUFFIX",
     "PDF_SUFFIX",
+    "PLAN_CARRIED_NOTE",
     "PLAN_KEPT_NOTE",
     "PdfRequest",
     "STEPS",
@@ -654,6 +761,8 @@ __all__ = [
     "find_dot",
     "keeps_plan",
     "modified_outputs",
+    "plan_carried_note",
+    "plan_to_carry",
     "plan_to_keep",
     "output_names",
     "render_files",

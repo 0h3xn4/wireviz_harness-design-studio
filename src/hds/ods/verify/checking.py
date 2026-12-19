@@ -350,7 +350,13 @@ def _check_front(
     yield from _front_page(t, want, widths, pages)
 
 
-def _check(path: Path, view: HarnessView, overview: str | None = None) -> list[str]:
+def _check(
+    path: Path,
+    view: HarnessView,
+    overview: str | None = None,
+    register_note: str = "",
+    carried: dict[tuple[str, ...], tuple[str, str]] | None = None,
+) -> list[str]:
     view = snapshot(view)  # each list of the harness once, not once per row
     try:
         data = Path(path).read_bytes()
@@ -379,7 +385,7 @@ def _check(path: Path, view: HarnessView, overview: str | None = None) -> list[s
     if names != order:
         problems.append(f"the sheets are {', '.join(names) or 'none'}, not {', '.join(order)}")
     by_name = {t.name: t for t in tables}
-    expected = _expected(view, front)
+    expected = _expected(view, front, names=order, register_note=register_note, carried=carried)
     widths, pages = _pages(content, styles)
     for want_front in front:
         t = by_name.get(want_front.name)
@@ -399,11 +405,21 @@ def _check(path: Path, view: HarnessView, overview: str | None = None) -> list[s
     return problems
 
 
-def verify_plan(path: Path, view: HarnessView, overview: str | None = None) -> list[str]:
+def verify_plan(
+    path: Path,
+    view: HarnessView,
+    overview: str | None = None,
+    *,
+    register_note: str = "",
+    carried: dict[tuple[str, ...], tuple[str, str]] | None = None,
+) -> list[str]:
     """The problems of the plan at `path` against `view`, one sentence each; [] when it holds
     exactly what the view says. At most `MAX_MESSAGES` are listed, then a count of the rest.
-    `overview`: the file of the connection overview PDF that the plan names (R102)."""
-    problems = list(dict.fromkeys(_check(path, view, overview)))
+    `overview`: the file of the connection overview PDF that the plan names (R102);
+    `register_note`: the row of *Start here* of an export whose harness changed while its
+    change register did not (HF7-01); `carried`: the Result and Checked by that the export
+    carried over from the plan it replaced (HF7-04)."""
+    problems = list(dict.fromkeys(_check(path, view, overview, register_note, carried)))
     if len(problems) > MAX_MESSAGES:
         rest = len(problems) - MAX_MESSAGES
         problems = [*problems[:MAX_MESSAGES], f"... and {rest} more problem(s)"]
