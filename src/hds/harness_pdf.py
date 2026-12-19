@@ -5,9 +5,18 @@
 WireViz 0.4.1 writes no PDF, and a browser prints its HTML page at a scale of its own, often on
 two sheets and without the BOM. This module puts WireViz's own outputs on a fixed print sheet:
 
-- page 1: the PNG that WireViz drew of the harness, fitted to the sheet;
-- the pages after it: the rows of the WireViz BOM (the rows of `<stem>.bom.tsv`, in WireViz's
-  column order), as a table that repeats its header on each page;
+- page 1: the PNG that WireViz drew of the harness, fitted to the sheet, but never below its
+  natural size (or the team limit `pdf_min_text_mm`): a drawing that would be is split over
+  several sheets at 100 %, with overlap marks and `drawing sheet n of m` (VIS4-01);
+- the rows of the WireViz BOM (the rows of `<stem>.bom.tsv`, in WireViz's column order), as a
+  table at 8 pt whose columns are at least as wide as their longest word and whose part numbers
+  never break (VIS4-04), a quantity of 0 with a unit read as `to fill in` (VIS4-05): under or
+  beside the drawing when it fits there (VIS4-25), else on the pages after it, its header
+  repeated on each;
+- when a connector's factory pigtail leads are spliced to the harness wires (sidecar pigtail and
+  pigtail_splice), then a table of those leads (`LEADS_HEAD`): connector, pin, lead colour, the
+  harness wire and its colour, so that the bench does not match a lead to a wire by colour
+  (HF6-01);
 - on every page a title frame: the title (WireViz `metadata.title`), the harness (file name and
   sidecar label), the part number, the last revision and its date, the kind and the own fields of
   its kind (R74), the Git revision of the file, the page (`1 of 3`), the paper with "print at
@@ -20,12 +29,12 @@ no Graphviz. The writer of the PDF file is `hds.block_outputs.pdf_document`.
 
     frame, warnings = title_frame(view, yml)
     sheet = write_sheet(path, png, rows, frame, paper="A3", font_pt=14.0)
-    sheet.pages, sheet.text_mm      # 3 pages, smallest text 2.1 mm
+    sheet.line()    # W101.pdf (A3 landscape, 1 page, drawing at 93 % of its natural size, ...)
 
-The paper is landscape, A3 unless chosen (`SHEETS`, A0 to A4): A3 is the common sheet of a
-harness drawing, large enough for the picture and the table, and most offices print it; a
-drawing of many wires gets larger text on A1 or A0 (R104 TPL-17). A missing value of the title
-frame reads `to fill in` (rule 5).
+The paper is A3 unless chosen (`SHEETS`, A0 to A4), landscape, or portrait for a drawing taller
+than wide: A3 is the common sheet of a harness drawing, large enough for the picture and the
+table, and most offices print it; a drawing of many wires takes fewer sheets on A1 or A0 (R104
+TPL-17). A missing value of the title frame reads `to fill in` (rule 5).
 
 `text_by_paper` gives the smallest text of the picture on each paper, so that the export and the
 rule `pdf-text-size` can compare it with the team limit (`plan.json` `pdf_min_text_mm`,
@@ -84,6 +93,10 @@ LINE = 1.25  # the line height for a font size
 GAP_MM = 6.0  # between the drawing and a BOM table on the same page
 
 INK = "0 0 0"
+# the table of spliced pigtail leads after the BOM (HF6-01)
+LEADS_HEAD = (
+    "Pigtail leads: connector", "Pin", "Lead colour", "Spliced to wire", "Wire colour",
+)  # fmt: skip
 GREY = "0.45 0.45 0.45"
 HEAD_FILL = "0.9 0.9 0.9"
 MARK = "0.1 0.35 0.8"  # the dashed lines of the overlap of a split drawing
@@ -505,6 +518,7 @@ def _build(
     paper: str,
     font_pt: float,
     min_text_mm: float | None,
+    leads: Sequence[Sequence[str]] = (),
 ) -> _Built:
     with Image.open(io.BytesIO(png)) as img:
         img.load()
@@ -557,25 +571,24 @@ def _build(
                 _draw_table(page, room.x, top, table.rows, table.widths, table.size)
                 drawn[-1] = (page, images, min(text, _mm(table.size)), sheet)
                 first_bom = ("below", table)
-    bom: list[list[tuple[list[list[str]], float]]] = []
-    table_size = TABLE_PT
-    widths: list[float] = []
-    if bom_rows and first_bom is None:
-        table = _table(bom_rows, room.w)
-        bom, widths, table_size = table.pages(room.h), table.widths, table.size
+    # the pages of the BOM (unless it is on a drawing page), then of the spliced leads (HF6-01)
+    tables = [_table(bom_rows, room.w)] if bom_rows and first_bom is None else []
+    if leads:
+        tables.append(_table([list(LEADS_HEAD), *(list(r) for r in leads)], room.w))
+    bom = [(rows_, t.widths, t.size) for t in tables for rows_ in t.pages(room.h)]
     count = len(drawn) + len(bom)
-    texts = [t for _, _, t, _ in drawn] + [min(_mm(table_size), frame_mm) for _ in bom]
+    texts = [t for _, _, t, _ in drawn] + [min(_mm(size), frame_mm) for _, _, size in bom]
     sheets = []
     for n, (page, images, text, sheet) in enumerate(drawn, start=1):
         _draw_frame(layout, page, n, count, text, logo=len(images) - len(logo), sheet=sheet)
         sheets.append(PdfSheet(layout.width, layout.height, page.content(), images))
-    for n, page_rows in enumerate(bom, start=len(drawn) + 1):
+    for n, (page_rows, widths, size) in enumerate(bom, start=len(drawn) + 1):
         page = _Page()
-        _draw_table(page, room.x, room.y + room.h, page_rows, widths, table_size)
+        _draw_table(page, room.x, room.y + room.h, page_rows, widths, size)
         _draw_frame(layout, page, n, count, texts[n - 1], logo=0)
         sheets.append(PdfSheet(layout.width, layout.height, page.content(), logo))
     all_text = " ".join([frame.title, frame.company, *(v for c in frame.cells for v in c)])
-    all_text += " " + " ".join(" ".join(r) for r in rows)
+    all_text += " " + " ".join(" ".join(r) for r in (*rows, *leads))
     title = f"{frame.name}: {frame.title}" if frame.title != TO_FILL else frame.name
     return _Built(
         pdf_document(sheets, title), tuple(texts), unprintable(all_text), placement, scale
@@ -647,16 +660,17 @@ def sheet_pdf(
     frame: TitleFrame,
     paper: str = DEFAULT_SHEET,
     font_pt: float = GRAPHVIZ_FONT_PT,
+    leads: Sequence[Sequence[str]] = (),
     min_text_mm: float | None = None,
 ) -> tuple[bytes, tuple[float, ...], str]:
     """The PDF of the harness: the WireViz `png` on the sheet (`place_drawing`: portrait for a
     drawing taller than wide; split over several sheets at its natural size rather than shrunk
     below it, or below the team limit `min_text_mm`), then the BOM `rows` (the header first),
-    on page 1 when they fit under or beside the drawing, with the title `frame` on each page.
-    `font_pt` is the smallest font of the picture (`smallest_font_pt`). Returns the bytes, the
-    smallest text of each page in mm and the characters that the standard fonts do not hold.
-    The same input gives the same bytes."""
-    built = _build(png, rows, frame, paper, font_pt, min_text_mm)
+    on page 1 when they fit under or beside the drawing, then the table of the spliced pigtail
+    `leads` (HF6-01), with the title `frame` on each page. `font_pt` is the smallest font of the
+    picture (`smallest_font_pt`). Returns the bytes, the smallest text of each page in mm and
+    the characters that the standard fonts do not hold. The same input gives the same bytes."""
+    built = _build(png, rows, frame, paper, font_pt, min_text_mm, leads)
     return built.data, built.texts, built.missing
 
 
@@ -667,11 +681,12 @@ def write_sheet(
     frame: TitleFrame,
     paper: str = DEFAULT_SHEET,
     font_pt: float = GRAPHVIZ_FONT_PT,
+    leads: Sequence[Sequence[str]] = (),
     min_text_mm: float | None = None,
 ) -> SheetResult:
     """Write the PDF of `sheet_pdf` to `path`."""
     path = Path(path)
-    built = _build(png, rows, frame, paper, font_pt, min_text_mm)
+    built = _build(png, rows, frame, paper, font_pt, min_text_mm, leads)
     atomic_write_bytes(path, built.data, backup=False)
     size, dpi = png_size(png)
     by_paper = tuple(text_by_paper(size, dpi, font_pt, frame, min_text_mm).items())
@@ -734,6 +749,7 @@ def unprintable_warning(result: SheetResult) -> str | None:
 __all__ = [
     "DEFAULT_SHEET",
     "GRAPHVIZ_FONT_PT",
+    "LEADS_HEAD",
     "SHEETS",
     "SUFFIX",
     "SheetResult",

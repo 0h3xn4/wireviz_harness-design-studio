@@ -31,6 +31,7 @@ from pathlib import Path
 from hds.adapter import HarnessView
 from hds.block_verify import Verification, same_name
 from hds.blocks import Diagram, Interface, no_common_model_text
+from hds.file_names import device_name_message, windows_device
 from hds.library import Device, Library, LibraryError, add_device, find_device
 from hds.meta import ConnectorMeta, HarnessMeta
 from hds.yaml_writer import DocError, HarnessDoc
@@ -237,14 +238,15 @@ def name_series(names: Sequence[str]) -> tuple[str, int, int] | None:
 def next_names(names: Sequence[str], taken: set[str], n: int) -> list[str]:
     """`n` free names after the numbered series of `names` (W208, W209 … after W101 to W207;
     `harness-1`, `harness-2` … when no name has a number). A name in `taken` (lower case) is
-    skipped, so no file is overwritten."""
+    skipped, so no file is overwritten, and so is a name that Windows keeps for a device (COM1
+    after COM0)."""
     series = name_series(names)
     prefix, number, width = series if series is not None else (f"{NAME_FALLBACK}-", 0, 1)
     out: list[str] = []
     while len(out) < n:
         number += 1
         name = f"{prefix}{number:0{width}d}"
-        if name.lower() not in taken:
+        if name.lower() not in taken and windows_device(name) is None:
             out.append(name)
     return out
 
@@ -339,6 +341,10 @@ def check_names(folder: Path, rows: Sequence[BatchRow]) -> None:
         if name in (".", "..") or any(c in name for c in '/\\:*?"<>|') or name != name.rstrip("."):
             raise NewHarnessError(f"{r.interface}: {name} cannot be a file name.")
         key = name.lower().removesuffix(".yml")
+        if windows_device(name) is not None and key not in taken:  # one made before still opens
+            stem = name[:-4] if name.lower().endswith(".yml") else name
+            message = device_name_message(stem, f"{stem}.yml")
+            raise NewHarnessError(f"{r.interface}: {message}")
         if key in taken:
             raise NewHarnessError(
                 f"{r.interface}: {folder.name or folder} has a harness {name} already; "

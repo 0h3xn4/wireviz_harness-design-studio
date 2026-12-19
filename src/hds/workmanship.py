@@ -13,7 +13,9 @@ built-in reference or limit.
 The processes of a harness (`processes`): each pin termination of its connectors (`crimp`,
 `solder` and those of the project), then `connector termination` for the connectors with a wired
 pin that has no termination (its reference reads `to fill in`: the termination of those pins is
-not known, R104 TPL-29), then `splice`, `joint`, `shield`, `sleeving` (a splice or a
+not known, R104 TPL-29), then `splice`, `joint`, `pigtail_splice` (the connectors whose factory
+pigtail leads are spliced to the harness wires, HF6-01; reference of `pigtail_splice`, else of
+`splice`; location `to fill in`), `shield`, `sleeving` (a splice or a
 joint is covered with sleeving) and `stripping` when the harness has them, then always
 `harness_identification`, `connector_mating` and `test`, then each other process of
 `references` (the team's own, such as `lacing`: the tool cannot tell whether a harness uses it).
@@ -37,6 +39,10 @@ FILE = "workmanship"
 # The processes that the tool knows besides the pin terminations of the project, in the order of
 # the sheet. `harness_identification`, `connector_mating` and `test` are on every harness.
 SPLICE, JOINT, SHIELD, SLEEVING, STRIPPING = "splice", "joint", "shield", "sleeving", "stripping"
+# the connectors whose factory pigtail leads the bench splices to the harness wires (sidecar
+# pigtail and pigtail_splice, HF6-01): its reference is that of `pigtail_splice` when the file
+# gives one, else that of `splice`; its location is always `to fill in`
+PIGTAIL_SPLICE = "pigtail_splice"
 IDENTIFICATION, MATING, TEST = "harness_identification", "connector_mating", "test"
 # the row of the connectors whose wired pins have no termination; its reference is `to fill in`
 CONNECTOR_TERMINATION = "connector termination"
@@ -141,6 +147,21 @@ def _terminations(connectors: list[ConnectorView], known: tuple[str, ...]) -> li
     return [(t, _joined(by_termination[t])) for t in order]
 
 
+def spliced_leads(c: ConnectorView) -> bool:
+    """True when the factory pigtail leads of the connector `c` are spliced to the harness wires
+    (sidecar pigtail and pigtail_splice; a splice or joint never)."""
+    return not c.is_splice and bool(c.meta.pigtail and c.meta.pigtail_splice)
+
+
+def reference(references: dict[str, str], process: str) -> str | None:
+    """The reference of `process` in `references`; a pigtail splice without its own reference
+    takes that of `splice` (the same work: a lead spliced to a wire)."""
+    got = references.get(process)
+    if not got and process == PIGTAIL_SPLICE:
+        got = references.get(SPLICE)
+    return got or None
+
+
 def processes(view: HarnessView, references: dict[str, str]) -> list[tuple[str, str]]:
     """The processes of the harness in the order of the sheet, each with its item: the
     connectors of a termination, the splices, the joints, the shielded cables, the splices and
@@ -153,6 +174,7 @@ def processes(view: HarnessView, references: dict[str, str]) -> list[tuple[str, 
         out.append((CONNECTOR_TERMINATION, _joined(open_ends)))
     splices = [c.id for c in connectors if c.is_splice and not c.is_joint]
     joints = [c.id for c in connectors if c.is_joint]
+    pigtails = [c.id for c in connectors if spliced_leads(c)]
     shielded = sorted((c.id for c in view.cables() if c.shield), key=natural_key)
     plugs = [c.id for c in connectors if not c.is_splice]
     wired = any(w.from_connector or w.to_connector for w in view.wires())
@@ -160,6 +182,8 @@ def processes(view: HarnessView, references: dict[str, str]) -> list[tuple[str, 
         out.append((SPLICE, _joined(splices)))
     if joints:
         out.append((JOINT, _joined(joints)))
+    if pigtails:
+        out.append((PIGTAIL_SPLICE, _joined(pigtails)))
     if shielded:
         out.append((SHIELD, _joined(shielded)))
     if splices or joints:
@@ -171,7 +195,8 @@ def processes(view: HarnessView, references: dict[str, str]) -> list[tuple[str, 
         (MATING, _joined(plugs) or HARNESS),
         (TEST, HARNESS),
     ]
-    named = {p for p, _ in out} | set(known) | set(PROCESSES) | {CONNECTOR_TERMINATION}
+    named = {p for p, _ in out} | set(known) | set(PROCESSES)
+    named |= {CONNECTOR_TERMINATION, PIGTAIL_SPLICE}
     out += [(p, HARNESS) for p in references if p not in named]
     return out
 
@@ -181,12 +206,15 @@ __all__ = [
     "CONNECTOR_TERMINATION",
     "FILE",
     "HARNESS",
+    "PIGTAIL_SPLICE",
     "PROCESSES",
     "Workmanship",
     "node_kind",
     "node_termination",
     "nodes",
     "processes",
+    "reference",
+    "spliced_leads",
     "unterminated",
     "wires_at",
     "wires_text",
