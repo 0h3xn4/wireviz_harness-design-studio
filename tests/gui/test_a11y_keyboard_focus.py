@@ -111,8 +111,20 @@ def test_the_wires_sheet_keeps_tab_and_ctrl_tab_leaves(win: MainWindow, qtbot: A
     make_active(qtbot, win)
     QTest.keyClick(view, Qt.Key.Key_Tab, CTRL)
     QApplication.processEvents()
-    assert not _inside(QApplication.focusWidget(), view), "Ctrl+Tab did not leave the sheet"
+    where = (
+        f"focus {QApplication.focusWidget()!r}, cell column {view.currentIndex().column()}, "
+        f"active {QApplication.activeWindow() is win}/{view.isActiveWindow()}"
+    )
+    assert not _inside(QApplication.focusWidget(), view), f"Ctrl+Tab did not leave: {where}"
     assert win.tabs.currentWidget() is tab, "Ctrl+Tab switched the tab instead"
+    # and back in, then out the other way
+    view.setFocus(Qt.FocusReason.TabFocusReason)
+    QApplication.processEvents()
+    make_active(qtbot, win)
+    QTest.keyClick(view, Qt.Key.Key_Backtab, CTRL | Qt.KeyboardModifier.ShiftModifier)
+    QApplication.processEvents()
+    assert not _inside(QApplication.focusWidget(), view), "Ctrl+Shift+Tab did not leave"
+    assert win.tabs.currentWidget() is tab
 
 
 def test_the_pin_matrix_and_the_pin_table_window_are_sheets(win: MainWindow) -> None:
