@@ -551,9 +551,12 @@ class Inspector(QWidget):
         roles: Callable[[], dict[str, str]] = dict,
         diagram: Callable[[], tuple[Diagram | None, str | None]] = lambda: (None, None),
         types: Callable[[], Types] = lambda: SHIPPED,
+        words: Callable[[], Any] | None = None,
     ) -> None:
         super().__init__(parent)
         self.store = store
+        # the direction words and pin table headings of naming.json (R104 TPL-05); None: built in
+        self.words = words
         # the harness kinds of the config folder (shipped and config/types.json)
         self.types = types
         self.parts = parts
@@ -986,7 +989,10 @@ class Inspector(QWidget):
     def _add_pins(self, form: QFormLayout, cid: str) -> None:
         """The pin table of connector `cid` (as wide as the panel; it scrolls inside) and the
         button that opens it in a larger window."""
-        from hds.gui.pin_table import PinTablePanel  # it imports this module: not at the top
+        from hds.gui.pin_table import (  # it imports this module: not at the top
+            PinTablePanel,
+            built_in_words,
+        )
 
         heading = QLabel(S.PINS_HEADING)
         heading.setFont(current_theme().font("base", weight=600))
@@ -997,6 +1003,7 @@ class Inspector(QWidget):
             fit_rows=PIN_ROWS,
             name=S.PIN_PANEL_NAME.format(cid=cid),
             roles=self.roles,  # an empty Role cell shows the hint of the role_map
+            words=self.words or built_in_words,  # the direction words of naming.json
         )
         panel.setObjectName("inspector_pins")
         table = panel.table

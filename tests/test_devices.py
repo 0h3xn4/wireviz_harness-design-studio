@@ -107,7 +107,7 @@ def test_a_table_gives_values_on_each_row_or_on_the_first_row(tmp_path: Path) ->
         (f"{HEAD},shade\n", "row 1: unknown column 'shade'"),
         ("connector,pin,pin\n", "row 1: the column pin is there twice"),
         ("connector,function\nJ1,X\n", "row 1: the column pin is missing"),
-        (f"{HEAD}\nJ1,,,1,,output,,\n", "row 2: direction: give one of in, out, bidir"),
+        (f"{HEAD}\nJ1,,,1,,output,,\n", "row 2: direction: output is not a direction word"),
         (f"{HEAD}\nJ1,,,1,,,,\nJ1,,,1,,,,\n", "row 3: connector J1 has the pin 1 on row 2"),
         (f"{HEAD}\nJ1,,,,,,,\n", "row 2: give the pin"),
         (f"{HEAD}\n,,,1,,,,\n", "row 2: give the connector"),

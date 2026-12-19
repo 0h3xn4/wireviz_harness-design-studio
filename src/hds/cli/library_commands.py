@@ -264,7 +264,22 @@ def library_devices(args: argparse.Namespace, folder: Path) -> int:
     from hds.yaml_writer import HarnessDoc
 
     if args.action == "import-device":
-        written = import_device(_input(args.table), folder, args.name, replace_device=args.replace)
+        from hds.config import load_config, pin_table_words
+
+        words, aliases = pin_table_words(load_config(_config_dir(args.config)))
+        report: list[str] = []
+        written = import_device(
+            _input(args.table),
+            folder,
+            args.name,
+            replace_device=args.replace,
+            words=words,
+            aliases=aliases,
+            connector=args.connector,
+            report=report,
+        )
+        for line in report:  # what each direction word of the team became (R104 TPL-05)
+            _out(f"direction word {line}")
         for p in written:
             if p is not None:
                 _out(f"wrote {p}")
@@ -482,6 +497,11 @@ def add_library_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     )
     q.add_argument("table", help="the device table (.csv in UTF-8, or .ods: its first sheet)")
     q.add_argument("--name", required=True, help="the device name (the entry file name)")
+    q.add_argument(
+        "--connector",
+        metavar="ID",
+        help="the connector of a table without the column connector (one pin table per connector)",
+    )
     lib_args(q)
     q.add_argument("--replace", action="store_true", help="replace a device of that name")
     q = acts.add_parser(

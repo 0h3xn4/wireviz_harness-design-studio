@@ -12,8 +12,17 @@ shared and notes; the column Shared shows and takes `true` or `false`).
 - Edit a cell in place: one undo step.
 - Select a cell and paste (Ctrl+V) a block of tab-separated cells from a spreadsheet: the block
   goes in from that cell, as ONE undo step. When the block does not fit the table, or a value
-  fails the check of the sidecar, nothing changes and the window tells why. A block that starts
-  in the column Pin must give the pin names of its rows as they are.
+  fails the check of the sidecar, nothing changes and the window tells why.
+- A team's pin table pastes as it is (R104 TPL-05). A block that starts in the column Pin is
+  matched to the rows by its pin names, in any order; a pin that the connector does not have
+  changes nothing. A first row of headings (`Pinout`, `Function`, `Direction`, ...: the column
+  titles, their keys, and the headings of `hds.pin_words` and `naming.json` `pin_columns`) puts
+  each column into its own column, wherever the paste starts. Without headings, **Paste with
+  columns…** of the window lets the person pick the column of each pasted column.
+- The Direction column reads the team's words (`PWR-IN`, `I/O`, `-`) through the direction
+  words (`hds.pin_words`, `naming.json` `direction_words`): the direction, the role when the
+  role cell is not given, and the word kept in the notes; the outcome says what each word
+  became. A word that the table does not hold changes nothing and is named.
 - An empty cell means "not given": it removes the value. The table fills in nothing.
 - An empty Role cell shows, muted, the role that the reviewed `role_map` of `config/naming.json`
   gives the signal name, as `return (auto)` (REQ-GUI-19). It is a hint, not a value: it is not
@@ -23,21 +32,42 @@ shared and notes; the column Shared shows and takes `true` or `false`).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QHeaderView, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDialogButtonBox,
+    QFormLayout,
+    QHeaderView,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from hds.gui import strings as S
-from hds.gui.cell_table import CellModel, CellTable, Hints
+from hds.gui.cell_table import CellModel, CellTable, Hints, clipboard_cells
 from hds.gui.commands import EDIT_ERRORS, DocStore
 from hds.gui.dialogs import Dialog, _button_row, note_label
 from hds.gui.inspector import PIN_FIELDS, label_of, set_pin_meta
 from hds.gui.lookup import auto_role
 from hds.meta import DIRECTIONS
+from hds.pin_words import (
+    DirectionWord,
+    column_aliases,
+    column_key,
+    direction_words,
+    note_with_word,
+    read_direction,
+)
 from hds.yaml_writer import DocError, HarnessDoc
+
+# The direction words and the column headings that the table reads (`hds.config.pin_table_words`)
+Words = tuple[Mapping[str, DirectionWord], Mapping[str, str]]
+PIN_KEY = "pin"  # the key of the column Pin in a paste by columns
 
 _SPECS = {f.key: f for f in PIN_FIELDS}
 VISIBLE_ROWS = 12  # the rows that the window shows when it opens; more rows scroll
@@ -108,13 +138,61 @@ def role_hints(doc: HarnessDoc, cid: str, table: dict[str, str]) -> Hints:
     return out
 
 
-def set_pin_cells(doc: HarnessDoc, cid: str, cells: dict[tuple[str, str], str]) -> int:
-    """Set the cells {(pin, column key): text} of the pin table of `cid` ("" = not given).
-    Raises `DocError` (or the error of the sidecar check) that names the pin and the column.
-    Returns the count of cells set."""
+def built_in_words() -> Words:
+    """The built-in direction words and headings (no config folder)."""
+    return direction_words(), column_aliases()
+
+
+def _read_words(
+    doc: HarnessDoc,
+    cid: str,
+    cells: dict[tuple[str, str], str],
+    words: Mapping[str, DirectionWord],
+    became: dict[str, int] | None,
+) -> dict[tuple[str, str], str]:
+    """The cells with each Direction cell read as a team word (R104 TPL-05, TPL-13): the
+    direction; the role of the word when the paste gives no role of the pin; the word kept in the
+    notes. Raises `DocError` that names the pin for a word that the table does not hold."""
+    out = dict(cells)
+    titles = {c.key: c.title for c in pin_table_columns()}
+    for (pin, key), text in cells.items():
+        if key != "direction":
+            continue
+        try:
+            word = read_direction(text, words)
+        except ValueError as exc:
+            raise DocError(
+                S.PIN_CELL_PROBLEM.format(cid=cid, pin=pin, column=titles[key], error=exc)
+            ) from exc
+        if word is None:
+            continue
+        out[(pin, key)] = word.direction or ""
+        if word.role and not cells.get((pin, "role"), "").strip():
+            out[(pin, "role")] = word.role
+        notes = cells.get((pin, "notes"), doc.meta.pin(cid, pin).notes or "")
+        kept = note_with_word(notes, word.word) or ""
+        if kept != notes or (pin, "notes") in cells:
+            out[(pin, "notes")] = kept
+        if became is not None and word.word.casefold() != (word.direction or ""):
+            became[word.became()] = became.get(word.became(), 0) + 1
+    return out
+
+
+def set_pin_cells(
+    doc: HarnessDoc,
+    cid: str,
+    cells: dict[tuple[str, str], str],
+    words: Mapping[str, DirectionWord] | None = None,
+    became: dict[str, int] | None = None,
+) -> int:
+    """Set the cells {(pin, column key): text} of the pin table of `cid` ("" = not given). A
+    Direction cell is read as a direction word (`words`, default the built-in ones; `became`
+    counts what each word that is not a plain direction became). Raises `DocError` (or the error
+    of the sidecar check) that names the pin and the column. Returns the count of cells set."""
     if cid not in doc.connectors:
         raise DocError(S.PIN_TABLE_GONE.format(cid=cid))
     titles = {c.key: c.title for c in pin_table_columns()}
+    cells = _read_words(doc, cid, cells, direction_words() if words is None else words, became)
     for (pin, key), text in cells.items():
         try:
             if key == "signal":
@@ -141,11 +219,13 @@ class PinTablePanel(QWidget):
         fit_rows: int = VISIBLE_ROWS,
         name: str = S.PIN_TABLE_NAME,
         roles: Callable[[], dict[str, str]] = dict,
+        words: Callable[[], Words] = built_in_words,
     ) -> None:
         super().__init__(parent)
         self.store = store
         self.cid = cid
         self.roles = roles  # the reviewed role_map of the config folder (hints)
+        self.words = words  # the direction words and headings of naming.json (R104 TPL-05)
         self.columns = pin_table_columns()
         model = CellModel(
             [S.PIN, *(c.title for c in self.columns)], self, read_only=(0,), on_edit=self.edit_cell
@@ -192,13 +272,17 @@ class PinTablePanel(QWidget):
         self.model.set_rows(pin_rows(doc, self.cid), role_hints(doc, self.cid, self.roles()))
 
     def _apply(self, what: str, cells: dict[tuple[str, str], str]) -> bool:
-        """Set `cells` in one undo step; on a problem show it and change nothing."""
+        """Set `cells` in one undo step; on a problem show it and change nothing. The outcome
+        says what each direction word became."""
         problem: list[str] = []
         cid = self.cid
+        words = self.words()[0]
+        became: dict[str, int] = {}
 
         def edit(doc: HarnessDoc) -> int:
+            became.clear()
             try:
-                return set_pin_cells(doc, cid, cells)
+                return set_pin_cells(doc, cid, cells, words, became)
             except EDIT_ERRORS as exc:
                 problem.append(str(exc))
                 raise
@@ -208,8 +292,16 @@ class PinTablePanel(QWidget):
             self.outcome.setText(S.NOT_CHANGED_NOTHING.format(error=problem[0] if problem else ""))
             self.refresh()
             return False
-        self.outcome.setText("")
+        self.became = [f"{b} ({n})" for b, n in became.items()]
+        self.outcome.setText(self._became_text())
         return True
+
+    became: list[str] = []  # what each direction word of the last edit became
+
+    def _became_text(self) -> str:
+        if not self.became:
+            return ""
+        return S.DIRECTION_WORDS_BECAME.format(words="; ".join(self.became))
 
     def edit_cell(self, row: int, column: int, text: str) -> bool:
         """Set one cell (one undo step). True when the document changed."""
@@ -220,17 +312,99 @@ class PinTablePanel(QWidget):
         what = S.UNDO_PIN_CELL.format(column=col.title.lower(), cid=self.cid, pin=pin)
         return self._apply(what, {(pin, col.key): text})
 
+    def _refuse(self, error: str) -> bool:
+        self.outcome.setText(S.NOT_CHANGED_NOTHING.format(error=error))
+        return False
+
+    def keys(self) -> list[str]:
+        """The keys of the columns of the table, the column Pin first (`PIN_KEY`)."""
+        return [PIN_KEY, *(c.key for c in self.columns)]
+
+    def heading_keys(self, line: list[str]) -> list[str | None] | None:
+        """The column keys of a first row of headings (None for an empty heading); None when
+        the row is no row of headings (a heading of the pin, or two headings of columns). A
+        heading that is no column is a `DocError`."""
+        keys, aliases = self.keys(), self.words()[1]
+        titles = {c.title: c.key for c in self.columns} | {S.PIN: PIN_KEY}
+        found: list[str | None] = []
+        for text in line:
+            key = titles.get(text.strip()) or column_key(text, keys, aliases)
+            found.append(key if text.strip() else None)
+        named = [k for k in found if k is not None]
+        if len(named) < 2 and PIN_KEY not in named:
+            return None
+        unknown = [t for t, k in zip(line, found, strict=True) if t.strip() and k is None]
+        if unknown:
+            raise DocError(S.PASTE_UNKNOWN_HEADING.format(heading=unknown[0]))
+        twice = [k for k in named if named.count(k) > 1]
+        if twice:
+            raise DocError(S.PASTE_HEADING_TWICE.format(heading=twice[0]))
+        return found
+
+    def paste_columns(self, row: int, keys: list[str | None], block: list[list[str]]) -> bool:
+        """Paste `block` with the column key of each of its columns (`keys`; None: left out), in
+        ONE undo step. With a column Pin, each row goes to the pin it names, in any order; else
+        the rows go in from `row`."""
+        rows = self.model.rows
+        pins = [r[0] for r in rows]
+        block = [line for line in block if any(c.strip() for c in line)]
+        if not block:
+            return self._refuse(S.PASTE_NO_CELLS)
+        cells: dict[tuple[str, str], str] = {}
+        seen: dict[str, int] = {}
+        for i, line in enumerate(block):
+            if PIN_KEY in keys:
+                pin = line[keys.index(PIN_KEY)].strip() if keys.index(PIN_KEY) < len(line) else ""
+                if pin not in pins:
+                    return self._refuse(
+                        S.PASTE_NO_SUCH_PIN.format(row=i + 1, pin=pin, cid=self.cid)
+                    )
+                if pin in seen:
+                    return self._refuse(
+                        S.PASTE_PIN_TWICE.format(row=i + 1, pin=pin, first=seen[pin] + 1)
+                    )
+                seen[pin] = i
+            else:
+                if not 0 <= row + i < len(rows):
+                    return self._refuse(
+                        S.PASTE_TOO_BIG.format(
+                            rows=len(block),
+                            columns=len(keys),
+                            room_rows=len(rows) - row,
+                            room_columns=len(keys),
+                        )  # fmt: skip
+                    )
+                pin = pins[row + i]
+            for key, text in zip(keys, line, strict=False):
+                if key is not None and key != PIN_KEY:
+                    cells[(pin, key)] = text.strip()
+        if not cells:
+            return self._refuse(S.PIN_NAME_READ_ONLY)
+        ok = self._apply(S.UNDO_PIN_PASTE.format(n=len(cells), cid=self.cid), cells)
+        if ok:
+            done = (S.PASTED_CELLS.format(n=len(cells)), self._became_text())
+            self.outcome.setText(" ".join(t for t in done if t))
+        return ok
+
     def paste_cells(self, row: int, column: int, block: list[list[str]]) -> bool:
         """Paste `block` (rows of cells) from cell (`row`, `column`), in ONE undo step. Refused,
-        with nothing changed, when the block does not fit or a value fails the check."""
+        with nothing changed, when the block does not fit or a value fails the check. A first
+        row of headings, or a block that starts in the column Pin, is pasted by columns and pin
+        names (`paste_columns`)."""
         rows = self.model.rows
         if not block or not any(any(c for c in line) for line in block):
-            self.outcome.setText(S.NOT_CHANGED_NOTHING.format(error=S.PASTE_NO_CELLS))
-            return False
+            return self._refuse(S.PASTE_NO_CELLS)
+        try:
+            heading = self.heading_keys(block[0])
+        except DocError as exc:
+            return self._refuse(str(exc))
+        if heading is not None:  # a team's table with its headings: wherever the paste starts
+            return self.paste_columns(max(row, 0), heading, block[1:])
         if not 0 <= row < len(rows) or not 0 <= column < len(self.model.headers):
-            self.outcome.setText(S.NOT_CHANGED_NOTHING.format(error=S.PASTE_SELECT_CELL))
-            return False
+            return self._refuse(S.PASTE_SELECT_CELL)
         width = max(len(line) for line in block)
+        if column == 0 and width <= len(self.model.headers):  # by pin name, in any order
+            return self.paste_columns(row, list(self.keys()[:width]), block)
         room_rows, room_columns = len(rows) - row, len(self.model.headers) - column
         if len(block) > room_rows or width > room_columns:
             error = S.PASTE_TOO_BIG.format(
@@ -245,21 +419,58 @@ class PinTablePanel(QWidget):
         for i, line in enumerate(block):
             pin = rows[row + i][0]
             for j, text in enumerate(line):  # a short line leaves the cells right of it
-                col = column + j
-                if col == 0:  # the column Pin: the names must be those of the rows
-                    if text != pin:
-                        error = S.PASTE_PIN_MISMATCH.format(row=row + i + 1, text=text, pin=pin)
-                        self.outcome.setText(S.NOT_CHANGED_NOTHING.format(error=error))
-                        return False
-                    continue
-                cells[(pin, self.columns[col - 1].key)] = text
+                cells[(pin, self.columns[column + j - 1].key)] = text
         if not cells:
             self.outcome.setText(S.NOT_CHANGED_NOTHING.format(error=S.PIN_NAME_READ_ONLY))
             return False
         ok = self._apply(S.UNDO_PIN_PASTE.format(n=len(cells), cid=self.cid), cells)
         if ok:
-            self.outcome.setText(S.PASTED_CELLS.format(n=len(cells)))
+            done = (S.PASTED_CELLS.format(n=len(cells)), self._became_text())
+            self.outcome.setText(" ".join(t for t in done if t))
         return ok
+
+
+class ColumnPickDialog(Dialog):
+    """Paste with columns…: the column of the pin table for each column of a pasted block
+    without headings (R104 TPL-05). Each pasted column shows its first values and a choice of
+    the columns (Pin, the columns of the table, or left out); a column Pin matches the rows by
+    their pin names."""
+
+    SHOWN = 3  # values of each pasted column that the choice shows
+
+    def __init__(self, panel: PinTablePanel, block: list[list[str]], parent: QWidget | None = None):
+        super().__init__(S.PASTE_COLUMNS_TITLE, parent)
+        self.block = block
+        self.keys = panel.keys()
+        titles = [S.PIN, *(c.title for c in panel.columns)]
+        self.box.addWidget(note_label(S.PASTE_COLUMNS_TEXT))
+        form = QFormLayout()
+        self.choices: list[QComboBox] = []
+        width = max(len(line) for line in block)
+        for j in range(width):
+            values = [line[j] for line in block if j < len(line) and line[j].strip()]
+            combo = QComboBox()
+            combo.addItem(S.PASTE_LEAVE_OUT, None)
+            for key, title in zip(self.keys, titles, strict=True):
+                combo.addItem(title, key)
+            if j < len(self.keys):  # the order of the table, as a paste from Pin
+                combo.setCurrentIndex(j + 1)
+            combo.setAccessibleName(S.PASTE_COLUMN_NAME.format(n=j + 1))
+            shown = ", ".join(values[: self.SHOWN]) + (" …" if len(values) > self.SHOWN else "")
+            form.addRow(S.PASTE_COLUMN_LABEL.format(n=j + 1, values=shown or "—"), combo)
+            self.choices.append(combo)
+        self.box.addLayout(form)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(S.PASTE_GO)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        self.box.addWidget(buttons)
+
+    def chosen(self) -> list[str | None]:
+        """The column key of each pasted column (None: left out)."""
+        return [c.currentData() for c in self.choices]
 
 
 class PinTableDialog(Dialog):
@@ -271,16 +482,21 @@ class PinTableDialog(Dialog):
         cid: str,
         parent: QWidget | None = None,
         roles: Callable[[], dict[str, str]] = dict,
+        words: Callable[[], Words] = built_in_words,
     ) -> None:
         super().__init__(S.PIN_TABLE_TITLE.format(cid=cid), parent)
         self.store = store
         self.cid = cid
         self.box.addWidget(note_label(S.PIN_TABLE_TEXT))
-        self.panel = PinTablePanel(store, cid, self, roles=roles)
+        self.panel = PinTablePanel(store, cid, self, roles=roles, words=words)
         self.box.addWidget(self.panel, 1)
+        self.paste_button = QPushButton(S.PASTE_COLUMNS)
+        self.paste_button.setToolTip(S.PASTE_COLUMNS_TIP)
+        self.paste_button.clicked.connect(lambda: self.paste_with_columns())
         close = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
-        self.box.addLayout(_button_row(close))
+        self.box.addLayout(_button_row(self.paste_button, close))
+        self.column_dialog: ColumnPickDialog | None = None
         # the undo keys of the main window do not reach this window (UX-WIRES-08)
         stack = store.undo_stack
         for key, slot in (
@@ -319,3 +535,31 @@ class PinTableDialog(Dialog):
 
     def paste_cells(self, row: int, column: int, block: list[list[str]]) -> bool:
         return self.panel.paste_cells(row, column, block)
+
+    def paste_with_columns(self, text: str | None = None) -> bool:
+        """Paste with columns…: the block of the clipboard (or `text`). A first row of headings
+        needs no pick and is pasted at once (True when the document changed); else the window
+        `ColumnPickDialog` opens, and its Paste pastes with the columns picked there."""
+        raw = QGuiApplication.clipboard().text() if text is None else text
+        block = clipboard_cells(raw)
+        if not block or not any(any(c.strip() for c in line) for line in block):
+            return self.panel._refuse(S.PASTE_NO_CELLS)
+        try:
+            if self.panel.heading_keys(block[0]) is not None:
+                return self.panel.paste_cells(0, 0, block)
+        except DocError as exc:
+            return self.panel._refuse(str(exc))
+        if self.column_dialog is not None:
+            self.column_dialog.close()
+        self.column_dialog = ColumnPickDialog(self.panel, block, self)
+        self.column_dialog.accepted.connect(self.apply_columns)
+        self.column_dialog.present()
+        return False
+
+    def apply_columns(self) -> bool:
+        """Paste the block of the open `ColumnPickDialog` with the columns picked in it."""
+        dialog = self.column_dialog
+        if dialog is None:
+            return False
+        row = max(self.table.currentIndex().row(), 0)
+        return self.panel.paste_columns(row, dialog.chosen(), dialog.block)

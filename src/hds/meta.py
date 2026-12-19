@@ -50,6 +50,7 @@ from yaml.composer import ComposerError
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from hds.pin_rows import RowLayout, RowsError, natural_key, parse_rows
+from hds.pin_words import DIRECTIONS as PIN_DIRECTIONS
 from hds.vocabulary import (
     KIND_PATTERN,
     NAME_PATTERN,
@@ -64,7 +65,7 @@ class MetaError(ValueError):
     """A sidecar file breaks the schema. The message names the path of the bad value."""
 
 
-DIRECTIONS = ("in", "out", "bidir")
+DIRECTIONS = PIN_DIRECTIONS  # the directions of a pin (`hds.pin_words` reads a team's words)
 LENGTH_TO = ("rear", "face")
 # The shipped pin terminations: defaults, not a closed list. A project adds its own in
 # `config/types.json` (`terminations`); the sidecar takes any name, and the rule

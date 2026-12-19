@@ -30,6 +30,7 @@ from hds.config import (
     ConfigError,
     label_format,
     label_not_connected,
+    pin_table_words,
     project_types,
     reviewed_parts,
     role_map,
@@ -44,6 +45,7 @@ from hds.gui.edit_dialogs import ConnectPinsDialog, NewHarnessDialog
 from hds.gui.harness_canvas import LabelRule
 from hds.gui.icons import icon
 from hds.gui.inspector import set_connector_meta, set_harness_meta
+from hds.gui.pin_table import built_in_words
 from hds.gui.start_card import OPEN_ERRORS, recent_name, recent_text
 from hds.gui.window_base import WindowBase
 from hds.meta import MetaError, meta_path_for
@@ -748,11 +750,13 @@ class FileCommands(WindowBase):
             config = config_for(self.config_dir, self.store.doc.meta)  # the files of its kind
             self.parts = dict(reviewed_parts(config))
             self.roles = role_map(config)
+            self.pin_words = pin_table_words(config)
             # the connector labels of the Harness tab, as the plan writes them (R100)
             rule = LabelRule(label_format(config), self.parts, label_not_connected(config))
         except (ConfigError, OSError) as exc:
             self.parts = {}
             self.roles = {}
+            self.pin_words = built_in_words()
             rule = None
             self.show_message(S.PARTS_UNREADABLE.format(error=exc))
         self.canvas.set_label_rule(rule)
