@@ -43,7 +43,7 @@ tests/gui/test_canvas_sync.py compares the two."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any, NamedTuple
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
@@ -293,20 +293,19 @@ class LabelRule(NamedTuple):
 
 
 def block_label(
-    doc: HarnessDoc, cid: str, name: str, rule: LabelRule | None, wired: set[End]
+    doc: HarnessDoc, cid: str, name: str, rule: LabelRule | None, own: Collection[str]
 ) -> str:
     """The connector label of `cid` as the harness plan writes it (`connector_label_text`), ""
     for a splice, a solder joint, a format that gives none or no rule. `name`: the harness name
-    (the file name without `.yml`), `wired`: the pins that have a wire."""
+    (the file name without `.yml`), `own`: the pins of `cid` that have a wire (`wired_pins`)."""
     c = doc.connectors[cid]
     if rule is None or c.get("style") == "simple" or doc.is_joint(cid):
         return ""
     m = doc.meta.connector(cid)
     no = ""
     if rule.fmt == LABEL_DEFAULT or "no" in (label_pattern_fields(rule.fmt) or ()):
-        own = {pin for k, pin in wired if k == cid}
         pins = doc.pins(cid)
-        roles = {p: doc.meta.pin(cid, p).role for p in pins}
+        roles = {p: doc.meta.pin(cid, p).role for p in pins if p not in own}  # the rest is wired
         no = not_connected_text(rule.patterns, pins, doc.signals(cid), own, roles, rule.role_names)
     values = {
         "harness": name,
@@ -319,6 +318,16 @@ def block_label(
         "no": no,
     }
     return connector_label_text(rule.fmt, values) or ""
+
+
+def wired_pins(wired: set[End]) -> dict[str, set[str]]:
+    """The pins that have a wire, by connector: one pass over the wire ends. Before, each
+    block label went through all wire ends of the harness (200 connectors x 40,000 ends in the
+    harness of REQ-PERF-01, about 0.4 s of each edit)."""
+    out: dict[str, set[str]] = {}
+    for cid, pin in wired:
+        out.setdefault(cid, set()).add(pin)
+    return out
 
 
 def block_key(doc: HarnessDoc, cid: str, pins: list[str], label: str = "") -> BlockKey:
@@ -1023,7 +1032,12 @@ class HarnessCanvas(QGraphicsView):
             return dict.fromkeys(doc.connectors, "")
         path = self.store.path
         name = path.stem if path is not None else "harness"  # as `HarnessView.name`
-        return {cid: block_label(doc, cid, name, self.label_rule, wired) for cid in doc.connectors}
+        own = wired_pins(wired)
+        empty: frozenset[str] = frozenset()
+        return {
+            cid: block_label(doc, cid, name, self.label_rule, own.get(cid, empty))
+            for cid in doc.connectors
+        }
 
     def sync(self) -> None:
         """Bring the canvas to the document (after each change, undo and redo): make, change or
