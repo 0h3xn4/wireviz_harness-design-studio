@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -41,7 +42,7 @@ from hds.blocks import (
 )
 from hds.gui import strings as S
 from hds.gui.block_canvas import kind_of, name_of
-from hds.gui.block_fields import FieldRows, ReqCompleter, unknown_reqs_text
+from hds.gui.block_fields import FieldRows, ReqCompleter, TypeBox, unknown_reqs_text
 from hds.gui.block_multi import SeveralPage, parent_text, unfolded_text
 from hds.gui.dialogs import note_label
 from hds.gui.icons import swatch_icon
@@ -110,7 +111,8 @@ class Properties(QWidget):
         page, form = self._page()
         self.block_name = QLineEdit()
         form.addRow(S.BLK_NAME, self.block_name)
-        self.block_type = QComboBox()
+        self.block_type = TypeBox()
+        self.block_type.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.block_type.setToolTip(S.BLK_TYPE_TIP)
         form.addRow(S.BLK_TYPE, self.block_type)
         models = QWidget()
@@ -166,7 +168,8 @@ class Properties(QWidget):
         form.addRow(self.swap)
         self.if_name = QLineEdit()
         form.addRow(S.BLK_NAME, self.if_name)
-        self.if_type = QComboBox()
+        self.if_type = TypeBox()
+        self.if_type.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.if_type.setToolTip(S.BLK_TYPE_TIP)
         form.addRow(S.BLK_TYPE, self.if_type)
         self.if_redundant = QComboBox()  # the other link of a redundant pair (R72)
@@ -520,7 +523,11 @@ class Properties(QWidget):
                 S.BLK_UNDO_EDIT.format(name=block.name),
                 [key],
             )
-            self._note_unknown(block.reqs, reqs)
+            now = self.diagram.block(block.name)
+            if now is not None and now.type == kind != block.type:
+                old, typ = types.block_type(block.type), types.block_type(kind)
+                self._say_type(block.name, type_text(old), type_text(typ))
+            self._note_unknown(block.reqs, reqs, block.name)
 
     def _subsystem(self) -> None:
         key = self.key()
@@ -565,7 +572,12 @@ class Properties(QWidget):
         )
         if new != iface and not self._filling:
             self.editor.rename_interface(iface, new, [key])
-            self._note_unknown(iface.reqs, reqs)
+            now = self.diagram.interface(iface.id)
+            if now is not None and now.type == new.type != iface.type:
+                types = self.diagram.types
+                old, typ = types.interface_type(iface.type), types.interface_type(new.type)
+                self._say_type(iface.id, type_text(old), type_text(typ))
+            self._note_unknown(iface.reqs, reqs, iface.id)
 
     def _redundant(self) -> None:
         """Redundant with changed (R72): the link is paired with the chosen link only (its other
@@ -619,15 +631,23 @@ class Properties(QWidget):
         self.refusal = reason
         self.editor.show_message(reason)
 
-    def _note_unknown(self, before: tuple[str, ...], after: tuple[str, ...]) -> None:
+    def _say_type(self, name: str, old: str, new: str) -> None:
+        """A type changed in the Properties: the status bar names the change (HF6-09)."""
+        self.editor.show_message(S.BLK_TYPE_CHANGED.format(name=name, old=old, new=new))
+
+    def _note_unknown(self, before: tuple[str, ...], after: tuple[str, ...], name: str) -> None:
         """Say at once when an ID just typed is not in `config/requirements.csv` (HF5-22),
-        not only in the Check."""
-        added = [r for r in after if r not in before]
-        if not added:
+        not only in the Check; any other saved change of the IDs says what was saved, so that
+        the warning about a typo does not stay after its correction (HF6-18)."""
+        if after == before or self._reqs_now() != after:  # unchanged, or not saved
             return
-        text = unknown_reqs_text(added, self.editor.known_requirements())
-        if text is not None and all(r in self._reqs_now() for r in added):  # it was saved
-            self.editor.show_message(text)
+        added = [r for r in after if r not in before]
+        text = unknown_reqs_text(added, self.editor.known_requirements()) if added else None
+        if text is None:
+            ids = ", ".join(after)
+            text = S.BLK_REQS_SAVED.format(name=name, ids=ids) if ids else None
+            text = text or S.BLK_REQS_CLEARED.format(name=name)
+        self.editor.show_message(text)
 
     def _reqs_now(self) -> tuple[str, ...]:
         """The requirement IDs of the selected block or link as the diagram holds them now."""

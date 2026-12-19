@@ -309,8 +309,10 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
     """`blocks import-list FILE [DIR]`: read back a list in the layout of Export list (`.ods` or
     `.csv`) into system.blocks.yaml (roadmap R62). The list of the changes comes first;
     --dry-run writes nothing; the old file stays in system.blocks.yaml.bak. Blocks and
-    interfaces that the file does not list stay, unless --remove. Code 0, or 3 when a row or a
-    cell of the file was not read (the list says which)."""
+    interfaces that the file does not list stay, unless --remove. A rename of a block that
+    harness sidecars name is offered, and made with --carry-renames, which changes those
+    sidecars too (HF6-11). Code 0, or 3 when a row or a cell of the file was not read or a
+    rename was held back (the list says which)."""
     from hds.block_import import ListImportError, import_list
     from hds.block_verify import built_by
     from hds.blocks import blocks_path, save_blocks
@@ -327,7 +329,14 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
             return {}
 
     try:
-        result = import_list(diagram, source, folder, remove=args.remove, built_by=harnesses)
+        result = import_list(
+            diagram,
+            source,
+            folder,
+            remove=args.remove,
+            built_by=harnesses,
+            carry=args.carry_renames,
+        )
     except ListImportError as exc:
         raise UsageError(str(exc)) from exc
     sys.stdout.write(result.text())
@@ -340,7 +349,12 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
         save_blocks(path, result.after)
         more = "; the .bak of the change before was replaced" if replaced else ""
         _out(f"wrote {path} (the old file is in {bak.name}{more})")
-    return NOT_ALL_READ if result.notes else OK
+        if result.files is not None:  # the sidecars of a carried rename (HF6-11)
+            from hds import project_rename
+
+            for written in project_rename.apply(result.files):
+                _out(f"wrote {written}")
+    return NOT_ALL_READ if result.notes or result.held else OK
 
 
 def cmd_rename_connector(args: argparse.Namespace) -> int:
@@ -616,6 +630,12 @@ def add_blocks_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         "--remove",
         action="store_true",
         help="remove the blocks and interfaces that the file does not list (without it, they stay)",
+    )
+    q.add_argument(
+        "--carry-renames",
+        action="store_true",
+        help="rename a block that harness sidecars name (mates_device) and change those "
+        "sidecars too, as blocks rename does (without it, the rename is only offered)",
     )
     q.add_argument("--dry-run", action="store_true", help="show what would change only")
     q = acts.add_parser(

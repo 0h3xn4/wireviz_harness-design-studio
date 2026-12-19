@@ -212,7 +212,9 @@ def test_a_rename_that_sidecars_follow_is_held_back(folder: Path) -> None:
     result = import_list(d, _csv(folder / "l.csv", rows), folder)
     assert result.renames == () and result.after.block("OBC-A") is None
     assert result.after == d  # the rows of the new name change nothing
-    assert any("W1.meta.yaml name OBC (mates_device)" in n for n in result.notes)
+    # offered, not made: with carry it changes the sidecar too (HF6-11)
+    assert result.held == (("OBC", "OBC-A", ("W1.meta.yaml",)),)
+    assert any("rename offered: block OBC -> OBC-A; W1.meta.yaml" in x for x in result.lines())
 
 
 def test_rows_that_disagree_change_nothing_and_say_so(folder: Path) -> None:

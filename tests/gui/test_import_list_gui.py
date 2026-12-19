@@ -86,7 +86,9 @@ def test_the_dialog_shows_the_changes_and_removal_is_off(folder: Path, qtbot: ob
     from hds.block_import import plan_import, read_list
 
     rows = read_list(path)
-    dialog = ImportListDialog(lambda r: plan_import(window.diagram, rows, folder, r), window)
+    dialog = ImportListDialog(
+        lambda r, c: plan_import(window.diagram, rows, folder, r, carry=c), window
+    )
     qtbot.addWidget(dialog)  # type: ignore[attr-defined]
     assert not dialog.remove.isChecked()
     text = dialog.changes.toPlainText()

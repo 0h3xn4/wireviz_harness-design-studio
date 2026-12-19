@@ -40,8 +40,10 @@ How a row changes the diagram:
   harnesses still match it, and the link sums count it the other way (HF5-31);
 - a block name is renamed only through rows that keep their `ID`: when every row of an
   interface of block `OBC` gives `OBC-A` in its place and no row names `OBC` any more. A block
-  that harness sidecars name (`mates_device`) is not renamed here: Rename on the System tab and
-  `blocks rename` carry the new name into them;
+  that harness sidecars name (`mates_device`) is renamed only with `carry` (*Rename and change
+  the sidecars too* in the Import list window, `--carry-renames`), which changes those
+  sidecars with the step, as Rename on the System tab and `blocks rename` do (HF6-11); without
+  it the rename is held back and offered (`ListImport.held`), and the old block stays;
 - a block or an interface that the file does not list stays, unless *Remove what the file does
   not list* (`--remove`) is chosen (off by default: an old copy of the list must not take newer
   blocks away). Subsystems are never removed;
@@ -60,6 +62,7 @@ import io
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from hds.block_changes import ItemChange, compare
 from hds.block_edit import COPY_GAP, fit_frames, free_place, snap
@@ -88,6 +91,9 @@ from hds.blocks import (
 from hds.field_numbers import AmbiguousNumber, read_number
 from hds.odf_read import OdsError, ods_rows, sheet_names
 from hds.vocabulary import FieldDef
+
+if TYPE_CHECKING:
+    from hds.project_rename import Plan
 
 SUFFIXES = (".ods", ".csv")
 INTERFACES, BLOCK_FIELDS, INTERFACE_FIELDS = "Interfaces", "Block fields", "Interface fields"
@@ -149,6 +155,11 @@ class ListImport:
     # the links whose From and To the file swaps: the harnesses still match them (they join the
     # same two blocks), and the link sums count them the other way (HF5-31)
     swapped: tuple[str, ...] = ()
+    # renames held back because harness sidecars name the block (old, new, sidecar files): an
+    # import with `carry` makes them and changes those sidecars too (HF6-11)
+    held: tuple[tuple[str, str, tuple[str, ...]], ...] = ()
+    # the sidecar changes of the renames made with `carry`, written with the step
+    files: Plan | None = field(default=None, compare=False)
 
     @property
     def to_fill(self) -> tuple[str, ...]:
@@ -164,8 +175,18 @@ class ListImport:
     def lines(self) -> list[str]:
         """The list of the changes as the person reads it before anything changes."""
         out: list[str] = []
+        carried = self.files.lines if self.files is not None else []
         for old, new in self.renames:
             out.append(f"renamed: block {old} -> {new}")
+        if carried:  # the sidecars that a carried rename changes (HF6-11)
+            out.append("  and in the sidecars (Undo writes them back):")
+            out += [f"    {line}" for line in carried]
+        for old, new, files in self.held:
+            out.append(
+                f"rename offered: block {old} -> {new}; {', '.join(files)} name {old} "
+                "(mates_device). Rename and change the sidecars too (or --carry-renames) renames "
+                f"it there too; else {new} is not added and {old} stays"
+            )
         built = dict(self.built)
         cleared = [c for c in self.changes if c.change == "changed" and _clears(c)]
         if cleared:  # values that the file takes away, before the other changes (HF4-06)
@@ -383,6 +404,9 @@ class _Work:
     bad_types: set[str] = field(default_factory=set)  # blocks of a row with an unknown type
     row_iface: dict[int, str] = field(default_factory=dict)  # a row number -> its interface
     checks: list[str] = field(default_factory=list)  # read, but worth a look (HF4-17)
+    carry: bool = False  # a rename changes the sidecars that name the block (HF6-11)
+    carried: list[Plan] = field(default_factory=list)
+    held: list[tuple[str, str, tuple[str, ...]]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         for t in self.before.types.block_types:
@@ -464,18 +488,24 @@ def _interface_rows(w: _Work) -> list[Row]:
 
 
 def _renames(w: _Work, rows: list[Row]) -> list[tuple[str, str]]:
-    """The blocks renamed through rows that keep their `ID` (see the module text)."""
+    """The blocks renamed through rows that keep their `ID` (see the module text). The row is
+    read as a pair of ends: the name beside the other block of the link is the new name, also
+    when the row gives From and To the other way round (HF6-11)."""
     gone = [b.name for b in w.before.blocks if b.name not in w.listed]
     out: list[tuple[str, str]] = []
     for old in gone:
         new_names: set[str] = set()
         for row in rows:
             iface = w.before.interface(row.get("ID"))
-            if iface is None:
+            if iface is None or old not in iface.ends:
                 continue
-            for end, name in (("From", iface.from_block), ("To", iface.to_block)):
-                if name == old:
-                    new_names.add(row.get(end))
+            other = iface.to_block if iface.from_block == old else iface.from_block
+            ends = [row.get("From"), row.get("To")]
+            if other in ends:  # the name beside the other block, either way round
+                ends.remove(other)
+                new_names.update(ends)
+            else:  # both ends renamed: by place, as the row gives them
+                new_names.add(row.get("From" if iface.from_block == old else "To"))
         if len(new_names) != 1:
             continue
         new = new_names.pop()
@@ -488,13 +518,20 @@ def _renames(w: _Work, rows: list[Row]) -> list[tuple[str, str]]:
                 plan = project_rename.plan_device(w.folder, old, new)
             except (OSError, ValueError):
                 plan = None
-            if plan is None or not plan.empty:
+            taken = {p for c in w.carried for p in c.writes}
+            if plan is not None and not plan.empty and w.carry and not taken & set(plan.writes):
+                w.carried.append(plan)  # the sidecars change with the step (HF6-11)
+            elif plan is None or not plan.empty:
                 files = ", ".join(plan.files) if plan is not None else "the sidecars"
-                w.note(
-                    None,
-                    f"{old} -> {new} is not renamed: {files} name {old} (mates_device); rename "
-                    "it on the System tab or with blocks rename, which changes them too",
-                )
+                if plan is not None and not w.carry:
+                    w.held.append((old, new, tuple(plan.files)))
+                else:
+                    w.note(
+                        None,
+                        f"{old} -> {new} is not renamed: {files} name {old} (mates_device); "
+                        "rename it on the System tab or with blocks rename, which changes them "
+                        "too",
+                    )
                 w.listed.add(old)  # it stays, with its interfaces
                 w.listed.discard(new)
                 w.props.given = {
@@ -894,12 +931,14 @@ def plan_import(
     folder: str | Path | None = None,
     remove: bool = False,
     built_by: BuiltBy | None = None,
+    carry: bool = False,
 ) -> ListImport:
     """What importing `rows` into `diagram` changes (nothing is written). `folder` is the
-    project folder, to hold back a rename that sidecars follow; `remove` removes the blocks and
-    interfaces that the file does not list; `built_by` names the harnesses of a link that the
-    import moves or removes (HF4-17)."""
-    w = _Work(diagram, rows, None if folder is None else Path(folder), remove)
+    project folder, to hold back a rename that sidecars follow (or, with `carry`, to change
+    those sidecars too: `ListImport.files`, written by the caller); `remove` removes the blocks
+    and interfaces that the file does not list; `built_by` names the harnesses of a link that
+    the import moves or removes (HF4-17)."""
+    w = _Work(diagram, rows, None if folder is None else Path(folder), remove, carry=carry)
     if_rows = _interface_rows(w)
     renames = _renames(w, if_rows)
     d = diagram
@@ -950,7 +989,25 @@ def plan_import(
         tuple(built.items()),
         tuple(w.checks),
         tuple(swapped),
+        tuple(w.held),
+        _joined(w.carried),
     )
+
+
+def _joined(plans: Sequence[Plan]) -> Plan | None:
+    """The sidecar changes of the carried renames as one plan (they write different files)."""
+    if not plans:
+        return None
+    from hds.project_rename import Plan
+
+    out = Plan()
+    for p in plans:
+        out.changes += p.changes
+        out.writes.update(p.writes)
+        out.before.update(p.before)
+        out.unreadable += p.unreadable
+        out.kept += p.kept
+    return out
 
 
 def import_list(
@@ -959,9 +1016,10 @@ def import_list(
     folder: str | Path | None = None,
     remove: bool = False,
     built_by: BuiltBy | None = None,
+    carry: bool = False,
 ) -> ListImport:
     """`plan_import` of the list file `path` (`read_list`)."""
-    return plan_import(diagram, read_list(path), folder, remove, built_by)
+    return plan_import(diagram, read_list(path), folder, remove, built_by, carry)
 
 
 __all__ = [
