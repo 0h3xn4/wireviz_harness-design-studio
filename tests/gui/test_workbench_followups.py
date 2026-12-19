@@ -526,3 +526,48 @@ def test_settings_folder_is_the_test_folder(tmp_path: Path) -> None:
     assert untitled.settings_folder() == tmp_path
     assert untitled.folder().parent == tmp_path
     assert os.path.basename(untitled.folder()) == untitled.FOLDER_NAME
+
+
+def test_the_config_window_writes_the_chosen_profile_and_keeps_a_family(
+    qtbot: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R95: the profile list holds each opt-in profile; mil-dtl-83513 writes its family into
+    parts.json, keeps a family of the same name that a person wrote and says so."""
+    from hds.config import PROFILES
+
+    d = _config(qtbot, tmp_path)
+    assert [d.profile.itemText(i) for i in range(d.profile.count())] == list(PROFILES)
+    asked = Answers(True, True)
+    monkeypatch.setattr(d, "confirm", asked)
+    d.profile.setCurrentText("mil-dtl-83513")
+    written = d.write_profile()
+    assert tmp_path / "parts.json" in written
+    assert "mil-dtl-83513" in asked.asked[0][1]
+    parts = json.loads((tmp_path / "parts.json").read_text(encoding="utf-8"))
+    assert parts["families"]["Micro-D (MIL-DTL-83513)"]["ratings"] == {"contact_current_a": 3}
+    assert not (tmp_path / "derating.json").read_text(encoding="utf-8").count("factor")
+    own = {"match": ["EX-MICRO-*"], "ratings": {"contact_current_a": 1}}
+    parts["families"]["Micro-D (MIL-DTL-83513)"] = own
+    (tmp_path / "parts.json").write_text(json.dumps(parts), encoding="utf-8")
+    d.write_profile()
+    assert "Kept 1 value" in d.outcome.text()
+    again = json.loads((tmp_path / "parts.json").read_text(encoding="utf-8"))
+    assert again["families"]["Micro-D (MIL-DTL-83513)"] == own
+
+
+def test_families_are_a_key_of_the_config_window(
+    qtbot: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R95: parts.families is set in the Config window as one JSON value, with the checks of
+    config --set; a bad family is refused and nothing is written."""
+    d = _config(qtbot, tmp_path)
+    monkeypatch.setattr(d, "confirm", Answers(True, True))
+    d.key.setCurrentText("parts.families")
+    assert d.key.currentText() == "parts.families"
+    d.value.setText('{"EXAMPLE micro": {"match": "M83513/*", "ratings": {"x": 1}}}')
+    assert d.set_value() == [] and not (tmp_path / "parts.json").exists()
+    assert "parts.families" in d.outcome.text()
+    family = {"EXAMPLE micro": {"match": ["M83513/*"], "ratings": {"contact_current_a": 3}}}
+    d.value.setText(json.dumps(family))
+    assert d.set_value() == [tmp_path / "parts.json"]
+    assert json.loads((tmp_path / "parts.json").read_text())["families"] == family

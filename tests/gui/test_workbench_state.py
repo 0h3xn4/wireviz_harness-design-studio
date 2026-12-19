@@ -81,7 +81,8 @@ def test_the_check_uses_the_config_files_of_the_kind(window: MainWindow, tmp_pat
     config = tmp_path / "lead" / "config"
     assert window.config_dir == config
     cli = run_drc(load_harness(yml, None, config))
-    assert _counts(cli)[0] >= 1  # the 1 % contact derating of FM gives errors
+    derated = [f for f in cli.findings if f.rule_id == "current-over-contact"]
+    assert derated  # the 1 % contact derating of FM gives findings (warnings: above derating)
     report = window.show_check().report
     assert report is not None and _counts(report) == _counts(cli)
 

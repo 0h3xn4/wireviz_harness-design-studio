@@ -3,7 +3,7 @@
   "_imports": [
     {
       "file": "parts-list.csv",
-      "sha256": "a937f184d7a4a75878d9d4344fc0d54c9806d1ffd62e56eddb845cded2608e82"
+      "sha256": "206e265537c0d621a179a2e9151d5aa82a3f8d58c50fcf350a52221c751e2aba"
     }
   ],
   "_library": {
@@ -15,6 +15,18 @@
   "_sources": {
     "FS-RIB28": "EXAMPLE: the lab parts list of the flatsat bench",
     "FS-IDC10-F": "EXAMPLE: the data sheet of the probe maker, not checked"
+  },
+  "families": {
+    "Micro-D (EXAMPLE)": {
+      "match": [
+        "EX-MD*",
+        "EX-SPW*"
+      ],
+      "ratings": {
+        "contact_current_a": 3
+      },
+      "description": "EXAMPLE: the Micro-D and SpaceWire Micro-D connectors of the flatsat"
+    }
   },
   "parts": {
     "FS-3W3-F": {
@@ -100,7 +112,6 @@
       "crimp_tool": "EX-CRIMP-MD with positioner EX-POS-MD",
       "mass_g": 0.05,
       "ratings": {
-        "contact_current_a": 3.0,
         "max_temp_c": 125.0
       }
     },

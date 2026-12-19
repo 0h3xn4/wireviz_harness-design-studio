@@ -108,7 +108,7 @@
     {
       "rule_id": "current-over-contact",
       "requirement": "ECSS-Q-ST-30-11_0140050",
-      "reason": "config/derating.json does not exist"
+      "reason": "The derated contact current was not checked (config/derating.json does not exist): set contact_current_factor in config/derating.json; without it only the rating of a contact is checked"
     },
     {
       "rule_id": "current-over-contact",
