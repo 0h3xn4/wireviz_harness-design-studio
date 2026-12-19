@@ -272,7 +272,7 @@ def test_the_harness_sheet_shows_the_direction_of_the_device(tmp_path: Path) -> 
     sheets = _plan(tmp_path, "dirs", DIRECTIONS, DIRECTIONS_META)
     rows = sheets["dirs"]
     head = next(r for r in rows if len(r) > 8 and r[7] == "Pinout")
-    assert head[9] == "Direction (device view)" and head[17] == "Direction (device view)"
+    assert head[9] == "Direction (device view)" and head[22] == "Direction (device view)"
     assert head[3] == "Direction"  # the device side, from the CON_ sheet
     tx = next(r for r in rows if len(r) > 9 and r[7] == 1.0 and r[8] == "TX")
     assert tx[3] == "OUT" and tx[9] == "OUT"  # J1.1 is an output of its device, as in Pinout
