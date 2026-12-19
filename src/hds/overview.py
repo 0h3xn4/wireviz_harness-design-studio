@@ -222,9 +222,16 @@ class Overview:
         return [g for g in self.groups if nid in (g.a, g.b)]
 
     def classes(self) -> tuple[str, ...]:
-        """The classes that the picture shows (lines and pin faces), in the order of CLASSES."""
+        """The classes that the picture shows (lines and pin faces), in the order of CLASSES.
+        A pin with no wire and no role is a grey ring, not a dashed line: it adds no UNKNOWN
+        (visual audit 5 VIS5-15); a wired pin with no role does."""
         seen = {g.klass for g in self.groups}
-        seen |= {k for pins in self.pin_classes.values() for k in pins.values()}
+        seen |= {
+            k
+            for nid, pins in self.pin_classes.items()
+            for pin, k in pins.items()
+            if k != UNKNOWN or (nid, pin) in self.wired
+        }
         return tuple(k for k in CLASSES if k in seen)
 
 

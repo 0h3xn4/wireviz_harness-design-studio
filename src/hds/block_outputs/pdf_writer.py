@@ -145,6 +145,42 @@ def pdf_page(
     return drawing_page(drawing(diagram, status, subsystem, marks), paper, heading)
 
 
+def _heading_size(heading: str, room: int) -> float:
+    """The text size of the title line in pixels: HEADING_MM, smaller when it is longer than
+    `room`."""
+    size = float(_mm(HEADING_MM))
+    return min(size, size * room / max(1.0, float(_font(size).getlength(heading))))
+
+
+def _room(
+    paper: str, heading: str, papers: Mapping[str, tuple[float, float]]
+) -> tuple[int, int, int, int]:
+    """The page width and height, the margin and the top of the drawing, in pixels at
+    PDF_DPI."""
+    if paper not in papers:
+        raise ValueError(f"{paper}: the paper is one of {', '.join(papers)}.")
+    w_mm, h_mm = papers[paper]
+    width, height, margin = _mm(w_mm), _mm(h_mm), _mm(PAGE_MARGIN)
+    top = margin
+    if heading:
+        top += round(_heading_size(heading, width - 2 * margin) * 1.3) + _mm(HEADING_GAP)
+    return width, height, margin, top
+
+
+def fit_scale(
+    d: Drawing,
+    paper: str = DEFAULT_PAPER,
+    heading: str = "",
+    papers: Mapping[str, tuple[float, float]] = PAPERS,
+) -> float:
+    """The pixels per canvas unit at which `drawing_page` prints `d` (fitted to the sheet under
+    its title line; a small drawing grows to at most MAX_ENLARGE). The connection overview sizes
+    its class marks with it (visual audit 5 VIS5-15)."""
+    width, height, margin, top = _room(paper, heading, papers)
+    room_w, room_h = width - 2 * margin, height - top - margin
+    return min(room_w / d.width, room_h / d.height, MAX_ENLARGE * PDF_DPI / 96)
+
+
 def drawing_page(
     d: Drawing,
     paper: str = DEFAULT_PAPER,
@@ -155,23 +191,16 @@ def drawing_page(
     (a small drawing grows to at most MAX_ENLARGE), and the height of its smallest text in mm.
     The page of the block diagram and of the connection overview of a harness (R102), whose
     `papers` are those of the harness PDF (A0 to A4, VIS4-07)."""
-    if paper not in papers:
-        raise ValueError(f"{paper}: the paper is one of {', '.join(papers)}.")
-    w_mm, h_mm = papers[paper]
-    page = Image.new("RGB", (_mm(w_mm), _mm(h_mm)), PAPER)
-    margin = _mm(PAGE_MARGIN)
-    top = margin
+    width, height, margin, top = _room(paper, heading, papers)
+    page = Image.new("RGB", (width, height), PAPER)
     if heading:
         draw = ImageDraw.Draw(page)
-        size = float(_mm(HEADING_MM))
-        room = page.width - 2 * margin
-        size = min(size, size * room / max(1.0, float(_font(size).getlength(heading))))
-        draw.text((margin, top), heading, fill=MUTED, font=_font(size), anchor="lt")
-        top += round(size * 1.3)
-        draw.line((margin, top, page.width - margin, top), fill=FRAME_STROKE, width=_mm(0.25))
-        top += _mm(HEADING_GAP)
-    room_w, room_h = page.width - 2 * margin, page.height - top - margin
-    scale = min(room_w / d.width, room_h / d.height, MAX_ENLARGE * PDF_DPI / 96)
+        size = _heading_size(heading, width - 2 * margin)
+        draw.text((margin, margin), heading, fill=MUTED, font=_font(size), anchor="lt")
+        line = margin + round(size * 1.3)
+        draw.line((margin, line, page.width - margin, line), fill=FRAME_STROKE, width=_mm(0.25))
+    room_w = page.width - 2 * margin
+    scale = fit_scale(d, paper, heading, papers)
     picture = raster(d, scale)
     page.paste(picture, (margin + (room_w - picture.width) // 2, top))
     smallest = min((t.size for t in d.shapes if isinstance(t, Text)), default=SMALL_SIZE)

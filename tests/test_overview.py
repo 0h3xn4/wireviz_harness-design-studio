@@ -256,7 +256,7 @@ def test_the_title_line_names_harness_revision_git_and_date(tmp_path: Path) -> N
     assert line.split("  ·  ") == [
         "Connection overview",
         "Harness W201",
-        "Revision A",
+        "Revision A, SV002",  # the latest Sub-Version of its change register (VIS5-09, D2)
         "Git abc1234",
         "2026-12-19",
     ]
