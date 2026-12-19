@@ -32,7 +32,7 @@ from PySide6.QtCore import (
     QStringListModel,
     Qt,
 )
-from PySide6.QtGui import QKeyEvent, QWheelEvent
+from PySide6.QtGui import QAction, QKeyEvent, QWheelEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -55,8 +55,9 @@ from hds import types_edit
 from hds.blocks import FieldValue, FieldValues, number_text
 from hds.field_numbers import AmbiguousNumber, read_number
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import follow_rows, name_controls, text_changed
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, fit_placeholders, note_label
+from hds.gui.icons import icon
 from hds.vocabulary import (
     BlockType,
     FieldDef,
@@ -187,6 +188,7 @@ class FieldRows:
         self.changed = changed
         self.refused = refused
         self.edits: dict[str, QLineEdit] = {}  # field name -> its field
+        self._signs: dict[str, QAction] = {}  # field name -> the warning sign of a refusal
         self._shape: tuple[tuple[str, str, bool, bool], ...] = ()
         self._numbers: dict[str, bool] = {}
         self._units: dict[str, str] = {}
@@ -241,6 +243,7 @@ class FieldRows:
         for edit in self.edits.values():
             self.form.removeRow(edit)
         self.edits = {}
+        self._signs = {}
         self._numbers = {}
         names = {n for n, *_ in shape}
         self.refused_texts = {k: v for k, v in self.refused_texts.items() if k in names}
@@ -263,6 +266,7 @@ class FieldRows:
             self.edits[name] = edit
             self._numbers[name] = number
         self._shape = shape
+        follow_rows(self.form)  # the new rows in the Tab order where they show (A11Y-12)
 
     def _mark(self, name: str, refused: bool) -> None:
         """Mark the field `name` as holding a refused text (a red frame, and the reason in its
@@ -271,9 +275,30 @@ class FieldRows:
         edit.setProperty("refused", refused)  # the theme draws it framed (status.critical)
         edit.style().unpolish(edit)
         edit.style().polish(edit)
+        # a second cue besides the red frame: a warning sign in the field (A11Y-14)
+        sign = self._signs.get(name)
+        if refused and sign is None:
+            sign = edit.addAction(
+                icon("warning", "status.critical"), QLineEdit.ActionPosition.TrailingPosition
+            )
+            sign.setToolTip(S.FIELD_REFUSED_SIGN)
+            self._signs[name] = sign
+        elif not refused and sign is not None:
+            edit.removeAction(sign)
+            del self._signs[name]
         if not refused:
             unknown = self._shape and any(n == name and u for n, _l, _num, u in self._shape)
             edit.setToolTip(self.unknown_tip if unknown else self.tip)
+            self._say_reason(edit, "")
+
+    @staticmethod
+    def _say_reason(edit: QLineEdit, reason: str) -> None:
+        """The reason of a refusal is the field's accessible description (A11Y-14; the status
+        bar says it aloud too); taking the mark off clears it."""
+        if edit.accessibleDescription() == reason:
+            return
+        edit.setAccessibleDescription(reason)
+        text_changed(edit, description=True)
 
     def _label(self, name: str) -> str:
         return next((label for n, label, *_ in self._shape if n == name), name)
@@ -316,6 +341,7 @@ class FieldRows:
             self.refused_texts[name] = edit.text()
             self._mark(name, True)
             edit.setToolTip(reason)
+            self._say_reason(edit, reason)
             self.refused(reason)
             return
         if self.refused_texts.pop(name, None) is not None:

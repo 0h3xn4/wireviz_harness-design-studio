@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer
-from PySide6.QtGui import QShowEvent
+from PySide6.QtGui import QKeyEvent, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QStyle,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -318,6 +319,25 @@ class Dialog(QDialog):
             self.fit_height()
         return done
 
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        """Enter (or the Enter of the keypad) presses the focused button, as Space does: Qt
+        ignores Enter on a button that is not the default one, so Tab to Export and Enter did
+        nothing (A11Y-09, decision D2). Enter in a field still presses no button: no window of
+        hds has a default button that writes (a read-only window makes Close its default)."""
+        mods = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        focus = self.focusWidget()
+        if (
+            event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            and mods == Qt.KeyboardModifier.NoModifier
+            and isinstance(focus, QPushButton | QToolButton)
+            and focus.isEnabled()
+            and focus.isVisible()
+        ):
+            focus.click()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
     def exec(self) -> int:
         raise RuntimeError(S.NO_BLOCKING)
 
@@ -385,6 +405,8 @@ class TextDialog(Dialog):
         close = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(*buttons, close))  # `buttons`: before Close
+        close.setDefault(True)  # a text only: Enter closes it (A11Y-09)
+        self.close_button = close
 
     def fit_height(self) -> None:
         """As high as the text needs (the size hint of the scroll area), up to the screen."""

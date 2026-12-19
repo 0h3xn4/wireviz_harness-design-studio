@@ -41,6 +41,7 @@ from hds.blocks import (
     with_field,
 )
 from hds.gui import strings as S
+from hds.gui.a11y import follow_rows
 from hds.gui.block_canvas import kind_of, name_of
 from hds.gui.block_fields import FieldRows, ReqCompleter, TypeBox, unknown_reqs_text
 from hds.gui.block_multi import SeveralPage, parent_text, unfolded_text
@@ -143,6 +144,7 @@ class Properties(QWidget):
         self.block_link_sums.setToolTip(S.BLK_LINK_SUMS_TIP)
         form.addRow(S.BLK_LINK_SUMS, self.block_link_sums)
         self.block_form = form
+        follow_rows(form)
         self.block_page = page
         # a subsystem
         page, form = self._page()
@@ -247,6 +249,9 @@ class Properties(QWidget):
             self.models[m] = tick
             self.models_row.addWidget(tick)
         self.models_row.addStretch(1)
+        form = getattr(self, "block_form", None)
+        if form is not None:  # the new ticks between Type and Subsystem, as they show
+            follow_rows(form)
 
     @staticmethod
     def _set_choices(combo: QComboBox, choices: list[tuple[str, str]], now: str) -> None:

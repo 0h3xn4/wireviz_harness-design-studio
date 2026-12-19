@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
     QGraphicsView,
     QHeaderView,
     QLabel,
+    QLayoutItem,
     QLineEdit,
     QMenuBar,
     QPlainTextEdit,
@@ -210,6 +211,43 @@ def _follow_empty_choices(combo: QComboBox) -> None:
     name_rows(0, combo.count() - 1)
 
 
+# ---- focus order (A11Y-12) -----------------------------------------------------------------------
+
+
+def _stops(item: QLayoutItem | None) -> list[QWidget]:
+    """The controls that take Tab inside one layout item, in their order on the screen."""
+    if item is None:
+        return []
+    widget = item.widget()
+    if widget is not None:
+        found = controls(widget)
+        return [w for w in found if w.focusPolicy() & Qt.FocusPolicy.TabFocus]
+    layout = item.layout()
+    if layout is None:
+        return []
+    out: list[QWidget] = []
+    for i in range(layout.count()):
+        out += _stops(layout.itemAt(i))
+    return out
+
+
+def follow_rows(form: QFormLayout) -> None:
+    """Make Tab go through the rows of `form` from top to bottom. Rows made or inserted after
+    the form was built (the model ticks, the own fields) went to the end of the chain, so Tab
+    jumped from Notes back up to the models (A11Y-12)."""
+    chain: list[QWidget] = []
+    roles = (
+        QFormLayout.ItemRole.LabelRole,
+        QFormLayout.ItemRole.FieldRole,
+        QFormLayout.ItemRole.SpanningRole,
+    )
+    for row in range(form.rowCount()):
+        for role in roles:
+            chain += _stops(form.itemAt(row, role))
+    for a, b in zip(chain, chain[1:], strict=False):
+        QWidget.setTabOrder(a, b)
+
+
 # ---- announcements (A11Y-03) ---------------------------------------------------------------------
 
 
@@ -222,9 +260,11 @@ def announce(widget: QWidget, text: str) -> None:
         QAccessible.updateAccessibility(event)
 
 
-def text_changed(widget: QWidget) -> None:
-    """Tell a screen reader that the text (the name) of `widget` changed."""
-    QAccessible.updateAccessibility(QAccessibleEvent(widget, QAccessible.Event.NameChanged))
+def text_changed(widget: QWidget, description: bool = False) -> None:
+    """Tell a screen reader that the text (the name; `description`: the description) of
+    `widget` changed."""
+    kind = QAccessible.Event.DescriptionChanged if description else QAccessible.Event.NameChanged
+    QAccessible.updateAccessibility(QAccessibleEvent(widget, kind))
 
 
 # ---- Tab and tables (A11Y-01) --------------------------------------------------------------------

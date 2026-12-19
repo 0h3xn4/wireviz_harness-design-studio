@@ -381,6 +381,11 @@ class CheckDialog(Dialog):
         self, group: QTreeWidgetItem, texts: list[str], target: str, waivers: list[Waiver]
     ) -> QTreeWidgetItem:
         item = QTreeWidgetItem(group, texts)
+        # one sentence for a screen reader instead of three loose cells (A11Y-19)
+        rule, where, text = (texts + ["", "", ""])[:3]
+        what = (rule + (S.CHECK_ROW_ON.format(target=where) if where else "")).strip()
+        spoken = S.CHECK_ROW_SPOKEN.format(group=group.text(0), what=what, text=text)
+        item.setData(0, Qt.ItemDataRole.AccessibleTextRole, spoken)
         item.setData(0, _KEY, (group.data(0, _KEY), texts[0], texts[1]))
         item.setData(0, _TARGET, target)
         if waivers:
@@ -440,6 +445,8 @@ class CheckDialog(Dialog):
         )
         key = "+".join(g.targets)
         item = QTreeWidgetItem(group, [rule_text, g.group, text])
+        spoken = S.CHECK_ROW_SPOKEN.format(group=group.text(0), what=rule_text, text=text)
+        item.setData(0, Qt.ItemDataRole.AccessibleTextRole, spoken)  # A11Y-19
         item.setData(0, _KEY, (_G_FINDINGS, g.severity, g.rule_id, g.group))
         item.setData(0, _TARGET, key)
         item.setIcon(0, icon(*SEVERITY_ICONS.get(g.severity, SEVERITY_ICONS["info"])))

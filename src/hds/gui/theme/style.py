@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QProxyStyle,
     QStyle,
+    QStyleHintReturn,
     QStyleOption,
     QWidget,
 )
@@ -74,6 +75,19 @@ class ThemeStyle(QProxyStyle):
 
             keyboard_tables(target)
         return super().polish(target)  # type: ignore[call-overload]
+
+    def styleHint(
+        self,
+        hint: QStyle.StyleHint,
+        option: QStyleOption | None = None,
+        widget: QWidget | None = None,
+        returnData: QStyleHintReturn | None = None,
+    ) -> int:
+        # typing the start of an item in an open menu goes to it ("Ex" to Export…), so a menu is
+        # quick by keyboard without a mnemonic letter on each item (A11Y-13)
+        if hint == QStyle.StyleHint.SH_Menu_KeyboardSearch:
+            return 1
+        return super().styleHint(hint, option, widget, returnData)
 
     def pixelMetric(
         self,

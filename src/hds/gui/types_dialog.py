@@ -22,11 +22,12 @@ it will write and asks first: the files are shared by the whole project."""
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -63,6 +64,7 @@ from hds.gui.dialogs import Dialog, MessageBox, _button_row, fit_placeholders, n
 from hds.gui.harness_fields import HarnessFieldsDialog
 from hds.gui.icons import swatch_icon
 from hds.gui.theme import current_theme
+from hds.gui.theme.vision import LOOK_ALIKE, is_hex, red_green_distance
 from hds.vocabulary import (
     COLOUR_PATTERN,
     FIELD_SECTIONS,
@@ -144,9 +146,12 @@ class EntryDialog(QDialog):
         entry: Item | None,
         parent: QWidget | None = None,
         config_dir: Path | None = None,
+        others: Sequence[InterfaceType] = (),
     ) -> None:
         super().__init__(parent)
         self.config_dir = config_dir
+        # the other interface types, for the look-alike note (A11Y-18)
+        self.others = [o for o in others if entry is None or o.key != entry.key]
         self.pictures: dict[str, bytes] = {}
         self.setWindowTitle(S.TYPES_ADD_TITLE if entry is None else S.TYPES_EDIT_TITLE)
         self.section = section
@@ -183,10 +188,22 @@ class EntryDialog(QDialog):
         self.lines_field = QLineEdit(", ".join(line.lines) if line else "")
         self.lines_field.setPlaceholderText(S.TYPES_LINES_PLACEHOLDER)
         self.lines_field.setToolTip(S.TYPES_LINES_TIP)
+        # the line as the diagram draws it, and a note when it would look like another type
+        # for a colour blind reader (A11Y-18)
+        self.preview = QLabel()
+        self.preview.setAccessibleName(S.TYPES_PREVIEW)
+        self.look_alike = QLabel()
+        self.look_alike.setWordWrap(True)
+        self.look_alike.hide()
         if section == "interface_types":
             form.addRow(S.TYPES_WIDTH, self.width_field)
             form.addRow(S.TYPES_DASHES, self.dashes_field)
             form.addRow(S.TYPES_LINES, self.lines_field)
+            form.addRow(S.TYPES_PREVIEW, self.preview)
+            form.addRow("", self.look_alike)
+            for field in (self.colour, self.width_field, self.dashes_field):
+                field.textChanged.connect(lambda _t: self.show_line())
+            self.show_line()
         # the colours by pin and the source of a pigtail colour code (R94)
         code = entry if isinstance(entry, ColourCode) else None
         self.code_colours = QLineEdit(" ".join(code.colours) if code else "")
@@ -220,6 +237,55 @@ class EntryDialog(QDialog):
         form.addRow(buttons)
         fit_placeholders(self)
         name_controls(self)
+
+    # ---- the line of an interface type (A11Y-18) ---------------------------------------------
+    def _typed_line(self) -> tuple[str, float, tuple[float, ...]] | None:
+        """The colour, width and dashes as typed (None while one of them is not readable)."""
+        colour = self.colour.text().strip()
+        if not is_hex(colour):
+            return None
+        try:
+            return colour, self.line_width(2.0), self.line_dashes()
+        except TypesError:
+            return None
+
+    def show_line(self) -> None:
+        """Draw the typed line, and name the types that it would look like: the same dashes and
+        a colour that a red-green colour blind eye can hardly tell apart."""
+        typed = self._typed_line()
+        theme = current_theme()
+        side = theme.space(24)
+        pic = QPixmap(side * 6, side)
+        pic.fill(theme.color("bg.surface"))
+        if typed is not None:
+            colour, width, dashes = typed
+            painter = QPainter(pic)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            pen = QPen(QColor(colour), width)
+            if dashes:
+                pen.setDashPattern([d / width for d in dashes] * (2 if len(dashes) % 2 else 1))
+            painter.setPen(pen)
+            painter.drawLine(theme.space(4), side // 2, pic.width() - theme.space(4), side // 2)
+            painter.end()
+        self.preview.setPixmap(pic)
+        alike = self.look_alikes()
+        self.look_alike.setText(S.TYPES_LOOK_ALIKE.format(types=", ".join(alike)) if alike else "")
+        self.look_alike.setVisible(bool(alike))
+
+    def look_alikes(self) -> list[str]:
+        """The other interface types with the same dashes whose colour comes closer than
+        `LOOK_ALIKE` (CIEDE2000) for a protan or deutan eye."""
+        typed = self._typed_line()
+        if typed is None:
+            return []
+        colour, _width, dashes = typed
+        return [
+            o.name or o.key
+            for o in self.others
+            if tuple(o.dashes) == dashes
+            and is_hex(o.colour)
+            and red_green_distance(colour, o.colour) < LOOK_ALIKE
+        ]
 
     # ---- the picture of a block type (R36) ---------------------------------------------------
     ADD = "\x00add"  # the data of the entry "Add an SVG file…"
@@ -555,7 +621,13 @@ class TypesDialog(Dialog):
     # ---- asking (tests replace these) ----------------------------------------------------------
     def ask_entry(self, entry: Item | None) -> Item | None:
         """The entry of the form (None: cancelled). Raises `TypesError`."""
-        form = EntryDialog(self.current_section(), entry, self, self.config_dir)
+        form = EntryDialog(
+            self.current_section(),
+            entry,
+            self,
+            self.config_dir,
+            others=self.types.interface_types,
+        )
         if form.exec() != QDialog.DialogCode.Accepted:
             return None
         got = form.entry(entry)
