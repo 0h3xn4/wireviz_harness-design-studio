@@ -105,8 +105,11 @@ LEGEND = (
     "(metadata: revisions); it is not typed into this file.",
     "A value that the harness, the sidecar and the config do not hold reads to fill in; nothing "
     "is invented. The data of the 5.3 plan that the harness does not hold (backshells) "
-    "is not shown. The team notes (plan.json notes) stand above this legend; each pigtail colour "
-    "code that a connector names (sidecar pigtail) follows below, pin by pin.",
+    "is not shown. The team notes (plan.json notes) and the table of each pigtail colour code "
+    "that a connector names (sidecar pigtail) are on this sheet: the connectors that use the code "
+    "with the length their leads are cut to (sidecar pigtail_length; to fill in for spliced "
+    "leads without one, not spliced where the leads are the harness wires), then the colour of "
+    "each pin.",
     "The work sheets follow the CON_ sheets: " + ", ".join(WORK_SHEETS) + ".",
     "This file is written by Harness Design Studio. An export overwrites it, formulas and typed "
     "changes alike; work on a copy.",
@@ -115,7 +118,8 @@ LEAD_LINE = (
     "Pigtail lead: the colour of the factory lead of the pin (the pigtail colour code of its "
     "connector, sidecar pigtail) where the bench splices the lead to the harness wire (sidecar "
     "pigtail_splice); the Color before it is the harness wire. It reads to fill in when the code "
-    "gives the pin no colour."
+    "gives the pin no colour. A length after the colour is the length the bench cuts the leads "
+    "to (sidecar pigtail_length)."
 )
 PORTRAIT_MM, LANDSCAPE_MM = 189, 276  # the printable widths, as the plan states them
 PAGE_HEIGHT_MM = 175
@@ -174,13 +178,16 @@ def _spliced(c: ConnectorView | None) -> bool:
 
 def _lead(view: HarnessView, c: ConnectorView, pin: str) -> str:
     """The colour of the factory lead on `pin` of `c` in words ("" when the code of the project
-    gives none: no such code, a pin name that is no whole number, a pin past the code)."""
+    gives none: no such code, a pin name that is no whole number, a pin past the code), then
+    the typed lead length after a comma."""
     code = view.config.types.colour_code(c.meta.pigtail)
     text = pin.strip()
     if code is None or not (text.isascii() and text.isdigit()) or int(text) < 1:
         return ""
     n = int(text)
-    return _colour(code.colours[n - 1]) if n <= len(code.colours) else ""
+    words = _colour(code.colours[n - 1]) if n <= len(code.colours) else ""
+    # with the length the leads are cut to, as typed (sidecar pigtail_length, roadmap R111)
+    return f"{words}, {c.meta.pigtail_length}" if words and c.meta.pigtail_length else words
 
 
 def _after(c: int) -> int:
@@ -1316,18 +1323,12 @@ class _HarnessSheet:
             e.set(row + 4, 1, f"Data from {con.want.name}")
             e.set(row + 4, 5, con.description, _far_ref(con.want.name, 10, 1))
         e.set(row + 3, 7, "Harness Side")
-        typ = " ".join(x for x in (c.type, c.subtype) if x) or TO_FILL
-        label = label_of(view, c)
-        if label:
-            e.set(row + 4, 7, label)
-        elif con is not None and mate is not None:
-            e.set(
-                row + 4, 7, f"{typ} [{view.name}:{mate.device}:{mate.plug}]",
-                '"' + (typ + " [").replace('"', '""') + '"&[.N6]&":"&'
-                + _far_ref(con.want.name, 0, 1) + '&":"&' + _far_ref(con.want.name, 1, 1) + '&"]"',
-            )  # fmt: skip
-        else:
-            e.set(row + 4, 7, f"{typ} [{view.name}:{c.id}]")
+        self._head(row + 4, 7, c)
+        if self.far:  # the head of each far connector over its pin column (R111)
+            e.set(row + 3, self.far_at[self.far[0].id], "Harness Side")
+            for f in self.far:
+                self._head(row + 4, self.far_at[f.id], f)
+                e.wrapped.add((row + 4, self.far_at[f.id]))  # it stays in its column
         top = row + 5
         if con is not None:
             for k, t in enumerate(DEVICE_HEAD):
@@ -1342,12 +1343,30 @@ class _HarnessSheet:
             self.wide(top, self.far_at[f.id], f"Pinout (of {mates[f.id].device if fcon else f.id})")
             if n == 0 and fcon is not None:
                 col = self.group_at[f.id]
-                e.set(top - 2, col, self._far_title(f))
-                e.sizes[top - 2, col] = 14
+                e.set(top - 3, col, self._far_title(f))
+                e.sizes[top - 3, col] = 14
+                e.set(top - 2, col, "Device Side")
                 e.set(top - 1, col, f"Data from {fcon.want.name}")
                 for k, t in enumerate(CON_HEAD):
                     self.wide(top, col + k, t)
         return top
+
+    def _head(self, r: int, col: int, c: ConnectorView) -> None:
+        """The head of connector `c` at (r, col): its plan label, else TYPE [HARNESS:DEVICE:
+        CONNECTOR] as a formula over its CON sheet, else TYPE [HARNESS:ID]."""
+        e, view, mate, con = self.e, self.view, self.mates.get(c.id), self.con_of(c)
+        typ = " ".join(x for x in (c.type, c.subtype) if x) or TO_FILL
+        label = label_of(view, c)
+        if label:
+            e.set(r, col, label)
+        elif con is not None and mate is not None:
+            e.set(
+                r, col, f"{typ} [{view.name}:{mate.device}:{mate.plug}]",
+                '"' + (typ + " [").replace('"', '""') + '"&[.N6]&":"&'
+                + _far_ref(con.want.name, 0, 1) + '&":"&' + _far_ref(con.want.name, 1, 1) + '&"]"',
+            )  # fmt: skip
+        else:
+            e.set(r, col, f"{typ} [{view.name}:{c.id}]")
 
     def _pin_line(
         self, r: int, c: ConnectorView, con: _Con | None, line: _Line, name: bool
@@ -1515,16 +1534,25 @@ class _HarnessSheet:
             e.sizes[sums, col] = 14
             if f.meta.icd_doc:
                 e.set(sums + 1, col, str(f.meta.icd_doc))
-            e.set(sums + 2, col, f"Data from {con.want.name}")
+            # the line of the team template over the reference pinout (R111)
+            mate = self.mates[f.id]
+            source = self.view.connector(mate.source)  # the connector the CON sheet shows
+            order = (
+                "the pin order of the ICD (sidecar icd_order)"
+                if source is not None and source.meta.icd_order
+                else "the pin order of the harness (no ICD pin order given, sidecar icd_order)"
+            )
+            e.set(sums + 2, col, f"{mate.device} Reference Pinout Sorted from Source: {order}")
+            e.set(sums + 3, col, f"Data from {con.want.name}")
             for k, t in enumerate((*CON_HEAD, "Used in Row")):
-                self.wide(sums + 3, col + k, t)
+                self.wide(sums + 4, col + k, t)
             lo, hi = (pin_rows[0], pin_rows[-1]) if pin_rows else (0, -1)
             first_at: dict[tuple[int, Value], int] = {}
             for x in range(lo, hi + 1):
                 held = e.cells.get((x, col))
                 if held is not None and held[0] != "":
                     first_at.setdefault(_match_key(held[0]), x)
-            r = sums + 3
+            r = sums + 4
             for p in con.row:
                 r += 1
                 five = con.five[p]
@@ -1725,6 +1753,60 @@ def _team_notes(view: HarnessView) -> list[tuple[str | None, list[str]]]:
     return out
 
 
+def _team_rows(e: Expect, team: list[tuple[str | None, list[str]]], r: int, col: int) -> int:
+    """The team notes under "Team notes" from row `r` in column `col`; the row after them."""
+    e.set(r, col, "Team notes")
+    r += 1
+    for k, (heading, said) in enumerate(team):
+        if heading is not None:
+            r += 1 if k else 0
+            e.set(r, col, heading)
+            r += 1
+        for t in said:
+            e.set(r, col, t)
+            r += 1
+    return r
+
+
+def _code_table(e: Expect, view: HarnessView, name: str, cons: list[ConnectorView], r: int) -> int:
+    """The table of one pigtail colour code from row `r` in B and C: the heading, Used by with
+    the lead length of each connector (R111: as typed; to fill in for spliced leads without one;
+    `not spliced` else), Pin and Color, then the source; the row after it."""
+    e.set(r, 1, f"{name} pigtail colour code")
+    e.set(r + 1, 1, "Used by")
+    e.set(r + 1, 2, "Lead length")
+    r += 2
+    for c in cons:
+        e.set(r, 1, c.id)
+        if c.meta.pigtail_length:
+            e.set(r, 2, str(c.meta.pigtail_length))
+        elif c.meta.pigtail_splice:
+            e.given(
+                r, 2, None, f"the length of the pigtail leads of {c.id} (sidecar pigtail_length)"
+            )
+        else:
+            e.set(r, 2, "not spliced")
+        r += 1
+    code = view.config.types.colour_code(name)
+    if code is None:
+        e.given(r, 1, None, f"the colours of the pigtail colour code {name} "
+                "(config/types.json colour_codes)")  # fmt: skip
+        return r + 1
+    numbers = [int(p) for c in cons for p in c.pins if p.isascii() and p.isdigit()]
+    top = max((n for n in numbers if n >= 1), default=0) or len(code.colours)
+    top = min(top, len(code.colours))
+    e.set(r, 1, "Pin")
+    e.set(r, 2, "Color")
+    for n in range(1, top + 1):
+        colour = code.colours[n - 1]
+        words = [colour[i : i + 2] for i in range(0, len(colour), 2)]
+        e.set(r + n, 1, n)
+        e.set(r + n, 2, "/".join(COLOUR_NAMES.get(w, w).capitalize() for w in words))
+    r += top + 1
+    e.given(r, 1, code.source, f"the source of the pigtail colour code {name}")
+    return r + 1
+
+
 def _notes(view: HarnessView) -> Expect:
     e = Expect("Notes", landscape=False)
     e.set(1, 1, "Notes")
@@ -1733,51 +1815,34 @@ def _notes(view: HarnessView) -> Expect:
         lines = [x.replace("M3 (Shielding)", "N3 (Shielding)") for x in lines]
         at = next(i for i, x in enumerate(lines) if x.startswith("Color: "))
         lines.insert(at + 1, LEAD_LINE)
-    # the team notes first (TPL-26): plain lines and headed groups, then the legend's heading
-    r = 4
     team = _team_notes(view)
-    if team:
-        e.set(r, 1, "Team notes")
-        r += 1
-        for k, (heading, said) in enumerate(team):
-            if heading is not None:
-                r += 1 if k else 0
-                e.set(r, 1, heading)
-                r += 1
-            for t in said:
-                e.set(r, 1, t)
-                r += 1
-        e.set(r + 1, 1, "Legend of Harness Design Studio")
-        r += 2
-    for n, line in enumerate(lines):
-        e.set(r + n, 1, line)
-    r += len(lines) + 1
     # the pigtail colour codes of the connectors (R94), in the natural order of first use
     users: dict[str, list[ConnectorView]] = {}
     for c in sorted(view.connectors(), key=lambda x: _nat(x.id)):
         if c.meta.pigtail:
             users.setdefault(c.meta.pigtail, []).append(c)
+    if users and _plan_value(view, "notes_layout") != "stacked":
+        # R111: the tables in B and C, the team notes beside them in E, the legend under both
+        r = 4
+        for name, cons in users.items():
+            r = _code_table(e, view, name, cons, r) + 1
+        if team:
+            r = max(r, _team_rows(e, team, 4, 4) + 1)
+        e.set(r, 1, "Legend of Harness Design Studio")
+        for n, line in enumerate(lines):
+            e.set(r + 1 + n, 1, line)
+        return e
+    # the team notes first (TPL-26): plain lines and headed groups, then the legend's heading
+    r = 4
+    if team:
+        r = _team_rows(e, team, r, 1)
+        e.set(r + 1, 1, "Legend of Harness Design Studio")
+        r += 2
+    for n, line in enumerate(lines):
+        e.set(r + n, 1, line)
+    r += len(lines) + 1
     for name, cons in users.items():
-        e.set(r, 1, f"{name} pigtail colour code")
-        e.set(r + 1, 1, "Used by: " + ", ".join(c.id for c in cons))
-        code = view.config.types.colour_code(name)
-        if code is None:
-            e.given(r + 2, 1, None, f"the colours of the pigtail colour code {name} "
-                    "(config/types.json colour_codes)")  # fmt: skip
-            r += 4
-            continue
-        e.given(r + 2, 1, code.source, f"the source of the pigtail colour code {name}")
-        numbers = [int(p) for c in cons for p in c.pins if p.isascii() and p.isdigit()]
-        top = max((n for n in numbers if n >= 1), default=0) or len(code.colours)
-        top = min(top, len(code.colours))
-        e.set(r + 3, 1, "Pin")
-        e.set(r + 3, 2, "Color")
-        for n in range(1, top + 1):
-            colour = code.colours[n - 1]
-            words = [colour[i : i + 2] for i in range(0, len(colour), 2)]
-            e.set(r + 3 + n, 1, n)
-            e.set(r + 3 + n, 2, "/".join(COLOUR_NAMES.get(w, w).capitalize() for w in words))
-        r += 4 + top + 1
+        r = _code_table(e, view, name, cons, r) + 1
     return e
 
 

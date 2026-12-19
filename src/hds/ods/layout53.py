@@ -114,6 +114,7 @@ from hds.config import (
     cover_titles,
     label_not_connected,
     not_connected_text,
+    notes_layout,
     plan_notes,
     plan_numbers,
 )
@@ -130,7 +131,7 @@ from hds.ods.plan import (
     cut_length,
     fitted_heights,
     has_leads,
-    lead_colour,
+    lead_text,
     page_breaks,
     print_scale,
     row_heights,
@@ -151,7 +152,10 @@ NOT_CONNECTED_TEXT = "Not connected pins will be marked yellow"
 TEAM_NOTES = "Team notes"  # the heading of the lines of plan.json notes on Notes (R103)
 LEGEND_HEAD = "Legend of Harness Design Studio"  # under the team notes (R104 TPL-26)
 PIGTAIL_HEADING = "{code} pigtail colour code"  # a table of the Notes sheet (R94)
-PIGTAIL_USED = "Used by: {connectors}"
+PIGTAIL_USED_HEAD = "Used by"  # the connectors of a pigtail table (R94) and their lead length
+LEAD_LENGTH_HEAD = "Lead length"  # sidecar pigtail_length (R111)
+LEAD_LENGTH_WHAT = "the length of the pigtail leads of {cid} (sidecar pigtail_length)"
+LEADS_NOT_SPLICED = "not spliced"  # the leads are the harness wires: their lengths count
 PIGTAIL_WHAT = "the colours of the pigtail colour code {code} (config/types.json colour_codes)"
 PIGTAIL_SOURCE_WHAT = "the source of the pigtail colour code {code}"
 NO_SGND = "[no SGND*]"
@@ -244,6 +248,11 @@ PIN_HEAD = ("Pinout", "Function", "Direction", "Level", "Description")
 PIN_ROW_HEAD = "Pin row"
 CURRENT_HEAD = "Current [A]"
 USED_IN_ROW = "Used in Row"
+# the line over the reference pinout of a far box connector, as the team template has it (R111):
+# the pins are in the order of the CON sheet, the ICD order when the sidecar gives icd_order
+REFERENCE_LINE = "{device} Reference Pinout Sorted from Source: {order}"
+REFERENCE_ICD = "the pin order of the ICD (sidecar icd_order)"
+REFERENCE_HARNESS = "the pin order of the harness (no ICD pin order given, sidecar icd_order)"
 HARNESS_HEADING = (5, 8)  # rows 6 to 9, repeated on every printed page
 LAST_UPDATE = "This subsheet entry's last update"  # a CON sheet: sidecar icd_updated
 CON_FIRST_PIN_ROW = 18  # 0-based: row 19, under the column headings in row 18
@@ -252,10 +261,17 @@ COVER_WIDTHS = (30, 30, 30, 50, 30, 40)  # the least widths; the cover fills the
 COVER_LABEL_MAX = 60  # the label column of the cover grows to its longest label up to this
 COVER_LEFT_MIN = 60  # columns A to D together keep at least this
 REGISTER_WIDTHS = (6, 22, 22, 22, 30, 22, 80)
-NOTES_WIDTHS = (6, 120, 40)
+NOTES_WIDTHS = (6, 120, 40)  # stacked (plan.json notes_layout stacked, or no pigtail code)
+# beside (R111): A, B (Pin, the connectors), C (Color, lead lengths), a gap D, E the team notes
+NOTES_BESIDE_A, NOTES_BESIDE_GAP = 4, 4
+NOTES_B_MIN, NOTES_C_MIN, NOTES_E_MIN = 12, 30, 90
+NOTES_TABLE_SPAN = 2  # the heading and the source of a pigtail table span B and C
+NOTES_BESIDE_SPAN = 4  # the legend under the tables and the team notes spans B to E
 CON_WIDTHS = (48, 60, 22, 22, 60)
 CON_EXTRA_WIDTH = 22
 COLOUR_MM = 30  # a column of the harness sheet grows to its longest colour or word up to this
+LEAD_MM = 40  # a Pigtail lead column, the colour with the lead length (R111), up to this
+HEAD_WRAP = Style(bold=True, wrap=True)  # the head of a far connector stays in its column (R111)
 
 
 def _mm_up(mm: float) -> float:
@@ -272,7 +288,8 @@ LEAD_LEGEND = (
     f"{LEAD_HEAD}: the colour of the factory lead of the pin (the pigtail colour code of its "
     "connector, sidecar pigtail) where the bench splices the lead to the harness wire (sidecar "
     "pigtail_splice); the Color before it is the harness wire. It reads to fill in when the code "
-    "gives the pin no colour."
+    "gives the pin no colour. A length after the colour is the length the bench cuts the leads "
+    "to (sidecar pigtail_length)."
 )
 SEARCH_SHIELD = ("M3 (Shielding)", "N3 (Shielding)")  # the box moves with the lead column
 LEGEND = (
@@ -312,8 +329,11 @@ LEGEND = (
     "(metadata: revisions); it is not typed into this file.",
     "A value that the harness, the sidecar and the config do not hold reads to fill in; nothing "
     "is invented. The data of the 5.3 plan that the harness does not hold (backshells) "
-    "is not shown. The team notes (plan.json notes) stand above this legend; each pigtail colour "
-    "code that a connector names (sidecar pigtail) follows below, pin by pin.",
+    "is not shown. The team notes (plan.json notes) and the table of each pigtail colour code "
+    "that a connector names (sidecar pigtail) are on this sheet: the connectors that use the code "
+    "with the length their leads are cut to (sidecar pigtail_length; to fill in for spliced "
+    "leads without one, not spliced where the leads are the harness wires), then the colour of "
+    "each pin.",
     "The work sheets follow the CON_ sheets: " + ", ".join(SHEETS) + ".",
     "This file is written by Harness Design Studio. An export overwrites it, formulas and typed "
     "changes alike; work on a copy.",
@@ -586,8 +606,10 @@ class _Grid:
         self.cells: dict[tuple[int, int], Cell] = {}
         self.open: dict[tuple[int, int], str] = {}
 
-    def put(self, row: int, col: int, value: Value, style: Style = BOX, formula: str = "") -> None:
-        self.cells[row, col] = Cell(value, style, formula)
+    def put(
+        self, row: int, col: int, value: Value, style: Style = BOX, formula: str = "", span: int = 1
+    ) -> None:
+        self.cells[row, col] = Cell(value, style, formula, span)
 
     def put_cell(self, row: int, col: int, cell: Cell | None) -> None:
         if cell is not None:
@@ -1066,23 +1088,24 @@ class _HarnessSheet:
         breaks inside a word, and of its wrapped texts (up to `COLOUR_MM`: `PWR-RET` and
         `SENSE_GND` stay whole), and a Color or Pigtail lead column of the near blocks to its
         longest colour (`Brown (BN)` on one line, up to `COLOUR_MM`) (VIS4-12)."""
-        colours: set[int] = set()
+        colours: dict[int, float] = {}
         for (r, c), cell in self.g.cells.items():
             if not cell.style.wrap or not isinstance(cell.value, str) or c >= len(widths):
                 continue
             if cell.style == HEAD:
                 widths[c] = max(widths[c], _mm_up(word_mm(cell.value, bold=True)))
                 if r in self.head_rows and cell.value in ("Color", LEAD_HEAD):
-                    colours.add(c)
+                    # a lead with its length (R111) gets more room: Brown (BN), 150 mm
+                    colours[c] = LEAD_MM if cell.value == LEAD_HEAD else COLOUR_MM
             elif r > HARNESS_HEADING[1]:
                 need = min(word_mm(cell.value, cell.style.bold), COLOUR_MM)
                 widths[c] = max(widths[c], _mm_up(need))
         for first, end in self.block_rows:
             for r in range(first, end + 1):
-                for c in colours:
+                for c, most in colours.items():
                     found = self.g.cells.get((r, c))
                     if found is not None and isinstance(found.value, str) and found.value:
-                        need = min(text_mm(found.value) + PADDING_MM, COLOUR_MM)
+                        need = min(text_mm(found.value) + PADDING_MM, most)
                         widths[c] = max(widths[c], _mm_up(need))
 
     def wrap_cells(self) -> None:
@@ -1116,7 +1139,7 @@ class _HarnessSheet:
             g.put(row, LEAD_NEAR, "", YELLOW)
             g.put(row, LEAD_FAR, "", YELLOW)
         for row, col, end, end_pin in self.lead_cells:
-            g.given(row, col, colour_text(lead_colour(self.view, end, end_pin)), LEAD_HEAD)
+            g.given(row, col, lead_text(self.view, end, end_pin), LEAD_HEAD)
         if self.further_head is not None:
             g.put(self.further_head, LEAD_NEAR, LEADS_HEAD, HEAD)
         for row, w in self.further_leads:
@@ -1125,7 +1148,7 @@ class _HarnessSheet:
                 c = self.view.connector(cid) if cid is not None else None
                 if c is None or pid is None or not (c.meta.pigtail and c.meta.pigtail_splice):
                     continue
-                text = colour_text(lead_colour(self.view, c, pid))
+                text = lead_text(self.view, c, pid)
                 missing = missing or not text
                 parts.append(f"{_end_text(cid, pid)}: {text or TO_FILL}")
             if parts:
@@ -1279,7 +1302,6 @@ class _HarnessSheet:
     def block(self, row: int, c: ConnectorView, rows: list[_Row], first: bool) -> int:
         """One near connector: its heading rows, then one row per pin; the next free row."""
         g, view = self.g, self.view
-        box = self.box.get(c.id)
         con = self.con_of(c)
         g.put(row, COL_B, self.block_name(c), TITLE)
         link = _part_link(view, c)
@@ -1292,19 +1314,12 @@ class _HarnessSheet:
             g.put(row + 4, COL_B, f"Data from {con.name}", Style())
             g.put(row + 4, COL_F, con.description, Style(), _there(con.name, 10, 1))
         g.put(row + 3, COL_H, "Harness Side", BOLD)
-        ctype = connector_type(c)
-        label = connector_label(view, c)
-        if label:  # the connector label of the plan (R100), as on Labels and the canvas
-            g.put(row + 4, COL_H, label, BOLD)
-        elif box is not None and con is not None:
-            value = f"{ctype} [{view.name}:{con.device}:{box.connector}]"
-            formula = (
-                f'{_text(ctype + " [")}&{_here(5, COL_N)}&":"&{_there(con.name, 0, 1)}'
-                f'&":"&{_there(con.name, 1, 1)}&"]"'
-            )
-            g.put(row + 4, COL_H, value, BOLD, formula)
-        else:
-            g.put(row + 4, COL_H, f"{ctype} [{view.name}:{c.id}]", BOLD)
+        g.put(row + 4, COL_H, *self.head_label(c))
+        if self.far:  # the far connectors' heads over their pin columns (R111)
+            g.put(row + 3, self.far[0].pin_col, "Harness Side", BOLD)
+            for far in self.far:
+                value, _style, formula = self.head_label(far.connector)
+                g.put(row + 4, far.pin_col, value, HEAD_WRAP, formula)
         head = row + 5
         if con is not None:
             for n, text in enumerate(DEVICE_HEAD):
@@ -1318,7 +1333,8 @@ class _HarnessSheet:
             of = far.con.device if far.con is not None else far.connector.id
             g.put(head, far.pin_col, f"Pinout (of {of})", HEAD)
             if first and far.con is not None and far.group_col is not None:
-                g.put(head - 2, far.group_col, self.block_name(far.connector), TITLE)
+                g.put(head - 3, far.group_col, self.block_name(far.connector), TITLE)
+                g.put(head - 2, far.group_col, "Device Side", BOLD)
                 g.put(head - 1, far.group_col, f"Data from {far.con.name}", Style())
                 for n, text in enumerate(PIN_HEAD):
                     g.put(head, far.group_col + n, text, HEAD)
@@ -1335,6 +1351,26 @@ class _HarnessSheet:
             self.wire_rows.append((start, end, True))
             self.harness_rows += range(start, start + len(rows))
         return end + 2
+
+    def head_label(self, c: ConnectorView) -> tuple[Value, Style, str]:
+        """The head of a connector over its pin column (the value, its style and its formula):
+        the connector label of the plan (R100), as on Labels and the canvas; else TYPE
+        [HARNESS:DEVICE:CONNECTOR] as in 5.3 (a formula over its CON sheet); else TYPE
+        [HARNESS:ID]. A near block has it over the harness side, and each far connector over
+        its far pin column (R111)."""
+        view, box, con = self.view, self.box.get(c.id), self.con_of(c)
+        ctype = connector_type(c)
+        label = connector_label(view, c)
+        if label:
+            return label, BOLD, ""
+        if box is not None and con is not None:
+            value = f"{ctype} [{view.name}:{con.device}:{box.connector}]"
+            formula = (
+                f'{_text(ctype + " [")}&{_here(5, COL_N)}&":"&{_there(con.name, 0, 1)}'
+                f'&":"&{_there(con.name, 1, 1)}&"]"'
+            )
+            return value, BOLD, formula
+        return f"{ctype} [{view.name}:{c.id}]", BOLD, ""
 
     def pin_row(self, row: int, r: _Row, con: ConSheet | None, named: bool = False) -> None:
         """One near pin row; `named`: the row names its joint in Solder / Connection."""
@@ -1529,6 +1565,10 @@ class _HarnessSheet:
         g.put(row, col, self.block_name(far.connector), TITLE)
         if far.connector.meta.icd_doc:
             g.put(row + 1, col, str(far.connector.meta.icd_doc), Style())
+        source = self.view.connector(self.box[far.connector.id].source)  # its CON sheet's
+        order = REFERENCE_ICD if source is not None and source.meta.icd_order else REFERENCE_HARNESS
+        g.put(row + 2, col, REFERENCE_LINE.format(device=con.device, order=order), NOTE)
+        row += 1  # the line of the team template (R111)
         g.put(row + 2, col, f"Data from {con.name}", Style())
         for n, text in enumerate((*PIN_HEAD, USED_IN_ROW)):
             g.put(row + 3, col + n, text, HEAD)
@@ -1765,58 +1805,144 @@ def legend(view: HarnessView) -> tuple[str, ...]:
 
 
 def notes(view: HarnessView) -> tuple[Sheet, list[Open]]:
-    """The sheet Notes: the team notes (plan.json notes, R103) first, each heading in bold, then
-    the legend under its heading (R104 TPL-26), then the pigtail colour codes; without team
-    notes the legend starts in B5."""
+    """The sheet Notes. With pigtail colour codes and plan.json `notes_layout` `beside` (the
+    default, roadmap R111) as the team template: the table of each code in column B, the team
+    notes (plan.json notes, R103) beside them in column E, the legend under both across B to E.
+    Otherwise (`stacked`, or no code) one under the other in column B: the team notes, each
+    heading in bold, then the legend under its heading (R104 TPL-26), then the tables; without
+    team notes the legend starts in B5."""
     g = _Grid(NOTES)
     g.put(1, COL_B, "Notes", TITLE)
-    row = 4
-    team = plan_notes(view.config)
-    if team:
-        g.put(row, COL_B, TEAM_NOTES, TITLE)
-        row += 1
-        for n, (heading, lines) in enumerate(team):
-            if heading is not None:
-                if n:  # an empty row before each heading but the first
-                    row += 1
-                g.put(row, COL_B, heading, BOLD)
-                row += 1
-            for line in lines:
-                g.put(row, COL_B, line, WRAP)
-                row += 1
-        row += 1
-        g.put(row, COL_B, LEGEND_HEAD, TITLE)
-        row += 1
-    lines = legend(view)
-    for n, line in enumerate(lines):
-        g.put(row + n, COL_B, line, WRAP)
-    row += len(lines) + 1
     cons = sorted(view.connectors(), key=lambda c: natural_key(c.id))
-    for name, cids in codes_in_use(view.meta, (c.id for c in cons)).items():
-        row = _pigtail_table(g, view, name, cids, row) + 1
-    page = Page("A4", False, portrait_scale(NOTES_WIDTHS), f"{view.name}{DOT}{NOTES}")
-    return Sheet(NOTES, g.rows(), widths=NOTES_WIDTHS, page=page), g.open_values()
+    codes = codes_in_use(view.meta, (c.id for c in cons))
+    team = plan_notes(view.config)
+    lines = legend(view)
+    if codes and notes_layout(view.config) == "beside":
+        right = _team_notes(g, team, 4, COL_E)
+        row = 4
+        for name, cids in codes.items():
+            row = _pigtail_table(g, view, name, cids, row, NOTES_TABLE_SPAN, right) + 1
+        row = max(row, right + 1 if team else 0)
+        g.put(row, COL_B, LEGEND_HEAD, Style(bold=True, size_pt=14), span=NOTES_BESIDE_SPAN)
+        for n, line in enumerate(lines):
+            g.put(row + 1 + n, COL_B, line, WRAP, span=NOTES_BESIDE_SPAN)
+        widths = beside_widths(view, codes)
+    else:
+        row = 4
+        if team:
+            row = _team_notes(g, team, row, COL_B) + 1
+            g.put(row, COL_B, LEGEND_HEAD, TITLE)
+            row += 1
+        for n, line in enumerate(lines):
+            g.put(row + n, COL_B, line, WRAP)
+        row += len(lines) + 1
+        for name, cids in codes.items():
+            row = _pigtail_table(g, view, name, cids, row) + 1
+        widths = NOTES_WIDTHS
+    cells = g.rows()
+    page = Page("A4", False, portrait_scale(widths), f"{view.name}{DOT}{NOTES}")
+    sheet = Sheet(NOTES, cells, widths=widths, page=page, heights=fitted_heights(cells, widths))
+    return sheet, g.open_values()
 
 
-def _pigtail_table(g: _Grid, view: HarnessView, name: str, cids: list[str], row: int) -> int:
-    """The table of the pigtail colour code `name` from `row` (R94); the row after it."""
-    g.put(row, COL_B, PIGTAIL_HEADING.format(code=name), BOLD)
-    g.put(row + 1, COL_B, PIGTAIL_USED.format(connectors=", ".join(cids)), WRAP)
+def _team_notes(
+    g: _Grid, team: Sequence[tuple[str | None, Sequence[str]]], row: int, col: int
+) -> int:
+    """The team notes (plan.json notes) from `row` in column `col` under the heading Team notes,
+    each heading of a group in bold with an empty row before it (not before the first); the row
+    after the last line, `row` itself without notes."""
+    if not team:
+        return row
+    g.put(row, col, TEAM_NOTES, TITLE)
+    row += 1
+    for n, (heading, said) in enumerate(team):
+        if heading is not None:
+            if n:
+                row += 1
+            g.put(row, col, heading, BOLD)
+            row += 1
+        for line in said:
+            g.put(row, col, line, WRAP)
+            row += 1
+    return row
+
+
+def beside_widths(view: HarnessView, codes: dict[str, list[str]]) -> tuple[float, ...]:
+    """The columns of the Notes sheet with the tables beside the team notes (R111): A, B (Pin
+    and the connectors that use a code) and C (Color and the lead lengths) as wide as their
+    longest text, a gap D, and E for the team notes up to the width of an A4 portrait page."""
+    names = ["Pin", PIGTAIL_USED_HEAD, *(cid for cids in codes.values() for cid in cids)]
+    values = [LEAD_LENGTH_HEAD, "Color", TO_FILL, LEADS_NOT_SPLICED]
+    for name, cids in codes.items():
+        ends = [x for cid in cids if (x := view.connector(cid)) is not None]
+        values += [str(x.meta.pigtail_length) for x in ends if x.meta.pigtail_length]
+        code = view.config.types.colour_code(name)
+        if code is not None:
+            pins = [p for x in ends for p in x.pins]
+            last = min(last_pin(pins) or len(code.colours), len(code.colours))
+            values += [words for _, words in code_rows(code, last)]
+    b = max(NOTES_B_MIN, *(_mm_up(text_mm(t, bold=True) + PADDING_MM) for t in names))
+    c = max(NOTES_C_MIN, *(_mm_up(text_mm(t, bold=True) + PADDING_MM) for t in values))
+    left = NOTES_BESIDE_A + b + c + NOTES_BESIDE_GAP
+    return (NOTES_BESIDE_A, b, c, NOTES_BESIDE_GAP, max(NOTES_E_MIN, PORTRAIT_WIDTH_MM - left))
+
+
+def lead_length_cell(c: ConnectorView | None, cid: str) -> tuple[str | None, str]:
+    """The Lead length of a connector in a pigtail table (R111): the typed length (sidecar
+    pigtail_length); None (`to fill in`) for spliced leads without one; for leads that are the
+    harness wires themselves, `LEADS_NOT_SPLICED`. The second value is what a `to fill in`
+    asks for."""
+    what = LEAD_LENGTH_WHAT.format(cid=cid)
+    if c is None:
+        return LEADS_NOT_SPLICED, what
+    if c.meta.pigtail_length:
+        return str(c.meta.pigtail_length), what
+    return (None if c.meta.pigtail_splice else LEADS_NOT_SPLICED), what
+
+
+def _pigtail_table(
+    g: _Grid,
+    view: HarnessView,
+    name: str,
+    cids: list[str],
+    row: int,
+    span: int = 1,
+    free: int | None = None,
+) -> int:
+    """The table of the pigtail colour code `name` from `row` (R94): its heading, the
+    connectors that use it with the length of their leads (R111), the colour of each pin, and
+    the source of the code; the row after it. `span`: the columns of the heading and the
+    source line (2 beside the team notes); from row `free` on, below the team notes, the
+    source line spans B to E."""
+    g.put(row, COL_B, PIGTAIL_HEADING.format(code=name), Style(bold=True, wrap=span > 1), span=span)
+    g.put(row + 1, COL_B, PIGTAIL_USED_HEAD, HEAD)
+    g.put(row + 1, COL_C, LEAD_LENGTH_HEAD, HEAD)
+    row += 2
+    for cid in cids:
+        value, what = lead_length_cell(view.connector(cid), cid)
+        g.put(row, COL_B, cid)
+        g.given(row, COL_C, value, what)
+        row += 1
     code = view.config.types.colour_code(name)
     if code is None:
-        g.given(row + 2, COL_B, None, PIGTAIL_WHAT.format(code=name))
-        return row + 3
-    g.put(row + 2, COL_B, code.source or TO_FILL, WRAP if code.source else FILL)
-    if not code.source:
-        g.open[row + 2, COL_B] = PIGTAIL_SOURCE_WHAT.format(code=name)
+        g.given(row, COL_B, None, PIGTAIL_WHAT.format(code=name))
+        return row + 1
     pins = [p for cid in cids if (c := view.connector(cid)) is not None for p in c.pins]
     last = min(last_pin(pins) or len(code.colours), len(code.colours))
-    g.put(row + 3, COL_B, "Pin", HEAD)
-    g.put(row + 3, COL_C, "Color", HEAD)
+    g.put(row, COL_B, "Pin", HEAD)
+    g.put(row, COL_C, "Color", HEAD)
     for k, (n, words) in enumerate(code_rows(code, last)):
-        g.put(row + 4 + k, COL_B, n)
-        g.put(row + 4 + k, COL_C, words)
-    return row + 4 + last
+        g.put(row + 1 + k, COL_B, n)
+        g.put(row + 1 + k, COL_C, words)
+    row += 1 + last
+    if free is not None and row >= free:
+        span = NOTES_BESIDE_SPAN
+    if code.source:
+        g.put(row, COL_B, code.source, WRAP, span=span)
+    else:
+        g.put(row, COL_B, TO_FILL, FILL, span=span)
+        g.open[row, COL_B] = PIGTAIL_SOURCE_WHAT.format(code=name)
+    return row + 1
 
 
 # ---- the front sheets ----------------------------------------------------------------------------

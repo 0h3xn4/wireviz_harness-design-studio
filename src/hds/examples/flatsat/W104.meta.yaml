@@ -94,6 +94,7 @@ connectors:
     icd_copied_from: ICD-FS-ADCS pinout table (EXAMPLE)
     icd_updated: '2026-12-14'
     pigtail_splice: true
+    pigtail_length: 150 mm
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: 3e165b5a5474c52b9057cbc89848795cb71100316faf638320af2bda37700cdc

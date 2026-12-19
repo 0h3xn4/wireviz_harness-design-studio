@@ -68,6 +68,7 @@ meta:connectors.*.label,flatsat/W201.meta.yaml,"Inspector, select a connector: L
 meta:connectors.*.reqs,flatsat/W204.meta.yaml,"Inspector, select a connector: Requirements (P2)",
 meta:connectors.*.joint,flatsat/W201.meta.yaml,"Insert > Add solder joint… (S1), or Treat as solder joint in the menu of a connector",
 meta:connectors.*.pigtail,flatsat/W104.meta.yaml,"Inspector, select a connector: Pigtail code (OBC J2: MIL-STD-681), or from the device in the library (Insert > Devices…); Apply pigtail colours in the Inspector or the menu of the connector; a new wire on a pin takes the colour of the pin",wires --import
+meta:connectors.*.pigtail_length,flatsat/W104.meta.yaml,"Inspector, select a connector with a Pigtail code: Pigtail lead length (ADCS J2: 150 mm); the Pigtail lead columns of the plan print it after each lead colour and the pigtail table of the sheet Notes after the connector",
 meta:connectors.*.pigtail_splice,flatsat/W104.meta.yaml,"Inspector, select a connector with a Pigtail code: Pigtail leads spliced (ADCS J2); the harness sheet of the plan then has the columns Pigtail lead next to each Color, and Apply pigtail colours keeps the wire colours",
 meta:connectors.*.plan_side,flatsat/W201.meta.yaml,"Inspector, select a connector: Plan side (SAS_OUT: near); the near end is the left of View > Connection overview and the near blocks of the harness sheet of the plan",
 meta:pins,flatsat/W101.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Direction, Level, Current, Role, Termination, Contact part, Function, Description, Shared, Notes",
@@ -135,6 +136,7 @@ label:mpn_harness_device_connector,flatsat/config/plan.json,"Design > Config and
 plan:cover_document_number,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the file and the key, type the value, Set (the kind folder config/kinds/Bench)",
 plan:cover_title,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.cover_title, type the big title of the cover (FLATSAT BENCH (EXAMPLE)), Set; the harness sheet keeps the WireViz title (Inspector with nothing selected: Title)",config --set plan.cover_title TEXT
 plan:cover_plan_line,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.cover_plan_line, type the line under the title with fields such as {harness} (FS-EGSE-{harness} Harness Plan), Set",config --set plan.cover_plan_line TEXT
+plan:notes_layout,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.notes_layout, type stacked, Set (the sheet Notes keeps the team notes, the legend and the pigtail tables one under the other; Unset gives the default beside: the pigtail tables in column B, the team notes beside them)",config --set plan.notes_layout stacked
 plan:block_names,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.block_names, type device, Set (the blocks of the harness sheet and its title name the device and its connector; Unset gives the default connector: the connector names in the harness)",config --set plan.block_names device
 naming:signal_map,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set; used by Check against ICD… (inputs/W104-icd.csv) and a paste on the Wires tab",
 naming:line_ends,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (UMB_TM_OUT pairs with UMB_TM_IN)",
@@ -182,6 +184,7 @@ types:harness_kinds,flatsat/config/types.json,"Design > Types of the project…:
 types:harness_fields,flatsat/config/types.json,"Design > Types of the project…: Harness kinds, Fields…: Add… (name, unit, holds a number, harness kinds), Edit…, Rename…, Remove…",
 types:terminations,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Pin terminations (text, crimped, hidden)",types add terminations
 types:colour_codes,flatsat/config/types.json,"Design > Types of the project…: Pigtail colour codes, Add… or Edit…: text, Colours by pin (pin 1 first), Source, hidden (EX-MAKER-9); the shipped MIL-STD-681 is there too",types add colour_codes
+types:splice_prefix,flatsat/config/types.json,"Design > Types of the project…: New splices start with SP, Set prefix (the next splice of the bench, Insert > Add splice or Split wire at a splice, is named SP1; the splices made before keep their names)",types splice-prefix SP flatsat
 types:joint_prefix,flatsat/config/types.json,"Design > Types of the project…: New solder joints start with SJ, Set prefix (the next joint of the bench is named SJ1; S1 of W201 was made before and keeps its name)",types joint-prefix SJ flatsat
 types:block_types.*.hidden,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Edit…, Hidden (facility); Remove… hides a shipped one",types remove
 requirements:id,flatsat/config/requirements.csv,Design > Requirements…: the column ID,
@@ -228,6 +231,7 @@ cli:types remove,flatsat/config/types.json,Design > Types of the project…: Rem
 cli:types lines,flatsat/config/types.json,"Design > Types of the project…: Interface types, Edit…: Lines it must carry",types lines can 'CAN_H, CAN_L, GND' flatsat
 cli:types code,flatsat/config/types.json,"Design > Types of the project…: Pigtail colour codes, Edit…: Colours by pin",types code EX-MAKER-9 'BK WH RD GN OG BU WHBK RDBK GNBK' flatsat
 cli:types joint-prefix,flatsat/config/types.json,"Design > Types of the project…: New solder joints start with, Set prefix",types joint-prefix SJ flatsat
+cli:types splice-prefix,flatsat/config/types.json,"Design > Types of the project…: New splices start with, Set prefix",types splice-prefix SP flatsat
 cli:types field,flatsat/config/types.json,"Design > Types of the project…: Fields…: Add… or Edit…",types field block_types obc Power flatsat --unit W --sum
 cli:types field-rename,flatsat/system.blocks.yaml,"Design > Types of the project…: Fields…: Rename…",types field-rename block_types obc Supplier Manufacturer flatsat
 cli:types field-remove,flatsat/config/types.json,"Design > Types of the project…: Fields…: Remove…",types field-remove interface_types data Protocol --drop-values flatsat

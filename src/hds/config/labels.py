@@ -21,6 +21,8 @@ from hds.config.base import (
     LABEL_DEFAULT,
     LABEL_FIELDS,
     LABEL_FORMATS,
+    NOTES_LAYOUT_DEFAULT,
+    NOTES_LAYOUTS,
     WIREVIZ_COLOURS,
     Config,
     _name,
@@ -110,6 +112,15 @@ def block_names(config: Config) -> str:
     f = config.file("plan")
     v = f.values().get("block_names") if f.usable else None
     return v if isinstance(v, str) and v in BLOCK_NAMES else BLOCK_NAMES_DEFAULT
+
+
+def notes_layout(config: Config) -> str:
+    """`plan.json` `notes_layout` (`NOTES_LAYOUTS`, roadmap R111) when a person has reviewed the
+    file, else `beside`: the pigtail tables in column B of the sheet Notes, the team notes beside
+    them in column E."""
+    f = config.file("plan")
+    v = f.values().get("notes_layout") if f.usable else None
+    return v if isinstance(v, str) and v in NOTES_LAYOUTS else NOTES_LAYOUT_DEFAULT
 
 
 def format_label(pattern: str, values: Mapping[str, str]) -> str:
