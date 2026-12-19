@@ -30,6 +30,18 @@
   between is led round it through the free space of its column (`_detour`): a wire drawn over
   a block reads as landing on its pins.
 - Ctrl+wheel zooms, the middle button pans, `fit()` shows all.
+- **Keyboard** (roadmap R109, as R86 on the System tab), only while the canvas has the focus, so
+  that the keys keep their meaning in a field: the arrow keys move the selected connectors,
+  splices and joints by `NUDGE_STEP`, Shift+arrow by `NUDGE_BIG` steps (with nothing to move
+  they scroll, as before). The blocks move at once, as in a drag; a run of presses is saved as
+  one undo step when it ends (`end_nudge`: a pause of `NUDGE_PAUSE` ms, another key, a click,
+  the focus away, or anything that changes, saves or asks about the document:
+  `DocStore.set_pending`). `walk()` (Edit > Next connector and Previous connector, Tab and
+  Shift+Tab) selects the next block in the order of Arrange (`harness_arrange.walk_order`) and
+  names it in the status bar; after the last one (before the first one) the key moves the focus
+  on from the canvas, so that Tab never traps the keyboard (A11Y-05). Enter asks for the fields
+  of the Inspector (`inspector_requested`). The accessible description names the selection and
+  is announced when it changes (A11Y-03).
 - `set_filter()` (the Show box of the Harness tab) fades what one pin role, connector or cable
   does not use; the file does not change. `show_items()` scrolls to the items of a selection
   (Edit > Find, Show in the Check window).
@@ -43,10 +55,14 @@ tests/gui/test_canvas_sync.py compares the two."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import (
+    QAccessible,
+    QAccessibleEvent,
     QAction,
     QContextMenuEvent,
+    QFocusEvent,
+    QHideEvent,
     QKeyEvent,
     QMouseEvent,
     QPainterPath,
@@ -67,8 +83,10 @@ from hds.gui.commands import (
     change_joint_pins,
     conn_id,
     pin_id,
+    split_id,
     wire_id,
 )
+from hds.gui.harness_arrange import DocumentSides, columns, walk_order
 from hds.gui.harness_canvas_items import (
     AddPinItem,
     BlockItem,
@@ -83,10 +101,42 @@ from hds.gui.theme import current_theme
 from hds.meta import Point
 from hds.yaml_writer import JOINT_MIN_PINS, HarnessDoc
 
+NUDGE_STEP = 10.0  # an arrow key moves the selected blocks by this much (R109)
+NUDGE_BIG = 5  # Shift+arrow moves by this many steps
+NUDGE_PAUSE = 800  # ms without an arrow key that end a run of them (one undo step)
+ARROWS: dict[Qt.Key, tuple[int, int]] = {
+    Qt.Key.Key_Left: (-1, 0),
+    Qt.Key.Key_Right: (1, 0),
+    Qt.Key.Key_Up: (0, -1),
+    Qt.Key.Key_Down: (0, 1),
+}
+_MODIFIER_KEYS = (Qt.Key.Key_Shift, Qt.Key.Key_Control, Qt.Key.Key_Alt, Qt.Key.Key_Meta)
+
+
+def nudge_where(dx: float, dy: float) -> str:
+    """ "3 right, 1 down" for a move of (dx, dy) steps; "back where it was" for none."""
+    steps = [
+        (S.BLK_NUDGE_RIGHT if d > 0 else S.BLK_NUDGE_LEFT).format(n=abs(round(d)))
+        if axis == "x"
+        else (S.BLK_NUDGE_DOWN if d > 0 else S.BLK_NUDGE_UP).format(n=abs(round(d)))
+        for axis, d in (("x", dx), ("y", dy))
+        if round(d)
+    ]
+    return ", ".join(steps) or S.BLK_NUDGE_BACK
+
 
 class HarnessCanvas(CanvasSync):
+    inspector_requested = Signal()  # Enter: the focus to the fields of the Inspector (R109)
+
     def __init__(self, store: DocStore, parent: QWidget | None = None) -> None:
         super().__init__(store, parent)
+        # a run of arrow keys (R109): where the moving blocks stood before it; None: no run
+        self._nudge_from: dict[str, QPointF] | None = None
+        self._nudge_timer = QTimer(self)
+        self._nudge_timer.setSingleShot(True)
+        self._nudge_timer.timeout.connect(self.end_nudge)
+        # the columns of Arrange for the document they were read from (the Tab walk)
+        self._walk_columns: tuple[HarnessDoc, tuple[list[str], list[str], list[str]]] | None = None
         self.joint_action = QAction(S.TREAT_AS_JOINT, self)  # in the menu of a block
         self.joint_action.setObjectName("action_treat_as_joint")
         self.joint_action.setCheckable(True)
@@ -109,6 +159,7 @@ class HarnessCanvas(CanvasSync):
         store.changed.connect(self.sync)
         current_theme().changed.connect(self.rebuild)
         store.selection_changed.connect(self._show_selection)
+        store.selection_changed.connect(self._announce)
         self._scene.selectionChanged.connect(self._scene_selection)
         self.rebuild()
         self.centerOn(QPointF(200, 100))
@@ -232,6 +283,7 @@ class HarnessCanvas(CanvasSync):
         return None
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        self.end_nudge()  # a click ends a run of arrow keys (R109)
         pos = event.position().toPoint()
         if event.button() == Qt.MouseButton.MiddleButton:
             self._pan = pos
@@ -314,8 +366,12 @@ class HarnessCanvas(CanvasSync):
             return
         super().mouseReleaseEvent(event)
         before, self._moves = self._moves, None
-        if before is None:
-            return
+        if before is not None:
+            self._save_moves(before)
+
+    def _save_moves(self, before: dict[str, QPointF]) -> bool:
+        """Save the places of the blocks that stand elsewhere than in `before` in the sidecar
+        `layout`, in one undo step (a drag, a run of arrow keys). True when one moved."""
         moved_to = {
             cid: QPointF(round(b.pos().x()), round(b.pos().y()))
             for cid, b in self.blocks.items()
@@ -337,6 +393,7 @@ class HarnessCanvas(CanvasSync):
                     d.meta.layout[cid] = Point(p.x(), p.y())
 
             self.store.apply(S.UNDO_MOVE.format(names=names), move)
+        return bool(moved_to)
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         item = self._item_at(event.position().toPoint())
@@ -359,7 +416,124 @@ class HarnessCanvas(CanvasSync):
         self.editor = editor
         return editor
 
+    # ---- keyboard (R109) -----------------------------------------------------------------------
+    def moving(self) -> list[str]:
+        """The connectors that the arrow keys move: the selected blocks."""
+        chosen = {split_id(s)[1] for s in self.store.selection if s.startswith("conn:")}
+        return [cid for cid in self.blocks if cid in chosen]
+
+    def nudge(self, dx: int, dy: int, big: bool = False) -> bool:
+        """Move the selected blocks by (dx, dy) steps (`big`: `NUDGE_BIG` steps each), as an
+        arrow key does. The blocks move now; the run is saved as one undo step when it ends
+        (`end_nudge`). False when there is nothing to move (a wire in progress, a drag)."""
+        names = self.moving()
+        if not names or self._src is not None or self._moves is not None:
+            return False
+        if self._nudge_from is not None and set(self._nudge_from) != set(names):
+            self.end_nudge()  # another selection: another run
+        if self._nudge_from is None:
+            self._nudge_from = {cid: self.blocks[cid].pos() for cid in names}
+            self.store.set_pending(self.end_nudge)
+        size = NUDGE_STEP * (NUDGE_BIG if big else 1)
+        for cid in names:
+            block = self.blocks[cid]
+            block.setPos(block.pos() + QPointF(dx * size, dy * size))
+        self.reveal([conn_id(cid) for cid in names])
+        first = names[0]
+        moved = self.blocks[first].pos() - self._nudge_from[first]
+        what = first if len(names) == 1 else S.HKEY_NUDGE_MANY.format(n=len(names))
+        where = nudge_where(moved.x() / NUDGE_STEP, moved.y() / NUDGE_STEP)
+        self.store.message.emit(S.HKEY_NUDGED.format(what=what, where=where, step=int(NUDGE_STEP)))
+        self._nudge_timer.start(NUDGE_PAUSE)
+        return True
+
+    def end_nudge(self) -> bool:
+        """End a run of arrow keys: save where the blocks stand in one undo step. True when a
+        block moved."""
+        self._nudge_timer.stop()
+        before, self._nudge_from = self._nudge_from, None
+        if before is None:
+            return False
+        self.store.set_pending(None)
+        before = {cid: p for cid, p in before.items() if cid in self.blocks}
+        return self._save_moves(before)
+
+    def walk_stops(self) -> list[tuple[str, str | None]]:
+        """The blocks that Tab walks, in order, with their column of Arrange (R109)."""
+        doc = self.store.doc
+        if self._walk_columns is None or self._walk_columns[0] is not doc:
+            self._walk_columns = (doc, columns(DocumentSides(doc)))
+        places = {cid: (b.pos().x(), b.pos().y()) for cid, b in self.blocks.items()}
+        return walk_order(self._walk_columns[1], places)
+
+    def walk(self, back: bool = False) -> str | None:
+        """Select the block after (`back`: before) the last selected one in the order of
+        `walk_stops`, bring it into view and name it in the status bar; with no block selected
+        the first (`back`: the last). After the last block (before the first) the focus moves on
+        from the canvas, so that Tab never traps the keyboard. Returns the connector, or None."""
+        stops = self.walk_stops()
+        if not stops:
+            return None
+        order = [cid for cid, _ in stops]
+        chosen = [split_id(s)[1] for s in self.store.selection if s.startswith("conn:")]
+        at = [order.index(cid) for cid in chosen if cid in order]
+        index = (len(order) - 1 if back else 0) if not at else at[-1] + (-1 if back else 1)
+        if not 0 <= index < len(order):
+            words = S.HKEY_LEFT_FIRST if back else S.HKEY_LEFT_LAST
+            self.store.message.emit(words.format(name=order[at[-1]]))
+            super().focusNextPrevChild(not back)
+            return None
+        cid, side = stops[index]
+        self.store.select([conn_id(cid)])
+        self.reveal([conn_id(cid)])
+        place = S.HKEY_SIDES[side] if side is not None else S.HKEY_NOT_WIRED
+        self.store.message.emit(
+            S.HKEY_WALKED.format(name=cid, at=index + 1, of=len(order), side=place)
+        )
+        return cid
+
+    def _nudge_key(self, event: QKeyEvent) -> bool:
+        """An arrow key (with Shift or nothing): True when it moved the selection."""
+        step = ARROWS.get(Qt.Key(event.key()))
+        mods = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        shift = mods == Qt.KeyboardModifier.ShiftModifier
+        if step is None or not (shift or mods == Qt.KeyboardModifier.NoModifier):
+            return False
+        return self.nudge(*step, big=shift)
+
+    def _announce(self, _ids: list[str] | None = None) -> None:
+        """The accessible description names the selection; a screen reader hears the change
+        (A11Y-03)."""
+        self.setAccessibleDescription(self.describe())
+        QAccessible.updateAccessibility(
+            QAccessibleEvent(self, QAccessible.Event.DescriptionChanged)
+        )
+
+    def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.ShortcutOverride and isinstance(event, QKeyEvent):
+            key = Qt.Key(event.key())
+            if key not in ARROWS and key not in _MODIFIER_KEYS:
+                self.end_nudge()  # a shortcut (Ctrl+Z, Ctrl+S, Tab …) acts on the saved run
+        return super().event(event)
+
+    def focusOutEvent(self, event: QFocusEvent) -> None:
+        self.end_nudge()  # the focus away (a field, a menu, another window): the run is over
+        super().focusOutEvent(event)
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        self.end_nudge()
+        super().hideEvent(event)
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if self._nudge_key(event):
+            event.accept()
+            return
+        if Qt.Key(event.key()) not in _MODIFIER_KEYS:
+            self.end_nudge()  # any other key ends a run of arrow keys
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self._src is None:
+            self.inspector_requested.emit()
+            event.accept()
+            return
         if event.key() == Qt.Key.Key_Escape and (self._src is not None or self._wire_mode):
             self.stop_wire()
             event.accept()

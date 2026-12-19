@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -547,11 +547,25 @@ class _InlineEditor(QLineEdit):
         self.setAccessibleName(name.format(cid=field.cid, pin=field.pin))
         self.editingFinished.connect(self.commit)
 
+    def event(self, event: QEvent) -> bool:
+        """Tab and Shift+Tab keep the text, as Enter does, and go back to the canvas: they are
+        not the Next connector key of the canvas around the editor (R109)."""
+        tab = isinstance(event, QKeyEvent) and event.key() in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab)
+        if tab and event.type() == QEvent.Type.ShortcutOverride:
+            event.accept()
+            return True
+        if tab and event.type() == QEvent.Type.KeyPress:
+            self.commit()
+            return True
+        return super().event(event)
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape:
             self.close_editor()
             return
         super().keyPressEvent(event)
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            event.accept()  # the canvas must not take it as "to the Inspector" (R109)
 
     def commit(self) -> None:
         if self._done:
