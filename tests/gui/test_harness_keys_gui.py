@@ -10,6 +10,7 @@ one of test_arrange_gui: five connectors and three solder joints)."""
 from __future__ import annotations
 
 import types
+import warnings
 from collections.abc import Iterator
 from typing import Any
 
@@ -214,6 +215,19 @@ def test_tab_walks_the_blocks_in_the_order_of_arrange(win: MainWindow) -> None:
     assert win.canvas.hasFocus()
 
 
+def test_a_key_after_another_program_took_the_foreground_still_walks(win: MainWindow) -> None:
+    """R119 (R-BLD-51): on Windows the parallel test processes take the foreground from one
+    another; a shortcut finds no active window then. `_press` makes the window active first."""
+    order = _order(win)
+    _press(win, Qt.Key.Key_Tab)
+    with warnings.catch_warnings():  # deprecated for programs; here it stands in another program
+        warnings.simplefilter("ignore", DeprecationWarning)
+        QApplication.setActiveWindow(None)
+    assert QApplication.activeWindow() is None
+    _press(win, Qt.Key.Key_Tab)
+    assert win.store.selection == [f"conn:{order[1]}"]
+
+
 def test_the_walk_follows_a_block_moved_by_hand_in_its_column(win: MainWindow) -> None:
     top = min(_pos(win, c).y() for c in NEAR)
     win.store.apply("Move", lambda d: d.meta.layout.update({"EX_SEP": Point(0, top - 500)}))
@@ -333,10 +347,13 @@ def test_tab_and_enter_in_the_pin_editor_keep_the_text_and_stay(win: MainWindow)
     for key, mods in ((Qt.Key.Key_Tab, NO), (Qt.Key.Key_Return, NO)):
         editor = canvas.edit_field(field)
         editor.setText(f"P{int(key)}")
+        make_active(_BOT[0], win)
         QTest.keyClick(editor, key, mods)
         QApplication.processEvents()
         assert canvas.editor is None  # taken and closed
-        assert canvas.hasFocus()  # back on the canvas, not on to the next block or the Inspector
+        # back on the canvas, not on to the next block or the Inspector: the focus widget of the
+        # window (hasFocus needs the active window, and another test process may hold it now)
+        assert win.focusWidget() is canvas
         field = canvas.block("EX_CAP").fields[f"P{int(key)}"][0]
     assert win.store.undo_stack.count() == 2
 
