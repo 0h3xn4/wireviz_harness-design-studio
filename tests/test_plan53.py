@@ -191,7 +191,7 @@ def test_the_harness_sheet_has_the_header_of_5_3(link_plan: bytes) -> None:
     # the blocks by their connector names in the harness (R104 TPL-27; block_names device
     # names the devices: tests/test_r104_plan_template_details.py)
     assert text(c, "H8") == "Harness Power and data link (EXAMPLE)-link: X1 <–> X2"
-    assert formula(c, "H8").startswith('"Harness "&[.H6]&"-"&[.N6]')
+    assert formula(c, "H8") == ""  # a text in the heading rows (VIS4-02)
     assert [text(c, a) for a in ("I2", "M2", "I3", "M3")] == [
         "Column Search String",
         "Column Search String",

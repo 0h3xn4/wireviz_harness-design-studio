@@ -523,11 +523,27 @@ def test_a_block_that_does_not_fit_starts_a_page(tmp_path: Path) -> None:
     assert "<table:table-row table:style-name=" not in sheet  # one page: no break
 
 
+def _break_row_style(path: Path) -> str:
+    """The row style of a page break without a height of its own (rows of wrapped cells have
+    row styles too, VIS4-12)."""
+    text = zipfile.ZipFile(path).read("content.xml").decode("utf-8")
+    found = re.search(
+        r'style:name="(ro[0-9]+)" style:family="table-row"><style:table-row-properties '
+        r'fo:break-before="page" style:use-optimal-row-height="true"/>',
+        text,
+    )
+    assert found is not None
+    return found.group(1)
+
+
 def test_a_moved_or_removed_page_break_is_found(tmp_path: Path) -> None:
     view = view_of(big())
     out = write_plan(view, tmp_path / "big.ods")
+    style = _break_row_style(out)
     rewrite(
-        out, "content.xml", sub(r'<table:table-row table:style-name="ro1">', "<table:table-row>")
+        out,
+        "content.xml",
+        sub(f'<table:table-row table:style-name="{style}">', "<table:table-row>"),
     )
     assert any("starts a page before the rows" in p for p in verify_plan(out, view))
     out = write_plan(view, tmp_path / "big2.ods")
@@ -535,7 +551,7 @@ def test_a_moved_or_removed_page_break_is_found(tmp_path: Path) -> None:
         out,
         "content.xml",
         sub(r"(table:name=\"Cut list\".*?)<table:table-row>(<table:table-cell)",
-            r'\1<table:table-row table:style-name="ro1">\2'),
+            rf'\1<table:table-row table:style-name="{style}">\2'),
     )  # fmt: skip
     assert any(p.startswith("Cut list: starts a page") for p in verify_plan(out, view))
 

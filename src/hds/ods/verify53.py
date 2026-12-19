@@ -89,8 +89,9 @@ LEGEND = (
     "Formulas: the device side and the far device side copy the CON_ sheets; Pinout, Function, "
     "Direction and Level of the harness side copy the device side, the far Direction the far "
     "CON_ sheet, the far Cable / Type the wire before it; the "
-    "title, the connector descriptions, the sums per cable type, the cable type lengths and Used "
-    "in Row are formulas too. Every other cell is a value of the design.",
+    "connector descriptions, the sums per cable type, the cable type lengths and Used in Row are "
+    "formulas too. Every other cell is a value of the design (the title in H8 too: a formula in "
+    "the rows that print on every page shows 0 in LibreOffice).",
     "Total length of a cable type: the lengths (rear to rear) of its wires added up and divided "
     "by its wires per cable (1 for a wire of a WireViz bundle, which is a part of its own; else "
     "the wires of the type in one cable). It reads to fill in while a wire of the type has no "
@@ -969,8 +970,18 @@ class _HarnessSheet:
         end = self._reference_pinouts(sums, end)
         if self.leads:
             self._leads()
+        self._wrap()
         self.e.print_range = f"H6:{_a(end, self.last_col)}"
         return self.e
+
+    def _wrap(self) -> None:
+        """A text below the heading rows (row 9) with a value in the cell to its right wraps
+        (VIS4-12): its row is as tall as the text takes in its column."""
+        e = self.e
+        for (r, c), (v, _f) in e.cells.items():
+            right = e.cells.get((r, c + 1))
+            if r > 8 and isinstance(v, str) and v and right is not None and right[0] != "":
+                e.wrapped.add((r, c))
 
     def _leads(self) -> None:
         """Insert the two Pigtail lead columns and fill them (TPL-04)."""
@@ -1147,7 +1158,7 @@ class _HarnessSheet:
             words = _description_of(view, part)
             if words:
                 e.set(r, 15, words)
-            e.set(r, 16, ", ".join(sorted(parts[part], key=_nat)))
+            self.wide(r, 16, ", ".join(sorted(parts[part], key=_nat)))
             r += 1
         return r
 
@@ -1248,30 +1259,22 @@ class _HarnessSheet:
         m = self.mates[f.id]
         return f"{m.device}-{m.plug}" if self.by_device else f.id
 
-    def _side_text(self, cs: list[ConnectorView]) -> tuple[str, str]:
-        """The formula part and the text of one side of the title."""
-        refs, words = [], []
-        for c in cs:
-            con = self.con_of(c)
-            if con is not None and self.by_device:
-                refs.append(_far_ref(con.want.name, 0, 1))
-                words.append(self.mates[c.id].device)
-            else:
-                refs.append('"' + c.id.replace('"', '""') + '"')
-                words.append(c.id)
-        return '&" + "&'.join(refs), " + ".join(words)
+    def _side_text(self, cs: list[ConnectorView]) -> str:
+        """The text of one side of the title."""
+        return " + ".join(
+            self.mates[c.id].device if self.con_of(c) is not None and self.by_device else c.id
+            for c in cs
+        )
 
     def _title(self) -> None:
+        """H8, a text: no formula in the heading rows (LibreOffice shows 0 for it, VIS4-02)."""
         e = self.e
-        near_f, near_t = self._side_text(self.near)
-        far_f, far_t = self._side_text(self.far)
-        h6 = e.cells[5, 7][0]
-        formula = '"Harness "&[.H6]&"-"&[.N6]&": "' + (f"&{near_f}" if near_f else "")
-        value = f"Harness {h6}-{self.view.name}: {near_t}"
-        if far_f:
-            formula += f'&" <–> "&{far_f}'
+        near_t = self._side_text(self.near)
+        far_t = self._side_text(self.far)
+        value = f"Harness {e.cells[5, 7][0]}-{self.view.name}: {near_t}"
+        if far_t:
             value += f" <–> {far_t}"
-        e.set(7, 7, value, formula)
+        e.set(7, 7, value)
         e.sizes[7, 7] = 14
 
     # ---- the near blocks
