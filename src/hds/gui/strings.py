@@ -2010,7 +2010,7 @@ NEW_PIN_COLUMNS: Final = (
 )  # fmt: skip
 NEW_PIN_TIPS: Final[dict[int, str]] = {
     1: "The signal name of the pin (WireViz pin label), such as +28V",
-    3: "in, out or bidir",
+    3: "in, out, bidir or passive (a contact that never drives)",
     5: "What the pin is for, in your words, such as power, return, signal, shield",
     6: "The current of the pin in A, for the derating rule",
     9: "The colour code of the pin, such as RD (WireViz pin colour)",

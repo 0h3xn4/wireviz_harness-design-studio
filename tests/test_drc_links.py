@@ -79,8 +79,9 @@ def test_a_mate_of_two_different_names_is_found(tmp_path: Path) -> None:
     assert f.target == "J1:1+P1:1" and f.severity == "warning"
     assert f.message == (
         "The mate of J1 and P1 pairs pin 1 of J1 with pin 1 of P1, but their signals differ "
-        "(UART_TX and SYNC_RX)"
-    )
+        '(UART_TX and SYNC_RX). If both ICDs mean the same line, add "UART" and "SYNC" to '
+        "prefixes in config/naming.json (for every device of the project)"
+    )  # a prefix for each name (R104 TPL-15)
     assert f.requirement == "" and f.fix.startswith("Check the pin mate")
 
 

@@ -38,7 +38,8 @@ WORK_SHEETS = (
 FIXED_SHEETS = ("Cover", "Change_Register", "Notes", *WORK_SHEETS)
 ROLE = {"power": "PWR", "return": "PWR-RET", "ground": "GND", "signal_ground": "SGND",
         "shield": "SHIELD", "spare": ""}  # fmt: skip
-DIRECTION = {"in": "IN", "out": "OUT", "bidir": "IN/OUT"}
+DIRECTION = {"in": "IN", "out": "OUT", "bidir": "IN/OUT", "passive": "PASSIVE"}
+POWER = {"in": "PWR-IN", "out": "PWR-OUT"}  # role power with a direction (R104 TPL-13)
 MM = {"mm": 1, "cm": 10, "m": 1000}
 LENGTH_HEAD = "Length [mm] rear to rear"
 SIDE_HEAD = (
@@ -62,11 +63,12 @@ LENGTH_NOTE = (
     "than mm, cm or m) reads to fill in."
 )
 LEGEND = (
-    "Direction: PWR power, PWR-RET power return, GND ground, SGND signal ground, SHIELD shield, "
-    "IN input, OUT output, IN/OUT both ways (sidecar role, then direction); empty for a spare pin "
-    "or a pin with no direction set. Every Direction column, Direction (device view) on the "
-    "harness side too, gives the direction as the device sees its pin, as the sidecar, the "
-    "Workbench and the sheet Pinout do; IN and OUT are never swapped.",
+    "Direction: PWR-IN power input, PWR-OUT power output, PWR power (no direction set), PWR-RET "
+    "power return, GND ground, SGND signal ground, SHIELD shield, IN input, OUT output, IN/OUT "
+    "both ways, PASSIVE a contact that never drives (sidecar role, then direction); empty for a "
+    "spare pin or a pin with no direction set. Every Direction column, Direction (device view) "
+    "on the harness side too, gives the direction as the device sees its pin, as the sidecar, "
+    "the Workbench and the sheet Pinout do; IN and OUT are never swapped.",
     "A yellow row is a pin of the device connector with no wire in this harness.",
     "[no SGND*] in the header: a pin of the role signal ground (SGND) of a device connector of "
     "this harness has no wire.",
@@ -160,6 +162,8 @@ def _flat(value: object) -> str:
 
 def _word(c: ConnectorView, pin: str) -> str:
     m = c.pin(pin)
+    if m.role == "power" and m.direction in POWER:
+        return POWER[m.direction]
     return ROLE[m.role] if m.role in ROLE else DIRECTION.get(m.direction or "", "")
 
 
@@ -1237,10 +1241,10 @@ class _HarnessSheet:
         """The conditional styles of a block: GND against PWR, and the two search boxes."""
         e, name = self.e, self.name
         for col in (9, K_FAR_DIR):
-            gnd = (
-                f'OR(AND({_ref(first_pin, 9)}="GND";{_ref(first_pin, K_FAR_DIR)}="PWR");'
-                f'AND({_ref(first_pin, K_FAR_DIR)}="GND";{_ref(first_pin, 9)}="PWR"))'
-            )
+            a, b = _ref(first_pin, 9), _ref(first_pin, K_FAR_DIR)
+            pa = f'OR({a}="PWR";{a}="PWR-IN";{a}="PWR-OUT")'
+            pb = f'OR({b}="PWR";{b}="PWR-IN";{b}="PWR-OUT")'
+            gnd = f'OR(AND({a}="GND";{pb});AND({b}="GND";{pa}))'
             for x in range(first_pin, last + 1):
                 e.conditions.setdefault((x, col), set()).add(
                     (gnd, f"{_quoted(name)}.{_a(first_pin, col)}")

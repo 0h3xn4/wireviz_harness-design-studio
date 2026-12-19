@@ -73,9 +73,11 @@ def test_the_project_says_how_its_devices_write_names() -> None:
     # a real crossing stays a mismatch
     assert signal_relation("RS422_TXA", "RX_N", n) == ""
     assert signal_relation("RS422_TXA", "RX_B", n) == ""
-    # a prefix is taken off one end only: two different interfaces do not pair
+    # the team's prefixes come off both ends too (R104 TPL-15), not without them
     m = styles(prefixes=["RS422", "UART"])
-    assert signal_relation("RS422_TX", "UART_RX", m) == ""
+    assert signal_relation("RS422_TX", "UART_RX", m) == "counterpart"
+    assert signal_relation("RS422_TX", "UART_RX", m, both_ends=False) == ""
+    assert signal_relation("RS422_TX", "UART_RX", n) == ""  # UART is no prefix of n
     assert signal_relation("RS422_TX", "RX", m) == "counterpart"
     # endings count only at the end of a name
     assert signal_relation("A_CLK", "P_CLK", n) == ""
@@ -145,7 +147,9 @@ def test_without_the_styles_the_rule_warns_and_says_how_to_teach_it(tmp_path: Pa
     assert targets(r, "wire-signal-mismatch") == ["W1:1", "W1:2", "W1:3", "W1:4", "W1:5"]
     first = hits(r, "wire-signal-mismatch")[0].message
     assert '["A", "P"]' in first and "config/naming.json" in first
-    assert "naming.json" not in hits(r, "wire-signal-mismatch")[4].message  # RTN and GND
+    # RTN and GND: nothing to add, the keys of naming.json and the check of the wire (TPL-15)
+    last = hits(r, "wire-signal-mismatch")[4].message
+    assert "add " not in last and "crossed pair" in last and "line_ends" in last
 
 
 def test_with_the_styles_only_real_differences_stay(tmp_path: Path) -> None:
@@ -156,7 +160,7 @@ def test_with_the_styles_only_real_differences_stay(tmp_path: Path) -> None:
 def test_with_the_styles_a_crossed_pair_is_still_found(tmp_path: Path) -> None:
     r = check_text(tmp_path, CROSSED, config=reviewed(naming=STYLES))
     assert targets(r, "wire-signal-mismatch") == ["W1:1", "W1:2", "W1:5"]
-    assert "naming.json" not in hits(r, "wire-signal-mismatch")[0].message
+    assert "add " not in hits(r, "wire-signal-mismatch")[0].message  # nothing offered
 
 
 def test_a_placeholder_naming_file_is_not_used(tmp_path: Path) -> None:

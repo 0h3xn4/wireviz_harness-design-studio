@@ -85,7 +85,7 @@
     ["", "Notes"],
     [],
     [],
-    ["", "Direction: PWR power, PWR-RET power return, GND ground, SGND signal ground, SHIELD shield, IN input, OUT output, IN/OUT both ways (sidecar role, then direction); empty for a spare pin or a pin with no direction set. Every Direction column, Direction (device view) on the harness side too, gives the direction as the device sees its pin, as the sidecar, the Workbench and the sheet Pinout do; IN and OUT are never swapped."],
+    ["", "Direction: PWR-IN power input, PWR-OUT power output, PWR power (no direction set), PWR-RET power return, GND ground, SGND signal ground, SHIELD shield, IN input, OUT output, IN/OUT both ways, PASSIVE a contact that never drives (sidecar role, then direction); empty for a spare pin or a pin with no direction set. Every Direction column, Direction (device view) on the harness side too, gives the direction as the device sees its pin, as the sidecar, the Workbench and the sheet Pinout do; IN and OUT are never swapped."],
     ["", "A yellow row is a pin of the device connector with no wire in this harness."],
     ["", "[no SGND*] in the header: a pin of the role signal ground (SGND) of a device connector of this harness has no wire."],
     ["", "[no ...] in the header (after [no SGND*]): each signal that plan.json label_not_connected names and that a connector of this harness leaves without a wire on purpose."],

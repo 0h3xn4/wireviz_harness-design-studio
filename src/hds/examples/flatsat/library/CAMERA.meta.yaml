@@ -33,7 +33,7 @@ pins:
   J2:
     '1': {direction: in, level: LVDS, role: signal, function: SpaceWire data in +}
     '2': {direction: in, level: LVDS, role: signal, function: SpaceWire strobe in +}
-    '3': {direction: bidir, level: 0V, role: shield, function: Inner shields of the pairs}
+    '3': {direction: passive, level: 0V, role: shield, function: Inner shields of the pairs}
     '4': {direction: out, level: LVDS, role: signal, function: SpaceWire strobe out -}
     '5': {direction: out, level: LVDS, role: signal, function: SpaceWire data out -}
     '6': {direction: in, level: LVDS, role: signal, function: SpaceWire data in -}
