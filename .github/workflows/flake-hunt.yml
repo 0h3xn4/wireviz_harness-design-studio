@@ -1,0 +1,166 @@
+name: flake-hunt
+
+# TEMPORARY (roadmap R107): runs the suspect tests in rounds on the CI platforms. Removed before
+# the pull request is opened (tests/test_workflows.py refuses a probe workflow on master).
+on:
+  push:
+    branches: [claude/project-thread-kwsfap]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rounds:
+    name: rounds (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04, windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Graphviz and Qt system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y graphviz libegl1 libxkbcommon0 libgl1 libfontconfig1 libdbus-1-3
+      - name: Graphviz (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[dev,gui]"
+      - name: Suspects in rounds (parallel, as CI)
+        run: |
+          set +e
+          fails=0
+          for i in $(seq 1 8); do
+            echo "::group::round $i"
+            python -m pytest -n auto -q -p no:cacheprovider \
+              tests/test_pin_words.py tests/test_picture_folders.py tests/test_windows_names.py \
+              tests/gui/test_arrange_gui.py tests/gui/test_connector_label_mpn_gui.py \
+              tests/test_offline_audit.py -k "not strace" || fails=$((fails+1))
+            echo "::endgroup::"
+          done
+          echo "rounds with a failure: $fails of 8" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $fails
+      - name: Picture folders and pin words in one process (a crash shows its trace)
+        if: always()
+        run: python -X faulthandler -m pytest -p no:xdist -q tests/test_picture_folders.py tests/test_pin_words.py
+
+  gui-rounds:
+    name: gui rounds (${{ matrix.os }}, ${{ matrix.qpa }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            qpa: xcb
+          - os: ubuntu-26.04
+            qpa: xcb
+          - os: windows-2022
+            qpa: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: ${{ matrix.qpa }}
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Graphviz, Xvfb and the X11 libraries of Qt (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y graphviz xvfb libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 \
+            libfontconfig1 libdbus-1-3 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+      - name: Graphviz (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: A screen of 1920 x 1080 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[dev,gui]"
+      - name: Wires focus and Arrange in rounds
+        run: |
+          set +e
+          fails=0
+          for i in $(seq 1 10); do
+            echo "::group::round $i"
+            args="-n auto -q -p no:cacheprovider tests/gui/test_ux_wires_gui.py tests/gui/test_arrange_gui.py tests/gui/test_wires_paste_and_fanout.py tests/gui/test_ux_canvas_gui.py"
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              HDS_XVFB_PER_WORKER=1 xvfb-run -a -s "-screen 0 1920x1200x24" python -m pytest $args || fails=$((fails+1))
+            else
+              python -m pytest $args || fails=$((fails+1))
+            fi
+            echo "::endgroup::"
+          done
+          echo "rounds with a failure: $fails of 10" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $fails
+
+  perf-rounds:
+    name: perf rounds (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Graphviz and Qt system libraries
+        run: |
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y graphviz libegl1 libxkbcommon0 libgl1 libfontconfig1 libdbus-1-3
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[dev,gui]"
+      - name: The Workbench steps of 20,000 wires, 4 rounds
+        run: |
+          set +e
+          fails=0
+          for i in 1 2 3 4; do
+            python -m pytest -m slow -s -q tests/test_performance.py -k workbench || fails=$((fails+1))
+          done
+          echo "rounds with a failure: $fails of 4" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $fails
