@@ -125,7 +125,7 @@ from hds.config import (
 )
 from hds.harness_sides import harness_sides
 from hds.meta import Change, field_value
-from hds.ods.fit import PADDING_MM, text_mm, word_mm
+from hds.ods.fit import PADDING_MM, height_mm, text_mm, word_mm
 from hds.ods.odf import Cell, Condition, Page, Sheet, Style, column, sheet_ref
 from hds.ods.plan import (
     DOT,
@@ -266,6 +266,10 @@ HARNESS_HEADING = (5, 8)  # rows 6 to 9, repeated on every printed page
 LAST_UPDATE = "This subsheet entry's last update"  # a CON sheet: sidecar icd_updated
 CON_FIRST_PIN_ROW = 18  # 0-based: row 19, under the column headings in row 18
 PORTRAIT_WIDTH_MM = 189  # A4 portrait less the margins of 10 mm, less 1 mm kept free
+# A4 portrait less the margins of 10 mm and the page header (10 mm), less 5 mm kept free: the
+# row heights are an estimate
+PORTRAIT_HEIGHT_MM = 262
+NOTES_LEAST_SCALE = 80  # a Notes sheet a little taller than a page shrinks to one page, to this
 COVER_WIDTHS = (30, 30, 30, 50, 30, 40)  # the least widths; the cover fills the page width
 COVER_LABEL_MAX = 60  # the label column of the cover grows to its longest label up to this
 COVER_LEFT_MIN = 60  # columns A to D together keep at least this
@@ -467,6 +471,30 @@ def portrait_scale(widths: Sequence[float]) -> int:
     if total <= 0:
         return 100
     return min(100, max(10, int(PORTRAIT_WIDTH_MM * 100 // total)))
+
+
+def one_page_scale(
+    rows: Sequence[Sequence[Cell | None]], widths: Sequence[float], heights: Sequence[float]
+) -> int:
+    """The scale of a portrait sheet: one page wide (`portrait_scale`), and smaller down to
+    `NOTES_LEAST_SCALE` when that makes it one page tall, so that the tail of the legend does
+    not print alone on a second page (VIS4-18). A sheet that needs more stays one page wide and
+    takes the pages it needs. `heights` are the stored heights (0: one line for the reader)."""
+    wide = portrait_scale(widths)
+    total = 0.0
+    for r, row in enumerate(rows):
+        stored = heights[r] if r < len(heights) else 0
+        if stored:
+            total += stored
+            continue
+        texts = [c for c in row if c is not None and c.value != ""]
+        lines = max((str(c.value).count("\n") + 1 for c in texts), default=1)
+        size = max((c.style.size_pt or 10 for c in texts), default=10)
+        total += height_mm(lines, size)
+    if total <= 0:
+        return wide
+    tall = int(PORTRAIT_HEIGHT_MM * 100 // total)
+    return wide if tall >= wide or tall < NOTES_LEAST_SCALE else tall
 
 
 def metadata(view: HarnessView) -> dict[str, Any]:
@@ -1860,7 +1888,8 @@ def notes(view: HarnessView) -> tuple[Sheet, list[Open]]:
     notes (plan.json notes, R103) beside them in column E, the legend under both across B to E.
     Otherwise (`stacked`, or no code) one under the other in column B: the team notes, each
     heading in bold, then the legend under its heading (R104 TPL-26), then the tables; without
-    team notes the legend starts in B5."""
+    team notes the legend starts in B5. A sheet a little taller than a page prints a little
+    smaller on one page (`one_page_scale`, VIS4-18)."""
     g = _Grid(NOTES)
     g.put(1, COL_B, "Notes", TITLE)
     cons = sorted(view.connectors(), key=lambda c: natural_key(c.id))
@@ -1890,8 +1919,9 @@ def notes(view: HarnessView) -> tuple[Sheet, list[Open]]:
             row = _pigtail_table(g, view, name, cids, row) + 1
         widths = NOTES_WIDTHS
     cells = g.rows()
-    page = Page("A4", False, portrait_scale(widths), f"{view.name}{DOT}{NOTES}")
-    sheet = Sheet(NOTES, cells, widths=widths, page=page, heights=fitted_heights(cells, widths))
+    heights = fitted_heights(cells, widths)
+    page = Page("A4", False, one_page_scale(cells, widths, heights), f"{view.name}{DOT}{NOTES}")
+    sheet = Sheet(NOTES, cells, widths=widths, page=page, heights=heights)
     return sheet, g.open_values()
 
 

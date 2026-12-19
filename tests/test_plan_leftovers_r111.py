@@ -194,7 +194,8 @@ def test_the_team_notes_stand_beside_the_pigtail_table(harness: Path) -> None:
     assert legend > table_end + 1  # the legend under the table and its source line
     assert str(rows[legend + 1][1]).startswith("Direction: PWR-IN")
     sheet = next(s for s, _o in front_sheets(_view(harness)) if s.name == "Notes")
-    assert sheet.page.scale == 100 and not sheet.page.landscape  # one A4 portrait page wide
+    # one A4 portrait page wide, a little smaller to fit one page tall (R116, VIS4-18)
+    assert 80 <= sheet.page.scale <= 100 and not sheet.page.landscape
     assert sum(sheet.widths) <= 190
     assert sheet.rows[legend + 1][1].span == 4  # type: ignore[union-attr]  # across B to E
     assert _plan(harness)[1] == []

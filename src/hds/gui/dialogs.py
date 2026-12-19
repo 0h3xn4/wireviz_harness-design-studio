@@ -265,6 +265,23 @@ class MessageBox(QMessageBox):
         return super().exec()
 
 
+def ask_typed(parent: QWidget, title: str, text: str, go: str = S.SET) -> str:
+    """Typed text that is not set yet would be lost (HF6-17): "set", "discard" or "cancel".
+    The default is `go`, as Waive asks for a typed reason; Esc cancels."""
+    box = MessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setWindowTitle(title)
+    box.setText(text)
+    yes = box.addButton(go, QMessageBox.ButtonRole.AcceptRole)
+    discard = box.addButton(S.CONFIG_TYPED_DISCARD, QMessageBox.ButtonRole.DestructiveRole)
+    box.addButton(QMessageBox.StandardButton.Cancel)
+    box.setDefaultButton(yes)
+    name_controls(box)
+    box.exec()
+    clicked = box.clickedButton()
+    return "set" if clicked is yes else "discard" if clicked is discard else "cancel"
+
+
 class Dialog(QDialog):
     """Base of every hds dialog: non-modal, movable and resizable. Open it with `present()`."""
 
@@ -279,6 +296,16 @@ class Dialog(QDialog):
         gap = theme.space(16)
         self.box.setContentsMargins(gap, gap, gap, gap)
         self.box.setSpacing(theme.space(12))
+        self.asked = False  # the questions about typed text were asked already (close_now)
+
+    def close_now(self) -> bool:
+        """Close without asking again about typed text: the caller asked (closing the
+        Workbench asks `confirm_drafts` first, HF6-17)."""
+        self.asked = True
+        try:
+            return self.close()
+        finally:
+            self.asked = False
 
     def present(self) -> None:
         self.show()

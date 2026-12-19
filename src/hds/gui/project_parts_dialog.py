@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -51,6 +52,7 @@ from hds.gui.dialogs import (
     Dialog,
     MessageBox,
     _button_row,
+    ask_typed,
     note_label,
     part_details,
     parts_for,
@@ -151,6 +153,7 @@ class ProjectPartsDialog(Dialog):
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(reload, self.replace_button, close))
         name_controls(self)
+        self._seen = ("", "")  # the part and manufacturer that Replace… last took (HF6-17)
         self.reload()
         widen(self, 120)
 
@@ -280,27 +283,70 @@ class ProjectPartsDialog(Dialog):
             self.outcome.setText(str(exc))
             return None
 
-    def replace(self) -> None:
-        """Replace…: the change list, then (yes) the writes."""
+    def _typed(self) -> tuple[str, str]:
+        return self.new.currentText().strip(), self.manufacturer.text().strip()
+
+    @property
+    def typed(self) -> bool:
+        """A row is chosen and an actual part typed that Replace… has not taken yet."""
+        new, _maker = self._typed()
+        return bool(new) and self.chosen() is not None and self._typed() != self._seen
+
+    def ask_typed(self, new: str, old: str) -> str:
+        """`new` is typed to replace `old` and not done: "set" (Replace…), "discard" or
+        "cancel" (the tests answer here)."""
+        text = S.PPARTS_TYPED_TEXT.format(new=new, old=old)
+        return ask_typed(self, S.PPARTS_TYPED_TITLE, text, S.PPARTS_REPLACE)
+
+    def may_close(self) -> bool:
+        """True when the window can go: no replacement typed and not done, or the person
+        replaces or drops it (Esc, Close, the window's X, closing the Workbench), as the Config
+        window asks for a typed value (HF6-17)."""
+        row = self.chosen()
+        if self.asked or not self.isVisible() or not self.typed or row is None:
+            return True
+        self.present()
+        answer = self.ask_typed(self._typed()[0], row.mpn or row.pn or row.part)
+        if answer == "discard":
+            self.new.setEditText("")
+            self.manufacturer.clear()
+            return True
+        return answer == "set" and self.replace()
+
+    def reject(self) -> None:
+        if self.may_close():
+            super().reject()
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 (Qt name)
+        if not self.may_close():
+            event.ignore()
+            return
+        super().closeEvent(event)
+
+    def replace(self) -> bool:
+        """Replace…: the change list, then (yes) the writes. True when files were written.
+        What was typed is taken as seen, whatever the outcome: closing does not ask again."""
+        self._seen = self._typed()
         folder = self.folder()
         rep = self.replacement()
         if folder is None or rep is None:
-            return
+            return False
         folder = Path(folder)
         open_name = self._open_name(folder)
         docs = {open_name: self.store.doc} if open_name is not None else {}
         plan = plan_replace(folder, rep, docs)
         if not plan.changes:
             self.outcome.setText(S.PPARTS_NOT_USED.format(summary=plan.summary()))
-            return
+            return False
         if not any(c.lines for c in plan.changes):  # every item is left, with its reason
             self.outcome.setText(f"{plan.summary()}.\n{change_text(plan)}")
-            return
+            return False
         if not self.ask(S.PPARTS_ASK.format(summary=plan.summary(), lines=change_text(plan))):
-            return
+            return False
         messages = self._write(plan, open_name)
         self.reload()
         self.outcome.setText(" ".join(messages))
+        return True
 
     def _write(self, plan: ReplacePlan, open_name: str | None) -> list[str]:
         """Write the plan: the open harness through the store (one undo step), the others to

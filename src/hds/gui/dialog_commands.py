@@ -566,7 +566,8 @@ class DialogCommands(EditCommands):
         chosen = Path(folder)
         old = self.dialogs.get("project_parts")
         if isinstance(old, ProjectPartsDialog) and old.folder() != chosen:
-            old.close()
+            if not old.close():  # a replacement typed for the other folder stays (HF6-17)
+                return old
             del self.dialogs["project_parts"]
 
         def make() -> Dialog:
