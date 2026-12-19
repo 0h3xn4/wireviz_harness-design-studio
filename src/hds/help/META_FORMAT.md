@@ -143,6 +143,24 @@ harness: {label: "W101 EXAMPLE", kind: FM, fields: {Serial number: SN-0042, Mass
 | `library` | text | an entry name, not empty, no spaces at the ends | The connector library entry that the connector came from: `NAME`, or `NAME:ITEM` for a file with more items (`OBC:J101`). *Add to harness*, `library add` and `library add-device` write it; the rule `library-drift` compares the connector with the entry. See [Library drift](#library-drift). |
 | `library_hash` | text | 16 hexadecimal characters, in quotes | A short hash of the library entry as it was when the connector was added or last updated from it. *Add to harness*, `library add`, `library add-device`, `library update` and a save of the connector under its own entry name write it; do not type it. With it, the rule `library-drift` says which side changed: the library, this harness, or both. See [Library drift](#library-drift). |
 | `reqs` | list of texts | requirement IDs: not empty, no spaces at the ends, no comma, no line break, each once | The requirements that the connector serves, for example `[REQ-PWR-010]`. See [Requirement IDs](#requirement-ids). |
+| `pigtail` | text | a name of a pigtail colour code: `MIL-STD-681` or a code of `config/types.json` `colour_codes` | The connector has a factory pigtail whose leads follow this colour code by pin number. A wire put on pin *n* gets colour *n* of the code; the rule `pigtail-colour` warns about a wire in another colour. A field of the part: a save to the connector library keeps it, and an add from the library brings it. See [Pigtail colour codes](#pigtail-colour-codes). |
+
+#### Pigtail colour codes
+
+The AIT bench buys micro-D connectors with factory pigtails: each lead is already crimped, and its colour says its pin by the MIL-STD-681 colour code (pin 1 black, pin 2 brown, … pin 11 white with a black stripe, pin 20 white with black and brown stripes). The bench finds a lead by its colour, not by its pin number, so a wrong colour in the drawing makes them cut or solder the wrong lead. Give such a connector its code in the sidecar:
+
+```yaml
+connectors:
+  J1: {pigtail: MIL-STD-681}   # EXAMPLE: a micro-D 9 with a factory pigtail
+```
+
+- **The code.** A code is a list of WireViz colour codes, pin 1 first, in `config/types.json` `colour_codes` ([Your own types](BLOCKS_FORMAT.md#your-own-types)). The shipped `MIL-STD-681` gives pins 1 to 100 as the micro-D makers print it (Glenair, *MIL-STD-681 Color Code Chart for Micro-D Connectors*). A project changes its colours, renames or hides it, or adds its own code of a maker; a team keeps them in its team standard.
+- **The pin.** The place of a pin in the code is its **name read as a whole number**: pin `7` takes colour 7, whatever its place in the WireViz pin list. A pin whose name is not a whole number (`A`, `S1`) has no colour; the rule lists its wire as *not checked*.
+- **The colour.** A lead of several colours is the WireViz colour code of the base colour and its stripes, one after the other (`WHBKBN`: white with black and brown stripes). Standard WireViz knows it and draws a striped wire, so the `.yml` stays pure WireViz (`colors` of the cable); the name of the code stays in the sidecar.
+- **The Workbench** gives a new wire on pin *n* of such a connector colour *n* (a wire drawn on the canvas, Connect pins…, Connect by signal names…, a row typed or pasted into the Wires table without a colour); a wire end moved onto the pin in the Wires table takes the colour too. A colour typed in the same action stays. **Apply pigtail colours** (the Inspector of the connector, or the menu of its block) recolours every wire on it in one undo step, and the status line names the wires it changed. The Inspector field **Pigtail code** offers the codes of the project.
+- **`wires --import`** fills the colour of a row without one (no Colour column, or an empty cell) from the code; the command says how many. The codes are those of `--config` (the shipped `MIL-STD-681` without it).
+- **The rule `pigtail-colour`** (warning) names the wire, the connector and pin, the colour found, the colour of the code and the code. A wire between two pigtail connectors whose codes ask for two colours is one finding that names both. A connector that names a code the project does not have is a finding of its own. `wire-colour` (`colours.json`) leaves a wire on a pigtail pin to `pigtail-colour`: the factory lead cannot follow the colour code of the signals.
+- **The plan.** The *Notes* sheet prints the table of each code that a connector of the harness names: the heading `<code> pigtail colour code`, its source, the connectors that use it and one row per pin (*Pin*, *Color* in words, such as `White/Black/Brown`), up to the highest pin number of those connectors.
 
 #### Inline connectors
 
@@ -212,6 +230,7 @@ WireViz holds the pins of a connector as a list. It does not hold where each con
 
 The text form:
 
+- Write the rows as seen on the mating face of the pin (male) insert, from the front: the pins of a row from left to right (for a circular insert, each ring clockwise from the top). The pin face view of the Workbench mirrors them for the socket face and the wire side. See [See the pin face of a connector](GETTING_STARTED.md#see-the-pin-face-of-a-connector).
 - Separate the rows with `/`. Start at the top of the face (for a circular insert, at the outer ring).
 - Separate the pins of a row with spaces or commas. Write them in their order along the row.
 - Write a run of whole-number pins as `1:11` or `1–11` (an en dash). A run can count down, for example `11:1`. A hyphen `-` is a part of a pin name: `1-11` is the pin named `1-11`, not a run.
@@ -231,6 +250,7 @@ Harness Design Studio never guesses the rows. Without `rows`:
 - The rule `power-return-adjacent` reads the order of the pin list and says that the neighbours across the rows were *not checked*. With `rows`, it reads the face. See [ECSS rules](ECSS_RULES.md).
 - The harness plan has no column *Pin row*. When one connector of the harness has `rows`, the sheet *Pinout* has the last column *Pin row*: the row of each pin, from 1. The cell is empty for a pin in no row and for a connector without `rows`.
 - The wire list of `harness-design-studio wires --export` has no row columns. When one connector has `rows`, it has the columns `From pin row` and `To pin row`. An import does not change the rows. See [harness-design-studio wires](CLI.md#harness-design-studio-wires).
+- The Inspector of the Workbench shows no pin face for the connector: it says *No face rows given*, with **Set rows…**. With `rows`, it draws the face, titled with the side it shows.
 
 When you rename a pin in the Workbench, the pin keeps its place in `rows`.
 
@@ -431,7 +451,7 @@ layout:
 
 The config folder holds the values that the rules need. No tool may invent them. To make the folder, type `harness-design-studio config config`. To use it, give `--config config` to `drc`, `plan` or `export`, or use **Design > Config and parts…** in the Workbench.
 
-The folder has these seven files. Each file holds one JSON object.
+The folder has these seven files, and the optional `workmanship.json`. Each file holds one JSON object.
 
 | File | Contents |
 | --- | --- |
@@ -442,8 +462,9 @@ The folder has these seven files. Each file holds one JSON object.
 | `plan.json` | The settings of the harness plan: the label format. |
 | `naming.json` | The signal map of the project (team signal names and the project names that replace them at a wire import), its role map and how its devices write signal names (line ends, endings, prefixes). |
 | `colours.json` | The colour code of the project: the WireViz colours that a wire of a signal may have (rule `wire-colour`). |
+| `workmanship.json` | Optional. The workmanship reference of each process (crimp, splice, test …), a review list for each splice and joint, and the limits of the rules `joint-wire-count` and `shield-splice-count`. |
 
-The folder can also hold `library.json`: the folder of the connector library. It is optional. `harness-design-studio config` does not write it, but checks it when it is there. See [library.json](#libraryjson). The same holds for `requirements.csv`, the requirement IDs of the project. See [requirements.csv](#requirementscsv). `types.json` holds the own block types, models, interface types, harness kinds and pin terminations of the project (see [Your own types](BLOCKS_FORMAT.md#your-own-types)).
+The folder can also hold `library.json`: the folder of the connector library. It is optional. `harness-design-studio config` does not write it, but checks it when it is there. See [library.json](#libraryjson). The same holds for `requirements.csv`, the requirement IDs of the project. See [requirements.csv](#requirementscsv). `types.json` holds the own block types, models, interface types, harness kinds, pin terminations and pigtail colour codes of the project (see [Your own types](BLOCKS_FORMAT.md#your-own-types)).
 
 **Team standards.** A team keeps its config folder as a standard and starts each project from it: `harness-design-studio standard save NAME` (or **Design > Team standards…**) saves the config files, `types.json`, `library.json`, the kind folders and an inner connector library, but not `requirements.csv`; `standard apply NAME` copies them into the config folder of a project. A config folder that took a standard holds `standard.json`: the name and version of the standard and the hash of each file it took. The rules do not read it. See [harness-design-studio standard](CLI.md#harness-design-studio-standard).
 
@@ -648,7 +669,7 @@ This example is fictitious (EXAMPLE):
 | --- | --- | --- | --- |
 | `signal_colours` | mapping of text to list of texts | a signal-name pattern (`*`, `?`, `[...]`; not empty, no spaces at the ends) to a list of one or more WireViz colour codes, each one time (`RD`, `BK`, `GNYE`: colours of two capital letters that WireViz knows) | A wire whose pin signal at either end matches a pattern must have a colour of its list. Case matters in a pattern. When a signal matches more than one pattern, the colour must be in each list. |
 
-The tool has no built-in colour code. Without the file, when the file is a placeholder, or without `signal_colours`, the rule `wire-colour` is *not checked*. `harness-design-studio config` writes the file as a placeholder. A file of a kind folder (`kinds/FM/colours.json`) replaces the base file for a harness of that kind. The rule compares the colour of the wire as WireViz holds it (`colors`, or the colour of `color_code`).
+The tool has no built-in colour code of signals. Without the file, when the file is a placeholder, or without `signal_colours`, the rule `wire-colour` is *not checked*. A wire on a pin of a connector with a pigtail colour code (sidecar `pigtail`) is left to the rule `pigtail-colour`: see [Pigtail colour codes](#pigtail-colour-codes). `harness-design-studio config` writes the file as a placeholder. A file of a kind folder (`kinds/FM/colours.json`) replaces the base file for a harness of that kind. The rule compares the colour of the wire as WireViz holds it (`colors`, or the colour of `color_code`).
 
 This example is fictitious (EXAMPLE). It is not a colour code of a real project:
 
@@ -661,6 +682,37 @@ This example is fictitious (EXAMPLE). It is not a colour code of a real project:
     "GND": ["BK", "GNYE"],
     "*_P": ["WH", "RD"]
   }
+}
+```
+
+### workmanship.json
+
+`workmanship.json` says which reference the bench follows for each process of a harness: a chapter of a workmanship standard or a work instruction of your team. It is optional: `harness-design-studio config` does not write it, and without it nothing changes (no sheet *Workmanship* in the plan, no input file in the provenance, no release blocker). The file is strict: a value that is not correct is an error that names the key. A file of a kind folder (`kinds/FM/workmanship.json`) replaces the base file for a harness of that kind.
+
+| Key | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `references` | mapping of text to text | process name (not empty, no spaces at the ends) to a reference (a text that is not empty), at least one | The reference of each process. The processes: each pin termination of the project (`crimp`, `solder` and those of `types.json`), `splice`, `joint`, `shield`, `sleeving`, `stripping`, `harness_identification`, `connector_mating`, `test`, and any process of your own (such as `lacing`). |
+| `splice_checks` | list of texts | texts that are not empty, none twice | The review list of each splice and joint, a row each on the sheet *Workmanship*, to tick by hand. |
+| `max_wires_per_joint` | whole number | 1 to 10000 | Rule `joint-wire-count`: the most wire ends (shields too) on one splice or joint. No profile sets it. |
+| `max_shield_wires_per_splice` | whole number | 1 to 10000 | Rule `shield-splice-count`: the most cable shields on one splice; the drain wire is not counted. The profile `nasa-std-8739.4a` writes 4 (NASA-STD-8739.4A 11.3.2). |
+
+- **The sheet *Workmanship*.** When a person has reviewed the file (`"placeholder": false`) and it holds `references`, the harness plan has the sheet *Workmanship* after *Test*. It lists the processes that this harness uses, each with the connectors, splices or cables that use it and its reference: the pin terminations of its connectors, `splice`, `joint`, `shield` (a cable with a shield), `sleeving` (when it has a splice or a joint), `stripping` (when it has a wire on a connector), and always `harness_identification`, `connector_mating` and `test`; then each process of your own in the file. A process of the harness without a reference reads `to fill in`. Then each splice and joint has a block: its termination and its count of wires in the heading, a row with its reference and its *Location*, which always reads `to fill in` (WireViz holds no place along the harness; the bench writes it in), and a row for each item of `splice_checks`, with an empty column *Done*. *Start here* counts the locations with the values for manufacture and the missing references with the other values.
+- **One reference at a time.** `config --set workmanship.references.crimp TEXT` sets one reference, `--set workmanship._sources.references.crimp TEXT` its source. In **Design > Config and parts…** choose `workmanship.references.crimp` (or another process) in **Key**, or `workmanship.references` for all of them as JSON.
+- **The profile.** `config --apply-profile nasa-std-8739.4a` writes the chapter numbers of NASA-STD-8739.4A with Change 2 for each process, its review list for splices and `max_shield_wires_per_splice` 4. It keeps each reference that you wrote. See [The opt-in profile](ECSS_RULES.md#nasa-std-87394a).
+- Save the file in your team standard to start each project with it.
+
+This example is fictitious (EXAMPLE):
+
+```json
+{
+  "placeholder": false,
+  "references": {
+    "crimp": "EXAMPLE WI-12 crimping",
+    "splice": "EXAMPLE WI-14 splices",
+    "lacing": "EXAMPLE WI-20 lacing"
+  },
+  "splice_checks": ["Location marked on the drawing (EXAMPLE)"],
+  "max_wires_per_joint": 6
 }
 ```
 

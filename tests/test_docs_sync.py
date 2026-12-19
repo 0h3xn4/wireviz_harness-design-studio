@@ -366,6 +366,11 @@ def test_rules_doc_lists_the_profile() -> None:
             elif s.key == "partial_load_factor":
                 for k, v in s.value.items():  # type: ignore[attr-defined]
                     assert f"`{k}`: {v:g}" in cells[2]
+            elif s.key.startswith("families."):  # a family: its patterns and ratings
+                assert isinstance(s.value, dict)
+                assert json.dumps(s.value["match"]) in cells[2]
+                for k, v in s.value["ratings"].items():
+                    assert f"`{k}`: {v:g}" in cells[2]
     k_rows = [line for line in whole.splitlines() if line.startswith(("| Wires |", "| K |"))]
     counts, factors = ([c.strip() for c in line.strip("|").split("|")][1:] for line in k_rows)
     assert counts == list(config.BUNDLE_K)

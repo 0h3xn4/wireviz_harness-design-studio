@@ -117,11 +117,21 @@ def _contact(current: float) -> dict[str, object]:
     }
 
 
-def test_contact_current_over_the_derated_rating_is_an_error(tmp_path: Path) -> None:
+def test_contact_current_over_the_derated_rating_is_a_warning(tmp_path: Path) -> None:
     cfg = reviewed(derating={"contact_current_factor": 0.5}, parts=PARTS)
     r = check(tmp_path, meta=_contact(5), config=cfg)
     [f] = hits(r, "current-over-contact")
-    assert f.target == "J1:1" and f.severity == "error" and "allows 3.75 A" in f.message
+    assert f.target == "J1:1" and f.severity == "warning"
+    assert "derated limit of its contact: 3.75 A = 7.5 A x 0.5" in f.message
+    assert "part CT-A" in f.message
+
+
+def test_contact_current_over_the_rating_is_an_error(tmp_path: Path) -> None:
+    cfg = reviewed(derating={"contact_current_factor": 0.5}, parts=PARTS)
+    r = check(tmp_path, meta=_contact(8), config=cfg)
+    [f] = hits(r, "current-over-contact")
+    assert f.target == "J1:1" and f.severity == "error"
+    assert "rating of its contact: 7.5 A (contact_current_a of part CT-A)" in f.message
 
 
 def test_contact_current_at_the_limit_passes(tmp_path: Path) -> None:
@@ -129,7 +139,7 @@ def test_contact_current_at_the_limit_passes(tmp_path: Path) -> None:
     assert hits(check(tmp_path, meta=_contact(3.75), config=cfg), "current-over-contact") == []
 
 
-def test_contact_current_is_not_checked_without_the_factor_or_a_rating(tmp_path: Path) -> None:
+def test_contact_derating_and_unrated_pins_are_not_checked(tmp_path: Path) -> None:
     r = check(tmp_path, meta=_contact(5), config=reviewed(derating={}, parts=PARTS))
     assert any("contact_current_factor is not set" in s for s in skipped(r, "current-over-contact"))
     meta = {"pins": {"J1": {"1": {"current_a": 5}}}}

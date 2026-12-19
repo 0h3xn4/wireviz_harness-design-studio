@@ -24,7 +24,7 @@ Not checked (silence here is not a pass):
   wire-direction: Directions were not checked for 3 net(s) (first: wire C1:1): a pin at an end has no stated direction and its signal name says none
   wire-direction: Directions were not checked for 1 net(s) with an open wire end or fewer than two pins at its ends (first: wire W3:1)
   wire-signal-mismatch: Signal names were not compared for 1 wire(s) that end on a splice or a joint (first: W3:1): the pins beyond the splice are not compared
-  current-over-contact [ECSS-Q-ST-30-11_0140050]: config/derating.json does not exist
+  current-over-contact [ECSS-Q-ST-30-11_0140050]: The derated contact current was not checked (config/derating.json does not exist): set contact_current_factor in config/derating.json; without it only the rating of a contact is checked
   current-over-contact [ECSS-Q-ST-30-11_0140050]: config/parts.json does not exist
   current-over-wire [ECSS-Q-ST-30-11_0140217]: config/derating.json does not exist
   voltage-drop: config/derating.json does not exist

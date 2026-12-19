@@ -17,8 +17,10 @@ How the archive's data maps onto a WireViz harness:
 from __future__ import annotations
 
 from collections import defaultdict
+from fnmatch import fnmatchcase
+from typing import Any
 
-from hds.adapter import WireView
+from hds.adapter import ConnectorView, WireView
 from hds.pin_rows import natural_key
 
 from .context import (
@@ -191,17 +193,57 @@ def _unapproved_parts(ctx: Ctx, out: Out) -> None:
 # ---- currents ------------------------------------------------------------------------------------
 
 
+def _contact_names(ctx: Ctx, c: ConnectorView, pin: str) -> list[str]:
+    """The names that a family of `parts.json` can match for a pin, in order: the pin's sidecar
+    `contact_part`, the connector's WireViz `mpn`, its WireViz `type` and its sidecar `part_id`."""
+    wv = ctx.view.harness.connectors.get(c.id)
+    names = [c.pin(pin).contact_part, getattr(wv, "mpn", None), c.type, c.meta.part_id]
+    return [str(n).strip() for n in names if isinstance(n, str) and n.strip()]
+
+
+def contact_family(
+    families: dict[str, Any], names: list[str], key: str
+) -> tuple[str, float, list[str]] | None:
+    """The first family (in the order of `parts.json`) that has the rating `key` and a pattern
+    (`fnmatch`, case left out) that matches one of `names`: (family, rating, the names of the
+    other families that match too). None when no family matches."""
+    found: list[tuple[str, float]] = []
+    folded = [n.casefold() for n in names]
+    for name, rec in families.items():
+        rating = number(rec["ratings"].get(key))
+        patterns = [str(p).casefold() for p in rec["match"]]
+        if rating is not None and any(fnmatchcase(n, p) for n in folded for p in patterns):
+            found.append((str(name), rating))
+    if not found:
+        return None
+    return found[0][0], found[0][1], [f for f, _r in found[1:]]
+
+
 def _current_over_contact(ctx: Ctx, out: Out) -> None:
+    """Two levels: above the rating of the contact is an error; above the derated limit (the
+    rating x `contact_current_factor`) but not above the rating is a warning. The rating is the
+    one of the contact part (sidecar `contact_part`, else the connector `part_id`) in
+    `parts.json`, else that of the first family of `parts.json` that matches the pin
+    (`contact_family`). Without a usable factor, the rating alone is checked and the report says
+    that the derating was not."""
     loaded = [
         (c, p) for c in ctx.connectors.values() for p in c.pins if c.pin(p).current_a is not None
     ]
     if not loaded:
         out.skip("No pin states a current (sidecar pins.<connector>.<pin>.current_a)")
         return
-    factor = ctx.need(out, "derating", "contact_current_factor")
-    parts = ctx.parts(out)
-    if factor is None or parts is None:
+    factor_value = ctx.value("derating", "contact_current_factor")
+    factor = float(factor_value.value) if factor_value.ok else None
+    if factor is None:
+        out.skip(
+            f"The derated contact current was not checked ({factor_value.reason}): set "
+            "contact_current_factor in config/derating.json; without it only the rating of a "
+            "contact is checked"
+        )
+    parts = ctx.parts(out, families=True)
+    if parts is None:
         return
+    families = ctx.view.config.file("parts").values().get("families") or {}
     key_value = ctx.value("derating", "contact_rating_key")
     key = str(key_value.value) if key_value.ok else "contact_current_a"
     unrated: list[str] = []
@@ -209,21 +251,39 @@ def _current_over_contact(ctx: Ctx, out: Out) -> None:
         meta = c.pin(p)
         part = meta.contact_part or c.meta.part_id
         rating = ctx.rating(parts, part, key)
+        origin = f"part {part}"
         if rating is None:
-            unrated.append(pin_ref(c.id, p))
-            continue
+            family = contact_family(families, _contact_names(ctx, c, p), key)
+            if family is None:
+                unrated.append(pin_ref(c.id, p))
+                continue
+            name, rating, others = family
+            origin = f"family {name}"
+            if others:
+                origin += f", the first of the matching families {and_list([name, *others])}"
         current = abs(float(meta.current_a or 0))
-        limit = rating * float(factor)
-        if exceeds(current, limit):
+        where = f"Pin {p} of {c.id} carries {current:g} A"
+        if exceeds(current, rating):
+            derated = "" if factor is None else f"; derated limit {rating * factor:g} A"
             out.hit(
                 pin_ref(c.id, p),
-                f"Pin {p} of {c.id} carries {current:g} A but its contact ({part}) allows "
-                f"{limit:g} A after derating ({rating:g} A x {float(factor):g})",
+                f"{where}, more than the rating of its contact: {rating:g} A ({key} of "
+                f"{origin}){derated}",
+                "error",
+            )
+        elif factor is not None and exceeds(current, rating * factor):
+            out.hit(
+                pin_ref(c.id, p),
+                f"{where}, more than the derated limit of its contact: {rating * factor:g} A = "
+                f"{rating:g} A x {factor:g} ({key} of {origin}); the rating itself is not "
+                "exceeded",
+                "warning",
             )
     if unrated:
         out.skip(
             f"Contact current was not checked for {and_list(unrated)}: no contact or connector "
-            f"part with the rating {key} in config/parts.json"
+            f"part with the rating {key} in config/parts.json, and no family of parts.json "
+            "(families) matches its contact part, WireViz mpn, WireViz type or part ID"
         )
 
 
@@ -523,8 +583,10 @@ RULES: tuple[Rule, ...] = (
          "the part that parts.json gives as mates_with.", _mate_mismatch),
     Rule("current-over-contact", "error", "Contact current", (Q + "0140050",),
          "An overloaded contact overheats.",
-         "Use a contact with a higher current rating, or split the load over more pins.",
-         _current_over_contact),
+         "Use a contact with a higher current rating, or split the load over more pins. When "
+         "the rating is surprising, check where it comes from (the part or the family named in "
+         "the finding) in `parts.json`. A warning (above the derated limit, not above the "
+         "rating) can be waived with a reason.", _current_over_contact),
     Rule("current-over-wire", "error", "Wire current", (Q + "0140217",),
          "An overloaded wire overheats.", "Choose a larger gauge, or lower the current.",
          _current_over_wire),

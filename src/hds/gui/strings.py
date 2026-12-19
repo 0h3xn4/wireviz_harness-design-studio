@@ -1390,8 +1390,9 @@ WRITE_PROFILE_TIP: Final = (
 )
 PROFILE: Final = "Profile"
 PROFILE_TIP: Final = (
-    "ecss-q-st-30-11c: derating and segregation values of ECSS-Q-ST-30-11C. nasa-std-8739.4a: "
-    "the workmanship references of NASA-STD-8739.4A (with Change 2) in workmanship.json."
+    "ecss-q-st-30-11c: derating and segregation values of ECSS-Q-ST-30-11C. mil-dtl-83513: the "
+    "family Micro-D (MIL-DTL-83513) in parts.json, 3 A per contact. nasa-std-8739.4a: the "
+    "workmanship references of NASA-STD-8739.4A (with Change 2) in workmanship.json."
 )
 IMPORT_PARTS: Final = "Import parts…"
 KEY: Final = "Key"
