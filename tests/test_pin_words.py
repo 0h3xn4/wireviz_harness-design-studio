@@ -122,7 +122,7 @@ def test_a_placeholder_naming_json_gives_the_built_in_words_only(tmp_path: Path)
 
 
 def test_a_team_table_reads_with_its_headings_and_words(tmp_path: Path) -> None:
-    path = tmp_path / "con.csv"
+    path = tmp_path / "team-pins.csv"
     path.write_text(TEAM_TABLE, encoding="utf-8")
     with pytest.raises(DeviceTableError, match="column connector is missing.*--connector"):
         read_device_table(path)
@@ -144,7 +144,7 @@ def test_a_team_table_reads_with_its_headings_and_words(tmp_path: Path) -> None:
 
 
 def test_a_role_cell_comes_before_the_role_of_the_word(tmp_path: Path) -> None:
-    path = tmp_path / "con.csv"
+    path = tmp_path / "team-pins.csv"
     path.write_text("Pinout,Direction,Role\n1,PWR-IN,return\n", encoding="utf-8")
     [c] = read_device_table(path, connector="J1")
     assert (c.pins[0].direction, c.pins[0].role) == ("in", "return")
@@ -153,7 +153,7 @@ def test_a_role_cell_comes_before_the_role_of_the_word(tmp_path: Path) -> None:
 def test_the_command_imports_a_team_table(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    path = tmp_path / "con.csv"
+    path = tmp_path / "team-pins.csv"
     path.write_text(TEAM_TABLE.replace("SHIELD", "STBY"), encoding="utf-8")
     lib = tmp_path / "library"
     lib.mkdir()
