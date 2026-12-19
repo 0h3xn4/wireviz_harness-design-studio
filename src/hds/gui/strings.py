@@ -1318,6 +1318,19 @@ EXPORT_TEXT: Final = (
     "folder of the open harness, the harness is saved first."
 )
 EXPORT_FOLDER: Final = "Export folder"
+# the PDF for the cable maker (roadmap R91): off by default, remembered
+EXPORT_PDF: Final = "PDF for print"
+EXPORT_PDF_TIP: Final = (
+    "Also write <harness>.pdf for the cable maker: the WireViz drawing and the BOM on a fixed "
+    "landscape sheet, with a title frame on every page (title, part number, revision, the own "
+    "fields of the kind, the Git revision, page n of m and the smallest text size). Print it at "
+    "100 % (actual size) on the chosen paper."
+)
+EXPORT_PDF_PAPER: Final = "Paper of the PDF"
+EXPORT_PDF_DONE: Final = (
+    "PDF for print: {name}, {paper} landscape, {pages} page{s}, smallest text {mm} mm. Print it "
+    "at 100 % (actual size)."
+)
 EXPORT: Final = "Export"
 EXPORT_BUSY: Final = "Exporting…"
 EXPORT_RUNNING: Final = "Exporting: {step}…"

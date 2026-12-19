@@ -37,6 +37,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
 from hds.gui.icons import icon
+from hds.gui.pdf_option import PdfOption
 from hds.gui.theme import mark
 from hds.project_export import (
     CURRENT,
@@ -81,10 +82,17 @@ class _ExportJob(QRunnable):
     """`hds.project_export.export_item` for each chosen harness, one after another."""
 
     def __init__(
-        self, relay: _Relay, listing: ProjectListing, items: Sequence[ProjectItem], force: bool
+        self,
+        relay: _Relay,
+        listing: ProjectListing,
+        items: Sequence[ProjectItem],
+        force: bool,
+        pdf: bool = False,
+        paper: str = "A3",
     ) -> None:
         super().__init__()
         self.relay, self.listing, self.items, self.force = relay, listing, list(items), force
+        self.pdf, self.paper = pdf, paper
 
     def run(self) -> None:
         done: list[ItemDone] = []
@@ -98,6 +106,8 @@ class _ExportJob(QRunnable):
                         force=self.force,
                         every=True,  # the person ticked it
                         fresh=True,  # the files may have changed since the list was made
+                        pdf=self.pdf,  # the tick PDF for print (R91)
+                        paper=self.paper,
                     )
                 )
             result: object = done
@@ -162,6 +172,8 @@ class ProjectExportDialog(Dialog):
         self.table.setMinimumHeight(self._rows_height(MIN_ROWS))
         self.table.itemChanged.connect(lambda _item: self._count())
         self.box.addWidget(self.table, 1)
+        self.pdf_option = PdfOption()  # the PDF for the cable maker (R91), as in Export
+        self.box.addWidget(self.pdf_option)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
         # one line per harness of the last export: it scrolls at a large text size
@@ -312,6 +324,7 @@ class ProjectExportDialog(Dialog):
         self._busy_now = on
         self.folder.setEnabled(not on)
         self.table.setEnabled(not on)
+        self.pdf_option.setEnabled(not on)
         if on:
             self.setCursor(Qt.CursorShape.BusyCursor)
         else:
@@ -471,7 +484,8 @@ class ProjectExportDialog(Dialog):
             return None
         self.results = []
         self._set_busy(True)
-        self._pool.start(_ExportJob(self._relay, self.listing, items, force))
+        opt = self.pdf_option
+        self._pool.start(_ExportJob(self._relay, self.listing, items, force, opt.pdf, opt.paper))
         if wait:
             self.wait()
             return self.results

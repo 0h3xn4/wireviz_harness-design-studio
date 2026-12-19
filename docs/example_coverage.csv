@@ -169,7 +169,7 @@ requirements:title,flatsat/config/requirements.csv,Design > Requirements…: the
 cli:render,flatsat/W101.yml,Preview tab; File > Export…,render flatsat/W101.yml -o out
 cli:drc,flatsat/,"Design > Check ECSS rules; File > Project report… (the status of the folder, with the Test results of the exported plans); the head of the System tab (Test results: n of m rows filled in)",drc --project flatsat --release
 cli:plan,flatsat/W204.yml,File > Export… (the harness plan .ods),plan flatsat/W204.yml --config flatsat/config
-cli:export,flatsat/W104.yml,"File > Export…; File > Export project… (every harness of the folder that is not current, the others skipped)",export flatsat/W104.yml --config flatsat/config -o out --release; export --project flatsat -o out
+cli:export,flatsat/W104.yml,"File > Export…; File > Export project… (every harness of the folder that is not current, the others skipped); the tick PDF for print with its paper in both windows (the drawing for the cable maker, flatsat/W101.yml with its logo logo/example-logo.png and its fields)",export flatsat/W104.yml --config flatsat/config -o out --release; export --project flatsat -o out; export flatsat/W101.yml --config flatsat/config -o out --pdf --paper A3
 cli:config,flatsat/config/,Design > Config and parts…,"config flatsat/config --set naming.prefixes '[""RS422""]'"
 cli:import-parts,flatsat/inputs/parts-list.csv,Design > Config and parts…: Import parts…,import-parts flatsat/inputs/parts-list.csv --config flatsat/config
 cli:wires,flatsat/inputs/W104-icd.csv,"the Wires tab (paste a list; copy it out); File > Project report… (connection list, trace, the safe-to-mate sheet Mate and the Chain test through the W204/W205 umbilical pair)",wires --project flatsat --trace trace.csv
@@ -221,8 +221,8 @@ menu:block_diagram,flatsat/system.blocks.yaml,File > Block diagram… (opens the
 menu:close,-,File > Close,
 menu:save,flatsat/W201.yml,File > Save (the logo is copied into logo/),
 menu:save_as,flatsat/W201.yml,File > Save as…,
-menu:export,flatsat/W104.yml,File > Export…,export
-menu:export_project,flatsat/,"File > Export project… (the stale harnesses ticked, one summary)",export --project flatsat
+menu:export,flatsat/W104.yml,"File > Export… (with the tick PDF for print and its paper A2, A3 or A4)",export; export --pdf --paper
+menu:export_project,flatsat/,"File > Export project… (the stale harnesses ticked, one summary; the tick PDF for print)",export --project flatsat; export --project flatsat --pdf
 menu:project_report,flatsat/,File > Project report…,drc --project; wires --project --trace
 menu:quit,-,File > Quit,
 menu:undo,-,"Edit > Undo (editing, no element of its own)",

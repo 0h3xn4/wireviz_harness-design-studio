@@ -136,9 +136,10 @@ def test_the_examples_are_package_data() -> None:
     for pattern in ("examples/*.yml", "examples/*.yaml", "examples/config/*.json"):
         assert f'"{pattern}"' in text
     shipped = {p.relative_to(EXAMPLES).as_posix() for p in EXAMPLES.rglob("*") if p.is_file()}
-    # .svg: the team pictures of a config folder, config/icons/ (R36), and the placeholder
-    # logo of the flatsat; .net: the KiCad netlist of the inputs of the flatsat
-    assert all(p.endswith((".yml", ".yaml", ".json", ".csv", ".svg", ".net")) for p in shipped)
+    # .svg: the team pictures of a config folder, config/icons/ (R36); .png: the placeholder
+    # logo of the flatsat (R91); .net: the KiCad netlist of the inputs of the flatsat
+    suffixes = (".yml", ".yaml", ".json", ".csv", ".svg", ".png", ".net")
+    assert all(p.endswith(suffixes) for p in shipped)
 
 
 def test_open_example_copies_and_opens_it(window: MainWindow, tmp_path: Path) -> None:

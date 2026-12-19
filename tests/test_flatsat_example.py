@@ -150,7 +150,7 @@ def test_the_flatsat_is_an_example_project_and_ships_as_package_data() -> None:
         "config/icons/*.svg",
         "library/*.yml",
         "library/*.yaml",
-        "logo/*.svg",
+        "logo/*.png",
         "inputs/*.csv",
         "inputs/*.net",
         "inputs/tool-format/*.yaml",
@@ -413,7 +413,7 @@ def test_two_exports_of_a_flatsat_harness_are_byte_identical(
         outputs.append(
             {p.relative_to(out).as_posix(): p.read_bytes() for p in sorted(out.rglob("*.*"))}
         )
-        assert (out / "logo" / "example-logo.svg").is_file()  # the logo of the drawing
+        assert (out / "logo" / "example-logo.png").is_file()  # the logo of the drawing
     capsys.readouterr()
     assert outputs[0] == outputs[1]
     assert sorted(FOLDER.rglob("*")) == before, "an export wrote into the flatsat example"

@@ -2,7 +2,7 @@
 metadata:
   title: 'W201 bench: solar array simulator to PCDU, with remote sense (EXAMPLE)'
   pn: W201
-  company: <img src="logo/example-logo.svg" height="40" alt="logo"> EXAMPLE Flatsat Team
+  company: <img src="logo/example-logo.png" height="40" alt="logo"> EXAMPLE Flatsat Team
   description: A harness of the flatsat example project of Harness Design Studio
   notes: 'EXAMPLE data only: fictitious parts and values. Not a real design.'
   authors:
