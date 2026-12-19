@@ -47,6 +47,7 @@ from .library_rules import (
 )
 from .release import WAIVER_RULES, Blocker, ReleaseCheck, release_check
 from .report import (
+    FIRST_TARGETS,
     DrcReport,
     Finding,
     FindingGroup,
@@ -54,6 +55,7 @@ from .report import (
     NotChecked,
     RuleStatus,
     apply_waivers,
+    finding_groups,
 )
 from .req_rules import REQ_RULES, items_with_reqs
 from .review_rules import REVIEW_RULES
@@ -147,6 +149,7 @@ def run_drc(view: HarnessView) -> DrcReport:
 
 __all__ = [
     "ANALYSES",
+    "FIRST_TARGETS",
     "Blocker",
     "RULES",
     "DrcReport",
@@ -167,6 +170,7 @@ __all__ = [
     "changed_side",
     "differences",
     "ends_text",
+    "finding_groups",
     "chain_mates",
     "chain_views",
     "mated_devices",

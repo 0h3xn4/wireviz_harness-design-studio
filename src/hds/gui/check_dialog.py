@@ -23,8 +23,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from hds.drc import release_check, run_drc
-from hds.drc.report import FIRST_TARGETS, finding_groups
+from hds.drc import FIRST_TARGETS, finding_groups, release_check, run_drc
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore

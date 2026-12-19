@@ -254,14 +254,12 @@ class DrcReport:
 
         if self.findings:
             groups = self.groups()
-            head = "Findings:"
+            lines += ["", "Findings:"]
             if any(g.folded for g in groups):
-                head = (
-                    f"Findings (errors first, then the design rules; a group of more than "
-                    f"{SHOW_EACH} warnings of one rule and part or connector is one line, "
-                    "drc --json and the Check window list each):"
+                lines.append(
+                    f"  (more than {SHOW_EACH} warnings of one rule and part or connector are one "
+                    "line; drc --json and the Check window list each)"
                 )
-            lines += ["", head]
             for g in groups:
                 if g.folded:
                     lines.append(f"  {g.line()}{req(g.findings[0].requirement)}")

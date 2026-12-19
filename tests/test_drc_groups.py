@@ -51,7 +51,7 @@ def test_a_large_group_of_warnings_is_one_line_of_the_text_report(tmp_path: Path
         "first: Cable W1 has no length: the BOM orders 0 m of it and the cut list has no length "
         "to cut"
     ]
-    assert "drc --json and the Check window list each" in text
+    assert "drc --json and the Check window list each" in text and "\nFindings:\n" in text
 
 
 def test_a_small_group_and_errors_are_listed_one_by_one(tmp_path: Path) -> None:

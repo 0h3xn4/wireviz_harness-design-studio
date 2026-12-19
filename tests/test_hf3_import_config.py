@@ -90,8 +90,9 @@ def test_the_command_line_still_gives_code_3_and_says_the_lengths_were_not_writt
     assert "not written" in text and "length-missing" in text
     assert "WireViz reads them in metres" not in text
     with redirect_stdout(io.StringIO()) as drc:
-        main(["drc", str(out)])
-    assert f"length-missing {CABLE}" in drc.getvalue()
+        main(["drc", str(out), "--json"])
+    found = json.loads(drc.getvalue())["findings"]  # the text report folds a long group
+    assert ("length-missing", CABLE) in {(f["rule_id"], f["target"]) for f in found}
 
 
 # ---- HF3-21 ------------------------------------------------------------------------------------

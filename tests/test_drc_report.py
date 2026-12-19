@@ -138,6 +138,7 @@ def test_the_report_is_json_ready_and_stable(tmp_path: Path) -> None:
         "ok",
         "counts",
         "findings",
+        "groups",
         "waived",
         "ignored_waivers",
         "not_checked",
