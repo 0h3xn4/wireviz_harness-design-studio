@@ -114,6 +114,8 @@ PUBLIC = {
     "hds.block_outputs": {"hds.block_outputs"},
     "hds.library": {"hds.library"},
     "hds.tool_import": {"hds.tool_import"},
+    # the split modules of R108
+    "hds.config": {"hds.config"},
 }
 CORE_FORBIDDEN = ("PySide6", "argparse", "hds.gui", "hds.cli")
 CORE = sorted(n for n in MODULES if C.layer(n) < C.layer("hds.cli"))
@@ -634,6 +636,7 @@ SPLIT_PACKAGES = {
     ),
     "hds.library": ("reading", "writing", "device_data", "device_import"),
     "hds.tool_import": ("reading", "building", "reimport_merge", "batch", "templates"),
+    "hds.config": ("base", "labels", "checks", "library_config", "loading", "edits"),
 }
 SPLIT_MODULES = [f"{p}.{m}" for p, chain in SPLIT_PACKAGES.items() for m in chain]
 
