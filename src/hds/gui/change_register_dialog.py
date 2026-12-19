@@ -16,7 +16,11 @@ is a table of these columns:
 - *Suggest from Git…* asks for a Git tag or revision (the newest tag first) and adds a row whose
   text names what changed in the harness since then (`hds.change_register.suggest_from_git`,
   the unsaved document counts as it is); it writes only when asked, and the person reads the
-  text and changes it.
+  text and changes it; in a folder that is not in a Git repository it asks nothing and says so.
+
+*What changed* takes the free width and wraps its words; the line above the table names the
+WireViz revisions that the plan's Change_Register prints before these rows (read only here);
+the window made small keeps three rows in sight (visual audit 5).
 
 Each change is one step of the harness undo (Ctrl+Z in the window too) and is kept with File >
 Save, as every other edit of the harness. A value the sidecar refuses (a version twice, a day not
@@ -33,7 +37,8 @@ from __future__ import annotations
 import datetime
 import re
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHeaderView, QInputDialog, QPushButton, QWidget
@@ -47,17 +52,21 @@ from hds.change_register import (
     suggest_from_git,
 )
 from hds.config import CHANGE_VERSION_DEFAULT
-from hds.git_show import git_show, git_tags
+from hds.git_show import git_show, git_tags, git_work_tree
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.cell_table import CellModel, CellTable, Hints
 from hds.gui.commands import DocStore
-from hds.gui.dialogs import Dialog, _button_row, note_label, widen
+from hds.gui.dialogs import Dialog, NoteLabel, _button_row, note_label, widen
 from hds.meta import Change, MetaError
 from hds.yaml_writer import HarnessDoc
 
 WIDTH = len(COLUMNS)
-VERSION, DATE, BY, TEXT = 0, 1, 2, 3
+VERSION, DATE, BY, TEXT, REVISION, SHEETS = range(6)
+FIT = (VERSION, DATE, REVISION)  # as wide as their values
+SHARED = (BY, SHEETS)  # a share of the width, their words wrap
+SHARE = 14  # characters: the widest *By* and *Sheets* start
+LEAST_ROWS = 3  # the rows the window made small keeps in sight
 #: the columns that show `to fill in` when empty: the plan asks for them
 ASKED = (DATE, BY, TEXT)
 _PATH = re.compile(r"changes\[(\d+)\]\.(\w+)")
@@ -74,6 +83,31 @@ def readable(error: str) -> str:
 
     text = _PATH.sub(name, error)
     return re.sub(r"changes\[(\d+)\]", lambda m: f"Row {int(m.group(1)) + 1}", text)
+
+
+class _Outcome(NoteLabel):
+    """The outcome line under the table: while it is empty it keeps no room, so that the table
+    reaches down to the buttons (VIS5-13). The rows do not move when a text comes: the line is
+    under them."""
+
+    def _keep_room(self, keep: bool) -> None:
+        super()._keep_room(False)
+
+
+def wireviz_revisions(data: Mapping[str, Any]) -> list[str]:
+    """The revisions of WireViz `metadata.revisions` of the harness `data`, in the order of the
+    file, each as `A (2026-12-15: First issue)` (the parts that are given): the sheet
+    Change_Register of the plan prints them before the rows of the register (VIS5-12)."""
+    metadata = data.get("metadata")
+    raw = metadata.get("revisions") if isinstance(metadata, Mapping) else None
+    if not isinstance(raw, Mapping):
+        return []
+    out: list[str] = []
+    for key, value in raw.items():
+        rec = value if isinstance(value, Mapping) else {"changelog": value}
+        parts = [" ".join(str(rec[k]).split()) for k in ("date", "changelog") if rec.get(k)]
+        out.append(f"{key} ({': '.join(parts)})" if parts else str(key))
+    return out
 
 
 class ChangeRegisterDialog(Dialog):
@@ -104,12 +138,10 @@ class ChangeRegisterDialog(Dialog):
         self.table = CellTable(model, S.CHG_TABLE, on_paste=self.paste, fit_rows=12)
         self.table.widest_column = 50
         self.table.widest_table = 110
-        header = self.table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        header.setStretchLastSection(True)
+        self._lay_out_columns()
         self.table.selectionModel().currentChanged.connect(lambda *_a: self._update_buttons())
         self.box.addWidget(self.table, 1)
-        self.outcome = note_label()
+        self.outcome = _Outcome()
         self.box.addWidget(self.outcome)
         self.add_button = QPushButton(S.CHG_ADD)
         self.add_button.setToolTip(S.CHG_ADD_TIP)
@@ -129,9 +161,55 @@ class ChangeRegisterDialog(Dialog):
         # (`hds.gui.window_base.HARNESS_WINDOWS`)
         store.changed.connect(self.refresh)
         store.path_changed.connect(self.refresh)
+        store.path_changed.connect(self._fit_columns)
         name_controls(self)
         self.refresh()
+        self._fit_columns()
         widen(self, 120)
+
+    def _lay_out_columns(self) -> None:
+        """*What changed* takes the free width and wraps its words, each row as high as its
+        lines; *Version*, *Date* and *Revision* are as wide as their values; *By* and *Sheets*
+        get a share the person can drag (`_fit_columns`), their words wrap too. The header text
+        stays whole; the in-place editor is as wide as its column (VIS5-01: *What changed* was
+        100 px, the header cut, the editor 12 characters, and *Sheets* took the free width)."""
+        table = self.table
+        table.setWordWrap(True)
+        header = table.horizontalHeader()
+        header.setStretchLastSection(False)
+        header.setMinimumSectionSize(header.fontMetrics().averageCharWidth() * 6)
+        for column in range(WIDTH):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
+        for column in FIT:
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(TEXT, QHeaderView.ResizeMode.Stretch)
+        rows = table.verticalHeader()
+        rows.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        rows.sectionResized.connect(lambda *_a: self._keep_rows_in_sight())
+        self._keep_rows_in_sight()
+
+    def _keep_rows_in_sight(self) -> None:
+        """The table is never lower than its header and its first `LEAST_ROWS` rows (a row of
+        wrapped text counts up to two lines), so the window made small keeps three rows in
+        sight (VIS5-13: it shrank to one row and a half)."""
+        table = self.table
+        one = table.verticalHeader().defaultSectionSize()
+        count = min(LEAST_ROWS, table.cells.rowCount())
+        heights = [min(table.rowHeight(r), 2 * one) for r in range(count)]
+        heights += [one] * (LEAST_ROWS - count)
+        least = sum(heights) + table.horizontalHeader().sizeHint().height()
+        least += 2 * table.frameWidth()
+        if least != table.minimumHeight():
+            table.setMinimumHeight(least)
+
+    def _fit_columns(self) -> None:
+        """*By* and *Sheets* as wide as their header and values, at most `SHARE` characters (a
+        longer value wraps); set for each harness, so a column the person dragged stays."""
+        header = self.table.horizontalHeader()
+        most = self.table.fontMetrics().averageCharWidth() * SHARE
+        for column in SHARED:
+            need = max(self.table.sizeHintForColumn(column), header.sectionSizeHint(column))
+            header.resizeSection(column, min(need, max(most, header.sectionSizeHint(column))))
 
     # ---- the table --------------------------------------------------------------------------
     @property
@@ -161,6 +239,9 @@ class ChangeRegisterDialog(Dialog):
             line = S.CHG_HARNESS_ONE.format(name=name)
         else:
             line = S.CHG_HARNESS.format(name=name, n=len(changes), latest=changes[-1].version)
+        revisions = wireviz_revisions(self.store.doc.data)
+        if revisions:
+            line += ". " + S.CHG_REVISIONS.format(revisions="; ".join(revisions))
         self.harness_label.setText(line)
         self._update_buttons()
 
@@ -298,6 +379,9 @@ class ChangeRegisterDialog(Dialog):
         if shutil.which("git") is None:
             self.outcome.setText(S.CHG_NO_GIT)
             return None
+        if not git_work_tree(path.parent):  # not the raw "fatal: not a git repository" (VIS5-11)
+            self.outcome.setText(S.CHG_NOT_IN_GIT)
+            return None
         tags = [t for t in git_tags(path.parent) if self._has_file(t)]
         label = S.CHG_ASK_LABEL if tags else S.CHG_ASK_LABEL_NO_TAGS
         got, ok = QInputDialog.getItem(self, S.CHG_ASK_TITLE, label, tags or ["HEAD"], 0, True)
@@ -325,6 +409,9 @@ class ChangeRegisterDialog(Dialog):
                 return None
         if path is None:
             self.outcome.setText(S.CHG_NEEDS_SAVED)
+            return None
+        if shutil.which("git") is not None and not git_work_tree(path.parent):
+            self.outcome.setText(S.CHG_NOT_IN_GIT)
             return None
         try:
             now = self._view()
