@@ -44,7 +44,7 @@ from hds.blocks import (
 )
 from hds.gui import strings as S
 from hds.gui.block_canvas import kind_of, name_of
-from hds.gui.block_fields import FieldRows, ReqCompleter, unknown_reqs_text
+from hds.gui.block_fields import FieldRows, ReqCompleter, TypeBox, unknown_reqs_text
 from hds.gui.dialogs import note_label
 from hds.vocabulary import FieldDef
 
@@ -115,7 +115,8 @@ class SeveralPage(QWidget):
         form.addRow(self.hint)
         self.mixed = note_label(S.MULTI_ONLY_SHARED)
         form.addRow(self.mixed)
-        self.type = QComboBox()
+        self.type = TypeBox()
+        self.type.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.type.setToolTip(S.BLK_TYPE_TIP)
         form.addRow(S.BLK_TYPE, self.type)
         self.models_box = QWidget()

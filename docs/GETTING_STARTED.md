@@ -800,7 +800,7 @@ Three checks of the plan come from what your team writes, never from values buil
 
 ### Bring back a list changed in a spreadsheet
 
-Systems engineers often review the unit and interface lists in a spreadsheet. **Diagram > Export list…** writes them (`.ods` or `.csv`); change names, types, models, requirement IDs or own fields there, then choose **Diagram > Import list…** and pick the file. The window lists every change first (added, changed, renamed, what stays, each row or cell it could not read, and the harnesses that build a link that moves), and **Import** writes it as one undo step, with a `.bak` copy. Nothing is removed unless you tick it, and subsystems are never removed. On the command line: `harness-design-studio blocks import-list interfaces.ods harnesses --dry-run`. See [Import a changed list](BLOCKS_FORMAT.md#import-a-changed-list).
+Systems engineers often review the unit and interface lists in a spreadsheet. **Diagram > Export list…** writes them (`.ods` or `.csv`); change names, types, models, requirement IDs or own fields there, then choose **Diagram > Import list…** and pick the file. The window lists every change first (added, changed, renamed, what stays, each row or cell it could not read, and the harnesses that build a link that moves), and **Import** writes it as one undo step, with a `.bak` copy. Nothing is removed unless you tick it, and subsystems are never removed. When the list renames a block that harness sidecars name, **Rename and change the sidecars too** renames it there too, in the same undo step. On the command line: `harness-design-studio blocks import-list interfaces.ods harnesses --dry-run`. See [Import a changed list](BLOCKS_FORMAT.md#import-a-changed-list).
 
 ### See what the harnesses implement
 

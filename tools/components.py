@@ -362,6 +362,30 @@ IO: dict[str, tuple[str, str]] = {
         "The JSON files of the config folder; the edit of one key",
         "`Config`; a new folder of placeholder files; the opt-in profile; the edited file",
     ),
+    "hds.config.base": (
+        "One value of a config file",
+        "The file names, `ConfigError`, `Config`, the rule profiles, a checked value",
+    ),
+    "hds.config.labels": (
+        "The label format, cover fields and colour codes of the config; a connector",
+        "The connector label text, the cover texts, the signal colours",
+    ),
+    "hds.config.value_checks": (
+        "The keys and values of a config file",
+        "What each file may hold (`CHECKS`), family problems, plan numbers, project kinds",
+    ),
+    "hds.config.library_config": (
+        "`config/library.json`",
+        "The library folder, its KiCad settings, the entry files, the JSON schema",
+    ),
+    "hds.config.loading": (
+        "The JSON files of the config folder (and its kind folders)",
+        "`Config`; the problems of the files; the team values of the rules and the plan",
+    ),
+    "hds.config.edits": (
+        "The config folder; the edit of one key",
+        "A new folder of placeholder files; the opt-in profile; the edited file; the JSON schema",
+    ),
     "hds.diff": (
         "Two harnesses (files, or a file of a Git revision) with their sidecars",
         "The added, removed and changed objects, as text or JSON",

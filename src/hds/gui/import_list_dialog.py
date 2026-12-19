@@ -6,7 +6,10 @@ changes** or **Cancel**. Nothing changes before the person has seen the list.
 
 *Remove what the file does not list* is off when the dialog opens, so that an old copy of the
 list does not take newer blocks and interfaces away; ticking it shows each removal in the list
-before anything changes. Esc is *Cancel*.
+before anything changes. *Rename and change the sidecars too* shows only when the list renames a
+block that harness sidecars name (`mates_device`): on (as it opens), the block is renamed and
+the sidecars with it in the same step, as the rename in the Properties does; off, the old block
+stays (HF6-11). Esc is *Cancel*.
 
 The dialog is a modal `QDialog` (`hds.gui.block_dialogs._Ask`, as New harness… and Add
 copies…), not an `hds.gui.dialogs.Dialog`: those never block, and their `exec` raises, which
@@ -31,10 +34,13 @@ LINE_CHARS = 90
 
 
 class ImportListDialog(_Ask):
-    """The changes of an import, with the choice to remove what the file does not list.
-    `plan(remove)` gives the import for the choice; `chosen` is the import shown now."""
+    """The changes of an import, with the choice to remove what the file does not list and to
+    carry renames into the sidecars. `plan(remove, carry)` gives the import for the choices;
+    `chosen` is the import shown now."""
 
-    def __init__(self, plan: Callable[[bool], ListImport], parent: QWidget | None = None) -> None:
+    def __init__(
+        self, plan: Callable[[bool, bool], ListImport], parent: QWidget | None = None
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle(S.IMPORT_LIST_TITLE)
         theme = current_theme()
@@ -43,7 +49,7 @@ class ImportListDialog(_Ask):
         self.box.setContentsMargins(gap, gap, gap, gap)
         self.box.setSpacing(theme.space(12))
         self.plan = plan
-        self.chosen = plan(False)
+        self.chosen = plan(False, True)
         self.head = note_label("")
         self.box.addWidget(self.head)
         self.changes = QPlainTextEdit()
@@ -60,6 +66,13 @@ class ImportListDialog(_Ask):
         self.remove.setChecked(False)
         self.remove.toggled.connect(self._replan)
         self.box.addWidget(self.remove)
+        self.carry = QCheckBox(S.IMPORT_LIST_CARRY)
+        self.carry.setObjectName("import_list_carry")
+        self.carry.setToolTip(S.IMPORT_LIST_CARRY_TIP)
+        self.carry.setChecked(True)
+        self.carry.setVisible(self.chosen.files is not None)  # only when a rename needs it
+        self.carry.toggled.connect(self._replan)
+        self.box.addWidget(self.carry)
         self.apply_button = QPushButton(S.IMPORT_LIST_APPLY)
         self.apply_button.setObjectName("import_list_apply")
         self.apply_button.clicked.connect(self.accept)
@@ -70,8 +83,8 @@ class ImportListDialog(_Ask):
         self._fill()
         name_controls(self)
 
-    def _replan(self, remove: bool) -> None:
-        self.chosen = self.plan(remove)
+    def _replan(self, _on: bool) -> None:
+        self.chosen = self.plan(self.remove.isChecked(), self.carry.isChecked())
         self._fill()
 
     def _fill(self) -> None:
@@ -82,7 +95,7 @@ class ImportListDialog(_Ask):
         self.apply_button.setDefault(r.changed)
 
 
-def ask_import(parent: QWidget, plan: Callable[[bool], ListImport]) -> ListImport | None:
+def ask_import(parent: QWidget, plan: Callable[[bool, bool], ListImport]) -> ListImport | None:
     """The import to apply after the person saw its changes (None: Cancel or Esc)."""
     dialog = ImportListDialog(plan, parent)
     if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.chosen.changed:

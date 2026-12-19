@@ -684,15 +684,17 @@ class EditorActions(DiagramFileCommands):
             keys = [item_key("interface", i) for i in ids]  # named in the list (HF4-17)
             return {i: tuple(hs) for i, hs in self.built_links(keys).items()}
 
-        result = self.ask_import_list(
-            lambda remove: plan_import(before, rows, self.folder, remove, built)
-        )
+        def plan(remove: bool, carry: bool = True) -> ListImport:
+            return plan_import(before, rows, self.folder, remove, built, carry)
+
+        result = self.ask_import_list(plan)
         if result is None:
             return False
         done = self.apply(
             lambda _d: result.after,
             S.BLK_UNDO_IMPORT_LIST.format(file=source.name),
             [item_key("block", n) for n in result.added],
+            files=result.files,  # a rename carried into the sidecars (HF6-11)
         )
         if done:
             text = S.BLK_IMPORT_LIST_DONE.format(file=source.name, counts=result.counts())
@@ -700,9 +702,9 @@ class EditorActions(DiagramFileCommands):
         self.canvas.setFocus()  # not a combo of the toolbar: Delete acts on the diagram (HF5-08)
         return done
 
-    def ask_import_list(self, plan: Callable[[bool], ListImport]) -> ListImport | None:
+    def ask_import_list(self, plan: Callable[[bool, bool], ListImport]) -> ListImport | None:
         """The import to apply after the person saw its changes (None: Cancel)."""
-        result = plan(False)
+        result = plan(False, True)
         if not result.changed and not result.notes:
             self.show_message(S.BLK_IMPORT_LIST_NOTHING.format(file=result.source.name))
             return None

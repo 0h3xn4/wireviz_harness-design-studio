@@ -40,7 +40,7 @@ def _level(p: Point, q: Point) -> float:
     return abs(q[0] - p[0]) - abs(q[1] - p[1])
 
 
-Jumps = dict[tuple[int, int], list[tuple[float, float]]]  # (line, run) -> [(along, radius)]
+JumpPlaces = dict[tuple[int, int], list[tuple[float, float]]]  # (line, run) -> [(along, radius)]
 Crossing = tuple[tuple[int, int, float, float], tuple[int, int, float, float], Point]
 
 
@@ -102,12 +102,12 @@ def _crossings(lines: Sequence[Sequence[Point]]) -> list[Crossing]:
     return out
 
 
-def _find_jumps(lines: Sequence[Sequence[Point]], dashed: Sequence[bool] = ()) -> Jumps:
+def _find_jumps(lines: Sequence[Sequence[Point]], dashed: Sequence[bool] = ()) -> JumpPlaces:
     """The jumps of the lines: at each crossing a solid line jumps over a dashed one (a jump
     could fall into a gap of the dashes); else the more level run jumps (a horizontal run over
     a vertical one; of two alike the later line). The other one jumps when the jump does not
     fit between the corners of that run."""
-    jumps: Jumps = {}
+    jumps: JumpPlaces = {}
 
     def gaps(line: int) -> bool:
         return line < len(dashed) and dashed[line]

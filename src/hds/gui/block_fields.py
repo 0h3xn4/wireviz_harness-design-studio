@@ -32,8 +32,10 @@ from PySide6.QtCore import (
     QStringListModel,
     Qt,
 )
+from PySide6.QtGui import QKeyEvent, QWheelEvent
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QCompleter,
     QDialog,
     QDialogButtonBox,
@@ -607,3 +609,35 @@ class FieldsDialog(Dialog):
             ),
             None,
         )
+
+
+class TypeBox(QComboBox):
+    """The Type choice of a block or a link: an arrow key opens its list instead of changing the
+    type at once, and the wheel changes nothing while the box has no focus (HF6-09). After Enter
+    on the canvas, the name and Tab, the arrow keys meant to move the block changed its planned
+    type without a word."""
+
+    STEPS = (
+        Qt.Key.Key_Up,
+        Qt.Key.Key_Down,
+        Qt.Key.Key_Left,
+        Qt.Key.Key_Right,
+        Qt.Key.Key_PageUp,
+        Qt.Key.Key_PageDown,
+        Qt.Key.Key_Home,
+        Qt.Key.Key_End,
+    )
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt)
+        if event.key() in self.STEPS and not event.modifiers():
+            if event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+                self.showPopup()  # the list: the person sees the types and picks one
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802 (Qt)
+        if not self.hasFocus():
+            event.ignore()  # the Properties scroll; the type stays
+            return
+        super().wheelEvent(event)
