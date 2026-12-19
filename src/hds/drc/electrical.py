@@ -13,9 +13,16 @@ connectors; a whole-connector mate (`==>`) pairs no pins and is not checked.
                      (`config/segregation.json` `level_pairs_to_separate`)
   power-return-short  a net (through pins, splices and joints) that joins a pin of role power
                      with a pin of role return, ground or signal_ground (sidecar roles only)
+  joint-unmarked     a box connector that looks like a solder joint (a WireViz type or subtype
+                     with "solder joint" or "splice", or pins that are all IN<n> and OUT<n>)
+                     without the sidecar `joint`: its nets stop at its pins, so
+                     power-return-short lists it as not checked (HF6-05)
   wire-direction     a net that joins two outputs, or only inputs; a passive pin (sidecar
                      direction `passive`, a contact of a switch or a loop) never drives, so it
-                     is no output and a net with one is never "only inputs" (R104 TPL-14)
+                     is no output and a net with one is never "only inputs" (R104 TPL-14). The
+                     pins of one box connector with the same signal name are one output (two
+                     contacts of a supply in parallel), and a net with a pin of role return,
+                     ground or signal_ground is not judged for two outputs (HF6-02)
   wire-signal-mismatch  a wire whose two end pins both have a signal name, and the names are
                      neither the same nor the two ends of one line (UART_TX and UART_RX): a
                      crossed pair or a row shifted by one; and a net through a splice or a
@@ -43,10 +50,11 @@ reading is a WARNING, which a waiver can accept.
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Sequence
 
-from hds.adapter import WireView
+from hds.adapter import ConnectorView, WireView
 from hds.pin_rows import natural_key
 from hds.signal_names import device_key, naming_hint, partner_relation
 
@@ -307,7 +315,46 @@ def _role_pins(ctx: Ctx, nodes: list[Node]) -> str:
     return _some(shown)
 
 
+# A box connector that looks like a solder joint (HF6-05): a WireViz type or subtype that names a
+# solder joint or a splice, or pins that are all IN<n> and OUT<n> (at least one of each).
+_JOINT_WORDS = re.compile(r"solder\s*joint|splice", re.IGNORECASE)
+_JOINT_PIN = re.compile(r"(IN|OUT)\d*", re.IGNORECASE)
+
+
+def looks_like_joint(c: ConnectorView) -> bool:
+    """True when the box connector `c` (not a splice, not a joint) looks like a solder joint by
+    its WireViz type or subtype, or by its pin names (IN1, IN2, OUT1 ...), but has no sidecar
+    `joint`: the rules then take it for a box connector and stop its nets at its pins."""
+    if c.is_splice or c.meta.joint is not None:
+        return False
+    if any(_JOINT_WORDS.search(t or "") for t in (c.type, c.subtype)):
+        return True
+    names = [str(p).strip() for p in c.pins]
+    if len(names) < 2 or not all(_JOINT_PIN.fullmatch(n) for n in names):
+        return False
+    kinds = {n.upper().startswith("IN") for n in names}
+    return kinds == {True, False}
+
+
+def unmarked_joints(ctx: Ctx) -> list[str]:
+    """The box connectors that look like a solder joint and are not marked as one (natural
+    order)."""
+    return sorted(
+        (cid for cid, c in ctx.connectors.items() if looks_like_joint(c)), key=natural_key
+    )
+
+
 def _power_return_short(ctx: Ctx, out: Out) -> None:
+    unmarked = unmarked_joints(ctx)
+    if unmarked:  # the nets stop at their pins: a short through one is not seen (HF6-05)
+        one = len(unmarked) == 1
+        out.skip(
+            f"{and_list(unmarked)} "
+            + ("looks like a solder joint but is not marked as one" if one else
+               "look like solder joints but are not marked as joints")
+            + " (sidecar joint: true; Inspector: Treat as solder joint), so no net through "
+            + ("it" if one else "them") + " was checked (see joint-unmarked)"
+        )  # fmt: skip
     any_power = False
     for net in ctx.nets():
         power = [e for e in net.ends if _role(ctx, e) == "power"]
@@ -352,6 +399,20 @@ def skip_open_nets(out: Out, skipped: list[Net], what: str) -> None:
         )
 
 
+def _output_key(ctx: Ctx, node: Node) -> tuple[str, str]:
+    """What counts as one output: the pins of one box connector with the same signal name are
+    one output wired in parallel (two contacts of one supply, HF6-02); else each pin."""
+    cid, pin = node
+    sig = ctx.signal(node)
+    return (str(cid), f"signal {sig}") if sig else (str(cid), f"pin {pin}")
+
+
+def _return_net(ctx: Ctx, net: Net) -> bool:
+    """A net with a pin of role return, ground or signal_ground: a return is meant to collect
+    the returns of many loads, so its pins are not judged as outputs (HF6-02)."""
+    return any(_role(ctx, e) in SHORT_ROLES for e in net.ends)
+
+
 def _wire_direction(ctx: Ctx, out: Out) -> None:
     unknown: list[str] = []
     skipped: list[Net] = []
@@ -362,7 +423,10 @@ def _wire_direction(ctx: Ctx, out: Out) -> None:
         dirs = [(e, ctx.direction(e)) for e in net.ends]
         values = [d.value for _e, d in dirs]
         outs = [(e, d) for e, d in dirs if d.value == "out"]
-        if len(outs) >= 2:
+        if _return_net(ctx, net):
+            outs = []  # the returns of the loads meet here (HF6-02)
+        drivers = {_output_key(ctx, e) for e, _d in outs}
+        if len(drivers) >= 2:
             severity = "error" if sum(d.stated for _e, d in outs) >= 2 else "warning"
             what = and_list([_dir_text(ctx, e, d) for e, d in outs])
             out.hit(
@@ -387,6 +451,23 @@ def _wire_direction(ctx: Ctx, out: Out) -> None:
             "a pin at an end has no stated direction and its signal name says none"
         )
     skip_open_nets(out, skipped, "Directions were")
+
+
+def _joint_unmarked(ctx: Ctx, out: Out) -> None:
+    for cid in unmarked_joints(ctx):
+        c = ctx.connectors[cid]
+        why = (
+            f"its type {c.type or c.subtype}"
+            if _JOINT_WORDS.search(f"{c.type or ''} {c.subtype or ''}")
+            else f"its pins {_some([str(p) for p in c.pins])}"
+        )
+        out.hit(
+            cid,
+            f"{cid} looks like a solder joint ({why}) but is not marked as one (sidecar joint: "
+            "true; Inspector: Treat as solder joint). The rules take it for a box connector: "
+            "power-return-short and wire-direction do not see the nets through it, and the plan "
+            "puts it on an end",
+        )
 
 
 def _whole_mates(ctx: Ctx, out: Out, what: str) -> None:
@@ -700,6 +781,13 @@ ELECTRICAL_RULES: tuple[Rule, ...] = (
          "wires, is enough.",
          "Move the wire to the pin of the right role, or correct the role of the pin in the "
          "sidecar (pins.<connector>.<pin>.role).", _power_return_short, basis=GOOD_PRACTICE),
+    Rule("joint-unmarked", "warning", "Solder joints not marked as joints", (),
+         "A solder joint written in plain WireViz without the sidecar flag is taken for a box "
+         "connector: a short of power to return through it passes, and the plan treats it as "
+         "a connector at an end.",
+         "Mark the connector as a solder joint (sidecar joint: true; Inspector: Treat as solder "
+         "joint), or set joint: false in the sidecar when it really is a connector; waive the "
+         "warning with a reason otherwise.", _joint_unmarked, basis=GOOD_PRACTICE),
     Rule("wire-direction", "error", "Directions of wires", (),
          "Two outputs on one wire drive against each other, and two inputs have nothing to drive "
          "them.",
