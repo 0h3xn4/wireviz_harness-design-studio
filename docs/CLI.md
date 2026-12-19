@@ -253,8 +253,8 @@ The command prints `wrote <path>`. With a config folder, it then prints the conf
 ## harness-design-studio export
 
 ```
-harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--pdf [--paper A2|A3|A4]] file
-harness-design-studio export --project DIR [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--all] [--pdf [--paper A2|A3|A4]]
+harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--pdf [--paper A2|A3|A4]] [--overview-pdf] file
+harness-design-studio export --project DIR [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--all] [--pdf [--paper A2|A3|A4]] [--overview-pdf]
 ```
 
 Makes all outputs in one step: the WireViz outputs, the harness plan, the rule report and the provenance file. With `--project DIR`, it does so for every harness of a folder whose outputs are not current (see [Export every harness of a folder](#export-every-harness-of-a-folder)).
@@ -271,6 +271,7 @@ Makes all outputs in one step: the WireViz outputs, the harness plan, the rule r
 | `--all` | Only with `--project`. Export the harnesses whose outputs are current too. |
 | `--pdf` | Also write `<stem>.pdf`, the drawing for the cable maker on a fixed sheet (see [The PDF for print](#the-pdf-for-print)). Off by default. Not with `--check` (code `2`). With `--project`, a current harness whose last export made no PDF is exported. |
 | `--paper A2\|A3\|A4` | The landscape sheet of the PDF. Default: `A3`. Only with `--pdf` (code `2`). |
+| `--overview-pdf` | Also write the connection overview `<stem>.overview.pdf` (see [The connection overview](#the-connection-overview)), and name it in H7 of the harness sheet of the plan. Off by default. Not with `--check` (code `2`). With `--project`, a current harness whose last export made no overview is exported. An export without it warns when the folder holds a `<stem>.overview.pdf` of an earlier export. |
 
 Outputs (`<stem>` is the name of the `.yml` file without its extension):
 
@@ -284,8 +285,21 @@ Outputs (`<stem>` is the name of the `.yml` file without its extension):
 | `<stem>.drc.json` | Harness Design Studio: the rule report as JSON |
 | `<stem>.provenance.json` | Harness Design Studio: the provenance of the outputs (see [Provenance](#provenance)) |
 | `<stem>.pdf` | Only with `--pdf`: the WireViz drawing and BOM rows on a print sheet with a title frame (see [The PDF for print](#the-pdf-for-print)) |
+| `<stem>.overview.pdf` | Harness Design Studio, only with `--overview-pdf`: the connection overview (see [The connection overview](#the-connection-overview)) |
 
 The command prints `wrote <path>` for each file and then, with a config folder, the config files that it used. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`; the provenance file records it (see [Provenance](#provenance)).
+
+### The connection overview
+
+With `--overview-pdf`, the export writes `<stem>.overview.pdf`: one A3 landscape page with the harness as AIT plans it, the same picture as **View > Connection overview** of the Workbench.
+
+- One box per connector with its connector label (`plan.json` `label_format`; by default `MPN [Harness:Device:Connector]`) and its item number, the row of *used Connectors* on the harness sheet.
+- The splices and solder joints as circles (all the pins of one are one node).
+- The wires between the same two ends grouped by signal into one line with a count, `7 x VBUS`; the wires without a signal of such a pair as `2 x (no signal)`. A line is coloured by the group of its signal (the stated role of the pin, else the signal name); a legend names the groups.
+- Beside each connector, the picture of its pin face from its pin rows (sidecar `rows`), with the pin numbers and the side named: *Mating face, pin side* or *Mating face, socket side* (the mating face of its own insert, from the WireViz `subtype`). A wired pin is filled, a pin without a wire is hollow. A connector without rows reads *Pin face: rows not given*.
+- The title line: `Connection overview`, the harness, its revision (the last of `metadata.revisions`), the Git revision of the `.yml` file (`not in Git` without one) and the date.
+
+It never shows a single wire, the routing of the pins, the BOM or the WireViz drawing. A wire with an open end is not drawn; the legend names it. The PDF is a picture at 300 dpi (lossless), written by the PDF writer of the block diagram. The provenance file lists it with the other outputs.
 
 ### The revision on the drawing
 

@@ -254,14 +254,22 @@ def cmd_export(args: argparse.Namespace) -> int:
     if args.all:
         raise UsageError("--all goes with --project only.")
     if args.check:
-        if args.strict or args.force or args.release:
-            raise UsageError("--check does not go with --strict, --release or --force.")
+        if args.strict or args.force or args.release or args.overview_pdf:
+            raise UsageError(
+                "--check does not go with --strict, --release, --force or --overview-pdf."
+            )
         return export_check(args)
     view = _view(args, _out)
     yml = Path(args.file)
     out_dir = Path(args.output) if args.output else yml.parent
     result = export_harness(
-        yml, out_dir, view=view, force=args.force, pdf=args.pdf, paper=_paper(args)
+        yml,
+        out_dir,
+        view=view,
+        force=args.force,
+        overview_pdf=args.overview_pdf,
+        pdf=args.pdf,
+        paper=_paper(args),
     )
     if result.refused:
         from hds.ods import written_results
@@ -363,8 +371,10 @@ def export_project(args: argparse.Namespace) -> int:
         raise UsageError("Give a harness file or --project DIR, not both.")
     if args.meta is not None:
         raise UsageError("--meta does not go with --project: each harness has its own sidecar.")
-    if args.check and (args.strict or args.force or args.release or args.all):
-        raise UsageError("--check does not go with --strict, --release, --force or --all.")
+    if args.check and (args.strict or args.force or args.release or args.all or args.overview_pdf):
+        raise UsageError(
+            "--check does not go with --strict, --release, --force, --all or --overview-pdf."
+        )
     try:
         listing = list_project(args.project, args.config, args.output)
     except ProjectError as exc:
@@ -381,6 +391,7 @@ def export_project(args: argparse.Namespace) -> int:
             force=args.force,
             every=args.all,
             rules=args.strict or args.release,
+            overview_pdf=args.overview_pdf,
             pdf=args.pdf,
             paper=_paper(args),
         )
@@ -733,6 +744,13 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
         "--paper",
         choices=SHEET_NAMES,
         help="the sheet of the PDF (default: A3)",
+    )
+    p.add_argument(
+        "--overview-pdf",
+        action="store_true",
+        help="also write the connection overview <file>.overview.pdf (one A3 page: the wires "
+        "grouped by signal, the joints, the connector labels, item numbers and pin faces); "
+        "the plan names it",
     )
     p.set_defaults(fn=cmd_export)
 

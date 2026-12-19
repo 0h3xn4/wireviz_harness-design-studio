@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The block diagram on one landscape PDF page for a review (R63), `write_drawing`, which
 writes the drawing as SVG, PNG or PDF by the suffix of the file, and `pdf_document`, a PDF of
-several pages with pictures and text (the harness drawing for print of `hds.harness_pdf`, R91)."""
+several pages with pictures and text (the harness drawing for print of `hds.harness_pdf`, R91;
+the connection overview of `hds.overview_pdf`, one `drawing_page` per harness, R102)."""
 
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from hds.block_outputs.base import (
     SEP,
     SMALL_SIZE,
     ChangeMarks,
+    Drawing,
     LinkStatus,
     Text,
     _font,
@@ -140,6 +142,17 @@ def pdf_page(
         heading += SEP + f"changes since {marks.rev} marked"
     if paper not in PAPERS:
         raise ValueError(f"{paper}: the paper is one of {', '.join(PAPERS)}.")
+    return drawing_page(drawing(diagram, status, subsystem, marks), paper, heading)
+
+
+def drawing_page(
+    d: Drawing, paper: str = DEFAULT_PAPER, heading: str = ""
+) -> tuple[Image.Image, float]:
+    """A drawing on one landscape page at PDF_DPI, under its title line, fitted to the sheet
+    (a small drawing grows to at most MAX_ENLARGE), and the height of its smallest text in mm.
+    The page of the block diagram and of the connection overview of a harness (R102)."""
+    if paper not in PAPERS:
+        raise ValueError(f"{paper}: the paper is one of {', '.join(PAPERS)}.")
     w_mm, h_mm = PAPERS[paper]
     page = Image.new("RGB", (_mm(w_mm), _mm(h_mm)), PAPER)
     margin = _mm(PAGE_MARGIN)
@@ -153,7 +166,6 @@ def pdf_page(
         top += round(size * 1.3)
         draw.line((margin, top, page.width - margin, top), fill=FRAME_STROKE, width=_mm(0.25))
         top += _mm(HEADING_GAP)
-    d = drawing(diagram, status, subsystem, marks)
     room_w, room_h = page.width - 2 * margin, page.height - top - margin
     scale = min(room_w / d.width, room_h / d.height, MAX_ENLARGE * PDF_DPI / 96)
     picture = raster(d, scale)
@@ -242,9 +254,9 @@ def _assemble(objects: list[bytes]) -> bytes:
     document information) with its cross-reference table."""
     out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     offsets = []
-    for n, body in enumerate(objects, 1):
+    for num, body in enumerate(objects, 1):
         offsets.append(len(out))
-        out += f"{n} 0 obj\n".encode() + body + b"\nendobj\n"
+        out += f"{num} 0 obj\n".encode() + body + b"\nendobj\n"
     xref = len(out)
     count = len(objects) + 1
     out += f"xref\n0 {count}\n0000000000 65535 f \n".encode()
@@ -324,6 +336,14 @@ def pdf_string(text: str) -> bytes:
     data = one_line.encode("cp1252", errors="replace")
     data = data.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
     return b"(" + data + b")"
+
+
+def image_sheet(image: Image.Image) -> PdfSheet:
+    """A page of `pdf_document` that shows the RGB picture `image` whole, at PDF_DPI (a page
+    painted by `drawing_page`: the connection overview of a harness, R102)."""
+    w_pt, h_pt = (v * 72 / PDF_DPI for v in image.size)
+    content = f"q {w_pt:.2f} 0 0 {h_pt:.2f} 0 0 cm /Im0 Do Q".encode()
+    return PdfSheet(w_pt, h_pt, content, (image,))
 
 
 def pdf_document(sheets: Sequence[PdfSheet], title: str) -> bytes:

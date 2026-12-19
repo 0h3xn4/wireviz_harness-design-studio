@@ -66,6 +66,7 @@ ACTION_ICONS = {
     "zoom_in": "zoom-in",
     "zoom_out": "zoom-out",
     "fit": "fit",
+    "connection_overview": "overview",
     "devices": "devices",
     "save_device": "save-device",
     "requirements": "requirements",
@@ -236,6 +237,8 @@ class WindowActions(DialogCommands):
         zoom_in.setShortcuts([QKeySequence(ZOOM_KEYS["zoom_in"]), QKeySequence("Ctrl+=")])
         a("zoom_out", lambda: self.zoom("out"), ZOOM_KEYS["zoom_out"])
         a("fit", lambda: self.zoom("fit"), ZOOM_KEYS["fit"])
+        # the connection overview in place of the wire canvas (R102): a check item, on or off
+        a("connection_overview", self.show_overview).setCheckable(True)
         self._make_tab_actions()
         a("check", self.show_check, "Ctrl+R")
         a("check_icd", lambda: self.check_icd())
@@ -301,6 +304,8 @@ class WindowActions(DialogCommands):
         elif page is self.harness_page:
             if self.harness_page.currentWidget() is self.canvas:
                 target = self.canvas
+            elif self.harness_page.currentWidget() is self.overview:
+                target = self.overview
             elif not self.start_card.focus_first():
                 target = self.start_card
         elif page is self.wires:
@@ -366,7 +371,15 @@ class WindowActions(DialogCommands):
                 "ungroup_cable",
             ],
             # View: each tab (Ctrl+1 to Ctrl+5), then the zoom (R35, REQ-REACH-02)
-            S.MENU_VIEW: [*TAB_ACTIONS, None, "zoom_in", "zoom_out", "fit"],
+            S.MENU_VIEW: [
+                *TAB_ACTIONS,
+                None,
+                "connection_overview",
+                None,
+                "zoom_in",
+                "zoom_out",
+                "fit",
+            ],  # fmt: skip
             S.MENU_DESIGN: ["check", "check_icd", "config", "types", "standards", "requirements"],
             S.MENU_HELP: ["find_command", None, "help", "about"],
         }

@@ -257,6 +257,12 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "zoom_in": ("Zoom in", "Make the harness larger (also Ctrl+wheel)"),
     "zoom_out": ("Zoom out", "Make the harness smaller (also Ctrl+wheel)"),
     "fit": ("Fit to window", "Show the whole harness"),
+    "connection_overview": (
+        "Connection overview",
+        "Show the harness as its connection overview: one box per connector, the wires grouped "
+        "by signal (7 x VBUS), the joints as circles; again to show the wire canvas. The file "
+        "does not change",
+    ),
     "check": ("Check", "Check the ECSS rules"),
     "check_icd": (
         "Check against ICD…",
@@ -2091,6 +2097,23 @@ FACE_SET_ROWS_TIP: Final = (
 FACE_NOT_IN_ROWS: Final = "In no row: {pins}"
 FACE_LEGEND_NONE: Final = "no role or signal"
 FACE_LEGEND_HOLLOW: Final = "hollow: no wire"
+
+# ---- the connection overview of the Harness tab (roadmap R102) ---------------------------------
+OVERVIEW_NAME: Final = "Connection overview"
+OVERVIEW_PROBLEM: Final = "The connection overview cannot be drawn: {error}"
+OVERVIEW_EMPTY: Final = "The harness has no connector yet."
+OVERVIEW_OPEN: Final = "{n} wire(s) with an open end not drawn: {wires}"
+OVERVIEW_LINE_TIP: Final = "{text} (click: select these wires)"
+OVERVIEW_NODE_TIP: Final = "{label} (click: select {cid}; the Inspector shows its pin face)"
+OVERVIEW_ITEM_TIP: Final = "Item {n}: the row of used Connectors on the harness sheet of the plan"
+OVERVIEW_SHOWN: Final = "Connection overview: click a line to select its wires"
+OVERVIEW_HIDDEN: Final = "Wire canvas"
+EXPORT_OVERVIEW: Final = "Connection overview (PDF)"
+EXPORT_OVERVIEW_TIP: Final = (
+    "Also write <harness>.overview.pdf: one A3 page with the wires grouped by signal, the "
+    "joints, the connector labels, item numbers and pin faces; the plan names it "
+    "(export --overview-pdf)"
+)
 FACE_TIP_PIN: Final = "Pin {pin}"
 FACE_TIP_SIGNAL: Final = "Signal: {signal}"
 FACE_TIP_ROLE: Final = "Role: {role}"

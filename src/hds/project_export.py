@@ -336,16 +336,30 @@ def list_project(
 
 
 # ---- export -------------------------------------------------------------------------------------
-def has_pdf(item: ProjectItem) -> bool:
-    """True when the last export of the harness wrote its PDF for print (R91): its provenance
-    file lists `<stem>.pdf`. `export --project --pdf` exports a current harness without one."""
+def _last_wrote(item: ProjectItem, name: str) -> bool:
+    """True when the provenance file of the last export of the harness lists the file `name`."""
     from hds.provenance import provenance_path, read_provenance
 
     try:
         doc = read_provenance(provenance_path(item.out_dir, item.stem))
     except (OSError, ValueError):
         return False
-    return any(o.get("file") == f"{item.stem}.pdf" for o in doc["outputs"])
+    return any(o.get("file") == name for o in doc["outputs"])
+
+
+def has_pdf(item: ProjectItem) -> bool:
+    """True when the last export of the harness wrote its PDF for print (R91): its provenance
+    file lists `<stem>.pdf`. `export --project --pdf` exports a current harness without one."""
+    return _last_wrote(item, f"{item.stem}.pdf")
+
+
+def has_overview(item: ProjectItem) -> bool:
+    """True when the last export of the harness wrote its connection overview (R102): its
+    provenance file lists `<stem>.overview.pdf`. `export --project --overview-pdf` exports a
+    current harness without one."""
+    from hds.export import OVERVIEW_SUFFIX
+
+    return _last_wrote(item, f"{item.stem}{OVERVIEW_SUFFIX}")
 
 
 def export_item(
@@ -356,6 +370,7 @@ def export_item(
     every: bool = False,
     rules: bool = False,
     fresh: bool = False,
+    overview_pdf: bool = False,
     pdf: bool = False,
     paper: str = "A3",
 ) -> ItemDone:
@@ -363,12 +378,14 @@ def export_item(
     exports it anyway). `force` replaces outputs changed after the last export (a filled-in plan
     is kept as a dated copy). `rules` runs the design rules and the release check of a skipped
     harness too (`--strict`, `--release`). `fresh` reads the harness again (the Workbench: files
-    may have changed since the list was made). `pdf`, `paper`: also the PDF for print (R91).
-    Never raises for one harness: the problem is in
+    may have changed since the list was made). `overview_pdf`: the connection overview PDF too
+    (R102); `pdf`, `paper`: also the PDF for print (R91). A current harness whose last export did
+    not make an asked PDF is exported. Never raises for one harness: the problem is in
     `error`."""
     if not item.readable:
         return ItemDone(item, error=f"cannot be read: {'; '.join(item.notes)}")
-    if not every and not item.needed and not (pdf and not has_pdf(item)):
+    missing = (pdf and not has_pdf(item)) or (overview_pdf and not has_overview(item))
+    if not every and not item.needed and not missing:
         done = ItemDone(item, skipped=True)
         if rules and item.view is not None:
             from hds.drc import release_check, run_drc
@@ -385,6 +402,7 @@ def export_item(
             config_dir=config,
             view=None if fresh else item.view,
             force=force,
+            overview_pdf=overview_pdf,
             pdf=pdf,
             paper=paper,
         )
@@ -407,6 +425,7 @@ __all__ = [
     "ProjectItem",
     "ProjectListing",
     "export_item",
+    "has_overview",
     "has_pdf",
     "harness_files",
     "list_project",

@@ -58,7 +58,8 @@ shapes, the size of a block), `placement` (places, the subsystem view, folded su
 `router` (straight and right-angle lines), `jumps` (line jumps, shared tracks), `labels` (line
 labels and box connector names), `picture` (the shapes of the whole picture), `render` (SVG,
 PNG), `pdf_writer` (the review page, `write_drawing`; `pdf_document`, the PDF writer of several
-pages with text that the harness drawing for print uses, R91) and `lists` (the list of blocks and
+pages with text that the harness drawing for print uses, R91, and `drawing_page`, `image_sheet`
+for the pages of the connection overview, R102) and `lists` (the list of blocks and
 interfaces). This package keeps every public name of them: import from `hds.block_outputs`."""
 
 from __future__ import annotations
@@ -184,7 +185,9 @@ from hds.block_outputs.pdf_writer import (
     PDF_DPI,
     PdfPage,
     PdfSheet,
+    drawing_page,
     folded_note,
+    image_sheet,
     page_heading,
     pdf,
     pdf_document,
@@ -345,6 +348,7 @@ __all__ = [
     "block_size",
     "bundles",
     "drawing",
+    "drawing_page",
     "drawn_lines",
     "field_cells",
     "field_sheets",
@@ -353,6 +357,7 @@ __all__ = [
     "folded_note",
     "folded_size",
     "folded_view",
+    "image_sheet",
     "item_key",
     "jumped",
     "layout",

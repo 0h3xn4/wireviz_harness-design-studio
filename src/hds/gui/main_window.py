@@ -62,6 +62,10 @@ files first (Enter opens the last work), New harness…, Open… and Block diagr
 first start. File > Close (Ctrl+W) closes the harness and goes back to it; the Inspector steps
 aside while it shows.
 
+View > Connection overview (`hds.gui.overview_view`, R102) shows the harness on the Harness tab as
+its connection overview in place of the wire canvas (the wires grouped by signal, the joints as
+circles, the connector labels and item numbers); a click on a line selects its wires.
+
 The window title names the folder of the file too (two copies of one file look different), and
 View > Zoom in, Zoom out and Fit to window zoom the canvas (or the diagram of the Preview tab).
 
@@ -88,6 +92,7 @@ from hds.gui.commands import DocStore
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.icons import icon
 from hds.gui.inspector import Inspector
+from hds.gui.overview_view import OverviewView
 from hds.gui.pin_matrix_tab import PinMatrixTab
 from hds.gui.preview_pane import PreviewPane
 from hds.gui.recent import RecentFiles
@@ -153,6 +158,7 @@ class MainWindow(WindowActions):
         self.untitled = untitled.UntitledAutosave()  # the copy of work without a file name
 
         self.canvas = HarnessCanvas(self.store)
+        self.overview = OverviewView(self.store, lambda: self.config_dir)
         self.wires = WiresTable(self.store, config_dir=lambda: self.config_dir)
         self.preview = PreviewPane(self.store)
         self.pin_matrix = PinMatrixTab(self.store)
@@ -167,6 +173,7 @@ class MainWindow(WindowActions):
         self.harness_page = QStackedWidget()
         self.harness_page.addWidget(self.start_card)
         self.harness_page.addWidget(self.canvas)
+        self.harness_page.addWidget(self.overview)  # View > Connection overview (R102)
         self.tabs = Tabs()
         self.tabs.setDocumentMode(True)
         self.tabs.tabBar().setAccessibleName(S.TAB_BAR)
@@ -345,7 +352,9 @@ class MainWindow(WindowActions):
     def _update_state(self, keep_tab_bar: bool = False) -> None:
         empty = self.store.is_empty
         home = self.harness_page.currentWidget() is self.start_card
-        self.harness_page.setCurrentWidget(self.start_card if empty else self.canvas)
+        overview = self.actions_["connection_overview"].isChecked()
+        work = self.overview if overview else self.canvas
+        self.harness_page.setCurrentWidget(self.start_card if empty else work)
         if empty and not home:  # back on the start card (Close): Enter opens the last work
             held = self.focusWidget()
             if held is None or held is self.canvas or not held.isVisible():
@@ -368,11 +377,14 @@ class MainWindow(WindowActions):
             "zoom_in",
             "zoom_out",
             "fit",
+            "connection_overview",
         ):
             self.actions_[key].setEnabled(not empty)
         # Connect pins needs a connector to choose (AUD-58)
         self.actions_["connect_pins"].setEnabled(bool(self.store.doc.connectors))
-        self.filter_box.setVisible(not empty and self.tabs.currentWidget() is self.harness_page)
+        self.filter_box.setVisible(
+            not empty and self.tabs.currentWidget() is self.harness_page and not overview
+        )
         editor = self.diagram_editor()
         if editor is not None:  # the keys of the Workbench act on the diagram
             for key in ("delete", "select_all", "copy", "cut", "zoom_in", "zoom_out", "fit"):

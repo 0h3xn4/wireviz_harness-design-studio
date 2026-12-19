@@ -12,6 +12,13 @@ such `Sheet` and `tables_ods` writes several in one file. `plan_results` counts 
 columns and the words of the *Test* sheet (`TEST_HEAD`, `CONTINUITY`, ...) are public, so that
 the chain test of a project (`hds.mate_sheet`) writes the same layout."""
 
+from hds.ods.layout53 import (
+    OVERVIEW_LINE,
+    item_numbers,
+    latest_revision,
+    plan_sides,
+    used_connectors,
+)
 from hds.ods.odf import Sheet
 from hds.ods.plan import (
     CONTINUITY,
@@ -22,6 +29,7 @@ from hds.ods.plan import (
     TEST_HEAD,
     TEST_WIDTHS,
     TO_FILL,
+    connector_label,
     write_plan,
 )
 from hds.ods.results import (
@@ -44,21 +52,27 @@ __all__ = [
     "NO_TEST",
     "NO_TEST_ONE",
     "OPEN_END",
+    "OVERVIEW_LINE",
     "TEST_HEAD",
     "TEST_WIDTHS",
     "TO_FILL",
     "PlanResults",
     "Sheet",
+    "connector_label",
     "copy_name",
+    "item_numbers",
     "keep_old_plan",
+    "latest_revision",
     "outputs_folder",
     "plan_path",
     "plan_results",
+    "plan_sides",
     "results_summary",
     "table_ods",
     "table_sheet",
     "tables_ods",
     "texts_note",
+    "used_connectors",
     "verify_plan",
     "write_plan",
     "written_results",

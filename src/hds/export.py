@@ -9,6 +9,7 @@ same checks (AUD-36).
     rule_counts(report)                 # the counts of a rule report
     render_files(yml, out_dir, formats) # the WireViz outputs only (`render`)
     export_harness(..., pdf=True)       # and the drawing as a PDF for print (R91, `PdfRequest`)
+    export_harness(..., overview_pdf=True)  # and the connection overview as a PDF (R102)
     drawing_revision(metadata)          # the revision line on the drawing (AUD-12)
     use_local_dot()                     # the full path of Graphviz `dot` for WireViz (AUD-43)
     wireviz_problem()                   # a WireViz that is not the one next to hds (AUD-68)
@@ -29,7 +30,12 @@ The PDF for print (roadmap R91, off by default: `export --pdf`, the tick *PDF fo
 Workbench) is `<stem>.pdf`: the PNG and the BOM rows that the same `wireviz.parse()` call returns
 (the rows of `.bom.tsv`, by WireViz's own `bom_list` and `tuplelist2tsv`), put on a sheet with a
 title frame by `hds.harness_pdf`, which draws nothing of the harness. An export without it warns
-when the folder holds a `<stem>.pdf` of an earlier export: that PDF does not show this export."""
+when the folder holds a `<stem>.pdf` of an earlier export: that PDF does not show this export.
+
+The connection overview (roadmap R102, off by default: `export --overview-pdf`, the tick
+*Connection overview (PDF)*) is `<stem>.overview.pdf`, written by `hds.overview_pdf`; the plan
+names it on its harness sheet. An export without it warns, the same way, when the folder holds
+one of an earlier export."""
 
 from __future__ import annotations
 
@@ -65,12 +71,18 @@ STEP_RENDER = "diagram and BOM"
 STEP_PLAN = "harness plan"
 STEP_RULES = "design rules"
 STEP_PROVENANCE = "provenance"
+STEP_OVERVIEW = "connection overview"  # only with `overview_pdf` (roadmap R102)
 STEPS = (STEP_RENDER, STEP_PLAN, STEP_RULES, STEP_PROVENANCE)
+OVERVIEW_SUFFIX = ".overview.pdf"
 
 PDF_SUFFIX = ".pdf"  # the drawing for print (R91)
 OLD_PDF = (
     "{name} in {folder} is from an earlier export: it does not show this one. Export with the "
     "PDF for print again, or delete it before the folder is sent."
+)
+OLD_OVERVIEW = (
+    "{name} in {folder} is from an earlier export: it does not show this one. Export with the "
+    "connection overview (PDF) again, or delete it before the folder is sent."
 )
 
 
@@ -449,12 +461,15 @@ def export_harness(
     view: HarnessView | None = None,
     force: bool = False,
     progress: Callable[[str], None] | None = None,
+    overview_pdf: bool = False,
     pdf: bool = False,
     paper: str = "A3",
 ) -> ExportResult:
     """Export the harness `yml` (with its sidecar `meta`, default next to it, and the config
     folder) into `out_dir`: the WireViz outputs, the harness plan, the rule report and the
-    provenance file. `view` is the harness when it was read already.
+    provenance file. `view` is the harness when it was read already. `overview_pdf` also writes
+    the connection overview `<stem>.overview.pdf` (`hds.overview_pdf`, roadmap R102; off by
+    default), after the drawing, and the plan names it on its harness sheet.
 
     Without `force` the export writes nothing when an output of the last export into the
     folder was changed after it (`refused`, AUD-25). Each step that fails is reported in
@@ -520,8 +535,9 @@ def export_harness(
         # a replaced plan that people filled in is kept, never overwritten (HF3-04)
         result.kept_written = written_results(old) or 0
         result.kept = keep_old_plan(old, always=old.name in changed)
-        path = write_plan(view, old)
-        result.plan_problems = list(verify_plan(path, view))
+        overview = f"{stem}{OVERVIEW_SUFFIX}" if overview_pdf else None
+        path = write_plan(view, old, overview)
+        result.plan_problems = list(verify_plan(path, view, overview))
         plan_status = "failed" if result.plan_problems else "passed"
         return [path]
 
@@ -539,11 +555,20 @@ def export_harness(
         )
         return [txt, js]
 
+    def connection_overview() -> list[Path]:
+        from hds.overview_pdf import write_overview_pdf
+
+        return [write_overview_pdf([view], out_dir / f"{stem}{OVERVIEW_SUFFIX}").path]
+
     def provenance() -> list[Path]:
         checks = Checks(plan_status, tuple(result.plan_problems), result.rules)
         return [write_provenance(view, out_dir, result.outputs, checks)]
 
     step(STEP_RENDER, render)
+    if overview_pdf:
+        step(STEP_OVERVIEW, connection_overview)
+    elif (out_dir / f"{stem}{OVERVIEW_SUFFIX}").is_file():
+        result.warnings.append(OLD_OVERVIEW.format(name=f"{stem}{OVERVIEW_SUFFIX}", folder=out_dir))
     step(STEP_PLAN, plan)
     step(STEP_RULES, rules)
     step(STEP_PROVENANCE, provenance)
@@ -554,10 +579,13 @@ __all__ = [
     "DEFAULT_FORMATS",
     "RENDER_FORMATS",
     "NO_REVISION",
+    "OLD_OVERVIEW",
     "OLD_PDF",
+    "OVERVIEW_SUFFIX",
     "PDF_SUFFIX",
     "PdfRequest",
     "STEPS",
+    "STEP_OVERVIEW",
     "ExportResult",
     "drawing_revision",
     "export_harness",

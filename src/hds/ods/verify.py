@@ -1926,7 +1926,7 @@ def _check_front(
     yield from _front_page(t, want, widths, pages)
 
 
-def _check(path: Path, view: HarnessView) -> list[str]:
+def _check(path: Path, view: HarnessView, overview: str | None = None) -> list[str]:
     view = snapshot(view)  # each list of the harness once, not once per row
     try:
         data = Path(path).read_bytes()
@@ -1947,7 +1947,8 @@ def _check(path: Path, view: HarnessView) -> list[str]:
     for a in ("use-regular-expressions", "use-wildcards"):
         if calc is None or calc.get(_q("table", a)) != "false":
             problems.append(f"content.xml: table:calculation-settings does not set table:{a}=false")
-    front = front_expected(view, f"Harness Design Studio {HDS_VERSION}, WireViz {WIREVIZ_VERSION}")
+    tool_line = f"Harness Design Studio {HDS_VERSION}, WireViz {WIREVIZ_VERSION}"
+    front = front_expected(view, tool_line, overview)
     sheets = _sheets(view)
     order = (*(f.name for f in front), *sheets)
     names = tuple(t.name for t in tables)
@@ -1974,10 +1975,11 @@ def _check(path: Path, view: HarnessView) -> list[str]:
     return problems
 
 
-def verify_plan(path: Path, view: HarnessView) -> list[str]:
+def verify_plan(path: Path, view: HarnessView, overview: str | None = None) -> list[str]:
     """The problems of the plan at `path` against `view`, one sentence each; [] when it holds
-    exactly what the view says. At most `MAX_MESSAGES` are listed, then a count of the rest."""
-    problems = list(dict.fromkeys(_check(path, view)))
+    exactly what the view says. At most `MAX_MESSAGES` are listed, then a count of the rest.
+    `overview`: the file of the connection overview PDF that the plan names (R102)."""
+    problems = list(dict.fromkeys(_check(path, view, overview)))
     if len(problems) > MAX_MESSAGES:
         rest = len(problems) - MAX_MESSAGES
         problems = [*problems[:MAX_MESSAGES], f"... and {rest} more problem(s)"]
