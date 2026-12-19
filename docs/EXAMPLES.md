@@ -208,10 +208,10 @@ Each menu entry of the Workbench has a command, or a reason.
 | **View > Wires** | `wires FILE --export LIST.csv` writes the wires as a wire list. |
 | **View > Pin matrix** | `plan` writes the harness plan; its sheet *Pin matrix* has the same rows. |
 | **View > Preview** | `render` writes the WireViz diagram. |
+| **View > Connection overview** | `export --overview-pdf` writes the same overview as a PDF page, with the pin faces. |
 | **View > Zoom in** | No command: the command line draws no canvas (`render` writes the diagram). |
 | **View > Zoom out** | No command: the command line draws no canvas. |
 | **View > Fit to window** | No command: the command line draws no canvas. |
-| **View > Connection overview** | `export --overview-pdf` writes the same overview as a PDF page, with the pin faces. |
 | **Design > Check ECSS rules** | `drc` |
 | **Design > Check against ICD…** | `verify --against` |
 | **Design > Config and parts…** | `config`, `import-parts` |

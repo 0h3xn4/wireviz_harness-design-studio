@@ -281,7 +281,8 @@ class OverviewView(QGraphicsView):
             back = QGraphicsRectItem(rect)
             back.setPen(QPen(Qt.PenStyle.NoPen))
             back.setBrush(QBrush(theme.color("bg.canvas")))
-            back.setZValue(t.zValue() - 0.5)
+            t.setZValue(3.0)  # over the lines, also over a selected line
+            back.setZValue(2.5)
             self.scene().addItem(back)
             for item in (t, back):
                 item.setData(KEY, f"group:{k}")

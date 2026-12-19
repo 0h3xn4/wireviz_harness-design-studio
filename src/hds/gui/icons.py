@@ -642,6 +642,15 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M19 12a7 7 0 1 1-14 0a7 7 0 1 1 14 0",
         "M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
     ),
+    # connection overview (R102): a box left, a joint in the middle, a box right, grouped lines
+    "overview": (
+        "M3 5h4v14H3z",
+        "M17 5h4v14h-4z",
+        "M14 12a2 2 0 1 1-4 0a2 2 0 1 1 4 0",
+        "M7 9h3l1 1.3",
+        "M7 15h3l1-1.3",
+        "M14 12h3",
+    ),
 }
 
 

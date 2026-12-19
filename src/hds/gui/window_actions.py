@@ -66,7 +66,7 @@ ACTION_ICONS = {
     "zoom_in": "zoom-in",
     "zoom_out": "zoom-out",
     "fit": "fit",
-    "connection_overview": "blocks",
+    "connection_overview": "overview",
     "devices": "devices",
     "save_device": "save-device",
     "requirements": "requirements",

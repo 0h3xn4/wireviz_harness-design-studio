@@ -39,7 +39,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from hds.block_outputs import text_width
+from hds.block_outputs import text_width as _paper_width
 from hds.pin_face import Face, Group, default_side, face_places, group_of, insert_of
 from hds.pin_rows import RowLayout, natural_key
 
@@ -47,6 +47,16 @@ if TYPE_CHECKING:
     from hds.adapter import ConnectorView, HarnessView, WireView
 
 NEAR, MIDDLE, FAR = "near", "middle", "far"
+# The widths come from the font of the PDF (Pillow); the font of the Workbench runs up to a tenth
+# wider, so the places leave that much room.
+TEXT_SLACK = 1.1
+
+
+def text_width(text: str, size: float) -> float:
+    """The room for `text` at `size`, in the units of the drawing (see TEXT_SLACK)."""
+    return _paper_width(text, size) * TEXT_SLACK
+
+
 NO_SIGNAL = "(no signal)"
 GROUP_TEXT = "{count} x {signal}"
 
@@ -724,6 +734,7 @@ __all__ = [
     "WireGroup",
     "face_title",
     "sides",
+    "text_width",
     "layout",
     "overview",
     "wire_signal",
