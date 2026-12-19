@@ -72,6 +72,7 @@ ACTION_ICONS = {
     "devices": "devices",
     "save_device": "save-device",
     "requirements": "requirements",
+    "change_register": "change-register",
     "split_wire": "split",
     "copy": "copy",
     "cut": "cut",
@@ -250,6 +251,7 @@ class WindowActions(DialogCommands):
         a("types", lambda: self.show_types())
         a("standards", lambda: self.show_standards())
         a("requirements", lambda: self.show_requirements())
+        a("change_register", lambda: self.show_change_register())
         a("project_parts", lambda: self.show_project_parts())
         a("help", lambda: self.show_manual(), sk.HelpContents)
         # F1 in the other windows of the Workbench: the manual at the part about that window
@@ -390,6 +392,7 @@ class WindowActions(DialogCommands):
             S.MENU_DESIGN: [
                 *("check", "check_icd", "config", "types", "standards", "requirements"),
                 "project_parts",
+                "change_register",
             ],
             S.MENU_HELP: ["find_command", None, "help", "about"],
         }

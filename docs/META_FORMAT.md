@@ -18,6 +18,7 @@ Both are optional. A missing value is never replaced by a default. A rule that n
 - [pins](#pins)
 - [wires](#wires)
 - [waivers](#waivers)
+- [changes](#changes)
 - [layout](#layout)
 - [Requirement IDs](#requirement-ids)
 - [The config folder](#the-config-folder)
@@ -73,6 +74,7 @@ The file has these top keys:
 | `pins` | mapping: connector ID to a mapping of pin to a record | Data of a pin. |
 | `wires` | mapping: cable ID to a mapping of wire number to a record | Data of a wire. |
 | `waivers` | list of records | Warnings that a person accepted, each with a reason. |
+| `changes` | list of records | The change register of the harness: one record per version, the oldest first. |
 | `layout` | mapping: connector ID to a position | The position of each block in the Workbench. |
 
 ### harness
@@ -418,6 +420,38 @@ waivers:
     waived_on: 2026-12-11
 ```
 
+### changes
+
+`changes` is the change register of the harness: what changed from one delivery to the next, for the cable maker, as the team template lists its sub-versions (`SV001`, `SV002` …). It is a list, the oldest change first; the last item is the latest change. Each item has a `version` and may have the other fields. Each version is in the list once.
+
+| Field | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `version` | text | not empty, no spaces at the ends, each version once | The version of the change, for example `SV003`. **Change register…** gives a new row the next version of the pattern `plan.json` `change_version` (`SV{n:03}` without it). |
+| `date` | date | a day in the form `2026-12-31` | The day of the change. Optional. |
+| `by` | text | a name, not empty | Who made the change. Optional. |
+| `text` | text | not empty | What changed, in words the cable maker understands. Optional. |
+| `revision` | text | a key of the WireViz `metadata.revisions`, not empty | The revision the change belongs to. Optional. |
+| `sheets` | text | not empty, for example `all` or `W001, CON_PSU-J1` | The sheets the change touches. Optional; without it the plan names the harness sheet. |
+
+Where it shows:
+
+- The sheet *Change_Register* of the harness plan: after each WireViz revision the changes that belong to it (`Version` the revision, `Sub-Version` the version, `Date`, `Name` from `by`, `Sheets`, `Description` from `text`), then the changes of no revision of the harness, in the order of the file. A missing date, name or text reads *to fill in* and is listed on *Start here*.
+- The sheet *Cover*: `Sub-Version`, the version of the latest change (only when the register has one). A cover text of `plan.json` can name it as the field `{change}`.
+- The PDF of the drawing (`export --pdf`): the title frame shows `Sub-Version`, the latest version and its day (`SV003, 2026-12-19`), only when the register has one. Nothing is stamped that was not typed.
+- `diff`: a change of the register is a change of kind `change`, by its version.
+
+In the Workbench, **Design > Change register…** edits it: a table of the columns Version, Date, By, What changed, Revision and Sheets. **Add change** adds a row with the next version, today's date and the name of the row before it, and starts the edit of its text. Type in a cell to change it, type in the empty last row to add a row (it gets the next version when you type none), and paste rows of an old register from a spreadsheet with Ctrl+V (a pasted row gets no date or name that it does not hold). Clear a version, or press **Remove change**, to take its row out. **Suggest from Git…** asks for a Git tag or revision (the newest tag that holds the harness first; `HEAD` without tags), compares the harness as it is in the Workbench with the file of that revision (as `diff REV:FILE FILE` does), and adds a row whose text names what was added, removed and changed since then (`Since v1.2: added wire W3:1; changed pin J1:2 (level).`); read the text and change it. The places of the blocks and the register itself are left out. It writes only when you press it. Each change is one step of **Undo** (Ctrl+Z works in the window too) and is kept with **File > Save**.
+
+Example (EXAMPLE data):
+
+```yaml
+changes:
+  - {version: SV001, date: 2026-12-15, by: "A. Person", text: "First issue", revision: A,
+     sheets: all}
+  - {version: SV002, date: 2026-12-19, by: "A. Person", text: "J1 pin 3 and 4 swapped",
+     revision: A}
+```
+
 ### layout
 
 `layout.<connector ID>` holds the position of a block in the Workbench:
@@ -685,6 +719,7 @@ This example is fictitious (EXAMPLE). The values are not real ratings.
 | `cover_contact` | text of one line, may hold fields | any | The contact information on the sheet *Cover*. |
 | `cover_title` | text of one line, may hold fields | any | The big title of the sheet *Cover* (A17), for example the project name (`PROJECT EXAMPLE`). Without it the cover shows the WireViz `metadata.title` (else the harness name); the harness sheet keeps `metadata.title` in H6 either way. |
 | `cover_plan_line` | text of one line, may hold fields | any | The line under the title of the sheet *Cover* (A19), for example `EX-100-{title}-{harness}`. Without it the cover shows `<harness> Harness Plan`. |
+| `change_version` | text of one line | the running number `{n}` once, which may have a width such as `{n:03}`; nothing else in braces | The version that a new row of the change register (sidecar [`changes`](#changes)) gets in **Design > Change register…**: the number one above the highest number of the versions that follow the pattern. Without the key `SV{n:03}` (`SV001`, `SV002` …, the team template); for example `C-{n}` gives `C-1`, `C-2`. |
 
 The label formats:
 
@@ -700,7 +735,7 @@ The label formats:
 
 Where the label shows: the sheet *Labels*, the heading of each connector block of *Production* and *Pinout*, the *Harness Side* heading of each connector on the harness sheet of the 5.3 layout (without a label it keeps the 5.3 text `TYPE [HARNESS:DEVICE:CONNECTOR]`), and the Harness tab of the Workbench, as a second line of the block title (a long label is shortened in the middle; the tooltip of the block holds all of it).
 
-The cover keys: each one is optional. Without it, or while the file is a placeholder, the cell reads *to fill in* as before (`cover_title` and `cover_plan_line`: the cover shows its default). A text may hold the fields `{harness}` (the harness name), `{kind}` (the harness kind), `{pn}` (WireViz `metadata.pn`), `{revision}` (the latest key of `metadata.revisions`) and `{title}` (`metadata.title`, else the harness name), for example `"DOC-{harness}-{revision}"` gives `DOC-W001-B` (EXAMPLE). When a field of the text has no value, the cell reads *to fill in*. Write `{{` and `}}` for a brace. A word in braces that is not a field, or a text of more than one line, is an error that names the fields. A kind folder (`config/kinds/<KIND>/plan.json`) gives a kind its own cover, for example its own document numbers; a team standard carries them like every config file.
+The cover keys: each one is optional. Without it, or while the file is a placeholder, the cell reads *to fill in* as before (`cover_title` and `cover_plan_line`: the cover shows its default). A text may hold the fields `{harness}` (the harness name), `{kind}` (the harness kind), `{pn}` (WireViz `metadata.pn`), `{revision}` (the latest key of `metadata.revisions`), `{title}` (`metadata.title`, else the harness name) and `{change}` (the version of the latest row of the change register, sidecar [`changes`](#changes)), for example `"DOC-{harness}-{revision}"` gives `DOC-W001-B` (EXAMPLE). When a field of the text has no value, the cell reads *to fill in*. Write `{{` and `}}` for a brace. A word in braces that is not a field, or a text of more than one line, is an error that names the fields. A kind folder (`config/kinds/<KIND>/plan.json`) gives a kind its own cover, for example its own document numbers; a team standard carries them like every config file.
 
 The wire labels are the same in all formats: the `label` of the wire in the sidecar, else the WireViz wire label.
 

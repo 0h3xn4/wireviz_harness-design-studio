@@ -2,6 +2,7 @@
   "placeholder": false,
   "_sources": {
     "label_format": "EXAMPLE: the AIT form MPN [harness:device:connector] (R100); the default gives the same text, because no flatsat connector has a typed label",
+    "change_version": "EXAMPLE: the sub-versions of the change register as the team template writes them (R110)",
     "cover_document_number": "EXAMPLE: a fictitious document number pattern of the team",
     "cover_release": "EXAMPLE: a fictitious release status of the flatsat harness plans",
     "cover_company": "EXAMPLE: a fictitious company",
@@ -10,6 +11,7 @@
     "notes": "EXAMPLE: the note lines of the team template, printed on the sheet Notes of each harness plan",
     "pdf_min_text_mm": "EXAMPLE: the smallest text the flatsat team reads on a printed drawing; each flatsat drawing on A3 has larger text"
   },
+  "change_version": "SV{n:03}",
   "cover_company": "EXAMPLE Flatsat Team",
   "cover_contact": "EXAMPLE AIT lead, flatsat-ait@example.org",
   "cover_document_number": "FS-HP-{harness}-{revision}",

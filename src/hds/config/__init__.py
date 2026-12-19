@@ -35,6 +35,7 @@ from hds.config.base import (
     BLOCK_NAMES,
     BLOCK_NAMES_DEFAULT,
     BUNDLE_K,
+    CHANGE_VERSION_DEFAULT,
     CONFIG_FILES,
     COVER_EXAMPLE,
     COVER_FIELDS,
@@ -95,6 +96,8 @@ from hds.config.edits import (
 from hds.config.labels import (
     LABEL_TO_FILL,
     block_names,
+    change_version,
+    change_version_ok,
     colour_code,
     connector_label_text,
     cover_pattern_fields,
@@ -167,6 +170,7 @@ from hds.config.value_checks import (
 __all__ = [
     "BLOCK_NAMES",
     "BLOCK_NAMES_DEFAULT",
+    "CHANGE_VERSION_DEFAULT",
     "BUNDLE_K",
     "CHECKS",
     "CONFIG_FILES",
@@ -225,6 +229,8 @@ __all__ = [
     "WIREVIZ_COLOURS",
     "WORKMANSHIP_PROCESSES",
     "block_names",
+    "change_version",
+    "change_version_ok",
     "check_config",
     "check_file",
     "check_library",
