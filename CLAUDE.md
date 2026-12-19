@@ -41,7 +41,7 @@ not hold it.
    with standard upstream `wireviz`. Do not write other keys into a `.yml` file.
 4. **Put extra data in sidecar files.** Data that WireViz does not hold goes into the optional
    `<harness>.meta.yaml` file (`src/hds/meta.py`) and the optional `config/` folder
-   (`src/hds/config.py`). Keep these files small and strict.
+   (`src/hds/config/`). Keep these files small and strict.
 5. **Do not invent engineering values.** Do not hardcode ECSS limits, derating values, strip
    lengths, connector depths or approved parts. When a value is missing, the rules show
    `not checked` and the `.ods` plan shows `to fill in`.

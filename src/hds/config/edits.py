@@ -1,0 +1,453 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Config files written: `init_config`, the rule profiles (`write_profile`), the planned edit of
+one key (`plan_edits`, `config --set` and the Config window) and the JSON schema of the files."""
+
+from __future__ import annotations
+
+import copy
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from hds.config.base import (
+    CONFIG_FILES,
+    IMPORT_FIELDS,
+    OPTIONAL_FILES,
+    PROFILE_SETTINGS,
+    PROFILES,
+    SCHEMA_DIALECT,
+    SOURCES_KEY,
+    ConfigError,
+    ProfileSetting,
+    _json,
+    _name,
+    _text,
+)
+from hds.config.loading import check_file
+from hds.config.value_checks import (
+    CHECKS,
+    LIBRARY_CHECKS,
+    REFERENCE_CHECK,
+    SHA256_PATTERN,
+    TEXT,
+    ValueCheck,
+    file_keys,
+    settable,
+)
+from hds.files import atomic_write
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    data = _json(path)
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path.name}: the file holds one JSON object.")
+    return data
+
+
+def write_json(path: Path, data: dict[str, Any]) -> None:
+    """A config file as people read it: `placeholder` first, then the keys sorted, UTF-8, with a
+    newline at the end (the same bytes for the same data)."""
+    ordered: dict[str, Any] = {}
+    if "placeholder" in data:
+        ordered["placeholder"] = data["placeholder"]
+    for key in sorted(k for k in data if k != "placeholder"):
+        ordered[key] = data[key]
+    text = json.dumps(ordered, indent=2, ensure_ascii=False, sort_keys=False) + "\n"
+    atomic_write(path, text, backup=False)
+
+
+def _carries_values(data: dict[str, Any]) -> bool:
+    return any(
+        v is not None and v != {} and v != []
+        for k, v in data.items()
+        if k != "placeholder" and not k.startswith("_")
+    )
+
+
+def init_config(directory: Path) -> list[Path]:
+    """Create `directory` and an empty placeholder file (`{"placeholder": true}`) for each of
+    `CONFIG_FILES` that is missing, but not for `OPTIONAL_FILES`. An existing file is never
+    touched. Returns the files written."""
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    for name in CONFIG_FILES:
+        if name in OPTIONAL_FILES:
+            continue
+        path = directory / f"{name}.json"
+        if not path.exists():
+            write_json(path, {"placeholder": True})
+            written.append(path)
+    return written
+
+
+def _settings(name: str) -> tuple[ProfileSetting, ...]:
+    if name not in PROFILE_SETTINGS:
+        raise ValueError(f"unknown profile {name!r}; choose one of {', '.join(PROFILES)}")
+    return PROFILE_SETTINGS[name]
+
+
+def _profile_value(data: dict[str, Any], key: str) -> Any:
+    """The value of `key` in a config file; `families.<name>` is one family of `families` of
+    `parts.json`, `references.<process>` one entry of `references` of `workmanship.json`."""
+    head, dot, sub = key.partition(".")
+    if not dot:
+        return data.get(key)
+    inner = data.get(head)
+    return inner.get(sub) if isinstance(inner, dict) else None
+
+
+def profile_kept(directory: Path, name: str) -> list[tuple[ProfileSetting, object]]:
+    """The values of profile `name` that `write_profile` leaves alone because a person has set
+    another value (setting, the person's value), in the order of the profile."""
+    directory = Path(directory)
+    out: list[tuple[ProfileSetting, object]] = []
+    for s in _settings(name):
+        current = _profile_value(_read_json(directory / f"{s.file}.json"), s.key)
+        if current is not None and current != s.value:
+            out.append((s, current))
+    return out
+
+
+def write_profile(directory: Path, name: str, reviewed: bool = False) -> list[Path]:
+    """Apply the opt-in standard profile `name` (one of `PROFILES`) to the config folder.
+
+    `reviewed=False`: each value of the profile is written only where the key is missing or
+    `null`. A value a person has already set is KEPT, even when it differs from the standard
+    (keep-user-values; `profile_kept` lists those). Each value added is recorded under `_sources`
+    with its requirement ID, and every file that gets a value is marked `"placeholder": true`,
+    also one that was reviewed before: the new values are not reviewed. A file that gets nothing
+    is not written.
+
+    `reviewed=True`: writes no value at all. It records that a person has reviewed the files of
+    the profile: `placeholder` becomes false, only for files that exist and carry values.
+
+    Returns the files written, in a stable order."""
+    directory = Path(directory)
+    settings = _settings(name)
+    files = sorted({s.file for s in settings})
+    written: list[Path] = []
+    if reviewed:
+        for fname in files:
+            path = directory / f"{fname}.json"
+            data = _read_json(path)
+            if path.is_file() and _carries_values(data) and data.get("placeholder") is not False:
+                data["placeholder"] = False
+                write_json(path, data)
+                written.append(path)
+        return written
+    directory.mkdir(parents=True, exist_ok=True)
+    for fname in files:
+        path = directory / f"{fname}.json"
+        data = _read_json(path)
+        if path.is_file():  # a file that cannot be read is not changed (nothing is lost)
+            check_file(fname, data)
+        added = False
+        sources = dict(data.get(SOURCES_KEY) or {})
+        for s in settings:
+            if s.file != fname or _profile_value(data, s.key) is not None:
+                continue
+            _put(data, s.key, copy.deepcopy(s.value))  # never shared with the table
+            sources[s.key] = f"{s.source}: {s.note}"
+            added = True
+        if added:
+            data[SOURCES_KEY] = dict(sorted(sources.items()))
+            data["placeholder"] = True  # the values the profile set are not reviewed
+            write_json(path, data)
+            written.append(path)
+    return written
+
+
+# ---- one key at a time: `config --set` and the Config window -------------------------------------
+
+
+@dataclass(frozen=True)
+class ConfigEdit:
+    """The change of one key: `old` and `new` are None when the key is not set."""
+
+    file: str
+    key: str
+    old: Any
+    new: Any
+
+    @property
+    def target(self) -> str:
+        return f"{self.file}.{self.key}"
+
+    @property
+    def changed(self) -> bool:
+        return bool(self.old != self.new)
+
+    def text(self) -> str:
+        was = "not set" if self.old is None else show(self.old)
+        if not self.changed:
+            return (
+                f"{self.target} is not set"
+                if self.new is None
+                else (f"{self.target} is already {show(self.new)}")
+            )
+        if self.new is None:
+            return f"unset {self.target} (was {was})"
+        return f"set {self.target} = {show(self.new)} (was {was})"
+
+
+def show(value: object) -> str:
+    """A value as JSON text."""
+    return json.dumps(value, ensure_ascii=False)
+
+
+@dataclass
+class ConfigPlan:
+    """The edits of `plan_edits` and the files as they will be; nothing is written yet."""
+
+    directory: Path
+    edits: list[ConfigEdit]
+    data: dict[str, dict[str, Any]]
+
+    def notes(self) -> list[str]:
+        """A line for each changed file that stays a placeholder: the rules do not use it."""
+        out = []
+        for name in dict.fromkeys(e.file for e in self.edits if e.changed):
+            if self.data[name].get("placeholder") is True:
+                out.append(
+                    f"{name}.json is a placeholder: the tools do not use it until a person "
+                    f"reviews it and sets {name}.placeholder false."
+                )
+        return out
+
+    def write(self) -> list[Path]:
+        """Write each changed file (through a temporary file); returns the files written."""
+        written: list[Path] = []
+        for name in dict.fromkeys(e.file for e in self.edits if e.changed):
+            path = self.directory / f"{name}.json"
+            self.directory.mkdir(parents=True, exist_ok=True)
+            write_json(path, self.data[name])
+            written.append(path)
+        return written
+
+
+def split_target(target: str) -> tuple[str, str, ValueCheck]:
+    """`derating.contact_current_factor` -> (file, key, its check). Raises `ConfigError` for an
+    unknown file or key, with the names that are known."""
+    name, dot, key = target.strip().partition(".")
+    if not dot or not key:
+        raise ConfigError(f"{target}: give FILE.KEY, for example derating.contact_current_factor.")
+    if name not in EDITABLE_FILES:
+        raise ConfigError(
+            f"{name}: unknown config file; the files are {', '.join(EDITABLE_FILES)}."
+        )
+    keys = settable(name)
+    head, _dot, sub = key.partition(".")
+    if head == SOURCES_KEY and sub and name != "library":
+        if name == "parts" and _name(sub):  # the source of a part record, by its part ID
+            return name, key, SOURCE_CHECK
+        if name == "workmanship" and _reference_key(sub):  # the source of one reference
+            return name, key, SOURCE_CHECK
+        if sub not in keys or sub == "placeholder" or sub.startswith("_library."):
+            known = ", ".join(k for k in keys if k != "placeholder" and "." not in k)
+            raise ConfigError(f"{target}: give the source of a key of {name}.json: {known}.")
+        return name, key, SOURCE_CHECK
+    if key not in keys and name == "workmanship" and _reference_key(key):
+        return name, key, REFERENCE_CHECK  # a process of the team's own
+    if key not in keys:
+        if key in file_keys(name):
+            raise ConfigError(
+                f"{target}: a tool writes this key ({_writer(key)}); it cannot be set here."
+            )
+        raise ConfigError(f"{target}: unknown key; the keys are {', '.join(keys)}.")
+    return name, key, keys[key]
+
+
+#: The files that `plan_edits` edits: the config files and `library.json`.
+EDITABLE_FILES = (*CONFIG_FILES, "library")
+#: The source of a value (`_sources.<key>`): where it comes from, in words, as the profile writes
+#: it ("ECSS-Q-ST-30-11_0140051: Table 6-10") or as a person types it ("EXAMPLE: ...").
+SOURCE_CHECK = ValueCheck(
+    _text, "the source of the value in words, for example a requirement ID and a note", TEXT
+)
+
+
+def _reference_key(key: str) -> bool:
+    """`references.<process>` with a process name (no spaces at its ends, no dot)."""
+    head, dot, sub = key.partition(".")
+    return head == "references" and bool(dot) and _name(sub) and "." not in sub
+
+
+def source_target(target: str) -> str | None:
+    """The target of the source of `FILE.KEY` (`FILE._sources.KEY`), or None for a key that has
+    no source (`placeholder`, `_library.*`, any key of `library.json`). One reference of
+    `workmanship.json` has its own source (`workmanship._sources.references.<process>`)."""
+    name, _dot, key = target.partition(".")
+    if name == "workmanship" and _reference_key(key):
+        return f"{name}.{SOURCES_KEY}.{key}"
+    if name in ("library", "parts") or key == "placeholder" or "." in key or not key:
+        return None
+    return f"{name}.{SOURCES_KEY}.{key}"
+
+
+def _writer(key: str) -> str:
+    return {
+        SOURCES_KEY: "config --apply-profile",
+        "parts": "import-parts, or edit parts.json",
+        "_imports": "import-parts",
+    }.get(key, "a tool")
+
+
+def parse_value(text: str, check: ValueCheck) -> Any:
+    """The value a person typed: JSON (`0.5`, `true`, `["A", "B"]`, `{"A": "B"}`), or, for a key
+    that holds a text, the text as typed. A text that is not JSON stays a text (its check then
+    says what is wrong)."""
+    if check.schema.get("type") == "string" and not text.lstrip().startswith('"'):
+        return text
+    try:
+        return json.loads(text)
+    except (ValueError, RecursionError):
+        return text
+
+
+def plan_edits(directory: Path, changes: Sequence[tuple[str, str | None]]) -> ConfigPlan:
+    """Plan the edits `(FILE.KEY, value text)` of the config folder `directory`; a value of None
+    removes the key. All or nothing: each target, each value and each file as it will be gets
+    the checks of the loader, and the first problem raises `ConfigError`. A file that does not
+    exist starts as `{"placeholder": true}`: a value typed here does not make a file reviewed."""
+    directory = Path(directory)
+    data: dict[str, dict[str, Any]] = {}
+    edits: list[ConfigEdit] = []
+    for target, text in changes:
+        name, key, check = split_target(target)
+        if name not in data:
+            path = directory / f"{name}.json"
+            empty: dict[str, Any] = {} if name == "library" else {"placeholder": True}
+            current = _json(path) if path.is_file() else empty
+            try:
+                check_file(name, current)
+            except ConfigError as exc:
+                raise ConfigError(f"{exc} Correct the file first.") from None
+            data[name] = copy.deepcopy(current)
+        new = None if text is None else parse_value(text, check)
+        if text is not None and (new is None or not check.check(new)):
+            shown = "null" if new is None else show(new)
+            raise ConfigError(f"{name}.{key}: give {check.what}, not {shown}.")
+        old = _put(data[name], key, new)
+        check_file(name, data[name])
+        edits.append(ConfigEdit(name, key, old, new))
+    return ConfigPlan(directory, edits, data)
+
+
+def _put(data: dict[str, Any], key: str, value: Any) -> Any:
+    """Set (or with None remove) `key` of `data`; `_library.name` is `name` in `_library`.
+    Returns the old value."""
+    head, dot, sub = key.partition(".")
+    if dot:
+        inner = data.get(head)
+        inner = dict(inner) if isinstance(inner, dict) else {}
+        old = inner.get(sub)
+        if value is None:
+            inner.pop(sub, None)
+        else:
+            inner[sub] = value
+        if inner:
+            data[head] = inner
+        else:
+            data.pop(head, None)
+        return old
+    old = data.get(key)
+    if value is None:
+        data.pop(key, None)
+    else:
+        data[key] = value
+    return old
+
+
+def current_value(directory: Path | None, target: str) -> Any:
+    """The value of `FILE.KEY` in the folder (None when it is not set or cannot be read)."""
+    if directory is None:
+        return None
+    try:
+        name, key, _check = split_target(target)
+        data = _read_json(Path(directory) / f"{name}.json")
+    except (ConfigError, OSError):
+        return None
+    head, dot, sub = key.partition(".")
+    value = data.get(head)
+    return (value.get(sub) if isinstance(value, dict) else None) if dot else value
+
+
+def library_record(directory: Path | None) -> tuple[dict[str, str], list[dict[str, str]]]:
+    """`_library` and `_imports` of `parts.json` in `directory`; empty when the file is missing or
+    cannot be read (the loader names the problem)."""
+    if directory is None:
+        return {}, []
+    try:
+        data = _read_json(Path(directory) / "parts.json")
+        check_file("parts", data)
+    except (ConfigError, OSError):
+        return {}, []
+    lib = data.get("_library") or {}
+    return dict(lib), [dict(r) for r in data.get("_imports") or []]
+
+
+def _nullable(check: ValueCheck) -> dict[str, Any]:
+    return {"description": f"Give {check.what}.", "anyOf": [check.schema, {"type": "null"}]}
+
+
+def json_schema(name: str, part_record: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The JSON Schema (draft 2020-12) of the config file `name`, made from `file_keys` and the
+    checks above. `part_record` is the schema of one part of `parts.json` (`hds.schema` gives the
+    fields of `hds.drc.parts`)."""
+    if name not in CONFIG_FILES:
+        raise ConfigError(f"{name}: unknown config file; the files are {', '.join(CONFIG_FILES)}.")
+    props: dict[str, Any] = {
+        "placeholder": {
+            "description": "true: a person has not reviewed the values yet; the tools do not "
+            "use the file.",
+            "type": "boolean",
+        },
+        SOURCES_KEY: {
+            "description": "Written by config --apply-profile: key -> requirement ID and note.",
+            "type": "object",
+            "additionalProperties": {"type": "string"},
+        },
+    }
+    for (f, key), check in CHECKS.items():
+        if f == name:
+            props[key] = _nullable(check)
+    if name == "parts":
+        props["parts"] = {
+            "description": "Part ID -> the record of the part.",
+            "type": "object",
+            "additionalProperties": part_record or {"type": "object"},
+        }
+        props["_library"] = {
+            "description": "The parts library, typed by a person: name, version, source, date.",
+            "type": "object",
+            "properties": {k: c.schema for k, c in LIBRARY_CHECKS.items()},
+            "additionalProperties": False,
+        }
+        props["_imports"] = {
+            "description": "Written by import-parts: each file read, with its SHA-256.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "file": TEXT,
+                    "sha256": {"type": "string", "pattern": SHA256_PATTERN},
+                },
+                "required": list(IMPORT_FIELDS),
+                "additionalProperties": False,
+            },
+        }
+    if list(props) != list(file_keys(name)):  # the schema has each key, and no other
+        raise AssertionError(f"json_schema({name}): {sorted(set(file_keys(name)) ^ set(props))}")
+    return {
+        "$schema": SCHEMA_DIALECT,
+        "title": f"Harness Design Studio config/{name}.json",
+        "type": "object",
+        "properties": props,
+        "additionalProperties": False,
+    }

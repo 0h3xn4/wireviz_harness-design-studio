@@ -114,6 +114,8 @@ PUBLIC = {
     "hds.block_outputs": {"hds.block_outputs"},
     "hds.library": {"hds.library"},
     "hds.tool_import": {"hds.tool_import"},
+    # the split modules of R108
+    "hds.config": {"hds.config"},
 }
 CORE_FORBIDDEN = ("PySide6", "argparse", "hds.gui", "hds.cli")
 CORE = sorted(n for n in MODULES if C.layer(n) < C.layer("hds.cli"))
@@ -634,6 +636,7 @@ SPLIT_PACKAGES = {
     ),
     "hds.library": ("reading", "writing", "device_data", "device_import"),
     "hds.tool_import": ("reading", "building", "reimport_merge", "batch", "templates"),
+    "hds.config": ("base", "labels", "value_checks", "library_config", "loading", "edits"),
 }
 SPLIT_MODULES = [f"{p}.{m}" for p, chain in SPLIT_PACKAGES.items() for m in chain]
 
@@ -683,6 +686,16 @@ def test_a_split_package_only_re_exports_the_public_names_of_its_modules(package
             if not k.startswith("_"):
                 assert getattr(init, k) is getattr(module, k), (package, k)
     assert set(init.__all__) == want
+
+
+@pytest.mark.parametrize("package", sorted(SPLIT_PACKAGES))
+def test_no_module_of_a_split_package_has_the_name_of_a_name_it_exports(package: str) -> None:
+    """The import reader takes `from package import x` for a module when `package/x.py` exists,
+    and Windows finds `checks.py` for `x = CHECKS` too (its file names ignore the case): so no
+    module of a split package is named as one of its names, in any case (R108)."""
+    names = {n.lower() for n in importlib.import_module(package).__all__}
+    clash = sorted(m for m in SPLIT_PACKAGES[package] if m.lower() in names)
+    assert not clash, f"{package}: rename the modules {clash}"
 
 
 @pytest.mark.parametrize("name", [*SPLIT_PACKAGES, *SPLIT_MODULES])
