@@ -248,9 +248,7 @@ def side_parts(entry: Mapping[str, Any], view: HarnessView) -> dict[str | None, 
     kind = _kind(_text(entry.get("description")))
     connectors, cables = view.harness.connectors, view.harness.cables
     out: dict[str | None, float] = {}
-    if kind == "Connector" and all(
-        n in connectors and view.meta.connector(n).joint for n in names
-    ):
+    if kind == "Connector" and all(n in connectors and view.meta.connector(n).joint for n in names):
         for n in names:
             pid = view.meta.connector(n).part_id
             out[pid] = out.get(pid, 0.0) + 1.0
@@ -321,11 +319,7 @@ def parts_of(
                         _text(entry.get("manufacturer")), mpn, pn,
                     )  # fmt: skip
                 row.by_harness[harness] = row.by_harness.get(harness, 0.0) + qty
-                if (
-                    qty == 0
-                    and row.kind in ("Cable", "Wire")
-                    and harness not in row.length_missing
-                ):
+                if qty == 0 and row.kind in ("Cable", "Wire") and harness not in row.length_missing:
                     row.length_missing.append(harness)
                 word = kind or NO_KIND
                 if word not in row.harness_kinds:
