@@ -1208,6 +1208,11 @@ CONFIG_BLOCKER_TIP: Final = (
     "reason (Waive…)."
 )
 FINDING_RULE: Final = "{severity}: {rule}"
+RULE_GROUP_TEXT: Final = "{n} findings of {title}: {targets}"
+RULE_GROUP_MORE: Final = " and {n} more"
+RULE_GROUP_TIP: Final = (
+    "Open the row to see each finding and to waive one. Show selects all of them on the canvas."
+)
 WAIVED_REASON: Final = "Reason: {reason}"
 WAIVED_RECORD: Final = "Reason: {reason} (waived by {by} on {on})"
 HOW_TO_FIX: Final = "How to fix: {fix}"

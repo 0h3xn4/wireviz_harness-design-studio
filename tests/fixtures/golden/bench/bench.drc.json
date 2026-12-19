@@ -65,6 +65,39 @@
       "fix": "Enter the level of the pin in the sidecar (pins.<connector>.<pin>.level), for example from the ICD of the device."
     }
   ],
+  "groups": [
+    {
+      "severity": "warning",
+      "rule_id": "splice-undefined",
+      "group": "",
+      "count": 1,
+      "targets": [
+        "S1"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule_id": "part-number-missing",
+      "group": "",
+      "count": 4,
+      "targets": [
+        "C1",
+        "J2",
+        "W2",
+        "W3"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule_id": "level-missing",
+      "group": "",
+      "count": 2,
+      "targets": [
+        "J1",
+        "J2"
+      ]
+    }
+  ],
   "waived": [],
   "ignored_waivers": [
     {

@@ -421,6 +421,7 @@ If the Workbench cannot write a file (a read-only file or folder), it opens the 
 3. The summary line gives the number of errors, warnings, waived findings and rules that are not checked.
 4. The release line says *Release check: no blocker.*, or *Release check: not ready (...)* with the blockers by kind: open errors, parts not approved, open wire ends, stale connector checks, and placeholder or missing config files. Point at the line to see each blocker. The command `harness-design-studio drc demo.yml --release` gives the same check. See [The release check](CLI.md#the-release-check).
 5. The list has three groups: **Findings**, **Waived** and **Not checked**.
+6. In **Findings** the errors come first, then the design rules, then the review of the plan data (part numbers, generic parts, levels, colours, lengths). More than 5 warnings of one rule and one part or connector are one closed row, for example *warning: length-missing* with *115 findings of Cable length: W1, W2, W3 and 112 more*. Open the row to see each finding and to waive one; **Show** on the row selects all of them on the canvas. A row that you opened stays open when the list checks again.
 
 For the harness of the pasted wire list, the findings are warnings. One of them is `pair-untwisted` on `W1:1+W1:2`: the wires carry `TX+` and `TX-`, but they are not twisted together. The others ask for values that you did not give yet: the part numbers (`part-number-missing`) and the levels of the pins (`level-missing`).
 

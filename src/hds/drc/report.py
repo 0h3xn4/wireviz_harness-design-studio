@@ -36,6 +36,9 @@ class Finding:
     waived_by: str | None = None
     waived_on: str | None = None
     waiver_recorded: bool | None = None
+    # what the findings of one rule are grouped by in the report (R104 TPL-06): a part ID or a
+    # connector; "" groups them by the rule only. It is no part of the waiver.
+    group: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -45,6 +48,8 @@ class Finding:
             "message": self.message,
             "requirement": self.requirement,
         }
+        if self.group:
+            out["group"] = self.group
         if self.fix:
             out["fix"] = self.fix
         if self.waiver_reason is not None:
@@ -94,6 +99,68 @@ class RuleStatus:
         return {"rule_id": self.rule_id, "requirement": self.requirement, "status": self.status}
 
 
+# A group of more warnings than this is one line in the text report, which names its first
+# `FIRST_TARGETS` targets (R104 TPL-06).
+SHOW_EACH = 5
+FIRST_TARGETS = 3
+
+
+@dataclass(frozen=True)
+class FindingGroup:
+    """The open findings of one rule, of one severity and one `Finding.group` (a part, a
+    connector, or "" for the whole rule), in report order."""
+
+    severity: Severity
+    rule_id: str
+    group: str
+    findings: tuple[Finding, ...]
+
+    @property
+    def targets(self) -> list[str]:
+        return [f.target for f in self.findings]
+
+    @property
+    def folded(self) -> bool:
+        """True when the text report shows the group as one line: a warning group of more than
+        `SHOW_EACH` findings. Errors are always listed one by one."""
+        return self.severity == "warning" and len(self.findings) > SHOW_EACH
+
+    def line(self) -> str:
+        """The one line of a folded group: the count, the first targets and the first text."""
+        shown = self.targets[:FIRST_TARGETS]
+        more = len(self.findings) - len(shown)
+        where = ", ".join(shown) + (f" and {more} more" if more else "")
+        name = f" {self.group}" if self.group else ""
+        return (
+            f"{self.severity.upper():7} {self.rule_id}{name}: {len(self.findings)} findings on "
+            f"{where}; the first: {self.findings[0].message}"
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "severity": self.severity,
+            "rule_id": self.rule_id,
+            "group": self.group,
+            "count": len(self.findings),
+            "targets": self.targets,
+        }
+
+
+def finding_groups(findings: list[Finding], later: tuple[str, ...] = ()) -> list[FindingGroup]:
+    """The findings by severity, rule and group (`Finding.group`): the errors first, then the
+    warnings of the design rules, then the warnings of the rules in `later` (the review of the
+    plan data, which a large harness gives many of); in each, in the order of `findings`."""
+    groups: dict[tuple[str, str, str], list[Finding]] = {}
+    for f in findings:
+        groups.setdefault((f.severity, f.rule_id, getattr(f, "group", "")), []).append(f)
+
+    def rank(key: tuple[str, str, str]) -> int:
+        return 0 if key[0] == "error" else 2 if key[1] in later else 1
+
+    order = sorted(groups, key=rank)  # stable: report order inside each rank
+    return [FindingGroup(k[0], k[1], k[2], tuple(groups[k])) for k in order]  # type: ignore[arg-type]
+
+
 def _finding_key(f: Finding, order: dict[str, int]) -> tuple[Any, ...]:
     return (
         _SEVERITY_ORDER[f.severity],
@@ -118,6 +185,9 @@ class DrcReport:
     rules: list[RuleStatus] = field(default_factory=list)
     provenance: dict[str, Any] | None = None
     config: dict[str, Any] | None = None
+    # the rules of the review of the plan data (`hds.drc.review_rules`): their warnings come
+    # after the warnings of the design rules in `groups` (R104 TPL-06)
+    review_rules: tuple[str, ...] = ()
 
     @property
     def errors(self) -> list[Finding]:
@@ -131,6 +201,10 @@ class DrcReport:
     def ok(self) -> bool:
         """True when no open error is left (warnings and not-checked rules do not block)."""
         return not self.errors
+
+    def groups(self) -> list[FindingGroup]:
+        """The open findings by severity, rule and group (`finding_groups`)."""
+        return finding_groups(self.findings, self.review_rules)
 
     def status(self, rule_id: str) -> str | None:
         return next((r.status for r in self.rules if r.rule_id == rule_id), None)
@@ -153,6 +227,7 @@ class DrcReport:
                 "not_checked": len(self.not_checked),
             },
             "findings": [f.to_dict() for f in self.findings],
+            "groups": [g.to_dict() for g in self.groups()],
             "waived": [f.to_dict() for f in self.waived],
             "ignored_waivers": [w.to_dict() for w in self.ignored_waivers],
             "not_checked": [n.to_dict() for n in self.not_checked],
@@ -178,12 +253,24 @@ class DrcReport:
             return f" [{r}]" if r else ""
 
         if self.findings:
-            lines += ["", "Findings:"]
-            for f in self.findings:
-                lines.append(
-                    f"  {f.severity.upper():7} {f.rule_id} {f.target}: {f.message}"
-                    f"{req(f.requirement)}"
+            groups = self.groups()
+            head = "Findings:"
+            if any(g.folded for g in groups):
+                head = (
+                    f"Findings (errors first, then the design rules; a group of more than "
+                    f"{SHOW_EACH} warnings of one rule and part or connector is one line, "
+                    "drc --json and the Check window list each):"
                 )
+            lines += ["", head]
+            for g in groups:
+                if g.folded:
+                    lines.append(f"  {g.line()}{req(g.findings[0].requirement)}")
+                    continue
+                for f in g.findings:
+                    lines.append(
+                        f"  {f.severity.upper():7} {f.rule_id} {f.target}: {f.message}"
+                        f"{req(f.requirement)}"
+                    )
         fixes: dict[str, str] = {}
         for f in self.findings:
             if f.fix:

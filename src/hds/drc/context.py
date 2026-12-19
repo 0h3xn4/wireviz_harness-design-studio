@@ -76,10 +76,12 @@ class Out:
     hits: list[Finding] = field(default_factory=list)
     skips: list[NotChecked] = field(default_factory=list)
 
-    def hit(self, target: str, message: str, severity: str | None = None) -> None:
+    def hit(self, target: str, message: str, severity: str | None = None, group: str = "") -> None:
+        """A finding on `target`; `group` (a part ID, a connector) is what the report groups the
+        findings of the rule by (R104 TPL-06), "" for the rule only."""
         sev: Severity = "error" if (severity or self.rule.severity) == "error" else "warning"
         r = self.rule
-        self.hits.append(Finding(r.id, sev, target, message, r.requirement, fix=r.fix))
+        self.hits.append(Finding(r.id, sev, target, message, r.requirement, fix=r.fix, group=group))
 
     def skip(self, reason: str) -> None:
         n = NotChecked(self.rule.id, self.rule.requirement, reason)
