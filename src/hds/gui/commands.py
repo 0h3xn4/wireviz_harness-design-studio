@@ -262,6 +262,9 @@ class DocStore(QObject):
         # the types of the config folder of the harness (its pigtail colour codes, R94); the
         # window sets it
         self.types: Callable[[], Types] = lambda: SHIPPED
+        # an edit in progress that is not in the document yet (a run of arrow keys on the
+        # Harness tab, R109): put in at the next change, save or saved-state question
+        self._pending: Callable[[], object] | None = None
 
     # ---- state ------------------------------------------------------------------------------
     @property
@@ -291,7 +294,20 @@ class DocStore(QObject):
 
     @property
     def is_saved(self) -> bool:
+        self.finish_pending()  # a move still in progress counts as a change (R109)
         return self.undo_stack.isClean()
+
+    def set_pending(self, finish: Callable[[], object] | None) -> None:
+        """`finish` puts an edit in progress into the document (with `apply`); the store calls
+        it once before the next change, save, open, Undo or question of the saved state, so that
+        nothing reads the document without it. None: no edit in progress."""
+        self._pending = finish
+
+    def finish_pending(self) -> None:
+        """Put the edit in progress (`set_pending`) into the document now."""
+        finish, self._pending = self._pending, None
+        if finish is not None:
+            finish()
 
     def title(self) -> str:
         name = self._path.name if self._path else S.UNTITLED
@@ -309,6 +325,7 @@ class DocStore(QObject):
     def apply(self, text: str, edit: Callable[[HarnessDoc], T]) -> T | None:
         """Run `edit` on a copy of the document. On success push one undo step and return the
         result of `edit`; on error report it, change nothing and return None."""
+        self.finish_pending()
         before = Snapshot(self._doc)
         work = before.doc()  # the copy to change
         try:
@@ -342,6 +359,7 @@ class DocStore(QObject):
         in Design > Requirements…) goes under the unsaved steps, so that Undo takes back the
         person's own edits and keeps it, and the saved state stays the file on disk (HF3-12).
         `edit` changes the values it is given in place and must not fail on any state."""
+        self.finish_pending()
         work = Snapshot(self._doc).doc()
         edit(work)
         swaps = [self.undo_stack.command(i) for i in range(self.undo_stack.count())]
@@ -356,6 +374,7 @@ class DocStore(QObject):
         None: not set). It is a part of the new document, not an undo step. The autosave copy of
         the file before is removed (its work was saved or discarded). Raises `MetaError` for a
         kind that is not one of `hds.meta.KINDS`; then nothing changes."""
+        self.finish_pending()
         doc = HarnessDoc()
         if kind is not None:
             doc.meta.harness = HarnessMeta.read("harness", {"kind": kind})
@@ -381,6 +400,7 @@ class DocStore(QObject):
         p = Path(path)
         doc = HarnessDoc.load(p)
         doc.check()
+        self.finish_pending()
         self.drop_autosave()
         self._path = p
         self._disk = disk_state(self._files(p))
@@ -398,6 +418,7 @@ class DocStore(QObject):
 
     def save(self, path: str | Path | None = None) -> Path:
         """Write the `.yml` and `.meta.yaml`. Raises on a document WireViz refuses."""
+        self.finish_pending()
         p = Path(path) if path is not None else self._path
         if p is None:
             raise DocError(S.GIVE_FILE_NAME)
@@ -471,6 +492,7 @@ class DocStore(QObject):
 
     def restore(self, doc: HarnessDoc, text: str = S.UNDO_RESTORE) -> None:
         """Put `doc` in place of the document as one undo step (not saved)."""
+        self.finish_pending()
         self.undo_stack.push(_Swap(self, text, Snapshot(self._doc), doc.copy()))
 
     # ---- selection --------------------------------------------------------------------------

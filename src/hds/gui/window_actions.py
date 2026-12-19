@@ -49,6 +49,8 @@ ACTION_ICONS = {
     "wire": "wire",
     "delete": "delete",
     "select_all": "select-all",
+    "next_connector": "next-block",  # the keys of the System tab do the same there (R86, R109)
+    "previous_connector": "previous-block",
     "check": "check",
     "check_icd": "wires",  # a check against a wire list
     "config": "config",
@@ -233,6 +235,16 @@ class WindowActions(DialogCommands):
         a("go_to", self.show_go_to, "Ctrl+P")
         a("delete", self.delete_selection, sk.Delete)
         a("select_all", self.select_all, sk.SelectAll)
+        # the keyboard of the Harness tab (R109): Tab and Shift+Tab walk the connectors; they act
+        # on the canvas only and are greyed without a connector, so that Tab still moves the
+        # focus then (after the last connector it moves on from the canvas too)
+        for key, back, walk_key in (
+            ("next_connector", False, "Tab"),
+            ("previous_connector", True, "Shift+Tab"),
+        ):
+            walk = a(key, lambda b=back: self.canvas.walk(b), walk_key)  # type: ignore[misc]
+            walk.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            self.canvas.addAction(walk)
         # zoom and fit of the canvas, from the keyboard too (AUD-60)
         zoom_in = a("zoom_in", lambda: self.zoom("in"), ZOOM_KEYS["zoom_in"])
         # Ctrl+= too: the + of many keyboards needs Shift
@@ -323,6 +335,21 @@ class WindowActions(DialogCommands):
             target = page  # the Preview while it draws: it passes the focus on when it shows
         target.setFocus(Qt.FocusReason.ShortcutFocusReason)
 
+    def focus_inspector(self) -> bool:
+        """Enter on the canvas: the focus to the first field of the Inspector (R109); the status
+        bar says so when the selection has none."""
+        if self.inspector.isVisible() and self.inspector.focus_first():
+            return True
+        self.show_message(S.HKEY_NOTHING_TO_EDIT)
+        return False
+
+    def focus_work(self) -> None:
+        """Esc in a field of the Inspector: back to the canvas (or the connection overview)
+        of the Harness tab, or to the view of the tab that shows (R109)."""
+        page = self.tabs.currentWidget()
+        if page is not None:
+            self.go_to_tab(page)
+
     def _make_menus(self) -> None:
         bar = self.menuBar()
         groups: dict[str, list[str | None]] = {
@@ -356,6 +383,9 @@ class WindowActions(DialogCommands):
                 "select_all",
                 "find",
                 "go_to",
+                None,
+                "next_connector",
+                "previous_connector",
             ],
             S.MENU_INSERT: [
                 "add_connector",

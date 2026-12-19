@@ -66,6 +66,7 @@ from hds.gui.harness_canvas_items import (
     wired_pins,
 )
 from hds.gui.lookup import FilterOption, filter_items
+from hds.gui.status_fields import selection_text
 from hds.yaml_writer import HarnessDoc
 
 
@@ -264,10 +265,34 @@ class CanvasBase(QGraphicsView):
         self._wired = wired  # a new block made its dots with `wired`
 
     def describe(self) -> str:
-        """What the canvas shows, in one sentence (its accessible description)."""
+        """What the canvas shows, in one sentence (its accessible description), after what is
+        selected (A11Y-03, R109): a screen reader says what an arrow key or Delete acts on."""
         doc = self.store.doc
         if not doc.connectors:
             return S.CANVAS_EMPTY
+        return self.selection_words() + self._content_words()
+
+    def selection_words(self) -> str:
+        """ "Selected: connector J1. " (the name of one item, else the counts); "" for none."""
+        ids = self.store.selection
+        if not ids:
+            return ""
+        if len(ids) == 1:
+            parts = split_id(ids[0])
+            kind = parts[0]
+            if kind == "conn" and self._is_joint_block(parts[1]):
+                kind = "splice"
+            words = S.CANVAS_SELECTED_ONE.get(kind)
+            if words is not None:
+                return S.CANVAS_SELECTED.format(what=words.format(name=":".join(parts[1:])))
+        return S.CANVAS_SELECTED_MANY.format(what=selection_text(ids))
+
+    def _is_joint_block(self, cid: str) -> bool:
+        block = self.blocks.get(cid)
+        return block is not None and (block.is_splice or block.is_joint)
+
+    def _content_words(self) -> str:
+        doc = self.store.doc
         splices = sum(
             1
             for cid, c in doc.connectors.items()

@@ -120,6 +120,8 @@ def test_different_commands_have_different_icons() -> None:
     from hds.gui.window_actions import ACTION_ICONS, TAB_ACTIONS
 
     same = {"open_harness"}  # opens a file, as File > Open does
+    # Tab and Shift+Tab: the same walk on the System tab and on the Harness tab (R86, R109)
+    same |= {"next_block", "previous_block"}
     for key, name in ICONS.items():
         if key.startswith("add_") and key != "add_subsystem":
             continue  # the type swatches
