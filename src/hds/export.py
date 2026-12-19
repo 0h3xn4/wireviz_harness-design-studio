@@ -281,6 +281,7 @@ def _write_pdf(path: Path, got: Any, pdf: PdfRequest, warnings: list[str]) -> Pa
     from hds.harness_pdf import (
         small_text_warning,
         smallest_font_pt,
+        split_note,
         unprintable_warning,
         write_sheet,
     )
@@ -290,8 +291,8 @@ def _write_pdf(path: Path, got: Any, pdf: PdfRequest, warnings: list[str]) -> Pa
     png, harness = got
     rows = [line.split("\t") for line in tuplelist2tsv(bom_list(harness.bom())).splitlines()]
     font = smallest_font_pt(harness.graph.source)
-    pdf.done = write_sheet(path, png, rows, pdf.frame, pdf.paper, font)
-    notes = [unprintable_warning(pdf.done)]
+    pdf.done = write_sheet(path, png, rows, pdf.frame, pdf.paper, font, pdf.min_text_mm)
+    notes = [unprintable_warning(pdf.done), split_note(pdf.done)]
     drawing = pdf.done.drawing_mm
     if pdf.min_text_mm is not None and drawing is not None:
         by_paper = dict(pdf.done.drawing_by_paper)

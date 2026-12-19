@@ -41,7 +41,7 @@ SHEETS: dict[str, tuple[float, float]] = {
     "A2": (594.0, 420.0),
     "A3": (420.0, 297.0),
     "A4": (297.0, 210.0),
-}  # mm, landscape
+}  # mm, landscape (a drawing taller than wide turns the sheet to portrait, VIS4-01)
 DEFAULT_SHEET = "A3"
 TO_FILL = "to fill in"
 # Graphviz draws a text at 14 pt when nothing sets its size, and WireViz sets none; a `tweak` of
@@ -57,6 +57,10 @@ CELL_MM = 9.0  # the height of a cell of the title frame
 TITLE_MM = 11.0  # the height of the title row
 CELL_MIN_MM = 85.0  # the narrowest column of the title frame
 LOGO_MM = 50.0  # the width of the cell of the logo and the company
+# a drawing split over several sheets (VIS4-01): the band that two neighbouring sheets share, so
+# that they can be laid together, and the line above the drawing that names the sheet
+OVERLAP_MM = 10.0
+SHEET_HEAD_MM = 9.0
 
 PT_PER_MM = 72 / 25.4
 
@@ -192,13 +196,16 @@ class Box:
 
 class SheetLayout:
     """The places on one paper: the frame, the title frame at its foot and the room above it
-    (the picture of the harness goes into `room`)."""
+    (the picture of the harness goes into `room`). The paper is landscape unless `portrait`."""
 
-    def __init__(self, paper: str, frame: TitleFrame) -> None:
+    def __init__(self, paper: str, frame: TitleFrame, portrait: bool = False) -> None:
         if paper not in SHEETS:
             raise ValueError(f"{paper}: the paper is one of {', '.join(SHEETS)}.")
         w_mm, h_mm = SHEETS[paper]
+        if portrait:
+            w_mm, h_mm = h_mm, w_mm
         self.paper, self.frame = paper, frame
+        self.orientation = "portrait" if portrait else "landscape"
         self.width, self.height = pt(w_mm), pt(h_mm)
         m = pt(MARGIN_MM)
         self.inner = Box(m, m, self.width - 2 * m, self.height - 2 * m)
@@ -219,15 +226,86 @@ class SheetLayout:
             self.inner.h - self.strip_h - 2 * pad,
         )
 
+    @property
+    def sheet_room(self) -> Box:
+        """The room of the drawing on a sheet of a split drawing: under the line that names
+        the sheet."""
+        r = self.room
+        return Box(r.x, r.y, r.w, r.h - pt(SHEET_HEAD_MM))
 
-def picture_mm(
-    layout: SheetLayout, nat_w: float, nat_h: float, font_pt: float
-) -> tuple[float, float, float]:
-    """The picture of `nat_w` x `nat_h` pt fitted to the room of `layout`: its width and height
-    in pt and the height of its smallest text in mm (`font_pt` at the scale)."""
+
+@dataclass(frozen=True)
+class Placement:
+    """How the drawing goes on the paper (VIS4-01): the layout of its pages (landscape, or
+    portrait for a drawing taller than wide), its scale (1.0 = the natural size of WireViz, 100
+    %), and, for a drawing split over several sheets at its natural size, the pixel box (left,
+    top, right, bottom) of each sheet, row by row. One sheet when `boxes` is empty."""
+
+    layout: SheetLayout
+    scale: float
+    font_pt: float
+    boxes: tuple[tuple[int, int, int, int], ...] = ()
+    across: int = 1
+    down: int = 1
+
+    @property
+    def sheets(self) -> int:
+        return max(1, len(self.boxes))
+
+    @property
+    def split(self) -> bool:
+        return bool(self.boxes)
+
+    @property
+    def text_mm(self) -> float:
+        """The height of the smallest text of the drawing on the paper."""
+        return mm(self.font_pt * self.scale)
+
+
+def _spans(total: int, room: int, overlap: int) -> list[tuple[int, int]]:
+    """The pixel spans of `total` pixels cut into the fewest pieces of at most `room`, all of
+    the same size, each sharing `overlap` pixels with the next one."""
+    if total <= room:
+        return [(0, total)]
+    step_most = max(1, room - overlap)
+    n = math.ceil((total - overlap) / step_most)
+    size = min(room, math.ceil((total + (n - 1) * overlap) / n))
+    step = size - overlap
+    return [(k * step, min(total, k * step + size)) for k in range(n - 1)] + [
+        (max(0, total - size), total)
+    ]
+
+
+def place_drawing(
+    paper: str,
+    frame: TitleFrame,
+    size: tuple[int, int],
+    dpi: Any,
+    font_pt: float,
+    min_text_mm: float | None = None,
+) -> Placement:
+    """The drawing of `size` pixels (at `dpi`, smallest font `font_pt`) on `paper` (VIS4-01): a
+    sheet turned to portrait when the drawing is taller than wide; the drawing fitted to one
+    sheet (enlarged up to `MAX_ENLARGE`) unless that shrinks it below its natural size, or below
+    the team limit `min_text_mm` (`plan.json` `pdf_min_text_mm`) when the team gives one; then
+    it is split over several sheets at its natural size, each sharing `OVERLAP_MM` with its
+    neighbours. No height of its own is built in."""
+    nat_w, nat_h = natural_pt(size, dpi)
+    layout = SheetLayout(paper, frame, portrait=nat_h > nat_w)
     room = layout.room
-    scale = min(room.w / nat_w, room.h / nat_h, MAX_ENLARGE)
-    return nat_w * scale, nat_h * scale, mm(font_pt * scale)
+    fit = min(room.w / nat_w, room.h / nat_h)
+    floor = 1.0
+    if min_text_mm is not None and font_pt > 0:
+        floor = min(1.0, min_text_mm / mm(font_pt))
+    if fit >= floor:
+        return Placement(layout, min(fit, MAX_ENLARGE), font_pt)
+    px_per_pt = size[0] / nat_w if nat_w else GRAPHVIZ_DPI / 72
+    area = layout.sheet_room
+    overlap = round(pt(OVERLAP_MM) * px_per_pt)
+    xs = _spans(size[0], int(area.w * px_per_pt), overlap)
+    ys = _spans(size[1], int(area.h * px_per_pt), overlap)
+    boxes = tuple((x0, y0, x1, y1) for y0, y1 in ys for x0, x1 in xs)
+    return Placement(layout, 1.0, font_pt, boxes, len(xs), len(ys))
 
 
 def natural_pt(size: tuple[int, int], dpi: Any) -> tuple[float, float]:
@@ -242,12 +320,28 @@ def png_size(png: bytes) -> tuple[tuple[int, int], Any]:
 
 
 def text_by_paper(
-    size: tuple[int, int], dpi: Any, font_pt: float, frame: TitleFrame
+    size: tuple[int, int],
+    dpi: Any,
+    font_pt: float,
+    frame: TitleFrame,
+    min_text_mm: float | None = None,
 ) -> dict[str, float]:
     """The height in mm of the smallest text of the picture (`size` in pixels at `dpi`, smallest
-    font `font_pt`) on page 1 of each paper of `SHEETS`, with the title `frame` of the harness."""
-    nat_w, nat_h = natural_pt(size, dpi)
-    return {p: picture_mm(SheetLayout(p, frame), nat_w, nat_h, font_pt)[2] for p in SHEETS}
+    font `font_pt`) on each paper of `SHEETS`, with the title `frame` of the harness, placed as
+    `place_drawing` places it (split at its natural size rather than shrunk below it, or below
+    the team limit `min_text_mm`)."""
+    return {p: place_drawing(p, frame, size, dpi, font_pt, min_text_mm).text_mm for p in SHEETS}
+
+
+def sheets_by_paper(
+    size: tuple[int, int],
+    dpi: Any,
+    font_pt: float,
+    frame: TitleFrame,
+    min_text_mm: float | None = None,
+) -> dict[str, int]:
+    """The number of sheets that the drawing takes on each paper of `SHEETS` (`place_drawing`)."""
+    return {p: place_drawing(p, frame, size, dpi, font_pt, min_text_mm).sheets for p in SHEETS}
 
 
 def small_text_warning(
@@ -352,6 +446,7 @@ __all__ = [
     "GRAPHVIZ_FONT_PT",
     "SHEETS",
     "Box",
+    "Placement",
     "SheetLayout",
     "TitleFrame",
     "drawing_revision",
@@ -359,11 +454,12 @@ __all__ = [
     "last_revision",
     "mm",
     "natural_pt",
-    "picture_mm",
+    "place_drawing",
     "png_size",
     "pt",
     "small_text_warning",
     "smallest_font_pt",
+    "sheets_by_paper",
     "text_by_paper",
     "title_frame",
     "with_revision_label",
