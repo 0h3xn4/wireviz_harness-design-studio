@@ -84,7 +84,15 @@ LOCK_FILES = True
 #: and Check windows have these keys of their own. Types, Config and Standards are not here:
 #: their changes are no harness edits, and Ctrl+Z there must not take one back unseen.
 HARNESS_WINDOWS = frozenset(
-    ("add_connector", "solder_joint", "connect", "connect_pins", "devices", "library")
+    (
+        "add_connector",
+        "solder_joint",
+        "connect",
+        "connect_pins",
+        "devices",
+        "library",
+        "change_register",
+    )
 )
 
 

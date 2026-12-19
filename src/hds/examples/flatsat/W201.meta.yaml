@@ -88,6 +88,18 @@ waivers:
     of one line: +SA (PCDU_J7:1, PCDU_J7:5 and SAS_OUT:1); SENSE_SA (SAS_OUT:2)'
   waived_by: EXAMPLE AIT lead
   waived_on: '2026-12-16'
+changes:
+- version: SV001
+  date: '2026-12-15'
+  by: EXAMPLE AIT lead
+  text: First issue for the flatsat (EXAMPLE)
+  revision: A
+  sheets: all
+- version: SV002
+  date: '2026-12-19'
+  by: EXAMPLE AIT lead
+  text: Remote sense line joined to +SA at the solder joint S1 (EXAMPLE)
+  revision: A
 layout:
   SAS_OUT:
     x: 40

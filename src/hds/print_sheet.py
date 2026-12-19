@@ -44,6 +44,7 @@ SHEETS: dict[str, tuple[float, float]] = {
 }  # mm, landscape (a drawing taller than wide turns the sheet to portrait, VIS4-01)
 DEFAULT_SHEET = "A3"
 TO_FILL = "to fill in"
+SUB_VERSION = "Sub-Version"  # the cell of the latest change of the register (R110)
 # Graphviz draws a text at 14 pt when nothing sets its size, and WireViz sets none; a `tweak` of
 # the harness may (`smallest_font_pt` reads the graph).
 GRAPHVIZ_FONT_PT = 14.0
@@ -150,6 +151,11 @@ def title_frame(view: HarnessView, yml: Path | None = None) -> tuple[TitleFrame,
     pn = metadata.get("pn")
     cells.append(("Part number", str(pn) if _given(pn) else TO_FILL))
     cells.append(("Revision", last_revision(metadata) or TO_FILL))
+    # the latest row of the change register (R110), only when the register has one: the export
+    # stamps no version that was not typed
+    change = view.meta.latest_change
+    if change is not None:
+        cells.append((SUB_VERSION, change.line))
     if meta.kind:
         kind_name = types.kind_name(meta.kind)
         shown = f"{meta.kind} ({kind_name})" if kind_name and kind_name != meta.kind else meta.kind

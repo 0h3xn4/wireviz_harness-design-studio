@@ -15,6 +15,7 @@ from typing import Any
 from hds.config.base import (
     BLOCK_NAMES,
     BLOCK_NAMES_DEFAULT,
+    CHANGE_VERSION_DEFAULT,
     COVER_FIELDS,
     COVER_KEYS,
     COVER_TITLE_KEYS,
@@ -64,6 +65,37 @@ def cover_pattern_fields(v: object) -> tuple[str, ...] | None:
             return None
         found.append(name)
     return tuple(found)
+
+
+_NUMBER_SPEC = re.compile(r"0?[1-9]?d?")
+
+
+def change_version_ok(v: object) -> bool:
+    """True for a pattern of the change register version (`CHANGE_VERSION_DEFAULT`, roadmap
+    R110): one line, the field `{n}` exactly once (a width such as `{n:03}` may follow it),
+    nothing else in braces (`{{` and `}}` for a brace)."""
+    if not isinstance(v, str) or not v.strip() or "\n" in v or v != v.strip():
+        return False
+    try:
+        parts = list(string.Formatter().parse(v))
+    except ValueError:
+        return False
+    fields = [(name, spec, conv) for _t, name, spec, conv in parts if name is not None]
+    return (
+        len(fields) == 1
+        and fields[0][0] == "n"
+        and not fields[0][2]
+        and _NUMBER_SPEC.fullmatch(fields[0][1] or "") is not None
+    )
+
+
+def change_version(config: Config) -> str:
+    """`plan.json` `change_version` (the pattern of a new change register version, R110) when a
+    person has reviewed the file and gives a pattern that `change_version_ok` takes, else
+    `CHANGE_VERSION_DEFAULT` (`SV{n:03}`, the team template)."""
+    f = config.file("plan")
+    v = f.values().get("change_version") if f.usable else None
+    return v if isinstance(v, str) and change_version_ok(v) else CHANGE_VERSION_DEFAULT
 
 
 def cover_texts(config: Config, values: Mapping[str, str]) -> dict[str, str | None]:

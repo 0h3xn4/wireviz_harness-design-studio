@@ -172,7 +172,7 @@ def merge_sidecar(
     of them is dropped, as is a `rows` that names a pin the connector no longer has. Returns
     (merged sidecar, kept, replaced, dropped) with the key path of each line."""
     m = _Merge()
-    out = Meta(waivers=list(old.waivers))
+    out = Meta(waivers=list(old.waivers), changes=list(old.changes))
     out.harness = m.record("harness", old.harness, new.harness)
     for cid in sorted(old.connectors.keys() | new.connectors.keys(), key=natural_key):
         path = f"connectors.{cid}"
@@ -220,6 +220,7 @@ def merge_sidecar(
             out.wires[cab] = wires
     out.waivers += [w for w in new.waivers if w not in out.waivers]
     m.kept += [f"waivers: {w.rule_id} @ {w.target}" for w in old.waivers]
+    m.kept += [f"changes: {c.version}" for c in old.changes]  # the change register (R110)
     for cid, point in sorted({**old.layout, **new.layout}.items()):
         if cid in connectors:
             out.layout[cid] = point

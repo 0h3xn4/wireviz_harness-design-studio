@@ -12,6 +12,7 @@ from typing import Any, NamedTuple
 
 from hds.config.base import (
     BLOCK_NAMES,
+    CHANGE_VERSION_DEFAULT,
     COVER_EXAMPLE,
     COVER_FIELDS,
     LABEL_EXAMPLE,
@@ -48,6 +49,7 @@ from hds.config.labels import (
     _role_map,
     _signal_colours,
     _signal_map,
+    change_version_ok,
     cover_pattern_fields,
 )
 from hds.pin_words import DIRECTIONS, columns_problem, word_problem
@@ -291,6 +293,14 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
         "connector (the blocks of the harness sheet of the plan and its title name the connector "
         "name in the harness, the default) or device (they name the device and its connector)",
         {"enum": list(BLOCK_NAMES)},
+    ),
+    # R110: the version of a new row of the change register of a harness
+    ("plan", "change_version"): ValueCheck(
+        change_version_ok,
+        "a text of one line with the running number {n} once, which may have a width such as "
+        "{n:03}: the version that a new row of the change register of a harness gets, for "
+        "example C-{n} (C-1, C-2, ...). Without the key: " + CHANGE_VERSION_DEFAULT,
+        {"type": "string", "pattern": r"^\S(.*\S)?$"},
     ),
     # R99: the rules whose open warnings block a release besides the shipped ones
     # (`hds.drc.release.BLOCKING_RULES`), for example ["part-generic"]

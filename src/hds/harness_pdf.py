@@ -18,10 +18,11 @@ two sheets and without the BOM. This module puts WireViz's own outputs on a fixe
   harness wire and its colour, so that the bench does not match a lead to a wire by colour
   (HF6-01);
 - on every page a title frame: the title (WireViz `metadata.title`), the harness (file name and
-  sidecar label), the part number, the last revision and its date, the kind and the own fields of
-  its kind (R74), the Git revision of the file, the page (`1 of 3`), the paper with "print at
-  100 %" and the height of the smallest text on the page, and the logo and company of the
-  WireViz `metadata.company` (the local picture of the HTML page).
+  sidecar label), the part number, the last revision and its date, the latest version of the
+  change register and its date (`Sub-Version`, R110; only when the register has a row), the
+  kind and the own fields of its kind (R74), the Git revision of the file, the page (`1 of
+  3`), the paper with "print at 100 %" and the height of the smallest text on the page, and
+  the logo and company of the WireViz `metadata.company` (the local picture of the HTML page).
 
 It draws nothing of the harness (CLAUDE.md rule 1): the picture and the rows come from WireViz
 (`hds.export.render_files` gets them from `wireviz.parse()`); this module imports no WireViz and
