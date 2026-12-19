@@ -68,7 +68,8 @@ LIGHT: Final[dict[str, str]] = {
     "class.return": "#16181D",
     "class.signal": "#1B7F3B",
     "class.shield": "#646A72",
-    "class.unknown": "#646A72",
+    # indigo, not the grey of shield: an unknown role must not pass for a shield (A11Y-04)
+    "class.unknown": "#2B1CA8",
 }
 
 DARK: Final[dict[str, str]] = {
@@ -114,7 +115,7 @@ DARK: Final[dict[str, str]] = {
     "class.return": "#E7E9EC",  # "black" on a dark canvas: the ink
     "class.signal": "#3DD68C",
     "class.shield": "#A1A8B3",
-    "class.unknown": "#868E99",
+    "class.unknown": "#D24DFF",  # violet, apart from the grey of shield (A11Y-04)
 }
 
 # The colours of the logo (resources/harness-design-studio.svg); the same in both themes.

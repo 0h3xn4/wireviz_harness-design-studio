@@ -99,6 +99,7 @@ CLASS_COLOURS = {
     # indigo, not a second grey: an unknown pin must not pass for a shield (A11Y-04)
     UNKNOWN: "#2B1CA8",
 }
+NO_WIRE = "#8A8F99"  # the ring of a pin with no wire and no stated role
 CLASS_DASHES: dict[str, tuple[float, ...]] = {UNKNOWN: (8.0, 5.0)}
 BOX_FILL = "#f6f7f9"
 BOX_STROKE = "#4a5263"
@@ -187,8 +188,10 @@ def _face(ov: Overview, p: Place) -> list[Shape]:
         klass = classes.get(pin.pin, UNKNOWN)
         colour = colour_of(klass)
         fill = colour if wired else PAPER
+        # a pin with no wire and no role: a grey ring (the colour of `unknown` is for nets)
+        stroke = NO_WIRE if not wired and klass == UNKNOWN else colour
         box = (cx - radius, cy - radius, 2 * radius, 2 * radius)
-        out.append(Rect(*box, fill, colour, 1.2, radius))
+        out.append(Rect(*box, fill, stroke, 1.2, radius))
         ink = PAPER if wired else INK
         out.append(
             Text(cx, cy, pin.pin, size * (0.8 if len(pin.pin) > 2 else 1.0), ink, False, "middle")

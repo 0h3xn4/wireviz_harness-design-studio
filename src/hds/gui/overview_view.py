@@ -14,7 +14,13 @@ unknown grey and dashed; the label names the class, so colour is never the only 
 - Click a line (or its label): its wires are selected in the store, so the Wires tab and the
   canvas show them selected. Click a box or a joint: the connector is selected, and the Inspector
   shows it with its pin face (R101). Ctrl+click adds to the selection.
-- Hover a line: the tooltip lists its wires and their ends.
+- Hover a line: the tooltip lists its first TIP_WIRES wires and their ends, then how many more
+  (VIS4-16: a group of 45 wires gave a tooltip taller than the screen; the Wires tab lists all).
+- Keyboard (A11Y-06): Tab, Shift+Tab and the arrow keys walk the boxes and lines in reading
+  order (each box, then the lines that leave it to the right), with a dashed focus ring;
+  Tab after the last one (Shift+Tab before the first) leaves the view. Enter selects the
+  current one, as a click does. The status bar and the accessible description name it
+  ("power, 7 wires VBUS, J1 to J5").
 - Ctrl+wheel zooms; View > Zoom in, Zoom out and Fit to window act on it while it shows.
 
 It only reads the document: the file never changes. While it is hidden it notes a change and
@@ -26,7 +32,9 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QFocusEvent,
     QFont,
+    QKeyEvent,
     QMouseEvent,
     QPainter,
     QPainterPath,
@@ -50,6 +58,7 @@ from hds.gui import strings as S
 from hds.gui.commands import DocStore, cable_id, conn_id, wire_id
 from hds.gui.theme import current_theme
 from hds.overview import (
+    CLASS_WORDS,
     ID_SIZE,
     ITEM_R,
     ITEM_SIZE,
@@ -72,6 +81,8 @@ ZOOM_RANGE = (0.1, 4.0)
 LINE_WIDTH = 2.5
 SELECTED_WIDTH = 5.0
 HIT_WIDTH = 12.0  # a click this close to a line hits it
+TIP_WIRES = 12  # the wires that the tooltip of a line lists (VIS4-16)
+FOCUS_PAD = 5.0  # the focus ring around a box, a joint or a line (A11Y-06)
 
 
 def selection_ids(group: WireGroup) -> list[str]:
@@ -114,6 +125,10 @@ class OverviewView(QGraphicsView):
         self.problem = ""  # why the harness cannot be read now ("" when it can)
         self.lines: dict[int, _LineItem] = {}
         self.boxes: dict[str, QGraphicsItem] = {}
+        self.current: str | None = None  # the box or line of the keyboard (A11Y-06)
+        self.focus_ring: QGraphicsPathItem | None = None
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleDescription(S.OVERVIEW_KEYS)
         self._stale = True
         self._fitted = False
         self._timer = QTimer(self)
@@ -189,7 +204,7 @@ class OverviewView(QGraphicsView):
     def _redraw(self) -> None:
         scene = self.scene()
         scene.clear()
-        self.lines, self.boxes = {}, {}
+        self.lines, self.boxes, self.focus_ring = {}, {}, None
         theme = current_theme()
         self.setBackgroundBrush(theme.color("bg.canvas"))
         if self.problem:
@@ -210,9 +225,17 @@ class OverviewView(QGraphicsView):
             self._text(note, LINE_SIZE, theme.color("text.muted"), 24.0, self.lay.height)
         scene.setSceneRect(scene.itemsBoundingRect().adjusted(-24, -24, 24, 24))
         self.mark_selection()
+        self.focus_ring = None
+        if self.current not in self.walk_order():
+            self.current = None
+        self._show_focus()
 
     def _tip(self, group: WireGroup) -> str:
-        return "\n".join((S.OVERVIEW_LINE_TIP.format(text=group.text), *group.details))
+        """The line, then its first TIP_WIRES wires and how many more (VIS4-16)."""
+        shown = list(group.details[:TIP_WIRES])
+        if len(group.details) > TIP_WIRES:
+            shown.append(S.OVERVIEW_TIP_MORE.format(n=len(group.details) - TIP_WIRES))
+        return "\n".join((S.OVERVIEW_LINE_TIP.format(text=group.text), *shown))
 
     def _draw_lines(self) -> None:
         assert self.lay is not None
@@ -223,6 +246,7 @@ class OverviewView(QGraphicsView):
             item = _LineItem(path)
             pen = QPen(self.colour_of(r.group.klass), LINE_WIDTH)
             pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)  # square corners, also when thick
             if r.group.klass == UNKNOWN:
                 pen.setStyle(Qt.PenStyle.DashLine)
             item.setPen(pen)
@@ -344,10 +368,138 @@ class OverviewView(QGraphicsView):
         self.store.select(items)
         return list(self.store.selection)
 
+    # ---- the keyboard (A11Y-06) ---------------------------------------------------------------
+    def walk_order(self) -> list[str]:
+        """The keys in reading order: each node (near end, joints, far end, top down), then the
+        lines that leave it to the right, top down."""
+        if self.lay is None or self.ov is None:
+            return []
+        leaving: dict[str, list[tuple[float, int]]] = {}
+        for k, r in enumerate(self.lay.routes):
+            leaving.setdefault(r.group.a, []).append((r.points[0][1], k))
+        out = []
+        for n in self.ov.nodes:
+            out.append(f"node:{n.id}")
+            out += [f"group:{k}" for _y, k in sorted(leaving.get(n.id, []))]
+        return out
+
+    def describe(self, key: str) -> str:
+        """What `key` is, in words: "power, 7 wires VBUS, J1 to J5"; "J1, label, 3 lines"."""
+        assert self.lay is not None and self.ov is not None
+        kind, _, name = key.partition(":")
+        if kind == "group":
+            g = self.lay.routes[int(name)].group
+            s = "" if g.count == 1 else "s"
+            klass = CLASS_WORDS[g.klass]
+            return S.OVERVIEW_FOCUS_LINE.format(
+                klass=klass, count=g.count, s=s, signals=g.sub, a=g.a, b=g.b
+            )
+        n = self.ov.node(name)
+        count = len(self.ov.groups_of(name))
+        s = "" if count == 1 else "s"
+        if n is not None and n.joint:
+            return S.OVERVIEW_FOCUS_JOINT.format(cid=name, count=count, s=s)
+        label = (n.label if n is not None else "") or name
+        return S.OVERVIEW_FOCUS_NODE.format(cid=name, label=label, count=count, s=s)
+
+    def set_current(self, key: str | None) -> None:
+        """Put the focus ring on `key` (None: none), bring it into view and say it."""
+        order = self.walk_order()
+        self.current = key if key in order else None
+        self._show_focus()
+        if self.current is None:
+            self.setAccessibleDescription(S.OVERVIEW_KEYS)
+            return
+        text = S.OVERVIEW_FOCUS_AT.format(
+            what=self.describe(self.current), at=order.index(self.current) + 1, of=len(order)
+        )
+        self.setAccessibleDescription(text)
+        self.store.message.emit(text)
+
+    def _focus_item(self, key: str) -> QGraphicsItem | None:
+        kind, _, name = key.partition(":")
+        return self.lines.get(int(name)) if kind == "group" else self.boxes.get(name)
+
+    def _show_focus(self) -> None:
+        """The dashed focus ring around the current box or line, while the view has the focus."""
+        if self.focus_ring is not None:
+            self.scene().removeItem(self.focus_ring)
+            self.focus_ring = None
+        item = self._focus_item(self.current) if self.current is not None else None
+        if item is None or not self.hasFocus():
+            return
+        path = QPainterPath()
+        if isinstance(item, _LineItem):
+            stroker = QPainterPathStroker()
+            stroker.setWidth(HIT_WIDTH + FOCUS_PAD)
+            stroker.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+            path = stroker.createStroke(item.path()).simplified()
+        else:
+            rect = item.sceneBoundingRect().adjusted(-FOCUS_PAD, -FOCUS_PAD, FOCUS_PAD, FOCUS_PAD)
+            path.addRoundedRect(rect, FOCUS_PAD, FOCUS_PAD)
+        ring = QGraphicsPathItem(path)
+        pen = QPen(current_theme().color("focus"), 2.0)
+        pen.setStyle(Qt.PenStyle.DashLine)
+        pen.setCosmetic(True)
+        ring.setPen(pen)
+        ring.setZValue(4.0)  # over the labels
+        self.scene().addItem(ring)
+        self.focus_ring = ring
+        self.ensureVisible(ring, 24, 24)
+
+    def walk(self, back: bool = False) -> bool:
+        """The next (`back`: the previous) box or line in reading order. False when there is
+        none (the end of the order: Tab leaves the view)."""
+        order = self.walk_order()
+        if not order:
+            return False
+        if self.current not in order:
+            self.set_current(order[-1] if back else order[0])
+            return True
+        at = order.index(self.current) + (-1 if back else 1)
+        if not 0 <= at < len(order):
+            return False
+        self.set_current(order[at])
+        return True
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt name)
+        key = event.key()
+        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.current is not None:
+            add = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
+            self.choose(self.current, add)
+            event.accept()
+            return
+        if key in (Qt.Key.Key_Down, Qt.Key.Key_Right, Qt.Key.Key_Up, Qt.Key.Key_Left):
+            self.walk(back=key in (Qt.Key.Key_Up, Qt.Key.Key_Left))  # stops at the ends
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def focusNextPrevChild(self, next: bool) -> bool:  # noqa: N802, A002 (Qt names)
+        """Tab and Shift+Tab walk the boxes and lines; past the last (or before the first) one
+        they leave the view, so the keyboard is never trapped here."""
+        if self.hasFocus() and self.walk(back=not next):
+            return True
+        return super().focusNextPrevChild(next)
+
+    def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802 (Qt name)
+        super().focusInEvent(event)
+        order = self.walk_order()
+        if self.current is None and order:
+            back = event.reason() == Qt.FocusReason.BacktabFocusReason
+            self.set_current(order[-1] if back else order[0])
+        else:
+            self._show_focus()
+
+    def focusOutEvent(self, event: QFocusEvent) -> None:  # noqa: N802 (Qt name)
+        super().focusOutEvent(event)
+        self._show_focus()  # the ring shows only while the view has the focus
+
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt name)
         if event.button() == Qt.MouseButton.LeftButton:
             key = self.key_at(self.mapToScene(event.position().toPoint()))
             if key is not None:
+                self.current = key  # the keys go on from the clicked box or line
                 self.choose(key, bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier))
                 event.accept()
                 return
