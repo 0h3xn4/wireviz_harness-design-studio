@@ -91,7 +91,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas
 from hds.gui.block_editor_actions import EditorActions
-from hds.gui.block_editor_base import STATE_CHARS, TITLE_CHARS, ElidedLabel
+from hds.gui.block_editor_base import STATE_CHARS, TITLE_CHARS, CutStore, ElidedLabel
 from hds.gui.block_properties import Properties
 from hds.gui.theme import current_theme, mark
 from hds.vocabulary import SHIPPED
@@ -154,7 +154,9 @@ class BlockEditor(EditorActions):
         self.stamp = None  # the file as read or written last
         self.disk_text = None  # the diagram as read or written last: a step back to it is no write
         self.last_message = ""
-        self.cut_record = None  # the last Cut, for the Paste that brings its links back (R87)
+        # the last Cut, for the Paste that brings its links back (R87); the System tab gives
+        # its own store, shared by the editors of all projects (HF5-03)
+        self.cuts = CutStore()
         # a run of arrow keys (R86): one undo step, written when the keys stop
         self._nudge_step = None
         self._nudge_at = -1

@@ -10,6 +10,7 @@ import contextlib
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFileDialog
 
 from hds.blocks import FILE_NAME as BLOCKS_FILE
@@ -18,6 +19,7 @@ from hds.example_copy import Example, ExampleError, copy_example, list_examples
 from hds.gui import strings as S
 from hds.gui import window_base
 from hds.gui.block_editor import BlockEditor
+from hds.gui.block_editor_base import cut_waiting
 from hds.gui.check_dialog import CheckDialog
 from hds.gui.device_window import DeviceWindow
 from hds.gui.edit_dialogs import ExampleDialog
@@ -133,7 +135,13 @@ class ProjectCommands(FileCommands):
             editor.canvas.fit()
             QTimer.singleShot(0, editor.canvas.fit)  # again once the tab has its size
         if not self.statusBar().currentMessage().startswith(S.SYS_ERRORS.split("{")[0]):
-            self.show_message(S.SYS_OPENED.format(folder=key))
+            opened = S.SYS_OPENED.format(folder=key)
+            # a Cut of the project before, with links: they come back only there (HF5-03)
+            clip = QGuiApplication.clipboard().text()
+            waiting = cut_waiting(
+                self.system.cuts.record, blocks_path(key), clip, S.SYS_CUT_PENDING
+            )
+            self.show_message(opened if waiting is None else f"{opened} {waiting}")
         return True
 
     def confirm_close_project(self) -> bool:

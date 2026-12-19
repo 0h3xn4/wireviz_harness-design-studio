@@ -41,7 +41,7 @@ from hds.blocks import (
 )
 from hds.gui import strings as S
 from hds.gui.block_canvas import kind_of, name_of
-from hds.gui.block_fields import FieldRows
+from hds.gui.block_fields import FieldRows, ReqCompleter, unknown_reqs_text
 from hds.gui.block_multi import SeveralPage, parent_text, unfolded_text
 from hds.gui.dialogs import note_label
 from hds.gui.icons import swatch_icon
@@ -127,6 +127,7 @@ class Properties(QWidget):
         form.addRow(S.BLK_LIBRARY, self.library)
         self.block_reqs = QLineEdit()
         self.block_reqs.setToolTip(S.BLK_REQS_TIP)
+        ReqCompleter(self.block_reqs, window.known_requirements)  # HF5-22
         form.addRow(S.BLK_REQS, self.block_reqs)
         # the own fields of its type (R48), as rows after Requirements
         self.block_fields = FieldRows(
@@ -175,6 +176,7 @@ class Properties(QWidget):
         form.addRow(self.if_redundant_also)
         self.if_reqs = QLineEdit()
         self.if_reqs.setToolTip(S.BLK_REQS_TIP)
+        ReqCompleter(self.if_reqs, window.known_requirements)
         form.addRow(S.BLK_REQS, self.if_reqs)
         self.if_fields = FieldRows(
             form, self.if_reqs, lambda n, v: self._field("interface", n, v), self._refused
@@ -518,6 +520,7 @@ class Properties(QWidget):
                 S.BLK_UNDO_EDIT.format(name=block.name),
                 [key],
             )
+            self._note_unknown(block.reqs, reqs)
 
     def _subsystem(self) -> None:
         key = self.key()
@@ -562,6 +565,7 @@ class Properties(QWidget):
         )
         if new != iface and not self._filling:
             self.editor.rename_interface(iface, new, [key])
+            self._note_unknown(iface.reqs, reqs)
 
     def _redundant(self) -> None:
         """Redundant with changed (R72): the link is paired with the chosen link only (its other
@@ -614,6 +618,24 @@ class Properties(QWidget):
         its field, marked, so that nobody takes the old value for the new one (HF3-07)."""
         self.refusal = reason
         self.editor.show_message(reason)
+
+    def _note_unknown(self, before: tuple[str, ...], after: tuple[str, ...]) -> None:
+        """Say at once when an ID just typed is not in `config/requirements.csv` (HF5-22),
+        not only in the Check."""
+        added = [r for r in after if r not in before]
+        if not added:
+            return
+        text = unknown_reqs_text(added, self.editor.known_requirements())
+        if text is not None and all(r in self._reqs_now() for r in added):  # it was saved
+            self.editor.show_message(text)
+
+    def _reqs_now(self) -> tuple[str, ...]:
+        """The requirement IDs of the selected block or link as the diagram holds them now."""
+        key = self.key()
+        if key is None:
+            return ()
+        item = self.diagram.block(name_of(key)) or self.diagram.interface(name_of(key))
+        return item.reqs if item is not None else ()
 
     def _reqs(self, field: QLineEdit, path: str) -> tuple[str, ...] | None:
         """The requirement IDs typed in `field`; None when they are refused (the status bar
