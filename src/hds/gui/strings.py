@@ -1589,6 +1589,10 @@ NOTHING_WRITTEN: Final = "Nothing was written."
 NOT_CHANGED: Final = "Not changed: {error}"
 PROFILE_MISSING: Final = "The profile is not installed."
 PROFILE_KEPT: Final = " Kept {n} value(s) that a person set, first {first}."
+PROFILE_UNREVIEWED: Final = (
+    " {files} was reviewed before and is now a placeholder again: the rules do not use it until "
+    "a person reviews it again and sets placeholder to false."
+)
 CANNOT_WRITE_PROFILE: Final = "Cannot write the profile: {error}"
 PROFILE_WRITTEN: Final = (
     "Wrote {n} files with placeholder values to {folder}. Review the values, then set "
