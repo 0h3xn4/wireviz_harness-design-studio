@@ -41,6 +41,11 @@ the 5.3 text (`No backshells.`). The columns follow the newer team template (roa
   cable type, colour, direction of the far device pin, function and the far pin in the column of
   its connector); *Further wires* (each wire that ends on no near row); the sums per cable type;
   the reference pinout of each far box connector with *Used in Row*.
+  Each colour is written in words with its WireViz code in brackets, `Red (RD)` (TPL-25). A
+  harness with a connector whose pigtail leads are spliced to the harness wires (sidecar
+  `pigtail` and `pigtail_splice`, TPL-04) has a column *Pigtail lead* after the near and after
+  the far Color (the factory lead colour of a spliced end); they are inserted once the sheet is
+  built, the way a spreadsheet inserts a column: every cell and every reference after them moves.
 - *Notes*: the legend, the team notes (plan.json `notes`, under *Team notes*), then the table
   of each pigtail colour code that a connector of the harness names (sidecar `pigtail`,
   roadmap R94; `config/types.json` `colour_codes`): the heading
@@ -80,7 +85,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from fractions import Fraction
 from typing import Any
@@ -102,7 +107,7 @@ from hds.ods.plan import (
     print_scale,
     row_heights,
 )
-from hds.pigtail import code_rows, codes_in_use, last_pin
+from hds.pigtail import code_rows, codes_in_use, colour_text, last_pin, pin_number
 from hds.pin_rows import natural_key
 from hds.provenance import TOOL_NAME, wireviz_version
 from hds.vocabulary import field_text
@@ -187,9 +192,15 @@ SUMS_TITLE = "Total length of each cable type"
 SUM_HEAD = "Total length [mm]"
 # The values of these sheets that manufacture needs (Start here counts them first).
 MANUFACTURE_53 = frozenset(
-    {"Part No.", "Color", "Cable / Type", LENGTH_HEAD, WIRES_PER, TOTAL_HEAD, SUM_HEAD}
-)
+    {"Part No.", "Color", "Cable / Type", LENGTH_HEAD, WIRES_PER, TOTAL_HEAD, SUM_HEAD,
+     "Pigtail lead"}
+)  # fmt: skip
 SOLDER_HEAD = "Solder / Connection"  # the joint (or splice) of the row, as the team template
+# The colour of the factory lead of a pin whose pigtail is spliced to the harness wire (sidecar
+# pigtail_splice, R104 TPL-04): its own column after each Color of a near pin and of a far pin,
+# only in a harness with such a connector (the columns after it move one to the right).
+LEAD_HEAD = "Pigtail lead"
+LEADS_HEAD = "Pigtail leads"  # Further wires: the lead of each spliced end, "J1.3: Red (RD)"
 HARNESS_HEAD = (
     "Pinout", "Function", DEVICE_VIEW, "Color", "Cable / Type", "Shielding / (Grouping)",
     LENGTH_HEAD, SOLDER_HEAD, "Color", "Cable / Type", LENGTH_HEAD, "Shielding / (Grouping)",
@@ -212,6 +223,18 @@ NOTES_WIDTHS = (6, 120, 40)
 CON_WIDTHS = (48, 60, 22, 22, 60)
 CON_EXTRA_WIDTH = 22
 
+COLOUR_LEGEND = (
+    "Color: the colour of the wire in words with its WireViz code in brackets, Red (RD) or "
+    "White/Black (WHBK); a code that WireViz does not name is shown as it is."
+)
+# the line of the legend after COLOUR_LEGEND in a harness with spliced pigtail leads (TPL-04)
+LEAD_LEGEND = (
+    f"{LEAD_HEAD}: the colour of the factory lead of the pin (the pigtail colour code of its "
+    "connector, sidecar pigtail) where the bench splices the lead to the harness wire (sidecar "
+    "pigtail_splice); the Color before it is the harness wire. It reads to fill in when the code "
+    "gives the pin no colour."
+)
+SEARCH_SHIELD = ("M3 (Shielding)", "N3 (Shielding)")  # the box moves with the lead column
 LEGEND = (
     "Direction: PWR-IN power input, PWR-OUT power output, PWR power (no direction set), PWR-RET "
     "power return, GND ground, SGND signal ground, SHIELD shield, IN input, OUT output, IN/OUT "
@@ -229,6 +252,7 @@ LEGEND = (
     "follows it. Each wire is cut to its own length. A run of rows into the same joint names it "
     "on its first row; a row with no wire after the joint of its own names its joint and has no "
     "far end. A wire after a joint that no row takes is a further wire.",
+    COLOUR_LEGEND,
     "Formulas: the device side and the far device side copy the CON_ sheets; Pinout, Function, "
     "Direction and Level of the harness side copy the device side, the far Direction the far "
     "CON_ sheet, the far Cable / Type the wire before it; the "
@@ -313,6 +337,60 @@ def _span(col: int, first: int, last: int) -> str:
 
 def _there(sheet: str, row: int, col: int) -> str:
     return f"[${sheet_ref(sheet)}.{_addr(row, col)}]"
+
+
+# Insert columns into a finished harness sheet (spliced pigtail leads, TPL-04), the way a
+# spreadsheet does: every cell and every reference to a cell of the sheet after the place moves.
+LEAD_AFTER = (COL_K, COL_V)  # the lead columns follow the near Color and the far Color
+LEAD_NEAR, LEAD_FAR = COL_K + 1, COL_V + 2  # their places once inserted
+_TOKEN = re.compile(r'"(?:[^"]|"")*"|\[\.[^\]]*\]')  # a text, or a reference to this sheet
+_REF_COL = re.compile(r"(\.\$?)([A-Z]{1,3})(?=\$?[0-9])")
+_RANGE_COL = re.compile(r"([A-Z]{1,3})(?=[0-9])")
+
+
+def moved(col: int, after: Sequence[int] = LEAD_AFTER) -> int:
+    """The place of column `col` once a column is inserted after each of `after`."""
+    return col + sum(col > a for a in after)
+
+
+def _letters_moved(letters: str) -> str:
+    n = 0
+    for ch in letters:
+        n = n * 26 + ord(ch) - 64
+    return column(moved(n - 1))
+
+
+def moved_formula(formula: str) -> str:
+    """`formula` with each reference to a cell of its own sheet moved (`[.L5]` -> `[.M5]`);
+    texts in quotes and references to other sheets stay."""
+
+    def token(m: re.Match[str]) -> str:
+        t = m.group(0)
+        if t.startswith('"'):
+            return t
+        return _REF_COL.sub(lambda c: c.group(1) + _letters_moved(c.group(2)), t)
+
+    return _TOKEN.sub(token, formula)
+
+
+def moved_range(cells: str) -> str:
+    """A range such as `L5:L9` moved."""
+    return _RANGE_COL.sub(lambda c: _letters_moved(c.group(1)), cells)
+
+
+def has_leads(view: HarnessView) -> bool:
+    """True when a connector of the harness has a pigtail colour code whose leads are spliced
+    to the harness wires (sidecar pigtail and pigtail_splice): the harness sheet then has the
+    lead columns (TPL-04)."""
+    return any(c.meta.pigtail and c.meta.pigtail_splice for c in view.connectors())
+
+
+def lead_colour(view: HarnessView, c: ConnectorView, pin: str) -> str | None:
+    """The colour code of the factory lead on pin `pin` of `c` (its pigtail colour code); None
+    when the code is not a code of the project or gives the pin no colour."""
+    code = view.config.types.colour_code(c.meta.pigtail)
+    n = pin_number(pin)
+    return code.colour(n) if code is not None and n is not None else None
 
 
 def _same(a: Value, b: Value) -> bool:
@@ -768,6 +846,13 @@ class _HarnessSheet:
         self.harness_rows: list[int] = []
         self.blocks: list[tuple[int, int]] = []
         self.noted = False
+        # spliced pigtail leads (TPL-04): the lead columns are inserted once the sheet is built
+        self.leads = has_leads(view)
+        self.head_rows: list[int] = []  # the column heads of the near blocks
+        self.yellow_rows: list[int] = []
+        self.lead_cells: list[tuple[int, int, ConnectorView, str]] = []  # row, column, end
+        self.further_leads: list[tuple[int, WireView]] = []
+        self.further_head: int | None = None
 
     def con_of(self, c: ConnectorView) -> ConSheet | None:
         box = self.box.get(c.id)
@@ -886,6 +971,8 @@ class _HarnessSheet:
         for far in self.far:
             if far.group_col is not None:
                 widths += [16, 36, 16, 16, 40, 16, 4]
+        if self.leads:
+            conditions = self.insert_leads(conditions, widths)
         cells = g.rows()
         scale = print_scale(widths[COL_H : self.last_col + 1])
         sheet = Sheet(
@@ -899,6 +986,49 @@ class _HarnessSheet:
             breaks=page_breaks(row_heights(cells, widths), HARNESS_HEADING, self.blocks, scale),
         )
         return sheet, g.open_values()
+
+    def insert_leads(self, conditions: list[Condition], widths: list[int]) -> list[Condition]:
+        """Insert the two lead columns (after the near and the far Color) and fill them: the
+        cells, the open values, the formulas, the conditions and the widths move; returns the
+        moved conditions (TPL-04)."""
+        g = self.g
+        g.cells = {
+            (r, moved(c)): replace(cell, formula=moved_formula(cell.formula))
+            for (r, c), cell in g.cells.items()
+        }
+        g.open = {(r, moved(c)): what for (r, c), what in g.open.items()}
+        widths.insert(LEAD_NEAR, 16)
+        widths.insert(LEAD_FAR, 16)
+        self.last_col = moved(self.last_col)
+        for row in self.head_rows:
+            g.put(row, LEAD_NEAR, LEAD_HEAD, HEAD)
+            g.put(row, LEAD_FAR, LEAD_HEAD, HEAD)
+        for row in self.yellow_rows:
+            g.put(row, LEAD_NEAR, "", YELLOW)
+            g.put(row, LEAD_FAR, "", YELLOW)
+        for row, col, end, end_pin in self.lead_cells:
+            g.given(row, col, colour_text(lead_colour(self.view, end, end_pin)), LEAD_HEAD)
+        if self.further_head is not None:
+            g.put(self.further_head, LEAD_NEAR, LEADS_HEAD, HEAD)
+        for row, w in self.further_leads:
+            parts, missing = [], False
+            for cid, pid in _ends(w):
+                c = self.view.connector(cid) if cid is not None else None
+                if c is None or pid is None or not (c.meta.pigtail and c.meta.pigtail_splice):
+                    continue
+                text = colour_text(lead_colour(self.view, c, pid))
+                missing = missing or not text
+                parts.append(f"{_end_text(cid, pid)}: {text or TO_FILL}")
+            if parts:
+                g.put(row, LEAD_NEAR, "; ".join(parts), FILL if missing else BOX)
+                if missing:
+                    g.open[row, LEAD_NEAR] = LEAD_HEAD
+        return [
+            Condition(moved_range(x.cells), moved_formula(x.formula), x.style) for x in conditions
+        ]
+
+    def spliced_end(self, c: ConnectorView) -> bool:
+        return self.leads and bool(c.meta.pigtail and c.meta.pigtail_splice)
 
     def head_marks(self) -> str:
         """The marks of the head: `[no SGND*]` when a signal ground pin of a box connector has
@@ -1040,7 +1170,7 @@ class _HarnessSheet:
             self.g.put(row, COL_O, cores[0])
         elif cores:
             self.g.put(row, COL_O, ", ".join(str(n) for n in cores))
-        self.g.put(row, COL_P, ", ".join(colours))
+        self.g.put(row, COL_P, ", ".join(colour_text(c) for c in colours))
         self.g.put(row, COL_Q, sum(1 for w in ws if not w.is_shield))
 
     def block(self, row: int, c: ConnectorView, rows: list[_Row], first: bool) -> int:
@@ -1080,6 +1210,7 @@ class _HarnessSheet:
                 g.put(head, COL_A, PIN_ROW_HEAD, HEAD)
         for n, text in enumerate(HARNESS_HEAD):
             g.put(head, COL_H + n, text, HEAD)
+        self.head_rows.append(head)
         for far in self.far:
             of = far.con.device if far.con is not None else far.connector.id
             g.put(head, far.pin_col, f"Pinout (of {of})", HEAD)
@@ -1115,6 +1246,7 @@ class _HarnessSheet:
             if con.pin_rows is not None:
                 g.put_cell(row, COL_A, _copy(con.pin_rows[pin], _there(con.name, pr, COL_F)))
             if not r.wired:
+                self.yellow_rows.append(row)
                 for col in range(COL_H, self.last_col + 1):
                     g.put(row, col, "", YELLOW)
                 if not self.noted:
@@ -1137,13 +1269,15 @@ class _HarnessSheet:
                 g.put(row, COL_T, str(c.pin(pin).level))
         if w is None:
             return
-        g.given(row, COL_K, w.colour, "Color")
+        g.given(row, COL_K, colour_text(w.colour), "Color")
+        if self.spliced_end(r.connector):
+            self.lead_cells.append((row, LEAD_NEAR, r.connector, pin))
         kind = self.wire_cells(row, w)
         if named:
             g.put(row, COL_O, r.joint)
         if r.second is not None:  # the wire after the joint: its own colour, type and length
             v = r.second
-            g.given(row, COL_P, v.colour, "Color")
+            g.given(row, COL_P, colour_text(v.colour), "Color")
             kind = self.wire_cells(row, v, (COL_Q, COL_S, COL_R))
             source = COL_Q
         else:
@@ -1154,7 +1288,9 @@ class _HarnessSheet:
         far = self.far_index[far_c.id]
         g.put(row, far.pin_col, cell_value(far_pin))
         g.put(row, COL_U, kind, FILL if kind == TO_FILL else BOX, _here(row, source))
-        g.given(row, COL_V, far_w.colour, "Color")
+        g.given(row, COL_V, colour_text(far_w.colour), "Color")
+        if self.spliced_end(far_c):
+            self.lead_cells.append((row, LEAD_FAR, far_c, far_pin))
         con_f = far.con
         if con_f is not None and far_pin in con_f.pins:
             pr, vals = con_f.pins[far_pin], con_f.values[far_pin]
@@ -1216,13 +1352,17 @@ class _HarnessSheet:
                  (COL_M, "Shielding / (Grouping)"), (COL_N, LENGTH_HEAD))  # fmt: skip
         for col, text in heads:
             g.put(row + 1, col, text, HEAD)
+        self.further_head = row + 1
         start = row + 2
         for n, w in enumerate(wires):
             r = start + n
             g.put(r, COL_H, w.id)
             g.put(r, COL_I, _end_text(w.from_connector, w.from_pin))
             g.put(r, COL_J, _end_text(w.to_connector, w.to_pin))
-            g.given(r, COL_K, w.colour, "Color")
+            g.given(r, COL_K, colour_text(w.colour), "Color")
+            ends = [self.view.connector(cid) for cid, _ in _ends(w) if cid is not None]
+            if any(c is not None and self.spliced_end(c) for c in ends):
+                self.further_leads.append((r, w))
             self.wire_cells(r, w)
         self.wire_rows.append((start, start + len(wires) - 1, False))
         return start + len(wires) + 1
@@ -1471,12 +1611,23 @@ def change_register(view: HarnessView, harness_sheet: str) -> tuple[Sheet, list[
     return sheet, g.open_values()
 
 
+def legend(view: HarnessView) -> tuple[str, ...]:
+    """The legend of the Notes sheet: with spliced pigtail leads (TPL-04) also the line of the
+    lead columns, and the Shielding search box one column to the right."""
+    if not has_leads(view):
+        return LEGEND
+    out = [line.replace(*SEARCH_SHIELD) for line in LEGEND]
+    out.insert(out.index(COLOUR_LEGEND) + 1, LEAD_LEGEND)
+    return tuple(out)
+
+
 def notes(view: HarnessView) -> tuple[Sheet, list[Open]]:
     g = _Grid(NOTES)
     g.put(1, COL_B, "Notes", TITLE)
-    for n, line in enumerate(LEGEND):
+    lines = legend(view)
+    for n, line in enumerate(lines):
         g.put(4 + n, COL_B, line, WRAP)
-    row = 4 + len(LEGEND) + 1
+    row = 4 + len(lines) + 1
     team = plan_notes(view.config)
     if team:  # the team's own note lines (plan.json notes, R103)
         g.put(row, COL_B, TEAM_NOTES, BOLD)

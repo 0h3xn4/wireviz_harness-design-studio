@@ -772,6 +772,7 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "reqs": "Requirements",
     "harness_reqs": "Harness requirements",
     "pigtail": "Pigtail code",
+    "pigtail_splice": "Pigtail leads spliced",
     "plan_side": "Plan side",
 }
 # the end of the harness of a connector in the plan and the connection overview (TPL-01)
@@ -786,6 +787,19 @@ PIGTAIL_TIP: Final = (
     "The colour code of the factory pigtail of this connector (MIL-STD-681 or a code of your "
     "team, Design > Types of the project…). A wire put on pin n gets colour n of the code; the "
     "Check warns (pigtail-colour) about a wire in another colour."
+)
+# the factory leads spliced to the harness wires (R104 TPL-04, sidecar pigtail_splice)
+PIGTAIL_SPLICE_TIP: Final = (
+    "Tick it when the bench solders the factory leads of this pigtail to the harness wires at a "
+    "splice. The harness wires then keep the colours of your team (the Check compares them with "
+    "colours.json, not with the pigtail code), and the harness sheet of the plan prints the "
+    "colour of each factory lead next to the wire colour, so the bench finds the lead by its "
+    "colour. Apply pigtail colours then changes no wire."
+)
+PIGTAIL_SPLICED: Final = (
+    "Apply pigtail colours ({code}) on {cid}: no wire recoloured; its factory leads are spliced "
+    "to the harness wires (Pigtail leads spliced), so the wires keep their colours and the plan "
+    "prints the lead colours."
 )
 APPLY_PIGTAIL: Final = "Apply pigtail colours"
 APPLY_PIGTAIL_TIP: Final = (

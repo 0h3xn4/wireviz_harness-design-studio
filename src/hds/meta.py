@@ -17,6 +17,7 @@ Every field is optional. A missing value is never replaced by a default; the rul
            library: "D38999_26", library_hash: "<16 hex>", reqs: [REQ-PWR-010]}
       S1: {joint: true}
       J7: {pigtail: MIL-STD-681}   # a connector with a factory pigtail (R94, hds.pigtail)
+      J8: {pigtail: MIL-STD-681, pigtail_splice: true}   # its leads spliced to the harness wires
       P5: {mates_harness: W011, mates_connector: J5}   # an inline connector to W011.yml
     pins:
       J1:
@@ -500,6 +501,11 @@ class ConnectorMeta(_Record):
     # code of `config/types.json` `colour_codes` (the shipped `MIL-STD-681`). A wire on its pin
     # n gets the colour n of the code (`hds.pigtail`); the rule pigtail-colour warns about another.
     pigtail: str | None = None
+    # true: the factory leads of the pigtail are spliced to the harness wires (R104 TPL-04). The
+    # harness wire then has the colour the team gives it (colours.json, rule wire-colour); the
+    # plan prints the lead colour of each pin of the code next to it, and the rule
+    # pigtail-colour and Apply pigtail colours leave the wire colour at this end alone.
+    pigtail_splice: bool | None = None
     # The end of the harness (`near` or `far`) that the person puts this connector on in the
     # 5.3 harness sheet of the plan and in the connection overview (`hds.harness_sides`); without
     # it the wiring decides (the inputs and the outputs of each solder joint).
@@ -532,6 +538,7 @@ class ConnectorMeta(_Record):
         "library_hash": _short_hash,
         "reqs": _reqs,
         "pigtail": _termination,  # a name of config/types.json, checked as one
+        "pigtail_splice": _bool,
         "plan_side": _choice(PLAN_SIDES),
     }
 

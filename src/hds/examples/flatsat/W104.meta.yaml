@@ -77,7 +77,7 @@ connectors:
     mates_device: ADCS
     mates_connector: J2
     library: ADCS:J2
-    library_hash: 5ee785a9a023a9a1
+    library_hash: 0d508e3218bd9e6f
     interface: CAN bus
     icd_doc: ICD-FS-ADCS (EXAMPLE)
     icd_version: '3'
@@ -90,8 +90,10 @@ connectors:
     length_to: rear
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
+    pigtail: MIL-STD-681
     icd_copied_from: ICD-FS-ADCS pinout table (EXAMPLE)
     icd_updated: '2026-12-14'
+    pigtail_splice: true
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: 3e165b5a5474c52b9057cbc89848795cb71100316faf638320af2bda37700cdc

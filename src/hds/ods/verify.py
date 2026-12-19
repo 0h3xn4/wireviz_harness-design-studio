@@ -150,7 +150,7 @@ FOR_MAKING = {
     # the 5.3 layout
     "Part No.", "Color", "Cable / Type", "Length [mm] rear to rear",
     "Wires of the type per cable (1 in a bundle)", "Total length [mm] rear to rear",
-    "Total length [mm]",
+    "Total length [mm]", "Pigtail lead",
 }  # fmt: skip
 
 HEADS = {

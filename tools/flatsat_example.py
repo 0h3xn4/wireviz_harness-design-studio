@@ -578,7 +578,8 @@ DEVICES: dict[str, dict[Any, Any]] = {
             "J1": box(
                 "DS09F", "28 V power ADCS", "ICD-FS-ADCS", {1: pwr_in("ADCS"), 3: rtn_out("ADCS")}
             ),
-            "J2": box("MD09F", "CAN bus", "ICD-FS-ADCS", can("ADCS")),
+            # a MIL-STD-681 pigtail too; W104 splices its leads to the harness wires (TPL-04)
+            "J2": box("MD09F", "CAN bus", "ICD-FS-ADCS", can("ADCS"), pigtail="MIL-STD-681"),
             "J3": box("DS09M", "RS422 wheel data", "ICD-FS-ADCS", rs422("", "", "Wheel")),
         },
     },
@@ -1044,6 +1045,9 @@ harness(
     kind="Flatsat",
     implements=["IF-6", "IF-7"],
     reqs=["REQ-FS-020"],
+    # the bench splices the factory leads of the ADCS pigtail to C2: the wires keep the colours
+    # of the team, and the harness sheet prints the lead colours next to them (TPL-04)
+    pigtail_splices=["ADCS_J2"],
     ends=[
         dev_end("OBC", "J2"),
         dev_end("PCDU", "J5"),
@@ -1517,6 +1521,8 @@ def _connector(
         conn["notes"] = h["conn_notes"][hid]
     if hid in h.get("plan_sides", {}):  # the end in the plan and the overview (TPL-01)
         m["plan_side"] = h["plan_sides"][hid]
+    if hid in h.get("pigtail_splices", ()):  # the factory leads spliced to the wires (TPL-04)
+        m["pigtail_splice"] = True
     contact = h.get("contact_override", {}).get(hid, contact)
     pmeta = {}
     for p, s in sorted(signals.items()):

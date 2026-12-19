@@ -545,6 +545,9 @@ def apply_pigtail_colours(store: DocStore, cid: str) -> Applied | None:
     except ValueError as exc:
         store.message.emit(S.EDIT_FAILED.format(what=S.APPLY_PIGTAIL, error=exc))
         return None
+    if preview.spliced:  # the leads are spliced: the wire colours are free (R104 TPL-04)
+        store.message.emit(S.PIGTAIL_SPLICED.format(code=name, cid=cid))
+        return None
     skipped = S.PIGTAIL_SKIPPED.format(pins=", ".join(preview.skipped)) if preview.skipped else ""
     if not preview.changed:
         store.message.emit(S.PIGTAIL_APPLIED_NONE.format(code=name, cid=cid, skipped=skipped))

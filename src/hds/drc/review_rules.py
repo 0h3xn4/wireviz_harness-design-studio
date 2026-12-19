@@ -23,7 +23,11 @@ the harness does not give, and the colour code of the project.
                        `pigtail`, roadmap R94) whose colour is not the colour of that pin in the
                        code (`config/types.json` `colour_codes`); a wire between two pigtail
                          pins whose codes ask for two colours is one finding that names both. The
-                         report groups its findings by the pigtail connector (R104 TPL-06)
+                         report groups its findings by the pigtail connector (R104 TPL-06). An
+                         end on a connector whose leads are spliced to the harness wires (sidecar
+                         `pigtail_splice: true`, R104 TPL-04) is not compared: the plan prints its
+                         lead colour, the wire colour is free (wire-colour checks it); a
+                         `pigtail_splice` without a pigtail code is a finding
   plan-ends            the near and the far end of the harness (`hds.harness_sides`: the 5.3
                          harness sheet of the plan and the connection overview) cannot be told
                          from the wiring: an odd ring of connectors on splices, a connector both on
@@ -209,9 +213,10 @@ def _level_missing(ctx: Ctx, out: Out) -> None:
 
 
 def _pigtail_end(ctx: Ctx, cid: str | None, pid: str | None) -> str | None:
-    """The colour that the pigtail code of connector `cid` gives its pin `pid` (None: none)."""
+    """The colour that the pigtail code of connector `cid` gives the wire on its pin `pid` (None:
+    none, also when its leads are spliced to the harness wire: that wire colour is free)."""
     c = ctx.connectors.get(cid or "")
-    if c is None or pid is None or not c.meta.pigtail:
+    if c is None or pid is None or not c.meta.pigtail or c.meta.pigtail_splice:
         return None
     code = ctx.view.config.types.colour_code(c.meta.pigtail)
     n = pin_number(pid)
@@ -256,6 +261,14 @@ def _pigtail_colour(ctx: Ctx, out: Out) -> None:
         for c in sorted(ctx.connectors.values(), key=lambda x: natural_key(x.id))
         if c.meta.pigtail
     }
+    spliced = {c.id for c in ctx.connectors.values() if c.meta.pigtail_splice}
+    for cid in sorted(spliced - set(pigtails), key=natural_key):
+        out.hit(
+            cid,
+            f"{cid}: pigtail_splice is set but the connector has no pigtail colour code "
+            "(sidecar pigtail): the plan cannot print the colours of its leads",
+            group=cid,
+        )
     for cid, name in pigtails.items():
         if types.colour_code(name) is None:
             out.hit(
@@ -281,11 +294,19 @@ def _pigtail_colour(ctx: Ctx, out: Out) -> None:
                     if n is None
                     else f"the code gives pins 1 to {len(code.colours)} only"
                 )
-                out.skip(
-                    f"The colour of the wire on {pin_ref(cid, pid)} was not checked against the "
-                    f"pigtail colour code {name}: {why}"
-                )
+                if cid in spliced:
+                    out.skip(
+                        f"The colour of the lead on {pin_ref(cid, pid)} is not in the pigtail "
+                        f"colour code {name} ({why}): the plan reads to fill in for it"
+                    )
+                else:
+                    out.skip(
+                        f"The colour of the wire on {pin_ref(cid, pid)} was not checked against "
+                        f"the pigtail colour code {name}: {why}"
+                    )
                 continue
+            if cid in spliced:
+                continue  # spliced to the harness wire: the plan prints the lead colour
             wanted.append((cid, pid, name, colour))
         if not wanted:
             continue
@@ -496,7 +517,10 @@ REVIEW_RULES: tuple[Rule, ...] = (
          "solder the wrong lead.",
          "Give the wire the colour of its pin in the pigtail colour code (Apply pigtail colours "
          "on the connector in the Workbench), or correct the code or the pigtail of the "
-         "connector in the sidecar.", _pigtail_colour, basis=PIGTAIL_BASIS),
+         "connector in the sidecar. When the bench splices the factory leads to the harness "
+         "wires, tick Pigtail leads spliced (pigtail_splice) on the connector: the plan then "
+         "prints the lead colours and the wire colour is free.", _pigtail_colour,
+         basis=PIGTAIL_BASIS),
     Rule("plan-ends", "warning", "Near and far ends of the plan", (),
          "The harness sheet of the plan and the connection overview put each connector on the "
          "near or the far end; when the wiring does not tell them, a near row names a wrong far "
