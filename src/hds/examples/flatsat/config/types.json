@@ -41,5 +41,6 @@
     {"name": "Serial number"},
     {"name": "Cable maker", "kinds": ["Flatsat"]},
     {"name": "Mass measured", "unit": "g", "kind": "number", "kinds": ["Bench"]}
-  ]
+  ],
+  "joint_prefix": "SJ"
 }

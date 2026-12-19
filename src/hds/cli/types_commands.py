@@ -67,6 +67,7 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
                  "shipped": c.shipped, "hidden": c.hidden}
                 for c in t.colour_codes
             ],
+            "joint_prefix": t.joint_prefix,
             "own": own_entries(t),
             "pictures": list(SHIPPED_PICTURES),
         }  # fmt: skip
@@ -114,6 +115,8 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
         f"{' …' if len(c.colours) > 5 else ''}{mark(c.shipped, c.hidden)}"
         for c in t.colour_codes
     ]
+    p = t.joint_prefix
+    lines.append(f"Joint name prefix: {p} (new solder joints are named {p}1, {p}2, …)")
     lines.append(
         "Pictures of the tool (icon of a block type; or an SVG file in config/icons/): "
         + ", ".join(SHIPPED_PICTURES)
@@ -203,6 +206,20 @@ def _types_code(config_dir: Path, args: argparse.Namespace) -> Any:
     return types_edit.plan_change(config_dir, changed)
 
 
+def _types_joint_prefix(config_dir: Path, args: argparse.Namespace) -> Any:
+    """The plan of `types joint-prefix`: the first letters of the name of a new solder joint
+    (R104 TPL-21)."""
+    from hds import types_edit
+    from hds.vocabulary import TypesError, load_types, with_joint_prefix
+
+    types = load_types(config_dir if config_dir.is_dir() else None)
+    try:
+        changed = with_joint_prefix(types, args.prefix)
+    except TypesError as exc:
+        raise UsageError(str(exc)) from None
+    return types_edit.plan_change(config_dir, changed)
+
+
 def _types_new(types: Any, args: argparse.Namespace, pictures: dict[str, bytes]) -> Any:
     """The new entry of `types add` (checked against the options of its section)."""
     from dataclasses import replace
@@ -258,10 +275,11 @@ def _types_new(types: Any, args: argparse.Namespace, pictures: dict[str, bytes])
 
 
 def cmd_types(args: argparse.Namespace) -> int:
-    """`types list|add|rename|remove|picture|lines|field|field-rename|field-remove`: the block
-    types, models, interface types, harness kinds and pin terminations of a project
-    (`config/types.json`), the lines that a link of an interface type must carry (R71) and the
-    own fields of the block and interface types (R48). A rename
+    """`types list|add|rename|remove|picture|lines|code|joint-prefix|field|field-rename|
+    field-remove`: the block types, models, interface types, harness kinds and pin terminations
+    of a project (`config/types.json`), the lines that a link of an interface type must carry
+    (R71), the joint name prefix (R104 TPL-21) and the own fields of the block and interface
+    types (R48). A rename
     or a removal goes through the block diagram, the sidecars and the kind folders of the
     project folder."""
     from dataclasses import replace
@@ -295,6 +313,8 @@ def cmd_types(args: argparse.Namespace) -> int:
         plan = _types_lines(config_dir, args)
     elif args.action == "code":
         plan = _types_code(config_dir, args)
+    elif args.action == "joint-prefix":
+        plan = _types_joint_prefix(config_dir, args)
     elif args.action == "field":
         plan = _types_field(config_dir, args)
     elif args.action == "field-rename":
@@ -478,6 +498,16 @@ def add_types_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
     q.add_argument("key", help="the code (the name a sidecar pigtail gives, such as MIL-STD-681)")
     q.add_argument("colours", help="the colours, such as 'BK BN RD OG' or 'BK, BN, RD, OG'")
     q.add_argument("--source", metavar="TEXT", help="where the code comes from (a standard)")
+    writing(q)
+    q = acts.add_parser(
+        "joint-prefix",
+        help="set the first letters of the name of a new solder joint (SJ names the next joint "
+        "SJ1, SJ2, ...); the joints of the harnesses keep their names",
+    )
+    q.add_argument(
+        "prefix",
+        help="the prefix, such as SJ (a letter first, no digit at the end); S is the shipped one",
+    )
     writing(q)
     typed = ("block_types", "interface_types")
     q = acts.add_parser(

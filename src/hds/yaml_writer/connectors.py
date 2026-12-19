@@ -471,15 +471,18 @@ class ConnectorEdits(WireEdits):
         self.data["connections"].append(entry_new)
         return cable, wire
 
-    def add_solder_joint(self, inputs: int = 2, outputs: int = 1, cid: str | None = None) -> str:
+    def add_solder_joint(
+        self, inputs: int = 2, outputs: int = 1, cid: str | None = None, prefix: str = "S"
+    ) -> str:
         """A new solder joint: a WireViz connector with the pins IN1..IN<inputs> and then
         OUT1..OUT<outputs> (1 to 64 of each, at least 3 pins in all; a joint with one output
-        keeps the one pin `OUT`, as before), named `cid` or the next free `S<n>`. WireViz draws
+        keeps the one pin `OUT`, as before), named `cid` or the next free `<prefix><n>` (the
+        `joint_prefix` of config/types.json, R104 TPL-21; `S<n>` by default). WireViz draws
         it as a connector, so that each pin is visible. The sidecar marks it `joint: true` (the
         rules, the nets and the plan take all its pins as one electrical node, as the pin of a
         splice) and gives each pin the termination `solder`. Returns the name."""
         _check_joint_counts(inputs, outputs)
-        cid = (cid or self.next_id("S")).strip()
+        cid = (cid or self.next_id(prefix.strip() or "S")).strip()
         self._new_id(cid)
         pins = [f"IN{n}" for n in range(1, inputs + 1)] + _outputs(outputs)
         self.connectors[cid] = {"type": "Solder joint", "pins": pins}

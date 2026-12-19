@@ -13,12 +13,13 @@ search boxes and the column headings) repeated at the top of every page:
 
 - *Start here*: the open items: the ends that are not decided (a wire end on no connector), the
   connectors and cables of the `.yml` that no connection set uses (WireViz leaves them out), the
-  count of the cells that read `to fill in` on each sheet (the sheets of the 5.3 layout first;
-  a formula cell that copies one is not counted): first those that manufacture needs (parts,
-  lengths, gauges, colours, labels, terminations: `MANUFACTURE`), then the others; and the
-  counts of the rule report (open errors, open warnings, waived warnings, waivers without
-  effect, not checked; the rules not checked grouped by the config file, or the sidecar data,
-  that would let them be checked).
+  connectors with a pigtail or a family-like type that no family of `parts.json` matches (only when
+  there are some: `hds.family_gaps`, R104 TPL-28), the count of the cells that read `to fill in` on
+  each sheet (the sheets of the 5.3 layout first; a formula cell that copies one is not counted):
+  first those that manufacture needs (parts, lengths, gauges, colours, labels, terminations:
+  `MANUFACTURE`), then the others; and the counts of the rule report (open errors, open warnings,
+  waived warnings, waivers without effect, not checked; the rules not checked grouped by the config
+  file, or the sidecar data, that would let them be checked).
 - *Production*: one block per connector (natural ID order, the splices last) with a heading row,
   then one row per wire end at each pin, so both ends of every wire are listed: where it goes, its
   part, colour, gauge, length (in mm) and where the length is measured to at each end
@@ -162,6 +163,7 @@ from hds.config import (
     not_connected_text,
 )
 from hds.drc import DrcReport, items_with_reqs, run_drc
+from hds.family_gaps import family_gaps, gaps_line
 from hds.files import atomic_write_bytes
 from hds.meta import ConnectorMeta
 from hds.ods.odf import (
@@ -243,6 +245,13 @@ NOT_WIRED = "Parts without a wire"
 # the near and far ends of the harness sheet cannot be told (rule plan-ends; only when open)
 PLAN_ENDS_ROW = "Near and far ends not clear"
 PLAN_ENDS_WHERE = "{places}: set Plan side (near or far) of their connectors; see the sheet Review"
+# connectors with a pigtail or a family-like type that no family of parts.json matches (R104
+# TPL-28; only when there are some): their contact current stays not checked
+FAMILY_GAPS_ROW = "Connectors no family rates"
+FAMILY_GAPS_WHERE = (
+    "{gaps}: add their MPN patterns to a family of config/parts.json (Config window: Add MPNs "
+    "to families; or config --add-family-pattern)"
+)
 VALUES_FOR_MAKING = "Values to fill in for manufacture"
 OTHER_VALUES = "Other values to fill in"
 # The column headings whose `to fill in` cells hold up manufacture: parts, lengths, gauges,
@@ -1503,8 +1512,11 @@ def start_body(
     split = [f.target for f in report.findings if f.rule_id == "plan-ends"]
     if split:  # the harness sheet cannot be trusted: said before the values to fill in
         rows.append((PLAN_ENDS_ROW, len(split), PLAN_ENDS_WHERE.format(places=", ".join(split))))
+    rows.append((NOT_WIRED, len(unwired), ", ".join(f"{name} ({kind})" for kind, name in unwired)))
+    gaps = family_gaps(view)
+    if gaps:  # said where the person fills in values (R104 TPL-28)
+        rows.append((FAMILY_GAPS_ROW, len(gaps), FAMILY_GAPS_WHERE.format(gaps=gaps_line(gaps))))
     rows += [
-        (NOT_WIRED, len(unwired), ", ".join(f"{name} ({kind})" for kind, name in unwired)),
         (VALUES_FOR_MAKING, *count(making)),
         (OTHER_VALUES, *count(other)),
     ]

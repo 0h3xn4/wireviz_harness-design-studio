@@ -12,6 +12,7 @@
                                  [--strict] [--release] [--force] [--pdf [--paper A0|A1|A2|A3|A4]]
                                  [--overview-pdf]
     harness-design-studio config <dir> [--apply-profile NAME [--reviewed]]
+                                 [--add-family-pattern FAMILY PATTERN]...
     harness-design-studio config <dir> [--set FILE.KEY VALUE]... [--unset FILE.KEY]...
     harness-design-studio import-parts <file> --config <dir>
     harness-design-studio parts replace OLD NEW --project DIR [--manufacturer M] [--pn PN]

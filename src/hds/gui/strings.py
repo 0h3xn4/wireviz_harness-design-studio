@@ -1455,6 +1455,39 @@ PROFILE_TIP: Final = (
     "workmanship references of NASA-STD-8739.4A (with Change 2) in workmanship.json."
 )
 IMPORT_PARTS: Final = "Import parts…"
+# connectors with a pigtail or a family-like type that no family of parts.json matches (R104
+# TPL-28): the person adds their MPNs to a family, or not
+FAMILY_GAPS_BUTTON: Final = "Add MPNs to families…"
+FAMILY_GAPS_TIP: Final = (
+    "Finds the connectors of the project with a pigtail code or a type like a family name "
+    "(Micro-D) whose MPN no family of parts.json matches, so their contact current is not "
+    "checked, and offers to add their MPNs to the family. Nothing is added unasked."
+)
+FAMILY_GAPS_NOTE: Final = (
+    " {n} connector(s) match no family of parts.json, so their contact current is not checked: "
+    "{gaps}. Add MPNs to families… adds their MPNs."
+)
+FAMILY_GAPS_NONE: Final = (
+    "Every connector of the project with a pigtail code or a family-like type matches a family "
+    "of parts.json."
+)
+FAMILY_GAPS_NO_FAMILY: Final = (
+    "parts.json of {folder} has no family yet: write the profile mil-dtl-83513 or set "
+    "parts.families first."
+)
+FAMILY_GAPS_NO_MPN: Final = (
+    "{gaps}: no WireViz mpn and no part ID, so there is no pattern to add. Give them an MPN in "
+    "the Inspector first."
+)
+FAMILY_GAPS_CHOOSE_TITLE: Final = "Family"
+FAMILY_GAPS_CHOOSE_TEXT: Final = "Which family of parts.json do these connectors belong to?\n{gaps}"
+FAMILY_GAPS_CONFIRM_TITLE: Final = "Add MPNs to families"
+FAMILY_GAPS_CONFIRM_TEXT: Final = (
+    "Add these patterns to the families of {file}? The rating of the family then applies to "
+    "these connectors.\n\n{lines}"
+)
+FAMILY_GAPS_ADD: Final = "Add"
+FAMILY_GAPS_ADDED: Final = "Added to the families of parts.json: {lines}."
 KEY: Final = "Key"
 VALUE: Final = "Value"
 VALUE_HINT: Final = "Give {what}."  # under the value field of the Config window
@@ -3152,6 +3185,14 @@ TYPES_FIELDS_TIP: Final = (
     "System tab."
 )
 TYPES_FIELDS_ONLY: Final = "Only block types, interface types and harness kinds have fields."
+# the joint name prefix (joint_prefix of config/types.json, R104 TPL-21)
+TYPES_JOINT_PREFIX: Final = "New solder joints start with"
+TYPES_JOINT_PREFIX_TIP: Final = (
+    "The first letters of the name of a new solder joint (Insert > Add solder joint): SJ names "
+    "the next joints SJ1, SJ2, …; S is the shipped one. The joints of the harnesses keep their "
+    "names. One joint is one net: two nets need two joints (SJ3 and SJ3B)."
+)
+TYPES_JOINT_PREFIX_SET: Final = "Set prefix"
 TYPES_HARNESS_FIELDS_TIP: Final = (
     "The own fields of the harnesses: serial number, cable maker, test house, whatever your "
     "team keeps per harness, for every kind or for some kinds. Their values are typed in the "

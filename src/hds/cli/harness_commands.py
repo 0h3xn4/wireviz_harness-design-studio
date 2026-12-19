@@ -453,6 +453,8 @@ def cmd_config(args: argparse.Namespace) -> int:
 
     if args.edits:
         return config_edit(args)
+    if args.family_patterns and args.reviewed:
+        raise UsageError("--add-family-pattern does not go with --reviewed.")
     if args.reviewed and not args.apply_profile:
         raise UsageError("--reviewed goes with --apply-profile.")
     if args.apply_profile and args.apply_profile not in config.PROFILES:
@@ -468,10 +470,14 @@ def cmd_config(args: argparse.Namespace) -> int:
                     f"kept {setting.file}.{setting.key} = {value!r} "
                     f"(the profile has {setting.value!r}, {setting.source})"
                 )
+    if args.family_patterns:
+        written += config_family_patterns(directory, args.family_patterns)
     for p in dict.fromkeys(written):
         _out(f"wrote {p}")
     if not written:
         _out(f"{directory}: nothing to write")
+    if args.apply_profile or args.family_patterns:
+        config_family_notes(directory)
     for p in config.check_config(directory):  # every file, of the kind folders too
         kind = p.parent.name
         _out(
@@ -486,13 +492,59 @@ def cmd_config(args: argparse.Namespace) -> int:
     return OK
 
 
+def config_family_patterns(directory: Path, pairs: Sequence[Sequence[str]]) -> list[Path]:
+    """`config DIR --add-family-pattern FAMILY PATTERN`: add each pattern to the `match` list of
+    its family of `parts.json` (R104 TPL-28); the checks of `config --set`, all or nothing. A
+    family that the file does not have is refused: no rating is made up here."""
+    from hds.config import ConfigError
+    from hds.family_gaps import plan_add_patterns
+
+    adding: dict[str, list[str]] = {}
+    for family, pattern in pairs:
+        if not pattern.strip():
+            raise UsageError("--add-family-pattern: give a pattern that is not empty.")
+        adding.setdefault(family.strip(), []).append(pattern.strip())
+    try:
+        plan = plan_add_patterns(directory, adding)
+    except ConfigError as exc:
+        raise UsageError(str(exc)) from None
+    for family, patterns in adding.items():
+        _out(f"family {family}: match {', '.join(patterns)} added")
+    return list(plan.write())
+
+
+def config_family_notes(directory: Path) -> None:
+    """After `--apply-profile` or `--add-family-pattern`: one note per connector of the project
+    folder (the folder of the config folder) with a pigtail or a family-like type that no
+    family of `parts.json` matches, with the command that adds its MPN (R104 TPL-28)."""
+    from hds.family_gaps import project_gaps
+
+    def quoted(text: str) -> str:
+        return f'"{text}"' if any(ch.isspace() or ch in "()" for ch in text) else text
+
+    for g in project_gaps(directory.resolve().parent, directory):
+        where = (
+            f"note: {g.text()} matches no family of parts.json; its contact current is not checked"
+        )
+        if g.pattern is None:
+            _out(f"{where}. Give it a WireViz mpn (or a part ID) to add it to a family.")
+            continue
+        family = quoted(g.family) if g.family else "FAMILY"
+        _out(
+            f"{where}. To add it: harness-design-studio config {quoted(str(directory))} "
+            f"--add-family-pattern {family} {quoted(g.pattern)}"
+        )
+
+
 def config_edit(args: argparse.Namespace) -> int:
     """`config DIR --set FILE.KEY VALUE` and `--unset FILE.KEY`: the planner of `hds.config`,
     the same as the Config window. All or nothing: a refused edit writes no file."""
     from hds import config
 
-    if args.apply_profile or args.reviewed:
-        raise UsageError("--set and --unset do not go with --apply-profile or --reviewed.")
+    if args.apply_profile or args.reviewed or args.family_patterns:
+        raise UsageError(
+            "--set and --unset do not go with --apply-profile, --reviewed or --add-family-pattern."
+        )
     for target, _value in args.edits:
         try:
             config.split_target(target)
@@ -769,6 +821,16 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p.add_argument("--apply-profile", metavar="NAME", help="write the files of a profile")
     p.add_argument(
         "--reviewed", action="store_true", help="mark filled-in profile files as reviewed"
+    )
+    p.add_argument(
+        "--add-family-pattern",
+        dest="family_patterns",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("FAMILY", "PATTERN"),
+        help="add an MPN pattern to a family of parts.json, for example --add-family-pattern "
+        "'Micro-D (MIL-DTL-83513)' 'MDM-*' (repeatable; the family must exist)",
     )
     p.add_argument(
         "--set",

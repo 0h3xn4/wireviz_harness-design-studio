@@ -16,7 +16,8 @@ all of them in one go, so that nothing is left behind with the old name:
   hidden: the tool keeps it). A name that a file still uses is not removed without a
   `replacement`, which then takes its place everywhere (as a rename onto it).
 - `plan_change(config_dir, types, pictures)`: the texts, colours, pictures, `models` and
-  `hidden` of the entries: `config/types.json` changes, and each new team picture of
+  `hidden` of the entries, and the joint name prefix (`joint_prefix`, R104 TPL-21):
+  `config/types.json` changes, and each new team picture of
   `pictures` (file name -> SVG bytes) is written to `config/icons/` (R36).
 
 - `plan_field_rename(folder, config_dir, section, key, old, new)` and `plan_field_remove(...)`
@@ -457,6 +458,12 @@ def plan_change(
     before = load_types(config_dir)
     plan = Plan(types)
     _types_write(plan, config_dir, before)
+    if types.joint_prefix != before.joint_prefix:  # R104 TPL-21
+        old, new = before.joint_prefix, types.joint_prefix
+        plan.lines.append(
+            f"New solder joints are named {new}1, {new}2, … (before: {old}1, {old}2, …); the "
+            "joints of the harnesses keep their names"
+        )
     for name, data in (pictures or {}).items():
         if config_dir is None:
             raise TypesEditError("There is no config folder, so there is no config/icons/.")
