@@ -48,7 +48,9 @@ Next: [Part C of Getting started](GETTING_STARTED.md#part-c-the-block-diagram-fo
 4. Add the wires: click **Wire** (`W`) and drag from a pin to a pin, or paste a wire list on the **Wires** tab.
 5. Another connector from the library: **Add connector** (`Ctrl+K`), then **From library**.
 6. **Check** (`Ctrl+R`) runs the rules. A rule that needs a value nobody gave shows *not checked*: the tool never makes up a value.
-7. **Export** writes the drawing, the BOM, the harness plan (`.ods`) and the rule report.
+7. To see what goes from where to where, choose **View > Connection overview**: one box per connector, the joints as circles and the wires between the same two ends in one line (`7 x power`). Select a connector to see its pin face in the Inspector, and use **View > Arrange blocks** (`Ctrl+Shift+A`) to put the near end left and the far end right.
+8. Before a delivery, write what changed in **Design > Change register…** (`SV001`, `SV002`, …).
+9. **Export** writes the drawing, the BOM, the harness plan (`.ods`) and the rule report. Tick **PDF for print** for the drawing of the cable maker and **Connection overview (PDF)** for the overview.
 
 No block diagram in the project? Click **New harness…** (`Ctrl+N`) on the start card, add the connectors with **Add connector**, and save into the project folder.
 
@@ -57,5 +59,7 @@ Next: [Part A of Getting started](GETTING_STARTED.md#part-a-the-workbench).
 ## Help in every window
 
 Press `F1` in any window or tab: this manual opens at the part about it. **Help > User manual** opens it too, and its search box finds the sections with all the words you type (at the start of a word; the sections with the whole phrase first). The manual is a window of its own: it can be read and searched while another window asks something. **Help > Find command…** (`Ctrl+Shift+P`) finds any command by a part of its name.
+
+Every window works by keyboard alone and with a screen reader: see [Work by keyboard and with a screen reader](GETTING_STARTED.md#work-by-keyboard-and-with-a-screen-reader).
 
 The manual opens no web page. A link to one is copied when you click it; paste it into your web browser. The installer packages hold the same text as PDF documents in their `docs` folder.

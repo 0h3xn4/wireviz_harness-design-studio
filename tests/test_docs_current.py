@@ -3,7 +3,12 @@
 """The how-to pages keep up with the Workbench (roadmap R79): every picture of docs/images is
 shown on a page, the start card picture names the buttons the card has, Getting started walks
 through the actions of the System tab and lists each sheet of the project report, and the security
-page describes the user manual as it is built."""
+page describes the user manual as it is built.
+
+The docs pass of 6.34 (roadmap R114, R-DOC-40 to R-DOC-44): the new pictures stand in the part of
+their feature, the README names the features since 6.30 by the words of the Workbench, Getting
+started has a part on the keyboard and the screen reader with the menu keys that the menus have,
+the System tab keys say that Tab moves on, and the Quick start names the new steps of a harness."""
 
 from __future__ import annotations
 
@@ -122,3 +127,97 @@ def test_the_security_page_describes_the_user_manual() -> None:
     assert "tests/gui/test_help_offline.py" in text
     assert (ROOT / "tests" / "gui" / "test_help_offline.py").is_file()
     assert "clipboard" in text
+
+
+#: the pictures of 6.34 and the part of Getting started that shows each one (R-DOC-40)
+NEW_PICTURES = {
+    "connection-overview.png": "See the connection overview",
+    "pin-face.png": "See the pin face of a connector",
+    "arrange-blocks.png": "Edit pins, cables and shields",
+    "harness-pdf.png": "Export",
+}
+
+
+def test_the_pictures_of_6_34_stand_in_the_part_of_their_feature() -> None:
+    text = _text(GETTING_STARTED)
+    part_a = _section(text, "Part A: the Workbench")
+    for picture, heading in NEW_PICTURES.items():
+        assert (DOCS / "images" / picture).is_file(), picture
+        targets = [t for _alt, t in IMAGE.findall(_section(part_a, heading))]
+        assert f"images/{picture}" in targets, (picture, heading)
+    alts = {Path(t).name: a for a, t in IMAGE.findall(text)}
+    assert "flatsat" in alts["harness-pdf.png"] and "logo" in alts["harness-pdf.png"]
+    assert S.ACTIONS["arrange"][0] in alts["arrange-blocks.png"]
+
+
+def test_the_readme_names_the_features_since_6_30_by_their_workbench_words() -> None:
+    text = _text(ROOT / "README.md")
+    section = _section(text, "What you can do")
+    words = [
+        S.ACTIONS["connection_overview"][0],
+        S.ACTIONS["arrange"][0],
+        S.ACTIONS["change_register"][0],
+        S.ACTIONS["project_parts"][0],
+        S.CHG_SUGGEST,
+        S.EXPORT_PDF,
+        "export --pdf",
+        "export --overview-pdf",
+        "parts replace",
+        "nasa-std-8739.4a",
+    ]
+    missing = [w for w in words if w not in section]
+    assert missing == []
+    for anchor in (
+        "GETTING_STARTED.md#see-the-connection-overview",
+        "GETTING_STARTED.md#see-the-pin-face-of-a-connector",
+        "GETTING_STARTED.md#record-what-changed",
+        "GETTING_STARTED.md#work-by-keyboard-and-with-a-screen-reader",
+        "CLI.md#the-pdf-for-print",
+    ):
+        assert anchor in section, anchor
+
+
+def _menu_key(title: str) -> str:
+    """`Alt+G` for `Dia&gram`: the key that opens the menu."""
+    return f"Alt+{title[title.index('&') + 1].upper()}"
+
+
+def test_getting_started_gives_the_keys_of_the_menus_and_the_tables() -> None:
+    part_a = _section(_text(GETTING_STARTED), "Part A: the Workbench")
+    section = _section(part_a, "Work by keyboard and with a screen reader")
+    for title in (
+        S.MENU_FILE,
+        S.MENU_EDIT,
+        S.MENU_INSERT,
+        S.MENU_VIEW,
+        S.MENU_DESIGN,
+        S.MENU_DIAGRAM,
+        S.MENU_HELP,
+    ):
+        assert f"**{title.replace('&', '')}** `{_menu_key(title)}`" in section, title
+    for words in ("Ctrl+Tab", "Enter presses the button that has the focus", "screen reader"):
+        assert words in section, words
+    for submenu in (S.BLK_SHOW, S.BLK_LINK_TYPE):
+        assert f"**Diagram > {submenu}**" in section, submenu
+
+
+def test_the_system_tab_keys_say_that_tab_moves_on_after_the_last_block() -> None:
+    text = _text(DOCS / "BLOCKS_FORMAT.md")
+    row = next(line for line in text.splitlines() if line.startswith("| Work with the keyboard |"))
+    assert "After the last block, Tab moves on from the canvas" in row
+    assert f"**Diagram > {S.BLK_SHOW}**" in row and f"**Diagram > {S.BLK_LINK_TYPE}**" in row
+    assert _menu_key(S.MENU_DIAGRAM) in row
+
+
+def test_the_quick_start_names_the_new_steps_of_a_harness() -> None:
+    text = _text(DOCS / "QUICK_START.md")
+    section = _section(text, "Build a harness")
+    for words in (
+        f"**View > {S.ACTIONS['connection_overview'][0]}**",
+        f"**View > {S.ACTIONS['arrange'][0]}**",
+        f"**Design > {S.ACTIONS['change_register'][0]}**",
+        f"**{S.EXPORT_PDF}**",
+        f"**{S.EXPORT_OVERVIEW}**",
+    ):
+        assert words in section, words
+    assert "GETTING_STARTED.md#work-by-keyboard-and-with-a-screen-reader" in text
