@@ -21,7 +21,12 @@ never the only cue).
   order (each box, then the lines that leave it to the right), with a dashed focus ring;
   Tab after the last one (Shift+Tab before the first) leaves the view. Enter selects the
   current one, as a click does. The status bar and the accessible description name it
-  ("power, 7 wires VBUS, J1 to J5").
+  ("power, 7 wires VBUS, J1 to J5"). The walk starts at the selected box (or the line of the
+  selected wires), and the ring shows only once the keyboard is used (the first key shows it
+  on the current one, the next keys walk on): not when the overview opens, not after a click
+  (visual audit 5 VIS5-06: a ring on the first box beside the selection on another one read as
+  a second selection). The ring of a line goes round the line and its labels and stops at the
+  boxes and joints (VIS5-07: it struck through the signal names).
 - Ctrl+wheel zooms; View > Zoom in, Zoom out and Fit to window act on it while it shows.
 
 It only reads the document: the file never changes. While it is hidden it notes a change and
@@ -56,7 +61,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.commands import DocStore, cable_id, conn_id, wire_id
+from hds.gui.commands import DocStore, cable_id, conn_id, split_id, wire_id
 from hds.gui.theme import current_theme
 from hds.overview import (
     CLASS_WORDS,
@@ -84,6 +89,7 @@ SELECTED_WIDTH = 5.0
 HIT_WIDTH = 12.0  # a click this close to a line hits it
 TIP_WIRES = 12  # the wires that the tooltip of a line lists (VIS4-16)
 FOCUS_PAD = 5.0  # the focus ring around a box, a joint or a line (A11Y-06)
+LABEL_RING_PAD = 3.0  # the focus ring of a line around its label text (VIS5-07)
 
 
 def selection_ids(group: WireGroup) -> list[str]:
@@ -127,6 +133,7 @@ class OverviewView(QGraphicsView):
         self.lines: dict[int, _LineItem] = {}
         self.boxes: dict[str, QGraphicsItem] = {}
         self.current: str | None = None  # the box or line of the keyboard (A11Y-06)
+        self.keyboard = False  # the keyboard is used: the focus ring shows (VIS5-06)
         self.focus_ring: QGraphicsPathItem | None = None
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleDescription(S.OVERVIEW_KEYS)
@@ -417,24 +424,65 @@ class OverviewView(QGraphicsView):
         self.setAccessibleDescription(text)
         self.store.message.emit(text)
 
+    def selected_key(self) -> str | None:
+        """The first box or line in reading order that holds the selection: a selected
+        connector (or a pin of it), a line with a selected wire. None when nothing of the
+        overview is selected (VIS5-06: the keyboard starts there)."""
+        chosen = set(self.store.selection)
+        if self.lay is None or not chosen:
+            return None
+        pins = {split_id(s)[1] for s in chosen if s.startswith("pin:")}
+        for key in self.walk_order():
+            kind, _, name = key.partition(":")
+            if kind == "node":
+                if conn_id(name) in chosen or name in pins:
+                    return key
+            elif chosen & set(selection_ids(self.lay.routes[int(name)].group)):
+                return key
+        return None
+
     def _focus_item(self, key: str) -> QGraphicsItem | None:
         kind, _, name = key.partition(":")
         return self.lines.get(int(name)) if kind == "group" else self.boxes.get(name)
 
+    def _line_ring(self, key: str, line: _LineItem) -> QPainterPath:
+        """The area that the focus ring of a line encloses: the run of the line and the text of
+        each of its labels (the count line and the signal line), cut back at the boxes and the
+        joints, so that the ring crosses neither its own signal names nor the joint nor a box
+        (VIS5-07)."""
+        stroker = QPainterPathStroker()
+        stroker.setWidth(HIT_WIDTH + FOCUS_PAD)
+        stroker.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+        stroker.setCapStyle(Qt.PenCapStyle.FlatCap)
+        area = stroker.createStroke(line.path())
+        for item in self.scene().items():
+            if isinstance(item, QGraphicsSimpleTextItem) and item.data(KEY) == key:
+                pad = LABEL_RING_PAD
+                label = QPainterPath()
+                label.addRect(item.sceneBoundingRect().adjusted(-pad, -pad, pad, pad))
+                area = area.united(label)
+        for node in self.boxes.values():
+            shape = QPainterPath()
+            if isinstance(node, QGraphicsEllipseItem):
+                shape.addEllipse(node.sceneBoundingRect())
+            else:
+                shape.addRect(node.sceneBoundingRect())
+            area = area.subtracted(shape)
+        return area.simplified()
+
     def _show_focus(self) -> None:
-        """The dashed focus ring around the current box or line, while the view has the focus."""
+        """The dashed focus ring around the current box or line, while the view has the focus
+        and the keyboard is used (VIS5-06: not on opening, not after a click)."""
         if self.focus_ring is not None:
             self.scene().removeItem(self.focus_ring)
             self.focus_ring = None
         item = self._focus_item(self.current) if self.current is not None else None
-        if item is None or not self.hasFocus():
+        if item is None or not self.hasFocus() or not self.keyboard:
             return
         path = QPainterPath()
         if isinstance(item, _LineItem):
-            stroker = QPainterPathStroker()
-            stroker.setWidth(HIT_WIDTH + FOCUS_PAD)
-            stroker.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
-            path = stroker.createStroke(item.path()).simplified()
+            assert self.current is not None
+            path = self._line_ring(self.current, item)
         else:
             rect = item.sceneBoundingRect().adjusted(-FOCUS_PAD, -FOCUS_PAD, FOCUS_PAD, FOCUS_PAD)
             path.addRoundedRect(rect, FOCUS_PAD, FOCUS_PAD)
@@ -466,12 +514,15 @@ class OverviewView(QGraphicsView):
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt name)
         key = event.key()
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.current is not None:
+            self.keyboard = True
+            self._show_focus()
             add = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
             self.choose(self.current, add)
             event.accept()
             return
         if key in (Qt.Key.Key_Down, Qt.Key.Key_Right, Qt.Key.Key_Up, Qt.Key.Key_Left):
-            self.walk(back=key in (Qt.Key.Key_Up, Qt.Key.Key_Left))  # stops at the ends
+            if not self._reveal():
+                self.walk(back=key in (Qt.Key.Key_Up, Qt.Key.Key_Left))  # stops at the ends
             event.accept()
             return
         super().keyPressEvent(event)
@@ -479,16 +530,37 @@ class OverviewView(QGraphicsView):
     def focusNextPrevChild(self, next: bool) -> bool:  # noqa: N802, A002 (Qt names)
         """Tab and Shift+Tab walk the boxes and lines; past the last (or before the first) one
         they leave the view, so the keyboard is never trapped here."""
-        if self.hasFocus() and self.walk(back=not next):
+        if self.hasFocus() and (self._reveal() or self.walk(back=not next)):
             return True
         return super().focusNextPrevChild(next)
 
+    def _reveal(self) -> bool:
+        """The first key after opening or a click: the ring shows on the current box or line
+        (the selected one) and the key moves no further, so that the walk never skips it
+        (VIS5-06). False when the ring showed already (the key walks on)."""
+        if self.keyboard:
+            return False
+        self.keyboard = True
+        if self.current not in self.walk_order():
+            return False
+        self.set_current(self.current)
+        return True
+
     def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802 (Qt name)
+        """The walk starts at the selected box or line (else where it was, else at the first or,
+        by Shift+Tab, the last one); the ring shows when the focus came by Tab (VIS5-06)."""
         super().focusInEvent(event)
+        reason = event.reason()
+        back = reason == Qt.FocusReason.BacktabFocusReason
+        self.keyboard = back or reason == Qt.FocusReason.TabFocusReason
+        picked = self.selected_key()
+        if picked is not None:
+            self.current = picked
         order = self.walk_order()
-        if self.current is None and order:
-            back = event.reason() == Qt.FocusReason.BacktabFocusReason
-            self.set_current(order[-1] if back else order[0])
+        if self.current is None and order and self.keyboard:
+            self.current = order[-1] if back else order[0]
+        if self.keyboard and self.current is not None:
+            self.set_current(self.current)  # the ring, and the status bar says it
         else:
             self._show_focus()
 
@@ -498,12 +570,15 @@ class OverviewView(QGraphicsView):
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt name)
         if event.button() == Qt.MouseButton.LeftButton:
+            self.keyboard = False  # a click shows the selection, not the ring (VIS5-06)
             key = self.key_at(self.mapToScene(event.position().toPoint()))
             if key is not None:
                 self.current = key  # the keys go on from the clicked box or line
                 self.choose(key, bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier))
+                self._show_focus()
                 event.accept()
                 return
+            self._show_focus()
         super().mousePressEvent(event)
 
     def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802 (Qt name)
