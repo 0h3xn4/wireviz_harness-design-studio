@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 from PySide6.QtWidgets import QApplication
+from pytestqt.exceptions import TimeoutError as QtTimeoutError
 
 from hds.blocks import FILE_NAME
 from hds.gui import strings as S
@@ -78,6 +80,21 @@ def test_no_other_command_has_the_tab_keys(window: MainWindow) -> None:
     assert sorted(owners) == sorted(f"action_{k}" for k in TAB_ACTIONS)
 
 
+def _wait_for_the_diagram(window: MainWindow, qtbot: Any) -> None:
+    """Wait until the Preview shows the diagram; else fail with what the Preview shows and does
+    (R119: one CI run waited 20 s for it and said no more)."""
+    pane = window.preview
+    try:
+        qtbot.waitUntil(pane.svg_widget.isVisible, timeout=20000)
+    except QtTimeoutError:
+        pytest.fail(
+            f"no diagram after 20 s: message {pane.message_label.text()!r} "
+            f"(shown: {pane.message_label.isVisible()}), busy {pane.busy}, "
+            f"drawn before {bool(pane.last_svg)}, warnings {pane.warnings!r}, "
+            f"preview visible {pane.isVisible()}, current tab {window.tabs.currentWidget()!r}"
+        )
+
+
 def test_each_key_shows_its_tab_and_takes_the_focus_there(
     window: MainWindow, project: Path, qtbot: object
 ) -> None:
@@ -97,7 +114,7 @@ def test_each_key_shows_its_tab_and_takes_the_focus_there(
         page, target = want[key]
         assert window.tabs.currentWidget() is page, key
         if page is window.preview:  # the diagram is drawn in the background, then it shows
-            qtbot.waitUntil(window.preview.svg_widget.isVisible, timeout=20000)  # type: ignore[attr-defined]
+            _wait_for_the_diagram(window, qtbot)
         # the widget that holds the focus of the window (hasFocus needs an active window)
         assert target() is not None and window.focusWidget() is target(), key
     # back to the Harness tab from the Preview: the canvas holds the focus, so W, Delete and

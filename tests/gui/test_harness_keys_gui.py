@@ -10,6 +10,7 @@ one of test_arrange_gui: five connectors and three solder joints)."""
 from __future__ import annotations
 
 import types
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -32,8 +33,11 @@ NO = Qt.KeyboardModifier.NoModifier
 SHIFT = Qt.KeyboardModifier.ShiftModifier
 
 
+_BOT: list[Any] = []  # the qtbot of the running test, for `_press`
+
+
 @pytest.fixture
-def win(window: MainWindow, qtbot: Any) -> MainWindow:
+def win(window: MainWindow, qtbot: Any) -> Iterator[MainWindow]:
     """The main window with the invented harness, arranged (saved places), the canvas focused."""
     window.store.apply("Build", build)
     window.store.undo_stack.clear()
@@ -42,7 +46,9 @@ def win(window: MainWindow, qtbot: Any) -> MainWindow:
     window.store.undo_stack.clear()
     window.tabs.setCurrentWidget(window.harness_page)
     _focus(window, qtbot)
-    return window
+    _BOT[:] = [qtbot]
+    yield window
+    _BOT.clear()
 
 
 def _focus(window: MainWindow, qtbot: Any) -> None:
@@ -52,9 +58,17 @@ def _focus(window: MainWindow, qtbot: Any) -> None:
 
 
 def _press(window: MainWindow, key: Qt.Key, mods: Qt.KeyboardModifier = NO) -> None:
+    """A key press of the user: on the active window, with no events run after it (R119).
+
+    The parallel test processes take the foreground of Windows from one another. While another
+    one has it, Qt has no active window: Tab, Shift+Tab and Ctrl+Z, which are shortcuts, then do
+    nothing, and the canvas loses the focus, which ends a run of arrow keys as a switch to another
+    program does. So the window is made the active one right before each press (no events in
+    between), and no events run between the presses of a run: the keys act at once, and a test
+    that needs the event loop (a pause that ends a run) waits for it itself."""
+    make_active(_BOT[0], window)
     target = QApplication.focusWidget() or window.canvas
     QTest.keyClick(target, key, mods)
-    QApplication.processEvents()
 
 
 def _msg(window: MainWindow) -> str:

@@ -1,0 +1,67 @@
+name: flake-hunt
+# R119, temporary: removed before the PR is merged (tests/test_workflows.py refuses it).
+on:
+  push:
+    branches: [claude/project-thread-s2c123]
+permissions:
+  contents: read
+jobs:
+  keys:
+    name: keys (${{ matrix.os }}, ${{ matrix.qpa }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2022, qpa: windows}
+          - {os: windows-2025, qpa: windows}
+          - {os: windows-2025, qpa: offscreen}
+          - {os: windows-2022, qpa: offscreen}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      QT_QPA_PLATFORM: ${{ matrix.qpa }}
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Graphviz
+        shell: pwsh
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Screen
+        if: matrix.qpa == 'windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[dev,gui]" pytest-repeat
+      - name: The old tests of master (expected to fail at times)
+        continue-on-error: true
+        run: |
+          git show origin/master:tests/gui/test_harness_keys_gui.py > tests/gui/test_hk_old_gui.py
+          fails=0
+          for round in 1 2 3; do
+            python -m pytest -n 4 -p no:cacheprovider --count 8 -q tests/gui/test_hk_old_gui.py 2>&1 | grep -E "^(FAILED|ERROR)|passed|failed" || true
+          done
+          rm tests/gui/test_hk_old_gui.py
+      - name: The new tests, in rounds (must pass)
+        run: |
+          status=0
+          for round in 1 2 3 4 5; do
+            echo "== round $round"
+            python -m pytest -n 4 -p no:cacheprovider --count 8 -q tests/gui/test_harness_keys_gui.py tests/gui/test_tab_keys_gui.py > out.txt 2>&1 || { status=1; grep -E "^(FAILED|ERROR|E )|no diagram" out.txt | head -40; }
+            tail -1 out.txt
+          done
+          exit $status
+      - name: The tab keys test under the load of the whole GUI folder
+        run: python -m pytest -n auto -p no:cacheprovider -q tests/gui
