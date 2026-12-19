@@ -4,6 +4,17 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.35.0
+
+A housekeeping release after 6.34.0: the paper of the connection overview can be chosen in File > Export…, a Notes sheet that is a little too long prints on one page, typed text in Types… and Parts of the project is no longer dropped without a question, the focus frame of a table cell no longer cuts its text, and the documentation and screenshots cover everything new since 6.30.
+
+- **Paper of the connection overview in the Export window.** A paper list (A0 to A4, A3 at first) sits beside the tick *Connection overview (PDF)* in **File > Export…**, as `export --overview-pdf --paper` on the command line. The paper is remembered; the tick is not, so an export still writes what it wrote before.
+- **Notes sheet on one page.** A Notes sheet of the plan that is a little taller than one A4 portrait page now prints slightly smaller on one page (down to 80 % at most), so the end of the legend no longer prints alone on page 2; the flatsat W104 Notes sheet prints at 89 %. A longer sheet keeps its one-page-wide scale and takes the pages it needs.
+- **Typed text is not dropped without a word.** In **Types…** a prefix that is typed but not set stays in its field when another change reloads the window, and Esc, Close and the window's X ask Set / Discard / Cancel. In **Parts of the project…** an actual part typed for a chosen row asks Replace… / Discard / Cancel on close. Closing the Workbench asks the same.
+- **Table cells keep their text when focused.** The keyboard focus frame of a table, tree or list cell no longer takes room from the text, so a name that just fits its column is no longer cut (Team standards showed *Flight harness …*). Columns sized to their contents are 4 px wider.
+- **Documentation for 6.31 to 6.34.** The README tables name the features of 6.31 to 6.34 (pin face, connection overview and its PDF, Arrange blocks, change register, PDF for print, `.ods` parts lists and `parts replace`, the new electrical rules, work by keyboard). Getting started has a new part *Work by keyboard and with a screen reader* (the Diagram menu opens with Alt+G). The Quick start and the block diagram format name the new commands, and the screenshots are retaken from the current Workbench, with new pictures of the connection overview, the pin face, Arrange blocks and the harness PDF.
+- **Outputs.** As after every update, `export --check` calls the outputs exported with 6.34.0 stale because the tool version changed. Only the print scale of the Notes sheet changes in the plans (no cell or value changes); no file format changes.
+
 ## 6.34.0
 
 For AIT engineers, the cable maker and everyone who works by keyboard. A harness keeps its own change register (SV001, SV002, …) that the plan and the print PDF show, the plan takes the last parts of the team template (pigtail lead lengths, notes beside the pigtail tables, far heads), the Harness tab can be used by keyboard, and a tall drawing prints readably at its natural size. Also the fixes of the sixth human factors audit, the fourth visual audit and the first accessibility audit, and the CI flakes seen since 6.30.0.
