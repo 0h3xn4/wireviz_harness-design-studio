@@ -373,15 +373,16 @@ def export_item(
     overview_pdf: bool = False,
     pdf: bool = False,
     paper: str = "A3",
+    overview_paper: str = "A3",
 ) -> ItemDone:
     """Export one harness (`hds.export.export_harness`) unless its outputs are current (`every`
     exports it anyway). `force` replaces outputs changed after the last export (a filled-in plan
     is kept as a dated copy). `rules` runs the design rules and the release check of a skipped
     harness too (`--strict`, `--release`). `fresh` reads the harness again (the Workbench: files
     may have changed since the list was made). `overview_pdf`: the connection overview PDF too
-    (R102); `pdf`, `paper`: also the PDF for print (R91). A current harness whose last export did
-    not make an asked PDF is exported. Never raises for one harness: the problem is in
-    `error`."""
+    (R102), on the sheet `overview_paper`; `pdf`, `paper`: also the PDF for print (R91). A
+    current harness whose last export did not make an asked PDF is exported. Never raises for
+    one harness: the problem is in `error`."""
     if not item.readable:
         return ItemDone(item, error=f"cannot be read: {'; '.join(item.notes)}")
     missing = (pdf and not has_pdf(item)) or (overview_pdf and not has_overview(item))
@@ -405,6 +406,7 @@ def export_item(
             overview_pdf=overview_pdf,
             pdf=pdf,
             paper=paper,
+            overview_paper=overview_paper,
         )
     except Exception as exc:  # one harness that fails does not stop the others
         return ItemDone(item, error=f"failed: {' '.join(str(exc).split())}")

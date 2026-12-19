@@ -41,7 +41,6 @@ from hds.block_outputs import (
     MUTED,
     PAGE_MARGIN,
     PAPER,
-    PAPERS,
     SEP,
     Drawing,
     Line,
@@ -56,6 +55,8 @@ from hds.block_outputs import (
 from hds.files import atomic_write_bytes
 from hds.git_show import git_revision
 from hds.overview import (
+    CLASS_MARKS,
+    CLASS_WORDS,
     FACE_HEAD,
     FACE_SIZE,
     ID_SIZE,
@@ -63,6 +64,7 @@ from hds.overview import (
     ITEM_SIZE,
     JOINT_HEAD,
     LABEL_SIZE,
+    LEGEND_ROOM,
     LINE_SIZE,
     MARGIN,
     NO_ROWS,
@@ -81,6 +83,7 @@ from hds.overview import (
     layout,
     overview,
 )
+from hds.print_sheet import SHEETS
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
@@ -93,7 +96,8 @@ CLASS_COLOURS = {
     RETURN: "#16181D",
     SIGNAL: "#1B7F3B",
     SHIELD: "#7A808A",
-    UNKNOWN: "#8A8F99",
+    # indigo, not a second grey: an unknown pin must not pass for a shield (A11Y-04)
+    UNKNOWN: "#2B1CA8",
 }
 CLASS_DASHES: dict[str, tuple[float, ...]] = {UNKNOWN: (8.0, 5.0)}
 BOX_FILL = "#f6f7f9"
@@ -102,6 +106,7 @@ LINE_WIDTH = 2.5
 LEGEND_SIZE = 12.0
 LEGEND_ROW = 22.0
 LEGEND_COLUMN = 210.0  # the least width of a column of the legend
+LABEL_BACK_PAD = 2.0  # the paper around the label of a line
 LEGEND_TEXTS = {
     POWER: "power",
     RETURN: "return / ground / signal ground",
@@ -110,8 +115,18 @@ LEGEND_TEXTS = {
     UNKNOWN: "no role stated (dashed)",
 }
 HOLLOW_TEXT = "pin face: filled = wired, hollow = no wire; colour = role class of the pin's net"
+#: the legend line of the class marks on the pins (A11Y-04: colour is not the only cue)
+MARK_TEXT = (
+    "letter beside a pin = role class of its net: "
+    + ", ".join(f"{CLASS_MARKS[k]} {CLASS_WORDS[k]}" for k in (POWER, RETURN, SIGNAL, SHIELD))
+    + f", {CLASS_MARKS[UNKNOWN]} wired, no role stated"
+)
+MARK_SHARE = 0.34  # the size of the letter of a class mark, in pitches
 OPEN_TEXT = "{n} wire(s) with an open end not drawn: {wires}"
 TITLE = "Connection overview"
+# the sheets of the overview PDF: those of the harness PDF (`export --pdf --paper`), landscape;
+# a large harness prints its overview larger on A1 or A0 (VIS4-07)
+OVERVIEW_PAPERS: dict[str, tuple[float, float]] = dict(SHEETS)
 
 
 def colour_of(klass: str) -> str:
@@ -122,7 +137,7 @@ def colour_of(klass: str) -> str:
 def page_aspect(paper: str = DEFAULT_PAPER) -> float:
     """The width over the height of the room for the drawing on a page of `paper` (under the
     title line)."""
-    w, h = PAPERS[paper]
+    w, h = OVERVIEW_PAPERS[paper]
     return (w - 2 * PAGE_MARGIN) / (h - 2 * PAGE_MARGIN - HEADING_MM * 1.3 - HEADING_GAP)
 
 
@@ -165,10 +180,12 @@ def _face(ov: Overview, p: Place) -> list[Shape]:
     radius = PITCH * 0.42
     classes = ov.pin_classes.get(p.node.id, {})
     size = PITCH * 0.42
+    marks: list[Shape] = []
     for pin in face.places:
         cx, cy = left + pin.x * PITCH, top + pin.y * PITCH
         wired = (p.node.id, pin.pin) in ov.wired
-        colour = colour_of(classes.get(pin.pin, UNKNOWN))
+        klass = classes.get(pin.pin, UNKNOWN)
+        colour = colour_of(klass)
         fill = colour if wired else PAPER
         box = (cx - radius, cy - radius, 2 * radius, 2 * radius)
         out.append(Rect(*box, fill, colour, 1.2, radius))
@@ -176,7 +193,22 @@ def _face(ov: Overview, p: Place) -> list[Shape]:
         out.append(
             Text(cx, cy, pin.pin, size * (0.8 if len(pin.pin) > 2 else 1.0), ink, False, "middle")
         )
-    return out
+        if wired or klass != UNKNOWN:  # a hollow pin with no role: no wire, nothing to mark
+            marks += class_mark(cx + 0.36 * PITCH, cy + 0.36 * PITCH, klass)
+    return out + marks  # the marks over the pins of the next row
+
+
+def class_mark(cx: float, cy: float, klass: str) -> list[Shape]:
+    """The class mark of a pin (A11Y-04): its letter (`CLASS_MARKS`: P, R, S, SH, ?) on paper in
+    a small frame of the class colour, centred at (cx, cy), at the lower right of the pin."""
+    letter = CLASS_MARKS[klass]
+    size = PITCH * MARK_SHARE
+    h = size * 1.15
+    w = max(h, text_width(letter, size) + size * 0.45)
+    return [
+        Rect(cx - w / 2, cy - h / 2, w, h, PAPER, colour_of(klass), 1.0, h * 0.25),
+        Text(cx, cy, letter, size, INK, True, "middle"),
+    ]
 
 
 def _legend(ov: Overview, top: float, width: float) -> tuple[list[Shape], float]:
@@ -199,7 +231,7 @@ def _legend(ov: Overview, top: float, width: float) -> tuple[list[Shape], float]
             )
         )
         out.append(Text(x + 38.0, y, name, LEGEND_SIZE, INK))
-    notes = [HOLLOW_TEXT]
+    notes = [HOLLOW_TEXT, MARK_TEXT]
     if ov.open_wires:
         notes.append(OPEN_TEXT.format(n=len(ov.open_wires), wires=", ".join(ov.open_wires)))
     for note in notes:
@@ -208,12 +240,31 @@ def _legend(ov: Overview, top: float, width: float) -> tuple[list[Shape], float]
     return out, y + LEGEND_ROW / 2
 
 
+def label_back(x: float, y: float, text: str, sub: str, key: str | None = None) -> Rect:
+    """The paper behind the label of a line and its signals under it (one box for both)."""
+    w = max(text_width(text, LINE_SIZE), text_width(sub, SUB_SIZE)) + 6.0
+    top = y - LINE_SIZE * 0.75 - LABEL_BACK_PAD
+    bottom = y + SUB_GAP + SUB_SIZE * 0.75 + LABEL_BACK_PAD
+    return Rect(x - 3.0, top, w, bottom - top, PAPER, PAPER, 0.0, 0.0, key)
+
+
+def legend_height(ov: Overview, width: float) -> float:
+    """The height of the legend of `ov` under a picture `width` wide."""
+    _, bottom = _legend(ov, 0.0, width)
+    return bottom + MARGIN
+
+
 def overview_drawing(
     ov: Overview, lay: Layout | None = None, aspect: float | None = None
 ) -> Drawing:
     """The shapes of the overview with the pin faces and the legend (the page of the PDF).
-    `aspect`: the shape of the page that the layout fills (`page_aspect`)."""
-    lay = lay or layout(ov, faces=True, aspect=aspect)
+    `aspect`: the shape of the page that the layout fills (`page_aspect`), with the room of the
+    legend as it is drawn (VIS4-07)."""
+    if lay is None:
+        lay = layout(ov, faces=True, aspect=aspect)
+        room = legend_height(ov, lay.width)
+        if aspect and abs(room - LEGEND_ROOM) > 1.0:
+            lay = layout(ov, faces=True, aspect=aspect, room=room)
     shapes: list[Shape] = []
     for k, r in enumerate(lay.routes):
         klass = r.group.klass
@@ -223,13 +274,18 @@ def overview_drawing(
     for p in lay.places:
         shapes += _box(p)
         shapes += _face(ov, p)
+    # the labels: every background first, then every text, so that the background of the
+    # signals under a label never covers the tails of its letters (VIS4-06: "1 x oower")
+    texts: list[Shape] = []
     for k, r in enumerate(lay.routes):
         for x, y in r.labels:
             key = f"group:{k}"
-            shapes.append(Text(x, y, r.group.text, LINE_SIZE, INK, True, "start", PAPER, key))
-            shapes.append(
-                Text(x, y + SUB_GAP, r.group.sub, SUB_SIZE, MUTED, False, "start", PAPER, key)
+            shapes.append(label_back(x, y, r.group.text, r.group.sub, key))
+            texts.append(Text(x, y, r.group.text, LINE_SIZE, INK, True, "start", None, key))
+            texts.append(
+                Text(x, y + SUB_GAP, r.group.sub, SUB_SIZE, MUTED, False, "start", None, key)
             )
+    shapes += texts
     legend, bottom = _legend(ov, lay.height, lay.width)
     shapes += legend
     width = max(
@@ -277,9 +333,10 @@ def overview_pages(
     today: date | None = None,
     revision: str | None | bool = True,
 ) -> tuple[bytes, float, str]:
-    """The PDF bytes (one page per harness), the smallest text in mm and the title."""
-    if paper not in PAPERS:
-        raise ValueError(f"{paper}: the paper is one of {', '.join(PAPERS)}.")
+    """The PDF bytes (one page per harness), the smallest text in mm and the title. `paper`:
+    a sheet of `OVERVIEW_PAPERS` (A3 unless given)."""
+    if paper not in OVERVIEW_PAPERS:
+        raise ValueError(f"{paper}: the paper is one of {', '.join(OVERVIEW_PAPERS)}.")
     if not views:
         raise ValueError("give at least one harness")
     images = []
@@ -289,6 +346,7 @@ def overview_pages(
             overview_drawing(overview(v), aspect=page_aspect(paper)),
             paper,
             overview_heading(v, today, revision),
+            OVERVIEW_PAPERS,
         )
         images.append(page)
         smallest = min(smallest, text_mm)
@@ -314,8 +372,13 @@ __all__ = [
     "CLASS_COLOURS",
     "CLASS_DASHES",
     "LEGEND_TEXTS",
+    "MARK_TEXT",
+    "OVERVIEW_PAPERS",
     "OverviewPdf",
+    "class_mark",
     "colour_of",
+    "label_back",
+    "legend_height",
     "page_aspect",
     "overview_drawing",
     "overview_heading",

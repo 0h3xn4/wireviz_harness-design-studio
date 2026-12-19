@@ -271,6 +271,7 @@ def cmd_export(args: argparse.Namespace) -> int:
         overview_pdf=args.overview_pdf,
         pdf=args.pdf,
         paper=_paper(args),
+        overview_paper=_paper(args),
     )
     if result.refused:
         from hds.ods import written_results
@@ -315,9 +316,10 @@ def cmd_export(args: argparse.Namespace) -> int:
 
 
 def _pdf_usage(args: argparse.Namespace) -> None:
-    """`--paper` goes with `--pdf`; `--check` writes nothing, so no PDF either (R91)."""
-    if args.paper is not None and not args.pdf:
-        raise UsageError("--paper is the sheet of the PDF: give it with --pdf.")
+    """`--paper` goes with `--pdf` or `--overview-pdf` (the sheet of both, VIS4-07); `--check`
+    writes nothing, so no PDF either (R91)."""
+    if args.paper is not None and not (args.pdf or args.overview_pdf):
+        raise UsageError("--paper is the sheet of the PDF: give it with --pdf or --overview-pdf.")
     if args.check and args.pdf:
         raise UsageError("--check writes nothing: it does not go with --pdf.")
 
@@ -395,6 +397,7 @@ def export_project(args: argparse.Namespace) -> int:
             overview_pdf=args.overview_pdf,
             pdf=args.pdf,
             paper=_paper(args),
+            overview_paper=_paper(args),
         )
         done.append(d)
         (_err if d.failed else _out)(d.line(listing.folder))
@@ -804,13 +807,14 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p.add_argument(
         "--paper",
         choices=SHEET_NAMES,
-        help="the sheet of the PDF (default: A3; A1 or A0 give a drawing of many wires larger "
-        "text)",
+        help="the sheet of the PDF and of the overview PDF (default: A3; A1 or A0 give a "
+        "drawing of many wires larger text)",
     )
     p.add_argument(
         "--overview-pdf",
         action="store_true",
-        help="also write the connection overview <file>.overview.pdf (one A3 page: the wires "
+        help="also write the connection overview <file>.overview.pdf (one page, A3 unless "
+        "--paper: the wires "
         "grouped by end pair and role class, the joints, the connector labels, item numbers "
         "and pin faces); the plan names it",
     )

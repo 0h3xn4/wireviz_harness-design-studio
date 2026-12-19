@@ -432,6 +432,7 @@ def export_harness(
     overview_pdf: bool = False,
     pdf: bool = False,
     paper: str = "A3",
+    overview_paper: str = "A3",
 ) -> ExportResult:
     """Export the harness `yml` (with its sidecar `meta`, default next to it, and the config
     folder) into `out_dir`: the WireViz outputs, the harness plan, the rule report and the
@@ -443,8 +444,9 @@ def export_harness(
     folder was changed after it (`refused`, AUD-25). Each step that fails is reported in
     `failed`; the others are made. `progress` is called with the name of each step before it
     runs (from the thread of the export). `pdf` also writes `<stem>.pdf` on the sheet `paper`
-    (`hds.harness_pdf.SHEETS`, R91). Raises HarnessError (and the errors of the sidecar and
-    the config) when the harness cannot be read."""
+    (`hds.harness_pdf.SHEETS`, R91), and the overview on the sheet `overview_paper` (one of
+    the same, VIS4-07: `export --overview-pdf --paper`). Raises HarnessError (and the errors of
+    the sidecar and the config) when the harness cannot be read."""
     from hds.adapter import load_harness
     from hds.provenance import Checks, provenance_path, write_provenance
 
@@ -454,6 +456,14 @@ def export_harness(
 
         if paper not in SHEETS:
             raise ValueError(f"{paper}: the paper of the PDF is one of {', '.join(SHEETS)}.")
+    if overview_pdf:
+        from hds.overview_pdf import OVERVIEW_PAPERS
+
+        if overview_paper not in OVERVIEW_PAPERS:
+            raise ValueError(
+                f"{overview_paper}: the paper of the overview is one of "
+                f"{', '.join(OVERVIEW_PAPERS)}."
+            )
     stem = yml.stem
     result = ExportResult(out_dir, stem)
     if view is None:
@@ -533,7 +543,8 @@ def export_harness(
     def connection_overview() -> list[Path]:
         from hds.overview_pdf import write_overview_pdf
 
-        return [write_overview_pdf([view], out_dir / f"{stem}{OVERVIEW_SUFFIX}").path]
+        path = out_dir / f"{stem}{OVERVIEW_SUFFIX}"
+        return [write_overview_pdf([view], path, overview_paper).path]
 
     def provenance() -> list[Path]:
         checks = Checks(plan_status, tuple(result.plan_problems), result.rules)
