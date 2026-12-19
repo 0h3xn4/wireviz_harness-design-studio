@@ -166,6 +166,8 @@ from hds.drc import DrcReport, items_with_reqs, run_drc
 from hds.family_gaps import family_gaps, gaps_line
 from hds.files import atomic_write_bytes
 from hds.meta import ConnectorMeta
+from hds.ods.fit import height_mm as fit_height
+from hds.ods.fit import lines as fit_lines
 from hds.ods.odf import (
     Cell,
     Condition,
@@ -362,6 +364,7 @@ NOTE = Style(italic=True)
 HEAD = Style(bold=True, background=_BLUE, border=True, wrap=True)
 BAND = Style(bold=True, background=_GREY)
 CELL = Style(border=True)
+WRAP_CELL = Style(border=True, wrap=True)
 FILL = Style(background=_AMBER, border=True)
 BOX = Style(background=_YELLOW, border=True)
 FOUND = Style(background=_GREEN)
@@ -530,6 +533,33 @@ def row_heights(rows: Sequence[Sequence[Cell | None]], widths: Sequence[float]) 
     return out
 
 
+def fitted_heights(
+    rows: Sequence[Sequence[Cell | None]], widths: Sequence[float], first: int = 0
+) -> tuple[float, ...]:
+    """The height in mm to store for each row (`hds.ods.fit`): a row from `first` on with a
+    wrapped text of more than one line gets the height of its tallest cell, every other row 0
+    (the reader sizes it). A reader such as LibreOffice sizes the rows of wrapped cells itself
+    only on the sheet it shows first; the stored height holds on every sheet and on paper
+    (VIS3-09, VIS4-12)."""
+    out: list[float] = []
+    for r, row in enumerate(rows):
+        height, wrapped = 0.0, False
+        for c, cell in enumerate(row):
+            if cell is None or cell.value == "":
+                continue
+            size = cell.style.size_pt or 10
+            text = cell.value if isinstance(cell.value, str) else ""
+            if cell.style.wrap and text and r >= first:
+                width = sum(widths[c : c + cell.span]) if c < len(widths) else 0
+                n = fit_lines(text, width, cell.style.bold, size)
+                wrapped = wrapped or n > 1
+            else:
+                n = text.count("\n") + 1
+            height = max(height, fit_height(n, size))
+        out.append(height if wrapped else 0)
+    return tuple(out)
+
+
 def page_breaks(
     heights: Sequence[Fraction],
     heading: tuple[int, int],
@@ -578,10 +608,12 @@ def _sheet(
     body: Body,
     note: str = "",
     breaks: bool = False,
+    fit: bool = False,
 ) -> Sheet:
     """A sheet with the heading rows (the title, the note when given, the search boxes, the
     column headings), the body and the print set-up; with `breaks`, a page break before a block
-    that does not fit on what is left of a page."""
+    that does not fit on what is left of a page; with `fit`, the height of each body row whose
+    wrapped cells take more than one line (`fitted_heights`)."""
     title = f"{view.name}{DOT}{name}"
     top: list[tuple[Cell | None, ...]] = [(Cell(title, TITLE),)]
     if note:
@@ -616,6 +648,7 @@ def _sheet(
         conditions=conditions,
         repeat_rows=heading,
         breaks=cuts,
+        heights=fitted_heights(rows, widths, first) if fit else (),
     )
 
 
@@ -1524,7 +1557,8 @@ def start_body(
     if report.not_checked:  # grouped by what would let the rules be checked
         groups = "; ".join(f"{k}: {n}" for k, n in not_checked_groups(report))
         rows[-1] = (RULE_COUNTS[-1], counts[-1], f"{groups}; {SEE_REVIEW}")
-    return [tuple(Cell(v, CELL) for v in row) for row in rows]
+    # the texts wrap (Where lists every sheet and file with open values, VIS4-13)
+    return [tuple(Cell(v, WRAP_CELL if isinstance(v, str) else CELL) for v in row) for row in rows]
 
 
 def provenance_body(view: HarnessView) -> Body:
@@ -1617,7 +1651,7 @@ def plan_workbook(view: HarnessView, overview: str | None = None) -> Workbook:
         *(sh for sh, _ in front),
         _sheet(
             view, START, START_HEAD, START_WIDTHS, (),
-            start_body(view, report, values, counted, MANUFACTURE | MANUFACTURE_53),
+            start_body(view, report, values, counted, MANUFACTURE | MANUFACTURE_53), fit=True,
         ),
         *(sh for sh, _ in middle),
         _sheet(
