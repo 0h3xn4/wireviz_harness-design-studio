@@ -45,6 +45,9 @@ meta:connectors.*.icd_version,flatsat/W101.meta.yaml,"Inspector, select a connec
 meta:connectors.*.icd_link,flatsat/W101.meta.yaml,"Inspector, select a connector: ICD link; or from the device in the library (Insert > Devices…)",
 meta:connectors.*.icd_copied_from,flatsat/W101.meta.yaml,"Inspector, select a connector: CON sheet copied from (the plan shows it on the CON_ sheet of the connector)",
 meta:connectors.*.icd_updated,flatsat/W101.meta.yaml,"Inspector, select a connector: CON sheet last update (YYYY-MM-DD; the plan shows it on the CON_ sheet of the connector)",
+meta:connectors.*.icd_order,flatsat/W101.meta.yaml,"Inspector, select a connector: ICD pin order, the pins separated by commas (PCDU_J2: 1, 3, 5, 7); the CON_ sheet and the near block of the harness sheet list them in this order, the other pins after them",
+meta:connectors.*.icd_note,flatsat/W101.meta.yaml,"Inspector, select a connector: CON sheet note (PCDU_J2; the plan shows it beside the Connector ID, C2 of the CON_ sheet)",
+meta:connectors.*.box_name,flatsat/W101.meta.yaml,"Inspector, select a connector: Box connector name/part number (PCDU_J2: EX-DS15P-BS (EXAMPLE); the plan types it into Connector Name/Part Number, B9 of the CON_ sheet, instead of the formula)",
 meta:connectors.*.part_id,flatsat/W101.meta.yaml,"Inspector, select a connector: Part; or from the device in the library (Insert > Devices…)",
 meta:connectors.*.manufacturer,flatsat/W101.meta.yaml,"Inspector, select a connector: Manufacturer; or from the device in the library (Insert > Devices…)",
 meta:connectors.*.depth_mm,flatsat/W101.meta.yaml,"Inspector, select a connector: Depth; or from the device in the library (Insert > Devices…)",
@@ -130,6 +133,9 @@ label:{mpn},flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: 
 label:{no},flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: the key plan.label_format, type a pattern with {no}, and the key plan.label_not_connected (the kind folder Bench: no SHIELD)",
 label:mpn_harness_device_connector,flatsat/config/plan.json,"Design > Config and parts…: the key plan.label_format, type mpn_harness_device_connector, Set (W101 PCDU_J2: EX-DS15S-BS [W101:PCDU:J2]; the Harness tab shows it under the block title)",config --set plan.label_format mpn_harness_device_connector
 plan:cover_document_number,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the file and the key, type the value, Set (the kind folder config/kinds/Bench)",
+plan:cover_title,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.cover_title, type the big title of the cover (FLATSAT BENCH (EXAMPLE)), Set; the harness sheet keeps the WireViz title (Inspector with nothing selected: Title)",config --set plan.cover_title TEXT
+plan:cover_plan_line,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.cover_plan_line, type the line under the title with fields such as {harness} (FS-EGSE-{harness} Harness Plan), Set",config --set plan.cover_plan_line TEXT
+plan:block_names,flatsat/config/kinds/Bench/plan.json,"Design > Config and parts…: choose the folder config/kinds/Bench, the key plan.block_names, type device, Set (the blocks of the harness sheet and its title name the device and its connector; Unset gives the default connector: the connector names in the harness)",config --set plan.block_names device
 naming:signal_map,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set; used by Check against ICD… (inputs/W104-icd.csv) and a paste on the Wires tab",
 naming:line_ends,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (UMB_TM_OUT pairs with UMB_TM_IN)",
 naming:same_endings,flatsat/config/naming.json,"Design > Config and parts…: choose the file and the key, type the value, Set (for every device: T is +, C is -)",
@@ -143,6 +149,7 @@ parts,flatsat/config/parts.json,Design > Config and parts…: Import parts… (i
 parts:placeholder,flatsat/config/parts.json,Import parts… writes a new parts.json reviewed (placeholder false),import-parts
 parts:parts,flatsat/config/parts.json,"Design > Config and parts…: Import parts… (inputs/parts-list.csv: every column, Unverified too; then inputs/materials-list.ods: its column Default marks the generic parts FS-GEN-*, the column Remark is named as left out)",import-parts
 parts:generic_without_part_number,flatsat/config/parts.json,"Design > Config and parts…: the key parts.generic_without_part_number, type true, Set (a part with no part number counts as generic; the part pickers list the generic parts first, marked (generic))",config --set parts.generic_without_part_number true
+parts:parts.*.plan_no,flatsat/config/parts.json,"Design > Config and parts…: Import parts… with a column Plan No. (inputs/parts-list.csv: FS-W22 1, FS-W18 2, FS-W20 3); the harness sheet of the plan numbers these cable types so, the others after them",import-parts
 parts:_imports,flatsat/config/parts.json,Import parts… records the file it read and its hash,import-parts
 parts:_library,flatsat/config/parts.json,"Design > Config and parts…: choose the file and the key, type the value, Set (parts._library.name, version, source, date)",config --set parts._library.name TEXT
 parts:_sources,flatsat/config/parts.json,Design > Config and parts…: the field Source next to the value (parts._sources.<part>),config --set parts._sources.FS-RIB28 TEXT

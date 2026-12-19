@@ -109,6 +109,8 @@ def part_schema() -> dict[str, Any]:
     props["crimp_tool"] = _or_null(config.TEXT)
     props["unverified"] = {"type": "boolean"}
     props["generic"] = {"type": "boolean"}  # a default part of the materials list (R98)
+    # the Cable / Type number of the part in the 5.3 harness sheet (R104 TPL-30)
+    props[config.PLAN_NO_KEY] = {"type": "integer", "minimum": 1, "maximum": 10**6}
     for key in config.PART_MASS_KEYS:  # g per piece, g per metre (`hds.budget`)
         props[key] = {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]}
     props["ratings"] = {

@@ -124,6 +124,17 @@ LABEL_OPEN_ROLES: dict[str, str] = {"signal_ground": "SGND"}
 COVER_FIELDS = ("harness", "kind", "pn", "revision", "title")
 COVER_KEYS = ("cover_document_number", "cover_release", "cover_company", "cover_contact")
 COVER_EXAMPLE = "DOC-{harness}-{revision}"
+# The two big lines of the cover (R104 TPL-24), texts with the same fields: `cover_title` (A17,
+# such as the project name; without it the WireViz `metadata.title`, else the harness name, which
+# the harness sheet keeps in H6) and `cover_plan_line` (A19; without it "<harness> Harness Plan").
+COVER_TITLE_KEYS = ("cover_title", "cover_plan_line")
+# The names of the blocks of the 5.3 harness sheet (R104 TPL-27, plan.json `block_names`): its
+# title (H8), the title of each near block and of each far device side name `connector`, the
+# connector name in the harness (the WireViz connector ID, as the team template names the CON
+# blocks; the default), or `device`, the device and its connector (`<device>-<connector>`, the
+# sidecar mates_device and mates_connector; HDS 6.32 and before).
+BLOCK_NAMES = ("connector", "device")
+BLOCK_NAMES_DEFAULT = "connector"
 STRICT_FILES = (
     "plan",
     "naming",
@@ -446,6 +457,26 @@ def _names(v: object) -> bool:
     return isinstance(v, list) and bool(v) and all(isinstance(x, str) and x.strip() for x in v)
 
 
+def _plan_notes(v: object) -> bool:
+    """`plan.json` `notes` (R103, R104 TPL-26): a list of note lines (texts) and of headed
+    groups `{"heading": text, "lines": [texts]}`, not empty."""
+    if not isinstance(v, list) or not v:
+        return False
+    for x in v:
+        if isinstance(x, str):
+            if not x.strip():
+                return False
+        elif not (
+            isinstance(x, dict)
+            and set(x) == {"heading", "lines"}
+            and isinstance(x["heading"], str)
+            and x["heading"].strip()
+            and _names(x["lines"])
+        ):
+            return False
+    return True
+
+
 def _rule_ids(v: object) -> bool:
     return (
         isinstance(v, list)
@@ -517,6 +548,34 @@ def cover_texts(config: Config, values: Mapping[str, str]) -> dict[str, str | No
         assert isinstance(text, str)
         out[key] = text.format_map({k: values.get(k, "") for k in COVER_FIELDS})
     return out
+
+
+def cover_titles(config: Config, values: Mapping[str, str]) -> dict[str, str | None]:
+    """The big lines of the cover that `plan.json` gives (`COVER_TITLE_KEYS`, R104 TPL-24): key
+    -> its text with `values` for its fields, or None (the cover shows `to fill in`) when a
+    field of the text has no value. A key that is not given (or a placeholder `plan.json`) is
+    not in the result: the cover shows its default."""
+    f = config.file("plan")
+    given = f.values() if f.usable else {}
+    out: dict[str, str | None] = {}
+    for key in COVER_TITLE_KEYS:
+        text = given.get(key)
+        names = cover_pattern_fields(text)
+        if names is None:
+            continue
+        assert isinstance(text, str)
+        filled = not any(not values.get(n) for n in names)
+        out[key] = text.format_map({k: values.get(k, "") for k in COVER_FIELDS}) if filled else None
+    return out
+
+
+def block_names(config: Config) -> str:
+    """`plan.json` `block_names` (`BLOCK_NAMES`, R104 TPL-27) when a person has reviewed the
+    file, else `connector`: the blocks of the 5.3 harness sheet are named by the connector name
+    in the harness."""
+    f = config.file("plan")
+    v = f.values().get("block_names") if f.usable else None
+    return v if isinstance(v, str) and v in BLOCK_NAMES else BLOCK_NAMES_DEFAULT
 
 
 def format_label(pattern: str, values: Mapping[str, str]) -> str:
@@ -869,10 +928,35 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
         {"type": "number", "exclusiveMinimum": 0},
     ),
     ("plan", "notes"): ValueCheck(
-        _names,
-        'a list of texts, for example ["Labels name each line left open on purpose (no SGND)."]: '
-        "the team notes that the sheet Notes of the harness plan prints after its legend",
-        {"type": "array", "minItems": 1, "items": TEXT},
+        _plan_notes,
+        'a list of texts and of headed groups, for example ["Labels name each line left open on '
+        'purpose (no SGND).", {"heading": "Levels", "lines": ["28V power", "3V3 data"]}]: the '
+        "team notes that the sheet Notes of the harness plan prints before its legend, each "
+        "heading in bold",
+        {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "anyOf": [
+                    TEXT,
+                    {
+                        "type": "object",
+                        "properties": {
+                            "heading": TEXT,
+                            "lines": {"type": "array", "minItems": 1, "items": TEXT},
+                        },
+                        "required": ["heading", "lines"],
+                        "additionalProperties": False,
+                    },
+                ]
+            },
+        },
+    ),
+    ("plan", "block_names"): ValueCheck(
+        lambda v: v in BLOCK_NAMES,
+        "connector (the blocks of the harness sheet of the plan and its title name the connector "
+        "name in the harness, the default) or device (they name the device and its connector)",
+        {"enum": list(BLOCK_NAMES)},
     ),
     # R99: the rules whose open warnings block a release besides the shipped ones
     # (`hds.drc.release.BLOCKING_RULES`), for example ["part-generic"]
@@ -893,6 +977,8 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
             ("cover_release", "release", "Released (EXAMPLE)"),
             ("cover_company", "company", "EXAMPLE Space GmbH"),
             ("cover_contact", "contact information", "EXAMPLE, ait@example.org"),
+            ("cover_title", "title (without it: the WireViz title)", "PROJECT EXAMPLE"),
+            ("cover_plan_line", "line under the title", "EX-100-{title}-{harness}"),
         )
     },
     ("colours", "signal_colours"): ValueCheck(
@@ -1099,6 +1185,27 @@ PLACEHOLDER = ValueCheck(_flag, "true or false", {"type": "boolean"})
 # `parts.json`: the mass of one piece of a part, and of one metre of a wire part, in g (the mass
 # and length budget, `hds.budget`). Optional; a part without one has no mass in the budget.
 PART_MASS_KEYS = ("mass_g", "mass_g_per_m")
+# The number of a part in the tables of the 5.3 harness sheet (R104 TPL-30): the Cable / Type
+# number of a wire part as the team numbers it by hand, a whole number of 1 or more, each once.
+# Without it the plan numbers the cable types of a harness in the order of their part IDs.
+PLAN_NO_KEY = "plan_no"
+
+
+def _plan_no(v: object) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 10**6
+
+
+def plan_numbers(config: Config) -> dict[str, int]:
+    """Part ID -> its `plan_no` in a reviewed `parts.json` (R104 TPL-30); none without one."""
+    f = config.file("parts")
+    raw = f.values().get("parts") if f.usable else None
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        str(pid): int(rec[PLAN_NO_KEY])
+        for pid, rec in raw.items()
+        if isinstance(rec, dict) and _plan_no(rec.get(PLAN_NO_KEY))
+    }
 
 
 def _mass(value: object) -> bool:
@@ -1341,6 +1448,9 @@ def _check_part(fname: str, pid: str, rec: dict[str, Any]) -> None:
         value = rec.get(key)
         if value is not None and not _mass(value):
             raise ConfigError(f"{fname}: parts.{pid}.{key}: give a number of 0 or more.")
+    no = rec.get(PLAN_NO_KEY)
+    if no is not None and not _plan_no(no):
+        raise ConfigError(f"{fname}: parts.{pid}.{PLAN_NO_KEY}: give a whole number of 1 or more.")
 
 
 def _check_parts(fname: str, data: dict[str, Any]) -> None:
@@ -1353,9 +1463,18 @@ def _check_parts(fname: str, data: dict[str, Any]) -> None:
         raise ConfigError(f"{fname}: generic_without_part_number: give true or false.")
     parts = data.get("parts")
     if isinstance(parts, dict):
+        numbered: dict[int, str] = {}
         for pid, rec in parts.items():
             if isinstance(rec, dict):
                 _check_part(fname, str(pid), rec)
+                no = rec.get(PLAN_NO_KEY)
+                if no is not None and int(no) in numbered:
+                    raise ConfigError(
+                        f"{fname}: parts.{pid}.{PLAN_NO_KEY}: {int(no)} is the {PLAN_NO_KEY} of "
+                        f"{numbered[int(no)]} already; give each part its own number."
+                    )
+                if no is not None:
+                    numbered[int(no)] = str(pid)
     families = data.get("families")
     problem = family_problem(families) if families is not None else None
     if problem:
@@ -1425,12 +1544,18 @@ def pdf_min_text_mm(config: Config) -> float | None:
     return float(v) if _positive(v) and isinstance(v, int | float) else None
 
 
-def plan_notes(config: Config) -> tuple[str, ...]:
+def plan_notes(config: Config) -> tuple[tuple[str | None, tuple[str, ...]], ...]:
     """`plan.json` `notes` (the team notes of the sheet Notes, roadmap R103) when a person has
-    reviewed the file, else none."""
+    reviewed the file, else none: (heading, lines) for each entry, the heading None for a plain
+    line (R104 TPL-26)."""
     f = config.file("plan")
     v = f.values().get("notes") if f.usable else None
-    return tuple(str(x) for x in v) if _names(v) and isinstance(v, list) else ()
+    if not (_plan_notes(v) and isinstance(v, list)):
+        return ()
+    return tuple(
+        (None, (x,)) if isinstance(x, str) else (str(x["heading"]), tuple(map(str, x["lines"])))
+        for x in v
+    )
 
 
 def release_blockers(config: Config) -> tuple[str, ...]:

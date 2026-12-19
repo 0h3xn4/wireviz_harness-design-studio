@@ -17,7 +17,14 @@
   "label_format": "mpn_harness_device_connector",
   "notes": [
     "Labelling: a connector label says when a line is left open on purpose, for example no SHIELD (EXAMPLE).",
-    "Levels: 28V and 32V power, 5V and 3V3 data, RS422 (EXAMPLE)."
+    "Levels: 28V and 32V power, 5V and 3V3 data, RS422 (EXAMPLE).",
+    {
+      "heading": "Workmanship (EXAMPLE)",
+      "lines": [
+        "Solder joints per the bench work instruction WI-07 (EXAMPLE).",
+        "Sleeve each joint with a marked shrink sleeve (EXAMPLE)."
+      ]
+    }
   ],
   "pdf_min_text_mm": 2.0,
   "release_blockers": [

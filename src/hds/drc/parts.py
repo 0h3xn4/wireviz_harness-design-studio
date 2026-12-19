@@ -10,13 +10,14 @@ the IPN is the part ID; InvenTree's `ID` column is a database number and is neve
 A column headed with the name of a rating (`contact_current_a`, `rated_voltage_v`, ...) is read
 into the part's `ratings`, as a plain number; a column `mass_g` or `mass_g_per_m` (also `Mass [g]`,
 `Mass [g/m]`, `Weight [g]`, `Weight [g/m]`: the heading names the unit) into the part's mass.
-A column `Unverified` (also `Example data`) sets the mark `unverified` of a part: `true`, `yes`
-or `1` marks it, `false`, `no` or `0` clears it; an empty cell keeps it as it was. A column
-`Generic` (also `Default`, `Placeholder`) sets the mark `generic` of a part the same way: a
-generic part is a default part of the team's materials list that stands in until the actual part
-number is chosen (roadmap R98). A part without
-the mark is not generic, unless `parts.json` says `"generic_without_part_number": true`: then a
-part with no part number is generic too (`hds.config.reviewed_parts`).
+A column `Plan No.` sets the `plan_no` of a part (a whole number of 1 or more, each once: the Cable
+/ Type number of the 5.3 harness sheet). A column `Unverified` (also `Example data`) sets the mark
+`unverified` of a part: `true`, `yes` or `1` marks it, `false`, `no` or `0` clears it; an empty cell
+keeps it as it was. A column `Generic` (also `Default`, `Placeholder`) sets the mark `generic` of a
+part the same way: a generic part is a default part of the team's materials list that stands in
+until the actual part number is chosen (roadmap R98). A part without the mark is not generic, unless
+`parts.json` says `"generic_without_part_number": true`: then a part with no part number is generic
+too (`hds.config.reviewed_parts`).
 
 The result names the columns that the import took (heading -> field) and those that it left out,
 so that a list with other headings shows at once what was not read.
@@ -46,7 +47,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from hds.config import ConfigError, check_file, write_json
+from hds.config import PLAN_NO_KEY, ConfigError, check_file, write_json
 
 Table = list[list[str]]
 
@@ -83,6 +84,9 @@ MASS_ALIASES: dict[str, tuple[str, ...]] = {
     "mass_g": ("massg", "weightg", "massgrams", "weightgrams"),
     "mass_g_per_m": ("massgperm", "massgm", "weightgperm", "weightgm"),
 }
+# The number of a part in the tables of the 5.3 harness sheet (`plan_no`, R104 TPL-30): a whole
+# number of 1 or more, each once in parts.json.
+PLAN_NO_ALIASES = ("planno", "plannumber", "plannr")
 # The mark `unverified` (example data that nobody has verified, rule `part-unapproved`).
 UNVERIFIED_ALIASES = ("unverified", "exampledata")
 # The mark `generic` (a default part of the materials list, to be replaced by the actual part).
@@ -300,7 +304,11 @@ def map_columns(header: list[str]) -> tuple[dict[str, int], dict[str, int], bool
         if hit is not None:
             mapping[key] = hit
             used.add(hit)
-    for key, marks in (("unverified", UNVERIFIED_ALIASES), ("generic", GENERIC_ALIASES)):
+    for key, marks in (
+        ("unverified", UNVERIFIED_ALIASES),
+        ("generic", GENERIC_ALIASES),
+        (PLAN_NO_KEY, PLAN_NO_ALIASES),
+    ):
         hit = next((i for i, h in enumerate(norm) if h in marks and i not in used), None)
         if hit is not None:
             mapping[key] = hit
@@ -378,6 +386,10 @@ def import_parts(source: Path, config_dir: Path) -> ImportResult:
     if result.added or result.updated or result.recorded or not target.exists():
         config_dir.mkdir(parents=True, exist_ok=True)
         data["parts"] = {k: parts[k] for k in sorted(parts)}
+        try:  # a plan_no twice (R104 TPL-30): nothing is written
+            check_file("parts", data)
+        except ConfigError as exc:
+            raise PartsImportError(str(exc)) from None
         write_json(target, data)
     result.placeholder = data.get("placeholder") is True
     return result
@@ -420,6 +432,11 @@ def _row_record(
             new[key] = mark in _YES
         elif mark:
             bad_mass = bad_mass or f"row {n}: {key} '{mark}' is not true or false"
+    no = cell(mapping.get(PLAN_NO_KEY))
+    if re.fullmatch(r"[1-9][0-9]{0,5}", no):
+        new[PLAN_NO_KEY] = int(no)
+    elif no:
+        bad_mass = bad_mass or f"row {n}: {PLAN_NO_KEY} '{no}' is not a whole number of 1 or more"
     return new, ratings, bad or bad_mass
 
 

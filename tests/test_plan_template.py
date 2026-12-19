@@ -230,14 +230,15 @@ def test_the_new_connector_keys_are_checked(key: str) -> None:
 # ---- Notes and the head of the harness sheet (R-TPL-08, R-TPL-09) -----------------------------
 
 
-def test_the_team_notes_follow_the_legend(joint_plan: bytes) -> None:
+def test_the_team_notes_come_before_the_legend(joint_plan: bytes) -> None:
     c = cells_of(joint_plan, "Notes")
     lines = sorted(((int(a[1:]), t) for a, (t, _f) in c.items() if a[0] == "B"), key=lambda x: x[0])
     texts = [t for _r, t in lines]
     at = texts.index(NOTES[0])
+    assert texts[at - 1] == "Team notes"
     assert texts[at + 1] == NOTES[1]
-    legend_end = max(n for n, t in enumerate(texts) if t.startswith("This file is written"))
-    assert at > legend_end
+    legend_start = texts.index("Legend of Harness Design Studio")
+    assert at < legend_start  # the team's own notes first (R104 TPL-26)
 
 
 def test_the_head_marks_the_signals_left_open_on_purpose(joint_plan: bytes) -> None:

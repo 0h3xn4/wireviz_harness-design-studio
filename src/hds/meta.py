@@ -227,6 +227,22 @@ def _ids(path: str, v: object) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _pin_order(path: str, v: object) -> tuple[str, ...] | None:
+    """The pins of a connector in the order of its ICD (sidecar `icd_order`, R104 TPL-23): a
+    list of pin names, each once. An empty list is no value."""
+    if not isinstance(v, list | tuple):
+        raise MetaError(f"{path}: give a list of pins, such as [8, 9, 11, 12], not {_kind(v)}.")
+    out: list[str] = []
+    for i, item in enumerate(v):
+        t = _text(f"{path}[{i}]", item).strip()
+        if not t or "," in t:
+            raise MetaError(f"{path}[{i}]: give a pin name that is not empty and has no comma.")
+        if t in out:
+            raise MetaError(f"{path}[{i}]: the pin {t} is in the list twice.")
+        out.append(t)
+    return tuple(out) or None
+
+
 # A requirement ID: not empty, no spaces at the ends, no comma and no line break (the Workbench
 # and the plan join the IDs of an item with ", ").
 REQ_ID_PATTERN = r"^[^,\s]([^,\n\r]*[^,\s])?$"
@@ -371,6 +387,12 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
         "uniqueItems": True,
         "description": "Requirement IDs, such as [REQ-PWR-010].",
     },
+    _pin_order: {
+        "type": "array",
+        "items": {"anyOf": [{"type": "string", "pattern": r"^[^,]*\S[^,]*$"}, {"type": "number"}]},
+        "uniqueItems": True,
+        "description": "The pins in the order of the ICD, such as [8, 9, 11, 12].",
+    },
 }
 
 
@@ -467,11 +489,20 @@ class ConnectorMeta(_Record):
     # types them; the plan shows `to fill in` without them.
     icd_copied_from: str | None = None
     icd_updated: str | None = None
+    # The CON sheet as the ICD of the device gives it (R104 TPL-23), all optional: the pins in
+    # the order of the ICD pin table (the CON sheet and the near block of the harness sheet list
+    # them so, the pins it leaves out after them; without it the pin order of the harness), and a
+    # note of the team beside the Connector ID (C2), such as why a default connector ID is used.
+    icd_order: tuple[str, ...] | None = None
+    icd_note: str | None = None
     # The connector of the device itself (the box side, which the harness connector plugs into):
     # its type and its gender, in the words of the team (no fixed list). A library device entry
     # gives them; the CON sheets of the harness plan show them.
     box_type: str | None = None
     box_gender: str | None = None
+    # The Connector Name/Part Number of the CON sheet (B9) as the ICD writes it, such as the MPN
+    # of the box connector (R104 TPL-23); without it B9 joins type, pin count and gender.
+    box_name: str | None = None
     depth_mm: float | None = None
     length_to: str | None = None
     part_id: str | None = None
@@ -521,8 +552,11 @@ class ConnectorMeta(_Record):
         "icd_link": _text,
         "icd_copied_from": _text,
         "icd_updated": _date,
+        "icd_order": _pin_order,
+        "icd_note": _text,
         "box_type": _text,
         "box_gender": _text,
+        "box_name": _text,
         "depth_mm": _size,
         "length_to": _choice(LENGTH_TO),
         "part_id": _text,

@@ -310,6 +310,9 @@ FIELD_TIPS = {
     "pigtail": S.PIGTAIL_TIP,
     "pigtail_splice": S.PIGTAIL_SPLICE_TIP,
     "plan_side": S.PLAN_SIDE_TIP,
+    "icd_order": S.ICD_ORDER_TIP,
+    "icd_note": S.ICD_NOTE_TIP,
+    "box_name": S.BOX_NAME_TIP,
 }
 
 
@@ -329,6 +332,9 @@ def set_connector_meta(doc: HarnessDoc, cid: str, key: str, value: Any) -> None:
     missing = rec.rows.missing(doc.pins(cid)) if rec.rows is not None else []
     if missing:
         raise DocError(S.PIN_ROWS_NO_PIN.format(cid=cid, pin=missing[0]))
+    unknown = [p for p in rec.icd_order or () if p not in doc.pins(cid)]
+    if key == "icd_order" and unknown:  # R104 TPL-23: a typing error shows at once
+        raise DocError(S.ICD_ORDER_NO_PIN.format(cid=cid, pin=unknown[0]))
     if rec.to_dict():
         doc.meta.connectors[cid] = rec
     else:
