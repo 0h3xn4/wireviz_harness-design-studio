@@ -5,6 +5,7 @@ clean; a script that tries the network (or starts a program other than `dot`) is
 
 from __future__ import annotations
 
+import ast
 import importlib
 import json
 import shutil
@@ -45,6 +46,45 @@ def _script(tmp_path: Path, name: str, body: str) -> str:
     return str(path)
 
 
+def _version_probe(event: dict[str, Any]) -> bool:
+    """R107 (R-BLD-42): the event is the Windows version probe of the standard library, exactly
+    one of the `cmd /c "ver"` lines of the allow list (`platform.system()` starts it when its WMI
+    query fails, which on a busy Windows runner happens now and then; the graphviz package that
+    WireViz imports calls it). A probe is not git, so before, the git steps failed on it. The
+    detail is `<program> <command line>` (`offline_audit.judge`), the command line in quotes."""
+    if event["kind"] != "allowed" or event["event"] != "subprocess.Popen":
+        return False
+    program, _, argv = event["detail"].partition(" ")
+    try:
+        line = ast.literal_eval(argv)  # the repr of the command line
+    except (ValueError, SyntaxError):
+        return False
+    if not isinstance(line, str):  # a list of arguments: not the probe of the standard library
+        return False
+    name = program.replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".exe")
+    rest = line.split(" ", 1)[1:]  # the command line without its program
+    words = f"{name} {rest[0] if rest else ''}".strip().lower()
+    return words in {c.lower() for c in _tool("offline_audit").load_allow_commands()}
+
+
+def _popen(program: str, argv: object) -> dict[str, Any]:
+    """An event of the audit hook as `offline_audit.judge` writes an allowed program start."""
+    return {"kind": "allowed", "event": "subprocess.Popen", "detail": f"{program} {argv!r}"}
+
+
+def test_the_windows_version_probe_is_told_from_other_programs() -> None:
+    """R107 (R-BLD-42): the probe as Python starts it on Windows (shell=True: ComSpec and
+    `/c "ver"`) is the probe; cmd.exe with any other command, git and dot are not."""
+    cmd = "C:\\Windows\\system32\\cmd.exe"
+    assert _version_probe(_popen(cmd, f'{cmd} /c "ver"'))
+    assert _version_probe(_popen(cmd, f'{cmd} /c "cmd /c ver"'))
+    assert not _version_probe(_popen(cmd, f'{cmd} /c "dir"'))
+    assert not _version_probe(_popen(cmd, f'{cmd} /c "ver" & curl example.invalid'))
+    git = "C:\\Program Files\\Git\\cmd\\git.EXE"
+    assert not _version_probe(_popen(git, [git, "rev-parse", "HEAD"]))
+    assert not _version_probe({**_popen(cmd, f'{cmd} /c "ver"'), "kind": "program"})
+
+
 def _blocked(rep: dict[str, Any]) -> list[str]:
     return [e["event"] for s in rep["steps"] for e in s["events"] if e["blocked"]]
 
@@ -73,7 +113,9 @@ def test_the_hds_workflow_on_the_fixture_is_clean() -> None:
     for name in ("diff", "since") if git else ():  # each starts git, and only git
         assert steps[name]["status"] == "ok", steps[name]
         started = [e for e in steps[name]["events"] if e["event"] == "subprocess.Popen"]
-        assert started and all(e["kind"] == "allowed" and "git" in e["detail"] for e in started)
+        gits = [e for e in started if e["kind"] == "allowed" and "git" in e["detail"]]
+        others = [e for e in started if e not in gits]
+        assert gits and all(_version_probe(e) for e in others), others
     # REQ-OFFLINE-03: the canaries were in the design data and nowhere outside the project
     can = rep["canaries"]
     assert "canaries" in rep["lanes"] and can["token"].startswith("hdscanary")
