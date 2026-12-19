@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The window File > Export project…: every harness of a project folder exported in one step
 (`hds.project_export`, the same as `export --project`, roadmap R88). The list and the export run
-in a worker thread."""
+in a worker thread. The ticks *PDF for print* (R91) and *Connection overview (PDF)* (R121) with
+their papers are those of the Export window; a current harness whose last export did not write a
+ticked PDF is ticked too (`export --project --pdf`, `--overview-pdf` export it as well)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -37,7 +40,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label
 from hds.gui.icons import icon
-from hds.gui.pdf_option import PdfOption
+from hds.gui.pdf_option import OverviewOption, PdfOption
 from hds.gui.theme import mark
 from hds.project_export import (
     CURRENT,
@@ -45,6 +48,8 @@ from hds.project_export import (
     ProjectItem,
     ProjectListing,
     export_item,
+    has_overview,
+    has_pdf,
     list_project,
 )
 
@@ -57,8 +62,29 @@ def _es(n: int) -> str:
     return "" if n == 1 else "es"
 
 
+@dataclass(frozen=True)
+class _Listed:
+    """The list of the folder and the harnesses whose last export wrote the PDF for print and
+    the connection overview (read from their provenance files in the worker thread too)."""
+
+    listing: ProjectListing
+    pdf: frozenset[str]
+    overview: frozenset[str]
+
+
+def read_listing(folder: Path) -> _Listed:
+    """`hds.project_export.list_project` and which PDFs the last export of each harness wrote."""
+    listing = list_project(folder)
+    ok = [i for i in listing.items if i.readable]
+    return _Listed(
+        listing,
+        frozenset(i.file for i in ok if has_pdf(i)),
+        frozenset(i.file for i in ok if has_overview(i)),
+    )
+
+
 class _Relay(QObject):
-    listed = Signal(object)  # ProjectListing, or the exception that stopped the list
+    listed = Signal(object)  # _Listed, or the exception that stopped the list
     step = Signal(str, int, int)  # the file name, its number, the count
     done = Signal(object)  # list[ItemDone], or the exception that stopped the export
 
@@ -72,7 +98,7 @@ class _ListJob(QRunnable):
 
     def run(self) -> None:
         try:
-            result: object = list_project(self.folder)
+            result: object = read_listing(self.folder)
         except Exception as exc:  # shown in the window
             result = exc
         self.relay.listed.emit(result)
@@ -89,10 +115,13 @@ class _ExportJob(QRunnable):
         force: bool,
         pdf: bool = False,
         paper: str = "A3",
+        overview_pdf: bool = False,
+        overview_paper: str = "A3",
     ) -> None:
         super().__init__()
         self.relay, self.listing, self.items, self.force = relay, listing, list(items), force
         self.pdf, self.paper = pdf, paper
+        self.overview_pdf, self.overview_paper = overview_pdf, overview_paper
 
     def run(self) -> None:
         done: list[ItemDone] = []
@@ -108,6 +137,8 @@ class _ExportJob(QRunnable):
                         fresh=True,  # the files may have changed since the list was made
                         pdf=self.pdf,  # the tick PDF for print (R91)
                         paper=self.paper,
+                        overview_pdf=self.overview_pdf,  # the tick Connection overview (R121)
+                        overview_paper=self.overview_paper,
                     )
                 )
             result: object = done
@@ -142,6 +173,9 @@ class ProjectExportDialog(Dialog):
         self._unsaved: str | None = None  # the open harness with unsaved changes, in the folder
         self._lines: list[str] = []
         self._summary = ""  # the summary line of the last export, shown above the list again
+        self._made_pdf: frozenset[str] = frozenset()  # their last export wrote the PDF for print
+        self._made_overview: frozenset[str] = frozenset()  # ... the connection overview
+        self._auto: set[str] = set()  # current harnesses ticked for a PDF they lack (R121)
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(1)
         self._relay = _Relay(self)
@@ -174,6 +208,12 @@ class ProjectExportDialog(Dialog):
         self.box.addWidget(self.table, 1)
         self.pdf_option = PdfOption()  # the PDF for the cable maker (R91), as in Export
         self.box.addWidget(self.pdf_option)
+        # the connection overview PDF with its own paper (R121), as in Export: the paper is
+        # remembered, the tick is off when the window opens
+        self.overview_option = OverviewOption()
+        self.box.addWidget(self.overview_option)
+        self.pdf_option.tick.toggled.connect(lambda _on: self._options_changed())
+        self.overview_option.tick.toggled.connect(lambda _on: self._options_changed())
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
         # one line per harness of the last export: it scrolls at a large text size
@@ -325,6 +365,7 @@ class ProjectExportDialog(Dialog):
         self.folder.setEnabled(not on)
         self.table.setEnabled(not on)
         self.pdf_option.setEnabled(not on)
+        self.overview_option.setEnabled(not on)
         if on:
             self.setCursor(Qt.CursorShape.BusyCursor)
         else:
@@ -350,12 +391,13 @@ class ProjectExportDialog(Dialog):
         if wait:
             self.wait()
 
-    def _listed(self, result: object) -> None:
+    def _listed(self, listed: object) -> None:
         self._set_busy(False)
-        if not isinstance(result, ProjectListing):
-            self._show(S.PEXP_NO_LIST.format(error=result), self._lines)
+        if not isinstance(listed, _Listed):
+            self._show(S.PEXP_NO_LIST.format(error=listed), self._lines)
             return
-        self.listing = result
+        result = self.listing = listed.listing
+        self._made_pdf, self._made_overview = listed.pdf, listed.overview
         self._unsaved = self._unsaved_in(result.folder)
         self._fill(result)
         self._show(self._state_line(result), self._lines)
@@ -366,7 +408,9 @@ class ProjectExportDialog(Dialog):
         """The line above the list: how many are ticked, or how many are current; the harnesses
         that cannot be read and the open one with unsaved changes are named, so that "all are
         current" is never said while one of them is left without current outputs (HF5-18)."""
-        need, total = len(self.chosen()), len(listing.items)
+        chosen = self.chosen()
+        extra = [i for i in chosen if not i.needed and self._lacks(i)]
+        need, total = len(chosen) - len(extra), len(listing.items)
         cannot = [i.file for i in listing.items if not i.readable]
         current = [
             i
@@ -382,6 +426,8 @@ class ProjectExportDialog(Dialog):
             line = S.PEXP_ALL_CURRENT.format(total=total, es=_es(total))
         else:
             line = S.PEXP_SOME_CURRENT.format(n=len(current), total=total, es=_es(total))
+        if extra:
+            line += " " + self._lacks_line(extra)
         if cannot:
             line += " " + S.PEXP_CANNOT_READ.format(names=", ".join(cannot))
         if self._unsaved is not None:
@@ -390,15 +436,56 @@ class ProjectExportDialog(Dialog):
             line = f"{self._summary} {line}"
         return line
 
+    # ---- the ticked PDFs (R121) -----------------------------------------------------------------
+    def _lacks(self, item: ProjectItem) -> list[str]:
+        """Why a current harness is exported for the ticked PDFs: its last export did not write
+        the PDF for print or the connection overview (empty: it is not)."""
+        if not item.readable or item.needed or item.file == self._unsaved:
+            return []
+        why = []
+        if self.pdf_option.pdf and item.file not in self._made_pdf:
+            why.append(S.PEXP_NO_PDF)
+        if self.overview_option.pdf and item.file not in self._made_overview:
+            why.append(S.PEXP_NO_OVERVIEW)
+        return why
+
+    def _lacks_line(self, items: Sequence[ProjectItem]) -> str:
+        pdf = any(S.PEXP_NO_PDF in self._lacks(i) for i in items)
+        overview = any(S.PEXP_NO_OVERVIEW in self._lacks(i) for i in items)
+        why = (
+            S.PEXP_LACKS_BOTH
+            if pdf and overview
+            else S.PEXP_LACKS_PDF
+            if pdf
+            else S.PEXP_LACKS_OVERVIEW
+        )
+        n = len(items)
+        return S.PEXP_LACKS.format(n=n, es=_es(n), are="is" if n == 1 else "are", why=why)
+
+    def _options_changed(self) -> None:
+        """A PDF tick was set or cleared: tick the current harnesses whose last export did not
+        write a ticked PDF, and untick the ones ticked only for a PDF that is no longer asked;
+        the other ticks stay as the person left them."""
+        if self.listing is None or self.busy:
+            return
+        keep = [i.file for i in self.chosen() if i.file not in self._auto]
+        self._fill(self.listing)  # the Why column and the new ticks for missing PDFs
+        self.set_ticked([*keep, *self._auto])
+        self._show(self._state_line(self.listing), self._lines)
+
     def _fill(self, listing: ProjectListing) -> None:
         self.table.blockSignals(True)
         self.table.setRowCount(len(listing.items))
+        self._auto = set()
         for n, item in enumerate(listing.items):
             unsaved = item.file == self._unsaved
             cell = QTableWidgetItem(item.file)
+            lacks = self._lacks(item)
             if item.readable and not unsaved:
                 cell.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
-                tick = item.needed
+                tick = item.needed or bool(lacks)
+                if lacks:
+                    self._auto.add(item.file)
                 cell.setCheckState(Qt.CheckState.Checked if tick else Qt.CheckState.Unchecked)
             else:
                 cell.setFlags(Qt.ItemFlag.NoItemFlags)  # cannot be exported now: no box to tick
@@ -420,6 +507,7 @@ class ProjectExportDialog(Dialog):
             if item.filled:
                 k = item.filled
                 why.append(S.PEXP_FILLED.format(n=k, s="" if k == 1 else "s"))
+            why.extend(lacks)
             self.table.setItem(n, self.COL_WHY, self._text("; ".join(why)))
         self.table.blockSignals(False)
         self.table.resizeColumnsToContents()
@@ -484,8 +572,11 @@ class ProjectExportDialog(Dialog):
             return None
         self.results = []
         self._set_busy(True)
-        opt = self.pdf_option
-        self._pool.start(_ExportJob(self._relay, self.listing, items, force, opt.pdf, opt.paper))
+        opt, ovw = self.pdf_option, self.overview_option
+        job = _ExportJob(
+            self._relay, self.listing, items, force, opt.pdf, opt.paper, ovw.pdf, ovw.paper
+        )
+        self._pool.start(job)
         if wait:
             self.wait()
             return self.results
