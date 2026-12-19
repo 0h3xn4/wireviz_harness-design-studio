@@ -139,3 +139,32 @@ def test_the_block_label_names_an_open_signal_ground(qtbot: Any, store: DocStore
     view.set_label_rule(LabelRule("{connector} {no}", PARTS, (), {"signal_ground": "0V-S"}))
     assert view.block("J1").label == "J3 no 0V-S"
     assert view.block("J2").label == "J7"
+
+
+class _CountedEnds(set):  # type: ignore[type-arg]
+    """A set of wire ends that counts how often it is gone through."""
+
+    walks = 0
+
+    def __iter__(self) -> Any:
+        type(self).walks += 1
+        return super().__iter__()
+
+
+def test_the_labels_go_through_the_wire_ends_once(qtbot: Any, store: DocStore) -> None:
+    """R107 (R-BLD-40): the labels of all blocks go through the wire ends of the harness once,
+    not once per connector (200 connectors x 40,000 wire ends made each edit of the harness of
+    REQ-PERF-01 0.4 s slower, and its timed rename failed CI); the not-connected field is the
+    same."""
+    _set_up(store)
+    store.apply("Wire", lambda d: d.add_wire(("J1", "1"), ("J2", "1")))
+    view = _canvas(qtbot, store)
+    rule = LabelRule("{id} {no}", PARTS, ("EX_*",))
+    store.apply("Signals", lambda d: [d.set_signal(c, "2", "EX_SPARE") for c in ("J1", "J2")])
+    ends = _CountedEnds({("J1", "1"), ("J2", "1")})
+    view.set_label_rule(rule)
+    _CountedEnds.walks = 0
+    labels = view.labels(store.doc, ends)
+    assert _CountedEnds.walks == 1
+    assert labels["J1"] == "J1 no EX_SPARE" and labels["J2"] == "J2 no EX_SPARE"
+    assert labels["S1"] == ""
