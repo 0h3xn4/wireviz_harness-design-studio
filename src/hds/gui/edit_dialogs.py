@@ -419,6 +419,7 @@ class ConnectDialog(Dialog):
         self.tree.setHeaderLabels([pin_a, S.SIGNAL, pin_b, S.SIGNAL, S.MATCH])
         self.tree.setRootIsDecorated(False)
         # every column header shows (the last one was cut, with a scroll bar: VIS-18)
+        self.tree.ensurePolished()  # the frame of the style sheet (2 px, A11Y-02), not Fusion's
         header = self.tree.header()
         width = sum(header.sectionSizeHint(i) for i in range(header.count()))
         cap = self.tree.fontMetrics().averageCharWidth() * CONNECT_CHARS  # long names scroll

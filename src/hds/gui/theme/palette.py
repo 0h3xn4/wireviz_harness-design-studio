@@ -35,11 +35,15 @@ ROLES: Final[dict[str, tuple[str, QPalette.ColorRole]]] = {
     "focus": ("link-visited", R.LinkVisited),
     "status.critical": ("bright-text", R.BrightText),
     "status.standby": ("link", R.Link),
-    "status.caution": ("tooltip-base", R.ToolTipBase),
-    "status.serious": ("tooltip-text", R.ToolTipText),
 }
-# roles that repeat a token for the parts of Qt that read them (plain text)
-_ALSO: Final[dict[str, tuple[QPalette.ColorRole, ...]]] = {"text.primary": (R.Text, R.ButtonText)}
+# roles that repeat a token for the parts of Qt that read them: plain text, and the tooltip pair,
+# which must stay readable for anything that paints a tooltip or a "What's this" from the
+# palette (A11Y-17: the caution and serious colours were parked there, 1.0:1). The other status
+# colours have no role: painters ask the theme (`theme.color("status.caution")`).
+_ALSO: Final[dict[str, tuple[QPalette.ColorRole, ...]]] = {
+    "text.primary": (R.Text, R.ButtonText, R.ToolTipText),
+    "bg.raised": (R.ToolTipBase,),
+}
 
 
 def role(token: str) -> str:
