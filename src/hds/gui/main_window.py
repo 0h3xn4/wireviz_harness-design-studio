@@ -63,8 +63,9 @@ first start. File > Close (Ctrl+W) closes the harness and goes back to it; the I
 aside while it shows.
 
 View > Connection overview (`hds.gui.overview_view`, R102) shows the harness on the Harness tab as
-its connection overview in place of the wire canvas (the wires grouped by signal, the joints as
-circles, the connector labels and item numbers); a click on a line selects its wires.
+its connection overview in place of the wire canvas (the wires grouped by end pair and role
+class, the joints as circles, the connector labels and item numbers); a click on a line selects
+its wires.
 
 The window title names the folder of the file too (two copies of one file look different), and
 View > Zoom in, Zoom out and Fit to window zoom the canvas (or the diagram of the Preview tab).
