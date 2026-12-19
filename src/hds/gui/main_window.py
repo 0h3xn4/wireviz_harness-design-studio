@@ -182,6 +182,7 @@ class MainWindow(WindowActions):
         self.tabs = Tabs()
         self.tabs.setDocumentMode(True)
         self.tabs.tabBar().setAccessibleName(S.TAB_BAR)
+        self.tabs.setAccessibleName(S.TABS_NAME)
         for page, label, name in zip(
             (self.harness_page, self.wires, self.pin_matrix, self.preview),
             S.TABS,

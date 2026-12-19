@@ -32,6 +32,7 @@ from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView, QVBoxL
 
 from hds.adapter import HarnessError, view_of
 from hds.gui import strings as S
+from hds.gui.a11y import mark_sheet
 from hds.gui.commands import DocStore, cable_id, conn_id, pin_id, wire_id
 from hds.gui.dialogs import note_label
 from hds.gui.theme import current_theme
@@ -131,6 +132,7 @@ class PinMatrixTab(QWidget):
         self.problem = ""  # why the harness cannot be read now ("" when it can)
         self.model = PinMatrixModel(self)
         self.view = _View(self)
+        mark_sheet(self.view, S.SHEET_KEYS)  # Tab between cells, Ctrl+Tab leaves
         self.view.setObjectName("pin_matrix")
         self.view.setModel(self.model)
         self.view.setAccessibleName(S.PIN_MATRIX_TABLE)

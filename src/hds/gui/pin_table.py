@@ -49,6 +49,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
+from hds.gui.a11y import mark_sheet
 from hds.gui.cell_table import CellModel, CellTable, Hints, clipboard_cells
 from hds.gui.commands import EDIT_ERRORS, DocStore
 from hds.gui.dialogs import Dialog, _button_row, note_label
@@ -581,6 +582,7 @@ class PinTableDialog(Dialog):
         self.cid = cid
         self.box.addWidget(note_label(S.PIN_TABLE_TEXT))
         self.panel = PinTablePanel(store, cid, self, roles=roles, words=words)
+        mark_sheet(self.panel.table, S.SHEET_KEYS)  # the window is a sheet (A11Y-01)
         self.box.addWidget(self.panel, 1)
         self.paste_button = QPushButton(S.PASTE_COLUMNS)
         self.paste_button.setToolTip(S.PASTE_COLUMNS_TIP)

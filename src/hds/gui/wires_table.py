@@ -69,6 +69,7 @@ from hds.adapter import config_for
 from hds.clipboard import CLIPBOARD_MARK
 from hds.config import ConfigError, signal_map
 from hds.gui import strings as S
+from hds.gui.a11y import mark_sheet
 from hds.gui.commands import (
     DocStore,
     cable_field_message,
@@ -487,6 +488,7 @@ class WiresTable(QWidget):
         self.retry: tuple[int, int, str] | None = None  # a refused text: (row, column, text)
         self.model = WiresModel(self)
         self.view = _View(self)
+        mark_sheet(self.view, S.SHEET_KEYS)  # Tab between cells, Ctrl+Tab leaves
         self.view.setModel(self.model)
         self.view.setAccessibleName(S.WIRES_TABLE)
         self.view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
