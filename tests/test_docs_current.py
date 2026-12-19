@@ -8,7 +8,10 @@ page describes the user manual as it is built.
 The docs pass of 6.34 (roadmap R114, R-DOC-40 to R-DOC-44): the new pictures stand in the part of
 their feature, the README names the features since 6.30 by the words of the Workbench, Getting
 started has a part on the keyboard and the screen reader with the menu keys that the menus have,
-the System tab keys say that Tab moves on, and the Quick start names the new steps of a harness."""
+the System tab keys say that Tab moves on, and the Quick start names the new steps of a harness.
+
+The Windows text size (roadmap R123, R-A11Y-21): Qt 6.12 does not pass it on, so Getting started
+sends a Windows user who wants larger text to the display scaling."""
 
 from __future__ import annotations
 
@@ -221,3 +224,13 @@ def test_the_quick_start_names_the_new_steps_of_a_harness() -> None:
     ):
         assert words in section, words
     assert "GETTING_STARTED.md#work-by-keyboard-and-with-a-screen-reader" in text
+
+
+def test_the_text_size_line_sends_windows_users_to_the_display_scaling() -> None:
+    """Checked on the windows-2022 and windows-2025 runners (R123): at a Windows text size of 125,
+    150, 175 and 225 %, Qt reported Segoe UI 9 pt as before; the display scaling reaches it."""
+    section = _section(_text(GETTING_STARTED), "Work by keyboard and with a screen reader")
+    line = next(x for x in section.splitlines() if x.startswith("- **Text size.**"))
+    assert "**Settings > System > Display > Scale**" in line
+    assert "**Settings > Accessibility > Text size**" in line
+    assert "does not reach the Workbench" in line
