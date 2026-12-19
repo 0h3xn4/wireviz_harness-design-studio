@@ -8,7 +8,11 @@ devices, the requirements, the user manual (F1) and About. Each opens through th
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
+
+from PySide6.QtGui import QShortcut
+from PySide6.QtWidgets import QWidget
 
 from hds import project_rename
 from hds.blocks import FILE_NAME as BLOCKS_FILE
@@ -51,11 +55,20 @@ class DialogCommands(EditCommands):
         def make() -> CheckDialog:
             d = CheckDialog(self.store, lambda: self.config_dir, self)
             d.show_items.connect(self.show_items)
+            self._main_keys(d, ("save", "go_to", "find"))
             return d
 
         dialog = self._dialog("check", make)
         assert isinstance(dialog, CheckDialog)
         return dialog
+
+    def _main_keys(self, window: QWidget, keys: Sequence[str]) -> None:
+        """HF6-16: the keys of the main window actions `keys` (Save, Go to, Find) work in the
+        window `window` too, so that Ctrl+S after a waiver in the Check window saves it."""
+        for key in keys:
+            action = self.actions_[key]
+            for keys_ in action.shortcuts():
+                QShortcut(keys_, window, action.trigger)
 
     def check_icd(self, path: str | Path | None = None) -> IcdDialog | None:
         """Design > Check against ICD…: ask for the ICD file (`path` skips the question) and
@@ -450,6 +463,7 @@ class DialogCommands(EditCommands):
             )
             d.device_requested.connect(self.show_device)
             d.folder.edit.textChanged.connect(self._library_folder_changed)
+            self._main_keys(d, ("save", "go_to"))  # Ctrl+F there goes to the library search
             return d
 
         dialog = self._dialog("library", make)

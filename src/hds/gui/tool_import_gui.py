@@ -61,6 +61,7 @@ from hds.adapter import HarnessError
 from hds.config import ConfigError, library_folder
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
+from hds.gui.dialogs import MessageBox
 from hds.gui.recent import settings
 from hds.library import LibraryError
 from hds.meta import MetaError
@@ -97,7 +98,7 @@ def message_box(
     parent: QWidget, icon: QMessageBox.Icon, title: str, text: str, more: str = ""
 ) -> QMessageBox:
     """A message box with names for screen readers; `more` is its second text."""
-    box = QMessageBox(parent)
+    box = MessageBox(parent)
     box.setIcon(icon)
     box.setWindowTitle(title)
     box.setText(text)

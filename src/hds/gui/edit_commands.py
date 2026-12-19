@@ -24,7 +24,7 @@ from hds.clipboard import CLIPBOARD_MARK, copy_items, paste_items
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, cable_id, conn_id, split_id, wire_id
-from hds.gui.dialogs import BLOCK_STEP, place_new
+from hds.gui.dialogs import BLOCK_STEP, MessageBox, place_new
 from hds.gui.edit_dialogs import ConnectDialog, ConnectPinsDialog, JointDialog
 from hds.gui.harness_canvas_items import GAP, free_offset, row_shapes, shapes_rect
 from hds.gui.pin_table import PinTableDialog
@@ -511,7 +511,7 @@ class EditCommands(ProjectCommands):
     def ask_delete_pin_wires(self, pins: list[tuple[str, str]], wires: int) -> bool:
         """True when the person deletes pins together with the wires on them."""
         names = ", ".join(f"{c}:{p}" for c, p in pins)
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.DELETE_PINS_TITLE)
         box.setText(

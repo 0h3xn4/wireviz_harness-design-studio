@@ -163,6 +163,39 @@ def write_profile(directory: Path, name: str, reviewed: bool = False) -> list[Pa
     return written
 
 
+def reviewed_files(directory: Path, name: str) -> set[str]:
+    """The files of profile `name` that a person has reviewed (`"placeholder": false`), read
+    before `write_profile`, so that `unreviewed_again` can name the ones it made placeholders."""
+    files = {s.file for s in _settings(name)}
+    return {
+        f for f in files if _read_json(Path(directory) / f"{f}.json").get("placeholder") is False
+    }
+
+
+def unreviewed_again(before: set[str], written: Sequence[Path]) -> list[str]:
+    """The file names (`parts.json`) that were reviewed in `before` and that `write_profile` has
+    written, so that they are placeholders again (HF6-13): the rules do not use them until a
+    person reviews them once more."""
+    return sorted(p.name for p in dict.fromkeys(written) if p.stem in before)
+
+
+def profile_lines(
+    directory: Path, name: str, before: set[str], written: Sequence[Path]
+) -> list[str]:
+    """The lines of `config --apply-profile` after it wrote: the values a person set that were
+    kept, and each reviewed file that is a placeholder again (HF6-13, D9)."""
+    lines = [
+        f"kept {s.file}.{s.key} = {value!r} (the profile has {s.value!r}, {s.source})"
+        for s, value in profile_kept(directory, name)
+    ]
+    lines += [
+        f"{f} was reviewed and is now a placeholder again: the rules do not use it until a "
+        f"person reviews it (config {directory} --apply-profile {name} --reviewed)"
+        for f in unreviewed_again(before, written)
+    ]
+    return lines
+
+
 # ---- one key at a time: `config --set` and the Config window -------------------------------------
 
 

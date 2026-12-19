@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore
-from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
+from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label
 from hds.gui.icons import icon
 from hds.gui.pdf_option import PdfOption
 from hds.gui.theme import mark
@@ -444,7 +444,7 @@ class ProjectExportDialog(Dialog):
                     lines.append(S.PEXP_HOLDS.format(name=name, n=k, s="" if k == 1 else "s"))
                 else:
                     lines.append(S.PEXP_CHANGED.format(name=name))
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.PEXP_REPLACE_TITLE)
         box.setText(S.PEXP_REPLACE_TEXT.format(files="\n".join(lines)))

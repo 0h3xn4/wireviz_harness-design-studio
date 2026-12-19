@@ -43,7 +43,7 @@ from hds import types_edit
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_fields import FieldForm, FieldRows
-from hds.gui.dialogs import Dialog, _button_row, note_label
+from hds.gui.dialogs import Dialog, MessageBox, _button_row, note_label
 from hds.gui.theme import current_theme, mark
 from hds.vocabulary import HarnessField, TypesError, with_harness_fields
 
@@ -222,7 +222,7 @@ class HarnessFieldsDialog(Dialog):
 
     def ask_drop(self, name: str, used: list[str]) -> bool:
         """Whether the values of the field `name` (in `used`) go with it."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.FIELD_REMOVE_TITLE)
         box.setText(S.HFIELD_DROP_TEXT.format(name=name, n=len(used)))
