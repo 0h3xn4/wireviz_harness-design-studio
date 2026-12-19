@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtWidgets import QComboBox
+from PySide6.QtWidgets import QCheckBox, QComboBox
 
 from hds.gui import strings as S
 from hds.gui.commands import DocStore, apply_pigtail_colours, conn_id
@@ -167,3 +167,27 @@ def test_the_types_window_edits_the_pigtail_colour_codes(qtbot: object, tmp_path
     again = EntryDialog("colour_codes", saved)  # an edit shows the values it has
     qtbot.addWidget(again)  # type: ignore[attr-defined]
     assert again.code_colours.text() == "BK WH RD GN"
+
+
+def test_a_spliced_pigtail_keeps_its_wire_colours(store: DocStore) -> None:
+    """R104 TPL-04 (R-TPLFIX-62): the check box Pigtail leads spliced next to the Pigtail code;
+    Apply pigtail colours then changes no wire and says why."""
+    _setup(store)
+    ins = _pigtail(store)
+    box = ins.editors["pigtail_splice"]
+    assert isinstance(box, QCheckBox) and box.text() == label_of("pigtail_splice")
+    assert box.toolTip() == S.PIGTAIL_SPLICE_TIP
+    box.click()
+    assert store.doc.meta.connector("J1").pigtail_splice is True
+    store.apply_wiring("wires", lambda d: d.add_wire(("J1", "2"), ("J2", "2"), colour="RD"))
+    store.apply_wiring("wires", lambda d: d.add_wire(("J1", "3"), ("J2", "3")))
+    w1, w2 = store.doc.wires()
+    assert _colour(store, w2.cable, w2.wire) == ""  # no lead colour on the harness wire
+    messages: list[str] = []
+    store.message.connect(messages.append)
+    count = store.undo_stack.count()
+    assert apply_pigtail_colours(store, "J1") is None
+    assert store.undo_stack.count() == count
+    assert _colour(store, w1.cable, w1.wire) == "RD"
+    assert messages[-1] == S.PIGTAIL_SPLICED.format(code="MIL-STD-681", cid="J1")
+    assert "pigtail_splice" not in store.doc.to_yaml()  # the WireViz file stays pure

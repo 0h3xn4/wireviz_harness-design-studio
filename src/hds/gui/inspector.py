@@ -308,6 +308,7 @@ FIELD_TIPS = {
     "reqs": S.REQS_TIP,
     "harness_reqs": S.REQS_TIP,
     "pigtail": S.PIGTAIL_TIP,
+    "pigtail_splice": S.PIGTAIL_SPLICE_TIP,
     "plan_side": S.PLAN_SIDE_TIP,
 }
 
@@ -803,7 +804,7 @@ class Inspector(QWidget):
             )
         if spec.key == "company":  # the logo in front of the company (G7)
             self._add_logo(form)
-        if spec.key == "pigtail" and self._kind == "conn":  # recolour its wires (R94)
+        if spec.key == "pigtail_splice" and self._kind == "conn":  # recolour its wires (R94)
             self._add_pigtail_button(form)
         if spec.key == "checked_sha256" and len(self._targets) == 1:  # the hash to record
             self._add_check_hash(form, self._targets[0][1])

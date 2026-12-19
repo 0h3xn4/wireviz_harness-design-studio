@@ -211,7 +211,7 @@ def test_the_part_tables_list_the_parts_in_use(link_plan: bytes) -> None:
     assert [text(c, a) for a in ("I17", "M17", "P17", "R17")] == [
         "CABLE-EX-24S",
         "0.25 mm²",
-        "BU, WH",
+        "Blue (BU), White (WH)",  # TPL-25: words, the code in brackets
         "2",
     ]
     assert (text(c, "T17"), formula(c, "T17")) == ("1478", "[.N39]")
@@ -230,7 +230,7 @@ def test_the_near_block_copies_the_con_sheet_and_its_direction(
     assert formula(c, "J32") == "[.D32]"
     # the wire: colour, cable type number, shielding and grouping, length rear to rear
     assert [text(c, a) for a in ("K32", "L32", "M32", "N32")] == [
-        "WH",
+        "White (WH)",
         "1",
         "C1 shield, twisted TP1",
         "1478",  # 1500 mm less the depths 10 mm and 12 mm (both measured to the face)
@@ -275,8 +275,12 @@ def test_splices_join_the_wires_of_one_node(splices_plan: bytes) -> None:
     assert text(c, "B33") == "RIU (EXAMPLE)-J2"
     # each near pin of OBC reaches the far pin through a splice: the splice is named, the wire
     # after it (from the splice to the far box) is on the row (R103)
-    assert [text(c, a) for a in ("H30", "O30", "P30", "Y30", "V30")] == ["1", "S1", "RD", "1", "RD"]
-    assert [text(c, a) for a in ("H31", "O31", "P31", "Y31", "V31")] == ["2", "S2", "BK", "2", "BK"]
+    assert [text(c, a) for a in ("H30", "O30", "P30", "Y30", "V30")] == [
+        "1", "S1", "Red (RD)", "1", "Red (RD)",
+    ]  # fmt: skip
+    assert [text(c, a) for a in ("H31", "O31", "P31", "Y31", "V31")] == [
+        "2", "S2", "Black (BK)", "2", "Black (BK)",
+    ]  # fmt: skip
     # RIU meets the same splices, and no wire after them is left: the splice, no far end
     assert [text(c, a) for a in ("H39", "O39", "Y39")] == ["1", "S1", ""]
     assert [text(c, a) for a in ("H40", "O40", "Y40")] == ["2", "S2", ""]
