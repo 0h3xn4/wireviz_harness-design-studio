@@ -1519,15 +1519,28 @@ FAMILY_GAPS_NO_MPN: Final = (
     "{gaps}: no WireViz mpn and no part ID, so there is no pattern to add. Give them an MPN in "
     "the Inspector first."
 )
-FAMILY_GAPS_CHOOSE_TITLE: Final = "Family"
-FAMILY_GAPS_CHOOSE_TEXT: Final = "Which family of parts.json do these connectors belong to?\n{gaps}"
 FAMILY_GAPS_CONFIRM_TITLE: Final = "Add MPNs to families"
-FAMILY_GAPS_CONFIRM_TEXT: Final = (
-    "Add these patterns to the families of {file}? The rating of the family then applies to "
-    "these connectors.\n\n{lines}"
-)
 FAMILY_GAPS_ADD: Final = "Add"
 FAMILY_GAPS_ADDED: Final = "Added to the families of parts.json: {lines}."
+# VIS4-14: one family choice for each MPN, "leave out" until the person chooses
+FAMILY_GAPS_PICK_TEXT: Final = (
+    "Choose the family of each MPN, or leave it out. The MPN is added to the match list of the "
+    "family in {file}, and the contact rating of that family then applies to these connectors. "
+    "A wrong family gives the wrong limit: look at the connector type first. An MPN left out "
+    "stays not checked."
+)
+FAMILY_GAPS_COLUMNS: Final = ("Connector", "MPN", "Seen as", "Family")
+FAMILY_GAPS_LEAVE_OUT: Final = "(leave out)"
+FAMILY_GAPS_FAMILY_OF: Final = "Family of {mpn}"
+FAMILY_GAPS_PICK_TABLE: Final = "Connectors that no family matches"
+FAMILY_GAPS_NONE_CHOSEN: Final = "No family chosen; nothing written."
+# VIS4-15: Paste with columns… shows what the first row becomes
+PASTE_PREVIEW: Final = "The first row goes in as: {cells}."
+PASTE_PREVIEW_CELL: Final = "{column} {value}"
+PASTE_PREVIEW_NONE: Final = "Nothing is pasted yet: pick the column of each pasted column."
+CONFIRM_IMPORT_DETAILS: Final = "From: {source}\nInto: {file}"  # VIS4-29: the full paths
+OVERVIEW_NO_HARNESS: Final = "Connection overview: open or start a harness to see it"  # VIS4-23
+TYPES_HARNESS_BOX: Final = "Harness"  # VIS4-19: the joint prefix, apart from the sections
 KEY: Final = "Key"
 VALUE: Final = "Value"
 VALUE_HINT: Final = "Give {what}."  # under the value field of the Config window
@@ -1752,7 +1765,7 @@ PASTE_NO_SUCH_PIN: Final = "Row {row}: {cid} has no pin {pin}."
 PASTE_PIN_TWICE: Final = "Row {row}: the pin {pin} is on row {first} of the paste already."
 PASTE_UNKNOWN_HEADING: Final = (
     "The heading {heading} is no column of the pin table. Rename it, add it to pin_columns of "
-    "naming.json, or paste the rows without it and use Paste with columns…."
+    "naming.json, or paste the rows without it and use Paste with columns…"
 )
 PASTE_HEADING_TWICE: Final = "The pasted headings give the column {heading} twice."
 DIRECTION_WORDS_BECAME: Final = "Direction words: {words}."
@@ -1896,9 +1909,9 @@ UPDATE_PROJECT_EDITED: Final = "changed here: tick it to overwrite the edit"
 UPDATE_PROJECT_DIFFERS: Final = (
     "differs, and which side changed is not recorded: look at the lines, tick it to overwrite"
 )
-UPDATE_PROJECT_DONE: Final = (
-    "Updated {n} harness(es) from {entry}: {names}. Each file has a .bak copy."
-)
+UPDATE_PROJECT_DONE: Final = "Updated {harnesses} from {entry}: {names}. Each file has a .bak copy."
+UPDATE_PROJECT_ONE: Final = "1 harness"  # VIS4-22: no "harness(es)"
+UPDATE_PROJECT_MANY: Final = "{n} harnesses"
 UPDATE_PROJECT_LEFT: Final = " Left as they were: {items}."
 UPDATE_PROJECT_NONE_TICKED: Final = "No harness is ticked; nothing changed."
 UPDATE_PROJECT_FAILED: Final = "{entry} cannot be updated: {error}"
@@ -2357,6 +2370,19 @@ FACE_TIP_CLASS: Final = "Colour: {klass}, the role class of its net, as in the o
 FACE_TIP_END: Final = "Far end: {end} ({wire})"
 FACE_TIP_NO_WIRE: Final = "No wire"
 FACE_TIP_CLICK: Final = "Click: select the pin on the Harness tab. Ctrl+click: add it."
+# the tooltip of a grouped line lists this many wires, then how many more (VIS4-16)
+OVERVIEW_TIP_MORE: Final = "… and {n} more"
+# the keyboard of the connection overview (A11Y-06): the current line or box, said in the status
+# bar and in the accessible description
+OVERVIEW_KEYS: Final = "Tab and the arrow keys walk the lines and boxes; Enter selects"
+OVERVIEW_FOCUS_LINE: Final = "{klass}, {count} wire{s} {signals}, {a} to {b}"
+OVERVIEW_FOCUS_NODE: Final = "{cid}, {label}, {count} line{s}"
+OVERVIEW_FOCUS_JOINT: Final = "joint {cid}, {count} line{s}"
+OVERVIEW_FOCUS_AT: Final = "{what} ({at} of {of}): Enter selects it, Tab and the arrow keys move on"
+# the keyboard of the pin face (A11Y-07) and its class marks (A11Y-04, A11Y-08)
+FACE_KEYS: Final = "The arrow keys move between the pins; Enter shows the pin in the Pins table"
+FACE_FOCUS_AT: Final = "{tip} ({at} of {of}): Enter shows it in the Pins table"
+FACE_LEGEND_MARK: Final = "{mark} {text}"
 MENU_IMPORT: Final = "Import"
 IMPORT_TOOL_TITLE: Final = "Import a harness of the tool format"
 IMPORT_TOOL_FILTER: Final = "Harness of the tool (*.yaml *.yml);;All files (*)"

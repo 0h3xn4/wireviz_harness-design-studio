@@ -7,26 +7,34 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QStringListModel, Qt, Signal
+from PySide6.QtCore import QEvent, QStringListModel, Qt, Signal
+from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QComboBox,
     QCompleter,
+    QDialogButtonBox,
     QFileDialog,
     QFormLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
     QWidget,
 )
 
 from hds.drc.parts import ImportResult, import_parts
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
+from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label, widen
 from hds.gui.theme import mark
+
+if TYPE_CHECKING:
+    from hds.family_gaps import FamilyGap
 
 
 # ---- config and parts ---------------------------------------------------------------------------
@@ -121,6 +129,86 @@ class _Outcome(QLabel):
         self.setVisible(bool(text))
 
 
+class FamilyPickDialog(Dialog):
+    """Add MPNs to families: the family of each MPN that no family of parts.json matches (R104
+    TPL-28, VIS4-14). One row for each MPN with the connectors that carry it (a pattern of a
+    family matches the MPN wherever it is used), what makes them look like a family member, and
+    the choice of the family; every row starts at "leave out", so that pressing Add at once
+    adds nothing. Add is the question: it names the file, and Cancel is the default."""
+
+    def __init__(
+        self,
+        folder: Path,
+        families: list[str],
+        gaps: list[FamilyGap],
+        no_mpn: str = "",
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(S.FAMILY_GAPS_CONFIRM_TITLE, parent)
+        self.folder = folder
+        self.no_mpn = no_mpn  # the connectors without an MPN, named in the outcome
+        rows: dict[str, list[FamilyGap]] = {}
+        for g in gaps:
+            if g.pattern is not None:
+                rows.setdefault(g.pattern, []).append(g)
+        self.patterns = list(rows)
+        target = folder / "parts.json"
+        self.box.addWidget(note_label(S.FAMILY_GAPS_PICK_TEXT.format(file=target)))
+        self.table = QTableWidget(len(rows), len(S.FAMILY_GAPS_COLUMNS))
+        self.table.setHorizontalHeaderLabels(list(S.FAMILY_GAPS_COLUMNS))
+        self.table.verticalHeader().setVisible(False)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.table.setAccessibleName(S.FAMILY_GAPS_PICK_TABLE)
+        self.choices: list[QComboBox] = []
+        for n, (pattern, of) in enumerate(rows.items()):
+            why = ", ".join(dict.fromkeys(g.why for g in of))
+            for c, text in enumerate((", ".join(g.where for g in of), pattern, why)):
+                item = QTableWidgetItem(text)
+                item.setToolTip(text)
+                self.table.setItem(n, c, item)
+            combo = QComboBox()
+            combo.addItem(S.FAMILY_GAPS_LEAVE_OUT, None)
+            for family in families:
+                combo.addItem(family, family)
+            combo.setCurrentIndex(0)
+            combo.setAccessibleName(S.FAMILY_GAPS_FAMILY_OF.format(mpn=pattern))
+            combo.currentIndexChanged.connect(lambda _i: self._update())
+            self.table.setCellWidget(n, len(S.FAMILY_GAPS_COLUMNS) - 1, combo)
+            self.choices.append(combo)
+        self.table.resizeColumnsToContents()
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.box.addWidget(self.table, 1)
+        if no_mpn:
+            self.box.addWidget(note_label(no_mpn))
+        self.buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        self.add_button = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self.add_button.setText(S.FAMILY_GAPS_ADD)
+        self.add_button.setAutoDefault(False)
+        self.add_button.setDefault(False)
+        cancel = self.buttons.button(QDialogButtonBox.StandardButton.Cancel)
+        cancel.setDefault(True)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        self.box.addWidget(self.buttons)
+        widen(self, 100)
+        self._update()
+
+    def _update(self) -> None:
+        self.add_button.setEnabled(any(c.currentData() is not None for c in self.choices))
+
+    def chosen(self) -> dict[str, list[str]]:
+        """Family -> the MPNs chosen for it (an MPN left out is not in it)."""
+        out: dict[str, list[str]] = {}
+        for pattern, combo in zip(self.patterns, self.choices, strict=True):
+            family = combo.currentData()
+            if family is not None:
+                out.setdefault(str(family), []).append(pattern)
+        return out
+
+
 class ConfigDialog(Dialog):
     """Choose the config folder, write an opt-in standard profile (the list `profile`), import a
     parts list, set or unset one key (the planner of `config --set`).
@@ -204,6 +292,7 @@ class ConfigDialog(Dialog):
         self.library = note_label()
         self.box.addWidget(self.library)
         self.close_button = close
+        self.family_dialog: FamilyPickDialog | None = None
         self.box.addStretch(1)
         self.box.addLayout(_button_row(close))
         self.show_value()
@@ -216,12 +305,38 @@ class ConfigDialog(Dialog):
             self.show_value()
         super().present()
 
-    def confirm(self, title: str, text: str, go: str) -> bool:
-        """Ask one question; True when the person chooses `go` (Cancel is the default)."""
+    # ---- the size of the window (VIS4-20) -----------------------------------------------------
+    def _fit_minimum(self) -> None:
+        """The smallest height of the window for its width: the wrapped outcome and hint lines
+        and the rows of Key, Value and Source always fit (they were drawn over each other when
+        the window was made low: VIS4-20). As the Export project window does it."""
+        layout = self.layout()
+        if layout is None:
+            return
+        need = layout.totalMinimumHeightForWidth(self.width())
+        if need > 0 and need != self.minimumHeight():
+            self.setMinimumHeight(need)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():  # the texts wrap anew
+            self._fit_minimum()
+
+    def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.LayoutRequest:  # a text changed: it may wrap to more lines
+            self._fit_minimum()
+        return super().event(event)
+
+    def confirm(self, title: str, text: str, go: str, details: str = "") -> bool:
+        """Ask one question; True when the person chooses `go` (Cancel is the default).
+        `details`: the full paths, under Show Details (VIS4-29: a long path broke the question in
+        the middle of a folder name)."""
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(title)
         box.setText(text)
+        if details:
+            box.setDetailedText(details)
         yes = box.addButton(go, QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(QMessageBox.StandardButton.Cancel)
@@ -383,27 +498,14 @@ class ConfigDialog(Dialog):
         gaps = project_gaps(folder.resolve().parent, folder)
         return S.FAMILY_GAPS_NOTE.format(n=len(gaps), gaps=gaps_line(gaps)) if gaps else ""
 
-    def ask_family(self, families: list[str], gaps: str) -> str | None:
-        """The family of the connectors whose type names none (None: cancelled)."""
-        from PySide6.QtWidgets import QInputDialog
-
-        text, ok = QInputDialog.getItem(
-            self,
-            S.FAMILY_GAPS_CHOOSE_TITLE,
-            S.FAMILY_GAPS_CHOOSE_TEXT.format(gaps=gaps),
-            families,
-            0,
-            False,
-        )
-        return text if ok and text else None
-
     def add_family_patterns(self) -> list[Path]:
         """**Add MPNs to families…**: the connectors of the project (the folder of the config
         folder) with a pigtail code or a family-like type that no family of parts.json matches
-        (`hds.family_gaps`); their MPNs are added to the family that their type names (else the
-        one the person chooses) after one question that lists each pattern. No family is made
-        and no rating is typed here."""
-        from hds.family_gaps import additions, gaps_line, plan_add_patterns, project_gaps
+        (`hds.family_gaps`). The window `FamilyPickDialog` opens with one row for each MPN and
+        "leave out" in every row (VIS4-14: one preselected family gave a Nano-D the rating of a
+        Micro-D); its **Add** writes the chosen ones (`apply_families`). Returns [] (nothing is
+        written before Add). No family is made and no rating is typed here."""
+        from hds.family_gaps import gaps_line, project_gaps
 
         folder = self._folder(create=False)
         if folder is None:
@@ -421,28 +523,39 @@ class ConfigDialog(Dialog):
             self.outcome.setText(S.FAMILY_GAPS_NONE)
             return []
         bare = [g for g in gaps if g.pattern is None]
-        open_ = [g for g in gaps if g.pattern is not None and g.family is None]
-        fallback = self.ask_family(list(families), gaps_line(open_)) if open_ else None
-        if open_ and fallback is None:
-            self.outcome.setText(S.NOTHING_WRITTEN)
+        named = [g for g in gaps if g.pattern is not None]
+        no_mpn = S.FAMILY_GAPS_NO_MPN.format(gaps=gaps_line(bare)) if bare else ""
+        if not named:
+            self.outcome.setText(no_mpn)
             return []
-        adding = additions(gaps, fallback)
+        if self.family_dialog is not None:
+            self.family_dialog.close()
+        self.family_dialog = FamilyPickDialog(folder, list(families), named, no_mpn, self)
+        self.family_dialog.accepted.connect(lambda: self.apply_families())
+        self.family_dialog.present()
+        return []
+
+    def apply_families(self) -> list[Path]:
+        """Add the MPNs of the open `FamilyPickDialog` to the families chosen there."""
+        from hds.family_gaps import plan_add_patterns
+
+        dialog = self.family_dialog
+        if dialog is None:
+            return []
+        adding = dialog.chosen()
         if not adding:
-            self.outcome.setText(S.FAMILY_GAPS_NO_MPN.format(gaps=gaps_line(bare)))
+            self.outcome.setText(S.FAMILY_GAPS_NONE_CHOSEN)
             return []
-        lines = [f"{family}: {', '.join(patterns)}" for family, patterns in adding.items()]
-        text = S.FAMILY_GAPS_CONFIRM_TEXT.format(file=folder / "parts.json", lines="\n".join(lines))
-        if not self.confirm(S.FAMILY_GAPS_CONFIRM_TITLE, text, S.FAMILY_GAPS_ADD):
-            self.outcome.setText(S.NOTHING_WRITTEN)
-            return []
+        folder = dialog.folder
         try:
             written = list(plan_add_patterns(folder, adding).write())
         except (OSError, ValueError) as exc:
             self.outcome.setText(S.NOT_CHANGED.format(error=exc))
             return []
+        lines = [f"{family}: {', '.join(patterns)}" for family, patterns in adding.items()]
         done = S.FAMILY_GAPS_ADDED.format(lines="; ".join(lines))
-        if bare:
-            done += " " + S.FAMILY_GAPS_NO_MPN.format(gaps=gaps_line(bare))
+        if dialog.no_mpn:
+            done += " " + dialog.no_mpn
         self._written(folder, done)
         return written
 
@@ -455,8 +568,11 @@ class ConfigDialog(Dialog):
         folder = self._folder(create=True)
         if folder is None:
             return None
-        text = S.CONFIRM_IMPORT_TEXT.format(source=source, file=folder / "parts.json")
-        if not self.confirm(S.CONFIRM_CONFIG_TITLE, text, S.WRITE):
+        target = folder / "parts.json"
+        # the file names in the question, the full paths in the details (VIS4-29)
+        text = S.CONFIRM_IMPORT_TEXT.format(source=source.name, file=f"{folder.name}/parts.json")
+        details = S.CONFIRM_IMPORT_DETAILS.format(source=source, file=target)
+        if not self.confirm(S.CONFIRM_CONFIG_TITLE, text, S.WRITE, details):
             self.outcome.setText(S.NOTHING_WRITTEN)
             return None
         try:

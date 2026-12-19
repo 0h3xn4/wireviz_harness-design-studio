@@ -422,7 +422,7 @@ class CheckDialog(Dialog):
         for g in finding_groups(findings, tuple(getattr(report, "review_rules", ()))):
             parent = self._rule_group(group, g) if g.folded else group
             for f in g.findings:
-                self._finding_item(parent, f)
+                self._finding_item(parent, f, folded=g.folded)
 
     def _rule_group(self, group: QTreeWidgetItem, g: Any) -> QTreeWidgetItem:
         """The row of a folded group: the rule, the part or connector, the count and the first
@@ -446,9 +446,14 @@ class CheckDialog(Dialog):
         item.setExpanded(False)
         return item
 
-    def _finding_item(self, parent: QTreeWidgetItem, f: Any) -> None:
+    def _finding_item(self, parent: QTreeWidgetItem, f: Any, folded: bool = False) -> None:
+        """One open finding. In a folded group the row shows only its target and text: the
+        rule is in the group row (the indented rule names were cut to "warning: part-…":
+        VIS4-21); it stays in the tooltip of the row."""
         rule = S.FINDING_RULE.format(severity=f.severity, rule=f.rule_id)
-        item = self._item(parent, [rule, f.target, f.message], f.target, [])
+        item = self._item(parent, ["" if folded else rule, f.target, f.message], f.target, [])
+        if folded:
+            item.setToolTip(0, rule)
         item.setIcon(0, icon(*SEVERITY_ICONS.get(f.severity, SEVERITY_ICONS["info"])))
         tip = (f.message, f.requirement, _fix_text(getattr(f, "fix", "")))
         item.setToolTip(2, "\n".join(x for x in tip if x))
