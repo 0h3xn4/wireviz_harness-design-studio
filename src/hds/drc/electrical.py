@@ -11,10 +11,14 @@ connectors; a whole-connector mate (`==>`) pairs no pins and is not checked.
                      with no shield
   level-conflict     a net, or a pin mate, that joins two pin levels the project keeps apart
                      (`config/segregation.json` `level_pairs_to_separate`)
+  power-return-short  a net (through pins, splices and joints) that joins a pin of role power
+                     with a pin of role return, ground or signal_ground (sidecar roles only)
   wire-direction     a net that joins two outputs, or only inputs
   wire-signal-mismatch  a wire whose two end pins both have a signal name, and the names are
                      neither the same nor the two ends of one line (UART_TX and UART_RX): a
-                     crossed pair or a row shifted by one. Names are compared as
+                     crossed pair or a row shifted by one; and a net through a splice or a
+                     joint whose box pins carry names that are not all one line (the same
+                     name, or the two ends of one line). Names are compared as
                      `hds.signal_names` reads them, with the naming of the project
                      (`config/naming.json`) and the partner name (`mates_device`); also a
                      key of `devices` in naming.json that names no device of the project
@@ -272,6 +276,58 @@ def _level_conflict(ctx: Ctx, out: Out) -> None:
         )
 
 
+# ---- power-return-short --------------------------------------------------------------------------
+
+# The roles that a power pin must never share a net with (sidecar `pins.<c>.<p>.role`).
+SHORT_ROLES = ("return", "ground", "signal_ground")
+
+
+def splice_text(ctx: Ctx, splices: list[str]) -> str:
+    """`joint SJ1`, `splice S1`, `joints SJ1 and SJ2`: the word as the harness states it."""
+    kinds = {ctx.connectors[s].is_joint for s in splices}
+    word = "joint" if kinds == {True} else "splice" if kinds == {False} else "splice or joint"
+    if len(splices) > 1:
+        word = "splices and joints" if len(kinds) > 1 else f"{word}s"
+    return f"{word} {and_list(splices)}"
+
+
+def _some(items: list[str], most: int = 3) -> str:
+    if len(items) <= most:
+        return and_list(items)
+    return f"{', '.join(items[:most])} and {len(items) - most} more"
+
+
+def _role_pins(ctx: Ctx, nodes: list[Node]) -> str:
+    shown = []
+    for n in nodes:
+        sig = ctx.signal(n)
+        shown.append(f"{_pin_text(ctx, n)} (role {_role(ctx, n)}{', ' + sig if sig else ''})")
+    return _some(shown)
+
+
+def _power_return_short(ctx: Ctx, out: Out) -> None:
+    any_power = False
+    for net in ctx.nets():
+        power = [e for e in net.ends if _role(ctx, e) == "power"]
+        back = [e for e in net.ends if _role(ctx, e) in SHORT_ROLES]
+        any_power = any_power or bool(power)
+        if not power or not back:
+            continue
+        splices = list(net.splices)
+        through = f" through {splice_text(ctx, splices)}" if splices else ""
+        roles = and_list(sorted({_role(ctx, e) for e in back}))
+        out.hit(
+            net.wires[0],
+            f"{_role_pins(ctx, power)} and {_role_pins(ctx, back)} are on one net{through} "
+            f"({len(net.wires)} wire(s)): power is shorted to {roles}",
+        )
+    if not any_power:
+        out.skip(
+            "No pin with a wire has the role power (sidecar pins.<connector>.<pin>.role), so no "
+            "net was checked for a short of power to return"
+        )
+
+
 # ---- wire-direction and link-direction -----------------------------------------------------------
 
 _WORDS = {"out": "an output", "in": "an input"}
@@ -454,9 +510,50 @@ def _wire_signal_mismatch(ctx: Ctx, out: Out) -> None:
             "a pin at an end has no signal name (WireViz pinlabels)"
         )
     if splice:
+        _joint_net_names(ctx, out)
+
+
+def name_groups(ctx: Ctx, nodes: list[Node]) -> list[list[Node]]:
+    """The pins of `nodes` in groups whose names are one line: two pins are in one group when
+    their names are the same line or the two ends of one line (`names_pair`), also through a
+    third pin. In the order of the first pin of each group."""
+    groups: list[list[Node]] = []
+    for n in nodes:
+        joined = [g for g in groups if any(names_pair(ctx, n, m) for m in g)]
+        merged = [x for g in joined for x in g] + [n]
+        groups = [g for g in groups if g not in joined]
+        groups.append(merged)
+    first = {n: i for i, n in enumerate(nodes)}
+    return sorted((sorted(g, key=first.__getitem__) for g in groups), key=lambda g: first[g[0]])
+
+
+def _joint_net_names(ctx: Ctx, out: Out) -> None:
+    """The box pins of each net through a splice or a joint carry names of one line: the same
+    name, or the two ends of one line (R104 TPL-02). The pins are compared all with all, so a
+    wire moved to a neighbouring pin behind a joint shows."""
+    unnamed: list[str] = []
+    for net in ctx.nets():
+        splices = list(net.splices)
+        if not splices:
+            continue
+        named = [e for e in net.ends if ctx.signal(e)]
+        if len(named) < len(net.ends):
+            unnamed.append(splices[0])
+        groups = name_groups(ctx, named)
+        if len(groups) < 2:
+            continue
+        shown = [f"{ctx.signal(g[0])} ({_some([pin_ref(*n) for n in g])})" for g in groups[:4]]
+        more = f" and {len(groups) - 4} more" if len(groups) > 4 else ""
+        out.hit(
+            splices[0],
+            f"The net through {splice_text(ctx, splices)} joins box pins whose names are neither "
+            f"the same nor the two ends of one line: {'; '.join(shown)}{more}",
+        )
+    if unnamed:
         out.skip(
-            f"Signal names were not compared for {len(splice)} wire(s) that end on a splice or "
-            f"a joint (first: {splice[0]}): the pins beyond the splice are not compared"
+            f"Signal names were not compared for all pins of {len(unnamed)} net(s) through a "
+            f"splice or a joint (first: {unnamed[0]}): a box pin of the net has no signal name "
+            "(WireViz pinlabels)"
         )
 
 
@@ -584,6 +681,12 @@ ELECTRICAL_RULES: tuple[Rule, ...] = (
          "the lower level.",
          "Move the wire or the mate to a pin of a level that fits, or correct the level of the "
          "pin in the sidecar.", _level_conflict, basis=GOOD_PRACTICE),
+    Rule("power-return-short", "error", "Power shorted to return", (),
+         "A net that joins a power pin with a return or ground pin shorts the supply at the "
+         "first power-on. A wire moved to the neighbouring pin, often hidden in a joint with many "
+         "wires, is enough.",
+         "Move the wire to the pin of the right role, or correct the role of the pin in the "
+         "sidecar (pins.<connector>.<pin>.role).", _power_return_short, basis=GOOD_PRACTICE),
     Rule("wire-direction", "error", "Directions of wires", (),
          "Two outputs on one wire drive against each other, and two inputs have nothing to drive "
          "them.",

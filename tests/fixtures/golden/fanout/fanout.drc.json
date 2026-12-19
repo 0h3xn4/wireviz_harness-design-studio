@@ -92,14 +92,14 @@
       "reason": "config/segregation.json does not exist"
     },
     {
+      "rule_id": "power-return-short",
+      "requirement": "",
+      "reason": "No pin with a wire has the role power (sidecar pins.<connector>.<pin>.role), so no net was checked for a short of power to return"
+    },
+    {
       "rule_id": "wire-direction",
       "requirement": "",
       "reason": "Directions were not checked for 1 net(s) (first: wire W1:1): a pin at an end has no stated direction and its signal name says none"
-    },
-    {
-      "rule_id": "wire-signal-mismatch",
-      "requirement": "",
-      "reason": "Signal names were not compared for 3 wire(s) that end on a splice or a joint (first: W1:1): the pins beyond the splice are not compared"
     },
     {
       "rule_id": "current-over-contact",
@@ -304,6 +304,11 @@
       "status": "not_checked"
     },
     {
+      "rule_id": "power-return-short",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
       "rule_id": "wire-direction",
       "requirement": "",
       "status": "not_checked"
@@ -311,7 +316,7 @@
     {
       "rule_id": "wire-signal-mismatch",
       "requirement": "",
-      "status": "not_checked"
+      "status": "pass"
     },
     {
       "rule_id": "wire-end-open",

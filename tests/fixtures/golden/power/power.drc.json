@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 5,
     "waived": 0,
-    "not_checked": 31
+    "not_checked": 32
   },
   "findings": [
     {
@@ -61,6 +61,11 @@
       "rule_id": "level-conflict",
       "requirement": "",
       "reason": "config/segregation.json does not exist"
+    },
+    {
+      "rule_id": "power-return-short",
+      "requirement": "",
+      "reason": "No pin with a wire has the role power (sidecar pins.<connector>.<pin>.role), so no net was checked for a short of power to return"
     },
     {
       "rule_id": "wire-direction",
@@ -236,6 +241,11 @@
     },
     {
       "rule_id": "level-conflict",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "power-return-short",
       "requirement": "",
       "status": "not_checked"
     },

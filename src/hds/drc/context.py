@@ -151,11 +151,13 @@ Node = tuple[str, str]  # (connector, pin)
 @dataclass(frozen=True)
 class Net:
     """Wires joined at pins and splices. `ends` are the pins not on a splice, in order; `loose`
-    is True when a wire of the net ends on no connector."""
+    is True when a wire of the net ends on no connector; `splices` are the splices and joints
+    that the net runs through, in order."""
 
     wires: tuple[str, ...]
     ends: tuple[Node, ...]
     loose: bool
+    splices: tuple[str, ...] = ()
 
 
 # ---- directions from signal names ----
@@ -479,7 +481,8 @@ class Ctx:
                 key=lambda e: (natural_key(e[0]), natural_key(e[1])),
             )
             loose = any(n.startswith("loose:") for n in nodes)
-            nets.append(Net(ids, tuple(ends), loose))
+            splices = sorted((n[7:] for n in nodes if n.startswith("splice:")), key=natural_key)
+            nets.append(Net(ids, tuple(ends), loose, tuple(splices)))
         self._nets = sorted(nets, key=lambda n: natural_key(n.wires[0]))
         return self._nets
 
