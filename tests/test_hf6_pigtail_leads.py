@@ -131,7 +131,7 @@ def test_the_pdf_for_print_has_a_table_of_the_spliced_leads() -> None:
     bom = [["Id", "Description"], ["1", "EXAMPLE wire"]]
     plain, _t, _m = sheet_pdf(buf.getvalue(), bom, frame)
     data, texts, _m = sheet_pdf(buf.getvalue(), bom, frame, leads=leads)
-    assert len(texts) == 3  # picture, BOM, leads
+    assert len(texts) == 2  # the picture with its short BOM under it (VIS4-25), the leads
     words = _pdf_words(data)
     # a PDF string escapes its brackets: Brown \(BN\)
     assert LEADS_HEAD[0].split()[0] in words and r"Brown \(BN\)" in words
