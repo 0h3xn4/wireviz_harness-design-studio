@@ -9,9 +9,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QStringListModel, Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
+    QCompleter,
     QFileDialog,
     QFormLayout,
     QLabel,
@@ -66,6 +67,23 @@ def library_text(folder: Path | None) -> str:
         more = S.N_IMPORTS.format(n=len(imports)) if len(imports) > 1 else ""
         text += S.LAST_IMPORT.format(file=last["file"], sha=last["sha256"][:12], more=more)
     return text
+
+
+def value_hint(target: str) -> str:
+    """What the key `FILE.KEY` takes, as its check says it (for `plan.label_format` the named
+    formats with an example text each, R100); "" for a key without a check."""
+    from hds.config import settable
+
+    name, _dot, key = target.partition(".")
+    check = settable(name).get(key) if name else None
+    return S.VALUE_HINT.format(what=check.what) if check is not None else ""
+
+
+def value_choices(target: str) -> list[str]:
+    """The named values that the value field offers as you type (the label formats)."""
+    from hds.config import LABEL_FORMATS
+
+    return list(LABEL_FORMATS) if target == "plan.label_format" else []
 
 
 def _config_module() -> Any:
@@ -148,6 +166,8 @@ class ConfigDialog(Dialog):
         self.value = QLineEdit()
         self.value.setPlaceholderText(S.VALUE_PLACEHOLDER)
         self.value.setAccessibleName(S.VALUE)
+        self.choices = QStringListModel(self.value)  # the named values of the key, as you type
+        self.value.setCompleter(QCompleter(self.choices, self.value))
         self.source = QLineEdit()  # `_sources.<key>`: where the value comes from (G6)
         self.source.setPlaceholderText(S.SOURCE_PLACEHOLDER)
         self.source.setAccessibleName(S.SOURCE)
@@ -157,6 +177,8 @@ class ConfigDialog(Dialog):
         form.addRow(S.VALUE, self.value)
         form.addRow(S.SOURCE, self.source)
         self.box.addLayout(form)
+        self.hint = note_label()  # what the chosen key takes, with examples
+        self.box.addWidget(self.hint)
         self.set_button = QPushButton(S.SET)
         self.set_button.setToolTip(S.SET_TIP)
         self.unset_button = QPushButton(S.UNSET)
@@ -241,6 +263,8 @@ class ConfigDialog(Dialog):
         folder = self.folder.folder()
         key = self.key.currentText()
         self.value.setText(_value_text(current_value(folder, key)))
+        self.hint.setText(value_hint(key))
+        self.choices.setStringList(value_choices(key))
         source = source_target(key)
         self.source.setEnabled(source is not None)
         self.source.setText(str(current_value(folder, source) or "") if source else "")

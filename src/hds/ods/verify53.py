@@ -20,6 +20,7 @@ import re
 import string
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from fractions import Fraction
 from itertools import groupby
 from typing import Any
@@ -507,6 +508,99 @@ def _link_of(view: HarnessView, c: ConnectorView) -> str:
     return link if isinstance(link, str) else ""
 
 
+LABEL_FORMATS = (
+    "sidecar", "harness_device_connector", "type_harness_device_connector",
+    "mpn_harness_device_connector",
+)  # fmt: skip
+LABEL_FIELDS = ("harness", "device", "connector", "id", "type", "label", "mpn", "no")
+
+
+def _plan_value(view: HarnessView, key: str) -> Any:
+    f = view.config.file("plan")
+    return f.data.get(key) if f.present and not f.placeholder else None
+
+
+def _label_fields(fmt: object) -> list[str] | None:
+    """The fields of a pattern of the team, None for anything else (as `plan.json` allows)."""
+    if not isinstance(fmt, str) or not fmt.strip() or "\n" in fmt or fmt in LABEL_FORMATS:
+        return None
+    try:
+        parts = list(string.Formatter().parse(fmt))
+    except ValueError:
+        return None
+    names = [n for _t, n, _s, _c in parts if n is not None]
+    if not names or any(n not in LABEL_FIELDS for n in names):
+        return None
+    if any(spec or conv for _t, n, spec, conv in parts if n is not None):
+        return None
+    return names
+
+
+def _open_on_purpose(view: HarnessView, c: ConnectorView) -> str:
+    """The field `no`: "no SGND" for each signal of `label_not_connected` on a pin of `c` with no
+    wire, in pin order, once, joined by ", "."""
+    patterns = _plan_value(view, "label_not_connected")
+    if not isinstance(patterns, list) or not patterns:
+        return ""
+    ends = {
+        (cid, pin)
+        for w in view.wires()
+        for cid, pin in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin))
+    }
+    seen: list[str] = []
+    for pin in c.pins:
+        sig = c.signals.get(pin, "")
+        if not sig or (c.id, pin) in ends or sig in seen:
+            continue
+        if any(isinstance(p, str) and fnmatchcase(sig, p) for p in patterns):
+            seen.append(sig)
+    return ", ".join("no " + sig for sig in seen)
+
+
+def _mpn_of(view: HarnessView, c: ConnectorView) -> str:
+    """The MPN of a connector: its WireViz `mpn`, else the `part_number` of its `part_id` in a
+    reviewed `parts.json`, else ""."""
+    own = _flat(getattr(view.harness.connectors[c.id], "mpn", None))
+    if own:
+        return own
+    f = view.config.file("parts")
+    parts = f.data.get("parts") if f.present and not f.placeholder else None
+    entry = parts.get(c.meta.part_id or "") if isinstance(parts, dict) and c.meta.part_id else None
+    number = entry.get("part_number") if isinstance(entry, dict) else None
+    return _flat(number) if isinstance(number, (str, int, float)) else ""
+
+
+def label_of(view: HarnessView, c: ConnectorView) -> str:
+    """The label of a connector as the plan must show it, "" when its format gives none; worked
+    out again from `plan.json` (the check of the Labels sheet, the headings and the harness
+    sheet). Without a format: the typed label, else the MPN form (R100)."""
+    fmt = _plan_value(view, "label_format")
+    names = _label_fields(fmt)
+    if names is None and fmt not in LABEL_FORMATS:
+        fmt = None  # no format, or one that is not allowed: the default
+    m = c.meta
+    device, plug = m.mates_device or m.mates_harness, m.mates_connector
+    if names is not None:
+        assert isinstance(fmt, str)
+        values = {
+            "harness": view.name, "device": device or TO_FILL, "connector": plug or TO_FILL,
+            "id": c.id, "type": c.type or TO_FILL, "label": m.label or TO_FILL,
+            "mpn": _mpn_of(view, c) or TO_FILL,
+            "no": _open_on_purpose(view, c) if "no" in names else "",
+        }  # fmt: skip
+        return fmt.format(**values).rstrip()
+    if fmt == "sidecar" or (fmt is None and m.label):
+        return m.label or ""
+    if not device and not plug:
+        where = f"{view.name}:{c.id}"
+    else:
+        where = ":".join((view.name, device or TO_FILL, plug or TO_FILL))
+    if fmt == "harness_device_connector":
+        return where
+    front = c.type if fmt == "type_harness_device_connector" else _mpn_of(view, c)
+    return f"{front or TO_FILL} [{where}]"
+
+
 def _match_key(v: Value) -> tuple[int, Value]:
     return (0, v.casefold()) if isinstance(v, str) else (1, v)
 
@@ -820,7 +914,10 @@ class _HarnessSheet:
             e.set(row + 4, 5, con.description, _far_ref(con.want.name, 10, 1))
         e.set(row + 3, 7, "Harness Side")
         typ = " ".join(x for x in (c.type, c.subtype) if x) or TO_FILL
-        if con is not None and mate is not None:
+        label = label_of(view, c)
+        if label:
+            e.set(row + 4, 7, label)
+        elif con is not None and mate is not None:
             e.set(
                 row + 4, 7, f"{typ} [{view.name}:{mate.device}:{mate.plug}]",
                 '"' + (typ + " [").replace('"', '""') + '"&[.N6]&":"&'

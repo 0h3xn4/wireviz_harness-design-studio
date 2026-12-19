@@ -77,9 +77,11 @@ search boxes and the column headings) repeated at the top of every page:
   wire of the harness has an EMC class, the last column *EMC class* gives the class of each wire
   end (`to fill in` for a wire without one; empty on the harness and connector rows); else it is
   not there. The connector label follows the label format of
-  `config/plan.json` (`hds.config.label_format`): the sidecar `label`, or
-  HARNESS:DEVICE:DEVICE CONNECTOR (`W001:MTQ1:J01`), or the WireViz type before that
-  (`CONN-EX-25 [H1:CDH:J3]`). The heading of a connector block shows it.
+  `config/plan.json` (`hds.config.label_format`): by default the sidecar `label` when one is
+  typed, else the MPN before HARNESS:DEVICE:DEVICE CONNECTOR (`EX-MD25S-01 [H1:CDH:J3]`); or the
+  sidecar `label` only, or HARNESS:DEVICE:DEVICE CONNECTOR (`W001:MTQ1:J01`), or the WireViz type
+  or the MPN before that (`CONN-EX-25 [H1:CDH:J3]`), or the team's pattern. The heading of a
+  connector block shows it, and so does the harness sheet of the 5.3 layout.
 - *Test*: the tests of each net (the wires joined at connector pins and at splices; a splice or
   a solder joint is one node, inside the insulation, so it is not probed): a continuity test from
   the first pin of the net to each other connector pin, with the wires on the way; an open end
@@ -141,7 +143,16 @@ from typing import Any
 from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
 from hds.budget import NOT_COUNTED, MassLine, harness_budget
 from hds.colours import COLOUR_HEX
-from hds.config import KINDS_DIR, LABEL_FORMATS, OUTPUT_FILES, format_label, label_format
+from hds.config import (
+    KINDS_DIR,
+    OUTPUT_FILES,
+    connector_label_text,
+    label_format,
+    label_mpn,
+    label_not_connected,
+    label_pattern_fields,
+    not_connected_text,
+)
 from hds.drc import DrcReport, items_with_reqs, run_drc
 from hds.files import atomic_write_bytes
 from hds.meta import ConnectorMeta
@@ -582,35 +593,41 @@ def _sheet(
 
 
 def connector_label(view: HarnessView, c: ConnectorView) -> str | None:
-    """The label of a connector in the label format of the config: the sidecar `label` (None
-    when there is none); or HARNESS:DEVICE:DEVICE CONNECTOR, `to fill in` for the one of the two
-    that is missing (an inline connector names the harness it plugs into in place of the device,
-    sidecar `mates_harness`), and HARNESS:ID for a connector that plugs into nothing; or, with
-    `type_harness_device_connector`, the WireViz type before that in brackets
-    (`CONN-EX-25 [H1:CDH:J3]`, `to fill in` for a connector without a type); or the pattern of
-    the team (`{harness}-{device}/{connector}`), `to fill in` for each field without a value."""
+    """The label of a connector in the label format of the config (`hds.config.label_format`,
+    `connector_label_text`): by default the sidecar `label` when one is typed, else
+    `MPN [HARNESS:DEVICE:DEVICE CONNECTOR]` (R100); `sidecar`: the sidecar `label` (None when
+    there is none); HARNESS:DEVICE:DEVICE CONNECTOR, `to fill in` for the one of the two that is
+    missing (an inline connector names the harness it plugs into in place of the device, sidecar
+    `mates_harness`), and HARNESS:ID for a connector that plugs into nothing; with
+    `type_harness_device_connector` or `mpn_harness_device_connector` the WireViz type or the
+    MPN before that in brackets (`CONN-EX-25 [H1:CDH:J3]`, `to fill in` when it is not given);
+    or the pattern of the team (`{harness}-{device}/{connector}`), `to fill in` for each field
+    without a value. The MPN is the WireViz `mpn`, else the `part_number` of the sidecar
+    `part_id` in a reviewed `parts.json`."""
     m = c.meta
     fmt = label_format(view.config)
-    if fmt == LABEL_FORMATS[0]:
-        return m.label or None
-    device = m.mates_device or m.mates_harness
-    if fmt not in LABEL_FORMATS:
-        values = {
-            "harness": view.name,
-            "device": device or TO_FILL,
-            "connector": m.mates_connector or TO_FILL,
-            "id": c.id,
-            "type": c.type or TO_FILL,
-            "label": m.label or TO_FILL,
+    no = ""
+    patterns = label_not_connected(view.config)
+    if patterns and "no" in (label_pattern_fields(fmt) or ()):
+        wired = {
+            pin
+            for w in view.wires()
+            for cid, pin in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin))
+            if cid == c.id and pin is not None
         }
-        return format_label(fmt, values)
-    if not device and not m.mates_connector:
-        place = f"{view.name}:{c.id}"
-    else:
-        place = f"{view.name}:{device or TO_FILL}:{m.mates_connector or TO_FILL}"
-    if fmt == LABEL_FORMATS[2]:
-        return f"{c.type or TO_FILL} [{place}]"
-    return place
+        no = not_connected_text(patterns, c.pins, c.signals, wired)
+    wv = view.harness.connectors.get(c.id)
+    values = {
+        "harness": view.name,
+        "device": m.mates_device or m.mates_harness,
+        "connector": m.mates_connector,
+        "id": c.id,
+        "type": c.type,
+        "label": m.label,
+        "mpn": label_mpn(getattr(wv, "mpn", None), m.part_id, _parts(view)),
+        "no": no,
+    }
+    return connector_label_text(fmt, values)
 
 
 def mates_text(m: ConnectorMeta) -> str:

@@ -26,7 +26,14 @@ from hds.adapter import HarnessError, ToolFormatError, config_for
 from hds.block_harness import name_series, next_names, taken_names
 from hds.block_tie import KEY as TIE_KEY
 from hds.blocks import FILE_NAME as BLOCKS_FILE
-from hds.config import ConfigError, project_types, reviewed_parts, role_map
+from hds.config import (
+    ConfigError,
+    label_format,
+    label_not_connected,
+    project_types,
+    reviewed_parts,
+    role_map,
+)
 from hds.files import FileLock, LockInfo, disk_message
 from hds.gui import strings as S
 from hds.gui import tool_import_gui, untitled, window_base
@@ -34,6 +41,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.edit_dialogs import NewHarnessDialog
+from hds.gui.harness_canvas import LabelRule
 from hds.gui.icons import icon
 from hds.gui.inspector import set_connector_meta, set_harness_meta
 from hds.gui.start_card import OPEN_ERRORS, recent_name, recent_text
@@ -380,22 +388,28 @@ class FileCommands(WindowBase):
         lock = self._free_lock(p)
         if lock is False:
             return False
+        # the canvas draws the file once, with the labels of its own config folder (R100)
+        self.canvas.hold()
         try:
-            self.store.open(p)
-        except ToolFormatError:  # a harness of the tool format: import it (nothing is changed)
-            return tool_import_gui.open_tool_harness(self, p)
-        except OSError as exc:
-            error = disk_message(exc, p, writing=False)
-            self.show_error(S.CANNOT_OPEN.format(name=p.name, error=error))
-            return False
-        except OPEN_ERRORS as exc:
-            self.show_error(S.CANNOT_OPEN.format(name=p.name, error=exc))
-            return False
-        self._hold(lock if not self.store.read_only else None)
-        self.save_hint = None
-        self.untitled.drop()
-        self.recent.add(p)
-        self.set_config_dir(self.config_next_to(p))  # D7: never the folder of another harness
+            try:
+                self.store.open(p)
+            except ToolFormatError:  # a harness of the tool format: import it (nothing changes)
+                self.canvas.release()
+                return tool_import_gui.open_tool_harness(self, p)
+            except OSError as exc:
+                error = disk_message(exc, p, writing=False)
+                self.show_error(S.CANNOT_OPEN.format(name=p.name, error=error))
+                return False
+            except OPEN_ERRORS as exc:
+                self.show_error(S.CANNOT_OPEN.format(name=p.name, error=exc))
+                return False
+            self._hold(lock if not self.store.read_only else None)
+            self.save_hint = None
+            self.untitled.drop()
+            self.recent.add(p)
+            self.set_config_dir(self.config_next_to(p))  # D7: never another harness's folder
+        finally:
+            self.canvas.release()
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.fit()
         if self.store.read_only:
@@ -731,10 +745,14 @@ class FileCommands(WindowBase):
             config = config_for(self.config_dir, self.store.doc.meta)  # the files of its kind
             self.parts = dict(reviewed_parts(config))
             self.roles = role_map(config)
+            # the connector labels of the Harness tab, as the plan writes them (R100)
+            rule = LabelRule(label_format(config), self.parts, label_not_connected(config))
         except (ConfigError, OSError) as exc:
             self.parts = {}
             self.roles = {}
+            rule = None
             self.show_message(S.PARTS_UNREADABLE.format(error=exc))
+        self.canvas.set_label_rule(rule)
         if (self.parts, self.roles, self.types) != old:  # the pickers and role hints change
             self.inspector.rebuild()
         self.add_connector_parts()
