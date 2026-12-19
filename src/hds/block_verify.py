@@ -57,7 +57,9 @@ two devices; one signal name carries at most one line, so `+28V_RTN` is the retu
 the supply, HF4-04): a line with no wire is the warning `link-line-missing`, which names the
 signal names it saw. A type without `lines`, a link that no harness builds yet and a harness
 without a wire between the two blocks (`not-wired`) are not checked. The lines are only compared:
-nothing is created from them.
+nothing is created from them. A model built only in part this way is not done (HF6-06): its state
+is `lines-missing` (`ModelState.missing` names the lines), and it counts as open and under "with
+a problem", as a link that is built but not complete.
 
 **Redundant pairs** (roadmap R72): two links that the diagram marks as a redundant pair
 (`redundant_with`) give the warning `redundant-shared` when, for one model, both are built in the
@@ -114,8 +116,15 @@ VERIFY_VERSION = 1
 ANY = "any"  # the model of a link to an EGSE, GSE or facility block: one harness of any kind
 DONE, OPEN, PROBLEM = "done", "open", "problem"
 STARTED = "started"  # harnesses that join the two blocks with no wire yet (HF5-02)
+LINES_MISSING = "lines-missing"  # built without a wire for some lines of the type (HF6-06)
 NO_WIRE_YET = "no wire yet"
+LINES_MISSING_TEXT = "lines missing: {lines}"
 _IGNORED = re.compile(r"[\s_-]+")
+
+
+def missing_text(lines: Sequence[str]) -> str:
+    """`lines missing: TX-, RX+`: the mark of a link built without some of its lines (HF6-06)."""
+    return LINES_MISSING_TEXT.format(lines=", ".join(lines))
 
 
 def same_name(a: str | None, b: str | None) -> bool:
@@ -143,14 +152,24 @@ def connector_names(names: Sequence[str | None]) -> str:
 class ModelState:
     """The state of a planned interface for one model (`ANY` for a link to a non-flight
     block): `done` with the harnesses that implement it, `started` with harnesses that have no
-    wire between its blocks yet, or `open`. `connectors`: the box
+    wire between its blocks yet, `lines-missing` with harnesses that lack a wire for some lines
+    of the interface type (HF6-06), `problem` or `open`. `connectors`: the box
     connectors of the harnesses at the from end and at the to end of the interface (empty while
-    no harness builds it)."""
+    no harness builds it). `missing`: (harness, lines) of a `lines-missing` state."""
 
     model: str
     state: str
     harnesses: tuple[str, ...] = ()
     connectors: Ends = ((), ())
+    missing: tuple[tuple[str, tuple[str, ...]], ...] = ()
+
+    @property
+    def lines_missing(self) -> tuple[str, ...]:
+        """The lines that some harness of the state has no wire for, each once."""
+        return tuple(dict.fromkeys(x for _h, lines in self.missing for x in lines))
+
+    def missing_of(self, harness: str) -> tuple[str, ...]:
+        return next((lines for h, lines in self.missing if h == harness), ())
 
     def ends_text(self, i: Interface) -> str:
         """The box connectors at both ends, `OBC J2 - Payload J1` ("" when there are none)."""
@@ -172,6 +191,8 @@ class ModelState:
             return f"{self.model}: problem" + (f" ({names})" if names else "")
         if self.state == STARTED:
             return f"{self.model}: {names} ({NO_WIRE_YET})"
+        if self.state == LINES_MISSING:
+            return f"{self.model}: {names} ({missing_text(self.lines_missing)})"
         return f"{self.model}: {names}"
 
     def data(self) -> dict[str, Any]:
@@ -181,6 +202,7 @@ class ModelState:
             "state": self.state,
             "harnesses": list(self.harnesses),
             "connectors": {"from": list(a), "to": list(b)},
+            **({"missing": list(self.lines_missing)} if self.missing else {}),
         }
 
 
@@ -226,13 +248,13 @@ class Planned:
         return bool(self.problems)
 
     def problem_count(self, model: str | None = None) -> int:
-        """The states with a problem among those shown for `model`; 1 when the interface has an
-        error that no state holds (`kind-not-model`: the kind is no needed model) and `model`
-        shows it at all."""
+        """The states with a problem among those shown for `model` (a link built without some
+        of its lines too, HF6-06); 1 when the interface has an error that no state holds
+        (`kind-not-model`: the kind is no needed model) and `model` shows it at all."""
         shown = self.shown(model)
-        held = sum(s.state == PROBLEM for s in shown)
+        held = sum(s.state in (PROBLEM, LINES_MISSING) for s in shown)
         if self.problem and shown and not any(s.state == PROBLEM for s in self.states):
-            return 1
+            return max(held, 1)
         return held
 
     def shown(self, model: str | None) -> tuple[ModelState, ...]:
@@ -273,8 +295,8 @@ class Verification:
     def counts(self, model: str | None = None) -> tuple[int, int]:
         """(done, open) over the states of all planned interfaces (of `model` only, when given;
         a link to a non-flight block counts for every model). A problem is not done: it counts
-        as open (`problems` counts it). A started link (no wire yet) is neither: `started`
-        counts it (HF5-02)."""
+        as open (`problems` counts it), and so does a link built without some of its lines
+        (HF6-06). A started link (no wire yet) is neither: `started` counts it (HF5-02)."""
         done = opened = 0
         for p in self.planned:
             for s in p.shown(model):
@@ -743,7 +765,18 @@ def _with_lines(
         return p, []
     checks = _line_checks(diagram, i, lines, p.harnesses, pins, views_of)
     found = [line_finding(i, c) for c in checks if c.missing]
-    return replace(p, lines=lines, line_checks=checks), found
+    short_of = {c.harness: c.missing for c in checks if c.missing}
+    states = tuple(_lines_missing(s, short_of) for s in p.states)
+    return replace(p, lines=lines, line_checks=checks, states=states), found
+
+
+def _lines_missing(s: ModelState, short_of: dict[str, tuple[str, ...]]) -> ModelState:
+    """`s`, a done state whose harnesses lack the wire of a line, as `lines-missing` (HF6-06):
+    one wire of a four-line bus does not build the link."""
+    missing = tuple((h, short_of[h]) for h in s.harnesses if h in short_of)
+    if s.state != DONE or not missing:
+        return s
+    return replace(s, state=LINES_MISSING, missing=missing)
 
 
 def link_lines(
@@ -1023,6 +1056,7 @@ def _state_text(states: Sequence[ModelState], several: bool) -> str:
         what = {
             DONE: names,
             STARTED: f"{names} ({NO_WIRE_YET})",
+            LINES_MISSING: f"{names} ({missing_text(st.lines_missing)})",
             OPEN: "not built yet",
             PROBLEM: "problem",
         }[st.state]
@@ -1047,7 +1081,7 @@ def link_status(
             out[iid] = LinkStatus(NOT_NEEDED, "", light)
             continue
         several = model is None and len(states) > 1
-        bad = any(s.state == PROBLEM for s in states) or (
+        bad = any(s.state in (PROBLEM, LINES_MISSING) for s in states) or (
             p.problem and not any(s.state == PROBLEM for s in p.states)
         )
         if bad:
@@ -1065,7 +1099,7 @@ def _shown_ends(states: Sequence[ModelState]) -> tuple[str, str]:
     every one is built with the same connectors (with All models and models that use other
     connectors, or one not built yet, none)."""
     ends = {s.connectors for s in states}
-    if len(ends) != 1 or any(s.state != DONE for s in states):
+    if len(ends) != 1 or any(s.state not in (DONE, LINES_MISSING) for s in states):
         return "", ""
     a, b = ends.pop()
     return connector_names(a), connector_names(b)
