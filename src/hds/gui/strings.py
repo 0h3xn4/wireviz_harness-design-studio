@@ -1424,6 +1424,10 @@ EXPORT_WROTE_NO_PROVENANCE: Final = "Exported {n} outputs to {folder}. No proven
 EXPORT_SAVED_FIRST: Final = "Saved {name} first."
 EXPORT_KEPT_PLAN: Final = "Kept the old plan with its {n} written test result(s) as {name}."
 EXPORT_KEPT_CHANGED: Final = "Kept the old plan (changed after the export) as {name}."
+EXPORT_PLAN_KEPT: Final = (
+    "Plan kept: {name} stays as people filled it in ({n} written test result(s)); the harness "
+    "did not change since it was made."
+)
 EXPORT_COPIED: Final = "Wrote the harness file {name} into the folder."
 EXPORT_NOT_DONE: Final = "Not done: {step}"
 EXPORT_SOME_FAILED: Final = "Export: some steps failed."
@@ -2287,9 +2291,12 @@ FACE_SIDES: Final = {
     "wire_side": "Wire side",
 }
 FACE_INSERTS: Final = {"pin": "pin insert", "socket": "socket insert"}
-FACE_TITLE: Final = "{side} · {cid} ({insert})"
+# the title names the connector and its insert; the side is the View choice above it (VIS4-26)
+FACE_TITLE: Final = "{cid} ({insert})"
 # the subtype names no insert (TPL-09): no own face and no wire side can be told
-FACE_TITLE_UNKNOWN: Final = "{side} · {cid} (insert not known: set the subtype)"
+FACE_TITLE_UNKNOWN: Final = "{cid} (insert not known: set the subtype)"
+# the accessible description of the picture: the side and the title
+FACE_DESCRIPTION: Final = "{side} · {title}"
 FACE_WIRE_SIDE_UNKNOWN: Final = (
     "The wire side needs the insert: set the subtype of the connector (female, socket, "
     "receptacle or F; male, pin, plug or M)."
@@ -2310,6 +2317,15 @@ FACE_SET_ROWS_TIP: Final = (
 )
 FACE_NOT_IN_ROWS: Final = "In no row: {pins}"
 FACE_LEGEND_NONE: Final = "no role or signal"
+# the role classes on the face, in the colours of the connection overview (VIS4-03)
+FACE_LEGEND_ROLES: Final = {
+    "power": "power (role)",
+    "return": "return (role)",
+    "signal": "signal (role)",
+    "shield": "shield (role)",
+}
+# the signal names past the end of the face palette: one entry (point at a pin for its signal)
+FACE_LEGEND_OTHER: Final = "other signals: {names}"
 FACE_LEGEND_HOLLOW: Final = "hollow: no wire"
 
 # ---- the connection overview of the Harness tab (roadmap R102) ---------------------------------
@@ -2333,6 +2349,8 @@ FACE_TIP_PIN: Final = "Pin {pin}"
 FACE_TIP_SIGNAL: Final = "Signal: {signal}"
 FACE_TIP_ROLE: Final = "Role: {role}"
 FACE_TIP_ROLE_AUTO: Final = "Role: {role} (auto, from naming.json)"
+# the colour of a pin of a role class, as in the connection overview (VIS4-03)
+FACE_TIP_CLASS: Final = "Colour: {klass}, the role class of its net, as in the overview"
 FACE_TIP_END: Final = "Far end: {end} ({wire})"
 FACE_TIP_NO_WIRE: Final = "No wire"
 FACE_TIP_CLICK: Final = "Click: select the pin on the Harness tab. Ctrl+click: add it."
