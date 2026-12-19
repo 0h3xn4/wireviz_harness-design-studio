@@ -124,6 +124,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Types of the project…",
             "Team standards…",
             "Requirements…",
+            "Parts of the project…",
         ],
         "Help": ["Find command…", "User manual", "About"],
     }

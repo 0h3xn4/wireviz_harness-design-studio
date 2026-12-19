@@ -513,6 +513,43 @@ class DialogCommands(EditCommands):
             dialog.reload()  # the file can have changed since the window was open
         return dialog
 
+    def show_project_parts(self) -> Dialog | None:
+        """Design > Parts of the project… (R99): the part numbers in use in the harnesses of the
+        project folder of the open harness, and their replacement in all of them
+        (`hds.gui.project_parts_dialog`). The window reads the folder again each time it is
+        shown; the open harness counts as it is now."""
+        from hds.gui.project_parts_dialog import ProjectPartsDialog
+
+        folder = self.project_folder()
+        if folder is None:
+            folder = self.ask_project_folder()
+            if folder is None:
+                self.show_message(S.PPARTS_NO_FOLDER)
+                return None
+        chosen = Path(folder)
+        old = self.dialogs.get("project_parts")
+        if isinstance(old, ProjectPartsDialog) and old.folder() != chosen:
+            old.close()
+            del self.dialogs["project_parts"]
+
+        def make() -> Dialog:
+            d = ProjectPartsDialog(self.store, lambda: self.project_folder() or chosen, self)
+            d.replaced.connect(self._parts_replaced)
+            return d
+
+        fresh = "project_parts" not in self.dialogs
+        dialog = self._dialog("project_parts", make)
+        if isinstance(dialog, ProjectPartsDialog) and not fresh:
+            dialog.reload()
+        return dialog
+
+    def _parts_replaced(self) -> None:
+        """Harness files of the project were written by Parts of the project…: the System tab
+        reads the harnesses again for the status."""
+        editor = self.system.editor
+        if editor is not None and self.system.folder is not None:
+            editor.harnesses_changed()
+
     def requirement_followed(self, changes: list[project_rename.Change]) -> None:
         """Design > Requirements… renamed an ID in files of the project (or took it back,
         HF2-15). The sidecar of the open harness: saved work is read again, unsaved work gets

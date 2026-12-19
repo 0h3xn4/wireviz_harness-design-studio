@@ -455,6 +455,14 @@ def generic_first(parts: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]
     return dict(sorted(parts.items(), key=lambda kv: (not is_generic(kv[1]), kv[0])))
 
 
+def generic_numbers(parts: dict[str, dict[str, Any]]) -> tuple[set[str], set[str]]:
+    """The part IDs and the part numbers of the generic parts of `parts` (R99: what the parts
+    list, the rule `part-generic` and the replacement look for)."""
+    ids = {pid for pid, rec in parts.items() if is_generic(rec)}
+    numbers = {str(parts[p].get("part_number") or "").strip() for p in ids}
+    return ids, numbers - {""}
+
+
 def wireviz_part(pid: str, rec: dict[str, Any] | None) -> dict[str, str]:
     """The WireViz part fields that a pick of part `pid` writes into a harness: `pn` the part
     ID (the team's own number, as the IPN of InvenTree), `mpn` its part number and

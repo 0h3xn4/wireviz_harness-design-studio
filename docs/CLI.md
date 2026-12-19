@@ -20,6 +20,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio verify](#harness-design-studio-verify)
 - [harness-design-studio schema](#harness-design-studio-schema)
 - [harness-design-studio library](#harness-design-studio-library)
+- [harness-design-studio parts](#harness-design-studio-parts)
 - [harness-design-studio import-tool](#harness-design-studio-import-tool)
 - [harness-design-studio blocks](#harness-design-studio-blocks)
 - [harness-design-studio rename-connector](#harness-design-studio-rename-connector)
@@ -128,6 +129,7 @@ Exit code: `0` when no open error remains. Warnings and not-checked rules do not
 
 - an open error (an error cannot be waived),
 - an open warning of `part-unapproved` (a part that is not approved, not in `parts.json`, or marked as unverified example data), `wire-end-open` (a loose wire end) or `connector-check-stale` (a check of a connector against its ICD that no longer matches it),
+- an open warning of a rule that the team lists in `plan.json` `release_blockers`, for example `["part-generic"]` (a generic part that is not replaced by the actual part yet). Without the key, only the rules above block,
 - a config file that the outputs read (`derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`, `colours.json`) and that is still a placeholder (`config-placeholder`) or does not exist in the config folder (`config-missing`): the tool has none of its values, so the rules that read it are not checked,
 - no config folder at all: one `config-missing` blocker with the target `config`.
 
@@ -502,9 +504,10 @@ harness-design-studio wires --project DIR [--export FILE] [--format {tsv,json}] 
 harness-design-studio wires --project DIR --since REV [--export FILE]
 harness-design-studio wires --project DIR --trace FILE [--config CONFIG]
 harness-design-studio wires --project DIR --mate DEVICE [--model MODEL] [--export FILE] [--force]
+harness-design-studio wires --project DIR --parts FILE [--model MODEL]
 ```
 
-Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision). With `--trace FILE`, it writes the requirement trace matrix of the folder: see [Requirement trace matrix](#requirement-trace-matrix). With `--mate DEVICE`, it writes the safe-to-mate sheet of one unit: see [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets).
+Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision). With `--trace FILE`, it writes the requirement trace matrix of the folder: see [Requirement trace matrix](#requirement-trace-matrix). With `--mate DEVICE`, it writes the safe-to-mate sheet of one unit: see [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets). With `--parts FILE`, it writes the parts list of the folder: see [The parts list of a project](#the-parts-list-of-a-project).
 
 | Option | Meaning |
 | --- | --- |
@@ -515,7 +518,8 @@ Imports or exports the wire list of a harness. You must give one of `--import` a
 | `--project DIR` | Write the connection list of the harnesses in the folder `DIR`: the box pins that they reach. Without `--export`, the list goes to the standard output as TSV. |
 | `--force` | With `--project --export` (and `--mate`). Replace a file whose sheet *Mate* or *Chain test* holds filled-in rows; the old file is kept first as `<stem>.results-<date>` next to it. See [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets). |
 | `--mate DEVICE` | With `--project` only. Write the safe-to-mate sheet of the device `DEVICE` (the exact name of the sidecar `mates_device`): to the standard output as TSV, or with `--export` to `.ods` (the one sheet *Mate*), `.tsv` or `.csv`. Not with `--format`, `--since` or `--trace` (code `2`). |
-| `--model MODEL` | With `--mate` only. Only the harnesses of that kind (`FM`, `EM`, `Flatsat`, ...) and those without a kind, for the bench of one unit; the `claimed:` lines and the code count only that kind. Default: all kinds, grouped by kind. |
+| `--parts FILE` | With `--project` only. Write the parts list of the folder to `.ods` (one sheet *Parts*), `.csv` or `.json`. See [The parts list of a project](#the-parts-list-of-a-project). |
+| `--model MODEL` | With `--mate` or `--parts` only. Only the harnesses of that kind (`FM`, `EM`, `Flatsat`, ...) and those without a kind, for the bench or the order of one unit; with `--mate`, the `claimed:` lines and the code count only that kind. Default: all kinds (with `--mate` grouped by kind). |
 | `--format {tsv,json}` | With `--project` only (else the code is `2`). Without `--export`: `tsv` (the default) writes the connection list to the standard output, `json` writes the interfaces (both levels) as JSON. With `--export`, the suffix of the file chooses the format; a `--format` that does not match it (`json` with a file that is not `.json`, `tsv` with a file that is not `.tsv`) gives code `2`. |
 
 ### Reading an .ods table
@@ -748,6 +752,32 @@ The `.json` file holds `format` (`hds-trace-matrix`), `format_version` (`1`), `f
 | `--config CONFIG` | The config folder whose `requirements.csv` lists the known requirement IDs. Default: `config/` in the folder `DIR`, when it exists. |
 
 The code is `0` when the matrix is written, `1` for a folder or a harness that cannot be read, a `system.blocks.yaml` that cannot be read, or a `requirements.csv` that cannot be read (the message names the line), and `2` for wrong use. Untraced requirements do not change the code: the rule `req-unknown` of `drc` warns about an unknown ID.
+
+### The parts list of a project
+
+```
+harness-design-studio wires --project harnesses --parts parts.ods
+harness-design-studio wires --project harnesses --parts parts-fm.csv --model FM
+```
+
+To order the connectors, cables and wires of a set of harnesses at once. `--parts FILE` reads every `.yml` file of the folder (not of its subfolders) and adds up the BOM rows that WireViz makes for each harness (the rows of its `.bom.tsv`) per part. A part is its manufacturer part number (WireViz `mpn`), else its own part number (WireViz `pn`, the part ID that a pick from the parts list writes), else the description as WireViz writes it (`Connector, D-sub 9, female, 9 pins`), and its unit. The quantities and units are those of WireViz: pieces, and the length unit of the cable. It writes nothing next to the harnesses.
+
+| Column | Meaning |
+| --- | --- |
+| Part number | The part, as above. |
+| Kind | `Connector`, `Cable`, `Wire` (a wire of a bundle) or `Item` (an additional component), from the WireViz row. |
+| Description | The description of the WireViz row. |
+| Manufacturer | The WireViz `manufacturer`. |
+| Qty | The quantity of all harnesses together; `at least 12.5` when a harness has a cable without a length (see *Length missing*). |
+| Unit | The unit of the WireViz row (empty for pieces). |
+| Harnesses | Each harness that uses the part, without `.yml`, with its quantity: `W101 (2), W104 (1)`. |
+| Harness kinds | The kinds of these harnesses (`FM`, `Bench`, `no kind`). |
+| Length missing | The harnesses whose cable has no length: they add 0 m, so too little would be ordered. |
+| Generic | `yes` for a generic part of the reviewed `parts.json` of the project (`config/parts.json`, or the file of the kind folder): by its part ID (WireViz `pn`, or the sidecar `part_id` of a connector of the row) or by its part number. Replace it with [`parts replace`](#harness-design-studio-parts) or **Design > Parts of the project…**. |
+
+The generic parts come first, then the rows by kind and part number. A part that the harnesses give in two units is two rows, and the summary names it. There is no spare factor and no rounding to pack sizes: the list holds what the harnesses hold. The last line on the standard output counts the part numbers, the harnesses and the generic parts, for example `29 part numbers in 14 harnesses; 4 generic`. The `.json` file holds `folder`, `model`, `harnesses` and `parts`: one object per row with `part`, `kind`, `description`, `manufacturer`, `mpn`, `pn`, `qty`, `at_least`, `unit`, `harnesses` (harness -> quantity), `harness_kinds`, `length_missing` and `generic`. The project report (**File > Project report…**) has the same list as its sheet *Parts*.
+
+`--parts` does not go with `--export`, `--since`, `--trace`, `--mate`, `--format` or `--config` (code `2`). The code is `0` when the list is written, `1` for a folder or a harness that cannot be read.
 
 ## harness-design-studio diff
 
@@ -1143,6 +1173,34 @@ Example (EXAMPLE data):
 ```
 harness-design-studio library import-templates templates --dir library
 ```
+
+## harness-design-studio parts
+
+```
+harness-design-studio parts replace OLD NEW --project DIR [--manufacturer M] [--pn PN] [--dry-run]
+```
+
+The BOM step of a project: replaces a part number in every harness of a folder, for example a generic part of the materials list (see [import-parts](#harness-design-studio-import-parts)) by the part that the buy chose. It lists the changes per harness first.
+
+| Option | Meaning |
+| --- | --- |
+| `action` | `replace`: the one action of the command. |
+| `OLD` | The part to replace, as the [parts list](#the-parts-list-of-a-project) names it: a WireViz `mpn`, a WireViz `pn` (a part ID) or a sidecar `part_id`. |
+| `NEW` | The actual part: a part ID of the reviewed `parts.json` of the harness, or else the manufacturer part number. |
+| `--project DIR` | The folder of the harnesses (its `.yml` files, not its subfolders). This option is necessary. |
+| `--manufacturer M` | The manufacturer to write into the WireViz `manufacturer`. |
+| `--pn PN` | The own part number to write into the WireViz `pn`. |
+| `--dry-run` | List the changes per harness and write nothing. |
+
+What changes, in each harness of the folder:
+
+- Each connector and cable whose WireViz `mpn` or `pn` is `OLD` (also one element of the list of a bundle), each connector whose sidecar `part_id` is `OLD` and each wire whose sidecar `part_id` is `OLD`.
+- When `NEW` is a part ID of `parts.json`: the WireViz `pn` becomes `NEW`, `mpn` and `manufacturer` those of the part (only what the part gives), and the sidecar `part_id` becomes `NEW`.
+- Else `NEW` is written as the WireViz `mpn`. A `pn` or `part_id` that was `OLD` is removed, because it named the old part. `manufacturer` and `pn` change only when you give `--manufacturer` or `--pn`.
+
+The command prints whether `NEW` is a part of `parts.json`, then for each harness that changes one line per change, for example `connector J1: mpn (not given) -> EX-MD09S` and `connector J1: sidecar part_id FS-GEN-MD09-F -> FS-MD09-F`, then a summary (`FS-GEN-MD09-F -> FS-MD09-F: 3 items in 2 harness(es)`). Without `--dry-run` it writes each harness that changes once: the `.yml` and its sidecar as one step, each old file kept as `.bak`, and prints `wrote W101.yml (the old file kept as .bak)`. A harness whose file or folder cannot be written is not touched and is named on the standard error stream with the reason; the other harnesses are still written. The Workbench does the same in **Design > Parts of the project…**, with one undo step for the open harness.
+
+The code is `0` when every harness that uses the part was written (or with `--dry-run` listed), `1` when a harness cannot be read or written, and `2` for wrong use (a folder that does not exist, an empty part number, `NEW` the same as `OLD`).
 
 ## harness-design-studio import-tool
 

@@ -509,6 +509,7 @@ CLI_COMMANDS = (
     "hds.cli.harness_commands",
     "hds.cli.wires_commands",
     "hds.cli.library_commands",
+    "hds.cli.parts_commands",
     "hds.cli.import_commands",
     "hds.cli.blocks_commands",
     "hds.cli.types_commands",
@@ -524,6 +525,7 @@ DIALOG_MODULES = (
     "hds.gui.report_dialog",
     "hds.gui.config_dialog",
     "hds.gui.project_export_dialog",
+    "hds.gui.project_parts_dialog",
 )
 # the longest module of the split, in lines (cli.py had 2,866 lines and dialogs.py 2,320)
 MAX_SPLIT_LINES = 900
@@ -583,6 +585,7 @@ def test_the_command_line_keeps_its_commands_and_names() -> None:
         "diff": "harness",
         "verify": "harness",
         "library": "library",
+        "parts": "parts",
         "import-tool": "import",
         "blocks": "blocks",
         "rename-connector": "blocks",

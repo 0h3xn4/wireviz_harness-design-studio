@@ -432,6 +432,14 @@ def _names(v: object) -> bool:
     return isinstance(v, list) and bool(v) and all(isinstance(x, str) and x.strip() for x in v)
 
 
+def _rule_ids(v: object) -> bool:
+    return (
+        isinstance(v, list)
+        and bool(v)
+        and all(isinstance(x, str) and re.fullmatch(r"[a-z0-9-]+", x) for x in v)
+    )
+
+
 def _bonding(v: object) -> bool:
     return v == "both_ends_backshell"
 
@@ -811,6 +819,13 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
         'a list of signal-name patterns (fnmatch, case matters), for example ["SGND*"]: the '
         "field {no} of a label names each such signal that is left open on purpose",
         {"type": "array", "minItems": 1, "items": TEXT},
+    ),
+    # R99: the rules whose open warnings block a release besides the shipped ones
+    # (`hds.drc.release.BLOCKING_RULES`), for example ["part-generic"]
+    ("plan", "release_blockers"): ValueCheck(
+        _rule_ids,
+        'a list of rule IDs whose open warnings block a release too, for example ["part-generic"]',
+        {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": r"^[a-z0-9-]+$"}},
     ),
     **{
         ("plan", key): ValueCheck(
@@ -1303,6 +1318,14 @@ def label_not_connected(config: Config) -> tuple[str, ...]:
     f = config.file("plan")
     v = f.values().get("label_not_connected") if f.usable else None
     return tuple(str(x) for x in v) if _names(v) and isinstance(v, list) else ()
+
+
+def release_blockers(config: Config) -> tuple[str, ...]:
+    """`plan.json` `release_blockers` (rule IDs whose open warnings block a release too, R99)
+    when a person has reviewed the file, else none."""
+    f = config.file("plan")
+    v = f.values().get("release_blockers") if f.usable else None
+    return tuple(str(x) for x in v) if _rule_ids(v) and isinstance(v, list) else ()
 
 
 def signal_colours(config: Config) -> dict[str, list[str]] | None:
