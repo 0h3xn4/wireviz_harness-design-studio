@@ -111,15 +111,15 @@ def test_a_joint_is_named_and_each_wire_after_it_has_its_own_row(joint_plan: byt
     c = cells_of(joint_plan, "jt")
     r1, r2, r3, r4 = (_head_row(c) + n for n in (1, 2, 3, 4))
     # pin 1: the segment to the joint, the joint, the segment after it, the far pin
-    assert [text(c, f"{col}{r1}") for col in "HKLN"] == ["1", "RD", "2", "1000"]
+    assert [text(c, f"{col}{r1}") for col in "HKLN"] == ["1", "Red (RD)", "2", "1000"]
     assert text(c, f"O{r1}") == "SJ1"
-    assert [text(c, f"{col}{r1}") for col in "PQRS"] == ["OG", "1", "200", "twisted TP1"]
+    assert [text(c, f"{col}{r1}") for col in "PQRS"] == ["Orange (OG)", "1", "200", "twisted TP1"]
     assert text(c, f"T{r1}") == "28V"
     assert (text(c, f"U{r1}"), formula(c, f"U{r1}")) == ("1", f"[.Q{r1}]")
-    assert (text(c, f"V{r1}"), text(c, f"Y{r1}")) == ("OG", "1")
+    assert (text(c, f"V{r1}"), text(c, f"Y{r1}")) == ("Orange (OG)", "1")
     # pin 2: the same joint, named on the first row of the run only
     assert text(c, f"O{r2}") == ""
-    assert [text(c, f"{col}{r2}") for col in "NPQRY"] == ["1000", "OG", "1", "200", "2"]
+    assert [text(c, f"{col}{r2}") for col in "NPQRY"] == ["1000", "Orange (OG)", "1", "200", "2"]
     # pin 3: no wire after the joint is left: the row names the joint, with no far end
     assert text(c, f"O{r3}") == "SJ1"
     assert [text(c, f"{col}{r3}") for col in "PQRUVY"] == [""] * 6
@@ -165,7 +165,7 @@ def test_a_wire_after_the_joint_that_no_row_takes_stays_a_further_wire(tmp_path:
     view = load_harness(yml)
     c = cells_of(plan_bytes(view), "fan")
     h = _head_row(c)
-    assert [text(c, f"{col}{h + 1}") for col in "HOPY"] == ["1", "SJ1", "RD", "1"]
+    assert [text(c, f"{col}{h + 1}") for col in "HOPY"] == ["1", "SJ1", "Red (RD)", "1"]
     further = [a for a, (t, _f) in c.items() if t == "W2:2"]
     assert len(further) == 1 and further[0].startswith("H")
     assert verify_plan(write_plan(view, tmp_path / "fan.ods"), view) == []
@@ -185,10 +185,10 @@ def test_used_cable_types_give_gauge_conductors_colours_wires_and_total(joint_pl
     }  # fmt: skip
     one, two = row + 2, row + 3
     assert [text(c, f"{col}{one}") for col in "IMOPQRT"] == [
-        "WIRE-EX-03", "0.25 mm²", "1", "OG", "2", "1", "400",
+        "WIRE-EX-03", "0.25 mm²", "1", "Orange (OG)", "2", "1", "400",
     ]  # fmt: skip
     assert [text(c, f"{col}{two}") for col in "IMOPQRT"] == [
-        "WIRE-EX-05", "0.5 mm²", "1", "RD", "3", "1", "3000",
+        "WIRE-EX-05", "0.5 mm²", "1", "Red (RD)", "3", "1", "3000",
     ]  # fmt: skip
     # used Connectors: Quantity and Remark in the columns of the template
     top = next(int(a[1:]) for a, (t, _f) in c.items() if t == "used Connectors")

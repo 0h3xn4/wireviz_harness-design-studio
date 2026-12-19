@@ -65,7 +65,7 @@ meta:connectors.*.label,flatsat/W201.meta.yaml,"Inspector, select a connector: L
 meta:connectors.*.reqs,flatsat/W204.meta.yaml,"Inspector, select a connector: Requirements (P2)",
 meta:connectors.*.joint,flatsat/W201.meta.yaml,"Insert > Add solder joint… (S1), or Treat as solder joint in the menu of a connector",
 meta:connectors.*.pigtail,flatsat/W104.meta.yaml,"Inspector, select a connector: Pigtail code (OBC J2: MIL-STD-681), or from the device in the library (Insert > Devices…); Apply pigtail colours in the Inspector or the menu of the connector; a new wire on a pin takes the colour of the pin",wires --import
-meta:connectors.*.pigtail_splice,flatsat/W104.meta.yaml,"Inspector, select a connector with a Pigtail code: Pigtail leads spliced to the harness wires (ADCS J2); the harness sheet of the plan then has the columns Pigtail lead next to each Color, and Apply pigtail colours keeps the wire colours",
+meta:connectors.*.pigtail_splice,flatsat/W104.meta.yaml,"Inspector, select a connector with a Pigtail code: Pigtail leads spliced (ADCS J2); the harness sheet of the plan then has the columns Pigtail lead next to each Color, and Apply pigtail colours keeps the wire colours",
 meta:connectors.*.plan_side,flatsat/W201.meta.yaml,"Inspector, select a connector: Plan side (SAS_OUT: near); the near end is the left of View > Connection overview and the near blocks of the harness sheet of the plan",
 meta:pins,flatsat/W101.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Direction, Level, Current, Role, Termination, Contact part, Function, Description, Shared, Notes",
 meta:pins.*.*.description,flatsat/W201.meta.yaml,"Inspector, select a pin (or the pin table of a connector): Description (SAS_OUT 2)",

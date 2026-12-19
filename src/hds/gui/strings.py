@@ -772,7 +772,7 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "reqs": "Requirements",
     "harness_reqs": "Harness requirements",
     "pigtail": "Pigtail code",
-    "pigtail_splice": "Pigtail leads spliced to the harness wires",
+    "pigtail_splice": "Pigtail leads spliced",
     "plan_side": "Plan side",
 }
 # the end of the harness of a connector in the plan and the connection overview (TPL-01)
