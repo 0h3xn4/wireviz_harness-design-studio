@@ -742,7 +742,47 @@ IO: dict[str, tuple[str, str]] = {
     "hds.ods.fit": ("A text, a column width", "The lines of a wrapped cell, the row height"),
     "hds.ods.odf": ("Sheets of cells", "An `.ods` file"),
     "hds.ods.layout53": ("`HarnessView`", "The sheets of the 5.3 layout of the plan"),
+    "hds.ods.layout53.base": (
+        "`HarnessView`",
+        "The words, columns, styles, legend of the 5.3 sheets; moved formulas, scales, revisions",
+    ),
+    "hds.ods.layout53.connector_sheets": (
+        "`HarnessView`",
+        "The box connectors, the two ends, the `CON_` sheets and the connector data",
+    ),
+    "hds.ods.layout53.sheet_frame": (
+        "`HarnessView`",
+        "The frame of the harness sheet: title, widths, lead and part tables, sums, reference",
+    ),
+    "hds.ods.layout53.harness_sheet": (
+        "`HarnessView`",
+        "The harness sheet: its pin rows and blocks",
+    ),
+    "hds.ods.layout53.cover_notes": (
+        "`HarnessView`",
+        "The sheets Cover, Change_Register and Notes, and all front sheets in order",
+    ),
     "hds.ods.plan": ("`HarnessView`, its `DrcReport`", "The harness plan (`.ods`)"),
+    "hds.ods.plan.base": (
+        "`HarnessView`",
+        "The words, columns and styles of the plan; cells, leads, open ends, row heights, breaks",
+    ),
+    "hds.ods.plan.wire_rows": (
+        "`HarnessView`",
+        "The connector label and heading; the rows of Production and Cut list",
+    ),
+    "hds.ods.plan.part_sheets": (
+        "`HarnessView`",
+        "The rows of Pin matrix, BOM, Budget, Pinout and Labels",
+    ),
+    "hds.ods.plan.net_sheets": (
+        "`HarnessView`",
+        "The nets; the rows of Test, Requirements and Workmanship",
+    ),
+    "hds.ods.plan.workbook": (
+        "`HarnessView`, its `DrcReport`",
+        "Review, Start here, Provenance and the whole plan (`.ods`)",
+    ),
     "hds.ods.results": (
         "`HarnessView`, its filled-in plan (`.ods`, sheet *Test*)",
         "The written test results (`12 of 40 written`) or why they are not counted",
@@ -770,6 +810,19 @@ IO: dict[str, tuple[str, str]] = {
         "The list of differences",
     ),
     "hds.ods.verify53": ("`HarnessView`", "What the sheets of the 5.3 layout must hold"),
+    "hds.ods.verify53.base": (
+        "`HarnessView`",
+        "The words, places and legend of the 5.3 sheets stated again; `Expect`",
+    ),
+    "hds.ods.verify53.ends_and_labels": (
+        "`HarnessView`",
+        "The `CON_` sheets, joined wires, two ends and connector label worked out again",
+    ),
+    "hds.ods.verify53.harness_rows": ("`HarnessView`", "What the harness sheet must hold"),
+    "hds.ods.verify53.cover_notes": (
+        "`HarnessView`",
+        "What Cover, Change_Register and Notes must hold, and all front sheets in order",
+    ),
     "hds.provenance": (
         "`HarnessView`, its input files; the outputs of an export",
         "The stamp (versions, input hashes), `<stem>.provenance.json`, the list of stale outputs",

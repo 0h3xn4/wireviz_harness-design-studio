@@ -26,7 +26,7 @@ from hds.harness_sides import harness_sides
 from hds.meta import ConnectorMeta, Meta, MetaError
 from hds.ods import plan_sides, used_connectors, verify_plan
 from hds.ods.plan import plan_bytes, start_body
-from hds.ods.verify53 import _two_ends
+from hds.ods.verify53.ends_and_labels import _two_ends
 from hds.overview import overview, sides
 from hds.yaml_writer import HarnessDoc
 

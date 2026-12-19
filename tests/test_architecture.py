@@ -90,7 +90,7 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
     "hds.clipboard": {"wireviz.wv_helper"},  # the arrows of a connection set
     # the colour codes with their hex values and names: the only reader of these private tables
     "hds.colours": {"wireviz.wv_colors"},
-    "hds.ods.plan": {"wireviz.wv_bom"},  # the BOM
+    "hds.ods.plan.part_sheets": {"wireviz.wv_bom"},  # the BOM
     "hds.ods.verify.wire_sheets": {"wireviz.wv_bom"},  # the BOM
     "hds.ods.verify.other_sheets": {"wireviz"},  # the version
     "hds.ods.verify.checking": {"wireviz"},  # the version
@@ -119,6 +119,10 @@ PUBLIC = {
     # the split modules of R108
     "hds.config": {"hds.config"},
     "hds.ods.verify": {"hds.ods.verify"},
+    # the split modules of R120
+    "hds.ods.plan": {"hds.ods.plan"},
+    "hds.ods.layout53": {"hds.ods.layout53"},
+    "hds.ods.verify53": {"hds.ods.verify53"},
 }
 CORE_FORBIDDEN = ("PySide6", "argparse", "hds.gui", "hds.cli")
 CORE = sorted(n for n in MODULES if C.layer(n) < C.layer("hds.cli"))
@@ -640,7 +644,8 @@ def test_python_m_hds_cli_runs_the_command_line() -> None:
 # and tool_import.py 2,069): each package is a chain of modules, lowest first. A module imports
 # only modules before it in its chain (so the first, the base, imports none of the package), the
 # package itself only re-exports their public names, and no module is longer than the split
-# limit. R108 split config.py (2,359 lines) and ods/verify.py (2,124) the same way.
+# limit. R108 split config.py (2,359 lines) and ods/verify.py (2,124) the same way, and R120
+# ods/layout53.py (2,062), ods/verify53.py (1,894) and ods/plan.py (1,796).
 SPLIT_PACKAGES = {
     "hds.block_outputs": (
         "base",
@@ -657,6 +662,15 @@ SPLIT_PACKAGES = {
     "hds.tool_import": ("reading", "building", "reimport_merge", "batch", "templates"),
     "hds.config": ("base", "labels", "value_checks", "library_config", "loading", "edits"),
     "hds.ods.verify": ("base", "wire_sheets", "other_sheets", "reading", "checking"),
+    "hds.ods.plan": ("base", "wire_rows", "part_sheets", "net_sheets", "workbook"),
+    "hds.ods.layout53": (
+        "base",
+        "connector_sheets",
+        "sheet_frame",
+        "harness_sheet",
+        "cover_notes",
+    ),
+    "hds.ods.verify53": ("base", "ends_and_labels", "harness_rows", "cover_notes"),
 }
 SPLIT_MODULES = [f"{p}.{m}" for p, chain in SPLIT_PACKAGES.items() for m in chain]
 
@@ -722,3 +736,23 @@ def test_no_module_of_a_split_package_has_the_name_of_a_name_it_exports(package:
 def test_no_module_of_the_r82_split_is_too_long(name: str) -> None:
     size = len(MODULES[name].read_text(encoding="utf-8").splitlines())
     assert size <= MAX_SPLIT_LINES, f"{name} has {size} lines: split it"
+
+
+def test_the_frame_of_the_harness_sheet_calls_no_method_of_its_rows() -> None:
+    """The harness sheet of the 5.3 layout is two layers (R120): _HarnessFrame (the state, title,
+    widths, lead and part tables, sums, reference) and _HarnessSheet on it (the pin rows and the
+    blocks). The frame calls only its own methods, so each layer stays under the split limit."""
+    from hds.ods.layout53 import harness_sheet, sheet_frame
+
+    frame, rows = sheet_frame._HarnessFrame, harness_sheet._HarnessSheet
+    assert rows.__mro__[1] is frame
+    tree = ast.parse(MODULES["hds.ods.layout53.sheet_frame"].read_text(encoding="utf-8"))
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == frame.__name__)
+    called = {
+        n.attr
+        for n in ast.walk(cls)
+        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "self"
+    }
+    own = set(vars(frame))
+    row_methods = {k for k, v in vars(rows).items() if callable(v)}
+    assert not called & (row_methods - own), sorted(called & (row_methods - own))

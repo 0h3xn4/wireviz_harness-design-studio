@@ -1,0 +1,382 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The sheets Review, Start here and Provenance, and the whole plan: `plan_workbook`,
+`plan_bytes` and `write_plan`."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from hds.adapter import HarnessView, snapshot
+from hds.drc import DrcReport, run_drc
+from hds.family_gaps import family_gaps, gaps_line
+from hds.files import atomic_write_bytes
+from hds.ods.odf import (
+    Cell,
+    Sheet,
+    Workbook,
+    column,
+    write_ods,
+)
+from hds.ods.plan.base import (
+    BOM,
+    BOM_SEARCH,
+    BOM_WIDTH,
+    BOM_WIDTHS,
+    BUDGET,
+    BUDGET_HEAD,
+    BUDGET_NOTE,
+    BUDGET_SEARCH,
+    BUDGET_WIDTHS,
+    CELL,
+    CONFIG_SET,
+    CUT_HEAD,
+    CUT_LIST,
+    CUT_NOTE,
+    CUT_SEARCHED,
+    CUT_WIDTHS,
+    EMC_CLASS,
+    EMC_CLASS_WIDTH,
+    ENDS_NOT_DECIDED,
+    FAMILY_GAPS_ROW,
+    FAMILY_GAPS_WHERE,
+    LABELS,
+    LABELS_HEAD,
+    LABELS_SEARCH,
+    LABELS_WIDTHS,
+    LEAD,
+    LEAD_AFTER,
+    LEAD_WIDTH,
+    LENGTH_NOTE,
+    MANUFACTURE,
+    MATRIX_SEARCH,
+    NOT_CHECKED_BY,
+    NOT_WIRED,
+    OPEN_VALUE_SHEETS,
+    OTHER_REASONS,
+    OTHER_VALUES,
+    PIN_MATRIX,
+    PIN_ROW,
+    PIN_ROW_WIDTH,
+    PINOUT,
+    PINOUT_HEAD,
+    PINOUT_SEARCH,
+    PINOUT_WIDTHS,
+    PLACEHOLDER,
+    PLAN_ENDS_ROW,
+    PLAN_ENDS_WHERE,
+    PRODUCTION,
+    PRODUCTION_HEAD,
+    PRODUCTION_SEARCHED,
+    PRODUCTION_WIDTHS,
+    PROVENANCE,
+    PROVENANCE_HEAD,
+    PROVENANCE_SEARCH,
+    PROVENANCE_WIDTHS,
+    REQUIREMENTS,
+    REQUIREMENTS_HEAD,
+    REQUIREMENTS_SEARCH,
+    REQUIREMENTS_WIDTHS,
+    REVIEW,
+    REVIEW_HEAD,
+    REVIEW_SEARCH,
+    REVIEW_WIDTHS,
+    RULE_COUNTS,
+    SEE_REVIEW,
+    SIDECAR_DATA,
+    START,
+    START_HEAD,
+    START_WIDTHS,
+    TEST,
+    TEST_HEAD,
+    TEST_SEARCH,
+    TEST_WIDTHS,
+    TO_FILL,
+    VALUES_FOR_MAKING,
+    WORKMANSHIP,
+    WORKMANSHIP_HEAD,
+    WORKMANSHIP_NOTE,
+    WORKMANSHIP_SEARCH,
+    WORKMANSHIP_WIDTHS,
+    WRAP_CELL,
+    Body,
+    Value,
+    _cells,
+    _not_splices,
+    _parts,
+    _sheet,
+    has_emc_class,
+    has_leads,
+    not_wired,
+    open_ends,
+)
+from hds.ods.plan.net_sheets import continuity_body, requirements_body, workmanship_body
+from hds.ods.plan.part_sheets import (
+    bom_extra,
+    bom_table,
+    budget_body,
+    contact_parts,
+    has_rows,
+    labels_body,
+    matrix_head,
+    pin_matrix_body,
+    pinout_body,
+)
+from hds.ods.plan.wire_rows import config_set, cut_list_body, production_body
+from hds.pin_rows import natural_key
+from hds.provenance import ROLES, TOOL_NAME, stamp
+
+
+def open_values(sheets: Sequence[tuple[Sheet, Sequence[str]]]) -> list[tuple[str, str, str]]:
+    """Each cell that reads `to fill in` below the column headings, as (sheet, cell, heading)."""
+    out = []
+    for sh, head in sheets:
+        first = (sh.repeat_rows or (0, 0))[1] + 1
+        for r in range(first, len(sh.rows)):
+            for c, cell in enumerate(sh.rows[r]):
+                if cell is not None and cell.value == TO_FILL:
+                    out.append((sh.name, f"{column(c)}{r + 1}", head[c]))
+    return out
+
+
+def sources(view: HarnessView) -> list[tuple[str, str]]:
+    """The ICD of each connector (not a splice), then the link of each part the harness names
+    (connector, wire and contact parts)."""
+    out = []
+    for c in _not_splices(view):
+        m = c.meta
+        icd = f"ICD: {m.icd_doc or TO_FILL} version {m.icd_version or TO_FILL}"
+        out.append((c.id, f"{icd}, link: {m.icd_link or TO_FILL}"))
+    named = {c.meta.part_id for c in view.connectors()}
+    named |= {w.meta.part_id for w in view.wires()}
+    named |= {part for part, _ in contact_parts(view)}
+    parts = _parts(view)
+    for pid in sorted((p for p in named if p), key=natural_key):
+        if pid not in parts:
+            out.append((pid, "part: not in a reviewed config/parts.json"))
+            continue
+        link = parts[pid].get("link")
+        out.append((pid, f"part link: {link if isinstance(link, str) and link else TO_FILL}"))
+    return out
+
+
+def review_body(
+    view: HarnessView, report: DrcReport, values: Sequence[tuple[str, str, str]]
+) -> Body:
+    rows: list[tuple[Value, ...]] = []
+    for f in report.findings:
+        rows.append((f.severity, f.target, f.rule_id, f.requirement, f.message))
+    for f in report.waived:
+        text = f"{f.message} Waived because: {f.waiver_reason}"
+        rows.append(("waived", f.target, f.rule_id, f.requirement, text))
+    for w in report.ignored_waivers:
+        text = f"{w.why} (reason given: {w.waiver.reason})"
+        rows.append(("waiver without effect", w.waiver.target, w.waiver.rule_id, "", text))
+    for n in report.not_checked:
+        rows.append(("not checked", "", n.rule_id, n.requirement, n.reason))
+    for sheet, cell, heading in values:
+        rows.append(("value to fill in", f"{sheet} {cell}", "", "", heading))
+    for item, text in sources(view):
+        rows.append(("source", item, "", "", text))
+    return [tuple(Cell(v, CELL) for v in row) for row in rows]
+
+
+def not_checked_groups(report: DrcReport) -> list[tuple[str, int]]:
+    """The rules not checked, counted by what would let them be checked: the config file that
+    the reason names (natural order), then data of the sidecar, then the other reasons."""
+    found: dict[str, int] = {}
+    for n in report.not_checked:
+        m = NOT_CHECKED_BY.search(n.reason)
+        key = m.group(0) if m else SIDECAR_DATA if "sidecar" in n.reason else OTHER_REASONS
+        found[key] = found.get(key, 0) + 1
+    files = sorted((k for k in found if k not in (SIDECAR_DATA, OTHER_REASONS)), key=natural_key)
+    return [(k, found[k]) for k in (*files, SIDECAR_DATA, OTHER_REASONS) if k in found]
+
+
+def start_body(
+    view: HarnessView,
+    report: DrcReport,
+    values: Sequence[tuple[str, str, str]],
+    sheets: Sequence[str] = OPEN_VALUE_SHEETS,
+    manufacture: frozenset[str] = MANUFACTURE,
+) -> Body:
+    """The open items; `sheets`: the sheets whose `to fill in` cells are counted, in order;
+    `manufacture`: the headings of the values that manufacture needs, counted first."""
+    ends = open_ends(view)
+
+    def count(of: Sequence[tuple[str, str, str]]) -> tuple[int, str]:
+        per_sheet = [(s, sum(1 for v in of if v[0] == s)) for s in sheets]
+        return len(of), ", ".join(f"{s} {n}" for s, n in per_sheet if n)
+
+    making = [v for v in values if v[2] in manufacture]
+    other = [v for v in values if v[2] not in manufacture]
+    counts = (
+        len(report.errors),
+        len(report.warnings),
+        len(report.waived),
+        len(report.ignored_waivers),
+        len(report.not_checked),
+    )
+    unwired = not_wired(view)
+    rows: list[tuple[Value, ...]] = [(ENDS_NOT_DECIDED, len(ends), ", ".join(ends))]
+    split = [f.target for f in report.findings if f.rule_id == "plan-ends"]
+    if split:  # the harness sheet cannot be trusted: said before the values to fill in
+        rows.append((PLAN_ENDS_ROW, len(split), PLAN_ENDS_WHERE.format(places=", ".join(split))))
+    rows.append((NOT_WIRED, len(unwired), ", ".join(f"{name} ({kind})" for kind, name in unwired)))
+    gaps = family_gaps(view)
+    if gaps:  # said where the person fills in values (R104 TPL-28)
+        rows.append((FAMILY_GAPS_ROW, len(gaps), FAMILY_GAPS_WHERE.format(gaps=gaps_line(gaps))))
+    rows += [
+        (VALUES_FOR_MAKING, *count(making)),
+        (OTHER_VALUES, *count(other)),
+    ]
+    rows += [(t, n, SEE_REVIEW if n else "") for t, n in zip(RULE_COUNTS, counts, strict=True)]
+    if report.not_checked:  # grouped by what would let the rules be checked
+        groups = "; ".join(f"{k}: {n}" for k, n in not_checked_groups(report))
+        rows[-1] = (RULE_COUNTS[-1], counts[-1], f"{groups}; {SEE_REVIEW}")
+    # the texts wrap (Where lists every sheet and file with open values, VIS4-13)
+    return [tuple(Cell(v, WRAP_CELL if isinstance(v, str) else CELL) for v in row) for row in rows]
+
+
+def provenance_body(view: HarnessView) -> Body:
+    """The versions, then one row per input file: its role, its name and its SHA-256."""
+    st = stamp(view)
+    rows: list[tuple[Value, ...]] = [
+        ("Made by", f"{TOOL_NAME} {st['tool_version']}", ""),
+        ("WireViz", f"WireViz {st['wireviz_version']}", ""),
+    ]
+    for i in st["inputs"]:
+        flag = PLACEHOLDER if i.get("placeholder") else ""
+        rows.append((ROLES[i["role"]], f"{i['file']}{flag}", i["sha256"]))
+    chosen = config_set(view)
+    if chosen is not None:
+        rows.append((CONFIG_SET, chosen, ""))
+    return [tuple(Cell(v, CELL) for v in row) for row in rows]
+
+
+# ---- the workbook -------------------------------------------------------------------------------
+
+
+def with_lead(
+    items: tuple[Any, ...], view: HarnessView, head: tuple[str, ...] | None = None
+) -> tuple[Any, ...]:
+    """The headings (or, with the headings `head`, the widths) of Production or Cut list with
+    the column Pigtail lead after Colour name when the harness has spliced leads (HF6-01)."""
+    if not has_leads(view):
+        return items
+    at = (head if head is not None else items).index(LEAD_AFTER) + 1
+    return (*items[:at], LEAD_WIDTH if head is not None else LEAD, *items[at:])
+
+
+def searched(head: Sequence[str], names: Sequence[str]) -> tuple[int, ...]:
+    """The columns of `head` with a search box: those named `names`."""
+    return tuple(head.index(n) for n in names)
+
+
+def plan_workbook(view: HarnessView, overview: str | None = None) -> Workbook:
+    """The sheets of the plan. `overview`: the file of the connection overview PDF that the
+    export writes next to the plan (R102), named on the harness sheet; None for none."""
+    from hds.ods.layout53 import MANUFACTURE_53, front_sheets  # it uses this module
+
+    view = snapshot(view)  # each list of the harness once, not once per row
+    front = front_sheets(view, overview)
+    head, bom_rows = bom_table(view)
+    bom_widths = [BOM_WIDTHS.get(h, BOM_WIDTH) for h in head]
+    bom_search = [head.index(h) for h in BOM_SEARCH if h in head]
+    pin_row = (PIN_ROW,) if has_rows(view) else ()
+    pin_row_width = (PIN_ROW_WIDTH,) if pin_row else ()
+    pinout_head = (*PINOUT_HEAD, *pin_row)
+    emc = (EMC_CLASS,) if has_emc_class(view) else ()
+    emc_width = (EMC_CLASS_WIDTH,) if emc else ()
+    production_head = with_lead((*PRODUCTION_HEAD, *emc), view)
+    production_widths = with_lead((*PRODUCTION_WIDTHS, *emc_width), view, PRODUCTION_HEAD)
+    cut_head = with_lead(CUT_HEAD, view)
+    cut_widths = with_lead(CUT_WIDTHS, view, CUT_HEAD)
+    labels_head = (*LABELS_HEAD, *emc)
+    matrix, matrix_widths = matrix_head(view)
+    middle: tuple[tuple[Sheet, Sequence[str]], ...] = (
+        (_sheet(
+            view, PRODUCTION, production_head, production_widths,
+            searched(production_head, PRODUCTION_SEARCHED), production_body(view), LENGTH_NOTE,
+            breaks=True,
+        ), production_head),
+        (_sheet(
+            view, PIN_MATRIX, matrix, matrix_widths, MATRIX_SEARCH, pin_matrix_body(view),
+            LENGTH_NOTE, breaks=True,
+        ), matrix),
+        (_sheet(
+            view, CUT_LIST, cut_head, cut_widths, searched(cut_head, CUT_SEARCHED),
+            cut_list_body(view), CUT_NOTE,
+        ), cut_head),
+        (_sheet(
+            view, BOM, head, bom_widths, bom_search,
+            [_cells(row) for row in bom_rows] + bom_extra(view, head),
+        ), head),
+        (_sheet(
+            view, BUDGET, BUDGET_HEAD, BUDGET_WIDTHS, BUDGET_SEARCH, budget_body(view),
+            BUDGET_NOTE,
+        ), BUDGET_HEAD),
+        (_sheet(
+            view, PINOUT, pinout_head, (*PINOUT_WIDTHS, *pin_row_width), PINOUT_SEARCH,
+            pinout_body(view), breaks=True,
+        ), pinout_head),
+        (_sheet(
+            view, LABELS, labels_head, (*LABELS_WIDTHS, *emc_width), LABELS_SEARCH,
+            labels_body(view),
+        ), labels_head),
+        (_sheet(view, TEST, TEST_HEAD, TEST_WIDTHS, TEST_SEARCH, continuity_body(view)),
+         TEST_HEAD),
+    )  # fmt: skip
+    work = workmanship_body(view)
+    if work:  # only with references: the plan of a harness without them keeps its sheets
+        sheet = _sheet(
+            view, WORKMANSHIP, WORKMANSHIP_HEAD, WORKMANSHIP_WIDTHS, WORKMANSHIP_SEARCH, work,
+            WORKMANSHIP_NOTE, breaks=True,
+        )  # fmt: skip
+        middle = (*middle, (sheet, WORKMANSHIP_HEAD))
+    reqs = requirements_body(view)
+    if reqs:  # only then: the plan of a harness without requirement IDs keeps its sheets
+        sheet = _sheet(
+            view, REQUIREMENTS, REQUIREMENTS_HEAD, REQUIREMENTS_WIDTHS, REQUIREMENTS_SEARCH, reqs
+        )
+        middle = (*middle, (sheet, REQUIREMENTS_HEAD))
+    report = run_drc(view)
+    values = [v for _, opened in front for v in opened]
+    own = (*OPEN_VALUE_SHEETS, *((WORKMANSHIP,) if work else ()))
+    values += open_values([m for m in middle if m[0].name in own])
+    counted = (*(sh.name for sh, _ in front), *own)
+    sheets = (
+        *(sh for sh, _ in front),
+        _sheet(
+            view, START, START_HEAD, START_WIDTHS, (),
+            start_body(view, report, values, counted, MANUFACTURE | MANUFACTURE_53), fit=True,
+        ),
+        *(sh for sh, _ in middle),
+        _sheet(
+            view, REVIEW, REVIEW_HEAD, REVIEW_WIDTHS, REVIEW_SEARCH,
+            review_body(view, report, values),
+        ),
+        _sheet(
+            view, PROVENANCE, PROVENANCE_HEAD, PROVENANCE_WIDTHS, PROVENANCE_SEARCH,
+            provenance_body(view),
+        ),
+    )  # fmt: skip
+    return Workbook(f"{view.name} harness plan", sheets)
+
+
+def plan_bytes(view: HarnessView, overview: str | None = None) -> bytes:
+    """The `.ods` bytes of the plan: the same view always gives the same bytes (`overview`: see
+    `plan_workbook`)."""
+    return write_ods(plan_workbook(view, overview))
+
+
+def write_plan(view: HarnessView, out_path: Path, overview: str | None = None) -> Path:
+    """Write the harness plan of `view` to `out_path` (an `.ods`) and return the path
+    (`overview`: the file of the connection overview PDF, see `plan_workbook`)."""
+    out = Path(out_path)
+    data = plan_bytes(view, overview)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_bytes(out, data, backup=False)
+    return out

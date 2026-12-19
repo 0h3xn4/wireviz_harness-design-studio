@@ -66,10 +66,10 @@ def _plan(tmp_path: Path, name: str, yml: str, meta: str = "") -> Sheets:
 
 def test_the_plan_uses_the_pin_matrix_helpers() -> None:
     from hds import pin_matrix
-    from hds.ods import plan
+    from hds.ods.plan import base, part_sheets
 
-    assert plan.colour_name is pin_matrix.colour_name
-    assert plan.matrix_blocks is pin_matrix.blocks
+    assert base.colour_name is pin_matrix.colour_name
+    assert part_sheets.matrix_blocks is pin_matrix.blocks
 
 
 # ---- AUD-54: one word for a pin without a wire ---------------------------------------------------

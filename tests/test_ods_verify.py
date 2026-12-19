@@ -261,3 +261,18 @@ def test_the_verifier_imports_nothing_of_the_writer() -> None:
         } | {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
         assert not {m for m in modules if m.startswith(("hds.ods.plan", "hds.ods.odf"))}, path
         assert not any(isinstance(n, ast.ImportFrom) and n.level for n in ast.walk(tree)), path
+
+
+def test_the_5_3_check_imports_nothing_of_the_writer_or_the_layout() -> None:
+    """The package hds.ods.verify53 (R120) states the 5.3 sheets again on its own: none of its
+    modules imports the writer, the plan or the 5.3 layout, or the shared rule of the two ends."""
+    files = sorted((ROOT / "src" / "hds" / "ods" / "verify53").glob("*.py"))
+    assert len(files) > 1
+    writer = ("hds.ods.plan", "hds.ods.layout53", "hds.ods.odf", "hds.harness_sides")
+    for path in files:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        modules = {
+            n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module
+        } | {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        assert not {m for m in modules if m.startswith(writer)}, path
+        assert not any(isinstance(n, ast.ImportFrom) and n.level for n in ast.walk(tree)), path
