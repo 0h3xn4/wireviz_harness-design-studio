@@ -121,6 +121,9 @@ WINDOW_TOPICS: dict[str, Topic] = {
     "ProjectReportDialog": (_GS, "write-the-project-report"),
     "ProjectUpdateDialog": (_GS, "keep-connectors-in-step-with-the-library"),
     "RequirementsDialog": (_GS, "list-the-requirements-of-the-project"),
+    # the part before "Record what changed" (R110), which leads to it: the manual pages of the
+    # program are made again from docs/ only in a release
+    "ChangeRegisterDialog": (_GS, "give-the-harness-its-drawing-data"),
     "JointDialog": (_GS, "add-a-solder-joint"),
     "StandardsDialog": (_GS, "save-and-apply-a-team-standard"),
     "TypesDialog": (_GS, "add-your-own-types"),

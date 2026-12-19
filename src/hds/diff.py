@@ -42,6 +42,7 @@ KINDS = (
     "sidecar pin",
     "sidecar wire",
     "waiver",
+    "change",
     "layout",
 )
 
@@ -260,6 +261,8 @@ def _flatten_meta(flat: Flat, meta: Meta) -> None:
         if ("waiver", wid) in flat:
             wid = f"{wid} #{i + 1}"
         flat[("waiver", wid)] = {"reason": w["reason"]}
+    for rec in data.get("changes", []):  # the change register (R110), by version
+        flat[("change", rec["version"])] = {k: v for k, v in rec.items() if k != "version"}
     for cid, pos in data.get("layout", {}).items():
         flat[("layout", cid)] = pos
 
