@@ -1,10 +1,12 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """Read one file of a Git revision with the local `git show` (for `harness-design-studio diff`),
-name the revision a file is at (`git_revision`, the title line of a block diagram PDF), and list
-the tags of the repository (`git_tags`, the revisions offered by Highlight > Changed since…).
+name the revision a file is at (`git_revision`, the title line of a block diagram PDF), list
+the tags of the repository (`git_tags`, the revisions offered by Highlight > Changed since…), and
+tell whether a folder is in a Git work tree at all (`git_work_tree`, Design > Change register…
+> Suggest from Git…).
 
-This module holds these three functions and nothing else. It is the second hds module that starts a
+This module holds these four functions and nothing else. It is the second hds module that starts a
 process (the first is `hds.gui.graphviz_check`, `dot -V`); `tests/test_offline.py` checks both.
 The call is local: `git show REV:PATH` reads the object store of the repository on disk. It
 cannot reach a remote: the protocol of every transport is off (`protocol.allow=never`), and a
@@ -96,6 +98,20 @@ def git_tags(cwd: Path) -> list[str]:
         return []
     text = done.stdout.decode("utf-8", "replace")
     return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+def git_work_tree(cwd: Path) -> bool:
+    """True when the folder `cwd` is inside the work tree of a Git repository. False when Git is
+    missing, the folder does not exist or is in no repository: the window then says so in plain
+    words, before it asks for a revision (VIS5-11)."""
+    exe = shutil.which("git")
+    if exe is None or not Path(cwd).is_dir():
+        return False
+    try:
+        done = _run(exe, Path(cwd), "rev-parse", "--is-inside-work-tree")
+    except GitError:
+        return False
+    return done.returncode == 0 and done.stdout.decode("utf-8", "replace").strip() == "true"
 
 
 def _run(exe: str, cwd: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
