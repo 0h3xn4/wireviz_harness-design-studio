@@ -12,7 +12,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QCheckBox, QMessageBox, QPushButton, QWidget
 
 from hds.drc import run_drc
-from hds.export import STEPS, ExportResult, export_harness, modified_outputs
+from hds.export import STEPS, ExportResult, export_harness, keeps_plan, modified_outputs
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore
@@ -39,8 +39,10 @@ class _ExportJob(QRunnable):
         overview_pdf: bool = False,
         pdf: bool = False,
         paper: str = "A3",
+        force: bool = True,
     ) -> None:
         super().__init__()
+        self.force = force
         self.relay = relay
         self.yml = yml
         self.folder = folder
@@ -54,7 +56,7 @@ class _ExportJob(QRunnable):
                 self.yml,
                 self.folder,
                 config_dir=self.config,
-                force=True,  # the window asked about changed outputs before
+                force=self.force,  # the window asked about changed outputs before
                 progress=self.relay.step.emit,
                 overview_pdf=self.overview_pdf,  # the tick Connection overview (PDF), R102
                 pdf=self.pdf,  # the tick PDF for print (R91)
@@ -305,8 +307,15 @@ class ExportDialog(Dialog):
         yml = self.store.path if self.store.path is not None else folder / f"{stem}.yml"
         try:
             changed = modified_outputs(folder, stem)
-            if changed and not self.confirm(
-                S.ASK_CHANGED_TITLE, self._changed_text(folder, stem, changed), S.ASK_CHANGED_GO
+            keep = None  # a filled plan of an unchanged, saved harness stays (HF6-03)
+            if changed and own and self.store.is_saved and not self.store.disk_changed():
+                keep = keeps_plan(yml, folder, self.config_dir())
+            if (
+                changed
+                and keep is None
+                and not self.confirm(
+                    S.ASK_CHANGED_TITLE, self._changed_text(folder, stem, changed), S.ASK_CHANGED_GO
+                )
             ):
                 self._show([S.EXPORT_CANCELLED])
                 return None
@@ -353,6 +362,7 @@ class ExportDialog(Dialog):
             overview_pdf=self.overview_tick.isChecked(),
             pdf=opt.pdf,
             paper=opt.paper,
+            force=keep is None,
         )
         self._pool.start(job)
         if wait:
@@ -399,6 +409,8 @@ class ExportDialog(Dialog):
             else S.EXPORT_WROTE_NO_PROVENANCE.format(n=n, folder=folder),
             *self._lines,
         ]
+        if result.plan_kept is not None:
+            lines.append(S.EXPORT_PLAN_KEPT.format(n=result.plan_kept, name=f"{result.stem}.ods"))
         if result.kept is not None:
             n, name = result.kept_written, result.kept.name
             lines.append(
