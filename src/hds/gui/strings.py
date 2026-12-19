@@ -2282,6 +2282,12 @@ PPARTS_MANUFACTURER_TIP: Final = (
     "else left as it is."
 )
 PPARTS_REPLACE: Final = "Replace…"
+# a replacement typed and not done when the window closes (HF6-17)
+PPARTS_TYPED_TITLE: Final = "Replace the part?"
+PPARTS_TYPED_TEXT: Final = (
+    "{new} is typed to replace {old}, but nothing is replaced yet. Replace it (the list of "
+    "changes comes first), or discard what was typed?"
+)
 PPARTS_RELOAD: Final = "Read again"
 PPARTS_CHOOSE: Final = "Choose the row of the part number to replace first."
 PPARTS_NO_NUMBER: Final = (
@@ -2488,11 +2494,11 @@ OVERVIEW_SHOWN: Final = "Connection overview: click a line to select its wires"
 OVERVIEW_HIDDEN: Final = "Wire canvas"
 EXPORT_OVERVIEW: Final = "Connection overview (PDF)"
 EXPORT_OVERVIEW_TIP: Final = (
-    "Also write <harness>.overview.pdf: one A3 page with the wires grouped by end pair and "
-    "role class, the joints, the connector labels, item numbers and pin faces; the plan "
-    "names it "
-    "(export --overview-pdf)"
+    "Also write <harness>.overview.pdf: one page on the chosen paper with the wires grouped by "
+    "end pair and role class, the joints, the connector labels, item numbers and pin faces; "
+    "the plan names it (export --overview-pdf --paper)"
 )
+EXPORT_OVERVIEW_PAPER: Final = "Paper of the connection overview"
 FACE_TIP_PIN: Final = "Pin {pin}"
 FACE_TIP_SIGNAL: Final = "Signal: {signal}"
 FACE_TIP_ROLE: Final = "Role: {role}"
@@ -3428,6 +3434,11 @@ TYPES_JOINT_PREFIX_TIP: Final = (
     "names. One joint is one net: two nets need two joints (SJ3 and SJ3B)."
 )
 TYPES_JOINT_PREFIX_SET: Final = "Set prefix"
+# a prefix typed and not set yet when the window closes (HF6-17)
+TYPES_TYPED_TITLE: Final = "Set the typed prefix?"
+TYPES_TYPED_TEXT: Final = (
+    "Typed but not set yet: {items}. Set it (the change is shown first), or discard what was typed?"
+)
 # the splice name prefix (splice_prefix of config/types.json, roadmap R111)
 TYPES_SPLICE_PREFIX: Final = "New splices start with"
 TYPES_SPLICE_PREFIX_TIP: Final = (

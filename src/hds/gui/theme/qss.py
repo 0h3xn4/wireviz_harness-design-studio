@@ -104,10 +104,11 @@ QTabBar::tab:selected {{ color: {c("text.primary")}; font-weight: 600; border-bo
 QTabBar::tab:focus {{ border-color: {c("focus")}; border-radius: {r_ctl}; }}
 QTableView, QTreeView, QListView, QListWidget {{ background: {c("bg.surface")}; alternate-background-color: {c("bg.surface")}; gridline-color: {c("border.subtle")}; selection-background-color: {c("bg.selected")}; selection-color: {c("text.primary")}; border: {ring} solid {c("border.subtle")}; border-radius: {r_ctl}; }}
 QTableView:focus, QTreeView:focus, QListView:focus, QListWidget:focus {{ border-color: {c("focus")}; }}
+QTableView::item, QTreeView::item, QListView::item {{ border-left: {ring} solid transparent; border-right: {ring} solid transparent; }}
 QTableView::item:focus, QTreeView::item:focus, QListView::item:focus {{ border: {ring} solid {c("focus")}; }}
 QComboBox QAbstractItemView {{ background: {c("bg.raised")}; border: 1px solid {c("border.strong")}; selection-background-color: {c("bg.selected")}; selection-color: {c("text.primary")}; }}
 QComboBox QAbstractItemView:focus {{ border: 1px solid {c("border.strong")}; }}
-QComboBox QAbstractItemView::item:focus {{ border: none; }}
+QComboBox QAbstractItemView::item, QComboBox QAbstractItemView::item:focus {{ border: none; }}
 QTableView::item:hover, QTreeView::item:hover, QListView::item:hover {{ background: {c("bg.hover")}; }}
 QTableView::item:selected, QTreeView::item:selected, QListView::item:selected {{ background: {c("bg.selected")}; color: {c("text.primary")}; }}
 QHeaderView::section {{ background: {c("bg.surface")}; color: {c("text.secondary")}; border: 0; border-bottom: 1px solid {c("border.subtle")}; border-right: 1px solid {c("border.subtle")}; padding: {s4} {s8}; font-weight: 500; }}

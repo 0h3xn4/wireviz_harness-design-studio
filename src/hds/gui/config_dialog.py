@@ -30,7 +30,15 @@ from PySide6.QtWidgets import (
 from hds.drc.parts import ImportResult, import_parts
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label, widen
+from hds.gui.dialogs import (
+    Dialog,
+    MessageBox,
+    _button_row,
+    _FolderRow,
+    ask_typed,
+    note_label,
+    widen,
+)
 from hds.gui.theme import mark
 
 if TYPE_CHECKING:
@@ -412,18 +420,8 @@ class ConfigDialog(Dialog):
     def ask_typed(self, key: str) -> str:
         """The value typed for `key` is not set: "set", "discard" or "cancel" (the default is
         Set, as Waive asks for a typed reason)."""
-        box = MessageBox(self)
-        box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle(S.CONFIG_TYPED_TITLE)
-        box.setText(S.CONFIG_TYPED_TEXT.format(key=key, value=self.value.text()))
-        go = box.addButton(S.SET, QMessageBox.ButtonRole.AcceptRole)
-        discard = box.addButton(S.CONFIG_TYPED_DISCARD, QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton(QMessageBox.StandardButton.Cancel)
-        box.setDefaultButton(go)
-        name_controls(box)
-        box.exec()
-        clicked = box.clickedButton()
-        return "set" if clicked is go else "discard" if clicked is discard else "cancel"
+        text = S.CONFIG_TYPED_TEXT.format(key=key, value=self.value.text())
+        return ask_typed(self, S.CONFIG_TYPED_TITLE, text)
 
     def _choose_key(self, key: str) -> None:
         """Show `key` in the key list without reading its value again."""
@@ -447,7 +445,7 @@ class ConfigDialog(Dialog):
     def may_close(self) -> bool:
         """True when the window can go: nothing typed and not set, or the person sets or drops
         it (Esc, Close, the window's X, closing the Workbench)."""
-        if not self.isVisible() or not self.typed:
+        if self.asked or not self.isVisible() or not self.typed:
             return True
         self.present()
         answer = self.ask_typed(self.key.currentText())

@@ -286,6 +286,9 @@ class Expect:
     print_range: str = ""  # without the sheet name: "A2:F40"
     heading: tuple[int, int] | None = None
     scale_columns: tuple[int, int] | None = None  # the columns the scale is worked out from
+    # a sheet that may print smaller than one page wide, down to this, to fit one page tall
+    # (Notes, VIS4-18); None: exactly one page wide
+    least_scale: int | None = None
     conditions: dict[tuple[int, int], set[tuple[str, str]]] = field(default_factory=dict)
     blocks: list[tuple[int, int]] = field(default_factory=list)  # for the page breaks
     wrapped: set[tuple[int, int]] = field(default_factory=set)  # cells that wrap their text
@@ -1831,7 +1834,7 @@ def _code_table(e: Expect, view: HarnessView, name: str, cons: list[ConnectorVie
 
 
 def _notes(view: HarnessView) -> Expect:
-    e = Expect("Notes", landscape=False)
+    e = Expect("Notes", landscape=False, least_scale=80)  # one page tall down to 80 % (VIS4-18)
     e.set(1, 1, "Notes")
     lines = list(LEGEND)
     if any(_spliced(c) for c in view.connectors()):  # the lead columns (TPL-04)

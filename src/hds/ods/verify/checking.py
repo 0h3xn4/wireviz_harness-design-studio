@@ -321,9 +321,15 @@ def _front_page(
     lo, hi = want.scale_columns or (0, len(mm) - 1)
     total = sum(mm[lo : hi + 1])
     scale = 100 if total <= 0 else min(100, max(10, math.floor(want.page_mm() * 100 / total)))
-    if page.get(_q("style", "scale-to")) != f"{scale}%":
-        found = page.get(_q("style", "scale-to")) or "no fixed scale"
-        yield f"{sheet}: prints at {found}, not {scale}% (one page wide at its column widths)"
+    got = page.get(_q("style", "scale-to")) or ""
+    m = re.fullmatch(r"([0-9]+)%", got)
+    least = want.least_scale if want.least_scale is not None else scale
+    if m is None or not min(least, scale) <= int(m.group(1)) <= scale:
+        found = got or "no fixed scale"
+        need = f"{scale}%" if least >= scale else f"{least}% to {scale}%"
+        yield f"{sheet}: prints at {found}, not {need} (one page wide at its column widths)"
+    else:
+        scale = int(m.group(1))  # the page breaks at the scale it prints at
     breaks = want.breaks(mm, scale)
     if t.breaks != breaks:
         shown = ", ".join(str(r + 1) for r in t.breaks) or "none"

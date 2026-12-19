@@ -515,8 +515,9 @@ class MainWindow(WindowActions):
         if not self.confirm_discard():
             event.ignore()
             return
-        for dialog in self.dialogs.values():
-            dialog.close()
+        for dialog in self.dialogs.values():  # confirm_drafts asked about typed text
+            close = getattr(dialog, "close_now", dialog.close)
+            close()
         self.autosave_timer.stop()
         self.system.close_project()  # the diagram is saved at each change: its lock goes
         self.store.drop_autosave()  # the work is saved, or the person discarded it
