@@ -224,6 +224,8 @@ To see one part of the harness, use the box **Show** at the right of the tabs. S
 - A splice has the field **Termination**: `crimp splice`, `solder joint`, a termination of your project (see [Part D](#add-your-own-types)) or `not set`. A pin has the same field **Termination** (`crimp`, `solder` or one of the project). After **Add splice**, the new splice is selected, so you can set it at once.
 - To split a wire at a splice, right-click the wire on the canvas or on the **Wires** tab, and select **Split wire at a splice** (also in the **Edit** menu). The wire then goes to a new splice, and a new wire goes from the splice to the other end. The new wire has no length: check the length of both parts. The Workbench selects the new splice, so you can set its **Termination**.
 - To edit the pins of a connector, select the connector. Below **Notes**, the Inspector shows its pin table at once: one row for each pin, with **Pin label** (the WireViz `pinlabels`) and the sidecar fields **Function**, **Direction**, **Level**, **Role**, **Description**, **Shared** (`true` or `false`) and **Notes** (the pin notes). Double-click a cell to change it. Delete empties the selected cell. To paste from a spreadsheet, copy a block of cells, click the first cell in the table and push Ctrl+V. The paste is one step of **Undo**. If the block does not fit the table or a value is not permitted (for example a direction that is not `in`, `out` or `bidir`), nothing changes and the line below the table gives the reason. To rename a pin, use the canvas. For a larger view of the same table, click **Pin table…**.
+- To take over a pin table of your team as it is, copy it with its row of headings (for example `Pinout`, `Function`, `Direction`, `Level`, `Description`) and paste it into any cell: each column goes into the column of its heading, and each row to the pin that it names, in any order (an ICD order such as 8, 9, 11, 2 is fine). A block without headings that you paste into the column **Pin** goes to the pins it names too. When the headings are missing or the columns are in another order, click **Pin table…**, then **Paste with columns…**: pick the column of the pin table for each pasted column (or leave it out), then **Paste**. A heading that is no column of the table changes nothing and is named; add it to `pin_columns` of `naming.json` when your team always writes it so.
+- The **Direction** column reads your team's direction words: `PWR-IN` becomes direction `in` and role `power`, `PWR-RET` role `return`, `GND` role `ground`, `SGND` role `signal_ground`, `SHIELD` role `shield`, `IN-OUT`, `I/O` and `IO` direction `bidir`, `-` nothing (a role that you paste in the **Role** column comes first). The word itself is kept in the pin **Notes** (`direction word: PWR-IN`). The line below the table says what each word became. These words are defaults: `direction_words` of `naming.json` adds your own words or gives a built-in word another meaning (see [naming.json](META_FORMAT.md#namingjson)). A word that the table does not hold changes nothing and is named.
 - To list the accessories of a connector or a cable (backshell, sleeving, heat shrink, labels), select it. The Inspector shows the table **Accessories** below the pin table of a connector and below the shield fields of a cable. Type the type of an accessory in the empty last row, for example `Backshell (EXAMPLE)`, then fill in **Subtype**, **Qty**, **Unit**, **Multiplier** and the part fields **Manufacturer**, **MPN**, **Supplier**, **SPN** and **Part number**. **Multiplier** is empty or one of the words of WireViz: `pincount`, `populated` or `unpopulated` for a connector, `wirecount`, `terminations`, `length` or `total_length` for a cable; the BOM quantity is **Qty** times that value. To remove an accessory, clear its type. You can paste a block of cells from a spreadsheet. Each change is one step of **Undo**. The accessories go into the `.yml` file as the WireViz `additional_components`, so standard WireViz reads them and lists each one in the BOM.
 - The field **Notes** of a connector is the WireViz `notes`: WireViz draws them below the connector. To remove them, clear the field.
 - **BOM part number**, **BOM manufacturer** and **BOM manufacturer part number** of a connector or a cable are the WireViz `pn`, `manufacturer` and `mpn`: the drawing and the BOM show them. The sidecar has its own **Part** and **Manufacturer** for the rules and the plan. For a bundle, type one value for each wire, with commas: `FS-W22, FS-W22`. **Type** of a cable is the WireViz `type`.
@@ -241,12 +243,31 @@ When a connector has pin rows (the field **Pin rows**, for example `1:5 / 6:9`; 
 
 - The title of the picture always names the side it shows, the connector and its insert, for example *Mating face, socket side · ADCS_J1 (socket insert)*. Choose the side in **View**: **Mating face, pin side**, **Mating face, socket side** or **Wire side**.
 - The pin rows are written as the mating face of the pin (male) insert, seen from the front: row 1 at the top, each row from left to right. The socket face is that face mirrored left to right. The wire side is the rear of this connector, where you solder or insert the contacts: the mirror of its own mating face. So the wire side of a pin insert is mirrored, and the wire side of a socket insert looks like the pin face. Read the title before you solder.
-- The insert comes from the **Subtype**: `female` is a socket insert, anything else a pin insert (WireViz has no gender field). A connector first shows the mating face of its own insert. The Workbench remembers your choice of **View** relative to the insert (own face, mating partner's face or wire side).
+- The insert comes from the **Subtype** (WireViz has no gender field), without regard to case: `female`, `socket`, `receptacle` or `F` is a socket insert; `male`, `pin`, `plug` or `M` a pin insert (as in MIL-DTL-83513, where a receptacle carries sockets; give a receptacle with pin contacts the subtype `male`). A connector first shows the mating face of its own insert. With any other subtype, or none, the insert is not known: the title says *insert not known: set the subtype*, and **Wire side** cannot be chosen, because it depends on the insert. The Workbench remembers your choice of **View** relative to the insert (own face, mating partner's face or wire side).
 - Rows are staggered by half a pitch (a D-type insert); with `(rings)`, the pins are on rings, clockwise from the top on the pin face.
 - Each pin shows its pin name. Its colour is the group of its role (from the sidecar, or `(auto)` from the `role_map`), else of its signal name. The colours only tell the groups apart: they are not engineering values. The legend under the picture names the groups. A pin without a wire is hollow.
 - Point at a pin to see its pin, signal, role and far ends. Click a pin to select it (the Harness tab marks its dot); Ctrl+click adds a pin of the same connector or takes it out. A pin selected on the canvas is ringed in the picture.
 - Pins of the connector that are in no row are named under the picture.
 - A connector without pin rows shows *No face rows given* and **Set rows…**. **Set rows…** takes you to the field **Pin rows**. Type the rows of the insert (from its maker drawing; nothing guesses them). The check of the text form names a mistake, and the change is one step of **Undo**.
+
+### See the connection overview
+
+Choose **View > Connection overview**. The Harness tab shows the harness as AIT plans and checks it: not every wire, but what goes from where to where.
+
+- One box for each connector, with its connector label (by default `MPN [Harness:Device:Connector]`; see [Give the connector labels your team's form](#give-the-connector-labels-your-teams-form)) and, in a circle, its item number: the row of *used Connectors* on the harness sheet of the plan.
+- Each splice and solder joint is a circle: all its pins are one node, so a joint with 14 inputs and 2 outputs is one circle with its lines.
+- The wires between the same two ends of the same **role class** are one line, labelled with the count and the class, for example `7 x power`, and under it, smaller, their signals (`VBUS`; a long list ends with `… (+5)`, and the tooltip lists every wire). The signal of a wire is the pin label of its end on a connector (the from end first).
+- The role class comes from the roles in the sidecar (**Role** of the pins): `power` is power; `return`, `ground` and `signal_ground` are return; `shield` is shield; any other role is a signal. A wire takes the class of its whole net, through every joint, so one net keeps one colour from end to end. A net with no role is *no role*.
+- The colours follow the bench: power red, return and ground black (light in the dark theme), signal green, shield grey, *no role* grey and dashed. Every label names its class, so you do not need to tell the colours apart; the legend of the PDF lists the classes.
+- Every line is labelled beside each box it reaches, so a line that arrives at a box always says what it carries. The ports of a box are in the order of their far ends, and the far boxes in the order of the near boxes they reach, so few lines cross.
+- The near end of the harness is on the left, the far end on the right (as on the harness sheet of the plan), the joints in the middle. The connectors on the inputs (`IN…`) of a solder joint are near, those on its outputs (`OUT…`) far. When the wiring does not tell the ends, **Check** warns `plan-ends`: set **Plan side** (near or far) of the connectors in the Inspector. See [Near and far ends](META_FORMAT.md#near-and-far-ends).
+- Point at a line: its wires and their ends. Click a line (or its label): its wires are selected, and the **Wires** tab and the canvas show them selected. Click a box: the connector is selected, and the Inspector shows it with its pin face. Ctrl+click adds to the selection.
+- **View > Zoom in**, **Zoom out** and **Fit to window**, and Ctrl+wheel, zoom the overview.
+- Choose **View > Connection overview** again (or **Insert > Wire**) to show the wire canvas.
+
+The overview is made from the harness each time, so it cannot disagree with it, and the file does not change. In the flatsat example, open `W201.yml`: `2 x power` (`+SA`) runs from the solder joint `S1` to `PCDU_J7`, and `1 x return` (`RTN_SA`) straight from `SAS_OUT`.
+
+To hand the overview over, tick **Connection overview (PDF)** in the **Export** window (see [Export](#export)), or type `export --overview-pdf`. The PDF has one A3 page per harness, laid out in the shape of the page so that it fills it: the overview, and beside each connector the picture of its pin face with the pin numbers, each pin filled in the colour of its class (hollow without a wire), and its side named (*Mating face, pin side* or *Mating face, socket side*, the connector's own mating face). When the subtype names no insert, the face reads *Insert not known: set the subtype* and shows the rows as written. A connector without pin rows reads *Pin face: rows not given*. A legend in columns names the classes. The title line names the harness, its revision, the Git revision of the file and the date.
 
 ### Review the Pin matrix
 
@@ -359,7 +380,39 @@ You can tick or untick each connector before you click **Import**.
 
 ### Choose a part
 
-When the config folder holds a reviewed `parts.json` (see [Give the config folder](#give-the-config-folder)), **Add connector** has a field **Part**, and the field **Part** of the Inspector lists the parts. The text below the field tells what the part is: the description, the maker, the approval and the ratings, as `parts.json` gives them. A part that is not in the list can still be typed in the Inspector. Without a reviewed `parts.json`, there is no list: the Workbench does not offer parts that nobody reviewed.
+When the config folder holds a reviewed `parts.json` (see [Give the config folder](#give-the-config-folder)), **Add connector** and **Insert > Connect pins…** have a field **Part**, and the field **Part** of the Inspector lists the parts. The text below the field tells what the part is: the description, the maker, the approval and the ratings, as `parts.json` gives them. A part that is not in the list can still be typed in the Inspector. Without a reviewed `parts.json`, there is no list: the Workbench does not offer parts that nobody reviewed.
+
+Pick the part from the list instead of typing its number: a typed number with one wrong character orders the wrong part.
+
+- **Add connector** lists the connector parts. The part that you pick goes into the sidecar (`part_id`) and into the WireViz part fields of the connector: **P/N** the part ID, **MPN** the part number and **Manufacturer** the maker of the part, each only when `parts.json` gives it. So the WireViz BOM lists the part.
+- **Connect pins…** lists the wire and cable parts. Each new wire gets the part in the sidecar (`part_id`). A cable that the new wires make gets the WireViz part fields of the part, as above. A cable that exists keeps its own.
+
+#### Start with the team's materials list
+
+Many teams keep a list of the materials to use: default parts such as "Micro-D 9 socket" or "Wire AWG24 red", often without a part number yet. Import it, and pick from it while you draw:
+
+1. In the list, mark the default parts in a column **Generic** (also **Default** or **Placeholder**) with `yes`.
+2. Select **Design > Config and parts…** and click **Import parts…**. Choose the list: `.ods`, `.xlsx`, `.csv`, `.tsv` or `.json`. Of a workbook, the first visible sheet is read.
+3. The window says which columns it read (for example *Item -> id, Default -> generic*) and which it left out. A column that was left out has a heading that the import does not know: rename the heading in the list and import again.
+4. The part lists show the generic parts first, marked *(generic)*. The text below the field says *Generic part*.
+
+A part without the mark is not generic. If your list marks nothing and a missing part number means "generic", set the key `parts.generic_without_part_number` to `true` in the Config window (or `config --set parts.generic_without_part_number true`). The Workbench never decides that by itself.
+
+The flatsat example has such a list: `inputs/materials-list.ods`, with the generic parts `FS-GEN-*`.
+
+#### Replace generic parts
+
+Once the buy has chosen the actual parts, replace each generic part in all harnesses of the project in one go:
+
+1. Select **Design > Parts of the project…**. The table lists the part numbers that the harnesses of the project folder use, added up from their WireViz bills of materials: **Part number**, **Kind**, **Description**, **Count**, **Where** (the harnesses) and **Generic**. The generic parts come first. The open harness counts as it is in the Workbench, unsaved changes too.
+2. Choose the row of the generic part.
+3. In **Actual part**, pick the part from the parts list of the project (the list offers the parts of the kind of the row, never a generic one), or type a manufacturer part number. A picked part writes its part ID (**P/N**), its **MPN**, its **Manufacturer** and the sidecar `part_id`; a typed number writes only the **MPN** and removes the part ID that named the generic part. **Manufacturer** is written when you fill it in.
+4. Click **Replace…**. The window lists the changes per harness, item by item (*connector J1: pn FS-GEN-MD09-F -> FS-MD09-F*), and writes nothing before you click **Replace**.
+5. Each harness file is written once, with the file before in `.bak`. The open harness changes in the Workbench in one undo step: Ctrl+Z there takes it back. It is saved when it was saved before; with unsaved changes it stays unsaved. A file that cannot be written is not touched, and the window names it.
+
+Swapping 40 generic connectors by hand in 12 files misses some, and a typed part number with one wrong character orders the wrong part. The list of changes first, the pick from the team's list and one undo step per harness make the swap safe.
+
+The rule `part-generic` (a warning) names each generic part that a harness still uses. It does not block a release, unless your team lists it in `plan.json` `release_blockers` (Config window: the key `plan.release_blockers`, the value `["part-generic"]`). On the command line, `parts replace OLD NEW --project DIR --dry-run` lists the same changes, and without `--dry-run` writes them; `wires --project DIR --parts parts.ods` writes the parts list (see [CLI.md](CLI.md#the-parts-list-of-a-project)). The project report has it as the sheet **Parts**.
 
 ### Read-only files
 
@@ -372,6 +425,7 @@ If the Workbench cannot write a file (a read-only file or folder), it opens the 
 3. The summary line gives the number of errors, warnings, waived findings and rules that are not checked.
 4. The release line says *Release check: no blocker.*, or *Release check: not ready (...)* with the blockers by kind: open errors, parts not approved, open wire ends, stale connector checks, and placeholder or missing config files. Point at the line to see each blocker. The command `harness-design-studio drc demo.yml --release` gives the same check. See [The release check](CLI.md#the-release-check).
 5. The list has three groups: **Findings**, **Waived** and **Not checked**.
+6. In **Findings** the errors come first, then the design rules, then the review of the plan data (part numbers, generic parts, levels, colours, lengths). More than 5 warnings of one rule and one part or connector are one closed row, for example *warning: length-missing* with *115 findings of Cable length: W1, W2, W3 and 112 more*. Open the row to see each finding and to waive one; **Show** on the row selects all of them on the canvas. A row that you opened stays open when the list checks again.
 
 For the harness of the pasted wire list, the findings are warnings. One of them is `pair-untwisted` on `W1:1+W1:2`: the wires carry `TX+` and `TX-`, but they are not twisted together. The others ask for values that you did not give yet: the part numbers (`part-number-missing`) and the levels of the pins (`level-missing`).
 
@@ -429,7 +483,7 @@ The rules need team values: derating factors, ampacity tables, the shield concep
 1. Select **Design > Config and parts…**.
 2. Choose a folder, for example `demo/config`. Keep it next to the harness file, so that **Open** finds it the next time.
 3. Choose a profile in the list and click **Write profile** to write its opt-in values as placeholders: `ecss-q-st-30-11c` (derating and segregation values of ECSS-Q-ST-30-11C) or `mil-dtl-83513` (the contact rating of Micro-D connectors, 3 A, as a family in `parts.json`). Or click **Use folder** for a folder that you filled in before.
-4. Click **Import parts…** to merge a parts list (CSV, TSV, JSON or XLSX) into `parts.json`.
+4. Click **Import parts…** to merge a parts list (CSV, TSV, JSON, XLSX or ODS) into `parts.json`. The window names the columns that it read and those that it left out. See [Start with the team's materials list](#start-with-the-teams-materials-list).
 5. To change one value, choose the key in **Key** (for example `derating.contact_current_factor`), type the value in **Value** and click **Set**. Click **Unset** to remove the key. A value that the rules cannot use is refused, and the window says why.
 6. Type where a value comes from in **Source** (for example `ECSS-Q-ST-30-11C Table 6-10`) before you click **Set**: it goes into `_sources` of the file, next to the value. The keys of `library.json` (the library folder, the connectors that **Devices…** leaves out, the KiCad settings) are in **Key** too.
 
@@ -452,7 +506,11 @@ A file with `"placeholder": true` is not reviewed yet. The rules do not use it. 
 
 1. Click **Export** (Ctrl+E).
 2. Check the export folder. It starts in the folder of the last export of the open harness (the folder of the harness, or a subfolder such as `out` that holds its provenance file), the folder that `export --project`, `drc --project` and the trace matrix read. A folder that you chose for another harness is replaced. When you choose another folder, the window names the folder of the last export and the written test results of its plan, so that one harness does not get two sets of outputs.
-3. Click **Export**.
+3. To send the drawing to the cable maker, tick **PDF for print** and choose the paper (A3 unless you choose A2 or A4). The tick is off at first, and the window remembers it.
+4. To get the connection overview as a PDF too, tick **Connection overview (PDF)** (off by default). The export then writes `<stem>.overview.pdf`, and the harness sheet of the plan names it in H7.
+5. Click **Export**.
+
+With **PDF for print**, the export also writes `<stem>.pdf`: the WireViz drawing on page 1 and the BOM rows on the pages after it, on a fixed landscape sheet with a title frame on every page (title, part number, revision, the own fields of the kind, the Git revision, page *n of m* and the smallest text size). The window names its pages and its smallest text: print it at 100 % (actual size), and look at that size before you send it. See [The PDF for print](CLI.md#the-pdf-for-print).
 
 The Workbench saves the harness first (with the questions of **Save**; if you do not save, nothing is exported) and exports its file, as `hds export FILE -o FOLDER` does: the rules read the project of the harness (its block diagram, its config folder), so the rule report holds what **Check** showed, whatever folder you choose. It writes the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (`.ods`), the rule report (`.drc.txt`, `.drc.json`) and the provenance file (`.provenance.json`) into the folder. While it works, the button shows *Exporting…* and the window shows each step. If a step fails, the window shows it, and the Workbench makes the other files. At the end, the window gives the count, for example *Exported 7 outputs and the provenance file to …*, and the line *Design rules: no open error.* or the count of open errors.
 
@@ -597,6 +655,7 @@ The command writes these files into `out`: `demo.svg`, `demo.png`, `demo.html`, 
 
 - Open rule errors do not stop the export. The command prints `design rules: <n> open error(s), see demo.drc.txt (export goes on)` and gives code `0`. Add `--strict` to get code `1` in that case, or `--release` to get code `1` while a release blocker is open. Read `demo.drc.txt` before you hand the outputs over.
 - When an output in `out` was changed after the last export (for example a harness plan that people filled in), the command writes nothing and gives code `1`. With `--force` it replaces it; a plan with test results is kept first as `demo.results-<date>.ods`. Save a copy of any other changed file first.
+- Add `--pdf` (and `--paper A4` for a smaller sheet) to also write `demo.pdf` for the cable maker: the drawing and the BOM on a fixed A3 landscape sheet with a title frame. The command prints its pages and the smallest text size, for example `wrote out/demo.pdf (A3 landscape, 2 pages, smallest text 2.5 mm)`.
 
 To find outputs that are out of date, type the same command with `--check`:
 
@@ -784,6 +843,7 @@ Click **File > Project report…**, check the project folder (the folder of the 
 - *Test results*: each *Result* text written in the plans of the harnesses, with its count (the tool counts, it does not judge);
 - *Interfaces*, *Devices* and *Connections*: the interfaces between devices, the box pins and the connection list (`wires --project`);
 - *Mate* and *Chain test*: the safe-to-mate sheet of every box connector and the end-to-end tests of the nets through inline pairs (`wires --project`), with the cells for your values left empty;
+- *Parts*: the part numbers of all harnesses, added up from their WireViz bills of materials, with the harnesses, the harness kinds, *at least* when a cable has no length, and *Generic* (`wires --project --parts`; no spare factor);
 - *Trace matrix*: the requirement IDs of the sidecars and of the blocks and interfaces of `system.blocks.yaml` (`wires --project --trace`), when an item names one or the project has `config/requirements.csv`;
 - *Planned interfaces* and *Diagram findings*: the harnesses against `system.blocks.yaml` (`blocks verify`), with the box connectors at both ends of each built link, when the folder has a block diagram without errors;
 - *Block fields*, *Interface fields*, *Field sums* and *Link sums*: the own fields of the blocks and links and their sums (`blocks list`), when the diagram has own fields.
@@ -859,7 +919,7 @@ The status table of `drc --project`, the *Status* sheet of the project report an
 
 ### Give the connector labels your team's form
 
-The harness plan writes a label for each connector. Besides the three named formats, `label_format` in `config/plan.json` takes a pattern of your own with the fields `{harness}`, `{device}`, `{connector}`, `{id}`, `{type}` and `{label}`. In **Design > Config and parts…**, choose the key `plan.label_format`, type for example `{harness}-{device}/{connector}` and click **Set**: a connector of `W001.yml` that mates `MTQ1` `J01` gets the label `W001-MTQ1/J01`. Or type:
+The harness plan writes a label for each connector, and the Harness tab shows it as the second line of each block title. Without a `label_format` the label is the one typed in the sidecar, else `MPN [HARNESS:DEVICE:DEVICE CONNECTOR]`, for example `EX-MD25S-01 [W001:MTQ1:J01]`: the MPN is the WireViz `mpn` of the connector (**BOM manufacturer part number** in the Inspector), else the part number of its part in a reviewed `parts.json`. Besides the four named formats (`sidecar`, `harness_device_connector`, `type_harness_device_connector`, `mpn_harness_device_connector`; the Config window lists them with an example text under the value), `label_format` in `config/plan.json` takes a pattern of your own with the fields `{harness}`, `{device}`, `{connector}`, `{id}`, `{type}`, `{label}`, `{mpn}` and `{no}`. `{no}` names the signals that the connector leaves open on purpose, for example `no SGND`, when `plan.label_not_connected` lists their patterns (`["SGND*"]`): type `{mpn} [{harness}:{device}:{connector}] {no}` so that the sleeve says that the line is not connected. In **Design > Config and parts…**, choose the key `plan.label_format`, type for example `{harness}-{device}/{connector}` and click **Set**: a connector of `W001.yml` that mates `MTQ1` `J01` gets the label `W001-MTQ1/J01`. Or type:
 
 ```
 harness-design-studio config config --set plan.label_format "{harness}-{device}/{connector}"
