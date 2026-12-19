@@ -49,9 +49,10 @@ def _spy(monkeypatch: pytest.MonkeyPatch, module: Any) -> list[Any]:
 
 
 def _focus(window: BlockEditor, qtbot: Any) -> None:
-    make_active(qtbot, window)
     window.canvas.setFocus()
     QApplication.processEvents()
+    make_active(qtbot, window)  # last: on Windows another test process may take the foreground
+    window.canvas.setFocus()
 
 
 # ---- A11Y-03 ------------------------------------------------------------------------------------
@@ -128,6 +129,7 @@ def test_tab_after_the_last_block_moves_on_from_the_system_canvas(
     for _ in range(4):
         QTest.keyClick(window.canvas, Qt.Key.Key_Tab)
     assert window.canvas.selected == ["block:PSU"] and window.canvas.hasFocus()
+    make_active(qtbot, window)
     QTest.keyClick(window.canvas, Qt.Key.Key_Tab)
     QApplication.processEvents()
     assert not window.canvas.hasFocus(), "Tab kept the focus on the canvas"
@@ -138,6 +140,7 @@ def test_tab_after_the_last_block_moves_on_from_the_system_canvas(
     QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
     QTest.keyClick(window.canvas, Qt.Key.Key_Tab)
     assert window.canvas.selected == ["block:OBC"]
+    make_active(qtbot, window)
     QTest.keyClick(window.canvas, Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier)
     QApplication.processEvents()
     assert not window.canvas.hasFocus(), "Shift+Tab kept the focus on the canvas"
