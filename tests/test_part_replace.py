@@ -123,10 +123,13 @@ def test_wires_change_by_their_sidecar_part_id(tmp_path: Path) -> None:
     folder = project(tmp_path)
     plan = plan_replace(folder, Replacement("GEN-W24", "EX-W24-01"))
     assert [c.harness for c in plan.changes] == ["B"]
-    assert plan.changes[0].lines == [
-        "wire W1:1: sidecar part_id GEN-W24 -> (not given)",
-        "wire W1:2: sidecar part_id GEN-W24 -> (not given)",
+    # W1 has two wires and one WireViz mpn: the wire parts are kept, never dropped (TPL-10)
+    assert plan.changes[0].lines == []
+    assert [r.split(" kept:")[0] for r in plan.changes[0].refused] == [
+        "wire W1:1: part_id GEN-W24",
+        "wire W1:2: part_id GEN-W24",
     ]
+    assert write_replace(plan).written == []
 
 
 def test_a_bundle_changes_only_the_elements_that_are_the_old_part() -> None:
@@ -260,3 +263,99 @@ def test_release_blockers_are_rule_ids(tmp_path: Path) -> None:
     )
     with pytest.raises(ConfigError):
         load_config(config)
+
+
+# ---- R104 TPL-10: a wire part replaced by a part number that is not in parts.json --------------
+
+
+def _wire_project(tmp_path: Path) -> Path:
+    """D: two one-wire cables W1, W2 whose wires have the generic part by their sidecar part ID,
+    a two-wire cable W3 (one cable part in WireViz) and a bundle B1, both with the generic part on
+    wire 1 only. Every part here is EXAMPLE data."""
+    folder = tmp_path / "wproj"
+    (folder / "config").mkdir(parents=True)
+    src = tmp_path / "parts.csv"
+    src.write_text(PARTS_CSV, encoding="utf-8")
+    assert import_parts(src, folder / "config").ok
+    text = (
+        "connectors:\n"
+        "  J1:\n    pins: [1, 2, 3, 4, 5, 6]\n"
+        "  J2:\n    pins: [1, 2, 3, 4, 5, 6]\n"
+        "cables:\n"
+        "  W1:\n    wirecount: 1\n"
+        "  W2:\n    wirecount: 1\n"
+        "  W3:\n    wirecount: 2\n"
+        "  B1:\n    category: bundle\n    wirecount: 2\n"
+        "connections:\n"
+        "  - - J1: [1]\n    - W1: [1]\n    - J2: [1]\n"
+        "  - - J1: [2]\n    - W2: [1]\n    - J2: [2]\n"
+        "  - - J1: [3, 4]\n    - W3: [1, 2]\n    - J2: [3, 4]\n"
+        "  - - J1: [5, 6]\n    - B1: [1, 2]\n    - J2: [5, 6]\n"
+    )
+    (folder / "D.yml").write_text(text, encoding="utf-8")
+    side = "".join(
+        f"  {c}:\n    '1':\n      part_id: GEN-W24\n" for c in ("W1", "W2", "W3", "B1")
+    )
+    (folder / "D.meta.yaml").write_text(f"wires:\n{side}", encoding="utf-8")
+    return folder
+
+
+def test_a_typed_wire_part_is_written_as_the_mpn_never_dropped(tmp_path: Path) -> None:
+    """TPL-10: NEW is no part ID of parts.json. Before the fix the wires lost their part and the
+    harness named NEW nowhere. Now each one-wire cable and the bundle element carry NEW as the
+    mpn; the two-wire cable is left as it was, with the reason, and is not counted."""
+    folder = _wire_project(tmp_path)
+    plan = plan_replace(folder, Replacement("GEN-W24", "EX-W24-RD"))
+    assert plan.new_is_part == []
+    (change,) = plan.changes
+    assert "cable W1: mpn (not given) -> EX-W24-RD" in change.lines
+    assert "wire W1:1: sidecar part_id GEN-W24 -> (removed)" in change.lines
+    assert "cable B1: mpn (not given) -> EX-W24-RD, (not given)" in change.lines
+    assert not [ln for ln in change.lines if "W3" in ln]
+    (why,) = change.refused
+    assert why.startswith("wire W3:1: part_id GEN-W24 kept:") and "parts.json" in why
+    assert plan.summary() == "GEN-W24 -> EX-W24-RD: 3 items in 1 harness(es); 1 item(s) left"
+    write_replace(plan)
+    data = _yml(folder / "D.yml")["cables"]
+    assert data["W1"]["mpn"] == "EX-W24-RD" and data["W2"]["mpn"] == "EX-W24-RD"
+    assert data["B1"]["mpn"] == ["EX-W24-RD", ""]
+    assert "mpn" not in data["W3"]
+    view = load_harness(folder / "D.yml")
+    assert view.meta.wire("W1", 1).part_id is None
+    assert view.meta.wire("W3", 1).part_id == "GEN-W24"  # kept, not dropped
+    mpns = [_text for e in view.harness.bom() if (_text := e.get("mpn"))]
+    assert mpns.count("EX-W24-RD") >= 2
+
+
+def test_a_one_wire_cable_with_another_mpn_is_left_with_the_reason(tmp_path: Path) -> None:
+    folder = _wire_project(tmp_path)
+    doc = HarnessDoc.load(folder / "D.yml")
+    doc.set_cable("W2", mpn="EX-OTHER-W")
+    refused: list[str] = []
+    lines = part_replace.apply_replace(doc, Replacement("GEN-W24", "EX-W24-RD"), {}, refused)
+    assert doc.cables["W2"]["mpn"] == "EX-OTHER-W"
+    assert doc.meta.wire("W2", 1).part_id == "GEN-W24"
+    assert any(r.startswith("wire W2:1:") and "EX-OTHER-W" in r for r in refused)
+    assert "cable W1: mpn (not given) -> EX-W24-RD" in lines
+
+
+def test_a_wire_part_of_parts_json_keeps_writing_the_part_id(tmp_path: Path) -> None:
+    folder = _wire_project(tmp_path)
+    plan = plan_replace(folder, Replacement("GEN-W24", "EX-MD09-F"))
+    (change,) = plan.changes
+    assert change.refused == []
+    assert "wire W3:1: sidecar part_id GEN-W24 -> EX-MD09-F" in change.lines
+
+
+def test_the_command_prints_the_mpn_lines_and_the_items_left(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = _wire_project(tmp_path)
+    args = ["parts", "replace", "GEN-W24", "EX-W24-RD", "--project", str(folder)]
+    assert main(args) == 1  # an item keeps the old part: the script must notice
+    captured = capsys.readouterr()
+    out = captured.out
+    assert "keep the old part" in captured.err
+    assert "  cable W2: mpn (not given) -> EX-W24-RD" in out
+    assert "  left: wire W3:1: part_id GEN-W24 kept:" in out
+    assert "3 items in 1 harness(es); 1 item(s) left" in out

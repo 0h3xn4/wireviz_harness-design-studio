@@ -12,7 +12,12 @@ sidecar `part_id` is `OLD` and each wire whose sidecar `part_id` is `OLD` change
   `mpn` and `manufacturer` those of the record (`hds.drc.parts.wireviz_part`), and the sidecar
   `part_id` `NEW`;
 - else `NEW` is the manufacturer part number: `mpn` becomes `NEW`; a `pn` or `part_id` that was
-  `OLD` is removed (it named the old part); `manufacturer` and `pn` change only when given.
+  `OLD` is removed (it named the old part); `manufacturer` and `pn` change only when given. A
+  wire holds its part number in WireViz only as the `mpn` of its one-wire cable or as its
+  element of a bundle's list: there `NEW` is written and the sidecar `part_id` removed. A wire
+  of a cable with several wires (one `mpn` for the whole cable), or whose cable or bundle element
+  already names another part, is left as it was with the reason (`HarnessChange.refused`), so
+  that no part is ever dropped (R104 TPL-10).
 
 `plan_replace` reads the project and lists the changes per harness first; it writes nothing.
 `write_replace` writes each harness of the plan once, through `HarnessDoc.save` (the `.yml` and
@@ -68,7 +73,9 @@ class Replacement:
 def _show(v: object) -> str:
     if v in (None, "", []):
         return NOT_GIVEN
-    return ", ".join(str(x) for x in v) if isinstance(v, list) else str(v)
+    if isinstance(v, list):
+        return ", ".join(str(x) if x not in (None, "") else NOT_GIVEN for x in v)
+    return str(v)
 
 
 def _target(
@@ -111,10 +118,15 @@ def _list_target(
 
 
 def apply_replace(
-    doc: HarnessDoc, rep: Replacement, parts: Mapping[str, Mapping[str, Any]]
+    doc: HarnessDoc,
+    rep: Replacement,
+    parts: Mapping[str, Mapping[str, Any]],
+    refused: list[str] | None = None,
 ) -> list[str]:
     """Replace the part in `doc` (see the module text). Returns one line per change, each with
-    its item (`connector J1: mpn EX-1 -> EX-2`); empty when the harness does not use the part."""
+    its item (`connector J1: mpn EX-1 -> EX-2`); empty when the harness does not use the part.
+    A wire whose part cannot be written is left as it was: its line with the reason goes to
+    `refused` (when given), never to the changes."""
     part = parts.get(rep.new)
     lines: list[str] = []
     for cid in list(doc.connectors):
@@ -143,13 +155,81 @@ def apply_replace(
                 f"cable {cable}: {k} {_show(cur.get(k))} -> {_show(v)}" for k, v in fields.items()
             ]
             doc.set_cable(cable, **fields)
-    new_pid = rep.new if part is not None else None
     for cable, wires in list(doc.meta.wires.items()):
         for wire, wmeta in list(wires.items()):
-            if wmeta.part_id == rep.old and wire.isdigit():
-                lines.append(f"wire {cable}:{wire}: sidecar part_id {rep.old} -> {_show(new_pid)}")
-                doc.set_wire(cable, int(wire), part_id=new_pid)
+            if wmeta.part_id != rep.old or not wire.isdigit():
+                continue
+            if part is not None:
+                lines.append(f"wire {cable}:{wire}: sidecar part_id {rep.old} -> {rep.new}")
+                doc.set_wire(cable, int(wire), part_id=rep.new)
+                continue
+            why = _wire_mpn(doc, rep, cable, int(wire), lines)
+            if why:
+                if refused is not None:
+                    refused.append(f"wire {cable}:{wire}: part_id {rep.old} kept: {why}")
+                continue
+            lines.append(f"wire {cable}:{wire}: sidecar part_id {rep.old} -> {REMOVED}")
+            doc.set_wire(cable, int(wire), part_id=None)
     return lines
+
+
+def _slot(value: object, count: int, index: int, new: str, old: str) -> list[str] | None:
+    """The per-wire list of a bundle field with `new` at `index`; None when that wire already
+    has another value (a single value names the part of every wire)."""
+    if value in (None, "", []):
+        items = [""] * count
+    elif isinstance(value, list) and len(value) == count:
+        items = ["" if x is None else str(x) for x in value]
+    else:
+        return None
+    if items[index] not in ("", old, new):
+        return None
+    items[index] = new
+    return items
+
+
+def _wire_mpn(doc: HarnessDoc, rep: Replacement, cable: str, wire: int, lines: list[str]) -> str:
+    """Write `rep.new` as the WireViz mpn of the wire (R104 TPL-10): the mpn of a one-wire cable,
+    the element of the wire in the list of a bundle. Returns why it cannot be written ("": it
+    was written, its lines added); then nothing changes and the sidecar part ID stays."""
+    cur = doc.cables.get(cable)
+    hint = f"give {rep.new} a part ID in parts.json (Config > Parts) and replace by that ID"
+    if cur is None:
+        return f"there is no cable {cable} in the harness"
+    count = int(cur.get("wirecount") or len(cur.get("colors") or ()))
+    fields: dict[str, Any] = {}
+    if cur.get("category") == "bundle":
+        for key, value in (("mpn", rep.new), ("manufacturer", rep.manufacturer), ("pn", rep.pn)):
+            if not value:
+                continue
+            items = _slot(cur.get(key), count, wire - 1, value, rep.old)
+            if items is None:
+                return (
+                    f"the bundle {cable} gives wire {wire} another {key} "
+                    f"({_show(cur.get(key))}); change it in the cable or {hint}"
+                )
+            fields[key] = items
+    elif count == 1:
+        if cur.get("mpn") not in (None, "", rep.old, rep.new):
+            return (
+                f"the cable {cable} already has the mpn {cur['mpn']}; change it in the cable "
+                f"or {hint}"
+            )
+        fields["mpn"] = rep.new
+        if rep.manufacturer:
+            fields["manufacturer"] = rep.manufacturer
+        if rep.pn:
+            fields["pn"] = rep.pn
+    else:
+        return (
+            f"{cable} is a {count}-wire cable and WireViz holds one mpn for the whole cable, "
+            f"not one per wire; {hint}, or make {cable} a bundle"
+        )
+    fields = {k: v for k, v in fields.items() if v != cur.get(k)}
+    lines += [f"cable {cable}: {k} {_show(cur.get(k))} -> {_show(v)}" for k, v in fields.items()]
+    if fields:
+        doc.set_cable(cable, **fields)
+    return ""
 
 
 @dataclass
@@ -160,6 +240,13 @@ class HarnessChange:
     path: Path
     lines: list[str]
     writable: bool = True
+    refused: list[str] = field(default_factory=list)  # items left as they were, with the reason
+
+
+def item_of(line: str) -> str:
+    """The item of a change line, for the count: a wire counts with its cable."""
+    head = line.split(":", 1)[0]
+    return "cable " + head[5:] if head.startswith("wire ") else head
 
 
 @dataclass
@@ -177,12 +264,15 @@ class ReplacePlan:
 
     def summary(self) -> str:
         r = self.replacement
-        n = len(self.changes)
-        items = sum(len({ln.split(":", 1)[0] for ln in c.lines}) for c in self.changes)
-        if not n:
+        n = sum(bool(c.lines) for c in self.changes)
+        items = sum(len({item_of(ln) for ln in c.lines}) for c in self.changes)
+        left = sum(len(c.refused) for c in self.changes)
+        if not self.changes:
             text = f"{r.old} is used in no harness of {self.folder.name or self.folder}"
         else:
             text = f"{r.old} -> {r.new}: {items} items in {n} harness(es)"
+        if left:
+            text += f"; {left} item(s) left"
         if self.problems:
             text += f"; {len(self.problems)} harness(es) cannot be read"
         return text
@@ -218,12 +308,13 @@ def plan_replace(
         parts = doc_parts(doc, root)
         if rep.new in parts:
             plan.new_is_part.append(stem)
-        lines = apply_replace(doc, rep, parts)
-        if not lines:
+        refused: list[str] = []
+        lines = apply_replace(doc, rep, parts, refused)
+        if not lines and not refused:
             plan.unused += 1
             continue
         writable = can_write(path, meta_path_for(path))
-        plan.changes.append(HarnessChange(stem, path, lines, writable))
+        plan.changes.append(HarnessChange(stem, path, lines, writable, refused))
     return plan
 
 
@@ -247,7 +338,7 @@ def write_replace(
     result = ReplaceResult()
     skip = skip or {}
     for change in plan.changes:
-        if pick is not None and change.harness not in pick:
+        if (pick is not None and change.harness not in pick) or not change.lines:
             continue
         if change.harness in skip:
             result.left.append((change.harness, skip[change.harness]))
@@ -275,6 +366,7 @@ __all__ = [
     "Replacement",
     "apply_replace",
     "doc_parts",
+    "item_of",
     "plan_replace",
     "write_replace",
 ]

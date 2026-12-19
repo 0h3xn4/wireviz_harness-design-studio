@@ -160,3 +160,20 @@ def test_replace_says_what_is_missing(window: MainWindow, folder: Path) -> None:
     assert "replace itself" in dialog.outcome.text()
     dialog.new.setEditText("EX-TYPED-1")
     assert dialog.details.text() == S.PPARTS_NOT_A_PART.format(new="EX-TYPED-1")
+
+
+def test_the_question_names_the_wires_left_with_their_reason(tmp_path: Path) -> None:
+    """R104 TPL-10: a wire part that cannot be written as an mpn is shown as left, not as done."""
+    from hds.gui.project_parts_dialog import change_text
+
+    plan = part_replace.ReplacePlan(tmp_path, part_replace.Replacement("GEN-W", "EX-W"))
+    plan.changes.append(
+        part_replace.HarnessChange(
+            "A", tmp_path / "A.yml", ["cable W1: mpn (not given) -> EX-W"], True,
+            ["wire W2:1: part_id GEN-W kept: W2 is a 2-wire cable"],
+        )  # fmt: skip
+    )
+    text = change_text(plan)
+    assert "cable W1: mpn (not given) -> EX-W" in text
+    assert S.PPARTS_KEPT.format(line="wire W2:1: part_id GEN-W kept: W2 is a 2-wire cable") in text
+    assert plan.summary().endswith("1 item(s) left")
