@@ -107,14 +107,55 @@ def _target(
 def _list_target(
     rep: Replacement, part: Mapping[str, Any] | None, cur: Mapping[str, Any]
 ) -> dict[str, Any]:
-    """A bundle with a list of part numbers (one per wire): the elements that are `old`."""
+    """A bundle with a list of part numbers (one per wire): the wires whose `pn` or `mpn` is
+    `old` get the new part. Its `pn`, `mpn` and `manufacturer` are written as lists of the
+    bundle (the other wires keep theirs), each when the part gives it, as a replace of a whole
+    item writes them (HF6-07: only `pn` was written, the BOM row had no MPN)."""
+    hits = sorted(
+        {
+            n
+            for key in ("pn", "mpn")
+            if isinstance(cur.get(key), list)
+            for n, x in enumerate(cur[key])
+            if x == rep.old
+        }
+    )
+    if not hits:
+        return {}
+    lists = [len(v) for v in cur.values() if isinstance(v, list)]
+    count = int(cur.get("wirecount") or len(cur.get("colors") or ()) or max(lists))
+    if part is not None:
+        fields = wireviz_part(rep.new, dict(part))
+        want = {
+            "pn": rep.pn or fields["pn"],
+            "mpn": fields.get("mpn"),
+            "manufacturer": rep.manufacturer or fields.get("manufacturer"),
+        }
+    else:
+        want = {"mpn": rep.new, "pn": rep.pn, "manufacturer": rep.manufacturer}
     out: dict[str, Any] = {}
-    new_mpn = rep.new if part is None else wireviz_part(rep.new, dict(part)).get("mpn")
-    for key, value in (("mpn", new_mpn), ("pn", rep.pn or (rep.new if part else None))):
+    for key, value in want.items():
         old = cur.get(key)
-        if isinstance(old, list) and rep.old in old:
-            out[key] = [value if x == rep.old else x for x in old]
+        named = isinstance(old, list) and any(n < len(old) and old[n] == rep.old for n in hits)
+        if value is None and not named:
+            continue  # nothing to write, and no element names the old part
+        items = _bundle_list(old, count)
+        for n in hits:
+            items[n] = value or ""
+        if items != old:
+            out[key] = items
     return out
+
+
+def _bundle_list(value: object, count: int) -> list[str]:
+    """The per-wire list of a bundle field: a list as it is (to the bundle's length), one
+    value for every wire, or empty entries."""
+    if isinstance(value, list):
+        items = ["" if x is None else str(x) for x in value[:count]]
+        return items + [""] * (count - len(items))
+    if value in (None, ""):
+        return [""] * count
+    return [str(value)] * count
 
 
 def apply_replace(

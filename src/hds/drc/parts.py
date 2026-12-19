@@ -91,7 +91,7 @@ PLAN_NO_ALIASES = ("planno", "plannumber", "plannr")
 UNVERIFIED_ALIASES = ("unverified", "exampledata")
 # The mark `generic` (a default part of the materials list, to be replaced by the actual part).
 GENERIC_ALIASES = ("generic", "default", "placeholder", "genericpart", "defaultpart")
-_YES = ("true", "yes", "1")
+_YES = ("true", "yes", "1", "x", "✓", "✔")  # a tick of a team list counts (HF6-20)
 _NO = ("false", "no", "0")
 RATING_KEYS = (
     "contact_current_a",

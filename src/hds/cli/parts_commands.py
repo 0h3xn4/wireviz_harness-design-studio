@@ -30,7 +30,10 @@ def cmd_parts_replace(args: argparse.Namespace) -> int:
     for path, why in plan.problems:
         _err(f"{path.name}: cannot be read: {why}")
     if plan.new_is_part:
-        _out(f"{rep.new} is a part of parts.json: its pn, mpn and manufacturer are written")
+        _out(
+            f"{rep.new} is a part of parts.json: its pn, and the mpn and manufacturer that "
+            "parts.json gives, are written (per wire in a bundle)"
+        )
     else:
         _out(f"{rep.new} is not a part of parts.json: it is written as the mpn")
     verb = "would change" if args.dry_run else "changes"
