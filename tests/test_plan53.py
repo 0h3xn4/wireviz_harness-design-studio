@@ -250,10 +250,15 @@ def test_the_sums_and_the_used_in_row_are_formulas(link_plan: bytes) -> None:
         "1478",
         "(SUMIF([.L30:.L35];[.H39];[.N30:.N35])+SUMIF([.Q30:.Q35];[.H39];[.R30:.R35]))/[.R17]",
     )
-    assert text(c, "AF40") == "Used in Row"
-    assert text(c, "AF41") == "30"
-    assert text(c, "AF45") == ""  # pin 5 of the far box is used in no row
-    assert formula(c, "AF45").startswith("IF(ISNA(MATCH([.AA45];[.AA30:.AA35];0))")
+    # the reference pinout under the line of the team template (R111), one row lower
+    assert text(c, "AA39").endswith(
+        "Reference Pinout Sorted from Source: the pin order of "
+        "the harness (no ICD pin order given, sidecar icd_order)"
+    )
+    assert text(c, "AF41") == "Used in Row"
+    assert text(c, "AF42") == "30"
+    assert text(c, "AF46") == ""  # pin 5 of the far box is used in no row
+    assert formula(c, "AF46").startswith("IF(ISNA(MATCH([.AA46];[.AA30:.AA35];0))")
 
 
 def test_the_harness_sheet_has_the_search_and_power_formats(link_plan: bytes) -> None:

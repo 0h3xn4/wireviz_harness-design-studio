@@ -16,13 +16,14 @@ the own fields of a block type or interface type (roadmap R48, `hds.gui.block_fi
 *Harness kinds* chosen, the own fields of the harnesses (roadmap R74,
 `hds.gui.harness_fields`). An interface type lists the lines that its links must carry (roadmap
 R71), in its form and in the column *Lines*. *New solder joints start with* sets the joint name
-prefix (`joint_prefix`, R104 TPL-21: SJ names the next joints SJ1, SJ2, …). Each change shows what
+prefix (`joint_prefix`, R104 TPL-21: SJ names the next joints SJ1, SJ2, …) and the splice name
+prefix (`splice_prefix`, R111). Each change shows what
 it will write and asks first: the files are shared by the whole project."""
 
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -35,6 +36,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QFormLayout,
+    QGridLayout,
     QGroupBox,
     QInputDialog,
     QLabel,
@@ -87,6 +89,7 @@ from hds.vocabulary import (
     load_types,
     put,
     with_joint_prefix,
+    with_splice_prefix,
 )
 
 COLUMNS = S.TYPES_COLUMNS
@@ -460,22 +463,19 @@ class TypesDialog(Dialog):
         self.folder = Path(folder)
         self.config_dir = Path(config_dir)
         self.box.addWidget(note_label(S.TYPES_NOTE.format(config=self.config_dir)))
-        # the joint name prefix (R104 TPL-21): one field of the file, not a section; in a box
-        # of its own above the sections, so that it does not read as a row of the table of the
-        # chosen section (it showed under Block types: VIS4-19)
-        self.joint_prefix = QLineEdit()
-        self.joint_prefix.setAccessibleName(S.TYPES_JOINT_PREFIX)
-        self.joint_prefix.setToolTip(S.TYPES_JOINT_PREFIX_TIP)
-        self.joint_prefix.setMaximumWidth(self.joint_prefix.fontMetrics().averageCharWidth() * 14)
-        self.joint_prefix.returnPressed.connect(lambda: self.set_joint_prefix())
-        self.joint_prefix_button = QPushButton(S.TYPES_JOINT_PREFIX_SET)
-        self.joint_prefix_button.setToolTip(S.TYPES_JOINT_PREFIX_TIP)
-        self.joint_prefix_button.clicked.connect(lambda: self.set_joint_prefix())
-        prefix_row = _button_row(self.joint_prefix_button)
-        prefix_row.insertWidget(0, QLabel(S.TYPES_JOINT_PREFIX))
-        prefix_row.insertWidget(1, self.joint_prefix)
+        # the joint and the splice name prefixes (R104 TPL-21, R111): fields of the file, not
+        # sections; in a box of their own above the sections, so that they do not read as rows
+        # of the table of the chosen section (the joint prefix showed under Block types: VIS4-19)
+        grid = QGridLayout()
+        grid.setColumnStretch(3, 1)
+        self.joint_prefix, self.joint_prefix_button = self._prefix_row(
+            grid, 0, S.TYPES_JOINT_PREFIX, S.TYPES_JOINT_PREFIX_TIP, self.set_joint_prefix
+        )
+        self.splice_prefix, self.splice_prefix_button = self._prefix_row(
+            grid, 1, S.TYPES_SPLICE_PREFIX, S.TYPES_SPLICE_PREFIX_TIP, self.set_splice_prefix
+        )
         self.harness_box = QGroupBox(S.TYPES_HARNESS_BOX)
-        self.harness_box.setLayout(prefix_row)
+        self.harness_box.setLayout(grid)
         self.box.addWidget(self.harness_box)
         self.section = QComboBox()
         for key in SECTIONS:
@@ -540,6 +540,7 @@ class TypesDialog(Dialog):
         except TypesError as exc:
             self.outcome.setText(S.TYPES_UNREADABLE.format(error=exc))
         self.joint_prefix.setText(self.types.joint_prefix)
+        self.splice_prefix.setText(self.types.splice_prefix)
         self.fill()
 
     def fill(self) -> None:
@@ -723,6 +724,42 @@ class TypesDialog(Dialog):
         if not done:
             self.joint_prefix.setText(self.types.joint_prefix)
         return done
+
+    def set_splice_prefix(self, text: str | None = None) -> bool:
+        """**Set prefix** of splices: the first letters of the name of a new splice
+        (`splice_prefix` of config/types.json, R111), shown and asked first like every change."""
+        prefix = (self.splice_prefix.text() if text is None else text).strip()
+        try:
+            types = with_splice_prefix(self.types, prefix)
+        except TypesError as exc:
+            self.outcome.setText(S.TYPES_REFUSED.format(error=exc))
+            return False
+        done = self._run(self._change(types))
+        if not done:
+            self.splice_prefix.setText(self.types.splice_prefix)
+        return done
+
+    def _prefix_row(
+        self, grid: QGridLayout, row: int, label: str, tip: str, apply: Callable[[], bool]
+    ) -> tuple[QLineEdit, QPushButton]:
+        """One row of the box Harness: the label, the prefix field and its Set prefix button
+        (Enter in the field sets it too)."""
+        edit = QLineEdit()
+        edit.setAccessibleName(label)
+        edit.setToolTip(tip)
+        edit.setMaximumWidth(edit.fontMetrics().averageCharWidth() * 14)
+        edit.returnPressed.connect(lambda: apply())
+        button = QPushButton(S.TYPES_JOINT_PREFIX_SET)
+        button.setAutoDefault(False)
+        button.setToolTip(tip)
+        button.setAccessibleName(f"{S.TYPES_JOINT_PREFIX_SET}: {label}")
+        button.clicked.connect(lambda: apply())
+        text = QLabel(label)
+        text.setBuddy(edit)
+        grid.addWidget(text, row, 0)
+        grid.addWidget(edit, row, 1)
+        grid.addWidget(button, row, 2)
+        return edit, button
 
     def _change(self, types: Types) -> object:
         """The plan maker of a change to `types`, with the SVG files of the form (R36): only

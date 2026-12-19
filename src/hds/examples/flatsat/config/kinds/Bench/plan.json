@@ -11,7 +11,8 @@
     "label_not_connected_roles": "EXAMPLE: the bench team's short name for an open signal ground on a label (no SGND), written out although it is the default",
     "cover_title": "EXAMPLE: the bench plans carry the project name in the big title of the cover; the harness sheet keeps the WireViz title",
     "cover_plan_line": "EXAMPLE: the plan line of the team, its document prefix with the harness",
-    "block_names": "EXAMPLE: the bench team names the blocks of the harness sheet by device and connector (the default names them by the connector names)"
+    "block_names": "EXAMPLE: the bench team names the blocks of the harness sheet by device and connector (the default names them by the connector names)",
+    "notes_layout": "EXAMPLE: the bench team keeps the sheet Notes stacked: the team notes, the legend and the pigtail tables one under the other"
   },
   "block_names": "device",
   "cover_company": "EXAMPLE Flatsat Team",
@@ -27,5 +28,6 @@
   "label_not_connected_roles": {
     "signal_ground": "SGND"
   },
+  "notes_layout": "stacked",
   "pdf_min_text_mm": 2.0
 }

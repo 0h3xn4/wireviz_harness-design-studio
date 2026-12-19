@@ -1061,6 +1061,8 @@ harness(
     # the bench splices the factory leads of the ADCS pigtail to C2: the wires keep the colours
     # of the team, and the harness sheet prints the lead colours next to them (TPL-04)
     pigtail_splices=["ADCS_J2"],
+    # and cuts those leads to this length first (R111; an EXAMPLE value, typed in the Inspector)
+    pigtail_lengths={"ADCS_J2": "150 mm"},
     ends=[
         dev_end("OBC", "J2"),
         dev_end("PCDU", "J5"),
@@ -1555,6 +1557,8 @@ def _connector(
         m["plan_side"] = h["plan_sides"][hid]
     if hid in h.get("pigtail_splices", ()):  # the factory leads spliced to the wires (TPL-04)
         m["pigtail_splice"] = True
+    if hid in h.get("pigtail_lengths", {}):  # the length the leads are cut to (R111)
+        m["pigtail_length"] = h["pigtail_lengths"][hid]
     contact = h.get("contact_override", {}).get(hid, contact)
     pmeta = {}
     for p, s in sorted(signals.items()):

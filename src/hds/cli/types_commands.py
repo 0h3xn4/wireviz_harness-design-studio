@@ -68,6 +68,7 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
                 for c in t.colour_codes
             ],
             "joint_prefix": t.joint_prefix,
+            "splice_prefix": t.splice_prefix,
             "own": own_entries(t),
             "pictures": list(SHIPPED_PICTURES),
         }  # fmt: skip
@@ -117,6 +118,8 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
     ]
     p = t.joint_prefix
     lines.append(f"Joint name prefix: {p} (new solder joints are named {p}1, {p}2, …)")
+    p = t.splice_prefix
+    lines.append(f"Splice name prefix: {p} (new splices are named {p}1, {p}2, …)")
     lines.append(
         "Pictures of the tool (icon of a block type; or an SVG file in config/icons/): "
         + ", ".join(SHIPPED_PICTURES)
@@ -207,14 +210,15 @@ def _types_code(config_dir: Path, args: argparse.Namespace) -> Any:
 
 
 def _types_joint_prefix(config_dir: Path, args: argparse.Namespace) -> Any:
-    """The plan of `types joint-prefix`: the first letters of the name of a new solder joint
-    (R104 TPL-21)."""
+    """The plan of `types joint-prefix` (the first letters of the name of a new solder joint,
+    R104 TPL-21) or of `types splice-prefix` (of a new splice, R111)."""
     from hds import types_edit
-    from hds.vocabulary import TypesError, load_types, with_joint_prefix
+    from hds.vocabulary import TypesError, load_types, with_joint_prefix, with_splice_prefix
 
     types = load_types(config_dir if config_dir.is_dir() else None)
+    setter = with_joint_prefix if args.action == "joint-prefix" else with_splice_prefix
     try:
-        changed = with_joint_prefix(types, args.prefix)
+        changed = setter(types, args.prefix)
     except TypesError as exc:
         raise UsageError(str(exc)) from None
     return types_edit.plan_change(config_dir, changed)
@@ -313,7 +317,7 @@ def cmd_types(args: argparse.Namespace) -> int:
         plan = _types_lines(config_dir, args)
     elif args.action == "code":
         plan = _types_code(config_dir, args)
-    elif args.action == "joint-prefix":
+    elif args.action in ("joint-prefix", "splice-prefix"):
         plan = _types_joint_prefix(config_dir, args)
     elif args.action == "field":
         plan = _types_field(config_dir, args)
@@ -507,6 +511,16 @@ def add_types_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
     q.add_argument(
         "prefix",
         help="the prefix, such as SJ (a letter first, no digit at the end); S is the shipped one",
+    )
+    writing(q)
+    q = acts.add_parser(
+        "splice-prefix",
+        help="set the first letters of the name of a new splice (SP names the next splice SP1, "
+        "SP2, ...); the splices of the harnesses keep their names",
+    )
+    q.add_argument(
+        "prefix",
+        help="the prefix, such as SP (a letter first, no digit at the end); S is the shipped one",
     )
     writing(q)
     typed = ("block_types", "interface_types")

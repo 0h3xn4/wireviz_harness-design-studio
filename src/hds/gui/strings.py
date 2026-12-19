@@ -846,6 +846,7 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "harness_reqs": "Harness requirements",
     "pigtail": "Pigtail code",
     "pigtail_splice": "Pigtail leads spliced",
+    "pigtail_length": "Pigtail lead length",
     "plan_side": "Plan side",
 }
 # the end of the harness of a connector in the plan and the connection overview (TPL-01)
@@ -883,6 +884,13 @@ PIGTAIL_SPLICE_TIP: Final = (
     "colours.json, not with the pigtail code), and the harness sheet of the plan prints the "
     "colour of each factory lead next to the wire colour, so the bench finds the lead by its "
     "colour. Apply pigtail colours then changes no wire."
+)
+# the length the bench cuts the factory leads to (roadmap R111, sidecar pigtail_length)
+PIGTAIL_LENGTH_TIP: Final = (
+    "The length that the bench cuts the factory leads of this pigtail to, with its unit: 150 mm "
+    "or 18 in. The plan prints it next to each lead colour and in the pigtail table of the "
+    "Notes sheet. Nothing is worked out from it; with spliced leads and no length the plan "
+    "reads to fill in."
 )
 PIGTAIL_SPLICED: Final = (
     "Apply pigtail colours ({code}) on {cid}: no wire recoloured; its factory leads are spliced "
@@ -3420,6 +3428,13 @@ TYPES_JOINT_PREFIX_TIP: Final = (
     "names. One joint is one net: two nets need two joints (SJ3 and SJ3B)."
 )
 TYPES_JOINT_PREFIX_SET: Final = "Set prefix"
+# the splice name prefix (splice_prefix of config/types.json, roadmap R111)
+TYPES_SPLICE_PREFIX: Final = "New splices start with"
+TYPES_SPLICE_PREFIX_TIP: Final = (
+    "The first letters of the name of a new splice (Insert > Add splice, Split wire at a "
+    "splice): SP names the next splices SP1, SP2, …; S is the shipped one. The splices of the "
+    "harnesses keep their names."
+)
 TYPES_HARNESS_FIELDS_TIP: Final = (
     "The own fields of the harnesses: serial number, cable maker, test house, whatever your "
     "team keeps per harness, for every kind or for some kinds. Their values are typed in the "

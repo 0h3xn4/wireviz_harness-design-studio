@@ -53,6 +53,8 @@ from hds.config.base import (
     LIBRARY_FIELDS,
     NASA,
     NASA_CHECKS,
+    NOTES_LAYOUT_DEFAULT,
+    NOTES_LAYOUTS,
     OPTIONAL_FILES,
     OUTPUT_FILES,
     PARTIAL_L,
@@ -108,6 +110,7 @@ from hds.config.labels import (
     label_mpn,
     label_pattern_fields,
     not_connected_text,
+    notes_layout,
 )
 from hds.config.library_config import (
     KICAD_KEYS,
@@ -170,6 +173,8 @@ from hds.config.value_checks import (
 __all__ = [
     "BLOCK_NAMES",
     "BLOCK_NAMES_DEFAULT",
+    "NOTES_LAYOUTS",
+    "NOTES_LAYOUT_DEFAULT",
     "CHANGE_VERSION_DEFAULT",
     "BUNDLE_K",
     "CHECKS",
@@ -229,6 +234,7 @@ __all__ = [
     "WIREVIZ_COLOURS",
     "WORKMANSHIP_PROCESSES",
     "block_names",
+    "notes_layout",
     "change_version",
     "change_version_ok",
     "check_config",
