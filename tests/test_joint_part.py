@@ -65,12 +65,25 @@ def test_a_joint_has_inputs_and_one_output() -> None:
     doc.check()
 
 
-@pytest.mark.parametrize("inputs", [0, 1, 17, True, 2.5])
-def test_a_joint_has_2_to_16_inputs(inputs: object) -> None:
+@pytest.mark.parametrize(
+    ("inputs", "outputs", "message"),
+    [
+        (0, 2, "1 to 64 inputs"),
+        (65, 1, "1 to 64 inputs"),
+        (True, 2, "1 to 64 inputs"),
+        (2.5, 1, "1 to 64 inputs"),
+        (2, 0, "1 to 64 outputs"),
+        (2, 65, "1 to 64 outputs"),
+        (1, 1, "use Insert > Add splice"),
+    ],
+)
+def test_a_joint_has_1_to_64_inputs_and_outputs_and_3_pins(
+    inputs: object, outputs: object, message: str
+) -> None:
     doc = joined()
     before = doc.to_yaml(), doc.to_meta()
-    with pytest.raises(DocError, match="2 to 16 inputs"):
-        doc.add_solder_joint(inputs)  # type: ignore[arg-type]
+    with pytest.raises(DocError, match=message):
+        doc.add_solder_joint(inputs, outputs)  # type: ignore[arg-type]
     assert (doc.to_yaml(), doc.to_meta()) == before
 
 

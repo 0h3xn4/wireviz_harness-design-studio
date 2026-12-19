@@ -116,6 +116,7 @@ pins:
   J7:
     '1': {direction: in, level: 32V, role: power, function: Solar array section input}
     '3': {direction: out, level: 0V, role: return, function: Solar array section return}
+    '5': {direction: in, level: 32V, role: power, function: 'Solar array section input, contact 2'}
   J8:
     '1': {direction: bidir, level: 33V, role: power, function: Battery charge and discharge}
     '3': {direction: bidir, level: 0V, role: return, function: Battery return}

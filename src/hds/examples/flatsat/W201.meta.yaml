@@ -37,7 +37,7 @@ connectors:
     mates_device: PCDU
     mates_connector: J7
     library: PCDU:J7
-    library_hash: 5c0d76eaa8070057
+    library_hash: 4c0d485ff35d1696
     interface: Solar array input
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
@@ -52,7 +52,7 @@ connectors:
     rows: '1:5 / 6:9'
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
-    checked_sha256: 24176fb6188323a00e7cf872861fc05ea8a9b9590a2645b394ffb7cece812637
+    checked_sha256: fe6b3b0d4ebf65d8b0f56632ba871d47574e50043cc718035fe537bb28aea2f5
 pins:
   SAS_OUT:
     '1': {direction: out, level: 32V, current_a: 2.0, role: power, termination: ferrule, contact_part: FS-FER075, function: Simulated solar array output}
@@ -61,10 +61,12 @@ pins:
   S1:
     IN1: {current_a: 2.0, termination: solder}
     IN2: {current_a: 0.0, termination: solder}
-    OUT: {current_a: 2.0, termination: solder}
+    OUT1: {current_a: 1.0, termination: solder}
+    OUT2: {current_a: 1.0, termination: solder}
   PCDU_J7:
-    '1': {direction: in, level: 32V, current_a: 2.0, role: power, termination: crimp, contact_part: FS-CT20P, function: Solar array section input}
+    '1': {direction: in, level: 32V, current_a: 1.0, role: power, termination: crimp, contact_part: FS-CT20P, function: Solar array section input}
     '3': {direction: out, level: 0V, current_a: 2.0, role: return, termination: crimp, contact_part: FS-CT20P, function: Solar array section return}
+    '5': {direction: in, level: 32V, current_a: 1.0, role: power, termination: crimp, contact_part: FS-CT20P, function: 'Solar array section input, contact 2'}
 wires:
   W1:
     '1': {part_id: FS-W075, label: W201-W1-1, emc_class: PWR, strip_a_mm: 10.0, strip_b_mm: 3.0, twisted_group: TP1}
@@ -72,6 +74,7 @@ wires:
     '3': {part_id: FS-W075, label: W201-W1-3, emc_class: PWR, strip_a_mm: 10.0, strip_b_mm: 4.0, twisted_group: TP1}
   W2:
     '1': {part_id: FS-W075, label: W201-W2-1, emc_class: PWR, strip_a_mm: 3.0, strip_b_mm: 4.0}
+    '2': {part_id: FS-W075, label: W201-W2-2, emc_class: PWR, strip_a_mm: 3.0, strip_b_mm: 4.0}
 layout:
   SAS_OUT:
     x: 40
