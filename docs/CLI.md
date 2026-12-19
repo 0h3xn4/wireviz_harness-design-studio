@@ -253,8 +253,8 @@ The command prints `wrote <path>`. With a config folder, it then prints the conf
 ## harness-design-studio export
 
 ```
-harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--overview-pdf] file
-harness-design-studio export --project DIR [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--all] [--overview-pdf]
+harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--pdf [--paper A2|A3|A4]] [--overview-pdf] file
+harness-design-studio export --project DIR [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--all] [--pdf [--paper A2|A3|A4]] [--overview-pdf]
 ```
 
 Makes all outputs in one step: the WireViz outputs, the harness plan, the rule report and the provenance file. With `--project DIR`, it does so for every harness of a folder whose outputs are not current (see [Export every harness of a folder](#export-every-harness-of-a-folder)).
@@ -269,7 +269,9 @@ Makes all outputs in one step: the WireViz outputs, the harness plan, the rule r
 | `--force` | Replace outputs that were changed after the last export into the folder. Without it, the command writes nothing in that case and gives code `1`. |
 | `--project DIR` | Export each harness of the folder `DIR` whose outputs are not current, one after another. Not with `file` or `--meta` (code `2`). See [Export every harness of a folder](#export-every-harness-of-a-folder). |
 | `--all` | Only with `--project`. Export the harnesses whose outputs are current too. |
-| `--overview-pdf` | Also write the connection overview `<stem>.overview.pdf` (see [The connection overview](#the-connection-overview)), and name it in H7 of the harness sheet of the plan. Off by default. Not with `--check` (code `2`). |
+| `--pdf` | Also write `<stem>.pdf`, the drawing for the cable maker on a fixed sheet (see [The PDF for print](#the-pdf-for-print)). Off by default. Not with `--check` (code `2`). With `--project`, a current harness whose last export made no PDF is exported. |
+| `--paper A2\|A3\|A4` | The landscape sheet of the PDF. Default: `A3`. Only with `--pdf` (code `2`). |
+| `--overview-pdf` | Also write the connection overview `<stem>.overview.pdf` (see [The connection overview](#the-connection-overview)), and name it in H7 of the harness sheet of the plan. Off by default. Not with `--check` (code `2`). With `--project`, a current harness whose last export made no overview is exported. An export without it warns when the folder holds a `<stem>.overview.pdf` of an earlier export. |
 
 Outputs (`<stem>` is the name of the `.yml` file without its extension):
 
@@ -282,6 +284,7 @@ Outputs (`<stem>` is the name of the `.yml` file without its extension):
 | `<stem>.drc.txt` | Harness Design Studio: the rule report as text (see [harness-design-studio drc](#harness-design-studio-drc)) |
 | `<stem>.drc.json` | Harness Design Studio: the rule report as JSON |
 | `<stem>.provenance.json` | Harness Design Studio: the provenance of the outputs (see [Provenance](#provenance)) |
+| `<stem>.pdf` | Only with `--pdf`: the WireViz drawing and BOM rows on a print sheet with a title frame (see [The PDF for print](#the-pdf-for-print)) |
 | `<stem>.overview.pdf` | Harness Design Studio, only with `--overview-pdf`: the connection overview (see [The connection overview](#the-connection-overview)) |
 
 The command prints `wrote <path>` for each file and then, with a config folder, the config files that it used. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`; the provenance file records it (see [Provenance](#provenance)).
@@ -311,6 +314,27 @@ Open DRC errors do not stop the export. The command prints `design rules: <n> op
 When an output that the last export wrote into the folder was changed after it (for example a harness plan that people filled in), or the plan `<stem>.ods` in the folder holds written test results (also when `plan` made it), the command writes nothing. It prints `<path> was changed after the last export.` for each such file (`<path> holds <n> written test results.` for the plan) and gives code `1`. With `--force` it replaces them; the old plan is kept first as `<stem>.results-<date>.ods` (never overwritten) and the command prints `kept a copy of the old plan as <path>`. Save a copy of any other changed file before you use `--force`. The Export window of the Workbench asks the same (*Replace them*), names the written test results of the plan, and keeps the same copy.
 
 The command removes the provenance file of the last export first and writes the new one last. A folder that an export left half made has no provenance file, and `export --check` says so.
+
+### The PDF for print
+
+```
+harness-design-studio export W101.yml --config config -o out --pdf
+harness-design-studio export W101.yml --config config -o out --pdf --paper A4
+```
+
+WireViz writes no PDF, and a browser prints the HTML page at a scale of its own, often on two sheets and without the BOM. With `--pdf`, the export also writes `<stem>.pdf`: a fixed landscape sheet (A3 unless `--paper` says `A2` or `A4`; A3 is the common sheet of a harness drawing and most offices print it) that holds only what WireViz made:
+
+- page 1: the PNG that WireViz drew of the harness (`<stem>.png`, the same picture with the revision line), fitted to the sheet; a small picture grows to at most twice its size;
+- the pages after it: the rows of the WireViz BOM (the rows of `<stem>.bom.tsv`, in its column order) as a table with its header on each page; a wide table gets smaller text (down to 6 pt), then its cells wrap;
+- on every page a title frame: the title (`metadata.title`), the harness (file name and the `label` of the sidecar), the part number (`metadata.pn`), the last revision and its date, the kind and the own fields of its kind (`harness_fields` of `config/types.json`, the values of `harness.fields`), the Git revision of the file (`not in Git` outside a repository), the page (`1 of 3`), the paper with `print at 100 %` and the height of the smallest text on that page, and the logo and the company of `metadata.company`. A value that is not given reads `to fill in`.
+
+Harness Design Studio draws nothing of the harness: the picture and the rows come from the same `wireviz.parse()` call as the other outputs. The text of the sheet is text in the standard PDF fonts (Helvetica), so it prints sharp and can be searched; a character that these fonts do not hold (for example `Ω`) is printed as `?`, and the command names it.
+
+The command prints `wrote out/W101.pdf (A3 landscape, 2 pages, smallest text 2.5 mm)`. Read the smallest text before you send the PDF: a large harness shrunk onto an A4 sheet gets text too small to read, and the title frame of each page says so on the paper too. Print at 100 % (actual size), not *fit to page*; the page count `n of m` shows when a page is missing.
+
+The logo is the first local picture of `metadata.company` (as on the HTML page; **Logo…** in the Inspector): a PNG, JPEG, GIF, BMP or WebP file. An SVG logo cannot go on the PDF: the command says so, and the title frame shows the company text without it.
+
+An export without `--pdf` into a folder that holds a `<stem>.pdf` prints `<stem>.pdf in <folder> is from an earlier export: it does not show this one. ...`: that PDF is not in the new provenance file. Export with `--pdf` again or delete it before the folder is sent. The Workbench has the tick **PDF for print** with its paper in **File > Export…** and **File > Export project…**; the choice is remembered.
 
 ### Export every harness of a folder
 

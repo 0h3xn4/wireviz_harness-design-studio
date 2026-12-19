@@ -25,8 +25,9 @@ from hds.meta import meta_path_for
 EXAMPLES = Path(__file__).resolve().parent / "examples"
 CONFIG = "config"
 #: The kinds of file that an example project holds (the package data of pyproject.toml).
-SUFFIXES = (".yml", ".yaml", ".json", ".csv", ".svg", ".net")  # .svg: config/icons/ (R36),
-# logo/; .net: the KiCad netlist of the inputs of the flatsat
+SUFFIXES = (".yml", ".yaml", ".json", ".csv", ".svg", ".png", ".net")  # .svg: config/icons/
+# (R36); .png: logo/ (the PDF for print takes a raster logo, R91); .net: the KiCad netlist of the
+# inputs of the flatsat
 
 
 class ExampleError(OSError):

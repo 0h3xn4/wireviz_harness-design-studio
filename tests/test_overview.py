@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 
 from hds.adapter import HarnessView, load_harness, view_of
-from hds.block_outputs import PAPERS, PDF_DPI, Text, pdf_document
+from hds.block_outputs import PAPERS, PDF_DPI, Text, image_sheet, pdf_document
 from hds.cli import main
 from hds.export import OVERVIEW_SUFFIX, STEP_OVERVIEW, export_harness
 from hds.meta import Meta
@@ -256,14 +256,17 @@ def test_the_title_line_names_harness_revision_git_and_date(tmp_path: Path) -> N
     assert "not in Git" in overview_heading(view, DAY, None)
 
 
-def test_one_page_of_the_pdf_writer_is_the_block_pdf_as_before() -> None:
+def test_the_overview_pages_go_through_the_one_pdf_writer_of_r91() -> None:
     from PIL import Image
 
-    image = Image.new("RGB", (30, 20), "#ffffff")
-    one = pdf_document([image], "T")
-    assert _pages(one) == 1 and b"/Kids [3 0 R]" in one and b"/Info 6 0 R" in one
-    two = pdf_document([image, image], "T")
-    assert _pages(two) == 2 and b"/Kids [3 0 R 6 0 R]" in two
+    image = Image.new("RGB", (300, 150), "#ffffff")
+    sheet = image_sheet(image)
+    assert (sheet.width_pt, sheet.height_pt) == (72.0, 36.0) and sheet.images == (image,)
+    assert sheet.content == b"q 72.00 0 0 36.00 0 0 cm /Im0 Do Q"
+    one = pdf_document([sheet], "T")
+    assert _pages(one) == 1 and one.count(b"/Subtype /Image") == 1
+    two = pdf_document([sheet, image_sheet(Image.new("RGB", (300, 150), "#000000"))], "T")
+    assert _pages(two) == 2 and two.count(b"/Subtype /Image") == 2
     with pytest.raises(ValueError):
         pdf_document([], "T")
     assert PDF_DPI == 300
@@ -334,3 +337,35 @@ def test_the_project_export_writes_the_overview_too(tmp_path: Path) -> None:
     out = tmp_path / "out"
     main(["export", "--project", str(yml.parent), "-o", str(out), "--overview-pdf"])
     assert (out / "W201.overview.pdf").is_file()
+
+
+def test_both_pdfs_of_one_export_and_the_old_overview(tmp_path: Path) -> None:
+    """The PDF for print (R91) and the overview (R102) in one export; a later export without the
+    overview warns about the old file, which its provenance no longer lists."""
+    from hds.export import OLD_OVERVIEW
+    from hds.provenance import provenance_path, read_provenance
+
+    yml = _flatsat(tmp_path)
+    out, config = tmp_path / "out", yml.parent / "config"
+    both = export_harness(yml, out, config_dir=config, overview_pdf=True, pdf=True)
+    assert both.ok, (both.failed, both.plan_problems)
+    assert {out / "W201.pdf", out / f"W201{OVERVIEW_SUFFIX}"} <= set(both.files)
+    assert not any("earlier export" in w for w in both.warnings)
+    again = export_harness(yml, out, config_dir=config, pdf=True)
+    old = OLD_OVERVIEW.format(name=f"W201{OVERVIEW_SUFFIX}", folder=out)
+    assert old in again.warnings and not any("W201.pdf in" in w for w in again.warnings)
+    listed = {o["file"] for o in read_provenance(provenance_path(out, "W201"))["outputs"]}
+    assert "W201.pdf" in listed and f"W201{OVERVIEW_SUFFIX}" not in listed
+
+
+def test_the_project_export_makes_a_missing_overview(tmp_path: Path) -> None:
+    from hds.project_export import export_item, has_overview, list_project
+
+    yml = _flatsat(tmp_path)
+    out = tmp_path / "out"
+    export_harness(yml, out, config_dir=yml.parent / "config")
+    item = next(i for i in list_project(yml.parent, None, out).items if i.stem == "W201")
+    assert not item.needed and not has_overview(item)
+    assert export_item(item, config=yml.parent / "config").skipped
+    done = export_item(item, config=yml.parent / "config", overview_pdf=True)
+    assert not done.skipped and has_overview(item)

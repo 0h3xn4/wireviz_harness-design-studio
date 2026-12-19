@@ -25,6 +25,8 @@ from hds.cli.base import (
 )
 from hds.export import DEFAULT_FORMATS, RENDER_FORMATS, render_files
 
+SHEET_NAMES = ("A2", "A3", "A4")  # the papers of `export --pdf` (`hds.harness_pdf.SHEETS`)
+
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
 
@@ -244,6 +246,7 @@ def export_check(args: argparse.Namespace) -> int:
 def cmd_export(args: argparse.Namespace) -> int:
     from hds.export import export_harness
 
+    _pdf_usage(args)
     if args.project is not None:
         return export_project(args)
     if args.file is None:
@@ -260,7 +263,13 @@ def cmd_export(args: argparse.Namespace) -> int:
     yml = Path(args.file)
     out_dir = Path(args.output) if args.output else yml.parent
     result = export_harness(
-        yml, out_dir, view=view, force=args.force, overview_pdf=args.overview_pdf
+        yml,
+        out_dir,
+        view=view,
+        force=args.force,
+        overview_pdf=args.overview_pdf,
+        pdf=args.pdf,
+        paper=_paper(args),
     )
     if result.refused:
         from hds.ods import written_results
@@ -285,7 +294,7 @@ def cmd_export(args: argparse.Namespace) -> int:
     for line in result.warnings:
         _err(line)
     for p in result.outputs:
-        _out(f"wrote {p}")
+        _out(f"wrote {_wrote(p, result)}")
     _config_used(view)
     for problem in result.plan_problems:
         _err(f"plan check: {problem}")
@@ -302,6 +311,26 @@ def cmd_export(args: argparse.Namespace) -> int:
     if not result.ok:
         return FAIL
     return FAIL if args.strict and result.open_errors else OK
+
+
+def _pdf_usage(args: argparse.Namespace) -> None:
+    """`--paper` goes with `--pdf`; `--check` writes nothing, so no PDF either (R91)."""
+    if args.paper is not None and not args.pdf:
+        raise UsageError("--paper is the sheet of the PDF: give it with --pdf.")
+    if args.check and args.pdf:
+        raise UsageError("--check writes nothing: it does not go with --pdf.")
+
+
+def _paper(args: argparse.Namespace) -> str:
+    from hds.harness_pdf import DEFAULT_SHEET
+
+    return str(args.paper or DEFAULT_SHEET)
+
+
+def _wrote(path: Path, result: Any) -> str:
+    """The written file; the PDF for print with its paper, pages and smallest text (R91)."""
+    sheet = result.sheet
+    return sheet.line() if sheet is not None and path == sheet.path else str(path)
 
 
 def _project_check(listing: Any) -> int:
@@ -363,6 +392,8 @@ def export_project(args: argparse.Namespace) -> int:
             every=args.all,
             rules=args.strict or args.release,
             overview_pdf=args.overview_pdf,
+            pdf=args.pdf,
+            paper=_paper(args),
         )
         done.append(d)
         (_err if d.failed else _out)(d.line(listing.folder))
@@ -702,6 +733,17 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
         "--force",
         action="store_true",
         help="replace outputs that were changed after the last export (a filled-in plan)",
+    )
+    p.add_argument(
+        "--pdf",
+        action="store_true",
+        help="also write <file>.pdf for the cable maker: the WireViz drawing and BOM on a fixed "
+        "landscape sheet with a title frame, page n of m and the smallest text size",
+    )
+    p.add_argument(
+        "--paper",
+        choices=SHEET_NAMES,
+        help="the sheet of the PDF (default: A3)",
     )
     p.add_argument(
         "--overview-pdf",

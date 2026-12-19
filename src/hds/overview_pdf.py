@@ -41,6 +41,7 @@ from hds.block_outputs import (
     Shape,
     Text,
     drawing_page,
+    image_sheet,
     pdf_document,
     text_width,
 )
@@ -252,7 +253,7 @@ def overview_pages(
         images.append(page)
         smallest = min(smallest, text_mm)
     title = f"{TITLE}{SEP}{', '.join(v.name for v in views)}"
-    return pdf_document(images, title), smallest, title
+    return pdf_document([image_sheet(i) for i in images], title), smallest, title
 
 
 def write_overview_pdf(

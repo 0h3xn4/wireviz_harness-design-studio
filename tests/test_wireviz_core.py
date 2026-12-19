@@ -54,8 +54,12 @@ DRAWING_MODULES = {"block_outputs", "overview_pdf.py"}
 OVERVIEW_MODEL = "overview.py"
 
 
-# The painters and the PDF writer of `hds.block_outputs`: only the exceptions use them.
-PAINTERS = {"raster", "drawing_page", "pdf_document", "Drawing"}
+# The painters of `hds.block_outputs`: only the exceptions use them. Its PDF writer
+# (`pdf_document`) also serves the PDF for print (`hds.harness_pdf`, R91), which paints nothing.
+PAINTERS = {"raster", "drawing_page", "image_sheet", "Drawing"}
+# The modules that open a picture with Pillow without drawing one: the PDF for print (R91) puts
+# WireViz's own PNG and the company logo on its sheet.
+PICTURE_READERS = {"harness_pdf.py"}
 
 
 def _painters(tree: ast.AST) -> set[str]:
@@ -82,7 +86,8 @@ def test_no_hds_module_holds_a_parallel_renderer_or_model() -> None:
         assert "graphviz" not in _imports(path) or path.name in GRAPHVIZ_USERS, path
         if "gui" in path.parts or path.parent.name in DRAWING_MODULES:
             continue
-        assert not any(m == "PIL" or m.startswith("PIL.") for m in _imports(path)), path
+        if path.name not in PICTURE_READERS:
+            assert not any(m == "PIL" or m.startswith("PIL.") for m in _imports(path)), path
         if path.name not in DRAWING_MODULES:
             assert not _painters(tree), f"{path} paints a picture: {sorted(_painters(tree))}"
 
@@ -95,6 +100,24 @@ def test_the_connection_overview_reads_the_harness_only_through_the_adapter() ->
         assert not any(m == "wireviz" or m.startswith("wireviz.") for m in mods), name
         assert not any(m.startswith("hds.yaml_writer") for m in mods), name
     assert "hds.block_outputs" in _imports(HDS / "overview_pdf.py")
+
+
+def test_the_harness_pdf_draws_nothing_of_the_harness() -> None:
+    """The PDF for print (`export --pdf`, R91, CLAUDE.md rule 1) puts WireViz's own PNG and BOM
+    rows on a sheet: its module imports neither WireViz nor Graphviz and has no drawing of its
+    own of connectors, cables or wires. Only `hds.export` hands it what `wireviz.parse()` made."""
+    path = HDS / "harness_pdf.py"
+    mods = _imports(path)
+    assert not {m for m in mods if m.split(".")[0] in ("wireviz", "graphviz")}, mods
+    calls = {
+        n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+        for n in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(n, ast.Call)
+    }
+    assert not calls & {"parse", "Graph", "Digraph", "pipe", "render"}, calls
+    export = (HDS / "export.py").read_text(encoding="utf-8")
+    assert '("png", "harness")' in export  # the picture and the rows of the same parse() call
+    assert "bom_list(harness.bom())" in export and "tuplelist2tsv" in export
 
 
 def test_src_wireviz_is_unchanged() -> None:

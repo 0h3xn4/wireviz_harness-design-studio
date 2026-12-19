@@ -469,8 +469,11 @@ A file with `"placeholder": true` is not reviewed yet. The rules do not use it. 
 
 1. Click **Export** (Ctrl+E).
 2. Check the export folder. It starts in the folder of the last export of the open harness (the folder of the harness, or a subfolder such as `out` that holds its provenance file), the folder that `export --project`, `drc --project` and the trace matrix read. A folder that you chose for another harness is replaced. When you choose another folder, the window names the folder of the last export and the written test results of its plan, so that one harness does not get two sets of outputs.
-3. To get the connection overview as a PDF too, tick **Connection overview (PDF)** (off by default). The export then writes `<stem>.overview.pdf`, and the harness sheet of the plan names it in H7.
-4. Click **Export**.
+3. To send the drawing to the cable maker, tick **PDF for print** and choose the paper (A3 unless you choose A2 or A4). The tick is off at first, and the window remembers it.
+4. To get the connection overview as a PDF too, tick **Connection overview (PDF)** (off by default). The export then writes `<stem>.overview.pdf`, and the harness sheet of the plan names it in H7.
+5. Click **Export**.
+
+With **PDF for print**, the export also writes `<stem>.pdf`: the WireViz drawing on page 1 and the BOM rows on the pages after it, on a fixed landscape sheet with a title frame on every page (title, part number, revision, the own fields of the kind, the Git revision, page *n of m* and the smallest text size). The window names its pages and its smallest text: print it at 100 % (actual size), and look at that size before you send it. See [The PDF for print](CLI.md#the-pdf-for-print).
 
 The Workbench saves the harness first (with the questions of **Save**; if you do not save, nothing is exported) and exports its file, as `hds export FILE -o FOLDER` does: the rules read the project of the harness (its block diagram, its config folder), so the rule report holds what **Check** showed, whatever folder you choose. It writes the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (`.ods`), the rule report (`.drc.txt`, `.drc.json`) and the provenance file (`.provenance.json`) into the folder. While it works, the button shows *Exporting…* and the window shows each step. If a step fails, the window shows it, and the Workbench makes the other files. At the end, the window gives the count, for example *Exported 7 outputs and the provenance file to …*, and the line *Design rules: no open error.* or the count of open errors.
 
@@ -615,6 +618,7 @@ The command writes these files into `out`: `demo.svg`, `demo.png`, `demo.html`, 
 
 - Open rule errors do not stop the export. The command prints `design rules: <n> open error(s), see demo.drc.txt (export goes on)` and gives code `0`. Add `--strict` to get code `1` in that case, or `--release` to get code `1` while a release blocker is open. Read `demo.drc.txt` before you hand the outputs over.
 - When an output in `out` was changed after the last export (for example a harness plan that people filled in), the command writes nothing and gives code `1`. With `--force` it replaces it; a plan with test results is kept first as `demo.results-<date>.ods`. Save a copy of any other changed file first.
+- Add `--pdf` (and `--paper A4` for a smaller sheet) to also write `demo.pdf` for the cable maker: the drawing and the BOM on a fixed A3 landscape sheet with a title frame. The command prints its pages and the smallest text size, for example `wrote out/demo.pdf (A3 landscape, 2 pages, smallest text 2.5 mm)`.
 
 To find outputs that are out of date, type the same command with `--check`:
 

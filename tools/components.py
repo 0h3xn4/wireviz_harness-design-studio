@@ -137,6 +137,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the project report of the Workbench: the status, interfaces, trace and diagram check
     ("report", ("hds.project_report",)),
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
+    # the harness drawing for print (R91): WireViz's PNG and BOM rows on a sheet; it draws nothing
+    ("harness sheet", ("hds.harness_pdf",)),
     ("export", ("hds.export",)),  # every output of a harness: the CLI and the Workbench call it
     # every harness of a folder exported, the current ones skipped (roadmap R88): the export above
     ("project export", ("hds.project_export",)),
@@ -204,8 +206,8 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.block_outputs.render": ("The shapes of the drawing", "SVG text; a PNG picture"),
     "hds.block_outputs.pdf_writer": (
-        "The drawing; the title data of the page",
-        "A one-page PDF file; the drawing file by its suffix (SVG, PNG, PDF)",
+        "The drawing; the title data of the page; pages of pictures and text",
+        "A one-page PDF file; the drawing file by its suffix (SVG, PNG, PDF); a PDF of pages",
     ),
     "hds.block_outputs.lists": (
         "The block diagram (`Diagram`), its types",
@@ -334,6 +336,10 @@ IO: dict[str, tuple[str, str]] = {
         "The WireViz outputs, the harness plan, the rule report and the provenance file; "
         "`ExportResult`",
     ),
+    "hds.harness_pdf": (
+        "The PNG and the BOM rows of `wireviz.parse()`, the harness (title frame), a paper",
+        "The PDF for the cable maker: the picture, the BOM table, a title frame on each page",
+    ),
     "hds.drc.build_rules": ("The rule context", "Findings and not-checked items; the check hash"),
     "hds.drc.context": ("`HarnessView`", "The rule record and the context the rules share"),
     "hds.drc.electrical": ("The rule context", "Findings and not-checked items of the rules"),
@@ -407,6 +413,10 @@ IO: dict[str, tuple[str, str]] = {
         "The differences in the window",
     ),
     "hds.gui.export_dialog": ("The document, the output folder", "Exported files"),
+    "hds.gui.pdf_option": (
+        "The remembered choice (QSettings)",
+        "The tick PDF for print and its paper of the export windows (R91)",
+    ),
     "hds.gui.report_dialog": ("A project folder", "The project report (`.ods`)"),
     "hds.gui.project_export_dialog": (
         "A project folder",

@@ -8,6 +8,8 @@ same checks (AUD-36).
     modified_outputs(out_dir, stem)     # outputs changed after the last export (filled in by hand)
     rule_counts(report)                 # the counts of a rule report
     render_files(yml, out_dir, formats) # the WireViz outputs only (`render`)
+    export_harness(..., pdf=True)       # and the drawing as a PDF for print (R91, `PdfRequest`)
+    export_harness(..., overview_pdf=True)  # and the connection overview as a PDF (R102)
     drawing_revision(metadata)          # the revision line on the drawing (AUD-12)
     use_local_dot()                     # the full path of Graphviz `dot` for WireViz (AUD-43)
     wireviz_problem()                   # a WireViz that is not the one next to hds (AUD-68)
@@ -22,7 +24,18 @@ harness at its bottom right: the last entry of the WireViz `metadata.revisions`,
 part number (`metadata.pn`). WireViz draws it, as a Graphviz label from its own `tweak.append`,
 added to the data that `wireviz.parse()` gets; the `.yml` file is not changed (rule 3). The
 output names stay the same, and so does the `.bom.tsv` table, which other tools read. A harness
-without a revision gets a warning (AUD-12)."""
+without a revision gets a warning (AUD-12).
+
+The PDF for print (roadmap R91, off by default: `export --pdf`, the tick *PDF for print* of the
+Workbench) is `<stem>.pdf`: the PNG and the BOM rows that the same `wireviz.parse()` call returns
+(the rows of `.bom.tsv`, by WireViz's own `bom_list` and `tuplelist2tsv`), put on a sheet with a
+title frame by `hds.harness_pdf`, which draws nothing of the harness. An export without it warns
+when the folder holds a `<stem>.pdf` of an earlier export: that PDF does not show this export.
+
+The connection overview (roadmap R102, off by default: `export --overview-pdf`, the tick
+*Connection overview (PDF)*) is `<stem>.overview.pdf`, written by `hds.overview_pdf`; the plan
+names it on its harness sheet. An export without it warns, the same way, when the folder holds
+one of an earlier export."""
 
 from __future__ import annotations
 
@@ -41,6 +54,7 @@ from hds.files import atomic_write
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
+    from hds.harness_pdf import SheetResult, TitleFrame
 
 # WireViz output formats that `render` passes on, and the file each one writes
 RENDER_FORMATS = {
@@ -60,6 +74,16 @@ STEP_PROVENANCE = "provenance"
 STEP_OVERVIEW = "connection overview"  # only with `overview_pdf` (roadmap R102)
 STEPS = (STEP_RENDER, STEP_PLAN, STEP_RULES, STEP_PROVENANCE)
 OVERVIEW_SUFFIX = ".overview.pdf"
+
+PDF_SUFFIX = ".pdf"  # the drawing for print (R91)
+OLD_PDF = (
+    "{name} in {folder} is from an earlier export: it does not show this one. Export with the "
+    "PDF for print again, or delete it before the folder is sent."
+)
+OLD_OVERVIEW = (
+    "{name} in {folder} is from an earlier export: it does not show this one. Export with the "
+    "connection overview (PDF) again, or delete it before the folder is sent."
+)
 
 
 # ---- Graphviz and WireViz -----------------------------------------------------------------------
@@ -207,12 +231,29 @@ def _capture() -> tuple[_ThreadOutput, io.StringIO]:
         return out, buf
 
 
+@dataclass
+class PdfRequest:
+    """The PDF for print that `render_files` writes too (roadmap R91): the title frame
+    (`hds.harness_pdf.title_frame`) and the paper; `done` is the written PDF."""
+
+    frame: TitleFrame
+    paper: str = "A3"
+    done: SheetResult | None = None
+    notes: list[str] = field(default_factory=list)  # a character its fonts do not hold
+
+
 def render_files(
-    yml: Path, out_dir: Path, formats: Sequence[str], warnings: list[str] | None = None
+    yml: Path,
+    out_dir: Path,
+    formats: Sequence[str],
+    warnings: list[str] | None = None,
+    pdf: PdfRequest | None = None,
 ) -> list[Path]:
     """The WireViz outputs of `yml` in `out_dir`, made by `wireviz.parse()` itself, with the
     revision on the drawing (AUD-12). What WireViz prints, and the warning on a harness without
-    a revision, go into `warnings` (or to stderr when no list is given)."""
+    a revision, go into `warnings` (or to stderr when no list is given). With `pdf`, also
+    `<stem>.pdf`: the PNG and the BOM rows of the same `wireviz.parse()` call on a print sheet
+    (`hds.harness_pdf`, R91)."""
     import yaml
 
     from hds.adapter import HarnessError, check_expanded_size, tool_format_error
@@ -240,9 +281,11 @@ def render_files(
             inp = with_revision_label(data, line)
     out_dir.mkdir(parents=True, exist_ok=True)
     out, buf = _capture()
+    got: Any = None
     try:
-        wireviz.parse(
+        got = wireviz.parse(
             inp,
+            return_types=("png", "harness") if pdf is not None else None,
             output_formats=tuple(formats),
             output_dir=out_dir,
             output_name=yml.stem,
@@ -260,14 +303,38 @@ def render_files(
             warnings.extend(printed)
         elif printed:
             print("\n".join(printed), file=sys.stderr)
+    later: list[str] = []
     if "html" in formats and isinstance(data, dict):
-        printed_logo = _copy_logos(yml, out_dir, data)
-        if printed_logo:
-            if warnings is not None:
-                warnings.extend(printed_logo)
-            else:
-                print("\n".join(printed_logo), file=sys.stderr)
-    return [p for p in (out_dir / f"{yml.stem}{RENDER_FORMATS[f]}" for f in formats) if p.is_file()]
+        later += _copy_logos(yml, out_dir, data)
+    written = [
+        p for p in (out_dir / f"{yml.stem}{RENDER_FORMATS[f]}" for f in formats) if p.is_file()
+    ]
+    if pdf is not None and got is not None:
+        written.append(_write_pdf(out_dir / f"{yml.stem}{PDF_SUFFIX}", got, pdf, later))
+    if later:
+        if warnings is not None:
+            warnings.extend(later)
+        else:
+            print("\n".join(later), file=sys.stderr)
+    return written
+
+
+def _write_pdf(path: Path, got: Any, pdf: PdfRequest, warnings: list[str]) -> Path:
+    """The PDF for print of the PNG and the Harness object that `wireviz.parse()` returned:
+    the BOM rows are those of `.bom.tsv`, made by WireViz's own `bom_list` and `tuplelist2tsv`."""
+    from hds.harness_pdf import smallest_font_pt, unprintable_warning, write_sheet
+    from wireviz.wv_bom import bom_list
+    from wireviz.wv_helper import tuplelist2tsv
+
+    png, harness = got
+    rows = [line.split("\t") for line in tuplelist2tsv(bom_list(harness.bom())).splitlines()]
+    font = smallest_font_pt(harness.graph.source)
+    pdf.done = write_sheet(path, png, rows, pdf.frame, pdf.paper, font)
+    note = unprintable_warning(pdf.done)
+    if note:
+        warnings.append(note)
+        pdf.notes.append(note)
+    return path
 
 
 def _copy_logos(yml: Path, out_dir: Path, data: dict[str, Any]) -> list[str]:
@@ -342,7 +409,9 @@ class ExportResult:
     export refused to replace them (nothing is written then); `release` the release check
     (`hds.drc.release.ReleaseCheck`, None when the rules could not run); `kept` the copy of the
     replaced plan with its test results (`<stem>.results-<date>.ods`, HF3-04) and `kept_written`
-    the results it holds. No output holds it."""
+    the results it holds. No output holds it. `sheet`: the PDF for print (`--pdf`, R91), None
+    without it; `pdf_notes` the warnings on it (also in `warnings`): a logo it cannot show, a
+    character its fonts do not hold, an old PDF in the folder."""
 
     folder: Path
     stem: str
@@ -356,6 +425,8 @@ class ExportResult:
     release: Any = None
     kept: Path | None = None
     kept_written: int = 0
+    sheet: SheetResult | None = None
+    pdf_notes: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -391,6 +462,8 @@ def export_harness(
     force: bool = False,
     progress: Callable[[str], None] | None = None,
     overview_pdf: bool = False,
+    pdf: bool = False,
+    paper: str = "A3",
 ) -> ExportResult:
     """Export the harness `yml` (with its sidecar `meta`, default next to it, and the config
     folder) into `out_dir`: the WireViz outputs, the harness plan, the rule report and the
@@ -401,12 +474,18 @@ def export_harness(
     Without `force` the export writes nothing when an output of the last export into the
     folder was changed after it (`refused`, AUD-25). Each step that fails is reported in
     `failed`; the others are made. `progress` is called with the name of each step before it
-    runs (from the thread of the export). Raises HarnessError (and the errors of the sidecar and
+    runs (from the thread of the export). `pdf` also writes `<stem>.pdf` on the sheet `paper`
+    (`hds.harness_pdf.SHEETS`, R91). Raises HarnessError (and the errors of the sidecar and
     the config) when the harness cannot be read."""
     from hds.adapter import load_harness
     from hds.provenance import Checks, provenance_path, write_provenance
 
     yml, out_dir = Path(yml), Path(out_dir)
+    if pdf:
+        from hds.harness_pdf import SHEETS
+
+        if paper not in SHEETS:
+            raise ValueError(f"{paper}: the paper of the PDF is one of {', '.join(SHEETS)}.")
     stem = yml.stem
     result = ExportResult(out_dir, stem)
     if view is None:
@@ -431,7 +510,22 @@ def export_harness(
             result.failed.append(f"{name}: {exc}")
 
     def render() -> list[Path]:
-        return render_files(yml, out_dir, DEFAULT_FORMATS, result.warnings)
+        request = None
+        if pdf:
+            from hds.harness_pdf import title_frame
+
+            frame, notes = title_frame(view, yml)
+            result.pdf_notes.extend(notes)
+            request = PdfRequest(frame, paper)
+        elif (out_dir / f"{stem}{PDF_SUFFIX}").is_file():
+            result.pdf_notes.append(OLD_PDF.format(name=f"{stem}{PDF_SUFFIX}", folder=out_dir))
+        result.warnings.extend(result.pdf_notes)
+        try:
+            return render_files(yml, out_dir, DEFAULT_FORMATS, result.warnings, request)
+        finally:
+            if request is not None:
+                result.sheet = request.done
+                result.pdf_notes.extend(request.notes)
 
     def plan() -> list[Path]:
         from hds.ods import keep_old_plan, verify_plan, write_plan, written_results
@@ -473,6 +567,8 @@ def export_harness(
     step(STEP_RENDER, render)
     if overview_pdf:
         step(STEP_OVERVIEW, connection_overview)
+    elif (out_dir / f"{stem}{OVERVIEW_SUFFIX}").is_file():
+        result.warnings.append(OLD_OVERVIEW.format(name=f"{stem}{OVERVIEW_SUFFIX}", folder=out_dir))
     step(STEP_PLAN, plan)
     step(STEP_RULES, rules)
     step(STEP_PROVENANCE, provenance)
@@ -483,7 +579,11 @@ __all__ = [
     "DEFAULT_FORMATS",
     "RENDER_FORMATS",
     "NO_REVISION",
+    "OLD_OVERVIEW",
+    "OLD_PDF",
     "OVERVIEW_SUFFIX",
+    "PDF_SUFFIX",
+    "PdfRequest",
     "STEPS",
     "STEP_OVERVIEW",
     "ExportResult",

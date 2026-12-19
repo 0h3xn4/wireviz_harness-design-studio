@@ -57,7 +57,9 @@ are and what was removed. Without `marks` (the default) nothing is marked, as be
 shapes, the size of a block), `placement` (places, the subsystem view, folded subsystems),
 `router` (straight and right-angle lines), `jumps` (line jumps, shared tracks), `labels` (line
 labels and box connector names), `picture` (the shapes of the whole picture), `render` (SVG,
-PNG), `pdf_writer` (the review page, `write_drawing`) and `lists` (the list of blocks and
+PNG), `pdf_writer` (the review page, `write_drawing`; `pdf_document`, the PDF writer of several
+pages with text that the harness drawing for print uses, R91, and `drawing_page`, `image_sheet`
+for the pages of the connection overview, R102) and `lists` (the list of blocks and
 interfaces). This package keeps every public name of them: import from `hds.block_outputs`."""
 
 from __future__ import annotations
@@ -182,12 +184,17 @@ from hds.block_outputs.pdf_writer import (
     PAPERS,
     PDF_DPI,
     PdfPage,
+    PdfSheet,
     drawing_page,
     folded_note,
+    image_sheet,
     page_heading,
     pdf,
     pdf_document,
     pdf_page,
+    pdf_string,
+    text_width_pt,
+    unprintable,
     write_drawing,
     write_pdf,
 )
@@ -309,6 +316,7 @@ __all__ = [
     "PORT_PAD",
     "PROBLEM",
     "PdfPage",
+    "PdfSheet",
     "Place",
     "Point",
     "Points",
@@ -349,6 +357,7 @@ __all__ = [
     "folded_note",
     "folded_size",
     "folded_view",
+    "image_sheet",
     "item_key",
     "jumped",
     "layout",
@@ -370,6 +379,7 @@ __all__ = [
     "pdf",
     "pdf_document",
     "pdf_page",
+    "pdf_string",
     "png",
     "raster",
     "reqs_text",
@@ -381,7 +391,9 @@ __all__ = [
     "sums_text",
     "svg",
     "text_width",
+    "text_width_pt",
     "type_picture",
+    "unprintable",
     "write_drawing",
     "write_list",
     "write_pdf",

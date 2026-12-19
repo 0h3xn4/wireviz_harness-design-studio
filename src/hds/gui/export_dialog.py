@@ -17,6 +17,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, config_line, document_view, note_label
+from hds.gui.pdf_option import PdfOption, pdf_done_line
 from hds.gui.theme import mark
 
 
@@ -36,6 +37,8 @@ class _ExportJob(QRunnable):
         folder: Path,
         config: Path | None,
         overview_pdf: bool = False,
+        pdf: bool = False,
+        paper: str = "A3",
     ) -> None:
         super().__init__()
         self.relay = relay
@@ -43,6 +46,7 @@ class _ExportJob(QRunnable):
         self.folder = folder
         self.config = config
         self.overview_pdf = overview_pdf
+        self.pdf, self.paper = pdf, paper
 
     def run(self) -> None:
         try:
@@ -53,6 +57,8 @@ class _ExportJob(QRunnable):
                 force=True,  # the window asked about changed outputs before
                 progress=self.relay.step.emit,
                 overview_pdf=self.overview_pdf,  # the tick Connection overview (PDF), R102
+                pdf=self.pdf,  # the tick PDF for print (R91)
+                paper=self.paper,
             )
         except Exception as exc:  # shown in the window; the export of the CLI raises the same
             result = exc
@@ -168,14 +174,16 @@ class ExportDialog(Dialog):
         self.box.addWidget(note_label(S.EXPORT_TEXT))
         self.folder = _FolderRow(S.EXPORT_FOLDER)
         self.box.addWidget(self.folder)
-        self.state = note_label()
-        self.box.addWidget(self.state)
+        self.pdf_option = PdfOption()  # the PDF for the cable maker (R91), remembered
+        self.box.addWidget(self.pdf_option)
         # the connection overview PDF next to the plan (R102, `export --overview-pdf`): off by
         # default, so an export writes what it wrote before
         self.overview_tick = QCheckBox(S.EXPORT_OVERVIEW)
         self.overview_tick.setObjectName("export_overview_pdf")
         self.overview_tick.setToolTip(S.EXPORT_OVERVIEW_TIP)
         self.box.addWidget(self.overview_tick)
+        self.state = note_label()
+        self.box.addWidget(self.state)
         self.folder.edit.textChanged.connect(self.check_folder)
         # Enter in the folder field exports, as the button (UX-FILES-01)
         self.folder.edit.returnPressed.connect(lambda: self.export())
@@ -336,9 +344,17 @@ class ExportDialog(Dialog):
             return None
         self.exported = None
         self._busy(True)
-        self._pool.start(
-            _ExportJob(self._relay, yml, folder, self.config_dir(), self.overview_tick.isChecked())
+        opt = self.pdf_option
+        job = _ExportJob(
+            self._relay,
+            yml,
+            folder,
+            self.config_dir(),
+            overview_pdf=self.overview_tick.isChecked(),
+            pdf=opt.pdf,
+            paper=opt.paper,
         )
+        self._pool.start(job)
         if wait:
             self.wait()
         return self.exported
@@ -353,6 +369,7 @@ class ExportDialog(Dialog):
         self.export_button.setEnabled(not on)
         self.export_button.setText(S.EXPORT_BUSY if on else S.EXPORT)
         self.folder.setEnabled(not on)
+        self.pdf_option.setEnabled(not on)
         self.overview_tick.setEnabled(not on)
         if on:
             self.copy_button.setVisible(False)  # the folder of the export before
@@ -398,6 +415,9 @@ class ExportDialog(Dialog):
                 if result.revision
                 else S.EXPORT_NO_REVISION
             )
+        if result.sheet is not None:
+            lines.append(pdf_done_line(result.sheet))
+        lines += result.pdf_notes
         lines += [S.EXPORT_NOT_DONE.format(step=f) for f in result.failed]
         lines += [
             S.EXPORT_NOT_DONE.format(step=S.PLAN_CHECK.format(problem=p))

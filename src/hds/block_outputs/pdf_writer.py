@@ -1,7 +1,9 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The block diagram on one landscape PDF page for a review (R63), and `write_drawing`, which
-writes the drawing as SVG, PNG or PDF by the suffix of the file."""
+"""The block diagram on one landscape PDF page for a review (R63), `write_drawing`, which
+writes the drawing as SVG, PNG or PDF by the suffix of the file, and `pdf_document`, a PDF of
+several pages with pictures and text (the harness drawing for print of `hds.harness_pdf`, R91;
+the connection overview of `hds.overview_pdf`, one `drawing_page` per harness, R102)."""
 
 from __future__ import annotations
 
@@ -215,41 +217,41 @@ def _pdf_text(text: str) -> bytes:
 
 
 def _pdf_bytes(image: Image.Image, title: str) -> bytes:
-    """A PDF of one page that shows `image` at PDF_DPI (`pdf_document`)."""
-    return pdf_document([image], title)
-
-
-def pdf_document(images: Sequence[Image.Image], title: str) -> bytes:
-    """A PDF with one page per image, each shown at PDF_DPI (Flate, lossless), with `title` in
-    its document information. The same images and title always give the same bytes. The block
-    diagram writes one page, the connection overview one page per harness (R102)."""
-    if not images:
-        raise ValueError("a PDF has at least one page")
-    n = len(images)
-    kids = " ".join(f"{3 + 3 * k} 0 R" for k in range(n))
+    """A PDF of one page that shows `image` at PDF_DPI (Flate, lossless), with `title` in its
+    document information."""
+    w_pt, h_pt = (f"{v * 72 / PDF_DPI:.2f}" for v in image.size)
+    data = zlib.compress(image.tobytes(), 6)
+    content = f"q {w_pt} 0 0 {h_pt} 0 0 cm /Im0 Do Q".encode()
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
-        f"<< /Type /Pages /Kids [{kids}] /Count {n} >>".encode(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w_pt} {h_pt}] "
+        f"/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>".encode(),
+        _image_object(image, data),
+        f"<< /Length {len(content)} >>".encode() + b"\nstream\n" + content + b"\nendstream",
+        _info(title),
     ]
-    for k, image in enumerate(images):
-        w_pt, h_pt = (f"{v * 72 / PDF_DPI:.2f}" for v in image.size)
+    return _assemble(objects)
+
+
+def _image_object(image: Image.Image, data: bytes | None = None) -> bytes:
+    """The image XObject of the RGB picture `image` (Flate, lossless)."""
+    if data is None:
         data = zlib.compress(image.tobytes(), 6)
-        content = f"q {w_pt} 0 0 {h_pt} 0 0 cm /Im0 Do Q".encode()
-        image_head = (
-            f"<< /Type /XObject /Subtype /Image /Width {image.width} /Height {image.height} "
-            "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode "
-            f"/Length {len(data)} >>"
-        )
-        objects += [
-            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w_pt} {h_pt}] "
-            f"/Resources << /XObject << /Im0 {4 + 3 * k} 0 R >> >> "
-            f"/Contents {5 + 3 * k} 0 R >>".encode(),
-            image_head.encode() + b"\nstream\n" + data + b"\nendstream",
-            f"<< /Length {len(content)} >>".encode() + b"\nstream\n" + content + b"\nendstream",
-        ]
-    objects.append(
-        b"<< /Title %s /Creator %s >>" % (_pdf_text(title), _pdf_text("Harness Design Studio"))
+    head = (
+        f"<< /Type /XObject /Subtype /Image /Width {image.width} /Height {image.height} "
+        f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length {len(data)} >>"
     )
+    return head.encode() + b"\nstream\n" + data + b"\nendstream"
+
+
+def _info(title: str) -> bytes:
+    return b"<< /Title %s /Creator %s >>" % (_pdf_text(title), _pdf_text("Harness Design Studio"))
+
+
+def _assemble(objects: list[bytes]) -> bytes:
+    """The PDF file of `objects` (numbered from 1; the first is the catalog, the last the
+    document information) with its cross-reference table."""
     out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     offsets = []
     for num, body in enumerate(objects, 1):
@@ -264,3 +266,122 @@ def pdf_document(images: Sequence[Image.Image], title: str) -> bytes:
         f"startxref\n{xref}\n%%EOF\n"
     ).encode()
     return bytes(out)
+
+
+# ---- a PDF of several pages with text (the harness drawing for print, roadmap R91) --------------
+# Each page is a content stream of PDF operators that may show pictures (/Im0, /Im1, ... of its
+# `images`) and text in the two standard fonts of every PDF reader, Helvetica (/F1) and
+# Helvetica-Bold (/F2). The text stays text: it prints sharp at any size and can be searched. The
+# standard fonts hold the characters of Windows-1252 (WinAnsiEncoding); any other character is
+# written as `?` (`pdf_string`, `unprintable`).
+
+
+@dataclass(frozen=True)
+class PdfSheet:
+    """One page of `pdf_document`: its size in points (1/72 inch), its content stream and the
+    pictures (RGB) that the content names /Im0, /Im1, ... in their order."""
+
+    width_pt: float
+    height_pt: float
+    content: bytes
+    images: tuple[Image.Image, ...] = ()
+
+
+# The advance widths of the printable ASCII characters (32 to 126) in Helvetica and
+# Helvetica-Bold, in 1/1000 of the font size: the font metrics (AFM) of the two standard fonts.
+_HELVETICA = (
+    "278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 "
+    "556 556 556 278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 "
+    "722 778 667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 "
+    "556 278 556 556 222 222 500 222 833 556 556 556 556 333 500 278 556 500 722 500 500 500 334 "
+    "260 334 584"
+)
+_HELVETICA_BOLD = (
+    "278 333 474 556 556 889 722 238 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 "
+    "556 556 556 333 333 584 584 584 611 975 722 722 722 722 667 611 778 722 278 556 722 611 833 "
+    "722 778 667 778 722 667 611 722 667 944 667 667 611 333 278 333 584 556 333 556 611 556 611 "
+    "556 333 611 611 278 278 556 278 889 611 611 611 611 389 556 333 611 556 778 556 556 500 389 "
+    "280 389 584"
+)
+_WIDTHS = {
+    False: [int(w) for w in _HELVETICA.split()],
+    True: [int(w) for w in _HELVETICA_BOLD.split()],
+}
+_OTHER_WIDTH = {False: 556, True: 611}  # a character beyond ASCII: about the width of a digit
+
+
+def text_width_pt(text: str, size_pt: float, bold: bool = False) -> float:
+    """The width of `text` in points, set in Helvetica (or Helvetica-Bold) at `size_pt`."""
+    widths = _WIDTHS[bold]
+    units = sum(widths[ord(c) - 32] if 32 <= ord(c) <= 126 else _OTHER_WIDTH[bold] for c in text)
+    return units * size_pt / 1000
+
+
+def unprintable(text: str) -> str:
+    """The characters of `text` that the standard fonts do not hold (written as `?`)."""
+    out = []
+    for c in text:
+        try:
+            c.encode("cp1252")
+        except UnicodeEncodeError:
+            if c not in out:
+                out.append(c)
+    return "".join(out)
+
+
+def pdf_string(text: str) -> bytes:
+    """`text` as a PDF literal string in WinAnsiEncoding: `(`, `)` and `\\` escaped, line breaks
+    as spaces, a character that the standard fonts do not hold as `?`."""
+    one_line = " ".join(text.splitlines()) if "\n" in text or "\r" in text else text
+    data = one_line.encode("cp1252", errors="replace")
+    data = data.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
+    return b"(" + data + b")"
+
+
+def image_sheet(image: Image.Image) -> PdfSheet:
+    """A page of `pdf_document` that shows the RGB picture `image` whole, at PDF_DPI (a page
+    painted by `drawing_page`: the connection overview of a harness, R102)."""
+    w_pt, h_pt = (v * 72 / PDF_DPI for v in image.size)
+    content = f"q {w_pt:.2f} 0 0 {h_pt:.2f} 0 0 cm /Im0 Do Q".encode()
+    return PdfSheet(w_pt, h_pt, content, (image,))
+
+
+def pdf_document(sheets: Sequence[PdfSheet], title: str) -> bytes:
+    """The PDF of `sheets` (one page each, in their order), with `title` in its document
+    information. A picture that several pages show (the same object) is stored once. The same
+    sheets always give the same bytes."""
+    if not sheets:
+        raise ValueError("a PDF needs at least one page")
+    fonts = [
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /%s /Encoding /WinAnsiEncoding >>" % name
+        for name in (b"Helvetica", b"Helvetica-Bold")
+    ]
+    objects: list[bytes] = [b"", b"", *fonts]  # 1 the catalog, 2 the pages, 3 and 4 the fonts
+    stored: dict[int, int] = {}  # id of a picture -> its object number
+    kids = []
+    for sheet in sheets:
+        names: list[str] = []
+        for image in sheet.images:
+            if id(image) not in stored:
+                objects.append(_image_object(image))
+                stored[id(image)] = len(objects)
+            names.append(f"/Im{len(names)} {stored[id(image)]} 0 R")
+        data = zlib.compress(sheet.content, 6)
+        objects.append(
+            f"<< /Length {len(data)} /Filter /FlateDecode >>".encode()
+            + b"\nstream\n"
+            + data
+            + b"\nendstream"
+        )
+        content = len(objects)
+        xobjects = f" /XObject << {' '.join(names)} >>" if names else ""
+        objects.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {sheet.width_pt:.2f} "
+            f"{sheet.height_pt:.2f}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>{xobjects} >> "
+            f"/Contents {content} 0 R >>".encode()
+        )
+        kids.append(f"{len(objects)} 0 R")
+    objects[0] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>".encode()
+    objects.append(_info(title))
+    return _assemble(objects)
