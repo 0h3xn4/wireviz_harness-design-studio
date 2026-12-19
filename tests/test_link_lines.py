@@ -162,9 +162,10 @@ def test_a_missing_line_is_a_warning_that_names_the_wires_it_saw(flatsat: Path) 
     assert [(f.target, f.severity) for f in found] == [("IF-8", "warning"), ("IF-9", "warning")]
     assert found[0].message.startswith("RS422 TM/TC (data): no wire for SYNC in W105 (")
     assert "TC_TX+" in found[0].message and "Add the wire" in found[0].message
-    assert not result.errors  # a warning, not an error: the link stays done
+    assert not result.errors  # a warning, not an error
     p = result.planned_of("IF-8")
-    assert p is not None and [s.state for s in p.states] == ["done"]
+    # built without a line: not done, but counted with a problem (HF6-06)
+    assert p is not None and [s.state for s in p.states] == ["lines-missing"]
     assert p.line_checks[0].missing == ("SYNC",)
     assert p.line_checks[0].found == tuple(RS422)
     data = json.loads(result.json())

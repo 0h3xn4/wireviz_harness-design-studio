@@ -81,14 +81,23 @@ Formulas (OpenFormula, each cell also holds its value): the device side and the 
 copy the `CON_...` sheets, the harness side copies Pinout, Function, Direction and Level of the
 device side (a direction is always the device's own, never mirrored), the far Direction and
 Function copy the far `CON_...` sheet, the far Cable / Type copies the wire before the far pin
-(after a joint, else from the near pin), and the title,
-the connector descriptions, the sums per cable type and *Used in Row* are formulas. A copy of an
-empty cell is no cell (a reference to an empty cell shows 0). All other cells are values.
+(after a joint, else from the near pin), and the connector descriptions, the sums per cable type
+and *Used in Row* are formulas. A copy of an empty cell is no cell (a reference to an empty cell
+shows 0). All other cells are values, the title in H8 too: no formula stands in the heading rows
+that print on every page, where LibreOffice shows 0 for it (VIS4-02).
+
+Print (visual audit 4): the cover is one A4 portrait page wide at 100 % (its title wraps, its
+value column is as wide as its longest value, `cover_widths`); on the harness sheet each column is
+as wide as the longest word of its headings and of its wrapped texts, a colour of the near blocks
+is on one line, and a text with a value to its right wraps (`fit_columns`, `wrap_cells`); column
+A of a `CON_...` sheet is as wide as its longest label. The sheets write the height of each row
+that wraps (`hds.ods.plan.fitted_heights`).
 
 The independent check of these sheets is `hds.ods.verify53`; it imports nothing from here."""
 
 from __future__ import annotations
 
+import math
 import re
 from collections import defaultdict
 from collections.abc import Sequence
@@ -110,6 +119,7 @@ from hds.config import (
 )
 from hds.harness_sides import harness_sides
 from hds.meta import field_value
+from hds.ods.fit import PADDING_MM, text_mm, word_mm
 from hds.ods.odf import Cell, Condition, Page, Sheet, Style, column, sheet_ref
 from hds.ods.plan import (
     DOT,
@@ -118,6 +128,7 @@ from hds.ods.plan import (
     TO_FILL,
     connector_label,
     cut_length,
+    fitted_heights,
     has_leads,
     lead_colour,
     page_breaks,
@@ -179,8 +190,8 @@ DEVICE_VIEW = "Direction (device view)"  # the harness side: the direction of th
 _BLUE, _GREY, _LIGHT, _RED = "#9bc2e6", "#dddddd", "#eeeeee", "#ce181e"
 _YELLOW, _AMBER, _REGISTER = "#ffff99", "#ffe699", "#83caff"
 TITLE = Style(bold=True, size_pt=14)
-BIG = Style(bold=True, size_pt=20, align="center")
-BIG_FILL = Style(bold=True, size_pt=20, align="center", background=_AMBER)
+BIG = Style(bold=True, size_pt=20, align="center", wrap=True)  # a long title wraps (VIS4-11)
+BIG_FILL = Style(bold=True, size_pt=20, align="center", background=_AMBER, wrap=True)
 CENTRE = Style(align="center", wrap=True)
 HEAD = Style(bold=True, background=_BLUE, border=True, wrap=True)
 BOLD = Style(bold=True)
@@ -192,6 +203,8 @@ BOX = Style(border=True)
 RED_BOLD = Style(bold=True, colour=_RED)
 REGISTER_HEAD = Style(bold=True, background=_REGISTER, border=True)
 WRAP = Style(wrap=True)
+WRAP_BOX = Style(border=True, wrap=True)
+LEFT = Style(align="start")
 NOTE = Style(italic=True)
 
 # The columns of the harness sheet (0-based), in the order of the team template (R103): the
@@ -235,11 +248,20 @@ HARNESS_HEADING = (5, 8)  # rows 6 to 9, repeated on every printed page
 LAST_UPDATE = "This subsheet entry's last update"  # a CON sheet: sidecar icd_updated
 CON_FIRST_PIN_ROW = 18  # 0-based: row 19, under the column headings in row 18
 PORTRAIT_WIDTH_MM = 189  # A4 portrait less the margins of 10 mm, less 1 mm kept free
-COVER_WIDTHS = (30, 30, 30, 50, 30, 40)
+COVER_WIDTHS = (30, 30, 30, 50, 30, 40)  # the least widths; the cover fills the page width
+COVER_LABEL_MAX = 60  # the label column of the cover grows to its longest label up to this
+COVER_LEFT_MIN = 60  # columns A to D together keep at least this
 REGISTER_WIDTHS = (6, 22, 22, 22, 30, 22, 80)
 NOTES_WIDTHS = (6, 120, 40)
 CON_WIDTHS = (48, 60, 22, 22, 60)
 CON_EXTRA_WIDTH = 22
+COLOUR_MM = 30  # a column of the harness sheet grows to its longest colour or word up to this
+
+
+def _mm_up(mm: float) -> float:
+    """`mm` rounded up to the next half millimetre."""
+    return math.ceil(mm * 2) / 2
+
 
 COLOUR_LEGEND = (
     "Color: the colour of the wire in words with its WireViz code in brackets, Red (RD) or "
@@ -274,8 +296,9 @@ LEGEND = (
     "Formulas: the device side and the far device side copy the CON_ sheets; Pinout, Function, "
     "Direction and Level of the harness side copy the device side, the far Direction the far "
     "CON_ sheet, the far Cable / Type the wire before it; the "
-    "title, the connector descriptions, the sums per cable type, the cable type lengths and Used "
-    "in Row are formulas too. Every other cell is a value of the design.",
+    "connector descriptions, the sums per cable type, the cable type lengths and Used in Row are "
+    "formulas too. Every other cell is a value of the design (the title in H8 too: a formula in "
+    "the rows that print on every page shows 0 in LibreOffice).",
     "Total length of a cable type: the lengths (rear to rear) of its wires added up and divided "
     "by its wires per cable (1 for a wire of a WireViz bundle, which is a part of its own; else "
     "the wires of the type in one cable). It reads to fill in while a wire of the type has no "
@@ -661,7 +684,7 @@ def con_sheet(view: HarnessView, box: Box) -> ConSheet:
         g.put(1, COL_C, str(m.icd_note), NOTE)
     g.given(2, COL_B, m.interface, "Interface Name", Style())
     g.given(5, COL_B, m.box_type, "Connector Type", Style())  # the device's own connector
-    g.put(6, COL_B, len(c.pins), Style())
+    g.put(6, COL_B, len(c.pins), LEFT)  # next to its label, as the texts (VIS4-17)
     g.given(7, COL_B, m.box_gender, "Gender", Style())
     if m.box_name:  # as the ICD writes it (R104 TPL-23)
         part = str(m.box_name)
@@ -715,7 +738,10 @@ def con_sheet(view: HarnessView, box: Box) -> ConSheet:
             g.put(r, COL_F, pin_rows[p])
         if amps:
             g.put(r, COL_F + faced, "" if pm.current_a is None else pm.current_a)
-    widths = (*CON_WIDTHS, *((CON_EXTRA_WIDTH,) if faced else ()), *((CON_EXTRA_WIDTH,) * amps))
+    # column A as wide as its longest label (VIS4-17)
+    label_mm = max(_mm_up(text_mm(t, bold=True) + PADDING_MM) for _, t in labels)
+    more = (*((CON_EXTRA_WIDTH,) if faced else ()), *((CON_EXTRA_WIDTH,) * amps))
+    widths = (max(CON_WIDTHS[0], label_mm), *CON_WIDTHS[1:], *more)
     sheet = Sheet(
         box.sheet,
         g.rows(),
@@ -1008,7 +1034,8 @@ class _HarnessSheet:
                 )
         faced = any((con := self.con_of(c)) is not None and con.pin_rows is not None
                     for c, _ in blocks)  # fmt: skip
-        widths = [16 if faced else 6, 16, 36, 16, 16, 40, 4, 16, 36, 16, 22, 16, 22, 16]
+        widths: list[float] = [16 if faced else 6, 16, 36, 16, 16, 40, 4]
+        widths += [16, 36, 16, 22, 16, 22, 16]  # the harness side up to its Length
         widths += [16, 22, 16, 16, 22]  # Solder / Connection and the wire after it
         widths += [16, 16, 22, 16, 36]  # Level and the far end
         widths += [22] * max(len(self.far), 1) + [4]
@@ -1017,6 +1044,8 @@ class _HarnessSheet:
                 widths += [16, 36, 16, 16, 40, 16, 4]
         if self.leads:
             conditions = self.insert_leads(conditions, widths)
+        self.wrap_cells()
+        self.fit_columns(widths)
         cells = g.rows()
         scale = print_scale(widths[COL_H : self.last_col + 1])
         sheet = Sheet(
@@ -1028,10 +1057,46 @@ class _HarnessSheet:
             conditions=tuple(conditions),
             repeat_rows=HARNESS_HEADING,
             breaks=page_breaks(row_heights(cells, widths), HARNESS_HEADING, self.blocks, scale),
+            heights=fitted_heights(cells, widths, HARNESS_HEADING[1] + 1),
         )
         return sheet, g.open_values()
 
-    def insert_leads(self, conditions: list[Condition], widths: list[int]) -> list[Condition]:
+    def fit_columns(self, widths: list[float]) -> None:
+        """Widen each column to the longest word of its column headings, so that no heading
+        breaks inside a word, and of its wrapped texts (up to `COLOUR_MM`: `PWR-RET` and
+        `SENSE_GND` stay whole), and a Color or Pigtail lead column of the near blocks to its
+        longest colour (`Brown (BN)` on one line, up to `COLOUR_MM`) (VIS4-12)."""
+        colours: set[int] = set()
+        for (r, c), cell in self.g.cells.items():
+            if not cell.style.wrap or not isinstance(cell.value, str) or c >= len(widths):
+                continue
+            if cell.style == HEAD:
+                widths[c] = max(widths[c], _mm_up(word_mm(cell.value, bold=True)))
+                if r in self.head_rows and cell.value in ("Color", LEAD_HEAD):
+                    colours.add(c)
+            elif r > HARNESS_HEADING[1]:
+                need = min(word_mm(cell.value, cell.style.bold), COLOUR_MM)
+                widths[c] = max(widths[c], _mm_up(need))
+        for first, end in self.block_rows:
+            for r in range(first, end + 1):
+                for c in colours:
+                    found = self.g.cells.get((r, c))
+                    if found is not None and isinstance(found.value, str) and found.value:
+                        need = min(text_mm(found.value) + PADDING_MM, COLOUR_MM)
+                        widths[c] = max(widths[c], _mm_up(need))
+
+    def wrap_cells(self) -> None:
+        """A text below the heading rows that has a value to its right wraps, where the value
+        would cut it at the edge of its column; its row gets the height (VIS4-12)."""
+        cells = self.g.cells
+        for (r, c), cell in list(cells.items()):
+            if r <= HARNESS_HEADING[1] or cell.style.wrap or not isinstance(cell.value, str):
+                continue
+            right = cells.get((r, c + 1))
+            if cell.value and right is not None and right.value != "":
+                cells[r, c] = replace(cell, style=replace(cell.style, wrap=True))
+
+    def insert_leads(self, conditions: list[Condition], widths: list[float]) -> list[Condition]:
         """Insert the two lead columns (after the near and the far Color) and fill them: the
         cells, the open values, the formulas, the conditions and the widths move; returns the
         moved conditions (TPL-04)."""
@@ -1107,28 +1172,20 @@ class _HarnessSheet:
     def title(self, row: int) -> None:
         """H8: Harness <H6>-<N6>: the near blocks <–> the far blocks, each by its connector name
         in the harness, or with plan.json block_names device by the device of its CON_ sheet
-        (R104 TPL-27)."""
-        parts, shown = [], []
+        (R104 TPL-27). A text, not a formula: H8 is in the heading rows, which print on every
+        page, and LibreOffice shows 0 for a formula there (VIS4-02)."""
+        shown = []
         for end in (self.sides.near, self.sides.far):
-            refs, texts = [], []
+            texts = []
             for c in end:
                 con = self.con_of(c)
-                if con is not None and self.names == "device":
-                    refs.append(_there(con.name, 0, 1))
-                    texts.append(con.device)
-                else:
-                    refs.append(_text(c.id))
-                    texts.append(c.id)
-            parts.append('&" + "&'.join(refs))
+                texts.append(con.device if con is not None and self.names == "device" else c.id)
             shown.append(" + ".join(texts))
-        head = f'"Harness "&{_here(5, COL_H)}&"-"&{_here(5, COL_N)}&": "'
         h6 = self.g.cells[5, COL_H].value
         value = f"Harness {h6}-{self.view.name}: {shown[0]}"
-        formula = f"{head}&{parts[0]}" if parts[0] else head
-        if parts[1]:
-            formula += f'&" <–> "&{parts[1]}'
+        if shown[1]:
             value += f" <–> {shown[1]}"
-        self.g.put(row, COL_H, value, TITLE, formula)
+        self.g.put(row, COL_H, value, TITLE)
 
     def part_tables(self, row: int) -> int:
         """*used Connectors*, *used Cable Types* and *used Backshells*; the next free row."""
@@ -1145,7 +1202,7 @@ class _HarnessSheet:
             remark = part_description(self.view, part)
             if remark:
                 g.put(row, COL_P, remark)
-            g.put(row, COL_Q, ", ".join(ids))
+            g.put(row, COL_Q, ", ".join(ids), WRAP_BOX)  # nothing to its right; the page ends
             row += 1
         row += 1
         g.put(row, COL_H, "used Cable Types", BOLD)
@@ -1601,14 +1658,38 @@ def cover(view: HarnessView) -> tuple[Sheet, list[Open]]:
     g.cells[24, 0] = Cell(NOTICE, CENTRE, span=6)
     g.put(35, 2, "Contact Information", BOLD)
     g.given(36, 3, texts["cover_contact"], "Contact Information")
+    contact = g.cells[36, 3]  # over D to F, wrapped at the page edge
+    g.cells[36, 3] = replace(contact, span=3, style=replace(contact.style, wrap=True))
+    widths = cover_widths(g)
+    for (r, c), cell in list(g.cells.items()):
+        if c in (4, 5):  # the labels and the values wrap (VIS4-11)
+            g.cells[r, c] = replace(cell, style=replace(cell.style, wrap=True))
+    rows = g.rows()
     sheet = Sheet(
         COVER,
-        g.rows(),
-        widths=COVER_WIDTHS,
-        page=Page("A4", False, portrait_scale(COVER_WIDTHS), f"{view.name}{DOT}{COVER}"),
+        rows,
+        widths=widths,
+        page=Page("A4", False, portrait_scale(widths), f"{view.name}{DOT}{COVER}"),
         print_range=f"A2:F{max(40, last)}",
+        heights=fitted_heights(rows, widths),
     )
     return sheet, g.open_values()
+
+
+def cover_widths(g: _Grid) -> tuple[float, ...]:
+    """The columns of the cover, together one A4 portrait page wide at 100 % (VIS4-11): the
+    labels (E) as wide as the longest label up to `COVER_LABEL_MAX`, the values (F) as wide as
+    the longest value up to what leaves `COVER_LEFT_MIN` for A to D, and A to D share the rest
+    as `COVER_WIDTHS` does. A longer text wraps."""
+    labels = [c.value for (r, k), c in g.cells.items() if k == 4 and isinstance(c.value, str)]
+    values = [str(c.value) for (r, k), c in g.cells.items() if k == 5]
+    label = max([COVER_WIDTHS[4], *(_mm_up(text_mm(t, bold=True) + PADDING_MM) for t in labels)])
+    label = min(label, COVER_LABEL_MAX)
+    value = max([COVER_WIDTHS[5], *(_mm_up(text_mm(t) + PADDING_MM) for t in values)])
+    value = min(value, PORTRAIT_WIDTH_MM - label - COVER_LEFT_MIN)
+    rest = PORTRAIT_WIDTH_MM - label - value
+    left = [math.floor(rest * w / sum(COVER_WIDTHS[:4]) * 2) / 2 for w in COVER_WIDTHS[:3]]
+    return (*left, rest - sum(left), label, value)
 
 
 COVER_TITLE_WHAT = {
