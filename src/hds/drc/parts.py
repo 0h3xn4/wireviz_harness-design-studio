@@ -130,6 +130,12 @@ class ImportResult:
     def ok(self) -> bool:
         return not self.problems
 
+    @property
+    def rows_left_out(self) -> str:
+        """The rows left out for the head line of `import-parts` (HF6-20): ", 3 left out (listed
+        below)", or "" when every row was read."""
+        return f", {len(self.problems)} left out (listed below)" if self.problems else ""
+
 
 # ---- reading tables ------------------------------------------------------------------------
 

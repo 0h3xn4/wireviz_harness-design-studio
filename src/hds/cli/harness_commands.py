@@ -591,8 +591,7 @@ def cmd_import_parts(args: argparse.Namespace) -> int:
             ("unchanged", result.unchanged),
         )
     )
-    left = f", {len(result.problems)} left out (listed below)" if result.problems else ""
-    _out(f"parts: {counts}{left}; wrote {result.path}")  # left out first (HF6-20)
+    _out(f"parts: {counts}{result.rows_left_out}; wrote {result.path}")  # HF6-20
     taken = ", ".join(f"{heading} -> {key}" for heading, key in result.columns)
     _out(f"columns read: {taken}")
     _out(f"columns left out: {', '.join(result.left_out) if result.left_out else 'none'}")
