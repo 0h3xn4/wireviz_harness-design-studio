@@ -223,6 +223,9 @@ HARNESS_KIND = "harness kind"  # the Kind of the second row of Labels
 CONFIG_SET = "Config set"
 ENDS_NOT_DECIDED = "Ends not decided"
 NOT_WIRED = "Parts without a wire"
+# the near and far ends of the harness sheet cannot be told (rule plan-ends; only when open)
+PLAN_ENDS_ROW = "Near and far ends not clear"
+PLAN_ENDS_WHERE = "{places}: set Plan side (near or far) of their connectors; see the sheet Review"
 VALUES_FOR_MAKING = "Values to fill in for manufacture"
 OTHER_VALUES = "Other values to fill in"
 # The column headings whose `to fill in` cells hold up manufacture: parts, lengths, gauges,
@@ -1468,8 +1471,11 @@ def start_body(
         len(report.not_checked),
     )
     unwired = not_wired(view)
-    rows: list[tuple[Value, ...]] = [
-        (ENDS_NOT_DECIDED, len(ends), ", ".join(ends)),
+    rows: list[tuple[Value, ...]] = [(ENDS_NOT_DECIDED, len(ends), ", ".join(ends))]
+    split = [f.target for f in report.findings if f.rule_id == "plan-ends"]
+    if split:  # the harness sheet cannot be trusted: said before the values to fill in
+        rows.append((PLAN_ENDS_ROW, len(split), PLAN_ENDS_WHERE.format(places=", ".join(split))))
+    rows += [
         (NOT_WIRED, len(unwired), ", ".join(f"{name} ({kind})" for kind, name in unwired)),
         (VALUES_FOR_MAKING, *count(making)),
         (OTHER_VALUES, *count(other)),

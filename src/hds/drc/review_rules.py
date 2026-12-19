@@ -22,8 +22,14 @@ the harness does not give, and the colour code of the project.
   pigtail-colour       a wire on a pin of a connector with a pigtail colour code (sidecar
                        `pigtail`, roadmap R94) whose colour is not the colour of that pin in the
                        code (`config/types.json` `colour_codes`); a wire between two pigtail
-                       pins whose codes ask for two colours is one finding that names both. The
-                       report groups its findings by the pigtail connector (R104 TPL-06)
+                         pins whose codes ask for two colours is one finding that names both. The
+                         report groups its findings by the pigtail connector (R104 TPL-06)
+  plan-ends            the near and the far end of the harness (`hds.harness_sides`: the 5.3
+                         harness sheet of the plan and the connection overview) cannot be told
+                         from the wiring: an odd ring of connectors on splices, a connector both on
+                         an input and an output of a joint, or a sidecar `plan_side` that the
+                         wiring contradicts (one finding per joint, splice or wire); a place whose
+                         connectors all have a `plan_side` is decided by the person
   part-unused          a connector or cable of the .yml that no connection set uses: WireViz
                        leaves it out of the drawing and the BOM, and no rule checks it
   length-missing       a cable with no length, or a length of 0 or less: the BOM orders 0 m
@@ -60,6 +66,7 @@ from typing import Any
 
 from hds.config import reviewed_parts
 from hds.drc.parts import generic_numbers
+from hds.harness_sides import harness_sides
 from hds.pigtail import colour_words, pin_number
 from hds.pin_rows import natural_key
 
@@ -76,6 +83,10 @@ GENERIC_BASIS = (
 LEVEL_BASIS = (
     "The rule level-conflict compares the levels at the two ends of a wire; a pin without a "
     "level is not compared. The design assessment has no requirement for it."
+)
+PLAN_ENDS_BASIS = (
+    "The harness sheet of the team template is read row by row from the near end to the far end: "
+    "a wrong split names wrong far connectors. The design assessment has no requirement for it."
 )
 REVIEW_PRACTICE = (
     "Good practice of harness design: the BOM, the cut list and the other rules need it. The "
@@ -369,6 +380,20 @@ def _part_unused(ctx: Ctx, out: Out) -> None:
             )
 
 
+# ---- plan-ends ----------------------------------------------------------------------------------
+
+
+def _plan_ends(ctx: Ctx, out: Out) -> None:
+    for c in harness_sides(ctx.view).conflicts:
+        cons = and_list(list(c.connectors)) if c.connectors else "no connector"
+        out.hit(
+            c.place,
+            f"The near and the far end of the harness plan cannot be told at {c.place} "
+            f"({cons}): the wiring puts connectors that must be on opposite ends on one end. "
+            f"Set Plan side (near or far) of {and_list(list(c.open or c.connectors))}",
+        )
+
+
 # ---- length-missing ----------------------------------------------------------------------------
 
 
@@ -472,6 +497,13 @@ REVIEW_RULES: tuple[Rule, ...] = (
          "Give the wire the colour of its pin in the pigtail colour code (Apply pigtail colours "
          "on the connector in the Workbench), or correct the code or the pigtail of the "
          "connector in the sidecar.", _pigtail_colour, basis=PIGTAIL_BASIS),
+    Rule("plan-ends", "warning", "Near and far ends of the plan", (),
+         "The harness sheet of the plan and the connection overview put each connector on the "
+         "near or the far end; when the wiring does not tell them, a near row names a wrong far "
+         "connector and the real ends land among the further wires.",
+         "Set Plan side (near or far) of the connectors that the finding names, in the "
+         "Inspector (sidecar plan_side), or correct the wiring (connectors on the IN pins of a "
+         "solder joint are near, on its OUT pins far).", _plan_ends, basis=PLAN_ENDS_BASIS),
     Rule("part-unused", "warning", "Declared but unused parts", (),
          "A connector or cable that no connection set uses is not in the drawing, the BOM or "
          "the plan, so it is neither ordered, labelled nor checked.",

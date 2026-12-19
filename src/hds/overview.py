@@ -9,38 +9,47 @@ a PDF page; this module holds the model and its places and imports no Qt.
 
 **What it shows.** One node per connector (a box) and per splice or solder joint (a circle: all
 its pins are one node, as the rules and the plan see it). The wires between the same two nodes
-are grouped by signal into one line with a count, `7 x VBUS`; the wires without a signal of
-such a pair are one line `2 x (no signal)`. A box carries the connector label of the plan
-(R100, `hds.ods.connector_label`: `MPN [Harness:Device:Connector]` by default) and the item
-number of its part (the row of *used Connectors* of the 5.3 harness sheet,
-`hds.ods.item_numbers`). It never shows a single wire, a pin-to-wire routing, the BOM or the
-WireViz drawing: those stay WireViz's.
+are grouped by their **role class** into one line with a count, `7 x power`, and the signals of
+the line under it as a smaller second line (`VBUS`; a long list is cut and ends with `(+n)`;
+the tooltip lists every wire). A box carries the connector label of the plan (R100,
+`hds.ods.connector_label`: `MPN [Harness:Device:Connector]` by default) and the item number of
+its part (the row of *used Connectors* of the 5.3 harness sheet, `hds.ods.item_numbers`). It
+never shows a single wire, a pin-to-wire routing, the BOM or the WireViz drawing: those stay
+WireViz's.
 
-**The signal of a wire** is the pin label (WireViz `pinlabels`) of its end on a connector that
-is not a splice, the from end first, else the label of a splice end, else none. **Its colour
-group** is that of the pin face view (`hds.pin_face.group_of`): the stated role of the pin
-(sidecar), else the signal name. The groups only colour the picture; `slots` gives each group
-its place in a palette, in the order of first appearance (lines first, then the pins of the
-faces), so a group has the same colour on a line and on a pin face.
+**The role class of a wire** is that of its electrical net (the wires joined at pins, splices
+and joints): the stated roles (sidecar `role`) of the pins of the net on connectors that are not
+splices, read as a class: `power` is *power*; `return`, `ground` and `signal_ground` are
+*return*; `shield` is *shield*; any other stated role is *signal*. A net whose pins state
+classes of more than one kind takes the first of power, return, shield, signal; a net with no
+stated role is *unknown*. A shield wire (WireViz wire `s`) is *shield*. So one net keeps one
+class (and one colour) along its whole path, through every joint. The classes colour the picture
+(power red, return black, signal green, shield grey, unknown grey and dashed) and are always
+named in the label, so colour is never the only cue. **The signal of a wire** is the pin label
+(WireViz `pinlabels`) of its end on a connector that is not a splice, the from end first, else
+the label of a splice end, else none.
 
 **The layout is deterministic**: the near end of the harness left and the far end right (the
-two ends of the 5.3 harness sheet, with the inputs and the outputs of a solder joint on opposite
-ends: `sides`), the joints in a middle column ordered
-by the mean place of the boxes they reach, the lines at right angles in channels between the
-columns, each with its label `7 x VBUS` beside the box it leaves (or enters, for a line from a
-joint). A line from the near end to the far end that would cross a joint goes round below the
-joints. The same harness always gives the same places."""
+two ends of the 5.3 harness sheet, `hds.harness_sides`: the inputs of a solder joint near, its
+outputs far, or the sidecar `plan_side`), the joints in a middle column ordered by the mean place
+of the boxes they reach, the far boxes ordered by the mean place of the near boxes they reach
+with one weight per wire (fewer crossings), the ports of each box ordered by the place of the
+far end. The lines run at right angles in channels between the columns; each line has its label
+beside every box it leaves or enters (both ends of a line between two boxes; the box end of a
+line to a joint). A line from the near end to the far end that would cross a joint goes round
+below the joints. `layout(..., aspect=)` widens the channels until the picture has the shape of
+the page, so that the PDF fills its sheet. The same harness always gives the same places."""
 
 from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from hds.block_outputs import text_width as _paper_width
-from hds.pin_face import Face, Group, default_side, face_places, group_of, insert_of
+from hds.harness_sides import harness_sides
+from hds.pin_face import Face, default_side, face_places, face_view, insert_of
 from hds.pin_rows import RowLayout, natural_key
 
 if TYPE_CHECKING:
@@ -58,18 +67,51 @@ def text_width(text: str, size: float) -> float:
 
 
 NO_SIGNAL = "(no signal)"
-GROUP_TEXT = "{count} x {signal}"
+GROUP_TEXT = "{count} x {klass}"
+MORE_TEXT = "… (+{n})"
+SUB_CHARS = 44  # the longest signal list under a line label before it is cut
+
+# ---- the role classes -------------------------------------------------------------------------
+POWER, RETURN, SIGNAL, SHIELD, UNKNOWN = "power", "return", "signal", "shield", "unknown"
+CLASSES = (POWER, RETURN, SIGNAL, SHIELD, UNKNOWN)  # the order of the lines and of the legend
+PRIORITY = (POWER, RETURN, SHIELD, SIGNAL)  # the class of a net whose pins state several
+#: the word of a class in the label of a line and in the legend
+CLASS_WORDS = {
+    POWER: "power",
+    RETURN: "return",
+    SIGNAL: "signal",
+    SHIELD: "shield",
+    UNKNOWN: "no role",
+}
+#: the stated roles that are not `signal` (any other stated role is a signal)
+ROLE_CLASSES = {
+    "power": POWER,
+    "return": RETURN,
+    "ground": RETURN,
+    "signal_ground": RETURN,
+    "shield": SHIELD,
+}
+
+
+def role_class(role: str | None) -> str | None:
+    """The class of a stated role (see the module text); None for no role."""
+    if not role or not role.strip():
+        return None
+    return ROLE_CLASSES.get(role.strip().casefold(), SIGNAL)
+
 
 # ---- sizes, in the units of the drawing (a pixel at 100 %) ------------------------------------
 LABEL_SIZE = 12.0  # the connector label on a box
 ID_SIZE = 13.0  # the connector name on a box (bold)
 LINE_SIZE = 11.0  # the label of a line
+SUB_SIZE = 9.0  # the signals of a line, under its label
+SUB_GAP = 11.0  # from the middle of a label to the middle of its signals
 ITEM_SIZE = 11.0  # the item number in its circle
-FACE_SIZE = 10.0  # the title of a pin face
+FACE_SIZE = 12.0  # the title of a pin face
 BOX_PAD = 10.0
 BOX_MIN_W = 150.0
 HEAD_H = 46.0  # the two text lines of a box
-PORT_GAP = 26.0  # between the lines that leave one side of a box
+PORT_GAP = 32.0  # between the lines that leave one side of a box (a label and its signals)
 JOINT_GAP = 14.0  # between the lines that leave one side of a joint
 JOINT_MIN_R = 12.0
 JOINT_HEAD = 18.0  # the name of a joint above its circle
@@ -79,9 +121,11 @@ CHANNEL_GAP = 12.0  # between two vertical runs in one gap
 GAP_MIN = 60.0
 MARGIN = 24.0
 ITEM_R = 9.0  # the circle of the item number
-PITCH = 16.0  # between two pins of a face
+PITCH = 22.0  # between two pins of a face
 FACE_GAP = 24.0  # between a box and its pin face
-FACE_HEAD = 30.0  # the two title lines of a face
+FACE_HEAD = 36.0  # the two title lines of a face
+MAX_STRETCH = 2.5  # the most that the room between lines grows to fill a page
+LEGEND_ROOM = 90.0  # the legend under the picture, when it is fitted to a page
 
 
 @dataclass(frozen=True)
@@ -103,15 +147,16 @@ class Node:
 @dataclass(frozen=True)
 class WireGroup:
     """The wires between the nodes `a` and `b` (a is the left one; a == b for wires between two
-    pins of one node) that carry one signal ("" for none). `details`: one line per wire, for a
-    tooltip. `group`: the colour group (`hds.pin_face.group_of`)."""
+    pins of one node) of one role class (`klass`, see the module text). `signals`: their signal
+    names, each once, in wire order ("" for a wire without one). `details`: one line per wire,
+    for a tooltip."""
 
     a: str
     b: str
-    signal: str
+    klass: str
+    signals: tuple[str, ...]
     wires: tuple[str, ...]
     details: tuple[str, ...]
-    group: Group | None
 
     @property
     def count(self) -> int:
@@ -119,24 +164,37 @@ class WireGroup:
 
     @property
     def text(self) -> str:
-        """`7 x VBUS`, `2 x (no signal)`."""
-        return GROUP_TEXT.format(count=self.count, signal=self.signal or NO_SIGNAL)
+        """`7 x power`, `2 x no role`."""
+        return GROUP_TEXT.format(count=self.count, klass=CLASS_WORDS[self.klass])
+
+    @property
+    def sub(self) -> str:
+        """The signals under the label: `VBUS`, `TX_P, TX_N`, cut with `… (+n)` when long;
+        `(no signal)` when no wire has one."""
+        names = [s or NO_SIGNAL for s in self.signals]
+        shown: list[str] = []
+        for k, name in enumerate(names):
+            rest = len(names) - k - 1
+            tail = len(MORE_TEXT.format(n=rest)) + 1 if rest else 0
+            if shown and len(", ".join([*shown, name])) + tail > SUB_CHARS:
+                return f"{', '.join(shown)} {MORE_TEXT.format(n=len(names) - len(shown))}"
+            shown.append(name)
+        return ", ".join(shown)
 
 
 @dataclass(frozen=True)
 class Overview:
     """The overview of one harness: its nodes (near, middle, far, each in order), its grouped
-    lines, the wires with an open end (not drawn; the picture names how many), the colour
-    group of each pin (connector -> pin -> group), which pins have a wire, and the palette place
-    of each group (`slots`)."""
+    lines, the wires with an open end (not drawn; the picture names how many), the role class
+    of each pin of a box (connector -> pin -> class: the class of its net when it has a wire,
+    else of its own stated role, else unknown) and which pins have a wire."""
 
     harness: str
     nodes: tuple[Node, ...]
     groups: tuple[WireGroup, ...]
     open_wires: tuple[str, ...]
-    pin_groups: dict[str, dict[str, Group | None]]
+    pin_classes: dict[str, dict[str, str]]
     wired: frozenset[tuple[str, str]]
-    slots: dict[Group, int]
 
     def node(self, nid: str) -> Node | None:
         return next((n for n in self.nodes if n.id == nid), None)
@@ -144,8 +202,11 @@ class Overview:
     def groups_of(self, nid: str) -> list[WireGroup]:
         return [g for g in self.groups if nid in (g.a, g.b)]
 
-
-PALETTE_SIZE = 6  # the colour groups of the pin face view (R101): six fills, then they repeat
+    def classes(self) -> tuple[str, ...]:
+        """The classes that the picture shows (lines and pin faces), in the order of CLASSES."""
+        seen = {g.klass for g in self.groups}
+        seen |= {k for pins in self.pin_classes.values() for k in pins.values()}
+        return tuple(k for k in CLASSES if k in seen)
 
 
 def _wire_key(w: WireView) -> tuple[object, ...]:
@@ -176,99 +237,66 @@ def wire_signal(
     return signal, role
 
 
-def _joint_order(
-    joints: list[ConnectorView], place: dict[str, int], links: dict[str, set[str]]
+def _mean_order(
+    nodes: list[ConnectorView], place: dict[str, float], links: dict[str, set[str]]
 ) -> list[ConnectorView]:
-    """The joints by the mean place of the boxes they reach (near and far), then by name."""
+    """The nodes by the mean place of the nodes they reach (those that have a place), then by
+    name."""
 
     def key(c: ConnectorView) -> tuple[float, object]:
         seen = [place[n] for n in links[c.id] if n in place]
         return (sum(seen) / len(seen) if seen else math.inf, natural_key(c.id))
 
-    return sorted(joints, key=key)
+    return sorted(nodes, key=key)
 
 
-def _is_input(pin: str) -> bool:
-    return pin.casefold().startswith("in")
-
-
-def sides(view: HarnessView, wires: list[WireView]) -> tuple[list[str], list[str]]:
-    """The near and the far end: the connectors that are not splices, coloured in two by a walk
-    in breadth in natural order, the end with more connectors near, as the 5.3 harness sheet
-    does (`hds.ods.plan_sides`). Two connectors are on opposite ends when a wire joins them
-    directly, or when one is wired to an input pin (`IN…`) and the other to an output pin of
-    one solder joint; the connectors on the inputs of a joint stay on one end (the plan joins
-    every connector of a joint, and its two EGSE plugs could land on two ends). A splice with no
-    such pins puts the connectors it joins on opposite ends, as the plan."""
-    order = sorted((c.id for c in view.connectors() if not c.is_splice), key=natural_key)
-    links = _end_links(view, wires)
-    end: dict[str, int] = {}
-    for start in order:
-        if start in end:
-            continue
-        end[start] = 0
-        queue = [start]
-        while queue:
-            here = queue.pop(0)
-            for nxt in sorted(links[here], key=natural_key):
-                if nxt not in end:
-                    end[nxt] = 1 - end[here]
-                    queue.append(nxt)
-    first = [c for c in order if end.get(c) == 0]
-    second = [c for c in order if end.get(c) == 1]
-    return (first, second) if len(first) >= len(second) else (second, first)
-
-
-def _end_links(view: HarnessView, wires: list[WireView]) -> dict[str, set[str]]:
-    """Connector -> the connectors that are on the other end (see `sides`)."""
-    cons = view.connectors()
-    by_id = {c.id: c for c in cons}
-    splices = {c.id for c in cons if c.is_splice}
-    links: dict[str, set[str]] = defaultdict(set)
-    at_joint: dict[str, tuple[set[str], set[str]]] = defaultdict(lambda: (set(), set()))
+def _far_key(cid: str, wires: list[WireView], near_place: dict[str, float]) -> tuple[float, object]:
+    """The place of a far box: the mean place of the near boxes its wires reach, one weight per
+    wire (a wire from a joint counts at the mean place of the near boxes on that joint), then
+    its name."""
+    near_of: dict[str, list[float]] = defaultdict(list)  # a joint -> the near places on it
     for w in wires:
-        a, b = w.from_connector, w.to_connector
-        if a is None or b is None:
-            continue
-        if a not in splices and b not in splices:
-            links[a].add(b)
-            links[b].add(a)
-            continue
-        for s, pin, box in ((a, w.from_pin, b), (b, w.to_pin, a)):
-            if s in splices and box not in splices:
-                named = by_id[s].is_joint and pin is not None
-                at_joint[s][0 if named and _is_input(str(pin)) else 1].add(box)
-    for s, (ins, outs) in at_joint.items():
-        pairs = [(x, y) for x in ins for y in outs]
-        if not ins or not by_id[s].is_joint:  # a splice: as the plan, every pair
-            every = sorted(ins | outs, key=natural_key)
-            pairs = [(x, y) for x in every for y in every if x != y]
-        for x, y in pairs:
-            links[x].add(y)
-            links[y].add(x)
-    return links
+        for x, y in ((w.from_connector, w.to_connector), (w.to_connector, w.from_connector)):
+            if x is not None and y in near_place:
+                near_of[x].append(near_place[y])
+    seen: list[float] = []
+    for w in wires:
+        for x, y in ((w.from_connector, w.to_connector), (w.to_connector, w.from_connector)):
+            if x != cid or y is None:
+                continue
+            if y in near_place:
+                seen.append(near_place[y])
+            elif near_of.get(y):
+                seen.append(sum(near_of[y]) / len(near_of[y]))
+    return (sum(seen) / len(seen) if seen else math.inf, natural_key(cid))
+
+
+def sides(view: HarnessView) -> tuple[list[str], list[str]]:
+    """The near and the far end (`hds.harness_sides`, the ends of the 5.3 harness sheet)."""
+    found = harness_sides(view)
+    return list(found.near), list(found.far)
 
 
 def _nodes(view: HarnessView, wires: list[WireView]) -> tuple[Node, ...]:
-    """The nodes in their order: the near end, the joints, the far end."""
+    """The nodes in their order: the near end, the joints, the far end (see the module text)."""
     from hds.ods import connector_label, item_numbers
 
     cons = view.connectors()
     by_id = {c.id: c for c in cons}
-    near, far = sides(view, wires)
+    near, far = sides(view)
     items = item_numbers(view)
     links: dict[str, set[str]] = defaultdict(set)
     for w in wires:
         if w.from_connector is not None and w.to_connector is not None:
             links[w.from_connector].add(w.to_connector)
             links[w.to_connector].add(w.from_connector)
-    place = {c: n for n, c in enumerate(near)}
-    place |= {c: n for n, c in enumerate(far)}
-    joints = _joint_order(
-        sorted((c for c in cons if c.is_splice), key=lambda c: natural_key(c.id)), place, links
-    )
+    joints = sorted((c for c in cons if c.is_splice), key=lambda c: natural_key(c.id))
+    near_place = {c: float(n) for n, c in enumerate(near)}
+    far_order = sorted((by_id[c] for c in far), key=lambda c: _far_key(c.id, wires, near_place))
+    place = near_place | {c.id: float(n) for n, c in enumerate(far_order)}
+    joints = _mean_order(joints, place, links)
     ordered = [(by_id[c], NEAR) for c in near] + [(c, MIDDLE) for c in joints]
-    ordered += [(by_id[c], FAR) for c in far]
+    ordered += [(c, FAR) for c in far_order]
     return tuple(
         Node(
             id=c.id,
@@ -284,11 +312,58 @@ def _nodes(view: HarnessView, wires: list[WireView]) -> tuple[Node, ...]:
     )
 
 
-def _wire_details(ws: list[tuple[WireView, Group | None]]) -> tuple[str, ...]:
+def _wire_details(ws: list[WireView]) -> tuple[str, ...]:
     return tuple(
         f"{w.id}  {_end_text(w.from_connector, w.from_pin)} – {_end_text(w.to_connector, w.to_pin)}"
-        for w, _ in ws
+        for w in ws
     )
+
+
+def net_classes(view: HarnessView, wires: list[WireView]) -> dict[str, str]:
+    """Wire ID -> its role class: the class of its net (see the module text)."""
+    by_id = {c.id: c for c in view.connectors()}
+    splices = {cid for cid, c in by_id.items() if c.is_splice}
+    parent: dict[tuple[str, str], tuple[str, str]] = {}
+
+    def end(cid: str, pin: str | None) -> tuple[str, str]:
+        key = (cid, "") if cid in splices else (cid, str(pin))
+        parent.setdefault(key, key)
+        return key
+
+    def find(x: tuple[str, str]) -> tuple[str, str]:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    ends: dict[str, list[tuple[str, str]]] = {}
+    for w in wires:
+        mine = [
+            end(cid, pin)
+            for cid, pin in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin))
+            if cid is not None
+        ]
+        ends[w.id] = mine
+        if len(mine) == 2:
+            ra, rb = find(mine[0]), find(mine[1])
+            if ra != rb:
+                parent[rb] = ra
+    stated: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for key in parent:
+        cid, pin = key
+        if cid in splices:
+            continue
+        k = role_class(by_id[cid].pin(pin).role) if cid in by_id else None
+        if k is not None:
+            stated[find(key)].add(k)
+    out: dict[str, str] = {}
+    for w in wires:
+        if w.is_shield:
+            out[w.id] = SHIELD
+            continue
+        found = stated.get(find(ends[w.id][0]), set()) if ends[w.id] else set()
+        out[w.id] = next((k for k in PRIORITY if k in found), UNKNOWN)
+    return out
 
 
 def overview(view: HarnessView) -> Overview:
@@ -298,56 +373,42 @@ def overview(view: HarnessView) -> Overview:
     wires = sorted(view.wires(), key=_wire_key)
     nodes = _nodes(view, wires)
     pos = {n.id: k for k, n in enumerate(nodes)}
-    found: dict[tuple[str, str, str], list[tuple[WireView, Group | None]]] = defaultdict(list)
+    classes = net_classes(view, wires)
+    found: dict[tuple[str, str, str], list[WireView]] = defaultdict(list)
+    signals: dict[str, str] = {}
     open_wires: list[str] = []
-    wired: set[tuple[str, str]] = set()
+    wired: dict[tuple[str, str], str] = {}
     for w in wires:
         for cid, pin in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
             if cid is not None and pin is not None:
-                wired.add((cid, pin))
+                wired.setdefault((cid, pin), classes[w.id])
         if w.from_connector is None or w.to_connector is None:
             open_wires.append(w.id)
             continue
         a, b = sorted((w.from_connector, w.to_connector), key=lambda n: pos.get(n, len(pos)))
-        signal, role = wire_signal(w, by_id, splices)
-        found[a, b, signal].append((w, group_of(role, signal)))
-    keys = sorted(found, key=lambda k: (pos.get(k[0], 0), pos.get(k[1], 0), natural_key(k[2])))
+        signals[w.id] = wire_signal(w, by_id, splices)[0]
+        found[a, b, classes[w.id]].append(w)
+    keys = sorted(found, key=lambda k: (pos.get(k[0], 0), pos.get(k[1], 0), CLASSES.index(k[2])))
     groups = tuple(
         WireGroup(
             a=a,
             b=b,
-            signal=signal,
-            wires=tuple(w.id for w, _ in found[a, b, signal]),
-            details=_wire_details(found[a, b, signal]),
-            group=found[a, b, signal][0][1],
+            klass=klass,
+            signals=tuple(dict.fromkeys(signals[w.id] for w in found[a, b, klass])),
+            wires=tuple(w.id for w in found[a, b, klass]),
+            details=_wire_details(found[a, b, klass]),
         )
-        for a, b, signal in keys
+        for a, b, klass in keys
     )
-    pin_groups = {
-        n.id: {p: group_of(by_id[n.id].pin(p).role, by_id[n.id].signals.get(p)) for p in n.pins}
+    pin_classes = {
+        n.id: {
+            p: wired.get((n.id, p)) or role_class(by_id[n.id].pin(p).role) or UNKNOWN
+            for p in n.pins
+        }
         for n in nodes
         if not n.joint
     }
-    slots = _slots([g.group for g in groups], pin_groups, nodes)
-    return Overview(
-        view.name, nodes, groups, tuple(open_wires), pin_groups, frozenset(wired), slots
-    )
-
-
-def _slots(
-    lines: Iterable[Group | None],
-    pin_groups: dict[str, dict[str, Group | None]],
-    nodes: Iterable[Node],
-) -> dict[Group, int]:
-    out: dict[Group, int] = {}
-    order = list(lines)
-    for n in nodes:
-        if n.rows is not None:
-            order += [pin_groups.get(n.id, {}).get(p) for p in n.rows.names()]
-    for g in order:
-        if g is not None and g not in out:
-            out[g] = len(out) % PALETTE_SIZE
-    return out
+    return Overview(view.name, nodes, groups, tuple(open_wires), pin_classes, frozenset(wired))
 
 
 # ---- the layout -------------------------------------------------------------------------------
@@ -384,13 +445,21 @@ class Place:
 
 @dataclass(frozen=True)
 class Route:
-    """A grouped line on the picture: its points (right angles) and its label (`label_x` is the
-    left end of the text, `label_y` its middle)."""
+    """A grouped line on the picture: its points (right angles) and its labels, one beside each
+    box end (`labels`: the left end of the text and the middle of its first line; the signals
+    `group.sub` follow under it, SUB_GAP lower)."""
 
     group: WireGroup
     points: tuple[tuple[float, float], ...]
-    label_x: float
-    label_y: float
+    labels: tuple[tuple[float, float], ...]
+
+    @property
+    def label_x(self) -> float:
+        return self.labels[0][0]
+
+    @property
+    def label_y(self) -> float:
+        return self.labels[0][1]
 
 
 @dataclass(frozen=True)
@@ -406,13 +475,19 @@ class Layout:
 
 
 def face_title(node: Node) -> tuple[str, str]:
-    """The two title lines of the pin face of a connector: the side ("Mating face, pin side")
-    and the connector with its pin count."""
-    side = SIDE_NAMES[default_side(node.subtype)]
-    insert = "socket" if insert_of(node.subtype) == "socket" else "pin"
-    return side, f"{node.id} · {len(node.pins)} {insert}{'s' if len(node.pins) != 1 else ''}"
+    """The two title lines of the pin face of a connector: the side ("Mating face, socket side":
+    the connector's own mating face, from its WireViz subtype, `hds.pin_face.insert_of`) and the
+    connector with its pin count. When the subtype gives no insert, the first line says so
+    (`INSERT_UNKNOWN`) and names no side: the face is drawn as the rows are written."""
+    insert = insert_of(node.subtype)
+    count = len(node.pins)
+    if insert is None:
+        return INSERT_UNKNOWN, f"{node.id} · {count} contact{'s' if count != 1 else ''}"
+    side = SIDE_NAMES[default_side(node.subtype) or "pin_face"]
+    return side, f"{node.id} · {count} {insert}{'s' if count != 1 else ''}"
 
 
+INSERT_UNKNOWN = "Insert not known: set the subtype"
 SIDE_NAMES = {
     "pin_face": "Mating face, pin side",
     "socket_face": "Mating face, socket side",
@@ -446,9 +521,8 @@ class _Plan:
 
     kind: str
     gaps: tuple[int, ...]
-    label_end: int  # 0: at a, 1: at b
-    label_gap: int
-    label_room: str  # "left" or "right" part of the gap
+    # the labels: (end, gap, room) with end 0 at a, 1 at b; room the "left" or "right" part
+    labels: tuple[tuple[int, int, str], ...]
     lane_y: tuple[float, ...] = ()
 
 
@@ -457,8 +531,11 @@ class _Builder:
     columns, the plan of each line, the gaps and their channels, then the points of each line.
     Gap i is the room right of column i (gap -1: left of the first column)."""
 
-    def __init__(self, ov: Overview, faces: bool) -> None:
-        self.ov, self.faces = ov, faces
+    def __init__(
+        self, ov: Overview, faces: bool, aspect: float | None = None, stretch: float = 1.0
+    ) -> None:
+        self.ov, self.faces, self.aspect = ov, faces, aspect
+        self.port_gap, self.node_gap = PORT_GAP * stretch, NODE_GAP * stretch
         cols = [[n for n in ov.nodes if n.side == s] for s in (NEAR, MIDDLE, FAR)]
         self.cols = [c for c in cols if c]
         self.col_of = {n.id: k for k, col in enumerate(self.cols) for n in col}
@@ -498,14 +575,14 @@ class _Builder:
             text_width(n.label, LABEL_SIZE) + 2 * BOX_PAD,
             text_width(n.id, ID_SIZE) + badge + 2 * BOX_PAD,
         )
-        size = _Size(w, HEAD_H + max(ports, 1) * PORT_GAP + BOX_PAD / 2)
+        size = _Size(w, HEAD_H + max(ports, 1) * self.port_gap + BOX_PAD / 2)
         if not self.faces:
             return size
         if n.rows is None:
             size.no_rows = True
             size.fw, size.fh = text_width(NO_ROWS, FACE_SIZE), FACE_HEAD / 2
             return size
-        face = face_places(n.rows, default_side(n.subtype), insert_of(n.subtype))
+        face = face_places(n.rows, *face_view(n.subtype))
         titles = face_title(n)
         size.face = face
         size.fw = max((face.width + 1) * PITCH, *(text_width(t, FACE_SIZE) for t in titles))
@@ -515,7 +592,7 @@ class _Builder:
     def stack(self) -> None:
         """The top of each node: the columns top down, each centred on the tallest."""
         heights = [
-            sum(self.sizes[n.id].block_h for n in col) + NODE_GAP * (len(col) - 1)
+            sum(self.sizes[n.id].block_h for n in col) + self.node_gap * (len(col) - 1)
             for col in self.cols
         ]
         tallest = max(heights, default=0.0)
@@ -523,7 +600,7 @@ class _Builder:
             y = MARGIN + (tallest - h) / 2
             for n in col:
                 self.top[n.id] = y
-                y += self.sizes[n.id].block_h + NODE_GAP
+                y += self.sizes[n.id].block_h + self.node_gap
 
     def centre_y(self, nid: str) -> float:
         return self.top[nid] + self.sizes[nid].h / 2
@@ -544,7 +621,7 @@ class _Builder:
                 if self.nodes[nid].joint:
                     y = self.joint_centre_y(nid) + (i - (n - 1) / 2) * JOINT_GAP
                 else:
-                    y = self.top[nid] + HEAD_H + (i + 0.5) * PORT_GAP
+                    y = self.top[nid] + HEAD_H + (i + 0.5) * self.port_gap
                 self.port_y[e] = y
 
     # -- the plan of each line
@@ -573,11 +650,14 @@ class _Builder:
             kind, gaps = "direct", (ca,)
         else:
             kind, gaps = "lane", (ca, cb - 1)
-        end = 0 if not a.joint or b.joint else 1
-        node, side = (g.a, sa) if end == 0 else (g.b, sb)
-        col = self.col_of[node]
-        gap, room = (col, "left") if side == "right" else (col - 1, "right")
-        return _Plan(kind, gaps, end, gap, room)
+        ends = [e for e, n in ((0, a), (1, b)) if not n.joint] or [0]
+        labels = []
+        for end in ends:
+            node, side = (g.a, sa) if end == 0 else (g.b, sb)
+            col = self.col_of[node]
+            gap, room = (col, "left") if side == "right" else (col - 1, "right")
+            labels.append((end, gap, room))
+        return _Plan(kind, gaps, tuple(labels))
 
     def lanes(self, plans: list[_Plan]) -> None:
         middle = [n for n in self.ov.nodes if n.side == MIDDLE]
@@ -590,13 +670,18 @@ class _Builder:
 
     # -- the columns, the gaps and their channels
 
-    def columns(self, plans: list[_Plan]) -> None:
+    def columns(self, plans: list[_Plan], extra: float = 0.0) -> None:
+        """The x of each column and channel; `extra`: more room in each gap between two
+        columns (the channels move to its middle)."""
+        self.col_x, self.col_w, self.box_w, self.face_room = [], [], [], []
+        self.channel_x = {}
         groups = self.ov.groups
         rooms: dict[tuple[int, str], float] = defaultdict(float)
         runs: dict[int, list[tuple[float, float, int]]] = defaultdict(list)
         for k, (g, p) in enumerate(zip(groups, plans, strict=True)):
-            w = text_width(g.text, LINE_SIZE)
-            rooms[p.label_gap, p.label_room] = max(rooms[p.label_gap, p.label_room], w)
+            w = label_width(g)
+            for _end, gap, part in p.labels:
+                rooms[gap, part] = max(rooms[gap, part], w)
             ya, yb = self.port_y[k, 0], self.port_y[k, 1]
             ys = (ya, p.lane_y[0]) if p.kind == "lane" else (ya, yb)
             for n, gap in enumerate(p.gaps):
@@ -616,15 +701,21 @@ class _Builder:
                 x += self.col_w[-1]
             used = runs.get(gap, [])
             left, right = rooms.get((gap, "left"), 0.0), rooms.get((gap, "right"), 0.0)
-            start = x + LABEL_PAD + (left + LABEL_PAD if left else 0.0)
+            between = 0 <= gap < last
+            more = extra if between else 0.0
+            start = x + LABEL_PAD + (left + LABEL_PAD if left else 0.0) + more / 2
             for j, (_lo, _hi, k) in enumerate(sorted(used)):
                 self.channel_x[k, gap] = start + j * CHANNEL_GAP
-            need = start - x + max(len(used) - 1, 0) * CHANNEL_GAP + LABEL_PAD
+            need = start - x + max(len(used) - 1, 0) * CHANNEL_GAP + LABEL_PAD + more / 2
             need += right + LABEL_PAD if right else 0.0
-            between = 0 <= gap < last
             if between or used or left or right:
-                x += max(need, GAP_MIN) if between else need
+                x += max(need, GAP_MIN + more) if between else need
         self.width = x + MARGIN
+
+    def natural_height(self, plans: list[_Plan]) -> float:
+        bottoms = [self.top[n.id] + self.sizes[n.id].block_h for n in self.ov.nodes]
+        bottoms += [p.lane_y[0] for p in plans if p.lane_y]
+        return max(bottoms, default=0.0) + MARGIN + LEGEND_ROOM
 
     # -- the places and the routes
 
@@ -667,11 +758,13 @@ class _Builder:
         else:
             cx = self.channel_x[k, p.gaps[0]]
             points = [pa, (cx, ya), (cx, yb), pb]
-        px, py = pa if p.label_end == 0 else pb
-        side = sa if p.label_end == 0 else sb
-        w = text_width(g.text, LINE_SIZE)
-        lx = px + LABEL_PAD if side == "right" else px - LABEL_PAD - w
-        return Route(g, _simplified(points), lx, py)
+        w = label_width(g)
+        labels = []
+        for end, _gap, _room in p.labels:
+            px, py = pa if end == 0 else pb
+            side = sa if end == 0 else sb
+            labels.append((px + LABEL_PAD if side == "right" else px - LABEL_PAD - w, py))
+        return Route(g, _simplified(points), tuple(labels))
 
     def build(self) -> Layout:
         ov = self.ov
@@ -684,6 +777,12 @@ class _Builder:
         plans = [self.plan(k, g) for k, g in enumerate(ov.groups)]
         self.lanes(plans)
         self.columns(plans)
+        if self.aspect:  # widen the gaps until the picture has the shape of the page
+            height = self.natural_height(plans)
+            between = max(len(self.cols) - 1, 1)
+            extra = (self.aspect * height - self.width) / between
+            if extra > 0:
+                self.columns(plans, extra)
         places = tuple(self.place(n) for n in ov.nodes)
         by_id = {p.node.id: p for p in places}
         routes = tuple(
@@ -712,19 +811,41 @@ def _simplified(points: list[tuple[float, float]]) -> tuple[tuple[float, float],
     return tuple(out)
 
 
-def layout(ov: Overview, faces: bool = False) -> Layout:
+def layout(ov: Overview, faces: bool = False, aspect: float | None = None) -> Layout:
     """The places of the overview (see the module text). `faces`: room for the pin face of each
-    connector beside its box (the PDF); the Workbench shows the face in the Inspector."""
-    return _Builder(ov, faces).build()
+    connector beside its box (the PDF); the Workbench shows the face in the Inspector. `aspect`:
+    the width over the height of the page; the gaps between the columns widen until the picture
+    (with room for a legend) is that wide, and a picture that is wider than the page gets more
+    room between its lines and boxes (at most MAX_STRETCH times), so that it fills the page."""
+    lay = _Builder(ov, faces, aspect).build()
+    height = lay.height + LEGEND_ROOM
+    if aspect and lay.width / height > aspect * 1.02:
+        # wider than the page: more room between the lines of a box and between the boxes
+        stretch = min(lay.width / (aspect * height), MAX_STRETCH)
+        lay = _Builder(ov, faces, aspect, stretch).build()
+    return lay
+
+
+def label_width(g: WireGroup) -> float:
+    """The room of the label of a line: its count and class, and its signals under it."""
+    return max(text_width(g.text, LINE_SIZE), text_width(g.sub, SUB_SIZE))
 
 
 __all__ = [
+    "CLASSES",
+    "CLASS_WORDS",
     "FAR",
+    "INSERT_UNKNOWN",
     "MIDDLE",
     "NEAR",
     "NO_ROWS",
     "NO_SIGNAL",
+    "POWER",
+    "RETURN",
+    "SHIELD",
     "SIDE_NAMES",
+    "SIGNAL",
+    "UNKNOWN",
     "Layout",
     "Node",
     "Overview",
@@ -733,6 +854,9 @@ __all__ = [
     "Route",
     "WireGroup",
     "face_title",
+    "label_width",
+    "net_classes",
+    "role_class",
     "sides",
     "text_width",
     "layout",

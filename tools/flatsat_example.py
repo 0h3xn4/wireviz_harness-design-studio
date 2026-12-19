@@ -1216,6 +1216,8 @@ harness(
         ),
     ],
     contact_override={"SAS_OUT": "FS-FER075"},
+    # the bench plans this cable from the simulator: its end is near, as the inputs of S1 say
+    plan_sides={"SAS_OUT": "near"},
     waivers=[
         (
             "wire-signal-mismatch",
@@ -1512,6 +1514,8 @@ def _connector(
         m["reqs"] = h["conn_reqs"][hid]
     if hid in h.get("conn_notes", {}):
         conn["notes"] = h["conn_notes"][hid]
+    if hid in h.get("plan_sides", {}):  # the end in the plan and the overview (TPL-01)
+        m["plan_side"] = h["plan_sides"][hid]
     contact = h.get("contact_override", {}).get(hid, contact)
     pmeta = {}
     for p, s in sorted(signals.items()):

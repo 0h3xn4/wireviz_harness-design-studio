@@ -8,12 +8,17 @@ write `<harness>.overview.pdf` next to the plan.
 
 A page holds the title line (the harness, its revision, the Git revision of the file and the
 date, as the PDF of the block diagram), the overview of `hds.overview` (the boxes with the
-connector label and the item number, the joints as circles, the lines grouped by signal with
-their count, coloured by group) and, beside each connector, the picture of its pin face with the
-pin numbers and the side named on it ("Mating face, pin side" or "Mating face, socket side": the
-connector's own mating face, `hds.pin_face.default_side`). A wired pin is filled in the colour
-of its group, a pin without a wire is hollow. A legend names the colour groups. A connector
-without face rows says so ("Pin face: rows not given"); nothing guesses rows.
+connector label and the item number, the joints as circles, the lines grouped by role class with
+their count and their signals, labelled beside each box they reach) and, beside each connector,
+the picture of its pin face with the pin numbers and the side named on it ("Mating face, pin
+side" or "Mating face, socket side": the connector's own mating face, from its WireViz subtype,
+`hds.pin_face.insert_of`; "Insert not known: set the subtype" when the subtype names no insert).
+The role classes have fixed colours on paper (`CLASS_COLOURS`: power red, return black, signal
+green, shield grey, unknown grey and dashed); the label of every line names its class, so colour
+is never the only cue. A wired pin is filled in the colour of its class, a pin without a wire is
+hollow. A legend in columns names the classes. A connector without face rows says so ("Pin face:
+rows not given"); nothing guesses rows. The picture is laid out in the shape of the page
+(`hds.overview.layout(aspect=)`), so it fills the sheet.
 
 The page is drawn with the shapes and the painter of the block diagram (`hds.block_outputs`:
 `Drawing`, `raster`) and written by its PDF writer (`drawing_page`, `pdf_document`): a picture
@@ -30,8 +35,11 @@ from typing import TYPE_CHECKING
 
 from hds.block_outputs import (
     DEFAULT_PAPER,
+    HEADING_GAP,
+    HEADING_MM,
     INK,
     MUTED,
+    PAGE_MARGIN,
     PAPER,
     PAPERS,
     SEP,
@@ -59,6 +67,13 @@ from hds.overview import (
     MARGIN,
     NO_ROWS,
     PITCH,
+    POWER,
+    RETURN,
+    SHIELD,
+    SIGNAL,
+    SUB_GAP,
+    SUB_SIZE,
+    UNKNOWN,
     Layout,
     Overview,
     Place,
@@ -66,32 +81,49 @@ from hds.overview import (
     layout,
     overview,
 )
-from hds.pin_face import Group
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
 
-# The fills of the colour groups: the six colours of the light theme of the pin face view (R101,
-# `hds.gui.theme.tokens` face.1 to face.6, the Okabe-Ito palette for colour-blind readers). They
-# carry no engineering meaning; the legend names each group.
-GROUP_COLOURS = ("#0072B2", "#D55E00", "#009E73", "#E69F00", "#CC79A7", "#56B4E9")
-NO_GROUP = "#8a8f99"
+# The colours of the role classes on paper: the bench convention (power red, return and ground
+# black, signals green), shield and unknown grey; unknown lines are dashed. The label of each line
+# names its class too (colour is never the only cue).
+CLASS_COLOURS = {
+    POWER: "#C8102E",
+    RETURN: "#16181D",
+    SIGNAL: "#1B7F3B",
+    SHIELD: "#7A808A",
+    UNKNOWN: "#8A8F99",
+}
+CLASS_DASHES: dict[str, tuple[float, ...]] = {UNKNOWN: (8.0, 5.0)}
 BOX_FILL = "#f6f7f9"
 BOX_STROKE = "#4a5263"
 LINE_WIDTH = 2.5
-LEGEND_SIZE = 11.0
+LEGEND_SIZE = 12.0
 LEGEND_ROW = 22.0
-NO_GROUP_TEXT = "no role or signal"
-HOLLOW_TEXT = "pin face: filled = wired, hollow = no wire"
+LEGEND_COLUMN = 210.0  # the least width of a column of the legend
+LEGEND_TEXTS = {
+    POWER: "power",
+    RETURN: "return / ground / signal ground",
+    SIGNAL: "signal (any other stated role)",
+    SHIELD: "shield",
+    UNKNOWN: "no role stated (dashed)",
+}
+HOLLOW_TEXT = "pin face: filled = wired, hollow = no wire; colour = role class of the pin's net"
 OPEN_TEXT = "{n} wire(s) with an open end not drawn: {wires}"
 TITLE = "Connection overview"
 
 
-def colour_of(ov: Overview, group: Group | None) -> str:
-    """The fill of a colour group on paper (`NO_GROUP` for none)."""
-    if group is None or group not in ov.slots:
-        return NO_GROUP
-    return GROUP_COLOURS[ov.slots[group] % len(GROUP_COLOURS)]
+def colour_of(klass: str) -> str:
+    """The colour of a role class on paper."""
+    return CLASS_COLOURS.get(klass, CLASS_COLOURS[UNKNOWN])
+
+
+def page_aspect(paper: str = DEFAULT_PAPER) -> float:
+    """The width over the height of the room for the drawing on a page of `paper` (under the
+    title line)."""
+    w, h = PAPERS[paper]
+    return (w - 2 * PAGE_MARGIN) / (h - 2 * PAGE_MARGIN - HEADING_MM * 1.3 - HEADING_GAP)
 
 
 def _box(p: Place) -> list[Shape]:
@@ -131,35 +163,42 @@ def _face(ov: Overview, p: Place) -> list[Shape]:
     left = fx + (fw - (face.width + 1) * PITCH) / 2 + PITCH / 2
     top = fy + FACE_HEAD + PITCH / 2
     radius = PITCH * 0.42
-    groups = ov.pin_groups.get(p.node.id, {})
+    classes = ov.pin_classes.get(p.node.id, {})
     size = PITCH * 0.42
     for pin in face.places:
         cx, cy = left + pin.x * PITCH, top + pin.y * PITCH
         wired = (p.node.id, pin.pin) in ov.wired
-        colour = colour_of(ov, groups.get(pin.pin))
+        colour = colour_of(classes.get(pin.pin, UNKNOWN))
         fill = colour if wired else PAPER
         box = (cx - radius, cy - radius, 2 * radius, 2 * radius)
         out.append(Rect(*box, fill, colour, 1.2, radius))
-        ink = PAPER if wired and colour != GROUP_COLOURS[5] else INK
+        ink = PAPER if wired else INK
         out.append(
             Text(cx, cy, pin.pin, size * (0.8 if len(pin.pin) > 2 else 1.0), ink, False, "middle")
         )
     return out
 
 
-def _legend(ov: Overview, top: float) -> tuple[list[Shape], float]:
-    """The legend under the overview: one sample line per colour group, then the notes."""
+def _legend(ov: Overview, top: float, width: float) -> tuple[list[Shape], float]:
+    """The legend under the overview: one sample line per role class that the picture shows, in
+    columns across `width`, then the notes."""
     out: list[Shape] = []
-    x, y = MARGIN, top + LEGEND_ROW / 2
-    items = [(colour_of(ov, g), g.name) for g in ov.slots]
-    if any(g.group is None for g in ov.groups) or any(
-        v is None for pins in ov.pin_groups.values() for v in pins.values()
-    ):
-        items.append((NO_GROUP, NO_GROUP_TEXT))
-    for colour, name in items:
-        out.append(Line(((x, y), (x + 24.0, y)), colour, LINE_WIDTH + 1.5))
-        out.append(Text(x + 30.0, y, name, LEGEND_SIZE, INK))
-        x += 30.0 + text_width(name, LEGEND_SIZE) + 24.0
+    items = [(k, LEGEND_TEXTS[k]) for k in ov.classes()]
+    column = max([LEGEND_COLUMN, *(40.0 + text_width(t, LEGEND_SIZE) + 24.0 for _, t in items)])
+    per_row = max(1, int((width - 2 * MARGIN) // column))
+    y = top + LEGEND_ROW / 2
+    for n, (klass, name) in enumerate(items):
+        x = MARGIN + (n % per_row) * column
+        y = top + LEGEND_ROW / 2 + (n // per_row) * LEGEND_ROW
+        out.append(
+            Line(
+                ((x, y), (x + 30.0, y)),
+                colour_of(klass),
+                LINE_WIDTH + 1.5,
+                CLASS_DASHES.get(klass, ()),
+            )
+        )
+        out.append(Text(x + 38.0, y, name, LEGEND_SIZE, INK))
     notes = [HOLLOW_TEXT]
     if ov.open_wires:
         notes.append(OPEN_TEXT.format(n=len(ov.open_wires), wires=", ".join(ov.open_wires)))
@@ -169,30 +208,29 @@ def _legend(ov: Overview, top: float) -> tuple[list[Shape], float]:
     return out, y + LEGEND_ROW / 2
 
 
-def overview_drawing(ov: Overview, lay: Layout | None = None) -> Drawing:
-    """The shapes of the overview with the pin faces and the legend (the page of the PDF)."""
-    lay = lay or layout(ov, faces=True)
+def overview_drawing(
+    ov: Overview, lay: Layout | None = None, aspect: float | None = None
+) -> Drawing:
+    """The shapes of the overview with the pin faces and the legend (the page of the PDF).
+    `aspect`: the shape of the page that the layout fills (`page_aspect`)."""
+    lay = lay or layout(ov, faces=True, aspect=aspect)
     shapes: list[Shape] = []
     for k, r in enumerate(lay.routes):
-        shapes.append(Line(r.points, colour_of(ov, r.group.group), LINE_WIDTH, (), f"group:{k}"))
+        klass = r.group.klass
+        shapes.append(
+            Line(r.points, colour_of(klass), LINE_WIDTH, CLASS_DASHES.get(klass, ()), f"group:{k}")
+        )
     for p in lay.places:
         shapes += _box(p)
         shapes += _face(ov, p)
     for k, r in enumerate(lay.routes):
-        shapes.append(
-            Text(
-                r.label_x,
-                r.label_y,
-                r.group.text,
-                LINE_SIZE,
-                INK,
-                True,
-                "start",
-                PAPER,
-                f"group:{k}",
+        for x, y in r.labels:
+            key = f"group:{k}"
+            shapes.append(Text(x, y, r.group.text, LINE_SIZE, INK, True, "start", PAPER, key))
+            shapes.append(
+                Text(x, y + SUB_GAP, r.group.sub, SUB_SIZE, MUTED, False, "start", PAPER, key)
             )
-        )
-    legend, bottom = _legend(ov, lay.height)
+    legend, bottom = _legend(ov, lay.height, lay.width)
     shapes += legend
     width = max(
         lay.width,
@@ -248,7 +286,9 @@ def overview_pages(
     smallest = float("inf")
     for v in views:
         page, text_mm = drawing_page(
-            overview_drawing(overview(v)), paper, overview_heading(v, today, revision)
+            overview_drawing(overview(v), aspect=page_aspect(paper)),
+            paper,
+            overview_heading(v, today, revision),
         )
         images.append(page)
         smallest = min(smallest, text_mm)
@@ -271,10 +311,12 @@ def write_overview_pdf(
 
 
 __all__ = [
-    "GROUP_COLOURS",
-    "NO_GROUP",
+    "CLASS_COLOURS",
+    "CLASS_DASHES",
+    "LEGEND_TEXTS",
     "OverviewPdf",
     "colour_of",
+    "page_aspect",
     "overview_drawing",
     "overview_heading",
     "overview_pages",

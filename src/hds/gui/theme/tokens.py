@@ -60,6 +60,13 @@ LIGHT: Final[dict[str, str]] = {
     "face.4": "#E69F00",
     "face.5": "#CC79A7",
     "face.6": "#56B4E9",
+    # the role classes of the connection overview (R102, TPL-07): the bench convention; the
+    # label of each line names its class, and an unknown class is dashed
+    "class.power": "#C8102E",
+    "class.return": "#16181D",
+    "class.signal": "#1B7F3B",
+    "class.shield": "#646A72",
+    "class.unknown": "#646A72",
 }
 
 DARK: Final[dict[str, str]] = {
@@ -101,6 +108,11 @@ DARK: Final[dict[str, str]] = {
     "face.4": "#F0783C",
     "face.5": "#D58AB4",
     "face.6": "#F0E442",
+    "class.power": "#FF5C5E",
+    "class.return": "#E7E9EC",  # "black" on a dark canvas: the ink
+    "class.signal": "#3DD68C",
+    "class.shield": "#A1A8B3",
+    "class.unknown": "#868E99",
 }
 
 # The colours of the logo (resources/harness-design-studio.svg); the same in both themes.
@@ -138,6 +150,7 @@ GRAPHIC_TOKENS: Final[tuple[str, ...]] = (
     "canvas.drop",
     "wire.casing",
     "wire.none",
+    *(f"class.{k}" for k in ("power", "return", "signal", "shield", "unknown")),
 )
 # Colours that are shown side by side and must stay apart for colour-blind people too: the
 # severities of the rule check and the selection.

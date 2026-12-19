@@ -24,6 +24,7 @@ from hds.gui.commands import DocStore, conn_id, wire_id
 from hds.gui.main_window import MainWindow
 from hds.gui.overview_view import OverviewView, selection_ids
 from hds.gui.theme import apply_theme
+from hds.meta import PinMeta
 from hds.overview import SIDE_NAMES
 from hds.yaml_writer import HarnessDoc
 
@@ -35,6 +36,7 @@ def _harness(doc: HarnessDoc) -> None:
         doc.add_connector(cid, "4")
     for pin in ("1", "2"):
         doc.set_signal("EGSE_A", pin, "VBUS")
+        doc.meta.pins.setdefault("EGSE_A", {})[pin] = PinMeta(role="power")
         doc.add_wire(("EGSE_A", pin), ("UNIT", pin))  # type: ignore[attr-defined]
     doc.set_signal("EGSE_A", "3", "DATA")
     doc.add_wire(("EGSE_A", "3"), ("UNIT", "3"))  # type: ignore[attr-defined]
@@ -59,12 +61,20 @@ def _line_point(view: OverviewView, text: str) -> QPointF:
 
 def test_the_wires_are_drawn_as_grouped_lines(view: OverviewView) -> None:
     assert view.lay is not None and not view.problem
-    assert {r.group.text for r in view.lay.routes} == {"2 x VBUS", "1 x DATA"}
+    assert {r.group.text for r in view.lay.routes} == {"2 x power", "1 x no role"}
+    assert {r.group.sub for r in view.lay.routes} == {"VBUS", "DATA"}
     assert len(view.lines) == 2 and set(view.boxes) == {"EGSE_A", "UNIT"}
+    # TPL-07: the colour of the class, an unknown class dashed; both ends of a line labelled
+    power = next(k for k, r in enumerate(view.lay.routes) if r.group.klass == "power")
+    loose = next(k for k, r in enumerate(view.lay.routes) if r.group.klass == "unknown")
+    assert view.lines[power].pen().color() == view.colour_of("power")
+    assert view.lines[power].pen().style() == Qt.PenStyle.SolidLine
+    assert view.lines[loose].pen().style() == Qt.PenStyle.DashLine
+    assert all(len(r.labels) == 2 for r in view.lay.routes)
 
 
 def test_a_click_on_a_line_selects_its_wires(view: OverviewView, store: DocStore) -> None:
-    pos = view.mapFromScene(_line_point(view, "2 x VBUS"))
+    pos = view.mapFromScene(_line_point(view, "2 x power"))
     from pytestqt.qtbot import QtBot
 
     QtBot.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=pos)
@@ -86,12 +96,12 @@ def test_a_click_on_a_box_selects_the_connector(view: OverviewView, store: DocSt
 def test_the_tooltip_of_a_line_lists_its_wires(view: OverviewView) -> None:
     vbus = next(k for k, r in enumerate(view.lay.routes) if r.group.count == 2)  # type: ignore[union-attr]
     tip = view.lines[vbus].toolTip()
-    assert "2 x VBUS" in tip and "EGSE_A.1 – UNIT.1" in tip and "EGSE_A.2 – UNIT.2" in tip
+    assert "2 x power" in tip and "EGSE_A.1 – UNIT.1" in tip and "EGSE_A.2 – UNIT.2" in tip
 
 
 def test_the_view_follows_the_document(view: OverviewView, store: DocStore, qtbot: Any) -> None:
     store.apply("wire", lambda d: d.add_wire(("EGSE_A", "4"), ("UNIT", "4")))
-    qtbot.waitUntil(lambda: any(r.group.count == 1 and not r.group.signal
+    qtbot.waitUntil(lambda: any(r.group.count == 2 and r.group.klass == "unknown"
                                 for r in view.lay.routes))  # type: ignore[union-attr]  # fmt: skip
 
 
@@ -128,11 +138,11 @@ def test_the_menu_entry_switches_the_harness_tab(
     assert not window.filter_box.isVisible()
     ov = window.overview
     qtbot.waitUntil(lambda: ov.lay is not None)
-    texts = {r.group.text for r in ov.lay.routes}  # type: ignore[union-attr]
-    assert "2 x +SA" in texts  # the two outputs of the solder joint S1
+    texts = {(r.group.a, r.group.text) for r in ov.lay.routes}  # type: ignore[union-attr]
+    assert ("S1", "2 x power") in texts  # the two outputs of the solder joint S1
     window.zoom("in")
     window.zoom("fit")
-    ov.choose(next(f"group:{k}" for k, r in enumerate(ov.lay.routes) if r.group.text == "2 x +SA"))  # type: ignore[union-attr]
+    ov.choose(next(f"group:{k}" for k, r in enumerate(ov.lay.routes) if r.group.a == "S1"))  # type: ignore[union-attr]
     assert set(window.store.selection) == {wire_id("W2", 1), wire_id("W2", 2)}
     ov.choose("node:PCDU_J7")
     assert window.inspector.isVisible()

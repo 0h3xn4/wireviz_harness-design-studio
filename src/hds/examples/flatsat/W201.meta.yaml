@@ -26,6 +26,7 @@ connectors:
     rows: '1:4'
     icd_copied_from: ICD-FS-EGSE pinout table (EXAMPLE)
     icd_updated: '2026-12-14'
+    plan_side: near
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: 77bbcba504774b4cb60716dd33cb57b582acfc542251d7bf3646dbbfe299e04c

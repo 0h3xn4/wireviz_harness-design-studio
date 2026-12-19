@@ -14,6 +14,7 @@ from hds.pin_face import (
     Group,
     default_side,
     face_places,
+    face_view,
     group_of,
     group_slots,
     insert_of,
@@ -122,9 +123,28 @@ def test_a_wrong_side_or_insert_is_refused() -> None:
 
 def test_the_insert_and_the_first_side_come_from_the_wireviz_subtype() -> None:
     assert insert_of("female") == "socket" and insert_of(" Female ") == "socket"
-    assert insert_of("male") == "pin" and insert_of(None) == "pin" and insert_of("") == "pin"
+    assert insert_of("male") == "pin"
     assert default_side("female") == "socket_face"
-    assert default_side("male") == default_side(None) == "pin_face"
+    assert default_side("male") == "pin_face"
+
+
+@pytest.mark.parametrize("word", ["female", "Socket", "RECEPTACLE", "f", " F "])
+def test_a_socket_insert_is_read_from_the_words_of_the_team(word: str) -> None:
+    # TPL-09: the team writes `socket` or `receptacle` (a micro-D RCPT); before only `female`
+    assert insert_of(word) == "socket" and default_side(word) == "socket_face"
+
+
+@pytest.mark.parametrize("word", ["male", "PIN", "Plug", "m"])
+def test_a_pin_insert_is_read_from_the_words_of_the_team(word: str) -> None:
+    assert insert_of(word) == "pin" and default_side(word) == "pin_face"
+
+
+@pytest.mark.parametrize("word", [None, "", "hermaphroditic", "EX-SERIES"])
+def test_an_unknown_insert_names_no_side(word: object) -> None:
+    # TPL-09: a subtype that names no insert gave "pin side" before; a face drawn for the wrong
+    # insert is mirrored, so it is now said to be unknown and drawn as the rows are written
+    assert insert_of(word) is None and default_side(word) is None
+    assert face_view(word) == ("pin_face", "pin")
 
 
 def test_the_group_is_the_role_else_the_signal_name() -> None:

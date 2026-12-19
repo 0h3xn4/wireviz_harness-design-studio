@@ -772,7 +772,15 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "reqs": "Requirements",
     "harness_reqs": "Harness requirements",
     "pigtail": "Pigtail code",
+    "plan_side": "Plan side",
 }
+# the end of the harness of a connector in the plan and the connection overview (TPL-01)
+PLAN_SIDE_TIP: Final = (
+    "The end of the harness that this connector is on in the harness sheet of the plan and in "
+    "the connection overview: near (left) or far (right). Without it the wiring decides: the "
+    "connectors on the inputs of a solder joint are near, those on its outputs far. Set it when "
+    "the Check says that the ends cannot be told (plan-ends)."
+)
 # the pigtail colour code of a connector (R94, hds.pigtail)
 PIGTAIL_TIP: Final = (
     "The colour code of the factory pigtail of this connector (MIL-STD-681 or a code of your "
@@ -2191,6 +2199,12 @@ FACE_SIDES: Final = {
 }
 FACE_INSERTS: Final = {"pin": "pin insert", "socket": "socket insert"}
 FACE_TITLE: Final = "{side} · {cid} ({insert})"
+# the subtype names no insert (TPL-09): no own face and no wire side can be told
+FACE_TITLE_UNKNOWN: Final = "{side} · {cid} (insert not known: set the subtype)"
+FACE_WIRE_SIDE_UNKNOWN: Final = (
+    "The wire side needs the insert: set the subtype of the connector (female, socket, "
+    "receptacle or F; male, pin, plug or M)."
+)
 FACE_VIEW: Final = "View"
 FACE_VIEW_TIP: Final = (
     "Which side the picture shows. The pin rows are written as the mating face of the pin "

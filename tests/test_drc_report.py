@@ -33,7 +33,7 @@ RULE_IDS = [
     "box-connector-unknown",
     "part-number-missing", "part-generic",
     "level-missing", "wire-colour", "pigtail-colour",
-    "part-unused", "length-missing", "gauge-unit-missing", "wireviz-warning",
+    "plan-ends", "part-unused", "length-missing", "gauge-unit-missing", "wireviz-warning",
     "connector-voltage", "wire-voltage", "temperature-margin",
     "mating-cycles", "connector-manufacturer", "wire-specification", "shield-bonding",
     "shield-parts", "emc-class-split", "power-return-adjacent", "bundle-current",
