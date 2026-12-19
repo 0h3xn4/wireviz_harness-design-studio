@@ -30,7 +30,7 @@ from hds.clipboard import CLIPBOARD_MARK, copy_items
 from hds.gui import strings as S
 from hds.gui.commands import cable_id, conn_id, wire_id
 from hds.gui.edit_dialogs import ConnectPinsDialog, JointDialog
-from hds.gui.harness_canvas import AddPinItem, free_offset, row_shapes
+from hds.gui.harness_canvas_items import AddPinItem, free_offset, row_shapes
 from hds.gui.library_window import LibraryWindow
 from hds.gui.main_window import MainWindow
 from hds.meta import Point
