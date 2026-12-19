@@ -36,7 +36,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.cell_table import CellModel, CellTable, put_block
-from hds.gui.dialogs import Dialog, _button_row, note_label, widen
+from hds.gui.dialogs import Dialog, MessageBox, _button_row, note_label, widen
 from hds.reqs import (
     COLUMNS,
     REQUIREMENTS_FILE,
@@ -299,7 +299,7 @@ class RequirementsDialog(Dialog):
 
     def warn_files(self, text: str) -> None:
         """A message box: files of the project were left as they are by an undo or a redo."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.FILES_LEFT_TITLE)
         box.setText(text)

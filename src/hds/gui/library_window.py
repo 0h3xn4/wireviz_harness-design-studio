@@ -43,7 +43,7 @@ from hds.drc import SIDE_WORDS
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id
-from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label, place_new
+from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label, place_new
 from hds.gui.library_users import ProjectUpdateDialog, open_docs, users_text
 from hds.gui.theme import mark
 from hds.library import (
@@ -513,7 +513,7 @@ class LibraryWindow(Dialog):
         the entry in this window; nothing changes)."""
         shown = lines[:12]
         more = [S.AND_N_MORE.format(n=len(lines) - len(shown)).lstrip("; ")] if lines[12:] else []
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.UPDATE_CHANGED_HERE_TITLE)
         box.setText(text + (S.UPDATE_MIXED if mixed else ""))

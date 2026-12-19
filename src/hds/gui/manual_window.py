@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QSplitter,
@@ -693,7 +694,7 @@ class HelpKey(QObject):
 
     NAME = "hds-help-key"
 
-    def __init__(self, main: QWidget, show: Callable[[Topic], object]) -> None:
+    def __init__(self, main: QWidget, show: Callable[[Topic | None], object]) -> None:
         super().__init__(main)
         self.main = main
         self.show = show
@@ -713,7 +714,15 @@ class HelpKey(QObject):
         key = QShortcut(QKeySequence(Qt.Key.Key_F1), window)
         key.setObjectName(self.NAME)
         key.setContext(Qt.ShortcutContext.WindowShortcut)
-        key.activated.connect(lambda: self.show(window_topic(window)))
+        key.activated.connect(lambda: self.show(self.topic_of(window)))
+
+    def topic_of(self, window: QWidget) -> Topic | None:
+        """The part of the manual for F1 in `window`. A message or question box has no part of
+        its own: the part about the window it asks for (HF6-22); for the main window None, so
+        that the manual finds the part about the tab that shows."""
+        while isinstance(window, QMessageBox) and (parent := window.parentWidget()) is not None:
+            window = parent.window()
+        return None if window is self.main else window_topic(window)
 
     @classmethod
     def shortcut(cls, window: QWidget) -> QShortcut | None:

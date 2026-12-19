@@ -70,7 +70,15 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.cell_table import CellModel, CellTable, put_block
 from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id, split_id
-from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label, place_new, widen
+from hds.gui.dialogs import (
+    Dialog,
+    MessageBox,
+    _button_row,
+    _FolderRow,
+    note_label,
+    place_new,
+    widen,
+)
 from hds.gui.theme import current_theme, mark
 from hds.library import (
     DEVICE_FIELDS,
@@ -130,7 +138,7 @@ def device_exists(folder: Path, name: str) -> bool:
 
 def ask_replace(parent: QWidget, name: str) -> bool:
     """True when the person replaces the device `name` of the library."""
-    box = QMessageBox(parent)
+    box = MessageBox(parent)
     box.setIcon(QMessageBox.Icon.Warning)
     box.setWindowTitle(S.REPLACE_TITLE)
     box.setText(S.REPLACE_TEXT.format(name=name))
@@ -628,7 +636,7 @@ class DeviceWindow(Dialog):
     def ask_remove_device(self, name: str, users: list[str]) -> bool:
         """True when the person removes the device `name` (Cancel is the default); the
         question names the harnesses of the folder that use it."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.REMOVE_DEVICE_TITLE)
         text = S.REMOVE_DEVICE_TEXT.format(name=name)
@@ -887,7 +895,7 @@ class NewDeviceDialog(Dialog):
     def ask_unsaved(self) -> str:
         """The tables hold changes that are not in the library: "save", "discard" or
         "cancel" (the default is Save to library)."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.DEVICE_UNSAVED_TITLE)
         name = self.name.text().strip() or self.editing or S.NEW_DEVICE_TITLE
@@ -1177,7 +1185,7 @@ class NewDeviceDialog(Dialog):
         disk, `device_changes`): "reload" (read the device again; Ctrl+Z brings back what was
         typed here), "replace" (save this window's device anyway) or None (Cancel, the
         default)."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.DEVICE_CHANGED_TITLE)
         box.setText(S.DEVICE_CHANGED_TEXT.format(name=name, changes=changes_text(changes)))
@@ -1194,7 +1202,7 @@ class NewDeviceDialog(Dialog):
         """A save under the name of another device that has connectors this one has not:
         "update" (write `new` into it, keep the others: the default), "replace" (the whole
         device, `dropped` go) or None (Cancel) (HF2-03)."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.REPLACE_TITLE)
         box.setText(

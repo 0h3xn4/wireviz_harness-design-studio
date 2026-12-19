@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QStringListModel, Qt, Signal
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QCompleter,
@@ -25,7 +26,7 @@ from PySide6.QtWidgets import (
 from hds.drc.parts import ImportResult, import_parts
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
+from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label
 from hds.gui.theme import mark
 
 
@@ -196,7 +197,8 @@ class ConfigDialog(Dialog):
         self.unset_button = QPushButton(S.UNSET)
         self.set_button.clicked.connect(self.set_value)
         self.unset_button.clicked.connect(self.unset_value)
-        self.key.currentTextChanged.connect(self.show_value)
+        self._shown = ("", "", "")  # the key, value and source as the folder has them (HF6-17)
+        self.key.currentTextChanged.connect(self._key_changed)
         # the values of the folder in the field, not of the folder before (UX-FILES-07)
         self.folder.edit.textChanged.connect(lambda _t: self.show_value())
         self.value.returnPressed.connect(lambda: self.set_value())  # Enter sets (UX-FILES-01)
@@ -218,7 +220,7 @@ class ConfigDialog(Dialog):
 
     def confirm(self, title: str, text: str, go: str) -> bool:
         """Ask one question; True when the person chooses `go` (Cancel is the default)."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(title)
         box.setText(text)
@@ -282,6 +284,73 @@ class ConfigDialog(Dialog):
         self.source.setText(str(current_value(folder, source) or "") if source else "")
         self.source.setToolTip("" if source else S.SOURCE_NONE)
         self.library.setText(library_text(folder))
+        self._shown = (key, self.value.text(), self.source.text())
+
+    # ---- a typed value that is not set yet (HF6-17) -------------------------------------------
+    @property
+    def typed(self) -> bool:
+        """A value or source is typed for the key shown and not set: it differs from the file."""
+        _key, value, source = self._shown
+        return self.value.text() != value or (
+            self.source.isEnabled() and self.source.text() != source
+        )
+
+    def ask_typed(self, key: str) -> str:
+        """The value typed for `key` is not set: "set", "discard" or "cancel" (the default is
+        Set, as Waive asks for a typed reason)."""
+        box = MessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.CONFIG_TYPED_TITLE)
+        box.setText(S.CONFIG_TYPED_TEXT.format(key=key, value=self.value.text()))
+        go = box.addButton(S.SET, QMessageBox.ButtonRole.AcceptRole)
+        discard = box.addButton(S.CONFIG_TYPED_DISCARD, QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(go)
+        name_controls(box)
+        box.exec()
+        clicked = box.clickedButton()
+        return "set" if clicked is go else "discard" if clicked is discard else "cancel"
+
+    def _choose_key(self, key: str) -> None:
+        """Show `key` in the key list without reading its value again."""
+        self.key.blockSignals(True)
+        self.key.setCurrentText(key)
+        self.key.blockSignals(False)
+
+    def _key_changed(self, _key: str) -> None:
+        """Another key chosen: a value typed for the key before is set, dropped or kept (with
+        that key shown again) as the person says; then the value of the new key shows."""
+        old, new = self._shown[0], self.key.currentText()
+        if old and old != new and self.typed:
+            answer = self.ask_typed(old)
+            if answer != "discard":
+                self._choose_key(old)
+                if answer == "cancel" or not self.set_value():
+                    return  # the typed value stays with its key
+                self._choose_key(new)
+        self.show_value()
+
+    def may_close(self) -> bool:
+        """True when the window can go: nothing typed and not set, or the person sets or drops
+        it (Esc, Close, the window's X, closing the Workbench)."""
+        if not self.isVisible() or not self.typed:
+            return True
+        self.present()
+        answer = self.ask_typed(self.key.currentText())
+        if answer == "discard":
+            self.show_value()
+            return True
+        return answer == "set" and bool(self.set_value())
+
+    def reject(self) -> None:
+        if self.may_close():
+            super().reject()
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 (Qt name)
+        if not self.may_close():
+            event.ignore()
+            return
+        super().closeEvent(event)
 
     def _source_change(self, remove: bool) -> list[tuple[str, str | None]]:
         """The edit of the source of the chosen key: the typed source when it differs from the

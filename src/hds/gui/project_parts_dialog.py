@@ -47,7 +47,15 @@ from hds.drc.parts import is_generic
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore
-from hds.gui.dialogs import Dialog, _button_row, note_label, part_details, parts_for, widen
+from hds.gui.dialogs import (
+    Dialog,
+    MessageBox,
+    _button_row,
+    note_label,
+    part_details,
+    parts_for,
+    widen,
+)
 from hds.meta import Meta
 from hds.part_replace import (
     ReplaceError,
@@ -238,7 +246,7 @@ class ProjectPartsDialog(Dialog):
     # ---- the replacement --------------------------------------------------------------------
     def ask(self, text: str) -> bool:
         """True when the person writes the changes (the tests answer here)."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.PPARTS_ASK_TITLE)
         box.setText(text)

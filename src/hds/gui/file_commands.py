@@ -42,6 +42,7 @@ from hds.gui import tool_import_gui, untitled, window_base
 from hds.gui.a11y import name_controls
 from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.carry_dialog import ask_carry, files_text
+from hds.gui.dialogs import MessageBox
 from hds.gui.edit_dialogs import ConnectPinsDialog, NewHarnessDialog
 from hds.gui.harness_canvas import LabelRule
 from hds.gui.icons import icon
@@ -201,7 +202,7 @@ class FileCommands(WindowBase):
             what = S.KEPT_WHAT.format(n=len(kept.load().connectors))
         except OPEN_ERRORS:
             what = kept.copies[0].name
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.DELETE_KEPT_TITLE)
         when = kept.when.strftime("%Y-%m-%d %H:%M")
@@ -228,7 +229,7 @@ class FileCommands(WindowBase):
     # ---- files ------------------------------------------------------------------------------
     def ask_unsaved(self) -> Answer:
         """Ask once what to do with unsaved changes."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.UNSAVED_TITLE)
         box.setText(S.UNSAVED_TEXT.format(name=self.store.title().rstrip(" *")))
@@ -248,7 +249,7 @@ class FileCommands(WindowBase):
 
     def ask_waiting_rows(self, n: int) -> bool:
         """True when the person discards the pasted rows that wait in the Wires tab."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.WAITING_TITLE)
         box.setText(S.WAITING_TEXT.format(n=n))
@@ -449,7 +450,7 @@ class FileCommands(WindowBase):
 
     def ask_locked(self, path: Path, holder: LockInfo) -> bool:
         """True when the person opens a file that another Workbench holds."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.LOCKED_TITLE)
         box.setText(S.LOCKED_TEXT.format(name=path.name, holder=holder.describe()))
@@ -461,7 +462,7 @@ class FileCommands(WindowBase):
 
     def ask_reload(self, path: Path) -> bool:
         """True when the person reloads a file that changed on disk."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.CHANGED_TITLE)
         lose = S.RELOAD_LOSES if not self.store.is_saved else ""
@@ -474,7 +475,7 @@ class FileCommands(WindowBase):
 
     def ask_overwrite(self, path: Path) -> bool:
         """True when the person saves over a file that changed on disk."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.CHANGED_TITLE)
         box.setText(S.OVERWRITE_TEXT.format(name=path.name))
@@ -486,7 +487,7 @@ class FileCommands(WindowBase):
 
     def ask_restore(self, path: Path, when: str) -> RestoreAnswer:
         """What to do with the autosave copy of `path`."""
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.AUTOSAVE_TITLE)
         box.setText(S.AUTOSAVE_TEXT.format(name=path.name, when=when))
@@ -554,9 +555,23 @@ class FileCommands(WindowBase):
         if error is not None:
             self.show_error(S.NOT_SAVED_EDIT.format(error=error))
             return False
+        if self._nothing_to_save_on_system_tab():
+            self.show_message(S.SYSTEM_SAVES_ITSELF)
+            return False
         if self.store.path is None or self.store.read_only:
             return self.save_as()
         return self._save_to(self.store.path)
+
+    def _nothing_to_save_on_system_tab(self) -> bool:
+        """HF6-15 (D10): Ctrl+S on the System tab with an untitled harness that holds nothing and
+        has no change: the diagram saves itself, so no empty harness file is offered."""
+        store = self.store
+        return (
+            self.tabs.currentWidget() is self.system
+            and store.path is None
+            and store.is_empty
+            and store.is_saved
+        )
 
     def save_as(self, path: str | Path | None = None) -> bool:
         error = self.commit_edits()

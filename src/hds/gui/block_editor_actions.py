@@ -61,7 +61,7 @@ from hds.gui.block_highlight import (
 )
 from hds.gui.block_properties import type_text
 from hds.gui.carry_dialog import MAX_LINES
-from hds.gui.dialogs import TextDialog
+from hds.gui.dialogs import MessageBox, TextDialog
 from hds.gui.icons import icon
 from hds.gui.import_list_dialog import ask_import
 from hds.gui.theme import current_theme
@@ -845,7 +845,7 @@ class EditorActions(DiagramFileCommands):
         shown = lines[:MAX_LINES]
         if len(lines) > MAX_LINES:
             shown.append(S.CARRY_MORE.format(n=len(lines) - MAX_LINES))
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.BLK_TIE_TITLE)
         box.setText(S.BLK_TIE_TEXT.format(lines="\n".join(shown)))

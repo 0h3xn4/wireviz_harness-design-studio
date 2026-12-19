@@ -1274,6 +1274,21 @@ def _check_folder_name(section: str, key: str) -> None:
         raise TypesError(f"{section}.{key}: {device_name_message(key)}")
 
 
+def _case_twin(types: Types, section: str, key: str, old: str | None = None) -> None:
+    """HF6-19 (D11): refuse a new key that equals an entry of the section apart from case
+    (`eqm` beside `EQM`), since models and types are compared exactly. Models and harness kinds
+    are one name space. `old` is the entry being renamed (`fm` to `FM` is fine). A types.json
+    that holds such a pair already still opens."""
+    kinds = ("models", "harness_kinds")
+    for s in kinds if section in kinds else (section,):
+        for x in _items(types, s):
+            if x.key not in (key, old) and x.key.casefold() == key.casefold():
+                raise TypesError(
+                    f"{section}.{key}: {x.key} is there already ({s}), the same name in other "
+                    f"case; use {x.key} or give another name."
+                )
+
+
 def put(types: Types, section: str, new: Item) -> Types:
     """The types with the entry `new` of `section`: in place of the entry of the same key, else
     added at the end. The key is checked as a name of the section."""
@@ -1282,6 +1297,7 @@ def put(types: Types, section: str, new: Item) -> Types:
     keys = [x.key for x in items]
     if new.key not in keys:
         _check_folder_name(section, new.key)
+        _case_twin(types, section, new.key)
     if new.key in keys:
         items[keys.index(new.key)] = new
     else:
@@ -1331,6 +1347,7 @@ def rename(types: Types, section: str, old: str, new: str) -> Types:
         return types
     if item(types, section, new) is None:
         _check_folder_name(section, new)
+        _case_twin(types, section, new, old)
     if item(types, section, new) is not None:
         out = remove(types, section, old)
     else:

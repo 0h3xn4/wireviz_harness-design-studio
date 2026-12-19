@@ -58,7 +58,7 @@ from hds.block_icons import (
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_fields import FieldsDialog
-from hds.gui.dialogs import Dialog, _button_row, fit_placeholders, note_label
+from hds.gui.dialogs import Dialog, MessageBox, _button_row, fit_placeholders, note_label
 from hds.gui.harness_fields import HarnessFieldsDialog
 from hds.gui.icons import swatch_icon
 from hds.gui.theme import current_theme
@@ -573,7 +573,7 @@ class TypesDialog(Dialog):
         return text if ok and text else None
 
     def confirm(self, lines: list[str]) -> bool:
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.TYPES_CONFIRM_TITLE)
         box.setText(S.TYPES_CONFIRM_TEXT)
@@ -626,7 +626,11 @@ class TypesDialog(Dialog):
         ):
             self.outcome.setText(S.TYPES_THERE.format(key=new.key))
             return False
-        types = put(self.types, section, new)
+        try:
+            types = put(self.types, section, new)  # HF6-19: refuses `eqm` beside `EQM`
+        except TypesError as exc:
+            self.outcome.setText(S.TYPES_REFUSED.format(error=exc))
+            return False
         return self._run(self._change(types), new.key)
 
     def set_joint_prefix(self, text: str | None = None) -> bool:

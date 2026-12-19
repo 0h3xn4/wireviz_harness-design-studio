@@ -29,6 +29,7 @@ from hds.gui.block_canvas import kind_of, name_of
 from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog
 from hds.gui.block_editor_base import DiagramStep, EditorBase, cut_waiting
 from hds.gui.carry_dialog import files_text
+from hds.gui.dialogs import MessageBox
 
 CLIP_MARK = "#hds-blocks-part\n"  # the first line of copied blocks on the clipboard
 NAMES_SHOWN = 20  # the status bar names this many items of a change on several, then "and n more"
@@ -613,7 +614,7 @@ class CanvasCommands(EditorBase):
         text = (S.SYS_CUT_BUILT_TEXT if cut else S.SYS_DELETE_BUILT_TEXT).format(lines=lines)
         if lost:
             text += "\n\n" + "\n".join(lost)
-        box = QMessageBox(self)
+        box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.SYS_CUT_BUILT_TITLE if cut else S.SYS_DELETE_BUILT_TITLE)
         box.setText(text)

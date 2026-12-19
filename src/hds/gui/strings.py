@@ -438,6 +438,10 @@ RELOADED: Final = "Reloaded {name}."
 NOT_SAVED_CHANGED: Final = "Not saved: {name} changed on disk."
 CANNOT_SAVE: Final = "Cannot save {name}: {error}"
 SAVED: Final = "Saved {name}."
+SYSTEM_SAVES_ITSELF: Final = (
+    "The block diagram is saved at every change (system.blocks.yaml). Ctrl+S saves the open "
+    "harness; there is none."
+)
 # Save As into another project: the config folder of the new folder (HF3-20)
 SAVED_CONFIG_SWITCHED: Final = "The rules now use the config of the new folder. {config}."
 OPENED_EXAMPLE: Final = "Opened {name}. The rules use the config folder {config}."
@@ -1209,10 +1213,13 @@ WAIVED_BY: Final = "Waived by"
 WAIVED_BY_PLACEHOLDER: Final = "Who accepts it (required)"
 BY_MISSING: Final = "Write who accepts the warning."
 UNDO_WAIVE: Final = "Waive {rule} on {target}"
-WAIVED_DONE: Final = "Waived {rule} on {target}. Edit > Undo takes the waiver back."
+WAIVED_DONE: Final = (
+    "Waived {rule} on {target}. Edit > Undo takes the waiver back. Not saved yet: Ctrl+S saves "
+    "the harness with it."
+)
 WAIVED_REPLACED: Final = (
     "Waived {rule} on {target}; the new waiver replaces the one that no longer applied. "
-    "Edit > Undo takes it back."
+    "Edit > Undo takes it back. Not saved yet: Ctrl+S saves the harness with it."
 )
 REMOVE_WAIVER: Final = "Remove waiver"
 REMOVE_WAIVER_TIP: Final = (
@@ -1543,6 +1550,11 @@ FOLDER_NOT_IN_USE: Final = (
     "The rules still use {folder}. Click Use folder to use the folder of this change."
 )
 CONFIRM_CONFIG_TITLE: Final = "Change the config files?"
+CONFIG_TYPED_TITLE: Final = "Set the typed value?"
+CONFIG_TYPED_TEXT: Final = (
+    "The value {value!r} is typed for {key} but not set yet. Set it, or discard what was typed?"
+)
+CONFIG_TYPED_DISCARD: Final = "Discard the typed value"
 CONFIRM_SET_TEXT: Final = (
     "{changes}\n\nFile: {files}\n\nThe config files are shared by every harness that uses "
     "this folder."
