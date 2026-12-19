@@ -28,7 +28,7 @@ from hds.gui.app import start_size
 from hds.gui.commands import DocStore, wire_id
 from hds.gui.edit_dialogs import ConnectDialog, ExampleDialog, FindDialog
 from hds.gui.export_dialog import ExportDialog
-from hds.gui.harness_canvas import WireItem
+from hds.gui.harness_canvas_items import WireItem
 from hds.gui.inspector import ElidedButton
 from hds.gui.main_window import MainWindow
 from hds.gui.standards_dialog import SaveForm, StandardsDialog

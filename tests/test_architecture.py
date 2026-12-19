@@ -378,7 +378,14 @@ def test_no_function_of_the_command_line_or_the_workbench_is_too_complex(name: s
 def test_the_workbench_is_checked_for_complexity() -> None:
     """The guard reaches the modules that R41 split (a rename must not drop them)."""
     rest = {n for n in MODULES if n not in CORE}
-    assert {"hds.cli", "hds.gui.dialogs", "hds.gui.inspector", "hds.gui.harness_canvas"} <= rest
+    assert {
+        "hds.cli",
+        "hds.gui.dialogs",
+        "hds.gui.inspector",
+        "hds.gui.harness_canvas",
+        "hds.gui.harness_canvas_base",
+        "hds.gui.harness_canvas_sync",
+    } <= rest
 
 
 # The layers of the main window and of the harness document (R50): one class per module, each
@@ -409,10 +416,17 @@ EDITOR_LAYERS = (
     ("hds.gui.block_editor_actions", "EditorActions"),
     ("hds.gui.block_editor", "BlockEditor"),
 )
+# The layers of the Harness tab canvas (R108), built the same way; its items are
+# hds.gui.harness_canvas_items (no layer)
+CANVAS_LAYERS = (
+    ("hds.gui.harness_canvas_base", "CanvasBase"),
+    ("hds.gui.harness_canvas_sync", "CanvasSync"),
+    ("hds.gui.harness_canvas", "HarnessCanvas"),
+)
 # (layer, method of a higher layer): Open of a system.blocks.yaml opens its project
 UPWARD_CALLS = {("hds.gui.file_commands", "open_project")}
-# the longest class of a layer, in lines (MainWindow had 2,755 lines, HarnessDoc 1,319 and
-# BlockEditor 2,071)
+# the longest class of a layer, in lines (MainWindow had 2,755 lines, HarnessDoc 1,319,
+# BlockEditor 2,071 and HarnessCanvas 1,255)
 MAX_LAYER_LINES = 900
 
 
@@ -445,7 +459,9 @@ def _upward_calls(layers: tuple[tuple[str, str], ...]) -> list[str]:
 
 
 ALL_LAYERS = pytest.mark.parametrize(
-    "layers", [WINDOW_LAYERS, DOC_LAYERS, EDITOR_LAYERS], ids=["window", "document", "editor"]
+    "layers",
+    [WINDOW_LAYERS, DOC_LAYERS, EDITOR_LAYERS, CANVAS_LAYERS],
+    ids=["window", "document", "editor", "canvas"],
 )
 
 

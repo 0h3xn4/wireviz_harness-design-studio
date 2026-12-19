@@ -591,7 +591,7 @@ def cmd_import_parts(args: argparse.Namespace) -> int:
             ("unchanged", result.unchanged),
         )
     )
-    _out(f"parts: {counts}; wrote {result.path}")
+    _out(f"parts: {counts}{result.rows_left_out}; wrote {result.path}")  # HF6-20
     taken = ", ".join(f"{heading} -> {key}" for heading, key in result.columns)
     _out(f"columns read: {taken}")
     _out(f"columns left out: {', '.join(result.left_out) if result.left_out else 'none'}")
@@ -695,8 +695,8 @@ def _harness_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--meta", help="the sidecar (default: <file>.meta.yaml next to it)")
     p.add_argument(
         "--config",
-        help="the config folder (default: config/ next to the harness when it exists; none: no "
-        "config folder)",
+        help="the config folder (default: config/ next to the harness when it exists; "
+        "--config none: no config folder)",
     )
 
 
@@ -718,7 +718,7 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p.add_argument(
         "--config",
         help="the config folder (default: config/ next to the harness file, or in DIR with "
-        "--project, when it exists; for one file, none: no config folder)",
+        "--project, when it exists; --config none: no config folder)",
     )
     p.add_argument("--json", action="store_true", help="the report as JSON")
     p.add_argument(
@@ -769,7 +769,7 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p.add_argument(
         "--config",
         help="the config folder (default: config/ next to the harness file, or in DIR with "
-        "--project, when it exists; for one file, none: no config folder)",
+        "--project, when it exists; --config none: no config folder)",
     )
     p.add_argument(
         "-o",

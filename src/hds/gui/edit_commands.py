@@ -26,7 +26,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, cable_id, conn_id, split_id, wire_id
 from hds.gui.dialogs import BLOCK_STEP, MessageBox, place_new
 from hds.gui.edit_dialogs import ConnectDialog, ConnectPinsDialog, JointDialog
-from hds.gui.harness_canvas import GAP, free_offset, row_shapes, shapes_rect
+from hds.gui.harness_canvas_items import GAP, free_offset, row_shapes, shapes_rect
 from hds.gui.pin_table import PinTableDialog
 from hds.gui.project_commands import ProjectCommands
 from hds.meta import Point

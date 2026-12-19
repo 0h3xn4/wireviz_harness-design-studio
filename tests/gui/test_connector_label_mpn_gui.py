@@ -15,7 +15,8 @@ from hds.config import LABEL_DEFAULT, LABEL_FORMATS
 from hds.gui import strings as S
 from hds.gui.commands import DocStore
 from hds.gui.config_dialog import ConfigDialog
-from hds.gui.harness_canvas import HarnessCanvas, LabelRule
+from hds.gui.harness_canvas import HarnessCanvas
+from hds.gui.harness_canvas_items import LabelRule
 from hds.gui.main_window import MainWindow
 from hds.meta import ConnectorMeta
 from hds.yaml_writer import HarnessDoc
