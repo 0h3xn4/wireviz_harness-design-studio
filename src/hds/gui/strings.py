@@ -1475,6 +1475,18 @@ CANNOT_IMPORT_PARTS: Final = "Cannot import the parts: {error}"
 IMPORT_COUNT: Final = "{n} {what}"
 IMPORT_SUMMARY: Final = "Parts: {counts}."
 IMPORT_LEFT_OUT: Final = " {n} rows were left out. First: {first}"
+IMPORT_STILL_PLACEHOLDER: Final = (
+    " parts.json is still a placeholder: the rules and the plan do not use it until a person "
+    "sets placeholder false."
+)
+IMPORT_REVIEW_TITLE: Final = "parts.json is a placeholder"
+IMPORT_REVIEW_TEXT: Final = (
+    "The parts are imported, but {file} is still a placeholder: the rules and the plan do not use "
+    "it until a person has reviewed it and set placeholder false.\n\nHave you reviewed the "
+    "parts? Mark the file as reviewed now (placeholder false)?"
+)
+IMPORT_REVIEW_GO: Final = "Mark as reviewed"
+IMPORT_REVIEWED: Final = " parts.json is marked as reviewed (placeholder false)."
 IMPORT_COLUMNS: Final = " Columns read: {taken}. Columns left out: {left}."
 NO_COLUMNS: Final = "none"
 LIBRARY_RECORD: Final = "Parts library: {record}."

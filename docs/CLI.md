@@ -496,6 +496,8 @@ Each import adds the record `{"file": <file name>, "sha256": <SHA-256 of the fil
 
 The command prints `parts: <n> added, <n> updated, <n> unchanged; wrote <path>`, then `columns read: <heading> -> <field>, ...` and `columns left out: <heading>, ...` (or `none`). A list with other headings than the ones above shows at once which columns the import did not read: rename the heading and import again. It prints each row that it cannot use on the standard error stream (for example `row 3: no part ID`) and gives code `1`. It writes the other rows.
 
+A new `parts.json` that the import makes is not a placeholder. An import into a `parts.json` that is a placeholder (for example one that `config` wrote) keeps it a placeholder, because only a person marks the file as reviewed, but says so: `note: parts.json is still a placeholder: the rules and the plan do not use it until a person sets placeholder false (config CONFIG --set parts.placeholder false)`. The Workbench (**Design > Config and parts…**, **Import parts…**) says the same and offers **Mark as reviewed**, which sets `placeholder` to `false` when you choose it.
+
 ## harness-design-studio wires
 
 ```
