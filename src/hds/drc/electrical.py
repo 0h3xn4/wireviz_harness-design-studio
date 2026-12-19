@@ -423,10 +423,11 @@ def _wire_direction(ctx: Ctx, out: Out) -> None:
         dirs = [(e, ctx.direction(e)) for e in net.ends]
         values = [d.value for _e, d in dirs]
         outs = [(e, d) for e, d in dirs if d.value == "out"]
-        if _return_net(ctx, net):
-            outs = []  # the returns of the loads meet here (HF6-02)
-        drivers = {_output_key(ctx, e) for e, _d in outs}
-        if len(drivers) >= 2:
+        if len(outs) >= 2 and (
+            len({_output_key(ctx, e) for e, _d in outs}) < 2 or _return_net(ctx, net)
+        ):
+            outs = []  # one output in parallel, or the returns of the loads meet (HF6-02)
+        if len(outs) >= 2:
             severity = "error" if sum(d.stated for _e, d in outs) >= 2 else "warning"
             what = and_list([_dir_text(ctx, e, d) for e, d in outs])
             out.hit(
