@@ -642,7 +642,10 @@ class EditCommands(ProjectCommands):
             old.close()
             old.deleteLater()
         dialog = self._dialog(
-            "pin_table", lambda: PinTableDialog(self.store, cid, self, roles=lambda: self.roles)
+            "pin_table",
+            lambda: PinTableDialog(
+                self.store, cid, self, roles=lambda: self.roles, words=lambda: self.pin_words
+            ),
         )
         assert isinstance(dialog, PinTableDialog)
         return dialog

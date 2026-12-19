@@ -56,6 +56,8 @@ def import_summary(result: ImportResult) -> str:
     text += S.IMPORT_COLUMNS.format(taken=taken or S.NO_COLUMNS, left=left)
     if result.problems:
         text += S.IMPORT_LEFT_OUT.format(n=len(result.problems), first=result.problems[0])
+    if result.placeholder:
+        text += S.IMPORT_STILL_PLACEHOLDER
     return text
 
 
@@ -380,5 +382,19 @@ class ConfigDialog(Dialog):
         except (OSError, ValueError) as exc:
             self.outcome.setText(S.CANNOT_IMPORT_PARTS.format(error=exc))
             return None
-        self._written(folder, import_summary(result))
+        summary = import_summary(result)
+        if result.placeholder and self.confirm(  # R104 TPL-12: offer the review mark
+            S.IMPORT_REVIEW_TITLE,
+            S.IMPORT_REVIEW_TEXT.format(file=result.path),
+            S.IMPORT_REVIEW_GO,
+        ):
+            from hds.config import plan_edits
+
+            try:
+                plan_edits(folder, [("parts.placeholder", "false")]).write()
+                result.placeholder = False
+                summary = import_summary(result) + S.IMPORT_REVIEWED
+            except (OSError, ValueError) as exc:
+                summary += " " + S.NOT_CHANGED.format(error=exc)
+        self._written(folder, summary)
         return result

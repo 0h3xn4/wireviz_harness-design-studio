@@ -94,6 +94,7 @@ from hds.gui.icons import icon
 from hds.gui.inspector import Inspector
 from hds.gui.overview_view import OverviewView
 from hds.gui.pin_matrix_tab import PinMatrixTab
+from hds.gui.pin_table import Words, built_in_words
 from hds.gui.preview_pane import PreviewPane
 from hds.gui.recent import RecentFiles
 from hds.gui.start_card import StartCard
@@ -143,6 +144,8 @@ class MainWindow(WindowActions):
         self.types = SHIPPED
         self.store.types = lambda: self.types  # the pigtail colour codes of new wires (R94)
         self.roles = {}  # the reviewed role_map of naming.json (REQ-GUI-19)
+        # the direction words and pin table headings of naming.json (R104 TPL-05)
+        self.pin_words: Words = built_in_words()
         self.recent = RecentFiles(self)
         self._git_path = None
         self._git_author = None
@@ -166,6 +169,7 @@ class MainWindow(WindowActions):
             self.store,
             parts=lambda: self.parts,
             roles=lambda: self.roles,
+            words=lambda: self.pin_words,
             diagram=self.project_diagram,
             types=lambda: self.types,
         )

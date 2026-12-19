@@ -118,6 +118,9 @@ class ImportResult:
     recorded: bool = False  # True when `source` is new in `_imports`
     columns: list[tuple[str, str]] = field(default_factory=list)  # (heading, field) taken
     left_out: list[str] = field(default_factory=list)  # the headings that were not read
+    # True when parts.json is still a placeholder after the import: the rules and the plan do
+    # not read it until a person sets placeholder false (R104 TPL-12)
+    placeholder: bool = False
 
     @property
     def ok(self) -> bool:
@@ -376,6 +379,7 @@ def import_parts(source: Path, config_dir: Path) -> ImportResult:
         config_dir.mkdir(parents=True, exist_ok=True)
         data["parts"] = {k: parts[k] for k in sorted(parts)}
         write_json(target, data)
+    result.placeholder = data.get("placeholder") is True
     return result
 
 

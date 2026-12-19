@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import QEvent, QRect, QRectF, QSize, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import (
@@ -251,6 +252,7 @@ class WindowBase(QMainWindow):
     # the block types, models, interface types and harness kinds of the config folder
     types: Types
     roles: dict[str, str]  # the reviewed role_map of naming.json (REQ-GUI-19)
+    pin_words: Any  # direction words and pin table headings of naming.json (R104 TPL-05)
     recent: RecentFiles
     _git_path: Path | None
     _git_author: str | None

@@ -53,6 +53,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.pin_rows",
             "hds.vocabulary",
             "hds.signal_names",
+            "hds.pin_words",  # the direction words and headings of a team's pin table (R104)
             "hds.manual",  # the pages of the user manual in the package
         ),
     ),
@@ -678,6 +679,11 @@ IO: dict[str, tuple[str, str]] = {
         "The place of each pin on the face picture; the colour group of each pin",
     ),
     "hds.pins": ("Pins as a person types them", "A list of pin names"),
+    "hds.pin_words": (
+        "A direction word or a column heading of a team's pin table; `direction_words` and "
+        "`pin_columns` of `config/naming.json`",
+        "The direction and role of the word, the note that keeps it; the column of the heading",
+    ),
     "hds.signal_names": (
         "Two signal names; the line ends, endings and prefixes of `config/naming.json`",
         "Whether they are the same line or the two ends of one line; a hint for `naming.json`",

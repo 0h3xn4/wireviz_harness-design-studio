@@ -140,3 +140,33 @@ def test_the_window_sets_the_source_of_a_value_and_the_library_settings(
         "kicad": {"references": ["J*", "P*"]},
     }
     assert config.library_kicad(tmp_path).references == ("J*", "P*")
+
+
+def test_an_import_into_a_placeholder_offers_the_review_mark(qtbot: Any, tmp_path: Path) -> None:
+    """R104 TPL-12: the import says that parts.json is still a placeholder and offers to mark it
+    reviewed; the person decides."""
+    from hds.gui import strings as S
+
+    src = tmp_path / "list.csv"
+    src.write_text("Part ID,Manufacturer\nEX-1,EXAMPLE\n", encoding="utf-8")
+    cfg = tmp_path / "cfg"
+    cfg.mkdir()
+    (cfg / "parts.json").write_text('{"placeholder": true}', encoding="utf-8")
+    d = _dialog(qtbot, cfg)
+    asked: list[str] = []
+
+    def no(title: str, text: str, go: str) -> bool:
+        asked.append(go)
+        return go != S.IMPORT_REVIEW_GO
+
+    d.confirm = no  # type: ignore[method-assign]
+    result = d.import_parts(src)
+    assert result is not None and result.placeholder
+    assert S.IMPORT_REVIEW_GO in asked
+    assert S.IMPORT_STILL_PLACEHOLDER.strip() in d.outcome.text()
+    assert json.loads((cfg / "parts.json").read_text())["placeholder"] is True
+    d.confirm = lambda *_a: True  # type: ignore[method-assign]
+    result = d.import_parts(src)
+    assert result is not None and not result.placeholder
+    assert json.loads((cfg / "parts.json").read_text())["placeholder"] is False
+    assert S.IMPORT_REVIEWED.strip() in d.outcome.text()

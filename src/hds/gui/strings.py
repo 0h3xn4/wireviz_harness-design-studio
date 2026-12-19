@@ -1480,6 +1480,18 @@ CANNOT_IMPORT_PARTS: Final = "Cannot import the parts: {error}"
 IMPORT_COUNT: Final = "{n} {what}"
 IMPORT_SUMMARY: Final = "Parts: {counts}."
 IMPORT_LEFT_OUT: Final = " {n} rows were left out. First: {first}"
+IMPORT_STILL_PLACEHOLDER: Final = (
+    " parts.json is still a placeholder: the rules and the plan do not use it until a person "
+    "sets placeholder false."
+)
+IMPORT_REVIEW_TITLE: Final = "parts.json is a placeholder"
+IMPORT_REVIEW_TEXT: Final = (
+    "The parts are imported, but {file} is still a placeholder: the rules and the plan do not use "
+    "it until a person has reviewed it and set placeholder false.\n\nHave you reviewed the "
+    "parts? Mark the file as reviewed now (placeholder false)?"
+)
+IMPORT_REVIEW_GO: Final = "Mark as reviewed"
+IMPORT_REVIEWED: Final = " parts.json is marked as reviewed (placeholder false)."
 IMPORT_COLUMNS: Final = " Columns read: {taken}. Columns left out: {left}."
 NO_COLUMNS: Final = "none"
 LIBRARY_RECORD: Final = "Parts library: {record}."
@@ -1614,7 +1626,10 @@ PARALLEL_ADDED: Final = " Parallel to a wire that was there: {pairs}."
 PIN_TABLE_TITLE: Final = "Pin table of {cid}"
 PIN_TABLE_TEXT: Final = (
     "Edit a cell, or select a cell and paste a block from a spreadsheet (Ctrl+V). Each edit and "
-    'each paste is one undo step. An empty cell means "not given".'
+    'each paste is one undo step. An empty cell means "not given". A block pasted at Pin goes '
+    "to the pins it names, in any order; a first row of headings (Pinout, Function, Direction, "
+    "...) puts each column into its own. Direction reads your team's words (PWR-IN, I/O, -) "
+    "through direction_words of naming.json."
 )
 PIN_TABLE_NAME: Final = "Pins of the connector"
 PIN: Final = "Pin"
@@ -1632,9 +1647,30 @@ PASTE_TOO_BIG: Final = (
     "The paste has {rows} rows and {columns} columns. From the selected cell, the table has "
     "room for {room_rows} rows and {room_columns} columns."
 )
-PASTE_PIN_MISMATCH: Final = "Row {row}: the pasted pin {text} is not pin {pin} of the table."
 NOT_CHANGED_NOTHING: Final = "Nothing changed: {error}"
 PASTED_CELLS: Final = "Pasted {n} cells."
+PASTE_NO_SUCH_PIN: Final = "Row {row}: {cid} has no pin {pin}."
+PASTE_PIN_TWICE: Final = "Row {row}: the pin {pin} is on row {first} of the paste already."
+PASTE_UNKNOWN_HEADING: Final = (
+    "The heading {heading} is no column of the pin table. Rename it, add it to pin_columns of "
+    "naming.json, or paste the rows without it and use Paste with columns…."
+)
+PASTE_HEADING_TWICE: Final = "The pasted headings give the column {heading} twice."
+DIRECTION_WORDS_BECAME: Final = "Direction words: {words}."
+PASTE_COLUMNS: Final = "Paste with columns…"
+PASTE_COLUMNS_TIP: Final = (
+    "Paste a block of a spreadsheet and pick the column of each pasted column. A column Pin "
+    "matches the rows by their pin names, in any order."
+)
+PASTE_COLUMNS_TITLE: Final = "Paste with columns"
+PASTE_COLUMNS_TEXT: Final = (
+    "Pick the column of the pin table for each pasted column. With a column Pin, each row goes "
+    "to the pin it names; without, the rows go in from the selected row."
+)
+PASTE_COLUMN_LABEL: Final = "Column {n} ({values}):"
+PASTE_COLUMN_NAME: Final = "Column {n} of the paste"
+PASTE_LEAVE_OUT: Final = "(leave out)"
+PASTE_GO: Final = "Paste"
 
 # Connect pins
 CONNECT_PINS_TITLE: Final = "Connect pins"
@@ -2069,6 +2105,7 @@ PPARTS_GO: Final = "Replace"
 PPARTS_HARNESS: Final = "{name}:"
 PPARTS_HARNESS_LEFT: Final = "{name}: cannot be written, left as it is"
 PPARTS_MORE: Final = "… and {n} more lines"
+PPARTS_KEPT: Final = "left as it is: {line}"
 PPARTS_UNDO: Final = "Replace {old} by {new}"
 PPARTS_DONE: Final = "Replaced {old} by {new} in {names}."
 PPARTS_DONE_NONE: Final = "Nothing was replaced."

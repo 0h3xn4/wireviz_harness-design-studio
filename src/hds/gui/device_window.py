@@ -496,12 +496,23 @@ class DeviceWindow(Dialog):
         if replace and not self.ask_replace(name):
             self.outcome.setText(S.NOT_REPLACED.format(name=name))
             return None
-        try:
-            written, _ = import_device(table, folder, name, replace_device=replace)
-        except (LibraryError, OSError) as exc:  # DeviceTableError names the row
+        from hds.config import ConfigError, load_config, pin_table_words
+
+        report: list[str] = []
+        try:  # the team's headings and direction words (naming.json, R104 TPL-05)
+            words, aliases = pin_table_words(load_config(self.config_folder()))
+            written, _ = import_device(
+                table, folder, name, replace_device=replace, words=words, aliases=aliases,
+                report=report,
+            )  # fmt: skip
+        except (LibraryError, ConfigError, OSError) as exc:  # DeviceTableError names the row
             self.outcome.setText(S.CANNOT_IMPORT.format(error=exc))
             return None
         self._imported(str(written))
+        if report:
+            self.outcome.setText(
+                f"{self.outcome.text()} {S.DIRECTION_WORDS_BECAME.format(words='; '.join(report))}"
+            )
         return written
 
     def import_netlist(self, path: str | Path) -> KicadImportDialog | None:

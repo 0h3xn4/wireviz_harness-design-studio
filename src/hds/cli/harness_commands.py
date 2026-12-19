@@ -533,6 +533,11 @@ def cmd_import_parts(args: argparse.Namespace) -> int:
     if result.recorded:
         source = result.source
         _out(f"recorded {source.get('file')} (sha256 {source.get('sha256')}) in _imports")
+    if result.placeholder:  # R104 TPL-12: never a silent placeholder
+        _out(
+            "note: parts.json is still a placeholder: the rules and the plan do not use it until "
+            f"a person sets placeholder false (config {directory} --set parts.placeholder false)"
+        )
     for p in result.problems:
         _err(p)
     return OK if result.ok else FAIL
