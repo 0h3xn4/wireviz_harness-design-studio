@@ -1418,6 +1418,10 @@ EXPORT_WROTE_NO_PROVENANCE: Final = "Exported {n} outputs to {folder}. No proven
 EXPORT_SAVED_FIRST: Final = "Saved {name} first."
 EXPORT_KEPT_PLAN: Final = "Kept the old plan with its {n} written test result(s) as {name}."
 EXPORT_KEPT_CHANGED: Final = "Kept the old plan (changed after the export) as {name}."
+EXPORT_PLAN_KEPT: Final = (
+    "Plan kept: {name} stays as people filled it in ({n} written test result(s)); the harness "
+    "did not change since it was made."
+)
 EXPORT_COPIED: Final = "Wrote the harness file {name} into the folder."
 EXPORT_NOT_DONE: Final = "Not done: {step}"
 EXPORT_SOME_FAILED: Final = "Export: some steps failed."
