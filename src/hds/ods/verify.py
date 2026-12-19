@@ -33,7 +33,8 @@ the bytes of the file and checks:
    the heading of a connector block, and the label of the harness (sidecar `harness.label`) in the
    first row of *Labels*. *Review* is worked out again from the rule report (`hds.drc.run_drc`),
    the `to fill in` cells of the other sheets and the sources; *Start here* from the open ends,
-   the same cells and the counts of the rule report. The kind of the harness (sidecar
+   the connectors that no family of `parts.json` rates (R104 TPL-28), the same cells and the
+   counts of the rule report. The kind of the harness (sidecar
    `harness.kind`) is in the second row of *Labels*. The heading of a splice block gives the
    termination of the splice (the sidecar `termination` of its pin). When a connector has rows
    in the sidecar, *Pinout* has the last column *Pin row*: the row of each pin on the face, empty
@@ -77,6 +78,7 @@ import zlib
 from collections import Counter, deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from fractions import Fraction
 from itertools import groupby
 from pathlib import Path
@@ -621,6 +623,39 @@ def _unwired(view: HarnessView) -> list[tuple[str, str]]:
     return out
 
 
+def _no_family(view: HarnessView) -> list[str]:
+    """The connectors (no splice, no joint) with a pigtail code, or a WireViz type or subtype
+    that holds the letters and digits of a family name before its `(`, that no pattern of any
+    family of `parts.json` matches by contact part, mpn, type or part ID (R104 TPL-28), each as
+    `J1 (MPN, pigtail CODE)` or `J1 (MPN, type TYPE)` in the order of the harness."""
+    fams = view.config.file("parts").data.get("families")
+    if not isinstance(fams, dict) or not fams:
+        return []
+
+    def bare(t: str) -> str:
+        return "".join(ch for ch in t if ch.isalnum()).casefold()
+
+    out = []
+    for c in view.connectors():
+        if c.is_splice or c.is_joint:
+            continue
+        mpn = getattr(view.harness.connectors.get(c.id), "mpn", None)
+        mpn = mpn.strip() if isinstance(mpn, str) and mpn.strip() else None
+        names = [mpn, c.type, c.meta.part_id, *(c.pin(p).contact_part for p in c.pins)]
+        texts = [n.strip().casefold() for n in names if isinstance(n, str) and n.strip()]
+        pats = [str(x).casefold() for r in fams.values() for x in r.get("match", [])]
+        if any(fnmatchcase(t, x) for t in texts for x in pats):
+            continue
+        typed = " ".join(t.strip() for t in (c.type, c.subtype) if t and t.strip())
+        stems = [bare(str(f).split("(")[0]) for f in fams]
+        code = (c.meta.pigtail or "").strip()
+        if not code and not any(st and st in bare(typed) for st in stems):
+            continue
+        part = mpn or (c.meta.part_id or "").strip() or "no MPN"
+        out.append(f"{c.id} ({part}, {f'pigtail {code}' if code else f'type {typed}'})")
+    return out
+
+
 def _contacts(view: HarnessView) -> list[tuple[str, list[str]]]:
     found: dict[str, list[str]] = {}
     for c in sorted(view.connectors(), key=lambda x: _nat(x.id)):
@@ -1087,8 +1122,15 @@ def _start(
             f"{', '.join(places)}: set Plan side (near or far) of their connectors; see the sheet "
             "Review",
         ))  # fmt: skip
+    rows.append(("Parts without a wire", len(unwired), ", ".join(f"{n} ({k})" for k, n in unwired)))
+    gaps = _no_family(view)
+    if gaps:
+        rows.append((
+            "Connectors no family rates", len(gaps),
+            f"{', '.join(gaps)}: add their MPN patterns to a family of config/parts.json (Config "
+            "window: Add MPNs to families; or config --add-family-pattern)",
+        ))  # fmt: skip
     rows += [
-        ("Parts without a wire", len(unwired), ", ".join(f"{n} ({k})" for k, n in unwired)),
         ("Values to fill in for manufacture",
          *counted([x for x in open_cells if x[2] in FOR_MAKING])),
         ("Other values to fill in", *counted([x for x in open_cells if x[2] not in FOR_MAKING])),

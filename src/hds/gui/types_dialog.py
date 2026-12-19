@@ -15,8 +15,9 @@ hidden); a name that a file still uses needs the name that takes its place. **Fi
 the own fields of a block type or interface type (roadmap R48, `hds.gui.block_fields`); with
 *Harness kinds* chosen, the own fields of the harnesses (roadmap R74,
 `hds.gui.harness_fields`). An interface type lists the lines that its links must carry (roadmap
-R71), in its form and in the column *Lines*. Each change shows what it will write and asks
-first: the files are shared by the whole project."""
+R71), in its form and in the column *Lines*. *New solder joints start with* sets the joint name
+prefix (`joint_prefix`, R104 TPL-21: SJ names the next joints SJ1, SJ2, …). Each change shows what
+it will write and asks first: the files are shared by the whole project."""
 
 from __future__ import annotations
 
@@ -82,6 +83,7 @@ from hds.vocabulary import (
     lines_from_text,
     load_types,
     put,
+    with_joint_prefix,
 )
 
 COLUMNS = S.TYPES_COLUMNS
@@ -410,6 +412,19 @@ class TypesDialog(Dialog):
         self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.table.setWordWrap(False)
         self.box.addWidget(self.table, 1)
+        # the joint name prefix (R104 TPL-21): one field of the file, not a section
+        self.joint_prefix = QLineEdit()
+        self.joint_prefix.setAccessibleName(S.TYPES_JOINT_PREFIX)
+        self.joint_prefix.setToolTip(S.TYPES_JOINT_PREFIX_TIP)
+        self.joint_prefix.setMaximumWidth(self.joint_prefix.fontMetrics().averageCharWidth() * 14)
+        self.joint_prefix.returnPressed.connect(lambda: self.set_joint_prefix())
+        self.joint_prefix_button = QPushButton(S.TYPES_JOINT_PREFIX_SET)
+        self.joint_prefix_button.setToolTip(S.TYPES_JOINT_PREFIX_TIP)
+        self.joint_prefix_button.clicked.connect(lambda: self.set_joint_prefix())
+        prefix_row = _button_row(self.joint_prefix_button)
+        prefix_row.insertWidget(0, QLabel(S.TYPES_JOINT_PREFIX))
+        prefix_row.insertWidget(1, self.joint_prefix)
+        self.box.addLayout(prefix_row)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
         self.add_button = QPushButton(S.TYPES_ADD)
@@ -453,6 +468,7 @@ class TypesDialog(Dialog):
             self.types = load_types(self.config_dir if self.config_dir.is_dir() else None)
         except TypesError as exc:
             self.outcome.setText(S.TYPES_UNREADABLE.format(error=exc))
+        self.joint_prefix.setText(self.types.joint_prefix)
         self.fill()
 
     def fill(self) -> None:
@@ -612,6 +628,20 @@ class TypesDialog(Dialog):
             return False
         types = put(self.types, section, new)
         return self._run(self._change(types), new.key)
+
+    def set_joint_prefix(self, text: str | None = None) -> bool:
+        """**Set prefix**: the first letters of the name of a new solder joint (`joint_prefix`
+        of config/types.json, R104 TPL-21), shown and asked first like every change."""
+        prefix = (self.joint_prefix.text() if text is None else text).strip()
+        try:
+            types = with_joint_prefix(self.types, prefix)
+        except TypesError as exc:
+            self.outcome.setText(S.TYPES_REFUSED.format(error=exc))
+            return False
+        done = self._run(self._change(types))
+        if not done:
+            self.joint_prefix.setText(self.types.joint_prefix)
+        return done
 
     def _change(self, types: Types) -> object:
         """The plan maker of a change to `types`, with the SVG files of the form (R36): only

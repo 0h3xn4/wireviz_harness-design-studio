@@ -327,7 +327,7 @@ The values of the profile:
 
 ### `mil-dtl-83513`
 
-The profile adds one family to `families` of `parts.json` (see [Contact ratings by connector family](META_FORMAT.md#contact-ratings-by-connector-family)). It does not touch the parts or the other families, and it keeps a family of the same name that a person wrote. It writes no maker's pattern: add the part numbers of your makers to `match` yourself.
+The profile adds one family to `families` of `parts.json` (see [Contact ratings by connector family](META_FORMAT.md#contact-ratings-by-connector-family)). It does not touch the parts or the other families, and it keeps a family of the same name that a person wrote. It writes no maker's pattern: add the part numbers of your makers to `match` yourself. After the profile, `config --apply-profile` prints a `note:` for each connector of the project with a pigtail code or a Micro-D type that the family does not match, with the command that adds its MPN (`--add-family-pattern`), and the Config window offers **Add MPNs to families…**. See [Contact ratings by connector family](META_FORMAT.md#contact-ratings-by-connector-family).
 
 | File | Key | Value | Requirement ID | Source in the standard |
 | --- | --- | --- | --- | --- |
