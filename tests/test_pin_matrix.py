@@ -21,7 +21,8 @@ from test_ods_verify import rewrite, sub
 
 from hds.adapter import HarnessView, load_harness, parse_harness
 from hds.ods import TO_FILL, verify_plan, write_plan
-from hds.ods.plan import SHEETS, colour_name, plan_bytes
+from hds.ods.plan import SHEETS, plan_bytes
+from hds.pin_matrix import colour_name  # the plan takes it from there (AUD-81)
 
 FIX = Path(__file__).parent / "fixtures"
 MULTI = {  # a pin with two wires, a pin without a wire, an open end and a wire without a colour
