@@ -20,6 +20,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio verify](#harness-design-studio-verify)
 - [harness-design-studio schema](#harness-design-studio-schema)
 - [harness-design-studio library](#harness-design-studio-library)
+- [harness-design-studio parts](#harness-design-studio-parts)
 - [harness-design-studio import-tool](#harness-design-studio-import-tool)
 - [harness-design-studio blocks](#harness-design-studio-blocks)
 - [harness-design-studio rename-connector](#harness-design-studio-rename-connector)
@@ -110,7 +111,7 @@ Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.m
 The text report has these parts:
 
 1. A summary line: the number of errors, warnings, waived findings and not-checked items.
-2. `Findings`: each open finding with its severity, rule ID, target, text and requirement ID.
+2. `Findings`: each open finding with its severity, rule ID, target, text and requirement ID. The errors come first, then the warnings of the design rules, then the warnings of the review of the plan data (`part-number-missing`, `part-generic`, `level-missing`, `wire-colour`, `pigtail-colour`, `part-unused`, `length-missing`, `gauge-unit-missing`, `wireviz-warning`). More than 5 warnings of one rule and one part or connector (`part-generic` by its generic part, `pigtail-colour` by its connector, any other rule as a whole) are one line: the count, the first 3 targets and the text of the first finding, for example `WARNING length-missing: 115 findings on W1, W2, W3 and 112 more; the first: ...`. The JSON report and the Check window list each finding; a waiver still names one target.
 3. `How to fix`: for each rule with an open finding, what a person changes by hand. The tool changes nothing.
 4. `Waived`: each waived warning with the reason of its waiver.
 5. `Waivers without effect`: each waiver that matches no finding, or that names an error.
@@ -118,7 +119,7 @@ The text report has these parts:
 7. `Config files`: only with a config folder (`--config` or `config` next to the harness). The harness kind of the sidecar and, for each config file, the file that the rules used: the file of the kind folder (`kinds/FM/derating.json (kind FM)`), the base file (`emc.json (base)`) or `none`. See [Config files of a harness kind](META_FORMAT.md#config-files-of-a-harness-kind).
 8. `Made by`: the Harness Design Studio version and the WireViz version. Then `Inputs (SHA-256)`: the name and the SHA-256 hash of each input file. See [Provenance](#provenance).
 
-The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings` (each with `rule_id`, `severity`, `target`, `message`, `requirement` and `fix`, the text on how to fix it), `waived`, `ignored_waivers`, `not_checked`, `rules` (the status `pass`, `fail` or `not_checked` of each rule), `config` (only with a config folder: `kind` and `files`, the file used for each config file or `null`) and `provenance` (`tool`, `tool_version`, `wireviz_version` and `inputs`).
+The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings` (each with `rule_id`, `severity`, `target`, `message`, `requirement` and `fix`, the text on how to fix it; `group`, the part or connector the report groups it by, when the rule gives one), `groups` (the findings by severity, rule and group, in the order of the text report: `severity`, `rule_id`, `group`, `count` and `targets`, all targets of the group), `waived`, `ignored_waivers`, `not_checked`, `rules` (the status `pass`, `fail` or `not_checked` of each rule), `config` (only with a config folder: `kind` and `files`, the file used for each config file or `null`) and `provenance` (`tool`, `tool_version`, `wireviz_version` and `inputs`).
 
 Exit code: `0` when no open error remains. Warnings and not-checked rules do not change the exit code. `1` when an open error remains, or when a file cannot be read. With `--release`: `0` when no release blocker is open, else `1`.
 
@@ -128,6 +129,7 @@ Exit code: `0` when no open error remains. Warnings and not-checked rules do not
 
 - an open error (an error cannot be waived),
 - an open warning of `part-unapproved` (a part that is not approved, not in `parts.json`, or marked as unverified example data), `wire-end-open` (a loose wire end) or `connector-check-stale` (a check of a connector against its ICD that no longer matches it),
+- an open warning of a rule that the team lists in `plan.json` `release_blockers`, for example `["part-generic"]` (a generic part that is not replaced by the actual part yet). Without the key, only the rules above block,
 - a config file that the outputs read (`derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`, `colours.json`) and that is still a placeholder (`config-placeholder`) or does not exist in the config folder (`config-missing`): the tool has none of its values, so the rules that read it are not checked,
 - no config folder at all: one `config-missing` blocker with the target `config`.
 
@@ -212,13 +214,13 @@ The plan starts with the sheets in the layout of the plan of HDS 5.3.0:
 | --- | --- |
 | `Cover` | `Doc.-No.`, `Version` (the latest entry of the WireViz `metadata.revisions`), `Release`, the title (WireViz `metadata.title`, else the harness name), the line `<harness> Harness Plan`, the description (`metadata.description`), the company and the `Contact Information`. The document number, the release, the company and the contact come from `config/plan.json` (`cover_document_number`, `cover_release`, `cover_company`, `cover_contact`; the text of the WireViz `metadata.company` of the harness comes before `cover_company`; a logo tag there gives no text); see [plan.json](META_FORMAT.md#planjson). `Part No.` (`metadata.pn`), `Harness label` and `Harness kind` (sidecar `harness`) show only when the harness holds them. All other cells show `to fill in`. |
 | `Change_Register` | One row for each entry of the WireViz `metadata.revisions`, in the order of the file: `Version` (the key), `Sub-Version` (empty), `Date`, `Name`, `Sheets` (the harness sheet) and `Description` (`changelog`). With no entry, the sheet says so. |
-| `<harness>` | The harness sheet, named after the harness (with the prefix `Harness_` when the name is the name of another sheet). The header gives the title, the harness name, `VERSION:` and `[no SGND*]` when a pin with the role `signal_ground` of a box connector has no wire. Under it: `used Connectors`, `used Cable Types` and `used Backshells` (`No backshells.`: the harness holds no backshells). `used Cable Types` has one row for each wire part (the `part_id` of the wires) in each cable, with `Wires of the type per cable (1 in a bundle)` and `Total length [mm] rear to rear`: a wire of a WireViz `bundle` is a part of its own (1), in another cable only the wires of that type count. A type with a wire that has no length reads `to fill in`. Wires without a `part_id` get one row for each cable that asks for the part number. Then one block for each near connector: `Device Side` (the data of its `CON_` sheet), `Harness Side` (pin, function, `Direction (device view)`, colour, cable type, shielding and twisted pair, `Length [mm] rear to rear`, level) and the far side (cable type, colour, `Direction (device view)`, function and the pin of each far connector). A pin of the box with no wire has a yellow row. Wires that do not go from a near pin to a far pin are listed under `Further wires`. Then `Total length of each cable type` (`Total length [mm]`), and for each far box connector its pins with `Used in Row`. The two `Column Search String` boxes (`I3`, `M3`) mark the cells of their column that contain the text. |
-| `Notes` | How to read the harness sheet: the direction words, the yellow rows, `[no SGND*]`, the formulas, the total length of a cable type, the search boxes and the change register. |
-| `CON_<device>-<connector>` | One sheet for each box connector (a connector with `mates_device` and `mates_connector` in the sidecar): `Device`, `Connector ID`, `Interface Name`, `Connector Type` and `Gender` (the box connector of the device: sidecar `box_type` and `box_gender`, which a library device gives), `Number of Pins`, the name and the description (formulas), `Link to ICD` and `ICD version`, then one row for each pin: `Pinout`, `Function`, `Direction`, `Level`, `Description` (the sidecar pin data; the pin label when the pin has no `function`), and `Pin row` and `Current [A]` when the sidecar holds them. |
+| `<harness>` | The harness sheet, named after the harness (with the prefix `Harness_` when the name is the name of another sheet), in the columns of the team template. The header gives the title, the harness name, `VERSION:` (V6) and in Y6 `[no SGND*]` when a pin with the role `signal_ground` of a box connector has no wire, then `[no SGND, no ...]` for each signal that `plan.json` `label_not_connected` names and a connector leaves without a wire. Under it: `used Connectors` (`Quantity`, `Remark`: the `description` of the part in `config/parts.json`, `Connectors`: the connector IDs; a splice or solder joint is listed only when it names a part of its own), `used Cable Types` and `used Backshells` (`No backshells.`: the harness holds no backshells). `used Cable Types` has one row for each wire part (the `part_id` of the wires) with `Gauge`, `Conductors per cable` (the WireViz `wirecount`; 1 for a wire of a `bundle`), `Colours`, `Wires of the type in this harness`, `Wires of the type per cable (1 in a bundle)` and `Total length [mm] rear to rear`: a wire of a WireViz `bundle` is a part of its own (1), in another cable only the wires of that type count. A type with a wire that has no length reads `to fill in`. Wires without a `part_id` get one row for each cable that asks for the part number. The near and the far end follow the wiring: the connectors on the `IN` pins of a solder joint are near, those on its `OUT` pins far; the sidecar `plan_side` decides over it, and the rule `plan-ends` warns (with a row on *Start here*) when the wiring gives no clear split (see [Near and far ends](META_FORMAT.md#near-and-far-ends)). Then one block for each near connector: `Device Side` (the data of its `CON_` sheet), `Harness Side` (pin, function, `Direction (device view)`, then the wire from the pin: colour, cable type, shielding and twisted pair, `Length [mm] rear to rear`; `Solder / Connection`, the solder joint or splice that the wire runs into; the wire after it: colour, cable type, length, shielding; the level) and the far end (cable type, colour, `Direction (device view)`, function and the pin of each far connector). The near rows that run into one joint take the wires that leave it for far pins one each, in far order; the joint is named on the first row of such a run, and a row that finds no wire after the joint names its joint and has no far end. Each wire is on one row with its own length, so the plan shows where a wire is cut at a joint. A pin of the box with no wire has a yellow row. Wires that no row shows (for example a wire after a joint that no row takes) are listed under `Further wires`. Then `Total length of each cable type` (`Total length [mm]`, both wires of a row counted), and for each far box connector its pins with `Used in Row`. The two `Column Search String` boxes (`I3`, `M3`) mark the cells of their column that contain the text. |
+| `Notes` | How to read the harness sheet: the direction words, the yellow rows, `[no SGND*]` and `[no ...]`, `Solder / Connection`, the formulas, the total length of a cable type, the search boxes and the change register. Then the team notes of `plan.json` `notes` (heading `Team notes`) and the pigtail colour code tables. |
+| `CON_<device>-<connector>` | One sheet for each box connector (a connector with `mates_device` and `mates_connector` in the sidecar): `Device`, `Connector ID`, `Interface Name`, `Connector Type` and `Gender` (the box connector of the device: sidecar `box_type` and `box_gender`, which a library device gives), `Number of Pins`, the name and the description (formulas), `Link to ICD` and `ICD version`, `CON sheet copied from` and `This subsheet entry's last update` (sidecar `icd_copied_from` and `icd_updated`, else `to fill in`), then one row for each pin: `Pinout`, `Function`, `Direction`, `Level`, `Description` (the sidecar pin data; the pin label when the pin has no `function`), and `Pin row` and `Current [A]` when the sidecar holds them. |
 
 The near side and the far side: each box connector is a node, and all pins of a splice (or a solder joint) are one node. The connectors that a wire joins, also through splices, are on different sides. The larger side is the near side; for the same size, the side of the first connector in natural order. A connector that is not a box connector takes the place of a box connector on the harness sheet; it has no `CON_` sheet.
 
-The plan reads no device library file: the data of the device side comes from the sidecar pin data of the harness connector (the editor copies the library data there when you add a device). The data of the 5.3 plan that the harness does not hold (the connector type and the gender of the device, backshells, routing, colour codes by pin) shows `to fill in` or an empty table. The `About` and `Production` sheets of 5.3 are not written: `Provenance` and the 6.x `Production` sheet give their data.
+The plan reads no device library file: the data of the device side comes from the sidecar pin data of the harness connector (the editor copies the library data there when you add a device). The data of the 5.3 plan that the harness does not hold (the connector type and the gender of the device, backshells) shows `to fill in` or an empty table. The `About` and `Production` sheets of 5.3 are not written: `Provenance` and the 6.x `Production` sheet give their data.
 
 Each direction column gives the direction as the device sees its pin, as the sidecar, the Workbench and the sheet `Pinout` do: `IN` and `OUT` are never swapped. The headings of the harness side say so: `Direction (device view)`.
 
@@ -253,8 +255,8 @@ The command prints `wrote <path>`. With a config folder, it then prints the conf
 ## harness-design-studio export
 
 ```
-harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] file
-harness-design-studio export --project DIR [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--all]
+harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--pdf [--paper A2|A3|A4]] [--overview-pdf] file
+harness-design-studio export --project DIR [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--all] [--pdf [--paper A2|A3|A4]] [--overview-pdf]
 ```
 
 Makes all outputs in one step: the WireViz outputs, the harness plan, the rule report and the provenance file. With `--project DIR`, it does so for every harness of a folder whose outputs are not current (see [Export every harness of a folder](#export-every-harness-of-a-folder)).
@@ -269,6 +271,9 @@ Makes all outputs in one step: the WireViz outputs, the harness plan, the rule r
 | `--force` | Replace outputs that were changed after the last export into the folder. Without it, the command writes nothing in that case and gives code `1`. |
 | `--project DIR` | Export each harness of the folder `DIR` whose outputs are not current, one after another. Not with `file` or `--meta` (code `2`). See [Export every harness of a folder](#export-every-harness-of-a-folder). |
 | `--all` | Only with `--project`. Export the harnesses whose outputs are current too. |
+| `--pdf` | Also write `<stem>.pdf`, the drawing for the cable maker on a fixed sheet (see [The PDF for print](#the-pdf-for-print)). Off by default. Not with `--check` (code `2`). With `--project`, a current harness whose last export made no PDF is exported. |
+| `--paper A2\|A3\|A4` | The landscape sheet of the PDF. Default: `A3`. Only with `--pdf` (code `2`). |
+| `--overview-pdf` | Also write the connection overview `<stem>.overview.pdf` (see [The connection overview](#the-connection-overview)), and name it in H7 of the harness sheet of the plan. Off by default. Not with `--check` (code `2`). With `--project`, a current harness whose last export made no overview is exported. An export without it warns when the folder holds a `<stem>.overview.pdf` of an earlier export. |
 
 Outputs (`<stem>` is the name of the `.yml` file without its extension):
 
@@ -281,8 +286,23 @@ Outputs (`<stem>` is the name of the `.yml` file without its extension):
 | `<stem>.drc.txt` | Harness Design Studio: the rule report as text (see [harness-design-studio drc](#harness-design-studio-drc)) |
 | `<stem>.drc.json` | Harness Design Studio: the rule report as JSON |
 | `<stem>.provenance.json` | Harness Design Studio: the provenance of the outputs (see [Provenance](#provenance)) |
+| `<stem>.pdf` | Only with `--pdf`: the WireViz drawing and BOM rows on a print sheet with a title frame (see [The PDF for print](#the-pdf-for-print)) |
+| `<stem>.overview.pdf` | Harness Design Studio, only with `--overview-pdf`: the connection overview (see [The connection overview](#the-connection-overview)) |
 
 The command prints `wrote <path>` for each file and then, with a config folder, the config files that it used. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`; the provenance file records it (see [Provenance](#provenance)).
+
+### The connection overview
+
+With `--overview-pdf`, the export writes `<stem>.overview.pdf`: one A3 landscape page with the harness as AIT plans it, the same picture as **View > Connection overview** of the Workbench.
+
+- One box per connector with its connector label (`plan.json` `label_format`; by default `MPN [Harness:Device:Connector]`) and its item number, the row of *used Connectors* on the harness sheet.
+- The splices and solder joints as circles (all the pins of one are one node).
+- The wires between the same two ends grouped by role class into one line with a count, `7 x power`, with their signals under it (`VBUS`). The class is that of the net of the wire (the stated roles of its pins: `power`; `return`, `ground`, `signal_ground`; `shield`; any other role is a signal; none is *no role*), so one net keeps one colour through every joint. Power is red, return black, signal green, shield grey, *no role* grey and dashed; the label names the class too, and a legend in columns lists them. Each line is labelled beside every box it reaches.
+- The near end on the left and the far end on the right, as on the harness sheet of the plan (the inputs of a solder joint near, or the sidecar `plan_side`); the far boxes in the order of the near boxes they reach. The picture is laid out in the shape of the page, so that it fills it.
+- Beside each connector, the picture of its pin face from its pin rows (sidecar `rows`), with the pin numbers and the side named: *Mating face, pin side* or *Mating face, socket side* (the mating face of its own insert, from the WireViz `subtype`: `female`, `socket`, `receptacle` or `F` is a socket insert, `male`, `pin`, `plug` or `M` a pin insert). With another subtype the face reads *Insert not known: set the subtype* and shows the rows as written. A wired pin is filled in the colour of its class, a pin without a wire is hollow. A connector without rows reads *Pin face: rows not given*.
+- The title line: `Connection overview`, the harness, its revision (the last of `metadata.revisions`), the Git revision of the `.yml` file (`not in Git` without one) and the date.
+
+It never shows a single wire, the routing of the pins, the BOM or the WireViz drawing. A wire with an open end is not drawn; the legend names it. The PDF is a picture at 300 dpi (lossless), written by the PDF writer of the block diagram. The provenance file lists it with the other outputs.
 
 ### The revision on the drawing
 
@@ -297,6 +317,27 @@ Open DRC errors do not stop the export. The command prints `design rules: <n> op
 When an output that the last export wrote into the folder was changed after it (for example a harness plan that people filled in), or the plan `<stem>.ods` in the folder holds written test results (also when `plan` made it), the command writes nothing. It prints `<path> was changed after the last export.` for each such file (`<path> holds <n> written test results.` for the plan) and gives code `1`. With `--force` it replaces them; the old plan is kept first as `<stem>.results-<date>.ods` (never overwritten) and the command prints `kept a copy of the old plan as <path>`. Save a copy of any other changed file before you use `--force`. The Export window of the Workbench asks the same (*Replace them*), names the written test results of the plan, and keeps the same copy.
 
 The command removes the provenance file of the last export first and writes the new one last. A folder that an export left half made has no provenance file, and `export --check` says so.
+
+### The PDF for print
+
+```
+harness-design-studio export W101.yml --config config -o out --pdf
+harness-design-studio export W101.yml --config config -o out --pdf --paper A4
+```
+
+WireViz writes no PDF, and a browser prints the HTML page at a scale of its own, often on two sheets and without the BOM. With `--pdf`, the export also writes `<stem>.pdf`: a fixed landscape sheet (A3 unless `--paper` says `A2` or `A4`; A3 is the common sheet of a harness drawing and most offices print it) that holds only what WireViz made:
+
+- page 1: the PNG that WireViz drew of the harness (`<stem>.png`, the same picture with the revision line), fitted to the sheet; a small picture grows to at most twice its size;
+- the pages after it: the rows of the WireViz BOM (the rows of `<stem>.bom.tsv`, in its column order) as a table with its header on each page; a wide table gets smaller text (down to 6 pt), then its cells wrap;
+- on every page a title frame: the title (`metadata.title`), the harness (file name and the `label` of the sidecar), the part number (`metadata.pn`), the last revision and its date, the kind and the own fields of its kind (`harness_fields` of `config/types.json`, the values of `harness.fields`), the Git revision of the file (`not in Git` outside a repository), the page (`1 of 3`), the paper with `print at 100 %` and the height of the smallest text on that page, and the logo and the company of `metadata.company`. A value that is not given reads `to fill in`.
+
+Harness Design Studio draws nothing of the harness: the picture and the rows come from the same `wireviz.parse()` call as the other outputs. The text of the sheet is text in the standard PDF fonts (Helvetica), so it prints sharp and can be searched; a character that these fonts do not hold (for example `Ω`) is printed as `?`, and the command names it.
+
+The command prints `wrote out/W101.pdf (A3 landscape, 2 pages, smallest text 2.5 mm)`. Read the smallest text before you send the PDF: a large harness shrunk onto an A4 sheet gets text too small to read, and the title frame of each page says so on the paper too. Print at 100 % (actual size), not *fit to page*; the page count `n of m` shows when a page is missing.
+
+The logo is the first local picture of `metadata.company` (as on the HTML page; **Logo…** in the Inspector): a PNG, JPEG, GIF, BMP or WebP file. An SVG logo cannot go on the PDF: the command says so, and the title frame shows the company text without it.
+
+An export without `--pdf` into a folder that holds a `<stem>.pdf` prints `<stem>.pdf in <folder> is from an earlier export: it does not show this one. ...`: that PDF is not in the new provenance file. Export with `--pdf` again or delete it before the folder is sent. The Workbench has the tick **PDF for print** with its paper in **File > Export…** and **File > Export project…**; the choice is remembered.
 
 ### Export every harness of a folder
 
@@ -421,6 +462,7 @@ The command prints `wrote <path>` for each file, or `<dir>: nothing to write`. T
 - `VALUE` is JSON: `0.5`, `true`, `["CAN_H", "CAN_L"]`, `{"TEAM_TX": "UART1_TX"}`. For a key that holds a text, write the text as it is, for example `--set emc.shield_end_a pigtail`.
 - A value that the rules cannot use gives code `1` and the message says what a good value is, for example `derating.contact_current_factor: give a number above 0 and at most 1, not 1.5.` The command then writes no file.
 - `placeholder` is a key too. A person who reviewed a file types `--set derating.placeholder false`. A new value does not change `placeholder`. When the file stays a placeholder, the command says that the tools do not use the file yet.
+- In `parts.json`, `generic_without_part_number` (`true` or `false`) says whether a part with no part number is a generic part (default: only the parts marked `generic`).
 - In `parts.json`, you can set `families`, the contact ratings by connector family, as one JSON value, for example `--set parts.families '{"EXAMPLE micro": {"match": ["M83513/*"], "ratings": {"contact_current_a": 3}}}'`. See [parts.json](META_FORMAT.md#partsjson).
 - In `parts.json`, you can set the keys of the parts library `_library`: `parts._library.name`, `parts._library.version`, `parts._library.source` and `parts._library.date` (a day such as `2026-12-31`). A person types them. No tool fills them in.
 - In `workmanship.json`, you can set one reference at a time: `--set workmanship.references.ferrule "EX-WI-07 ferrules"` (any process name: a termination of the project, `splice`, `joint`, `shield`, `sleeving`, `stripping`, `harness_identification`, `connector_mating`, `test`, or a process of your own), and its source with `--set workmanship._sources.references.ferrule TEXT`. `--unset workmanship.references.ferrule` removes it. See [workmanship.json](META_FORMAT.md#workmanshipjson).
@@ -437,7 +479,7 @@ Merges a parts list into `config/parts.json`. The import works offline. It recor
 
 | Option | Meaning |
 | --- | --- |
-| `file` | The parts list: `.csv`, `.tsv`, `.json` or `.xlsx` (also `.xlsm`). An InvenTree part export (CSV or JSON, with a column `IPN`) is also accepted. |
+| `file` | The parts list: `.csv`, `.tsv`, `.json`, `.xlsx` (also `.xlsm`) or `.ods`. Of a workbook, the command reads the first visible sheet (a hidden sheet is left out). An InvenTree part export (CSV or JSON, with a column `IPN`) is also accepted. |
 | `--config CONFIG` | The config folder. This option is necessary. The folder must exist, else the code is `1`. |
 
 Rules of the import:
@@ -446,13 +488,16 @@ Rules of the import:
 - A column with the name of a rating (`contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated`, `conductive_finish`, `resistance_ohm_per_km`) goes into the `ratings` of the part. The cell must be a plain number.
 - A column `mass_g` (also `Mass [g]`, `Weight [g]`) goes into the `mass_g` of the part, a column `mass_g_per_m` (also `Mass [g/m]`, `Weight [g/m]`) into its `mass_g_per_m`. The cell must be a plain number. A heading without the unit (`Mass`, `Weight`) is not read: the unit would be a guess.
 - A column `Unverified` (also `Example data`) sets the mark `unverified` of the part (see [parts.json](META_FORMAT.md#partsjson)): `true`, `yes` or `1` marks it as example data that nobody has verified, `false`, `no` or `0` clears the mark. Any other text is a problem of the row.
+- A column `Generic` (also `Default`, `Placeholder`) sets the mark `generic` of the part in the same way: `true`, `yes` or `1` marks it as a generic part, a default of the team's materials list that stands in until the actual part number is chosen. The Workbench lists the generic parts first when you pick a part. A part without the mark is not generic, unless `parts.json` says `"generic_without_part_number": true` (`config --set parts.generic_without_part_number true`): then a part with no part number is generic too. The tool never decides that by itself.
 - The command merges the rows by part ID. A filled cell replaces the stored value. An empty cell keeps the stored value.
 - The command copies the approval status only when a column states it. It never guesses an approval status.
 - Limits: 8 MB for the file, 20000 rows, 200 columns.
 
 Each import adds the record `{"file": <file name>, "sha256": <SHA-256 of the file>}` to `_imports` in `parts.json`, and prints `recorded <file> (sha256 <hash>) in _imports`. The same file with the same content is recorded one time only. The import does not write `_library`: a person types it with `config --set parts._library.name ...`. See [parts.json](META_FORMAT.md#partsjson).
 
-The command prints `parts: <n> added, <n> updated, <n> unchanged; wrote <path>`. It prints each row that it cannot use on the standard error stream (for example `row 3: no part ID`) and gives code `1`. It writes the other rows.
+The command prints `parts: <n> added, <n> updated, <n> unchanged; wrote <path>`, then `columns read: <heading> -> <field>, ...` and `columns left out: <heading>, ...` (or `none`). A list with other headings than the ones above shows at once which columns the import did not read: rename the heading and import again. It prints each row that it cannot use on the standard error stream (for example `row 3: no part ID`) and gives code `1`. It writes the other rows.
+
+A new `parts.json` that the import makes is not a placeholder. An import into a `parts.json` that is a placeholder (for example one that `config` wrote) keeps it a placeholder, because only a person marks the file as reviewed, but says so: `note: parts.json is still a placeholder: the rules and the plan do not use it until a person sets placeholder false (config CONFIG --set parts.placeholder false)`. The Workbench (**Design > Config and parts…**, **Import parts…**) says the same and offers **Mark as reviewed**, which sets `placeholder` to `false` when you choose it.
 
 ## harness-design-studio wires
 
@@ -462,9 +507,10 @@ harness-design-studio wires --project DIR [--export FILE] [--format {tsv,json}] 
 harness-design-studio wires --project DIR --since REV [--export FILE]
 harness-design-studio wires --project DIR --trace FILE [--config CONFIG]
 harness-design-studio wires --project DIR --mate DEVICE [--model MODEL] [--export FILE] [--force]
+harness-design-studio wires --project DIR --parts FILE [--model MODEL]
 ```
 
-Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision). With `--trace FILE`, it writes the requirement trace matrix of the folder: see [Requirement trace matrix](#requirement-trace-matrix). With `--mate DEVICE`, it writes the safe-to-mate sheet of one unit: see [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets).
+Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision). With `--trace FILE`, it writes the requirement trace matrix of the folder: see [Requirement trace matrix](#requirement-trace-matrix). With `--mate DEVICE`, it writes the safe-to-mate sheet of one unit: see [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets). With `--parts FILE`, it writes the parts list of the folder: see [The parts list of a project](#the-parts-list-of-a-project).
 
 | Option | Meaning |
 | --- | --- |
@@ -475,7 +521,8 @@ Imports or exports the wire list of a harness. You must give one of `--import` a
 | `--project DIR` | Write the connection list of the harnesses in the folder `DIR`: the box pins that they reach. Without `--export`, the list goes to the standard output as TSV. |
 | `--force` | With `--project --export` (and `--mate`). Replace a file whose sheet *Mate* or *Chain test* holds filled-in rows; the old file is kept first as `<stem>.results-<date>` next to it. See [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets). |
 | `--mate DEVICE` | With `--project` only. Write the safe-to-mate sheet of the device `DEVICE` (the exact name of the sidecar `mates_device`): to the standard output as TSV, or with `--export` to `.ods` (the one sheet *Mate*), `.tsv` or `.csv`. Not with `--format`, `--since` or `--trace` (code `2`). |
-| `--model MODEL` | With `--mate` only. Only the harnesses of that kind (`FM`, `EM`, `Flatsat`, ...) and those without a kind, for the bench of one unit; the `claimed:` lines and the code count only that kind. Default: all kinds, grouped by kind. |
+| `--parts FILE` | With `--project` only. Write the parts list of the folder to `.ods` (one sheet *Parts*), `.csv` or `.json`. See [The parts list of a project](#the-parts-list-of-a-project). |
+| `--model MODEL` | With `--mate` or `--parts` only. Only the harnesses of that kind (`FM`, `EM`, `Flatsat`, ...) and those without a kind, for the bench or the order of one unit; with `--mate`, the `claimed:` lines and the code count only that kind. Default: all kinds (with `--mate` grouped by kind). |
 | `--format {tsv,json}` | With `--project` only (else the code is `2`). Without `--export`: `tsv` (the default) writes the connection list to the standard output, `json` writes the interfaces (both levels) as JSON. With `--export`, the suffix of the file chooses the format; a `--format` that does not match it (`json` with a file that is not `.json`, `tsv` with a file that is not `.tsv`) gives code `2`. |
 
 ### Reading an .ods table
@@ -709,6 +756,32 @@ The `.json` file holds `format` (`hds-trace-matrix`), `format_version` (`1`), `f
 
 The code is `0` when the matrix is written, `1` for a folder or a harness that cannot be read, a `system.blocks.yaml` that cannot be read, or a `requirements.csv` that cannot be read (the message names the line), and `2` for wrong use. Untraced requirements do not change the code: the rule `req-unknown` of `drc` warns about an unknown ID.
 
+### The parts list of a project
+
+```
+harness-design-studio wires --project harnesses --parts parts.ods
+harness-design-studio wires --project harnesses --parts parts-fm.csv --model FM
+```
+
+To order the connectors, cables and wires of a set of harnesses at once. `--parts FILE` reads every `.yml` file of the folder (not of its subfolders) and adds up the BOM rows that WireViz makes for each harness (the rows of its `.bom.tsv`) per part. A part is its manufacturer part number (WireViz `mpn`), else its own part number (WireViz `pn`, the part ID that a pick from the parts list writes), else the description as WireViz writes it (`Connector, D-sub 9, female, 9 pins`), and its unit. The quantities and units are those of WireViz: pieces, and the length unit of the cable. A row that WireViz gives no part number takes the part of the sidecar: a cable whose wires all have one sidecar `part_id` (for example a single wire of the materials list) is listed, and marked *Generic*, by that part ID; a solder joint is listed by its sleeve part (the sidecar `part_id` of the joint), and a joint without one is left out of the list with a note, so that the list never asks for an n-pin connector for a joint. It writes nothing next to the harnesses.
+
+| Column | Meaning |
+| --- | --- |
+| Part number | The part, as above. |
+| Kind | `Connector`, `Cable`, `Wire` (a wire of a bundle) or `Item` (an additional component), from the WireViz row. |
+| Description | The description of the WireViz row. |
+| Manufacturer | The WireViz `manufacturer`. |
+| Qty | The quantity of all harnesses together; `at least 12.5` when a harness has a cable without a length (see *Length missing*). |
+| Unit | The unit of the WireViz row (empty for pieces). |
+| Harnesses | Each harness that uses the part, without `.yml`, with its quantity: `W101 (2), W104 (1)`. |
+| Harness kinds | The kinds of these harnesses (`FM`, `Bench`, `no kind`). |
+| Length missing | The harnesses whose cable has no length: they add 0 m, so too little would be ordered. |
+| Generic | `yes` for a generic part of the reviewed `parts.json` of the project (`config/parts.json`, or the file of the kind folder): by its part ID (WireViz `pn`, or the sidecar `part_id` of a connector of the row) or by its part number. Replace it with [`parts replace`](#harness-design-studio-parts) or **Design > Parts of the project…**. |
+
+The generic parts come first, then the rows by kind and part number. A part that the harnesses give in two units is two rows, and the summary names it. There is no spare factor and no rounding to pack sizes: the list holds what the harnesses hold. The last line on the standard output counts the part numbers, the harnesses and the generic parts, for example `29 part numbers in 14 harnesses; 4 generic`. The `.json` file holds `folder`, `model`, `harnesses` and `parts`: one object per row with `part`, `kind`, `description`, `manufacturer`, `mpn`, `pn`, `qty`, `at_least`, `unit`, `harnesses` (harness -> quantity), `harness_kinds`, `length_missing` and `generic`. The project report (**File > Project report…**) has the same list as its sheet *Parts*.
+
+`--parts` does not go with `--export`, `--since`, `--trace`, `--mate`, `--format` or `--config` (code `2`). The code is `0` when the list is written, `1` for a folder or a harness that cannot be read.
+
 ## harness-design-studio diff
 
 ```
@@ -868,7 +941,7 @@ harness-design-studio library used [entry] [--project DIR] (--dir DIR | --config
 harness-design-studio library save file item (--dir DIR | --config DIR) [--name NAME] [--replace]
 harness-design-studio library devices (--dir DIR | --config DIR)
 harness-design-studio library add-device file device [--connector ID]... [--all] (--dir DIR | --config DIR)
-harness-design-studio library import-device table --name NAME [--replace] (--dir DIR | --config DIR)
+harness-design-studio library import-device table --name NAME [--connector ID] [--replace] (--dir DIR | --config DIR)
 harness-design-studio library import-kicad netlist --name NAME [--connector REF]... [--all] [--replace] [--dir DIR] [--config DIR]
 harness-design-studio library import-kicad netlist --list [--config DIR]
 harness-design-studio library import-templates templates [--replace] [--by-position] (--dir DIR | --config DIR)
@@ -899,6 +972,7 @@ Uses a connector library. A library holds connectors and cables. The `action` is
 | `--dir DIR` | The library folder. `import-kicad` also accepts `--library DIR`. |
 | `--config DIR` | The config folder. Its file `library.json` gives the library folder. See [library.json](META_FORMAT.md#libraryjson). Give `--dir` or `--config`, not both. If `library.json` gives no folder, the code is `2`. The tool has no default library folder. `import-kicad` accepts `--dir` and `--config` together: then the folder comes from `--dir`, and `exclude` and `kicad` come from `library.json`. |
 | `--name NAME` | `save`: the entry name. Default: the connector or cable name. `import-device` and `import-kicad`: the device name; you must give it (not with `--list`). Use letters, digits, `_`, `+`, `-` and dots inside the name. |
+| `--connector ID` | `import-device` only: the connector of a table without the column `connector` (a team's pin table of one connector, one sheet per connector). |
 | `--replace` | `save`, `import-device`, `import-kicad` and `import-templates`: replace the entry of that name (`import-templates`: also a picture of the same name). Without it, a name that the library has already gives code `1`. |
 | `--by-position` | `import-templates` only: read a `pinlevel` or `pinfunction` list with more or fewer values than pins in the order of the pins, as the tool reads it. Without it, such a list is not written (a note). |
 
@@ -1012,8 +1086,9 @@ The device table is a `.csv` file in UTF-8, or an `.ods` file (OpenDocument spre
 
 - `connector` and the connector columns (`interface` to `rows`) can be on each row of a connector or only on its first row. An empty `connector` cell means the connector of the row before.
 - `type`, `subtype`, `pn`, `manufacturer` and `mpn` become the WireViz attributes of the connector (the harness side that plugs in), `signal` the WireViz pin label and `colour` the WireViz pin colour (a code such as `RD`). `interface`, the box side (`box_type`, `box_gender`), the part (`part_id`, `depth_mm`, `length_to`, `max_mating_cycles`, `rows`), the ICD (`icd_doc`, `icd_version`, `icd_link`) and the other pin columns go into the sidecar, with the checks of [the sidecar](META_FORMAT.md): `depth_mm` and `current_a` are numbers, `max_mating_cycles` a whole number, `length_to` `front` or `rear`, `rows` the pin rows such as `1:5 / 6:9`.
-- `direction` is empty or one of `in`, `out` and `bidir`.
-- The command checks all rows before it writes. An unknown column, a column twice, a row without a pin, a pin twice in one connector, two different values of one connector column of one connector, a bad direction or a pin value that the sidecar refuses gives code `1`. A connector value that the sidecar refuses (a depth that is not a number) gives code `1` with the connector. The message gives the row, for example `obc.csv, row 5: connector J101 has the pin 2 on row 4 already.` Then the command writes nothing.
+- `direction` is empty, one of `in`, `out`, `bidir` and `passive`, or a direction word of your team. The built-in words are `IN`, `OUT`, `BIDIR`, `IN-OUT`, `IN/OUT`, `I/O`, `IO`, `PASSIVE` (the direction), `PWR` (role `power`), `PWR-IN` (direction `in`, role `power`), `PWR-OUT` (direction `out`, role `power`), `PWR-RET` (role `return`), `GND` (role `ground`), `SGND` (role `signal_ground`), `SHIELD` (role `shield`) and `-` (nothing); case and the spaces at the ends do not matter. They are defaults: with `--config DIR`, `direction_words` of its reviewed `naming.json` adds words or gives a built-in word another meaning (see [naming.json](META_FORMAT.md#namingjson)). A role of the `role` column of the row comes before the role of the word. A word that is not a plain direction is kept in the pin `notes` as `direction word: PWR-IN`, so that what your team wrote is not lost. The command prints one line per such word with what it became, for example `direction word PWR-IN -> direction in, role power: 2 pins`. A word that the table does not hold gives code `1` and names the words that it holds.
+- A heading of your team's pin table is read as its column: `Pinout`, `Pin no` and `Pin number` are `pin`, `Signal name` is `signal` (case, spaces, `_` and a `.` or `:` at the end do not matter), and `pin_columns` of the reviewed `naming.json` (with `--config DIR`) adds headings. So a pin table copied from your team's connector sheet (`Pinout, Function, Direction, Level, Description`) reads as it is, with `--connector ID` for the connector.
+- The command checks all rows before it writes. An unknown column, a column twice, a row without a pin, a pin twice in one connector, two different values of one connector column of one connector, a direction word that the table does not hold or a pin value that the sidecar refuses gives code `1`. A connector value that the sidecar refuses (a depth that is not a number) gives code `1` with the connector. The message gives the row, for example `obc.csv, row 5: connector J101 has the pin 2 on row 4 already.` Then the command writes nothing.
 - An `.ods` file is read as described in [Reading an .ods table](#reading-an-ods-table).
 
 An example table (EXAMPLE data):
@@ -1103,6 +1178,35 @@ Example (EXAMPLE data):
 ```
 harness-design-studio library import-templates templates --dir library
 ```
+
+## harness-design-studio parts
+
+```
+harness-design-studio parts replace OLD NEW --project DIR [--manufacturer M] [--pn PN] [--dry-run]
+```
+
+The BOM step of a project: replaces a part number in every harness of a folder, for example a generic part of the materials list (see [import-parts](#harness-design-studio-import-parts)) by the part that the buy chose. It lists the changes per harness first.
+
+| Option | Meaning |
+| --- | --- |
+| `action` | `replace`: the one action of the command. |
+| `OLD` | The part to replace, as the [parts list](#the-parts-list-of-a-project) names it: a WireViz `mpn`, a WireViz `pn` (a part ID) or a sidecar `part_id`. |
+| `NEW` | The actual part: a part ID of the reviewed `parts.json` of the harness, or else the manufacturer part number. |
+| `--project DIR` | The folder of the harnesses (its `.yml` files, not its subfolders). This option is necessary. |
+| `--manufacturer M` | The manufacturer to write into the WireViz `manufacturer`. |
+| `--pn PN` | The own part number to write into the WireViz `pn`. |
+| `--dry-run` | List the changes per harness and write nothing. |
+
+What changes, in each harness of the folder:
+
+- Each connector and cable whose WireViz `mpn` or `pn` is `OLD` (also one element of the list of a bundle), each connector whose sidecar `part_id` is `OLD` and each wire whose sidecar `part_id` is `OLD`.
+- When `NEW` is a part ID of `parts.json`: the WireViz `pn` becomes `NEW`, `mpn` and `manufacturer` those of the part (only what the part gives), and the sidecar `part_id` becomes `NEW`.
+- Else `NEW` is written as the WireViz `mpn`. A `pn` or `part_id` that was `OLD` is removed, because it named the old part. `manufacturer` and `pn` change only when you give `--manufacturer` or `--pn`.
+- A wire holds a part number in WireViz only through its cable. So, when `NEW` is not a part of `parts.json`, a wire whose sidecar `part_id` is `OLD` gets `NEW` as the `mpn` of its one-wire cable, or as its element of the `mpn` list of a bundle, and its `part_id` is removed; the change list shows the `mpn` line of each cable (`cable W12: mpn (not given) -> EX-W24-RD`). A wire of a cable with several wires (one `mpn` for the whole cable), or whose cable or bundle element already names another part, is left as it was, with the reason on a line `left: wire W3:1: part_id OLD kept: ...`: no part is dropped. Give `NEW` a part ID in `parts.json` (then each wire gets it as its sidecar `part_id`), or make the cable a bundle.
+
+The command prints whether `NEW` is a part of `parts.json`, then for each harness that changes one line per change, for example `connector J1: mpn (not given) -> EX-MD09S` and `connector J1: sidecar part_id FS-GEN-MD09-F -> FS-MD09-F`, then a summary (`FS-GEN-MD09-F -> FS-MD09-F: 3 items in 2 harness(es)`; it counts only the items that are written, a wire with its cable, and adds `; N item(s) left` for the items left as they were). Without `--dry-run` it writes each harness that changes once: the `.yml` and its sidecar as one step, each old file kept as `.bak`, and prints `wrote W101.yml (the old file kept as .bak)`. A harness whose file or folder cannot be written is not touched and is named on the standard error stream with the reason; the other harnesses are still written. The Workbench does the same in **Design > Parts of the project…**, with one undo step for the open harness.
+
+The code is `0` when every harness that uses the part was written (or with `--dry-run` listed), `1` when a harness cannot be read or written or an item keeps the old part (a `left:` line), and `2` for wrong use (a folder that does not exist, an empty part number, `NEW` the same as `OLD`).
 
 ## harness-design-studio import-tool
 
