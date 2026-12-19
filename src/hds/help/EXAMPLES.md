@@ -95,7 +95,7 @@ What the project shows:
 | `drc --project flatsat --release` | Each of the 14 harnesses: 0 errors, 0 open warnings, 0 release blockers; W206 waives its two lab-only parts. The mass of the project is 786.55 g, complete. The code is `0`. |
 | `wires --project flatsat --trace trace.csv` | The 14 requirements, each traced to blocks and interfaces of `system.blocks.yaml` and to the harnesses, connectors and wires that name it; none unknown, none untraced. |
 | `export W104.yml --config config -o out --release` | The diagram, the BOM, the harness plan (with the sheets *Budget* and *Requirements*), the rule report and the provenance file. The plan verifies. |
-| `export W101.yml --config config -o out --pdf` | Also `out/W101.pdf` for the cable maker: an A3 landscape sheet of 2 pages, the WireViz drawing and then its 4 BOM rows, each page with the title frame (title, part number `W101`, revision `A, 2026-12-15`, label, kind `Flatsat (flatsat harness)`, the fields *Serial number* and *Cable maker*, the Git revision, the logo and *EXAMPLE Flatsat Team*, page *1 of 2*, smallest text). `--paper A4` makes the same on A4. |
+| `export W101.yml --config config -o out --pdf` | Also `out/W101.pdf` for the cable maker: an A3 landscape sheet with the WireViz drawing and its 4 BOM rows under it (on a second page when the Graphviz of your system draws the picture too large to leave room for them), each page with the title frame (title, part number `W101`, revision `A, 2026-12-15`, label, kind `Flatsat (flatsat harness)`, the fields *Serial number* and *Cable maker*, the Git revision, the logo and *EXAMPLE Flatsat Team*, page *1 of 1*, smallest text). `--paper A4` makes the same on A4, the BOM on a second page. |
 | `export --project flatsat -o out` | The 14 harnesses exported into `out/`, one line each. Run again, each line says `current, skipped`. |
 | `export W201.yml --config config -o out --overview-pdf` | The outputs of `export` and `W201.overview.pdf`: one A3 page with `SAS_OUT` on the left (on the inputs of the solder joint `S1`), `S1` in the middle and `PCDU_J7` on the right; `2 x power` (`+SA, SENSE_SA`) into `S1` and `2 x power` (`+SA`) out of it in red, `1 x return` (`RTN_SA`) straight through in black; the item numbers of *used Connectors* and the pin faces (`Mating face, pin side`). The plan names the PDF in H7 of its harness sheet. In the Workbench: **View > Connection overview**, or tick **Connection overview (PDF)** in **File > Export…**. |
 | **File > Project report…** | One `.ods` file with every sheet; the status shows 14 harnesses without a blocker. |
@@ -194,6 +194,8 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Edit > Select all** | No command: the command line has no selection. |
 | **Edit > Find…** | No command: search the `.yml` file in a text editor; on the System tab, `blocks list` lists the blocks and links. |
 | **Edit > Go to…** | No command: it opens a harness, block, link or requirement ID of the project by its name; `ls *.yml`, `blocks list` and `wires --project DIR --trace FILE` list them. |
+| **Edit > Next connector** | No command: Tab on the Harness canvas selects the next connector, splice or joint (near end, splices and joints, far end); the arrow keys move the selection (saved in the sidecar `layout`, as a drag does). |
+| **Edit > Previous connector** | No command: Shift+Tab on the Harness canvas selects the block before. |
 | **Insert > Add connector** | No command: add the connector to the `.yml` file in a text editor. |
 | **Insert > Add splice** | No command: add the splice to the `.yml` file in a text editor. |
 | **Insert > Add solder joint…** | No command: the command line does not edit a harness. |
@@ -224,6 +226,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Design > Team standards…** | `standard list`, `standard save`, `standard apply` |
 | **Design > Requirements…** | No command: it writes config/requirements.csv, which `config DIR` checks and `wires --project --trace` lists. |
 | **Design > Parts of the project…** | `wires --project DIR --parts FILE` writes the same list; `parts replace OLD NEW --project DIR` replaces a part number in all harnesses. |
+| **Design > Change register…** | No command: it writes the sidecar list `changes`; `plan` and `export` print it (sheet *Change_Register*, *Cover*, the PDF title frame) and `diff` compares it. |
 | **Help > Find command…** | No command: it finds a menu entry of the Workbench by its name; `--help` lists the commands. |
 | **Help > User manual** | No command: read [Quick start](QUICK_START.md) and [Getting started](GETTING_STARTED.md) (`F1` opens the part about the tab or window you are in). |
 | **Help > About** | `--version` |
