@@ -747,6 +747,10 @@ class JointDialog(Dialog):
         self.outputs = QSpinBox()
         self.outputs.setRange(*JOINT_OUTPUTS)
         self.outputs.setToolTip(S.JOINT_OUTPUTS_TIP)
+        # the counts fit each other once a number is typed in full, not after its first digit
+        # ("14" read as 1 raised Outputs to 2: HF6-12)
+        self.inputs.setKeyboardTracking(False)
+        self.outputs.setKeyboardTracking(False)
         self._reset()
         self.inputs.valueChanged.connect(lambda _n: self._fit(self.outputs))
         self.outputs.valueChanged.connect(lambda _n: self._fit(self.inputs))
@@ -779,6 +783,8 @@ class JointDialog(Dialog):
 
     def submit(self) -> str | None:
         """Add the joint. Returns its name (then the dialog closes), or None."""
+        self.inputs.interpretText()  # a number still being typed counts (HF6-12)
+        self.outputs.interpretText()
         cid = self.add_joint(self.inputs.value(), self.outputs.value())
         if cid is not None:
             self.close()

@@ -537,6 +537,12 @@ MODE_WIRE: Final = "Wire mode (Esc ends it)"
 MODE_LINK: Final = "Link mode (Esc ends it)"
 UNDO_DELETE: Final = "Delete {what}"
 DELETED: Final = "Deleted {what}."
+# the overview of a harness only reads it (R102): Delete there deletes nothing (HF6-10)
+OVERVIEW_DELETE: Final = (
+    "The connection overview changes nothing: hide it (View > Connection overview) to delete "
+    "on the wire drawing."
+)
+WITH_THEIR_WIRES: Final = "{what} with {wires} at them"  # the wires that go with a connector
 NOT_IN_HARNESS: Final = "The item is not in the harness."
 AND_MORE: Final = " and {n} more"
 SELECTED: Final = "Selected {what}{more}."
@@ -1760,6 +1766,11 @@ PASTE_COLUMNS_TEXT: Final = (
 PASTE_COLUMN_LABEL: Final = "Column {n} ({values}):"
 PASTE_COLUMN_NAME: Final = "Column {n} of the paste"
 PASTE_LEAVE_OUT: Final = "(leave out)"
+# two pasted columns picked for one column of the table: the later would win (HF6-08)
+PASTE_COLUMNS_TWICE: Final = (
+    "Columns {columns} of the paste all go to {column}: pick another column or (leave out) "
+    "for all but one."
+)
 PASTE_GO: Final = "Paste"
 
 # Connect pins
