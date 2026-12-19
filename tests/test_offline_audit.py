@@ -47,7 +47,7 @@ def _script(tmp_path: Path, name: str, body: str) -> str:
 
 
 def _version_probe(event: dict[str, Any]) -> bool:
-    """R107 (R-BLD-43): the event is the Windows version probe of the standard library, exactly
+    """R107 (R-BLD-42): the event is the Windows version probe of the standard library, exactly
     one of the `cmd /c "ver"` lines of the allow list (`platform.system()` starts it when its WMI
     query fails, which on a busy Windows runner happens now and then; the graphviz package that
     WireViz imports calls it). A probe is not git, so before, the git steps failed on it. The
@@ -73,7 +73,7 @@ def _popen(program: str, argv: object) -> dict[str, Any]:
 
 
 def test_the_windows_version_probe_is_told_from_other_programs() -> None:
-    """R107 (R-BLD-43): the probe as Python starts it on Windows (shell=True: ComSpec and
+    """R107 (R-BLD-42): the probe as Python starts it on Windows (shell=True: ComSpec and
     `/c "ver"`) is the probe; cmd.exe with any other command, git and dot are not."""
     cmd = "C:\\Windows\\system32\\cmd.exe"
     assert _version_probe(_popen(cmd, f'{cmd} /c "ver"'))
