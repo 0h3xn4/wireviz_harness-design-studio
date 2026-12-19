@@ -10,6 +10,7 @@ import math
 import pytest
 
 from hds.pin_face import (
+    ROLE_CLASSES,
     SIDES,
     Group,
     default_side,
@@ -153,13 +154,22 @@ def test_the_group_is_the_role_else_the_signal_name() -> None:
     assert group_of(" ", "  ") is None and group_of(None, None) is None
 
 
-def test_groups_get_palette_places_in_face_order_and_repeat_past_the_palette() -> None:
-    groups = [Group("role", "power"), None, Group("role", "return"), Group("role", "power")]
-    assert group_slots(groups, 6) == {Group("role", "power"): 0, Group("role", "return"): 1}
+def test_signal_names_get_palette_places_in_face_order_and_never_one_twice() -> None:
+    # VIS4-03: the places repeated past the palette, and roles took places in pin order
+    groups = [Group("role", "power"), None, Group("signal", "A"), Group("role", "return")]
+    assert group_slots(groups, 6) == {Group("signal", "A"): 0}  # a role keeps its class colour
     many = [Group("signal", f"S{i}") for i in range(4)]
-    assert list(group_slots(many, 3).values()) == [0, 1, 2, 0]
+    assert list(group_slots(many, 3).values()) == [0, 1, 2, None]
     with pytest.raises(ValueError):
         group_slots(many, 0)
+
+
+def test_the_role_classes_are_those_of_the_overview() -> None:
+    from hds.overview import CLASSES, UNKNOWN, role_class
+
+    assert ROLE_CLASSES == tuple(k for k in CLASSES if k != UNKNOWN)
+    assert group_of(role_class("ground"), "GND") == Group("role", "return")
+    assert group_of(UNKNOWN, "CAN_H") == Group("signal", "CAN_H")
 
 
 def test_pin_groups_follow_the_layout() -> None:
