@@ -57,6 +57,7 @@ from hds.config import (
     check_config,
     library_folder,
 )
+from hds.file_names import device_name_message, windows_device
 from hds.files import atomic_write_bytes
 from hds.vocabulary import TYPES_FILE, TypesError, check_name
 
@@ -272,6 +273,8 @@ def save_plan(
     if not top.is_dir():
         raise StandardsError(f"There is no config folder {top}.")
     _name(name)
+    if windows_device(name) is not None and not (Path(standards_dir) / name).is_dir():
+        raise StandardsError(device_name_message(name))  # the name of its folder
     _check(top, f"The config folder {top}")
     files = team_files(top)
     if not files:

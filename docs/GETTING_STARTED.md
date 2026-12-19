@@ -168,6 +168,8 @@ The Workbench writes two files:
 
 The format of the sidecar is in [Sidecar and config format](META_FORMAT.md).
 
+Windows keeps the names CON, PRN, AUX, NUL, COM1 to COM9 and LPT1 to LPT9 for devices, also with an extension (`con.yml`), and does not open a file of such a name. The Workbench and the command line therefore refuse these names for every new file, also on Linux, so that the project opens on every computer: a harness, a library device or part, a new harness made from the block diagram, a harness kind or model (it is also a folder name) and a team standard. The message says why and offers another name (`CON_1.yml`). A file of such a name that was made before still opens and saves.
+
 **Save**, **Save as…**, **Check** and **Export** first take the value that you are still typing in the Inspector or in a cell. If the Workbench refuses that value, the save stops, the message gives the reason, and the file does not change.
 
 Each save keeps the file before as a backup: `demo.yml.bak` and `demo.meta.yaml.bak`. If the disk is full or you cannot write to the folder, the status bar tells you in plain words. The old file then stays as it was.

@@ -21,6 +21,14 @@ ROOT = Path(__file__).resolve().parents[1]
 DEVICE = re.compile(r"con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]", re.IGNORECASE)
 
 
+# The tests that give device names on purpose, to see them refused before anything is written
+ON_PURPOSE = {
+    "tests/test_windows_names.py",  # the examples of the check below
+    "tests/test_device_names.py",
+    "tests/gui/test_device_names_gui.py",
+}
+
+
 def is_device_name(name: str) -> bool:
     """True when the file name `name` (one part of a path) is a Windows device name: the part
     before the first dot, without trailing spaces, is one of them."""
@@ -68,7 +76,7 @@ def test_no_test_or_tool_writes_a_file_with_a_windows_device_name() -> None:
     found = []
     for folder in ("tests", "tools", "src/hds", "packaging"):
         for path in sorted((ROOT / folder).rglob("*.py")):
-            if path == Path(__file__).resolve():  # the examples of the check above
+            if path.relative_to(ROOT).as_posix() in ON_PURPOSE:
                 continue
             text = path.read_text(encoding="utf-8")
             found += [f"{path.relative_to(ROOT)}:{n}: {s}" for n, s in device_names_in(text)]
