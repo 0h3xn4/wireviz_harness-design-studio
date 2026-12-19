@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Hashable, Iterator
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypeVar, cast
 
 from hds.adapter import ConnectorView, HarnessView, WireView
 from hds.config import CHECKS as CHECKS
@@ -23,6 +23,8 @@ from hds.pin_rows import natural_key
 from hds.signal_names import BUILT_IN, LINE_ENDS, Naming, naming_of, partner_named, relation
 
 from .report import Finding, NotChecked, Severity
+
+T = TypeVar("T")
 
 Q = "ECSS-Q-ST-30-11_"
 E = "ECSS-E-ST-20-07_"
@@ -251,8 +253,16 @@ class Ctx:
         self.cables = {c.id: c for c in view.cables()}
         self._nets: list[Net] | None = None
         self._naming: Naming | None = None
+        self._cache: dict[Hashable, Any] = {}
         devices = {c.meta.mates_device for c in self.connectors.values()}
         self.devices: list[str] = sorted(d for d in devices if d)  # the mated devices
+
+    def cached(self, key: Hashable, make: Callable[[], T]) -> T:
+        """What `make` gives, made once per check: for a table that several rules or many calls
+        of one rule read (R119)."""
+        if key not in self._cache:
+            self._cache[key] = make()
+        return cast(T, self._cache[key])
 
     # ---- config ---------------------------------------------------------------------------------
     def value(self, file: str, key: str) -> Value:

@@ -44,22 +44,25 @@ from .numbers import exact, text, to_metres
 
 
 def _wire_ends_on_pins(ctx: Ctx, splices: bool = False) -> dict[tuple[str, str], list[str]]:
-    """(connector, pin) -> the wire ends on it (a wire with both ends on the pin twice), in
-    natural order; the pins of splices only with `splices`."""
+    """(connector, pin) -> the wire ends on it (a wire with both ends on the pin twice), in the
+    order of the wires; the pins of splices only with `splices`. Not sorted: a harness of 20,000
+    wires has 40,000 pins, and the rules sort only the pins they name (R119)."""
     on: dict[tuple[str, str], list[str]] = defaultdict(list)
     for w in ctx.wires:
         for cid, pid in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
             c = ctx.connectors.get(cid or "")
             if c is not None and pid is not None and (splices or not c.is_splice):
                 on[(c.id, pid)].append(w.id)
-    return dict(sorted(on.items(), key=lambda kv: (natural_key(kv[0][0]), natural_key(kv[0][1]))))
+    return on
 
 
 def _pin_shared(ctx: Ctx, out: Out) -> None:
     """Pins on which more than one wire end lands (the shield too). A splice joins wires by design
     and is left out; so is a pin that the sidecar marks as shared by design (`shared: true`)."""
-    for (cid, pid), ids in _wire_ends_on_pins(ctx).items():
-        if len(ids) < 2 or ctx.connectors[cid].pin(pid).shared:
+    shared = [(pin, ids) for pin, ids in _wire_ends_on_pins(ctx).items() if len(ids) > 1]
+    shared.sort(key=lambda kv: (natural_key(kv[0][0]), natural_key(kv[0][1])))
+    for (cid, pid), ids in shared:
+        if ctx.connectors[cid].pin(pid).shared:
             continue
         names = [f"{i} (both ends)" if ids.count(i) > 1 else i for i in dict.fromkeys(ids)]
         out.hit(
