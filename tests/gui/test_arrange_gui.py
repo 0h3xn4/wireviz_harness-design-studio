@@ -167,10 +167,13 @@ def test_a_wire_is_led_round_a_joint_in_its_way_after_each_change(
     assert canvas_state(quick) == canvas_state(full)
     assert quick._detoured  # the wires from EX_PWR to EX_LOAD pass the column of joints
     before = set(quick._detoured)
-    # the drag: SJ2 into the channel right of the joints, in the band of those wires and of the
-    # wires from EX_CAP to SJ3 and EX_LOAD (the canvas routes on each move)
+    # the drag: SJ2 into the channel between the joints and the far connectors, in the band of
+    # those wires and of the wires from the joints to EX_LOAD (the canvas routes on each move)
     middle = max(quick.block(c).pos().x() + quick.block(c).rect().width() for c in JOINTS)
-    target = QPointF(middle + 55, top)
+    far = min(quick.block(c).pos().x() for c in FAR)
+    width = quick.block("SJ2").rect().width()
+    target = QPointF(round((middle + far - width) / 2), top)  # in the middle of the channel
+    assert middle + 20 < target.x() and target.x() + width + 20 < far  # clear of both columns
     quick.block("SJ2").setPos(target)
     dragged = {k: [quick._items[k].path().elementAt(i) for i in range(3)] for k in quick._items}
     assert quick._detoured != before
