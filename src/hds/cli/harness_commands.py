@@ -25,7 +25,8 @@ from hds.cli.base import (
 )
 from hds.export import DEFAULT_FORMATS, RENDER_FORMATS, render_files
 
-SHEET_NAMES = ("A2", "A3", "A4")  # the papers of `export --pdf` (`hds.harness_pdf.SHEETS`)
+# the papers of `export --pdf` (`hds.harness_pdf.SHEETS`)
+SHEET_NAMES = ("A0", "A1", "A2", "A3", "A4")
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
@@ -751,7 +752,8 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p.add_argument(
         "--paper",
         choices=SHEET_NAMES,
-        help="the sheet of the PDF (default: A3)",
+        help="the sheet of the PDF (default: A3; A1 or A0 give a drawing of many wires larger "
+        "text)",
     )
     p.add_argument(
         "--overview-pdf",

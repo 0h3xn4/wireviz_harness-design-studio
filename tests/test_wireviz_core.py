@@ -58,8 +58,9 @@ OVERVIEW_MODEL = "overview.py"
 # (`pdf_document`) also serves the PDF for print (`hds.harness_pdf`, R91), which paints nothing.
 PAINTERS = {"raster", "drawing_page", "image_sheet", "Drawing"}
 # The modules that open a picture with Pillow without drawing one: the PDF for print (R91) puts
-# WireViz's own PNG and the company logo on its sheet.
-PICTURE_READERS = {"harness_pdf.py"}
+# WireViz's own PNG and the company logo on its sheet; its sheet module (`hds.print_sheet`, R104
+# TPL-17) reads the size of that PNG and the logo of the title frame.
+PICTURE_READERS = {"harness_pdf.py", "print_sheet.py"}
 
 
 def _painters(tree: ast.AST) -> set[str]:

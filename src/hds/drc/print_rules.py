@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The rule on the printed drawing of a harness (R104 TPL-17):
+
+  pdf-text-size   the smallest text of the WireViz drawing on the PDF for print (`export --pdf`,
+                  `hds.harness_pdf`) on the default paper (A3) is below the team limit
+                  `config/plan.json` `pdf_min_text_mm`
+
+The limit is the team's; without it the rule is not checked and draws nothing. With it, the rule
+has WireViz draw the harness as the export does (`hds.print_sheet.drawing_size`, Graphviz `dot`), so
+it takes a moment on a large harness. The finding gives the text on each larger paper and
+suggests grouping the wires of one end pair into one cable or bundle. No height is built in."""
+
+from __future__ import annotations
+
+from .context import Ctx, Out, Rule
+
+KEY = "pdf_min_text_mm"
+
+
+def _pdf_text_size(ctx: Ctx, out: Out) -> None:
+    from hds.adapter import HarnessError
+    from hds.print_sheet import (
+        DEFAULT_SHEET,
+        drawing_size,
+        small_text_warning,
+        text_by_paper,
+        title_frame,
+    )
+
+    if not ctx.wires:
+        return  # nothing drawn that a cable maker reads
+    limit = ctx.need(out, "plan", KEY)
+    if limit is None:
+        return
+    try:
+        size, dpi, font = drawing_size(ctx.view)
+    except HarnessError as exc:
+        out.skip(f"the drawing cannot be made: {exc}")
+        return
+    frame, _logo_notes = title_frame(ctx.view)
+    by_paper = text_by_paper(size, dpi, font, frame)
+    text = small_text_warning(
+        "The PDF for print", DEFAULT_SHEET, by_paper[DEFAULT_SHEET], float(limit), by_paper
+    )
+    if text:
+        out.hit(ctx.view.name, text)
+
+
+PRINT_RULES: tuple[Rule, ...] = (
+    Rule("pdf-text-size", "warning", "Text of the printed drawing below the team limit", (),
+         "Text smaller than the team reads on the bench is misread or not read at all: a wrong "
+         "pin or colour is wired.",
+         "Print on a larger paper (export --pdf --paper A1 or A0, or the paper in the Export "
+         "window), or group the wires that run between the same two connectors into one cable "
+         "or bundle so that WireViz draws them as one block; waive the warning with a reason "
+         "when the team prints the harness on a larger paper.",
+         _pdf_text_size,
+         basis="The limit of the team in config/plan.json pdf_min_text_mm. The design "
+         "assessment has no requirement for it."),
+)  # fmt: skip

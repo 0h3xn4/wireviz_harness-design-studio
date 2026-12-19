@@ -255,8 +255,8 @@ The command prints `wrote <path>`. With a config folder, it then prints the conf
 ## harness-design-studio export
 
 ```
-harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--pdf [--paper A2|A3|A4]] [--overview-pdf] file
-harness-design-studio export --project DIR [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--all] [--pdf [--paper A2|A3|A4]] [--overview-pdf]
+harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--pdf [--paper A0|A1|A2|A3|A4]] [--overview-pdf] file
+harness-design-studio export --project DIR [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--all] [--pdf [--paper A0|A1|A2|A3|A4]] [--overview-pdf]
 ```
 
 Makes all outputs in one step: the WireViz outputs, the harness plan, the rule report and the provenance file. With `--project DIR`, it does so for every harness of a folder whose outputs are not current (see [Export every harness of a folder](#export-every-harness-of-a-folder)).
@@ -272,7 +272,7 @@ Makes all outputs in one step: the WireViz outputs, the harness plan, the rule r
 | `--project DIR` | Export each harness of the folder `DIR` whose outputs are not current, one after another. Not with `file` or `--meta` (code `2`). See [Export every harness of a folder](#export-every-harness-of-a-folder). |
 | `--all` | Only with `--project`. Export the harnesses whose outputs are current too. |
 | `--pdf` | Also write `<stem>.pdf`, the drawing for the cable maker on a fixed sheet (see [The PDF for print](#the-pdf-for-print)). Off by default. Not with `--check` (code `2`). With `--project`, a current harness whose last export made no PDF is exported. |
-| `--paper A2\|A3\|A4` | The landscape sheet of the PDF. Default: `A3`. Only with `--pdf` (code `2`). |
+| `--paper A0\|A1\|A2\|A3\|A4` | The landscape sheet of the PDF. Default: `A3`; `A1` or `A0` give a drawing of many wires larger text. Only with `--pdf` (code `2`). |
 | `--overview-pdf` | Also write the connection overview `<stem>.overview.pdf` (see [The connection overview](#the-connection-overview)), and name it in H7 of the harness sheet of the plan. Off by default. Not with `--check` (code `2`). With `--project`, a current harness whose last export made no overview is exported. An export without it warns when the folder holds a `<stem>.overview.pdf` of an earlier export. |
 
 Outputs (`<stem>` is the name of the `.yml` file without its extension):
@@ -325,7 +325,7 @@ harness-design-studio export W101.yml --config config -o out --pdf
 harness-design-studio export W101.yml --config config -o out --pdf --paper A4
 ```
 
-WireViz writes no PDF, and a browser prints the HTML page at a scale of its own, often on two sheets and without the BOM. With `--pdf`, the export also writes `<stem>.pdf`: a fixed landscape sheet (A3 unless `--paper` says `A2` or `A4`; A3 is the common sheet of a harness drawing and most offices print it) that holds only what WireViz made:
+WireViz writes no PDF, and a browser prints the HTML page at a scale of its own, often on two sheets and without the BOM. With `--pdf`, the export also writes `<stem>.pdf`: a fixed landscape sheet (A3 unless `--paper` says `A0`, `A1`, `A2` or `A4`; A3 is the common sheet of a harness drawing and most offices print it) that holds only what WireViz made:
 
 - page 1: the PNG that WireViz drew of the harness (`<stem>.png`, the same picture with the revision line), fitted to the sheet; a small picture grows to at most twice its size;
 - the pages after it: the rows of the WireViz BOM (the rows of `<stem>.bom.tsv`, in its column order) as a table with its header on each page; a wide table gets smaller text (down to 6 pt), then its cells wrap;
@@ -333,7 +333,7 @@ WireViz writes no PDF, and a browser prints the HTML page at a scale of its own,
 
 Harness Design Studio draws nothing of the harness: the picture and the rows come from the same `wireviz.parse()` call as the other outputs. The text of the sheet is text in the standard PDF fonts (Helvetica), so it prints sharp and can be searched; a character that these fonts do not hold (for example `Ω`) is printed as `?`, and the command names it.
 
-The command prints `wrote out/W101.pdf (A3 landscape, 2 pages, smallest text 2.5 mm)`. Read the smallest text before you send the PDF: a large harness shrunk onto an A4 sheet gets text too small to read, and the title frame of each page says so on the paper too. Print at 100 % (actual size), not *fit to page*; the page count `n of m` shows when a page is missing.
+The command prints `wrote out/W101.pdf (A3 landscape, 2 pages, smallest text 2.5 mm)`. Read the smallest text before you send the PDF: a large harness shrunk onto an A4 sheet gets text too small to read, and the title frame of each page says so on the paper too. Print at 100 % (actual size), not *fit to page*; the page count `n of m` shows when a page is missing. When your team sets the smallest text it reads (`config/plan.json` `pdf_min_text_mm`, see [plan.json](META_FORMAT.md#planjson)), the export warns when the drawing has smaller text on the chosen paper: `W101.pdf: the smallest text of the drawing is 0.3 mm on A3, below the team limit of 0.5 mm (plan.json pdf_min_text_mm). Print on A1 (0.6 mm) or larger, or group the wires that run between the same two connectors into one cable or bundle ...`. The rule `pdf-text-size` gives the same warning for A3 on **Check** and on *Start here*. Without the key nothing is compared: no height is built in.
 
 The logo is the first local picture of `metadata.company` (as on the HTML page; **Logo…** in the Inspector): a PNG, JPEG, GIF, BMP or WebP file. An SVG logo cannot go on the PDF: the command says so, and the title frame shows the company text without it.
 
@@ -577,7 +577,7 @@ The connection list shows which harness reaches which pin of which box (unit), a
 | `Harness` | The `.yml` file. |
 | `Connector` | The connector of the harness. A part that WireViz makes from a template has the name that the Workbench gives it, for example `F1`. |
 | `Wire` | The wires on the pin, as `cable:wire`. |
-| `Far end` | The other pins of the same net in the harness, also through a splice or a joint. A pin of a box connector shows its box, for example `J2:3 (PCDU J1)`. A pin of an inline connector whose pair matches (see [Inline connectors](META_FORMAT.md#inline-connectors)) is followed into the next harness, through any number of breaks: the list gives the pins reached there with the harnesses passed, for example `J1:3 (Payload J1) via W011.yml`. |
+| `Far end` | The other pins of the same net in the harness, also through a splice or a joint. Through a splice or a joint only the pins on the other end of the harness count (the near and far ends of the plan, see [Near and far ends](META_FORMAT.md#near-and-far-ends)): the connectors on the inputs of a joint are no far ends of each other, and the far end names the splices and joints passed, for example `J2:3 (PCDU J1) via SJ1`. Where the wiring gives no clear split (the rule `plan-ends`), every pin of the net is a far end. A pin of a box connector shows its box, for example `J2:3 (PCDU J1)`. A pin of an inline connector whose pair matches (see [Inline connectors](META_FORMAT.md#inline-connectors)) is followed into the next harness, through any number of breaks: the list gives the pins reached there with the harnesses passed, for example `J1:3 (Payload J1) via W011.yml`. |
 | `Signal` | The pin label of the pin. Without one, the sidecar `function` of the pin (which `library add-device` writes). Without one, the wire labels. |
 | `Also claimed by` | The other harness connectors that reach the same pin of the same box connector, for example `W002.yml P1`. Only harnesses of the same kind claim a pin against each other (an FM and a Flatsat harness are for two units); a harness without a kind is compared with every harness. |
 
@@ -609,10 +609,10 @@ A device can have many box connectors, in many harnesses, to many other devices:
 
 | Column | Meaning |
 | --- | --- |
-| `Device A`, `Device B` | The two devices that the wires of a harness join, box connector to box connector, also through a splice or a joint. The device whose name sorts first is `Device A`. When the wires end at an inline or a bulkhead connector to the next harness whose pair matches (sidecar `mates_harness`, see [Inline connectors](META_FORMAT.md#inline-connectors)), the command follows them into that harness, through any number of breaks, to the far box. When they end at a connector that mates no box and has no matched pair, `Device B` is `inline, not traced`. |
+| `Device A`, `Device B` | The two devices that the wires of a harness join, box connector to box connector, also through a splice or a joint (the far ends of the sheet *Devices*: through a joint, only devices on its two ends). A device joined to itself through a splice or joint gives no row. The device whose name sorts first is `Device A`. When the wires end at an inline or a bulkhead connector to the next harness whose pair matches (sidecar `mates_harness`, see [Inline connectors](META_FORMAT.md#inline-connectors)), the command follows them into that harness, through any number of breaks, to the far box. When they end at a connector that mates no box and has no matched pair, `Device B` is `inline, not traced`. |
 | `Connectors of A`, `Connectors of B` | The box connectors (sidecar `mates_connector`) of each device that carry the interface; `to fill in` when the sidecar does not give one. For an inline end, the connectors of the harness. |
 | `Interface` | The sidecar `interface` of the connectors at the two ends. When only one end gives it, that name; when the two ends give two names, both, as `CAN / CAN bus`; when neither gives one, `not given`. HDS does not guess it. |
-| `Harnesses` | The `.yml` files that carry this interface between the two devices: for a link over inline connectors, all the harnesses of the chain, for example `W010.yml, W011.yml`. |
+| `Harnesses` | The `.yml` files that carry this interface between the two devices: for a link over inline connectors, all the harnesses of the chain, for example `W010.yml, W011.yml`; for a link through a splice or joint, the splices and joints after `via`, for example `W101.yml via SJ1`. |
 | `Count` | The number of connector pairs that carry it: more than `1` when the same interface name runs over several connector pairs, for example `2` for `28V power` on J5 to J1 and on J15 to J11. Give two links two names (`RS422 data nominal`, `RS422 data redundant`) to list them as two rows. |
 
 Two interfaces between the same two devices (for example `28V power` and `CAN bus` between the OBC and the PCDU) are two rows. For example:
@@ -637,7 +637,7 @@ Two interfaces between the same two devices (for example `28V power` and `CAN bu
 | `Function` | The sidecar `function` of the pin. Empty when the sidecar does not give it. |
 | `Interface`, `ICD document`, `ICD version` | The sidecar `interface`, `icd_doc` and `icd_version` of the harness connector that mates the box connector. |
 | `Harness`, `Connector`, `Wire` | As in the connection list. |
-| `Far end` | The other pins of the same net in the harness, also through a splice or a joint. A pin of a box connector is traced to its box as `device : box connector : pin`, for example `PCDU : J1 : 3`. A pin of a box connector beyond a matched inline pair names the harnesses passed: `Payload : J1 : 3 via W011.yml`. Any other pin shows as `X4:1 (inline, not traced)`. |
+| `Far end` | The other pins of the same net in the harness, also through a splice or a joint (as in the connection list: through a joint only the pins on its other end, with `via SJ1`). A pin of a box connector is traced to its box as `device : box connector : pin`, for example `PCDU : J1 : 3`. A pin of a box connector beyond a matched inline pair names the harnesses passed: `Payload : J1 : 3 via W011.yml`. Any other pin shows as `X4:1 (inline, not traced)`. |
 
 The sheet *Devices* writes `to fill in` where the sidecar does not give the box connector, the direction, the level, the interface, the ICD document or the ICD version.
 
@@ -648,9 +648,9 @@ The sheet *Devices* writes `to fill in` where the sidecar does not give the box 
 | `format`, `version` | `hds-interfaces` and `1`. |
 | `folder`, `harnesses` | The name of the folder and its `.yml` files. |
 | `devices` | The devices, in the order of the box pins. |
-| `interfaces` | One object for each row of *Interfaces*: `device_a`, `connectors_a` (a list; `null` for a box connector that is not given), `device_b` (`null` when the link ends inline), `connectors_b`, `interface` (`null` when not given), `harnesses` (a list), `count` and `traced` (`false` when the link ends inline). |
+| `interfaces` | One object for each row of *Interfaces*: `device_a`, `connectors_a` (a list; `null` for a box connector that is not given), `device_b` (`null` when the link ends inline), `connectors_b`, `interface` (`null` when not given), `harnesses` (a list), `count` and `traced` (`false` when the link ends inline), and `joints` (the splices and joints passed) for a link through a splice or joint. |
 | `pins` | One object for each row of *Devices*: `device`, `box_connector`, `pin`, `signal`, `direction`, `level`, `current_a` (a number), `function`, `interface`, `icd_doc`, `icd_version`, `harness`, `connector`, `wires` (a list) and `far_ends`. |
-| `far_ends` | One object for each far end: `device` and `box_connector` (`null` for an inline end), `pin`, `harness_connector` (the connector of the harness at that end), `interface` (its sidecar `interface`) and `traced` (`true` for a box end). A far end beyond matched inline pairs adds `via`: the harnesses passed, ending with the one of `harness_connector`. A far end in the same harness has no `via`, so a folder without inline pairs gives the same JSON as before. |
+| `far_ends` | One object for each far end: `device` and `box_connector` (`null` for an inline end), `pin`, `harness_connector` (the connector of the harness at that end), `interface` (its sidecar `interface`) and `traced` (`true` for a box end). A far end beyond matched inline pairs adds `via`: the harnesses passed, ending with the one of `harness_connector`. A far end in the same harness has no `via`, so a folder without inline pairs gives the same JSON as before. A far end through a splice or joint adds `joints`: the splices and joints passed (left out for a direct wire). |
 | `claims` | The box pins that two harness connectors reach: `device`, `box_connector`, `pin` and `claimants`. |
 | `unchecked` | The connectors that give `mates_device` without `mates_connector`, as in the `not checked` lines. |
 

@@ -155,6 +155,22 @@ def parse_harness_warnings(
     return harness, tuple(dict.fromkeys(lines))
 
 
+def drawing_png(data: dict[str, Any], base_dir: Path) -> tuple[bytes, str]:
+    """The drawing of the WireViz `data` as WireViz makes it (`wireviz.parse()`, Graphviz
+    `dot`; no file is written): the PNG and the Graphviz source of the graph. `base_dir` resolves
+    the image paths. What WireViz prints is dropped (the export reports it). For the size of the
+    printed drawing (`hds.print_sheet.drawing_size`, R104 TPL-17). Raises HarnessError."""
+    check_expanded_size(data)
+    try:
+        with redirect_stdout(io.StringIO()):
+            png, harness = wireviz.parse(
+                copy.deepcopy(data), return_types=("png", "harness"), image_paths=[base_dir]
+            )
+    except Exception as exc:  # WireViz and Graphviz raise plain exceptions
+        raise HarnessError(f"WireViz cannot draw the harness: {exc or type(exc).__name__}") from exc
+    return png, harness.graph.source
+
+
 # The most nodes (mappings, lists, keys and values) that a harness may hold once its YAML aliases
 # are expanded: 16 times the 121,000 of the 20,000-wire harness of tests/test_performance.py.
 # WireViz expands the aliases, so a few hundred bytes of nested aliases would take minutes and

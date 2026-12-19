@@ -129,12 +129,13 @@ def test_a_row_gives_the_connector_wire_far_end_and_signal(project: Path) -> Non
     assert power["Wire"] == "W1:1"
     assert power["Far end"] == "J2:1 (PCDU J1)"
     assert power["Signal"] == "+28V"  # the pin label
-    # through the splice: the far ends are the other pins of the net, the wire is the one on the pin
+    # through the splice: the far ends are the pins of the net on the other side of it, with the
+    # splice named; the wire is the one on the pin (R104 TPL-19)
     can = rows[("OBC", "3", "W001.yml")]
     assert can["Wire"] == "W2:1"
-    assert can["Far end"] == "J2:3 (PCDU J1), J2:4 (PCDU J1)"
+    assert can["Far end"] == "J2:3 (PCDU J1) via S1, J2:4 (PCDU J1) via S1"
     pcdu = rows[("PCDU", "4", "W001.yml")]
-    assert pcdu["Far end"] == "J1:3 (OBC J5), J2:3 (PCDU J1)"
+    assert pcdu["Far end"] == "J1:3 (OBC J5) via S1"
     # no pin label: the sidecar function of the pin, then the wire label
     assert rows[("OBC", "4", "W002.yml")]["Signal"] == "CAM_PWR"
     assert rows[("Camera", "1", "W002.yml")]["Signal"] == "SYNC"
@@ -278,7 +279,12 @@ def test_the_ods_holds_the_rows_and_is_the_same_each_time(project: Path, tmp_pat
     with zipfile.ZipFile(io.BytesIO(first)) as z:
         assert z.read("mimetype") == b"application/vnd.oasis.opendocument.spreadsheet"
         content = z.read("content.xml").decode("utf-8")
-    for text in (*COLUMNS, "W002.yml P1", "J2:3 (PCDU J1), J2:4 (PCDU J1)", "to fill in"):
+    for text in (
+        *COLUMNS,
+        "W002.yml P1",
+        "J2:3 (PCDU J1) via S1, J2:4 (PCDU J1) via S1",
+        "to fill in",
+    ):
         assert text in content, text
 
 

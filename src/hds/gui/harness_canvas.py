@@ -36,6 +36,7 @@ tests/gui/test_canvas_sync.py compares the two."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
@@ -73,6 +74,8 @@ from PySide6.QtWidgets import (
 
 from hds.colours import COLOUR_HEX
 from hds.config import (
+    LABEL_DEFAULT,
+    LABEL_OPEN_ROLES,
     connector_label_text,
     label_mpn,
     label_pattern_fields,
@@ -269,12 +272,13 @@ BlockKey = tuple[Any, Any, tuple[str, ...], tuple[str, ...], bool, str]
 
 class LabelRule(NamedTuple):
     """How the blocks name their connector label (R100), read from the config of the harness:
-    the label format (`label_format`), the reviewed parts (for the MPN) and the patterns of
-    `label_not_connected`."""
+    the label format (`label_format`), the reviewed parts (for the MPN), the patterns of
+    `label_not_connected` and the short names of the pin roles (`label_open_roles`)."""
 
     fmt: str
     parts: dict[str, dict[str, Any]]
     patterns: tuple[str, ...]
+    role_names: Mapping[str, str] = LABEL_OPEN_ROLES
 
 
 def block_label(
@@ -288,9 +292,11 @@ def block_label(
         return ""
     m = doc.meta.connector(cid)
     no = ""
-    if rule.patterns and "no" in (label_pattern_fields(rule.fmt) or ()):
+    if rule.fmt == LABEL_DEFAULT or "no" in (label_pattern_fields(rule.fmt) or ()):
         own = {pin for k, pin in wired if k == cid}
-        no = not_connected_text(rule.patterns, doc.pins(cid), doc.signals(cid), own)
+        pins = doc.pins(cid)
+        roles = {p: doc.meta.pin(cid, p).role for p in pins}
+        no = not_connected_text(rule.patterns, pins, doc.signals(cid), own, roles, rule.role_names)
     values = {
         "harness": name,
         "device": m.mates_device or m.mates_harness,

@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 7,
     "waived": 0,
-    "not_checked": 42
+    "not_checked": 43
   },
   "findings": [
     {
@@ -197,6 +197,11 @@
       "rule_id": "joint-wire-count",
       "requirement": "",
       "reason": "config/workmanship.json does not exist"
+    },
+    {
+      "rule_id": "pdf-text-size",
+      "requirement": "",
+      "reason": "config/plan.json does not exist"
     },
     {
       "rule_id": "connector-check-stale",
@@ -454,6 +459,11 @@
       "rule_id": "shield-splice-count",
       "requirement": "",
       "status": "pass"
+    },
+    {
+      "rule_id": "pdf-text-size",
+      "requirement": "",
+      "status": "not_checked"
     },
     {
       "rule_id": "connector-check-stale",

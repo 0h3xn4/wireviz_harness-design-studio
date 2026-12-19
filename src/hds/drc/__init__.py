@@ -45,6 +45,7 @@ from .library_rules import (
     part_of,
     side_hash,
 )
+from .print_rules import PRINT_RULES
 from .release import WAIVER_RULES, Blocker, ReleaseCheck, release_check
 from .report import (
     FIRST_TARGETS,
@@ -65,7 +66,7 @@ from .workmanship_rules import WORKMANSHIP_RULES
 
 _ALL = {r.id: r for r in (*_CONNECTOR_RULES, *ELECTRICAL_RULES, *BUILD_RULES, *STANDARD_RULES,
                           *LINK_RULES, *REVIEW_RULES, *LIBRARY_RULES, *DIAGRAM_RULES,
-                          *REQ_RULES, *WORKMANSHIP_RULES)}  # fmt: skip
+                          *REQ_RULES, *WORKMANSHIP_RULES, *PRINT_RULES)}  # fmt: skip
 
 # Report order: the archive's (connectors and parts, electrical, ratings, standards, links), with
 # the rules on the build data of the sidecar next to the rules on the same things; the requirement
@@ -76,6 +77,7 @@ ORDER = (
     "shield-wrong-end", "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired",
     "category-mixed", "emc-mixed", "connector-lookalike", "part-unapproved",
     "depth-missing", "termination-unknown", *(r.id for r in WORKMANSHIP_RULES),
+    *(r.id for r in PRINT_RULES),
     "connector-check-stale", "library-drift",
     "interface-tie", "box-connector-shared", "box-connector-unknown",
     *(r.id for r in REVIEW_RULES),

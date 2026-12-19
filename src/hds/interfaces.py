@@ -11,7 +11,9 @@ Two levels, both read only:
   neither names one. A link that ends at an inline connector gives a row whose second device is
   `inline, not traced`, unless the inline connector is one half of a matched pair (`hds.inline`,
   sidecar `mates_harness`, roadmap R31): the link is then followed into the next harness, and
-  the row names the far device, with all the harnesses of the chain.
+  the row names the far device, with all the harnesses of the chain. A link through a splice or
+  joint names it (`W101.yml via SJ1`); a device joined to itself through a joint gives no row
+  (R104 TPL-19).
 - **Devices** (`device_pins`), the box pins for AIT: for each pin of a box connector that a wire
   reaches (the rows of `hds.connection_list`), what the box exposes on that pin and where the pin
   goes:
@@ -22,12 +24,13 @@ Two levels, both read only:
 - the interface data of the harness connector that mates the box connector: `interface`,
   `icd_doc`, `icd_version`;
 - the harness, its connector and the wires on the pin;
-- the far ends: each other pin of the net in the same harness (also through a splice or a
-  joint). A far end on a box connector is traced to **device : box connector : pin**. A far end
-  on a matched inline connector is followed through the next harness to the pins there (`...
-  via W011.yml`). Any other far end is the pin of a harness connector that mates no box, for
-  example an inline connector without a matched pair: it is marked `inline, not traced`, so the
-  gap shows.
+- the far ends: each other pin of the net in the same harness (also through a splice or a joint:
+  then only the pins on the other end of the harness, `hds.harness_sides`, with the joints passed,
+  `... via SJ1`; `hds.connection_list.far_pins`). A far end on a box connector is traced to
+  **device : box connector : pin**. A far end on a matched inline connector is followed through the
+  next harness to the pins there (`... via W011.yml`). Any other far end is the pin of a harness
+  connector that mates no box, for example an inline connector without a matched pair: it is marked
+  `inline, not traced`, so the gap shows.
 
 `box_links` gives the box-to-box links of the same nets (one for each pair of box pins that a net
 joins), for the project checks that compare boxes. Everything here is a read-only view built from
@@ -111,13 +114,15 @@ class FarEnd:
     # the harnesses passed through matched inline pairs (R31), ending with the harness of
     # `harness_connector`; empty for a far end in the same harness
     via: tuple[str, ...] = ()
+    joints: tuple[str, ...] = ()  # the splices and joints passed in the harness (TPL-19)
 
     @property
     def traced(self) -> bool:
         return self.device is not None
 
     def text(self) -> str:
-        through = f" via {', '.join(self.via)}" if self.via else ""
+        passed = (*self.joints, *self.via)
+        through = f" via {', '.join(passed)}" if passed else ""
         if self.device is None:
             return f"{self.harness_connector}:{self.pin}{through} ({INLINE})"
         return f"{self.device} : {self.box_connector or TO_FILL} : {self.pin}{through}"
@@ -133,6 +138,8 @@ class FarEnd:
         }
         if self.via:  # only for a far end beyond an inline pair, so older files stay the same
             out["via"] = list(self.via)
+        if self.joints:  # only for a far end through a splice or joint (TPL-19)
+            out["joints"] = list(self.joints)
         return out
 
 
@@ -239,6 +246,7 @@ class InterfaceRow:
     interface: str | None
     harnesses: tuple[str, ...]
     count: int = 1
+    joints: tuple[str, ...] = ()  # the splices and joints that the link passes (TPL-19)
 
     @property
     def traced(self) -> bool:
@@ -254,12 +262,12 @@ class InterfaceRow:
             self.device_b if self.device_b is not None else INLINE,
             names(self.connectors_b),
             self.interface or NOT_GIVEN,
-            ", ".join(self.harnesses),
+            ", ".join(self.harnesses) + (f" via {', '.join(self.joints)}" if self.joints else ""),
             str(self.count),
         )
 
     def data(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "device_a": self.device_a,
             "connectors_a": [c or None for c in self.connectors_a],
             "device_b": self.device_b,
@@ -269,6 +277,9 @@ class InterfaceRow:
             "count": self.count,
             "traced": self.traced,
         }
+        if self.joints:  # only for a link through a splice or joint, so older files stay
+            out["joints"] = list(self.joints)
+        return out
 
 
 @dataclass(frozen=True)
@@ -340,11 +351,12 @@ def _pins_of(project: ProjectNets, harness: str) -> list[DevicePin]:
                 continue
             on_pin = [k for k in net.links if pin in (k.a, k.b)]
             far = []
-            for other, reached in far_pins(project, harness, net, pin):
+            for other, reached, passed in far_pins(project, harness, net, pin):
                 via = () if reached is None else reached.via
                 oc = project.connector(harness if reached is None else reached.harness, other[0])
                 if oc is None or oc.meta.mates_device is None:
-                    far.append(FarEnd(other[0], other[1], interface=_meta_interface(oc), via=via))
+                    interface = _meta_interface(oc)
+                    far.append(FarEnd(other[0], other[1], None, None, interface, via, passed))
                 else:
                     m = oc.meta
                     far.append(
@@ -355,6 +367,7 @@ def _pins_of(project: ProjectNets, harness: str) -> list[DevicePin]:
                             m.mates_connector,
                             m.interface,
                             via,
+                            passed,
                         )
                     )
             pm, cm = c.pin(pin[1]), c.meta
@@ -439,20 +452,24 @@ class _Found:
     connectors_a: list[str]
     connectors_b: list[str]
     pairs: set[tuple[tuple[str, str], tuple[str, str]]]  # (harness, connector) of both ends
+    joints: list[str]  # the splices and joints passed (TPL-19)
 
 
 def interface_rows(pins: Sequence[DevicePin]) -> list[InterfaceRow]:
     """The interfaces of `pins` between devices: one row for each pair of devices and interface
     name, with the connectors of each device, the harnesses that carry it and the number of
     connector pairs. The pair is not ordered (the device that sorts first is `device_a`); a link
-    that ends at an inline connector gives a row without `device_b`. The block diagram of a
-    project and the project checks read these rows."""
+    that ends at an inline connector gives a row without `device_b`; a device joined to itself
+    through a splice or joint gives none (a joint artefact, no interface, R104 TPL-19). The
+    block diagram of a project and the project checks read these rows."""
     found: dict[tuple[str, str | None, str | None], _Found] = {}
     order: dict[str, int] = {}
     for p in pins:
         here = (p.box_connector or "", p.connector)  # (box connector, harness connector)
         order.setdefault(p.harness, len(order))
         for f in p.far_ends:
+            if f.joints and f.device == p.device:
+                continue  # a device to itself through a joint: no interface
             for h in f.via:
                 order.setdefault(h, len(order))
             there = (f.harness_connector, f.harness_connector)
@@ -470,10 +487,11 @@ def interface_rows(pins: Sequence[DevicePin]) -> list[InterfaceRow]:
             else:
                 key = (p.device, f.device, _name(p.interface, f.interface))
             a, b = (there, here) if flip else (here, there)
-            entry = found.setdefault(key, _Found([], [], [], set()))
+            entry = found.setdefault(key, _Found([], [], [], set(), []))
             for h in (p.harness, *f.via):
                 if h not in entry.harnesses:
                     entry.harnesses.append(h)
+            entry.joints += [j for j in f.joints if j not in entry.joints]
             if a[0] not in entry.connectors_a:
                 entry.connectors_a.append(a[0])
             if b[0] not in entry.connectors_b:
@@ -501,6 +519,7 @@ def interface_rows(pins: Sequence[DevicePin]) -> list[InterfaceRow]:
             name,
             tuple(sorted(e.harnesses, key=lambda h: (order[h], h))),
             len(e.pairs),
+            tuple(sorted(e.joints, key=natural_key)),
         )
         for (a, b, name), e in found.items()
     ]
