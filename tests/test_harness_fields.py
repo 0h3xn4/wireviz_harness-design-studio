@@ -239,7 +239,8 @@ def test_a_removal_of_a_field_with_values_needs_drop_values(folder: Path) -> Non
 def test_the_status_table_has_a_column_per_field(folder: Path, tmp_path: Path) -> None:
     status = read_status(folder)
     heads = ["Serial number", "Test house", "Mass measured [g]"]
-    assert status.columns == (*COLUMNS[:-1], *heads, "Note")
+    # the fields go before Note; Sub-Version stays the last column (HF7-22)
+    assert status.columns == (*COLUMNS[:-2], *heads, "Note", "Sub-Version")
     link, other = status.rows
     assert link.field_cells(status.fields) == ("SN-0042", "", "412.5 g")
     assert other.has_fields == ("Serial number", "Mass measured")  # FM has no Test house
@@ -250,10 +251,11 @@ def test_the_status_table_has_a_column_per_field(folder: Path, tmp_path: Path) -
     assert "fields" not in data["harnesses"][1]
     write_status(status, tmp_path / "s.csv")
     rows = list(csv.reader(io.StringIO((tmp_path / "s.csv").read_text(encoding="utf-8"))))
-    assert rows[0][-4:] == [*heads, "Note"] and rows[1][-4:-1] == ["SN-0042", "", "412.5 g"]
+    assert rows[0][-5:] == [*heads, "Note", "Sub-Version"]
+    assert rows[1][-5:-2] == ["SN-0042", "", "412.5 g"]
     # the .ods asks for a value only where the kind of the harness has the field
     cells = cells_of(status_ods(status), "Status")
-    first = len(COLUMNS)  # 1-based column of the first field
+    first = len(COLUMNS) - 1  # 1-based column of the first field (before Note, Sub-Version)
     col = [chr(ord("A") + first - 1 + n) for n in range(3)]
     head_row = next(r for r in range(1, 6) if text(cells, f"A{r}") == "Harness")
     link_row, other_row = head_row + 1, head_row + 2

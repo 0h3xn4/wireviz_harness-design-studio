@@ -39,7 +39,11 @@ folder when it exists (as the Workbench finds it next to a harness, D7), else no
   R74: `Serial number`, `Test house` ...): the value of the sidecar `harness.fields`, as typed
   (`to fill in` in the `.ods` when the kind of the harness has the field and no value is given;
   empty when its kind does not have it). JSON: `fields` of each harness;
-- `Note`: why the outputs are not current, or why the harness cannot be read.
+- `Note`: why the outputs are not current, or why the harness cannot be read;
+- `Sub-Version`: the version of the latest row of the change register of the harness (sidecar
+  `changes`, Design > Change register…), `-` for a harness without a register (HF7-22). It is the
+  last column, so that the columns before it keep their places for the tools that read them.
+  JSON: `sub_version` of each harness (null without a register).
 
 A harness that cannot be read is a row with its problem, and the other harnesses are still
 listed. The summary adds the tests written of the project (`Test results: 12 of 40 rows filled
@@ -94,8 +98,11 @@ COLUMNS = (
     "Outputs",
     "Test results",
     "Note",
+    "Sub-Version",
 )
-WIDTHS = (40.0, 14.0, 18.0, 16.0, 18.0, 20.0, 18.0, 44.0, 24.0, 44.0, 90.0)  # mm, in the .ods
+NOTE_AT = COLUMNS.index("Note")  # the own fields of the harnesses go before Note (R74)
+NO_REGISTER = "-"  # the Sub-Version of a harness without a change register (HF7-22)
+WIDTHS = (40.0, 14.0, 18.0, 16.0, 18.0, 20.0, 18.0, 44.0, 24.0, 44.0, 90.0, 24.0)  # mm, in .ods
 FIELD_WIDTH = 36.0  # mm: the column of an own field of the harnesses (R74)
 SUFFIXES = (".ods", ".csv", ".tsv")
 CONFIG_FOLDER = "config"  # the config folder of a project: next to its harnesses
@@ -133,6 +140,7 @@ class HarnessStatus:
     file: str
     kind: str | None = None
     revision: str | None = None
+    sub_version: str | None = None  # the latest row of the change register (HF7-22)
     errors: int | None = None
     warnings: int | None = None
     not_checked: int | None = None
@@ -180,6 +188,7 @@ class HarnessStatus:
             self.outputs,
             self.tests.text() if self.tests is not None else "",
             self.note(),
+            (self.sub_version or NO_REGISTER) if read else "",
         )
 
     def field_cells(self, defs: Sequence[HarnessField]) -> tuple[str, ...]:
@@ -190,7 +199,7 @@ class HarnessStatus:
     def row(self, defs: Sequence[HarnessField]) -> tuple[str, ...]:
         """The cells of the row with the columns of the own fields `defs` before *Note*."""
         cells = self.cells()
-        return (*cells[:-1], *self.field_cells(defs), cells[-1])
+        return (*cells[:NOTE_AT], *self.field_cells(defs), *cells[NOTE_AT:])
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"file": self.file, "kind": self.kind, "revision": self.revision}
@@ -210,6 +219,7 @@ class HarnessStatus:
             "outputs": {"status": self.outputs, "notes": list(self.notes)},
             **({"tests": self.tests.to_dict()} if self.tests is not None else {}),
             **({"fields": dict(self.fields)} if self.fields else {}),
+            "sub_version": self.sub_version,
         }
 
 
@@ -237,11 +247,11 @@ class ProjectStatus:
     @property
     def columns(self) -> tuple[str, ...]:
         """`COLUMNS` with a column per own field of the harnesses before *Note*."""
-        return (*COLUMNS[:-1], *(f.label for f in self.fields), COLUMNS[-1])
+        return (*COLUMNS[:NOTE_AT], *(f.label for f in self.fields), *COLUMNS[NOTE_AT:])
 
     @property
     def widths(self) -> tuple[float, ...]:
-        return (*WIDTHS[:-1], *(FIELD_WIDTH for _ in self.fields), WIDTHS[-1])
+        return (*WIDTHS[:NOTE_AT], *(FIELD_WIDTH for _ in self.fields), *WIDTHS[NOTE_AT:])
 
     @property
     def ready(self) -> bool:
@@ -329,7 +339,8 @@ class ProjectStatus:
     def to_text(self, release: bool = False) -> str:
         """The table, aligned in columns (`-` for a value that is not given), then the summary.
         With `release`, each open blocker of each harness under the table."""
-        heads = self.columns[:-1]
+        at = self.columns.index(COLUMNS[NOTE_AT])  # Note goes under the table
+        heads = (*self.columns[:at], *self.columns[at + 1 :])
         table: list[tuple[str, ...]] = [heads]
         notes: list[str] = []
         for r in self.rows:
@@ -337,9 +348,9 @@ class ProjectStatus:
             if r.problem is not None:
                 table.append((r.file, *("-" for _ in heads[1:])))
             else:
-                table.append(tuple(c or "-" for c in cells[:-1]))
-            if cells[-1]:
-                notes.append(f"  {r.file}: {cells[-1]}")
+                table.append(tuple(c or "-" for c in (*cells[:at], *cells[at + 1 :])))
+            if cells[at]:
+                notes.append(f"  {r.file}: {cells[at]}")
         widths = [max(len(row[i]) for row in table) for i in range(len(heads))]
         lines = [f"Status of the harnesses in {self.folder} ({self._where()})", ""]
         lines += ["  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip()
@@ -523,6 +534,7 @@ def _row(
         file=path.name,
         kind=view.meta.harness.kind,
         revision=revision_of(view),
+        sub_version=latest.version if (latest := view.meta.latest_change) else None,
         errors=len(report.errors),
         warnings=len(report.warnings),
         not_checked=sum(r.status == "not_checked" for r in report.rules),
@@ -599,7 +611,7 @@ def status_sheet(status: ProjectStatus, title: str | None = None) -> Sheet:
     """The sheet *Status*; a kind or revision that is not given reads `to fill in` (rule 5).
     `title` is the page header (default: the title of the table)."""
     rows: list[Sequence[str]] = []
-    first = len(COLUMNS) - 1  # the column of the first own field
+    first = NOTE_AT  # the column of the first own field
     for r in status.rows:
         cells = list(r.row(status.fields))
         if r.problem is None:

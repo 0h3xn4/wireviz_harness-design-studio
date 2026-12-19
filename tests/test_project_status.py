@@ -195,8 +195,9 @@ def test_the_text_table_and_the_summary(project: Path) -> None:
     lines = text.splitlines()
     assert lines[0].startswith(f"Status of the harnesses in {project}")
     head = next(n for n, line in enumerate(lines) if line.startswith("Harness"))
-    for col in COLUMNS[:-1]:
-        assert col in lines[head]
+    for col in COLUMNS:  # Note goes under the table; Sub-Version is the last column (HF7-22)
+        assert (col in lines[head]) == (col != "Note")
+    assert lines[head].rstrip().endswith("Sub-Version")
     assert lines[head + 1].startswith("W001.yml") and " FM " in lines[head + 1]
     assert "-" in lines[head + 2].split()  # W002 gives no kind
     assert status.summary() in text

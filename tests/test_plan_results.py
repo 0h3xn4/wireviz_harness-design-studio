@@ -161,7 +161,7 @@ def test_the_summary_adds_the_counted_plans_and_names_the_others() -> None:
 
 def test_the_status_table_has_the_column_test_results(folder: Path) -> None:
     edit_test_sheet(folder / "W001.ods", ["ok", "ok"])
-    assert COLUMNS[-2:] == ("Test results", "Note")
+    assert COLUMNS[-3:] == ("Test results", "Note", "Sub-Version")
     got = cells(folder)
     assert got["W001.yml"]["Test results"] == '2 of 4 written: "ok" 2'
     assert got["W002.yml"]["Test results"] == "not exported"
@@ -211,12 +211,12 @@ def test_the_json_csv_and_ods_carry_the_test_results(
     out = tmp_path / "status.csv"
     assert main(["drc", "--project", str(folder), "--export", str(out)]) == 0
     table = list(csv.reader(io.StringIO(out.read_text(encoding="utf-8"))))
-    assert table[0][-2:] == ["Test results", "Note"]
-    assert table[1][-2] == '1 of 4 written: "ok" 1'
+    assert table[0][-3:] == ["Test results", "Note", "Sub-Version"]
+    assert table[1][-3] == '1 of 4 written: "ok" 1'
     ods = tmp_path / "status.ods"
     ods.write_bytes(status_ods(read_status(folder)))
     sheet = [row for _, row in ods_rows(ods)]
-    assert any(row[-2:] == ["Test results", "Note"] for row in sheet)
+    assert any(row[-3:] == ["Test results", "Note", "Sub-Version"] for row in sheet)
     assert any('1 of 4 written: "ok" 1' in row for row in sheet)
 
 
