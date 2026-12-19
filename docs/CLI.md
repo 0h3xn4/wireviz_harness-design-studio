@@ -255,8 +255,8 @@ The command prints `wrote <path>`. With a config folder, it then prints the conf
 ## harness-design-studio export
 
 ```
-harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--pdf [--paper A0|A1|A2|A3|A4]] [--overview-pdf] file
-harness-design-studio export --project DIR [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--all] [--pdf [--paper A0|A1|A2|A3|A4]] [--overview-pdf]
+harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--pdf] [--overview-pdf] [--paper A0|A1|A2|A3|A4] file
+harness-design-studio export --project DIR [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--all] [--pdf] [--overview-pdf] [--paper A0|A1|A2|A3|A4]
 ```
 
 Makes all outputs in one step: the WireViz outputs, the harness plan, the rule report and the provenance file. With `--project DIR`, it does so for every harness of a folder whose outputs are not current (see [Export every harness of a folder](#export-every-harness-of-a-folder)).
@@ -272,7 +272,7 @@ Makes all outputs in one step: the WireViz outputs, the harness plan, the rule r
 | `--project DIR` | Export each harness of the folder `DIR` whose outputs are not current, one after another. Not with `file` or `--meta` (code `2`). See [Export every harness of a folder](#export-every-harness-of-a-folder). |
 | `--all` | Only with `--project`. Export the harnesses whose outputs are current too. |
 | `--pdf` | Also write `<stem>.pdf`, the drawing for the cable maker on a fixed sheet (see [The PDF for print](#the-pdf-for-print)). Off by default. Not with `--check` (code `2`). With `--project`, a current harness whose last export made no PDF is exported. |
-| `--paper A0\|A1\|A2\|A3\|A4` | The landscape sheet of the PDF. Default: `A3`; `A1` or `A0` give a drawing of many wires larger text. Only with `--pdf` (code `2`). |
+| `--paper A0\|A1\|A2\|A3\|A4` | The landscape sheet of the PDF and of the connection overview. Default: `A3`; `A1` or `A0` give a drawing of many wires larger text. Only with `--pdf` or `--overview-pdf` (code `2`). |
 | `--overview-pdf` | Also write the connection overview `<stem>.overview.pdf` (see [The connection overview](#the-connection-overview)), and name it in H7 of the harness sheet of the plan. Off by default. Not with `--check` (code `2`). With `--project`, a current harness whose last export made no overview is exported. An export without it warns when the folder holds a `<stem>.overview.pdf` of an earlier export. |
 
 Outputs (`<stem>` is the name of the `.yml` file without its extension):
@@ -293,13 +293,13 @@ The command prints `wrote <path>` for each file and then, with a config folder, 
 
 ### The connection overview
 
-With `--overview-pdf`, the export writes `<stem>.overview.pdf`: one A3 landscape page with the harness as AIT plans it, the same picture as **View > Connection overview** of the Workbench.
+With `--overview-pdf`, the export writes `<stem>.overview.pdf`: one landscape page (A3, or the sheet of `--paper`: A0 to A4) with the harness as AIT plans it, the same picture as **View > Connection overview** of the Workbench.
 
 - One box per connector with its connector label (`plan.json` `label_format`; by default `MPN [Harness:Device:Connector]`) and its item number, the row of *used Connectors* on the harness sheet.
 - The splices and solder joints as circles (all the pins of one are one node).
-- The wires between the same two ends grouped by role class into one line with a count, `7 x power`, with their signals under it (`VBUS`). The class is that of the net of the wire (the stated roles of its pins: `power`; `return`, `ground`, `signal_ground`; `shield`; any other role is a signal; none is *no role*), so one net keeps one colour through every joint. Power is red, return black, signal green, shield grey, *no role* grey and dashed; the label names the class too, and a legend in columns lists them. Each line is labelled beside every box it reaches.
-- The near end on the left and the far end on the right, as on the harness sheet of the plan (the inputs of a solder joint near, or the sidecar `plan_side`); the far boxes in the order of the near boxes they reach. The picture is laid out in the shape of the page, so that it fills it.
-- Beside each connector, the picture of its pin face from its pin rows (sidecar `rows`), with the pin numbers and the side named: *Mating face, pin side* or *Mating face, socket side* (the mating face of its own insert, from the WireViz `subtype`: `female`, `socket`, `receptacle` or `F` is a socket insert, `male`, `pin`, `plug` or `M` a pin insert). With another subtype the face reads *Insert not known: set the subtype* and shows the rows as written. A wired pin is filled in the colour of its class, a pin without a wire is hollow. A connector without rows reads *Pin face: rows not given*.
+- The wires between the same two ends grouped by role class into one line with a count, `7 x power`, with their signals under it (`VBUS`). The class is that of the net of the wire (the stated roles of its pins: `power`; `return`, `ground`, `signal_ground`; `shield`; any other role is a signal; none is *no role*), so one net keeps one colour through every joint. Power is red, return black, signal green, shield grey, *no role* indigo and dashed; the label names the class too, and a legend in columns lists them. Each line is labelled beside every box it reaches.
+- The near end on the left and the far end on the right, as on the harness sheet of the plan (the inputs of a solder joint near, or the sidecar `plan_side`); the far boxes in the order of the near boxes they reach, and the lines of a box in the order of their other ends, so that lines cross only where they must; a line that does not enter a joint keeps clear of it. The picture is laid out for the room of the page, so that it fills its height as well as its width: the room between the lines and the boxes grows, and the pin faces sit beside the boxes or under them, whichever prints larger.
+- Beside each connector, the picture of its pin face from its pin rows (sidecar `rows`), with the pin numbers and the side named: *Mating face, pin side* or *Mating face, socket side* (the mating face of its own insert, from the WireViz `subtype`: `female`, `socket`, `receptacle` or `F` is a socket insert, `male`, `pin`, `plug` or `M` a pin insert). With another subtype the face reads *Insert not known* and shows the rows as written (the Workbench and the Check say what to set). A wired pin is filled in the colour of its class, a pin without a wire is hollow. Beside each wired pin (and each pin with a stated role) a letter names its class, so that colour is never the only cue: `P` power, `R` return, `S` signal, `SH` shield, `?` wired with no role; a legend line says so. A connector without rows reads *Pin face: rows not given*.
 - The title line: `Connection overview`, the harness, its revision (the last of `metadata.revisions`), the Git revision of the `.yml` file (`not in Git` without one) and the date.
 
 It never shows a single wire, the routing of the pins, the BOM or the WireViz drawing. A wire with an open end is not drawn; the legend names it. The PDF is a picture at 300 dpi (lossless), written by the PDF writer of the block diagram. The provenance file lists it with the other outputs.

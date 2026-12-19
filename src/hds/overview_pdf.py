@@ -12,13 +12,18 @@ connector label and the item number, the joints as circles, the lines grouped by
 their count and their signals, labelled beside each box they reach) and, beside each connector,
 the picture of its pin face with the pin numbers and the side named on it ("Mating face, pin
 side" or "Mating face, socket side": the connector's own mating face, from its WireViz subtype,
-`hds.pin_face.insert_of`; "Insert not known: set the subtype" when the subtype names no insert).
+`hds.pin_face.insert_of`; "Insert not known" when the subtype names no insert: the sheet says
+what it shows, the Workbench and the Check say what to set, VIS4-24).
 The role classes have fixed colours on paper (`CLASS_COLOURS`: power red, return black, signal
-green, shield grey, unknown grey and dashed); the label of every line names its class, so colour
-is never the only cue. A wired pin is filled in the colour of its class, a pin without a wire is
-hollow. A legend in columns names the classes. A connector without face rows says so ("Pin face:
-rows not given"); nothing guesses rows. The picture is laid out in the shape of the page
-(`hds.overview.layout(aspect=)`), so it fills the sheet.
+green, shield grey, unknown indigo and dashed); the label of every line names its class, so
+colour is never the only cue. A wired pin is filled in the colour of its class, a pin without a
+wire is hollow, and beside each wired pin (or pin with a stated role) a letter names its class
+(`class_mark`: P, R, S, SH, ?; A11Y-04). A legend in columns names the classes and the letters.
+A connector without face rows says so ("Pin face: rows not given"); nothing guesses rows. The
+picture is laid out for the room of the page (`hds.overview.layout(aspect=)`, with the height of
+its legend), so it fills the sheet in height and width (VIS4-07); the sheet is A3 or another of
+`OVERVIEW_PAPERS` (A0 to A4, `export --overview-pdf --paper`). The labels of the lines are drawn
+after all their backgrounds (VIS4-06).
 
 The page is drawn with the shapes and the painter of the block diagram (`hds.block_outputs`:
 `Drawing`, `raster`) and written by its PDF writer (`drawing_page`, `pdf_document`): a picture
@@ -89,8 +94,8 @@ if TYPE_CHECKING:
     from hds.adapter import HarnessView
 
 # The colours of the role classes on paper: the bench convention (power red, return and ground
-# black, signals green), shield and unknown grey; unknown lines are dashed. The label of each line
-# names its class too (colour is never the only cue).
+# black, signals green), shield grey, unknown indigo; unknown lines are dashed. The label of each
+# line names its class too (colour is never the only cue).
 CLASS_COLOURS = {
     POWER: "#C8102E",
     RETURN: "#16181D",

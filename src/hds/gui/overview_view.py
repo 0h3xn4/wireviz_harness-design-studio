@@ -9,7 +9,8 @@ its connector label (R100) and the item number of *used Connectors*, the joints 
 circles, the wires between the same two ends grouped by role class into one line `7 x power`
 with its signals under it, labelled beside each box it reaches, coloured by class (theme tokens
 `class.*`: power red, return black (the ink in the dark theme), signal green, shield grey,
-unknown grey and dashed; the label names the class, so colour is never the only cue).
+unknown indigo (violet in the dark theme) and dashed; the label names the class, so colour is
+never the only cue).
 
 - Click a line (or its label): its wires are selected in the store, so the Wires tab and the
   canvas show them selected. Click a box or a joint: the connector is selected, and the Inspector

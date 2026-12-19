@@ -24,7 +24,7 @@ splices, read as a class: `power` is *power*; `return`, `ground` and `signal_gro
 classes of more than one kind takes the first of power, return, shield, signal; a net with no
 stated role is *unknown*. A shield wire (WireViz wire `s`) is *shield*. So one net keeps one
 class (and one colour) along its whole path, through every joint. The classes colour the picture
-(power red, return black, signal green, shield grey, unknown grey and dashed) and are always
+(power red, return black, signal green, shield grey, unknown indigo and dashed) and are always
 named in the label, so colour is never the only cue. **The signal of a wire** is the pin label
 (WireViz `pinlabels`) of its end on a connector that is not a splice, the from end first, else
 the label of a splice end, else none.
@@ -33,12 +33,17 @@ the label of a splice end, else none.
 two ends of the 5.3 harness sheet, `hds.harness_sides`: the inputs of a solder joint near, its
 outputs far, or the sidecar `plan_side`), the joints in a middle column ordered by the mean place
 of the boxes they reach, the far boxes ordered by the mean place of the near boxes they reach
-with one weight per wire (fewer crossings), the ports of each box ordered by the place of the
-far end. The lines run at right angles in channels between the columns; each line has its label
+with one weight per wire (fewer crossings), the ports of each box ordered by the ports at the
+other ends (`_Builder.place_ports`), the vertical runs of each gap ordered by their crossings
+(`channel_order`). The lines run at right angles in channels between the columns; a line that
+does not enter a joint keeps a joint radius clear of the joint column, and a joint port takes the
+height of the box port at its other end when that lies in its circle. Each line has its label
 beside every box it leaves or enters (both ends of a line between two boxes; the box end of a
 line to a joint). A line from the near end to the far end that would cross a joint goes round
-below the joints. `layout(..., aspect=)` widens the channels until the picture has the shape of
-the page, so that the PDF fills its sheet. The same harness always gives the same places."""
+below the joints. `layout(..., aspect=)` lays the picture out for the room of the page (more room
+between the lines and the boxes, or wider gaps between the columns, and the pin faces beside or
+under the boxes), so that the PDF fills its sheet. The same harness always gives the same
+places. Each pin of a face carries the letter of its class (`CLASS_MARKS`, A11Y-04)."""
 
 from __future__ import annotations
 
