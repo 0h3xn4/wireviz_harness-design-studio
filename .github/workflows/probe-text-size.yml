@@ -37,8 +37,8 @@ jobs:
         run: |
           $probe = ".github/probe/text_size_probe.py"
           function UiSettings {
-            $null = [Windows.UI.ViewManagement.UISettings, Windows.UI.ViewManagement, ContentType = WindowsRuntime]
-            "UISettings.TextScaleFactor = " + (New-Object Windows.UI.ViewManagement.UISettings).TextScaleFactor
+            # WinRT types load only in Windows PowerShell 5.1, not in pwsh 7
+            powershell.exe -NoProfile -Command '$null = [Windows.UI.ViewManagement.UISettings, Windows.UI.ViewManagement, ContentType = WindowsRuntime]; "UISettings.TextScaleFactor = " + (New-Object Windows.UI.ViewManagement.UISettings).TextScaleFactor'
           }
           function SetFactor([int]$v) {
             python -c "import sys; sys.path.insert(0, '.github/probe'); import text_size_probe as p; p.set_factor($v)"
