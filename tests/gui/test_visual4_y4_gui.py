@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from conftest import make_active  # the conftest of tests/gui (its folder is on sys.path)
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication, QLineEdit, QVBoxLayout, QWidget
@@ -101,6 +102,7 @@ def test_the_overview_walks_by_keyboard_and_enter_selects(qtbot: Any, store: Doc
     _pump()
     messages: list[str] = []
     store.message.connect(messages.append)
+    make_active(qtbot, host)  # an X server gives the focus to the active window only
     before.setFocus()
     qtbot.waitUntil(before.hasFocus)
     qtbot.keyClick(before, Qt.Key.Key_Tab)
@@ -198,6 +200,7 @@ def test_the_pin_face_walks_by_keyboard(qtbot: Any, store: DocStore, show: str) 
     assert picture.focusPolicy() == Qt.FocusPolicy.StrongFocus
     messages: list[str] = []
     store.message.connect(messages.append)
+    make_active(qtbot, inspector)  # an X server gives the focus to the active window only
     picture.setFocus()
     qtbot.waitUntil(picture.hasFocus)
     assert picture.current == "1"  # the first pin; with a pin selected, that pin
