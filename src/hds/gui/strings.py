@@ -162,6 +162,34 @@ CANVAS: Final = "Harness canvas"
 CANVAS_CONTENT: Final = "{connectors} connectors, {splices} splices and {wires} wires."
 CANVAS_EMPTY: Final = "The harness is empty."
 CANVAS_FILTERED: Final = " Show: {what}."
+# what is selected, in front of the accessible description of the canvas (A11Y-03, R109)
+CANVAS_SELECTED: Final = "Selected: {what}. "
+CANVAS_SELECTED_MANY: Final = "{what}. "  # "2 connectors, 1 wire selected. "
+CANVAS_SELECTED_ONE: Final = {
+    "conn": "connector {name}",
+    "splice": "splice or joint {name}",
+    "wire": "wire {name}",
+    "pin": "pin {name}",
+    "cable": "cable {name}",
+}
+# the keyboard of the Harness tab (R109): where each stop of Tab stands
+HKEY_SIDES: Final = {"near": "near end", "middle": "splices and joints", "far": "far end"}
+HKEY_NOT_WIRED: Final = "no wires"
+HKEY_WALKED: Final = (
+    "{name} ({at} of {of}, {side}): Enter goes to its fields in the Inspector, the arrow keys "
+    "move it."
+)
+HKEY_LEFT_LAST: Final = (
+    "{name} is the last connector: Tab moved on from the canvas. Shift+Tab comes back; Esc, "
+    "then Tab starts again at the first."
+)
+HKEY_LEFT_FIRST: Final = (
+    "{name} is the first connector: Shift+Tab moved on from the canvas. Tab comes back; Esc, "
+    "then Shift+Tab starts again at the last."
+)
+HKEY_NUDGED: Final = "Moved {what}: {where} (steps of {step}). One Ctrl+Z takes the whole run back."
+HKEY_NUDGE_MANY: Final = "{n} blocks"
+HKEY_NOTHING_TO_EDIT: Final = "The Inspector has no field for this selection."
 INLINE_PIN: Final = "Pin name of {cid}:{pin}"
 INLINE_SIGNAL: Final = "Signal of {cid}:{pin}"
 WIRES_TABLE: Final = "Wires"
@@ -258,6 +286,18 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     ),
     "delete": ("Delete", ""),
     "select_all": ("Select all", ""),
+    "next_connector": (
+        "Next connector",
+        "Select the next connector, splice or joint of the Harness tab: the near end first, then "
+        "the splices and joints, then the far end, each top to bottom (Enter: to its fields in "
+        "the Inspector, Esc there: back to the canvas; the arrow keys move the selection, "
+        "Shift+arrow five steps). After the last one, Tab moves on from the canvas",
+    ),
+    "previous_connector": (
+        "Previous connector",
+        "Select the connector before, in the same order as Next connector; before the first "
+        "one, Shift+Tab moves on from the canvas",
+    ),
     "zoom_in": ("Zoom in", "Make the harness larger (also Ctrl+wheel)"),
     "zoom_out": ("Zoom out", "Make the harness smaller (also Ctrl+wheel)"),
     "fit": ("Fit to window", "Show the whole harness"),

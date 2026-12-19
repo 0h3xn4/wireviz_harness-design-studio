@@ -470,6 +470,8 @@ class EditCommands(ProjectCommands):
             self.harness_page.setCurrentWidget(self.overview if on else self.canvas)
             (self.overview if on else self.canvas).setFocus(Qt.FocusReason.OtherFocusReason)
         self.filter_box.setVisible(not self.store.is_empty and not on)
+        for key in ("next_connector", "previous_connector"):  # Tab walks the canvas only (R109)
+            self.actions_[key].setEnabled(not on and bool(self.store.doc.connectors))
         if on and self.store.is_empty:  # no line to click on the start card (VIS4-23)
             self.show_message(S.OVERVIEW_NO_HARNESS)
         else:
@@ -491,11 +493,13 @@ class EditCommands(ProjectCommands):
         """Edit > Undo, with what was undone in the status bar (UX-CANVAS-07); on the System
         tab the undo of the diagram. What the step changed is selected again (and brought into
         view)."""
+        self.store.finish_pending()  # a run of arrow keys is a step of its own first (R109)
         self.undo_on(self._undo_stack())
 
     def redo(self) -> None:
         """Edit > Redo, with what was done again in the status bar (UX-CANVAS-07); on the System
         tab the redo of the diagram."""
+        self.store.finish_pending()
         self.redo_on(self._undo_stack())
 
     def _reveal_restored(self, ids: list[str]) -> None:

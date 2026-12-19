@@ -17,6 +17,10 @@ columns, as the connection overview places its boxes.
 - The near blocks stand flush right and the far blocks flush left, so that the wires leave and
   enter the columns at one line; the channels between the columns are `CHANNEL` wide.
 
+`walk_order` is the order that Tab walks the blocks (R109): the columns of Arrange, near,
+middle, far, each top to bottom as the blocks stand on the canvas now (left to right on one
+height), so that the walk follows Arrange and a block moved by hand where it is drawn.
+
 It imports no Qt: the canvas gives the size of each block. It reads the document in the editor
 (the unsaved edits too) through a light view with what `harness_sides` reads, so that a harness
 of 20,000 wires is arranged without a WireViz parse (REQ-PERF-01). It writes nothing; the canvas
@@ -155,4 +159,29 @@ def arrange(doc: HarnessDoc, sizes: Mapping[str, Size]) -> dict[str, tuple[float
     return out
 
 
-__all__ = ["CHANNEL", "ROW_GAP", "DocumentSides", "arrange", "columns"]
+SIDES = ("near", "middle", "far")  # the columns of Arrange, left to right
+
+
+def walk_order(
+    cols: tuple[list[str], list[str], list[str]], places: Mapping[str, tuple[float, float]]
+) -> list[tuple[str, str | None]]:
+    """The stops of Tab on the Harness tab (R109): (connector, column) for each connector of
+    `places` (its top left corner now), the columns `cols` (`columns`) in the order near,
+    middle, far, each top to bottom and then left to right; a connector that no column holds
+    comes last, with the column None."""
+    out: list[tuple[str, str | None]] = []
+    seen: set[str] = set()
+
+    def by_place(cid: str) -> tuple[float, float, str]:
+        x, y = places[cid]
+        return (y, x, cid)
+
+    for side, ids in zip(SIDES, cols, strict=True):
+        here = sorted((c for c in ids if c in places and c not in seen), key=by_place)
+        seen.update(here)
+        out += [(c, side) for c in here]
+    rest = sorted((c for c in places if c not in seen), key=by_place)
+    return out + [(c, None) for c in rest]
+
+
+__all__ = ["CHANNEL", "ROW_GAP", "SIDES", "DocumentSides", "arrange", "columns", "walk_order"]
