@@ -79,13 +79,13 @@ ALWAYS = {
     "voltage-drop",  # each wire is judged alone
     "bundle-current",  # the factor L of partially loaded bundles is not applied
 }
+# no wired pin of role power: no net is checked for a short of power to return (R104 TPL-02)
+NO_POWER = {"power-return-short"}
 NOT_CHECKED = {
     **{p.stem: ALWAYS for p in HARNESSES},
-    "W107": ALWAYS | {"power-return-adjacent"},  # no power, return or ground pin
-    # the signal names are not compared through the solder joint S1 (the sense line joins +SA)
-    "W201": ALWAYS | {"wire-signal-mismatch"},
-    "W206": ALWAYS | {"wire-signal-mismatch"},  # the grounds go through the splice SP1
-    "W207": ALWAYS | {"connector-voltage", "wire-voltage", "power-return-adjacent"},
+    **{n: ALWAYS | NO_POWER for n in ("W104", "W105", "W106", "W204", "W205", "W206")},
+    "W107": ALWAYS | NO_POWER | {"power-return-adjacent"},  # no power, return or ground pin
+    "W207": ALWAYS | NO_POWER | {"connector-voltage", "wire-voltage", "power-return-adjacent"},
 }
 OWN_TYPES = {
     # the units by kind with a picture each (R36); egse: the shipped type with a picture
@@ -121,7 +121,11 @@ HIDDEN = {
 }
 # The findings that a harness waives on purpose (sidecar waivers, with the text accepted): the
 # bench debug lead uses lab-only parts.
-WAIVED = {"W206": [("part-unapproved", "FS-IDC10-F"), ("part-unapproved", "FS-RIB28")]}
+WAIVED = {
+    "W206": [("part-unapproved", "FS-IDC10-F"), ("part-unapproved", "FS-RIB28")],
+    # the remote sense line joins +SA at the solder joint S1 on purpose (R104 TPL-02)
+    "W201": [("wire-signal-mismatch", "S1")],
+}
 
 needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz dot is missing")
 

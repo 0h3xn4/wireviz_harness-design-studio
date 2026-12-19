@@ -110,7 +110,7 @@
     ["Open warnings", 5.0, "see the sheet Review"],
     ["Waived warnings", 0.0],
     ["Waivers without effect", 0.0],
-    ["Not checked", 31.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/parts.json: 1; config/segregation.json: 3; sidecar data: 13; other: 11; see the sheet Review"]
+    ["Not checked", 32.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/parts.json: 1; config/segregation.json: 3; sidecar data: 14; other: 11; see the sheet Review"]
   ],
   "Production": [
     ["power · Production"],
@@ -212,6 +212,7 @@
     ["warning", "J2", "level-missing", "", "J2: pins 1 and 2 have a wire but no level in the sidecar (pins.J2.<pin>.level)"],
     ["not checked", "", "signal-unshielded", "", "config/emc.json does not exist"],
     ["not checked", "", "level-conflict", "", "config/segregation.json does not exist"],
+    ["not checked", "", "power-return-short", "", "No pin with a wire has the role power (sidecar pins.<connector>.<pin>.role), so no net was checked for a short of power to return"],
     ["not checked", "", "wire-direction", "", "Directions were not checked for 2 net(s) (first: wire W1:1): a pin at an end has no stated direction and its signal name says none"],
     ["not checked", "", "current-over-contact", "ECSS-Q-ST-30-11_0140050", "No pin states a current (sidecar pins.<connector>.<pin>.current_a)"],
     ["not checked", "", "current-over-wire", "ECSS-Q-ST-30-11_0140217", "No pin at a wire end states a current, so no wire current is known"],

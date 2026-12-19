@@ -21,7 +21,7 @@ FIX = Path(__file__).parent / "fixtures"
 
 RULE_IDS = [
     "pin-shared", "pin-shared-mark", "mate-mismatch", "pair-untwisted", "signal-unshielded",
-    "level-conflict",
+    "level-conflict", "power-return-short",
     "wire-direction", "wire-signal-mismatch", "wire-end-open", "current-over-contact",
     "current-over-wire", "voltage-drop",
     "current-unbalanced", "shield-wrong-end",
@@ -138,6 +138,7 @@ def test_the_report_is_json_ready_and_stable(tmp_path: Path) -> None:
         "ok",
         "counts",
         "findings",
+        "groups",
         "waived",
         "ignored_waivers",
         "not_checked",

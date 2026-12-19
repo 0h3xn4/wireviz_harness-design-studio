@@ -1,4 +1,4 @@
-Design rule check of power: 0 error(s), 5 warning(s), 0 waived, 31 not checked. No open error.
+Design rule check of power: 0 error(s), 5 warning(s), 0 waived, 32 not checked. No open error.
 
 Findings:
   WARNING part-number-missing J1: J1 has no part number: no WireViz pn or mpn, and no part_id in the sidecar
@@ -14,6 +14,7 @@ How to fix (the tool changes nothing; a person makes the change):
 Not checked (silence here is not a pass):
   signal-unshielded: config/emc.json does not exist
   level-conflict: config/segregation.json does not exist
+  power-return-short: No pin with a wire has the role power (sidecar pins.<connector>.<pin>.role), so no net was checked for a short of power to return
   wire-direction: Directions were not checked for 2 net(s) (first: wire W1:1): a pin at an end has no stated direction and its signal name says none
   current-over-contact [ECSS-Q-ST-30-11_0140050]: No pin states a current (sidecar pins.<connector>.<pin>.current_a)
   current-over-wire [ECSS-Q-ST-30-11_0140217]: No pin at a wire end states a current, so no wire current is known

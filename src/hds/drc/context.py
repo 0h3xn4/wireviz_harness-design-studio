@@ -76,10 +76,12 @@ class Out:
     hits: list[Finding] = field(default_factory=list)
     skips: list[NotChecked] = field(default_factory=list)
 
-    def hit(self, target: str, message: str, severity: str | None = None) -> None:
+    def hit(self, target: str, message: str, severity: str | None = None, group: str = "") -> None:
+        """A finding on `target`; `group` (a part ID, a connector) is what the report groups the
+        findings of the rule by (R104 TPL-06), "" for the rule only."""
         sev: Severity = "error" if (severity or self.rule.severity) == "error" else "warning"
         r = self.rule
-        self.hits.append(Finding(r.id, sev, target, message, r.requirement, fix=r.fix))
+        self.hits.append(Finding(r.id, sev, target, message, r.requirement, fix=r.fix, group=group))
 
     def skip(self, reason: str) -> None:
         n = NotChecked(self.rule.id, self.rule.requirement, reason)
@@ -151,11 +153,13 @@ Node = tuple[str, str]  # (connector, pin)
 @dataclass(frozen=True)
 class Net:
     """Wires joined at pins and splices. `ends` are the pins not on a splice, in order; `loose`
-    is True when a wire of the net ends on no connector."""
+    is True when a wire of the net ends on no connector; `splices` are the splices and joints
+    that the net runs through, in order."""
 
     wires: tuple[str, ...]
     ends: tuple[Node, ...]
     loose: bool
+    splices: tuple[str, ...] = ()
 
 
 # ---- directions from signal names ----
@@ -479,7 +483,8 @@ class Ctx:
                 key=lambda e: (natural_key(e[0]), natural_key(e[1])),
             )
             loose = any(n.startswith("loose:") for n in nodes)
-            nets.append(Net(ids, tuple(ends), loose))
+            splices = sorted((n[7:] for n in nodes if n.startswith("splice:")), key=natural_key)
+            nets.append(Net(ids, tuple(ends), loose, tuple(splices)))
         self._nets = sorted(nets, key=lambda n: natural_key(n.wires[0]))
         return self._nets
 

@@ -111,7 +111,7 @@ Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.m
 The text report has these parts:
 
 1. A summary line: the number of errors, warnings, waived findings and not-checked items.
-2. `Findings`: each open finding with its severity, rule ID, target, text and requirement ID.
+2. `Findings`: each open finding with its severity, rule ID, target, text and requirement ID. The errors come first, then the warnings of the design rules, then the warnings of the review of the plan data (`part-number-missing`, `part-generic`, `level-missing`, `wire-colour`, `pigtail-colour`, `part-unused`, `length-missing`, `gauge-unit-missing`, `wireviz-warning`). More than 5 warnings of one rule and one part or connector (`part-generic` by its generic part, `pigtail-colour` by its connector, any other rule as a whole) are one line: the count, the first 3 targets and the text of the first finding, for example `WARNING length-missing: 115 findings on W1, W2, W3 and 112 more; the first: ...`. The JSON report and the Check window list each finding; a waiver still names one target.
 3. `How to fix`: for each rule with an open finding, what a person changes by hand. The tool changes nothing.
 4. `Waived`: each waived warning with the reason of its waiver.
 5. `Waivers without effect`: each waiver that matches no finding, or that names an error.
@@ -119,7 +119,7 @@ The text report has these parts:
 7. `Config files`: only with a config folder (`--config` or `config` next to the harness). The harness kind of the sidecar and, for each config file, the file that the rules used: the file of the kind folder (`kinds/FM/derating.json (kind FM)`), the base file (`emc.json (base)`) or `none`. See [Config files of a harness kind](META_FORMAT.md#config-files-of-a-harness-kind).
 8. `Made by`: the Harness Design Studio version and the WireViz version. Then `Inputs (SHA-256)`: the name and the SHA-256 hash of each input file. See [Provenance](#provenance).
 
-The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings` (each with `rule_id`, `severity`, `target`, `message`, `requirement` and `fix`, the text on how to fix it), `waived`, `ignored_waivers`, `not_checked`, `rules` (the status `pass`, `fail` or `not_checked` of each rule), `config` (only with a config folder: `kind` and `files`, the file used for each config file or `null`) and `provenance` (`tool`, `tool_version`, `wireviz_version` and `inputs`).
+The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings` (each with `rule_id`, `severity`, `target`, `message`, `requirement` and `fix`, the text on how to fix it; `group`, the part or connector the report groups it by, when the rule gives one), `groups` (the findings by severity, rule and group, in the order of the text report: `severity`, `rule_id`, `group`, `count` and `targets`, all targets of the group), `waived`, `ignored_waivers`, `not_checked`, `rules` (the status `pass`, `fail` or `not_checked` of each rule), `config` (only with a config folder: `kind` and `files`, the file used for each config file or `null`) and `provenance` (`tool`, `tool_version`, `wireviz_version` and `inputs`).
 
 Exit code: `0` when no open error remains. Warnings and not-checked rules do not change the exit code. `1` when an open error remains, or when a file cannot be read. With `--release`: `0` when no release blocker is open, else `1`.
 

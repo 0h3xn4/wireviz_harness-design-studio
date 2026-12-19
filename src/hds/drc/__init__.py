@@ -46,7 +46,17 @@ from .library_rules import (
     side_hash,
 )
 from .release import WAIVER_RULES, Blocker, ReleaseCheck, release_check
-from .report import DrcReport, Finding, IgnoredWaiver, NotChecked, RuleStatus, apply_waivers
+from .report import (
+    FIRST_TARGETS,
+    DrcReport,
+    Finding,
+    FindingGroup,
+    IgnoredWaiver,
+    NotChecked,
+    RuleStatus,
+    apply_waivers,
+    finding_groups,
+)
 from .req_rules import REQ_RULES, items_with_reqs
 from .review_rules import REVIEW_RULES
 from .rules import RULES as _CONNECTOR_RULES
@@ -109,7 +119,12 @@ def run_drc(view: HarnessView) -> DrcReport:
     of each input file (`hds.provenance.stamp`). A waiver of the release check (a placeholder
     config file, `hds.drc.release`) is no rule waiver: the release check reads it."""
     ctx = Ctx(view)
-    report = DrcReport(harness=view.name, provenance=stamp(view), config=config_record(view.config))
+    report = DrcReport(
+        harness=view.name,
+        provenance=stamp(view),
+        config=config_record(view.config),
+        review_rules=tuple(r.id for r in REVIEW_RULES),
+    )
     found: list[Finding] = []
     for r in RULES:
         out = r.run(ctx)
@@ -134,10 +149,12 @@ def run_drc(view: HarnessView) -> DrcReport:
 
 __all__ = [
     "ANALYSES",
+    "FIRST_TARGETS",
     "Blocker",
     "RULES",
     "DrcReport",
     "Finding",
+    "FindingGroup",
     "IgnoredWaiver",
     "NotChecked",
     "PART_ATTRS",
@@ -153,6 +170,7 @@ __all__ = [
     "changed_side",
     "differences",
     "ends_text",
+    "finding_groups",
     "chain_mates",
     "chain_views",
     "mated_devices",

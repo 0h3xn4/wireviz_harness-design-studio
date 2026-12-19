@@ -110,7 +110,9 @@ Some rules stay *not checked* in a clean harness, and the rule report says why. 
 - `emc-class-split`, `bundle-separation`, `multipactor` and `thermal-analysis`: they compare all harnesses between two units, or need routing, RF or thermal analyses outside the tool.
 - `voltage-drop` and `bundle-current`: notes on the method. Each wire is judged alone, and the factor L of a partially loaded bundle is not applied (the conservative check).
 - `power-return-adjacent` (W107, W207), `connector-voltage` and `wire-voltage` (W207): the SpaceWire and RF connectors have no power, return or ground pin, and an RF level is no voltage.
-- `wire-signal-mismatch` (W201, W206): the names of the pins are not compared through the joint `S1` and the splice `SP1`.
+- `power-return-short` (W104 to W107, W204 to W207): no wired pin of these harnesses has the role `power`, so no net is checked for a short of power to return.
+
+W201 waives one warning on purpose: `wire-signal-mismatch` on the joint `S1`, where the remote sense line `SENSE_SA` joins `+SA` (the names of a net through a joint are compared, and these two differ by design).
 
 Every pin states its current (the signal currents are fictitious too), every wire end its strip length and every part its mass, so the harness plans have no value to fill in for manufacture. The sheet *Cover* takes the document number, release, company and contact from `config/plan.json` (the Bench harnesses from `config/kinds/Bench/plan.json`, with their own document numbers `FS-EGSE-<harness>-<revision>`), and each sheet `CON_` takes the type and gender of the box connector from the library device (`box_type`, `box_gender`). No cell of a plan reads *to fill in*.
 

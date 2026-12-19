@@ -1218,6 +1218,13 @@ harness(
     contact_override={"SAS_OUT": "FS-FER075"},
     # the bench plans this cable from the simulator: its end is near, as the inputs of S1 say
     plan_sides={"SAS_OUT": "near"},
+    waivers=[
+        (
+            "wire-signal-mismatch",
+            "S1",
+            "The remote sense line is joined to +SA at the solder joint S1 on purpose (EXAMPLE)",
+        ),
+    ],
     layout={"SAS_OUT": (40, 80), "S1": (420, 60), "PCDU_J7": (700, 80)},
 )
 harness(
@@ -1646,14 +1653,14 @@ def harness_files(h: dict[Any, Any]) -> tuple[str, dict[Any, Any]]:
     if h.get("waivers"):
         meta["waivers"] = [
             {
-                "rule_id": "part-unapproved",
-                "target": pid,
+                "rule_id": rule,
+                "target": target,
                 "reason": reason,
-                "finding": FINDINGS.get((h["name"], pid)),
+                "finding": FINDINGS.get((h["name"], rule, target)),
                 "waived_by": "EXAMPLE AIT lead",
                 "waived_on": "2026-12-16",
             }
-            for pid, reason in h["waivers"]
+            for rule, target, reason in waiver_rows(h)
         ]
         for w in meta["waivers"]:
             if w["finding"] is None:
@@ -1665,7 +1672,16 @@ def harness_files(h: dict[Any, Any]) -> tuple[str, dict[Any, Any]]:
 
 FINDINGS: dict[
     Any, Any
-] = {}  # (harness, part) -> the text of the waived finding (filled in by a first run)
+] = {}  # (harness, rule, target) -> the text of the waived finding (filled in by a first run)
+
+
+def waiver_rows(h: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """The waivers of a harness as (rule, target, reason): an entry (part, reason) waives
+    part-unapproved of the part; an entry (rule, target, reason) any warning."""
+    return [
+        ("part-unapproved", w[0], w[1]) if len(w) == 2 else (w[0], w[1], w[2])
+        for w in h.get("waivers") or []
+    ]
 
 
 PIN_ORDER = (
@@ -2114,9 +2130,10 @@ def waived_findings() -> dict[Any, Any]:
             continue
         view = load_harness(OUT / f"{h['name']}.yml", None, CFG)
         report = run_drc(view)
+        wanted = {(rule, target) for rule, target, _reason in waiver_rows(h)}
         for f in [*report.findings, *report.waived]:
-            if f.rule_id == "part-unapproved":
-                out[(h["name"], f.target)] = f.message
+            if (f.rule_id, f.target) in wanted:
+                out[(h["name"], f.rule_id, f.target)] = f.message
     return out
 
 

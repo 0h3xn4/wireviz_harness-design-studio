@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 7,
     "waived": 0,
-    "not_checked": 43
+    "not_checked": 42
   },
   "findings": [
     {
@@ -65,6 +65,39 @@
       "fix": "Enter the level of the pin in the sidecar (pins.<connector>.<pin>.level), for example from the ICD of the device."
     }
   ],
+  "groups": [
+    {
+      "severity": "warning",
+      "rule_id": "splice-undefined",
+      "group": "",
+      "count": 1,
+      "targets": [
+        "S1"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule_id": "part-number-missing",
+      "group": "",
+      "count": 4,
+      "targets": [
+        "C1",
+        "J2",
+        "W2",
+        "W3"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule_id": "level-missing",
+      "group": "",
+      "count": 2,
+      "targets": [
+        "J1",
+        "J2"
+      ]
+    }
+  ],
   "waived": [],
   "ignored_waivers": [
     {
@@ -99,11 +132,6 @@
       "rule_id": "wire-direction",
       "requirement": "",
       "reason": "Directions were not checked for 1 net(s) with an open wire end or fewer than two pins at its ends (first: wire W3:1)"
-    },
-    {
-      "rule_id": "wire-signal-mismatch",
-      "requirement": "",
-      "reason": "Signal names were not compared for 1 wire(s) that end on a splice or a joint (first: W3:1): the pins beyond the splice are not compared"
     },
     {
       "rule_id": "current-over-contact",
@@ -323,6 +351,11 @@
       "status": "not_checked"
     },
     {
+      "rule_id": "power-return-short",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "wire-direction",
       "requirement": "",
       "status": "not_checked"
@@ -330,7 +363,7 @@
     {
       "rule_id": "wire-signal-mismatch",
       "requirement": "",
-      "status": "not_checked"
+      "status": "pass"
     },
     {
       "rule_id": "wire-end-open",

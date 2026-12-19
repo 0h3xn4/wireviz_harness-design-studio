@@ -80,6 +80,14 @@ wires:
   W2:
     '1': {part_id: FS-W075, label: W201-W2-1, emc_class: PWR, strip_a_mm: 3.0, strip_b_mm: 4.0}
     '2': {part_id: FS-W075, label: W201-W2-2, emc_class: PWR, strip_a_mm: 3.0, strip_b_mm: 4.0}
+waivers:
+- rule_id: wire-signal-mismatch
+  target: S1
+  reason: The remote sense line is joined to +SA at the solder joint S1 on purpose (EXAMPLE)
+  finding: 'The net through joint S1 joins box pins whose names are neither the same nor the two ends
+    of one line: +SA (PCDU_J7:1, PCDU_J7:5 and SAS_OUT:1); SENSE_SA (SAS_OUT:2)'
+  waived_by: EXAMPLE AIT lead
+  waived_on: '2026-12-16'
 layout:
   SAS_OUT:
     x: 40
