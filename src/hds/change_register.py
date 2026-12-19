@@ -128,7 +128,6 @@ def suggest_from_git(yml: Path, rev: str, now: HarnessView) -> str:
     return suggest_text(diff_views(old, now, f"{rev}:{yml.name}", "now"), rev)
 
 
-
 _FIELD_PATH = re.compile(r"changes\[\d+\]\.(\w+)")
 #: the argument of `changes --add` that gives each field, for a refused value
 OPTION_OF = {
@@ -185,6 +184,7 @@ def add_change(
         ) from exc
     doc.meta.changes = new
     return new[-1], doc.save_sidecar(yml)
+
 
 __all__ = [
     "COLUMNS",
