@@ -83,6 +83,7 @@ hds = [
     "examples/flatsat/config/icons/*.svg",
     "examples/flatsat/library/*.yml", "examples/flatsat/library/*.yaml",
     "examples/flatsat/logo/*.png", "examples/flatsat/inputs/*.csv", "examples/flatsat/inputs/*.net",
+    "examples/flatsat/inputs/*.ods",
     "examples/flatsat/inputs/tool-format/*.yaml",
     "examples/flatsat/inputs/tool-format/templates/*.yaml",
     # the user manual inside the program (hds.manual): copies of docs/, made by tools/components.py

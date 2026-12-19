@@ -4,6 +4,10 @@
     {
       "file": "parts-list.csv",
       "sha256": "206e265537c0d621a179a2e9151d5aa82a3f8d58c50fcf350a52221c751e2aba"
+    },
+    {
+      "file": "materials-list.ods",
+      "sha256": "1f20422138ec92e81b44c8e29ff9ddc864f375c889deef824faa472ef5e3ab2e"
     }
   ],
   "_library": {
@@ -28,6 +32,7 @@
       "description": "EXAMPLE: the Micro-D and SpaceWire Micro-D connectors of the flatsat"
     }
   },
+  "generic_without_part_number": true,
   "parts": {
     "FS-3W3-F": {
       "category": "connector",
@@ -251,6 +256,26 @@
         "contact_current_a": 12.0,
         "max_temp_c": 125.0
       }
+    },
+    "FS-GEN-MD09-F": {
+      "category": "connector",
+      "description": "Micro-D 9 socket, generic (EXAMPLE)",
+      "generic": true
+    },
+    "FS-GEN-MD15-F": {
+      "category": "connector",
+      "description": "Micro-D 15 socket, generic (EXAMPLE)",
+      "generic": true
+    },
+    "FS-GEN-W24-BK": {
+      "category": "wire",
+      "description": "Wire AWG24 black, generic (EXAMPLE)",
+      "generic": true
+    },
+    "FS-GEN-W24-RD": {
+      "category": "wire",
+      "description": "Wire AWG24 red, generic (EXAMPLE)",
+      "generic": true
     },
     "FS-IDC10-F": {
       "category": "connector",
