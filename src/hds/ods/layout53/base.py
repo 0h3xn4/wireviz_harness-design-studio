@@ -213,7 +213,8 @@ LEGEND = (
     "empty box marks nothing. LibreOffice reads the text as typed; Excel reads *, ? and ~ as "
     "wildcards.",
     "The change register lists the revisions of the WireViz metadata of this harness "
-    "(metadata: revisions); it is not typed into this file.",
+    "(metadata: revisions) and the sub-versions of its change register (Design > Change "
+    "register… in the Workbench); it is not typed into this file.",
     "A value that the harness, the sidecar and the config do not hold reads to fill in; nothing "
     "is invented. The data of the 5.3 plan that the harness does not hold (backshells) "
     "is not shown. The team notes (plan.json notes) and the table of each pigtail colour code "
