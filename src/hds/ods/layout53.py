@@ -898,6 +898,7 @@ class _HarnessSheet:
         self.box = boxes(view)
         self.cons = cons
         self.sides = plan_sides(view)
+        self.heads: dict[str, tuple[Value, Style, str]] = {}  # head_label per connector
         self.splices = {c.id for c in view.connectors() if c.is_splice}
         wires = sorted(view.wires(), key=_wire_key)
         self.wires = wires
@@ -1357,7 +1358,13 @@ class _HarnessSheet:
         the connector label of the plan (R100), as on Labels and the canvas; else TYPE
         [HARNESS:DEVICE:CONNECTOR] as in 5.3 (a formula over its CON sheet); else TYPE
         [HARNESS:ID]. A near block has it over the harness side, and each far connector over
-        its far pin column (R111)."""
+        its far pin column (R111). Worked out once per connector: a far connector heads one column
+        in every block, and the label reads all the wires."""
+        if c.id not in self.heads:
+            self.heads[c.id] = self._head_label(c)
+        return self.heads[c.id]
+
+    def _head_label(self, c: ConnectorView) -> tuple[Value, Style, str]:
         view, box, con = self.view, self.box.get(c.id), self.con_of(c)
         ctype = connector_type(c)
         label = connector_label(view, c)

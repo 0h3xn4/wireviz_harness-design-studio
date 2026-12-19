@@ -916,6 +916,7 @@ class _HarnessSheet:
         overview: str | None = None,
     ) -> None:
         self.view, self.name, self.mates, self.cons = view, name, mates, cons
+        self.labels: dict[str, str] = {}
         self.overview = overview
         self.e = Expect(name, landscape=True, heading=(5, 8))
         self.splices = {c.id for c in view.connectors() if c.is_splice}
@@ -1356,7 +1357,9 @@ class _HarnessSheet:
         CONNECTOR] as a formula over its CON sheet, else TYPE [HARNESS:ID]."""
         e, view, mate, con = self.e, self.view, self.mates.get(c.id), self.con_of(c)
         typ = " ".join(x for x in (c.type, c.subtype) if x) or TO_FILL
-        label = label_of(view, c)
+        if c.id not in self.labels:  # once per connector: it heads a column in every block
+            self.labels[c.id] = label_of(view, c)
+        label = self.labels[c.id]
         if label:
             e.set(r, col, label)
         elif con is not None and mate is not None:
