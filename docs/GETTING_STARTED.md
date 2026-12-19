@@ -168,6 +168,8 @@ The Workbench writes two files:
 
 The format of the sidecar is in [Sidecar and config format](META_FORMAT.md).
 
+Windows keeps the names CON, PRN, AUX, NUL, COM1 to COM9 and LPT1 to LPT9 for devices, also with an extension (`con.yml`), and does not open a file of such a name. The Workbench and the command line therefore refuse these names for every new file, also on Linux, so that the project opens on every computer: a harness, a library device or part, a new harness made from the block diagram, a harness kind or model (it is also a folder name) and a team standard. The message says why and offers another name (`CON_1.yml`). A file of such a name that was made before still opens and saves.
+
 **Save**, **Save as…**, **Check** and **Export** first take the value that you are still typing in the Inspector or in a cell. If the Workbench refuses that value, the save stops, the message gives the reason, and the file does not change.
 
 Each save keeps the file before as a backup: `demo.yml.bak` and `demo.meta.yaml.bak`. If the disk is full or you cannot write to the folder, the status bar tells you in plain words. The old file then stays as it was.
@@ -910,7 +912,7 @@ A micro-D with a factory pigtail comes with its leads already crimped, each in t
 3. For the wires that were there before, click **Apply pigtail colours** in the Inspector (or right-click the block). One undo step recolours every wire on the connector; the status line says how many wires changed and which.
 4. **Design > Check ECSS rules** warns `pigtail-colour` about a wire whose colour differs: it names the wire, the pin, the colour found, the colour of the code and the code. The *Notes* sheet of the harness plan prints the table of the code (pin and colour in words).
 
-When the bench solders the factory leads to the harness wires at a splice (the wires keep the colours of your team), tick **Pigtail leads spliced** under the Pigtail code. The Check then does not compare the wire colours with the code, **Apply pigtail colours** leaves the wires alone, and the harness sheet of the plan prints the factory colour of each lead in its own column *Pigtail lead* next to the wire colour, so the bench finds the lead by its colour.
+When the bench solders the factory leads to the harness wires at a splice (the wires keep the colours of your team), tick **Pigtail leads spliced** under the Pigtail code. The Check then does not compare the wire colours with the code, **Apply pigtail colours** leaves the wires alone, and the harness sheet of the plan prints the factory colour of each lead in its own column *Pigtail lead* next to the wire colour, so the bench finds the lead by its colour. *Production* and *Cut list* have the same column, the PDF for print lists the leads in a table after the BOM, and *Workmanship* lists the splices of the leads (`pigtail_splice`) with their location to fill in.
 
 `wires --import` fills a missing colour from the code too. The code name stays in the sidecar (`connectors.<c>.pigtail`), the colours in the `.yml`. A connector library entry can carry the code, so that a connector added from it brings it. See [Pigtail colour codes](META_FORMAT.md#pigtail-colour-codes).
 

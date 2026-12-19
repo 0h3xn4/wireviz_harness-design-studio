@@ -65,6 +65,7 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from hds.config import KicadSettings
+from hds.file_names import windows_device
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.cell_table import CellModel, CellTable, put_block
@@ -145,6 +146,8 @@ def valid_name(*texts: str | None) -> str:
     becomes `_` (a board title "OBC board" gives `OBC_board`). Empty when none does."""
     for text in texts:
         name = _NOT_IN_NAME.sub("_", (text or "").strip()).strip("._")
+        if windows_device(name) is not None:  # a board titled "AUX" is not offered as AUX.yml
+            continue
         try:
             return check_name(name)
         except LibraryError:
