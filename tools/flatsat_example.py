@@ -1416,7 +1416,7 @@ def strip_of(ctype: str) -> float:
     return STRIP_BY_TYPE.get(ctype, STRIP[TYPES[ctype][6]])
 
 
-LOGO = "logo/example-logo.svg"  # a neutral placeholder picture, never a real company logo
+LOGO = "logo/example-logo.png"  # a neutral placeholder picture, never a real company logo
 METADATA = {
     "company": f'<img src="{LOGO}" height="40" alt="logo"> EXAMPLE Flatsat Team',
     "description": "A harness of the flatsat example project of Harness Design Studio",
@@ -1852,15 +1852,41 @@ def write_workmanship() -> None:
 
 
 def write_logo() -> None:
-    """A neutral placeholder picture (never a real company logo): Inspector > Logo…"""
-    write(
-        OUT / LOGO,
-        '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40" viewBox="0 0 160 40">\n'
-        '  <rect x="1" y="1" width="158" height="38" fill="#f2f2f2" stroke="#808080"/>\n'
-        '  <text x="80" y="25" font-family="sans-serif" font-size="14" fill="#606060" '
-        'text-anchor="middle">LOGO (EXAMPLE)</text>\n'
-        "</svg>\n",
+    """A neutral placeholder picture (never a real company logo): Inspector > Logo… A grey box
+    with a dark frame, 160 x 40 pixels, as a PNG: the HTML page shows it in its title block and
+    the PDF for print (`export --pdf`, R91) in its title frame. The PNG is written byte by byte
+    with stored (uncompressed) deflate blocks, so every zlib gives the same file."""
+    import struct
+    import zlib
+
+    w, h = 160, 40
+    fill, edge = b"\xf2\xf2\xf2", b"\x80\x80\x80"
+    rows = bytearray()
+    for y in range(h):
+        rows += b"\x00"  # no filter
+        for x in range(w):
+            rows += edge if x < 2 or y < 2 or x >= w - 2 or y >= h - 2 else fill
+    raw = bytes(rows)
+    blocks = bytearray(b"\x78\x01")
+    for at in range(0, len(raw), 65535):
+        part = raw[at : at + 65535]
+        last = 1 if at + 65535 >= len(raw) else 0
+        blocks += struct.pack("<BHH", last, len(part), len(part) ^ 0xFFFF) + part
+    blocks += struct.pack(">I", zlib.adler32(raw))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(kind + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc)
+
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", bytes(blocks))
+        + chunk(b"IEND", b"")
     )
+    (OUT / "logo" / "example-logo.svg").unlink(missing_ok=True)  # the picture before R91
+    (OUT / LOGO).parent.mkdir(parents=True, exist_ok=True)
+    (OUT / LOGO).write_bytes(png)
 
 
 def _label(end: str, pin: Any) -> str:

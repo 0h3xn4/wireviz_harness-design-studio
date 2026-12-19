@@ -24,6 +24,8 @@ not hold it.
    typed interfaces between blocks, with no connectors, pins or wires. The Workbench edits and
    draws it and exports it as SVG and PNG. A harness refers to it only through its sidecar. A
    block diagram never writes wires or pins into a harness.
+   `export --pdf` puts the WireViz picture and BOM rows on a print sheet with an HDS title
+   frame (`src/hds/harness_pdf.py`); it draws nothing of the harness.
 2. **Do not change `src/wireviz`.** It is upstream code. Read it; do not edit it.
    `tests/test_wireviz_core.py` holds the hash of each upstream file and fails on a change.
    Keep the upstream examples (`src/wireviz/build_examples.py`) working.
