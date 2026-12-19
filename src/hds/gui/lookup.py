@@ -406,7 +406,9 @@ def _partner_pass(
 def signal_matches(doc: HarnessDoc, a: str, b: str, naming: Naming | None = None) -> list[Match]:
     """The wires that "Connect by signal names" proposes between connectors `a` and `b`: each
     named pin of `a` with the first free pin of `b` whose signal name is the same, else whose
-    name is the other end of the same line (UART_TX and UART_RX). Then, on the pins still free,
+    name is the other end of the same line (UART_TX and UART_RX); both passes first with a
+    prefix of `naming.json` off at most one end, then with a prefix off each end (R104
+    TPL-15: `RS422_TX` and `UART_RX` when the team lists both). Then, on the pins still free,
     the same two passes with the name of the far device taken off (`partner_rest`; the far
     device is the `mates_device` of the other connector; without it this pass finds nothing);
     a partner name that reads both ways gives two rows that are not sure (`_partner_pass`).
@@ -424,14 +426,16 @@ def signal_matches(doc: HarnessDoc, a: str, b: str, naming: Naming | None = None
             done_a.add(str(ends[a]))
             used.add(str(ends[b]))
     out: list[Match] = []
-    for relation in ("equal", "counterpart"):
+    # a prefix off at most one end first, then off both ends (R104 TPL-15)
+    passes = [(both, rel) for both in (False, True) for rel in ("equal", "counterpart")]
+    for both, relation in passes:
         for pa in doc.pins(a):
             if pa in done_a or not sig_a.get(pa):
                 continue
             for pb in doc.pins(b):
                 if pb in used or not sig_b.get(pb):
                     continue
-                if signal_relation(sig_a[pa], sig_b[pb], naming) == relation:
+                if signal_relation(sig_a[pa], sig_b[pb], naming, both) == relation:
                     used.add(pb)
                     done_a.add(pa)
                     out.append(Match(pa, sig_a[pa], pb, sig_b[pb], relation))

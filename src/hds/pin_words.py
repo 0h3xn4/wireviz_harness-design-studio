@@ -11,9 +11,10 @@ the usual words; it is a default, never a closed list: the reviewed `config/nami
 word is matched with case and the spaces at its ends left out. A word that the table does not
 hold is refused with the words that it holds, never guessed.
 
-The team's word is kept (TPL-13): a word that is not a plain direction (`in`, `out`, `bidir`) or
-`-` goes into the pin `notes` as `direction word: PWR-IN` (`note_with_word`), so that the plan
-and a reader still see what the team wrote; a later word of the same pin replaces it.
+The team's word is kept (TPL-13): a word that is not a plain direction (`in`, `out`, `bidir`,
+`passive`) or `-` goes into the pin `notes` as `direction word: PWR-IN` (`note_with_word`), so
+that the plan and a reader still see what the team wrote; a later word of the same pin replaces
+it. A passive pin (`passive`, TPL-14) never drives: a contact of a switch or of a loop.
 
 **Column headings.** A team's pin table names its columns in its own words: `Pinout` for the
 pin. `column_key` reads a heading through the built-in aliases (`BUILT_IN_COLUMNS`) and the
@@ -31,7 +32,9 @@ from dataclasses import dataclass
 from typing import Any
 
 # The directions of a pin in the sidecar (`hds.meta.DIRECTIONS` is this tuple).
-DIRECTIONS = ("in", "out", "bidir")
+# `passive` (R104 TPL-14): a pin that never drives, such as a contact of a switch or a loop; the
+# rule wire-direction counts it as no output.
+DIRECTIONS = ("in", "out", "bidir", "passive")
 # word -> the direction and the role that it gives (a key left out: not given). Defaults that the
 # team changes or extends in naming.json `direction_words`.
 BUILT_IN_WORDS: dict[str, dict[str, str]] = {
@@ -42,6 +45,7 @@ BUILT_IN_WORDS: dict[str, dict[str, str]] = {
     "IN/OUT": {"direction": "bidir"},
     "I/O": {"direction": "bidir"},
     "IO": {"direction": "bidir"},
+    "PASSIVE": {"direction": "passive"},
     "PWR": {"role": "power"},
     "PWR-IN": {"direction": "in", "role": "power"},
     "PWR-OUT": {"direction": "out", "role": "power"},
@@ -120,8 +124,8 @@ def direction_words(team: Mapping[str, Any] | None = None) -> dict[str, Directio
 
 def read_direction(text: str, words: Mapping[str, DirectionWord]) -> DirectionWord | None:
     """The direction and role of the word `text` (None: an empty cell). A word that is a plain
-    direction (`in`, `out`, `bidir`) is itself when the table does not give it another meaning.
-    Raises `WordError` for a word that the table does not hold."""
+    direction (`in`, `out`, `bidir`, `passive`) is itself when the table does not give it another
+    meaning. Raises `WordError` for a word that the table does not hold."""
     word = text.strip()
     if not word:
         return None
