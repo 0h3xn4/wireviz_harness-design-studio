@@ -659,6 +659,18 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M7 15h3l1-1.3",
         "M14 12h3",
     ),
+    # arrange blocks (R104 TPL-20): two boxes left, a joint in the middle, two boxes right
+    "arrange": (
+        "M2 4h5v6H2z",
+        "M2 14h5v6H2z",
+        "M17 4h5v6h-5z",
+        "M17 14h5v6h-5z",
+        "M13.5 12a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0",
+        "M7 7l3.7 4",
+        "M7 17l3.7-4",
+        "M13.3 11 17 7",
+        "M13.3 13 17 17",
+    ),
 }
 
 

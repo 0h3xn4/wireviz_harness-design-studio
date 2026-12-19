@@ -57,7 +57,8 @@ def test_the_view_menu_names_each_tab_with_its_key(window: MainWindow) -> None:
     assert entries[:5] == [(label, f"Ctrl+{n}") for n, label in enumerate(labels, start=1)]
     assert entries[5] == ("", "")  # then the connection overview (R102), then the zoom
     assert entries[6][0] == S.ACTIONS["connection_overview"][0] and entries[7] == ("", "")
-    assert [t for t, _k in entries[8:]] == ["Zoom in", "Zoom out", "Fit to window"]
+    assert [t for t, _k in entries[8:11]] == ["Zoom in", "Zoom out", "Fit to window"]
+    assert entries[11:] == [("", ""), (S.ACTIONS["arrange"][0], "Ctrl+Shift+A")]  # R104 TPL-20
     for n, key in enumerate(TAB_ACTIONS):
         act = window.actions_[key]
         assert act.toolTip() == S.TAB_ACTION_TIP.format(tab=labels[n])

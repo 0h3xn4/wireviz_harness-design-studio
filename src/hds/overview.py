@@ -237,38 +237,63 @@ def wire_signal(
     return signal, role
 
 
-def _mean_order(
-    nodes: list[ConnectorView], place: dict[str, float], links: dict[str, set[str]]
-) -> list[ConnectorView]:
+Pair = tuple[str | None, str | None]  # the connectors at the two ends of a wire
+
+
+def _mean_order(ids: list[str], place: dict[str, float], links: dict[str, set[str]]) -> list[str]:
     """The nodes by the mean place of the nodes they reach (those that have a place), then by
     name."""
 
-    def key(c: ConnectorView) -> tuple[float, object]:
-        seen = [place[n] for n in links[c.id] if n in place]
-        return (sum(seen) / len(seen) if seen else math.inf, natural_key(c.id))
+    def key(cid: str) -> tuple[float, object]:
+        seen = [place[n] for n in links[cid] if n in place]
+        return (sum(seen) / len(seen) if seen else math.inf, natural_key(cid))
 
-    return sorted(nodes, key=key)
+    return sorted(ids, key=key)
 
 
-def _far_key(cid: str, wires: list[WireView], near_place: dict[str, float]) -> tuple[float, object]:
-    """The place of a far box: the mean place of the near boxes its wires reach, one weight per
-    wire (a wire from a joint counts at the mean place of the near boxes on that joint), then
-    its name."""
+def _far_keys(
+    far: list[str], pairs: list[Pair], near_place: dict[str, float]
+) -> dict[str, tuple[float, object]]:
+    """The place of each far box: the mean place of the near boxes its wires reach, one weight
+    per wire (a wire from a joint counts at the mean place of the near boxes on that joint),
+    then its name. One pass over the wires (20,000 wires, REQ-PERF-01)."""
     near_of: dict[str, list[float]] = defaultdict(list)  # a joint -> the near places on it
-    for w in wires:
-        for x, y in ((w.from_connector, w.to_connector), (w.to_connector, w.from_connector)):
+    for a, b in pairs:
+        for x, y in ((a, b), (b, a)):
             if x is not None and y in near_place:
                 near_of[x].append(near_place[y])
-    seen: list[float] = []
-    for w in wires:
-        for x, y in ((w.from_connector, w.to_connector), (w.to_connector, w.from_connector)):
-            if x != cid or y is None:
+    wanted = set(far)
+    seen: dict[str, list[float]] = defaultdict(list)
+    for a, b in pairs:
+        for x, y in ((a, b), (b, a)):
+            if x not in wanted or y is None:
                 continue
             if y in near_place:
-                seen.append(near_place[y])
+                seen[x].append(near_place[y])
             elif near_of.get(y):
-                seen.append(sum(near_of[y]) / len(near_of[y]))
-    return (sum(seen) / len(seen) if seen else math.inf, natural_key(cid))
+                seen[x].append(sum(near_of[y]) / len(near_of[y]))
+    return {c: (sum(seen[c]) / len(seen[c]) if seen[c] else math.inf, natural_key(c)) for c in far}
+
+
+def column_order(
+    near: list[str], far: list[str], joints: list[str], pairs: list[Pair]
+) -> tuple[list[str], list[str], list[str]]:
+    """The three columns of the picture in their order, top to bottom: the near connectors as
+    given, the joints and splices by the mean place of the boxes they reach, the far connectors
+    by the mean place of the near boxes they reach (fewer crossings, see the module text).
+    `pairs`: the two ends of each wire. The Harness tab arranges its blocks in the same order
+    (`hds.gui.harness_arrange`)."""
+    links: dict[str, set[str]] = defaultdict(set)
+    for a, b in pairs:
+        if a is not None and b is not None:
+            links[a].add(b)
+            links[b].add(a)
+    near_place = {c: float(n) for n, c in enumerate(near)}
+    keys = _far_keys(far, pairs, near_place)
+    far_order = sorted(far, key=keys.__getitem__)
+    place = near_place | {c: float(n) for n, c in enumerate(far_order)}
+    middle = _mean_order(sorted(joints, key=natural_key), place, links)
+    return list(near), middle, far_order
 
 
 def sides(view: HarnessView) -> tuple[list[str], list[str]]:
@@ -285,18 +310,11 @@ def _nodes(view: HarnessView, wires: list[WireView]) -> tuple[Node, ...]:
     by_id = {c.id: c for c in cons}
     near, far = sides(view)
     items = item_numbers(view)
-    links: dict[str, set[str]] = defaultdict(set)
-    for w in wires:
-        if w.from_connector is not None and w.to_connector is not None:
-            links[w.from_connector].add(w.to_connector)
-            links[w.to_connector].add(w.from_connector)
-    joints = sorted((c for c in cons if c.is_splice), key=lambda c: natural_key(c.id))
-    near_place = {c: float(n) for n, c in enumerate(near)}
-    far_order = sorted((by_id[c] for c in far), key=lambda c: _far_key(c.id, wires, near_place))
-    place = near_place | {c.id: float(n) for n, c in enumerate(far_order)}
-    joints = _mean_order(joints, place, links)
-    ordered = [(by_id[c], NEAR) for c in near] + [(c, MIDDLE) for c in joints]
-    ordered += [(c, FAR) for c in far_order]
+    joints = [c.id for c in cons if c.is_splice]
+    pairs = [(w.from_connector, w.to_connector) for w in wires]
+    near, middle, far_order = column_order(near, far, joints, pairs)
+    ordered = [(by_id[c], NEAR) for c in near] + [(by_id[c], MIDDLE) for c in middle]
+    ordered += [(by_id[c], FAR) for c in far_order]
     return tuple(
         Node(
             id=c.id,

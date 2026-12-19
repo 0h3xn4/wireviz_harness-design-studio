@@ -10,7 +10,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLineEdit
+from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
 from hds.gui.commands import DocStore, cable_id, conn_id, pin_id, wire_id
 from hds.gui.edit_dialogs import ConnectDialog, ConnectPinsDialog, FindDialog
@@ -129,6 +129,32 @@ def test_correcting_one_of_two_red_rows_keeps_the_cursor(
     _type(qtbot, table, 2, "From", "J1:3", ENTER)
     assert table.waiting_rows() == 0 and len(store.wires()) == 3
     assert _cursor(table) == (table.model.rowCount() - 1, 0)  # all went in: the new line
+    assert _focus(table) is table.view
+
+
+def test_a_corrected_red_row_keeps_the_focus_in_an_inactive_window(
+    qtbot: Any, table: WiresTable, store: DocStore
+) -> None:
+    """The flaky run of the test above, made certain: under xcb the window manager may activate
+    the window late, and Qt then gave the focus to the filter box after Enter (the editor did not
+    `hasFocus()`). Another window is active here on purpose; the keys still stay in the table."""
+    other = QWidget()
+    qtbot.addWidget(other)
+    other.show()
+    other.activateWindow()
+    QApplication.processEvents()
+    table.paste_text("From\tTo\nJ1:1\tJ2:1\nJ1:99\tJ2:2\nJ1:98\tJ2:3\n")
+    _type(qtbot, table, 1, "From", "J1:2", ENTER)
+    assert table.waiting_rows() == 3
+    assert _cursor(table) == (1, 0)
+    assert _focus(table) is table.view
+    table.view.setCurrentIndex(table.model.index(2, COLUMNS.index("From")))
+    qtbot.keyClick(table.view, "J")
+    qtbot.keyClick(_editor(table), Qt.Key.Key_Escape)  # Esc too: back to the table
+    QApplication.processEvents()
+    assert _focus(table) is table.view
+    _type(qtbot, table, 2, "From", "J1:3", ENTER)
+    assert table.waiting_rows() == 0 and len(store.wires()) == 3
     assert _focus(table) is table.view
 
 

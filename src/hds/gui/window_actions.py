@@ -67,6 +67,7 @@ ACTION_ICONS = {
     "zoom_in": "zoom-in",
     "zoom_out": "zoom-out",
     "fit": "fit",
+    "arrange": "arrange",
     "connection_overview": "overview",
     "devices": "devices",
     "save_device": "save-device",
@@ -238,6 +239,8 @@ class WindowActions(DialogCommands):
         zoom_in.setShortcuts([QKeySequence(ZOOM_KEYS["zoom_in"]), QKeySequence("Ctrl+=")])
         a("zoom_out", lambda: self.zoom("out"), ZOOM_KEYS["zoom_out"])
         a("fit", lambda: self.zoom("fit"), ZOOM_KEYS["fit"])
+        # the blocks of the canvas in three columns, near, joints, far (R104 TPL-20)
+        a("arrange", self.arrange_blocks, "Ctrl+Shift+A")
         # the connection overview in place of the wire canvas (R102): a check item, on or off
         a("connection_overview", self.show_overview).setCheckable(True)
         self._make_tab_actions()
@@ -381,6 +384,8 @@ class WindowActions(DialogCommands):
                 "zoom_in",
                 "zoom_out",
                 "fit",
+                None,
+                "arrange",
             ],  # fmt: skip
             S.MENU_DESIGN: [
                 *("check", "check_icd", "config", "types", "standards", "requirements"),

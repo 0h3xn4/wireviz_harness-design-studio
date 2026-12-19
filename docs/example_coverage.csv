@@ -280,6 +280,7 @@ menu:ungroup_cable,-,Insert > Ungroup cable (the way back from a group),
 menu:zoom_in,-,View > Zoom in,
 menu:zoom_out,-,View > Zoom out,
 menu:fit,-,View > Fit to window,
+menu:arrange,flatsat/W201.yml,"View > Arrange blocks (Ctrl+Shift+A; in W201.yml: SAS_OUT (near) left, the solder joint S1 in the middle, PCDU_J7 right; also the places of a harness opened without a stored layout)",
 menu:connection_overview,flatsat/W201.yml,"View > Connection overview (in W201.yml: 2 x +SA from PCDU_J7 to the solder joint S1, 1 x RTN_SA to SAS_OUT, the connector labels and the item numbers of used Connectors; click a line to select its wires, a box to see its pin face in the Inspector; the entry again shows the wire canvas)",export flatsat/W201.yml --config flatsat/config -o out --overview-pdf
 menu:tab_system,flatsat/system.blocks.yaml,View > System,
 menu:tab_harness,flatsat/W201.meta.yaml,View > Harness (the places of the connectors: layout),

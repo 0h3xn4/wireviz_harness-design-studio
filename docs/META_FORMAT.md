@@ -427,7 +427,7 @@ waivers:
 | `x` | number | a finite number | The horizontal position. |
 | `y` | number | a finite number | The vertical position. |
 
-Both fields are necessary.
+Both fields are necessary. A connector without a position is placed by the Workbench: when no connector of the harness has one, in the three columns of **View > Arrange blocks** (near end left, splices and joints in the middle, far end right); else to the right of the others. Arrange, and a block dragged by hand, write the positions; when you drag one block of a harness that the Workbench placed, the others are written at the places you see.
 
 ### Requirement IDs
 

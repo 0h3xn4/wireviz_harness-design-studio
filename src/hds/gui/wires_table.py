@@ -446,7 +446,18 @@ class _View(QTableView):
                 again.setText(text)
             return
         if target is None:
+            # Qt gives the focus back to the table only when the editor `hasFocus()`, which is
+            # False while the window is not active (a window manager that activates it late):
+            # the focus then went to the filter box. Enter and Esc keep the keys in the table
+            # whether the window is active or not.
+            had = self.window().focusWidget() is editor
             super().closeEditor(editor, hint)
+            keep = (
+                QAbstractItemDelegate.EndEditHint.SubmitModelCache,
+                QAbstractItemDelegate.EndEditHint.RevertModelCache,
+            )
+            if had and hint in keep and self.state() != self.State.EditingState:
+                self.setFocus()
             return
         super().closeEditor(editor, no_hint)
         index = self.model().index(*target)

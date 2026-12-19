@@ -216,6 +216,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **View > Zoom in** | No command: the command line draws no canvas (`render` writes the diagram). |
 | **View > Zoom out** | No command: the command line draws no canvas. |
 | **View > Fit to window** | No command: the command line draws no canvas. |
+| **View > Arrange blocks** | No command: the command line draws no canvas (`export --overview-pdf` places its boxes in the same columns). |
 | **Design > Check ECSS rules** | `drc` |
 | **Design > Check against ICD…** | `verify --against` |
 | **Design > Config and parts…** | `config`, `import-parts` |

@@ -257,6 +257,12 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "zoom_in": ("Zoom in", "Make the harness larger (also Ctrl+wheel)"),
     "zoom_out": ("Zoom out", "Make the harness smaller (also Ctrl+wheel)"),
     "fit": ("Fit to window", "Show the whole harness"),
+    "arrange": (
+        "Arrange blocks",
+        "Put the near connectors left, the splices and joints in the middle and the far "
+        "connectors right, ordered so that fewer wires cross; saved as a move by hand (Undo "
+        "puts them back)",
+    ),
     "connection_overview": (
         "Connection overview",
         "Show the harness as its connection overview: one box per connector, the wires grouped "
@@ -652,6 +658,12 @@ NO_COLOUR_CODE: Final = "not given"
 WIRE_PARALLEL: Final = "Parallel wire: {a} - {b} already has {wires}; {new} is added next to it."
 UNDO_ADD_PIN: Final = "Add pin to {cid}"
 UNDO_MOVE: Final = "Move {names}"
+UNDO_ARRANGE: Final = "Arrange blocks"
+ARRANGED: Final = (
+    "Blocks arranged: near connectors left, splices and joints in the middle, far connectors "
+    "right. Undo puts them back."
+)
+ARRANGED_ALREADY: Final = "The blocks stand in their columns already."
 WIRE_MODE: Final = (
     "Wire mode: click a pin, then a second pin; the mode stays for the next wire. Esc stops."
 )

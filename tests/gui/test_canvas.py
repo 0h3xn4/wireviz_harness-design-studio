@@ -174,6 +174,7 @@ def test_two_selected_blocks_move_in_one_step(
 ) -> None:
     store.select(["conn:J1", "conn:J2"])
     assert canvas.block("J1").isSelected() and canvas.block("J2").isSelected()
+    before = {cid: canvas.block(cid).scenePos() for cid in ("J1", "J2", "S1")}
     grip = canvas.block("J1").scenePos() + QPointF(12, 8)
     vp = canvas.viewport()
     qtbot.mousePress(
@@ -187,8 +188,14 @@ def test_two_selected_blocks_move_in_one_step(
         Qt.KeyboardModifier.ControlModifier,
         at(canvas, grip + QPointF(0, 100)),
     )
-    assert set(store.doc.meta.layout) == {"J1", "J2"}
+    layout = store.doc.meta.layout
+    for cid in ("J1", "J2"):
+        assert (layout[cid].x, layout[cid].y) == (before[cid].x(), before[cid].y() + 100)
+    # S1 stayed where the canvas put it, and keeps that place in the sidecar (R104 TPL-20)
+    assert (layout["S1"].x, layout["S1"].y) == (before["S1"].x(), before["S1"].y())
     assert store.undo_stack.count() == 1
+    store.undo_stack.undo()
+    assert not store.doc.meta.layout
 
 
 def test_wires_follow_a_moved_block(qtbot: Any, canvas: HarnessCanvas, store: DocStore) -> None:
