@@ -6,6 +6,7 @@
     "cover_release": "EXAMPLE: a fictitious release status of the flatsat harness plans",
     "cover_company": "EXAMPLE: a fictitious company",
     "cover_contact": "EXAMPLE: a fictitious contact",
+    "release_blockers": "EXAMPLE: the team lets no generic part of the materials list into a released plan (R99)",
     "notes": "EXAMPLE: the note lines of the team template, printed on the sheet Notes of each harness plan"
   },
   "cover_company": "EXAMPLE Flatsat Team",
@@ -16,5 +17,8 @@
   "notes": [
     "Labelling: a connector label says when a line is left open on purpose, for example no SHIELD (EXAMPLE).",
     "Levels: 28V and 32V power, 5V and 3V3 data, RS422 (EXAMPLE)."
+  ],
+  "release_blockers": [
+    "part-generic"
   ]
 }

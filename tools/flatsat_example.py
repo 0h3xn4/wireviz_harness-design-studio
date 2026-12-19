@@ -1785,9 +1785,43 @@ FAMILY_MICRO_D = {
 }
 
 
+# The team's materials list (R98): the default parts that a designer picks before the actual
+# part numbers are chosen, marked in its column Default. Invented headings (the real list was
+# not available): Item, Type, Description, Default are read, Remark is left out.
+MATERIALS_HEADER = ["Item", "Type", "Description", "Default", "Remark"]
+MATERIALS = [
+    ["FS-GEN-MD09-F", "connector", "Micro-D 9 socket, generic (EXAMPLE)", "yes", "pick first"],
+    ["FS-GEN-MD15-F", "connector", "Micro-D 15 socket, generic (EXAMPLE)", "yes", ""],
+    ["FS-GEN-W24-RD", "wire", "Wire AWG24 red, generic (EXAMPLE)", "yes", "any approved make"],
+    ["FS-GEN-W24-BK", "wire", "Wire AWG24 black, generic (EXAMPLE)", "yes", ""],
+]
+
+
+def write_materials() -> Path:
+    """inputs/materials-list.ods: the first visible sheet holds the list. Written with a fixed
+    generator text, so that its bytes (and its record in `_imports`) do not change with the
+    version of the tool."""
+    from hds.ods.odf import Workbook, write_ods
+    from hds.ods.table import table_sheet
+
+    sheet = table_sheet(
+        "Materials to be used (EXAMPLE)",
+        "Materials",
+        MATERIALS_HEADER,
+        MATERIALS,
+        [32.0, 24.0, 80.0, 18.0, 40.0],
+    )
+    book = Workbook("Materials to be used (EXAMPLE)", (sheet,), generator="EXAMPLE")
+    path = INPUTS / "materials-list.ods"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(write_ods(book))
+    return path
+
+
 def write_parts() -> None:
     """inputs/parts-list.csv, then config/parts.json from it with the import of the Workbench
-    (Import parts…), then the record of the list and the sources typed in the Config window."""
+    (Import parts…), then the materials list (inputs/materials-list.ods, its generic parts),
+    then the record of the list and the sources typed in the Config window."""
     from hds.config import plan_edits
     from hds.drc.parts import import_parts
 
@@ -1801,6 +1835,8 @@ def write_parts() -> None:
     (CFG / "parts.json").unlink(missing_ok=True)
     result = import_parts(INPUTS / "parts-list.csv", CFG)
     assert result.ok, result.problems
+    result = import_parts(write_materials(), CFG)
+    assert result.ok and result.left_out == ["Remark"], (result.problems, result.left_out)
     plan_edits(
         CFG,
         [
@@ -1809,6 +1845,7 @@ def write_parts() -> None:
             ("parts._library.source", "EXAMPLE parts list inputs/parts-list.csv"),
             ("parts._library.date", "2026-12-15"),
             ("parts.families", json.dumps(FAMILY_MICRO_D)),
+            ("parts.generic_without_part_number", "true"),
             ("parts._sources.FS-RIB28", "EXAMPLE: the lab parts list of the flatsat bench"),
             (
                 "parts._sources.FS-IDC10-F",

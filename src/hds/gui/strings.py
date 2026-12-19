@@ -271,6 +271,11 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "config": ("Config and parts…", ""),
     "types": ("Types of the project…", ""),
     "standards": ("Team standards…", ""),
+    "project_parts": (
+        "Parts of the project…",
+        "The part numbers that the harnesses of the project use, the generic ones first; "
+        "replace one by the actual part in all of them",
+    ),
     "help": (
         "User manual",
         "Open the user manual at the part about the tab or window you are in (F1 in any window)",
@@ -1080,6 +1085,12 @@ PART_APPROVAL: Final = "Approval: {approval}."
 PART_UNVERIFIED: Final = "Unverified example data."
 PART_RATINGS: Final = "Ratings: {ratings}."
 PART_ITEM: Final = "{pid}: {description}"
+# a generic part (R98): a default of the materials list, to replace by the actual part later
+PART_GENERIC: Final = (
+    "Generic part: a default of the materials list; replace it by the actual part."
+)
+PART_GENERIC_ITEM: Final = "{item} (generic)"
+PART_WRITES: Final = "Writes the WireViz part fields {fields} and the sidecar part {pid}."
 PART_NO_RATINGS: Final = "Ratings: not given."
 
 # Add connector
@@ -1459,11 +1470,13 @@ PROFILE_WRITTEN: Final = (
     "placeholder to false."
 )
 IMPORT_PARTS_TITLE: Final = "Import parts"
-PARTS_FILTER: Final = "Parts lists (*.csv *.tsv *.json *.xlsx);;All files (*)"
+PARTS_FILTER: Final = "Parts lists (*.csv *.tsv *.json *.xlsx *.ods);;All files (*)"
 CANNOT_IMPORT_PARTS: Final = "Cannot import the parts: {error}"
 IMPORT_COUNT: Final = "{n} {what}"
 IMPORT_SUMMARY: Final = "Parts: {counts}."
 IMPORT_LEFT_OUT: Final = " {n} rows were left out. First: {first}"
+IMPORT_COLUMNS: Final = " Columns read: {taken}. Columns left out: {left}."
+NO_COLUMNS: Final = "none"
 LIBRARY_RECORD: Final = "Parts library: {record}."
 LIBRARY_NOT_STATED: Final = "not stated (_library)"
 LAST_IMPORT: Final = " Last import: {file}, SHA-256 starting {sha}{more}."
@@ -2012,6 +2025,60 @@ DEVICE_UPDATE: Final = "Update {new} in {name}"
 DEVICE_REPLACE_ALL: Final = "Replace the whole device"
 DEVICE_UPDATED: Final = (
     "Updated {new} in the device {name} ({file}); its other connectors stay as they were."
+)
+
+# Design > Parts of the project… (R99)
+PPARTS_TITLE: Final = "Parts of the project"
+PPARTS_TEXT: Final = (
+    "The part numbers that the saved harnesses of the project folder use (the open harness as "
+    "it is now), added up from their WireViz bills of materials; the generic parts of the "
+    "materials list come first. Choose a row, pick or type the actual part, then Replace…: "
+    "the list of changes per harness comes first, and nothing is written before you say yes."
+)
+PPARTS_TABLE: Final = "Part numbers in use"
+PPARTS_COLUMNS: Final = ("Part number", "Kind", "Description", "Count", "Where", "Generic")
+PPARTS_FOLDER: Final = "Project folder: {folder}. {summary}."
+PPARTS_UNREADABLE: Final = "The project cannot be read: {error}"
+PPARTS_NO_FOLDER: Final = "Open a harness or choose a project folder first."
+PPARTS_NEW: Final = "Actual part:"
+PPARTS_NEW_TIP: Final = (
+    "A part ID of the parts list of the project (parts.json: its part number, manufacturer and "
+    "the sidecar part ID are written) or a manufacturer part number typed in (only the WireViz "
+    "mpn is written). Picking from the list avoids typing errors that order the wrong part."
+)
+PPARTS_MANUFACTURER: Final = "Manufacturer:"
+PPARTS_MANUFACTURER_TIP: Final = (
+    "Written as the WireViz manufacturer of each changed item; empty: the one of the parts list, "
+    "else left as it is."
+)
+PPARTS_REPLACE: Final = "Replace…"
+PPARTS_RELOAD: Final = "Read again"
+PPARTS_CHOOSE: Final = "Choose the row of the part number to replace first."
+PPARTS_NO_NUMBER: Final = (
+    "This row has no part number to replace: give its items a part (Inspector, Part) first."
+)
+PPARTS_READ_ONLY: Final = "the file cannot be written; use File > Save as"
+PPARTS_ASK_TITLE: Final = "Replace a part number"
+PPARTS_ASK: Final = "{summary}.\n\n{lines}\n\nWrite these changes?"
+PPARTS_GO: Final = "Replace"
+PPARTS_HARNESS: Final = "{name}:"
+PPARTS_HARNESS_LEFT: Final = "{name}: cannot be written, left as it is"
+PPARTS_MORE: Final = "… and {n} more lines"
+PPARTS_UNDO: Final = "Replace {old} by {new}"
+PPARTS_DONE: Final = "Replaced {old} by {new} in {names}."
+PPARTS_DONE_NONE: Final = "Nothing was replaced."
+PPARTS_OPEN_SAVED: Final = (
+    "{name} is open: changed there in one step and saved; Ctrl+Z there takes it back."
+)
+PPARTS_OPEN_UNSAVED: Final = (
+    "{name} is open with unsaved changes: changed there in one step, not saved yet; Ctrl+Z there "
+    "takes it back."
+)
+PPARTS_LEFT: Final = "Left as they are: {items}."
+PPARTS_NOT_USED: Final = "{summary}: nothing to replace."
+PPARTS_NOT_A_PART: Final = (
+    "{new} is not a part of the parts list of the project: it is written as the manufacturer "
+    "part number only."
 )
 
 # Design > Requirements…

@@ -376,7 +376,39 @@ You can tick or untick each connector before you click **Import**.
 
 ### Choose a part
 
-When the config folder holds a reviewed `parts.json` (see [Give the config folder](#give-the-config-folder)), **Add connector** has a field **Part**, and the field **Part** of the Inspector lists the parts. The text below the field tells what the part is: the description, the maker, the approval and the ratings, as `parts.json` gives them. A part that is not in the list can still be typed in the Inspector. Without a reviewed `parts.json`, there is no list: the Workbench does not offer parts that nobody reviewed.
+When the config folder holds a reviewed `parts.json` (see [Give the config folder](#give-the-config-folder)), **Add connector** and **Insert > Connect pins…** have a field **Part**, and the field **Part** of the Inspector lists the parts. The text below the field tells what the part is: the description, the maker, the approval and the ratings, as `parts.json` gives them. A part that is not in the list can still be typed in the Inspector. Without a reviewed `parts.json`, there is no list: the Workbench does not offer parts that nobody reviewed.
+
+Pick the part from the list instead of typing its number: a typed number with one wrong character orders the wrong part.
+
+- **Add connector** lists the connector parts. The part that you pick goes into the sidecar (`part_id`) and into the WireViz part fields of the connector: **P/N** the part ID, **MPN** the part number and **Manufacturer** the maker of the part, each only when `parts.json` gives it. So the WireViz BOM lists the part.
+- **Connect pins…** lists the wire and cable parts. Each new wire gets the part in the sidecar (`part_id`). A cable that the new wires make gets the WireViz part fields of the part, as above. A cable that exists keeps its own.
+
+#### Start with the team's materials list
+
+Many teams keep a list of the materials to use: default parts such as "Micro-D 9 socket" or "Wire AWG24 red", often without a part number yet. Import it, and pick from it while you draw:
+
+1. In the list, mark the default parts in a column **Generic** (also **Default** or **Placeholder**) with `yes`.
+2. Select **Design > Config and parts…** and click **Import parts…**. Choose the list: `.ods`, `.xlsx`, `.csv`, `.tsv` or `.json`. Of a workbook, the first visible sheet is read.
+3. The window says which columns it read (for example *Item -> id, Default -> generic*) and which it left out. A column that was left out has a heading that the import does not know: rename the heading in the list and import again.
+4. The part lists show the generic parts first, marked *(generic)*. The text below the field says *Generic part*.
+
+A part without the mark is not generic. If your list marks nothing and a missing part number means "generic", set the key `parts.generic_without_part_number` to `true` in the Config window (or `config --set parts.generic_without_part_number true`). The Workbench never decides that by itself.
+
+The flatsat example has such a list: `inputs/materials-list.ods`, with the generic parts `FS-GEN-*`.
+
+#### Replace generic parts
+
+Once the buy has chosen the actual parts, replace each generic part in all harnesses of the project in one go:
+
+1. Select **Design > Parts of the project…**. The table lists the part numbers that the harnesses of the project folder use, added up from their WireViz bills of materials: **Part number**, **Kind**, **Description**, **Count**, **Where** (the harnesses) and **Generic**. The generic parts come first. The open harness counts as it is in the Workbench, unsaved changes too.
+2. Choose the row of the generic part.
+3. In **Actual part**, pick the part from the parts list of the project (the list offers the parts of the kind of the row, never a generic one), or type a manufacturer part number. A picked part writes its part ID (**P/N**), its **MPN**, its **Manufacturer** and the sidecar `part_id`; a typed number writes only the **MPN** and removes the part ID that named the generic part. **Manufacturer** is written when you fill it in.
+4. Click **Replace…**. The window lists the changes per harness, item by item (*connector J1: pn FS-GEN-MD09-F -> FS-MD09-F*), and writes nothing before you click **Replace**.
+5. Each harness file is written once, with the file before in `.bak`. The open harness changes in the Workbench in one undo step: Ctrl+Z there takes it back. It is saved when it was saved before; with unsaved changes it stays unsaved. A file that cannot be written is not touched, and the window names it.
+
+Swapping 40 generic connectors by hand in 12 files misses some, and a typed part number with one wrong character orders the wrong part. The list of changes first, the pick from the team's list and one undo step per harness make the swap safe.
+
+The rule `part-generic` (a warning) names each generic part that a harness still uses. It does not block a release, unless your team lists it in `plan.json` `release_blockers` (Config window: the key `plan.release_blockers`, the value `["part-generic"]`). On the command line, `parts replace OLD NEW --project DIR --dry-run` lists the same changes, and without `--dry-run` writes them; `wires --project DIR --parts parts.ods` writes the parts list (see [CLI.md](CLI.md#the-parts-list-of-a-project)). The project report has it as the sheet **Parts**.
 
 ### Read-only files
 
@@ -446,7 +478,7 @@ The rules need team values: derating factors, ampacity tables, the shield concep
 1. Select **Design > Config and parts…**.
 2. Choose a folder, for example `demo/config`. Keep it next to the harness file, so that **Open** finds it the next time.
 3. Choose a profile in the list and click **Write profile** to write its opt-in values as placeholders: `ecss-q-st-30-11c` (derating and segregation values of ECSS-Q-ST-30-11C) or `mil-dtl-83513` (the contact rating of Micro-D connectors, 3 A, as a family in `parts.json`). Or click **Use folder** for a folder that you filled in before.
-4. Click **Import parts…** to merge a parts list (CSV, TSV, JSON or XLSX) into `parts.json`.
+4. Click **Import parts…** to merge a parts list (CSV, TSV, JSON, XLSX or ODS) into `parts.json`. The window names the columns that it read and those that it left out. See [Start with the team's materials list](#start-with-the-teams-materials-list).
 5. To change one value, choose the key in **Key** (for example `derating.contact_current_factor`), type the value in **Value** and click **Set**. Click **Unset** to remove the key. A value that the rules cannot use is refused, and the window says why.
 6. Type where a value comes from in **Source** (for example `ECSS-Q-ST-30-11C Table 6-10`) before you click **Set**: it goes into `_sources` of the file, next to the value. The keys of `library.json` (the library folder, the connectors that **Devices…** leaves out, the KiCad settings) are in **Key** too.
 
@@ -806,6 +838,7 @@ Click **File > Project report…**, check the project folder (the folder of the 
 - *Test results*: each *Result* text written in the plans of the harnesses, with its count (the tool counts, it does not judge);
 - *Interfaces*, *Devices* and *Connections*: the interfaces between devices, the box pins and the connection list (`wires --project`);
 - *Mate* and *Chain test*: the safe-to-mate sheet of every box connector and the end-to-end tests of the nets through inline pairs (`wires --project`), with the cells for your values left empty;
+- *Parts*: the part numbers of all harnesses, added up from their WireViz bills of materials, with the harnesses, the harness kinds, *at least* when a cable has no length, and *Generic* (`wires --project --parts`; no spare factor);
 - *Trace matrix*: the requirement IDs of the sidecars and of the blocks and interfaces of `system.blocks.yaml` (`wires --project --trace`), when an item names one or the project has `config/requirements.csv`;
 - *Planned interfaces* and *Diagram findings*: the harnesses against `system.blocks.yaml` (`blocks verify`), with the box connectors at both ends of each built link, when the folder has a block diagram without errors;
 - *Block fields*, *Interface fields*, *Field sums* and *Link sums*: the own fields of the blocks and links and their sums (`blocks list`), when the diagram has own fields.

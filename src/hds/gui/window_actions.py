@@ -54,6 +54,7 @@ ACTION_ICONS = {
     "config": "config",
     "types": "types",
     "standards": "standards",
+    "project_parts": "parts",
     "help": "help",
     "about": "info",
     "open_example": "example",
@@ -246,6 +247,7 @@ class WindowActions(DialogCommands):
         a("types", lambda: self.show_types())
         a("standards", lambda: self.show_standards())
         a("requirements", lambda: self.show_requirements())
+        a("project_parts", lambda: self.show_project_parts())
         a("help", lambda: self.show_manual(), sk.HelpContents)
         # F1 in the other windows of the Workbench: the manual at the part about that window
         HelpKey(self, self.show_manual)
@@ -380,7 +382,10 @@ class WindowActions(DialogCommands):
                 "zoom_out",
                 "fit",
             ],  # fmt: skip
-            S.MENU_DESIGN: ["check", "check_icd", "config", "types", "standards", "requirements"],
+            S.MENU_DESIGN: [
+                *("check", "check_icd", "config", "types", "standards", "requirements"),
+                "project_parts",
+            ],
             S.MENU_HELP: ["find_command", None, "help", "about"],
         }
         for title, keys in groups.items():

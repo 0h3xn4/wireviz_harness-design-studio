@@ -432,6 +432,14 @@ def _names(v: object) -> bool:
     return isinstance(v, list) and bool(v) and all(isinstance(x, str) and x.strip() for x in v)
 
 
+def _rule_ids(v: object) -> bool:
+    return (
+        isinstance(v, list)
+        and bool(v)
+        and all(isinstance(x, str) and re.fullmatch(r"[a-z0-9-]+", x) for x in v)
+    )
+
+
 def _bonding(v: object) -> bool:
     return v == "both_ends_backshell"
 
@@ -818,6 +826,13 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
         "the team notes that the sheet Notes of the harness plan prints after its legend",
         {"type": "array", "minItems": 1, "items": TEXT},
     ),
+    # R99: the rules whose open warnings block a release besides the shipped ones
+    # (`hds.drc.release.BLOCKING_RULES`), for example ["part-generic"]
+    ("plan", "release_blockers"): ValueCheck(
+        _rule_ids,
+        'a list of rule IDs whose open warnings block a release too, for example ["part-generic"]',
+        {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": r"^[a-z0-9-]+$"}},
+    ),
     **{
         ("plan", key): ValueCheck(
             lambda v: cover_pattern_fields(v) is not None,
@@ -990,6 +1005,14 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
                 "additionalProperties": False,
             },
         },
+    ),
+    # R98: the team's rule for a part of its materials list with no part number: true, such a
+    # part is generic (a default to replace by the actual part); else only `generic: true` is
+    ("parts", "generic_without_part_number"): ValueCheck(
+        _flag,
+        "true (a part with no part number is a generic part) or false (only the parts marked "
+        "generic are)",
+        {"type": "boolean"},
     ),
 }
 PLACEHOLDER = ValueCheck(_flag, "true or false", {"type": "boolean"})
@@ -1226,23 +1249,33 @@ def check_file(name: str, data: object) -> None:
         _check_parts(fname, data)
 
 
+def _check_part(fname: str, pid: str, rec: dict[str, Any]) -> None:
+    """The strict keys of one part: `generic` (true or false), `crimp_tool` and the masses."""
+    generic = rec.get("generic")
+    if generic is not None and not isinstance(generic, bool):
+        raise ConfigError(f"{fname}: parts.{pid}.generic: give true or false.")
+    tool = rec.get("crimp_tool")
+    if tool is not None and (not isinstance(tool, str) or not tool.strip()):
+        raise ConfigError(f"{fname}: parts.{pid}.crimp_tool: give a text that is not empty.")
+    for key in PART_MASS_KEYS:
+        value = rec.get(key)
+        if value is not None and not _mass(value):
+            raise ConfigError(f"{fname}: parts.{pid}.{key}: give a number of 0 or more.")
+
+
 def _check_parts(fname: str, data: dict[str, Any]) -> None:
     """The `crimp_tool` of each part is a text that is not empty (or `null`); its `mass_g` and
     `mass_g_per_m` (`PART_MASS_KEYS`) are numbers of 0 or more (or `null`); `families` is as
     `family_problem` says; `_library` and `_imports` are as `LIBRARY_CHECKS` and
     `IMPORT_FIELDS` say."""
+    flag = data.get("generic_without_part_number")
+    if flag is not None and not isinstance(flag, bool):
+        raise ConfigError(f"{fname}: generic_without_part_number: give true or false.")
     parts = data.get("parts")
     if isinstance(parts, dict):
         for pid, rec in parts.items():
-            tool = rec.get("crimp_tool") if isinstance(rec, dict) else None
-            if tool is not None and (not isinstance(tool, str) or not tool.strip()):
-                raise ConfigError(
-                    f"{fname}: parts.{pid}.crimp_tool: give a text that is not empty."
-                )
-            for key in PART_MASS_KEYS if isinstance(rec, dict) else ():
-                value = rec.get(key)
-                if value is not None and not _mass(value):
-                    raise ConfigError(f"{fname}: parts.{pid}.{key}: give a number of 0 or more.")
+            if isinstance(rec, dict):
+                _check_part(fname, str(pid), rec)
     families = data.get("families")
     problem = family_problem(families) if families is not None else None
     if problem:
@@ -1301,6 +1334,14 @@ def plan_notes(config: Config) -> tuple[str, ...]:
     return tuple(str(x) for x in v) if _names(v) and isinstance(v, list) else ()
 
 
+def release_blockers(config: Config) -> tuple[str, ...]:
+    """`plan.json` `release_blockers` (rule IDs whose open warnings block a release too, R99)
+    when a person has reviewed the file, else none."""
+    f = config.file("plan")
+    v = f.values().get("release_blockers") if f.usable else None
+    return tuple(str(x) for x in v) if _rule_ids(v) and isinstance(v, list) else ()
+
+
 def signal_colours(config: Config) -> dict[str, list[str]] | None:
     """`colours.json` `signal_colours` (signal-name pattern -> allowed WireViz colour codes) when
     a person has reviewed the file, else None: the rule `wire-colour` is not checked. There is no
@@ -1341,12 +1382,20 @@ def role_map(config: Config) -> dict[str, str]:
 
 def reviewed_parts(config: Config) -> dict[str, dict[str, Any]]:
     """The parts of `parts.json` (part ID -> record) when a person has reviewed the file, else an
-    empty mapping: the part picker of the Workbench offers no part that nobody reviewed."""
+    empty mapping: the part picker of the Workbench offers no part that nobody reviewed. With
+    `"generic_without_part_number": true` in the file, a part with no `part_number` and no
+    `generic` of its own reads as `generic: true` (R98); the file itself is not changed."""
     f = config.file("parts")
-    parts = f.values().get("parts") if f.usable else None
+    values = f.values() if f.usable else {}
+    parts = values.get("parts")
     if not isinstance(parts, dict):
         return {}
-    return {str(k): dict(v) for k, v in parts.items() if isinstance(v, dict)}
+    out = {str(k): dict(v) for k, v in parts.items() if isinstance(v, dict)}
+    if values.get("generic_without_part_number") is True:
+        for rec in out.values():
+            if "generic" not in rec and not str(rec.get("part_number") or "").strip():
+                rec["generic"] = True
+    return out
 
 
 LIBRARY_FILE = "library.json"

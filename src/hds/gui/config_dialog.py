@@ -39,7 +39,9 @@ def edit_targets() -> list[str]:
 
 
 def import_summary(result: ImportResult) -> str:
-    """One short text for the result of a parts import."""
+    """One short text for the result of a parts import: the counts, the columns that it read
+    and those that it left out (R98: a list with other headings shows at once), and the first
+    row that it left out."""
     counts = [
         S.IMPORT_COUNT.format(n=len(names), what=key)
         for key, names in (
@@ -49,6 +51,9 @@ def import_summary(result: ImportResult) -> str:
         )
     ]
     text = S.IMPORT_SUMMARY.format(counts=", ".join(counts))
+    taken = ", ".join(f"{heading} -> {key}" for heading, key in result.columns)
+    left = ", ".join(result.left_out) or S.NO_COLUMNS
+    text += S.IMPORT_COLUMNS.format(taken=taken or S.NO_COLUMNS, left=left)
     if result.problems:
         text += S.IMPORT_LEFT_OUT.format(n=len(result.problems), first=result.problems[0])
     return text

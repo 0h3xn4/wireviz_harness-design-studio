@@ -36,6 +36,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QKeyEvent
@@ -52,10 +53,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.drc.parts import wireviz_part
 from hds.example_copy import Example, ExampleError, copy_example, list_examples
 from hds.gui import strings as S
 from hds.gui.commands import DocStore, wire_id
-from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
+from hds.gui.dialogs import (
+    Dialog,
+    _button_row,
+    _FolderRow,
+    note_label,
+    part_details,
+    part_item,
+    parts_for,
+)
 from hds.gui.lookup import Found, Match, find_items, signal_matches
 from hds.gui.theme import mark
 from hds.gui.wires_table import parallel
@@ -484,11 +494,30 @@ class ConnectDialog(Dialog):
 
 
 class ConnectPinsDialog(Dialog):
-    """Wires between lists or ranges of pins of two connectors (see the module text)."""
+    """Wires between lists or ranges of pins of two connectors (see the module text). With a
+    reviewed `parts.json`, the row Part offers its wire and cable parts, the generic ones of the
+    materials list first (R98): the new wires get it as their sidecar `part_id`, and a cable
+    that the wires make new gets its WireViz `pn`, `mpn` and `manufacturer`
+    (`hds.drc.parts.wireviz_part`), so that the WireViz BOM lists it."""
 
-    def __init__(self, store: DocStore, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        store: DocStore,
+        parent: QWidget | None = None,
+        parts: Callable[[], dict[str, dict[str, Any]]] = dict,
+    ) -> None:
         super().__init__(S.CONNECT_PINS_TITLE, parent)
         self.store = store
+        self.parts = parts
+        self._parts: dict[str, dict[str, Any]] = {}
+        self.part = QComboBox()
+        self.part.setAccessibleName(S.PART)
+        self.part.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.part.setMinimumContentsLength(24)
+        self.part_note = note_label()
+        self.part.currentIndexChanged.connect(self._show_part)
         self.box.addWidget(note_label(S.CONNECT_PINS_TEXT))
         self.from_cid = QComboBox()
         self.from_pins = QLineEdit()
@@ -517,6 +546,9 @@ class ConnectPinsDialog(Dialog):
         form.addRow(S.WIRES, self.wires)
         form.addRow(S.TO_CONNECTOR, self.to_cid)
         form.addRow(S.TO_PINS, self.to_pins)
+        form.addRow(S.PART, self.part)
+        form.addRow(self.part_note)
+        self.form = form
         self.box.addLayout(form)
         self.preview = QTreeWidget()
         self.preview.setHeaderLabels(list(S.LINK_COLUMNS))
@@ -547,9 +579,36 @@ class ConnectPinsDialog(Dialog):
             if field is not None:
                 field.returnPressed.connect(self.add)
         store.changed.connect(self._doc_changed)
+        self.fill_parts()
         self.update_preview()
 
+    def fill_parts(self) -> int:
+        """The wire and cable parts of the reviewed parts.json, generic first; the Part row is
+        hidden without one. The picked part stays picked when it is still there."""
+        keep = str(self.part.currentData() or "")
+        self._parts = parts_for(self.parts(), "wire")
+        self.part.blockSignals(True)
+        self.part.clear()
+        self.part.addItem(S.NOT_GIVEN, "")
+        for pid, rec in self._parts.items():
+            self.part.addItem(part_item(pid, rec), pid)
+            self.part.setItemData(
+                self.part.count() - 1, part_details(pid, rec), Qt.ItemDataRole.ToolTipRole
+            )
+        self.part.setCurrentIndex(max(self.part.findData(keep), 0))
+        self.part.blockSignals(False)
+        self.form.setRowVisible(self.part, bool(self._parts))
+        self._show_part()
+        return len(self._parts)
+
+    def _show_part(self) -> None:
+        pid = str(self.part.currentData() or "")
+        self.part_note.setText(part_details(pid, self._parts.get(pid)) if pid else "")
+        self.form.setRowVisible(self.part_note, bool(pid))
+
     def present(self) -> None:
+        if not self.isVisible():
+            self.fill_parts()  # the parts list can have changed since the dialog was open
         super().present()
         # the connectors are chosen (from the selection): the pins are next (UX-WIRES-05)
         (self.from_pins if self.from_cid.count() else self.from_cid).setFocus()
@@ -634,9 +693,21 @@ class ConnectPinsDialog(Dialog):
             for k in self.links
             if parallel(before, k.from_end, k.to_end)
         ]
-        made = self.store.apply_wiring(
-            S.UNDO_CONNECT_PINS.format(n=n, a=a, b=b), lambda d: add_links(d, self._plan(d))
-        )
+        pid = str(self.part.currentData() or "") if self.form.isRowVisible(self.part) else ""
+        fields = wireviz_part(pid, self._parts.get(pid)) if pid else {}
+
+        def add_wires(doc: HarnessDoc) -> list[tuple[str, int]]:
+            links = self._plan(doc)
+            new = {k.cable for k in links if k.new_cable}
+            out = add_links(doc, links)
+            if pid:
+                for cable, wire in out:
+                    doc.set_wire(cable, wire, part_id=pid)
+                for cable in sorted(new):
+                    doc.set_cable(cable, **fields)
+            return out
+
+        made = self.store.apply_wiring(S.UNDO_CONNECT_PINS.format(n=n, a=a, b=b), add_wires)
         if made is None:
             return []
         self.store.select([wire_id(*w) for w in made])

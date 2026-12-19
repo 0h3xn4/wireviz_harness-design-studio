@@ -153,6 +153,7 @@ def test_the_flatsat_is_an_example_project_and_ships_as_package_data() -> None:
         "logo/*.png",
         "inputs/*.csv",
         "inputs/*.net",
+        "inputs/*.ods",
         "inputs/tool-format/*.yaml",
         "inputs/tool-format/templates/*.yaml",
     )
@@ -184,7 +185,8 @@ def test_every_file_of_the_library_and_the_config_is_marked_example() -> None:
         assert "EXAMPLE" in p.read_text(encoding="utf-8").splitlines()[0], p.name
     parts = json.loads((CONFIG / "parts.json").read_text(encoding="utf-8"))["parts"]
     assert all(r["description"].endswith("(EXAMPLE)") for r in parts.values())
-    assert all(r["manufacturer"] == "EXAMPLE" for r in parts.values())
+    # a generic part of the materials list (R98) has no maker yet
+    assert all(r.get("manufacturer") == "EXAMPLE" or r.get("generic") for r in parts.values())
     rows = list(csv.reader((CONFIG / "requirements.csv").read_text(encoding="utf-8").splitlines()))
     assert rows[0] == ["id", "title"] and all(r[1].endswith("(EXAMPLE)") for r in rows[1:])
     # a value that the config adds to the profile of the other examples says it is fictitious
@@ -451,7 +453,7 @@ def test_the_inputs_import_cleanly(tmp_path: Path, capsys: pytest.CaptureFixture
     the KiCad netlist of the OBC board and a lead of the AIT team's own tool."""
     inputs = FOLDER / "inputs"
     parts = json.loads((CONFIG / "parts.json").read_text(encoding="utf-8"))
-    assert [i["file"] for i in parts["_imports"]] == ["parts-list.csv"]
+    assert [i["file"] for i in parts["_imports"]] == ["parts-list.csv", "materials-list.ods"]
     assert parts["parts"]["FS-IDC10-F"]["unverified"] is True
     icd = inputs / "W104-icd.csv"
     args = ["verify", str(FOLDER / "W104.yml"), "--against", str(icd), "--config", str(CONFIG)]

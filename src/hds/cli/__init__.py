@@ -14,11 +14,14 @@
     harness-design-studio config <dir> [--apply-profile NAME [--reviewed]]
     harness-design-studio config <dir> [--set FILE.KEY VALUE]... [--unset FILE.KEY]...
     harness-design-studio import-parts <file> --config <dir>
+    harness-design-studio parts replace OLD NEW --project DIR [--manufacturer M] [--pn PN]
+                                        [--dry-run]
     harness-design-studio wires <file.yml> (--import FILE [--config DIR] | --export FILE)
     harness-design-studio wires --project DIR [--export FILE] [--format tsv|json]
     harness-design-studio wires --project DIR --since REV [--export FILE.ods|FILE.txt]
     harness-design-studio wires --project DIR --trace FILE [--config DIR]
     harness-design-studio wires --project DIR --mate DEVICE [--export FILE]
+    harness-design-studio wires --project DIR --parts FILE [--model MODEL]
     harness-design-studio schema [--out DIR]
     harness-design-studio diff OLD NEW | --rev REV <file.yml> [--format text|json]
     harness-design-studio verify <file.yml> --against ICD [--meta PATH] [--config DIR]
@@ -85,6 +88,7 @@ from hds.cli.blocks_commands import add_blocks_parser, add_rename_connector_pars
 from hds.cli.harness_commands import add_compare_parsers, add_harness_parsers
 from hds.cli.import_commands import add_import_tool_parser
 from hds.cli.library_commands import add_library_parser
+from hds.cli.parts_commands import add_parts_parser
 from hds.cli.types_commands import add_standard_parser, add_types_parser
 from hds.cli.wires_commands import add_wires_parser
 from hds.export import DEFAULT_FORMATS, RENDER_FORMATS, render_files, use_local_dot, wireviz_problem
@@ -136,6 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_wires_parser(sub)
     add_compare_parsers(sub)
     add_library_parser(sub)
+    add_parts_parser(sub)
     add_import_tool_parser(sub)
     add_blocks_parser(sub)
     add_rename_connector_parser(sub)

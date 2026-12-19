@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.drc.parts import wireviz_part
 from hds.gui import strings as S
 from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id
 from hds.gui.dialogs import (
@@ -27,6 +28,7 @@ from hds.gui.dialogs import (
     fit_popup,
     note_label,
     part_details,
+    part_item,
     parts_for,
     place_new,
 )
@@ -39,8 +41,10 @@ from hds.yaml_writer import HarnessDoc
 class AddConnectorDialog(Dialog):
     """From library (a connector of the connector library, `hds.library`), name, pins (`8`,
     `1-8`, `A1-A8`, `1, 2, GND`), type, subtype and, when a reviewed `parts.json` is loaded, the
-    part (the sidecar `part_id`). "Add" adds one connector in one undo step; the dialog stays
-    open for the next one.
+    part: the generic parts of the materials list first, marked "(generic)" (R98). A picked part
+    goes into the sidecar `part_id` and into the WireViz part fields `pn` (the part ID), `mpn`
+    and `manufacturer` (`hds.drc.parts.wireviz_part`), so that the WireViz BOM lists it. "Add"
+    adds one connector in one undo step; the dialog stays open for the next one.
 
     From library is the first row, so that the toolbar button leads to the library too: an
     entry fills the pins, type and subtype (read only; they come from the library with the pin
@@ -208,8 +212,7 @@ class AddConnectorDialog(Dialog):
         self.part.clear()
         self.part.addItem(S.NOT_GIVEN, "")
         for pid, rec in parts.items():
-            desc = rec.get("description")
-            self.part.addItem(S.PART_ITEM.format(pid=pid, description=desc) if desc else pid, pid)
+            self.part.addItem(part_item(pid, rec), pid)
             self.part.setItemData(
                 self.part.count() - 1, part_details(pid, rec), Qt.ItemDataRole.ToolTipRole
             )
@@ -225,7 +228,13 @@ class AddConnectorDialog(Dialog):
             self.part_note.setVisible(True)
             return
         pid = self.part.currentData() or ""
-        self.part_note.setText(part_details(pid, self._parts.get(pid)) if pid else "")
+        text = part_details(pid, self._parts.get(pid)) if pid else ""
+        if pid:
+            fields = ", ".join(
+                f"{k} {v}" for k, v in wireviz_part(pid, self._parts.get(pid)).items()
+            )
+            text += " " + S.PART_WRITES.format(fields=fields, pid=pid)
+        self.part_note.setText(text)
         self.part_note.setVisible(bool(pid))
 
     def present(self) -> None:
@@ -275,6 +284,7 @@ class AddConnectorDialog(Dialog):
             place_new(doc, cid)
             if part:
                 doc.meta.connectors[cid] = replace(doc.meta.connector(cid), part_id=part)
+                doc.set_connector(cid, **wireviz_part(part, self._parts.get(part)))
             return notes
 
         try:

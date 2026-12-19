@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 7,
     "waived": 0,
-    "not_checked": 42
+    "not_checked": 43
   },
   "findings": [
     {
@@ -194,6 +194,11 @@
       "rule_id": "box-connector-unknown",
       "requirement": "",
       "reason": "Its folder has no block diagram system.blocks.yaml: the devices are not compared"
+    },
+    {
+      "rule_id": "part-generic",
+      "requirement": "",
+      "reason": "config/parts.json does not exist"
     },
     {
       "rule_id": "wire-colour",
@@ -446,6 +451,11 @@
       "rule_id": "part-number-missing",
       "requirement": "",
       "status": "fail"
+    },
+    {
+      "rule_id": "part-generic",
+      "requirement": "",
+      "status": "not_checked"
     },
     {
       "rule_id": "level-missing",

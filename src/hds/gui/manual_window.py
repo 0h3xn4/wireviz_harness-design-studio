@@ -113,6 +113,7 @@ WINDOW_TOPICS: dict[str, Topic] = {
     "NewDeviceDialog": (_GS, "add-the-connectors-of-a-device"),
     "NewHarnessDialog": (_GS, "start-the-workbench"),
     "PinTableDialog": (_GS, "edit-pins-cables-and-shields"),
+    "ProjectPartsDialog": (_GS, "choose-a-part"),
     "ProjectReportDialog": (_GS, "write-the-project-report"),
     "ProjectUpdateDialog": (_GS, "keep-connectors-in-step-with-the-library"),
     "RequirementsDialog": (_GS, "list-the-requirements-of-the-project"),

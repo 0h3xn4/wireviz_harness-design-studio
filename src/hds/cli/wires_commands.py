@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The command `wires`: the wire list of a harness, and the sheets of a project folder (the
-connection list, the bench sheets, the trace matrix and the interface changes)."""
+connection list, the bench sheets, the trace matrix, the interface changes and the parts
+list)."""
 
 from __future__ import annotations
 
@@ -25,8 +26,12 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
 
     if args.file is not None:
         raise UsageError("Give a harness file or --project DIR, not both.")
+    if args.parts is not None:
+        return project_parts(args)
     if args.model is not None and args.mate is None:
-        raise UsageError("--model goes with --mate (the safe-to-mate sheet of one model).")
+        raise UsageError(
+            "--model goes with --mate or --parts (the sheet or the parts list of one model)."
+        )
     if args.trace is not None:
         return project_trace(args)
     if args.import_ is not None or args.config is not None:
@@ -145,6 +150,28 @@ def project_mate(args: argparse.Namespace) -> int:
     return FAIL if claims else OK
 
 
+def project_parts(args: argparse.Namespace) -> int:
+    """`wires --project DIR --parts FILE [--model MODEL]`: the parts list of the folder
+    (`hds.project_parts`, roadmap R99): the WireViz BOM rows of all harnesses added up per part
+    number, written to FILE (`.ods`, `.csv` or `.json`). Code 0 when it is written."""
+    from hds.project_parts import SUFFIXES, read_parts, write_parts
+
+    for value, name in ((args.import_, "--import"), (args.export, "--export"),
+                        (args.since, "--since"), (args.format, "--format"),
+                        (args.mate, "--mate"), (args.trace, "--trace"),
+                        (args.config, "--config")):  # fmt: skip
+        if value is not None:
+            raise UsageError(f"--parts writes the parts list; it does not go with {name}.")
+    if Path(args.parts).suffix.lower() not in SUFFIXES:
+        raise UsageError(f"{Path(args.parts).name}: --parts writes an .ods, .csv or .json file.")
+    result = read_parts(args.project, args.model)
+    _out(f"wrote {write_parts(result, args.parts)}")
+    _out(result.summary())
+    for note in result.notes:
+        _err(note)
+    return OK
+
+
 def project_trace(args: argparse.Namespace) -> int:
     """`wires --project DIR --trace FILE`: the requirement trace matrix of the harnesses of a
     folder (`hds.trace`), written to FILE (`.ods`, `.tsv` or `.csv`), with the known requirement
@@ -207,6 +234,8 @@ def cmd_wires(args: argparse.Namespace) -> int:
         raise UsageError("--trace goes with --project only (the trace matrix of a folder).")
     if args.mate is not None or args.model is not None:
         raise UsageError("--mate goes with --project only (the safe-to-mate sheet of a unit).")
+    if args.parts is not None:
+        raise UsageError("--parts goes with --project only (the parts list of a folder).")
     if not (args.import_ or args.export):
         raise UsageError("Give --import FILE or --export FILE.")
     yml = _input(args.file)
@@ -282,10 +311,16 @@ def add_wires_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
         "left to fill in) as TSV, or written with --export to .ods, .tsv or .csv",
     )
     p.add_argument(
+        "--parts",
+        metavar="FILE",
+        help="with --project: write the parts list (the WireViz BOM rows of all harnesses "
+        "added up per part number, with Generic) to .ods, .csv or .json",
+    )
+    p.add_argument(
         "--model",
         metavar="MODEL",
-        help="with --mate: only the harnesses of this kind (FM, EM, Flatsat, ...) and those "
-        "without a kind (default: all, grouped by kind)",
+        help="with --mate or --parts: only the harnesses of this kind (FM, EM, Flatsat, ...) "
+        "and those without a kind (default: all)",
     )
     p.add_argument(
         "--force",

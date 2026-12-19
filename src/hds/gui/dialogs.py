@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.drc.parts import generic_first, is_generic
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore
@@ -70,14 +71,21 @@ PART_KINDS = {"connector": ("connector",), "wire": ("wire", "cable")}
 
 def parts_for(parts: dict[str, dict[str, Any]], kind: str) -> dict[str, dict[str, Any]]:
     """The parts that can be a `kind` ("connector" or "wire"): those whose category says so, and
-    those with no category."""
+    those with no category. The generic parts come first (R98), then the others, each by ID."""
     words = PART_KINDS.get(kind, ())
     out = {}
     for pid, rec in sorted(parts.items()):
         category = str(rec.get("category") or "").casefold()
         if not category or any(w in category for w in words):
             out[pid] = rec
-    return out
+    return generic_first(out)
+
+
+def part_item(pid: str, rec: dict[str, Any]) -> str:
+    """The text of a part in a part list: ID and description, "(generic)" for a generic part."""
+    desc = rec.get("description")
+    item = S.PART_ITEM.format(pid=pid, description=desc) if desc else pid
+    return S.PART_GENERIC_ITEM.format(item=item) if is_generic(rec) else item
 
 
 def part_details(pid: str, rec: dict[str, Any] | None) -> str:
@@ -97,6 +105,8 @@ def part_details(pid: str, rec: dict[str, Any] | None) -> str:
     ]
     if rec.get("unverified") is True:
         parts.append(S.PART_UNVERIFIED)
+    if is_generic(rec):
+        parts.append(S.PART_GENERIC)
     ratings = rec.get("ratings")
     if isinstance(ratings, dict) and ratings:
         rated = ", ".join(f"{k} {v}" for k, v in sorted(ratings.items()))

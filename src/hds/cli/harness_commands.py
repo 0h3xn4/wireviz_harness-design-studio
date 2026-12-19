@@ -527,6 +527,9 @@ def cmd_import_parts(args: argparse.Namespace) -> int:
         )
     )
     _out(f"parts: {counts}; wrote {result.path}")
+    taken = ", ".join(f"{heading} -> {key}" for heading, key in result.columns)
+    _out(f"columns read: {taken}")
+    _out(f"columns left out: {', '.join(result.left_out) if result.left_out else 'none'}")
     if result.recorded:
         source = result.source
         _out(f"recorded {source.get('file')} (sha256 {source.get('sha256')}) in _imports")
@@ -780,7 +783,7 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p.set_defaults(fn=cmd_config)
 
     p = sub.add_parser("import-parts", help="merge a parts list into config/parts.json")
-    p.add_argument("file", help="CSV, TSV, JSON or XLSX parts list")
+    p.add_argument("file", help="CSV, TSV, JSON, XLSX or ODS parts list")
     p.add_argument("--config", required=True, help="the config folder")
     p.set_defaults(fn=cmd_import_parts)
 

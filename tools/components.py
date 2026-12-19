@@ -128,6 +128,11 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the requirement trace matrix of a folder: the project, the diagram check (Built by) and the
     # test results of the plans (roadmap R90)
     ("trace", ("hds.trace",)),
+    # the parts list of a folder from the WireViz BOM rows (roadmap R99): the project views and
+    # the generic parts of parts.json; the report reads it
+    ("project parts", ("hds.project_parts",)),
+    # a part number replaced in every harness of a folder (roadmap R99), the change list first
+    ("part replace", ("hds.part_replace",)),
     # the harnesses that the diagram ties by name only, tied by id (writes sidecars, list first)
     ("tie", ("hds.block_tie",)),
     # a new harness from interfaces of the block diagram: its end connectors from the library
@@ -295,7 +300,12 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.cli.wires_commands": (
         "A harness file; a project folder",
-        "The wire list; the connection list, bench sheets, trace matrix, interface changes",
+        "The wire list; the connection list, bench sheets, trace matrix, interface changes, "
+        "parts list",
+    ),
+    "hds.cli.parts_commands": (
+        "A project folder, a part number and the one that replaces it",
+        "The change list per harness; each changed harness written once with its `.bak`",
     ),
     "hds.cli.library_commands": (
         "A library folder, harness files, device tables, KiCad netlists, templates",
@@ -421,6 +431,12 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.project_export_dialog": (
         "A project folder",
         "The outputs of the ticked harnesses (`hds.project_export`); one summary",
+    ),
+    "hds.gui.project_parts_dialog": (
+        "A project folder, the open harness, the parts list of the project",
+        "The part numbers in use (Design > Parts of the project…); after the list of changes, "
+        "the harness files that use a replaced part (each with its `.bak`), the open harness in "
+        "one undo step",
     ),
     "hds.gui.config_dialog": (
         "The config folder, a parts list",
@@ -722,6 +738,15 @@ IO: dict[str, tuple[str, str]] = {
     "hds.mate_sheet": (
         "The connection list and the nets of a folder (`ProjectNets`, matched inline pairs)",
         "The sheets Mate (safe-to-mate, Expected `to fill in`) and Chain test (across harnesses)",
+    ),
+    "hds.project_parts": (
+        "A folder of `.yml` files (`HarnessView`, WireViz's BOM rows), `config/parts.json`",
+        "The parts list per part number (qty, unit, harnesses, Generic): `.ods`, CSV, JSON",
+    ),
+    "hds.part_replace": (
+        "A folder of `.yml` files and sidecars, `config/parts.json`, a part number and its "
+        "replacement",
+        "The changes per harness; each changed harness written once with its `.bak`",
     ),
     "hds.trace": (
         "A folder of `.yml` files and their sidecars (`HarnessView`), `config/requirements.csv`",

@@ -22,8 +22,8 @@ from hds.drc import run_drc
 from hds.drc.review_rules import REVIEW_RULES
 
 REVIEW = (
-    "part-number-missing", "level-missing", "wire-colour", "pigtail-colour", "part-unused",
-    "length-missing",
+    "part-number-missing", "part-generic", "level-missing", "wire-colour", "pigtail-colour",
+    "part-unused", "length-missing",
     "gauge-unit-missing", "wireviz-warning",
 )  # fmt: skip
 COLOURS = {"+28V": ["RD"], "RTN": ["BK"], "UART_*": ["YE", "BU"]}  # EXAMPLE colour code
