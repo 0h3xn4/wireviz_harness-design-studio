@@ -537,6 +537,12 @@ MODE_WIRE: Final = "Wire mode (Esc ends it)"
 MODE_LINK: Final = "Link mode (Esc ends it)"
 UNDO_DELETE: Final = "Delete {what}"
 DELETED: Final = "Deleted {what}."
+# the overview of a harness only reads it (R102): Delete there deletes nothing (HF6-10)
+OVERVIEW_DELETE: Final = (
+    "The connection overview changes nothing: hide it (View > Connection overview) to delete "
+    "on the wire drawing."
+)
+WITH_THEIR_WIRES: Final = "{what} with {wires} at them"  # the wires that go with a connector
 NOT_IN_HARNESS: Final = "The item is not in the harness."
 AND_MORE: Final = " and {n} more"
 SELECTED: Final = "Selected {what}{more}."
@@ -1398,16 +1404,15 @@ EXPORT_FOLDER: Final = "Export folder"
 # the PDF for the cable maker (roadmap R91): off by default, remembered
 EXPORT_PDF: Final = "PDF for print"
 EXPORT_PDF_TIP: Final = (
-    "Also write <harness>.pdf for the cable maker: the WireViz drawing and the BOM on a fixed "
-    "landscape sheet, with a title frame on every page (title, part number, revision, the own "
-    "fields of the kind, the Git revision, page n of m and the smallest text size). Print it at "
-    "100 % (actual size) on the chosen paper."
+    "Also write <harness>.pdf for the cable maker: the WireViz drawing and the BOM on the chosen "
+    "paper (portrait for a drawing taller than wide), with a title frame on every page (title, "
+    "part number, revision, the own fields of the kind, the Git revision, page n of m and the "
+    "smallest text size). A drawing that would shrink below its natural size (or below the "
+    "team limit pdf_min_text_mm) is split over several sheets with overlap marks. Print it at "
+    "100 % (actual size)."
 )
 EXPORT_PDF_PAPER: Final = "Paper of the PDF"
-EXPORT_PDF_DONE: Final = (
-    "PDF for print: {name}, {paper} landscape, {pages} page{s}, smallest text {mm} mm. Print it "
-    "at 100 % (actual size)."
-)
+EXPORT_PDF_DONE: Final = "PDF for print: {name}, {summary}. Print it at 100 % (actual size)."
 EXPORT: Final = "Export"
 EXPORT_BUSY: Final = "Exporting…"
 EXPORT_RUNNING: Final = "Exporting: {step}…"
@@ -1760,6 +1765,11 @@ PASTE_COLUMNS_TEXT: Final = (
 PASTE_COLUMN_LABEL: Final = "Column {n} ({values}):"
 PASTE_COLUMN_NAME: Final = "Column {n} of the paste"
 PASTE_LEAVE_OUT: Final = "(leave out)"
+# two pasted columns picked for one column of the table: the later would win (HF6-08)
+PASTE_COLUMNS_TWICE: Final = (
+    "Columns {columns} of the paste all go to {column}: pick another column or (leave out) "
+    "for all but one."
+)
 PASTE_GO: Final = "Paste"
 
 # Connect pins

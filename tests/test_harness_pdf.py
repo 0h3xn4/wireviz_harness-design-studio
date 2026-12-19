@@ -25,11 +25,17 @@ from hds.harness_pdf import (
     GRAPHVIZ_FONT_PT,
     SHEETS,
     TitleFrame,
+    fill_in_lengths,
     last_revision,
+    percent,
     sheet_pdf,
     smallest_font_pt,
+    split_note,
+    text_by_paper,
     title_frame,
+    write_sheet,
 )
+from hds.print_sheet import OVERLAP_MM, natural_pt, place_drawing
 from hds.project_export import export_item, list_project
 
 needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz dot is missing")
@@ -111,6 +117,20 @@ class Pdf:
     def text(self, page: int) -> str:
         return "\n".join(self.texts(page))
 
+    def sized(self, page: int) -> list[tuple[float, str]]:
+        """(font size, text) of each text of the page, in their order."""
+        content = int(re.search(rb"/Contents (\d+) 0 R", self.objects[self.pages[page]]).group(1))  # type: ignore[union-attr]
+        out = []
+        pattern = rb"/F\d ([\d.]+) Tf [\d.-]+ [\d.-]+ Td \(((?:\\.|[^\\)])*)\) Tj"
+        for m in re.finditer(pattern, self.stream(content)):
+            raw = re.sub(rb"\\(.)", rb"\1", m.group(2))
+            out.append((float(m.group(1)), raw.decode("cp1252")))
+        return out
+
+    def content(self, page: int) -> bytes:
+        content = int(re.search(rb"/Contents (\d+) 0 R", self.objects[self.pages[page]]).group(1))  # type: ignore[union-attr]
+        return self.stream(content)
+
 
 def grey_png(size: tuple[int, int] = (24, 8)) -> bytes:
     """A neutral grey placeholder picture, made here (never a real logo)."""
@@ -151,22 +171,24 @@ def test_the_pdf_holds_the_wireviz_png_the_bom_rows_and_a_title_frame(
     path = out / "W1.pdf"
     assert result.ok and path in result.outputs and result.sheet is not None
     pdf = Pdf(path.read_bytes())
-    assert len(pdf.pages) == result.sheet.pages == 2  # the drawing, one page of BOM rows
+    # the drawing and its short BOM on one page (VIS4-25)
+    assert len(pdf.pages) == result.sheet.pages == 1
     # page 1: the very picture of WireViz, pixel for pixel
     with Image.open(out / "W1.png") as png:
         drawn = png.convert("RGBA")
     white = Image.alpha_composite(Image.new("RGBA", drawn.size, "white"), drawn).convert("RGB")
     w, h, pixels = pdf.images(0)[0]
     assert (w, h) == drawn.size and pixels == white.tobytes()
-    # the BOM pages: every cell of the .bom.tsv, the header first, in WireViz's column order
+    # the BOM under the drawing: every cell of the .bom.tsv, the header first, in WireViz's
+    # column order
     rows = [r.split("\t") for r in (out / "W1.bom.tsv").read_text("utf-8").splitlines()]
-    texts = pdf.texts(1)
+    texts = pdf.texts(0)
     assert texts[: len(rows[0])] == rows[0]
     for row in rows[1:]:
         for cell in row:
             assert cell in texts, cell
     # the title frame of every page
-    for page, n in ((0, 1), (1, 2)):
+    for page, n in ((0, 1),):
         text = pdf.text(page)
         for want in (
             "EXAMPLE sheet harness",
@@ -180,12 +202,14 @@ def test_the_pdf_holds_the_wireviz_png_the_bom_rows_and_a_title_frame(
             "to fill in",  # no value of the field: rule 5
             "Git revision",
             "EXAMPLE Team",
-            f"{n} of 2",
+            f"{n} of 1",
             "A3 landscape at 100 %",
         ):
             assert want in text, (page, want)
         assert re.search(r"smallest text \d+\.\d mm", text)
-    assert "smallest text" in result.sheet.line() and "2 pages" in result.sheet.line()
+    line = result.sheet.line()
+    assert "smallest text" in line and "1 page," in line
+    assert re.search(r"drawing at \d+ % of its natural size", line)
 
 
 @needs_dot
@@ -216,7 +240,11 @@ def test_the_logo_is_on_every_page_when_the_harness_has_one(harness: Path, tmp_p
     pdf = Pdf((tmp_path / "out" / "W1.pdf").read_bytes())
     grey = Image.new("RGB", (24, 8), (128, 128, 128)).tobytes()
     assert pdf.images(0)[1] == (24, 8, grey)  # after the drawing
-    assert pdf.images(1) == [(24, 8, grey)]
+    rows = [["Id", "Description"]] + [[str(n), "EXAMPLE part"] for n in range(400)]
+    frame = _frame(logo=Image.new("RGB", (24, 8), (128, 128, 128)))
+    pdf = Pdf(sheet_pdf(grey_png((400, 200)), rows, frame, "A4")[0])
+    assert len(pdf.pages) > 2 and all(len(pdf.images(p)) >= 1 for p in range(len(pdf.pages)))
+    assert pdf.images(1) == [(24, 8, grey)]  # a page of BOM rows
 
 
 @needs_dot
@@ -226,7 +254,7 @@ def test_no_logo_without_one_and_an_svg_logo_is_named(harness: Path, tmp_path: P
     (tmp_path / "logo" / "EXAMPLE_logo.svg").write_text("<svg/>", "utf-8")
     result = _export(harness, tmp_path / "out", pdf=True)
     pdf = Pdf((tmp_path / "out" / "W1.pdf").read_bytes())
-    assert len(pdf.images(0)) == 1 and pdf.images(1) == []
+    assert len(pdf.images(0)) == 1
     assert "EXAMPLE Team" in pdf.text(0)  # the company stays
     assert any("SVG picture" in w for w in result.warnings)
     harness.write_text(
@@ -275,7 +303,11 @@ def test_export_pdf_on_the_command_line(
     args = ["export", str(harness), "--config", str(tmp_path / "config"), "-o", str(out)]
     assert main([*args, "--pdf", "--paper", "A4", "--force"]) == 0
     said = capsys.readouterr().out
-    assert re.search(r"wrote .*W1\.pdf \(A4 landscape, 2 pages, smallest text \d+\.\d mm\)", said)
+    assert re.search(
+        r"wrote .*W1\.pdf \(A4 landscape, \d pages?, drawing at \d+ % of its natural size"
+        r"( on \d sheets)?, smallest text \d+\.\d mm\)",
+        said,
+    )
     assert Pdf((out / "W1.pdf").read_bytes()).media_box(0)[0] == pytest.approx(841.89, abs=0.01)
 
 
@@ -307,24 +339,24 @@ def test_a_long_bom_goes_on_to_more_pages_with_its_header_on_each() -> None:
     assert all(f"EXAMPLE part {n}" in body for n in range(300))
 
 
-def test_a_wide_bom_gets_smaller_text_then_wraps_and_says_so() -> None:
+def test_a_wide_bom_keeps_8_pt_and_wraps_at_the_spaces() -> None:
+    """VIS4-04: the table text stays at 8 pt; a long text takes more lines, not smaller text."""
     wide = ["word " * 60] * 4
     rows = [["A", "B", "C", "D"], wide]
-    _, texts, _ = sheet_pdf(grey_png(), rows, _frame(), "A4")
-    assert texts[1] == pytest.approx(6 * 25.4 / 72, abs=0.01)  # the smallest table text
+    pdf = Pdf(sheet_pdf(grey_png(), rows, _frame(), "A4")[0])
+    cells = [(size, t) for page in range(len(pdf.pages)) for size, t in pdf.sized(page)]
+    table = [(size, t) for size, t in cells if t.startswith("word")]
+    assert table and {size for size, _ in table} == {8.0}
+    assert all(set(t.split()) == {"word"} for _, t in table)  # never a cut word
 
 
 def test_the_smallest_text_follows_the_scale_of_the_picture() -> None:
-    """A large picture is shrunk to the sheet: its text gets smaller, and the frame says so."""
+    """A picture shrunk to the team limit gets smaller text, and the frame says so."""
     rows = [["Id"], ["1"]]
-    _, small, _ = sheet_pdf(grey_png((400, 200)), rows, _frame(), "A3")
-    _, large, _ = sheet_pdf(grey_png((8000, 4000)), rows, _frame(), "A3")
+    _, small, _ = sheet_pdf(grey_png((400, 200)), rows, _frame(), "A3", min_text_mm=0.1)
+    data, large, _ = sheet_pdf(grey_png((8000, 4000)), rows, _frame(), "A3", min_text_mm=0.1)
     assert large[0] < small[0]
-    assert (
-        Pdf(sheet_pdf(grey_png((8000, 4000)), rows, _frame(), "A3")[0])
-        .text(0)
-        .count(f"smallest text {large[0]:.1f} mm")
-    )
+    assert Pdf(data).text(0).count(f"smallest text {large[0]:.1f} mm")
 
 
 def test_a_character_the_fonts_do_not_hold_is_named() -> None:
@@ -366,11 +398,231 @@ def test_the_flatsat_w101_pdf_has_its_logo_fields_and_bom(tmp_path: Path) -> Non
     args = ["export", str(project / "W101.yml"), "--config", str(project / "config")]
     assert main([*args, "-o", str(out), "--pdf"]) == 0
     pdf = Pdf((out / "W101.pdf").read_bytes())
-    assert len(pdf.pages) == 2
+    # the 4 BOM rows fit under the drawing (VIS4-25) as Graphviz of Ubuntu 24.04 draws it; a
+    # Graphviz that draws it larger leaves them a page of their own
+    pages = len(pdf.pages)
+    assert pages in (1, 2)
     with Image.open(project / "logo" / "example-logo.png") as logo:
         assert pdf.images(0)[1][:2] == logo.size == (160, 40)  # the placeholder, not a real logo
     text = pdf.text(0)
-    for want in ("W101", "A, 2026-12-15", "Flatsat", "Serial number", "Cable maker", "1 of 2"):
+    for want in (
+        "W101",
+        "A, 2026-12-15",
+        "Flatsat",
+        "Serial number",
+        "Cable maker",
+        f"1 of {pages}",
+    ):
         assert want in text, want
     rows = (out / "W101.bom.tsv").read_text("utf-8").splitlines()
-    assert len(rows) - 1 == 4 and all(r.split("\t")[1] in pdf.texts(1) for r in rows)
+    assert len(rows) - 1 == 4 and all(r.split("\t")[1] in pdf.texts(pages - 1) for r in rows)
+
+
+# ---- visual audit 4: tall drawings, the BOM table, missing lengths (VIS4-01, 04, 05, 25) -------
+NATURAL_MM = GRAPHVIZ_FONT_PT * 25.4 / 72  # the text of WireViz at its natural size
+
+
+def tall_harness(wires: int = 120, per: int = 30) -> str:
+    """A synthetic harness of `wires` wires in cables of `per` wires between pairs of
+    connectors: WireViz draws it much taller than wide. Every other cable has no length."""
+    lines = ["metadata:", "  title: EXAMPLE tall harness", "connectors:"]
+    n = wires // per
+    for k in range(1, 2 * n + 1):
+        lines.append(
+            f"  X{k}: {{type: EXAMPLE D-sub, pincount: {per}, mpn: EX-803-005-07M6-4SN-{k}}}"
+        )
+    lines.append("cables:")
+    for k in range(1, n + 1):
+        given = ", length: 1.5, gauge: 0.25 mm2" if k % 2 else ", gauge: 0.5 mm2"
+        lines.append(f"  C{k}: {{wirecount: {per}, color_code: DIN{given}}}")
+    lines.append("connections:")
+    for k in range(1, n + 1):
+        lines += [
+            f"  - - X{2 * k - 1}: [1-{per}]",
+            f"    - C{k}: [1-{per}]",
+            f"    - X{2 * k}: [1-{per}]",
+        ]
+    return "\n".join(lines) + "\n"
+
+
+@needs_dot
+def test_a_tall_harness_prints_portrait_at_its_natural_size_on_several_sheets(
+    tmp_path: Path,
+) -> None:
+    """VIS4-01: a drawing of 120 wires is not shrunk to unreadable text on a landscape sheet: the
+    sheet turns to portrait, and the drawing is split over sheets at its natural size, each part
+    the very pixels of the WireViz picture, with overlap marks and `sheet n of m`."""
+    yml = tmp_path / "T1.yml"
+    yml.write_text(tall_harness(), encoding="utf-8")
+    out = tmp_path / "out"
+    result = ex.export_harness(yml, out, pdf=True, paper="A3")
+    sheet = result.sheet
+    assert result.ok and sheet is not None
+    with Image.open(out / "T1.png") as png:
+        drawn = png.convert("RGBA")
+    assert drawn.size[1] > 2 * drawn.size[0]  # the drawing is tall
+    assert sheet.orientation == "portrait" and sheet.scale == 1.0
+    assert sheet.drawing_mm == pytest.approx(NATURAL_MM)  # the natural size of WireViz
+    n = sheet.drawing_sheets
+    assert n > 1 and n == sheet.across * sheet.down
+    pages = sheet.pages  # the BOM under the last part when it fits there, else a page of its own
+    assert pages in (n, n + 1)
+    pdf = Pdf((out / "T1.pdf").read_bytes())
+    w_mm, h_mm = SHEETS["A3"]
+    for page in range(len(pdf.pages)):
+        w, h = pdf.media_box(page)
+        assert (w, h) == (
+            pytest.approx(h_mm * 72 / 25.4, abs=0.01),
+            pytest.approx(w_mm * 72 / 25.4, abs=0.01),
+        )
+        assert "A3 portrait at 100 %" in pdf.text(page)
+    white = Image.alpha_composite(Image.new("RGBA", drawn.size, "white"), drawn).convert("RGB")
+    first_w, first_h, first = pdf.images(0)[0]
+    assert first == white.crop((0, 0, first_w, first_h)).tobytes()
+    last_w, last_h, last = pdf.images(n - 1)[0]
+    W, H = drawn.size
+    assert last == white.crop((W - last_w, H - last_h, W, H)).tobytes()
+    assert first_w * sheet.across > W and first_h * sheet.down > H  # the parts overlap
+    for k in range(n):
+        text = pdf.text(k)
+        assert f"Drawing sheet {k + 1} of {n}" in text
+        assert f"{k + 1} of {pages} (drawing sheet {k + 1} of {n})" in text
+        assert b"] 0 d" in pdf.content(k)  # the dashed overlap marks
+    assert f"A3 portrait, {pages} pages, drawing at 100 % of its natural size on {n} sheets" in (
+        sheet.line()
+    )
+    assert any("split over" in w and "dashed lines" in w for w in result.warnings)
+    assert "to fill in" in pdf.texts(pages - 1)  # the BOM: cables without a length (VIS4-05)
+
+
+@pytest.mark.parametrize("paper", list(SHEETS))
+def test_a_drawing_taller_than_wide_turns_every_paper_to_portrait(paper: str) -> None:
+    data, _, _ = sheet_pdf(grey_png((300, 900)), [["Id"], ["1"]], _frame(), paper)
+    pdf = Pdf(data)
+    w_mm, h_mm = SHEETS[paper]
+    assert pdf.media_box(0) == (
+        pytest.approx(h_mm * 72 / 25.4, abs=0.01),
+        pytest.approx(w_mm * 72 / 25.4, abs=0.01),
+    )
+    assert f"{paper} portrait at 100 %" in pdf.text(0)
+    wide = Pdf(sheet_pdf(grey_png((900, 300)), [["Id"], ["1"]], _frame(), paper)[0])
+    assert wide.media_box(0)[0] > wide.media_box(0)[1]  # a wide drawing stays landscape
+
+
+def test_the_result_line_says_how_far_the_drawing_was_shrunk(tmp_path: Path) -> None:
+    """VIS4-01: with a team limit the drawing may shrink down to it, and the line says how far;
+    without one it is split at its natural size, and the line says that too."""
+    rows = [["Id"], ["1"]]
+    big = grey_png((8000, 4000))
+    shrunk = write_sheet(tmp_path / "a.pdf", big, rows, _frame(), "A3", min_text_mm=0.1)
+    assert shrunk.drawing_sheets == 1 and shrunk.scale < 0.25
+    assert f"drawing at {percent(shrunk.scale)} of its natural size, smallest" in shrunk.line()
+    assert split_note(shrunk) is None
+    split = write_sheet(tmp_path / "b.pdf", big, rows, _frame(), "A3")
+    assert split.drawing_sheets > 1 and split.scale == 1.0
+    assert f"drawing at 100 % of its natural size on {split.drawing_sheets} sheets" in split.line()
+    note = split_note(split)
+    assert note is not None and "below its natural size" in note and "A0 takes it on" in note
+    assert percent(0.999) == "99 %" and percent(0.093) == "9 %" and percent(2.0) == "200 %"
+
+
+def test_the_split_sheets_cover_the_drawing_and_overlap() -> None:
+    size = (5000, 9000)
+    placement = place_drawing("A4", _frame(), size, None, GRAPHVIZ_FONT_PT)
+    assert placement.split and placement.layout.orientation == "portrait"
+    px = size[0] / natural_pt(size, None)[0]
+    overlap = OVERLAP_MM * 72 / 25.4 * px
+    room = placement.layout.sheet_room
+    xs = sorted({(b[0], b[2]) for b in placement.boxes})
+    ys = sorted({(b[1], b[3]) for b in placement.boxes})
+    for spans, total, fits in ((xs, size[0], room.w * px), (ys, size[1], room.h * px)):
+        assert spans[0][0] == 0 and spans[-1][1] == total
+        assert all(b - a <= fits + 1 for a, b in spans)
+        assert all(spans[i][1] - spans[i + 1][0] >= overlap - 1 for i in range(len(spans) - 1))
+    # without a limit the text of the drawing is never below its natural size on any paper
+    texts = text_by_paper(size, None, GRAPHVIZ_FONT_PT, _frame())
+    assert all(t >= NATURAL_MM - 1e-9 for t in texts.values())
+
+
+def test_bom_columns_keep_their_words_whole_at_8_pt() -> None:
+    """VIS4-04: no heading and no part number breaks inside a word; the long Designators wrap
+    at their commas; the table stays at 8 pt."""
+    header = ["Id", "Description", "Qty", "Unit", "Designators", "Manufacturer", "MPN"]
+    designators = ", ".join(f"W{n}" for n in range(1, 120))
+    rows = [header] + [
+        [
+            str(n),
+            f"Cable, EXAMPLE AWG24 Black, 1 x 24 AWG {n}",
+            "2",
+            "m",
+            designators,
+            "EXAMPLE Connectors Ltd",
+            f"EX-803-005-07M6-4SN-{n}",
+        ]
+        for n in range(1, 5)
+    ]
+    pdf = Pdf(sheet_pdf(grey_png((900, 300)), rows, _frame(), "A4")[0])
+    sized = [(s, t) for page in range(len(pdf.pages)) for s, t in pdf.sized(page)]
+    texts = [t for _, t in sized]
+    for name in header:
+        assert (8.0, name) in sized, name  # each heading whole, on one line, at 8 pt
+    for n in range(1, 5):
+        assert (8.0, f"EX-803-005-07M6-4SN-{n}") in sized
+    lines = [t for t in texts if t.startswith("W") and "," in t]
+    assert len(lines) > 4  # the designators take several lines
+    joined = " ".join(lines[: len(lines) // 4])
+    assert joined == designators  # broken only after a comma, nothing lost or cut
+
+
+def test_a_missing_length_reads_to_fill_in() -> None:
+    rows = [
+        ["Id", "Description", "Qty", "Unit", "Designators"],
+        ["1", "Cable, 2 x 0.25 mm2", "0", "m", "W1"],
+        ["2", "Cable, 2 x 0.5 mm2", "1.5", "m", "W2"],
+        ["3", "Connector", "2", "", "J1, J2"],
+        ["4", "Sleeve", "0", "", "S1"],
+    ]
+    out = fill_in_lengths(rows)
+    assert [r[2] for r in out[1:]] == ["to fill in", "1.5", "2", "0"]
+    assert rows[1][2] == "0"  # the rows given are not changed
+
+
+@needs_dot
+def test_the_pdf_bom_says_to_fill_in_where_the_bom_tsv_says_0(
+    harness: Path, tmp_path: Path
+) -> None:
+    """VIS4-05: a cable without a length is not printed as `0 m` (read as none needed); the
+    `.bom.tsv` of WireViz keeps its 0."""
+    harness.write_text(harness.read_text("utf-8").replace("length: 1.5, ", ""), "utf-8")
+    out = tmp_path / "out"
+    _export(harness, out, pdf=True)
+    tsv = [r.split("\t") for r in (out / "W1.bom.tsv").read_text("utf-8").splitlines()]
+    cable = next(r for r in tsv if r[1].startswith("Cable"))
+    assert cable[2] == "0" and cable[3] == "m"
+    pdf = Pdf((out / "W1.pdf").read_bytes())
+    texts = [t for page in range(len(pdf.pages)) for t in pdf.texts(page)]
+    assert "to fill in" in texts[texts.index(cable[1]) :][:3]
+    assert "0" not in texts[texts.index(cable[1]) :][:3]
+
+
+@pytest.mark.parametrize("size", [(900, 300), (300, 900)])
+def test_a_short_bom_goes_on_page_1_under_or_beside_the_drawing(size: tuple[int, int]) -> None:
+    """VIS4-25: a BOM of 4 rows gets no page of its own; a long one still does."""
+    rows = [["Id", "Description", "Qty"]] + [[str(n), f"EXAMPLE part {n}", "1"] for n in range(4)]
+    data, texts, _ = sheet_pdf(grey_png(size), rows, _frame(), "A3")
+    pdf = Pdf(data)
+    assert len(pdf.pages) == len(texts) == 1
+    assert all(f"EXAMPLE part {n}" in pdf.texts(0) for n in range(4))
+    assert "1 of 1" in pdf.text(0)
+    long = [rows[0]] + [[str(n), f"EXAMPLE part {n}", "1"] for n in range(200)]
+    assert len(Pdf(sheet_pdf(grey_png(size), long, _frame(), "A3")[0]).pages) > 1
+
+
+def test_a_short_bom_goes_under_the_last_sheet_of_a_split_drawing() -> None:
+    rows = [["Id", "Description", "Qty"]] + [[str(n), f"EXAMPLE part {n}", "1"] for n in range(4)]
+    size = (4000, 300)  # wide and low: split across, with room under each part
+    placement = place_drawing("A4", _frame(), size, None, GRAPHVIZ_FONT_PT)
+    assert placement.split and placement.down == 1
+    pdf = Pdf(sheet_pdf(grey_png(size), rows, _frame(), "A4")[0])
+    assert len(pdf.pages) == placement.sheets
+    assert all(f"EXAMPLE part {n}" in pdf.texts(len(pdf.pages) - 1) for n in range(4))

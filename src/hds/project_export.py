@@ -155,11 +155,7 @@ class ItemDone:
         if r.kept is not None:
             text += f"; kept the old plan as {r.kept.name}"
         if r.sheet is not None:
-            s = "" if r.sheet.pages == 1 else "s"
-            text += (
-                f"; PDF {r.sheet.paper}, {r.sheet.pages} page{s}, smallest text "
-                f"{r.sheet.text_mm:.1f} mm"
-            )
+            text += f"; PDF {r.sheet.summary()}"
         return text + _errors(self.open_errors)
 
     def refused_lines(self) -> list[str]:

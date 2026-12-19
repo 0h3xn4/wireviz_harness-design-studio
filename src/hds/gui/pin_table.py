@@ -341,10 +341,18 @@ class PinTablePanel(QWidget):
             raise DocError(S.PASTE_HEADING_TWICE.format(heading=twice[0]))
         return found
 
+    def titles(self) -> dict[str, str]:
+        """The title of each column key, Pin first."""
+        return {PIN_KEY: S.PIN} | {c.key: c.title for c in self.columns}
+
     def paste_columns(self, row: int, keys: list[str | None], block: list[list[str]]) -> bool:
         """Paste `block` with the column key of each of its columns (`keys`; None: left out), in
         ONE undo step. With a column Pin, each row goes to the pin it names, in any order; else
-        the rows go in from `row`."""
+        the rows go in from `row`. Two pasted columns for one column of the table are refused
+        (HF6-08): the later one would win without a word."""
+        clash = column_clash(keys, self.titles())
+        if clash:
+            return self._refuse(clash)
         rows = self.model.rows
         pins = [r[0] for r in rows]
         block = [line for line in block if any(c.strip() for c in line)]
@@ -430,11 +438,25 @@ class PinTablePanel(QWidget):
         return ok
 
 
+def column_clash(keys: list[str | None], titles: Mapping[str, str]) -> str:
+    """The refusal when two or more pasted columns go to one column of the table ("" when none
+    does), naming the pasted columns and the column (HF6-08)."""
+    for key in dict.fromkeys(k for k in keys if k is not None):
+        columns = [str(j + 1) for j, k in enumerate(keys) if k == key]
+        if len(columns) > 1:
+            named = ", ".join(columns[:-1]) + S.AND + columns[-1]
+            return S.PASTE_COLUMNS_TWICE.format(columns=named, column=titles.get(key, key))
+    return ""
+
+
 class ColumnPickDialog(Dialog):
     """Paste with columns…: the column of the pin table for each column of a pasted block
     without headings (R104 TPL-05). Each pasted column shows its first values and a choice of
     the columns (Pin, the columns of the table, or left out); a column Pin matches the rows by
-    their pin names."""
+    their pin names. A block whose first column holds pin names of the connector starts in the
+    order of the table; any other block puts its first column on the first column after Pin and
+    leaves the others out, so that no column lands somewhere by default. While two columns go to
+    one column of the table, the window says so and Paste is off (HF6-08)."""
 
     SHOWN = 3  # values of each pasted column that the choice shows
 
@@ -442,7 +464,11 @@ class ColumnPickDialog(Dialog):
         super().__init__(S.PASTE_COLUMNS_TITLE, parent)
         self.block = block
         self.keys = panel.keys()
+        self.titles = panel.titles()
         titles = [S.PIN, *(c.title for c in panel.columns)]
+        pins = {r[0] for r in panel.model.rows}
+        first = [line[0].strip() for line in block if line and line[0].strip()]
+        by_pin = bool(first) and all(v in pins for v in first)
         self.box.addWidget(note_label(S.PASTE_COLUMNS_TEXT))
         form = QFormLayout()
         self.choices: list[QComboBox] = []
@@ -453,20 +479,36 @@ class ColumnPickDialog(Dialog):
             combo.addItem(S.PASTE_LEAVE_OUT, None)
             for key, title in zip(self.keys, titles, strict=True):
                 combo.addItem(title, key)
-            if j < len(self.keys):  # the order of the table, as a paste from Pin
+            if by_pin and j < len(self.keys):  # the order of the table, as a paste from Pin
                 combo.setCurrentIndex(j + 1)
+            elif not by_pin and j == 0 and len(self.keys) > 1:  # no pin names: one column only
+                combo.setCurrentIndex(2)
             combo.setAccessibleName(S.PASTE_COLUMN_NAME.format(n=j + 1))
             shown = ", ".join(values[: self.SHOWN]) + (" …" if len(values) > self.SHOWN else "")
             form.addRow(S.PASTE_COLUMN_LABEL.format(n=j + 1, values=shown or "—"), combo)
             self.choices.append(combo)
         self.box.addLayout(form)
+        self.clash = note_label("")
+        self.box.addWidget(self.clash)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(S.PASTE_GO)
+        self.go = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self.go.setText(S.PASTE_GO)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         self.box.addWidget(buttons)
+        for combo in self.choices:
+            combo.currentIndexChanged.connect(self._check)
+        self._check()
+
+    def _check(self) -> None:
+        """Name a clash of two pasted columns on one column of the table, and turn Paste off
+        while there is one."""
+        text = column_clash(self.chosen(), self.titles)
+        self.clash.setText(text)
+        self.clash.setVisible(bool(text))
+        self.go.setEnabled(not text)
 
     def chosen(self) -> list[str | None]:
         """The column key of each pasted column (None: left out)."""

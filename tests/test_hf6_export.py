@@ -99,24 +99,27 @@ def test_a_height_below_the_limit_never_reads_as_the_limit() -> None:
 def test_the_rule_judges_the_paper_of_the_export(tmp_path: Path) -> None:
     from hds.print_sheet import drawing_size, text_by_paper, title_frame
 
-    src = Path(__file__).resolve().parents[1] / "src" / "hds" / "examples" / "flatsat"
+    src = Path(__file__).resolve().parents[1] / "src" / "hds" / "examples" / "project"
     work = tmp_path / "fs"
     shutil.copytree(src, work)
-    view = load_harness(work / "W201.yml", None, work / "config")
+    view = load_harness(work / "W001.yml", None, work / "config")
     size, dpi, font = drawing_size(view)
     by_paper = text_by_paper(size, dpi, font, title_frame(view)[0])
+    # a drawing too large for its paper is split at its natural size, never shrunk (VIS4-01):
+    # the paper changes the text only of a small drawing that is enlarged on it
+    assert by_paper["A3"] > by_paper["A4"]
     limit = round((by_paper["A4"] + by_paper["A3"]) / 2, 3)  # A3 passes, A4 does not
     plan = work / "config" / "plan.json"
     data = json.loads(plan.read_text(encoding="utf-8"))
     data["pdf_min_text_mm"] = limit
     plan.write_text(json.dumps(data), encoding="utf-8")
-    view = load_harness(work / "W201.yml", None, work / "config")
+    view = load_harness(work / "W001.yml", None, work / "config")
     assert [f for f in run_drc(view).findings if f.rule_id == "pdf-text-size"] == []
     [f] = [f for f in run_drc(view, "A4").findings if f.rule_id == "pdf-text-size"]
     assert " on A4, below the team limit" in f.message
     # the export writes the same into its rule report
     result = export_harness(
-        work / "W201.yml", work / "out", config_dir=work / "config", pdf=True, paper="A4"
+        work / "W001.yml", work / "out", config_dir=work / "config", pdf=True, paper="A4"
     )
-    report = json.loads((work / "out" / "W201.drc.json").read_text(encoding="utf-8"))
+    report = json.loads((work / "out" / "W001.drc.json").read_text(encoding="utf-8"))
     assert any(x["rule_id"] == "pdf-text-size" for x in report["findings"]), result.failed
