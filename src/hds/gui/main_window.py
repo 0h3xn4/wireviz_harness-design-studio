@@ -260,6 +260,8 @@ class MainWindow(WindowActions):
         self.inspector.pin_table_requested.connect(self.show_pin_table)
         self.inspector.diagram_requested.connect(self.show_in_block_diagram)
         self.inspector.connector_renamed.connect(self.connector_renamed)
+        self.inspector.canvas_requested.connect(self.focus_work)  # Esc in a field (R109)
+        self.canvas.inspector_requested.connect(self.focus_inspector)  # Enter on the canvas
         self.store.path_changed.connect(self._tell_system)
         self.store.changed.connect(self._update_block_action)
         self.store.path_changed.connect(self._update_block_action)
@@ -391,6 +393,11 @@ class MainWindow(WindowActions):
         )
         # Connect pins needs a connector to choose (AUD-58)
         self.actions_["connect_pins"].setEnabled(bool(self.store.doc.connectors))
+        # Tab walks the connectors of the canvas while it shows one (else Tab moves the focus)
+        walkable = bool(self.store.doc.connectors) and not overview
+        walkable = walkable and self.tabs.currentWidget() is self.harness_page
+        for key in ("next_connector", "previous_connector"):
+            self.actions_[key].setEnabled(walkable)
         self.filter_box.setVisible(
             not empty and self.tabs.currentWidget() is self.harness_page and not overview
         )

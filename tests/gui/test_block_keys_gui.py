@@ -15,7 +15,7 @@ from conftest import make_active  # the conftest of tests/gui (its folder is on 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from hds.block_edit import GRID, NUDGE_BIG, placed
 from hds.blocks import FILE_NAME, Diagram, load_blocks
@@ -346,15 +346,31 @@ def _keys_of(actions: list[QAction]) -> dict[str, list[str]]:
     return out
 
 
+def _canvas_only(act: QAction) -> list[QWidget]:
+    """The widgets (not menus) that the key of `act` acts in, when it acts only while one of
+    them (or a widget in it) has the focus; else []."""
+    if act.shortcutContext() != Qt.ShortcutContext.WidgetWithChildrenShortcut:
+        return []
+    return [
+        w for w in act.associatedObjects() if isinstance(w, QWidget) and not isinstance(w, QMenu)
+    ]
+
+
 def test_the_new_keys_take_no_key_of_the_workbench(project_window: MainWindow) -> None:
     window = project_window
     editor = window.system.editor
     assert editor is not None
     main = _keys_of(list(window.actions_.values()))
     for key in ("next_block", "previous_block", "link_selected"):
-        for seq in editor.actions_[key].shortcuts():
+        act = editor.actions_[key]
+        for seq in act.shortcuts():
             text = seq.toString(QKeySequence.SequenceFormat.PortableText)
-            assert text not in main, f"{key}: {text} is {main.get(text)} of the Workbench"
+            for name in main.get(text, []):
+                # one key on two canvases (Tab walks the blocks here and the connectors on the
+                # Harness tab, R109): each acts only while its own canvas has the focus
+                other = window.actions_[name.removeprefix("action_")]
+                assert _canvas_only(act) == [editor.canvas], f"{key}: {text} is {name}"
+                assert _canvas_only(other) == [window.canvas], f"{key}: {text} is {name}"
     # Ctrl+L stays the Library of the whole Workbench
     assert window.actions_["library"].shortcut() == QKeySequence("Ctrl+L")
     mine = _keys_of(list(editor.actions_.values()))

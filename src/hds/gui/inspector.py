@@ -545,7 +545,9 @@ class _FieldKeys(QObject):
       nothing of its own to undo (the value is taken), it is Edit > Undo (Redo) of the harness,
       not a key that does nothing (UX-CANVAS-05).
     - Delete or Backspace in a choice field clears the field ("not given"); in a check box it does
-      nothing. It never deletes the selected connector, pin or wire (UX-CANVAS-06)."""
+      nothing. It never deletes the selected connector, pin or wire (UX-CANVAS-06).
+    - Esc goes back to the canvas (`canvas_requested`, R109); what was typed is kept, as with a
+      click on the canvas."""
 
     def __init__(self, inspector: Inspector) -> None:
         super().__init__(inspector)
@@ -571,6 +573,13 @@ class _FieldKeys(QObject):
                     event.ignore()  # the shortcut of the window: undo of the harness
                     return True
             return False
+        if (
+            event.type() == QEvent.Type.KeyPress
+            and event.key() == Qt.Key.Key_Escape
+            and not event.modifiers()
+        ):
+            self.inspector.canvas_requested.emit()
+            return True
         if event.type() == QEvent.Type.KeyPress and choice and clear:
             if isinstance(watched, QComboBox) and watched.currentIndex() > 0:
                 watched.setCurrentIndex(0)
@@ -585,6 +594,7 @@ class Inspector(QWidget):
     pin_table_requested = Signal(str)  # the connector whose pin table to open
     diagram_requested = Signal(list)  # Show in block diagram: the interface ids to select
     connector_renamed = Signal(str, str)  # a connector got a new name: old, new (R43)
+    canvas_requested = Signal()  # Esc in a field: back to the canvas (R109)
 
     def __init__(
         self,
@@ -707,6 +717,15 @@ class Inspector(QWidget):
         editor = self.editors.get(key) or next(iter(self.editors.values()), None)
         if editor is not None:
             editor.setFocus(Qt.FocusReason.TabFocusReason)  # a text field: its text selected
+
+    def focus_first(self) -> bool:
+        """Put the focus in the first field of the panel (Enter on the canvas, R109); a text
+        field gets its text selected. False when the panel has no field."""
+        editor = next(iter(self.editors.values()), None)
+        if editor is None or not editor.isVisibleTo(self):
+            return False
+        editor.setFocus(Qt.FocusReason.TabFocusReason)
+        return True
 
     def rebuild(self, *_: object) -> None:
         focus_key = self._focused_key()
