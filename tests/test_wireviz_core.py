@@ -44,16 +44,57 @@ def test_the_adapter_imports_wireviz_directly() -> None:
 GRAPHVIZ_USERS = {"preview_pane.py", "export.py", "provenance.py"}
 
 
+# The modules that draw a picture themselves (Pillow): the two exceptions of CLAUDE.md rule 1.
+# The system block diagram (`hds.block_outputs`, SVG, PNG and PDF; it reads no harness) and the
+# connection overview of a harness (`hds.overview_pdf`, PDF only, roadmap R102: grouped lines,
+# joints, labels and pin faces, never a single wire, the BOM or the WireViz drawing). The
+# Workbench draws both with Qt.
+DRAWING_MODULES = {"block_outputs", "overview_pdf.py"}
+# The model of the second exception: the nodes and grouped lines of a harness, read from the view
+OVERVIEW_MODEL = "overview.py"
+
+
+# The painters and the PDF writer of `hds.block_outputs`: only the exceptions use them.
+PAINTERS = {"raster", "drawing_page", "pdf_document", "Drawing"}
+
+
+def _painters(tree: ast.AST) -> set[str]:
+    return {
+        a.name
+        for n in ast.walk(tree)
+        if isinstance(n, ast.ImportFrom) and (n.module or "").startswith("hds.block_outputs")
+        for a in n.names
+        if a.name in PAINTERS
+    }
+
+
 def test_no_hds_module_holds_a_parallel_renderer_or_model() -> None:
     """Harness diagrams come from WireViz: no hds module writes Graphviz or BOM files itself, and
-    none defines its own Connector, Cable or Wire class. The one SVG and PNG that hds draws
-    itself is the system block diagram (`hds.block_outputs`, CLAUDE.md rule 1 exception): it
-    holds no connector, cable or wire."""
+    none defines its own Connector, Cable or Wire class. The pictures that hds draws itself are
+    the two exceptions of CLAUDE.md rule 1: the system block diagram (`hds.block_outputs`), which
+    holds no connector, cable or wire, and the connection overview of a harness
+    (`hds.overview`, `hds.overview_pdf`), which reads the harness view and draws grouped lines,
+    never a single wire, the BOM or the WireViz drawing."""
     for path in HDS.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         classes = {n.name for n in ast.walk(tree) if isinstance(n, ast.ClassDef)}
         assert not classes & {"Connector", "Cable", "Harness", "Connection"}, path
         assert "graphviz" not in _imports(path) or path.name in GRAPHVIZ_USERS, path
+        if "gui" in path.parts or path.parent.name in DRAWING_MODULES:
+            continue
+        assert not any(m == "PIL" or m.startswith("PIL.") for m in _imports(path)), path
+        if path.name not in DRAWING_MODULES:
+            assert not _painters(tree), f"{path} paints a picture: {sorted(_painters(tree))}"
+
+
+def test_the_connection_overview_reads_the_harness_only_through_the_adapter() -> None:
+    """The second exception of rule 1 reads the view of `hds.adapter`; it imports no WireViz,
+    no writer of a harness and draws through the PDF writer of the block diagram."""
+    for name in (OVERVIEW_MODEL, "overview_pdf.py"):
+        mods = _imports(HDS / name)
+        assert not any(m == "wireviz" or m.startswith("wireviz.") for m in mods), name
+        assert not any(m.startswith("hds.yaml_writer") for m in mods), name
+    assert "hds.block_outputs" in _imports(HDS / "overview_pdf.py")
 
 
 def test_src_wireviz_is_unchanged() -> None:

@@ -19,11 +19,18 @@ not hold it.
 1. **WireViz is the core engine for harnesses.** `hds` imports `wireviz` and calls
    `wireviz.parse()` directly. Do not make a second harness generator, a second data model for
    connectors, cables or wires, or a second renderer for the harness SVG, PNG, HTML or BOM.
-   **One exception: the system block diagram.** `hds` has its own block diagram model
+   **Two exceptions.** First, the system block diagram: `hds` has its own block diagram model
    (`src/hds/blocks.py`, one file `system.blocks.yaml` per project): blocks, subsystems and
    typed interfaces between blocks, with no connectors, pins or wires. The Workbench edits and
    draws it and exports it as SVG and PNG. A harness refers to it only through its sidecar. A
-   block diagram never writes wires or pins into a harness.
+   block diagram never writes wires or pins into a harness. Second, the connection overview
+   of a harness (`src/hds/overview.py`, `src/hds/overview_pdf.py`, roadmap R102): per harness,
+   one box per connector with its label (`MPN [Harness:Device:Connector]`, R100) and item
+   number, the joints and splices as circles, the wires grouped by signal between the same two
+   ends into one line with a count ("7 x VBUS"), coloured by signal group, and the pin face of
+   each connector (`src/hds/pin_face.py`, R101). It reads the harness through `adapter.py`
+   and writes nothing into it; it never draws single wires, pins-to-wire routing, the BOM or
+   the WireViz drawing. It is drawn in the Workbench and exported as PDF only.
 2. **Do not change `src/wireviz`.** It is upstream code. Read it; do not edit it.
    `tests/test_wireviz_core.py` holds the hash of each upstream file and fails on a change.
    Keep the upstream examples (`src/wireviz/build_examples.py`) working.
@@ -51,8 +58,11 @@ not hold it.
   sidecar and the config in one read-only view.
 - `src/hds/yaml_writer/`: edits a harness as a pure WireViz dict and writes `.yml` and
   `.meta.yaml`.
-- `src/hds/blocks.py`, `src/hds/block_outputs/`: the block diagram of a project (the rule 1
-  exception) and its drawing (SVG, PNG) and list. They read no harness.
+- `src/hds/blocks.py`, `src/hds/block_outputs/`: the block diagram of a project (the first rule
+  1 exception) and its drawing (SVG, PNG) and list. They read no harness.
+- `src/hds/overview.py`, `src/hds/overview_pdf.py`, `src/hds/gui/overview_view.py`: the
+  connection overview of a harness (the second rule 1 exception): its model and places, its PDF
+  (with the PDF writer of `block_outputs`) and its view on the Harness tab.
 - `src/hds/block_edit.py`, `src/hds/gui/block_editor.py` (built in layers, see
   `src/hds/gui/block_editor_base.py`), `src/hds/gui/block_canvas.py`: the block
   diagram editor of the System tab (no window of its own; every change is saved at once). `src/hds/block_verify.py` (`blocks verify`): the

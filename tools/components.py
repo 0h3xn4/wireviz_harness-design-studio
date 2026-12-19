@@ -567,6 +567,10 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram and the harnesses of the project folder",
         "The System tab: the block diagram as the canvas of the harness work",
     ),
+    "hds.gui.overview_view": (
+        "The document in the editor (through the adapter), the config folder, the selection",
+        "The connection overview on the Harness tab; the wires or connector selected by a click",
+    ),
     "hds.gui.pin_face_view": (
         "The document (the sidecar rows, subtype, signals, roles, wires), the selection",
         "The pin face of a connector in the Inspector; a pin selection",

@@ -323,3 +323,14 @@ def test_the_command_line_option(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert (out / "W201.overview.pdf").is_file()
     assert "W201.overview.pdf" in capsys.readouterr().out
     assert main(["export", str(yml), "--check", "--overview-pdf"]) == 2
+
+
+def test_the_project_export_writes_the_overview_too(tmp_path: Path) -> None:
+    yml = _flatsat(tmp_path)
+    for other in yml.parent.glob("W*.yml"):
+        if other.name != "W201.yml":
+            other.unlink()
+            other.with_suffix(".meta.yaml").unlink(missing_ok=True)
+    out = tmp_path / "out"
+    main(["export", "--project", str(yml.parent), "-o", str(out), "--overview-pdf"])
+    assert (out / "W201.overview.pdf").is_file()

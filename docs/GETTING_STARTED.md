@@ -248,6 +248,23 @@ When a connector has pin rows (the field **Pin rows**, for example `1:5 / 6:9`; 
 - Pins of the connector that are in no row are named under the picture.
 - A connector without pin rows shows *No face rows given* and **Set rows…**. **Set rows…** takes you to the field **Pin rows**. Type the rows of the insert (from its maker drawing; nothing guesses them). The check of the text form names a mistake, and the change is one step of **Undo**.
 
+### See the connection overview
+
+Choose **View > Connection overview**. The Harness tab shows the harness as AIT plans and checks it: not every wire, but what goes from where to where.
+
+- One box for each connector, with its connector label (by default `MPN [Harness:Device:Connector]`; see [Give the connector labels your team's form](#give-the-connector-labels-your-teams-form)) and, in a circle, its item number: the row of *used Connectors* on the harness sheet of the plan.
+- Each splice and solder joint is a circle: all its pins are one node, so a joint with 14 inputs and 2 outputs is one circle with its lines.
+- The wires between the same two ends that carry the same signal are one line, labelled with the count and the signal, for example `7 x VBUS`. The wires without a signal between the same two ends are one line `2 x (no signal)`. The signal of a wire is the pin label of its end on a connector (the from end first).
+- The colour of a line is the group of the signal: its role (from the sidecar), else the signal name, with the colours of the pin face. The colours only tell the groups apart.
+- The near end of the harness is on the left, the far end on the right (as on the harness sheet of the plan), the joints in the middle. The connectors on the inputs of a solder joint are on one end, those on its outputs on the other.
+- Point at a line: its wires and their ends. Click a line (or its label): its wires are selected, and the **Wires** tab and the canvas show them selected. Click a box: the connector is selected, and the Inspector shows it with its pin face. Ctrl+click adds to the selection.
+- **View > Zoom in**, **Zoom out** and **Fit to window**, and Ctrl+wheel, zoom the overview.
+- Choose **View > Connection overview** again (or **Insert > Wire**) to show the wire canvas.
+
+The overview is made from the harness each time, so it cannot disagree with it, and the file does not change. In the flatsat example, open `W201.yml`: `2 x +SA` runs from `PCDU_J7` into the solder joint `S1`, and `1 x RTN_SA` straight to `SAS_OUT`.
+
+To hand the overview over, tick **Connection overview (PDF)** in the **Export** window (see [Export](#export)), or type `export --overview-pdf`. The PDF has one A3 page per harness: the overview, and beside each connector the picture of its pin face with the pin numbers and its side named (*Mating face, pin side* or *Mating face, socket side*, the connector's own mating face). A connector without pin rows reads *Pin face: rows not given*. The title line names the harness, its revision, the Git revision of the file and the date.
+
 ### Review the Pin matrix
 
 Click the tab **Pin matrix**. It is the quick review table of the harness, with the same content as the sheet *Pin matrix* of the harness plan:
@@ -452,7 +469,8 @@ A file with `"placeholder": true` is not reviewed yet. The rules do not use it. 
 
 1. Click **Export** (Ctrl+E).
 2. Check the export folder. It starts in the folder of the last export of the open harness (the folder of the harness, or a subfolder such as `out` that holds its provenance file), the folder that `export --project`, `drc --project` and the trace matrix read. A folder that you chose for another harness is replaced. When you choose another folder, the window names the folder of the last export and the written test results of its plan, so that one harness does not get two sets of outputs.
-3. Click **Export**.
+3. To get the connection overview as a PDF too, tick **Connection overview (PDF)** (off by default). The export then writes `<stem>.overview.pdf`, and the harness sheet of the plan names it in H7.
+4. Click **Export**.
 
 The Workbench saves the harness first (with the questions of **Save**; if you do not save, nothing is exported) and exports its file, as `hds export FILE -o FOLDER` does: the rules read the project of the harness (its block diagram, its config folder), so the rule report holds what **Check** showed, whatever folder you choose. It writes the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (`.ods`), the rule report (`.drc.txt`, `.drc.json`) and the provenance file (`.provenance.json`) into the folder. While it works, the button shows *Exporting…* and the window shows each step. If a step fails, the window shows it, and the Workbench makes the other files. At the end, the window gives the count, for example *Exported 7 outputs and the provenance file to …*, and the line *Design rules: no open error.* or the count of open errors.
 
