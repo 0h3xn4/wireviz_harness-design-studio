@@ -447,7 +447,9 @@ class ConfigDialog(Dialog):
         it (Esc, Close, the window's X, closing the Workbench)."""
         if self.asked or not self.isVisible() or not self.typed:
             return True
-        self.present()
+        # bring the window up without our `present()`: it reads the folder and the value from
+        # the files again, which dropped the typed text before the question (HF8-03)
+        Dialog.present(self)
         answer = self.ask_typed(self.key.currentText())
         if answer == "discard":
             self.show_value()

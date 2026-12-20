@@ -124,7 +124,9 @@ def config(qtbot: Any, tmp_path: Path) -> ConfigDialog:
     (tmp_path / "plan.json").write_text(
         json.dumps({"placeholder": True, "pdf_min_text_mm": 2.0}), encoding="utf-8"
     )
-    d = ConfigDialog(tmp_path)
+    # as the Workbench makes it: with the folder in use now, which `present()` shows again
+    # (HF8-03: without `current` the reload that dropped the typed text never ran here)
+    d = ConfigDialog(tmp_path, current=lambda: tmp_path)
     qtbot.addWidget(d)
     d.present()
     d.key.setCurrentText("plan.pdf_min_text_mm")
@@ -170,9 +172,50 @@ def test_esc_and_close_with_a_typed_value_ask(config: ConfigDialog) -> None:
     config.reject()
     config.close()
     assert config.isVisible() and config.value.text() == "1.8"
+    config.reject()  # a second Esc asks again: the typed text is still there (HF8-03)
+    assert config.isVisible() and config.value.text() == "1.8"
     config.ask_typed = lambda _key: "discard"  # type: ignore[method-assign]
     config.close()
     assert not config.isVisible()
+
+
+# ---- HF8-03 -------------------------------------------------------------------------------------
+def test_the_close_question_names_the_typed_value_and_cancel_keeps_it(
+    config: ConfigDialog, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hds.gui.config_dialog as config_dialog
+
+    texts: list[str] = []
+    monkeypatch.setattr(
+        config_dialog, "ask_typed", lambda _parent, _title, text: texts.append(text) or "cancel"
+    )
+    config.reject()
+    assert texts and "'1.8'" in texts[0] and "'2.0'" not in texts[0]
+    assert config.isVisible() and config.value.text() == "1.8" and config.typed
+
+
+def test_set_on_close_writes_the_typed_value(config: ConfigDialog, tmp_path: Path) -> None:
+    config.ask_typed = lambda _key: "set"  # type: ignore[method-assign]
+    config.confirm = lambda *_a: True  # type: ignore[method-assign]
+    config.close()
+    assert not config.isVisible()
+    plan = json.loads((tmp_path / "plan.json").read_text(encoding="utf-8"))
+    assert plan["pdf_min_text_mm"] == 1.8
+
+
+def test_closing_the_workbench_with_a_typed_config_value_keeps_it_on_cancel(
+    window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "plan.json").write_text(json.dumps({"pdf_min_text_mm": 2.0}), encoding="utf-8")
+    window.config_dir = tmp_path
+    config = window.show_config()
+    assert isinstance(config, ConfigDialog)
+    config.key.setCurrentText("plan.pdf_min_text_mm")
+    assert config.value.text() == "2.0"
+    config.value.setText("1.8")
+    config.ask_typed = lambda _key: "cancel"  # type: ignore[method-assign]
+    assert not window.confirm_drafts()
+    assert config.isVisible() and config.value.text() == "1.8"
 
 
 # ---- HF6-19 -------------------------------------------------------------------------------------
