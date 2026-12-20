@@ -174,6 +174,8 @@ Windows keeps the names CON, PRN, AUX, NUL, COM1 to COM9 and LPT1 to LPT9 for de
 
 Each save keeps the file before as a backup: `demo.yml.bak` and `demo.meta.yaml.bak`. If the disk is full or you cannot write to the folder, the status bar tells you in plain words. The old file then stays as it was.
 
+**Save as…** adds `.yml` to a name that you type without it. If a harness of that name is already there (you typed `W102` and `W102.yml` exists), the Workbench asks *W102.yml already exists. Replace it with a copy of this harness?* before it writes; the default is **Cancel**, and then nothing is written. It asks the same when only the sidecar of a removed harness is there. After you replace a harness, the status bar names the backup that keeps the replaced file (`W102.yml.bak`). **Save** without a change after that writes nothing, so that the backup stays until you save a change.
+
 ### Files that the Workbench keeps next to the harness
 
 While `demo.yml` is open, the Workbench writes some small files into the same folder:
@@ -185,11 +187,13 @@ While `demo.yml` is open, the Workbench writes some small files into the same fo
 
 Another program can change `demo.yml` while it is open. When you come back to the Workbench window, it compares the files with the disk:
 
-1. If they changed, the Workbench asks: *demo.yml changed on disk. Reload it?*
-2. Select **Reload** to read the file again. Your changes that are not saved go.
-3. Select **Keep mine** to keep your version. The next save writes it over the file on disk.
+1. If they changed, the Workbench asks: *demo.yml changed on disk. Reload it?* The question names the file that changed: when only the sidecar changed, it reads *demo.meta.yaml changed on disk: another program changed the change register or other details of demo.yml.*
+2. Select **Reload** to read the files again. Your changes that are not saved go.
+3. Select **Keep mine** to keep your version. The next save writes it over the files on disk.
 
 If you save and the file changed on disk, the Workbench asks before it writes over it.
+
+When another program only added rows to the change register (`harness-design-studio changes demo.yml --add ...`), the Workbench does not ask: it takes the new rows into the open harness and keeps your edits, and the status bar names the rows (*demo.meta.yaml changed on disk: another program added to the change register (SV003). Taken in; your edits stay.*). The next save writes both. Ctrl+Z takes back your own edits, not the new rows. If you changed the change register in the Workbench too, it asks as above.
 
 ### If the Workbench stopped
 
@@ -383,7 +387,7 @@ Before you send a new version to the cable maker, write down what changed in the
 2. Type what changed in *What changed*, in words the cable maker understands. Change the date, the name or the revision in place when they are not right. *Revision* (the WireViz revision the change belongs to) and *Sheets* may stay empty.
 3. Or click **Suggest from Git…** when the harness is in Git: choose the tag of the last delivery (the newest tag first), and the window adds a row whose text names what was added, removed and changed since then, with the field names of the Workbench (`changed wire W1:3 (colour), wire W2:2 (strip length B)`). Read it and change it; it is a proposal. When the folder of the harness is not in a Git repository, the window says so and asks nothing.
 
-The line under the harness line names the pattern of a new version and where it comes from: `New versions: SV{n:03} (config/plan.json)`. A harness kind with its own `plan.json` in `config/kinds/<kind>/` replaces the base file whole, so its pattern holds for the harnesses of that kind, and the line says so (`the default: plan.json of config/kinds/Bench/ replaces config/plan.json and gives no change_version`). When `change_version` is not a valid pattern, the line gives the default and the reason. A version that you type in another form (`SV-3` where the pattern is `SV{n:03}`) is kept as typed, and the window says that it does not follow the pattern.
+The line under the harness line names the version a new row gets, then the pattern and where it comes from: `A new row gets SV004 (then SV005, …). New versions: SV{n:03} (config/plan.json)`. A harness kind with its own `plan.json` in `config/kinds/<kind>/` replaces the base file whole, so its pattern holds for the harnesses of that kind, and the line says so (`the default: plan.json of config/kinds/Bench/ replaces config/plan.json and gives no change_version`). When `change_version` is not a valid pattern, the line gives the default and the reason. A version that you type in another form (`SV-3` where the pattern is `SV{n:03}`) is kept as typed, and the window says that it does not follow the pattern.
 
 Type in the empty last row to add a row, paste the rows of an old register from a spreadsheet (Ctrl+V), and clear a version or click **Remove change** to take a row out. A paste never removes a row: a blank version cell pasted over a row keeps the version of that row, and a new row without a version gets the next one. After a paste the window names the rows it wrote (`Pasted 2 rows: SV000, SV003. Ctrl+Z takes them back.`). Each change is one step of **Undo** (Ctrl+Z in the window too); **File > Save** keeps them in the sidecar (`changes`, see [changes](META_FORMAT.md#changes)). The harness plan prints them on its sheet *Change_Register* and the latest version on its *Cover* (`Sub-Version`) and in the heading of the harness sheet (`VERSION: A, SV002`); the PDF for print shows the latest version and its day in the title frame. A row without a date, name or text reads *to fill in* on the plan. The sheet *Change_Register* prints the WireViz revisions of the harness (**Inspector > Revisions**) before these rows; the line above the table names them, so that you do not add a row that repeats one. *What changed* takes the free width of the window and wraps its words.
 

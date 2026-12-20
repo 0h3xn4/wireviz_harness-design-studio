@@ -28,7 +28,16 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QCloseEvent, QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtGui import (
+    QCloseEvent,
+    QColor,
+    QIcon,
+    QPainter,
+    QPen,
+    QPixmap,
+    QResizeEvent,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -104,6 +113,7 @@ COLUMNS = S.TYPES_COLUMNS
 LIST_COLUMNS = (2, 6)  # the columns that hold lists (Lines, Pins, Fields): cut at LIST_CHARS
 LIST_CHARS = 22  # average characters
 LEAST_ROWS = 3  # the rows the window made small keeps in sight (VIS5-13)
+FRAME_ROOM = 40  # px of the screen height kept for the title bar of the window
 
 
 def _plain(v: float) -> str:
@@ -569,6 +579,31 @@ class TypesDialog(Dialog):
         row = t.verticalHeader().defaultSectionSize()
         least = t.horizontalHeader().sizeHint().height() + LEAST_ROWS * row + 2 * t.frameWidth()
         t.setMinimumHeight(least)
+
+    def _fit_minimum(self) -> None:
+        """The smallest height of the window for its width: the wrapped note, the prefix rows,
+        the table with its `LEAST_ROWS` rows and the buttons all fit; made small (560 x 420) the
+        buttons lay over the table rows and the prefix rows over each other (VIS6-10). Never
+        higher than the screen."""
+        layout = self.layout()
+        if layout is None:
+            return
+        width = self.width() if self.isVisible() else max(self.width(), self.sizeHint().width())
+        need = layout.totalMinimumHeightForWidth(width)
+        screen = self.screen()
+        if screen is not None:
+            need = min(need, screen.availableGeometry().height() - FRAME_ROOM)
+        if need > 0 and need != self.minimumHeight():
+            self.setMinimumHeight(need)
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt name)
+        super().showEvent(event)
+        self._fit_minimum()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():  # the note wraps anew
+            self._fit_minimum()
 
     # ---- showing -----------------------------------------------------------------------------
     def current_section(self) -> str:

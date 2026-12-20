@@ -2425,6 +2425,8 @@ CHG_PASTED: Final = "Pasted {n} rows: {versions}. Ctrl+Z takes them back."
 CHG_PASTED_ONE: Final = "Pasted 1 row: {versions}. Ctrl+Z takes it back."
 # HF7-06: the pattern of a new version when the window is given a bare pattern
 CHG_PATTERN: Final = "New versions: {pattern}."
+# VIS6-12: the version a new row gets comes first, the pattern and where it comes from after it
+CHG_NEXT_VERSION: Final = "A new row gets {version} (then {then}, …)."
 REQS_TITLE: Final = "Requirements"
 REQS_TEXT: Final = (
     "The requirement IDs that the project knows, as your requirement tool lists them. The rule "
@@ -4015,3 +4017,39 @@ CARRY_UNDO_ON_SYSTEM_TAB: Final = (
 # the name of the editor of a table cell (HF8-32): its column and the row it is in
 CELL_EDITOR_NAME: Final = "{column} of {row}"
 CELL_EDITOR_ROW: Final = "{column}, row {row}"
+
+# ---- HF8-01: Save as over another harness (R-HFF-40) ---------------------------------------------
+REPLACE_HARNESS_TITLE: Final = "Replace a harness?"
+REPLACE_HARNESS_TEXT: Final = (
+    "{name} already exists. Replace it with a copy of this harness? Its own wiring and its "
+    "sidecar {meta} (change register, waivers, pin details) are replaced too."
+)
+REPLACE_SIDECAR_TEXT: Final = (
+    "{meta} already exists: the change register, waivers and pin details of a harness {name} "
+    "that is not in the folder any more. Replace it with those of this harness?"
+)
+REPLACE_HARNESS: Final = "Replace"
+NOT_REPLACED_HARNESS: Final = "Not saved: {name} stays as it is."
+SAVED_REPLACED_BAK: Final = " The file it replaced is kept as {bak} until a change is saved."
+NOTHING_TO_SAVE_BAK: Final = (
+    "Nothing to save: {name} is as you saved it. {bak} still holds the file it replaced."
+)
+
+# ---- HF8-07: the sidecar changed on disk (R-HFF-41) --------------------------------------------
+CHANGED_BOTH: Final = "{name} and {meta}"
+RELOAD_SIDECAR_TEXT: Final = (
+    "{meta} changed on disk: another program changed the change register or other details of "
+    "{name}. The wiring in {name} did not change. Reload both files?{lose}"
+)
+RELOAD_BOTH_TEXT: Final = "{name} and {meta} changed on disk. Reload them?{lose}"
+OVERWRITE_SIDECAR_TEXT: Final = (
+    "{meta} changed on disk since you opened {name}: another program changed the change "
+    "register or other details. Save your version over it? What the other program wrote goes."
+)
+OVERWRITE_BOTH_TEXT: Final = (
+    "{name} and {meta} changed on disk since you opened them. Save your version over them?"
+)
+TOOK_NEW_CHANGES: Final = (
+    "{meta} changed on disk: another program added to the change register ({rows}). Taken in; "
+    "your edits stay."
+)

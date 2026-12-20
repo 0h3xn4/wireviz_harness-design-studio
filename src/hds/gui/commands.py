@@ -18,7 +18,9 @@ Selection ids are text:
   ``cable:W1``    cable W1 (its shield)
 
 The store also keeps the state of the files: the content hash of the `.yml` and `.meta.yaml` at
-the last open or save (to see a change on disk), the autosave copies
+the last open or save (to see a change on disk) and the sidecar as it was then (packed), so that
+rows that another program added to the change register (`changes --add`) can be taken in under
+the person's edits (HF8-07), the autosave copies
 (`<file>.autosave`, `hds.files`) of work that is not saved yet, and whether the file is
 read-only (it cannot be written: a save needs a new name, and no autosave copy is written).
 """
@@ -26,10 +28,12 @@ read-only (it cannot be written: a save needs a new name, and no autosave copy i
 from __future__ import annotations
 
 import gc
+import hashlib
 import pickle
 import re
 import zlib
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -46,7 +50,7 @@ from hds.files import (
     write_autosave,
 )
 from hds.gui import strings as S
-from hds.meta import HarnessMeta, MetaError, meta_path_for
+from hds.meta import Change, HarnessMeta, Meta, MetaError, meta_from_text, meta_path_for
 from hds.pigtail import Applied, apply_pigtail, fill_wires
 from hds.vocabulary import SHIPPED, Types
 from hds.yaml_writer import DocError, HarnessDoc, Wire
@@ -71,6 +75,16 @@ def wire_id(cable: str, wire: int) -> str:
 
 def cable_id(cable: str) -> str:
     return f"cable:{cable}"
+
+
+def _sha(raw: bytes) -> str:
+    """The content hash of a file as `hds.files.disk_state` gives it."""
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _without_changes(meta: Meta) -> dict[str, Any]:
+    """The sidecar `meta` without its change register, to compare the rest."""
+    return replace(meta, changes=[]).to_dict()
 
 
 _BARE_NUMBER = re.compile(r"\d+(?:\.\d+)?")
@@ -251,6 +265,11 @@ class DocStore(QObject):
         self._doc = HarnessDoc()
         self._path: Path | None = None
         self._disk: tuple[str | None, ...] = ()
+        # the sidecar as this store read or wrote it last (zlib), b"" for none (HF8-07)
+        self._sidecar = b""
+        # the file that the last save replaced under a new name (Save as over another harness):
+        # its old content is only in `<file>.bak` now (HF8-01); None after any other save
+        self.replaced: Path | None = None
         self._read_only = False
         self._selection: list[str] = []
         self._wires: list[Wire] | None = None  # `doc.wires()`, read once per document
@@ -381,6 +400,8 @@ class DocStore(QObject):
         self.drop_autosave()
         self._path = None
         self._disk = ()
+        self._sidecar = b""
+        self.replaced = None
         self._read_only = False
         self.carry = {}
         self.undo_stack.clear()
@@ -403,7 +424,8 @@ class DocStore(QObject):
         self.finish_pending()
         self.drop_autosave()
         self._path = p
-        self._disk = disk_state(self._files(p))
+        self._note_disk()
+        self.replaced = None
         self._read_only = not can_write(*self._files(p))
         self.carry = {}
         self.undo_stack.clear()
@@ -424,10 +446,12 @@ class DocStore(QObject):
             raise DocError(S.GIVE_FILE_NAME)
         if self._read_only and p == self._path:
             raise DocError(S.FILE_READ_ONLY.format(name=p.name))
+        replaced = p != self._path and p.is_file()
         self._doc.save(p)
         self.drop_autosave()  # the copy of the old name (Save as)
         self._path = p
-        self._disk = disk_state(self._files(p))
+        self._note_disk()
+        self.replaced = p if replaced else None
         self._read_only = False
         self.carry = {}
         self.drop_autosave()  # the copy of the new name
@@ -450,7 +474,66 @@ class DocStore(QObject):
     def accept_disk(self) -> None:
         """Take the files on disk as seen: the next check compares with them."""
         if self._path is not None:
-            self._disk = disk_state(self._files(self._path))
+            self._note_disk()
+
+    def _note_disk(self) -> None:
+        """Note the files of the open harness as they are on disk now (see `disk_changed`)."""
+        assert self._path is not None
+        yml, mp = self._files(self._path)
+        try:
+            raw = mp.read_bytes()
+        except OSError:
+            raw = None
+        self._disk = (disk_state([yml])[0], None if raw is None else _sha(raw))
+        self._sidecar = b"" if raw is None else zlib.compress(raw)
+
+    def changed_on_disk(self) -> list[Path]:
+        """The files of the open harness (the `.yml`, the `.meta.yaml`) that are not on disk
+        what this store read or wrote last."""
+        if self._path is None or not self._disk:
+            return []
+        files = self._files(self._path)
+        states = zip(files, disk_state(files), self._disk, strict=True)
+        return [f for f, now, was in states if now != was]
+
+    def take_new_changes(self) -> list[Change] | None:
+        """HF8-07: when the only change on disk is rows that another program added at the end of
+        the change register in the sidecar (`harness-design-studio changes --add`), and the
+        register of this document is still as it was read, take those rows into the document
+        under the person's own edits (`follow`: Undo takes back the person's edits, not the
+        rows), take the files on disk as seen and return the rows that came in. None when that
+        is not the case: then nothing changes and the person is asked."""
+        path = self._path
+        if path is None:
+            return None
+        yml, mp = self._files(path)
+        if self.changed_on_disk() != [mp]:
+            return None
+        try:
+            raw = mp.read_bytes()
+            disk = meta_from_text(mp, raw.decode("utf-8"))
+            text = zlib.decompress(self._sidecar).decode("utf-8") if self._sidecar else ""
+            base = meta_from_text(mp, text) if text else Meta()
+        except (OSError, UnicodeDecodeError, MetaError):
+            return None
+        old = list(base.changes)
+        if (
+            len(disk.changes) <= len(old)
+            or disk.changes[: len(old)] != old
+            or self._doc.meta.changes != old
+            or _without_changes(disk) != _without_changes(base)
+        ):
+            return None
+        rows = list(disk.changes)
+
+        def take(doc: HarnessDoc) -> None:
+            if doc.meta.changes == old:  # a state with a register edit of its own keeps it
+                doc.meta.changes = list(rows)
+
+        self.follow(take)
+        self._disk = (self._disk[0], _sha(raw))
+        self._sidecar = zlib.compress(raw)
+        return rows[len(old) :]
 
     # ---- autosave ---------------------------------------------------------------------------
     def autosave_files(self) -> tuple[Path, Path] | None:
