@@ -46,13 +46,16 @@ from hds.block_outputs import (
     MUTED,
     PAGE_MARGIN,
     PAPER,
+    PDF_DPI,
     SEP,
     Drawing,
     Line,
     Rect,
     Shape,
     Text,
+    cap_height,
     drawing_page,
+    fit_scale,
     image_sheet,
     pdf_document,
     text_width,
@@ -128,6 +131,11 @@ MARK_TEXT = (
     + f", {CLASS_MARKS[UNKNOWN]} wired, no role stated"
 )
 MARK_SHARE = 0.34  # the size of the letter of a class mark, in pitches
+# the least height of a class mark letter on the chosen paper (visual audit 5 VIS5-15, decision
+# D5: the audit's recommendation of 2 mm; the overview PDF is not judged by plan.json)
+MARK_MIN_MM = 2.0
+# the largest class mark, in pitches: larger, the frame would cover the number of the next pin
+MARK_MAX_SHARE = 0.5
 OPEN_TEXT = "{n} wire(s) with an open end not drawn: {wires}"
 TITLE = "Connection overview"
 # the sheets of the overview PDF: those of the harness PDF (`export --pdf --paper`), landscape;
@@ -168,7 +176,7 @@ def _box(p: Place) -> list[Shape]:
     return out
 
 
-def _face(ov: Overview, p: Place) -> list[Shape]:
+def _face(ov: Overview, p: Place, mark: float) -> list[Shape]:
     if p.face_box is None:
         return []
     fx, fy, fw, _fh = p.face_box
@@ -202,21 +210,29 @@ def _face(ov: Overview, p: Place) -> list[Shape]:
             Text(cx, cy, pin.pin, size * (0.8 if len(pin.pin) > 2 else 1.0), ink, False, "middle")
         )
         if wired or klass != UNKNOWN:  # a hollow pin with no role: no wire, nothing to mark
-            marks += class_mark(cx + 0.36 * PITCH, cy + 0.36 * PITCH, klass)
+            marks += class_mark(cx + 0.36 * PITCH, cy + 0.36 * PITCH, klass, mark)
     return out + marks  # the marks over the pins of the next row
 
 
-def class_mark(cx: float, cy: float, klass: str) -> list[Shape]:
+def class_mark(cx: float, cy: float, klass: str, size: float = PITCH * MARK_SHARE) -> list[Shape]:
     """The class mark of a pin (A11Y-04): its letter (`CLASS_MARKS`: P, R, S, SH, ?) on paper in
-    a small frame of the class colour, centred at (cx, cy), at the lower right of the pin."""
+    a small frame of the class colour, centred at (cx, cy), at the lower right of the pin.
+    `size`: the size of the letter (`mark_size` on a page)."""
     letter = CLASS_MARKS[klass]
-    size = PITCH * MARK_SHARE
     h = size * 1.15
     w = max(h, text_width(letter, size) + size * 0.45)
     return [
         Rect(cx - w / 2, cy - h / 2, w, h, PAPER, colour_of(klass), 1.0, h * 0.25),
         Text(cx, cy, letter, size, INK, True, "middle"),
     ]
+
+
+def mark_size(scale: float) -> float:
+    """The size of the class mark letters on a page printed at `scale` pixels per canvas unit
+    (PDF_DPI): as drawn on screen (MARK_SHARE of a pitch), larger where their capitals would
+    print lower than MARK_MIN_MM, up to MARK_MAX_SHARE of a pitch (visual audit 5 VIS5-15)."""
+    need = MARK_MIN_MM / 25.4 * PDF_DPI / (scale * cap_height(1.0))
+    return min(max(PITCH * MARK_SHARE, need), PITCH * MARK_MAX_SHARE)
 
 
 def _legend(ov: Overview, top: float, width: float) -> tuple[list[Shape], float]:
@@ -262,17 +278,26 @@ def legend_height(ov: Overview, width: float) -> float:
     return bottom + MARGIN
 
 
+def page_layout(ov: Overview, aspect: float | None = None) -> Layout:
+    """The layout of `ov` with its pin faces. `aspect`: the shape of the page that the layout
+    fills (`page_aspect`), with the room of the legend as it is drawn (VIS4-07)."""
+    lay = layout(ov, faces=True, aspect=aspect)
+    room = legend_height(ov, lay.width)
+    if aspect and abs(room - LEGEND_ROOM) > 1.0:
+        lay = layout(ov, faces=True, aspect=aspect, room=room)
+    return lay
+
+
 def overview_drawing(
-    ov: Overview, lay: Layout | None = None, aspect: float | None = None
+    ov: Overview,
+    lay: Layout | None = None,
+    aspect: float | None = None,
+    mark: float = PITCH * MARK_SHARE,
 ) -> Drawing:
     """The shapes of the overview with the pin faces and the legend (the page of the PDF).
-    `aspect`: the shape of the page that the layout fills (`page_aspect`), with the room of the
-    legend as it is drawn (VIS4-07)."""
+    `aspect`: see `page_layout`; `mark`: the size of the class mark letters (`mark_size`)."""
     if lay is None:
-        lay = layout(ov, faces=True, aspect=aspect)
-        room = legend_height(ov, lay.width)
-        if aspect and abs(room - LEGEND_ROOM) > 1.0:
-            lay = layout(ov, faces=True, aspect=aspect, room=room)
+        lay = page_layout(ov, aspect)
     shapes: list[Shape] = []
     for k, r in enumerate(lay.routes):
         klass = r.group.klass
@@ -281,7 +306,7 @@ def overview_drawing(
         )
     for p in lay.places:
         shapes += _box(p)
-        shapes += _face(ov, p)
+        shapes += _face(ov, p, mark)
     # the labels: every background first, then every text, so that the background of the
     # signals under a label never covers the tails of its letters (VIS4-06: "1 x oower")
     texts: list[Shape] = []
@@ -303,21 +328,42 @@ def overview_drawing(
     return Drawing(width, bottom + MARGIN, tuple(shapes))
 
 
+def page_drawing(
+    ov: Overview, paper: str = DEFAULT_PAPER, heading: str = ""
+) -> tuple[Drawing, float]:
+    """The drawing of `ov` for a page of `paper` under the title line `heading`, and the pixels
+    per canvas unit it prints at: laid out for the page, its class marks sized for that scale
+    (`mark_size`; the marks do not change the size of the drawing)."""
+    if paper not in OVERVIEW_PAPERS:
+        raise ValueError(f"{paper}: the paper is one of {', '.join(OVERVIEW_PAPERS)}.")
+    lay = page_layout(ov, page_aspect(paper))
+    d = overview_drawing(ov, lay)
+    scale = fit_scale(d, paper, heading, OVERVIEW_PAPERS)
+    size = mark_size(scale)
+    if size != PITCH * MARK_SHARE:
+        d = overview_drawing(ov, lay, mark=size)
+    return d, scale
+
+
 def overview_heading(
     view: HarnessView, today: date | None = None, revision: str | None | bool = True
 ) -> str:
     """The title line of the page of `view`: "Connection overview", the harness, its revision
-    (the last of the WireViz `metadata.revisions`), the Git revision of its file ("not in Git"
-    without one) and the date. `revision`: True reads it from Git; a text or None gives it."""
+    (the last of the WireViz `metadata.revisions`) with the latest Sub-Version of the change
+    register of its sidecar ("Revision A, SV002"; visual audit 5 VIS5-09, decision D2), the Git
+    revision of its file ("not in Git" without one) and the date. `revision`: True reads it
+    from Git; a text or None gives it."""
     from hds.ods import latest_revision
 
     if revision is True:
         revision = git_revision(view.path) if view.path is not None else None
     rev = latest_revision(view)
+    change = view.meta.latest_change
+    version = f"Revision {rev}" if rev else "no revision"
     parts = (
         TITLE,
         f"Harness {view.name}",
-        f"Revision {rev}" if rev else "no revision",
+        f"{version}, {change.version}" if change is not None else version,
         f"Git {revision}" if revision else "not in Git",
         (today or date.today()).isoformat(),
     )
@@ -350,12 +396,9 @@ def overview_pages(
     images = []
     smallest = float("inf")
     for v in views:
-        page, text_mm = drawing_page(
-            overview_drawing(overview(v), aspect=page_aspect(paper)),
-            paper,
-            overview_heading(v, today, revision),
-            OVERVIEW_PAPERS,
-        )
+        heading = overview_heading(v, today, revision)
+        d, _scale = page_drawing(overview(v), paper, heading)
+        page, text_mm = drawing_page(d, paper, heading, OVERVIEW_PAPERS)
         images.append(page)
         smallest = min(smallest, text_mm)
     title = f"{TITLE}{SEP}{', '.join(v.name for v in views)}"
@@ -383,12 +426,16 @@ __all__ = [
     "MARK_TEXT",
     "OVERVIEW_PAPERS",
     "OverviewPdf",
+    "MARK_MIN_MM",
     "class_mark",
     "colour_of",
     "label_back",
     "legend_height",
+    "mark_size",
     "page_aspect",
     "overview_drawing",
+    "page_drawing",
+    "page_layout",
     "overview_heading",
     "overview_pages",
     "write_overview_pdf",

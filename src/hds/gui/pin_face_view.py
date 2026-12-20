@@ -46,7 +46,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
@@ -105,6 +105,17 @@ PIN_SHARE = 0.42  # the radius of a pin, in pitches
 MARK_SHARE = 0.34  # the letter of the mark beside a pin, in pitches (as on the overview PDF)
 MARK_AT = 0.36  # the mark sits this far right and down of the pin centre, in pitches
 MAX_PITCH_LINES = 2.6  # the largest pitch, in lines of the base font
+RING_SHARE = 0.28  # the ring of a pin with no wire, in parts of its radius
+LEGEND_SHARE = 0.42  # the radius of a legend symbol, in lines of the legend font
+
+
+class Look(NamedTuple):
+    """How a pin (or the legend symbol of its kind) is drawn: the pen of its outline, its fill
+    and the radius of the circle that the pen strokes."""
+
+    pen: QPen
+    brush: QColor
+    radius: float
 
 
 def view_of(side: Side, insert: Insert) -> str:
@@ -351,7 +362,9 @@ class PinFaceView(QWidget):
     def legend_items(self) -> list[tuple[str, bool, str, bool]]:
         """(fill token, dashed, text, hollow) of each legend entry: the role classes in the
         order of the overview, the signal names with a palette colour, the other signal names
-        in one entry, no group, hollow. No two entries share a fill and an outline."""
+        in one entry, no group (a wired pin with no role or signal; a pin with no wire is the
+        hollow entry), hollow. Each symbol is drawn as the pins it names (`legend_look`,
+        visual audit 5 VIS5-08), so no two entries share a fill and an outline."""
         groups = {info.group for info in self.pins.values()}
 
         def marked(mark: str, text: str) -> str:
@@ -371,12 +384,10 @@ class PinFaceView(QWidget):
         others = ", ".join(marked(str(self.numbers[g]), g.name) for g, n in named if n is None)
         if others:
             items.append((NEUTRAL, True, S.FACE_LEGEND_OTHER.format(names=others), False))
-        if None in groups:
-            wired = any(i.group is None and i.wired for i in self.pins.values())
-            mark = CLASS_MARKS[UNKNOWN] if wired else ""
-            items.append((NEUTRAL, False, marked(mark, S.FACE_LEGEND_NONE), False))
+        if any(i.group is None and i.wired for i in self.pins.values()):
+            items.append((NEUTRAL, False, marked(CLASS_MARKS[UNKNOWN], S.FACE_LEGEND_NONE), False))
         if any(not info.wired for info in self.pins.values()):
-            items.append(("canvas.block", False, S.FACE_LEGEND_HOLLOW, True))
+            items.append((NEUTRAL, False, S.FACE_LEGEND_HOLLOW, True))
         return items
 
     def _legend_layout(self, width: float, top: float) -> tuple[list[tuple[QRectF, int]], float]:
@@ -394,6 +405,21 @@ class PinFaceView(QWidget):
             out.append((QRectF(x, y, w, line), k))
             x += w + gap
         return out, (y + line if out else top)
+
+    def _legend_top(self, width: float) -> float:
+        _, pitch, top, _ = self._layout(width)
+        rows = self.face.height if self.face is not None else 0.0
+        return top + (rows + 1) * pitch + 3 * self._pad()
+
+    def legend_symbol(self, k: int) -> tuple[QPointF, float]:
+        """The centre and the radius of the symbol of legend entry `k`."""
+        width = float(self.width())
+        fm = QFontMetricsF(self._legend_font())
+        radius = fm.height() * LEGEND_SHARE
+        for rect, n in self._legend_layout(width, self._legend_top(width))[0]:
+            if n == k:
+                return QPointF(rect.x() + fm.height() / 2, rect.center().y()), radius
+        raise IndexError(k)
 
     def _layout(self, width: float) -> tuple[QRectF, float, float, float]:
         """The title rectangle, the pitch, the top of the face and the total height."""
@@ -450,6 +476,31 @@ class PinFaceView(QWidget):
             pen.setStyle(Qt.PenStyle.DashLine)
         return pen
 
+    def _look(self, token: str, dashed: bool, wired: bool, radius: float) -> Look:
+        """A pin of the fill `token` with a wire: filled, a thin ink outline (dashed for a
+        signal name past the end of the palette); without a wire: hollow, a thick ring of its
+        colour (grey for no group) on the paper."""
+        theme = current_theme()
+        if not wired:
+            ring = max(radius * RING_SHARE, 1.5)
+            edge = token if token != NEUTRAL else "wire.none"
+            pen = self._pen(theme.color(edge), ring, dashed)
+            return Look(pen, theme.color("canvas.block"), radius - ring / 2)
+        pen = self._pen(theme.color("canvas.ink"), 1.5 if dashed else 1.0, dashed)
+        return Look(pen, theme.color(token), radius)
+
+    def pin_look(self, pin: str, radius: float) -> Look:
+        """How `pin` is drawn at `radius` (see `_look`)."""
+        info = self.pins.get(pin)
+        token, dashed = self.swatch(info.group if info is not None else None)
+        return self._look(token, dashed, info is None or info.wired, radius)
+
+    def legend_look(self, k: int, radius: float) -> Look:
+        """How the symbol of legend entry `k` is drawn at `radius`: as the pins it names
+        (VIS5-08: "no role or signal" and "hollow: no wire" were the same small circle)."""
+        token, dashed, _text, hollow = self.legend_items()[k]
+        return self._look(token, dashed, not hollow, radius)
+
     def _ink_on(self, token: str) -> str:
         """The text colour on a fill: ink or block, whichever reads better."""
         tokens = current_theme().tokens
@@ -501,21 +552,16 @@ class PinFaceView(QWidget):
         else:
             painter.drawRoundedRect(shell, pitch / 3, pitch / 3)
         painter.setFont(self._pin_font(radius))
-        ring = max(radius * 0.28, 1.5)
+        ring = max(radius * RING_SHARE, 1.5)
         for pin, c in centres.items():
             info = self.pins.get(pin)
-            token, dashed = self.swatch(info.group if info is not None else None)
-            if info is not None and not info.wired:  # hollow: a ring of the group colour
-                edge = token if token != NEUTRAL else "wire.none"
-                painter.setPen(self._pen(theme.color(edge), ring, dashed))
-                painter.setBrush(theme.color("canvas.block"))
-                painter.drawEllipse(c, radius - ring / 2, radius - ring / 2)
-                text = "canvas.ink"
-            else:
-                painter.setPen(self._pen(theme.color("canvas.ink"), 1.5 if dashed else 1.0, dashed))
-                painter.setBrush(theme.color(token))
-                painter.drawEllipse(c, radius, radius)
-                text = self._ink_on(token)
+            token, _dashed = self.swatch(info.group if info is not None else None)
+            look = self.pin_look(pin, radius)  # hollow: a ring of the group colour
+            painter.setPen(look.pen)
+            painter.setBrush(look.brush)
+            painter.drawEllipse(c, look.radius, look.radius)
+            wired = info is None or info.wired
+            text = self._ink_on(token) if wired else "canvas.ink"
             if pin in self.selected:
                 painter.setPen(QPen(theme.color("accent"), max(radius * 0.22, 2.0)))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -528,7 +574,7 @@ class PinFaceView(QWidget):
             box = QRectF(c.x() - radius, c.y() - radius, 2 * radius, 2 * radius)
             painter.drawText(box, int(Qt.AlignmentFlag.AlignCenter), pin)
         self._paint_marks(painter, centres, pitch)
-        self._paint_legend(painter, width, top + (self.face.height + 1) * pitch + 3 * pad)
+        self._paint_legend(painter, width, self._legend_top(width))
 
     def mark_rect(self, centre: QPointF, pitch: float, mark: str) -> QRectF:
         """The frame of the mark of a pin: at its lower right, inside the room of its pitch."""
@@ -570,16 +616,13 @@ class PinFaceView(QWidget):
         items = self.legend_items()
         rects, _ = self._legend_layout(width, top)
         for rect, k in rects:
-            token, dashed, text, hollow = items[k]
-            r = fm.height() * 0.32
+            text = items[k][2]
+            r = fm.height() * LEGEND_SHARE
             c = QPointF(rect.x() + fm.height() / 2, rect.center().y())
-            if hollow:
-                painter.setPen(QPen(theme.color("canvas.ink"), max(r * 0.4, 1.5)))
-                painter.setBrush(theme.color("canvas.block"))
-            else:
-                painter.setPen(self._pen(theme.color("canvas.ink"), 1.0, dashed))
-                painter.setBrush(theme.color(token))
-            painter.drawEllipse(c, r, r)
+            look = self.legend_look(k, r)  # as the pins it names (VIS5-08)
+            painter.setPen(look.pen)
+            painter.setBrush(look.brush)
+            painter.drawEllipse(c, look.radius, look.radius)
             painter.setPen(theme.color("text.secondary"))
             left = rect.x() + fm.height() + fm.horizontalAdvance(" ")
             room = max(rect.right() - left, 1.0)

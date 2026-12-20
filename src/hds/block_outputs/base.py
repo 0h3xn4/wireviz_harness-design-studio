@@ -193,6 +193,13 @@ def text_width(text: str, size: float) -> float:
     return float(_font(size).getlength(text))
 
 
+def cap_height(size: float) -> float:
+    """The height of a capital letter at `size` (canvas units), with the font that Pillow ships
+    (the class marks of the connection overview PDF, visual audit 5 VIS5-15)."""
+    _left, top, _right, bottom = _font(100.0).getbbox("H", anchor="ls")
+    return (bottom - top) / 100.0 * size
+
+
 def _models_line(block: Block, types: Types = SHIPPED) -> str:
     if not types.has_models(block.type, block.models):
         return types.block_type(block.type).name
