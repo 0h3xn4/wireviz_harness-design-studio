@@ -129,6 +129,46 @@ def logo_of(doc: HarnessDoc) -> str | None:
     return None
 
 
+def _company_parts(raw: object) -> tuple[list[str], str] | None:
+    """The logo tags and the text of `metadata.company` `raw` when it holds no other markup,
+    else None (VIS6-16)."""
+    from hds.adapter import HTML_TAG, IMG_TAG
+
+    if not isinstance(raw, str):
+        return None
+    rest = IMG_TAG.sub(" ", raw)
+    if HTML_TAG.search(rest):
+        return None
+    return IMG_TAG.findall(raw), " ".join(rest.split())
+
+
+def company_shown(doc: HarnessDoc) -> Any:
+    """The value of the Company field of the Inspector: `metadata.company` without its logo tags
+    (VIS6-16: the field showed `<img src="logo/..." ...>` and a person could break the path); a
+    value with other markup as it is, so that an edit drops nothing unseen."""
+    raw = value(doc, ("company",))
+    parts = _company_parts(raw)
+    if parts is None:
+        return raw
+    return parts[1] or None
+
+
+def set_company(doc: HarnessDoc, text: str | None) -> None:
+    """Set the company text that `company_shown` shows to `text`: the logo tags stay in front of
+    it; a value with other markup takes `text` as it is."""
+    parts = _company_parts(value(doc, ("company",)))
+    tags = parts[0] if parts is not None else []
+    set_value(doc, ("company",), " ".join([*tags, (text or "").strip()]).strip())
+
+
+def logo_note(doc: HarnessDoc) -> str:
+    """The line beside Logo… and No logo: the file name of the logo, or that there is none."""
+    src = logo_of(doc)
+    if src is None:
+        return S.LOGO_NONE
+    return S.LOGO_NOW.format(name=src.replace("\\", "/").rsplit("/", 1)[-1])
+
+
 def set_logo(doc: HarnessDoc, file: Path | None) -> str | None:
     """Give the harness the logo picture `file` (None: no logo). The company text stays and the
     logo comes first: `metadata.company` reads `<img src="logo/NAME" height="40" alt="logo">

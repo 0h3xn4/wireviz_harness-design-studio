@@ -141,6 +141,7 @@ class InspectorBase(QWidget):
         self.diagram_button: QPushButton | None = None
         self.logo_button: QPushButton | None = None
         self.no_logo_button: QPushButton | None = None
+        self.logo_note: QLabel | None = None  # the logo file beside the buttons (VIS6-16)
         self.hash_button: QPushButton | None = None
         self.pigtail_button: QPushButton | None = None  # Apply pigtail colours (R94)
         self._part_list: dict[str, dict[str, Any]] = {}
@@ -388,6 +389,7 @@ class InspectorBase(QWidget):
                     out.append(
                         {k: values.get(m) for k, m in HARNESS_KEYS.items()}
                         | {k: metadata.value(doc, path) for k, path in METADATA_KEYS.items()}
+                        | {"company": metadata.company_shown(doc)}
                     )
             except (KeyError, ValueError):
                 continue
@@ -427,6 +429,8 @@ class InspectorBase(QWidget):
         self._show_implements()
         if self.no_logo_button is not None:
             self.no_logo_button.setEnabled(metadata.logo_of(self.store.doc) is not None)
+        if self.logo_note is not None:
+            self.logo_note.setText(metadata.logo_note(self.store.doc))
         self._show_tables()
         self._show_accessories()
         self._show_harness_fields()

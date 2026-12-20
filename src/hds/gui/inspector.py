@@ -124,6 +124,7 @@ class Inspector(InspectorSections):
         self.diagram_button = None
         self.logo_button = None
         self.no_logo_button = None
+        self.logo_note = None
         self.hash_button = None
         self.pigtail_button = None
         self.cable_button = None
