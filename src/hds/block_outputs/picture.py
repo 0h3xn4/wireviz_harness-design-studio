@@ -314,7 +314,7 @@ def _mark_counts(
 
 def mark_legend_text(marks: ChangeMarks, counted: tuple[int, int, int]) -> str:
     """The words of the mark legend: what the outlines are, how many the drawing shows, what was
-    removed (it cannot be drawn) and whether the title changed."""
+    renamed, what was removed (it cannot be drawn) and whether the title changed."""
     frames, blocks, links = counted
     parts = [
         _plural(n, one, many)
@@ -332,6 +332,10 @@ def mark_legend_text(marks: ChangeMarks, counted: tuple[int, int, int]) -> str:
         text = f"Outlined: added or changed since {marks.rev} ({', '.join(parts)})"
     else:
         text = f"Nothing drawn here was added or changed since {marks.rev}"
+    if marks.renamed:  # a renamed item is outlined under its new name (HF7-26)
+        names = list(marks.renamed[:MARK_REMOVED])
+        more = len(marks.renamed) - len(names)
+        text += SEP + "renamed: " + ", ".join(names) + (f" and {more} more" if more else "")
     if marks.removed:
         names = list(marks.removed[:MARK_REMOVED])
         more = len(marks.removed) - len(names)

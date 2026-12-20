@@ -20,10 +20,12 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 
+from hds.cli import main
 from hds.trace import read_trace
 
 FLATSAT = Path(__file__).resolve().parents[1] / "src" / "hds" / "examples" / "flatsat"
@@ -104,8 +106,6 @@ def test_the_command_line_names_the_bak_files(
     flatsat: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Fails before the fix: the command line said "(Undo writes them back)"."""
-    from hds.cli import main
-
     path = _renamed_list(flatsat, "TRX", "TRX-A")
     assert main(["blocks", "import-list", str(path), str(flatsat), "--carry-renames"]) == 0
     out = capsys.readouterr().out
@@ -121,3 +121,101 @@ def test_the_workbench_list_keeps_the_undo_words(flatsat: Path) -> None:
     path = _renamed_list(flatsat, "TRX", "TRX-A")
     done = import_list(load_blocks(flatsat / FILE_NAME), path, flatsat, carry=True)
     assert "  and in the sidecars (Undo writes them back):" in done.lines()
+
+
+# ---- HF7-26 -------------------------------------------------------------------------------------
+needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="Git is not installed")
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=EXAMPLE", "-c", "user.email=example@example.invalid", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+@pytest.fixture
+def baseline(flatsat: Path) -> Path:
+    """The flatsat copy committed and tagged `v1`."""
+    _git(flatsat, "init", "-q")
+    _git(flatsat, "add", ".")
+    _git(flatsat, "commit", "-q", "-m", "baseline")
+    _git(flatsat, "tag", "v1")
+    return flatsat
+
+
+@needs_git
+def test_blocks_diff_reports_a_rename(baseline: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Fails before the fix: "removed: TRX" and "added: TRX-A"."""
+    assert main(["blocks", "rename", "TRX", "TRX-A", str(baseline)]) == 0
+    capsys.readouterr()
+    assert main(["blocks", "diff", str(baseline), "--since", "v1"]) == 1
+    out = capsys.readouterr().out
+    assert "Blocks: 0 added, 0 removed, 0 changed, 1 renamed\n  renamed: TRX -> TRX-A\n" in out
+    assert "removed: TRX" not in out and "added: TRX-A" not in out
+    assert "  changed: IF-8 (OBC - TRX-A: RS422 TM/TC)\n      to: TRX -> TRX-A" in out
+
+
+@needs_git
+def test_the_marked_picture_names_the_rename(
+    baseline: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Fails before the fix: "4 items added or changed, 1 removed" and "removed: block TRX"."""
+    assert main(["blocks", "rename", "TRX", "TRX-A", str(baseline)]) == 0
+    capsys.readouterr()
+    out_dir = tmp_path / "out"
+    args = ["blocks", "export", str(baseline), "--svg", "--mark-changes", "v1", "-o", str(out_dir)]
+    assert main(args) == 0
+    out = capsys.readouterr().out
+    assert "3 items added or changed, 1 renamed, 0 removed" in out
+    svg = (out_dir / "system.blocks.svg").read_text(encoding="utf-8")
+    assert "renamed: TRX -&gt; TRX-A" in svg or "renamed: TRX -> TRX-A" in svg
+    assert "removed: block TRX" not in svg
+
+
+def test_the_highlight_marks_the_renamed_block_as_changed() -> None:
+    from hds.block_changes import change_marks, compare, removed_words
+    from hds.blocks import FILE_NAME, load_blocks
+
+    old = load_blocks(FLATSAT / FILE_NAME)
+    new = old.rename("TRX", "TRX-A")
+    changes = compare(FLATSAT, "v1", old, new)
+    assert removed_words(changes) == ()
+    marks = change_marks(changes)
+    assert marks.renamed == ("TRX -> TRX-A",)
+    assert "block:TRX-A" in marks.keys
+
+
+def test_a_renumbered_interface_is_one_rename() -> None:
+    from hds.block_changes import INTERFACE, RENAMED, compare
+    from hds.blocks import FILE_NAME, Diagram, load_blocks
+
+    old = load_blocks(FLATSAT / FILE_NAME)
+    data = old.to_dict()
+    for i in data["interfaces"]:
+        if i["id"] == "IF-9":
+            i["id"] = "IF-99"
+    changes = compare(FLATSAT, "v1", old, Diagram.from_dict(data))
+    [item] = changes.items
+    assert (item.change, item.kind, item.name, item.old_name) == (
+        RENAMED,
+        INTERFACE,
+        "IF-99",
+        "IF-9",
+    )
+    assert item.text() == "renamed: IF-9 -> IF-99 (ADCS - RW1: RS422 wheel data)"
+
+
+def test_twins_stay_removed_and_added() -> None:
+    """Two new blocks that would both fit the one that went away: nothing is guessed."""
+    from hds.block_changes import ADDED, BLOCK, REMOVED, compare
+    from hds.blocks import Diagram
+
+    old = Diagram.from_dict({"format": 1, "blocks": {"A": {"type": "flight"}}})
+    new = Diagram.from_dict(
+        {"format": 1, "blocks": {"B": {"type": "flight"}, "C": {"type": "flight"}}}
+    )
+    changes = {(c.change, c.name) for c in compare(FLATSAT, "v1", old, new).of(BLOCK)}
+    assert changes == {(REMOVED, "A"), (ADDED, "B"), (ADDED, "C")}

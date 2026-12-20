@@ -26,6 +26,7 @@ from hds.block_changes import (
     CHANGED,
     INTERFACE,
     REMOVED,
+    RENAMED,
     SUBSYSTEM,
     TITLE,
     BlockChangesError,
@@ -192,7 +193,9 @@ def test_each_change_of_the_plan_is_listed_field_by_field(project: Path) -> None
     assert "  changed: IF-2 (OBC - PCDU: RS422 data redundant)\n      to: Payload -> PCDU" in text
 
 
-def test_a_renamed_block_is_one_removed_and_one_added(project: Path) -> None:
+def test_a_renamed_block_is_one_rename(project: Path) -> None:
+    """A rename is one change "renamed: OBC -> On-board computer" (HF7-26, D12), no longer one
+    removed and one added block; its interfaces change their `from` or `to`."""
     data = read(project)
     data["blocks"]["On-board computer"] = data["blocks"].pop("OBC")
     for i in data["interfaces"]:
@@ -201,8 +204,11 @@ def test_a_renamed_block_is_one_removed_and_one_added(project: Path) -> None:
                 i[end] = "On-board computer"
     write(project, data)
     items = read_changes(project, "v1").items
-    assert find(items, BLOCK, "OBC").change == REMOVED
-    assert find(items, BLOCK, "On-board computer").change == ADDED
+    assert not [c for c in items if c.kind == BLOCK and c.name == "OBC"]
+    renamed = find(items, BLOCK, "On-board computer")
+    assert renamed.change == RENAMED and renamed.old_name == "OBC"
+    assert renamed.fields == (("name", "OBC", "On-board computer"),)
+    assert renamed.text() == "renamed: OBC -> On-board computer"
     if1 = find(items, INTERFACE, "IF-1")
     assert if1.fields == (("from", "OBC", "On-board computer"),)
     assert {c.kind for c in items} == {BLOCK, INTERFACE}
