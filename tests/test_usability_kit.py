@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import re
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -212,7 +213,7 @@ def test_the_day_sheets_are_written_with_their_prefix(tmp_path: Path) -> None:
     assert "## Task 1: Open a delivered harness\n" in tasks
     assert "Ctrl+P" not in tasks and "Suggest from Git" not in tasks  # no solutions
     assert "## Before the session" in moderator and "git tag delivered-1" in moderator
-    assert "export --project . --pdf --overview-pdf -o out" in moderator
+    assert "export --project . --pdf -o out" in moderator  # no overview yet (HF8-15)
     assert "`python tools/usability_kit.py score ait-day-answers.csv`" in moderator
     for n, t in enumerate(k.AIT_KIT.tasks, start=1):
         assert f"## Task {n}: {t.title}\n\n{t.goal}\n" in tasks
@@ -316,6 +317,7 @@ def test_the_days_fit_the_flatsat_example() -> None:
     blocks = load("system.blocks.yaml")
     assert "Avionics" in blocks["subsystems"] and "GPS" not in blocks["blocks"]
     assert "OBC" in blocks["blocks"]
+    assert blocks["blocks"]["TRX"]["notes"]  # the moderator changes them (se_changed)
     links = blocks["interfaces"]
     assert sum(1 for i in links if i["type"] == "power") == 8 and len(links) == 16
     if8 = next(i for i in links if i["id"] == "IF-8")
@@ -324,3 +326,165 @@ def test_the_days_fit_the_flatsat_example() -> None:
     assert builders == ["W105.meta.yaml"]
     reqs = (FLATSAT / "config" / "requirements.csv").read_text(encoding="utf-8")
     assert "\nREQ-FS-001," in reqs and "\nREQ-FS-030," in reqs
+
+
+# ---- human factors audit 8, batch N4: the tasks discriminate, the guide's keyboard steps -------
+
+
+def _steps_of(task: Any) -> list[str]:
+    k = kit()
+    guide = (ROOT / "docs" / "GETTING_STARTED.md").read_text(encoding="utf-8")
+    return [s for p, h, lead in task.sections() for s in k.guide_steps(guide, h, p, lead)]
+
+
+def test_no_reference_step_of_the_se_day_needs_the_mouse() -> None:
+    """HF8-04: the SE day is by keyboard only, so no reference step asks for a Ctrl+click or a
+    drag, and a step that names a click names a key too. To link two blocks: Tab, Ctrl+Space
+    keeps the first in the selection, Tab to the second, Ctrl+Shift+L (the keys of
+    block_editor_actions)."""
+    k = kit()
+    for t in k.SE_KIT.tasks:
+        for step in _steps_of(t):
+            assert not re.search(r"(Ctrl|Shift)\+click|\bdrag", step), (t.id, step)
+            if "click" in step:
+                assert re.search(r"Enter|Tab|Ctrl\+|`[A-Z]`", step), (t.id, step)
+    link = next(t for t in k.SE_KIT.tasks if t.id == "se_link")
+    text = "\n".join(_steps_of(link))
+    assert "Ctrl+Space" in text and "Keep in selection" in text and "Tab" in text
+    assert text.index("Ctrl+Space") < text.index("Ctrl+Shift+L")
+    assert "2 selected" in text
+
+
+def test_the_trace_task_names_the_harness_row() -> None:
+    """HF8-17: on the System tab Go to lists the link of a requirement before its harness, so the
+    reference steps of the trace task say to press Down to the harness row before Enter."""
+    k = kit()
+    trace = next(t for t in k.SE_KIT.tasks if t.id == "se_trace")
+    text = "\n".join(_steps_of(trace))
+    assert "Down" in text and "harness W105" in text
+
+
+def test_the_criteria_are_not_true_at_the_start() -> None:
+    """HF8-15, HF8-33, HF8-34: what the moderator checks can only come from the participant's
+    work. The AIT delivery writes no connection overview (task 7 asks for one); the check task
+    does not count the release line, which says no blocker before the waiver; the SE review task
+    asks for a change the moderator made after the tag, which only the highlight shows."""
+    k = kit()
+    tasks = {t.id: t for x in k.KITS for t in x.tasks}
+    setup = "\n".join(k.AIT_SETUP)
+    assert "overview.pdf" in tasks["ait_project"].success
+    assert "--overview-pdf" not in setup and "--pdf" in setup
+    assert "no blocker" not in tasks["ait_check"].success
+    assert (
+        "warning" in tasks["ait_check"].goal and "ready for release" not in tasks["ait_check"].goal
+    )
+    se_setup = "\n".join(k.SE_SETUP)
+    assert se_setup.index("git tag review-1") < se_setup.index("TRX")
+    changed = tasks["se_changed"]
+    assert "TRX" in changed.success and "TRX" in changed.start and "TRX" not in changed.goal
+    assert "outlined (added or changed)" in changed.success and "as added" not in changed.success
+
+
+def test_the_unit_task_says_where_the_subsystem_comes_from() -> None:
+    """HF8-35: a new unit is put in the frame at the middle of the view, so the Subsystem already
+    shows that frame; the step says so and that the arrow keys change it, and the moderator
+    maximises the window so that every session starts alike."""
+    k = kit()
+    unit = next(t for t in k.SE_KIT.tasks if t.id == "se_unit")
+    text = "\n".join(_steps_of(unit))
+    assert "shows the frame" in text and "arrow keys change it" in text
+    assert "aximise" in "\n".join(k.SE_SETUP)
+    assert "left empty" not in unit.watch
+
+
+def test_change_a_wire_promises_what_find_and_the_inspector_do() -> None:
+    """HF8-16 (the docs part): the wire Inspector has no Signal field, and Find finds a wire by
+    its name or colour; a signal finds the pins at its ends."""
+    k = kit()
+    change = next(t for t in k.AIT_KIT.tasks if t.id == "ait_change")
+    steps = [s for s in _steps_of(change) if s[0].isdigit()]
+    assert "**Signal**" not in steps[1] and "**Colour**" in steps[1]
+    assert "`W1:3`" in steps[0] and "finds it by its signal" not in steps[0]
+    assert "pins at its ends" in steps[0]
+
+
+def _se_table(*rows: str, sep: str = ",") -> str:
+    head = sep.join(kit().columns(kit().SE_KIT.tasks))
+    return head + "\r\n" + "".join(r.replace(",", sep) + "\r\n" for r in rows)
+
+
+def test_a_semicolon_table_is_scored(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """HF8-36: a spreadsheet in a German locale saves the table with semicolons (and a BOM and
+    CRLF); it is scored as the same table with commas."""
+    k = kit()
+    answers = tmp_path / "se-day-answers.csv"
+    answers.write_bytes(
+        b"\xef\xbb\xbf" + _se_table("P02,4,2,4,2,4,2,4,2,4,2,1,1,1,1,1,1,1", sep=";").encode()
+    )
+    assert k.main(["score", str(answers), "--json"]) == 0
+    s = json.loads(capsys.readouterr().out)
+    assert s["kit"] == "se-day" and s["sus"] == {"P02": 75} and s["success_rate"] == 1
+
+
+def test_wrong_columns_name_the_kit_of_the_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """HF8-36: when the columns match no kit, the message names the columns of the kit that the
+    file name asks for (se-day-answers.csv), else of the kit nearest by its columns; a heading
+    that shares no column with any kit names all three answer files."""
+    k = kit()
+    answers = tmp_path / "se-day-answers.csv"
+    answers.write_text("participant;sus_1;task_x\nP01;3;1\n", encoding="utf-8")
+    assert k.main(["score", str(answers)]) == 2
+    err = capsys.readouterr().err
+    assert "task_se_review" in err and "se-day-answers.csv" in err
+    assert "task_add_connectors" not in err
+    other = tmp_path / "mine.csv"
+    other.write_text("who,what\nP01,1\n", encoding="utf-8")
+    assert k.main(["score", str(other)]) == 2
+    err = capsys.readouterr().err
+    assert "answers.csv" in err and "ait-day-answers.csv" in err and "se-day-answers.csv" in err
+
+
+def test_a_blank_sus_answer_leaves_the_tasks_scored(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """HF8-37 (D8): the tasks of every row are scored; the SUS only of the rows with all ten
+    answers, and a note names each row without a SUS score and its blank answers. A wrong
+    answer is still refused."""
+    k = kit()
+    text = _se_table(
+        "P01,,,,,,,,,,,1,0,1,,,,",  # left before the questionnaire
+        "P02,4,2,4,2,4,2,4,2,4,2,1,1,1,1,1,1,1",
+        "P03,4,2,4,,4,2,4,2,4,2,0,1,,,,,",  # skipped one statement
+    )
+    res = k.read_answers(text, k.SE_KIT.tasks)
+    s = k.summary(res, k.SE_KIT.tasks)
+    assert s["sus"] == {"P02": 75} and s["sus_mean"] == 75
+    assert s["sus_not_scored"] == {"P01": "sus_1 to sus_10 blank", "P03": "sus_4 blank"}
+    assert s["tasks"]["se_unit"] == {"tried": 3, "success": 2, "rate": 2 / 3}
+    assert s["tasks"]["se_link"] == {"tried": 3, "success": 2, "rate": 2 / 3}
+    out = k.summary_text(s)
+    assert "Mean SUS score: 75 (1 of 3 participants gave all ten answers)" in out
+    assert "P03: SUS not scored (sus_4 blank)" in out
+    rows = k.read_answers(_se_table("P01,,,,,,,,,,,1,,,,,,"), k.SE_KIT.tasks)
+    none = k.summary(rows, k.SE_KIT.tasks)
+    assert none["sus_mean"] is None and "Mean SUS score: none" in k.summary_text(none)
+    with pytest.raises(k.KitError, match="row 2, sus_4: give a whole number from 1 to 5"):
+        k.read_answers(_se_table("P01,4,2,4,6,4,2,4,2,4,2,1,,,,,,"), k.SE_KIT.tasks)
+    answers = tmp_path / "se-day-answers.csv"
+    answers.write_text(text, encoding="utf-8")
+    assert k.main(["score", str(answers)]) == 0
+    assert "P01: SUS not scored" in capsys.readouterr().out
+
+
+def test_the_moderator_sheet_says_the_sus_needs_all_ten_answers(tmp_path: Path) -> None:
+    """HF8-37: the sheet says that a SUS score needs all ten answers and that a missing answer
+    is left blank, never made up."""
+    k = kit()
+    moderator = k.moderator_sheet(
+        (ROOT / "docs" / "GETTING_STARTED.md").read_text(encoding="utf-8"), k.SE_KIT
+    )
+    assert (
+        "needs all ten answers" in moderator and "never" in moderator.split("System Usability")[1]
+    )
