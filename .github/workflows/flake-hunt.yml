@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        which: [final]
-        round: [a, b]
+        which: [final-notimeout, master-files]
+        round: [a]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     env:
@@ -43,6 +43,14 @@ jobs:
       - name: Rounds
         run: |
           set +e
-          python -m pytest -n 4 --count 16 -p no:randomly -q tests/gui/test_a11y_keyboard_focus.py tests/gui/test_hf4_typed_work_gui.py > out.txt 2>&1
+          extra=""
+          if [ "${{ matrix.which }}" = master-files ]; then
+            git fetch -q --depth=1 origin master
+            git checkout FETCH_HEAD -- tests/gui/test_a11y_keyboard_focus.py tests/gui/test_hf4_typed_work_gui.py
+            git status --short
+          else
+            extra="--timeout 0"
+          fi
+          python -m pytest -n 4 --count 16 -p no:randomly -q $extra tests/gui/test_a11y_keyboard_focus.py tests/gui/test_hf4_typed_work_gui.py > out.txt 2>&1
           grep -E "[0-9]+ (passed|failed)" out.txt | tail -1
-          grep -E "^FAILED|crashed|Timeout" out.txt | head -20
+          grep -E "^FAILED|crashed|Timeout" out.txt | sed 's/ - .*//' | head -40
