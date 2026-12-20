@@ -111,7 +111,8 @@ def test_the_choices_are_those_of_the_highlight_menu(project: Path) -> None:
     assert parse_highlight("not-built", types) == Highlight(NOT_BUILT)
     assert parse_highlight("Field-Empty", types) == Highlight(EMPTY_FIELD)
     assert parse_highlight(" redundant ", types) == Highlight(REDUNDANT)
-    assert parse_highlight("req:REQ-OBC-1", types) == Highlight(REQUIREMENT, requirement="REQ-OBC-1")
+    req = Highlight(REQUIREMENT, requirement="REQ-OBC-1")
+    assert parse_highlight("req:REQ-OBC-1", types) == req
     assert parse_highlight("power", types) == Highlight(TYPES, ("power",))
     assert parse_highlight("power, data,power", types) == Highlight(TYPES, ("power", "data"))
     assert parse_highlight("type:power", types) == Highlight(TYPES, ("power",))
@@ -159,7 +160,7 @@ def test_names_and_file_name_parts() -> None:
     assert highlight_name(req, d.types) == "REQ FS/010"
 
 
-# ---- R-VIEW-17: the rest faint, a legend row, as before without it --------------------------------
+# ---- R-VIEW-17: the rest faint, a legend row, as before without it ------------------------------
 def test_what_the_highlight_leaves_out_is_faint(project: Path) -> None:
     d = _diagram(project)
     faint = _power(d)
@@ -316,7 +317,9 @@ def test_an_unreadable_harness_writes_nothing_for_not_built(
     assert not out.exists()
 
 
-def test_nothing_in_the_highlight_says_so(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_nothing_in_the_highlight_says_so(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     out = project / "out"
     code = cli.main(
         ["blocks", "export", str(project), "-o", str(out), "--svg", "--highlight", "req:REQ-NONE"]

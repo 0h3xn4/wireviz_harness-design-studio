@@ -307,10 +307,9 @@ menu:change_register,flatsat/W201.meta.yaml,"Design > Change register…: the ch
 menu:help,-,Help > User manual (F1),
 menu:about,-,Help > About,
 system:save,flatsat/system.blocks.yaml,System tab: Save (each change is saved at once),
-system:export,flatsat/system.blocks.yaml,"System tab: Export picture… (file type SVG, PNG, PDF for a review A3 or A4 landscape)",blocks export --svg --png --pdf --paper
+system:export,flatsat/system.blocks.yaml,"System tab: Export picture… (file type SVG, PNG, PDF for a review A3 or A4 landscape); with Highlight > Power on it asks first: Highlighted picture gives the power tree of the flatsat (the PCDU, its power links and the EGSE power simulators as they are, the rest faint, Highlight: power, 8 of 16 links under the title; offers system.blocks.highlight-power.svg)",blocks export --svg --png --pdf --paper; blocks export flatsat --pdf --highlight power
 system:export_subsystem,flatsat/system.blocks.yaml,"System tab: Export subsystem picture… (EGSE bench; SVG, PNG or PDF)",blocks export --subsystem --pdf
 system:export_changes,flatsat/system.blocks.yaml,"System tab: Export picture with changes marked… (the flatsat in this repository since the tag v6.26.0: the units and links added or changed since then outlined, what was removed named under the title; a PDF for the review board)",blocks export flatsat --pdf --mark-changes v6.26.0
-system:export_highlight,flatsat/system.blocks.yaml,"System tab: Highlight > Power, then Export picture… > Highlighted picture (the power tree of the flatsat: the PCDU, its power links and the EGSE power simulators as they are, the data, RF and debug links faint, Highlight: power, 8 of 16 links under the title; offers system.blocks.highlight-power.svg)",blocks export flatsat --pdf --highlight power
 system:export_list,flatsat/system.blocks.yaml,System tab: Export list…,blocks list --export
 system:import_list,flatsat/inputs/blocks-list.csv,"System tab: Import list… (the changes show first; Remove what the file does not list is off)",blocks import-list
 system:copy_picture,flatsat/system.blocks.yaml,System tab: Copy as picture,

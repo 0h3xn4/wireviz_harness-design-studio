@@ -221,21 +221,14 @@ def drawing(
         square=diagram.lines == RIGHT_ANGLE,
     )
     shapes += ends
-    if faint is not None:
-        shapes = _faded(shapes, faint.keys)
+    shapes = _faded(shapes, faint)
     shapes, shift, right, low = _on_paper(shapes, bool(diagram.title))
     dx += shift
     width = max(max(xs) + dx + MARGIN, right)
-    if marks is not None:  # under the title, where it stays (not moved by `_on_paper`)
-        counted = _mark_counts(diagram, boxes, lines, marked)
-        legend_row = _mark_legend(marks, counted, head + MARK_ROW / 2 - SMALL_SIZE * 0.3)
-        shapes += legend_row
-        width = max(width, max(_right(s) for s in legend_row) + MARGIN)
-    if faint is not None:  # under the title (and the mark legend), where it stays
-        row = head + MARK_ROW * (marks is not None) + MARK_ROW / 2 - SMALL_SIZE * 0.3
-        legend_row = _faint_legend(faint, row)
-        shapes += legend_row
-        width = max(width, max(_right(s) for s in legend_row) + MARGIN)
+    counted = _mark_counts(diagram, boxes, lines, marked)
+    head_rows = _head_rows(marks, counted, faint, head)
+    shapes += head_rows
+    width = max([width] + [_right(s) + MARGIN for s in head_rows])
     height = max(max(ys) + dy + MARGIN, low)
     states = None
     if status is not None:
@@ -377,10 +370,28 @@ def _faint_shape(s: Shape) -> Shape:
     return replace(s, colour=_pale(s.colour, FAINT_PALE))
 
 
-def _faded(shapes: Sequence[Shape], keys: Collection[str]) -> list[Shape]:
-    """The shapes with each item of the diagram that `keys` does not hold drawn faint (the
-    title and the legend have no key and stay)."""
+def _faded(shapes: list[Shape], faint: Faint | None) -> list[Shape]:
+    """The shapes with each item of the diagram that `faint` does not keep drawn faint (the
+    title and the legend have no key and stay); all as they are without `faint`."""
+    if faint is None:
+        return shapes
+    keys = faint.keys
     return [s if s.key is None or s.key in keys else _faint_shape(s) for s in shapes]
+
+
+def _head_rows(
+    marks: ChangeMarks | None, counted: tuple[int, int, int], faint: Faint | None, head: float
+) -> list[Shape]:
+    """The legend rows under the title, where they stay (not moved by `_on_paper`): the mark
+    legend (R73), then the highlight legend (R140), each `MARK_ROW` high."""
+    rows: list[Shape] = []
+    y = head + MARK_ROW / 2 - SMALL_SIZE * 0.3
+    if marks is not None:
+        rows += _mark_legend(marks, counted, y)
+        y += MARK_ROW
+    if faint is not None:
+        rows += _faint_legend(faint, y)
+    return rows
 
 
 def _faint_legend(faint: Faint, y: float) -> list[Shape]:

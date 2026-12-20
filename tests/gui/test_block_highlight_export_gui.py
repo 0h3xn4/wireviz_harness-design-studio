@@ -17,8 +17,8 @@ from hds.block_outputs import FAINT_LEGEND, svg
 from hds.blocks import FILE_NAME
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
-from hds.gui.dialogs import MessageBox
 from hds.gui.block_highlight import NOT_BUILT, TYPES, Highlight
+from hds.gui.dialogs import MessageBox
 from hds.gui.main_window import MainWindow
 
 ROOT = Path(__file__).resolve().parents[2]
