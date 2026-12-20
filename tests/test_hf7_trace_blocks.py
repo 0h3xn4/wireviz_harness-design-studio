@@ -219,3 +219,65 @@ def test_twins_stay_removed_and_added() -> None:
     )
     changes = {(c.change, c.name) for c in compare(FLATSAT, "v1", old, new).of(BLOCK)}
     assert changes == {(REMOVED, "A"), (ADDED, "B"), (ADDED, "C")}
+
+
+# ---- follow-up of PR 739: export --project --check after a register-only change -----------------
+needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz dot is missing")
+SV003 = "- version: SV003\n  date: '2026-12-20'\n  by: EXAMPLE\n  text: W1 longer (EXAMPLE)\n"
+
+
+@pytest.fixture
+def w201(flatsat: Path) -> Path:
+    """The flatsat copy with W201 alone, exported to `out/`, two results written in its plan and
+    a new row in its change register."""
+    from test_plan_results import edit_test_sheet
+
+    from hds.export import export_harness
+
+    for path in flatsat.glob("W*.yml"):
+        if path.stem != "W201":
+            path.unlink()
+            (flatsat / f"{path.stem}.meta.yaml").unlink()
+    export_harness(flatsat / "W201.yml", flatsat / "out", config_dir=flatsat / "config")
+    edit_test_sheet(flatsat / "out" / "W201.ods", ["PASS", "PASS 0.1 Ohm"])
+    side = flatsat / "W201.meta.yaml"
+    text = side.read_text(encoding="utf-8")
+    side.write_text(text.replace("layout:\n", f"{SV003}layout:\n", 1), encoding="utf-8")
+    return flatsat
+
+
+@needs_dot
+def test_the_project_check_takes_the_decision_of_the_export(
+    w201: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Fails before the fix: the check said "needs --force", the Export project window asked to
+    replace, while a plain export carries the results over (HF7-04)."""
+    from hds.project_export import list_project
+
+    [item] = list_project(w201).items
+    assert item.needed and item.filled == 2
+    assert item.carried == 2 and not item.guarded
+    assert main(["export", "--project", str(w201), "--check"]) == 1
+    out = capsys.readouterr().out
+    assert "needs --force" not in out
+    assert "plan holds 2 written test results: the export carries them over into the new plan" in (
+        out
+    )
+    # and the export does so without --force
+    assert main(["export", "--project", str(w201)]) == 0
+    out = capsys.readouterr().out
+    assert "W201.yml: wrote" in out
+
+
+@needs_dot
+def test_a_design_change_still_needs_force(w201: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from hds.project_export import list_project
+
+    yml = w201 / "W201.yml"
+    text = yml.read_text(encoding="utf-8")
+    assert "    length: 2.5\n" in text
+    yml.write_text(text.replace("    length: 2.5\n", "    length: 3.5\n", 1), encoding="utf-8")
+    [item] = list_project(w201).items
+    assert item.carried is None and item.guarded
+    assert main(["export", "--project", str(w201), "--check"]) == 1
+    assert "plan holds 2 written test results: needs --force" in capsys.readouterr().out

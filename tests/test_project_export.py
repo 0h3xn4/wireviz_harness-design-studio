@@ -149,7 +149,8 @@ def test_a_filled_in_plan_alone_keeps_the_harness_current(
     edit_test_sheet(project / "W101.ods", ["PASS", "PASS"])
     before = (project / "W101.ods").read_bytes()
     item = list_project(project).items[0]
-    assert item.state == CURRENT and item.filled == 2 and item.guarded
+    # an export keeps the plan of a harness that did not change (HF6-03): no --force (HF7-04)
+    assert item.state == CURRENT and item.filled == 2 and not item.guarded and item.carried == 2
     code, out, _ = _run(capsys, "--project", str(project))
     assert code == 0
     assert "W101.yml: current, skipped (its plan holds 2 written test results" in out
