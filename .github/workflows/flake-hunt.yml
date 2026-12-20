@@ -42,13 +42,15 @@ jobs:
           python -m pip install -c packaging/constraints.txt -e ".[dev,gui]" pytest-repeat
       - name: Rounds
         run: |
+          set +e
           for i in 1 2 3 4; do
-            python -X faulthandler -m pytest -p no:xdist -p no:randomly --count 12 -q -k "typed or refused" tests/gui/test_hf4_typed_work_gui.py > out$i.txt 2>&1 &
+            python -X faulthandler -m pytest -v -p no:xdist -p no:randomly --count 12 -q -k "typed or refused" tests/gui/test_hf4_typed_work_gui.py > out$i.txt 2>&1 &
           done
           wait
           for i in 1 2 3 4; do
             echo "===== process $i"
             grep -E "[0-9]+ (passed|failed)" out$i.txt | tail -1
-            grep -n -E "Fatal|fatal exception|Current thread|Thread 0x|^  File|^FAILED|^E  " out$i.txt | head -80 || true
-            tail -5 out$i.txt
+            grep -n -E -A60 "Fatal|fatal exception" out$i.txt | grep -v "^[0-9]*-\.*$" | head -90
+            grep -n -E "^FAILED|^E  " out$i.txt | head -10
+            tail -3 out$i.txt
           done
