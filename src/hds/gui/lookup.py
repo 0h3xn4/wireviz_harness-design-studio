@@ -3,7 +3,7 @@
 """Look-ups on the document for the Workbench; they only read it.
 
 - `find_items`: the connectors, pins, wires and cables whose name, signal or part data holds a
-  text (Edit > Find; HF3-15).
+  text (Edit > Find; HF3-15); a wire also under the signal of the pins at its ends (HF8-16).
 - `find_in_diagram`: the blocks, subsystems, ports and interfaces of the block diagram whose
   name, id, type, requirement IDs, notes, fields or harnesses hold a text (Edit > Find on the
   System tab, roadmap R44, HF3-15).
@@ -62,6 +62,25 @@ def _end(cid: str | None, pin: str | None) -> str:
     return f"{cid}:{pin}" if cid is not None else S.OPEN_END
 
 
+def _end_signals(
+    signals: Mapping[str, Mapping[str, str | None]],
+    a: str | None,
+    a_pin: str | None,
+    b: str | None,
+    b_pin: str | None,
+) -> list[str]:
+    """The signal names of the two end pins of a wire (`signals`: connector -> pin -> signal),
+    each once, in the order of the ends (an open end or a pin without a name gives none)."""
+    out: list[str] = []
+    for cid, pin in ((a, a_pin), (b, b_pin)):
+        if cid is None or pin is None:
+            continue
+        sig = signals.get(cid, {}).get(pin)
+        if sig and str(sig) not in out:
+            out.append(str(sig))
+    return out
+
+
 def _part_value(value: object, wire: int) -> object:
     """The part value of one wire: its item of a list (a bundle), else the value."""
     if isinstance(value, list):
@@ -80,8 +99,10 @@ def find_items(doc: HarnessDoc, text: str) -> list[Found]:
     connectors first, then pins, cables and wires. The part data of a connector: part number,
     manufacturer, MPN, the sidecar part ID, interface and ICD document, and its notes; of a wire:
     its colour, gauge, the part number, manufacturer and MPN of its cable (its item of a list),
-    the sidecar part ID, label and note (HF3-15). The row names the field that matches. An empty
-    text finds nothing."""
+    the sidecar part ID, label and note (HF3-15). A wire is also found by the signal names of the
+    pins at its ends, as a bench names a wire (HF8-16): its row shows its own label, else the
+    signals of its end pins (`Wire W1:3  RTN_SA  SAS_OUT:4 - PCDU_J7:3`). The row names the field
+    that matches. An empty text finds nothing."""
     want = text.strip().casefold()
     if not want:
         return []
@@ -108,8 +129,9 @@ def find_items(doc: HarnessDoc, text: str) -> list[Found]:
             kind = S.FOUND_SPLICE if c.get("style") == "simple" else S.FOUND_CONNECTOR
             what = f" ({c['type']})" if c.get("type") else ""
             out.append(Found(conn_id(cid), kind.format(cid=cid, what=what) + part))
+    pin_signals = {cid: doc.signals(cid) for cid in doc.connectors}
     for cid in doc.connectors:
-        signals = doc.signals(cid)
+        signals = pin_signals[cid]
         for pin in doc.pins(cid):
             sig = signals.get(pin)
             if has(f"{cid}:{pin}", sig):
@@ -134,9 +156,17 @@ def find_items(doc: HarnessDoc, text: str) -> list[Found]:
                 (S.FIND_FIELD_NAMES["note"], f.get("note")),
             ],
         )
-        if has(f"{w.cable}:{w.wire}", f["signal"], f.get("label")) or part:
+        # the signals of the pins at its ends: the bench names a wire by them (HF8-16)
+        ends_signals = _end_signals(
+            pin_signals, w.from_connector, w.from_pin, w.to_connector, w.to_pin
+        )
+        by_pin = [s for s in ends_signals if want in s.casefold()]
+        if f["signal"] and by_pin and want not in str(f["signal"]).casefold():
+            part += _matches(want, [(S.FIND_PIN_SIGNAL, s) for s in by_pin])
+        if has(f"{w.cable}:{w.wire}", f["signal"], f.get("label")) or part or by_pin:
             ends = f"{_end(w.from_connector, w.from_pin)} - {_end(w.to_connector, w.to_pin)}"
-            sig = f"  {f['signal']}" if f["signal"] else ""
+            shown = f["signal"] or S.FOUND_END_SIGNALS_SEP.join(ends_signals)
+            sig = f"  {shown}" if shown else ""
             text = S.FOUND_WIRE.format(cable=w.cable, wire=w.wire, signal=sig, ends=ends)
             out.append(Found(wire_id(w.cable, w.wire), text + part))
     return out[:MAX_FOUND]

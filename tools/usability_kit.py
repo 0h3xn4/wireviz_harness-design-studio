@@ -196,9 +196,9 @@ AIT_DAY = (
         "W1:3 has the colour BU, the cable W2 is 150 mm (0.15 m) long, and the title shows no "
         "unsaved change.",
         watch="How the participant finds the wire of the signal RTN_SA (Find lists the pins "
-        "SAS_OUT:4 and PCDU_J7:3, the wire is W1:3 from SAS_OUT:4 on the Wires tab, or the "
-        "canvas); the pin's Signal changed instead of the wire's Colour; a length typed without "
-        "its unit; the length of W1 changed instead of W2.",
+        "SAS_OUT:4 and PCDU_J7:3 and below them the wire W1:3; the Wires tab; or the canvas); "
+        "a pin row taken instead of the wire row; the pin's Signal changed instead of the "
+        "wire's Colour; a length typed without its unit; the length of W1 changed instead of W2.",
         title="Change two wires",
     ),
     Task(
