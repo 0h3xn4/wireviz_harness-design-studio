@@ -4053,3 +4053,9 @@ TOOK_NEW_CHANGES: Final = (
     "{meta} changed on disk: another program added to the change register ({rows}). Taken in; "
     "your edits stay."
 )
+
+# ---- HF8-05: menu type-ahead with no match (R-HFF-50) --------------------------------------------
+MENU_SEARCH_NONE: Final = 'No entry starts with "{typed}". Enter runs nothing.'
+MENU_SEARCH_GREYED: Final = (
+    'No entry to run for "{typed}": {entry} is greyed now. Enter runs nothing.'
+)
