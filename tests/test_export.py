@@ -73,7 +73,9 @@ def test_a_failed_plan_check_is_recorded_and_fails_the_check(
 ) -> None:
     import hds.ods
 
-    monkeypatch.setattr(hds.ods, "verify_plan", lambda path, view, *_: ["W1: 2 wires, plan has 1"])
+    monkeypatch.setattr(
+        hds.ods, "verify_plan", lambda path, view, *_, **__: ["W1: 2 wires, plan has 1"]
+    )
     out = tmp_path / "out"
     assert main(["export", str(bench), "-o", str(out)]) == 1
     assert "plan check: W1: 2 wires, plan has 1" in capsys.readouterr().err

@@ -89,6 +89,14 @@ FAMILY_GAPS_WHERE = (
     "{gaps}: add their MPN patterns to a family of config/parts.json (Config window: Add MPNs "
     "to families; or config --add-family-pattern)"
 )
+# the harness changed since its latest change version was exported, and the change register has
+# no new row (HF7-01; only from an export, `hds.provenance.register_not_moved`)
+REGISTER_ROW = "Change register without a new row"
+# rows of the change register whose revision or sheets name nothing of this plan (HF7-05)
+REGISTER_CHECK_ROW = "Change register rows to check"
+REGISTER_NO_REVISION = "{version}: revision {revision} is not a revision of the harness ({known})"
+REGISTER_NO_SHEET = "{version}: {sheet} is not a sheet of this plan"
+REGISTER_FIX = "correct them in Design > Change register…"
 VALUES_FOR_MAKING = "Values to fill in for manufacture"
 OTHER_VALUES = "Other values to fill in"
 # The column headings whose `to fill in` cells hold up manufacture: parts, lengths, gauges,

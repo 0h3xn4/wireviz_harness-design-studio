@@ -16,7 +16,16 @@ file name in the output folder. So the provenance holds no absolute path, user n
 holds no date either, unless `SOURCE_DATE_EPOCH` is set: the same inputs give the same bytes on the
 same computer. It names the Graphviz version, the Python version, the platform and the kind of
 installation, because the drawing depends on them (AUD-44), and the result of the plan check and the
-rule counts of the export (AUD-12, AUD-13)."""
+rule counts of the export (AUD-12, AUD-13).
+
+It also records the change register of the harness (`change_register`, HF7-01, HF7-04): the
+latest change version (the last row of the sidecar `changes`, None without a register), the
+SHA-256 of the harness as designed (`design_sha256`: the `.yml` and the sidecar without its
+`changes` and `layout`, which do not change what is built) and the same SHA-256 at the first
+export that carried this change version (`version_design_sha256`). So the next export can tell
+that the harness changed while its latest change version did not (`register_not_moved`), and
+that only the change register (or the layout) changed since the last export
+(`register_only_change`). The key is optional: a provenance file without it is read as before."""
 
 from __future__ import annotations
 
@@ -213,6 +222,117 @@ def view_inputs(view: HarnessView) -> tuple[InputFile, ...]:
     return input_files(view.path, view.meta_path, view.config, meta=view.meta)
 
 
+def design_sha256(view: HarnessView) -> str | None:
+    """The SHA-256 of the harness as designed: the bytes of its `.yml` and its sidecar data
+    without the change register (`changes`) and the layout of the connection overview
+    (`layout`), which do not change what is built (HF7-01, HF7-04). None for a harness held in
+    memory (no `.yml` file) or a `.yml` that cannot be read."""
+    if view.path is None:
+        return None
+    try:
+        harness = Path(view.path).read_bytes()
+    except OSError:
+        return None
+    side = view.meta.to_dict()
+    side.pop("changes", None)
+    side.pop("layout", None)
+    text = json.dumps(side, sort_keys=True, ensure_ascii=False, default=str)
+    h = hashlib.sha256()
+    h.update(sha256_bytes(harness).encode("ascii"))
+    h.update(b"\n")
+    h.update(text.encode("utf-8"))
+    return h.hexdigest()
+
+
+def latest_version(view: HarnessView) -> str | None:
+    """The version of the latest row of the change register of `view`, None without one."""
+    latest = view.meta.latest_change
+    return latest.version if latest is not None else None
+
+
+def register_record(view: HarnessView, before: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The key `change_register` of the provenance of `view` (see the module). `before` is the
+    provenance of the last export into the folder: when it carried the same latest change
+    version, its `version_design_sha256` is kept, so the warning of `register_not_moved` stays
+    until the register has a new row."""
+    design = design_sha256(view)
+    version = latest_version(view)
+    first = design
+    old = (before or {}).get("change_register")
+    if (
+        version is not None
+        and isinstance(old, dict)
+        and old.get("latest_version") == version
+        and isinstance(old.get("version_design_sha256"), str)
+    ):
+        first = old["version_design_sha256"]
+    return {"latest_version": version, "design_sha256": design, "version_design_sha256": first}
+
+
+def read_quietly(path: Path) -> dict[str, Any] | None:
+    """The provenance file at `path`, or None when there is none or it cannot be read."""
+    if not Path(path).is_file():
+        return None
+    try:
+        return read_provenance(path)
+    except (OSError, ValueError):
+        return None
+
+
+REGISTER_NOT_MOVED = (
+    "{name} changed since {version} was exported, but the change register has no new row: add "
+    "one in Design > Change register… (Suggest from Git… can write it)"
+)
+
+
+def register_not_moved(doc: dict[str, Any] | None, view: HarnessView) -> str | None:
+    """The warning when the harness `view` changed since its latest change version was first
+    exported and the change register has no new row (HF7-01); None when it did not, when the
+    harness has no change register, or when the provenance `doc` of the last export does not
+    record the register (an export made before)."""
+    version = latest_version(view)
+    old = (doc or {}).get("change_register")
+    if version is None or not isinstance(old, dict) or old.get("latest_version") != version:
+        return None
+    then, now = old.get("version_design_sha256"), design_sha256(view)
+    if not isinstance(then, str) or now is None or then == now:
+        return None
+    return REGISTER_NOT_MOVED.format(name=view.name, version=version)
+
+
+def register_only_change(doc: dict[str, Any] | None, view: HarnessView) -> bool:
+    """True when the provenance `doc` of the last export records the harness as designed, and
+    only the change register or the layout changed since (HF7-04): the same versions of the tool,
+    WireViz and Graphviz, the same input files with the same SHA-256 except the sidecar, the same
+    `design_sha256`, and a plan check that did not fail. The tests of the plan are then the same."""
+    if doc is None:
+        return False
+    old = doc.get("change_register")
+    now = design_sha256(view)
+    if not isinstance(old, dict) or now is None or old.get("design_sha256") != now:
+        return False
+    if (doc.get("tool_version"), doc.get("wireviz_version")) != (
+        hds.__version__,
+        wireviz_version(),
+    ):
+        return False
+    dot_then, dot_now = doc.get("graphviz_version"), graphviz_version()
+    if dot_then and dot_now and dot_then != dot_now:
+        return False
+    plan = doc.get("plan_check")
+    if isinstance(plan, dict) and plan.get("status") == "failed":
+        return False
+    # the sidecar may differ, or be new (a register added to a harness without one): its
+    # design is compared by `design_sha256`; every other input is the same file
+    then = {
+        (str(x.get("role", "")), x["file"]): x["sha256"]
+        for x in doc.get("inputs") or []
+        if x.get("role") != "sidecar"
+    }
+    current = {(i.role, i.file): i.sha256 for i in view_inputs(view) if i.role != "sidecar"}
+    return then == current
+
+
 def stamp(view: HarnessView) -> dict[str, Any]:
     """The tool, its version, the WireViz version and the input files of `view`: what the harness
     plan and the rule report carry."""
@@ -274,9 +394,14 @@ class Checks:
 
 
 def provenance(
-    view: HarnessView, out_dir: Path, outputs: Iterable[Path], checks: Checks | None = None
+    view: HarnessView,
+    out_dir: Path,
+    outputs: Iterable[Path],
+    checks: Checks | None = None,
+    before: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The provenance of the outputs of `view` in `out_dir`, with the checks of the export."""
+    """The provenance of the outputs of `view` in `out_dir`, with the checks of the export.
+    `before`: the provenance of the last export into the folder (`register_record`)."""
     st = stamp(view)
     doc: dict[str, Any] = {
         "format": FORMAT,
@@ -300,16 +425,22 @@ def provenance(
     }
     if checks is not None:
         doc.update(checks.to_dict())
+    doc["change_register"] = register_record(view, before)
     doc["outputs"] = [{"file": f, "sha256": sha256_file(Path(out_dir) / f)} for f in files]
     return doc
 
 
 def write_provenance(
-    view: HarnessView, out_dir: Path, outputs: Iterable[Path], checks: Checks | None = None
+    view: HarnessView,
+    out_dir: Path,
+    outputs: Iterable[Path],
+    checks: Checks | None = None,
+    before: dict[str, Any] | None = None,
 ) -> Path:
-    """Write `<stem>.provenance.json` into `out_dir` and return its path."""
+    """Write `<stem>.provenance.json` into `out_dir` and return its path (`before`: see
+    `provenance`)."""
     out = provenance_path(out_dir, view.name)
-    doc = provenance(view, out_dir, outputs, checks)
+    doc = provenance(view, out_dir, outputs, checks, before)
     text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
     atomic_write(out, text, backup=False)
     return out
@@ -474,17 +605,24 @@ __all__ = [
     "Checks",
     "InputFile",
     "OutputCheck",
+    "REGISTER_NOT_MOVED",
     "check_outputs",
+    "design_sha256",
     "environment",
     "file_label",
     "graphviz_version",
     "input_files",
     "install_kind",
+    "latest_version",
     "library_files",
     "modified_outputs",
     "provenance",
     "provenance_path",
     "read_provenance",
+    "read_quietly",
+    "register_not_moved",
+    "register_only_change",
+    "register_record",
     "sha256_bytes",
     "sha256_file",
     "stamp",

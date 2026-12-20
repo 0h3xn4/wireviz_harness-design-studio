@@ -4,12 +4,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from hds.adapter import HarnessView, WireView
 from hds.drc import items_with_reqs
 from hds.ods.odf import (
     Cell,
+    number,
 )
 from hds.ods.plan.base import (
     BAND,
@@ -26,6 +28,7 @@ from hds.ods.plan.base import (
     OTHER_NETS,
     PROCESSES_BAND,
     SPLICE,
+    TEST_HEAD,
     TO_FILL,
     Body,
     Value,
@@ -189,6 +192,35 @@ def continuity_body(view: HarnessView) -> Body:
             first = net.pins[0]
             rows.append((f"N{k}", "", at(first), OTHER_NETS, signal(*net.pins), ISOLATION))
     return [(*_cells((n, *row)), Cell("", CELL), Cell("", CELL)) for n, row in enumerate(rows, 1)]
+
+
+Carried = dict[tuple[str, ...], tuple[str, str]]  # the Result and Checked by of a test row
+
+
+def tool_texts(row: Sequence[Cell | None]) -> tuple[str, ...]:
+    """The tool cells (*Test* to *Expected*) of a row of `continuity_body` as text, as a reader
+    of the `.ods` file sees them."""
+    out = []
+    for c in row[: len(TEST_HEAD) - 2]:
+        v = c.value if c is not None else ""
+        out.append(number(v) if isinstance(v, int | float) and not isinstance(v, bool) else str(v))
+    return tuple(out)
+
+
+def with_results(body: Body, carried: Carried | None) -> Body:
+    """The rows of `continuity_body` with the *Result* and *Checked by* that a plan carries over
+    from the plan it replaces (HF7-04), matched by the tool cells of each row."""
+    if not carried:
+        return body
+    out: Body = []
+    for row in body:
+        got = carried.get(tool_texts(row))
+        if got is None:
+            out.append(row)
+            continue
+        result, checked = got
+        out.append((*row[:-2], Cell(result, CELL), Cell(checked, CELL)))
+    return out
 
 
 # ---- Requirements -------------------------------------------------------------------------------

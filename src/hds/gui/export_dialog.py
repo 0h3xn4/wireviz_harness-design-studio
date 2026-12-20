@@ -468,6 +468,12 @@ class ExportDialog(Dialog):
         ]
         if result.plan_kept is not None:
             lines.append(S.EXPORT_PLAN_KEPT.format(n=result.plan_kept, name=f"{result.stem}.ods"))
+        if result.carried is not None:  # only the change register changed (HF7-04)
+            lines.append(S.EXPORT_PLAN_CARRIED.format(n=result.carried, name=f"{result.stem}.ods"))
+        if result.register_note:  # the harness changed, its change register did not (HF7-01)
+            lines.append(result.register_note)
+        # the rows of the register that name nothing of the harness and its plan (HF7-05)
+        lines += [S.EXPORT_REGISTER_ROW.format(text=t) for t in result.register_problems]
         if result.kept is not None:
             n, name = result.kept_written, result.kept.name
             lines.append(

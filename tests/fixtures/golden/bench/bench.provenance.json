@@ -36,6 +36,11 @@
     "waived": 0,
     "not_checked": 43
   },
+  "change_register": {
+    "latest_version": null,
+    "design_sha256": "af0ad69884f8d2a537bd79855a373b1321267a38a92e12392b4fb4039f4bd577",
+    "version_design_sha256": "af0ad69884f8d2a537bd79855a373b1321267a38a92e12392b4fb4039f4bd577"
+  },
   "outputs": [
     {
       "file": "bench.bom.tsv",

@@ -119,11 +119,24 @@ def _test_way(
     return ", ".join(steps)
 
 
-def _test(view: HarnessView) -> Rows:
+def _test(view: HarnessView, carried: dict[tuple[str, ...], tuple[str, str]] | None = None) -> Rows:
     """The Test sheet, worked out here again: the nets by a walk over the wires (all the pins of
     a splice are one node), a continuity row from the first connector pin of a net to each other
     one with the wires of the first way a walk in breadth finds, a row without a test for a net
-    with one pin or none, and an isolation row per net with a pin when there are two nets."""
+    with one pin or none, and an isolation row per net with a pin when there are two nets.
+    `carried`: the Result and Checked by that the export carried over from the plan it replaced
+    (HF7-04), by the text of the first seven cells of the row."""
+    rows = _test_rows(view)
+    if not carried:
+        return rows
+    out: Rows = []
+    for row in rows:
+        got = carried.get(tuple(str(v) for v in row))
+        out.append((*row, *got) if got is not None else row)
+    return out
+
+
+def _test_rows(view: HarnessView) -> Rows:
     splice = {c.id for c in view.connectors() if c.is_splice}
     wires = sorted(view.wires(), key=_wire_order)
     by_wid = {f"{w.cable}:{w.wire}": w for w in wires}
@@ -211,12 +224,35 @@ def _review(view: HarnessView, report: DrcReport, open_cells: list[tuple[str, st
     return rows + _sources(view)
 
 
+def _register_rows(view: HarnessView, names: tuple[str, ...]) -> list[str]:
+    """The rows of the change register whose revision is not a revision of the WireViz metadata,
+    or whose sheets name a sheet that the plan (`names`) does not have (HF7-05)."""
+    meta = view.harness.metadata
+    revs = meta.get("revisions") if isinstance(meta, dict) else None
+    keys = [str(k).strip() for k in revs] if isinstance(revs, dict) else []
+    have = {n.casefold() for n in names}
+    out = []
+    for row in view.meta.changes:
+        if row.revision is not None and row.revision.strip() not in keys:
+            out.append(
+                f"{row.version}: revision {row.revision} is not a revision of the harness "
+                f"({', '.join(keys) if keys else 'it has none'})"
+            )
+        for part in (row.sheets or "").split(","):
+            name = part.strip()
+            if name and name.casefold() not in {"all", *have}:
+                out.append(f"{row.version}: {name} is not a sheet of this plan")
+    return out
+
+
 def _start(
     view: HarnessView,
     report: DrcReport,
     open_cells: list[tuple[str, str, str]],
     front: tuple[str, ...] = (),
     work: bool = False,
+    register_note: str = "",
+    names: tuple[str, ...] = (),
 ) -> Rows:
     loose = _open_ends(view)
     sheets = (*front, *OPEN_SHEETS, *(("Workmanship",) if work else ()))
@@ -241,6 +277,14 @@ def _start(
             "Connectors no family rates", len(gaps),
             f"{', '.join(gaps)}: add their MPN patterns to a family of config/parts.json (Config "
             "window: Add MPNs to families; or config --add-family-pattern)",
+        ))  # fmt: skip
+    if register_note:
+        rows.append(("Change register without a new row", 1, register_note))
+    wrong = _register_rows(view, names) if names else []
+    if wrong:
+        rows.append((
+            "Change register rows to check", len(wrong),
+            f"{'; '.join(wrong)}: correct them in Design > Change register…",
         ))  # fmt: skip
     rows += [
         ("Values to fill in for manufacture",

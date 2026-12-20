@@ -116,7 +116,17 @@ def _open_cells(sheet: str, want: _Want) -> list[tuple[str, str, str]]:
     ]
 
 
-def _expected(view: HarnessView, front: list[Expect] | None = None) -> dict[str, _Want]:
+def _expected(
+    view: HarnessView,
+    front: list[Expect] | None = None,
+    *,
+    names: tuple[str, ...] = (),
+    register_note: str = "",
+    carried: dict[tuple[str, ...], tuple[str, str]] | None = None,
+) -> dict[str, _Want]:
+    """What each work sheet must hold. `names`: the sheets of the plan, which the change
+    register may name (HF7-05); `register_note`, `carried`: what the export added (HF7-01,
+    HF7-04)."""
     bom_head, bom_rows = _bom(view)
     pin_row = ("Pin row",) if _faced(view) else ()
     matrix_head, matrix_rows = _pin_matrix(view)
@@ -132,7 +142,7 @@ def _expected(view: HarnessView, front: list[Expect] | None = None) -> dict[str,
         "Budget": _Want(HEADS["Budget"], _budget(view), BUDGET_NOTE),
         "Pinout": _Want(HEADS["Pinout"] + pin_row, _pinout(view)),
         "Labels": _Want(HEADS["Labels"] + (("EMC class",) if _emc(view) else ()), _labels(view)),
-        "Test": _Want(HEADS["Test"], _test(view)),
+        "Test": _Want(HEADS["Test"], _test(view, carried)),
     }
     front = front or []
     open_cells = [cell for f in front for cell in f.open_cells()]
@@ -142,9 +152,10 @@ def _expected(view: HarnessView, front: list[Expect] | None = None) -> dict[str,
     counted = (*OPEN_SHEETS, *(("Workmanship",) if work else ()))
     open_cells += [cell for s in counted for cell in _open_cells(s, out[s])]
     report = run_drc(view)
-    names = tuple(f.name for f in front)
+    front_names = tuple(f.name for f in front)
     out["Start here"] = _Want(
-        HEADS["Start here"], _start(view, report, open_cells, names, bool(work))
+        HEADS["Start here"],
+        _start(view, report, open_cells, front_names, bool(work), register_note, names),
     )
     out["Review"] = _Want(HEADS["Review"], _review(view, report, open_cells))
     out["Provenance"] = _Want(HEADS["Provenance"], _provenance(view))
