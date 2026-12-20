@@ -407,16 +407,9 @@ class ChangeRegisterDialog(Dialog):
         single cell pasted into a cell is an edit of that cell, as typing it: no question, but
         the window names what it replaced."""
         rows = self.rows()
-        widest = max((len(line) for line in block), default=0)
-        if not 0 <= row <= len(rows) or not 0 <= column < WIDTH:
-            self.outcome.setText(S.CHG_NOT_CHANGED.format(error=S.PASTE_SELECT_CELL))
-            return False
-        if column + widest > WIDTH:
-            error = S.PASTE_TOO_WIDE.format(columns=widest, room=WIDTH - column)
+        error = self._paste_refused(len(rows), row, column, block)
+        if error:
             self.outcome.setText(S.CHG_NOT_CHANGED.format(error=error))
-            return False
-        if not any(any(c.strip() for c in line) for line in block):
-            self.outcome.setText(S.CHG_NOT_CHANGED.format(error=S.PASTE_NO_CELLS))
             return False
         over, columns = self._replaced(rows, row, column, block)
         at_end = False
@@ -427,7 +420,40 @@ class ChangeRegisterDialog(Dialog):
                 return False
             at_end = answer == "add"
         start = len(rows) if at_end else row
-        replaced = [] if at_end else over
+        added, typed = self._write_block(rows, start, column, block)
+        if not self._apply(rows, S.CHG_UNDO_PASTE):
+            return False
+        pasted = [rows[r][VERSION] for r in range(start, start + len(block))]
+        if at_end:
+            said = S.CHG_PASTED_AT_END.format(versions=_listed(pasted))
+        elif over:
+            said = self._over_line(rows, over, columns, added, row, len(block))
+        else:
+            form = S.CHG_PASTED_ONE if len(pasted) == 1 else S.CHG_PASTED
+            said = form.format(n=len(pasted), versions=_listed(pasted))
+        self.outcome.setText(self._with_note(said, typed))
+        return True
+
+    @staticmethod
+    def _paste_refused(count: int, row: int, column: int, block: list[list[str]]) -> str:
+        """Why a paste at (`row`, `column`) of a register of `count` rows changes nothing ("" when
+        it can go in)."""
+        widest = max((len(line) for line in block), default=0)
+        if not 0 <= row <= count or not 0 <= column < WIDTH:
+            return S.PASTE_SELECT_CELL
+        if column + widest > WIDTH:
+            return S.PASTE_TOO_WIDE.format(columns=widest, room=WIDTH - column)
+        if not any(any(c.strip() for c in line) for line in block):
+            return S.PASTE_NO_CELLS
+        return ""
+
+    def _write_block(
+        self, rows: list[list[str]], start: int, column: int, block: list[list[str]]
+    ) -> tuple[list[int], list[int]]:
+        """Write `block` into `rows` from row `start` (in place): the rows added at the end and
+        the rows whose version was pasted. A blank version keeps the version of its row (never a
+        removal, HF7-02); a row added without a version gets the next one after the rows above
+        it, never one that is taken."""
         added: list[int] = []
         typed: list[int] = []
         for i, line in enumerate(block):
@@ -438,11 +464,11 @@ class ChangeRegisterDialog(Dialog):
             for j, text in enumerate(line):
                 c = column + j
                 if c == VERSION and not text.strip() and rows[r][VERSION]:
-                    continue  # never a removal: the row keeps its version
+                    continue
                 rows[r][c] = text.strip()
                 if c == VERSION and rows[r][c]:
                     typed.append(r)
-        for r in added:  # the next version after the rows above it, never one that is taken
+        for r in added:
             if not rows[r][VERSION]:
                 above = [Change(x[VERSION]) for x in rows[:r] if x[VERSION]]
                 everywhere = {x[VERSION] for x in rows if x[VERSION]}
@@ -451,18 +477,7 @@ class ChangeRegisterDialog(Dialog):
                     above.append(Change(version))
                     version = next_version(above, self._pattern())
                 rows[r][VERSION] = version
-        if not self._apply(rows, S.CHG_UNDO_PASTE):
-            return False
-        pasted = [rows[r][VERSION] for r in range(start, start + len(block))]
-        if at_end:
-            said = S.CHG_PASTED_AT_END.format(versions=_listed(pasted))
-        elif replaced:
-            said = self._over_line(rows, replaced, columns, added, row, len(block))
-        else:
-            form = S.CHG_PASTED_ONE if len(pasted) == 1 else S.CHG_PASTED
-            said = form.format(n=len(pasted), versions=_listed(pasted))
-        self.outcome.setText(self._with_note(said, typed))
-        return True
+        return added, typed
 
     @staticmethod
     def _replaced(
