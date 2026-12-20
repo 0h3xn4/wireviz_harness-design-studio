@@ -23,6 +23,7 @@ from hds.ods.layout53.base import (
     BIG,
     BIG_FILL,
     BOLD,
+    BOX,
     CENTRE,
     COL_B,
     COL_C,
@@ -61,11 +62,13 @@ from hds.ods.layout53.base import (
     REGISTER,
     REGISTER_HEAD,
     REGISTER_WIDTHS,
+    REGISTER_WRAPPED,
     SEARCH_SHIELD,
     SUB_VERSION,
     TEAM_NOTES,
     TITLE,
     WRAP,
+    WRAP_BOX,
     Open,
     _meta_text,
     _mm_up,
@@ -218,7 +221,8 @@ def _cover_fields(g: _Grid, view: HarnessView) -> int:
     defs = view.config.types.fields_of_kind(view.meta.harness.kind)
     values = view.meta.harness.fields
     listed = {f.name for f in defs}
-    rows = [(f.label, field_text(field_value(values, f.name), f.unit)) for f in defs]
+    # the label carries the unit, `Mass measured [g]`; the value is the bare number (VIS5-19)
+    rows = [(f.label, field_text(field_value(values, f.name))) for f in defs]
     rows += [(k, field_text(v)) for k, v in values if k not in listed]
     last = 0
     for n, (label, value) in enumerate(rows):
@@ -280,18 +284,21 @@ def change_register(view: HarnessView, harness_sheet: str) -> tuple[Sheet, list[
         for k, v in enumerate(row):
             if v is None:  # a value of a row of the change register that nobody typed
                 g.given(4 + n, COL_B + k, None, f"{heads[k]} of {row[1]}")
-            else:
-                g.put(4 + n, COL_B + k, v)
+            else:  # Name, Sheets and Description wrap, not cut at the next cell (VIS5-02)
+                wrap = COL_B + k in REGISTER_WRAPPED
+                g.put(4 + n, COL_B + k, v, WRAP_BOX if wrap else BOX)
     if not entries:
         g.put(4, COL_B, NO_REVISION, Style())
     last = 4 + max(len(entries), 1) - 1
     scale = print_scale(REGISTER_WIDTHS)
+    rows = g.rows()
     sheet = Sheet(
         REGISTER,
-        g.rows(),
+        rows,
         widths=REGISTER_WIDTHS,
         page=Page("A4", True, scale, f"{view.name}{DOT}{REGISTER}"),
         print_range=f"B4:G{last + 1}",
+        heights=fitted_heights(rows, REGISTER_WIDTHS),
     )
     return sheet, g.open_values()
 

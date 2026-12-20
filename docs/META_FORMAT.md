@@ -113,7 +113,7 @@ harness: {label: "W101 EXAMPLE", kind: FM, fields: {Serial number: SN-0042, Mass
 - A value is a text (not empty, no line break) or a finite number, as typed; a YAML date is the text it reads as. No field is built in and no value is checked or judged.
 - The Workbench shows one row per field of the kind of the harness in the Inspector when nothing is selected; a value of a field that the kind does not have shows marked (clear it to take it out). **Design > Types of the project…**, *Harness kinds*, **Fields…** adds, changes, renames and removes the fields; a rename takes the values of the sidecars of the folder along (only the key changes; comments stay), and a removal of a field that holds values asks first and takes them out.
 - The status table of `drc --project` (and the *Status* sheet of the project report) has one column per field before *Note*; in the `.ods`, a field that the kind of a harness has and no value gives reads *to fill in*. The JSON lists `fields` of each harness that has values.
-- The *Cover* of the harness plan lists the fields of the kind of the harness below the harness kind, with the value or *to fill in*.
+- The *Cover* of the harness plan lists the fields of the kind of the harness below the harness kind, with the value or *to fill in*; the unit stands once, in the label (`Mass measured [g]`, `412.5`).
 - The `.yml` file never changes (rule 3). An older Workbench refuses a sidecar or `config/types.json` with these keys, as it refuses any key it does not know.
 
 ### connectors
@@ -436,8 +436,9 @@ waivers:
 
 Where it shows:
 
-- The sheet *Change_Register* of the harness plan: after each WireViz revision the changes that belong to it (`Version` the revision, `Sub-Version` the version, `Date`, `Name` from `by`, `Sheets`, `Description` from `text`), then the changes of no revision of the harness, in the order of the file. A missing date, name or text reads *to fill in* and is listed on *Start here*.
+- The sheet *Change_Register* of the harness plan: after each WireViz revision the changes that belong to it (`Version` the revision, `Sub-Version` the version, `Date`, `Name` from `by`, `Sheets`, `Description` from `text`), then the changes of no revision of the harness, in the order of the file. A missing date, name or text reads *to fill in* and is listed on *Start here*. A long name, sheet list or text wraps in its cell and prints whole.
 - The sheet *Cover*: `Sub-Version`, the version of the latest change (only when the register has one). A cover text of `plan.json` can name it as the field `{change}`.
+- The harness sheet of the plan: its heading names the latest version after the revision, `VERSION: A, SV002` (only when the register has one).
 - The PDF of the drawing (`export --pdf`): the title frame shows `Sub-Version`, the latest version and its day (`SV003, 2026-12-19`), only when the register has one. Nothing is stamped that was not typed.
 - `diff`: a change of the register is a change of kind `change`, by its version.
 
