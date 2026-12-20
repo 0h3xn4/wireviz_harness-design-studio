@@ -184,7 +184,8 @@ def test_a_harness_that_cannot_be_read_leaves_the_project_sheets_out(
     got = sheets(report.ods())
     assert list(got) == ["Report", "Status"]
     status = {r[0]: r for r in got["Status"][1:]}
-    assert status["W005.yml"][-1].startswith("cannot be read")
+    # the problem in its column; the empty cells after it are written too (VIS6-17)
+    assert any(c.startswith("cannot be read") for c in status["W005.yml"])
     lines = _report(got["Report"])
     for part in ("Interfaces", "Requirements", "Block diagram"):
         assert lines[part].startswith("not in this report: a harness cannot be read (W005.yml"), (

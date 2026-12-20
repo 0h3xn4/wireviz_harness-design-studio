@@ -151,7 +151,9 @@ COVER_LABEL_MAX = 60  # the label column of the cover grows to its longest label
 COVER_LEFT_MIN = 60  # columns A to D together keep at least this
 # A, Version, Sub-Version, Date, Name, Sheets, and Description over the rest of the A4 landscape
 # page (VIS5-02: Name, Sheets and Description wrap, their rows have the height)
-_REGISTER_LEFT = (6, 22, 22, 22, 40, 22)
+# Sub-Version is 26 mm: its bold heading filled 22 mm with no room, and a font a little wider
+# than Liberation Sans cut it (VIS6-13); Name (it wraps) gives 2 mm, Description the rest
+_REGISTER_LEFT = (6, 22, 26, 22, 38, 22)
 REGISTER_WIDTHS = (*_REGISTER_LEFT, PAGE_WIDTH_MM - sum(_REGISTER_LEFT))
 REGISTER_WRAPPED = (4, 5, 6)  # the columns Name, Sheets and Description (0-based, E to G)
 NOTES_WIDTHS = (6, 120, 40)  # stacked (plan.json notes_layout stacked, or no pigtail code)

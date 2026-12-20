@@ -48,6 +48,11 @@ PAPERS = {"A4": (210, 297), "A3": (297, 420)}  # mm, portrait
 SCALES = (10, 400)  # the fixed scales a reader takes, in percent
 MARGIN_MM = 10
 ALIGNS = ("", "start", "center", "end")
+VALIGNS = ("", "top", "middle", "bottom")
+# the end of a numbered page header: the page, a field of the reader. LibreOffice counts the
+# pages of each sheet from 1, but its page count is that of the whole file ("Devices · page 2
+# of 29"), so the count is left out
+PAGE_FIELDS = " · page <text:page-number>1</text:page-number>"
 # The row style of a row before which a page starts (ODF 1.3, fo:break-before); the row keeps the
 # height a reader gives a row without a style.
 BREAK_ROW = (
@@ -79,6 +84,7 @@ class Style:
     wrap: bool = False
     align: str = ""
     border: bool = False
+    valign: str = ""  # "top", "middle" or "bottom"; "": the reader's default (the bottom)
 
 
 PLAIN = Style()
@@ -113,6 +119,7 @@ class Page:
     landscape: bool = True
     scale: int = 100
     header: str = ""
+    numbered: bool = False  # the header ends with "page n" (a field of the reader)
 
 
 @dataclass(frozen=True, slots=True)
@@ -274,6 +281,8 @@ def _check_style(s: Style) -> None:
             raise ValueError(f"{c!r} is not a colour written #rrggbb in lower case")
     if s.align not in ALIGNS:
         raise ValueError(f"{s.align!r} is not an alignment")
+    if s.valign not in VALIGNS:
+        raise ValueError(f"{s.valign!r} is not a vertical alignment")
     if not 0 <= s.size_pt <= 400:
         raise ValueError(f"{s.size_pt!r} is not a font size from 0 to 400 pt")
 
@@ -295,6 +304,8 @@ def _properties(s: Style) -> str:
         cell.append('fo:wrap-option="wrap"')
     if s.align:
         cell.append('style:text-align-source="fix"')
+    if s.valign:
+        cell.append(f'style:vertical-align="{s.valign}"')
     out = f"<style:table-cell-properties {' '.join(cell)}/>" if cell else ""
     if s.align:
         out += f'<style:paragraph-properties fo:text-align="{s.align}"/>'
@@ -570,8 +581,11 @@ def _styles(styles: _Styles) -> str:
             '<style:header-style><style:header-footer-properties fo:min-height="7.5mm" '
             'fo:margin-bottom="2.5mm"/></style:header-style></style:page-layout>'
         )
+        text = paragraphs(page.header)
+        if page.numbered and text.endswith("</text:p>"):  # the page and the count of pages
+            text = text[: -len("</text:p>")] + PAGE_FIELDS + "</text:p>"
         head = (
-            f"<style:header>{paragraphs(page.header)}</style:header>"
+            f"<style:header>{text}</style:header>"
             if page.header
             else '<style:header style:display="false"/>'
         )
