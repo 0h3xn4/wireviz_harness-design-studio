@@ -15,7 +15,7 @@ This page tells you how to propose a change to this repository.
 
 The full rules are in [`CLAUDE.md`](CLAUDE.md). In short:
 
-1. WireViz is the core engine. Harness Design Studio calls `wireviz.parse()`. Do not make a second harness model, generator or renderer. The one exception is the system block diagram (`src/hds/blocks.py`, `system.blocks.yaml`): blocks, subsystems and interfaces, with no connectors, pins or wires. It never writes wires or pins into a harness.
+1. WireViz is the core engine. Harness Design Studio calls `wireviz.parse()`. Do not make a second harness model, generator or renderer. The one exception is the system block diagram (`src/hds/blocks/`, `system.blocks.yaml`): blocks, subsystems and interfaces, with no connectors, pins or wires. It never writes wires or pins into a harness.
 2. Do not change `src/wireviz`. `tests/test_wireviz_core.py` compares the hash of each upstream file.
 3. Keep the WireViz `.yml` files pure. Put extra data into the sidecar `<harness>.meta.yaml` or the `config/` folder.
 4. Do not invent engineering values. A missing value gives *not checked* or *to fill in*.

@@ -646,8 +646,9 @@ def test_python_m_hds_cli_runs_the_command_line() -> None:
 # and tool_import.py 2,069): each package is a chain of modules, lowest first. A module imports
 # only modules before it in its chain (so the first, the base, imports none of the package), the
 # package itself only re-exports their public names, and no module is longer than the split
-# limit. R108 split config.py (2,359 lines) and ods/verify.py (2,124) the same way, and R120
-# ods/layout53.py (2,062), ods/verify53.py (1,894) and ods/plan.py (1,796).
+# limit. R108 split config.py (2,359 lines) and ods/verify.py (2,124) the same way, R120
+# ods/layout53.py (2,062), ods/verify53.py (1,894) and ods/plan.py (1,796), and R132 blocks.py
+# (1,695).
 SPLIT_PACKAGES = {
     "hds.block_outputs": (
         "base",
@@ -673,6 +674,7 @@ SPLIT_PACKAGES = {
         "cover_notes",
     ),
     "hds.ods.verify53": ("base", "ends_and_labels", "harness_rows", "cover_notes"),
+    "hds.blocks": ("base", "items", "structure", "problems", "model", "files"),
 }
 SPLIT_MODULES = [f"{p}.{m}" for p, chain in SPLIT_PACKAGES.items() for m in chain]
 
