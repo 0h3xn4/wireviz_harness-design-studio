@@ -114,11 +114,12 @@ def test_the_overview_walks_by_keyboard_and_enter_selects(qtbot: Any, store: Doc
     qtbot.keyClick(view, Qt.Key.Key_Down)
     line = view.current
     assert line is not None and line.startswith("group:")
-    described = view.accessibleDescription()
+    described = messages[-1]  # the status line says it; the view keeps its keys (A11Y2-04)
     group = view.lay.routes[int(line.split(":")[1])].group  # type: ignore[union-attr]
     if group.klass == "power":
         assert described.startswith("power, 2 wires VBUS, EGSE_A to UNIT")
-    assert f"(2 of {len(order)})" in described and messages[-1] == described
+    assert f"(2 of {len(order)})" in described
+    assert view.accessibleDescription() == S.OVERVIEW_KEYS
     qtbot.keyClick(view, Qt.Key.Key_Return)  # Enter: the same as a click on the line
     assert set(store.selection) == set(view.choose(line))
     assert store.selection and all(s.startswith("wire:") for s in store.selection)

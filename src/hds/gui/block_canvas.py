@@ -123,6 +123,7 @@ from hds.block_outputs import (
 from hds.block_ports import Port, fitting
 from hds.blocks import Box, Diagram
 from hds.gui import strings as S
+from hds.gui.a11y import plural
 from hds.gui.theme import current_theme
 
 KEY = 0  # the data of an item: the key of the diagram item that it draws (`item_key`)
@@ -800,16 +801,22 @@ class BlockCanvas(QGraphicsView):
 
     # ---- what a screen reader hears (A11Y-03) -------------------------------------------------
     def describe(self) -> str:
-        """What the canvas shows in one text (its accessible description): what is selected,
-        what the diagram holds and the keys, so a screen reader says what Delete or Enter acts
-        on."""
+        """What the canvas shows in one text (its accessible description), so a screen reader
+        says what Delete or Enter acts on: what is selected; with nothing selected, what the
+        diagram holds and the keys. Not both: the description is read again at each step of
+        the Tab walk, and the 40 words of keys before each item hid its position (A11Y2-01)."""
         d = self.diagram
         if not d.blocks and not d.subsystems:
             return S.SYS_CANVAS_EMPTY
+        selected = self.selection_words()
+        if selected:
+            return selected.strip()
         content = S.SYS_CANVAS_CONTENT.format(
-            blocks=len(d.blocks), subsystems=len(d.subsystems), links=len(d.interfaces)
+            blocks=plural(len(d.blocks), "block"),
+            subsystems=plural(len(d.subsystems), "subsystem"),
+            links=plural(len(d.interfaces), "link"),
         )
-        return self.selection_words() + content + S.SYS_CANVAS_KEYS
+        return content + S.SYS_CANVAS_KEYS
 
     def selection_words(self) -> str:
         """ "Selected: block OBC. " (one item), "3 items selected. ", or "" for none."""

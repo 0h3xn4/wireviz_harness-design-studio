@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
+from hds.gui.a11y import plural
 from hds.gui.commands import (
     DocStore,
     conn_id,
@@ -270,7 +271,10 @@ class CanvasBase(QGraphicsView):
         doc = self.store.doc
         if not doc.connectors:
             return S.CANVAS_EMPTY
-        return self.selection_words() + self._content_words()
+        selected = self.selection_words()
+        if selected:  # not the counts again at each step of the Tab walk (A11Y2-01)
+            return selected.strip() + self._filter_words()
+        return self._content_words()
 
     def selection_words(self) -> str:
         """ "Selected: connector J1. " (the name of one item, else the counts); "" for none."""
@@ -299,11 +303,15 @@ class CanvasBase(QGraphicsView):
             if c.get("style") == "simple" or doc.is_joint(cid)
         )
         text = S.CANVAS_CONTENT.format(
-            connectors=len(doc.connectors) - splices, splices=splices, wires=len(self.wires)
+            connectors=plural(len(doc.connectors) - splices, "connector"),
+            splices=plural(splices, "splice"),
+            wires=plural(len(self.wires), "wire"),
         )
-        if self._filter is not None:
-            text += S.CANVAS_FILTERED.format(what=self._filter.text)
-        return text
+        return text + self._filter_words()
+
+    def _filter_words(self) -> str:
+        """ " Show: power." while a Show filter hides wires, else ""."""
+        return "" if self._filter is None else S.CANVAS_FILTERED.format(what=self._filter.text)
 
     @staticmethod
     def _end(pins: dict[str, set[str]], cid: str | None, pin: str | None) -> End | None:

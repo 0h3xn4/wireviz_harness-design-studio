@@ -136,6 +136,8 @@ class Inspector(InspectorSections):
         self.accessories = None
         self.harness_rows = None
         specs = self._title_and_fields()
+        # the area is a Tab stop of its own: it says what the fields below are for (A11Y2-12)
+        self.scroll_area.setAccessibleDescription(self.title.text())
         self.title.setText(breakable(self.title.text()))  # a long name wraps in the panel
         heading = bool(specs) and self._kind != "harness"  # the harness: the hint stays
         kind = {"conn": "connector", "wire": "wire"}.get(self._kind, "")

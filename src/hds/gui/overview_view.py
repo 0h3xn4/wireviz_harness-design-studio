@@ -419,17 +419,17 @@ class OverviewView(QGraphicsView):
         return S.OVERVIEW_FOCUS_NODE.format(cid=name, label=label, count=count, s=s)
 
     def set_current(self, key: str | None) -> None:
-        """Put the focus ring on `key` (None: none), bring it into view and say it."""
+        """Put the focus ring on `key` (None: none), bring it into view and say it: the status
+        line says it. The description of the view stays its keys; set to the same text as well,
+        each box or line was read twice (A11Y2-04)."""
         order = self.walk_order()
         self.current = key if key in order else None
         self._show_focus()
         if self.current is None:
-            self.setAccessibleDescription(S.OVERVIEW_KEYS)
             return
         text = S.OVERVIEW_FOCUS_AT.format(
             what=self.describe(self.current), at=order.index(self.current) + 1, of=len(order)
         )
-        self.setAccessibleDescription(text)
         self.store.message.emit(text)
 
     def selected_key(self) -> str | None:

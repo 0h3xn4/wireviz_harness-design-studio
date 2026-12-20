@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QCompleter,
     QFormLayout,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QPushButton,
     QWidget,
@@ -117,6 +118,9 @@ class AddConnectorDialog(Dialog):
         self.part_note.setMinimumWidth(self.part_note.fontMetrics().averageCharWidth() * 60)
         self.library_note = note_label()
         form.addRow(S.FROM_LIBRARY, source_row)
+        label = form.labelForField(source_row)
+        if isinstance(label, QLabel):
+            label.setBuddy(self.source)  # the box, not its row: a screen reader names it so
         form.addRow(self.library_note)
         form.addRow(S.NAME, self.name)
         form.addRow(S.PINS, self.pins)

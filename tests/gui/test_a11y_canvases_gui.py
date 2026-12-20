@@ -68,15 +68,16 @@ def test_the_system_canvas_says_what_is_selected(
     canvas = window.canvas
     canvas.select(["block:OBC"])
     text = canvas.accessibleDescription()
-    assert text.startswith(S.CANVAS_SELECTED.format(what="block OBC"))
-    assert "4 blocks, 1 subsystems and 1 links." in text and "Tab walks" in text
+    # only the selection: the counts and keys are not read again at each step (A11Y2-01)
+    assert text == S.CANVAS_SELECTED.format(what="block OBC").strip()
     assert [e.type() for e in sent] == [QAccessible.Event.DescriptionChanged]
     canvas.select(["interface:IF-1"])
     assert "link 28 V power (OBC to PCDU)" in canvas.accessibleDescription()
     canvas.select(["block:OBC", "block:PCDU"])
-    assert canvas.accessibleDescription().startswith("2 items selected. ")
+    assert canvas.accessibleDescription() == "2 items selected."
     canvas.select([])
-    assert canvas.accessibleDescription().startswith("4 blocks")
+    text = canvas.accessibleDescription()
+    assert text.startswith("4 blocks, 1 subsystem and 1 link.") and "Tab walks" in text
     canvas.select([])  # the same text again: nothing new to say
     assert len(sent) == 4
 
