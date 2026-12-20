@@ -89,6 +89,38 @@ def _first(entries: list[QAction], typed: str) -> QAction | None:
     return exact or next((a for a in entries if _plain(a).startswith(typed)), None)
 
 
+def _search(menu: QMenu, typed: str) -> tuple[QAction | None, str, QAction | None]:
+    """The enabled entry the letters go to (or None), the letters kept, and the greyed entry
+    they name when no enabled entry is found."""
+    shown = _visible(menu)
+    entries = [a for a in shown if a.isEnabled()]
+    greyed = [a for a in shown if not a.isEnabled()]
+    found = _first(entries, typed)
+    # the whole name of a greyed entry stops there: "export" with Export… greyed does not go on
+    # to Export project… (HF8-05)
+    stop = next((a for a in greyed if _name(a) == typed), None)
+    if stop is not None:
+        return (found if found is not None and _name(found) == typed else None), typed, stop
+    if found is None and len(set(typed)) == 1:
+        # the same letter again: the next entry that starts with it, round to the first
+        same = [a for a in entries if _plain(a).startswith(typed[0])]
+        if same:
+            active = menu.activeAction()
+            found = same[(same.index(active) + 1 if active in same else 0) % len(same)]
+        typed = typed[0]
+    if found is None:
+        stop = next((a for a in greyed if _plain(a).startswith(typed)), None)
+    return found, typed, stop
+
+
+def _underlined_only(menu: QMenu, typed: str) -> bool:
+    """No entry starts with the letter, but an enabled entry underlines it (its mnemonic)."""
+    shown = _visible(menu)
+    return not any(_plain(a).startswith(typed) for a in shown) and any(
+        _mnemonic(a) == typed for a in shown if a.isEnabled()
+    )
+
+
 class MenuSearch(QObject):
     """The event filter of the menus: one for the whole program (only one menu takes keys at a
     time), with the letters typed so far and the menu they were typed in."""
@@ -134,29 +166,8 @@ class MenuSearch(QObject):
             hint = QStyle.StyleHint.SH_Menu_SpaceActivatesItem
             return not menu.style().styleHint(hint, None, menu)
         typed = (self.typed if going_on else "") + text.casefold()
-        shown = _visible(menu)
-        entries = [a for a in shown if a.isEnabled()]
-        greyed = [a for a in shown if not a.isEnabled()]
-        found = _first(entries, typed)
-        # the whole name of a greyed entry stops there: "export" with Export… greyed does not go
-        # on to Export project… (HF8-05)
-        stop = next((a for a in greyed if _name(a) == typed), None)
-        if stop is not None and found is not None and _name(found) != typed:
-            found = None
-        if found is None and stop is None and len(set(typed)) == 1:
-            # the same letter again: the next entry that starts with it, round to the first
-            same = [a for a in entries if _plain(a).startswith(typed[0])]
-            if same:
-                active = menu.activeAction()
-                at = same.index(active) + 1 if active in same else 0
-                found = same[at % len(same)]
-            typed = typed[0]
-        if (
-            found is None
-            and not going_on
-            and not any(_plain(a).startswith(typed) for a in shown)
-            and any(_mnemonic(a) == typed for a in entries)
-        ):
+        found, typed, greyed = _search(menu, typed)
+        if found is None and not going_on and _underlined_only(menu, typed):
             self.typed = ""
             return False  # no entry starts with it, but an enabled one underlines it: Qt's key
         self._menu, self._last, self.typed = menu, now, typed
@@ -164,9 +175,7 @@ class MenuSearch(QObject):
             # HF8-05: no entry goes on with these letters, or only a greyed one: no jump to an
             # unrelated entry (a new search from the last letter took "undo" to Delete); no
             # entry is active, so Enter runs nothing, and the search goes on from these letters
-            if stop is None:
-                stop = next((a for a in greyed if _plain(a).startswith(typed)), None)
-            self._nothing(menu, typed, stop)
+            self._nothing(menu, typed, greyed)
             return True
         self._hide_tip()
         go_to(menu, found)
