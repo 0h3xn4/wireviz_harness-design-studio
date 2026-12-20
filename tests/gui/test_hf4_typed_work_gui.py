@@ -53,16 +53,23 @@ def fs(tmp_path: Path) -> Path:
 def _type(field: QLineEdit, text: str) -> None:
     """Type `text` into `field` with no Enter and no Tab, and leave it being typed.
 
-    The window is made active right before, and no event loop turns after the keys: on Windows
-    a parallel test process may take the foreground in an event loop turn, and the focus out of
-    the field then ends the typing (`editingFinished`, as a Tab does), so that nothing is left
-    for the close or the open to take (2026-12-19, once on master). The caller closes or opens
-    with no `processEvents` between."""
-    make_active(_BOT[0], field)
-    field.setFocus()
-    assert field.hasFocus()
-    field.selectAll()
-    QTest.keyClicks(field, text)
+    The window is made active right before the keys, and the event loop turns once after them,
+    so that the list of the requirement completer shows as it does for a person (closing the
+    window with that list not yet shown crashed Qt on Windows). On Windows a parallel test
+    process may take the foreground in that turn: the focus out of the field then ends the
+    typing (`editingFinished`, as a Tab does), and nothing would be left for the close or the
+    open to take (2026-12-19, once on master). So type again until the value is still being
+    typed after the turn. The caller closes or opens with no `processEvents` between."""
+    for _ in range(5):
+        make_active(_BOT[0], field)
+        field.setFocus()
+        assert field.hasFocus()
+        field.selectAll()
+        QTest.keyClicks(field, text)
+        QApplication.processEvents()
+        if field.isModified() and field.text() == text:
+            return
+    pytest.fail(f"another program ended the typing in {field!r} five times")
 
 
 def _type_reqs(window: MainWindow, fs: Path, text: str) -> None:
