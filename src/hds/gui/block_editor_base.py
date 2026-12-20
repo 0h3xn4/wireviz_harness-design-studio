@@ -690,7 +690,7 @@ class EditorBase(QWidget):
         # as everywhere); Link selected blocks with two blocks selected, else its tooltip says
         # what to select
         walkable = bool(self.canvas.walk_order())
-        for key in ("next_block", "previous_block"):
+        for key in ("next_block", "previous_block", "keep_selected"):
             self.actions_[key].setEnabled(walkable)
         two = len(self.canvas.selected) == 2
         two = two and all(kind_of(k) == "block" for k in self.canvas.selected)
@@ -1014,8 +1014,9 @@ class EditorBase(QWidget):
 
     def ask_carry(
         self, plan: project_rename.Plan, old: str, new: str, why: str = S.CARRY_WHY_BLOCK
-    ) -> bool:
-        """True when the person changes the sidecars that name `old` too."""
+    ) -> bool | None:
+        """True when the person changes the sidecars that name `old` too, False for *Only
+        here*, None for *Cancel* (Esc): the change is taken back (HF7-10)."""
         return ask_carry(self, plan, old, new, why)
 
     def carry_files(

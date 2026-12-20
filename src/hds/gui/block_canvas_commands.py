@@ -112,7 +112,8 @@ class CanvasCommands(EditorBase):
     def rename(self, old: str, new: str, select: list[str] | None = None) -> bool:
         """Rename a block or a subsystem in one undo step. When sidecars of the folder name it
         (`mates_device`), the person sees the list first and chooses: *Change them too* writes
-        them with the step (Undo writes them back), *Only here* leaves them (R43)."""
+        them with the step (Undo writes them back), *Only here* leaves them (R43), *Cancel*
+        (Esc) takes the rename back and writes nothing (HF7-10)."""
         text = S.BLK_UNDO_EDIT.format(name=old)
 
         def edit(d: Diagram) -> Diagram:
@@ -132,11 +133,20 @@ class CanvasCommands(EditorBase):
                 carry = self.ask_carry(plan, old, new)
             finally:
                 self._carrying = False
+            if carry is None:
+                return self.rename_cancelled(old)
             if carry:
                 files = plan
             else:
                 self.show_message(S.CARRY_KEPT.format(files=files_text(plan.files), old=old))
         return self.apply(edit, text, select, files=files)
+
+    def rename_cancelled(self, old: str) -> bool:
+        """Cancel (Esc) in the question of a rename: nothing changes; the Properties show the
+        old name again and the status bar says so (HF7-10)."""
+        self.properties.fill()
+        self.show_message(S.CARRY_CANCELLED.format(old=old))
+        return False
 
     def pinned(self, diagram: Diagram, blocks: Sequence[str]) -> Diagram:
         """`diagram` with `library: <device>` written into each block of `blocks` that has no
@@ -157,7 +167,8 @@ class CanvasCommands(EditorBase):
         """Change a link (Properties). When its name changes and harnesses tied to it give the
         old name as the `interface:` of their connectors, the person sees the list first and
         chooses: *Change them too* writes them with the step (Undo writes them back), *Only
-        here* leaves them (HF2-10). The library devices are not changed: they are shared."""
+        here* leaves them (HF2-10), *Cancel* (Esc) changes nothing (HF7-10). The library
+        devices are not changed: they are shared."""
         text = S.BLK_UNDO_EDIT.format(name=old.id)
         files: project_rename.Plan | None = None
         if not self.read_only and old.name and new.name and old.name != new.name:
@@ -172,6 +183,8 @@ class CanvasCommands(EditorBase):
                     carry = self.ask_carry(plan, old.name, new.name, S.CARRY_WHY_INTERFACE)
                 finally:
                     self._carrying = False
+                if carry is None:
+                    return self.rename_cancelled(old.name)
                 if carry:
                     files = plan
                 else:

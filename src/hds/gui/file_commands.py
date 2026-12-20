@@ -641,9 +641,13 @@ class FileCommands(WindowBase):
         return True
 
     # ---- a rename that the other sidecars follow (R43) ----------------------------------------
-    def ask_carry(self, plan: project_rename.Plan, old: str, new: str, why: str) -> bool:
-        """True when the person changes the other sidecars that name `old` too."""
-        return ask_carry(self, plan, old, new, why)
+    def ask_carry(
+        self, plan: project_rename.Plan, old: str, new: str, why: str, cancel: bool = True
+    ) -> bool | None:
+        """True when the person changes the other sidecars that name `old` too, False for
+        *Only here*, None for *Cancel* (Esc; only with `cancel`): the rename is taken back
+        (HF7-10)."""
+        return ask_carry(self, plan, old, new, why, cancel)
 
     def connector_renamed(self, old: str, new: str) -> None:
         """A connector of the open harness got a new name: when other sidecars of the folder
@@ -662,7 +666,11 @@ class FileCommands(WindowBase):
         if plan.empty:
             return
         why = S.CARRY_WHY_CONNECTOR.format(name=path.name)
-        if self.ask_carry(plan, old, new, why):
+        answer = self.ask_carry(plan, old, new, why)
+        if answer is None:  # Cancel (Esc): the rename is taken back, nothing written (HF7-10)
+            self.store.undo_stack.undo()
+            self.show_message(S.CARRY_CANCELLED.format(old=old))
+        elif answer:
             self.store.carry = project_rename.follow(carry, old, new)
             self.show_message(S.CARRY_ON_SAVE.format(files=files_text(plan.files), name=path.name))
         else:
@@ -685,7 +693,8 @@ class FileCommands(WindowBase):
             return ""
         if before.stem != path.stem:  # Save as: the old file stays, so ask
             why = S.CARRY_WHY_HARNESS.format(old=before.stem)
-            if not self.ask_carry(plan, before.stem, path.stem, why):
+            # the file is written already: no Cancel, Esc leaves the other files (HF7-10)
+            if not self.ask_carry(plan, before.stem, path.stem, why, False):
                 return " " + S.CARRY_KEPT.format(files=files_text(plan.files), old=before.stem)
         try:
             done = project_rename.apply(plan)
