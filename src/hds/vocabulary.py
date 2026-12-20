@@ -911,6 +911,36 @@ def with_splice_prefix(types: Types, prefix: str) -> Types:
     return replace(types, splice_prefix=check_joint_prefix(prefix.strip(), SPLICE_PREFIX, "splice"))
 
 
+def prefix_case_twin(before: Types, after: Types, what: str) -> str | None:
+    """A warning when the new joint (`what` "joint") or splice prefix of `after` equals, apart
+    from case, the prefix before it or the other prefix (`sj` over `SJ`, HF8-10, D4); None when
+    it does not. The harnesses keep their names; a new name never differs from one of the
+    harness only in case (`HarnessDoc.next_id`)."""
+    if what == "joint":
+        new, old, other, other_what = (
+            after.joint_prefix,
+            before.joint_prefix,
+            after.splice_prefix,
+            "splice",
+        )
+    else:
+        new, old, other, other_what = (
+            after.splice_prefix,
+            before.splice_prefix,
+            after.joint_prefix,
+            "joint",
+        )
+    for there, which in ((old, f"the {what} prefix before"), (other, f"the {other_what} prefix")):
+        if there != new and there.casefold() == new.casefold():
+            return (
+                f"{new} differs from {there} ({which}) only in case. A new {what} takes a "
+                f"number that is free in either case, so no harness holds {new}1 beside "
+                f"{there}1, but labels read in capitals show {new}<n> and {there}<n> alike. "
+                f"Use {there}, or give other letters."
+            )
+    return None
+
+
 def types_path(config_dir: Path | None) -> Path | None:
     return None if config_dir is None else Path(config_dir) / TYPES_FILE
 
