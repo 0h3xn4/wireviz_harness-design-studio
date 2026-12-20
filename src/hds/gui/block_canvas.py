@@ -76,6 +76,7 @@ from PySide6.QtGui import (
     QMouseEvent,
     QPainter,
     QPainterPath,
+    QPainterPathStroker,
     QPen,
     QResizeEvent,
     QShowEvent,
@@ -148,6 +149,7 @@ def _target() -> QColor:
     return current_theme().color("canvas.target")
 
 
+LINK_GLOW = 9.0  # the width of the soft glow under a selected link, in drawing units
 DARK_LIFT = 0.3  # how far a line colour goes toward white on the dark paper
 
 
@@ -310,6 +312,9 @@ class BlockCanvas(QGraphicsView):
         # selection changes in another way (a click, Esc, Go to, an edit)
         self.walked: str | None = None
         self.kept: list[str] = []
+        # the frame of each selected block and the outline of each selected link, by key: the
+        # walked item has a solid one, the others a dashed one (VIS6-15)
+        self.selection_marks: dict[str, list[QGraphicsItem]] = {}
         self.link_mode = False
         # False: the System tab of the Workbench: no move, resize or new block; a drag from a
         # block to another one still asks for a link (`link_requested`)
@@ -718,29 +723,20 @@ class BlockCanvas(QGraphicsView):
         for item in self.overlay:
             self.scene().removeItem(item)
         self.overlay = []
-        pen = QPen(_select(), 2.0, Qt.PenStyle.DashLine)
-        pen.setCosmetic(True)
+        self.selection_marks = {}
         for key in self.selected:
             box = self.box_of(key)
             if box is not None:
                 mark = QGraphicsRectItem(
                     QRectF(box.x, box.y, box.width, box.height).adjusted(-3, -3, 3, 3)
                 )
-                mark.setPen(pen)
                 mark.setZValue(10_000)
                 self.scene().addItem(mark)
                 self.overlay.append(mark)
+                self.selection_marks[key] = [mark]
             else:
-                for item in self.items_of(key):
-                    if isinstance(item, QGraphicsPathItem):
-                        glow = QGraphicsPathItem(item.path())
-                        sel = _select()
-                        wide = QPen(QColor(sel.red(), sel.green(), sel.blue(), 90), 9.0)
-                        wide.setCapStyle(Qt.PenCapStyle.RoundCap)
-                        glow.setPen(wide)
-                        glow.setZValue(item.zValue() - 0.5)
-                        self.scene().addItem(glow)
-                        self.overlay.append(glow)
+                self.selection_marks[key] = self._mark_link(key)
+        self._style_marks()
         handle = self.handle_rect()
         if handle is not None:
             square = QGraphicsRectItem(handle)
@@ -754,6 +750,44 @@ class BlockCanvas(QGraphicsView):
         self._announce()
         if emit:
             self.selection_changed.emit(list(self.selected))
+
+    def _mark_link(self, key: str) -> list[QGraphicsItem]:
+        """Draw the selection of the link `key`: the soft accent glow under its line and an
+        outline in the full accent colour round it, 3:1 on the paper and on the frame fills in
+        both themes (the glow alone was 1.7:1 on a frame fill: VIS6-05). Returns the outlines."""
+        sel = _select()
+        outlines: list[QGraphicsItem] = []
+        for item in self.items_of(key):
+            if not isinstance(item, QGraphicsPathItem):
+                continue
+            glow = QGraphicsPathItem(item.path())
+            wide = QPen(QColor(sel.red(), sel.green(), sel.blue(), 90), LINK_GLOW)
+            wide.setCapStyle(Qt.PenCapStyle.RoundCap)
+            glow.setPen(wide)
+            glow.setZValue(item.zValue() - 0.5)
+            stroker = QPainterPathStroker()
+            stroker.setWidth(LINK_GLOW + 2)
+            stroker.setCapStyle(Qt.PenCapStyle.RoundCap)
+            stroker.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            outline = QGraphicsPathItem(stroker.createStroke(item.path()).simplified())
+            outline.setZValue(item.zValue() - 0.4)
+            for mark in (glow, outline):
+                self.scene().addItem(mark)
+                self.overlay.append(mark)
+            outlines.append(outline)
+        return outlines
+
+    def _style_marks(self) -> None:
+        """A solid accent frame (or outline) for the item that Tab walked to, a dashed one for
+        the other selected items: Enter edits the walked one, and the kept ones looked the same
+        (VIS6-15). A selection made with the mouse is dashed, as before."""
+        for key, marks in self.selection_marks.items():
+            style = Qt.PenStyle.SolidLine if key == self.walked else Qt.PenStyle.DashLine
+            pen = QPen(_select(), 2.0, style)
+            pen.setCosmetic(True)
+            for mark in marks:
+                if isinstance(mark, (QGraphicsRectItem, QGraphicsPathItem)):
+                    mark.setPen(pen)
 
     # ---- what a screen reader hears (A11Y-03) -------------------------------------------------
     def describe(self) -> str:
@@ -1331,9 +1365,12 @@ class BlockCanvas(QGraphicsView):
         link = self.diagram.interface(name_of(key)) if kind_of(key) == "interface" else None
         if link is None:
             return name_of(key)
-        return S.SYS_CANVAS_LINK.format(
-            name=link.name or link.id, a=link.from_block, b=link.to_block
-        )
+        words = dict(name=link.name or link.id, a=link.from_block, b=link.to_block)
+        hidden = [end for end in (link.from_block, link.to_block) if self.hidden(end)]
+        if hidden:  # its line is drawn to the box of the folded frame (VIS6-05)
+            fold = self.diagram.fold_of(hidden[0])
+            return S.SYS_CANVAS_LINK_FOLDED.format(**words, end=hidden[0], fold=fold)
+        return S.SYS_CANVAS_LINK.format(**words)
 
     def walk(self, back: bool = False) -> str | None:
         """Select the next block in reading order (`back`: the previous one), then the links,
@@ -1356,6 +1393,7 @@ class BlockCanvas(QGraphicsView):
         kept = [k for k in self.kept if k in self.selected]
         self.select([*kept, key])
         self.walked, self.kept = key, kept
+        self._style_marks()
         self.reveal([key])
         words = S.BLK_WALKED_LINK if kind_of(key) == "interface" else S.BLK_WALKED
         at_now = dict(name=self.walk_name(key), at=order.index(key) + 1, of=len(order))
@@ -1383,6 +1421,7 @@ class BlockCanvas(QGraphicsView):
         kept = [k for k in kept if k != key] if out else [*dict.fromkeys([*kept, key])]
         self.select(kept)
         self.walked, self.kept = key, kept
+        self._style_marks()
         words = S.BLK_UNKEPT if out else S.BLK_KEPT
         self.message.emit(words.format(name=self.walk_name(key), n=len(self.selected)))
         return key

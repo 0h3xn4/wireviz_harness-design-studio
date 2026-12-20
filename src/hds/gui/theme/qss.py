@@ -46,6 +46,11 @@ def stylesheet(mono: str = "monospace") -> str:
     # plus the icon column (the icon + 4 px). A left padding of s8 plus the ring width plus 2 px
     # leaves that room between frame and label: they touched (VIS5-18)
     label = px(8 + FOCUS_RING + 2)
+    # the entry the keyboard (or the pointer) is on gets a frame of the ring width in the accent
+    # colour, 3:1 against the menu in both themes: the soft hover fill alone was 1.13:1 (light)
+    # and 1.09:1 (dark), so the entry that type-ahead or the arrows reached could not be seen
+    # (VIS6-02). The padding gives back the width of the frame: the label and the icon stay put
+    on = f"{px(4 - FOCUS_RING)} {px(16 - FOCUS_RING)} {px(4 - FOCUS_RING)} {px(8 + 2)}"
     down, up = _resource("chevron-down.svg"), _resource("chevron-up.svg")
     return f"""
 QWidget {{ color: {c("text.primary")}; }}
@@ -61,8 +66,9 @@ QMenuBar::item {{ padding: {s4} {s8}; border-radius: {r_ctl}; background: transp
 QMenuBar::item:selected {{ background: {c("bg.hover")}; }}
 QMenu {{ background: {c("bg.raised")}; border: 1px solid {c("border.strong")}; padding: {s4}; }}
 QMenu::item {{ padding: {s4} {s16} {s4} {label}; border-radius: {r_ctl}; }}
-QMenu::item:selected {{ background: {c("bg.hover")}; }}
+QMenu::item:selected {{ background: {c("bg.selected")}; border: {ring} solid {c("accent")}; padding: {on}; }}
 QMenu::item:disabled {{ color: {c("text.muted")}; }}
+QMenu::item:selected:disabled {{ background: {c("bg.hover")}; border-color: {c("border.strong")}; }}
 QMenu::icon {{ padding-left: {s8}; }}
 QMenu::icon:checked {{ background: {c("bg.selected")}; border: 1px solid {c("accent")}; border-radius: {px(3)}; }}
 QMenu::separator {{ height: 1px; background: {c("border.subtle")}; margin: {s4} {s8}; }}
