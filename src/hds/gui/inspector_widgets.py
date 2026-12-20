@@ -24,6 +24,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.gui.cell_table import CellModel, editor_name
+
 
 class FitNote(QLabel):
     """A word-wrapped note that is as tall as its text at its width. A form row of a wrapped
@@ -128,6 +130,9 @@ class ChoiceDelegate(QStyledItemDelegate):
     ) -> QWidget:
         box = QComboBox(parent)
         box.addItems(["", *self.choices])
+        model = index.model()
+        if isinstance(model, CellModel):  # named as every other cell editor (HF8-32, FU-01)
+            box.setAccessibleName(editor_name(model, index.row(), index.column()))
         box.activated.connect(lambda _i: self._choose(box))
         return box
 

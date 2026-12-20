@@ -704,7 +704,15 @@ class EditCommands(ProjectCommands):
             old.deleteLater()
         a, b = conns
         dialog = self._dialog(
-            "connect", lambda: ConnectDialog(self.store, a, b, self, self.naming())
+            "connect",
+            lambda: ConnectDialog(
+                self.store,
+                a,
+                b,
+                self,
+                self.naming(),
+                refused=lambda: self._refused_on_overview("connect_signals"),  # FU-02
+            ),
         )
         assert isinstance(dialog, ConnectDialog)
         return dialog
@@ -718,7 +726,13 @@ class EditCommands(ProjectCommands):
             return None
         from_cid = from_cid or self.canvas.menu_cid
         dialog = self._dialog(
-            "connect_pins", lambda: ConnectPinsDialog(self.store, self, lambda: self.parts)
+            "connect_pins",
+            lambda: ConnectPinsDialog(
+                self.store,
+                self,
+                lambda: self.parts,
+                refused=lambda: self._refused_on_overview("connect_pins"),  # FU-02
+            ),
         )
         assert isinstance(dialog, ConnectPinsDialog)
         if from_cid is not None:
