@@ -3728,6 +3728,8 @@ SYS_CANVAS_SELECTED_ONE: Final = {
     "interface": "link {name}",
 }
 SYS_CANVAS_LINK: Final = "{name} ({a} to {b})"
+# a link with an end inside a folded subsystem: its line goes to the box of the fold (VIS6-05)
+SYS_CANVAS_LINK_FOLDED: Final = "{name} ({a} to {b}; {end} is inside the folded {fold})"
 SYS_CANVAS_SELECTED_MANY: Final = "{n} items selected. "
 SYS_CANVAS_CONTENT: Final = "{blocks} blocks, {subsystems} subsystems and {links} links."
 SYS_CANVAS_EMPTY: Final = "The block diagram is empty."
