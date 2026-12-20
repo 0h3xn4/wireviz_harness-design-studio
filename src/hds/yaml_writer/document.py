@@ -25,7 +25,7 @@ from hds.adapter import (
     pin_key,
     tool_format_error,
 )
-from hds.files import PairError, disk_message, write_pair
+from hds.files import PairError, atomic_write, disk_message, remove_with_backup, write_pair
 from hds.meta import Meta, dump_meta, load_meta, load_yaml, meta_path_for, read_utf8, yaml_error
 from hds.yaml_writer.values import (
     CABLE_PART_KEYS,
@@ -255,6 +255,27 @@ class DocBase:
         for src in found:  # in the folder now
             self.pictures.pop(src, None)
         return path, (None if meta is None else mp)
+
+    def save_sidecar(self, yaml_path: str | Path) -> Path | None:
+        """Write only the `.meta.yaml` of the harness `yaml_path`; the `.yml` stays on the disk
+        byte for byte as it is (`harness-design-studio changes --add`, roadmap R122: a row of
+        the change register is no change of the WireViz file, so its Git history stays clean).
+        The document must be the one read from `yaml_path` (`load`): it is checked as `save`
+        checks it, then the sidecar is replaced through a temporary file (the old one stays as
+        `<file>.bak`); a sidecar with no values left is removed (kept as `.bak`). Returns the
+        sidecar written, or None when there is none. A disk error is a `DocError` in plain
+        words; the sidecar on disk is then as it was."""
+        self.check()
+        mp = meta_path_for(Path(yaml_path))
+        meta = self.to_meta()
+        try:
+            if meta is not None:
+                atomic_write(mp, meta)
+            elif mp.exists():
+                remove_with_backup(mp)
+        except OSError as exc:
+            raise DocError(f"{disk_message(exc, mp)} Nothing was saved.") from exc
+        return None if meta is None else mp
 
     def _picture_plan(self, folder: Path) -> tuple[list[tuple[Path, Path]], list[str]]:
         """The pictures to copy into `folder` (source, target), and the picture paths that

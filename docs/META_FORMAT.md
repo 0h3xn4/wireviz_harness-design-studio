@@ -444,6 +444,8 @@ Where it shows:
 
 In the Workbench, **Design > Change register…** edits it: a table of the columns Version, Date, By, What changed, Revision and Sheets. **Add change** adds a row with the next version, today's date and the name of the row before it, and starts the edit of its text. Type in a cell to change it, type in the empty last row to add a row (it gets the next version when you type none), and paste rows of an old register from a spreadsheet with Ctrl+V (a pasted row gets no date or name that it does not hold). Clear a version, or press **Remove change**, to take its row out. **Suggest from Git…** asks for a Git tag or revision (the newest tag that holds the harness first; `HEAD` without tags), compares the harness as it is in the Workbench with the file of that revision (as `diff REV:FILE FILE` does), and adds a row whose text names what was added, removed and changed since then (`Since v1.2: added wire W3:1; changed pin J1:2 (level).`); read the text and change it. In a folder that is not in a Git repository it asks nothing and says so. The places of the blocks and the register itself are left out. It writes only when you press it. Each change is one step of **Undo** (Ctrl+Z works in the window too) and is kept with **File > Save**.
 
+From the command line, `harness-design-studio changes W201.yml` lists the register, `--add --text TEXT` adds a row with the next version (a day and a name only when you give `--date` and `--by`) and `--suggest REV` prints the text of **Suggest from Git…**. See [harness-design-studio changes](CLI.md#harness-design-studio-changes).
+
 Example (EXAMPLE data):
 
 ```yaml
