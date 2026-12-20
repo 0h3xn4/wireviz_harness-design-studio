@@ -55,6 +55,7 @@ from hds.print_sheet import drawing_revision, with_revision_label
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
     from hds.harness_pdf import SheetResult, TitleFrame
+    from hds.overview_pdf import OverviewPdf
 
 # WireViz output formats that `render` passes on, and the file each one writes
 RENDER_FORMATS = {
@@ -447,7 +448,10 @@ class ExportResult:
     was changed (HF6-03), with the count of its written results; None when the plan was written.
     `sheet`: the PDF for print (`--pdf`, R91), None
     without it; `pdf_notes` the warnings on it (also in `warnings`): a logo it cannot show, a
-    character its fonts do not hold, an old PDF in the folder."""
+    character its fonts do not hold, an old PDF in the folder. `sub_version`: the version of the
+    latest change of the register (R110), which the PDF title frame prints beside the revision;
+    None when the register is empty. `overview`: the connection overview PDF
+    (`overview_pdf`, R102), None without it."""
 
     folder: Path
     stem: str
@@ -464,6 +468,8 @@ class ExportResult:
     plan_kept: int | None = None  # the filled plan stayed: its written results (HF6-03)
     sheet: SheetResult | None = None
     pdf_notes: list[str] = field(default_factory=list)
+    sub_version: str | None = None
+    overview: OverviewPdf | None = None
 
     @property
     def ok(self) -> bool:
@@ -538,6 +544,8 @@ def export_harness(
     if view is None:
         view = load_harness(yml, meta, config_dir)
     result.revision = drawing_revision(view.harness.metadata)
+    latest = view.meta.latest_change
+    result.sub_version = latest.version if latest is not None else None
     changed = modified_outputs(out_dir, stem) if out_dir.is_dir() else []
     if not force and changed:
         # a filled plan of a harness that did not change stays; the rest is written (HF6-03)
@@ -616,7 +624,8 @@ def export_harness(
         from hds.overview_pdf import write_overview_pdf
 
         path = out_dir / f"{stem}{OVERVIEW_SUFFIX}"
-        return [write_overview_pdf([view], path, overview_paper).path]
+        result.overview = write_overview_pdf([view], path, overview_paper)
+        return [result.overview.path]
 
     def provenance() -> list[Path]:
         checks = Checks(plan_status, tuple(result.plan_problems), result.rules)
