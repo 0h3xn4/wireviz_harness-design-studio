@@ -17,6 +17,7 @@ The harness is invented: two connectors of three pins."""
 from __future__ import annotations
 
 import shutil
+import warnings
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -64,21 +65,37 @@ def _inside(widget: QWidget | None, view: QWidget) -> bool:
     return widget is not None and (widget is view or view.isAncestorOf(widget))
 
 
+def _focus(
+    qtbot: Any, widget: QWidget, reason: Qt.FocusReason = Qt.FocusReason.TabFocusReason
+) -> None:
+    """Give `widget` the focus of the active window, as a Tab press does.
+
+    On Windows the parallel test processes take the foreground from one another. A window that
+    is not active only notes the focus (`setFocus`): the widget has no `hasFocus()`, draws no
+    focus mark and a Tab press from it moves the focus nowhere. So make the window active right
+    before, and let the caller turn no event loop (`processEvents`, `qtbot.wait`) until it has
+    checked what it needs: only an event loop turn can bring the activation of another process
+    in (as `_press` of test_harness_keys_gui.py, PR 730)."""
+    make_active(qtbot, widget)
+    widget.setFocus(reason)
+    assert widget.hasFocus(), f"{widget!r} has no focus; focus is on {QApplication.focusWidget()!r}"
+
+
 # ---- A11Y-01: Tab and tables ---------------------------------------------------------------------
 
 
-def test_tab_leaves_the_pins_table_of_the_inspector_in_one_press(win: MainWindow) -> None:
+def test_tab_leaves_the_pins_table_of_the_inspector_in_one_press(
+    win: MainWindow, qtbot: Any
+) -> None:
     table = win.inspector.findChild(QTableView, "inspector_pin_cells")
     assert table is not None
-    table.setFocus(Qt.FocusReason.TabFocusReason)
     table.setCurrentIndex(table.model().index(0, 1))
     QApplication.processEvents()
-    assert table.hasFocus()
+    _focus(qtbot, table)  # no event loop turn from here on: see `_focus`
     QTest.keyClick(table, Qt.Key.Key_Tab)
-    QApplication.processEvents()
-    assert not _inside(QApplication.focusWidget(), table), "Tab stayed in the Pins table"
-    QTest.keyClick(QApplication.focusWidget(), Qt.Key.Key_Backtab)
-    QApplication.processEvents()
+    gone_to = QApplication.focusWidget()
+    assert gone_to is not None and not _inside(gone_to, table), "Tab stayed in the Pins table"
+    QTest.keyClick(gone_to, Qt.Key.Key_Backtab)
     assert _inside(QApplication.focusWidget(), table), "Shift+Tab did not come back"
     # the arrows still move between the cells
     QTest.keyClick(table, Qt.Key.Key_Down)
@@ -99,31 +116,27 @@ def test_the_wires_sheet_keeps_tab_and_ctrl_tab_leaves(win: MainWindow, qtbot: A
     view = win.wires.view
     assert view.property(a11y.SHEET) and view.tabKeyNavigation()
     assert view.accessibleDescription() == S.SHEET_KEYS
-    make_active(qtbot, win)
-    view.setFocus(Qt.FocusReason.TabFocusReason)
     view.setCurrentIndex(view.model().index(0, 0))
     QApplication.processEvents()
+    tab = win.tabs.currentWidget()
+    _focus(qtbot, view)  # no event loop turn until the checks: see `_focus`
     QTest.keyClick(view, Qt.Key.Key_Tab)
     assert view.hasFocus() and view.currentIndex().column() == 1  # the next cell
-    tab = win.tabs.currentWidget()
-    # Right before the key: on Windows a parallel test process may take the foreground, and a
-    # window that is not active only notes the focus (`setFocus`) and does not move it.
-    make_active(qtbot, win)
     QTest.keyClick(view, Qt.Key.Key_Tab, CTRL)
-    QApplication.processEvents()
     where = (
         f"focus {QApplication.focusWidget()!r}, cell column {view.currentIndex().column()}, "
         f"active {QApplication.activeWindow() is win}/{view.isActiveWindow()}"
     )
+    assert QApplication.focusWidget() is not None, f"Ctrl+Tab lost the focus: {where}"
     assert not _inside(QApplication.focusWidget(), view), f"Ctrl+Tab did not leave: {where}"
     assert win.tabs.currentWidget() is tab, "Ctrl+Tab switched the tab instead"
     # and back in, then out the other way
-    view.setFocus(Qt.FocusReason.TabFocusReason)
     QApplication.processEvents()
-    make_active(qtbot, win)
+    _focus(qtbot, view)
     QTest.keyClick(view, Qt.Key.Key_Backtab, CTRL | Qt.KeyboardModifier.ShiftModifier)
-    QApplication.processEvents()
+    assert QApplication.focusWidget() is not None, "Ctrl+Shift+Tab lost the focus"
     assert not _inside(QApplication.focusWidget(), view), "Ctrl+Shift+Tab did not leave"
+    QApplication.processEvents()
     assert win.tabs.currentWidget() is tab
 
 
@@ -140,8 +153,9 @@ def test_the_pin_matrix_and_the_pin_table_window_are_sheets(win: MainWindow) -> 
 
 
 def _shot(widget: QWidget) -> QImage:
+    """`widget` with a margin of 4 pixels, drawn now: `grab` paints at once and turns no event
+    loop, so the window stays active between `_focus` and the picture."""
     parent = widget.parentWidget() or widget
-    QApplication.processEvents()
     return parent.grab(widget.geometry().adjusted(-4, -4, 4, 4)).toImage()
 
 
@@ -156,12 +170,14 @@ def _strong_changes(before: QImage, after: QImage) -> int:
     return n
 
 
-def _focus_mark(widget: QWidget, away: QWidget) -> int:
-    away.setFocus(Qt.FocusReason.TabFocusReason)
+def _focus_mark(qtbot: Any, widget: QWidget, away: QWidget) -> int:
+    """The pixels of `widget` that change by 3:1 when the focus comes to it by Tab."""
+    QApplication.processEvents()  # what is pending, before the window is made active
+    _focus(qtbot, away)
     before = _shot(widget)
     widget.setFocus(Qt.FocusReason.TabFocusReason)
     after = _shot(widget)
-    assert widget.hasFocus()
+    assert widget.hasFocus(), f"no focus; focus is on {QApplication.focusWidget()!r}"
     return _strong_changes(before, after)
 
 
@@ -175,7 +191,9 @@ def themed(request: Any, win: MainWindow) -> Iterator[MainWindow]:
     apply_theme(app, "light")
 
 
-def test_the_canvas_tab_bar_overview_and_table_show_their_focus(themed: MainWindow) -> None:
+def test_the_canvas_tab_bar_overview_and_table_show_their_focus(
+    themed: MainWindow, qtbot: Any
+) -> None:
     win = themed
     bar = win.tabs.findChild(QTabBar)
     table = win.inspector.findChild(QTableView, "inspector_pin_cells")
@@ -185,25 +203,51 @@ def test_the_canvas_tab_bar_overview_and_table_show_their_focus(themed: MainWind
     for widget in (win.canvas, bar, table):
         # a ring all round (at least the length of two sides), not a stray pixel
         need = widget.width() + widget.height() if widget is not bar else 2 * 40
-        assert _focus_mark(widget, away) >= need, type(widget).__name__
+        assert _focus_mark(qtbot, widget, away) >= need, type(widget).__name__
     win.show_overview(True)
     QApplication.processEvents()
     ov = win.overview
-    assert _focus_mark(ov, bar) >= ov.width() + ov.height()
+    assert _focus_mark(qtbot, ov, bar) >= ov.width() + ov.height()
     win.show_overview(False)
 
 
-def test_a_focused_selected_tab_differs_from_a_selected_tab(win: MainWindow) -> None:
+def test_a_focused_selected_tab_differs_from_a_selected_tab(win: MainWindow, qtbot: Any) -> None:
     bar = win.tabs.findChild(QTabBar)
     assert bar is not None
     rect: QRect = bar.tabRect(bar.currentIndex())
-    win.canvas.setFocus(Qt.FocusReason.TabFocusReason)
     QApplication.processEvents()
+    _focus(qtbot, win.canvas)  # no event loop turn until both pictures are taken
     before = bar.grab(rect).toImage()
     bar.setFocus(Qt.FocusReason.TabFocusReason)
-    QApplication.processEvents()
+    assert bar.hasFocus()
     after = bar.grab(rect).toImage()
     assert _strong_changes(before, after) >= rect.height()  # more than the old underline
+
+
+def _another_program_takes_the_foreground() -> None:
+    with warnings.catch_warnings():  # deprecated for programs; here it stands in another program
+        warnings.simplefilter("ignore", DeprecationWarning)
+        QApplication.setActiveWindow(None)
+    assert QApplication.activeWindow() is None
+
+
+def test_the_focus_mark_is_measured_also_after_another_program_took_the_foreground(
+    win: MainWindow, qtbot: Any
+) -> None:
+    """On Windows CI a parallel test process took the foreground: the window was not active, the
+    focus only noted, no focus mark drawn, and the check failed at random (2026-12-20, twice on
+    master). `_focus_mark` makes the window active first and measures with no event loop turn."""
+    bar = win.tabs.findChild(QTabBar)
+    assert bar is not None
+    _another_program_takes_the_foreground()
+    assert _focus_mark(qtbot, win.canvas, bar) >= win.canvas.width() + win.canvas.height()
+    _another_program_takes_the_foreground()
+    table = win.inspector.findChild(QTableView, "inspector_pin_cells")
+    assert table is not None
+    _focus(qtbot, table)
+    QTest.keyClick(table, Qt.Key.Key_Tab)
+    assert QApplication.focusWidget() is not None
+    assert not _inside(QApplication.focusWidget(), table)
 
 
 # ---- A11Y-17: the tooltip pair -----------------------------------------------------------------
