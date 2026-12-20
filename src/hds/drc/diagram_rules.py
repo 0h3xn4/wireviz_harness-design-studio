@@ -38,10 +38,13 @@ diagram.
 harness names a box connector (`mates_device: PCDU`, `mates_connector: J3`) that a connector of
 another harness of the folder names too, and both harnesses are of the same kind, only one of
 them can be mated: one warning for each such connector, naming the other harnesses and their
-connectors. Only kinds that are models of the project count (`FM`, `EM`, a model of
-`config/types.json`): an FM and an EM harness are for two units, and a test harness of a kind
-that is no model (`TVAC`) replaces the flight harness on the bench, so it is not counted (the
-rule passes for it: nothing is missing). A box connector of a block without models of the block
+connectors. An FM and an EM harness are for two units. Only kinds that take a box connector
+alone count (roadmap R141, `Types.alone_on_box`): by default the models of the project (`FM`,
+`EM`, a model of `config/types.json`), and not a test harness of a kind that is no model
+(`TVAC`), which replaces the flight harness on the bench (the rule passes for it: nothing is
+missing). A team marks its own choice with `alone_on_box` in `config/types.json` (Types window:
+*Takes a box connector alone*): `true` on its *Bench* kind, `false` on a model whose harnesses
+it mates one at a time. A box connector of a block without models of the block
 diagram of the folder (an EGSE, GSE or facility block) is not counted either. The open harness
 is read from its view (the edits not saved yet count), the other harnesses from their sidecars,
 with the connectors that their `.yml` still has. No pin, wire or value is judged (rule 5).
@@ -397,11 +400,12 @@ def box_uses(view: HarnessView) -> tuple[BoxUse, ...]:
 
 
 def counted_kind(types: Types, kind: str | None) -> bool:
-    """Whether harnesses of `kind` count for `box-connector-shared`: a kind that is a model of
-    the project (`FM`, `EM`, a model of `config/types.json`). A test harness of a kind that is no
-    model (`TVAC`) replaces the flight harness on the bench; a harness without a kind is for no
-    model."""
-    return kind is not None and types.model(kind) is not None
+    """Whether harnesses of `kind` count for `box-connector-shared`: a kind that takes a box
+    connector alone (`Types.alone_on_box`, roadmap R141). By default that is a model of the
+    project (`FM`, `EM`, a model of `config/types.json`); a test harness of a kind that is no
+    model (`TVAC`) replaces the flight harness on the bench, unless the team marks the kind with
+    `alone_on_box: true`. A harness without a kind is for no model."""
+    return types.alone_on_box(kind)
 
 
 def counted_device(diagram: Diagram | None, device: str) -> bool:
@@ -510,7 +514,7 @@ def _box_connector_shared(ctx: Ctx, out: Out) -> None:
         out.skip(f"The types of the project cannot be read: {exc}")
         return
     if not counted_kind(types, kind):
-        return  # a test harness (a kind that is no model) replaces the flight harness: passes
+        return  # a kind that is not alone on a box connector (a test harness): passes
     name = view.path.name
     siblings = sibling_boxes(folder, view.path, kind, {(d, b) for d, b, _ in mine})
     if not siblings:
@@ -673,11 +677,15 @@ DIAGRAM_RULES: tuple[Rule, ...] = (
         (),
         "A connector of the harness names a box connector (mates_device and mates_connector) "
         "that a connector of another harness of the folder of the same kind names too. A box "
-        "connector takes one plug, so only one of them can be mated. Only kinds that are models "
-        "count, and not the box connectors of a block without models (EGSE, GSE, facility).",
+        "connector takes one plug, so only one of them can be mated. Only kinds that take a box "
+        "connector alone count: the models, unless the team says otherwise in Types of the "
+        "project (Takes a box connector alone; alone_on_box in config/types.json), so a test "
+        "kind such as Bench counts only when ticked. The box connectors of a block without "
+        "models (EGSE, GSE, facility) do not count.",
         "Pick a free box connector of the device (Inspector: Mates connector), or set the right "
         "kind when the harnesses are for different units. When the harnesses are mated one at a "
-        "time on purpose, waive the warning with the reason.",
+        "time on purpose, waive the warning with the reason, or untick Takes a box connector "
+        "alone for the kind when all its harnesses are mated that way.",
         _box_connector_shared,
         basis=BOX_BASIS,
     ),

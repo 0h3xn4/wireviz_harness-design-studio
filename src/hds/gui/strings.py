@@ -3441,6 +3441,15 @@ TYPES_TEXT_PLACEHOLDER: Final = "what a person reads (default: the name)"
 TYPES_HAS_MODELS: Final = "Its blocks have models (one harness per common model)"
 TYPES_CRIMPED: Final = "Crimped (the harness plan shows the crimp tool of the contact)"
 TYPES_CRIMPED_COLUMN: Final = "Crimped"
+# whether the harnesses of a kind take a box connector alone (roadmap R141, HF5-28)
+TYPES_ALONE: Final = "Takes a box connector alone"
+TYPES_ALONE_TIP: Final = (
+    "Ticked: two harnesses of this kind planned onto one box connector give the warning "
+    "box-connector-shared, as for flight model harnesses. Tick it for a bench set-up whose "
+    "cables are all mated at once; untick it for a kind whose harnesses are mated one at a "
+    "time. Default: ticked for a model, not for another kind."
+)
+TYPES_ALONE_COLUMN: Final = "Alone on box"
 TYPES_COLOUR: Final = "Colour"
 TYPES_COLOUR_PLACEHOLDER: Final = "#rrggbb (empty: a colour of its own)"
 TYPES_BORDER: Final = "Border colour"

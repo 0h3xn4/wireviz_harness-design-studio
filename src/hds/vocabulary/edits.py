@@ -176,6 +176,25 @@ def rename(types: Types, section: str, old: str, new: str) -> Types:
     return out
 
 
+def with_alone_on_box(types: Types, kind: str, alone: bool) -> Types:
+    """The types with the harness kind `kind` marked as taking a box connector alone or not
+    (roadmap R141, `Types.alone_on_box`): on its `harness_kinds` entry when it has one, else on
+    its model entry. A value that the kind has without it (true for a model, false for another
+    kind) is not written, so the file keeps only the team's own choices."""
+    if kind not in types.kind_keys():
+        raise TypesError(
+            f"{kind}: the project has no harness kind of that name (the kinds are "
+            f"{', '.join(types.kind_keys())})."
+        )
+    own = item(types, "harness_kinds", kind)
+    if isinstance(own, Named):
+        value = None if alone == types.model_alone_on_box(kind) else alone
+        return put(types, "harness_kinds", replace(own, alone_on_box=value))
+    model = item(types, "models", kind)
+    assert isinstance(model, Named)  # a kind with no entry of its own is a model
+    return put(types, "models", replace(model, alone_on_box=None if alone else False))
+
+
 def with_colours(
     types: Types, key: str, colours: Iterable[str], source: str | None = None
 ) -> Types:

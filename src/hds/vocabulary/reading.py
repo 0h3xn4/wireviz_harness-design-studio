@@ -17,6 +17,7 @@ from typing import Any
 from hds.block_icons import check_icon
 from hds.colours import COLOUR_HEX
 from hds.vocabulary.base import (
+    ALONE_ON_BOX,
     BLOCK_TYPE_KEYS,
     COLOUR_CODE_KEYS,
     COLOUR_PATTERN,
@@ -296,6 +297,9 @@ def _named(data: Mapping[str, Any], name: str, shipped: tuple[Named, ...]) -> tu
             base,
             name=_label(f"{path}.name", e["name"]) if "name" in e else base.name,
             hidden=_bool(f"{path}.hidden", e["hidden"]) if "hidden" in e else base.hidden,
+            alone_on_box=_bool(f"{path}.{ALONE_ON_BOX}", e[ALONE_ON_BOX])
+            if ALONE_ON_BOX in e
+            else base.alone_on_box,
         )
     return tuple(out.values())
 

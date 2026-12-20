@@ -20,7 +20,8 @@ names and can rename, recolour or hide the shipped ones:
       "models": {"PFM": {"name": "protoflight model"}},
       "interface_types": {"optical": {"name": "optical fibre", "colour": "#0b7285",
                                       "width": 2, "dashes": [4, 2]}},
-      "harness_kinds": {"Vibration": {"name": "vibration test harness"}},
+      "harness_kinds": {"Vibration": {"name": "vibration test harness"},
+                        "Bench": {"name": "bench cable", "alone_on_box": true}},
       "terminations": {"IDC": {"name": "insulation displacement", "crimped": false}},
       "colour_codes": {"EX-12": {"colours": ["BK", "BN", "RD", "OG"], "source": "EXAMPLE"}},
       "joint_prefix": "SJ",
@@ -67,6 +68,12 @@ names and can rename, recolour or hide the shipped ones:
 - Every model is a harness kind too; `harness_kinds` adds kinds that are no model (a test
   harness). A kind is also a folder name (`config/kinds/<KIND>/`), so it has none of
   `/ \\ : * ? " < > |` and does not start with a dot.
+- `alone_on_box` (roadmap R141) on a harness kind (or a model) says whether its harnesses take a
+  box connector alone: two harnesses of such a kind that name one box connector give the warning
+  `box-connector-shared`. Default: `true` for a model (an FM harness), `false` for another kind
+  (a test harness that is mated one at a time). A team that plans its bench cables as a fixed
+  set-up sets `true` on its *Bench* kind; a team that mates its FM harnesses one at a time sets
+  `false` on `FM`. The entry of the kind wins over that of its model.
 - A pin termination (sidecar `pins.<connector>.<pin>.termination`) with `crimped: true` (the
   default for a new one) is crimped: the harness plan shows the crimp tool of the contact part
   (`parts.json`); `false` (as `solder`) needs no crimp tool.
@@ -99,6 +106,7 @@ name of its modules; code outside imports only the package."""
 from __future__ import annotations
 
 from hds.vocabulary.base import (
+    ALONE_ON_BOX,
     BLOCK_TYPE_KEYS,
     COLOUR_CODE_KEYS,
     COLOUR_PATTERN,
@@ -161,6 +169,7 @@ from hds.vocabulary.edits import (
     rename_field,
     rename_harness_field,
     section_of_kind,
+    with_alone_on_box,
     with_colours,
     with_fields,
     with_harness_fields,
@@ -185,6 +194,7 @@ from hds.vocabulary.reading import (
 from hds.vocabulary.writing import dump_types, types_json_schema
 
 __all__ = [
+    "ALONE_ON_BOX",
     "BLOCK_TYPE_KEYS",
     "BlockType",
     "COLOUR_CODE_KEYS",
@@ -259,6 +269,7 @@ __all__ = [
     "section_of_kind",
     "types_json_schema",
     "types_path",
+    "with_alone_on_box",
     "with_colours",
     "with_fields",
     "with_harness_fields",

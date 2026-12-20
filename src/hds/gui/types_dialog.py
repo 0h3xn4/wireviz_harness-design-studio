@@ -17,7 +17,9 @@ the own fields of a block type or interface type (roadmap R48, `hds.gui.block_fi
 `hds.gui.harness_fields`). An interface type lists the lines that its links must carry (roadmap
 R71), in its form and in the column *Lines*. *New solder joints start with* sets the joint name
 prefix (`joint_prefix`, R104 TPL-21: SJ names the next joints SJ1, SJ2, …) and the splice name
-prefix (`splice_prefix`, R111). Each change shows what
+prefix (`splice_prefix`, R111). A harness kind has the tick *Takes a box connector alone*
+(`alone_on_box`, roadmap R141) and the column *Alone on box*: two harnesses of a ticked kind on
+one box connector give the warning `box-connector-shared`. Each change shows what
 it will write and asks first: the files are shared by the whole project."""
 
 from __future__ import annotations
@@ -105,6 +107,7 @@ from hds.vocabulary import (
     lines_from_text,
     load_types,
     put,
+    with_alone_on_box,
     with_joint_prefix,
     with_splice_prefix,
 )
@@ -158,9 +161,9 @@ def picture_icon(fill: str, stroke: str, icon: str, config_dir: Path | None) -> 
 
 class EntryDialog(QDialog):
     """Add or edit one entry: its name (only when it is new), text, colour, picture (a block
-    type), models (a block type), crimped (a pin termination), hidden. `pictures`: the SVG files
-    chosen with *Add an SVG file…* (file name -> bytes), which the change copies into
-    `config/icons/`."""
+    type), models (a block type), crimped (a pin termination), alone on a box connector (a
+    harness kind, `alone`: its value now; R141), hidden. `pictures`: the SVG files chosen with
+    *Add an SVG file…* (file name -> bytes), which the change copies into `config/icons/`."""
 
     def __init__(
         self,
@@ -169,6 +172,7 @@ class EntryDialog(QDialog):
         parent: QWidget | None = None,
         config_dir: Path | None = None,
         others: Sequence[InterfaceType] = (),
+        alone: bool = False,
     ) -> None:
         super().__init__(parent)
         self.config_dir = config_dir
@@ -192,6 +196,11 @@ class EntryDialog(QDialog):
         self.crimped.setChecked(not isinstance(entry, Termination) or entry.crimped)
         if section == "terminations":
             form.addRow("", self.crimped)
+        self.alone = QCheckBox(S.TYPES_ALONE)
+        self.alone.setToolTip(S.TYPES_ALONE_TIP)
+        self.alone.setChecked(alone)
+        if section == "harness_kinds":
+            form.addRow("", self.alone)
         self.colour = QLineEdit(colour_of(entry) if entry is not None else "")
         self.colour.setPlaceholderText(S.TYPES_COLOUR_PLACEHOLDER)
         if section in ("block_types", "interface_types"):
@@ -487,6 +496,8 @@ class EntryDialog(QDialog):
                 hidden=hidden,
             )
         named = old if isinstance(old, Named) else Named(key, key)
+        if self.section == "harness_kinds":  # the tick (R141); `with_alone_on_box` writes it
+            named = replace(named, alone_on_box=self.alone.isChecked())
         return replace(named, key=key, name=text, hidden=hidden)
 
 
@@ -685,6 +696,8 @@ class TypesDialog(Dialog):
             heads[2] = S.TYPES_LINES_COLUMN  # the lines a link must carry (R71)
         elif section == "colour_codes":
             heads[2] = S.TYPES_CODE_COLUMN  # the colours by pin (R94)
+        elif section == "harness_kinds":
+            heads[2] = S.TYPES_ALONE_COLUMN  # takes a box connector alone (R141)
         self.table.setHorizontalHeaderLabels(heads)
         entries = items_of(self.types, section)
         self.table.setRowCount(len(entries))
@@ -696,6 +709,8 @@ class TypesDialog(Dialog):
                 models = ", ".join(x.lines)
             elif isinstance(x, ColourCode):
                 models = S.TYPES_CODE_PINS.format(n=len(x.colours), first=" ".join(x.colours))
+            elif section == "harness_kinds":
+                models = S.YES if self.types.alone_on_box(x.key) else S.NO
             if isinstance(x, (BlockType, InterfaceType)):
                 fields = ", ".join(f.label for f in x.fields)
             elif section == "harness_kinds":  # the own harness fields of the kind (VIS2-10)
@@ -761,6 +776,7 @@ class TypesDialog(Dialog):
             self,
             self.config_dir,
             others=self.types.interface_types,
+            alone=entry is not None and self.types.alone_on_box(entry.key),
         )
         if form.exec() != QDialog.DialogCode.Accepted:
             return None
@@ -838,11 +854,29 @@ class TypesDialog(Dialog):
             self.outcome.setText(S.TYPES_THERE.format(key=new.key))
             return False
         try:
-            types = put(self.types, section, new)  # HF6-19: refuses `eqm` beside `EQM`
-        except TypesError as exc:
+            types = self._with_alone(put(self.types, section, self._bare(new)), new)
+        except TypesError as exc:  # HF6-19: refuses `eqm` beside `EQM`
             self.outcome.setText(S.TYPES_REFUSED.format(error=exc))
             return False
         return self._run(self._change(types), new.key)
+
+    def _bare(self, new: Item, old: Item | None = None) -> Item:
+        """`new` with the `alone_on_box` of `old` (none for a new entry): the tick of a harness
+        kind is written by `_with_alone`, which keeps only what differs from the default."""
+        if isinstance(new, Named) and self.current_section() == "harness_kinds":
+            return replace(new, alone_on_box=old.alone_on_box if isinstance(old, Named) else None)
+        return new
+
+    def _with_alone(self, types: Types, new: Item) -> Types:
+        """`types` with the tick *Takes a box connector alone* of the harness kind `new` (R141;
+        the entry of a kind that is a model without its own kind entry: the model)."""
+        if (
+            isinstance(new, Named)
+            and self.current_section() == "harness_kinds"
+            and new.alone_on_box is not None
+        ):
+            return with_alone_on_box(types, new.key, new.alone_on_box)
+        return types
 
     def set_joint_prefix(self, text: str | None = None) -> bool:
         """**Set prefix**: the first letters of the name of a new solder joint (`joint_prefix`
@@ -923,8 +957,14 @@ class TypesDialog(Dialog):
         if section == "models" and isinstance(new, Named) and self.current_section() != "models":
             base = item(self.types, "models", x.key)  # a kind that is a model: its hidden
             assert isinstance(base, Named)
-            new = replace(base, hidden=new.hidden)
-        types = put(self.types, section, new)
+            entry: Item = replace(base, hidden=new.hidden)
+        else:
+            entry = self._bare(new, item(self.types, section, x.key))
+        try:
+            types = self._with_alone(put(self.types, section, entry), new)
+        except TypesError as exc:
+            self.outcome.setText(S.TYPES_REFUSED.format(error=exc))
+            return False
         return self._run(self._change(types), new.key)
 
     def rename(self) -> bool:
