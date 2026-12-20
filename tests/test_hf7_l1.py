@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from hds import cli
-from hds.change_register import follows_pattern, suggest_text, version_pattern
+from hds.change_register import field_words, follows_pattern, suggest_text, version_pattern
 from hds.config import CHANGE_VERSION_DEFAULT, ConfigError, load_config
 from hds.diff import FieldChange, HarnessDiff, ObjectChange
 
@@ -112,6 +112,14 @@ def test_without_a_plan_the_default_says_where_to_set_another(tmp_path: Path) ->
         f"New versions: {CHANGE_VERSION_DEFAULT} (the default; plan.json change_version of the "
         "config folder gives another)."
     )
+
+
+@pytest.mark.parametrize(
+    ("key", "words"),
+    [("shield_end_a", "shield end A"), ("checked_" + "sha256", "checked hash"), ("label", "label")],
+)
+def test_a_field_not_named_reads_as_words(key: str, words: str) -> None:
+    assert field_words(key) == words
 
 
 @pytest.mark.parametrize(

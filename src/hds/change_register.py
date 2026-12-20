@@ -184,7 +184,6 @@ FIELD_WORDS = {
     "box_type": "box connector type",
     "box_gender": "box connector gender",
     "box_name": "box connector name",
-    "checked_sha256": "check hash",
     "library_hash": "library hash",
     "length_to": "length measured to",
     "mates_device": "mated device",
@@ -198,13 +197,18 @@ FIELD_WORDS = {
 }
 
 
+#: the words of a part of a key that `FIELD_WORDS` does not name (a unit goes, a short form is
+#: written as the Workbench writes it)
+_TOKEN_WORDS = {"mm": "", "sha256": "hash", "icd": "ICD", "emc": "EMC", "bom": "BOM"}
+
+
 def field_words(name: str) -> str:
     """A field of the diff in the words of the Workbench: `strip_b_mm` reads `strip length B`,
     `shield_end_a` reads `shield end A`."""
     if name in FIELD_WORDS:
         return FIELD_WORDS[name]
-    words = [w.upper() if len(w) == 1 else w for w in name.split("_") if w != "mm"]
-    return " ".join(words) or name
+    words = [_TOKEN_WORDS.get(w, w.upper() if len(w) == 1 else w) for w in name.split("_")]
+    return " ".join(w for w in words if w) or name
 
 
 def _kind_words(kind: str) -> str:
