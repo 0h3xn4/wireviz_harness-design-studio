@@ -340,7 +340,9 @@ class PinTablePanel(QWidget):
             raise DocError(S.PASTE_UNKNOWN_HEADING.format(heading=unknown[0]))
         twice = [k for k in named if named.count(k) > 1]
         if twice:
-            raise DocError(S.PASTE_HEADING_TWICE.format(heading=twice[0]))
+            # the column as the table shows it, not its file key (HF8-31)
+            heading = self.titles().get(twice[0], twice[0])
+            raise DocError(S.PASTE_HEADING_TWICE.format(heading=heading))
         return found
 
     def titles(self) -> dict[str, str]:
