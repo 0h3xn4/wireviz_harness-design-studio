@@ -7,7 +7,8 @@ two sheets and without the BOM. This module puts WireViz's own outputs on a fixe
 
 - page 1: the PNG that WireViz drew of the harness, fitted to the sheet, but never below its
   natural size (or the team limit `pdf_min_text_mm`): a drawing that would be is split over
-  several sheets at 100 %, with overlap marks and `drawing sheet n of m` (VIS4-01);
+  several sheets at 100 %, with `drawing sheet n of m` and overlap marks in the margin outside
+  the picture, ticks and a tinted band, never a line across its text (VIS4-01, VIS5-03);
 - the rows of the WireViz BOM (the rows of `<stem>.bom.tsv`, in WireViz's column order), as a
   table at 8 pt whose columns are at least as wide as their longest word and whose part numbers
   never break (VIS4-04), a quantity of 0 with a unit read as `to fill in` (VIS4-05): under or
@@ -16,7 +17,8 @@ two sheets and without the BOM. This module puts WireViz's own outputs on a fixe
 - when a connector's factory pigtail leads are spliced to the harness wires (sidecar pigtail and
   pigtail_splice), then a table of those leads (`LEADS_HEAD`): connector, pin, lead colour, the
   harness wire and its colour, so that the bench does not match a lead to a wire by colour
-  (HF6-01);
+  (HF6-01). It follows the BOM after a gap, on the same page when it fits there, under or
+  beside the drawing too; a new page starts only when the next table does not fit (VIS5-04);
 - on every page a title frame: the title (WireViz `metadata.title`), the harness (file name and
   sidecar label), the part number, the last revision and its date, the latest version of the
   change register and its date (`Sub-Version`, R110; only when the register has a row), the
@@ -100,8 +102,13 @@ LEADS_HEAD = (
 )  # fmt: skip
 GREY = "0.45 0.45 0.45"
 HEAD_FILL = "0.9 0.9 0.9"
-MARK = "0.1 0.35 0.8"  # the dashed lines of the overlap of a split drawing
-DASH_PT = 4.0
+# the overlap of a split drawing (VIS5-03): short ticks in the colour of the marks and a light
+# tinted band, both in the margin outside the picture, so that no mark crosses its text
+MARK = "0.1 0.35 0.8"
+TINT = "0.8 0.88 1"
+MARK_GAP_MM = 0.5  # between the picture and a mark
+MARK_LEN_MM = 3.0  # the length of a tick and the depth of a band, in the margin
+SPLIT_GAP_MM = 5.0  # between the part of the last sheet and a table under it, beyond the ticks
 
 # the columns of the WireViz BOM (`wireviz.wv_bom.bom_list`) that are read by their name: the
 # quantity and its unit (VIS4-05), and those that never wrap (VIS4-04): an Id, a quantity, a
@@ -197,13 +204,16 @@ class _Page:
             b"%s RG %.2f w %.2f %.2f m %.2f %.2f l S" % (GREY.encode(), width, x1, y1, x2, y2)
         )
 
-    def dashed(self, x1: float, y1: float, x2: float, y2: float, width: float) -> None:
-        """A dashed line in the colour of the marks: the edge of a band that two sheets of a
-        split drawing share."""
+    def tick(self, x1: float, y1: float, x2: float, y2: float, width: float) -> None:
+        """A short solid line in the colour of the marks, in the margin of a split sheet: where
+        the part of a neighbour ends."""
         self.ops.append(
-            b"q %s RG %.2f w [%.2f %.2f] 0 d %.2f %.2f m %.2f %.2f l S Q"
-            % (MARK.encode(), width, DASH_PT, DASH_PT, x1, y1, x2, y2)
+            b"q %s RG %.2f w %.2f %.2f m %.2f %.2f l S Q" % (MARK.encode(), width, x1, y1, x2, y2)
         )
+
+    def tint(self, x: float, y: float, w: float, h: float) -> None:
+        """A light band in the margin of a split sheet: the part that two sheets share."""
+        self.ops.append(b"q %s rg %.2f %.2f %.2f %.2f re f Q" % (TINT.encode(), x, y, w, h))
 
     def image(self, n: int, x: float, y: float, w: float, h: float) -> None:
         self.ops.append(b"q %.2f 0 0 %.2f %.2f %.2f cm /Im%d Do Q" % (w, h, x, y, n))
@@ -219,6 +229,8 @@ def _fit(text: str, width: float, size: float, low: float, bold: bool = False) -
     if w <= width:
         return text, size
     size = max(low, size * width / w)
+    if text_width_pt(text, size, bold) <= width + 1e-6:  # it fits smaller: nothing is cut
+        return text, size
     while text and text_width_pt(text + "…", size, bold) > width:
         text = text[:-1]
     return text + "…", size
@@ -370,13 +382,18 @@ class _Table:
     def height(self) -> float:
         return self.head[1] + sum(h for _, h in self.body)
 
-    def pages(self, room_h: float) -> list[list[tuple[list[list[str]], float]]]:
-        """The rows split into pages of `room_h`, the header repeated on each."""
+    def pages(
+        self, room_h: float, first_h: float | None = None
+    ) -> list[list[tuple[list[list[str]], float]]]:
+        """The rows split into pages of `room_h` (the first of `first_h`, the rest of a page
+        that holds other tables), the header repeated on each."""
         pages: list[list[tuple[list[list[str]], float]]] = []
         page = [self.head]
         used = self.head[1]
+        limit = room_h if first_h is None else first_h
         for lines, h in self.body:
-            if used + h > room_h and len(page) > 1:
+            if used + h > limit and len(page) > 1:
+                limit = room_h
                 pages.append(page)
                 page, used = [self.head], self.head[1]
             page.append((lines, h))
@@ -489,27 +506,143 @@ class _Built:
     scale: float
 
 
-def _first_page_bom(
-    rows: Sequence[Sequence[str]], room: Box, nat_w: float, nat_h: float, scale: float
-) -> tuple[str, float, _Table] | None:
-    """Where the whole BOM goes on page 1 (VIS4-25): `below` or `beside` the drawing, with the
-    scale of the drawing and the table; None when it fits on neither side. The drawing keeps its
-    scale; only a drawing enlarged beyond its natural size gives back room, down to 100 %."""
+_Rows = list[tuple[list[list[str]], float]]
+
+
+def _stack_height(tables: Sequence[_Table]) -> float:
+    """The height of tables drawn one under the other, a gap between them (VIS5-04)."""
+    return sum(t.height for t in tables) + _pt(GAP_MM) * (len(tables) - 1)
+
+
+def _draw_stack(page: _Page, x: float, top: float, tables: Sequence[_Table]) -> float:
+    """The tables one under the other from the top left corner `x`, `top`, a gap between
+    them; returns the size of their smallest text in pt."""
+    for t in tables:
+        _draw_table(page, x, top, t.rows, t.widths, t.size)
+        top -= t.height + _pt(GAP_MM)
+    return min(t.size for t in tables)
+
+
+def _first_page_tables(
+    groups: Sequence[Sequence[Sequence[str]]],
+    room: Box,
+    nat_w: float,
+    nat_h: float,
+    scale: float,
+) -> tuple[str, float, list[_Table]] | None:
+    """Where all the tables of `groups` (the BOM, then the spliced leads; each its rows, the
+    header first) go on page 1, one under the other (VIS4-25, VIS5-04): `below` or `beside` the
+    drawing, with the scale of the drawing and the tables; None when they fit on neither side.
+    The drawing keeps its scale; only a drawing enlarged beyond its natural size gives back
+    room, down to 100 %."""
     gap = _pt(GAP_MM)
     least = min(1.0, scale) - 1e-9
-    options: list[tuple[float, int, str, _Table]] = []
-    below = _table(rows, room.w)
-    s = min(scale, (room.h - below.height - gap) / nat_h)
-    if s >= least and below.height <= room.h:
+    options: list[tuple[float, int, str, list[_Table]]] = []
+    below = [_table(g, room.w) for g in groups]
+    height = _stack_height(below)
+    s = min(scale, (room.h - height - gap) / nat_h)
+    if s >= least and height <= room.h:
         options.append((s, 1, "below", below))
-    beside = _table(rows, max(1.0, room.w - nat_w * min(1.0, scale) - gap))
-    s = min(scale, (room.w - beside.width - gap) / nat_w, room.h / nat_h)
-    if s >= least and beside.height <= room.h:
+    beside = [_table(g, max(1.0, room.w - nat_w * min(1.0, scale) - gap)) for g in groups]
+    width = max(t.width for t in beside)
+    s = min(scale, (room.w - width - gap) / nat_w, room.h / nat_h)
+    if s >= least and _stack_height(beside) <= room.h:
         options.append((s, 0, "beside", beside))
     if not options:
         return None
-    s, _, where, table = max(options, key=lambda o: (o[0], o[1]))
-    return where, s, table
+    s, _, where, tables = max(options, key=lambda o: (o[0], o[1]))
+    return where, s, tables
+
+
+def _table_pages(
+    tables: Sequence[_Table], room_h: float
+) -> list[list[tuple[float, _Rows, _Table]]]:
+    """The pages after the drawing that hold `tables` (VIS5-04): each table follows the one
+    before it on the same page, after a gap, and a new page starts only when it does not fit
+    there. A table that fits on one page is never split; a longer one starts on the page when
+    its header and a row fit, its header repeated on each page. Each page: the tables on it,
+    each with its distance from the top of the room and its rows."""
+    gap = _pt(GAP_MM)
+    pages: list[list[tuple[float, _Rows, _Table]]] = []
+    page: list[tuple[float, _Rows, _Table]] = []
+    used = 0.0
+    for t in tables:
+        top = used + gap if page else 0.0
+        first = t.head[1] + (t.body[0][1] if t.body else 0.0)
+        whole = t.height <= room_h
+        if page and room_h - top < (t.height if whole else first):
+            pages.append(page)
+            page, top = [], 0.0
+        for k, rows in enumerate(t.pages(room_h, room_h - top)):
+            if k:
+                pages.append(page)
+                page, top = [], 0.0
+            page.append((top, rows, t))
+            used = top + sum(h for _, h in rows)
+    if page:
+        pages.append(page)
+    return pages
+
+
+_Drawn = tuple[_Page, tuple[Image.Image, ...], float, str]  # a drawing page
+
+
+def _first_page(
+    picture: Image.Image,
+    logo: tuple[Image.Image, ...],
+    groups: Sequence[Sequence[Sequence[str]]],
+    placement: Placement,
+    nat_w: float,
+    nat_h: float,
+    font_pt: float,
+) -> tuple[_Drawn, int, float]:
+    """Page 1 of a drawing on one sheet, with as many of the tables `groups` as fit under or
+    beside it, all of them else fewer, in their order (VIS4-25, VIS5-04): the page, the number
+    of tables on it and the scale of the drawing."""
+    room, scale = placement.layout.room, placement.scale
+    where: tuple[str, float, list[_Table]] | None = None
+    placed = 0
+    for n in range(len(groups), 0, -1):
+        where = _first_page_tables(groups[:n], room, nat_w, nat_h, scale)
+        if where is not None:
+            placed, scale = n, where[1]
+            break
+    w, h = nat_w * scale, nat_h * scale
+    page = _Page()
+    beside = where is not None and where[0] == "beside"
+    x = room.x if beside else room.x + (room.w - w) / 2
+    page.image(0, x, room.y + room.h - h, w, h)
+    text = _mm(font_pt * scale)
+    if where is not None:
+        gap = _pt(GAP_MM)
+        if beside:
+            tx, top = room.x + w + gap, room.y + room.h
+        else:
+            tx, top = room.x, room.y + room.h - h - gap
+        text = min(text, _mm(_draw_stack(page, tx, top, where[2])))
+    return (page, (picture, *logo), min(text, _mm(LABEL_PT)), ""), placed, scale
+
+
+def _under_last_part(
+    drawn: list[_Drawn],
+    groups: Sequence[Sequence[Sequence[str]]],
+    placement: Placement,
+    px: float,
+) -> int:
+    """The tables `groups` under the part of the last sheet of a split drawing, as many as fit
+    there in their order (VIS5-04); returns how many. `px`: pixels of the picture per pt."""
+    layout = placement.layout
+    room, area = layout.room, layout.sheet_room
+    _x0, y0, _x1, y1 = placement.boxes[-1]
+    top = area.y + area.h - (y1 - y0) / px - _pt(SPLIT_GAP_MM)
+    for n in range(len(groups), 0, -1):
+        tables = [_table(g, room.w) for g in groups[:n]]
+        if _stack_height(tables) <= top - room.y:
+            page, images, text, sheet = drawn[-1]
+            size = _draw_stack(page, room.x, top, tables)
+            drawn[-1] = (page, images, min(text, _mm(size)), sheet)
+            return n
+    return 0
 
 
 def _build(
@@ -533,59 +666,33 @@ def _build(
     room = layout.room
     frame_mm = _mm(LABEL_PT)
     bom_rows = fill_in_lengths(rows) if rows and rows[0] else []
-    logo = (frame.logo,) if frame.logo is not None else ()
-    scale = placement.scale
-    drawn: list[tuple[_Page, tuple[Image.Image, ...], float, str]] = []  # the drawing pages
-    first_bom: tuple[str, _Table] | None = None
-    if not placement.split:
-        where = _first_page_bom(bom_rows, room, nat_w, nat_h, scale) if bom_rows else None
-        if where is not None:
-            side, scale, table = where
-            first_bom = (side, table)
-        w, h = nat_w * scale, nat_h * scale
-        first = _Page()
-        beside = first_bom is not None and first_bom[0] == "beside"
-        x = room.x if beside else room.x + (room.w - w) / 2
-        first.image(0, x, room.y + room.h - h, w, h)
-        text = _mm(font_pt * scale)
-        if first_bom is not None:
-            side, table = first_bom
-            gap = _pt(GAP_MM)
-            if side == "below":
-                tx, top = room.x, room.y + room.h - h - gap
-            else:
-                tx, top = room.x + w + gap, room.y + room.h
-            _draw_table(first, tx, top, table.rows, table.widths, table.size)
-            text = min(text, _mm(table.size))
-        drawn.append((first, (picture, *logo), min(text, frame_mm), ""))
-    else:
-        drawn = _split_pages(picture, nat_w, placement, frame_mm, logo)
-        if bom_rows:  # the BOM under the part of the last sheet, when it fits there
-            x0, y0, x1, y1 = placement.boxes[-1]
-            area = layout.sheet_room
-            gap = _pt(GAP_MM)
-            below = area.h - (y1 - y0) * nat_w / picture.size[0] - gap
-            table = _table(bom_rows, room.w)
-            if table.height <= below:
-                page, images, text, sheet = drawn[-1]
-                top = area.y + below
-                _draw_table(page, room.x, top, table.rows, table.widths, table.size)
-                drawn[-1] = (page, images, min(text, _mm(table.size)), sheet)
-                first_bom = ("below", table)
-    # the pages of the BOM (unless it is on a drawing page), then of the spliced leads (HF6-01)
-    tables = [_table(bom_rows, room.w)] if bom_rows and first_bom is None else []
+    # the tables after the drawing: the BOM, then the spliced leads (HF6-01)
+    groups: list[list[list[str]]] = [bom_rows] if bom_rows else []
     if leads:
-        tables.append(_table([list(LEADS_HEAD), *(list(r) for r in leads)], room.w))
-    bom = [(rows_, t.widths, t.size) for t in tables for rows_ in t.pages(room.h)]
-    count = len(drawn) + len(bom)
-    texts = [t for _, _, t, _ in drawn] + [min(_mm(size), frame_mm) for _, _, size in bom]
+        groups.append([list(LEADS_HEAD), *(list(r) for r in leads)])
+    logo = (frame.logo,) if frame.logo is not None else ()
+    if not placement.split:
+        first, placed, scale = _first_page(picture, logo, groups, placement, nat_w, nat_h, font_pt)
+        drawn = [first]
+    else:
+        scale = placement.scale
+        drawn = _split_pages(picture, nat_w, placement, frame_mm, logo)
+        placed = _under_last_part(drawn, groups, placement, picture.size[0] / nat_w)
+    # the pages of the tables that are on no drawing page, one after the other (VIS5-04)
+    rest = [_table(g, room.w) for g in groups[placed:]]
+    table_pages = _table_pages(rest, room.h) if rest else []
+    count = len(drawn) + len(table_pages)
+    texts = [t for _, _, t, _ in drawn] + [
+        min([frame_mm, *(_mm(t.size) for _, _, t in on_page)]) for on_page in table_pages
+    ]
     sheets = []
     for n, (page, images, text, sheet) in enumerate(drawn, start=1):
         _draw_frame(layout, page, n, count, text, logo=len(images) - len(logo), sheet=sheet)
         sheets.append(PdfSheet(layout.width, layout.height, page.content(), images))
-    for n, (page_rows, widths, size) in enumerate(bom, start=len(drawn) + 1):
+    for n, on_page in enumerate(table_pages, start=len(drawn) + 1):
         page = _Page()
-        _draw_table(page, room.x, room.y + room.h, page_rows, widths, size)
+        for down, page_rows, t in on_page:
+            _draw_table(page, room.x, room.y + room.h - down, page_rows, t.widths, t.size)
         _draw_frame(layout, page, n, count, texts[n - 1], logo=0)
         sheets.append(PdfSheet(layout.width, layout.height, page.content(), logo))
     all_text = " ".join([frame.title, frame.company, *(v for c in frame.cells for v in c)])
@@ -602,23 +709,28 @@ def _split_pages(
     placement: Placement,
     frame_mm: float,
     logo: tuple[Image.Image, ...],
-) -> list[tuple[_Page, tuple[Image.Image, ...], float, str]]:
+) -> list[_Drawn]:
     """The pages of a drawing split over several sheets at its natural size (VIS4-01): each
-    sheet its part of the picture at the top left of the room, two lines above it that name the
-    sheet and its neighbours, and dashed lines where the part of each neighbour ends on it."""
+    sheet its part of the picture at the top left of its room, two lines above it that name the
+    sheet and its neighbours, and the overlap marks in the margin around the part (VIS5-03): on
+    each side that has a neighbour, a light tinted band beside the picture over the band that
+    both sheets hold, and a short tick at both ends where the part of the neighbour ends. No
+    mark is drawn on the picture, so none can strike through its text."""
     layout = placement.layout
     area, room = layout.sheet_room, layout.room
     px = picture.size[0] / nat_w  # pixels per pt
     across, down, n = placement.across, placement.down, placement.sheets
     boxes = placement.boxes
     mark = _pt(CELL_LINE_MM) * 2
+    near_gap, depth = _pt(MARK_GAP_MM), _pt(MARK_LEN_MM)
     pages = []
     for k, (x0, y0, x1, y1) in enumerate(boxes):
         r, c = divmod(k, across)
         w, h = (x1 - x0) / px, (y1 - y0) / px
         left, top = area.x, area.y + area.h
+        right, bottom = left + w, top - h
         page = _Page()
-        page.image(0, left, top - h, w, h)
+        page.image(0, left, bottom, w, h)
         near: list[str] = []
         for name, dr, dc in (("left", 0, -1), ("right", 0, 1), ("above", -1, 0), ("below", 1, 0)):
             if not (0 <= r + dr < down and 0 <= c + dc < across):
@@ -626,12 +738,18 @@ def _split_pages(
             m = (r + dr) * across + (c + dc)
             near.append(f"sheet {m + 1} ({name})")
             nx0, ny0, nx1, ny1 = boxes[m]
-            if dc:  # the edge of the neighbour's part, across this sheet
+            if dc:  # in the margins above and below the part
                 x = left + ((nx1 if dc < 0 else nx0) - x0) / px
-                page.dashed(x, top - h, x, top, mark)
-            else:
+                a, b = (left, x) if dc < 0 else (x, right)
+                for y in (top + near_gap, bottom - near_gap - depth):
+                    page.tint(a, y, b - a, depth)
+                    page.tick(x, y, x, y + depth, mark)
+            else:  # in the margins left and right of the part
                 y = top - ((ny1 if dr < 0 else ny0) - y0) / px
-                page.dashed(left, y, left + w, y, mark)
+                a, b = (y, top) if dr < 0 else (bottom, y)
+                for x in (left - near_gap - depth, right + near_gap):
+                    page.tint(x, a, depth, b - a)
+                    page.tick(x, y, x + depth, y, mark)
         heads = [
             (
                 f"Drawing sheet {k + 1} of {n}: row {r + 1} of {down}, column {c + 1} of "
@@ -639,8 +757,8 @@ def _split_pages(
                 True,
             ),
             (
-                f"Lay it together with {', '.join(near)}. A dashed line marks where the part "
-                f"of a neighbour ends: the {OVERLAP_MM:g} mm band beyond it is on both sheets.",
+                f"Next to it: {', '.join(near)}. Put the edge of each part on the blue ticks of "
+                f"its neighbour ({OVERLAP_MM:g} mm overlap, tinted).",
                 False,
             ),
         ]
@@ -666,11 +784,13 @@ def sheet_pdf(
 ) -> tuple[bytes, tuple[float, ...], str]:
     """The PDF of the harness: the WireViz `png` on the sheet (`place_drawing`: portrait for a
     drawing taller than wide; split over several sheets at its natural size rather than shrunk
-    below it, or below the team limit `min_text_mm`), then the BOM `rows` (the header first),
-    on page 1 when they fit under or beside the drawing, then the table of the spliced pigtail
-    `leads` (HF6-01), with the title `frame` on each page. `font_pt` is the smallest font of the
-    picture (`smallest_font_pt`). Returns the bytes, the smallest text of each page in mm and
-    the characters that the standard fonts do not hold. The same input gives the same bytes."""
+    below it, or below the team limit `min_text_mm`), then the BOM `rows` (the header first)
+    and the table of the spliced pigtail `leads` (HF6-01), one after the other: under or beside
+    the drawing when they fit there, else on the pages after it, a new page only when the next
+    table does not fit (VIS5-04); with the title `frame` on each page. `font_pt` is the
+    smallest font of the picture (`smallest_font_pt`). Returns the bytes, the smallest text of
+    each page in mm and the characters that the standard fonts do not hold. The same input
+    gives the same bytes."""
     built = _build(png, rows, frame, paper, font_pt, min_text_mm, leads)
     return built.data, built.texts, built.missing
 
@@ -732,8 +852,8 @@ def split_note(result: SheetResult) -> str | None:
     return (
         f"{result.path.name}: on one {result.paper} sheet the drawing would print {why}, so it "
         f"is split over {result.drawing_sheets} sheets ({result.across} across, {result.down} "
-        f"down) at {percent(result.scale)} of its natural size; lay them together at the dashed "
-        f"lines ({OVERLAP_MM:g} mm overlap).{hint}"
+        f"down) at {percent(result.scale)} of its natural size; lay the edge of each part on the "
+        f"blue ticks in the margin of its neighbour ({OVERLAP_MM:g} mm overlap, tinted).{hint}"
     )
 
 

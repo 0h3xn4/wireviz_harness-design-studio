@@ -808,8 +808,9 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p.add_argument(
         "--pdf",
         action="store_true",
-        help="also write <file>.pdf for the cable maker: the WireViz drawing and BOM on a fixed "
-        "landscape sheet with a title frame, page n of m and the smallest text size",
+        help="also write <file>.pdf for the cable maker: the WireViz drawing and BOM on a sheet "
+        "with a title frame (landscape, portrait for a tall drawing, split over sheets at its "
+        "natural size when it does not fit), page n of m and the smallest text size",
     )
     p.add_argument(
         "--paper",
