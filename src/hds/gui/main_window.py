@@ -295,6 +295,7 @@ class MainWindow(WindowActions):
         self._update_title()
         self._update_block_action()
         self.menuBar().setAccessibleName(S.MENU_BAR)
+        self.inspector.setAccessibleName(S.INSPECTOR_NAME)  # also of its scroll area (HF7-25)
         name_controls(self)
 
     # ---- the fields of the status bar (POL-06) --------------------------------------------------

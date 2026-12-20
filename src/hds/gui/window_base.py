@@ -149,6 +149,15 @@ class MessageBar(QStatusBar):
         self.messageChanged.connect(self.setToolTip)
         self.messageChanged.connect(self._announce)
 
+    def showMessage(self, text: str, timeout: int | None = 0) -> None:
+        """Show `text`; the same message again is said again too (HF7-24): a person who presses
+        a key a second time because nothing seemed to happen hears the refusal once more. Qt
+        sends `messageChanged` only for a new text."""
+        same = bool(text) and text == self.currentMessage()
+        super().showMessage(text, timeout or 0)
+        if same:
+            announce(self, text)
+
     def _announce(self, text: str) -> None:
         """A screen reader says each new message (a refusal, "wrote 7 files"): the status bar
         changes without the focus going there (A11Y-03)."""

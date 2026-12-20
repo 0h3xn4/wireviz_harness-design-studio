@@ -789,6 +789,7 @@ CABLE_FIELD_CLEARED: Final = "{field} of all {n} wires of {cable} cleared."
 PREVIEW_EMPTY: Final = "Add a connector to see the diagram."
 PREVIEW_FAILED: Final = "WireViz cannot draw this harness: {error}"
 PREVIEW_VIEW: Final = "Diagram"
+PREVIEW_PANE: Final = "Preview"  # the name of the pane while it shows no diagram (HF7-25)
 PREVIEW_DRAWING: Final = "Drawing the diagram…"
 PREVIEW_STALE: Final = "The harness changed. The diagram is out of date until it is drawn again."
 PREVIEW_WARNINGS: Final = "WireViz warnings: {text}"
@@ -1017,6 +1018,7 @@ PIN_ROWS_NO_PIN: Final = "Pin rows: {cid} has no pin {pin}."
 ICD_ORDER_NO_PIN: Final = "ICD pin order: {cid} has no pin {pin}."
 NO_PIN: Final = "There is no pin {cid}:{pin}."
 NAME_THE_CONNECTOR: Final = "Give the connector a name."
+INSPECTOR_NAME: Final = "Inspector"  # the panel and its scroll area, for a screen reader (HF7-25)
 INSPECTOR_EMPTY: Final = "Select a connector, a pin or wires to change their values."
 INSPECTOR_MIXED: Final = (
     "{n} items of different kinds are selected. Select only connectors, only pins or only "

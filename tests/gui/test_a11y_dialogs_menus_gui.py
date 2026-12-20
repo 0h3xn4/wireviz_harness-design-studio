@@ -34,7 +34,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
     QPushButton,
-    QStyle,
     QTreeWidgetItem,
     QWidget,
 )
@@ -102,11 +101,11 @@ def test_the_menus_of_the_menu_bar_have_different_alt_letters(window: MainWindow
 
 
 def test_typing_in_an_open_menu_goes_to_the_item(window: MainWindow, qtbot: Any) -> None:
-    hint = QStyle.StyleHint.SH_Menu_KeyboardSearch
-    assert window.style().styleHint(hint)
+    # the type-ahead of hds.gui.menu_search (HF7-12) replaced Qt's search hint: it goes to the
+    # entry that starts with the letters ("Ex" to Export…, not to Open example…)
     menu = QMenu()
     qtbot.addWidget(menu)
-    for text in ("Open…", "Export…", "Exit"):
+    for text in ("Open example…", "Export…", "Exit"):
         menu.addAction(text)
     menu.popup(QPoint(10, 10))
     qtbot.waitUntil(menu.isVisible)

@@ -260,7 +260,12 @@ class ProjectExportDialog(Dialog):
                 self.folder.edit.setText(text)  # the timer reads it
             elif self.folder.folder() is not None:
                 self.refresh()  # the outputs may have changed since the window was last open
+        opening = not self.isVisible()
         super().present()
+        if opening:
+            # the focus in the list of harnesses, so a screen reader says where it is: the window
+            # opened with no focus at all, and the first Tab went to the folder (HF7-25)
+            self.table.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def chosen(self) -> list[ProjectItem]:
         """The ticked harnesses, in the order of the list."""

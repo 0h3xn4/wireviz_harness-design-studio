@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QProxyStyle,
     QStyle,
-    QStyleHintReturn,
     QStyleOption,
     QWidget,
 )
@@ -69,25 +68,16 @@ class ThemeStyle(QProxyStyle):
 
     def polish(self, target: object) -> object:  # type: ignore[override]
         """Fusion's polish; a widget also gets the keyboard rules of `hds.gui.a11y` (Tab leaves
-        a table of a form, A11Y-01), so every table of every window follows them."""
+        a table of a form, A11Y-01; the field of an input box is named, HF7-25) and a menu its
+        type-ahead (`hds.gui.menu_search`, HF7-12), so every window and menu follows them."""
         if isinstance(target, QWidget):
-            from hds.gui.a11y import keyboard_tables  # a11y imports no theme: no cycle
+            from hds.gui.a11y import input_box_names, keyboard_tables  # no theme: no cycle
+            from hds.gui.menu_search import type_ahead
 
             keyboard_tables(target)
+            input_box_names(target)
+            type_ahead(target)
         return super().polish(target)  # type: ignore[call-overload]
-
-    def styleHint(
-        self,
-        hint: QStyle.StyleHint,
-        option: QStyleOption | None = None,
-        widget: QWidget | None = None,
-        returnData: QStyleHintReturn | None = None,
-    ) -> int:
-        # typing the start of an item in an open menu goes to it ("Ex" to Export…), so a menu is
-        # quick by keyboard without a mnemonic letter on each item (A11Y-13)
-        if hint == QStyle.StyleHint.SH_Menu_KeyboardSearch:
-            return 1
-        return super().styleHint(hint, option, widget, returnData)
 
     def pixelMetric(
         self,
