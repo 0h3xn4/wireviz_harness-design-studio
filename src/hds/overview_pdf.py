@@ -32,11 +32,12 @@ lines always give the same bytes."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from hds.block_outputs import (
     DEFAULT_PAPER,
@@ -136,6 +137,14 @@ MARK_SHARE = 0.34  # the size of the letter of a class mark, in pitches
 MARK_MIN_MM = 2.0
 # the largest class mark, in pitches: larger, the frame would cover the number of the next pin
 MARK_MAX_SHARE = 0.5
+# R130 (VIS5 follow-up): the room between the frame of a class mark and the rim of another pin
+# (their strokes, 0.6 + 0.5, and a gap one can see), and how far a mark that has no room in the
+# pitch may sit beside its pin, with a leader, in pitches
+MARK_CLEAR = 1.5
+MARK_REACH = 3.0
+LEADER_WIDTH = 0.8
+MARK_STEP = 0.25  # the step of the sizes tried for the marks of a face
+MARK_LEAST = 0.75  # without a paper (no floor in mm): the smallest mark, in parts of its size
 OPEN_TEXT = "{n} wire(s) with an open end not drawn: {wires}"
 TITLE = "Connection overview"
 # the sheets of the overview PDF: those of the harness PDF (`export --pdf --paper`), landscape;
@@ -176,7 +185,9 @@ def _box(p: Place) -> list[Shape]:
     return out
 
 
-def _face(ov: Overview, p: Place, mark: float) -> list[Shape]:
+def _face(
+    ov: Overview, p: Place, mark: float, floor: float = 0.0, room: float = 0.0
+) -> list[Shape]:
     if p.face_box is None:
         return []
     fx, fy, fw, _fh = p.face_box
@@ -189,12 +200,13 @@ def _face(ov: Overview, p: Place, mark: float) -> list[Shape]:
         Text(fx, fy + 7.0, side, FACE_SIZE, INK, True),
         Text(fx, fy + 20.0, what, FACE_SIZE, MUTED),
     ]
+    # the two title lines: no mark over them
+    titles = [(fx, y - FACE_SIZE * 0.6, text_width(t, FACE_SIZE) * 1.08, FACE_SIZE * 1.2)
+              for y, t in ((fy + 7.0, side), (fy + 20.0, what))]  # fmt: skip
     left = fx + (fw - (face.width + 1) * PITCH) / 2 + PITCH / 2
-    top = fy + FACE_HEAD + PITCH / 2
-    radius = PITCH * 0.42
+    top = fy + FACE_HEAD + room + PITCH / 2
     classes = ov.pin_classes.get(p.node.id, {})
-    size = PITCH * 0.42
-    marks: list[Shape] = []
+    pins: list[_Pin] = []
     for pin in face.places:
         cx, cy = left + pin.x * PITCH, top + pin.y * PITCH
         wired = (p.node.id, pin.pin) in ov.wired
@@ -203,27 +215,210 @@ def _face(ov: Overview, p: Place, mark: float) -> list[Shape]:
         fill = colour if wired else PAPER
         # a pin with no wire and no role: a grey ring (the colour of `unknown` is for nets)
         stroke = NO_WIRE if not wired and klass == UNKNOWN else colour
-        box = (cx - radius, cy - radius, 2 * radius, 2 * radius)
-        out.append(Rect(*box, fill, stroke, 1.2, radius))
+        box = (cx - PIN_R, cy - PIN_R, 2 * PIN_R, 2 * PIN_R)
+        out.append(Rect(*box, fill, stroke, 1.2, PIN_R))
         ink = PAPER if wired else INK
-        out.append(
-            Text(cx, cy, pin.pin, size * (0.8 if len(pin.pin) > 2 else 1.0), ink, False, "middle")
-        )
-        if wired or klass != UNKNOWN:  # a hollow pin with no role: no wire, nothing to mark
-            marks += class_mark(cx + 0.36 * PITCH, cy + 0.36 * PITCH, klass, mark)
+        size = PIN_TEXT * (0.8 if len(pin.pin) > 2 else 1.0)
+        out.append(Text(cx, cy, pin.pin, size, ink, False, "middle"))
+        # a hollow pin with no role: no wire, nothing to mark
+        marked = wired or klass != UNKNOWN
+        number = (text_width(pin.pin, size) / 2 + 0.5, cap_height(size) / 2 + 0.8)
+        pins.append(_Pin(cx, cy, number, klass if marked else None))
+    marks: list[Shape] = []
+    for spot in place_marks(pins, mark, floor, titles):
+        if spot.leader is not None:
+            marks.append(Line(spot.leader, colour_of(spot.klass), LEADER_WIDTH))
+        marks += class_mark(spot.cx, spot.cy, spot.klass, spot.size)
     return out + marks  # the marks over the pins of the next row
+
+
+# ---- the places of the class marks (R130) ----------------------------------------------------
+PIN_R = PITCH * 0.42  # the radius of a pin of a face
+PIN_TEXT = PITCH * 0.42  # the size of its number
+
+
+@dataclass(frozen=True)
+class _Pin:
+    cx: float
+    cy: float
+    number: tuple[float, float]  # half the width and half the height of its number
+    klass: str | None  # the class of its mark; None: no mark
+
+
+@dataclass(frozen=True)
+class MarkSpot:
+    """Where the class mark of a pin is drawn: its centre, the size of its letter, and the
+    leader from the rim of the pin when the mark sits beside the face (None: at the pin)."""
+
+    cx: float
+    cy: float
+    size: float
+    klass: str
+    leader: tuple[tuple[float, float], tuple[float, float]] | None = None
+
+
+def mark_frame(cx: float, cy: float, klass: str, size: float) -> tuple[float, float, float, float]:
+    """The frame of a class mark centred at (cx, cy): left, top, width, height."""
+    h = size * 1.15
+    w = max(h, text_width(CLASS_MARKS[klass], size) + size * 0.45)
+    return (cx - w / 2, cy - h / 2, w, h)
+
+
+def _rect_gap(px: float, py: float, r: tuple[float, float, float, float]) -> float:
+    """The distance from the point to the rectangle (0 inside)."""
+    x, y, w, h = r
+    return math.hypot(px - min(max(px, x), x + w), py - min(max(py, y), y + h))
+
+
+def _rects_meet(a: tuple[float, float, float, float], b: tuple[float, float, float, float],
+                gap: float = 0.0) -> bool:  # fmt: skip
+    return (a[0] < b[0] + b[2] + gap and b[0] < a[0] + a[2] + gap
+            and a[1] < b[1] + b[3] + gap and b[1] < a[1] + a[3] + gap)  # fmt: skip
+
+
+def _segment_gap(px: float, py: float, a: tuple[float, float], b: tuple[float, float]) -> float:
+    """The distance from the point to the segment a-b."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = dx * dx + dy * dy
+    t = 0.0 if not length else max(0.0, min(1.0, ((px - a[0]) * dx + (py - a[1]) * dy) / length))
+    return math.hypot(px - a[0] - t * dx, py - a[1] - t * dy)
+
+
+def _segment_meets(a: tuple[float, float], b: tuple[float, float],
+                   r: tuple[float, float, float, float], gap: float) -> bool:  # fmt: skip
+    steps = max(2, int(math.hypot(b[0] - a[0], b[1] - a[1])))
+    return any(
+        _rect_gap(a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps, r) < gap
+        for k in range(steps + 1)
+    )
+
+
+def place_marks(
+    pins: Sequence[_Pin],
+    size: float,
+    floor: float = 0.0,
+    blocked: Sequence[tuple[float, float, float, float]] = (),
+) -> list[MarkSpot]:
+    """The places of the class marks of a face (R130: since the marks are at least MARK_MIN_MM
+    high, a mark at the lower right of its pin touched the rim of the next pin on a dense A4
+    face, and was read as the mark of that pin). A mark sits at its pin, in one of the four
+    corners of the pitch (lower right first), clear of every other pin, its number and the other
+    marks. All marks of a face have one size: `size`, or the largest below it at which every
+    mark has room (never below the floor, and at a pin never above MARK_MAX_SHARE of a pitch).
+    Where not every mark has room even at the floor, a mark with no room at its pin sits beside
+    the face, outwards from its pin, with a leader in the colour of its class. `blocked`: the
+    boxes (left, top, width, height) that no mark covers (the title lines of the face)."""
+    cap = PITCH * MARK_MAX_SHARE
+    centre = (
+        (sum(p.cx for p in pins) / len(pins), sum(p.cy for p in pins) / len(pins)) if pins
+        else (0.0, 0.0)
+    )  # fmt: skip
+
+    def attempt(size: float, beside: bool) -> list[MarkSpot] | None:
+        frames: list[tuple[float, float, float, float]] = list(blocked)
+        leaders: list[tuple[tuple[float, float], tuple[float, float]]] = []
+
+        def free(own: _Pin, frame: tuple[float, float, float, float], near: bool) -> bool:
+            if any(q is not own and _rect_gap(q.cx, q.cy, frame) < PIN_R + MARK_CLEAR
+                   for q in pins):  # fmt: skip
+                return False
+            nw, nh = own.number
+            if _rects_meet(frame, (own.cx - nw, own.cy - nh, 2 * nw, 2 * nh)):
+                return False
+            if not near and _rect_gap(own.cx, own.cy, frame) < PIN_R + MARK_CLEAR:
+                return False
+            if any(_rects_meet(frame, f, 1.0) for f in frames):
+                return False
+            return not any(_segment_meets(*seg, frame, 1.0) for seg in leaders)
+
+        out: list[MarkSpot] = []
+        for pin in pins:
+            if pin.klass is None:
+                continue
+            spot = _at_pin(pin, pin.klass, size, free) if size <= cap else None
+            if spot is None:
+                if not beside:
+                    return None
+                spot = _beside(pin, pin.klass, size, centre, pins, free, frames)
+            frames.append(mark_frame(spot.cx, spot.cy, pin.klass, spot.size))
+            if spot.leader is not None:
+                leaders.append(spot.leader)
+            out.append(spot)
+        return out
+
+    # one size for the whole face: the largest from `size` down to the floor, in steps of
+    # MARK_STEP, at which every mark has room at its pin
+    lowest = floor if floor > 0 else size * MARK_LEAST  # without a paper: no floor in mm
+    tries = [size - k * MARK_STEP for k in range(int((size - lowest) / MARK_STEP) + 1)]
+    for s in dict.fromkeys([*tries, lowest]):
+        if 0 < s <= cap and lowest <= s and (got := attempt(s, False)) is not None:
+            return got
+    beside = attempt(lowest, True)  # the rest beside the face, at the least size
+    assert beside is not None
+    return beside
+
+
+def _at_pin(pin: _Pin, klass: str, size: float, free: Any) -> MarkSpot | None:
+    """The mark in a corner of the pitch of `pin`, touching its rim, or None."""
+    for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+        for step in range(0, 13):  # from inside the rim outwards, half a unit each
+            d = 0.28 * PITCH + step * 0.5
+            cx, cy = pin.cx + sx * d, pin.cy + sy * d
+            frame = mark_frame(cx, cy, klass, size)
+            if _rect_gap(pin.cx, pin.cy, frame) > PIN_R + MARK_CLEAR:
+                break  # no longer at its pin
+            if free(pin, frame, True):
+                return MarkSpot(cx, cy, size, klass)
+    return None
+
+
+def _beside(pin: _Pin, klass: str, size: float, centre: tuple[float, float],
+            pins: Sequence[_Pin], free: Any,
+            frames: list[tuple[float, float, float, float]]) -> MarkSpot:  # fmt: skip
+    """The mark beside the face, outwards from `pin`, with a leader from its rim."""
+    out_angle = math.atan2(pin.cy - centre[1], pin.cx - centre[0])
+    if math.isclose(pin.cx, centre[0]) and math.isclose(pin.cy, centre[1]):
+        out_angle = math.pi / 4
+
+    def off(a: float) -> float:
+        return abs(math.remainder(a - out_angle, 2 * math.pi))
+
+    angles = sorted((k * math.pi / 8 for k in range(16)), key=off)
+    outwards = [a for a in angles if off(a) <= math.pi / 2 + 1e-9]
+    reach = MARK_REACH * PITCH
+    # outwards first (the shortest leader there), then any way (the shortest leader)
+    for group in (outwards, angles):
+        for step in range(int(reach)):
+            d = PIN_R + MARK_CLEAR + size * 0.6 + step
+            for a in group:
+                ux, uy = math.cos(a), math.sin(a)
+                cx, cy = pin.cx + ux * d, pin.cy + uy * d
+                frame = mark_frame(cx, cy, klass, size)
+                if not free(pin, frame, False):
+                    continue
+                start = (pin.cx + ux * PIN_R, pin.cy + uy * PIN_R)
+                end = (min(max(start[0], frame[0]), frame[0] + frame[2]),
+                       min(max(start[1], frame[1]), frame[1] + frame[3]))  # fmt: skip
+                if any(
+                    _segment_gap(q.cx, q.cy, start, end) < PIN_R + LEADER_WIDTH
+                    for q in pins if q is not pin
+                ) or any(_segment_meets(start, end, f, 0.5) for f in frames):  # fmt: skip
+                    continue
+                return MarkSpot(cx, cy, size, klass, (start, end))
+    # no room within reach (not on any face of the examples): straight out at the reach
+    ux, uy = math.cos(out_angle), math.sin(out_angle)
+    cx, cy = pin.cx + ux * reach, pin.cy + uy * reach
+    return MarkSpot(cx, cy, size, klass, ((pin.cx + ux * PIN_R, pin.cy + uy * PIN_R), (cx, cy)))
 
 
 def class_mark(cx: float, cy: float, klass: str, size: float = PITCH * MARK_SHARE) -> list[Shape]:
     """The class mark of a pin (A11Y-04): its letter (`CLASS_MARKS`: P, R, S, SH, ?) on paper in
     a small frame of the class colour, centred at (cx, cy), at the lower right of the pin.
     `size`: the size of the letter (`mark_size` on a page)."""
-    letter = CLASS_MARKS[klass]
-    h = size * 1.15
-    w = max(h, text_width(letter, size) + size * 0.45)
+    x, y, w, h = mark_frame(cx, cy, klass, size)
     return [
-        Rect(cx - w / 2, cy - h / 2, w, h, PAPER, colour_of(klass), 1.0, h * 0.25),
-        Text(cx, cy, letter, size, INK, True, "middle"),
+        Rect(x, y, w, h, PAPER, colour_of(klass), 1.0, h * 0.25),
+        Text(cx, cy, CLASS_MARKS[klass], size, INK, True, "middle"),
     ]
 
 
@@ -231,8 +426,13 @@ def mark_size(scale: float) -> float:
     """The size of the class mark letters on a page printed at `scale` pixels per canvas unit
     (PDF_DPI): as drawn on screen (MARK_SHARE of a pitch), larger where their capitals would
     print lower than MARK_MIN_MM, up to MARK_MAX_SHARE of a pitch (visual audit 5 VIS5-15)."""
-    need = MARK_MIN_MM / 25.4 * PDF_DPI / (scale * cap_height(1.0))
-    return min(max(PITCH * MARK_SHARE, need), PITCH * MARK_MAX_SHARE)
+    return min(max(PITCH * MARK_SHARE, mark_floor(scale)), PITCH * MARK_MAX_SHARE)
+
+
+def mark_floor(scale: float) -> float:
+    """The size of a class mark letter whose capitals print MARK_MIN_MM high at `scale` (R130:
+    a mark is never drawn smaller; one with no room at its pin goes beside the face)."""
+    return MARK_MIN_MM / 25.4 * PDF_DPI / (scale * cap_height(1.0))
 
 
 def _legend(ov: Overview, top: float, width: float) -> tuple[list[Shape], float]:
@@ -278,13 +478,14 @@ def legend_height(ov: Overview, width: float) -> float:
     return bottom + MARGIN
 
 
-def page_layout(ov: Overview, aspect: float | None = None) -> Layout:
+def page_layout(ov: Overview, aspect: float | None = None, marks: bool = False) -> Layout:
     """The layout of `ov` with its pin faces. `aspect`: the shape of the page that the layout
-    fills (`page_aspect`), with the room of the legend as it is drawn (VIS4-07)."""
-    lay = layout(ov, faces=True, aspect=aspect)
+    fills (`page_aspect`), with the room of the legend as it is drawn (VIS4-07). `marks`: room
+    above and under the pins of each face for the class marks beside it (R130)."""
+    lay = layout(ov, faces=True, aspect=aspect, marks=marks)
     room = legend_height(ov, lay.width)
     if aspect and abs(room - LEGEND_ROOM) > 1.0:
-        lay = layout(ov, faces=True, aspect=aspect, room=room)
+        lay = layout(ov, faces=True, aspect=aspect, room=room, marks=marks)
     return lay
 
 
@@ -293,9 +494,11 @@ def overview_drawing(
     lay: Layout | None = None,
     aspect: float | None = None,
     mark: float = PITCH * MARK_SHARE,
+    floor: float = 0.0,
 ) -> Drawing:
     """The shapes of the overview with the pin faces and the legend (the page of the PDF).
-    `aspect`: see `page_layout`; `mark`: the size of the class mark letters (`mark_size`)."""
+    `aspect`: see `page_layout`; `mark`: the size of the class mark letters (`mark_size`);
+    `floor`: the least size of a letter (`mark_floor`; `place_marks`)."""
     if lay is None:
         lay = page_layout(ov, aspect)
     shapes: list[Shape] = []
@@ -306,7 +509,7 @@ def overview_drawing(
         )
     for p in lay.places:
         shapes += _box(p)
-        shapes += _face(ov, p, mark)
+        shapes += _face(ov, p, mark, floor, lay.mark_room)
     # the labels: every background first, then every text, so that the background of the
     # signals under a label never covers the tails of its letters (VIS4-06: "1 x oower")
     texts: list[Shape] = []
@@ -336,13 +539,20 @@ def page_drawing(
     (`mark_size`; the marks do not change the size of the drawing)."""
     if paper not in OVERVIEW_PAPERS:
         raise ValueError(f"{paper}: the paper is one of {', '.join(OVERVIEW_PAPERS)}.")
-    lay = page_layout(ov, page_aspect(paper))
-    d = overview_drawing(ov, lay)
-    scale = fit_scale(d, paper, heading, OVERVIEW_PAPERS)
-    size = mark_size(scale)
-    if size != PITCH * MARK_SHARE:
-        d = overview_drawing(ov, lay, mark=size)
+    for marks in (False, True):
+        lay = page_layout(ov, page_aspect(paper), marks)
+        d = overview_drawing(ov, lay)
+        scale = fit_scale(d, paper, heading, OVERVIEW_PAPERS)
+        d = overview_drawing(ov, lay, mark=mark_size(scale), floor=mark_floor(scale))
+        # a class mark with no room at its pin sits beside the face (R130): then the faces get
+        # room above and under their pins, and the page is laid out once more
+        if not any(_is_leader(s) for s in d.shapes):
+            break
     return d, scale
+
+
+def _is_leader(s: Shape) -> bool:
+    return isinstance(s, Line) and len(s.points) == 2 and s.width == LEADER_WIDTH and not s.key
 
 
 def overview_heading(
@@ -427,11 +637,15 @@ __all__ = [
     "OVERVIEW_PAPERS",
     "OverviewPdf",
     "MARK_MIN_MM",
+    "MarkSpot",
     "class_mark",
     "colour_of",
     "label_back",
     "legend_height",
+    "mark_floor",
+    "mark_frame",
     "mark_size",
+    "place_marks",
     "page_aspect",
     "overview_drawing",
     "page_drawing",

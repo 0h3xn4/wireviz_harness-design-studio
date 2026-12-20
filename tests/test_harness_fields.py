@@ -242,17 +242,19 @@ def test_the_status_table_has_a_column_per_field(folder: Path, tmp_path: Path) -
     # the fields go before Note; Sub-Version stays the last column (HF7-22)
     assert status.columns == (*COLUMNS[:-2], *heads, "Note", "Sub-Version")
     link, other = status.rows
-    assert link.field_cells(status.fields) == ("SN-0042", "", "412.5 g")
+    # the unit once, in the heading: "Mass measured [g]" over "412.5" (R130, as VIS5-19)
+    assert link.field_cells(status.fields) == ("SN-0042", "", "412.5")
     assert other.has_fields == ("Serial number", "Mass measured")  # FM has no Test house
     text_out = status.to_text()
-    assert "Serial number" in text_out and "SN-0042" in text_out and "412.5 g" in text_out
+    assert "Serial number" in text_out and "SN-0042" in text_out and "412.5" in text_out
+    assert "412.5 g" not in text_out
     data = json.loads(status.json())
     assert data["harnesses"][0]["fields"] == {"Serial number": "SN-0042", "Mass measured": 412.5}
     assert "fields" not in data["harnesses"][1]
     write_status(status, tmp_path / "s.csv")
     rows = list(csv.reader(io.StringIO((tmp_path / "s.csv").read_text(encoding="utf-8"))))
     assert rows[0][-5:] == [*heads, "Note", "Sub-Version"]
-    assert rows[1][-5:-2] == ["SN-0042", "", "412.5 g"]
+    assert rows[1][-5:-2] == ["SN-0042", "", "412.5"]
     # the .ods asks for a value only where the kind of the harness has the field
     cells = cells_of(status_ods(status), "Status")
     first = len(COLUMNS) - 1  # 1-based column of the first field (before Note, Sub-Version)
@@ -260,7 +262,7 @@ def test_the_status_table_has_a_column_per_field(folder: Path, tmp_path: Path) -
     head_row = next(r for r in range(1, 6) if text(cells, f"A{r}") == "Harness")
     link_row, other_row = head_row + 1, head_row + 2
     assert [text(cells, f"{c}{head_row}") for c in col] == heads
-    assert [text(cells, f"{c}{link_row}") for c in col] == ["SN-0042", TO_FILL, "412.5 g"]
+    assert [text(cells, f"{c}{link_row}") for c in col] == ["SN-0042", TO_FILL, "412.5"]
     # a field its kind does not have reads "-", as any value not given (VIS6-17)
     assert [text(cells, f"{c}{other_row}") for c in col] == [TO_FILL, "-", TO_FILL]
 
@@ -277,6 +279,8 @@ def test_the_project_report_lists_the_fields_in_its_status_sheet(folder: Path) -
     rows = [[c.value if c is not None else "" for c in r] for r in sheet.rows]
     head = next(r for r in rows if r and r[0] == "Harness")
     assert "Serial number" in head and "Mass measured [g]" in head
+    link = rows[rows.index(head) + 1]
+    assert link[head.index("Mass measured [g]")] == "412.5"  # the unit once (R130)
 
 
 def test_the_plan_cover_lists_the_fields_of_the_kind(folder: Path, tmp_path: Path) -> None:

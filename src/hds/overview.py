@@ -130,6 +130,10 @@ PORT_GAP = 32.0  # between the lines that leave one side of a box (a label and i
 JOINT_GAP = 14.0  # between the lines that leave one side of a joint
 JOINT_MIN_R = 12.0
 JOINT_HEAD = 18.0  # the name of a joint above its circle
+# a line runs straight into a joint when the port at its other end lies at least this far inside
+# the circle, the width of a line (R130: before 3 units, and W201 stepped 10.5 units just before
+# S1 of radius 12)
+JOINT_ENTER = 1.5
 NODE_GAP = 30.0  # between two nodes of a column
 LABEL_PAD = 10.0  # between a box and the label of a line
 CHANNEL_GAP = 12.0  # between two vertical runs in one gap
@@ -139,6 +143,9 @@ ITEM_R = 9.0  # the circle of the item number
 PITCH = 22.0  # between two pins of a face
 FACE_GAP = 24.0  # between a box and its pin face
 FACE_HEAD = 36.0  # the two title lines of a face
+# room above and under the pins of a face in the PDF (layout `marks`), for the class marks that
+# have no room in the pitch and sit beside the face (R130)
+FACE_MARK_ROOM = 0.7 * PITCH
 MAX_STRETCH = 2.5  # the most that the room between lines grows to fill a page
 FILL_ROUNDS = 6  # the most layouts tried to give a picture the shape of its page
 LEGEND_ROOM = 90.0  # the legend under the picture, when it is fitted to a page
@@ -513,6 +520,7 @@ class Layout:
     routes: tuple[Route, ...]
     width: float
     height: float
+    mark_room: float = 0.0  # above and under the pins of each face (FACE_MARK_ROOM or 0)
 
     def place_of(self, nid: str) -> Place | None:
         return next((p for p in self.places if p.node.id == nid), None)
@@ -638,9 +646,11 @@ class _Builder:
         stretch: float = 1.0,
         below: bool = False,
         room: float = LEGEND_ROOM,
+        marks: bool = False,
     ) -> None:
         self.ov, self.faces, self.aspect = ov, faces, aspect
         self.below, self.room = below, room
+        self.mark_room = FACE_MARK_ROOM if marks else 0.0
         self.port_gap, self.node_gap = PORT_GAP * stretch, NODE_GAP * stretch
         cols = [[n for n in ov.nodes if n.side == s] for s in (NEAR, MIDDLE, FAR)]
         self.cols = [c for c in cols if c]
@@ -693,7 +703,7 @@ class _Builder:
         titles = face_title(n)
         size.face = face
         size.fw = max((face.width + 1) * PITCH, *(text_width(t, FACE_SIZE) for t in titles))
-        size.fh = FACE_HEAD + (face.height + 1) * PITCH
+        size.fh = FACE_HEAD + 2 * self.mark_room + (face.height + 1) * PITCH
         return size
 
     def stack(self) -> None:
@@ -795,7 +805,7 @@ class _Builder:
                 if self.nodes[g.b if e[1] == 0 else g.a].joint:
                     continue
                 want = self.port_y[e[0], 1 - e[1]]
-                if abs(want - cy) > r - 3.0 or abs(want - self.port_y[e]) >= JOINT_GAP:
+                if abs(want - cy) > r - JOINT_ENTER or abs(want - self.port_y[e]) >= JOINT_GAP:
                     continue
                 lo = self.port_y[here[i - 1]] + JOINT_GAP / 2 if i else -math.inf
                 hi = self.port_y[here[i + 1]] - JOINT_GAP / 2 if i + 1 < len(here) else math.inf
@@ -1012,7 +1022,8 @@ class _Builder:
             for p in places
         ]
         bottoms += [p.lane_y[0] for p in plans if p.lane_y]
-        return Layout(ov, places, routes, self.width, max(bottoms, default=0.0) + MARGIN)
+        height = max(bottoms, default=0.0) + MARGIN
+        return Layout(ov, places, routes, self.width, height, self.mark_room)
 
 
 def _simplified(points: list[tuple[float, float]]) -> tuple[tuple[float, float], ...]:
@@ -1033,7 +1044,11 @@ def _simplified(points: list[tuple[float, float]]) -> tuple[tuple[float, float],
 
 
 def layout(
-    ov: Overview, faces: bool = False, aspect: float | None = None, room: float = LEGEND_ROOM
+    ov: Overview,
+    faces: bool = False,
+    aspect: float | None = None,
+    room: float = LEGEND_ROOM,
+    marks: bool = False,
 ) -> Layout:
     """The places of the overview (see the module text). `faces`: room for the pin face of each
     connector (the PDF); the Workbench shows the face in the Inspector. `aspect`: the width over
@@ -1042,12 +1057,13 @@ def layout(
     its width and left a third of the sheet empty): a picture that is wider than the page gets
     more room between its lines and boxes (at most MAX_STRETCH times) until it has the shape of
     the page, and one that is taller gets wider gaps between its columns. With faces, the faces
-    sit beside their boxes or under them, whichever lets the picture be printed larger."""
+    sit beside their boxes or under them, whichever lets the picture be printed larger. `marks`:
+    room above and under the pins of each face for class marks beside the face (R130)."""
     if not aspect:
-        return _Builder(ov, faces).build()
+        return _Builder(ov, faces, marks=marks).build()
     best: tuple[float, Layout] | None = None
     for below in (False, True) if faces else (False,):
-        lay = _filled(ov, faces, aspect, below, room)
+        lay = _filled(ov, faces, aspect, below, room, marks)
         scale = min(aspect / lay.width, 1.0 / (lay.height + room))  # the size on the page
         if best is None or scale > best[0] * 1.01:
             best = (scale, lay)
@@ -1055,16 +1071,18 @@ def layout(
     return best[1]
 
 
-def _filled(ov: Overview, faces: bool, aspect: float, below: bool, room: float) -> Layout:
+def _filled(
+    ov: Overview, faces: bool, aspect: float, below: bool, room: float, marks: bool = False
+) -> Layout:
     """The layout with more room between lines and boxes until it has the shape of the page."""
     stretch = 1.0
-    lay = _Builder(ov, faces, aspect, stretch, below, room).build()
+    lay = _Builder(ov, faces, aspect, stretch, below, room, marks).build()
     for _ in range(FILL_ROUNDS):
         ratio = lay.width / (lay.height + room)
         if ratio <= aspect * 1.02 or stretch >= MAX_STRETCH:
             break
         stretch = min(stretch * ratio / aspect, MAX_STRETCH)
-        lay = _Builder(ov, faces, aspect, stretch, below, room).build()
+        lay = _Builder(ov, faces, aspect, stretch, below, room, marks).build()
     return lay
 
 
@@ -1076,6 +1094,7 @@ def label_width(g: WireGroup) -> float:
 __all__ = [
     "CLASSES",
     "CLASS_MARKS",
+    "FACE_MARK_ROOM",
     "CLASS_WORDS",
     "FAR",
     "INSERT_UNKNOWN",
