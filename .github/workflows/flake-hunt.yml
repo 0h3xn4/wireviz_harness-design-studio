@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        which: [old, new]
+        which: [new, newhf4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     env:
@@ -41,11 +41,12 @@ jobs:
           python -m pip install -c packaging/constraints.txt -e ".[dev,gui]" pytest-repeat
       - name: Rounds
         run: |
-          if [ "${{ matrix.which }}" = old ]; then
-            files="tests/gui/test_zz_old_a11y_focus.py tests/gui/test_zz_old_hf4_typed.py"
+          if [ "${{ matrix.which }}" = newhf4 ]; then
+            files="tests/gui/test_hf4_typed_work_gui.py"
           else
             files="tests/gui/test_a11y_keyboard_focus.py tests/gui/test_hf4_typed_work_gui.py"
           fi
-          python -m pytest -n 4 --count 16 -p no:randomly -q $files 2>&1 | tee out.txt | tail -40 || true
-          grep -E "passed|failed" out.txt | tail -1
+          python -X faulthandler -m pytest -n 4 --count 16 -p no:randomly -q -rA $files > out.txt 2>&1 || true
+          grep -E "[0-9]+ (passed|failed)" out.txt | tail -1
+          grep -n -i -E "crash|fatal|exception|Current thread|File \"" out.txt | head -150 || true
           grep -E "^FAILED" out.txt | sed 's/\[.*//' | sort | uniq -c || true
