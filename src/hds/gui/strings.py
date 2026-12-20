@@ -161,7 +161,7 @@ TABS_NAME: Final = "Work area"  # the tab widget itself, a focus stop of its own
 EMPTY_CHOICE: Final = "None"  # how a screen reader reads the empty choice of a combo box
 CANVAS: Final = "Harness canvas"
 #: The accessible description of the canvas: what it shows.
-CANVAS_CONTENT: Final = "{connectors} connectors, {splices} splices and {wires} wires."
+CANVAS_CONTENT: Final = "{connectors}, {splices} and {wires}."  # counts by `plural`
 CANVAS_EMPTY: Final = "The harness is empty."
 CANVAS_FILTERED: Final = " Show: {what}."
 # what is selected, in front of the accessible description of the canvas (A11Y-03, R109)
@@ -1052,7 +1052,8 @@ PIN_TABLE_TIP: Final = "Edit the pin labels and the pin data in a table. Paste f
 # the WireViz metadata of the harness (in the .yml file), shown when nothing is selected
 METADATA_HEADING: Final = "WireViz metadata (in the .yml file)"
 METADATA_TIP: Final = (
-    "WireViz writes these values into its HTML page. Type them; none is filled in."
+    "WireViz writes these values into its HTML page. The Workbench fills in none of them: "
+    "type them."
 )
 TEMPLATE_TIP: Final = "The HTML template of WireViz. Empty: simple."
 SHEETSIZE_TIP: Final = "The sheet size of the template din-6771."
@@ -1195,7 +1196,7 @@ MANUAL_MISSING: Final = (
     "The pages of the manual are not installed ({folder}). The PDF documents of the "
     "installer packages hold the same text."
 )
-ABOUT_TITLE: Final = "About hds"
+ABOUT_TITLE: Final = "About Harness Design Studio"
 ABOUT: Final = (
     "Harness Design Studio {version}\n"
     "WireViz {wireviz}\n\n"
@@ -2544,7 +2545,7 @@ OVERVIEW_ITEM_TIP: Final = (
     "Item {n}: the row of used Connectors on the harness sheet of the plan, not the BOM Id of "
     "the PDF for print"
 )
-OVERVIEW_SHOWN: Final = "Connection overview: click a line to select its wires"
+OVERVIEW_SHOWN: Final = "Connection overview: Enter or a click on a line selects its wires"
 OVERVIEW_HIDDEN: Final = "Wire canvas"
 EXPORT_OVERVIEW: Final = "Connection overview (PDF)"
 EXPORT_OVERVIEW_TIP: Final = (
@@ -3738,7 +3739,7 @@ SYS_CANVAS_LINK: Final = "{name} ({a} to {b})"
 # a link with an end inside a folded subsystem: its line goes to the box of the fold (VIS6-05)
 SYS_CANVAS_LINK_FOLDED: Final = "{name} ({a} to {b}; {end} is inside the folded {fold})"
 SYS_CANVAS_SELECTED_MANY: Final = "{n} items selected. "
-SYS_CANVAS_CONTENT: Final = "{blocks} blocks, {subsystems} subsystems and {links} links."
+SYS_CANVAS_CONTENT: Final = "{blocks}, {subsystems} and {links}."  # counts by `plural`
 SYS_CANVAS_EMPTY: Final = "The block diagram is empty."
 SYS_CANVAS_KEYS: Final = (
     " Tab walks the blocks, then the links, and moves on after the last one; Ctrl+Space keeps "

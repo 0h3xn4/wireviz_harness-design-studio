@@ -73,6 +73,8 @@ def test_the_overview_opens_at_the_selection_with_no_ring(qtbot: Any, store: Doc
     order = view.walk_order()
     assert order[0] == "node:OBC_J1" and "node:PCDU_J2" in order
     store.select([conn_id("PCDU_J2")])
+    messages: list[str] = []
+    store.message.connect(messages.append)
     view.setFocus(Qt.FocusReason.OtherFocusReason)  # as View > Connection overview gives it
     qtbot.waitUntil(view.hasFocus)
     assert view.focus_ring is None  # no dashed ring on another box than the selected one
@@ -80,7 +82,7 @@ def test_the_overview_opens_at_the_selection_with_no_ring(qtbot: Any, store: Doc
     qtbot.keyClick(view, Qt.Key.Key_Tab)  # the first Tab: the ring on PCDU_J2 (not "2 of 6")
     assert view.current == "node:PCDU_J2" and view.focus_ring is not None
     at = order.index("node:PCDU_J2") + 1
-    assert f"({at} of {len(order)})" in view.accessibleDescription()
+    assert f"({at} of {len(order)})" in messages[-1]
     qtbot.keyClick(view, Qt.Key.Key_Up)  # the next key walks on from it
     assert view.current == order[at - 2] and view.focus_ring is not None
 

@@ -341,7 +341,7 @@ def test_add_solder_joint_shows_its_pins_and_is_one_undo_step(
     assert {p for p, _ in block.dots} == {"IN1", "IN2", "IN3", "IN4", "OUT"}
     assert not [c for c in block.rows.childItems() if isinstance(c, AddPinItem)]
     assert not _overlaps(window, [cid])
-    assert "1 splices" in window.canvas.accessibleDescription()
+    assert ", 1 splice and " in window.canvas._content_words()
     _check_pure(tmp_path, store.doc)
     store.undo_stack.undo()
     assert cid not in store.doc.connectors

@@ -395,12 +395,12 @@ def test_the_selection_is_named_and_announced(
     _press(win, Qt.Key.Key_Tab)
     first = _order(win)[0]
     text = win.canvas.accessibleDescription()
-    assert text.startswith(S.CANVAS_SELECTED.format(what=f"connector {first}"))
+    assert text == S.CANVAS_SELECTED.format(what=f"connector {first}").strip()  # A11Y2-01
     assert len(sent) == 1 and sent[0].type() == QAccessible.Event.DescriptionChanged
     win.store.select([f"conn:{JOINTS[0]}"])
     assert f"splice or joint {JOINTS[0]}" in win.canvas.accessibleDescription()
     win.store.select(["conn:EX_CAP", "conn:EX_PWR"])
-    assert win.canvas.accessibleDescription().startswith("2 connectors selected. ")
+    assert win.canvas.accessibleDescription() == "2 connectors selected."
     win.store.select([])
     assert win.canvas.accessibleDescription() == win.canvas._content_words()
     assert len(sent) == 4
