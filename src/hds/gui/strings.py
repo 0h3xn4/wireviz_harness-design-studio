@@ -2412,6 +2412,7 @@ REQS_ID_FIRST: Final = "Type the requirement ID first."
 REQS_SAVED: Final = "Saved: {n} requirements in {file}."
 REQS_SAVED_ONE: Final = "Saved: 1 requirement in {file}."
 REQS_NOT_SAVED: Final = "Nothing changed: {error}"
+REQS_CARRY_CANCELLED: Final = "Cancelled: {rid} keeps its ID; nothing was written."
 REQS_UNREADABLE: Final = (
     "{error} Correct the file in a text editor or a spreadsheet, then open this window again. "
     "Nothing is written while the file cannot be read."
@@ -2719,12 +2720,18 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "select_all": ("Select all", ""),
     "next_block": (
         "Next block",
-        "Select the next block, top to bottom and left to right (Enter: to its Properties, Esc: "
-        "back to the diagram; the arrow keys move the selection, Shift+arrow five steps)",
+        "Select the next block, top to bottom and left to right, then the links (Enter: to its "
+        "Properties, Esc: back to the diagram; the arrow keys move the selection, Shift+arrow "
+        "five steps)",
     ),
     "previous_block": (
         "Previous block",
-        "Select the block before, in the same order as Next block",
+        "Select the block or link before, in the same order as Next block",
+    ),
+    "keep_selected": (
+        "Keep in selection",
+        "Keep the block or link that Tab walked to selected, so that the next Tab adds the next "
+        "one (two blocks to link, two links to pair, blocks to align); again: take it out",
     ),
     "align_left": ("Align left", "Give the selected blocks the left edge of the leftmost"),
     "align_top": ("Align top", "Give the selected blocks the top edge of the highest"),
@@ -3047,10 +3054,27 @@ BLK_NUDGE_LEFT: Final = "{n} left"
 BLK_NUDGE_UP: Final = "{n} up"
 BLK_NUDGE_DOWN: Final = "{n} down"
 BLK_NUDGE_BACK: Final = "back where it was"
-BLK_WALKED: Final = "{name} ({at} of {of}): Enter edits it, the arrow keys move it."
+BLK_WALKED: Final = (
+    "{name} ({at} of {of}): Enter edits it, the arrow keys move it, Ctrl+Space keeps it selected "
+    "for the next one."
+)
+BLK_WALKED_LINK: Final = (
+    "Link {name} ({at} of {of}): Enter edits it, Ctrl+Space keeps it selected for the next one."
+)
+# Tab after Ctrl+Space (HF7-11): the walked item joins the kept ones
+BLK_WALKED_WITH: Final = (
+    "{name} ({at} of {of}), {n} selected: Ctrl+Space keeps it too, Tab goes on without it."
+)
+BLK_KEPT: Final = (
+    "{name} stays selected ({n} selected): Tab to the next block or link and it is added."
+)
+BLK_UNKEPT: Final = "{name} is no longer selected ({n} selected)."
+BLK_KEEP_NONE: Final = (
+    "Nothing to keep: Tab to a block or a link first, then Ctrl+Space keeps it selected."
+)
 BLK_LINK_SELECTED_WHY: Final = (
-    "Select exactly two blocks to link them, the first one first (Ctrl+click adds the second);"
-    " now {selected} selected."
+    "Select exactly two blocks to link them, the first one first (Ctrl+click adds the second; by"
+    " keyboard: Tab to the first, Ctrl+Space, Tab to the second); now {selected} selected."
 )
 BLK_UNDO_RESIZE: Final = "Resize {name}"
 BLK_UNDO_DELETE: Final = "Delete {n} items"
@@ -3282,7 +3306,10 @@ BLK_REDUNDANT_TIP: Final = (
 )
 BLK_REDUNDANT_NONE: Final = "none"
 BLK_REDUNDANT_ALSO: Final = "Also redundant with: {ids}"
-BLK_REDUNDANT_SELECT: Final = "Select two links to mark them as a redundant pair."
+BLK_REDUNDANT_SELECT: Final = (
+    "Select two links to mark them as a redundant pair (Ctrl+click adds the second; by keyboard:"
+    " Tab to the first link, Ctrl+Space, Tab to the second)."
+)
 BLK_UNPAIR_SELECT: Final = "Select links of a redundant pair to take it apart."
 BLK_UNDO_REDUNDANT: Final = "Mark {a} and {b} as a redundant pair"
 BLK_UNDO_UNPAIR: Final = "Take the redundant pairs of {ids} apart"
@@ -3677,15 +3704,16 @@ SYS_CANVAS_SELECTED_MANY: Final = "{n} items selected. "
 SYS_CANVAS_CONTENT: Final = "{blocks} blocks, {subsystems} subsystems and {links} links."
 SYS_CANVAS_EMPTY: Final = "The block diagram is empty."
 SYS_CANVAS_KEYS: Final = (
-    " Tab walks the blocks and moves on after the last one, Enter edits, the arrow keys move."
+    " Tab walks the blocks, then the links, and moves on after the last one; Ctrl+Space keeps "
+    "the walked item selected for the next one; Enter edits, the arrow keys move."
 )
 SYS_LEFT_LAST: Final = (
-    "{name} is the last block: Tab moved on from the canvas. Shift+Tab comes back; Esc, then Tab "
-    "starts again at the first."
+    "{name} is the last block or link: Tab moved on from the canvas. Shift+Tab comes back; Esc, "
+    "then Tab starts again at the first."
 )
 SYS_LEFT_FIRST: Final = (
     "{name} is the first block: Shift+Tab moved on from the canvas. Tab comes back; Esc, then "
-    "Shift+Tab starts again at the last."
+    "Shift+Tab starts again at the end."
 )
 SYS_CHOOSE: Final = "Open project…"
 SYS_CREATE: Final = "Create diagram"
@@ -3937,6 +3965,7 @@ CARRY_GO: Final = "Change them too"
 CARRY_ONLY: Final = "Only here"
 CARRY_DONE: Final = "{files} changed too (each has a .bak copy)."
 CARRY_KEPT: Final = "Only here: {files} still name {old}."
+CARRY_CANCELLED: Final = "Cancelled: {old} keeps its name; nothing was written."
 CARRY_ON_SAVE: Final = "{files} change too when you save {name}."
 CARRY_UNDONE: Final = "Undo: {old} again in {files}."
 CARRY_LEFT: Final = (

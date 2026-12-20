@@ -27,8 +27,10 @@ the diagram are what the person sees.
   meaning in a field of the Properties: the arrow keys move the selected blocks and frames by
   one grid step, Shift+arrow by five (`nudge_requested`; the window makes a run of presses one
   undo step and writes it once when the keys stop, `nudge_ended`); with nothing to move they
-  scroll, as before. Tab and Shift+Tab select the next and the previous block in reading order
-  (`walk`, through the actions of the window); Enter moves the focus to the Properties
+  scroll, as before. Tab and Shift+Tab select the next and the previous block in reading order,
+  then the links (`walk`, through the actions of the window); Ctrl+Space keeps the walked item
+  in the selection, so the next Tab adds the next one to it (`keep_walked`, HF7-11: two blocks
+  to link, two links to pair, blocks to align); Enter moves the focus to the Properties
   (`properties_requested`). The key of Link selected blocks with a selection that is not two
   blocks says in the status bar what to select (the menu entry is greyed then).
 - **Ports** (`hds.block_ports`, given with `show_diagram`): the box connectors of a block, drawn
@@ -303,6 +305,11 @@ class BlockCanvas(QGraphicsView):
         # the changes since a revision outlined as in the exported picture (VIS3-07); None: none
         self.marks: ChangeMarks | None = None
         self.selected: list[str] = []
+        # the keyboard selection (HF7-11): the item that Tab walked to last (`walk`) and the
+        # items that Ctrl+Space kept in the selection (`keep_walked`); both go when the
+        # selection changes in another way (a click, Esc, Go to, an edit)
+        self.walked: str | None = None
+        self.kept: list[str] = []
         self.link_mode = False
         # False: the System tab of the Workbench: no move, resize or new block; a drag from a
         # block to another one still asks for a link (`link_requested`)
@@ -704,7 +711,10 @@ class BlockCanvas(QGraphicsView):
 
     # ---- selection -------------------------------------------------------------------------
     def select(self, keys: list[str], emit: bool = True) -> None:
-        self.selected = list(dict.fromkeys(keys))
+        chosen = list(dict.fromkeys(keys))
+        if chosen != self.selected:  # another selection: the keyboard starts again (HF7-11)
+            self.walked, self.kept = None, []
+        self.selected = chosen
         for item in self.overlay:
             self.scene().removeItem(item)
         self.overlay = []
@@ -1306,34 +1316,75 @@ class BlockCanvas(QGraphicsView):
     }
 
     def walk_order(self) -> list[str]:
-        """The keys that Tab walks: the drawn blocks (and folded frames) in reading order."""
+        """The keys that Tab walks: the drawn blocks (and folded frames) in reading order, then
+        the drawn links in the order of the diagram (HF7-11)."""
         out = []
         for name in block_edit.reading_order(self.diagram):
             kind = "block" if self.diagram.block(name) is not None else "subsystem"
             out.append(f"{kind}:{name}")
-        return out
+        links = [f"interface:{i.id}" for i in self.diagram.interfaces]
+        return out + [k for k in links if self.has(k)]
+
+    def walk_name(self, key: str) -> str:
+        """The name of a walked item for the status bar: a block by its name, a link by its
+        name and its two ends ("28 V power (OBC to PCDU)")."""
+        link = self.diagram.interface(name_of(key)) if kind_of(key) == "interface" else None
+        if link is None:
+            return name_of(key)
+        return S.SYS_CANVAS_LINK.format(
+            name=link.name or link.id, a=link.from_block, b=link.to_block
+        )
 
     def walk(self, back: bool = False) -> str | None:
-        """Select the next block in reading order (`back`: the previous one), from the last
-        selected one, and bring it into view; with none selected the first (`back`: the last).
-        After the last block (before the first) the focus moves on from the canvas, as on the
-        Harness tab, so that Tab never traps the keyboard (A11Y-05). Returns its key (None: the
-        diagram has no block, or the focus moved on)."""
+        """Select the next block in reading order (`back`: the previous one), then the links,
+        from the item walked to last (else the last selected one), and bring it into view; with
+        none selected the first (`back`: the last). The items kept with Ctrl+Space stay selected
+        with it (`keep_walked`). After the last item (before the first) the focus moves on from
+        the canvas, as on the Harness tab, so that Tab never traps the keyboard (A11Y-05).
+        Returns its key (None: the diagram has no block, or the focus moved on)."""
         order = self.walk_order()
-        at = [order.index(k) for k in self.selected if k in order]
+        here = [self.walked] if self.walked in order else self.selected
+        at = [order.index(k) for k in here if k in order]
         if at and not 0 <= at[-1] + (-1 if back else 1) < len(order):
             words = S.SYS_LEFT_FIRST if back else S.SYS_LEFT_LAST
-            self.message.emit(words.format(name=name_of(order[at[-1]])))
+            self.message.emit(words.format(name=self.walk_name(order[at[-1]])))
             super().focusNextPrevChild(not back)
             return None
-        key = block_edit.next_in_order(order, self.selected, back)
+        key = block_edit.next_in_order(order, here, back)
         if key is None:
             return None
-        self.select([key])
+        kept = [k for k in self.kept if k in self.selected]
+        self.select([*kept, key])
+        self.walked, self.kept = key, kept
         self.reveal([key])
-        self.message.emit(
-            S.BLK_WALKED.format(name=name_of(key), at=order.index(key) + 1, of=len(order))
-        )
+        words = S.BLK_WALKED_LINK if kind_of(key) == "interface" else S.BLK_WALKED
+        at_now = dict(name=self.walk_name(key), at=order.index(key) + 1, of=len(order))
+        if [k for k in kept if k != key]:
+            words = S.BLK_WALKED_WITH
+            at_now["n"] = len(self.selected)
+        self.message.emit(words.format(**at_now))
+        return key
+
+    def keep_walked(self) -> str | None:
+        """Ctrl+Space (HF7-11): the item that Tab walked to stays in the selection, so that the
+        next Tab adds the next item to it; on an item kept already, it goes out of the
+        selection. With a selection made otherwise (a click, Go to), the selection stays and
+        the next Tab adds to it. Returns the key of the item (None: nothing to keep)."""
+        key = self.walked
+        if key is None:
+            if not self.selected:
+                self.message.emit(S.BLK_KEEP_NONE)
+                return None
+            key = self.selected[-1]
+            kept = list(self.selected)
+        else:
+            kept = [k for k in self.kept if k in self.selected]
+        out = key in self.kept
+        kept = [k for k in kept if k != key] if out else [*dict.fromkeys([*kept, key])]
+        self.select(kept)
+        self.walked, self.kept = key, kept
+        words = S.BLK_UNKEPT if out else S.BLK_KEPT
+        self.message.emit(words.format(name=self.walk_name(key), n=len(self.selected)))
         return key
 
     def _nudge_key(self, event: QKeyEvent) -> bool:

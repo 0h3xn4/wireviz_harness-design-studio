@@ -221,7 +221,7 @@ def test_tab_walks_the_blocks_in_reading_order(folder: Path, qtbot: object) -> N
     assert window.canvas.hasFocus()  # Tab stays on the canvas while it walks
     QTest.keyClick(window.canvas, Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier)
     assert window.canvas.selected == ["block:Payload"]
-    assert window.last_message == S.BLK_WALKED.format(name="Payload", at=3, of=4)
+    assert window.last_message == S.BLK_WALKED.format(name="Payload", at=3, of=5)  # and IF-1
 
 
 def test_tab_brings_the_block_into_view(folder: Path, qtbot: object) -> None:
@@ -361,7 +361,7 @@ def test_the_new_keys_take_no_key_of_the_workbench(project_window: MainWindow) -
     editor = window.system.editor
     assert editor is not None
     main = _keys_of(list(window.actions_.values()))
-    for key in ("next_block", "previous_block", "link_selected"):
+    for key in ("next_block", "previous_block", "link_selected", "keep_selected"):
         act = editor.actions_[key]
         for seq in act.shortcuts():
             text = seq.toString(QKeySequence.SequenceFormat.PortableText)
@@ -384,6 +384,7 @@ def test_find_command_lists_the_new_commands_with_their_keys(project_window: Mai
         ("next_block", "Tab"),
         ("previous_block", "Shift+Tab"),
         ("link_selected", "Ctrl+Shift+L"),
+        ("keep_selected", "Ctrl+Space"),
     ):
         entry = found[f"block_action_{key}"]
         assert QKeySequence(seq).toString(QKeySequence.SequenceFormat.NativeText) in entry.keys

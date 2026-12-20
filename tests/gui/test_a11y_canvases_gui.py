@@ -7,9 +7,9 @@ batch A3).
   sends DescriptionChanged; a new status bar message and a new result in a dialog's note are
   announced (politely) to a screen reader; a note of the main window is not (the canvas and the
   status bar say those).
-- A11Y-05 (R-A11Y-05): Tab after the last block (Shift+Tab before the first) moves the focus on
-  from the System canvas, as on the Harness tab; Esc, then Tab starts again; Show and Type of a
-  new link are in the Diagram menu.
+- A11Y-05 (R-A11Y-05): Tab after the last block or link (Shift+Tab before the first) moves the
+  focus on from the System canvas, as on the Harness tab; Esc, then Tab starts again; Show and
+  Type of a new link are in the Diagram menu.
 - A11Y-15 (R-A11Y-15): a label that a highlight leaves out stays at 2.5:1 or more.
 
 The diagram is the small one of test_block_keys_gui (EXAMPLE data)."""
@@ -126,15 +126,16 @@ def test_tab_after_the_last_block_moves_on_from_the_system_canvas(
 ) -> None:
     window = _open(folder, qtbot)
     _focus(window, qtbot)
-    for _ in range(4):
+    for _ in range(5):  # the 4 blocks, then the link (HF7-11)
         QTest.keyClick(window.canvas, Qt.Key.Key_Tab)
-    assert window.canvas.selected == ["block:PSU"] and window.canvas.hasFocus()
+    assert window.canvas.selected == ["interface:IF-1"] and window.canvas.hasFocus()
     make_active(qtbot, window)
     QTest.keyClick(window.canvas, Qt.Key.Key_Tab)
     QApplication.processEvents()
     assert not window.canvas.hasFocus(), "Tab kept the focus on the canvas"
-    assert window.canvas.selected == ["block:PSU"]
-    assert window.last_message == S.SYS_LEFT_LAST.format(name="PSU")
+    assert window.canvas.selected == ["interface:IF-1"]
+    link = S.SYS_CANVAS_LINK.format(name="28 V power", a="OBC", b="PCDU")
+    assert window.last_message == S.SYS_LEFT_LAST.format(name=link)
     # Esc, then Tab starts again at the first block
     _focus(window, qtbot)
     QTest.keyClick(window.canvas, Qt.Key.Key_Escape)

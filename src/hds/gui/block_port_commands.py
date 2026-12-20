@@ -270,7 +270,11 @@ class PortCommands(HarnessCommands):
             except ValueError:
                 found = project_rename.Plan()
             if not found.empty:
-                if self.ask_carry(found, connector, name.strip(), S.CARRY_WHY_PORT):
+                carry = self.ask_carry(found, connector, name.strip(), S.CARRY_WHY_PORT)
+                if carry is None:  # Cancel (Esc): the port keeps its name (HF7-10)
+                    self.show_message(S.CARRY_CANCELLED.format(old=connector))
+                    return None
+                if carry:
                     plan = found
                 else:
                     self.show_message(

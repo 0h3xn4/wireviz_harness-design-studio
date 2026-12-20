@@ -207,7 +207,9 @@ def test_getting_started_gives_the_keys_of_the_menus_and_the_tables() -> None:
 def test_the_system_tab_keys_say_that_tab_moves_on_after_the_last_block() -> None:
     text = _text(DOCS / "BLOCKS_FORMAT.md")
     row = next(line for line in text.splitlines() if line.startswith("| Work with the keyboard |"))
-    assert "After the last block, Tab moves on from the canvas" in row
+    # Tab walks the links after the blocks, Ctrl+Space keeps the walked item (HF7-11)
+    assert "After the last link, Tab moves on from the canvas" in row
+    assert f"**Ctrl+Space** (**Diagram > {S.BLK_ACTIONS['keep_selected'][0]}**)" in row
     assert f"**Diagram > {S.BLK_SHOW}**" in row and f"**Diagram > {S.BLK_LINK_TYPE}**" in row
     assert _menu_key(S.MENU_DIAGRAM) in row
 
