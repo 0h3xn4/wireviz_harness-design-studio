@@ -2538,7 +2538,10 @@ OVERVIEW_EMPTY: Final = "The harness has no connector yet."
 OVERVIEW_OPEN: Final = "{n} wire(s) with an open end not drawn: {wires}"
 OVERVIEW_LINE_TIP: Final = "{text} (click: select these wires)"
 OVERVIEW_NODE_TIP: Final = "{label} (click: select {cid}; the Inspector shows its pin face)"
-OVERVIEW_ITEM_TIP: Final = "Item {n}: the row of used Connectors on the harness sheet of the plan"
+OVERVIEW_ITEM_TIP: Final = (
+    "Item {n}: the row of used Connectors on the harness sheet of the plan, not the BOM Id of "
+    "the PDF for print"
+)
 OVERVIEW_SHOWN: Final = "Connection overview: click a line to select its wires"
 OVERVIEW_HIDDEN: Final = "Wire canvas"
 EXPORT_OVERVIEW: Final = "Connection overview (PDF)"
