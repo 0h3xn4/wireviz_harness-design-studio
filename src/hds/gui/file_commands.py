@@ -46,7 +46,7 @@ from hds.gui.dialogs import MessageBox
 from hds.gui.edit_dialogs import ConnectPinsDialog, NewHarnessDialog
 from hds.gui.harness_canvas_items import LabelRule
 from hds.gui.icons import icon
-from hds.gui.inspector import set_connector_meta, set_harness_meta
+from hds.gui.inspector_fields import set_connector_meta, set_harness_meta
 from hds.gui.pin_table import built_in_words
 from hds.gui.start_card import OPEN_ERRORS, recent_name, recent_text
 from hds.gui.window_base import WindowBase

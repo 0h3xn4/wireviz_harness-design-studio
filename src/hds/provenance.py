@@ -23,7 +23,8 @@ latest change version (the last row of the sidecar `changes`, None without a reg
 SHA-256 of the harness as designed (`design_sha256`: the `.yml` and the sidecar without its
 `changes` and `layout`, which do not change what is built) and the same SHA-256 at the first
 export that carried this change version (`version_design_sha256`). So the next export can tell
-that the harness changed while its latest change version did not (`register_not_moved`), and
+that the harness changed while its latest change version did not, or did not move forward by
+the version pattern (`register_not_moved`, HF8-02), and
 that only the change register (or the layout) changed since the last export
 (`register_only_change`). The key is optional: a provenance file without it is read as before."""
 
@@ -46,12 +47,13 @@ from hds.config import (
     OUTPUT_FILES,
     Config,
     ConfigError,
+    change_version,
     library_entry_candidates,
     library_folder,
     pairs_names,
 )
 from hds.files import atomic_write
-from hds.meta import meta_path_for
+from hds.meta import meta_path_for, version_number
 from hds.reqs import requirements_path
 
 if TYPE_CHECKING:
@@ -262,9 +264,11 @@ def register_record(view: HarnessView, before: dict[str, Any] | None = None) -> 
     if (
         version is not None
         and isinstance(old, dict)
-        and old.get("latest_version") == version
         and isinstance(old.get("version_design_sha256"), str)
+        and (old.get("latest_version") == version or _not_newer(view, old) is not None)
     ):
+        # the same version, or one that does not move forward (HF8-02): the harness is still
+        # compared with the one of the version exported before
         first = old["version_design_sha256"]
     return {"latest_version": version, "design_sha256": design, "version_design_sha256": first}
 
@@ -285,17 +289,74 @@ REGISTER_NOT_MOVED = (
 )
 
 
+REGISTER_NOT_NEWER = (
+    "{name} changed since {exported} was exported, but the latest row of the change register, "
+    "{version}, is not newer than {newer}: add a row with a newer version in Design > Change "
+    "register… (Suggest from Git… can write it)"
+)
+REGISTER_OFF_PATTERN = (
+    "{name} changed since {exported} was exported, but the latest row of the change register, "
+    "{version}, does not follow the pattern {pattern}, so the cable maker cannot tell that it "
+    "is newer: add a row in Design > Change register… (Suggest from Git… can write it)"
+)
+
+
+def _not_newer(view: HarnessView, old: dict[str, Any]) -> tuple[str, str] | None:
+    """Why the latest version of the change register of `view` does not move forward from the
+    register record `old` of the last export (HF8-02): ("older", the newer version) when its
+    number by the pattern (`plan.json` `change_version`, letters without case) is not above
+    the highest one of the rows before it and, when it is another version, of the version
+    exported; ("pattern", the pattern) when it is another version than the one exported and
+    does not follow the pattern. None when it moves forward, or without a register."""
+    changes = view.meta.changes
+    exported = old.get("latest_version")
+    if not changes or not isinstance(exported, str):
+        return None
+    version = changes[-1].version
+    try:
+        pattern = change_version(view.config)
+    except (ConfigError, OSError, ValueError):
+        return None
+    earlier = [c.version for c in changes[:-1]]
+    if exported != version:
+        if version_number(version, pattern, ignore_case=False) is None:
+            return ("pattern", pattern)
+        earlier.append(exported)
+    number = version_number(version, pattern)
+    numbered = [(n, v) for v in earlier if (n := version_number(v, pattern)) is not None]
+    if number is None or not numbered:
+        return None
+    highest, newer = max(numbered, key=lambda item: item[0])
+    return ("older", newer) if number <= highest else None
+
+
 def register_not_moved(doc: dict[str, Any] | None, view: HarnessView) -> str | None:
     """The warning when the harness `view` changed since its latest change version was first
-    exported and the change register has no new row (HF7-01); None when it did not, when the
-    harness has no change register, or when the provenance `doc` of the last export does not
-    record the register (an export made before)."""
+    exported and the change register has no new row (HF7-01), or its latest row does not move
+    forward: a number not above the highest one of the register and of the version exported,
+    or another version off the pattern (HF8-02; `REGISTER_NOT_NEWER`, `REGISTER_OFF_PATTERN`).
+    None when the harness did not change, when it has no change register, or when the
+    provenance `doc` of the last export does not record the register (an export made before)."""
     version = latest_version(view)
     old = (doc or {}).get("change_register")
-    if version is None or not isinstance(old, dict) or old.get("latest_version") != version:
+    if version is None or not isinstance(old, dict):
+        return None
+    exported = old.get("latest_version")
+    if not isinstance(exported, str):
         return None
     then, now = old.get("version_design_sha256"), design_sha256(view)
     if not isinstance(then, str) or now is None or then == now:
+        return None
+    why = _not_newer(view, old)
+    if why is not None and why[0] == "older":
+        return REGISTER_NOT_NEWER.format(
+            name=view.name, exported=exported, version=version, newer=why[1]
+        )
+    if why is not None:
+        return REGISTER_OFF_PATTERN.format(
+            name=view.name, exported=exported, version=version, pattern=why[1]
+        )
+    if exported != version:
         return None
     return REGISTER_NOT_MOVED.format(name=view.name, version=version)
 
@@ -606,6 +667,8 @@ __all__ = [
     "InputFile",
     "OutputCheck",
     "REGISTER_NOT_MOVED",
+    "REGISTER_NOT_NEWER",
+    "REGISTER_OFF_PATTERN",
     "check_outputs",
     "design_sha256",
     "environment",

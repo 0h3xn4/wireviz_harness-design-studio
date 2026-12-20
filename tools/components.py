@@ -279,6 +279,30 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram file `system.blocks.yaml` of a project; an edit; the library devices",
         "`Diagram` (blocks, subsystems, interfaces), its problems; the written file",
     ),
+    "hds.blocks.base": (
+        "A value of the block diagram file",
+        "The words and keys of the file, `BlocksError`; a name, requirement IDs, own fields read",
+    ),
+    "hds.blocks.items": (
+        "A block, subsystem or interface of the file",
+        "`Box`, `Subsystem`, `Block`, `Interface` (read and written); `Problem`, `FieldSum`",
+    ),
+    "hds.blocks.structure": (
+        "The blocks, subsystems and interfaces of a diagram, its types",
+        "The file data; an item looked up, the path and fold of a subsystem, models, field sums",
+    ),
+    "hds.blocks.problems": (
+        "The data of a diagram, the library devices, the known requirement IDs",
+        "The problems of each kind (errors and warnings) that `Diagram.check` gives",
+    ),
+    "hds.blocks.model": (
+        "The parsed file data; an edit",
+        "`Diagram`: a new diagram for each edit, its problems",
+    ),
+    "hds.blocks.files": (
+        "The block diagram file `system.blocks.yaml`, the config folder of the project",
+        "`Diagram` with the types of the project; the written file (same diagram, same text)",
+    ),
     "hds.field_numbers": (
         "The text of a number field as a person types it or a cell of a list holds it",
         "The number, or why it is refused (a thousands-grouped text with its two readings)",
@@ -619,6 +643,22 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.gui.icons": ("The theme", "Icons"),
     "hds.gui.inspector": ("The selection, the document", "The panel on the right; edits"),
+    "hds.gui.inspector_fields": (
+        "A key of the selection, a typed value, the document",
+        "The field of each key with its choices and tip; a value written to the sidecar or `.yml`",
+    ),
+    "hds.gui.inspector_widgets": (
+        "A text, the width of the panel",
+        "Notes as tall as their text, buttons and choices cut with an ellipsis, a cell choice",
+    ),
+    "hds.gui.inspector_base": (
+        "The selection, the document",
+        "The state of the panel on the right; the values shown, the edits taken",
+    ),
+    "hds.gui.inspector_sections": (
+        "The selection, the document",
+        "The fields, tables and buttons of the panel on the right",
+    ),
     "hds.gui.lookup": (
         "The document",
         "Found items, the items of a finding, filter choices, signal matches",

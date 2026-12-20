@@ -12,7 +12,8 @@ from PySide6.QtWidgets import QLineEdit
 
 from hds.gui import strings as S
 from hds.gui.commands import DocStore, conn_id
-from hds.gui.inspector import Inspector, label_of
+from hds.gui.inspector import Inspector
+from hds.gui.inspector_fields import label_of
 from hds.yaml_writer import HarnessDoc
 
 

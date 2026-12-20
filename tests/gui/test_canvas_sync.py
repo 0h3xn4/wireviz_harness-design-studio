@@ -37,7 +37,7 @@ from hds.gui.commands import (
 )
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.harness_canvas_items import BlockItem, PinField, WireItem
-from hds.gui.inspector import set_harness_meta
+from hds.gui.inspector_fields import set_harness_meta
 from hds.gui.lookup import filter_options
 from hds.gui.pin_matrix_tab import PinMatrixTab
 from hds.gui.pin_table import set_pin_cells

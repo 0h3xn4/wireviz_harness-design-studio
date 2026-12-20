@@ -10,8 +10,10 @@ R122), the same register as Design > Change register… (`hds.change_register`).
 
 `--add` writes one row at the end through the strict sidecar check, only the sidecar (its
 `.bak` kept, the `.yml` untouched), and prints the row it wrote; it fills in no day and no name
-that were not given. `--suggest` prints the text that Suggest from Git… would put in and writes
-nothing. Rows are changed and removed in the window, where undo exists.
+that were not given, and the latest WireViz revision unless `--revision` is given, as the window
+offers it (HF8-26). A version that does not move forward is refused (HF8-02). `--suggest`
+prints the text that Suggest from Git… would put in and writes nothing. Rows are changed and
+removed in the window, where undo exists.
 
 Human factors: a team that exports at night from Git otherwise edits `changes:` by hand and
 breaks the sidecar, or forgets the row because it needs the Workbench; then the bench gets an
@@ -25,16 +27,19 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from hds.cli.base import OK, UsageError, _err, _harness_config, _input, _out
+from hds.cli.base import FAIL, OK, PROG, UsageError, _err, _harness_config, _input, _out
 
 if TYPE_CHECKING:
     from hds.change_register import VersionPattern
     from hds.meta import Change
+    from hds.yaml_writer import HarnessDoc
 
 #: what a row of the text list shows for a missing day, name or text (as the plan)
 TO_FILL_IN = "to fill in"
 #: the options that go with --add only
 ADD_ONLY = ("text", "by", "date", "revision", "sheets")
+#: the end of the export's warning for a sheet that the plan does not have (`hds.ods`)
+SHEET_PROBLEM = "is not a sheet of this plan"
 
 
 def _pattern(args: argparse.Namespace, yml: Path, kind: str | None) -> VersionPattern:
@@ -64,7 +69,13 @@ def _row_line(change: Change) -> str:
 def cmd_changes(args: argparse.Namespace) -> int:
     """`changes HARNESS`: list, add (`--add`) or suggest (`--suggest REV`) a row of the change
     register of the harness."""
-    from hds.change_register import COLUMNS, add_change, next_version, off_pattern_note
+    from hds.change_register import (
+        COLUMNS,
+        add_change,
+        latest_revision,
+        next_version,
+        off_pattern_note,
+    )
     from hds.files import FileLock
 
     yml = _input(args.file)
@@ -105,13 +116,15 @@ def cmd_changes(args: argparse.Namespace) -> int:
         return OK
     if args.text is None or not args.text.strip():
         raise UsageError("--add needs --text TEXT: what changed, for the cable maker.")
+    # the latest WireViz revision unless one is given, as the window offers it (HF8-26)
+    revision = args.revision if args.revision is not None else latest_revision(doc.data)
     change, sidecar = add_change(
         yml,
         args.text,
         version=args.add or None,
         date=args.date,
         by=args.by,
-        revision=args.revision,
+        revision=revision or None,
         sheets=args.sheets,
         pattern=pattern,
     )
@@ -119,6 +132,8 @@ def cmd_changes(args: argparse.Namespace) -> int:
     note = off_pattern_note(change.version, pattern)
     if note:
         _err(f"note: {note}")
+    for problem in _row_problems(args, yml, doc, change):
+        _err(f"note: {problem}; the export warns about it too.")
     if sidecar is not None:
         _out(f"wrote {sidecar} (the old file kept as .bak; {yml.name} unchanged)")
     holder = FileLock(yml).holder()
@@ -130,15 +145,54 @@ def cmd_changes(args: argparse.Namespace) -> int:
     return OK
 
 
+def _row_problems(
+    args: argparse.Namespace, yml: Path, doc: HarnessDoc, change: Change
+) -> list[str]:
+    """What the export would warn about the new row (HF7-05, HF8-26): a revision that is not a
+    revision of the WireViz metadata, and a sheet that the plan of the harness does not have
+    (the plan is made in a temporary folder to read its sheet names, only when a sheet other
+    than `all` is named). Each text as the export words it (`hds.ods.register_problems`)."""
+    import tempfile
+
+    from hds.adapter import load_harness
+    from hds.odf_read import OdsError, ods_sheet_names
+    from hds.ods import register_problems, write_plan
+
+    named = [p.strip() for p in (change.sheets or "").split(",") if p.strip()]
+    if change.revision is None and all(p.casefold() == "all" for p in named):
+        return []
+    folder, _default = _harness_config(args.config, yml)
+    view = load_harness(yml, None, folder)
+    names: list[str] = []
+    if any(p.casefold() != "all" for p in named):
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                names = ods_sheet_names(write_plan(view, Path(tmp) / f"{yml.stem}.ods"))
+        except (OSError, OdsError, ValueError):
+            names = []
+    own = f"{change.version}: "
+    found = [p for p in register_problems(view, names) if p.startswith(own)]
+    if not names:  # no plan to compare with: the sheets stay for the export to check
+        found = [p for p in found if not p.endswith(SHEET_PROBLEM)]
+    return found
+
+
 def _suggest(yml: Path, rev: str) -> int:
     """`changes HARNESS --suggest REV`: the text of Suggest from Git… on the standard output,
     nothing written. No text (a note on the standard error) when nothing but the places and
-    the register changed since REV."""
+    the register changed since REV. A folder outside Git is said in the words of the window,
+    not Git's own (HF8-25)."""
+    import shutil
+
     from hds.adapter import load_harness
-    from hds.change_register import suggest_from_git
+    from hds.change_register import NOT_IN_GIT, suggest_from_git
+    from hds.git_show import git_work_tree
 
     if not rev:
         raise UsageError("--suggest needs a Git revision: a tag, a branch or a commit.")
+    if shutil.which("git") is not None and not git_work_tree(yml.parent):
+        _err(f"{PROG} changes: {NOT_IN_GIT} Give the text with --add --text TEXT.")
+        return FAIL
     text = suggest_from_git(yml, rev, load_harness(yml))
     if not text:
         _err(f"{yml.name}: nothing changed since {rev} (the places and the register left out).")
@@ -175,7 +229,10 @@ def add_changes_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser])
         "--date", metavar="YYYY-MM-DD", help="with --add: the day of the change (no default)"
     )
     p.add_argument(
-        "--revision", metavar="REV", help="with --add: the WireViz revision the row belongs to"
+        "--revision",
+        metavar="REV",
+        help="with --add: the WireViz revision the row belongs to (default: the latest revision "
+        'of the harness; "" for none)',
     )
     p.add_argument("--sheets", help="with --add: the sheets the change touches")
     p.add_argument("--json", action="store_true", help="list the register as JSON")
