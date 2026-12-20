@@ -7,7 +7,8 @@ the Workbench, and a day in another form is refused. All values are EXAMPLE valu
 from __future__ import annotations
 
 from hds.gui.commands import DocStore, conn_id
-from hds.gui.inspector import CONNECTOR_FIELDS, Inspector
+from hds.gui.inspector import Inspector
+from hds.gui.inspector_fields import CONNECTOR_FIELDS
 from hds.gui.strings import FIELD_LABELS
 from hds.yaml_writer import DocError
 

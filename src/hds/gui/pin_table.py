@@ -53,7 +53,7 @@ from hds.gui.a11y import mark_sheet
 from hds.gui.cell_table import CellModel, CellTable, Hints, clipboard_cells
 from hds.gui.commands import EDIT_ERRORS, DocStore
 from hds.gui.dialogs import Dialog, _button_row, note_label
-from hds.gui.inspector import PIN_FIELDS, label_of, set_pin_meta
+from hds.gui.inspector_fields import PIN_FIELDS, label_of, set_pin_meta
 from hds.gui.lookup import auto_role
 from hds.meta import DIRECTIONS
 from hds.pin_words import (

@@ -14,7 +14,8 @@ from PySide6.QtWidgets import QCheckBox, QComboBox
 
 from hds.gui import strings as S
 from hds.gui.commands import DocStore, apply_pigtail_colours, conn_id
-from hds.gui.inspector import Inspector, label_of
+from hds.gui.inspector import Inspector
+from hds.gui.inspector_fields import label_of
 from hds.gui.main_window import MainWindow
 from hds.gui.types_dialog import EntryDialog, TypesDialog
 from hds.gui.wires_table import WiresTable

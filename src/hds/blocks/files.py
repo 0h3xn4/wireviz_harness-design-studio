@@ -1,0 +1,127 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The block diagram file of a project: where it is (`blocks_path`), the types of its config
+folder (`project_types`), reading it (`load_blocks`, `blocks_from_text`, `find_blocks`) and
+writing it (`dump_blocks`, `save_blocks`: the same diagram always gives the same text)."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from hds.blocks.base import FILE_NAME, BlocksError
+from hds.blocks.model import Diagram
+from hds.files import atomic_write
+from hds.meta import load_yaml, located, read_utf8, yaml_error
+from hds.vocabulary import Types, TypesError, load_types
+
+
+# ---- the file -----------------------------------------------------------------------------------
+def blocks_path(folder: str | Path) -> Path:
+    """The block diagram file of the project folder `folder`."""
+    return Path(folder) / FILE_NAME
+
+
+def project_types(config_dir: str | Path | None) -> Types:
+    """The types of the config folder (`config/types.json`, `hds.vocabulary`); a file that
+    cannot be read is a `BlocksError` that names it."""
+    try:
+        return load_types(config_dir)
+    except TypesError as exc:
+        raise BlocksError(f"config/{exc}") from None
+
+
+def load_blocks(path: str | Path, types: Types | None = None) -> Diagram:
+    """The block diagram in the file `path`. Every error names the file, the line and the column
+    and never quotes a value of the file. `types`: the block types, models and interface types
+    of the project (None: those of the folder `config` next to the file, `project_types`).
+    Raises `BlocksError` (and `OSError`)."""
+    path = Path(path)
+    if types is None:
+        types = project_types(path.parent / "config")
+    return replace(blocks_from_text(path, read_utf8(path, BlocksError)), types=types)
+
+
+def blocks_from_text(path: Path, text: str) -> Diagram:
+    """The block diagram of the file `path` whose text is `text`, with the shipped types (as
+    `load_blocks` reads it, before it gives it the types of the project)."""
+    try:
+        data = load_yaml(text)
+    except yaml.YAMLError as exc:
+        raise BlocksError(yaml_error(path, exc, text)) from exc
+    try:
+        return Diagram.from_dict(data)
+    except BlocksError as exc:
+        unknown = ": unknown " in str(exc)
+        raise BlocksError(located(path.name, text, str(exc), key=unknown)) from exc
+
+
+def find_blocks(folder: str | Path, types: Types | None = None) -> Diagram | None:
+    """The block diagram of the project folder, or None when the folder has none."""
+    path = blocks_path(folder)
+    return load_blocks(path, types) if path.is_file() else None
+
+
+class _Flow(list):  # type: ignore[type-arg]
+    """A list written in flow style: `[FM, EM]`, `[10, 20]`."""
+
+
+class _FlowMap(dict):  # type: ignore[type-arg]
+    """A mapping written in flow style: one block, subsystem or interface on one line."""
+
+
+class _Dumper(yaml.SafeDumper):
+    pass
+
+
+_Dumper.add_representer(
+    _Flow, lambda d, v: d.represent_sequence("tag:yaml.org,2002:seq", v, flow_style=True)
+)
+_Dumper.add_representer(
+    _FlowMap, lambda d, v: d.represent_mapping("tag:yaml.org,2002:map", v, flow_style=True)
+)
+
+
+def _flow(data: Any) -> Any:
+    """A value of the file with each list of plain values (the models, a point of a route) in
+    flow style, and each list inside it too."""
+    if isinstance(data, list):
+        return _Flow(_flow(v) for v in data)
+    return data
+
+
+def _entries(data: dict[str, Any]) -> dict[str, Any]:
+    """The file data with each block, subsystem and interface in flow style (one line each)."""
+    out = dict(data)
+    for key in ("subsystems", "blocks"):
+        if key in out:
+            out[key] = {
+                k: _FlowMap({f: _flow(v) for f, v in e.items()}) for k, e in out[key].items()
+            }
+    if "interfaces" in out:
+        out["interfaces"] = [
+            _FlowMap({f: _flow(v) for f, v in e.items()}) for e in out["interfaces"]
+        ]
+    return out
+
+
+def dump_blocks(diagram: Diagram) -> str:
+    """The text of the block diagram file: the same diagram always gives the same text."""
+    text: str = yaml.dump(
+        _entries(diagram.to_dict()),
+        Dumper=_Dumper,
+        sort_keys=False,
+        allow_unicode=True,
+        width=1000,
+        default_flow_style=False,
+    )
+    return text
+
+
+def save_blocks(path: str | Path, diagram: Diagram) -> bool:
+    """Write the diagram to `path` (the old file stays in `<file>.bak`). Returns True when the
+    file was written (False: it already held this diagram)."""
+    return atomic_write(Path(path), dump_blocks(diagram))

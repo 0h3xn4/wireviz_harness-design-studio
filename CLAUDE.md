@@ -20,7 +20,7 @@ not hold it.
    `wireviz.parse()` directly. Do not make a second harness generator, a second data model for
    connectors, cables or wires, or a second renderer for the harness SVG, PNG, HTML or BOM.
    **Two exceptions.** First, the system block diagram: `hds` has its own block diagram model
-   (`src/hds/blocks.py`, one file `system.blocks.yaml` per project): blocks, subsystems and
+   (`src/hds/blocks/`, one file `system.blocks.yaml` per project): blocks, subsystems and
    typed interfaces between blocks, with no connectors, pins or wires. The Workbench edits and
    draws it and exports it as SVG and PNG. A harness refers to it only through its sidecar. A
    block diagram never writes wires or pins into a harness. Second, the connection overview
@@ -61,7 +61,7 @@ not hold it.
   sidecar and the config in one read-only view.
 - `src/hds/yaml_writer/`: edits a harness as a pure WireViz dict and writes `.yml` and
   `.meta.yaml`.
-- `src/hds/blocks.py`, `src/hds/block_outputs/`: the block diagram of a project (the first rule
+- `src/hds/blocks/`, `src/hds/block_outputs/`: the block diagram of a project (the first rule
   1 exception) and its drawing (SVG, PNG) and list. They read no harness.
 - `src/hds/overview.py`, `src/hds/overview_pdf.py`, `src/hds/gui/overview_view.py`: the
   connection overview of a harness (the second rule 1 exception): its model and places, its PDF

@@ -28,7 +28,7 @@ from hds.gui.commands import DocStore, cable_id, wire_id
 from hds.gui.config_dialog import ConfigDialog
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.icons import ICONS
-from hds.gui.inspector import label_of
+from hds.gui.inspector_fields import label_of
 from hds.gui.main_window import MainWindow
 from hds.gui.preview_pane import PreviewPane
 from hds.gui.theme import current_theme
