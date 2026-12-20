@@ -501,6 +501,17 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "m15 8.5-3.5 3.5 3.5 3.5",
         "M3 7h6v10H3z",
     ),
+    # Keep in selection (Ctrl+Space, HF7-11): a selected (dashed) block and a plus
+    "keep-selected": (
+        "M3 7h1.5",
+        "M3 17h1.5",
+        "M3 7v10",
+        "M11 7v10",
+        "M9.5 7H11",
+        "M9.5 17H11",
+        "M14 12h7",
+        "M17.5 8.5v7",
+    ),
     # Link selected blocks (R86): two selected (dashed) blocks and the line between them
     "link-selected": (
         "M3 9h1.5",
