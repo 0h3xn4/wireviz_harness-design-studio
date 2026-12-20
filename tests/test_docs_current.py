@@ -10,6 +10,12 @@ their feature, the README names the features since 6.30 by the words of the Work
 started has a part on the keyboard and the screen reader with the menu keys that the menus have,
 the System tab keys say that Tab moves on, and the Quick start names the new steps of a harness.
 
+The docs pass of 6.38 (roadmap R126, R-DOC-50 to R-DOC-55): the two new pictures (the change
+register, Export project) stand in the part of their feature, the README and the Quick start name
+the features of 6.35 to 6.38, Part B of Getting started has the `changes` command and the export of
+a folder, the text on the PDF for print says how it shrinks and splits, and the Diagram menu of the
+block diagram format lists its submenus as the Workbench builds them.
+
 The Windows text size (roadmap R123, R-A11Y-21): Qt 6.12 does not pass it on, so Getting started
 sends a Windows user who wants larger text to the display scaling."""
 
@@ -236,3 +242,110 @@ def test_the_text_size_line_sends_windows_users_to_the_display_scaling() -> None
     assert "**Settings > System > Display > Scale**" in line
     assert "**Settings > Accessibility > Text size**" in line
     assert "does not reach the Workbench" in line
+
+
+#: the pictures of 6.38 and the part of Getting started that shows each one (R-DOC-50)
+PICTURES_6_38 = {
+    "change-register.png": ("Part A: the Workbench", "Record what changed"),
+    "export-project.png": (
+        "Part C: the block diagram, for systems engineers",
+        "Export every harness of the project",
+    ),
+}
+
+
+def test_the_pictures_of_6_38_stand_in_the_part_of_their_feature() -> None:
+    text = _text(GETTING_STARTED)
+    for picture, (part, heading) in PICTURES_6_38.items():
+        assert (DOCS / "images" / picture).is_file(), picture
+        targets = [t for _alt, t in IMAGE.findall(_section(_section(text, part), heading))]
+        assert f"images/{picture}" in targets, (picture, heading)
+    alts = {Path(t).name: a for a, t in IMAGE.findall(text)}
+    register = alts["change-register.png"]
+    for words in (S.CHG_ADD, S.CHG_SUGGEST, S.CHG_REMOVE, "flatsat", "A new row gets"):
+        assert words in register, words
+    project = alts["export-project.png"]
+    for words in (S.EXPORT_PDF, S.EXPORT_OVERVIEW, "its last export wrote no connection overview"):
+        assert words in project, words
+
+
+def test_the_readme_names_the_features_since_6_35_by_their_workbench_words() -> None:
+    section = _section(_text(ROOT / "README.md"), "What you can do")
+    words = [
+        "the command `changes`",
+        "has no new row",
+        f"**File > {S.ACTIONS['export_project'][0]}**",
+        "`export --project`",
+        "Sub-Version",
+        "`renamed: OBC -> OBC-B`",
+        "**Ctrl+Space** keeps",
+        "typing in an open menu",
+        "Orca",
+        "can be searched and copied",
+    ]
+    missing = [w for w in words if w not in section]
+    assert missing == []
+    for anchor in (
+        "CLI.md#harness-design-studio-changes",
+        "GETTING_STARTED.md#export-every-harness-of-the-project",
+        "CLI.md#export-every-harness-of-a-folder",
+    ):
+        assert anchor in section, anchor
+
+
+def test_part_b_has_the_changes_command_and_the_export_of_a_folder() -> None:
+    text = _text(GETTING_STARTED)
+    # up to Part C: a `# ...` comment line in a YAML block of Part B ends `_section` early
+    part_b = text[text.index("## Part B: the command line") : text.index("## Part C:")]
+    changes = _section(part_b, "Record what changed from a script")
+    for words in (
+        "harness-design-studio changes demo.yml",
+        "--suggest v1",
+        "--add --text",
+        "code `1`",
+        "code `2`",
+        "has no new row",
+        "CLI.md#harness-design-studio-changes",
+    ):
+        assert words in changes, words
+    folder = _section(part_b, "Export every harness of a folder")
+    for words in ("export --project harnesses --check", "--overview-pdf", "--force"):
+        assert words in folder, words
+    assert f"**File > {S.ACTIONS['export_project'][0]}**" in folder
+
+
+def test_the_quick_start_names_the_steps_since_6_35() -> None:
+    text = _text(DOCS / "QUICK_START.md")
+    build = _section(text, "Build a harness")
+    assert "the command `changes`" in build and "no new row" in build
+    assert f"**File > {S.ACTIONS['export_project'][0]}**" in build
+    plan = _section(text, "Plan the system")
+    assert "**Ctrl+Space**" in plan and "`Shift+F10`" in plan
+
+
+def test_the_pdf_for_print_text_says_how_the_drawing_shrinks_and_splits() -> None:
+    part_a = _section(_text(GETTING_STARTED), "Part A: the Workbench")
+    section = _section(part_a, "Export")
+    assert "lower title frame" in section
+    assert "never below 3 mm of text" in section
+    alt = next(a for a, t in IMAGE.findall(section) if t.endswith("harness-pdf.png"))
+    assert "natural size" not in alt and "%" in alt  # W201 on A3 is shrunk since 6.37
+    readme = _section(_text(ROOT / "README.md"), "Outputs")
+    assert "never below 3 mm of text" in readme
+
+
+def test_the_diagram_menu_of_the_block_diagram_format_lists_its_submenus() -> None:
+    text = _text(DOCS / "BLOCKS_FORMAT.md")
+    line = next(x for x in text.splitlines() if "The **Diagram** menu of the Workbench holds" in x)
+    submenus = {
+        S.BLK_MENU_FOLD: ("fold", "unfold", "unfold_all"),
+        S.BLK_MENU_PORT: ("add_port", "edit_port", "remove_port"),
+        S.BLK_MENU_LINK: ("straighten", "redundant_pair", "unpair"),
+    }
+    for title, keys in submenus.items():
+        assert f"the **{title.replace('&', '')}** submenu" in line, title
+        for key in keys:
+            assert f"**{S.BLK_ACTIONS[key][0]}**" in line, key
+    assert f"**{S.BLK_ACTIONS['keep_selected'][0]}**" in line
+    for title in (S.BLK_SHOW, S.BLK_LINK_TYPE):
+        assert f"**{title}**" in line, title
