@@ -460,13 +460,35 @@ class FileCommands(WindowBase):
         box.exec()
         return box.clickedButton() is go
 
+    def _changed_files(self, path: Path) -> tuple[bool, bool]:
+        """Which files of the harness `path` changed on disk: (the `.yml`, the sidecar). The
+        `.yml` when the store cannot tell (HF8-07: the question names the file that changed)."""
+        changed = self.store.changed_on_disk() if path == self.store.path else []
+        meta = meta_path_for(path) in changed
+        return (path in changed or not meta), meta
+
+    def _changed_words(self, path: Path) -> str:
+        """The names of the files of `path` that changed on disk, for a status line."""
+        yml, meta = self._changed_files(path)
+        if yml and meta:
+            return S.CHANGED_BOTH.format(name=path.name, meta=meta_path_for(path).name)
+        return meta_path_for(path).name if meta else path.name
+
     def ask_reload(self, path: Path) -> bool:
-        """True when the person reloads a file that changed on disk."""
+        """True when the person reloads a file that changed on disk. The question names the
+        files that changed: the `.yml`, its sidecar or both (HF8-07)."""
         box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.CHANGED_TITLE)
         lose = S.RELOAD_LOSES if not self.store.is_saved else ""
-        box.setText(S.RELOAD_TEXT.format(name=path.name, lose=lose))
+        yml, meta = self._changed_files(path)
+        text = S.RELOAD_BOTH_TEXT if yml and meta else S.RELOAD_SIDECAR_TEXT if meta else ""
+        mp = meta_path_for(path).name
+        box.setText(
+            text.format(name=path.name, meta=mp, lose=lose)
+            if text
+            else S.RELOAD_TEXT.format(name=path.name, lose=lose)
+        )
         go = box.addButton(S.RELOAD, QMessageBox.ButtonRole.AcceptRole)
         box.addButton(S.KEEP_MINE, QMessageBox.ButtonRole.RejectRole)
         name_controls(box)
@@ -478,12 +500,45 @@ class FileCommands(WindowBase):
         box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.CHANGED_TITLE)
-        box.setText(S.OVERWRITE_TEXT.format(name=path.name))
+        yml, meta = self._changed_files(path)
+        text = S.OVERWRITE_BOTH_TEXT if yml and meta else S.OVERWRITE_SIDECAR_TEXT
+        box.setText(
+            text.format(name=path.name, meta=meta_path_for(path).name)
+            if meta
+            else S.OVERWRITE_TEXT.format(name=path.name)
+        )
         go = box.addButton(S.SAVE_OVER, QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         name_controls(box)
         box.exec()
         return box.clickedButton() is go
+
+    def ask_replace(self, path: Path) -> bool:
+        """HF8-01: True when the person saves over another harness `path` (or over the sidecar
+        that its removed `.yml` left) that no file dialog asked about. The default is No."""
+        box = MessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.REPLACE_HARNESS_TITLE)
+        meta = meta_path_for(path).name
+        text = S.REPLACE_HARNESS_TEXT if path.is_file() else S.REPLACE_SIDECAR_TEXT
+        box.setText(text.format(name=path.name, meta=meta))
+        go = box.addButton(S.REPLACE_HARNESS, QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def take_new_changes(self) -> str:
+        """HF8-07: take the rows that another program added to the change register of the open
+        harness (`changes --add`) under the person's edits. Returns the line that says so, ""
+        when nothing was taken."""
+        path = self.store.path
+        rows = self.store.take_new_changes()
+        if path is None or rows is None:
+            return ""
+        versions = ", ".join(c.version for c in rows)
+        return S.TOOK_NEW_CHANGES.format(meta=meta_path_for(path).name, rows=versions)
 
     def ask_restore(self, path: Path, when: str) -> RestoreAnswer:
         """What to do with the autosave copy of `path`."""
@@ -535,9 +590,14 @@ class FileCommands(WindowBase):
                 self.store.accept_disk()
                 self.show_message(S.NO_LONGER_ON_DISK.format(name=path.name))
                 return False
+            took = self.take_new_changes()
+            if took:  # nothing to ask: the new rows are in, the edits stay
+                self.show_message(took)
+                return False
+            words = self._changed_words(path)
             if not self.ask_reload(path):
                 self.store.accept_disk()
-                self.show_message(S.KEPT_MINE.format(name=path.name))
+                self.show_message(S.KEPT_MINE.format(name=words))
                 return False
             try:
                 self.store.reload()
@@ -560,7 +620,14 @@ class FileCommands(WindowBase):
             return False
         if self.store.path is None or self.store.read_only:
             return self.save_as()
-        return self._save_to(self.store.path)
+        path = self.store.path
+        if self.store.replaced == path and self.store.is_saved and not self.store.disk_changed():
+            # HF8-01: right after a Save as over another harness, the reflex Ctrl+S with no
+            # change would write the backup of the replaced file over with this one
+            bak = path.with_name(path.name + ".bak").name
+            self.show_message(S.NOTHING_TO_SAVE_BAK.format(name=path.name, bak=bak))
+            return True
+        return self._save_to(path)
 
     def _nothing_to_save_on_system_tab(self) -> bool:
         """HF6-15 (D10): Ctrl+S on the System tab with an untitled harness that holds nothing and
@@ -587,21 +654,33 @@ class FileCommands(WindowBase):
                 return False
             path = chosen
         p = Path(path)
-        if p.suffix.lower() not in (".yml", ".yaml"):
+        added = p.suffix.lower() not in (".yml", ".yaml")
+        if added:
             p = p.with_name(p.name + ".yml")
         try:
             check_new_file(p)  # CON.yml, AUX.yml...: before the lock file is made
         except DeviceNameError as exc:
             self.show_error(S.CANNOT_SAVE.format(name=p.name, error=exc.strerror))
             return False
+        # HF8-01 (D1): the dialog checked the name as typed; a name that got its suffix here,
+        # or a sidecar left without its `.yml`, was asked about by nobody
+        unasked = (added and p.is_file()) or (not p.exists() and meta_path_for(p).is_file())
+        if unasked and p != self.store.path and not self.ask_replace(p):
+            self.show_message(S.NOT_REPLACED_HARNESS.format(name=p.name))
+            return False
         return self._save_to(p)
 
     def _save_to(self, path: Path) -> bool:
         lock = self.lock
+        took = ""
         if path == self.store.path:
-            if self.store.disk_changed() and not self.ask_overwrite(path):
-                self.show_message(S.NOT_SAVED_CHANGED.format(name=path.name))
-                return False
+            if self.store.disk_changed():
+                took = self.take_new_changes()  # rows added by `changes --add` stay (HF8-07)
+            if self.store.disk_changed():
+                words = self._changed_words(path)
+                if not self.ask_overwrite(path):
+                    self.show_message(S.NOT_SAVED_CHANGED.format(name=words))
+                    return False
         else:
             free = self._free_lock(path)
             if free is False:
@@ -633,6 +712,10 @@ class FileCommands(WindowBase):
             self.set_config_dir(self.config_next_to(path))
             switched = " " + S.SAVED_CONFIG_SWITCHED.format(config=self.config_text())
         note = switched + self.carry_after_save(before, path, carry)
+        if took:
+            note += " " + took
+        if self.store.replaced == path:
+            note += S.SAVED_REPLACED_BAK.format(bak=path.with_name(path.name + ".bak").name)
         waiting = self.wires.waiting_rows()
         if waiting:
             self.show_message(S.SAVED_ROWS_WAIT.format(name=path.name, n=waiting) + note)

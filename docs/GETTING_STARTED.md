@@ -174,6 +174,8 @@ Windows keeps the names CON, PRN, AUX, NUL, COM1 to COM9 and LPT1 to LPT9 for de
 
 Each save keeps the file before as a backup: `demo.yml.bak` and `demo.meta.yaml.bak`. If the disk is full or you cannot write to the folder, the status bar tells you in plain words. The old file then stays as it was.
 
+**Save as…** adds `.yml` to a name that you type without it. If a harness of that name is already there (you typed `W102` and `W102.yml` exists), the Workbench asks *W102.yml already exists. Replace it with a copy of this harness?* before it writes; the default is **Cancel**, and then nothing is written. It asks the same when only the sidecar of a removed harness is there. After you replace a harness, the status bar names the backup that keeps the replaced file (`W102.yml.bak`). **Save** without a change after that writes nothing, so that the backup stays until you save a change.
+
 ### Files that the Workbench keeps next to the harness
 
 While `demo.yml` is open, the Workbench writes some small files into the same folder:
@@ -185,11 +187,13 @@ While `demo.yml` is open, the Workbench writes some small files into the same fo
 
 Another program can change `demo.yml` while it is open. When you come back to the Workbench window, it compares the files with the disk:
 
-1. If they changed, the Workbench asks: *demo.yml changed on disk. Reload it?*
-2. Select **Reload** to read the file again. Your changes that are not saved go.
-3. Select **Keep mine** to keep your version. The next save writes it over the file on disk.
+1. If they changed, the Workbench asks: *demo.yml changed on disk. Reload it?* The question names the file that changed: when only the sidecar changed, it reads *demo.meta.yaml changed on disk: another program changed the change register or other details of demo.yml.*
+2. Select **Reload** to read the files again. Your changes that are not saved go.
+3. Select **Keep mine** to keep your version. The next save writes it over the files on disk.
 
 If you save and the file changed on disk, the Workbench asks before it writes over it.
+
+When another program only added rows to the change register (`harness-design-studio changes demo.yml --add ...`), the Workbench does not ask: it takes the new rows into the open harness and keeps your edits, and the status bar names the rows (*demo.meta.yaml changed on disk: another program added to the change register (SV003). Taken in; your edits stay.*). The next save writes both. Ctrl+Z takes back your own edits, not the new rows. If you changed the change register in the Workbench too, it asks as above.
 
 ### If the Workbench stopped
 
