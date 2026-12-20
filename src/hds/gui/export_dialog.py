@@ -495,6 +495,12 @@ class ExportDialog(Dialog):
         ]
         if result.plan_kept is not None:
             lines.append(S.EXPORT_PLAN_KEPT.format(n=result.plan_kept, name=f"{result.stem}.ods"))
+            if result.unnamed_overview:  # the bench must not look for it in the plan (FU-03)
+                lines.append(
+                    S.EXPORT_PLAN_NO_OVERVIEW.format(
+                        name=f"{result.stem}.ods", file=result.unnamed_overview
+                    )
+                )
         if result.carried is not None:  # only the change register changed (HF7-04)
             plan = f"{result.stem}.ods"
             if result.carried or not result.carried_cells:

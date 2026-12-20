@@ -408,9 +408,11 @@ class ConnectDialog(Dialog):
         b: str,
         parent: QWidget | None = None,
         naming: Naming | None = None,
+        refused: Callable[[], bool] = lambda: False,
     ) -> None:
         super().__init__(S.CONNECT_TITLE, parent)
         self.store = store
+        self.refused = refused  # True (and the status bar says why): Add changes nothing now
         self.a, self.b = a, b
         self.naming = naming  # how the project writes its names (naming.json), as the rules
         self.box.addWidget(note_label(S.CONNECT_TEXT.format(a=a, b=b)))
@@ -474,7 +476,10 @@ class ConnectDialog(Dialog):
         return out
 
     def add(self) -> list[tuple[str, int]]:
-        """Add the checked wires in one undo step. Returns the new wires."""
+        """Add the checked wires in one undo step. Returns the new wires (none while the
+        connection overview shows: the window stays open from the drawing, FU-02)."""
+        if self.refused():
+            return []
         chosen = self.chosen()
         if not chosen:
             self.outcome.setText(S.CHECK_A_ROW)
@@ -506,9 +511,11 @@ class ConnectPinsDialog(Dialog):
         store: DocStore,
         parent: QWidget | None = None,
         parts: Callable[[], dict[str, dict[str, Any]]] = dict,
+        refused: Callable[[], bool] = lambda: False,
     ) -> None:
         super().__init__(S.CONNECT_PINS_TITLE, parent)
         self.store = store
+        self.refused = refused  # True (and the status bar says why): Add changes nothing now
         self.parts = parts
         self._parts: dict[str, dict[str, Any]] = {}
         self.part = QComboBox()
@@ -683,8 +690,9 @@ class ConnectPinsDialog(Dialog):
         return self.links
 
     def add(self) -> list[tuple[str, int]]:
-        """Add the wires of the preview in ONE undo step. Returns the new wires."""
-        if not self.update_preview():
+        """Add the wires of the preview in ONE undo step. Returns the new wires (none while the
+        connection overview shows: the window stays open from the drawing, FU-02)."""
+        if self.refused() or not self.update_preview():
             return []
         a, b = self.from_cid.currentText(), self.to_cid.currentText()
         n = len(self.links)

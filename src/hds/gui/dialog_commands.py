@@ -414,7 +414,11 @@ class DialogCommands(EditCommands):
 
         def make() -> AddConnectorDialog:
             d = AddConnectorDialog(
-                self.store, self, parts=lambda: self.parts, library=self.connector_library
+                self.store,
+                self,
+                parts=lambda: self.parts,
+                library=self.connector_library,
+                refused=lambda: self._refused_on_overview("add_connector"),  # FU-02
             )
             d.library_requested.connect(self.show_library)
             return d
