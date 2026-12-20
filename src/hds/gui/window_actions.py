@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 
 from hds.gui import strings as S
 from hds.gui import tool_import_gui
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import first_stop, name_controls
 from hds.gui.dialog_commands import DialogCommands
 from hds.gui.icons import icon
 from hds.gui.manual_window import HelpKey
@@ -325,8 +325,11 @@ class WindowActions(DialogCommands):
                 target = self.canvas
             elif self.harness_page.currentWidget() is self.overview:
                 target = self.overview
-            elif not self.start_card.focus_first():
-                target = self.start_card
+            elif self.start_card.focus_first():
+                return  # the recent list has it: Enter opens the last work
+            else:
+                # no recent work: its first button (New…), never the unnamed page (HF7-25)
+                target = first_stop(self.start_card)
         elif page is self.wires:
             target = self.wires.view
         elif page is self.pin_matrix:

@@ -45,9 +45,11 @@ from PySide6.QtWidgets import (
     QAbstractSlider,
     QAbstractSpinBox,
     QComboBox,
+    QDialog,
     QFormLayout,
     QGraphicsView,
     QHeaderView,
+    QInputDialog,
     QLabel,
     QLayoutItem,
     QLineEdit,
@@ -148,7 +150,7 @@ def name_controls(root: QWidget) -> int:
     """Give each control of `root` without an accessible name its visible name. Returns how many
     controls got a name. The parts that a screen reader still reaches as a field of their own
     get the name of their whole: the line edit of an editable combo box, and a scroll area that
-    takes focus (the text of a text window) the title of its window."""
+    takes focus its owner's name (`area_name`)."""
     labels = _label_texts(root)
     named = 0
     for widget in controls(root):
@@ -180,10 +182,31 @@ def name_controls(root: QWidget) -> int:
             and not isinstance(area, CONTROLS)
             and area.focusPolicy() & Qt.FocusPolicy.TabFocus
             and not area.accessibleName()
-            and area.window().windowTitle()
         ):
-            area.setAccessibleName(_plain(area.window().windowTitle()))
+            name = area_name(area)
+            if name:
+                area.setAccessibleName(name)
     return named
+
+
+def area_name(area: QScrollArea) -> str:
+    """The name of a scroll area that takes focus: the name of its content or of the nearest
+    named widget around it (the Inspector), else the title of a dialog (the text of a text
+    window). Never the title of the main window, which names the open file and changes with it:
+    the Inspector's area stayed "Untitled - Harness Design Studio" after a file was opened
+    (HF7-25)."""
+    inner = area.widget()
+    if inner is not None and inner.accessibleName().strip():
+        return _plain(inner.accessibleName())
+    window = area.window()
+    parent = area.parentWidget()
+    while parent is not None and parent is not window:
+        if parent.accessibleName().strip():
+            return _plain(parent.accessibleName())
+        parent = parent.parentWidget()
+    if isinstance(window, QDialog) and window.windowTitle():
+        return _plain(window.windowTitle())
+    return ""
 
 
 def _follow_empty_choices(combo: QComboBox) -> None:
@@ -361,6 +384,59 @@ def keyboard_tables(widget: QWidget) -> None:
             shortcut = QShortcut(QKeySequence(keys), widget)
             shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             shortcut.activated.connect(partial(_leave_by, shortcut, forward))
+
+
+# ---- input boxes (HF7-25) ------------------------------------------------------------------------
+
+
+class _InputBoxNames(QObject):
+    """Names the controls of a `QInputDialog` each time it shows: its field gets the text of its
+    label (the revision box of Changed since…, a name asked for), its buttons their text. The
+    static `QInputDialog.getItem` and `getText` give no way to name them."""
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if isinstance(watched, QInputDialog) and event.type() == QEvent.Type.Show:
+            name_input_box(watched)
+        return False
+
+
+_INPUT_BOX = _InputBoxNames()
+
+
+def name_input_box(box: QInputDialog) -> None:
+    """The field of the input box `box` is named by its label, the rest as `name_controls`."""
+    text = _plain(box.labelText())
+    if text:
+        fields = (QComboBox, QLineEdit, QAbstractSpinBox, QAbstractItemView)
+        for field in box.findChildren(QWidget):
+            if isinstance(field, fields) and field.accessibleName() != text:
+                field.setAccessibleName(text)  # the box is used again with another label
+    name_controls(box)
+
+
+def input_box_names(widget: QWidget) -> None:
+    """Called for every widget the style polishes: an input box names its controls when it
+    shows."""
+    if isinstance(widget, QInputDialog):
+        widget.installEventFilter(_INPUT_BOX)
+
+
+def first_stop(root: QWidget) -> QWidget | None:
+    """The first control inside `root` that Tab stops at (shown, enabled), in the Tab order;
+    None when it has none."""
+    w = root.nextInFocusChain()
+    for _ in range(2000):
+        if w is None or w is root:
+            return None
+        if (
+            root.isAncestorOf(w)
+            and w.isVisible()
+            and w.isEnabled()
+            and w.focusPolicy() & Qt.FocusPolicy.TabFocus
+        ):
+            return w
+        w = w.nextInFocusChain()
+    return None
 
 
 def unnamed(root: QWidget) -> list[QWidget]:

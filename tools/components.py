@@ -632,6 +632,10 @@ IO: dict[str, tuple[str, str]] = {
         "The pages of `hds.manual`, the tab or window where F1 was pressed",
         "Help > User manual: the contents, the search and the page; a copied web address",
     ),
+    "hds.gui.menu_search": (
+        "The letters typed in an open menu",
+        "The entry that starts with them made active (not run, no submenu opened)",
+    ),
     "hds.gui.start_card": (
         "The recent and pinned files, their dates on the disk, the kept work, the examples, "
         "the config folder, library and block diagram of the folder of the selected file",
