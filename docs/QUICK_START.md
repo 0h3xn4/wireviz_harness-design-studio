@@ -36,7 +36,8 @@ When the folder has all three, the card says so in one line. The card reads thes
 7. Every change is saved at once in `system.blocks.yaml`. `Ctrl+Z` takes a change back.
 8. Give each block its **Library device** (the device entry of the connector library) when you know it: the AIT engineer then gets its box connectors.
 9. **Check** (`Ctrl+R`) lists the problems of the diagram and compares the harnesses of the folder with it: each link is *done*, *open* (no harness yet) or has a problem.
-10. In a big diagram, **Highlight** on the toolbar keeps one interface type (or the links not built yet) as it is and draws the rest faint, and **Edit > Go to…** (`Ctrl+P`) finds any block, link or harness by its name.
+10. By keyboard: Tab walks the blocks, then the links; **Ctrl+Space** keeps the walked one selected, so that the next Tab adds to it (two blocks to link), and the `Menu` key or `Shift+F10` opens its menu.
+11. In a big diagram, **Highlight** on the toolbar keeps one interface type (or the links not built yet) as it is and draws the rest faint, and **Edit > Go to…** (`Ctrl+P`) finds any block, link or harness by its name.
 
 Next: [Part C of Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers) and the [Block diagram format](BLOCKS_FORMAT.md).
 
@@ -49,8 +50,9 @@ Next: [Part C of Getting started](GETTING_STARTED.md#part-c-the-block-diagram-fo
 5. Another connector from the library: **Add connector** (`Ctrl+K`), then **From library**.
 6. **Check** (`Ctrl+R`) runs the rules. A rule that needs a value nobody gave shows *not checked*: the tool never makes up a value.
 7. To see what goes from where to where, choose **View > Connection overview**: one box per connector, the joints as circles and the wires between the same two ends in one line (`7 x power`). Select a connector to see its pin face in the Inspector, and use **View > Arrange blocks** (`Ctrl+Shift+A`) to put the near end left and the far end right.
-8. Before a delivery, write what changed in **Design > Change register…** (`SV001`, `SV002`, …).
+8. Before a delivery, write what changed in **Design > Change register…** (`SV001`, `SV002`, …; a script uses the command `changes`). When the harness changed since its latest version was exported and the register has no new row, the export warns, so that the cable maker never gets two harnesses with one Sub-Version.
 9. **Export** writes the drawing, the BOM, the harness plan (`.ods`) and the rule report. Tick **PDF for print** for the drawing of the cable maker and **Connection overview (PDF)** for the overview.
+10. Before a delivery of the whole project, **File > Export project…** exports every harness whose outputs are not current. Tick the same two PDFs under its list: a harness whose last export did not write a PDF you tick is ticked too.
 
 No block diagram in the project? Click **New harness…** (`Ctrl+N`) on the start card, add the connectors with **Add connector**, and save into the project folder.
 
