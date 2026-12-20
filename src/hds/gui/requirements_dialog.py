@@ -162,13 +162,23 @@ class RequirementsDialog(Dialog):
             return False
         rows = result[0]
         before = [list(r) for r in self.rows]
+        renames, removed = self._renames(before, rows)
+        # each question first: Cancel (Esc) in one takes the whole change back, nothing is
+        # written (HF7-10)
+        chosen: list[project_rename.Plan | None] = []
+        for old, new in renames:
+            answer = self._ask(old, new)
+            if answer is False:
+                self.outcome.setText(S.REQS_CARRY_CANCELLED.format(rid=old))
+                self._show()
+                return False
+            chosen.append(answer if isinstance(answer, project_rename.Plan) else None)
         if not self._write(rows):
             return False
-        renames, removed = self._renames(before, rows)
         plans: list[project_rename.Plan] = []
         notes: list[str] = []
-        for old, new in renames:
-            plan = self._carry(old, new)
+        for (old, new), asked in zip(renames, chosen, strict=True):
+            plan = self._carry(asked)
             if plan is not None:
                 plans.append(plan)
                 notes.append(
@@ -223,21 +233,33 @@ class RequirementsDialog(Dialog):
         folder = self.project()
         return project_rename.requirement_users(folder, rid) if folder is not None else []
 
-    def ask_carry(self, plan: project_rename.Plan, old: str, new: str) -> bool:
-        """True when the person changes the ID in the project files too (the default)."""
+    def ask_carry(self, plan: project_rename.Plan, old: str, new: str) -> bool | None:
+        """True when the person changes the ID in the project files too (the default), False
+        for *Only here*, None for *Cancel* (Esc): the change is taken back (HF7-10)."""
         return ask_carry(self, plan, old, new, S.REQS_CARRY_WHY)
 
-    def _carry(self, old: str, new: str) -> project_rename.Plan | None:
-        """Offer to rename `old` to `new` in the harnesses and the block diagram; the plan
-        written, or None (nothing names it, the person said Only here, or it cannot)."""
+    def _ask(self, old: str, new: str) -> project_rename.Plan | bool:
+        """Offer to rename `old` to `new` in the harnesses and the block diagram: the plan to
+        write, True for nothing to write (nothing names it, the person said Only here, or it
+        cannot), False for Cancel."""
         folder = self.project()
         if folder is None:
-            return None
+            return True
         try:
             plan = project_rename.plan_requirement(folder, old, new)
         except project_rename.ProjectRenameError:
-            return None
-        if plan.empty or not self.ask_carry(plan, old, new):
+            return True
+        if plan.empty:
+            return True
+        answer = self.ask_carry(plan, old, new)
+        if answer is None:
+            return False
+        return plan if answer else True
+
+    def _carry(self, plan: project_rename.Plan | None) -> project_rename.Plan | None:
+        """Write the rename `plan` the person chose into the project files; the plan written,
+        or None (nothing to write)."""
+        if plan is None:
             return None
         written = set(project_rename.apply(plan))
         self.files_followed.emit([c for c in plan.changes if c.path in written])
