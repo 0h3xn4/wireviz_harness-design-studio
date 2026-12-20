@@ -182,7 +182,8 @@ class EditCommands(ProjectCommands):
 
     def cut(self) -> bool:
         """Edit > Cut (Ctrl+X on the canvas): copy, then remove the selected connectors (with
-        their wires) and cables in one undo step. In a text field the text is cut."""
+        their wires) and cables in one undo step. In a text field the text is cut. On the
+        connection overview, which changes nothing, it says so, as Delete does (HF7-08)."""
         field = self._text_field()
         if field is not None:
             field.cut()
@@ -193,6 +194,9 @@ class EditCommands(ProjectCommands):
         if self._in_wires_table():
             return False  # the rows of the table are not cut; Delete removes wires
         if not self._harness_tab(S.CUT_WHAT):  # Pin matrix, Preview: the harness is not shown
+            return False
+        if self._on_overview():  # the overview changes nothing, as Delete there (HF7-08)
+            self.show_message(S.OVERVIEW_CUT)
             return False
         conns, cables = self._copy_ids()
         lost = self._wires_left_behind(conns, cables)
@@ -240,7 +244,8 @@ class EditCommands(ProjectCommands):
         """Edit > Paste (Ctrl+V on the canvas): the connectors and cables of the clipboard come
         in with new names (`hds.clipboard.paste_items`), in one undo step, near the copied blocks
         or in the middle of the view, where they cover no block; they are selected. In a text
-        field the text is pasted. A clipboard without `CLIPBOARD_MARK` changes nothing."""
+        field the text is pasted. A clipboard without `CLIPBOARD_MARK` changes nothing, and so
+        does a paste on the connection overview (HF7-08)."""
         field = self._text_field()
         if field is not None:
             field.paste()
@@ -253,6 +258,9 @@ class EditCommands(ProjectCommands):
             self.wires.paste_text(text)
             return None
         if not self._harness_tab(S.PASTE_WHAT):  # not into a harness that is not shown (HF3-14)
+            return None
+        if self._on_overview():  # no connector comes in where the drawing is not shown (HF7-08)
+            self.show_message(S.OVERVIEW_PASTE)
             return None
         return self.paste_text(text)
 

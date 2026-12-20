@@ -594,6 +594,15 @@ OVERVIEW_DELETE: Final = (
     "The connection overview changes nothing: hide it (View > Connection overview) to delete "
     "on the wire drawing."
 )
+# Cut and Paste there change nothing either, and say so (HF7-08)
+OVERVIEW_CUT: Final = (
+    "The connection overview changes nothing: hide it (View > Connection overview) to cut on "
+    "the wire drawing. Copy works here."
+)
+OVERVIEW_PASTE: Final = (
+    "The connection overview changes nothing: hide it (View > Connection overview) to paste on "
+    "the wire drawing."
+)
 WITH_THEIR_WIRES: Final = "{what} with {wires} at them"  # the wires that go with a connector
 NOT_IN_HARNESS: Final = "The item is not in the harness."
 AND_MORE: Final = " and {n} more"

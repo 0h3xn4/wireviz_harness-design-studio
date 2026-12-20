@@ -297,7 +297,7 @@ Choose **View > Connection overview** (while it is on, its icon in the menu has 
 - Point at a line: its wires and their ends (the first 12, then how many more; the **Wires** tab lists all). Click a line (or its label): its wires are selected, and the **Wires** tab and the canvas show them selected. Click a box: the connector is selected, and the Inspector shows it with its pin face. Ctrl+click adds to the selection.
 - By keyboard: Tab to the overview, then Tab, Shift+Tab or the arrow keys walk the boxes and lines in reading order (each box, then the lines that leave it to the right), with a dashed ring around the current one (around a line and its labels). The walk starts at the selected box, or at the line of the selected wires. The ring shows only while you use the keyboard: when the overview opens or after a click, only the selection is marked, and the first key shows the ring on the selected one before the next keys walk on. The status bar names it, for example *power, 1 wire +28V_OBC, OBC_J1 to PCDU_J2 (2 of 7)* in `W101.yml`, and a screen reader reads the same. Enter selects it, as a click does. Tab after the last one goes on to the next field.
 - **View > Zoom in**, **Zoom out** and **Fit to window**, and Ctrl+wheel, zoom the overview.
-- The overview changes nothing in the harness: **Delete** there deletes nothing and says so. To delete a connector or wires, show the wire canvas. `F1` opens this part of the manual.
+- The overview changes nothing in the harness: **Delete**, **Cut** (`Ctrl+X`) and **Paste** (`Ctrl+V`) there change nothing and say so; **Copy** (`Ctrl+C`) copies the selected connectors, to paste them on the wire canvas. To delete a connector or wires, show the wire canvas. `F1` opens this part of the manual.
 - Choose **View > Connection overview** again (or **Insert > Wire**) to show the wire canvas.
 
 The overview is made from the harness each time, so it cannot disagree with it, and the file does not change. In the flatsat example, open `W201.yml`: `2 x power` (`+SA`) runs from the solder joint `S1` to `PCDU_J7`, and `1 x return` (`RTN_SA`) straight from `SAS_OUT`.
@@ -1027,7 +1027,7 @@ When the bench solders the factory leads to the harness wires at a splice (the w
 
 To give the length the bench cuts those leads to:
 
-1. Select the connector. In the Inspector, type **Pigtail lead length** with its unit (`150 mm` or `18 in`; a bare number is refused, because millimetres and inches cannot be told apart).
+1. Select the connector. In the Inspector, type **Pigtail lead length** with its unit (`150 mm` or `18 in`; a bare number is refused, because millimetres and inches cannot be told apart, and the status bar says why with the name of the field).
 2. Save the harness and export it. Every *Pigtail lead* cell of the plan then reads `Brown (BN), 150 mm`, and the pigtail table on the sheet *Notes* lists each connector with its *Lead length*.
 
 Without a length, spliced leads read `to fill in` there, so a lead is not cut by guess. Nothing is worked out from the length.
