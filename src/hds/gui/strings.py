@@ -4118,3 +4118,21 @@ CHG_SUGGEST_ADD_ANYWAY: Final = "Add a row"
 CHG_SUGGEST_KEPT: Final = (
     "{version} names these changes already: nothing added. Change its text in place if needed."
 )
+
+# ---- HF8-09: Add, Connect, Split and Group on the connection overview (R-HFF-55) -----------------
+# they change nothing there, as Cut, Paste and Delete (HF7-08): the overview only reads the harness
+OVERVIEW_REFUSED: Final = (
+    "The connection overview changes nothing: hide it (View > Connection overview) to {what} on "
+    "the wire drawing."
+)
+OVERVIEW_REFUSED_WHAT: Final[dict[str, str]] = {
+    "add_connector": "add a connector",
+    "add_splice": "add a splice",
+    "add_solder_joint": "add a solder joint",
+    "connect_signals": "connect by signal names",
+    "connect_pins": "connect pins",
+    "split_wire": "split a wire",
+    "group_cable": "group wires as a cable",
+    "group_bundle": "group wires as a bundle",
+    "ungroup_cable": "ungroup a cable",
+}

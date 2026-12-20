@@ -65,6 +65,8 @@ class EditCommands(ProjectCommands):
     def add_splice(self) -> str | None:
         if not self._harness_tab(S.SPLICE_WHAT):  # not into a harness that is not shown (HF3-14)
             return None
+        if self._refused_on_overview("add_splice"):  # no splice comes in unseen (HF8-09)
+            return None
 
         prefix = self.store.types().splice_prefix  # config/types.json (R111)
 
@@ -82,6 +84,8 @@ class EditCommands(ProjectCommands):
     def split_wire(self) -> str | None:
         """Cut the selected wire at a new splice (`HarnessDoc.split_wire`) in one undo step and
         select the splice. Returns its name."""
+        if self._refused_on_overview("split_wire"):  # a line there selects wires (HF8-09)
+            return None
         wires = [split_id(i) for i in self.store.selection if i.startswith("wire:")]
         if len(wires) != 1 or len(self.store.selection) != 1:
             self.show_message(S.SELECT_ONE_WIRE)
@@ -359,6 +363,8 @@ class EditCommands(ProjectCommands):
         step (`HarnessDoc.group_wires`); select it. Returns its name."""
         if not self._harness_tab(S.GROUP_WHAT):
             return None
+        if self._refused_on_overview("group_bundle" if bundle else "group_cable"):  # HF8-09
+            return None
         wires = self._selected_wires()
         if len(wires) < 2:
             self.show_message(S.SELECT_TWO_WIRES)
@@ -386,6 +392,8 @@ class EditCommands(ProjectCommands):
         (`HarnessDoc.ungroup_cable`); select the wires. Returns them."""
         if not self._harness_tab(S.UNGROUP_WHAT):
             return None
+        if self._refused_on_overview("ungroup_cable"):  # HF8-09
+            return None
         cables = {c for c, _ in self._selected_wires()}
         cables |= {split_id(i)[1] for i in self._shown_selection()[0] if i.startswith("cable:")}
         if len(cables) != 1:
@@ -411,8 +419,11 @@ class EditCommands(ProjectCommands):
         return made
 
     # ---- solder joint -----------------------------------------------------------------------
-    def ask_solder_joint(self) -> JointDialog:
-        """Insert > Add solder joint…: the number of inputs and outputs, then Add."""
+    def ask_solder_joint(self) -> JointDialog | None:
+        """Insert > Add solder joint…: the number of inputs and outputs, then Add. None (and no
+        window) on the connection overview (HF8-09)."""
+        if self._refused_on_overview("add_solder_joint"):
+            return None
         dialog = self._dialog("solder_joint", lambda: JointDialog(self.add_solder_joint, self))
         assert isinstance(dialog, JointDialog)
         return dialog
@@ -421,8 +432,9 @@ class EditCommands(ProjectCommands):
         """A new solder joint with `inputs` inputs and `outputs` outputs
         (`HarnessDoc.add_solder_joint`) in one undo step, placed and selected, named with the
         joint name prefix of the project (`joint_prefix` of config/types.json). Returns its
-        name."""
-
+        name. None on the connection overview, which writes nothing (HF8-09)."""
+        if self._refused_on_overview("add_solder_joint"):  # its window may be open still
+            return None
         prefix = self.store.types().joint_prefix  # config/types.json (R104 TPL-21)
 
         def edit(doc: HarnessDoc) -> str:
@@ -567,6 +579,16 @@ class EditCommands(ProjectCommands):
             and self.harness_page.currentWidget() is self.overview
         )
 
+    def _refused_on_overview(self, key: str) -> bool:
+        """True, and the status bar says why, while the connection overview shows: the Add,
+        Connect, Split and Group actions `key` change nothing there, as Cut, Paste and Delete
+        (HF7-08). They stay enabled, as Cut does, so that the menu says why (HF8-09). Wire and
+        Arrange show the wire drawing instead: what they do is seen there."""
+        if not self._on_overview():
+            return False
+        self.show_message(S.OVERVIEW_REFUSED.format(what=S.OVERVIEW_REFUSED_WHAT[key]))
+        return True
+
     def delete_selection(self) -> bool:
         """Remove the selected connectors, pins, wires and cables (with their wires) in one
         undo step. A pin with wires goes only when the person says so; its wires go with it."""
@@ -668,7 +690,10 @@ class EditCommands(ProjectCommands):
         )
 
     def connect_by_signals(self) -> ConnectDialog | None:
-        """The proposal of wires between the two selected connectors."""
+        """The proposal of wires between the two selected connectors (none on the connection
+        overview, HF8-09)."""
+        if self._refused_on_overview("connect_signals"):
+            return None
         conns = [split_id(i)[1] for i in self.store.selection if i.startswith("conn:")]
         if len(conns) != 2 or len(self.store.selection) != 2:
             self.show_message(S.SELECT_TWO)
@@ -684,10 +709,13 @@ class EditCommands(ProjectCommands):
         assert isinstance(dialog, ConnectDialog)
         return dialog
 
-    def connect_pins(self, from_cid: str | None = None) -> ConnectPinsDialog:
+    def connect_pins(self, from_cid: str | None = None) -> ConnectPinsDialog | None:
         """The window that connects lists or ranges of pins. When it opens first, the selected
         connectors (one or two) are its From and To connectors. `from_cid` (or the connector
-        whose menu is open on the canvas) is its From connector."""
+        whose menu is open on the canvas) is its From connector. None (no window) on the
+        connection overview, which writes nothing (HF8-09)."""
+        if self._refused_on_overview("connect_pins"):
+            return None
         from_cid = from_cid or self.canvas.menu_cid
         dialog = self._dialog(
             "connect_pins", lambda: ConnectPinsDialog(self.store, self, lambda: self.parts)
