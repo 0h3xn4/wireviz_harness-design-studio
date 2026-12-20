@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        which: [procs]
+        which: [final]
         round: [a, b]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -43,14 +43,6 @@ jobs:
       - name: Rounds
         run: |
           set +e
-          for i in 1 2 3 4; do
-            python -X faulthandler -m pytest -v -p no:xdist -p no:randomly --count 12 -q -k "typed or refused" tests/gui/test_hf4_typed_work_gui.py > out$i.txt 2>&1 &
-          done
-          wait
-          for i in 1 2 3 4; do
-            echo "===== process $i"
-            grep -E "[0-9]+ (passed|failed)" out$i.txt | tail -1
-            grep -n -E -A60 "Fatal|fatal exception" out$i.txt | grep -v "^[0-9]*-\.*$" | head -90
-            grep -n -E "^FAILED|^E  " out$i.txt | head -10
-            tail -3 out$i.txt
-          done
+          python -m pytest -n 4 --count 16 -p no:randomly -q tests/gui/test_a11y_keyboard_focus.py tests/gui/test_hf4_typed_work_gui.py > out.txt 2>&1
+          grep -E "[0-9]+ (passed|failed)" out.txt | tail -1
+          grep -E "^FAILED|crashed|Timeout" out.txt | head -20

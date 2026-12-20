@@ -13,13 +13,10 @@ from __future__ import annotations
 import json
 import shutil
 import warnings
-from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 
 import pytest
-from conftest import make_active  # the conftest of tests/gui (its folder is on sys.path)
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit
 from shiboken6 import isValid
@@ -33,16 +30,6 @@ from hds.library import find_device, load_library
 FLATSAT = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "flatsat"
 
 
-_BOT: list[Any] = []  # the qtbot of the running test, for `_type`
-
-
-@pytest.fixture(autouse=True)
-def _bot(qtbot: Any) -> Iterator[None]:
-    _BOT[:] = [qtbot]
-    yield
-    _BOT.clear()
-
-
 @pytest.fixture
 def fs(tmp_path: Path) -> Path:
     folder = tmp_path / "fs"
@@ -53,17 +40,17 @@ def fs(tmp_path: Path) -> Path:
 def _type(field: QLineEdit, text: str) -> None:
     """Type `text` into `field` with no Enter and no Tab, and leave it being typed.
 
-    The window is made active right before the keys, and the event loop turns once after them,
-    so that the list of the requirement completer shows as it does for a person (closing the
-    window with that list not yet shown crashed Qt on Windows). On Windows a parallel test
-    process may take the foreground in that turn: the focus out of the field then ends the
-    typing (`editingFinished`, as a Tab does), and nothing would be left for the close or the
-    open to take (2026-12-19, once on master). So type again until the value is still being
-    typed after the turn. The caller closes or opens with no `processEvents` between."""
+    On Windows a parallel test process may take the foreground in an event loop turn after the
+    keys: the focus out of the field then ends the typing (`editingFinished`, as a Tab does), and
+    nothing is left for the close or the open to take (2026-12-19, once on master). So type
+    again until the value is still being typed after the turn; the caller closes or opens with
+    no `processEvents` between. A field of a window that is not active has no focus to lose, so
+    its value stays typed. (No wait for the activation here: the test holds the clipboard lock of
+    all processes from `open_project` on, and a wait of each test starved the other processes.)"""
     for _ in range(5):
-        make_active(_BOT[0], field)
+        field.window().activateWindow()
         field.setFocus()
-        assert field.hasFocus()
+        QApplication.processEvents()
         field.selectAll()
         QTest.keyClicks(field, text)
         QApplication.processEvents()
@@ -121,22 +108,34 @@ def test_a_refused_value_keeps_the_window_and_says_why(
     assert window.system.folder == fs.resolve()
 
 
-def test_typing_starts_in_the_active_window_also_after_another_program_took_it(
+def _another_program_takes_the_foreground() -> None:
+    with warnings.catch_warnings():  # deprecated for programs; here it stands in another program
+        warnings.simplefilter("ignore", DeprecationWarning)
+        QApplication.setActiveWindow(None)
+
+
+def test_a_value_is_typed_again_when_another_program_took_the_foreground_after_the_keys(
     window: MainWindow, fs: Path
 ) -> None:
-    """`_type` types into a field that has the focus of the active window, also when another
-    program (a parallel test process on Windows) had the foreground."""
+    """As on Windows CI: another process takes the foreground in the event loop turn after the
+    keys, the focus out ends the typing (refused, the field shows the IDs of the diagram again).
+    `_type` types again, so the open still finds the value being typed and refuses it."""
     assert window.open_project(fs)
     editor = window.system.editor
     assert editor is not None
     editor.canvas.select(["interface:IF-5"])
     QApplication.processEvents()
-    with warnings.catch_warnings():  # deprecated for programs; here it stands in another program
-        warnings.simplefilter("ignore", DeprecationWarning)
-        QApplication.setActiveWindow(None)
-    _type(editor.properties.if_reqs, "REQ-A, REQ-A")
-    assert QApplication.focusWidget() is editor.properties.if_reqs
-    assert editor.properties.if_reqs.isModified()  # still being typed: the open takes it
+    field = editor.properties.if_reqs
+    taken: list[bool] = []
+
+    def take_once() -> None:
+        if not taken:
+            taken.append(True)
+            QTimer.singleShot(0, _another_program_takes_the_foreground)
+
+    field.textEdited.connect(take_once)
+    _type(field, "REQ-A, REQ-A")
+    assert taken and field.isModified()  # taken away once, typed again
     other = fs.parent / "other"
     shutil.copytree(FLATSAT, other)
     assert not window.open_project(other)
