@@ -20,6 +20,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
 from conftest import make_active  # the conftest of tests/gui (its folder is on sys.path)
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QImage, QPainterPath, QPainterPathStroker
@@ -36,7 +37,7 @@ from PySide6.QtWidgets import (
 from hds.gui import strings as S
 from hds.gui.commands import DocStore, conn_id
 from hds.gui.overview_view import KEY, OverviewView
-from hds.gui.pin_face_view import NEUTRAL, FacePanel
+from hds.gui.pin_face_view import NEUTRAL, RING_SHARE, FacePanel
 from hds.gui.theme import current_theme
 
 FLATSAT = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "flatsat"
@@ -204,6 +205,18 @@ def _near(a: QColor, b: QColor, tol: int = 40) -> bool:
     return all(abs(x - y) <= tol for x, y in zip(a.getRgb()[:3], b.getRgb()[:3], strict=True))
 
 
+def _ring_colour(image: QImage, centre: QPointF, radius: float, colour: QColor) -> QColor:
+    """The pixel along the right radius of a circle (from its middle to past its edge) nearest
+    to `colour`: the ring is thin in the legend, and fonts differ by platform."""
+    want = colour.getRgb()[:3]
+    y = round(centre.y())
+    xs = range(round(centre.x() + radius * 0.4), round(centre.x() + radius) + 2)
+    return min(
+        (image.pixelColor(x, y) for x in xs),
+        key=lambda c: sum(abs(x - y) for x, y in zip(c.getRgb()[:3], want, strict=True)),
+    )
+
+
 def test_each_legend_symbol_is_drawn_as_its_pins(qtbot: Any, store: DocStore) -> None:
     picture = _picture(qtbot, store, _connector)
     items = picture.legend_items()
@@ -218,15 +231,15 @@ def test_each_legend_symbol_is_drawn_as_its_pins(qtbot: Any, store: DocStore) ->
     centre, radius = picture.legend_symbol(hollow)
     pin = picture.centre_of("3")
     pin_r = picture._pitch(float(picture.width())) * 0.42
-    ring_at = QPointF(centre.x() + radius * 0.85, centre.y())
-    face_ring = QPointF(pin.x() + pin_r * 0.9, pin.y())
-    assert _near(image.pixelColor(face_ring.toPoint()), grey)
-    assert _near(image.pixelColor(ring_at.toPoint()), grey)
+    assert _near(_ring_colour(image, pin, pin_r, grey), grey, 24)
+    assert _near(_ring_colour(image, centre, radius, grey), grey, 24)
     assert _near(image.pixelColor(centre.toPoint()), block)
-    # the same pen: the ring is as thick, in parts of the radius, as on the face
+    # the same pen: the ring follows the rule of the face (RING_SHARE of the radius, at least
+    # 1.5 px), thicker than the outline of a wired pin
     look, pin_look = picture.legend_look(hollow, radius), picture.pin_look("3", pin_r)
     assert look.pen.color().name() == pin_look.pen.color().name() == grey.name()
-    assert abs(look.pen.widthF() / radius - pin_look.pen.widthF() / pin_r) < 0.06
+    assert look.pen.widthF() == pytest.approx(max(radius * RING_SHARE, 1.5))
+    assert pin_look.pen.widthF() == pytest.approx(max(pin_r * RING_SHARE, 1.5))
     assert look.pen.widthF() >= 1.5 * picture.legend_look(none, radius).pen.widthF()
     # "no role or signal": the neutral disc of the wired pin 2
     neutral = QColor(tokens[NEUTRAL])
