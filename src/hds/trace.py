@@ -243,13 +243,13 @@ class _Builders:
         return Builder(harness, kind or None, state, self.results(harness), missing)
 
 
-def _collect(
-    planned: Sequence[Planned], builders: _Builders
-) -> tuple[tuple[Builder, ...], tuple[tuple[str, str], ...]]:
-    """The harnesses that build the planned interfaces (each once; `problem` when one of its
-    states is, else `lines-missing` when it lacks the wire of a line of one of them, else
-    `not-wired` when one of them has no wire yet), and the (interface, model) that no harness
-    builds yet."""
+def _worst(
+    planned: Sequence[Planned],
+) -> tuple[dict[str, str], dict[str, tuple[str, ...]], tuple[tuple[str, str], ...]]:
+    """The worst state of each harness over the planned interfaces it builds (`problem` when
+    one of its states is, else `lines-missing` when it lacks the wire of a line of one of them,
+    else `not-wired` when one of them has no wire yet, else `done`), the lines it lacks, and
+    the (interface, model) that no harness builds yet."""
     states: dict[str, str] = {}
     missing: dict[str, dict[str, None]] = {}
     todo: list[tuple[str, str]] = []
@@ -266,21 +266,30 @@ def _collect(
                 missing.setdefault(h, {}).update(dict.fromkeys(lines))
                 if _RANK[state] > _RANK.get(states.get(h, ""), -1):
                     states[h] = state
-    built = tuple(builders.of(h, st, tuple(missing.get(h, ()))) for h, st in states.items())
-    return built, tuple(todo)
+    return states, {h: tuple(m) for h, m in missing.items()}, tuple(todo)
 
 
-def unwired_harnesses(verification: Verification | None) -> set[str]:
-    """The harnesses that build planned links only with no wire between their blocks yet
-    (HF5-02): their own rows in the trace matrix say so too."""
+def _collect(
+    planned: Sequence[Planned], builders: _Builders
+) -> tuple[tuple[Builder, ...], tuple[tuple[str, str], ...]]:
+    """The harnesses that build the planned interfaces (each once, in its worst state, see
+    `_worst`), and the (interface, model) that no harness builds yet."""
+    states, missing, todo = _worst(planned)
+    built = tuple(builders.of(h, st, missing.get(h, ())) for h, st in states.items())
+    return built, todo
+
+
+def harness_states(
+    verification: Verification | None,
+) -> dict[str, tuple[str, tuple[str, ...]]]:
+    """The state and the missing lines of each harness that builds planned links: the worst
+    state of these links (HF5-02, HF7-09), so that the own rows of a harness in the trace
+    matrix say what its interface rows say. A harness that builds no planned link is not in
+    it (`done`)."""
     if verification is None:
-        return set()
-    started: set[str] = set()
-    wired: set[str] = set()
-    for p in verification.planned:
-        for s in p.states:
-            (started if s.state == STARTED else wired).update(s.harnesses)
-    return started - wired
+        return {}
+    states, missing, _ = _worst(verification.planned)
+    return {h: (st, missing.get(h, ()) if st == LINES_MISSING else ()) for h, st in states.items()}
 
 
 def harness_rows(
@@ -440,10 +449,10 @@ def trace_of(
         if verification is _UNSET:
             verification = checked(diagram, views)
         rows += diagram_rows(diagram, known, verification, builders)
-    unwired = unwired_harnesses(verification if diagram is not None else None)
+    states = harness_states(verification if diagram is not None else None)
     for name, view in views:
-        state = NOT_WIRED if name in unwired else "done"
-        rows += harness_rows(view, name, known, builders.of(name, state))
+        state, missing = states.get(name, ("done", ()))
+        rows += harness_rows(view, name, known, builders.of(name, state, missing))
     if known is not None:
         named = {r.requirement for r in rows}
         rows += [

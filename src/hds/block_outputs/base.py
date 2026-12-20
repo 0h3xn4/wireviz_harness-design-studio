@@ -166,7 +166,8 @@ class ChangeMarks:
     """The changes since a Git revision to mark on a drawing (`blocks export --mark-changes REV`
     and Export picture with changes…, roadmap R73; made by `hds.block_changes.change_marks`).
     `keys`: the `item_key` of each subsystem, block and interface added or changed since `rev`;
-    `removed`: what was removed, in words ("IF-9 (OBC - STR)"); `title`: the title changed."""
+    `removed`: what was removed, in words ("IF-9 (OBC - STR)"); `title`: the title changed;
+    `renamed`: what was renamed, in words ("TRX -> TRX-A", HF7-26)."""
 
     rev: str
     keys: frozenset[str] = frozenset()
@@ -175,6 +176,7 @@ class ChangeMarks:
     # the folder had no block diagram at `rev`: every item is new, and the legend says why
     # (HF5-27)
     all_new: bool = False
+    renamed: tuple[str, ...] = ()
 
 
 def item_key(kind: str, name: str) -> str:

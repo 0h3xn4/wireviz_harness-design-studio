@@ -80,8 +80,8 @@ def test_the_pdf_is_well_formed_and_lossless() -> None:
     data = pdf(_example(), heading="Project P")
     assert data.startswith(b"%PDF-1.4\n") and data.rstrip().endswith(b"%%EOF")
     xref = int(data.rsplit(b"startxref\n", 1)[1].split()[0])
-    assert data[xref:].startswith(b"xref\n0 7\n")
-    entries = data[xref:].split(b"\n")[3:9]
+    assert data[xref:].startswith(b"xref\n0 8\n")  # with the font of the text layer (HF7-28)
+    entries = data[xref:].split(b"\n")[3:10]
     for n, entry in enumerate(entries, 1):  # each object starts where the table says
         assert len(entry) == 19  # 20 bytes with the line end
         at = int(entry[:10])
