@@ -21,6 +21,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QPointF, Qt, QTimer, QUrl
 from PySide6.QtGui import (
+    QFont,
+    QFontMetrics,
     QGuiApplication,
     QImage,
     QKeyEvent,
@@ -72,6 +74,8 @@ SIDEWAYS_SLACK = 2
 TOPIC = Qt.ItemDataRole.UserRole
 #: The deepest heading level that the contents list shows.
 CONTENTS_DEPTH = 3
+#: The page keeps room for this many characters beside the contents list (VIS6-14).
+PAGE_CHARS = 60
 
 Topic = tuple[str, str]  # (file of the chapter, anchor; "" for its top)
 
@@ -247,6 +251,14 @@ class Page(QTextBrowser):
                 fmt.setAnchorNames([name])
                 cursor.mergeCharFormat(fmt)
             block = block.next()
+        self.relayout()
+
+    def relayout(self) -> None:
+        """Lay out the whole page again. A format set after `setMarkdown` (a code block that
+        wraps, a heading anchor, a picture size) lays out only its own block: the paragraphs and
+        list items between them kept a layout with no lines and were not drawn (VIS6-01)."""
+        doc = self.document()
+        doc.markContentsDirty(0, doc.characterCount())
 
     def fit_pictures(self) -> None:
         """Draw each picture at its real size, or as wide as the page when that is less."""
@@ -265,6 +277,8 @@ class Page(QTextBrowser):
             fmt.setWidth(width)
             fmt.setHeight(width * image.height() / max(image.width(), 1))
             cursor.setCharFormat(fmt)
+        if self._pictures:
+            self.relayout()
 
     def _trim_sideways(self, _low: int, high: int) -> None:
         off = Qt.ScrollBarPolicy.ScrollBarAlwaysOff
@@ -395,6 +409,19 @@ class PictureWindow(Dialog):
         self.resize(width, height)
 
 
+def _children(item: QTreeWidgetItem) -> list[QTreeWidgetItem]:
+    return [c for i in range(item.childCount()) if (c := item.child(i)) is not None]
+
+
+def _item(title: str, topic: Topic) -> QTreeWidgetItem:
+    """An entry of the contents list: a name cut in a narrow list shows whole as its tooltip
+    (VIS6-14)."""
+    item = QTreeWidgetItem([title])
+    item.setData(0, TOPIC, topic)
+    item.setToolTip(0, title)
+    return item
+
+
 class ManualWindow(Dialog):
     """Help > User manual: a search box, the contents list and the page. The Workbench makes it
     a window of its own, with no parent (HF5-16): a window that asks something (New harness…,
@@ -471,6 +498,7 @@ class ManualWindow(Dialog):
             QShortcut(QKeySequence(keys), self, slot)
         self.resize(theme.space(12) * 84, theme.space(12) * 60)
         self._fill_contents(None)
+        self._sized = False
         self._update_buttons()
         if not self.sections:
             self.page.setPlainText(S.MANUAL_MISSING.format(folder=folder))
@@ -512,15 +540,45 @@ class ManualWindow(Dialog):
         self.fit_contents()
 
     def fit_contents(self) -> None:
-        """Keep the contents list to at most a third of the width, so that the page keeps the
-        room (VIS3-20); a wider window leaves the sizes the person dragged to."""
+        """Keep the room of the page: the contents list takes at most a third of the width
+        (VIS3-20), or more in a wide window as long as the page keeps PAGE_CHARS characters
+        (VIS6-14); a wider window leaves the sizes the person dragged to."""
         sizes = self.split.sizes()
         total = sum(sizes)
-        if len(sizes) == 2 and total > 0 and sizes[0] > total // 3:
-            self.split.setSizes([total // 3, total - total // 3])
+        most = max(total // 3, total - self._page_room())
+        if len(sizes) == 2 and total > 0 and sizes[0] > most:
+            self.split.setSizes([most, total - most])
+
+    def _page_room(self) -> int:
+        """The width the page keeps for PAGE_CHARS characters, its margins and scroll bar."""
+        page = self.page
+        margins = 2 * int(page.document().documentMargin()) + page.frameWidth() * 2
+        scroll = page.verticalScrollBar().sizeHint().width()
+        return PAGE_CHARS * page.fontMetrics().averageCharWidth() + margins + scroll
+
+    def _contents_width(self) -> int:
+        """The width that shows the name of each chapter and of its parts whole (VIS6-14);
+        deeper names that do not fit have their whole name as tooltip."""
+        tree = self.contents
+        bold = QFont(tree.font())
+        bold.setBold(True)
+        strong, plain = QFontMetrics(bold), tree.fontMetrics()
+        step = tree.indentation()
+        widest = 0
+        for top in _children(tree.invisibleRootItem()):
+            widest = max(widest, strong.horizontalAdvance(top.text(0)) + step)
+            for part in _children(top):
+                widest = max(widest, plain.horizontalAdvance(part.text(0)) + 2 * step)
+        frame = tree.frameWidth() * 2 + tree.verticalScrollBar().sizeHint().width()
+        return max(tree.minimumWidth(), widest + frame + current_theme().space(8))
 
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt name)
         super().showEvent(event)
+        if not self._sized:  # the first show: the contents as wide as their names (VIS6-14)
+            self._sized = True
+            total = sum(self.split.sizes())
+            width = self._contents_width()
+            self.split.setSizes([width, max(total - width, 1)])
         self.fit_contents()
         # the page has its width only now: place the section again
         self.page.fit_pictures()
@@ -582,8 +640,7 @@ class ManualWindow(Dialog):
         tree.clear()
         tops: dict[str, QTreeWidgetItem] = {}
         for c in manual.CHAPTERS:
-            top = QTreeWidgetItem([c.title])
-            top.setData(0, TOPIC, (c.file, ""))
+            top = _item(c.title, (c.file, ""))
             font = top.font(0)
             font.setBold(True)
             top.setFont(0, font)
@@ -597,8 +654,7 @@ class ManualWindow(Dialog):
                     continue
                 if s.title.lower() in manual.CONTENTS_HEADINGS:
                     continue
-                item = QTreeWidgetItem([s.title])
-                item.setData(0, TOPIC, (s.file, s.anchor))
+                item = _item(s.title, (s.file, s.anchor))
                 if s.level == 2:
                     tops[s.file].addChild(item)
                     parents = [item]
@@ -612,9 +668,7 @@ class ManualWindow(Dialog):
             top = tops[s.file]
             if top.treeWidget() is None:
                 tree.addTopLevelItem(top)
-            item = QTreeWidgetItem([s.title])
-            item.setData(0, TOPIC, (s.file, s.anchor))
-            top.addChild(item)
+            top.addChild(_item(s.title, (s.file, s.anchor)))
         tree.expandAll()
 
     def _filter(self, text: str) -> None:
