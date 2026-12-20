@@ -365,7 +365,11 @@ IO: dict[str, tuple[str, str]] = {
     "hds.cli.base": ("The arguments of a command", "The exit codes, text out, checked files"),
     "hds.cli.harness_commands": (
         "A harness file, its sidecar, the config folder",
-        "render, drc, plan, export, config, import-parts, schema, diff, verify: files, text",
+        "render, drc, plan, export, schema, diff, verify: files, text",
+    ),
+    "hds.cli.config_commands": (
+        "A config folder, a profile name, a parts list",
+        "config, import-parts: the config files written or changed, text",
     ),
     "hds.cli.changes_commands": (
         "A harness file, its sidecar change register, a Git revision",

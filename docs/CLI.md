@@ -257,8 +257,8 @@ The command prints `wrote <path>`. With a config folder, it then prints the conf
 ## harness-design-studio export
 
 ```
-harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--pdf] [--overview-pdf] [--paper A0|A1|A2|A3|A4] file
-harness-design-studio export --project DIR [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--all] [--pdf] [--overview-pdf] [--paper A0|A1|A2|A3|A4]
+harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--pdf] [--overview-pdf] [--labels] [--paper A0|A1|A2|A3|A4] file
+harness-design-studio export --project DIR [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--all] [--pdf] [--overview-pdf] [--labels] [--paper A0|A1|A2|A3|A4]
 ```
 
 Makes all outputs in one step: the WireViz outputs, the harness plan, the rule report and the provenance file. With `--project DIR`, it does so for every harness of a folder whose outputs are not current (see [Export every harness of a folder](#export-every-harness-of-a-folder)).
@@ -267,7 +267,7 @@ Makes all outputs in one step: the WireViz outputs, the harness plan, the rule r
 | --- | --- |
 | `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
 | `-o`, `--output OUTPUT` | The output folder. Default: the folder of the `.yml` file. The command makes the folder if it does not exist. |
-| `--check` | Write nothing. Compare the provenance file in the output folder with the input files as they are now, and with the outputs. See [Check the outputs](#check-the-outputs). It does not go with `--strict`, `--release` or `--force` (code `2`). |
+| `--check` | Write nothing. Compare the provenance file in the output folder with the input files as they are now, and with the outputs. See [Check the outputs](#check-the-outputs). It does not go with `--strict`, `--release`, `--force`, `--overview-pdf` or `--labels` (code `2`). |
 | `--strict` | Give code `1` when the design rules have an open error. The outputs are made all the same, so that you can read the rule report. |
 | `--release` | Give code `1` while a release blocker is open (see [The release check](#the-release-check)), and print each blocker. An open error is a blocker, so `--release` includes `--strict`. The outputs are made all the same; they do not hold the release check. |
 | `--force` | Replace outputs that were changed after the last export into the folder. Without it, the command writes nothing in that case and gives code `1`. |
@@ -276,6 +276,7 @@ Makes all outputs in one step: the WireViz outputs, the harness plan, the rule r
 | `--pdf` | Also write `<stem>.pdf`, the drawing for the cable maker on a sheet with a title frame: landscape, portrait for a tall drawing, split over sheets at its natural size when it does not fit (see [The PDF for print](#the-pdf-for-print)). Off by default. Not with `--check` (code `2`). With `--project`, a current harness whose last export made no PDF is exported. |
 | `--paper A0\|A1\|A2\|A3\|A4` | The paper of the PDF, landscape or (for a drawing taller than wide) portrait, and the landscape sheet of the connection overview. Default: `A3`; `A1` or `A0` take a drawing of many wires on fewer sheets and give the overview larger text. Only with `--pdf` or `--overview-pdf` (code `2`). |
 | `--overview-pdf` | Also write the connection overview `<stem>.overview.pdf` (see [The connection overview](#the-connection-overview)), and name it in H7 of the harness sheet of the plan. Off by default. Not with `--check` (code `2`). With `--project`, a current harness whose last export made no overview is exported. An export without it warns when the folder holds a `<stem>.overview.pdf` of an earlier export. |
+| `--labels` | Also write the label list `<stem>.labels.csv` for the software of a label printer (see [The label list](#the-label-list)). Off by default. Not with `--check` (code `2`). With `--project`, a current harness whose last export made no label list is exported. An export without it warns when the folder holds a `<stem>.labels.csv` of an earlier export. |
 
 Outputs (`<stem>` is the name of the `.yml` file without its extension):
 
@@ -290,8 +291,25 @@ Outputs (`<stem>` is the name of the `.yml` file without its extension):
 | `<stem>.provenance.json` | Harness Design Studio: the provenance of the outputs (see [Provenance](#provenance)) |
 | `<stem>.pdf` | Only with `--pdf`: the WireViz drawing and BOM rows on a print sheet with a title frame (see [The PDF for print](#the-pdf-for-print)) |
 | `<stem>.overview.pdf` | Harness Design Studio, only with `--overview-pdf`: the connection overview (see [The connection overview](#the-connection-overview)) |
+| `<stem>.labels.csv` | Harness Design Studio, only with `--labels`: the label list for a label printer (see [The label list](#the-label-list)) |
 
 The command prints `wrote <path>` for each file and then, with a config folder, the config files that it used. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`; the provenance file records it (see [Provenance](#provenance)).
+
+### The label list
+
+With `--labels`, the export writes `<stem>.labels.csv` for the software of a label printer that imports a list, so that nobody types the labels again from the *Labels* sheet of the plan (a `J2` typed as `J12` puts a wrong label on a connector). It holds one row per label to print, in the order of the *Labels* sheet and with exactly its text: the label of the harness, of each connector (in the label format of your team, `plan.json` `label_format`) and of each end of each wire.
+
+| Column | Holds |
+| --- | --- |
+| `Harness` | The harness (the name of the `.yml` file) |
+| `Item` | The harness, the connector (`PCDU_J7`) or the wire (`W1:1`), as *Item* on the *Labels* sheet |
+| `Kind` | `harness`, `connector` or `wire` |
+| `End` | `A` or `B` for a wire, else empty |
+| `At` | Where that wire end is (`S1.IN1`, `open end`), else empty |
+| `Label` | The text to print |
+| `Count` | How many of the label to print: `1` |
+
+The columns are always these, so a template of the printer software maps them once. The file is UTF-8 with a byte order mark and CRLF line ends, comma separated, as label printer programs and spreadsheets on Windows read it without asking. The row *harness kind* of the sheet is not a label and is not in the list. A label that reads `to fill in` on the sheet is left out (nobody prints *to fill in*), and the export warns and names it: `W201.labels.csv: 1 label is not filled in, so it is not in the label list: W201. The Labels sheet of the plan shows it as to fill in; fill it in and export again.` The provenance file lists the label list, so `export --check` finds a list that was changed by hand.
 
 ### The connection overview
 

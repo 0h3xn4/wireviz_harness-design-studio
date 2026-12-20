@@ -85,7 +85,8 @@ def test_current_harnesses_without_an_overview_are_ticked_and_say_why(
     assert _ticked(dialog) == NAMES
     assert _why(dialog, "W001.yml") == S.PEXP_NO_OVERVIEW
     line = dialog.outcome.text()
-    assert S.PEXP_LACKS.format(n=4, es="es", are="are", why=S.PEXP_LACKS_OVERVIEW) in line
+    why = S.PEXP_LACKS_WHAT.format(what="connection overview")
+    assert S.PEXP_LACKS.format(n=4, es="es", are="are", why=why) in line
     assert dialog.export_button.text() == "Export 4 harnesses"
     dialog.overview_option.tick.setChecked(False)
     assert _ticked(dialog) == []  # ticked only for the overview: unticked with it
@@ -108,7 +109,7 @@ def test_the_person_s_own_ticks_stay_when_a_pdf_tick_changes(
     assert _why(dialog, "W003.yml") == S.PEXP_NO_PDF
     dialog.overview_option.tick.setChecked(True)
     assert _why(dialog, "W003.yml") == f"{S.PEXP_NO_PDF}; {S.PEXP_NO_OVERVIEW}"
-    assert S.PEXP_LACKS_BOTH in dialog.outcome.text()
+    assert "the last export wrote no PDF for print or connection overview" in dialog.outcome.text()
     dialog.set_ticked(["W001.yml", "W002.yml", "W003.yml", "W004.yml"])
     dialog.pdf_option.tick.setChecked(False)
     assert _ticked(dialog) == NAMES  # still asked for the overview; W002 ticked by hand

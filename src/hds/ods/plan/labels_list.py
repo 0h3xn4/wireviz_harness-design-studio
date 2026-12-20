@@ -35,9 +35,9 @@ from hds.ods.plan.part_sheets import label_rows
 
 LABEL_LIST_SUFFIX = ".labels.csv"
 LABEL_LIST_HEAD = ("Harness", "Item", "Kind", "End", "At", "Label", "Count")
-BOM_MARK = "\ufeff"  # the byte order mark: Windows programs then read the file as UTF-8
-NAMED_MAX = 6  # the items a warning names; the others are counted
-NOT_FILLED = (
+_BOM_MARK = "\ufeff"  # the byte order mark: Windows programs then read the file as UTF-8
+_NAMED_MAX = 6  # the items a warning names; the others are counted
+_NOT_FILLED = (
     "{file}: {n} label{s} {are} not filled in, so {it} {are} not in the label list: {items}. "
     "The Labels sheet of the plan shows {them} as to fill in; fill {them} in and export again."
 )
@@ -59,18 +59,18 @@ class LabelList:
         w = csv.writer(buf, lineterminator="\r\n")
         w.writerow(LABEL_LIST_HEAD)
         w.writerows(self.rows)
-        return BOM_MARK + buf.getvalue()
+        return _BOM_MARK + buf.getvalue()
 
     def note(self, file: str) -> str:
         """The warning on the labels left out, or "" when every label is filled in."""
         n = self.missing_count
         if not n:
             return ""
-        items = ", ".join(self.missing[:NAMED_MAX])
-        if len(self.missing) > NAMED_MAX:
-            items += f" and {len(self.missing) - NAMED_MAX} more"
+        items = ", ".join(self.missing[:_NAMED_MAX])
+        if len(self.missing) > _NAMED_MAX:
+            items += f" and {len(self.missing) - _NAMED_MAX} more"
         one = n == 1
-        return NOT_FILLED.format(
+        return _NOT_FILLED.format(
             file=file,
             n=n,
             s="" if one else "s",

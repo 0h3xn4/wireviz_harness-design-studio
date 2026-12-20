@@ -612,7 +612,9 @@ class ExportResult:
     latest change of the register (R110), which the PDF title frame prints beside the revision;
     None when the register is empty. `overview`: the connection overview PDF
     (`overview_pdf`, R102), None without it. `labels`: the label list (`labels`, R142), None
-    without it; the labels it leaves out (not filled in) are a warning in `warnings`."""
+    without it; the labels it leaves out (not filled in) are a warning in `warnings`.
+    `old_labels`: the warning on a label list of an earlier export left in the folder by an export
+    without it (also in `warnings`)."""
 
     folder: Path
     stem: str
@@ -639,6 +641,7 @@ class ExportResult:
     sub_version: str | None = None
     overview: OverviewPdf | None = None
     labels: LabelList | None = None
+    old_labels: str = ""  # the warning on a label list of an earlier export in the folder
     unnamed_overview: str = ""  # the overview PDF written beside a kept plan that does not name it
 
     @property
@@ -892,7 +895,8 @@ def export_harness(
     if labels:
         step(STEP_LABELS, label_list)
     elif (out_dir / f"{stem}{LABELS_SUFFIX}").is_file():
-        result.warnings.append(OLD_LABELS.format(name=f"{stem}{LABELS_SUFFIX}", folder=out_dir))
+        result.old_labels = OLD_LABELS.format(name=f"{stem}{LABELS_SUFFIX}", folder=out_dir)
+        result.warnings.append(result.old_labels)
     step(STEP_RULES, rules)
     step(STEP_PROVENANCE, provenance)
     return result

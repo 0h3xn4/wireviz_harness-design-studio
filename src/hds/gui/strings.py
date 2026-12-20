@@ -1465,9 +1465,10 @@ PEXP_FILLED: Final = "its plan holds {n} written test result{s}"
 PEXP_NO_PDF: Final = "its last export wrote no PDF for print"
 PEXP_NO_OVERVIEW: Final = "its last export wrote no connection overview"
 PEXP_LACKS: Final = "{n} current harness{es} {are} ticked too: {why}."
-PEXP_LACKS_PDF: Final = "the last export wrote no PDF for print"
-PEXP_LACKS_OVERVIEW: Final = "the last export wrote no connection overview"
-PEXP_LACKS_BOTH: Final = "the last export wrote no PDF for print or connection overview"
+PEXP_NO_LABELS: Final = "its last export wrote no label list"  # R142
+# the why of PEXP_LACKS for any mix of the ticked outputs (R142): the names joined with "or"
+PEXP_LACKS_WHAT: Final = "the last export wrote no {what}"
+PEXP_LACKS_NAMES: Final = ("PDF for print", "connection overview", "label list")
 PEXP_RUNNING: Final = "Exporting {name} ({k} of {n})…"
 PEXP_SUMMARY: Final = "What the last export did"
 PEXP_STOPPED: Final = "The export stopped: {error}"
@@ -2558,6 +2559,14 @@ EXPORT_OVERVIEW_TIP: Final = (
     "end pair and role class, the joints, the connector labels, item numbers and pin faces; "
     "the plan names it (export --overview-pdf --paper)"
 )
+# the label list for a label printer (R142): the tick of the Export and Export project windows
+EXPORT_LABELS: Final = "Label list (.csv)"
+EXPORT_LABELS_TIP: Final = (
+    "Also write <harness>.labels.csv for the software of a label printer: one row per label of "
+    "the Labels sheet of the plan, with the same text (columns Harness, Item, Kind, End, At, "
+    "Label, Count). A label that is not filled in is left out and named (export --labels)"
+)
+EXPORT_LABELS_DONE: Final = "Label list: {name}, {n} label{s} to print."
 EXPORT_OVERVIEW_PAPER: Final = "Paper of the connection overview"
 FACE_TIP_PIN: Final = "Pin {pin}"
 FACE_TIP_SIGNAL: Final = "Signal: {signal}"
