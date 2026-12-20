@@ -17,8 +17,13 @@ the subsystems, the blocks and the interfaces are compared:
   `height` and the `route` of an interface): moving a box is not a change of the plan. A field
   that a later version adds to the file is compared too, as nothing here names the fields.
 
-A renamed block is one removed and one added block (and its interfaces change their `from` or
-`to`): the name is all that ties the two revisions together, and nothing is guessed (rule 5).
+A block that went away and a block that is new are one *renamed* block ("renamed: TRX ->
+TRX-A", HF7-26) when they are the same except their name and every interface of the old one ends
+on the new one now, at the same end (and each changes its `from` or `to`, listed as a change of
+the interface). In the same way an interface that went away and one that is new are one renamed
+interface when they are the same except their `id`. Only a pair without a twin counts: when two
+items that went away or two new ones would fit, they stay removed and added, as nothing is
+guessed (rule 5). A subsystem is never paired (its blocks change their `subsystem`).
 Everything here reads; nothing is written next to the diagram, and Git is only asked for the one
 file of the revision. The module reads no harness.
 
@@ -29,7 +34,7 @@ and `removed_words`)."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -44,7 +49,7 @@ from hds.meta import load_yaml, located, yaml_error
 from hds.ods import table_sheet, tables_ods
 from hds.pin_rows import natural_key
 
-ADDED, REMOVED, CHANGED = "added", "removed", "changed"
+ADDED, REMOVED, CHANGED, RENAMED = "added", "removed", "changed", "renamed"
 TITLE, SUBSYSTEM, BLOCK, INTERFACE = "title", "subsystem", "block", "interface"
 KINDS = (SUBSYSTEM, BLOCK, INTERFACE)  # in the order of the output
 # the places on the canvas and how a subsystem is drawn (folded, R59): never compared
@@ -68,7 +73,9 @@ class ItemChange:
     `name` is the name of a subsystem or block, the id of an interface, "" for the title.
     `fields` are (what, before, after): every given field of an added or removed item, the
     fields that differ of a changed one. `about` says which blocks an interface joins and its
-    name ("OBC - Payload: RS422 data nominal"), as it is now (as it was, for a removed one)."""
+    name ("OBC - Payload: RS422 data nominal"), as it is now (as it was, for a removed one).
+    A renamed block or interface has the one field (`name` or `id`, old, new) and `name` is the
+    new one (HF7-26)."""
 
     change: str
     kind: str
@@ -88,7 +95,14 @@ class ItemChange:
         head = (self.change, self.kind, self.name, self.about)
         return [(*head, w, b, a) for w, b, a in self.fields] or [(*head, "", "", "")]
 
+    @property
+    def old_name(self) -> str:
+        """The name (or id) before a rename; `name` for any other change."""
+        return self.fields[0][1] if self.change == RENAMED and self.fields else self.name
+
     def text(self) -> str:
+        if self.change == RENAMED:
+            return f"{self.change}: {self.old_name} -> {self.head}"
         if self.change == CHANGED:
             lines = [f"{self.change}: {self.head}"]
             lines += [f"      {w}: {b or '(none)'} -> {a or '(none)'}" for w, b, a in self.fields]
@@ -132,6 +146,8 @@ class BlockChanges:
             counts = ", ".join(
                 f"{sum(1 for c in changes if c.change == k)} {k}" for k in (ADDED, REMOVED, CHANGED)
             )
+            renamed = sum(1 for c in changes if c.change == RENAMED)
+            counts += f", {renamed} {RENAMED}" if renamed else ""
             lines.append(f"{_PLURAL[kind]}: {counts}")
             lines += [f"  {c.text()}" for c in changes]
         return "\n".join(lines) + "\n"
@@ -165,15 +181,51 @@ def _fields(raw: Mapping[str, Any], skip: Sequence[str] = ()) -> dict[str, str]:
     return out
 
 
+def _renames(
+    old: Mapping[str, dict[str, str]],
+    new: Mapping[str, dict[str, str]],
+    fits: Callable[[str, str], bool],
+) -> dict[str, str]:
+    """The renames among the items that went away and the new ones (old name: new name): the
+    two have the same fields and `fits`, and neither has a twin that would fit too (HF7-26)."""
+    gone = [n for n in old if n not in new]
+    came = [n for n in new if n not in old]
+    out: dict[str, str] = {}
+    for g in gone:
+        twins = [c for c in came if new[c] == old[g] and fits(g, c)]
+        if len(twins) != 1:
+            continue
+        back = [x for x in gone if old[x] == new[twins[0]] and fits(x, twins[0])]
+        if back == [g]:
+            out[g] = twins[0]
+    return out
+
+
+def _ends(d: Diagram, block: str) -> frozenset[tuple[str, bool]]:
+    """The interfaces of `block`: (id, whether it is the `from` end)."""
+    return frozenset(
+        (i.id, i.from_block == block) for i in d.interfaces if block in (i.from_block, i.to_block)
+    )
+
+
 def _compare(
     kind: str,
     old: Mapping[str, dict[str, str]],
     new: Mapping[str, dict[str, str]],
     about: Mapping[str, str],
+    renames: Mapping[str, str] | None = None,
+    key: str = "name",
 ) -> list[ItemChange]:
     out: list[ItemChange] = []
+    renamed = dict(renames or {})
+    newer = {b: a for a, b in renamed.items()}
     for name in {**old, **new}:
-        if name not in old:
+        if name in renamed:
+            continue  # reported with its new name
+        if name in newer:
+            fields: tuple[tuple[str, str, str], ...] = ((key, newer[name], name),)
+            out.append(ItemChange(RENAMED, kind, name, fields, about.get(name, "")))
+        elif name not in old:
             given = tuple((w, "", v) for w, v in new[name].items() if v)
             out.append(ItemChange(ADDED, kind, name, given, about.get(name, "")))
         elif name not in new:
@@ -204,29 +256,28 @@ def compare(
     if old.title != new.title:
         change = ADDED if old.title is None else REMOVED if new.title is None else CHANGED
         items.append(ItemChange(change, TITLE, "", (("title", old.title or "", new.title or ""),)))
-    for kind, before, after in (
-        (SUBSYSTEM, old.subsystems, new.subsystems),
-        (BLOCK, old.blocks, new.blocks),
-    ):
-        items += _compare(
-            kind,
-            {x.name: _fields(x.to_dict()) for x in before},
-            {x.name: _fields(x.to_dict()) for x in after},
-            {},
-        )
     items += _compare(
-        INTERFACE,
-        {i.id: _fields(i.to_dict(), ("id",)) for i in old.interfaces},
-        {i.id: _fields(i.to_dict(), ("id",)) for i in new.interfaces},
-        {**_about(old), **_about(new)},
+        SUBSYSTEM,
+        {x.name: _fields(x.to_dict()) for x in old.subsystems},
+        {x.name: _fields(x.to_dict()) for x in new.subsystems},
+        {},
     )
+    before = {x.name: _fields(x.to_dict()) for x in old.blocks}
+    after = {x.name: _fields(x.to_dict()) for x in new.blocks}
+    moved = _renames(before, after, lambda g, c: _ends(old, g) == _ends(new, c))
+    items += _compare(BLOCK, before, after, {}, moved)
+    before = {i.id: _fields(i.to_dict(), ("id",)) for i in old.interfaces}
+    after = {i.id: _fields(i.to_dict(), ("id",)) for i in new.interfaces}
+    renumbered = _renames(before, after, lambda _g, _c: True)
+    about = {**_about(old), **_about(new)}
+    items += _compare(INTERFACE, before, after, about, renumbered, "id")
     return BlockChanges(Path(folder), rev, tuple(items), note)
 
 
 # ---- the changes as marks on a picture or the System tab (roadmap R73) --------------------------
 def changed_keys(changes: BlockChanges) -> frozenset[str]:
-    """The `item_key` of each subsystem, block and interface that was added or changed (what is
-    still there to be drawn)."""
+    """The `item_key` of each subsystem, block and interface that was added, changed or renamed
+    (what is still there to be drawn)."""
     return frozenset(
         item_key(c.kind, c.name) for c in changes.items if c.change != REMOVED and c.kind != TITLE
     )
@@ -249,6 +300,17 @@ def removed_words(changes: BlockChanges) -> tuple[str, ...]:
     return tuple(out)
 
 
+def renamed_words(changes: BlockChanges) -> tuple[str, ...]:
+    """What was renamed, in words for a status line or a legend: "TRX -> TRX-A", blocks first,
+    then interfaces (HF7-26)."""
+    return tuple(
+        f"{c.old_name} -> {c.name}"
+        for kind in (BLOCK, INTERFACE)
+        for c in changes.of(kind)
+        if c.change == RENAMED
+    )
+
+
 def change_marks(changes: BlockChanges) -> ChangeMarks:
     """The marks of `changes` for a drawing (`hds.block_outputs.drawing`)."""
     return ChangeMarks(
@@ -257,6 +319,7 @@ def change_marks(changes: BlockChanges) -> ChangeMarks:
         removed_words(changes),
         any(c.kind == TITLE for c in changes.items),
         changes.old_missing,
+        renamed_words(changes),
     )
 
 
@@ -329,6 +392,7 @@ __all__ = [
     "CHANGE_COLUMNS",
     "INTERFACE",
     "REMOVED",
+    "RENAMED",
     "SUBSYSTEM",
     "TITLE",
     "BlockChanges",
@@ -340,6 +404,7 @@ __all__ = [
     "parse_blocks",
     "read_changes",
     "removed_words",
+    "renamed_words",
     "revision_blocks",
     "write_changes",
 ]

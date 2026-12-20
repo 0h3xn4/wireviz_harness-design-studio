@@ -340,15 +340,21 @@ def _wrote(path: Path, result: Any) -> str:
     return sheet.line() if sheet is not None and path == sheet.path else str(path)
 
 
+CARRIES = "the export carries them over into the new plan"  # HF7-04
+
+
 def _project_check(listing: Any) -> int:
     """`export --project DIR --check`: the list only; code 1 when a harness needs an export or
     cannot be read. The harnesses that cannot be read are named apart from those that need an
-    export, and a plan with written test results says that the export needs `--force` (HF5-18)."""
+    export, and a plan with written test results says that the export needs `--force` (HF5-18),
+    unless the export carries them over into the new plan (a change of the change register only,
+    HF7-04: the decision of `export`)."""
     for item in listing.items:
         notes = list(item.notes)
         if item.needed and item.filled:
             s = "" if item.filled == 1 else "s"
-            notes.append(f"plan holds {item.filled} written test result{s}: needs --force")
+            what = "needs --force" if item.guarded else CARRIES
+            notes.append(f"plan holds {item.filled} written test result{s}: {what}")
         why = f" ({'; '.join(notes)})" if notes else ""
         _out(f"{item.file}: {item.state}{why}")
     n = len(listing.items)

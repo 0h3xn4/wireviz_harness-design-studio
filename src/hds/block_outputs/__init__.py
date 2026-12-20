@@ -45,7 +45,9 @@ is not drawn. A subsystem view draws its own subsystem unfolded.
 **PDF for a review** (roadmap R63): `write_drawing` to a `.pdf` file (or `write_pdf`) writes one
 landscape page, A3 or A4 (`PAPERS`): a title line with the project folder, the file, the Git
 revision of the file and the date (`page_heading`), and under it the same drawing fitted to the
-sheet, painted with Pillow at 300 dpi and stored lossless. It is a picture, not vector text.
+sheet, painted with Pillow at 300 dpi and stored lossless. It is a picture, not vector text,
+with an invisible text layer over it (`text_layer`: the title line and the labels at their
+places, text render mode 3), so that the names can be searched, copied and read aloud (HF7-28).
 
 **Changes since a revision** (roadmap R73): `drawing`, `svg`, `png`, `write_drawing` and the PDF
 take optional `marks` (`ChangeMarks`, made by `hds.block_changes.change_marks` from `blocks diff`):
@@ -184,6 +186,8 @@ from hds.block_outputs.pdf_writer import (
     PAGE_MARGIN,
     PAPERS,
     PDF_DPI,
+    TEXT_LAYER,
+    PageText,
     PdfPage,
     PdfSheet,
     drawing_page,
@@ -195,6 +199,7 @@ from hds.block_outputs.pdf_writer import (
     pdf_document,
     pdf_page,
     pdf_string,
+    text_layer,
     text_width_pt,
     unprintable,
     write_drawing,
@@ -317,6 +322,7 @@ __all__ = [
     "PNG_SCALE",
     "PORT_PAD",
     "PROBLEM",
+    "PageText",
     "PdfPage",
     "PdfSheet",
     "Place",
@@ -340,6 +346,7 @@ __all__ = [
     "Shape",
     "Stretches",
     "SubsystemView",
+    "TEXT_LAYER",
     "TITLE_SIZE",
     "Text",
     "WHOLE",
@@ -394,6 +401,7 @@ __all__ = [
     "sum_rows",
     "sums_text",
     "svg",
+    "text_layer",
     "text_width",
     "text_width_pt",
     "type_picture",

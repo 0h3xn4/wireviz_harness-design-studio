@@ -22,7 +22,10 @@ else the folder of its last export (next to it or in a subfolder such as `out/`,
 `hds.ods.outputs_folder`, HF3-19); a harness that was never exported goes where the others went
 when they all went to one folder, else next to it. An output changed after the last export, and a
 plan that holds written test results, is not replaced without `force` (AUD-25, HF3-01); with
-`force` the old plan is kept as `<stem>.results-<date>.ods` (HF3-04), as one export does.
+`force` the old plan is kept as `<stem>.results-<date>.ods` (HF3-04), as one export does. The
+list takes the decision of one export (`hds.export.plan_to_keep`, `plan_to_carry`): a filled plan
+that the export keeps (HF6-03) or writes again with its results carried over after a change of
+the change register only (HF7-04) needs no `force`.
 
 The harnesses are exported one after another; one that fails does not stop the others."""
 
@@ -63,7 +66,9 @@ class ProjectItem:
     `unreadable`, or `cannot be read`) and why. `filled` counts the written test results of its
     plan, `changed` the outputs that an export would replace (changed after the last export, or
     the plan with written results), `errors` the open rule errors of the last export (None: not
-    known)."""
+    known). `carried`: the written results that an export without `force` keeps in the plan or
+    carries over into the plan it writes again (None: it would refuse or there are none; the
+    decision of `hds.export`, HF6-03, HF7-04)."""
 
     yml: Path
     out_dir: Path
@@ -73,6 +78,7 @@ class ProjectItem:
     filled: int = 0
     changed: tuple[str, ...] = ()
     errors: int | None = None
+    carried: int | None = None
 
     @property
     def file(self) -> str:
@@ -94,8 +100,9 @@ class ProjectItem:
     @property
     def guarded(self) -> bool:
         """True when an export replaces outputs that were changed after the last export or a plan
-        with written test results (it needs `force`)."""
-        return bool(self.changed)
+        with written test results (it needs `force`); not when the export keeps the plan or
+        carries its results over (`carried`, HF7-04)."""
+        return bool(self.changed) and self.carried is None
 
 
 @dataclass
@@ -247,6 +254,27 @@ def _state(view: HarnessView, out_dir: Path) -> tuple[str, tuple[str, ...], tupl
     return found.state, found.notes, found.changed, found.filled
 
 
+def _carried(view: HarnessView, out_dir: Path) -> int | None:
+    """The written results that `hds.export.export_harness` without `force` keeps in the plan
+    (HF6-03) or carries over into the plan it writes again (HF7-04): the same decision, so the
+    list and `export --project --check` never ask for `--force` where the export does not.
+    None when it would refuse (or nothing would be replaced)."""
+    from hds.export import modified_outputs, plan_to_carry, plan_to_keep
+    from hds.provenance import read_quietly
+
+    changed = modified_outputs(out_dir, view.name) if out_dir.is_dir() else []
+    if not changed:
+        return None
+    kept = plan_to_keep(out_dir, view, changed)
+    if kept is not None:
+        return kept
+    before = read_quietly(provenance_path(out_dir, view.name))
+    carry = plan_to_carry(out_dir, view, changed, before)
+    if carry is None:
+        return None
+    return sum(1 for result, _ in carry.values() if result)
+
+
 def _errors_at_export(out_dir: Path, stem: str) -> int | None:
     try:
         rules = read_provenance(provenance_path(out_dir, stem)).get("rule_check")
@@ -326,6 +354,7 @@ def list_project(
                 filled,
                 changed,
                 _errors_at_export(out_dir, p.stem),
+                _carried(view, out_dir) if changed else None,
             )
         )
     return ProjectListing(root, conf, tuple(items))

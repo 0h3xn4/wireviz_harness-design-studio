@@ -72,6 +72,25 @@ def write_drawing(
 # One landscape page for a review: the title line (project, file, Git revision, date) at the top,
 # under it the drawing, fitted to the sheet and painted by `raster` (Pillow) at 300 dpi. It is a
 # picture in a PDF (lossless, Flate), so nothing new is needed and nothing leaves the computer.
+# Over the picture lies an invisible text layer (text render mode 3, Helvetica): the title line
+# and every label of the drawing at its place, so that a reviewer can search the names, copy
+# them and have them read aloud (HF7-28). The picture is the same with or without it.
+
+# the key of `Image.info` under which `drawing_page` gives the text of its page (`PageText`)
+TEXT_LAYER = "hds.text_layer"
+
+
+@dataclass(frozen=True)
+class PageText:
+    """One line of text of a page painted by `drawing_page`, in pixels at PDF_DPI from the top
+    left of the page: the left end, the baseline, the text size and the width of the painted
+    text."""
+
+    x: float
+    baseline: float
+    text: str
+    size: float
+    width: float
 
 
 @dataclass(frozen=True)
@@ -193,18 +212,61 @@ def drawing_page(
     `papers` are those of the harness PDF (A0 to A4, VIS4-07)."""
     width, height, margin, top = _room(paper, heading, papers)
     page = Image.new("RGB", (width, height), PAPER)
+    texts: list[PageText] = []
     if heading:
         draw = ImageDraw.Draw(page)
         size = _heading_size(heading, width - 2 * margin)
         draw.text((margin, margin), heading, fill=MUTED, font=_font(size), anchor="lt")
         line = margin + round(size * 1.3)
         draw.line((margin, line, page.width - margin, line), fill=FRAME_STROKE, width=_mm(0.25))
+        texts.append(_page_text(margin, margin + size * 0.5, heading, size))
     room_w = page.width - 2 * margin
     scale = fit_scale(d, paper, heading, papers)
     picture = raster(d, scale)
-    page.paste(picture, (margin + (room_w - picture.width) // 2, top))
-    smallest = min((t.size for t in d.shapes if isinstance(t, Text)), default=SMALL_SIZE)
+    left = margin + (room_w - picture.width) // 2
+    page.paste(picture, (left, top))
+    labels = [t for t in d.shapes if isinstance(t, Text)]
+    for t in labels:
+        size = t.size * scale
+        x = left + t.x * scale - (_text_length(t.text, size) / 2 if t.anchor == "middle" else 0)
+        texts.append(_page_text(x, top + t.y * scale, t.text, size))
+    page.info[TEXT_LAYER] = tuple(x for x in texts if x.text.strip())
+    smallest = min((t.size for t in labels), default=SMALL_SIZE)
     return page, smallest * scale / PDF_DPI * 25.4
+
+
+def _text_length(text: str, size: float) -> float:
+    return float(_font(size).getlength(text))
+
+
+def _page_text(x: float, middle: float, text: str, size: float) -> PageText:
+    """The `PageText` of a line painted with its left end at `x` and its middle at `middle`."""
+    return PageText(x, middle + size * 0.35, text, size, _text_length(text, size))
+
+
+def text_layer(image: Image.Image) -> bytes:
+    """The PDF operators of the invisible text layer of a page painted by `drawing_page`
+    (text render mode 3: it is neither filled nor stroked), the font /F1 (Helvetica) stretched
+    to the width of each painted line; b"" for an image without text."""
+    texts: Sequence[PageText] = image.info.get(TEXT_LAYER, ())
+    if not texts:
+        return b""
+    pt = 72 / PDF_DPI
+    height = image.height * pt
+    out = [b"BT 3 Tr"]
+    for t in texts:
+        size = t.size * pt
+        # the separator of the title line, periodcentered, is as wide as a period in Helvetica
+        natural = text_width_pt(t.text.replace("\u00b7", "."), size)
+        stretch = 100 * t.width * pt / natural if natural > 0 else 100
+        out.append(
+            f"/F1 {size:.2f} Tf {stretch:.1f} Tz 1 0 0 1 {t.x * pt:.2f} "
+            f"{height - t.baseline * pt:.2f} Tm ".encode()
+            + pdf_string(t.text)
+            + b" Tj"
+        )
+    out.append(b"ET")
+    return b"\n".join(out)
 
 
 def pdf(
@@ -250,21 +312,33 @@ def _pdf_text(text: str) -> bytes:
 
 
 def _pdf_bytes(image: Image.Image, title: str) -> bytes:
-    """A PDF of one page that shows `image` at PDF_DPI (Flate, lossless), with `title` in its
-    document information."""
+    """A PDF of one page that shows `image` at PDF_DPI (Flate, lossless), with its invisible
+    text layer (`text_layer`, HF7-28) and `title` in its document information."""
     w_pt, h_pt = (f"{v * 72 / PDF_DPI:.2f}" for v in image.size)
     data = zlib.compress(image.tobytes(), 6)
-    content = f"q {w_pt} 0 0 {h_pt} 0 0 cm /Im0 Do Q".encode()
+    content = zlib.compress(_image_content(image, w_pt, h_pt), 6)
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w_pt} {h_pt}] "
-        f"/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>".encode(),
+        f"/Resources << /Font << /F1 6 0 R >> /XObject << /Im0 4 0 R >> >> "
+        f"/Contents 5 0 R >>".encode(),
         _image_object(image, data),
-        f"<< /Length {len(content)} >>".encode() + b"\nstream\n" + content + b"\nendstream",
+        f"<< /Length {len(content)} /Filter /FlateDecode >>".encode()
+        + b"\nstream\n"
+        + content
+        + b"\nendstream",
+        _FONT,
         _info(title),
     ]
     return _assemble(objects)
+
+
+def _image_content(image: Image.Image, w_pt: str, h_pt: str) -> bytes:
+    """The content of a page that shows `image` whole, then its text layer."""
+    layer = text_layer(image)
+    picture = f"q {w_pt} 0 0 {h_pt} 0 0 cm /Im0 Do Q".encode()
+    return picture + (b"\n" + layer if layer else b"")
 
 
 def _image_object(image: Image.Image, data: bytes | None = None) -> bytes:
@@ -276,6 +350,9 @@ def _image_object(image: Image.Image, data: bytes | None = None) -> bytes:
         f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length {len(data)} >>"
     )
     return head.encode() + b"\nstream\n" + data + b"\nendstream"
+
+
+_FONT = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
 
 
 def _info(title: str) -> bytes:
@@ -373,9 +450,10 @@ def pdf_string(text: str) -> bytes:
 
 def image_sheet(image: Image.Image) -> PdfSheet:
     """A page of `pdf_document` that shows the RGB picture `image` whole, at PDF_DPI (a page
-    painted by `drawing_page`: the connection overview of a harness, R102)."""
+    painted by `drawing_page`: the connection overview of a harness, R102), with its invisible
+    text layer (HF7-28)."""
     w_pt, h_pt = (v * 72 / PDF_DPI for v in image.size)
-    content = f"q {w_pt:.2f} 0 0 {h_pt:.2f} 0 0 cm /Im0 Do Q".encode()
+    content = _image_content(image, f"{w_pt:.2f}", f"{h_pt:.2f}")
     return PdfSheet(w_pt, h_pt, content, (image,))
 
 
