@@ -23,8 +23,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from PySide6.QtCore import QPoint, QRect
-from PySide6.QtGui import QColor, QImage
+from PySide6.QtCore import QPoint, QRect, Qt
+from PySide6.QtGui import QColor, QCursor, QImage
 from PySide6.QtWidgets import (
     QApplication,
     QDialogButtonBox,
@@ -243,6 +243,20 @@ def test_a_narrow_export_window_keeps_the_whole_result_in_reach(qtbot: Any, stor
 
 
 # ---- VIS5-16 ------------------------------------------------------------------------------------
+def _mouse_away(canvas: Any) -> None:
+    """The mouse away from the canvas, as after keyboard work. An X server (xcb) puts its pointer
+    where it was, often over the window: move it beside the window when the screen has room
+    there; else (a window as big as the screen, off screen) Qt only forgets that it was over."""
+    window = canvas.window().frameGeometry()
+    screen = canvas.screen().geometry()
+    for spot in (window.bottomRight() + QPoint(8, 8), window.topRight() + QPoint(8, 0)):
+        if screen.contains(spot):
+            QCursor.setPos(spot)
+            break
+    _pump()
+    canvas.viewport().setAttribute(Qt.WidgetAttribute.WA_UnderMouse, False)
+
+
 def test_a_keyboard_zoom_keeps_the_selected_block_in_view(
     window: MainWindow, flatsat: Path
 ) -> None:
@@ -252,7 +266,8 @@ def test_a_keyboard_zoom_keeps_the_selected_block_in_view(
     _pump()
     canvas.fit()
     _pump()
-    assert not canvas.viewport().underMouse()  # as after keyboard work
+    _mouse_away(canvas)  # as after keyboard work
+    assert not canvas.viewport().underMouse()
     centre = canvas.mapToScene(canvas.viewport().rect().center())
     # the block farthest from the centre of the view (PCDU_J7 in the audit)
     far = max(
