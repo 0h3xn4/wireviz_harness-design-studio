@@ -372,6 +372,25 @@ def output_names(stem: str) -> list[str]:
 PLAN_KEPT_NOTE = (
     "the harness did not change since the plan was made, so it stays as people filled it in"
 )
+#: the end of the result line of a harness whose filled plan stayed as it was while the export
+#: added the connection overview: the kept plan does not name it (HF8-24; FU-03 for the export
+#: of one harness, where it ends the `plan kept:` line)
+KEPT_PLAN_NO_OVERVIEW = "the filled plan was kept as it is and does not name the overview {file}"
+
+
+def names_overview(plan: Path, file: str) -> bool:
+    """True when the plan `plan` names the connection overview `file` (the line `Connection
+    overview: <file> ...` of its harness sheet, R102; looked for in every sheet, so that a
+    renamed sheet is found too). False when it does not or cannot be read: a kept plan is then
+    said not to name it (HF8-24)."""
+    from hds.odf_read import OdsError, ods_rows, sheet_names
+
+    try:
+        return any(
+            file in c for name in sheet_names(plan) for _, row in ods_rows(plan, name) for c in row
+        )
+    except (OSError, OdsError):
+        return False
 
 
 def plan_to_keep(out_dir: Path, view: HarnessView, changed: Sequence[str]) -> int | None:
@@ -605,6 +624,7 @@ class ExportResult:
     pdf_notes: list[str] = field(default_factory=list)
     sub_version: str | None = None
     overview: OverviewPdf | None = None
+    unnamed_overview: str = ""  # the overview PDF written beside a kept plan that does not name it
 
     @property
     def ok(self) -> bool:
@@ -621,9 +641,10 @@ class ExportResult:
             return f"wrote {path} ({plan_carried_note(self.carried, self.carried_cells)})"
         if self.plan_kept is not None:
             n = self.plan_kept
-            return (
-                f"plan kept: {path} ({n} written result{'' if n == 1 else 's'}; {PLAN_KEPT_NOTE})"
-            )
+            note = PLAN_KEPT_NOTE
+            if self.unnamed_overview:  # the bench must not look for it in the plan (FU-03)
+                note += "; " + KEPT_PLAN_NO_OVERVIEW.format(file=self.unnamed_overview)
+            return f"plan kept: {path} ({n} written result{'' if n == 1 else 's'}; {note})"
         return None
 
     @property
@@ -836,6 +857,10 @@ def export_harness(
         step(STEP_PLAN, plan)
     else:  # kept as people filled it in; the provenance vouches for it again (HF6-03)
         result.outputs.append(out_dir / f"{stem}.ods")
+        if result.overview is not None:  # made without it: say so (HF8-24, FU-03)
+            file = result.overview.path.name
+            if not names_overview(out_dir / f"{stem}.ods", file):
+                result.unnamed_overview = file
     register_check()
     step(STEP_RULES, rules)
     step(STEP_PROVENANCE, provenance)
@@ -855,6 +880,8 @@ __all__ = [
     "PLAN_CARRIED_NOTE",
     "PLAN_CARRIED_ONLY_CELLS",
     "PLAN_KEPT_NOTE",
+    "KEPT_PLAN_NO_OVERVIEW",
+    "names_overview",
     "PdfRequest",
     "STEPS",
     "STEP_OVERVIEW",
