@@ -11,12 +11,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from hds.ods.fit import height_mm, lines
+from hds.ods.fit import height_mm, lines, word_mm
 from hds.ods.odf import Cell, Page, Sheet, Style, Workbook, write_ods
 from hds.ods.plan import print_scale
 
 _HEAD = Style(bold=True, background="#dbe5f1", border=True, wrap=True)
-_BODY = Style(border=True, wrap=True)  # a reader sizes the rows to the wrapped text
+# a reader sizes the rows to the wrapped text; the text of a row of several lines starts at the
+# top of each cell (a one-line cell sat at the bottom of a two-line row: VIS6-17)
+_BODY = Style(border=True, wrap=True, valign="top")
 
 
 def table_sheet(
@@ -27,15 +29,20 @@ def table_sheet(
     widths: Sequence[float],
 ) -> Sheet:
     """One sheet named `sheet`: `header`, then `rows` (each as long as the header). `widths` are
-    the column widths in mm. It prints on A4 landscape, one page wide (the scale of the plan),
-    with `title` in the page header."""
+    the column widths in mm; a column narrower than its longest word is widened to it, the room
+    taken from the columns with room to spare (`fit_widths`). It prints on A4 landscape, one
+    page wide (the scale of the plan), with `title`, the sheet name and the page in the page
+    header (VIS6-17: the 28 pages of a report named no sheet). An empty cell keeps its border."""
     n = len(header)
     for k, row in enumerate(rows, start=2):
         if len(row) != n:
             raise ValueError(f"Row {k} has {len(row)} cells; the header has {n}.")
+    widths = fit_widths(header, rows, widths)
     body: list[tuple[Cell | None, ...]] = [tuple(Cell(h, _HEAD) for h in header)]
-    body += [tuple(Cell(v, _BODY) if v else None for v in row) for row in rows]
-    page = Page(landscape=True, scale=print_scale(widths), header=title)
+    body += [tuple(Cell(v, _BODY) for v in row) for row in rows]
+    page = Page(
+        landscape=True, scale=print_scale(widths), header=f"{title} · {sheet}", numbered=True
+    )
     heights = [_height(header, widths, bold=True)] + [_height(row, widths) for row in rows]
     return Sheet(
         sheet,
@@ -46,6 +53,31 @@ def table_sheet(
         freeze_rows=1,
         heights=tuple(heights),
     )
+
+
+def fit_widths(
+    header: Sequence[str], rows: Sequence[Sequence[str]], widths: Sequence[float]
+) -> tuple[float, ...]:
+    """The column widths in mm so that no word breaks inside (`hds.ods.fit.word_mm`: a connector
+    name such as CAMERA_J2 broke into "CAMERA_J" and "2" in a 20 mm column while the far end
+    had 70 mm, VIS6-06). A column narrower than its longest word (of the bold heading or a cell)
+    is widened to it; the room is taken from the columns with room to spare beyond their own
+    longest word, in proportion to it, so the table keeps its width where it can."""
+    need = [word_mm(h, bold=True) for h in header]
+    for row in rows:
+        for k, value in enumerate(row):
+            if value:
+                need[k] = max(need[k], word_mm(value))
+    out = [max(float(w), round(n + 0.05, 1)) for w, n in zip(widths, need, strict=True)]
+    extra = sum(out) - sum(widths)
+    if extra <= 0:
+        return tuple(float(w) for w in widths)
+    spare = [max(o - n, 0.0) if o == w else 0.0 for o, w, n in zip(out, widths, need, strict=True)]
+    total = sum(spare)
+    if total <= 0:
+        return tuple(out)
+    take = min(extra, total)
+    return tuple(round(o - take * s / total, 1) for o, s in zip(out, spare, strict=True))
 
 
 def _height(row: Sequence[str], widths: Sequence[float], bold: bool = False) -> float:

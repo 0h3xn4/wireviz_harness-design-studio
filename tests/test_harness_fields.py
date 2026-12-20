@@ -263,7 +263,8 @@ def test_the_status_table_has_a_column_per_field(folder: Path, tmp_path: Path) -
     link_row, other_row = head_row + 1, head_row + 2
     assert [text(cells, f"{c}{head_row}") for c in col] == heads
     assert [text(cells, f"{c}{link_row}") for c in col] == ["SN-0042", TO_FILL, "412.5"]
-    assert [text(cells, f"{c}{other_row}") for c in col] == [TO_FILL, "", TO_FILL]
+    # a field its kind does not have reads "-", as any value not given (VIS6-17)
+    assert [text(cells, f"{c}{other_row}") for c in col] == [TO_FILL, "-", TO_FILL]
 
 
 def test_without_harness_fields_the_status_table_is_as_before(folder: Path) -> None:

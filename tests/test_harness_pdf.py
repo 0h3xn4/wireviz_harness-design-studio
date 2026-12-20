@@ -203,7 +203,8 @@ def test_the_pdf_holds_the_wireviz_png_the_bom_rows_and_a_title_frame(
             "Git revision",
             "EXAMPLE Team",
             f"{n} of 1",
-            "A3 landscape at 100 %",
+            "Print: A3 landscape",
+            "Print at 100 % (actual size)",  # VIS6-18: the paper at 100 %, the drawing its own
         ):
             assert want in text, (page, want)
         assert re.search(r"smallest text \d+\.\d mm", text)
@@ -475,7 +476,8 @@ def test_a_tall_harness_prints_portrait_at_its_natural_size_on_several_sheets(
             pytest.approx(h_mm * 72 / 25.4, abs=0.01),
             pytest.approx(w_mm * 72 / 25.4, abs=0.01),
         )
-        assert "A3 portrait at 100 %" in pdf.text(page)
+        assert "Print: A3 portrait" in pdf.text(page)
+        assert "Print at 100 % (actual size) · drawing 100 %" in pdf.text(page)
     white = Image.alpha_composite(Image.new("RGBA", drawn.size, "white"), drawn).convert("RGB")
     first_w, first_h, first = pdf.images(0)[0]
     assert first == white.crop((0, 0, first_w, first_h)).tobytes()
@@ -504,7 +506,7 @@ def test_a_drawing_taller_than_wide_turns_every_paper_to_portrait(paper: str) ->
         pytest.approx(h_mm * 72 / 25.4, abs=0.01),
         pytest.approx(w_mm * 72 / 25.4, abs=0.01),
     )
-    assert f"{paper} portrait at 100 %" in pdf.text(0)
+    assert f"Print: {paper} portrait" in pdf.text(0)
     wide = Pdf(sheet_pdf(grey_png((900, 300)), [["Id"], ["1"]], _frame(), paper)[0])
     assert wide.media_box(0)[0] > wide.media_box(0)[1]  # a wide drawing stays landscape
 
