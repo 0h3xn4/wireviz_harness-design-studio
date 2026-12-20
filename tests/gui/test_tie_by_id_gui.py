@@ -24,7 +24,7 @@ from PySide6.QtWidgets import QApplication
 from hds.gui.block_editor import BlockEditor
 from hds.gui.commands import DocStore
 from hds.gui.device_window import DeviceWindow
-from hds.gui.inspector import set_harness_meta
+from hds.gui.inspector_fields import set_harness_meta
 from hds.gui.main_window import MainWindow
 from hds.library import add_device_port, remove_device_port
 from hds.meta import load_meta

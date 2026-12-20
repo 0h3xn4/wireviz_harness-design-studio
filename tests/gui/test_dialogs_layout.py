@@ -41,7 +41,7 @@ from hds.gui.edit_dialogs import (
 )
 from hds.gui.export_dialog import ExportDialog
 from hds.gui.icd_dialog import IcdDialog
-from hds.gui.inspector import ElidedButton
+from hds.gui.inspector_widgets import ElidedButton
 from hds.gui.library_window import LibraryWindow
 from hds.gui.main_window import MainWindow
 from hds.gui.pin_table import PinTableDialog

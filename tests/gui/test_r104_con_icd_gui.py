@@ -9,7 +9,8 @@ from __future__ import annotations
 import pytest
 
 from hds.gui.commands import DocStore, conn_id
-from hds.gui.inspector import CONNECTOR_FIELDS, FIELD_TIPS, Inspector
+from hds.gui.inspector import Inspector
+from hds.gui.inspector_fields import CONNECTOR_FIELDS, FIELD_TIPS
 from hds.gui.strings import FIELD_LABELS
 from hds.yaml_writer import DocError
 

@@ -26,7 +26,7 @@ from hds.gui.config_dialog import ConfigDialog
 from hds.gui.device_window import DeviceWindow
 from hds.gui.edit_dialogs import ExampleDialog
 from hds.gui.file_commands import FileCommands
-from hds.gui.inspector import set_harness_meta
+from hds.gui.inspector_fields import set_harness_meta
 from hds.yaml_writer import HarnessDoc
 
 #: The example that the first start offers (a complete project).

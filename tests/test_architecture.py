@@ -123,6 +123,8 @@ PUBLIC = {
     "hds.ods.plan": {"hds.ods.plan"},
     "hds.ods.layout53": {"hds.ods.layout53"},
     "hds.ods.verify53": {"hds.ods.verify53"},
+    # the block diagram model, split by R132
+    "hds.blocks": {"hds.blocks"},
 }
 CORE_FORBIDDEN = ("PySide6", "argparse", "hds.gui", "hds.cli")
 CORE = sorted(n for n in MODULES if C.layer(n) < C.layer("hds.cli"))
@@ -389,6 +391,8 @@ def test_the_workbench_is_checked_for_complexity() -> None:
         "hds.gui.harness_canvas",
         "hds.gui.harness_canvas_base",
         "hds.gui.harness_canvas_sync",
+        "hds.gui.inspector_base",
+        "hds.gui.inspector_sections",
     } <= rest
 
 
@@ -427,10 +431,17 @@ CANVAS_LAYERS = (
     ("hds.gui.harness_canvas_sync", "CanvasSync"),
     ("hds.gui.harness_canvas", "HarnessCanvas"),
 )
+# The layers of the Inspector (R132), built the same way; its fields are hds.gui.inspector_fields
+# and its widgets hds.gui.inspector_widgets (no layer)
+INSPECTOR_LAYERS = (
+    ("hds.gui.inspector_base", "InspectorBase"),
+    ("hds.gui.inspector_sections", "InspectorSections"),
+    ("hds.gui.inspector", "Inspector"),
+)
 # (layer, method of a higher layer): Open of a system.blocks.yaml opens its project
 UPWARD_CALLS = {("hds.gui.file_commands", "open_project")}
 # the longest class of a layer, in lines (MainWindow had 2,755 lines, HarnessDoc 1,319,
-# BlockEditor 2,071 and HarnessCanvas 1,255)
+# BlockEditor 2,071, HarnessCanvas 1,255 and Inspector 1,044)
 MAX_LAYER_LINES = 900
 
 
@@ -464,8 +475,8 @@ def _upward_calls(layers: tuple[tuple[str, str], ...]) -> list[str]:
 
 ALL_LAYERS = pytest.mark.parametrize(
     "layers",
-    [WINDOW_LAYERS, DOC_LAYERS, EDITOR_LAYERS, CANVAS_LAYERS],
-    ids=["window", "document", "editor", "canvas"],
+    [WINDOW_LAYERS, DOC_LAYERS, EDITOR_LAYERS, CANVAS_LAYERS, INSPECTOR_LAYERS],
+    ids=["window", "document", "editor", "canvas", "inspector"],
 )
 
 

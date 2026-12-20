@@ -14,7 +14,8 @@ from PySide6.QtWidgets import QComboBox, QStyleOptionViewItem, QWidget
 
 from hds.gui import strings as S
 from hds.gui.commands import DocStore, cable_id, conn_id, pin_id, wire_id
-from hds.gui.inspector import ACCESSORY_COLUMNS, Inspector
+from hds.gui.inspector import Inspector
+from hds.gui.inspector_fields import ACCESSORY_COLUMNS
 from hds.yaml_writer import ACCESSORY_KEYS, QTY_MULTIPLIERS, HarnessDoc
 
 

@@ -13,7 +13,8 @@ from typing import Any
 from PySide6.QtWidgets import QGroupBox, QWidget
 
 from hds.gui.commands import DocStore, conn_id, wire_id
-from hds.gui.inspector import CONNECTOR_FIELDS, FIELD_TIPS, Inspector
+from hds.gui.inspector import Inspector
+from hds.gui.inspector_fields import CONNECTOR_FIELDS, FIELD_TIPS
 from hds.gui.main_window import MainWindow
 from hds.gui.strings import FIELD_LABELS
 from hds.gui.types_dialog import TypesDialog

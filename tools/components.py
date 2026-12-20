@@ -643,6 +643,22 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.gui.icons": ("The theme", "Icons"),
     "hds.gui.inspector": ("The selection, the document", "The panel on the right; edits"),
+    "hds.gui.inspector_fields": (
+        "A key of the selection, a typed value, the document",
+        "The field of each key with its choices and tip; a value written to the sidecar or `.yml`",
+    ),
+    "hds.gui.inspector_widgets": (
+        "A text, the width of the panel",
+        "Notes as tall as their text, buttons and choices cut with an ellipsis, a cell choice",
+    ),
+    "hds.gui.inspector_base": (
+        "The selection, the document",
+        "The state of the panel on the right; the values shown, the edits taken",
+    ),
+    "hds.gui.inspector_sections": (
+        "The selection, the document",
+        "The fields, tables and buttons of the panel on the right",
+    ),
     "hds.gui.lookup": (
         "The document",
         "Found items, the items of a finding, filter choices, signal matches",
