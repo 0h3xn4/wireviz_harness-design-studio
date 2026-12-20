@@ -54,8 +54,8 @@ from hds.blocks import Diagram
 from hds.git_show import git_tags
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.block_canvas import kind_of, name_of
 from hds.gui.block_canvas_commands import CanvasCommands
+from hds.gui.block_canvas_items import kind_of, name_of
 from hds.gui.block_dialogs import _Ask
 from hds.gui.block_highlight import CHANGED, REQUIREMENT, Highlight, toggled
 from hds.gui.dialogs import note_label

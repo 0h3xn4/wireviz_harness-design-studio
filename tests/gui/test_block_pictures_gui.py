@@ -18,7 +18,7 @@ from hds.block_icons import SHIPPED_PICTURES
 from hds.block_outputs import Icon, drawing
 from hds.blocks import FILE_NAME
 from hds.gui import strings as S
-from hds.gui.block_canvas import KEY
+from hds.gui.block_canvas_items import KEY
 from hds.gui.block_editor import BlockEditor
 from hds.gui.theme import apply_theme
 from hds.gui.types_dialog import EntryDialog, TypesDialog

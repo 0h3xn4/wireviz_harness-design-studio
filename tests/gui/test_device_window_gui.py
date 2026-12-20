@@ -22,8 +22,9 @@ from PySide6.QtWidgets import QApplication
 
 from hds.gui import strings as S
 from hds.gui.commands import conn_id
-from hds.gui.device_window import DeviceWindow, NewDeviceDialog
+from hds.gui.device_window import DeviceWindow
 from hds.gui.main_window import MainWindow
+from hds.gui.new_device_dialog import NewDeviceDialog
 from hds.library import import_device
 from wireviz import wireviz
 

@@ -1,0 +1,737 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The lowest layer of the canvas of the block diagram (`hds.gui.block_canvas`, roadmap R137): its
+state and signals, the diagram drawn (faint parts, ports, change marks), the selection and its
+marks, the words a screen reader hears, and the bend points of the selected link."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import (
+    QAccessible,
+    QAccessibleEvent,
+    QAction,
+    QBrush,
+    QColor,
+    QPainter,
+    QPainterPath,
+    QPainterPathStroker,
+    QPen,
+)
+from PySide6.QtWidgets import (
+    QGraphicsItem,
+    QGraphicsPathItem,
+    QGraphicsRectItem,
+    QGraphicsScene,
+    QGraphicsView,
+    QMenu,
+    QWidget,
+)
+
+from hds.block_outputs import (
+    MUTED,
+    PAPER,
+    ChangeMarks,
+    Icon,
+    Line,
+    LinkStatus,
+    Rect,
+    Text,
+    bundles,
+    drawing,
+    drawn_lines,
+)
+from hds.block_ports import Port, fitting
+from hds.blocks import Box, Diagram
+from hds.gui import strings as S
+from hds.gui.a11y import plural
+from hds.gui.block_canvas_items import (
+    BEND,
+    BEND_SIZE,
+    FAINT,
+    HANDLE,
+    KEY,
+    LINK_GLOW,
+    PORT,
+    PORT_FREE,
+    PORT_GAP,
+    PORT_H,
+    PORT_TEXT,
+    PORT_W,
+    ROOM,
+    TextItem,
+    _icon_item,
+    _pen,
+    _select,
+    kind_of,
+    line_colour,
+    name_of,
+    screen,
+)
+from hds.gui.theme import current_theme
+
+
+class BlockCanvasBase(QGraphicsView):
+    """The state of the canvas, the diagram drawn and the selection (roadmap R137): the lowest
+    layer of `BlockCanvas`."""
+
+    selection_changed = Signal(list)  # the keys of the selected items
+    #: a change: a function from the diagram to the new diagram, the undo text, and the keys to
+    #: select after it (None: keep the selection)
+    edit_requested = Signal(object, str, object)
+    add_requested = Signal(float, float)  # a double-click on empty ground, in file units
+    link_requested = Signal(str, str)  # from block, to block
+    # from block, to block, and their ports (connector names, None: no port)
+    port_link_requested = Signal(str, str, object, object)
+    # a link let go on empty ground: from block, its port (None: no port), the point (file units)
+    ground_link_requested = Signal(str, object, float, float)
+    name_requested = Signal(str)  # a double-click on an item: its key
+    port_edit_requested = Signal(str, str)  # a double-click on a port: (block, connector)
+    highlight_end_requested = Signal()  # Esc with nothing selected while a highlight is on
+    unfold_requested = Signal(str)  # a double-click on a folded frame (R59): its name
+    # an arrow key (R86): the blocks and frames to move, and by how much (file units)
+    nudge_requested = Signal(list, float, float)
+    nudge_ended = Signal()  # a run of arrow keys is over: another key, a click, the focus away
+    properties_requested = Signal()  # Enter: the focus to the Properties (R86)
+    message = Signal(str)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setScene(QGraphicsScene(self))
+        self.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        self.setBackgroundBrush(QBrush(screen(PAPER)))
+        self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
+        self.setDragMode(QGraphicsView.DragMode.NoDrag)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.diagram = Diagram()
+        self.status: Mapping[str, LinkStatus] | None = None
+        # the keys of the items that a highlight keeps as they are (R57); None: no highlight
+        self.lit: frozenset[str] | None = None
+        # the changes since a revision outlined as in the exported picture (VIS3-07); None: none
+        self.marks: ChangeMarks | None = None
+        self.selected: list[str] = []
+        # the keyboard selection (HF7-11): the item that Tab walked to last (`walk`) and the
+        # items that Ctrl+Space kept in the selection (`keep_walked`); both go when the
+        # selection changes in another way (a click, Esc, Go to, an edit)
+        self.walked: str | None = None
+        self.kept: list[str] = []
+        # the frame of each selected block and the outline of each selected link, by key: the
+        # walked item has a solid one, the others a dashed one (VIS6-15)
+        self.selection_marks: dict[str, list[QGraphicsItem]] = {}
+        self.link_mode = False
+        # False: the System tab of the Workbench: no move, resize or new block; a drag from a
+        # block to another one still asks for a link (`link_requested`)
+        self.editable = True
+        self.item_actions: list[QAction] = []  # the menu of an item (right click)
+        self.ground_actions: list[QAction] = []  # the menu of empty ground
+        # Link selected blocks (R86): its key reaches the canvas when the action is greyed,
+        # and the canvas then says why (`keyPressEvent`)
+        self.link_selected_action: QAction | None = None
+        self.frame_actions: list[QAction] = []  # added to the menu of a subsystem frame
+        self.port_actions: list[QAction] = []  # the menu of a port (right click)
+        self.bend_actions: list[QAction] = []  # the menu of a bend point of a link
+        self.link_actions: list[QAction] = []  # added to the menu of a link
+        self.block_actions: list[QAction] = []  # added to the menu of a block
+        # the entries that need a point of the canvas (Add bend point): not in a keyboard menu
+        self.point_actions: list[QAction] = []
+        self.context_menu: QMenu | None = None  # the menu open (or opened last) on the canvas
+        # what the last right click was on: its point (file units), port and bend point
+        self.menu_point: tuple[float, float] = (0.0, 0.0)
+        self.menu_port: tuple[str, str] | None = None
+        self.menu_bend: tuple[str, int] | None = None
+        self.bend_items: dict[tuple[str, int], QGraphicsRectItem] = {}
+        self._bend: tuple[str, int] | None = None  # the bend point that a drag moves
+        self.overlay: list[QGraphicsItem] = []
+        # the line labels moved off the bend handles of the selected link, and where they were
+        self._lifted: list[tuple[QGraphicsItem, QPointF]] = []
+        self._items: dict[str, list[QGraphicsItem]] = {}
+        self._press: QPoint | None = None  # where the left button went down (view)
+        self._press_scene = QPointF()
+        self._mode: str | None = None  # "move", "resize", "link", "band", "pan" while dragging
+        self._link_from: str | None = None
+        self._link_port: str | None = None  # the port that a link drag started at
+        self._target: str | None = None
+        self.ports: Mapping[str, tuple[Port, ...]] = {}
+        # a fit asked for while the canvas was hidden (a harness opened first): its viewport had
+        # no real size, so the fit is done again when the canvas shows (VIS3-10)
+        self._fit_on_show = False
+        self._fitted_at = QSize()  # the size of the canvas at the last of these fits
+        self.port_items: dict[tuple[str, str], tuple[QGraphicsPathItem, QPointF]] = {}
+        self._ghosts: list[QGraphicsItem] = []
+        self._pan_from: QPoint | None = None
+        current_theme().changed.connect(self._retheme)
+
+    def _retheme(self) -> None:
+        """Draw again in the colours of the theme (light or dark)."""
+        self.setBackgroundBrush(QBrush(screen(PAPER)))
+        self.show_diagram(self.diagram, None, self.status, self.ports, self.lit, self.marks)
+
+    # ---- showing the diagram -----------------------------------------------------------------
+    def show_diagram(
+        self,
+        diagram: Diagram,
+        selected: list[str] | None = None,
+        status: Mapping[str, LinkStatus] | None = None,
+        ports: Mapping[str, tuple[Port, ...]] | None = None,
+        lit: frozenset[str] | None = None,
+        marks: ChangeMarks | None = None,
+    ) -> None:
+        """Draw `diagram` (the whole scene again: a block diagram is small), then select
+        `selected` (None: what is still there of the selection). `status`: the state of each
+        interface (`hds.block_verify.link_status`), drawn as `blocks export` would; None: the
+        plan. `ports`: the ports of the blocks (`hds.block_ports.block_ports`; None: none). `lit`:
+        the keys of the items that a highlight keeps as they are, the rest is drawn faint (None:
+        no highlight; roadmap R57). `marks`: the changes since a revision, outlined and named in
+        a line under the title as in the exported picture (Changed since…, VIS3-07)."""
+        self.diagram = diagram
+        self.status = status
+        self.lit = lit
+        self.marks = marks
+        self.ports = ports or {}
+        scene = self.scene()
+        self._clear_drag()
+        scene.clear()
+        self.overlay = []
+        self._lifted = []
+        self._items = {}
+        d = drawing(diagram, status, marks=marks)
+        dx, dy = d.origin
+        for z, s in enumerate(d.shapes):
+            item: QGraphicsItem
+            if isinstance(s, Rect):
+                path = QPainterPath()
+                path.addRoundedRect(
+                    QRectF(s.x - dx, s.y - dy, s.width, s.height), s.radius, s.radius
+                )
+                shape = QGraphicsPathItem(path)
+                shape.setBrush(QBrush(screen(s.fill, s.key)))
+                shape.setPen(_pen(screen(s.stroke, s.key), s.stroke_width))
+                item = shape
+            elif isinstance(s, Line):
+                path = QPainterPath(QPointF(s.points[0][0] - dx, s.points[0][1] - dy))
+                for x, y in s.points[1:]:
+                    path.lineTo(x - dx, y - dy)
+                line = QGraphicsPathItem(path)
+                line.setPen(_pen(line_colour(s.colour), s.width, s.dashes))
+                item = line
+            elif isinstance(s, Icon):
+                item = _icon_item(s, dx, dy)
+            else:
+                item = TextItem(s, dx, dy)
+            item.setZValue(z)
+            if s.key is not None:
+                item.setData(KEY, s.key)
+                self._items.setdefault(s.key, []).append(item)
+            scene.addItem(item)
+        for iid, members in bundles(diagram).items():  # what a bundle line draws (HF4-12)
+            tip = S.BLK_BUNDLE_TIP.format(n=len(members), ids=", ".join(members))
+            for drawn in self._items.get(f"interface:{iid}", []):
+                drawn.setToolTip(tip)
+        self._draw_ports(len(d.shapes))
+        self._fade()
+        rect = scene.itemsBoundingRect().adjusted(-ROOM, -ROOM, ROOM, ROOM)
+        scene.setSceneRect(rect.united(QRectF(-ROOM, -ROOM, 2 * ROOM, 2 * ROOM)))
+        keep = self.selected if selected is None else selected
+        self.select([k for k in keep if self.has(k)], emit=True)
+
+    def _fade(self) -> None:
+        """Draw faint what the highlight leaves out: the items of the diagram, and the ports of
+        a faint block or whose links are all faint (the title and the legend stay)."""
+        if self.lit is None:
+            return
+        for key, items in self._items.items():
+            if key not in self.lit:
+                for item in items:
+                    item.setOpacity(FAINT)
+        lit = self.lit
+        faint_ports = {
+            (port.block, port.connector)
+            for block, ports in self.ports.items()
+            for port in ports
+            if f"block:{block}" not in lit
+            or (port.links and not any(f"interface:{i}" in lit for i in port.links))
+        }
+        for item in self.scene().items():  # the tab and the name of each faint port
+            port = item.data(PORT)
+            if port is not None and tuple(port) in faint_ports:
+                item.setOpacity(FAINT)
+
+    def is_faint(self, key: str) -> bool:
+        """True when a highlight draws the item `key` faint."""
+        return self.lit is not None and self.has(key) and key not in self.lit
+
+    # ---- the ports ---------------------------------------------------------------------------
+    def _entry(self, iid: str, block: str) -> QPointF | None:
+        """Where the line of the interface `iid` meets the block `block` (None: not drawn)."""
+        i = self.diagram.interface(iid)
+        b = self.diagram.block(block)
+        if i is None or b is None or b.box is None:
+            return None
+        r = QRectF(b.box.x, b.box.y, b.box.width, b.box.height)
+
+        def away(
+            pt: QPointF,
+        ) -> float:  # how far the point is from the block (0: on it)
+            dx = max(r.left() - pt.x(), 0.0, pt.x() - r.right())
+            dy = max(r.top() - pt.y(), 0.0, pt.y() - r.bottom())
+            return dx + dy
+
+        for item in self.items_of(f"interface:{iid}"):
+            if isinstance(item, QGraphicsPathItem) and item.path().elementCount() >= 2:
+                path = item.path()
+                ends = [path.elementAt(0), path.elementAt(path.elementCount() - 1)]
+                # the end at the block: a line may run from its "to" block (the port of OBC
+                # was drawn at the CAMERA end of the line, off the OBC box)
+                return min((QPointF(e.x, e.y) for e in ends), key=away)
+        return None
+
+    def _link_colour(self, iid: str) -> QColor:
+        i = self.diagram.interface(iid)
+        if i is None:
+            return screen(PORT_FREE)
+        return line_colour(self.diagram.types.interface_type(i.type).colour)
+
+    def port_places(self, block: str) -> dict[str, tuple[QPointF, str]]:
+        """The anchor of each port of `block` on its edge and the edge (`top`, `bottom`,
+        `left`, `right`): where its first link meets the block, else along the bottom edge."""
+        b = self.diagram.block(block)
+        if b is None or b.box is None or self.hidden(block):  # in a folded frame: none
+            return {}
+        box = b.box
+        r = QRectF(box.x, box.y, box.width, box.height)
+        out: dict[str, tuple[QPointF, str]] = {}
+        taken: list[QPointF] = []
+
+        def edge_of(pt: QPointF) -> tuple[QPointF, str]:
+            sides = {
+                "top": abs(pt.y() - r.top()),
+                "bottom": abs(pt.y() - r.bottom()),
+                "left": abs(pt.x() - r.left()),
+                "right": abs(pt.x() - r.right()),
+            }
+            side = min(sides, key=lambda k: sides[k])
+            x = min(max(pt.x(), r.left() + PORT_W), r.right() - PORT_W)
+            y = min(max(pt.y(), r.top() + PORT_W), r.bottom() - PORT_W)
+            if side in ("top", "bottom"):
+                return QPointF(x, r.top() if side == "top" else r.bottom()), side
+            return QPointF(r.left() if side == "left" else r.right(), y), side
+
+        def free_spot(pt: QPointF, side: str) -> QPointF:
+            along = side in ("top", "bottom")
+            low, high = (r.left(), r.right()) if along else (r.top(), r.bottom())
+            low, high = low + PORT_W, high - PORT_W
+
+            def on_edge(d: float) -> QPointF:
+                return QPointF(pt.x() + d, pt.y()) if along else QPointF(pt.x(), pt.y() + d)
+
+            for step in range(41):
+                d = PORT_GAP * ((step + 1) // 2) * (1 if step % 2 else -1)
+                q = on_edge(d)
+                at = q.x() if along else q.y()
+                if not low <= at <= high:  # never past the corner: off the block (VIS-29)
+                    continue
+                if not any((t - q).manhattanLength() < PORT_GAP for t in taken):
+                    return q
+            return pt  # a full edge: on top of another port rather than off the block
+
+        loose = []
+        for port in self.ports.get(block, ()):
+            entry = next(
+                (e for iid in (*port.built, *port.links) if (e := self._entry(iid, block))),
+                None,
+            )
+            if entry is None:
+                loose.append(port)
+                continue
+            pt, side = edge_of(entry)  # where its line meets the block, not moved away from
+            taken.append(pt)  # the line (the tab floated beside the line end: VIS-29)
+            out[port.connector] = (pt, side)
+        n = len(loose)
+        for k, port in enumerate(loose):
+            x = r.left() + r.width() * (k + 1) / (n + 1)
+            pt = free_spot(QPointF(x, r.bottom()), "bottom")
+            taken.append(pt)
+            out[port.connector] = (pt, "bottom")
+        return out
+
+    def _draw_ports(self, z: int) -> None:
+        self.port_items = {}
+        scene = self.scene()
+        for block, ports in self.ports.items():
+            places = self.port_places(block)
+            b = self.diagram.block(block)
+            if b is None or b.box is None or self.hidden(block):
+                continue
+            for port in ports:
+                if port.connector not in places:
+                    continue
+                pt, side = places[port.connector]
+                across = side in ("top", "bottom")
+                w, h = (PORT_W, PORT_H) if across else (PORT_H, PORT_W)
+                # the tab sits outside the edge, so it covers no text of the block
+                out = PORT_H / 2 - 1.5
+                nx, ny = {"top": (0, -out), "bottom": (0, out), "left": (-out, 0)}.get(
+                    side, (out, 0)
+                )
+                cx, cy = pt.x() + nx, pt.y() + ny
+                path = QPainterPath()
+                path.addRoundedRect(QRectF(cx - w / 2, cy - h / 2, w, h), 2.5, 2.5)
+                item = QGraphicsPathItem(path)
+                colour = self._link_colour(port.links[0]) if port.links else screen(PORT_FREE)
+                pen = QPen(colour, 1.6)
+                if port.free:
+                    pen.setStyle(Qt.PenStyle.DashLine)
+                item.setPen(pen)
+                item.setBrush(QBrush(colour if port.built else screen(PAPER)))
+                item.setZValue(z + 1)
+                item.setData(PORT, (block, port.connector))
+                item.setToolTip(self.port_tip(port))
+                item.setCursor(Qt.CursorShape.CrossCursor)
+                scene.addItem(item)
+                self.port_items[(block, port.connector)] = (item, pt)
+                if not self._end_named(port):
+                    self._port_label(port, pt, side, z + 2)
+
+    def _end_named(self, port: Port) -> bool:
+        """True when the status drawing already writes the name of the port at a line end."""
+        status = self.status or {}
+        for iid in port.built:
+            st = status.get(iid)
+            i = self.diagram.interface(iid)
+            if st is None or i is None:
+                continue
+            end = 0 if i.from_block == port.block else 1
+            if st.ends[end]:
+                return True
+        return False
+
+    def _port_label(self, port: Port, pt: QPointF, side: str, z: int) -> None:
+        """The name of a port, outside its block beside the tab (so it covers no text of the
+        block and runs across its line, not along it)."""
+        text = Text(0.0, 0.0, port.connector, size=PORT_TEXT, colour=MUTED, back=PAPER)
+        label = TextItem(text, 0.0, 0.0)
+        gap = PORT_W / 2 + 3.0
+        x, y = pt.x(), pt.y()
+        if side in ("top", "bottom"):
+            out = -PORT_H / 2 if side == "top" else PORT_H / 2
+            x, y = x + gap, y + out - label.height / 2
+        else:
+            x = x - label.width - 2.0 if side == "left" else x + 2.0
+            y = y - gap - label.height
+        label.setPos(x, y)
+        label.setZValue(z)
+        label.setData(PORT, (port.block, port.connector))
+        self.scene().addItem(label)
+
+    @staticmethod
+    def port_tip(port: Port) -> str:
+        what = S.PORT_TIP_NAME.format(connector=port.connector)
+        if port.interface:
+            what = S.PORT_TIP_INTERFACE.format(what=what, interface=port.interface)
+        if port.built:
+            harnesses = ", ".join(h.removesuffix(".yml") for h in port.harnesses)
+            what += S.PORT_TIP_BUILT.format(ids=", ".join(port.built), harnesses=harnesses)
+        elif port.links:
+            what += S.PORT_TIP_PLANNED.format(ids=", ".join(port.links))
+        else:
+            what += S.PORT_TIP_FREE
+        if not port.device:
+            what += S.PORT_TIP_NOT_IN_LIBRARY
+        return what
+
+    def port_at(self, pos: QPointF) -> tuple[str, str] | None:
+        """The (block, connector) of the port at the scene point `pos` (with a little room)."""
+        room = 3.0
+        area = QRectF(pos.x() - room, pos.y() - room, 2 * room, 2 * room)
+        for item in self.scene().items(area, Qt.ItemSelectionMode.IntersectsItemShape):
+            data = item.data(PORT)
+            if isinstance(data, (tuple, list)) and len(data) == 2:
+                return str(data[0]), str(data[1])
+        return None
+
+    def snapped_port(self, source: str, port: str | None, target: str, pos: QPointF) -> str | None:
+        """The port of `target` that a link from `source` (its port `port`) ends at when it is
+        dropped at `pos`: the port under the mouse, else the best fitting one, else none."""
+        hit = self.port_at(pos)
+        if hit is not None and hit[0] == target:
+            return hit[1]
+        if port is None:
+            return None
+        best = fitting(self.ports, source, target, port)[0][1]
+        return None if best is None else best.connector
+
+    def has(self, key: str) -> bool:
+        """True when the diagram has the item `key` and draws it (not inside a folded frame;
+        a link with an end inside one is drawn to its box)."""
+        kind, name = kind_of(key), name_of(key)
+        if kind == "block":
+            return self.diagram.block(name) is not None and not self.hidden(name)
+        if kind == "subsystem":
+            return self.diagram.subsystem(name) is not None and not self.hidden(name)
+        if kind != "interface" or self.diagram.interface(name) is None:
+            return False
+        # a link of a bundle line to a folded box other than its first has no line of its own
+        # (HF4-12): the bundle line draws it
+        return drawn_lines(self.diagram).get(name) == name
+
+    def line_keys(self, key: str) -> list[str]:
+        """The keys that a click on the item `key` selects: a bundle line to a folded box
+        selects all the links it draws (the multi page; Delete takes them all), any other item
+        itself (HF4-12)."""
+        if kind_of(key) != "interface":
+            return [key]
+        members = bundles(self.diagram).get(name_of(key), ())
+        return [f"interface:{i}" for i in members] or [key]
+
+    def hidden(self, name: str) -> bool:
+        """True when the block or subsystem `name` is inside a folded frame (not drawn)."""
+        return self.diagram.fold_of(name) is not None
+
+    def folded_end(self, iid: str) -> bool:
+        """True when the link `iid` ends at a folded frame (drawn to its box, without its bend
+        points)."""
+        i = self.diagram.interface(iid)
+        return i is not None and (self.hidden(i.from_block) or self.hidden(i.to_block))
+
+    def items_of(self, key: str) -> list[QGraphicsItem]:
+        """The items that draw the diagram item `key`."""
+        return list(self._items.get(key, []))
+
+    def reveal(self, keys: list[str]) -> bool:
+        """Bring the items `keys` into view when some part of them is out of view (after Undo
+        and Redo); the view does not move when they are all in it. The zoom stays. Returns True
+        when the view moved."""
+        rect = QRectF()
+        for key in keys:
+            for item in self.items_of(key):
+                rect = rect.united(item.sceneBoundingRect())
+        if rect.isNull():
+            return False
+        view = self.mapToScene(self.viewport().rect()).boundingRect()
+        if view.contains(rect):
+            return False
+        if rect.width() <= view.width() and rect.height() <= view.height():
+            self.ensureVisible(rect, 20, 20)
+        else:
+            self.centerOn(rect.center())
+        return True
+
+    def box_of(self, key: str) -> Box | None:
+        item = self.diagram.block(name_of(key)) if kind_of(key) == "block" else None
+        if kind_of(key) == "subsystem":
+            item = self.diagram.subsystem(name_of(key))  # type: ignore[assignment]
+        return None if item is None else item.box
+
+    # ---- selection -------------------------------------------------------------------------
+    def select(self, keys: list[str], emit: bool = True) -> None:
+        chosen = list(dict.fromkeys(keys))
+        if chosen != self.selected:  # another selection: the keyboard starts again (HF7-11)
+            self.walked, self.kept = None, []
+        self.selected = chosen
+        for item in self.overlay:
+            self.scene().removeItem(item)
+        self.overlay = []
+        self.selection_marks = {}
+        for key in self.selected:
+            box = self.box_of(key)
+            if box is not None:
+                mark = QGraphicsRectItem(
+                    QRectF(box.x, box.y, box.width, box.height).adjusted(-3, -3, 3, 3)
+                )
+                mark.setZValue(10_000)
+                self.scene().addItem(mark)
+                self.overlay.append(mark)
+                self.selection_marks[key] = [mark]
+            else:
+                self.selection_marks[key] = self._mark_link(key)
+        self._style_marks()
+        handle = self.handle_rect()
+        if handle is not None:
+            square = QGraphicsRectItem(handle)
+            square.setBrush(QBrush(_select()))
+            square.setPen(QPen(Qt.PenStyle.NoPen))
+            square.setZValue(10_001)
+            self.scene().addItem(square)
+            self.overlay.append(square)
+        self._draw_bends()
+        self._lift_labels()
+        self._announce()
+        if emit:
+            self.selection_changed.emit(list(self.selected))
+
+    def _mark_link(self, key: str) -> list[QGraphicsItem]:
+        """Draw the selection of the link `key`: the soft accent glow under its line and an
+        outline in the full accent colour round it, 3:1 on the paper and on the frame fills in
+        both themes (the glow alone was 1.7:1 on a frame fill: VIS6-05). Returns the outlines."""
+        sel = _select()
+        outlines: list[QGraphicsItem] = []
+        for item in self.items_of(key):
+            if not isinstance(item, QGraphicsPathItem):
+                continue
+            glow = QGraphicsPathItem(item.path())
+            wide = QPen(QColor(sel.red(), sel.green(), sel.blue(), 90), LINK_GLOW)
+            wide.setCapStyle(Qt.PenCapStyle.RoundCap)
+            glow.setPen(wide)
+            glow.setZValue(item.zValue() - 0.5)
+            stroker = QPainterPathStroker()
+            stroker.setWidth(LINK_GLOW + 2)
+            stroker.setCapStyle(Qt.PenCapStyle.RoundCap)
+            stroker.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            outline = QGraphicsPathItem(stroker.createStroke(item.path()).simplified())
+            outline.setZValue(item.zValue() - 0.4)
+            for mark in (glow, outline):
+                self.scene().addItem(mark)
+                self.overlay.append(mark)
+            outlines.append(outline)
+        return outlines
+
+    def _style_marks(self) -> None:
+        """A solid accent frame (or outline) for the item that Tab walked to, a dashed one for
+        the other selected items: Enter edits the walked one, and the kept ones looked the same
+        (VIS6-15). A selection made with the mouse is dashed, as before."""
+        for key, marks in self.selection_marks.items():
+            style = Qt.PenStyle.SolidLine if key == self.walked else Qt.PenStyle.DashLine
+            pen = QPen(_select(), 2.0, style)
+            pen.setCosmetic(True)
+            for mark in marks:
+                if isinstance(mark, (QGraphicsRectItem, QGraphicsPathItem)):
+                    mark.setPen(pen)
+
+    # ---- what a screen reader hears (A11Y-03) -------------------------------------------------
+    def describe(self) -> str:
+        """What the canvas shows in one text (its accessible description), so a screen reader
+        says what Delete or Enter acts on: what is selected; with nothing selected, what the
+        diagram holds and the keys. Not both: the description is read again at each step of
+        the Tab walk, and the 40 words of keys before each item hid its position (A11Y2-01)."""
+        d = self.diagram
+        if not d.blocks and not d.subsystems:
+            return S.SYS_CANVAS_EMPTY
+        selected = self.selection_words()
+        if selected:
+            return selected.strip()
+        content = S.SYS_CANVAS_CONTENT.format(
+            blocks=plural(len(d.blocks), "block"),
+            subsystems=plural(len(d.subsystems), "subsystem"),
+            links=plural(len(d.interfaces), "link"),
+        )
+        return content + S.SYS_CANVAS_KEYS
+
+    def selection_words(self) -> str:
+        """ "Selected: block OBC. " (one item), "3 items selected. ", or "" for none."""
+        keys = self.selected
+        if not keys:
+            return ""
+        if len(keys) > 1:
+            return S.SYS_CANVAS_SELECTED_MANY.format(n=len(keys))
+        kind, name = kind_of(keys[0]), name_of(keys[0])
+        words = S.SYS_CANVAS_SELECTED_ONE.get(kind)
+        if words is None:
+            return S.SYS_CANVAS_SELECTED_MANY.format(n=1)
+        if kind == "interface":
+            link = self.diagram.interface(name)
+            if link is not None:
+                name = S.SYS_CANVAS_LINK.format(
+                    name=link.name or link.id, a=link.from_block, b=link.to_block
+                )
+        return S.CANVAS_SELECTED.format(what=words.format(name=name))
+
+    def _announce(self) -> None:
+        """Set the description and tell a screen reader that it changed."""
+        text = self.describe()
+        if text == self.accessibleDescription():
+            return
+        self.setAccessibleDescription(text)
+        QAccessible.updateAccessibility(
+            QAccessibleEvent(self, QAccessible.Event.DescriptionChanged)
+        )
+
+    def _lift_labels(self) -> None:
+        """Move the label of the selected link up off its bend handles while it is selected
+        (VIS2-15: a handle on the label hid a letter, "Battery line: W20▫"); the label goes
+        back when the selection changes. Only the canvas: the drawing and exports keep it."""
+        for item, pos in self._lifted:
+            if item.scene() is self.scene():
+                item.setPos(pos)
+        self._lifted = []
+        iid = self.bend_link()
+        if iid is None or not self.bend_items:
+            return
+        handles = [b.sceneBoundingRect().adjusted(-2, -2, 2, 2) for b in self.bend_items.values()]
+        for item in self.items_of(f"interface:{iid}"):
+            if not isinstance(item, TextItem):
+                continue
+            rect = item.sceneBoundingRect()
+            hit = [h for h in handles if h.intersects(rect)]
+            if not hit:
+                continue
+            self._lifted.append((item, item.pos()))
+            item.setPos(
+                item.pos().x(),
+                item.pos().y() - (rect.bottom() - min(h.top() for h in hit)),
+            )
+
+    # ---- the bend points of the selected link ---------------------------------------------------
+    def bend_link(self) -> str | None:
+        """The link whose bend points have handles: the one selected link (None: none)."""
+        if len(self.selected) != 1 or not self.editable or kind_of(self.selected[0]) != "interface":
+            return None
+        iid = name_of(self.selected[0])
+        return None if self.folded_end(iid) else iid
+
+    def _draw_bends(self) -> None:
+        self.bend_items = {}
+        iid = self.bend_link()
+        i = None if iid is None else self.diagram.interface(iid)
+        if i is None:
+            return
+        pen = QPen(_select(), 1.5)
+        pen.setCosmetic(True)
+        for n, (x, y) in enumerate(i.route):
+            square = QGraphicsRectItem(
+                QRectF(x - BEND_SIZE / 2, y - BEND_SIZE / 2, BEND_SIZE, BEND_SIZE)
+            )
+            square.setBrush(QBrush(screen(PAPER)))
+            square.setPen(pen)
+            square.setZValue(10_001)
+            square.setData(BEND, (i.id, n))
+            square.setToolTip(S.BLK_BEND_TIP)
+            square.setCursor(Qt.CursorShape.SizeAllCursor)
+            self.scene().addItem(square)
+            self.overlay.append(square)
+            self.bend_items[(i.id, n)] = square
+
+    def bend_at(self, pos: QPointF) -> tuple[str, int] | None:
+        """The (interface id, index) of the bend handle at the scene point `pos`."""
+        room = 2.0
+        for key, item in self.bend_items.items():
+            if item.rect().adjusted(-room, -room, room, room).contains(pos):
+                return key
+        return None
+
+    def handle_rect(self) -> QRectF | None:
+        """The resize square of the one selected block or frame (None: none)."""
+        if len(self.selected) != 1 or not self.editable:
+            return None
+        box = self.box_of(self.selected[0])
+        if box is None:
+            return None
+        return QRectF(
+            box.x + box.width - HANDLE / 2,
+            box.y + box.height - HANDLE / 2,
+            HANDLE,
+            HANDLE,
+        )
+
+    def _clear_ghosts(self) -> None:
+        for item in self._ghosts:
+            self.scene().removeItem(item)
+        self._ghosts = []
+
+    def _clear_drag(self) -> None:
+        self._clear_ghosts()
+        self._press, self._mode, self._link_from, self._target = None, None, None, None
+        self._link_port, self._bend = None, None
+        self._pan_from = None

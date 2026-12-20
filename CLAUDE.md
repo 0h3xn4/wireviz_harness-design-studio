@@ -67,7 +67,8 @@ not hold it.
   connection overview of a harness (the second rule 1 exception): its model and places, its PDF
   (with the PDF writer of `block_outputs`) and its view on the Harness tab.
 - `src/hds/block_edit.py`, `src/hds/gui/block_editor.py` (built in layers, see
-  `src/hds/gui/block_editor_base.py`), `src/hds/gui/block_canvas.py`: the block
+  `src/hds/gui/block_editor_base.py`), `src/hds/gui/block_canvas.py` (built in layers, see
+  `src/hds/gui/block_canvas_base.py`): the block
   diagram editor of the System tab (no window of its own; every change is saved at once). `src/hds/block_verify.py` (`blocks verify`): the
   harnesses of the folder against the planned interfaces, read through `adapter.py`; it writes
   nothing.
