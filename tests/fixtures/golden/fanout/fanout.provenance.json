@@ -31,6 +31,11 @@
     "waived": 0,
     "not_checked": 40
   },
+  "change_register": {
+    "latest_version": null,
+    "design_sha256": "f85b8c2393beae83754734a6fd4834d09052c60d3341d27a46e3e6afcb23a67c",
+    "version_design_sha256": "f85b8c2393beae83754734a6fd4834d09052c60d3341d27a46e3e6afcb23a67c"
+  },
   "outputs": [
     {
       "file": "fanout.bom.tsv",

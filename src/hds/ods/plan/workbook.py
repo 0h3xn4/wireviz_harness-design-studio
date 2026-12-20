@@ -75,6 +75,11 @@ from hds.ods.plan.base import (
     PROVENANCE_HEAD,
     PROVENANCE_SEARCH,
     PROVENANCE_WIDTHS,
+    REGISTER_CHECK_ROW,
+    REGISTER_FIX,
+    REGISTER_NO_REVISION,
+    REGISTER_NO_SHEET,
+    REGISTER_ROW,
     REQUIREMENTS,
     REQUIREMENTS_HEAD,
     REQUIREMENTS_SEARCH,
@@ -112,7 +117,13 @@ from hds.ods.plan.base import (
     not_wired,
     open_ends,
 )
-from hds.ods.plan.net_sheets import continuity_body, requirements_body, workmanship_body
+from hds.ods.plan.net_sheets import (
+    Carried,
+    continuity_body,
+    requirements_body,
+    with_results,
+    workmanship_body,
+)
 from hds.ods.plan.part_sheets import (
     bom_extra,
     bom_table,
@@ -195,15 +206,48 @@ def not_checked_groups(report: DrcReport) -> list[tuple[str, int]]:
     return [(k, found[k]) for k in (*files, SIDECAR_DATA, OTHER_REASONS) if k in found]
 
 
+def harness_revisions(view: HarnessView) -> list[str]:
+    """The revisions of the WireViz `metadata.revisions` of `view`, as text, in their order."""
+    metadata = view.harness.metadata
+    revisions = metadata.get("revisions") if isinstance(metadata, dict) else None
+    return [str(k).strip() for k in revisions] if isinstance(revisions, dict) else []
+
+
+def register_problems(view: HarnessView, sheets: Sequence[str]) -> list[str]:
+    """The rows of the change register of `view` that name what the harness and its plan do
+    not have (HF7-05): a `revision` that is not a revision of the WireViz metadata, and a sheet
+    of `sheets` (separated by commas; `all` is every sheet) that is not one of the sheets of the
+    plan `sheets`. One text each; empty when every row is fine."""
+    revisions = harness_revisions(view)
+    names = {s.casefold() for s in sheets}
+    out = []
+    for c in view.meta.changes:
+        if c.revision is not None and c.revision.strip() not in revisions:
+            known = ", ".join(revisions) if revisions else "it has none"
+            out.append(REGISTER_NO_REVISION.format(
+                version=c.version, revision=c.revision, known=known
+            ))  # fmt: skip
+        for sheet in (c.sheets or "").split(","):
+            name = sheet.strip()
+            if name and name.casefold() != "all" and name.casefold() not in names:
+                out.append(REGISTER_NO_SHEET.format(version=c.version, sheet=name))
+    return out
+
+
 def start_body(
     view: HarnessView,
     report: DrcReport,
     values: Sequence[tuple[str, str, str]],
     sheets: Sequence[str] = OPEN_VALUE_SHEETS,
     manufacture: frozenset[str] = MANUFACTURE,
+    register_note: str = "",
+    plan_sheets: Sequence[str] = (),
 ) -> Body:
     """The open items; `sheets`: the sheets whose `to fill in` cells are counted, in order;
-    `manufacture`: the headings of the values that manufacture needs, counted first."""
+    `manufacture`: the headings of the values that manufacture needs, counted first;
+    `register_note`: the warning of an export that the harness changed and its change register
+    did not (HF7-01); `plan_sheets`: the sheets of the plan, which the change register may
+    name (HF7-05; empty: not checked)."""
     ends = open_ends(view)
 
     def count(of: Sequence[tuple[str, str, str]]) -> tuple[int, str]:
@@ -228,6 +272,11 @@ def start_body(
     gaps = family_gaps(view)
     if gaps:  # said where the person fills in values (R104 TPL-28)
         rows.append((FAMILY_GAPS_ROW, len(gaps), FAMILY_GAPS_WHERE.format(gaps=gaps_line(gaps))))
+    if register_note:  # the Sub-Version on this plan does not tell what changed (HF7-01)
+        rows.append((REGISTER_ROW, 1, register_note))
+    wrong = register_problems(view, plan_sheets) if plan_sheets else []
+    if wrong:
+        rows.append((REGISTER_CHECK_ROW, len(wrong), f"{'; '.join(wrong)}: {REGISTER_FIX}"))
     rows += [
         (VALUES_FOR_MAKING, *count(making)),
         (OTHER_VALUES, *count(other)),
@@ -275,9 +324,19 @@ def searched(head: Sequence[str], names: Sequence[str]) -> tuple[int, ...]:
     return tuple(head.index(n) for n in names)
 
 
-def plan_workbook(view: HarnessView, overview: str | None = None) -> Workbook:
+def plan_workbook(
+    view: HarnessView,
+    overview: str | None = None,
+    *,
+    register_note: str = "",
+    carried: Carried | None = None,
+) -> Workbook:
     """The sheets of the plan. `overview`: the file of the connection overview PDF that the
-    export writes next to the plan (R102), named on the harness sheet; None for none."""
+    export writes next to the plan (R102), named on the harness sheet; None for none.
+    `register_note`: the warning of the export that the harness changed and its change
+    register did not, a row of *Start here* (HF7-01). `carried`: the *Result* and *Checked by*
+    of the test rows of the plan that this one replaces, written into its *Test* sheet
+    (`hds.ods.results.carried_results`, HF7-04)."""
     from hds.ods.layout53 import MANUFACTURE_53, front_sheets  # it uses this module
 
     view = snapshot(view)  # each list of the harness once, not once per row
@@ -326,8 +385,10 @@ def plan_workbook(view: HarnessView, overview: str | None = None) -> Workbook:
             view, LABELS, labels_head, (*LABELS_WIDTHS, *emc_width), LABELS_SEARCH,
             labels_body(view),
         ), labels_head),
-        (_sheet(view, TEST, TEST_HEAD, TEST_WIDTHS, TEST_SEARCH, continuity_body(view)),
-         TEST_HEAD),
+        (_sheet(
+            view, TEST, TEST_HEAD, TEST_WIDTHS, TEST_SEARCH,
+            with_results(continuity_body(view), carried),
+        ), TEST_HEAD),
     )  # fmt: skip
     work = workmanship_body(view)
     if work:  # only with references: the plan of a harness without them keeps its sheets
@@ -347,11 +408,16 @@ def plan_workbook(view: HarnessView, overview: str | None = None) -> Workbook:
     own = (*OPEN_VALUE_SHEETS, *((WORKMANSHIP,) if work else ()))
     values += open_values([m for m in middle if m[0].name in own])
     counted = (*(sh.name for sh, _ in front), *own)
+    names = (*(sh.name for sh, _ in front), START, *(sh.name for sh, _ in middle), REVIEW,
+             PROVENANCE)  # fmt: skip
     sheets = (
         *(sh for sh, _ in front),
         _sheet(
             view, START, START_HEAD, START_WIDTHS, (),
-            start_body(view, report, values, counted, MANUFACTURE | MANUFACTURE_53), fit=True,
+            start_body(
+                view, report, values, counted, MANUFACTURE | MANUFACTURE_53, register_note, names
+            ),
+            fit=True,
         ),
         *(sh for sh, _ in middle),
         _sheet(
@@ -366,17 +432,31 @@ def plan_workbook(view: HarnessView, overview: str | None = None) -> Workbook:
     return Workbook(f"{view.name} harness plan", sheets)
 
 
-def plan_bytes(view: HarnessView, overview: str | None = None) -> bytes:
-    """The `.ods` bytes of the plan: the same view always gives the same bytes (`overview`: see
-    `plan_workbook`)."""
-    return write_ods(plan_workbook(view, overview))
+def plan_bytes(
+    view: HarnessView,
+    overview: str | None = None,
+    *,
+    register_note: str = "",
+    carried: Carried | None = None,
+) -> bytes:
+    """The `.ods` bytes of the plan: the same view always gives the same bytes (`overview`,
+    `register_note`, `carried`: see `plan_workbook`)."""
+    return write_ods(plan_workbook(view, overview, register_note=register_note, carried=carried))
 
 
-def write_plan(view: HarnessView, out_path: Path, overview: str | None = None) -> Path:
+def write_plan(
+    view: HarnessView,
+    out_path: Path,
+    overview: str | None = None,
+    *,
+    register_note: str = "",
+    carried: Carried | None = None,
+) -> Path:
     """Write the harness plan of `view` to `out_path` (an `.ods`) and return the path
-    (`overview`: the file of the connection overview PDF, see `plan_workbook`)."""
+    (`overview`: the file of the connection overview PDF; `register_note`, `carried`: see
+    `plan_workbook`)."""
     out = Path(out_path)
-    data = plan_bytes(view, overview)
+    data = plan_bytes(view, overview, register_note=register_note, carried=carried)
     out.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_bytes(out, data, backup=False)
     return out
