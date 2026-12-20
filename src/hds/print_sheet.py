@@ -59,9 +59,12 @@ TITLE_MM = 11.0  # the height of the title row
 CELL_MIN_MM = 85.0  # the narrowest column of the title frame
 LOGO_MM = 50.0  # the width of the cell of the logo and the company
 # a drawing split over several sheets (VIS4-01): the band that two neighbouring sheets share, so
-# that they can be laid together, and the line above the drawing that names the sheet
+# that they can be laid together, the two lines above the drawing that name the sheet, and the
+# margin around its part of the picture that holds the overlap marks (VIS5-03: never on the
+# picture, and at least one line height between the heading and the picture)
 OVERLAP_MM = 10.0
-SHEET_HEAD_MM = 9.0
+SHEET_HEAD_MM = 9.5
+SHEET_MARGIN_MM = 4.0
 
 PT_PER_MM = 72 / 25.4
 
@@ -234,10 +237,10 @@ class SheetLayout:
 
     @property
     def sheet_room(self) -> Box:
-        """The room of the drawing on a sheet of a split drawing: under the line that names
-        the sheet."""
-        r = self.room
-        return Box(r.x, r.y, r.w, r.h - pt(SHEET_HEAD_MM))
+        """The room of the part of the drawing on a sheet of a split drawing: under the lines
+        that name the sheet, inside a margin for the overlap marks (VIS5-03)."""
+        r, m = self.room, pt(SHEET_MARGIN_MM)
+        return Box(r.x + m, r.y + m, r.w - 2 * m, r.h - pt(SHEET_HEAD_MM) - 2 * m)
 
 
 @dataclass(frozen=True)

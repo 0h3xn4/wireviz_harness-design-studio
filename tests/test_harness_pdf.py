@@ -487,11 +487,11 @@ def test_a_tall_harness_prints_portrait_at_its_natural_size_on_several_sheets(
         text = pdf.text(k)
         assert f"Drawing sheet {k + 1} of {n}" in text
         assert f"{k + 1} of {pages} (drawing sheet {k + 1} of {n})" in text
-        assert b"] 0 d" in pdf.content(k)  # the dashed overlap marks
+        assert b"re f Q" in pdf.content(k)  # the overlap marks in the margin (VIS5-03)
     assert f"A3 portrait, {pages} pages, drawing at 100 % of its natural size on {n} sheets" in (
         sheet.line()
     )
-    assert any("split over" in w and "dashed lines" in w for w in result.warnings)
+    assert any("split over" in w and "blue ticks" in w for w in result.warnings)
     assert "to fill in" in pdf.texts(pages - 1)  # the BOM: cables without a length (VIS4-05)
 
 
