@@ -294,7 +294,9 @@ class _HarnessSheet:
         e.given(5, 7, _meta_text(view, "title"), "Title (WireViz metadata: title)")
         e.set(5, 13, view.name)
         revs = _revisions(view)
-        e.set(5, 21, "VERSION: " + (revs[-1][0] if revs else TO_FILL))
+        # the latest Sub-Version of the change register after the revision (VIS5-09)
+        sub = f", {view.meta.changes[-1].version}" if view.meta.changes else ""
+        e.set(5, 21, "VERSION: " + (revs[-1][0] if revs else TO_FILL) + sub)
         marks = []
         if any(
             c.pin(p).role == "signal_ground" and not on_pin.get((c.id, p))

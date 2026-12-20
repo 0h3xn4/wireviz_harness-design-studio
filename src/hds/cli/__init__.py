@@ -27,6 +27,9 @@
     harness-design-studio diff OLD NEW | --rev REV <file.yml> [--format text|json]
     harness-design-studio verify <file.yml> --against ICD [--meta PATH] [--config DIR]
                                  [--format text|json]
+    harness-design-studio changes <file.yml> [--json] | --suggest REV
+    harness-design-studio changes <file.yml> --add [VERSION] --text TEXT [--by NAME]
+                                  [--date YYYY-MM-DD] [--revision REV] [--sheets SHEETS]
     harness-design-studio library list (--dir DIR | --config DIR) [SEARCH] [--search TEXT]
     harness-design-studio library add ENTRY <file.yml> (--dir DIR | --config DIR)
     harness-design-studio library update <file.yml> CONNECTOR (--dir DIR | --config DIR)
@@ -86,6 +89,7 @@ from collections.abc import Sequence
 import hds
 from hds.cli.base import BARE_LENGTHS, FAIL, OK, PROG, USAGE, UsageError, _err, _input
 from hds.cli.blocks_commands import add_blocks_parser, add_rename_connector_parser
+from hds.cli.changes_commands import add_changes_parser
 from hds.cli.harness_commands import add_compare_parsers, add_harness_parsers
 from hds.cli.import_commands import add_import_tool_parser
 from hds.cli.library_commands import add_library_parser
@@ -140,6 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_harness_parsers(sub)
     add_wires_parser(sub)
     add_compare_parsers(sub)
+    add_changes_parser(sub)
     add_library_parser(sub)
     add_parts_parser(sub)
     add_import_tool_parser(sub)

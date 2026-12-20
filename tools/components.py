@@ -326,6 +326,10 @@ IO: dict[str, tuple[str, str]] = {
         "A harness file, its sidecar, the config folder",
         "render, drc, plan, export, config, import-parts, schema, diff, verify: files, text",
     ),
+    "hds.cli.changes_commands": (
+        "A harness file, its sidecar change register, a Git revision",
+        "changes: the register listed (text, JSON), a row added (sidecar only), a suggested text",
+    ),
     "hds.cli.wires_commands": (
         "A harness file; a project folder",
         "The wire list; the connection list, bench sheets, trace matrix, interface changes, "
@@ -394,7 +398,8 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.change_register": (
         "The sidecar change register; the harness now and at a Git revision",
-        "The next version of the team pattern; the rows of the window; a suggested change text",
+        "The next version of the team pattern; the rows of the window; a suggested change "
+        "text; a row added to the sidecar (`changes --add`)",
     ),
     "hds.drc": ("`HarnessView`", "`DrcReport`"),
     "hds.export": (

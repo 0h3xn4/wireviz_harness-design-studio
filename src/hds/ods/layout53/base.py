@@ -16,7 +16,9 @@ from hds.adapter import ConnectorView, HarnessView, WireView
 from hds.ods.fit import height_mm
 from hds.ods.odf import Cell, Style, column, sheet_ref
 from hds.ods.plan import (
+    PAGE_WIDTH_MM,
     SHEETS,
+    TO_FILL,
 )
 from hds.pin_rows import natural_key
 
@@ -147,7 +149,11 @@ NOTES_LEAST_SCALE = 80  # a Notes sheet a little taller than a page shrinks to o
 COVER_WIDTHS = (30, 30, 30, 50, 30, 40)  # the least widths; the cover fills the page width
 COVER_LABEL_MAX = 60  # the label column of the cover grows to its longest label up to this
 COVER_LEFT_MIN = 60  # columns A to D together keep at least this
-REGISTER_WIDTHS = (6, 22, 22, 22, 30, 22, 80)
+# A, Version, Sub-Version, Date, Name, Sheets, and Description over the rest of the A4 landscape
+# page (VIS5-02: Name, Sheets and Description wrap, their rows have the height)
+_REGISTER_LEFT = (6, 22, 22, 22, 40, 22)
+REGISTER_WIDTHS = (*_REGISTER_LEFT, PAGE_WIDTH_MM - sum(_REGISTER_LEFT))
+REGISTER_WRAPPED = (4, 5, 6)  # the columns Name, Sheets and Description (0-based, E to G)
 NOTES_WIDTHS = (6, 120, 40)  # stacked (plan.json notes_layout stacked, or no pigtail code)
 # beside (R111): A, B (Pin, the connectors), C (Color, lead lengths), a gap D, E the team notes
 NOTES_BESIDE_A, NOTES_BESIDE_GAP = 4, 4
@@ -388,6 +394,15 @@ def revisions(view: HarnessView) -> list[tuple[str, dict[str, Any]]]:
 def latest_revision(view: HarnessView) -> str | None:
     revs = revisions(view)
     return revs[-1][0] if revs else None
+
+
+def version_heading(view: HarnessView) -> str:
+    """The VERSION cell of the heading of the harness sheet: the latest WireViz revision, and
+    the latest Sub-Version of the change register after it when the register has a row, as the
+    Cover and the PDF title frame name it (`VERSION: A, SV002`, VIS5-09)."""
+    text = f"VERSION: {latest_revision(view) or TO_FILL}"
+    change = view.meta.latest_change
+    return f"{text}, {change.version}" if change is not None else text
 
 
 def _meta_text(view: HarnessView, key: str) -> str:

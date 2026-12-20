@@ -287,7 +287,7 @@ def test_the_plan_cover_lists_the_fields_of_the_kind(folder: Path, tmp_path: Pat
     assert got == {
         "Serial number": "SN-0042",
         "Test house": TO_FILL,  # EM has it, no value: to fill in (rule 5)
-        "Mass measured [g]": "412.5 g",
+        "Mass measured [g]": "412.5",  # the unit once, in the label (VIS5-19)
     }
     other = load_harness(folder / "other.yml", config_dir=folder / "config")
     c = cells_of(write_plan(other, tmp_path / "other.ods").read_bytes(), "Cover")
