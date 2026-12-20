@@ -142,6 +142,12 @@ class InspectorSections(InspectorBase):
         box.addWidget(self.no_logo_button)
         box.addStretch(1)
         form.addRow("", row)
+        # the logo file in words: the Company field shows the text only (VIS6-16)
+        self.logo_note = QLabel(metadata.logo_note(self.store.doc))
+        self.logo_note.setObjectName("inspector_logo_note")
+        self.logo_note.setWordWrap(True)
+        mark(self.logo_note, "muted")
+        form.addRow("", self.logo_note)
 
     def _add_check_hash(self, form: QFormLayout, cid: str) -> None:
         self.hash_button = ElidedButton(S.COPY_CHECK_HASH)  # cut, not clipped, when narrow
