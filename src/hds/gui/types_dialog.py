@@ -65,6 +65,7 @@ from hds.gui.block_fields import FieldsDialog
 from hds.gui.dialogs import (
     Dialog,
     MessageBox,
+    OutcomeLabel,
     _button_row,
     ask_typed,
     fit_placeholders,
@@ -102,6 +103,7 @@ from hds.vocabulary import (
 COLUMNS = S.TYPES_COLUMNS
 LIST_COLUMNS = (2, 6)  # the columns that hold lists (Lines, Pins, Fields): cut at LIST_CHARS
 LIST_CHARS = 22  # average characters
+LEAST_ROWS = 3  # the rows the window made small keeps in sight (VIS5-13)
 
 
 def _plain(v: float) -> str:
@@ -266,7 +268,9 @@ class EntryDialog(QDialog):
         theme = current_theme()
         side = theme.space(24)
         pic = QPixmap(side * 6, side)
-        pic.fill(theme.color("bg.surface"))
+        # on the background of the dialog: a lighter rectangle in the dark theme read as a
+        # field (VIS5-05)
+        pic.fill(Qt.GlobalColor.transparent)
         if typed is not None:
             colour, width, dashes = typed
             painter = QPainter(pic)
@@ -279,8 +283,25 @@ class EntryDialog(QDialog):
             painter.end()
         self.preview.setPixmap(pic)
         alike = self.look_alikes()
-        self.look_alike.setText(S.TYPES_LOOK_ALIKE.format(types=", ".join(alike)) if alike else "")
+        text = S.TYPES_LOOK_ALIKE.format(types=", ".join(alike)) if alike else ""
+        if text == self.look_alike.text() and self.look_alike.isHidden() != bool(alike):
+            return
+        self.look_alike.setText(text)
         self.look_alike.setVisible(bool(alike))
+        self._fit_note()
+
+    def _fit_note(self) -> None:
+        """As high as the form needs with or without the look-alike note: the note was cut
+        after two lines ("… Give it") and pushed OK and Cancel out of their box (VIS5-05)."""
+        layout = self.layout()
+        if layout is None or not self.isVisible():
+            return  # the first show makes the window as big as its content
+        layout.activate()
+        need = layout.totalHeightForWidth(self.width())
+        if need <= 0:
+            need = layout.totalSizeHint().height()
+        least = layout.totalMinimumSize().height()
+        self.resize(self.width(), max(need, least))
 
     def look_alikes(self) -> list[str]:
         """The other interface types with the same dashes whose colour comes closer than
@@ -503,7 +524,8 @@ class TypesDialog(Dialog):
         self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.table.setWordWrap(False)
         self.box.addWidget(self.table, 1)
-        self.outcome = note_label()
+        # empty, it keeps no room: the table reaches down to the buttons (VIS5-13)
+        self.outcome = OutcomeLabel()
         self.box.addWidget(self.outcome)
         self.add_button = QPushButton(S.TYPES_ADD)
         self.edit_button = QPushButton(S.TYPES_EDIT)
@@ -535,8 +557,18 @@ class TypesDialog(Dialog):
         self.new_pictures: dict[str, bytes] = {}  # the SVG files of the last form (R36)
         self._prefix_shown: dict[int, str] = {}  # the file value each prefix field showed
         self.reload()
+        self._keep_rows_in_sight()
         self.resize(720, 460)
         name_controls(self)
+
+    def _keep_rows_in_sight(self) -> None:
+        """The table is never lower than its header and `LEAST_ROWS` rows, so that the window
+        made small keeps three rows in sight (VIS5-13: less than one row, and blank room above
+        the buttons)."""
+        t = self.table
+        row = t.verticalHeader().defaultSectionSize()
+        least = t.horizontalHeader().sizeHint().height() + LEAST_ROWS * row + 2 * t.frameWidth()
+        t.setMinimumHeight(least)
 
     # ---- showing -----------------------------------------------------------------------------
     def current_section(self) -> str:
