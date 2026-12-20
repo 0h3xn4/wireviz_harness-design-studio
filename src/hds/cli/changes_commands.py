@@ -1,0 +1,176 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The command `changes`: the change register of a harness from the command line (roadmap
+R122), the same register as Design > Change register… (`hds.change_register`).
+
+    harness-design-studio changes H.yml [--json]
+    harness-design-studio changes H.yml --add [VERSION] --text TEXT [--by NAME]
+                                  [--date YYYY-MM-DD] [--revision REV] [--sheets SHEETS]
+    harness-design-studio changes H.yml --suggest REV
+
+`--add` writes one row at the end through the strict sidecar check, only the sidecar (its
+`.bak` kept, the `.yml` untouched), and prints the row it wrote; it fills in no day and no name
+that were not given. `--suggest` prints the text that Suggest from Git… would put in and writes
+nothing. Rows are changed and removed in the window, where undo exists.
+
+Human factors: a team that exports at night from Git otherwise edits `changes:` by hand and
+breaks the sidecar, or forgets the row because it needs the Workbench; then the bench gets an
+export without the change it must rework. A version already in the register is refused, and
+the row written is printed."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from hds.cli.base import OK, UsageError, _err, _harness_config, _input, _out
+
+if TYPE_CHECKING:
+    from hds.meta import Change
+
+#: what a row of the text list shows for a missing day, name or text (as the plan)
+TO_FILL_IN = "to fill in"
+#: the options that go with --add only
+ADD_ONLY = ("text", "by", "date", "revision", "sheets")
+
+
+def _pattern(args: argparse.Namespace, yml: Path, kind: str | None) -> str:
+    """The version pattern of the team: `plan.json` `change_version` of the config folder of
+    the harness (`--config DIR`, else `config/` next to it), `SV{n:03}` without one."""
+    from hds.config import change_version, load_config
+
+    folder, _default = _harness_config(args.config, yml)
+    return change_version(load_config(folder, kind))
+
+
+def _row_line(change: Change) -> str:
+    """One row of the register as a line: version, day, name, text, then the revision and the
+    sheets in brackets when given."""
+    parts = [change.version]
+    parts += [change.date or TO_FILL_IN, change.by or TO_FILL_IN, change.text or TO_FILL_IN]
+    extra = [f"revision {change.revision}"] if change.revision else []
+    extra += [f"sheets {change.sheets}"] if change.sheets else []
+    line = "  ".join(parts)
+    return f"{line}  [{'; '.join(extra)}]" if extra else line
+
+
+def cmd_changes(args: argparse.Namespace) -> int:
+    """`changes HARNESS`: list, add (`--add`) or suggest (`--suggest REV`) a row of the change
+    register of the harness."""
+    from hds.change_register import COLUMNS, add_change, next_version
+    from hds.files import FileLock
+
+    yml = _input(args.file)
+    if args.add is None:
+        given = [f"--{k}" for k in ADD_ONLY if getattr(args, k) is not None]
+        if given:
+            raise UsageError(f"{given[0]} goes with --add (a new row of the register).")
+    if args.json and (args.add is not None or args.suggest is not None):
+        raise UsageError("--json goes with the list of the register only.")
+    if args.suggest is not None:
+        return _suggest(yml, args.suggest.strip())
+    from hds.yaml_writer import HarnessDoc
+
+    doc = HarnessDoc.load(yml)
+    pattern = _pattern(args, yml, doc.meta.harness.kind)
+    if args.add is None:
+        changes = doc.meta.changes
+        upcoming = next_version(changes, pattern)
+        if args.json:
+            rows = [{k: getattr(c, k) for k in COLUMNS} for c in changes]
+            out = {"harness": yml.name, "pattern": pattern, "next_version": upcoming}
+            _out(json.dumps({**out, "changes": rows}, indent=2, ensure_ascii=False))
+            return OK
+        if not changes:
+            _out(f"{yml.name}: the change register is empty (next version {upcoming}).")
+            _out("Add a row: --add --text TEXT [--by NAME] [--date YYYY-MM-DD].")
+            return OK
+        rows_word = "1 row" if len(changes) == 1 else f"{len(changes)} rows"
+        _out(
+            f"{yml.name}: change register, {rows_word} (latest {changes[-1].version}, "
+            f"next version {upcoming})"
+        )
+        for c in changes:
+            _out(_row_line(c))
+        return OK
+    if args.text is None or not args.text.strip():
+        raise UsageError("--add needs --text TEXT: what changed, for the cable maker.")
+    change, sidecar = add_change(
+        yml,
+        args.text,
+        version=args.add or None,
+        date=args.date,
+        by=args.by,
+        revision=args.revision,
+        sheets=args.sheets,
+        pattern=pattern,
+    )
+    _out(f"added {_row_line(change)}")
+    if sidecar is not None:
+        _out(f"wrote {sidecar} (the old file kept as .bak; {yml.name} unchanged)")
+    holder = FileLock(yml).holder()
+    if holder is not None:
+        _err(
+            f"note: {yml.name} is open in a Workbench ({holder.describe()}); it asks to read "
+            "the files again before it saves over the new row."
+        )
+    return OK
+
+
+def _suggest(yml: Path, rev: str) -> int:
+    """`changes HARNESS --suggest REV`: the text of Suggest from Git… on the standard output,
+    nothing written. No text (a note on the standard error) when nothing but the places and
+    the register changed since REV."""
+    from hds.adapter import load_harness
+    from hds.change_register import suggest_from_git
+
+    if not rev:
+        raise UsageError("--suggest needs a Git revision: a tag, a branch or a commit.")
+    text = suggest_from_git(yml, rev, load_harness(yml))
+    if not text:
+        _err(f"{yml.name}: nothing changed since {rev} (the places and the register left out).")
+        return OK
+    _out(text)
+    return OK
+
+
+def add_changes_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The command `changes`."""
+    p = sub.add_parser(
+        "changes",
+        help="list the change register of a harness, add a row, or suggest its text from Git",
+    )
+    p.add_argument("file", help="the WireViz .yml file")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument(
+        "--add",
+        nargs="?",
+        const="",
+        metavar="VERSION",
+        help="add a row at the end (the version: default the next one of plan.json "
+        "change_version, SV001 ...); writes the sidecar only, the old one kept as .bak",
+    )
+    g.add_argument(
+        "--suggest",
+        metavar="REV",
+        help="print the text that Suggest from Git… proposes: what changed in the harness since "
+        "this Git tag, branch or commit; writes nothing",
+    )
+    p.add_argument("--text", help="with --add: what changed (necessary)")
+    p.add_argument("--by", metavar="NAME", help="with --add: who made the change")
+    p.add_argument(
+        "--date", metavar="YYYY-MM-DD", help="with --add: the day of the change (no default)"
+    )
+    p.add_argument(
+        "--revision", metavar="REV", help="with --add: the WireViz revision the row belongs to"
+    )
+    p.add_argument("--sheets", help="with --add: the sheets the change touches")
+    p.add_argument("--json", action="store_true", help="list the register as JSON")
+    p.add_argument(
+        "--config",
+        help="the config folder of plan.json change_version (default: config/ next to the "
+        "harness; none for none)",
+    )
+    p.set_defaults(fn=cmd_changes)

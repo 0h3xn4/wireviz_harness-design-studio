@@ -191,6 +191,71 @@ def _unapproved_parts(ctx: Ctx, out: Out) -> None:
             out.hit(pid, f"Part {pid} is '{status}', not approved, but is used ({where})")
         elif part.get("unverified") is True:
             out.hit(pid, f"Part {pid} is marked as unverified example data but is used ({where})")
+    _part_number_differs(ctx, out, parts)
+
+
+def _number_of(rec: object) -> str:
+    """The part number of a `parts.json` record ("": none)."""
+    value = rec.get("part_number") if isinstance(rec, dict) else None
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _wire_mpn(cable: Any, wire: str) -> str:
+    """The WireViz `mpn` that names the part of one wire: its element of a bundle's list (or
+    the one `mpn` of a bundle), or the `mpn` of a one-wire cable without a shield; "" when the
+    cable gives none, or holds one `mpn` for several wires or for a wire and its shield (a
+    coax): then it names the cable, not the wire."""
+    mpn = getattr(cable, "mpn", None)
+    if isinstance(mpn, list):
+        n = int(wire) - 1
+        value = mpn[n] if 0 <= n < len(mpn) else None
+    elif cable.category == "bundle" or (cable.wirecount == 1 and not cable.shield):
+        value = mpn
+    else:
+        value = None
+    return str(value).strip() if value not in (None, "") else ""
+
+
+def _part_number_differs(ctx: Ctx, out: Out, parts: dict[str, Any]) -> None:
+    """HF7-03: an item whose sidecar part ID has a record in parts.json with another part number
+    than the item's WireViz `mpn` is two parts: the BOM names the `mpn`, the Production sheet
+    and this rule the part ID. One finding per connector, and per cable for its wires."""
+    harness = ctx.view.harness
+    for c in sorted(ctx.connectors.values(), key=lambda x: natural_key(x.id)):
+        pid = c.meta.part_id
+        number = _number_of(parts.get(pid)) if pid else ""
+        wv = harness.connectors.get(c.id)
+        mpn = getattr(wv, "mpn", None)
+        mpn = mpn.strip() if isinstance(mpn, str) else ""
+        if number and mpn and mpn != number:
+            out.hit(
+                c.id,
+                f"{c.id} names the part {pid} (part number {number} in parts.json), but its "
+                f"part number in the BOM is {mpn}: the BOM and the Production sheet name two "
+                "different parts",
+                group=str(pid),
+            )
+    found: dict[tuple[str, str, str, str], list[str]] = defaultdict(list)
+    seen: set[str] = set()
+    for w in ctx.conductors():
+        pid = w.meta.part_id
+        cable = harness.cables.get(w.cable)
+        if not pid or cable is None or w.id in seen:
+            continue
+        seen.add(w.id)
+        number = _number_of(parts.get(pid))
+        mpn = _wire_mpn(cable, w.wire)
+        if number and mpn and mpn != number:
+            found[(w.cable, pid, number, mpn)].append(w.id)
+    for (cid, pid, number, mpn), ids in sorted(found.items(), key=lambda kv: natural_key(kv[0][0])):
+        names = and_list(sorted(ids, key=natural_key))
+        which = f"The wire {names} names" if len(ids) == 1 else f"The wires {names} name"
+        out.hit(
+            cid,
+            f"{which} the part {pid} (part number {number} in parts.json), but the part number "
+            f"in the BOM is {mpn}: the BOM and the Production sheet name two different parts",
+            group=pid,
+        )
 
 
 # ---- currents ------------------------------------------------------------------------------------
@@ -621,5 +686,7 @@ RULES: tuple[Rule, ...] = (
          "Use a different keying, insert or part on one of the connectors.", _lookalike),
     Rule("part-unapproved", "warning", "Approved parts", (ESCC,),
          "Only approved parts may be built into flight hardware.",
-         "Approve the part in parts.json, or choose an approved part.", _unapproved_parts),
+         "Approve the part in parts.json, or choose an approved part. When the part ID and the "
+         "part number name two parts, replace the part again (Design > Parts of the project…) "
+         "or correct the part ID.", _unapproved_parts),
 )  # fmt: skip
