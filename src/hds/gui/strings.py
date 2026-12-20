@@ -2349,7 +2349,11 @@ CHG_COLUMN_TIPS: Final = (
 )
 CHG_HARNESS: Final = "Harness: {name} ({n} changes, the latest {latest})"
 CHG_HARNESS_ONE: Final = "Harness: {name} (1 change)"
-CHG_HARNESS_NONE: Final = "Harness: {name} (no change yet)"
+CHG_HARNESS_NONE: Final = "Harness: {name} (no row in the register yet)"
+CHG_REVISIONS: Final = (
+    "The sheet Change_Register of the plan also prints the WireViz revisions of the harness "
+    "(Inspector > Revisions; not edited here) before these rows: {revisions}."
+)
 CHG_TO_FILL: Final = "to fill in"
 CHG_TO_FILL_TIP: Final = "Not given: the plan shows to fill in here"
 CHG_ADD: Final = "Add change"
@@ -2374,6 +2378,10 @@ CHG_NO_GIT: Final = (
     "Git is not installed (or not on the PATH), so there is nothing to compare with."
 )
 CHG_GIT_FAILED: Final = "Cannot compare with {rev}: {error}"
+CHG_NOT_IN_GIT: Final = (
+    "This folder is not in a Git repository, so there is no earlier version to compare with. "
+    "Type what changed in the register."
+)
 CHG_ASK_TITLE: Final = "Suggest from Git"
 CHG_ASK_LABEL: Final = (
     "Compare the harness with this Git tag or revision (the newest tag first; a branch or a "
