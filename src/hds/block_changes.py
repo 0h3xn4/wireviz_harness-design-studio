@@ -18,12 +18,15 @@ the subsystems, the blocks and the interfaces are compared:
   that a later version adds to the file is compared too, as nothing here names the fields.
 
 A block that went away and a block that is new are one *renamed* block ("renamed: TRX ->
-TRX-A", HF7-26) when they are the same except their name and every interface of the old one ends
-on the new one now, at the same end (and each changes its `from` or `to`, listed as a change of
-the interface). In the same way an interface that went away and one that is new are one renamed
-interface when they are the same except their `id`. Only a pair without a twin counts: when two
-items that went away or two new ones would fit, they stay removed and added, as nothing is
-guessed (rule 5). A subsystem is never paired (its blocks change their `subsystem`).
+TRX-A", HF7-26) when every interface of the old one ends on the new one now, at the same end
+(and each changes its `from` or `to`, listed as a change of the interface). The link ends decide
+(HF8-22, D9): a block renamed and edited in one go (a new letter and a note) is one renamed
+block, and the fields that changed with the name are listed under the rename. A block without
+any interface tells nothing by its ends: it pairs only when it is the same except its name. In
+the same way an interface that went away and one that is new are one renamed interface when
+they are the same except their `id`. Only a pair without a twin counts: when two items that went
+away or two new ones would fit, they stay removed and added, as nothing is guessed (rule 5). A
+subsystem is never paired (its blocks change their `subsystem`).
 Everything here reads; nothing is written next to the diagram, and Git is only asked for the one
 file of the revision. The module reads no harness.
 
@@ -74,8 +77,8 @@ class ItemChange:
     `fields` are (what, before, after): every given field of an added or removed item, the
     fields that differ of a changed one. `about` says which blocks an interface joins and its
     name ("OBC - Payload: RS422 data nominal"), as it is now (as it was, for a removed one).
-    A renamed block or interface has the one field (`name` or `id`, old, new) and `name` is the
-    new one (HF7-26)."""
+    A renamed block or interface has the field (`name` or `id`, old, new) first and `name` is
+    the new one (HF7-26); the fields that changed with the name follow it (HF8-22)."""
 
     change: str
     kind: str
@@ -100,12 +103,19 @@ class ItemChange:
         """The name (or id) before a rename; `name` for any other change."""
         return self.fields[0][1] if self.change == RENAMED and self.fields else self.name
 
+    @property
+    def also_changed(self) -> tuple[tuple[str, str, str], ...]:
+        """The fields that changed together with the name of a renamed item (HF8-22); ()
+        for any other change."""
+        return self.fields[1:] if self.change == RENAMED else ()
+
     def text(self) -> str:
-        if self.change == RENAMED:
-            return f"{self.change}: {self.old_name} -> {self.head}"
-        if self.change == CHANGED:
-            lines = [f"{self.change}: {self.head}"]
-            lines += [f"      {w}: {b or '(none)'} -> {a or '(none)'}" for w, b, a in self.fields]
+        if self.change in (RENAMED, CHANGED):
+            if self.change == RENAMED:
+                lines, more = [f"{self.change}: {self.old_name} -> {self.head}"], self.also_changed
+            else:
+                lines, more = [f"{self.change}: {self.head}"], self.fields
+            lines += [f"      {w}: {b or '(none)'} -> {a or '(none)'}" for w, b, a in more]
             return "\n".join(lines)
         given = "; ".join(f"{w} {a or b}" for w, b, a in self.fields)
         return f"{self.change}: {self.head}" + (f": {given}" if given else "")
@@ -187,18 +197,25 @@ def _renames(
     fits: Callable[[str, str], bool],
 ) -> dict[str, str]:
     """The renames among the items that went away and the new ones (old name: new name): the
-    two have the same fields and `fits`, and neither has a twin that would fit too (HF7-26)."""
+    two `fits`, and neither has a twin that would fit too (HF7-26)."""
     gone = [n for n in old if n not in new]
     came = [n for n in new if n not in old]
     out: dict[str, str] = {}
     for g in gone:
-        twins = [c for c in came if new[c] == old[g] and fits(g, c)]
+        twins = [c for c in came if fits(g, c)]
         if len(twins) != 1:
             continue
-        back = [x for x in gone if old[x] == new[twins[0]] and fits(x, twins[0])]
+        back = [x for x in gone if fits(x, twins[0])]
         if back == [g]:
             out[g] = twins[0]
     return out
+
+
+def _differ(b: Mapping[str, str], a: Mapping[str, str]) -> tuple[tuple[str, str, str], ...]:
+    """The fields (what, before, after) whose values differ, in the order of the file (now
+    first)."""
+    keys = dict.fromkeys([*a, *b])
+    return tuple((w, b.get(w, ""), a.get(w, "")) for w in keys if b.get(w) != a.get(w))
 
 
 def _ends(d: Diagram, block: str) -> frozenset[tuple[str, bool]]:
@@ -224,6 +241,7 @@ def _compare(
             continue  # reported with its new name
         if name in newer:
             fields: tuple[tuple[str, str, str], ...] = ((key, newer[name], name),)
+            fields += _differ(old[newer[name]], new[name])  # changed with the name (HF8-22)
             out.append(ItemChange(RENAMED, kind, name, fields, about.get(name, "")))
         elif name not in old:
             given = tuple((w, "", v) for w, v in new[name].items() if v)
@@ -232,9 +250,7 @@ def _compare(
             given = tuple((w, v, "") for w, v in old[name].items() if v)
             out.append(ItemChange(REMOVED, kind, name, given, about.get(name, "")))
         else:
-            b, a = old[name], new[name]
-            keys = dict.fromkeys([*a, *b])  # the order of the file, now first
-            fields = tuple((w, b.get(w, ""), a.get(w, "")) for w in keys if b.get(w) != a.get(w))
+            fields = _differ(old[name], new[name])
             if fields:
                 out.append(ItemChange(CHANGED, kind, name, fields, about.get(name, "")))
     out.sort(key=lambda c: (natural_key(c.name), c.change))
@@ -264,13 +280,22 @@ def compare(
     )
     before = {x.name: _fields(x.to_dict()) for x in old.blocks}
     after = {x.name: _fields(x.to_dict()) for x in new.blocks}
-    moved = _renames(before, after, lambda g, c: _ends(old, g) == _ends(new, c))
+    ends_old = {x.name: _ends(old, x.name) for x in old.blocks}
+    ends_new = {x.name: _ends(new, x.name) for x in new.blocks}
+
+    def same_block(g: str, c: str) -> bool:
+        """The link ends decide (HF8-22, D9); a block without links only by equal fields."""
+        if ends_old[g] != ends_new[c]:
+            return False
+        return bool(ends_old[g]) or before[g] == after[c]
+
+    moved = _renames(before, after, same_block)
     items += _compare(BLOCK, before, after, {}, moved)
-    before = {i.id: _fields(i.to_dict(), ("id",)) for i in old.interfaces}
-    after = {i.id: _fields(i.to_dict(), ("id",)) for i in new.interfaces}
-    renumbered = _renames(before, after, lambda _g, _c: True)
+    old_ifs = {i.id: _fields(i.to_dict(), ("id",)) for i in old.interfaces}
+    new_ifs = {i.id: _fields(i.to_dict(), ("id",)) for i in new.interfaces}
+    renumbered = _renames(old_ifs, new_ifs, lambda g, c: old_ifs[g] == new_ifs[c])
     about = {**_about(old), **_about(new)}
-    items += _compare(INTERFACE, before, after, about, renumbered, "id")
+    items += _compare(INTERFACE, old_ifs, new_ifs, about, renumbered, "id")
     return BlockChanges(Path(folder), rev, tuple(items), note)
 
 
@@ -302,13 +327,16 @@ def removed_words(changes: BlockChanges) -> tuple[str, ...]:
 
 def renamed_words(changes: BlockChanges) -> tuple[str, ...]:
     """What was renamed, in words for a status line or a legend: "TRX -> TRX-A", blocks first,
-    then interfaces (HF7-26)."""
-    return tuple(
-        f"{c.old_name} -> {c.name}"
-        for kind in (BLOCK, INTERFACE)
-        for c in changes.of(kind)
-        if c.change == RENAMED
-    )
+    then interfaces (HF7-26); with the fields that changed with the name: "OBC -> OBC-B (notes
+    changed)" (HF8-22)."""
+    out: list[str] = []
+    for kind in (BLOCK, INTERFACE):
+        for c in changes.of(kind):
+            if c.change != RENAMED:
+                continue
+            also = ", ".join(w for w, _b, _a in c.also_changed)
+            out.append(f"{c.old_name} -> {c.name}" + (f" ({also} changed)" if also else ""))
+    return tuple(out)
 
 
 def change_marks(changes: BlockChanges) -> ChangeMarks:

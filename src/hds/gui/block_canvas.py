@@ -42,6 +42,12 @@ the diagram are what the person sees.
   (`port_link_requested`). Any port can still go to any block. A double-click on a port asks
   for its name and interface (`port_edit_requested`); the right-click menu of a port and of a
   block (`port_actions`, `block_actions`) adds, edits and removes ports.
+- **The menu of the selection by keyboard** (HF8-14): the Menu key and Shift+F10 open the menu
+  of the item walked to (else the last selected one), placed at it, not the item under the
+  pointer; with nothing selected, the menu of empty ground in the middle of the view
+  (`open_selection_menu`). A port cannot be walked to, so the menu of a block holds Edit port…
+  and Remove port too (the window asks which port); an entry that needs a point of the canvas
+  (`point_actions`: Add bend point) is left out.
 - **Bend points** of a link (`Interface.route`): the one selected link shows a small square at
   each bend point. Drag a square to move it, drag the selected link elsewhere to add one there,
   double-click a square to take it away; the right-click menu of a link adds one at the click
@@ -329,6 +335,9 @@ class BlockCanvas(QGraphicsView):
         self.bend_actions: list[QAction] = []  # the menu of a bend point of a link
         self.link_actions: list[QAction] = []  # added to the menu of a link
         self.block_actions: list[QAction] = []  # added to the menu of a block
+        # the entries that need a point of the canvas (Add bend point): not in a keyboard menu
+        self.point_actions: list[QAction] = []
+        self.context_menu: QMenu | None = None  # the menu open (or opened last) on the canvas
         # what the last right click was on: its point (file units), port and bend point
         self.menu_point: tuple[float, float] = (0.0, 0.0)
         self.menu_port: tuple[str, str] | None = None
@@ -1467,6 +1476,10 @@ class BlockCanvas(QGraphicsView):
             Qt.Key.Key_Meta,
         ):
             self.nudge_ended.emit()  # any other key ends a run of arrow keys
+        if QKeySequence(event.keyCombination()) == QKeySequence("Shift+F10"):
+            self.open_selection_menu()  # the menu of the selection by keyboard (HF8-14)
+            event.accept()
+            return
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.properties_requested.emit()
             event.accept()
@@ -1488,6 +1501,11 @@ class BlockCanvas(QGraphicsView):
         super().keyPressEvent(event)
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:
+        if event.reason() == QContextMenuEvent.Reason.Keyboard:
+            # the Menu key: the menu of the selection, not of the item under the pointer or of
+            # the point Qt gives (it offered the ground menu, where Enter adds a block: HF8-14)
+            self.open_selection_menu()
+            return
         pos = self.mapToScene(event.pos())
         self.menu_point = (pos.x(), pos.y())
         self.menu_bend = self.bend_at(pos)
@@ -1503,19 +1521,68 @@ class BlockCanvas(QGraphicsView):
             key = self.key_at(pos)
             if key is not None and key not in self.selected:
                 self.select([key])
-            actions = self.item_actions if key is not None else self.ground_actions
-            if key is not None and kind_of(key) == "subsystem":
-                actions = [*actions, *self.frame_actions]
-            if key is not None and kind_of(key) == "interface":
-                actions = [*actions, *self.link_actions]
-            if key is not None and kind_of(key) == "block":
-                actions = [*actions, *self.block_actions]
+            actions = self._menu_of(key)
+        self._popup(actions, event.globalPos())
+
+    def _menu_of(self, key: str | None) -> list[QAction]:
+        """The entries of the menu of the item `key` (None: of empty ground)."""
+        if key is None:
+            return list(self.ground_actions)
+        extra = {
+            "subsystem": self.frame_actions,
+            "interface": self.link_actions,
+            "block": self.block_actions,
+        }
+        return [*self.item_actions, *extra.get(kind_of(key), [])]
+
+    def open_selection_menu(self) -> QMenu | None:
+        """The menu of the selection by keyboard (the Menu key, Shift+F10: HF8-14): of the item
+        walked to (else the last selected one), brought into view and placed at it; with
+        nothing selected the menu of empty ground, in the middle of the view. The menu of a
+        block holds the port entries too, as a port cannot be walked to; the entries that need
+        a point of the canvas are left out. Returns the menu (None: it has no entry)."""
+        self.menu_port, self.menu_bend = None, None  # the last right click does not count
+        key = self.walked if self.walked in self.selected else None
+        if key is None and self.selected:
+            key = self.selected[-1]
+        view = self.viewport().rect()
+        at = view.center()
+        if key is not None:
+            self.reveal([key])
+            box = self.box_of(key)
+            rect = QRectF()
+            if box is not None:
+                rect = QRectF(box.x, box.y, box.width, box.height)
+            else:  # a link: round its drawn line
+                for item in self.items_of(key):
+                    rect = rect.united(item.sceneBoundingRect())
+            if not rect.isNull() and view.contains(self.mapFromScene(rect.center())):
+                at = self.mapFromScene(rect.center())
+        point = self.mapToScene(at)
+        self.menu_point = (point.x(), point.y())
+        actions = self._menu_of(key)
+        if key is not None and kind_of(key) == "block":
+            actions += [a for a in self.port_actions if a not in actions]
+        actions = [a for a in actions if a not in self.point_actions]
+        return self._popup(actions, self.viewport().mapToGlobal(at))
+
+    def _popup(self, actions: list[QAction], at: QPoint) -> QMenu | None:
+        """Open a menu of `actions` at the global point `at` (None: no entry). A menu that is
+        open already stays the one (a key and a menu event of one press open one menu)."""
         if not actions:
-            return
+            return None
+        old = self.context_menu
+        if old is not None:
+            if old.isVisible():
+                return old
+            old.deleteLater()
         menu = QMenu(self)
+        menu.setObjectName("system_canvas_menu")
         for act in actions:
             menu.addAction(act)
-        menu.popup(event.globalPos())
+        self.context_menu = menu
+        menu.popup(at)
+        return menu
 
 
 Edit = Callable[[Diagram], Diagram]

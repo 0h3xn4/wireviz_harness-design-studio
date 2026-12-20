@@ -462,6 +462,21 @@ def overview(view: HarnessView) -> Overview:
     return Overview(view.name, nodes, groups, tuple(open_wires), pin_classes, frozenset(wired))
 
 
+#: what the number in the circle of a box counts (visual audit 6 VIS6-04, decision D1): the item
+#: of the AIT template, which is not the BOM Id of the PDF for print that goes out with it
+ITEM_NOTE = (
+    "number in a circle = No. of the connector type in the list used Connectors of the harness "
+    "plan {plan}, not the BOM Id of the PDF for print"
+)
+
+
+def item_note(ov: Overview) -> str | None:
+    """The legend line on the number in the circle of a box, or None when no box has one."""
+    if not any(n.item is not None for n in ov.nodes):
+        return None
+    return ITEM_NOTE.format(plan=f"{ov.harness}.ods")
+
+
 # ---- the layout -------------------------------------------------------------------------------
 
 
@@ -1098,6 +1113,7 @@ __all__ = [
     "CLASS_WORDS",
     "FAR",
     "INSERT_UNKNOWN",
+    "ITEM_NOTE",
     "MIDDLE",
     "NEAR",
     "NO_ROWS",
@@ -1121,6 +1137,7 @@ __all__ = [
     "role_class",
     "sides",
     "text_width",
+    "item_note",
     "layout",
     "overview",
     "wire_signal",

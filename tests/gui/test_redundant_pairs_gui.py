@@ -59,10 +59,11 @@ def test_mark_as_redundant_pair_needs_two_links_and_is_one_undo_step(
 ) -> None:
     window = _open(folder, qtbot)
     mark, apart = window.actions_["redundant_pair"], window.actions_["unpair"]
-    # in the Diagram menu and in the menu of a link
+    # in the Diagram menu (its Link submenu, HF8-14) and in the menu of a link
     menu = QMenu()
     window.fill_menu(menu)
-    assert {mark, apart} <= set(menu.actions())
+    assert window.link_menu.menuAction() in menu.actions()
+    assert {mark, apart} <= set(window.link_menu.actions())
     assert {mark, apart} <= set(window.canvas.link_actions)
     assert mark.text() == S.BLK_ACTIONS["redundant_pair"][0]
     window.canvas.select(["interface:IF-1"])

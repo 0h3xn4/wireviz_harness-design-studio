@@ -94,7 +94,7 @@ from hds.vocabulary import Types
 STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, .ods, ...
 
 ALL = ""  # the Show choice "All models" (None is the plan)
-REMOVED_NAMED = 3  # the head names this many removed items (Changed since…), the rest counted
+REMOVED_NAMED = 3  # the head names this many renamed and removed items each, the rest counted
 TITLE_CHARS = 24  # the title of the diagram keeps about this many letters (VIS2-04)
 STATE_CHARS = 8  # the state line beside it may shrink to this many, ending in "…"
 
@@ -396,6 +396,8 @@ class EditorBase(QWidget):
     lock_label: QLabel
     edit_anyway_button: QPushButton
     add_menu: QMenu
+    port_menu: QMenu  # Diagram > Port (HF8-14)
+    link_menu: QMenu  # Diagram > Link: Straighten link and the redundant pair (HF8-14)
     align_menu: QMenu
     fold_menu: QMenu
     toolbar: QToolBar
@@ -549,8 +551,9 @@ class EditorBase(QWidget):
         )
 
     def _changed_text(self, what: str, got: Lit) -> str:
-        """The state line of Changed since…: the changed blocks and links, and what was removed
-        (it cannot be drawn, so it is named: the first few, the rest counted)."""
+        """The state line of Changed since…: the changed blocks and links, what was renamed (as
+        `blocks diff` and the review picture name it, HF8-21) and what was removed (it cannot be
+        drawn, so it is named): the first few of each, the rest counted."""
         text = S.BLK_HL_STATE_CHANGED.format(
             what=what,
             blocks=got.blocks,
@@ -558,14 +561,15 @@ class EditorBase(QWidget):
             links=got.links,
             ls="" if got.links == 1 else "s",
         )
+        marks = self.change_marks
+        renamed = marks.renamed if marks is not None else ()
         removed = self.removed_since
-        if removed:
-            names = ", ".join(removed[:REMOVED_NAMED])
-            more = len(removed) - REMOVED_NAMED
-            text += S.BLK_HL_REMOVED.format(names=names)
-            if more > 0:
-                text += S.BLK_HL_REMOVED_MORE.format(n=more)
-        elif not got.keys:
+        for words, names in ((S.BLK_HL_RENAMED, renamed), (S.BLK_HL_REMOVED, removed)):
+            if names:
+                text += words.format(names=", ".join(names[:REMOVED_NAMED]))
+                if len(names) > REMOVED_NAMED:
+                    text += S.BLK_HL_REMOVED_MORE.format(n=len(names) - REMOVED_NAMED)
+        if not removed and not got.keys:
             text = S.BLK_HL_STATE_UNCHANGED.format(what=what)
         return text
 
@@ -713,6 +717,9 @@ class EditorBase(QWidget):
         self.actions_["open_harness"].setEnabled(len(ids) == 1 and bool(self.harnesses_of(ids[0])))
         self.actions_["copies"].setEnabled(self.selected_block() is not None)
         self.actions_["add_port"].setEnabled(self.selected_block() is not None)
+        ports = bool(self.device_ports(self.selected_block() or ""))  # HF8-14
+        self.actions_["edit_port"].setEnabled(ports)
+        self.actions_["remove_port"].setEnabled(ports)
         self.actions_["straighten"].setEnabled(self._bent_link() is not None)
         frames = self.selected_frames()
         folded = {s.name for s in self.diagram.subsystems if s.folded}
@@ -742,6 +749,11 @@ class EditorBase(QWidget):
         step.selected = list(keys)
         self.undo_stack.push(step)
         self.show_message(S.BLK_UNFOLDED_TO_SHOW.format(names=opened))
+
+    def device_ports(self, block: str) -> list[str]:
+        """The ports of `block` that its library device has (those Edit port… and Remove port
+        change), in the order of the canvas."""
+        return [p.connector for p in self.canvas.ports.get(block, ()) if p.device]
 
     def selected_block(self) -> str | None:
         """The block when exactly one block and nothing else is selected (None: else)."""

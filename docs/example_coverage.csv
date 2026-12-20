@@ -103,7 +103,7 @@ blocks:blocks.*.reqs,flatsat/system.blocks.yaml,System tab: the side panel of a 
 blocks:blocks.*.fields,flatsat/system.blocks.yaml,"System tab: the side panel of a block: one row per own field of its type (Part number, Supplier, Power [W]); the side panel of a subsystem shows the sums",
 blocks:interfaces,flatsat/system.blocks.yaml,"System tab: Link (drag from block to block); the side panel of a link: id, name, type",
 blocks:interfaces.[].route,flatsat/system.blocks.yaml,System tab: select a link and drag it (Add bend point) or drag its bend points,
-blocks:interfaces.[].redundant_with,flatsat/system.blocks.yaml,"System tab: select two links > Diagram > Mark as redundant pair, or the side panel of a link: Redundant with (IF-14 with IF-12)",blocks verify flatsat
+blocks:interfaces.[].redundant_with,flatsat/system.blocks.yaml,"System tab: select two links > Diagram > Link > Mark as redundant pair, or the side panel of a link: Redundant with (IF-14 with IF-12)",blocks verify flatsat
 blocks:interfaces.[].reqs,flatsat/system.blocks.yaml,System tab: the side panel of a link: Requirements,
 blocks:interfaces.[].fields,flatsat/system.blocks.yaml,"System tab: the side panel of a link: one row per own field of its type (Bit rate [kbit/s], Data rate [Mbit/s])",
 blocks:interfaces.[].notes,flatsat/system.blocks.yaml,"System tab: the side panel of a link: Notes (IF-15, IF-16)",
@@ -355,14 +355,14 @@ system:implement,flatsat/W204.meta.yaml,System tab: Implement in open harness (W
 system:refresh,flatsat/system.blocks.yaml,System tab: Read harnesses again (16 of 16 done),blocks verify
 system:open_harness,flatsat/W107.yml,"System tab: select a link, Open harness",
 system:types,flatsat/config/types.json,System tab: Types…,types
-system:add_port,flatsat/library/PCDU.yml,System tab: right-click a block > Add port… (writes a connector of its library device),
-system:edit_port,flatsat/library/PCDU.yml,System tab: double-click a port (Edit port…),
-system:remove_port,flatsat/library/PCDU.yml,"System tab: right-click a port > Remove port (the last port leaves the device with no ports; the block keeps it)",
+system:add_port,flatsat/library/PCDU.yml,System tab: right-click a block > Add port…, or Diagram > Port > Add port… (writes a connector of its library device),
+system:edit_port,flatsat/library/PCDU.yml,"System tab: double-click a port (Edit port…), or select PCDU > Diagram > Port > Edit port… and choose the port (also the Menu key or Shift+F10 on the block)",
+system:remove_port,flatsat/library/PCDU.yml,"System tab: right-click a port > Remove port, or select the block > Diagram > Port > Remove port (the last port leaves the device with no ports; the block keeps it)",
 system:add_bend,flatsat/system.blocks.yaml,System tab: drag a selected link or right-click > Add bend point,
 system:remove_bend,flatsat/system.blocks.yaml,System tab: double-click a bend point square,
-system:straighten,flatsat/system.blocks.yaml,System tab: right-click a link > Straighten link,
-system:redundant_pair,flatsat/system.blocks.yaml,System tab: select two links > Diagram > Mark as redundant pair (IF-14 with IF-12),
-system:unpair,flatsat/system.blocks.yaml,System tab: select a link of a pair > Diagram > Take redundant pair apart,
+system:straighten,flatsat/system.blocks.yaml,"System tab: right-click a link > Straighten link, or select the link > Diagram > Link > Straighten link",
+system:redundant_pair,flatsat/system.blocks.yaml,System tab: select two links > Diagram > Link > Mark as redundant pair (IF-14 with IF-12),
+system:unpair,flatsat/system.blocks.yaml,System tab: select a link of a pair > Diagram > Link > Take redundant pair apart,
 system:highlight_not_built,flatsat/system.blocks.yaml,"System tab: Highlight > Not built yet (with Show FM: the links that no flatsat harness builds for the FM stay, the rest is faint)",
 system:highlight_empty_field,flatsat/system.blocks.yaml,"System tab: Highlight > A field left empty (CAMERA has no Power, so it stays)",
 system:highlight_redundant,flatsat/system.blocks.yaml,"System tab: Highlight > Redundant pairs (IF-12 and IF-14 with SAS, BOB and PCDU)",

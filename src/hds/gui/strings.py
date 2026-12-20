@@ -2540,7 +2540,10 @@ OVERVIEW_EMPTY: Final = "The harness has no connector yet."
 OVERVIEW_OPEN: Final = "{n} wire(s) with an open end not drawn: {wires}"
 OVERVIEW_LINE_TIP: Final = "{text} (click: select these wires)"
 OVERVIEW_NODE_TIP: Final = "{label} (click: select {cid}; the Inspector shows its pin face)"
-OVERVIEW_ITEM_TIP: Final = "Item {n}: the row of used Connectors on the harness sheet of the plan"
+OVERVIEW_ITEM_TIP: Final = (
+    "Item {n}: the row of used Connectors on the harness sheet of the plan, not the BOM Id of "
+    "the PDF for print"
+)
 OVERVIEW_SHOWN: Final = "Connection overview: click a line to select its wires"
 OVERVIEW_HIDDEN: Final = "Wire canvas"
 EXPORT_OVERVIEW: Final = "Connection overview (PDF)"
@@ -4055,6 +4058,27 @@ TOOK_NEW_CHANGES: Final = (
     "{meta} changed on disk: another program added to the change register ({rows}). Taken in; "
     "your edits stay."
 )
+
+# ---- HF8 N9: System tab menus by keyboard, Export picture asks, renames in Changed since… -------
+# HF8-21: the state line of Highlight > Changed since… names a rename, as `blocks diff` does
+BLK_HL_RENAMED: Final = ", renamed: {names}"
+# HF8-14 (D10): the ports of the selected block in the Diagram menu, and the chooser of a port
+BLK_MENU_PORT: Final = "&Port"
+BLK_MENU_LINK: Final = "Lin&k"
+BLK_PORT_CHOOSE_TITLE: Final = "Choose a port"
+BLK_PORT_CHOOSE_LABEL: Final = "Port of {block}:"
+BLK_PORT_SELECT_ONE: Final = (
+    "Select one block first: Edit port… and Remove port act on a port of the selected block."
+)
+BLK_PORT_NONE: Final = (
+    "{block} has no port of its library device. Add one with Diagram > Port > Add port…"
+)
+# HF8-19 (D1): Export picture… with a name typed without a suffix asks before it replaces a file
+BLK_PICTURE_REPLACE_TITLE: Final = "Replace a picture?"
+BLK_PICTURE_REPLACE_TEXT: Final = (
+    "{name} already exists in {folder}. Replace it with the picture of the diagram as it is now?"
+)
+BLK_PICTURE_NOT_REPLACED: Final = "Nothing written: {name} stays as it was."
 
 # ---- HF8-05: menu type-ahead with no match (R-HFF-50) --------------------------------------------
 MENU_SEARCH_NONE: Final = 'No entry starts with "{typed}". Enter runs nothing.'
