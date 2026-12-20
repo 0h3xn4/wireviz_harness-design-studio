@@ -2425,6 +2425,8 @@ CHG_PASTED: Final = "Pasted {n} rows: {versions}. Ctrl+Z takes them back."
 CHG_PASTED_ONE: Final = "Pasted 1 row: {versions}. Ctrl+Z takes it back."
 # HF7-06: the pattern of a new version when the window is given a bare pattern
 CHG_PATTERN: Final = "New versions: {pattern}."
+# VIS6-12: the version a new row gets comes first, the pattern and where it comes from after it
+CHG_NEXT_VERSION: Final = "A new row gets {version} (then {then}, …)."
 REQS_TITLE: Final = "Requirements"
 REQS_TEXT: Final = (
     "The requirement IDs that the project knows, as your requirement tool lists them. The rule "

@@ -89,7 +89,9 @@ def test_a_paste_after_a_refused_edit_says_what_was_pasted(
 # ---- HF7-06: the version pattern in use ----------------------------------------------------------
 def test_the_window_names_the_pattern_and_its_file(window: MainWindow, flatsat: Path) -> None:
     dialog = _open(window, flatsat / "W201.yml")
+    # the version a new row gets comes first since VIS6-12
     assert dialog.pattern_label.text() == (
+        "A new row gets SV003 (then SV004, …). "
         "New versions: SV{n:03} (the default: plan.json of config/kinds/Bench/ replaces "
         "config/plan.json and gives no change_version)."
     )
@@ -102,7 +104,9 @@ def test_an_invalid_pattern_is_said_in_the_window(window: MainWindow, flatsat: P
     plan.write_text(json.dumps(data), encoding="utf-8")
     dialog = _open(window, flatsat / "W101.yml")
     text = dialog.pattern_label.text()
-    assert text.startswith("New versions: SV{n:03}, the default, because ")
+    assert text.startswith(
+        "A new row gets SV001 (then SV002, …). New versions: SV{n:03}, the default, because "
+    )
     assert "change_version" in text
 
 
