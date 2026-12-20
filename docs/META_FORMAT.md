@@ -113,7 +113,7 @@ harness: {label: "W101 EXAMPLE", kind: FM, fields: {Serial number: SN-0042, Mass
 - A value is a text (not empty, no line break) or a finite number, as typed; a YAML date is the text it reads as. No field is built in and no value is checked or judged.
 - The Workbench shows one row per field of the kind of the harness in the Inspector when nothing is selected; a value of a field that the kind does not have shows marked (clear it to take it out). **Design > Types of the project…**, *Harness kinds*, **Fields…** adds, changes, renames and removes the fields; a rename takes the values of the sidecars of the folder along (only the key changes; comments stay), and a removal of a field that holds values asks first and takes them out.
 - The status table of `drc --project` (and the *Status* sheet of the project report) has one column per field before *Note*; in the `.ods`, a field that the kind of a harness has and no value gives reads *to fill in*. The JSON lists `fields` of each harness that has values.
-- The *Cover* of the harness plan lists the fields of the kind of the harness below the harness kind, with the value or *to fill in*.
+- The *Cover* of the harness plan lists the fields of the kind of the harness below the harness kind, with the value or *to fill in*; the unit stands once, in the label (`Mass measured [g]`, `412.5`).
 - The `.yml` file never changes (rule 3). An older Workbench refuses a sidecar or `config/types.json` with these keys, as it refuses any key it does not know.
 
 ### connectors
@@ -436,12 +436,15 @@ waivers:
 
 Where it shows:
 
-- The sheet *Change_Register* of the harness plan: after each WireViz revision the changes that belong to it (`Version` the revision, `Sub-Version` the version, `Date`, `Name` from `by`, `Sheets`, `Description` from `text`), then the changes of no revision of the harness, in the order of the file. A missing date, name or text reads *to fill in* and is listed on *Start here*.
+- The sheet *Change_Register* of the harness plan: after each WireViz revision the changes that belong to it (`Version` the revision, `Sub-Version` the version, `Date`, `Name` from `by`, `Sheets`, `Description` from `text`), then the changes of no revision of the harness, in the order of the file. A missing date, name or text reads *to fill in* and is listed on *Start here*. A long name, sheet list or text wraps in its cell and prints whole.
 - The sheet *Cover*: `Sub-Version`, the version of the latest change (only when the register has one). A cover text of `plan.json` can name it as the field `{change}`.
+- The harness sheet of the plan: its heading names the latest version after the revision, `VERSION: A, SV002` (only when the register has one).
 - The PDF of the drawing (`export --pdf`): the title frame shows `Sub-Version`, the latest version and its day (`SV003, 2026-12-19`), only when the register has one. Nothing is stamped that was not typed.
 - `diff`: a change of the register is a change of kind `change`, by its version.
 
 In the Workbench, **Design > Change register…** edits it: a table of the columns Version, Date, By, What changed, Revision and Sheets. **Add change** adds a row with the next version, today's date and the name of the row before it, and starts the edit of its text. Type in a cell to change it, type in the empty last row to add a row (it gets the next version when you type none), and paste rows of an old register from a spreadsheet with Ctrl+V (a pasted row gets no date or name that it does not hold). Clear a version, or press **Remove change**, to take its row out. **Suggest from Git…** asks for a Git tag or revision (the newest tag that holds the harness first; `HEAD` without tags), compares the harness as it is in the Workbench with the file of that revision (as `diff REV:FILE FILE` does), and adds a row whose text names what was added, removed and changed since then (`Since v1.2: added wire W3:1; changed pin J1:2 (level).`); read the text and change it. In a folder that is not in a Git repository it asks nothing and says so. The places of the blocks and the register itself are left out. It writes only when you press it. Each change is one step of **Undo** (Ctrl+Z works in the window too) and is kept with **File > Save**.
+
+From the command line, `harness-design-studio changes W201.yml` lists the register, `--add --text TEXT` adds a row with the next version (a day and a name only when you give `--date` and `--by`) and `--suggest REV` prints the text of **Suggest from Git…**. See [harness-design-studio changes](CLI.md#harness-design-studio-changes).
 
 Example (EXAMPLE data):
 

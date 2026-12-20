@@ -538,6 +538,7 @@ CLI_COMMANDS = (
     "hds.cli.import_commands",
     "hds.cli.blocks_commands",
     "hds.cli.types_commands",
+    "hds.cli.changes_commands",
 )
 # The dialogs (R77): hds.gui.dialogs is their base; each larger window has a module of its own,
 # built on the base and on no other window module.
@@ -609,6 +610,7 @@ def test_the_command_line_keeps_its_commands_and_names() -> None:
         "schema": "harness",
         "diff": "harness",
         "verify": "harness",
+        "changes": "changes",
         "library": "library",
         "parts": "parts",
         "import-tool": "import",

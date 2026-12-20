@@ -19,6 +19,13 @@ sidecar `part_id` is `OLD` and each wire whose sidecar `part_id` is `OLD` change
   already names another part, is left as it was with the reason (`HarnessChange.refused`), so
   that no part is ever dropped (R104 TPL-10).
 
+When `OLD` is the `mpn` of an item (HF7-03), its `pn` and sidecar `part_id` that are the part ID
+of a `parts.json` record with the part number `OLD` named the old part too: they go as a `pn` or
+`part_id` that was `OLD` goes (removed, the given `pn` written, or `NEW` when it is a part ID), so
+that the BOM and the Production sheet never name two parts for one item. So does the sidecar
+`part_id` of such a wire whose `mpn` (of its one-wire cable, its element of a bundle's list, or
+of its cable) was `OLD`. Each change has its line.
+
 `plan_replace` reads the project and lists the changes per harness first; it writes nothing.
 `write_replace` writes each harness of the plan once, through `HarnessDoc.save` (the `.yml` and
 its sidecar as one step, each old file kept as `.bak`). A file that cannot be written is not
@@ -70,6 +77,31 @@ class Replacement:
             raise ReplaceError(f"{self.old} would replace itself; give another part number.")
 
 
+def _ids_of(parts: Mapping[str, Mapping[str, Any]], number: str) -> set[str]:
+    """The part IDs whose `parts.json` record has the part number `number` (HF7-03)."""
+    return {
+        str(pid)
+        for pid, rec in parts.items()
+        if isinstance(rec, Mapping) and str(rec.get("part_number") or "").strip() == number.strip()
+    }
+
+
+def _in(value: object, ids: Collection[str]) -> bool:
+    return isinstance(value, str) and value in ids
+
+
+def _was(mpn: object, wire: int, old: str) -> bool:
+    """True when `mpn` (of a cable, before the replacement) gave wire `wire` the part `old`."""
+    if isinstance(mpn, list):
+        return 0 < wire <= len(mpn) and mpn[wire - 1] == old
+    return mpn == old
+
+
+def _new(v: object) -> str:
+    """The new value of a change line: a field that is taken away reads `(removed)`."""
+    return REMOVED if v is None else _show(v)
+
+
 def _show(v: object) -> str:
     if v in (None, "", []):
         return NOT_GIVEN
@@ -105,12 +137,18 @@ def _target(
 
 
 def _list_target(
-    rep: Replacement, part: Mapping[str, Any] | None, cur: Mapping[str, Any]
+    rep: Replacement,
+    part: Mapping[str, Any] | None,
+    cur: Mapping[str, Any],
+    stale: Collection[str] = (),
 ) -> dict[str, Any]:
     """A bundle with a list of part numbers (one per wire): the wires whose `pn` or `mpn` is
     `old` get the new part. Its `pn`, `mpn` and `manufacturer` are written as lists of the
     bundle (the other wires keep theirs), each when the part gives it, as a replace of a whole
-    item writes them (HF6-07: only `pn` was written, the BOM row had no MPN)."""
+    item writes them (HF6-07: only `pn` was written, the BOM row had no MPN). A `pn` element of
+    a wire whose `mpn` element is `old` and that is one of the part IDs `stale` (their record
+    has the part number `old`) named the old part too (HF7-03). A list left with no value is
+    taken away."""
     hits = sorted(
         {
             n
@@ -134,15 +172,26 @@ def _list_target(
     else:
         want = {"mpn": rep.new, "pn": rep.pn, "manufacturer": rep.manufacturer}
     out: dict[str, Any] = {}
+    mpns = cur.get("mpn")
     for key, value in want.items():
         old = cur.get(key)
-        named = isinstance(old, list) and any(n < len(old) and old[n] == rep.old for n in hits)
+        named = isinstance(old, list) and any(
+            n < len(old)
+            and (
+                old[n] == rep.old
+                or (key == "pn" and _in(old[n], stale) and _was(mpns, n + 1, rep.old))
+            )
+            for n in hits
+        )
         if value is None and not named:
             continue  # nothing to write, and no element names the old part
         items = _bundle_list(old, count)
         for n in hits:
             items[n] = value or ""
-        if items != old:
+        if not any(items):
+            if old is not None:
+                out[key] = None  # no wire of the bundle has a value left
+        elif items != old:
             out[key] = items
     return out
 
@@ -169,49 +218,85 @@ def apply_replace(
     A wire whose part cannot be written is left as it was: its line with the reason goes to
     `refused` (when given), never to the changes."""
     part = parts.get(rep.new)
+    # HF7-03: the part IDs whose record has the part number OLD name the old part too
+    stale = _ids_of(parts, rep.old) - {rep.new}
+    mpns = {cable: doc.cables[cable].get("mpn") for cable in doc.cables}  # before the changes
     lines: list[str] = []
     for cid in list(doc.connectors):
-        cur = doc.connectors[cid]
-        meta = doc.meta.connector(cid)
-        hit = {k for k in ("mpn", "pn") if cur.get(k) == rep.old}
-        if meta.part_id == rep.old:
-            hit.add("part_id")
-        if not hit:
-            continue
-        fields = _target(rep, part, cur, hit)
-        lines += [
-            f"connector {cid}: {k} {_show(cur.get(k))} -> {_show(v)}" for k, v in fields.items()
-        ]
-        doc.set_connector(cid, **fields)
-        pid = rep.new if part is not None else (None if "part_id" in hit else meta.part_id)
-        if pid != meta.part_id:
-            lines.append(f"connector {cid}: sidecar part_id {_show(meta.part_id)} -> {_show(pid)}")
-            doc.meta.connectors[cid] = replace(meta, part_id=pid)
+        lines += _replace_connector(doc, cid, rep, part, stale)
     for cable in list(doc.cables):
         cur = doc.cables[cable]
         hit = {k for k in ("mpn", "pn") if cur.get(k) == rep.old}
-        fields = _target(rep, part, cur, hit) if hit else _list_target(rep, part, cur)
+        if cur.get("mpn") == rep.old and _in(cur.get("pn"), stale):
+            hit.add("pn")
+        fields = _target(rep, part, cur, hit) if hit else _list_target(rep, part, cur, stale)
         if fields:
             lines += [
-                f"cable {cable}: {k} {_show(cur.get(k))} -> {_show(v)}" for k, v in fields.items()
+                f"cable {cable}: {k} {_show(cur.get(k))} -> {_new(v)}" for k, v in fields.items()
             ]
             doc.set_cable(cable, **fields)
     for cable, wires in list(doc.meta.wires.items()):
         for wire, wmeta in list(wires.items()):
-            if wmeta.part_id != rep.old or not wire.isdigit():
+            if not wire.isdigit():
                 continue
-            if part is not None:
-                lines.append(f"wire {cable}:{wire}: sidecar part_id {rep.old} -> {rep.new}")
-                doc.set_wire(cable, int(wire), part_id=rep.new)
-                continue
-            why = _wire_mpn(doc, rep, cable, int(wire), lines)
-            if why:
-                if refused is not None:
-                    refused.append(f"wire {cable}:{wire}: part_id {rep.old} kept: {why}")
-                continue
-            lines.append(f"wire {cable}:{wire}: sidecar part_id {rep.old} -> {REMOVED}")
-            doc.set_wire(cable, int(wire), part_id=None)
+            if wmeta.part_id == rep.old:
+                _replace_wire(doc, rep, part, cable, int(wire), lines, refused)
+            elif _in(wmeta.part_id, stale) and _was(mpns.get(cable), int(wire), rep.old):
+                pid = rep.new if part is not None else None
+                lines.append(f"wire {cable}:{wire}: sidecar part_id {wmeta.part_id} -> {_new(pid)}")
+                doc.set_wire(cable, int(wire), part_id=pid)
     return lines
+
+
+def _replace_connector(
+    doc: HarnessDoc,
+    cid: str,
+    rep: Replacement,
+    part: Mapping[str, Any] | None,
+    stale: Collection[str],
+) -> list[str]:
+    """Replace the part in connector `cid` when it names `rep.old`; its change lines."""
+    cur = doc.connectors[cid]
+    meta = doc.meta.connector(cid)
+    hit = {k for k in ("mpn", "pn") if cur.get(k) == rep.old}
+    if meta.part_id == rep.old:
+        hit.add("part_id")
+    if cur.get("mpn") == rep.old:  # HF7-03: the own number and part ID of its record go too
+        hit |= {"pn"} if _in(cur.get("pn"), stale) else set()
+        hit |= {"part_id"} if _in(meta.part_id, stale) else set()
+    if not hit:
+        return []
+    fields = _target(rep, part, cur, hit)
+    lines = [f"connector {cid}: {k} {_show(cur.get(k))} -> {_new(v)}" for k, v in fields.items()]
+    doc.set_connector(cid, **fields)
+    pid = rep.new if part is not None else (None if "part_id" in hit else meta.part_id)
+    if pid != meta.part_id:
+        lines.append(f"connector {cid}: sidecar part_id {_show(meta.part_id)} -> {_new(pid)}")
+        doc.meta.connectors[cid] = replace(meta, part_id=pid)
+    return lines
+
+
+def _replace_wire(
+    doc: HarnessDoc,
+    rep: Replacement,
+    part: Mapping[str, Any] | None,
+    cable: str,
+    wire: int,
+    lines: list[str],
+    refused: list[str] | None,
+) -> None:
+    """Replace the sidecar part ID `rep.old` of one wire (see the module text)."""
+    if part is not None:
+        lines.append(f"wire {cable}:{wire}: sidecar part_id {rep.old} -> {rep.new}")
+        doc.set_wire(cable, wire, part_id=rep.new)
+        return
+    why = _wire_mpn(doc, rep, cable, wire, lines)
+    if why:
+        if refused is not None:
+            refused.append(f"wire {cable}:{wire}: part_id {rep.old} kept: {why}")
+        return
+    lines.append(f"wire {cable}:{wire}: sidecar part_id {rep.old} -> {REMOVED}")
+    doc.set_wire(cable, wire, part_id=None)
 
 
 def _slot(value: object, count: int, index: int, new: str, old: str) -> list[str] | None:

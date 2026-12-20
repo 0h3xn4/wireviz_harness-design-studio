@@ -7,6 +7,7 @@ the version of a new row, and the text that *Suggest from Git…* proposes for i
     next_version(meta.changes, change_version(config))   # "SV004" after SV001..SV003
     meta.latest_change.line                              # "SV003, 2026-12-19"
     suggest_text(diff_views(old, now, "v1.2", "now"))    # "Since v1.2: added wire W3:1; ..."
+    add_change(Path("W201.yml"), "Pin 3 moved", by="A. Person", pattern="SV{n:03}")
 
 The register is the team template's list of sub-versions (`SV001`, `SV002` …): what changed
 since the last delivery, for the cable maker. The harness plan prints it on the sheet
@@ -17,7 +18,12 @@ the person to read and change before it is kept.
 
 Human factors: the change typed by hand into an exported spreadsheet is lost at the next export,
 and the bench then builds the old version or does not know what to rework. In the sidecar it is
-part of the harness, in Git with it, and on every plan and PDF."""
+part of the harness, in Git with it, and on every plan and PDF.
+
+`add_change` is the row that `harness-design-studio changes --add` writes (roadmap R122): the
+same strict sidecar check as the window, only the sidecar written (its `.bak` kept, the `.yml`
+untouched), no day and no name filled in that were not given. Rows are changed and removed in
+the window, where undo exists."""
 
 from __future__ import annotations
 
@@ -29,7 +35,7 @@ from pathlib import Path
 from hds.adapter import HarnessView
 from hds.config import CHANGE_VERSION_DEFAULT, change_version_ok
 from hds.diff import HarnessDiff, ObjectChange, diff_views, load_revision
-from hds.meta import Change, read_changes
+from hds.meta import Change, MetaError, read_changes
 
 #: The kinds of the harness diff that a suggestion leaves out: the places on the canvas and the
 #: register itself are no change of the harness.
@@ -122,10 +128,70 @@ def suggest_from_git(yml: Path, rev: str, now: HarnessView) -> str:
     return suggest_text(diff_views(old, now, f"{rev}:{yml.name}", "now"), rev)
 
 
+_FIELD_PATH = re.compile(r"changes\[\d+\]\.(\w+)")
+#: the argument of `changes --add` that gives each field, for a refused value
+OPTION_OF = {
+    "version": "VERSION",
+    "date": "--date",
+    "by": "--by",
+    "text": "--text",
+    "revision": "--revision",
+    "sheets": "--sheets",
+}
+
+
+def add_change(
+    yml: Path,
+    text: str,
+    *,
+    version: str | None = None,
+    date: str | None = None,
+    by: str | None = None,
+    revision: str | None = None,
+    sheets: str | None = None,
+    pattern: str = CHANGE_VERSION_DEFAULT,
+) -> tuple[Change, Path | None]:
+    """Add a row at the end of the change register of the harness `yml` and write its sidecar
+    (`HarnessDoc.save_sidecar`: the `.yml` stays as it is, the old sidecar is kept as `.bak`).
+    `version` None gives the next version of `pattern` (`next_version`); a day, a name, a
+    revision and sheets are written only when given. Returns the row as written and the
+    sidecar. Raises `MetaError` (nothing written) for an empty text, a version already in the
+    register or a day not in the form 2026-12-31, naming the argument (`--date: ...`); the
+    errors of `HarnessDoc.load` for a harness or sidecar that cannot be read."""
+    from hds.yaml_writer import HarnessDoc
+
+    if not text.strip():
+        raise MetaError("--text: give the text of the change: what changed, for the cable maker.")
+    doc = HarnessDoc.load(yml)
+    changes = list(doc.meta.changes)
+    given = (version or "").strip()
+    if version is not None and not given:
+        raise MetaError("VERSION: give a version, or leave it out for the next one.")
+    for n, c in enumerate(changes, 1):
+        if c.version == given:
+            raise MetaError(
+                f"VERSION: {given} is in the change register of {yml.name} already (row {n}); "
+                f"give another version, or leave it out for the next one, "
+                f"{next_version(changes, pattern)}."
+            )
+    row = [given or next_version(changes, pattern), date or "", by or "", text]
+    row += [revision or "", sheets or ""]
+    try:
+        new = changes_of_rows([*change_rows(changes), row])
+    except MetaError as exc:
+        raise MetaError(
+            _FIELD_PATH.sub(lambda m: OPTION_OF.get(m.group(1), m.group(1)), str(exc))
+        ) from exc
+    doc.meta.changes = new
+    return new[-1], doc.save_sidecar(yml)
+
+
 __all__ = [
     "COLUMNS",
     "MOST_NAMED",
     "NOT_SUGGESTED",
+    "OPTION_OF",
+    "add_change",
     "change_rows",
     "changes_of_rows",
     "next_version",

@@ -215,6 +215,25 @@ On the System tab, the same **Find…** searches the block diagram: blocks, subs
 
 To see one part of the harness, use the box **Show** at the right of the tabs. Select a pin role (from the sidecar), a connector or a cable. The canvas fades all the other items. Select **All** to show everything again. The box does not change the file.
 
+### Go to a harness, block or requirement
+
+To open another harness of the project, or to find a block, a link or a requirement, without a search through folders:
+
+1. Select **Edit > Go to…** (`Ctrl+P`).
+2. Type a part of a name: a harness (`W201`), a block or a link (`OBC`, `IF-8`), a connector by what it plugs into (`PCDU J7`) or a requirement ID (`REQ-FS-030`). Two words narrow the list (`W104 IF-6`).
+3. Push Enter, or click a row. A harness opens on the **Harness** tab (Go to asks about unsaved work first, as **Open** does); a block, a link or a subsystem is selected on the **System** tab, and the focus goes back to the canvas.
+
+Go to takes one project: the one of the System tab while it shows, else the folder of the open harness. On the System tab, a double-click on a solid line opens its harness too.
+
+### Change a wire
+
+When the bench reports a change of a delivered harness (another colour, a new length), change the wire in the harness first:
+
+1. Select the wire: click it on the canvas, or its row on the **Wires** tab (**Edit > Find…** finds it by its signal, for example `RTN_SA`).
+2. In the Inspector, type the new value: **Colour** (for example `BU`), **Signal**, or **Gauge (cable W1)** and **Length (cable W2)** with the unit (`150 mm`, `0.75 mm2`). The gauge and the length belong to the whole cable.
+3. Push Enter or click the canvas. Each change is one step of **Undo**.
+4. Save the harness (`Ctrl+S`), then **Check** it (see [Check the rules](#check-the-rules)) and record the change for the cable maker (see [Record what changed](#record-what-changed)).
+
 ### Edit pins, cables and shields
 
 - To delete a pin, select it (click its dot) and push Delete. If wires use the pin, the Workbench asks first; the wires then go with the pin. A splice keeps its pin, and a connector keeps at least one pin. A pin of a mate or of the pin rows of the face is not deleted: change the mate or the rows first.
@@ -364,7 +383,7 @@ Before you send a new version to the cable maker, write down what changed in the
 2. Type what changed in *What changed*, in words the cable maker understands. Change the date or the name in place when they are not right. *Revision* (the WireViz revision the change belongs to) and *Sheets* may stay empty.
 3. Or click **Suggest from Git…** when the harness is in Git: choose the tag of the last delivery (the newest tag first), and the window adds a row whose text names what was added, removed and changed since then. Read it and change it; it is a proposal. When the folder of the harness is not in a Git repository, the window says so and asks nothing.
 
-Type in the empty last row to add a row, paste the rows of an old register from a spreadsheet (Ctrl+V), and clear a version or click **Remove change** to take a row out. Each change is one step of **Undo** (Ctrl+Z in the window too); **File > Save** keeps them in the sidecar (`changes`, see [changes](META_FORMAT.md#changes)). The harness plan prints them on its sheet *Change_Register* and the latest version on its *Cover* (`Sub-Version`); the PDF for print shows the latest version and its day in the title frame. A row without a date, name or text reads *to fill in* on the plan. The sheet *Change_Register* prints the WireViz revisions of the harness (**Inspector > Revisions**) before these rows; the line above the table names them, so that you do not add a row that repeats one. *What changed* takes the free width of the window and wraps its words.
+Type in the empty last row to add a row, paste the rows of an old register from a spreadsheet (Ctrl+V), and clear a version or click **Remove change** to take a row out. Each change is one step of **Undo** (Ctrl+Z in the window too); **File > Save** keeps them in the sidecar (`changes`, see [changes](META_FORMAT.md#changes)). The harness plan prints them on its sheet *Change_Register* and the latest version on its *Cover* (`Sub-Version`) and in the heading of the harness sheet (`VERSION: A, SV002`); the PDF for print shows the latest version and its day in the title frame. A row without a date, name or text reads *to fill in* on the plan. The sheet *Change_Register* prints the WireViz revisions of the harness (**Inspector > Revisions**) before these rows; the line above the table names them, so that you do not add a row that repeats one. *What changed* takes the free width of the window and wraps its words.
 
 ### Connect two connectors by signal names
 
@@ -434,7 +453,7 @@ Once the buy has chosen the actual parts, replace each generic part in all harne
 
 1. Select **Design > Parts of the project…**. The table lists the part numbers that the harnesses of the project folder use, added up from their WireViz bills of materials: **Part number**, **Kind**, **Description**, **Count**, **Where** (the harnesses) and **Generic**. The generic parts come first. The open harness counts as it is in the Workbench, unsaved changes too.
 2. Choose the row of the generic part.
-3. In **Actual part**, pick the part from the parts list of the project (the list offers the parts of the kind of the row, never a generic one), or type a manufacturer part number. A picked part writes its part ID (**P/N**), its **MPN**, its **Manufacturer** and the sidecar `part_id`; a typed number writes only the **MPN** and removes the part ID that named the generic part. **Manufacturer** is written when you fill it in.
+3. In **Actual part**, pick the part from the parts list of the project (the list offers the parts of the kind of the row, never a generic one), or type a manufacturer part number. A picked part writes its part ID (**P/N**), its **MPN**, its **Manufacturer** and the sidecar `part_id`; a typed number writes the **MPN** and removes the part ID that named the old part. When the row is a part number (an **MPN**), a **P/N** and a sidecar `part_id` whose record in the parts list has that number named the old part too: they are removed as well (a picked part writes its own), and the list of changes names them (*cable W1: pn FS-W075, FS-W075 -> (removed)*), so that the BOM and the Production sheet never name two parts for one wire. **Manufacturer** is written when you fill it in.
 4. Click **Replace…**. The window lists the changes per harness, item by item (*connector J1: pn FS-GEN-MD09-F -> FS-MD09-F*), and writes nothing before you click **Replace**.
 5. Each harness file is written once, with the file before in `.bak`. The open harness changes in the Workbench in one undo step: Ctrl+Z there takes it back. It is saved when it was saved before; with unsaved changes it stays unsaved. A file that cannot be written is not touched, and the window names it.
 
@@ -541,7 +560,7 @@ A file with `"placeholder": true` is not reviewed yet. The rules do not use it. 
 4. To get the connection overview as a PDF too, tick **Connection overview (PDF)** (off by default) and choose its paper beside it (A3 until you choose another one; the window remembers it, as `--paper` with `export --overview-pdf`). The export then writes `<stem>.overview.pdf`, and the harness sheet of the plan names it in H7.
 5. Click **Export**.
 
-With **PDF for print**, the export also writes `<stem>.pdf`: the WireViz drawing on page 1 and the BOM rows under it or on the pages after it, on the chosen paper (portrait for a drawing taller than wide) with a title frame on every page (title, part number, revision, the latest version of the change register, the own fields of the kind, the Git revision, page *n of m* and the smallest text size). A drawing that would shrink below its natural size (or below your team's `pdf_min_text_mm`) is split over several sheets at 100 %, with dashed lines where the sheets overlap. The window names its pages, how far the drawing was shrunk and its smallest text: print it at 100 % (actual size), and look at these before you send it. See [The PDF for print](CLI.md#the-pdf-for-print).
+With **PDF for print**, the export also writes `<stem>.pdf`: the WireViz drawing on page 1 and the BOM rows under it or on the pages after it, on the chosen paper (portrait for a drawing taller than wide) with a title frame on every page (title, part number, revision, the latest version of the change register, the own fields of the kind, the Git revision, page *n of m* and the smallest text size). A drawing that would shrink below its natural size (or below your team's `pdf_min_text_mm`) is split over several sheets at 100 %, with blue ticks and a light band in the margin where the sheets overlap (never a line across the drawing). The table of spliced pigtail leads follows the BOM on the same page when it fits. The window names its pages, how far the drawing was shrunk and its smallest text: print it at 100 % (actual size), and look at these before you send it. See [The PDF for print](CLI.md#the-pdf-for-print).
 
 ![Page 1 of the PDF for print of W201.yml of the flatsat example: the WireViz drawing of SAS_OUT, the wire bundles W1 and W2, the solder joint S1 and PCDU_J7 at its natural size on an A3 landscape sheet, the BOM rows under it, and the title frame at the bottom with the made-up example logo, the title, harness, label, part number, revision A, the sub-version SV002 of the change register, the kind Bench, the own fields serial number and mass measured, the Git revision, page 1 of 1 and A3 landscape at 100 %; smallest text 2.5 mm](images/harness-pdf.png)
 
@@ -814,6 +833,31 @@ Each change can be undone (`Ctrl+Z` while the System tab shows, or **Diagram > U
 
 The **Diagram** menu holds the actions of the diagram. **Diagram > Export picture…** writes the drawing as SVG, PNG or a PDF page for a review board (A3 or A4 landscape, with a title line that names the project, the Git revision and the date), **Copy as picture** puts it on the clipboard for slides, and **Export list…** writes the interfaces as a table. **Diagram > Export subsystem picture…** draws one subsystem with all it holds and the blocks outside it that it has an interface with (`blocks export --subsystem Avionics` on the command line). For a system-level picture, select a frame and choose **Diagram > Fold > Fold**: it is drawn as one box with its links to the outside, also in the exported pictures; double-click the box to unfold it. All actions are in [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab).
 
+### Work on the diagram by keyboard
+
+The diagram can be drawn without a mouse. The keys of the canvas are in **Work with the keyboard** of [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab), those of the whole Workbench in [Work by keyboard and with a screen reader](#work-by-keyboard-and-with-a-screen-reader).
+
+To add a unit:
+
+1. Press `Ctrl+1` (**View > System**): the System tab shows, with the focus in it.
+2. Press `B` while the canvas has the focus, or choose **Diagram > Add > Unit** (`Alt+G` opens **Diagram**). The new unit is selected, with the cursor in its **Name** at the right.
+3. Type the name, for example `GPS`, and push Enter.
+4. Tab to the other fields of the **Properties**: Space ticks a model, the arrow keys choose the **Subsystem** (for example `Avionics`).
+5. Press Esc to go back to the canvas. The arrow keys move the unit by one grid step, Shift+arrow by five.
+
+To link two blocks:
+
+1. On the canvas, press Tab (or Shift+Tab) until the first block of the link is selected; the status bar names it.
+2. Add the second block to the selection (Ctrl+click).
+3. Choose the type in **Diagram > Type of a new link**, for example `data`.
+4. Press `Ctrl+Shift+L` (**Diagram > Add > Link selected blocks**). The new link goes from the first block to the second and is selected, with the cursor in its **Name**: type the name, for example `RS422 GPS data`, and push Enter.
+
+To give a block or a link its requirement IDs:
+
+1. Select it with **Edit > Go to…** (`Ctrl+P`): type its name or ID and push Enter. The focus is back on the canvas.
+2. Push Enter: the cursor is in its **Name**. Tab to **Requirements**.
+3. Type the IDs with a comma between them, for example `REQ-FS-001`, and push Enter. The status bar says what was saved, or warns about an ID that `config/requirements.csv` does not list.
+
 ### Work on a big diagram
 
 A diagram of a whole spacecraft with its test setup holds dozens of blocks and links. These tools keep it readable; none of them changes what the diagram says, and each change is one undo step.
@@ -825,6 +869,12 @@ A diagram of a whole spacecraft with its test setup holds dozens of blocks and l
 - **Edit > Go to…** (`Ctrl+P`) finds a block, link, subsystem, harness or requirement ID of the project by any words of its name (`OBC IF-6`) and selects or opens it.
 
 ![The System tab with the flatsat example, Highlight set to the interface type power: the power links from the PCDU to the OBC, the transceiver, the camera and the folded AOCS subsystem, from the solar array simulator, and the battery lines through the breakout box stay as they are, the data, RF, JTAG and umbilical links and the EGSE they reach are faint; the head says Highlight: power, 8 of 16 links, and the Properties of the selected PCDU show its type, models, subsystem, library device, requirement, part number, supplier, power and notes](images/system-highlight.png)
+
+To see one kind of link, for example the power tree:
+
+1. Choose **Diagram > Highlight** (`Alt+G`) and tick an interface type, for example `power`, or choose **Not built yet**, **A field left empty**, **Redundant pairs**, **Requirement ID…** or **Changed since…**.
+2. Read the count in the head of the tab, for example *Highlight: power, 8 of 16 links*.
+3. Choose **Diagram > Highlight > Nothing**, or press Esc on the canvas with nothing selected, to see the whole diagram again.
 
 The flatsat example shows each of them: the subsystem AOCS is folded, `Power [W]` is an own field of its units and of its power links, the battery line and the solar array input to the PCDU are a redundant pair, and its interface types list the lines they must carry. See [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab).
 
@@ -860,7 +910,12 @@ harness-design-studio blocks diff harnesses --since v2 --export changes.ods
 
 You see the blocks, subsystems and interfaces added, removed or changed, field by field (`models: FM, EM -> FM, EM, QM`). Moving a box on the canvas is not a change. See [Changes since a revision](BLOCKS_FORMAT.md#changes-since-a-revision).
 
-To see the changes on the diagram itself, choose **Highlight > Changed since…** on the System tab and pick the tag: what was added or changed stays, the rest goes faint, and the head names what was removed. For the review board, **Export picture with changes marked…** (or `blocks export harnesses --pdf --mark-changes v2`) writes the PDF with the changes outlined and a legend line under the title. A plain **Export picture…** never carries marks.
+To see the changes on the diagram itself and give them to the review board:
+
+1. Choose **Diagram > Highlight > Changed since…** on the System tab and pick the tag (the latest comes first), for example `v2`: what was added or changed stays, the rest goes faint, and the head names what was removed.
+2. Choose **Diagram > Export picture with changes marked…**. Choose *PDF for a review, A3 landscape* (or A4), keep the name it offers (`system.blocks.changes-since-v2.pdf`) and save. The PDF has the changes outlined and a legend line under the title; the message says how high its smallest text prints.
+
+On the command line it is `blocks export harnesses --pdf --mark-changes v2`. A plain **Export picture…** never carries marks.
 
 ### Build the harnesses from the diagram (AIT)
 
@@ -878,11 +933,22 @@ The rule `interface-tie` of the rule report checks each tie: the harness mates b
 
 ### Export every harness of the project
 
-Before a delivery or a review, click **File > Export project…**. The window lists the harnesses of the project folder (the folder of the System tab, else the folder of the open harness, or choose one) with the state of their outputs: `current`, `stale`, `missing`, `modified` or `not exported`, from the provenance file of their last export, and why. The harnesses that are not current are ticked; a row whose export will stop to ask (outputs changed by hand, or a plan with written test results) has a warning mark, and *(project folder)* stands for outputs next to the harness. The window opens as high as its list needs, up to two thirds of the screen. Tick or untick, then click **Export** (it names how many): each ticked harness is exported as **File > Export…** does, into the folder of its last export. The line above the list counts what happened (*Exported 2 of 14 harnesses; 12 not chosen.*) and says how many still need an export after the list is read again; the box under it names each harness: what was written, what was current and skipped, and what failed. A harness that is open with changes that are not saved is not exported and is named: save it first. The window looks at that again at **Export** and when you come back to it, so an edit made in the Workbench while the window is open is never exported from the old file. The line above the list says that all outputs are current only when they all are; otherwise it counts them (*The outputs of 13 of 15 harnesses are current.*) and names the harnesses that cannot be read and the one with unsaved changes. Under the list are the ticks **PDF for print** and **Connection overview (PDF)**, each with its paper, as in the **Export** window (the papers are the same remembered choices; the overview tick is off when the window opens). When you tick one, the harnesses whose outputs are current but whose last export did not write that PDF are ticked too, and **Why** says so (*its last export wrote no connection overview*), so the folder you send never lacks it; untick the PDF and those rows are unticked again, while your own ticks stay. Before the export replaces an output that was changed by hand or a plan with written test results, one question names those files: **Replace and keep copies** (a filled-in plan is kept as `<name>.results-<date>.ods`), **Export the others** or **Cancel**. The command line does the same with `harness-design-studio export --project DIR`.
+Before a delivery or a review:
+
+1. Click **File > Export project…**. The harnesses whose outputs are not current are ticked.
+2. Tick **PDF for print** and **Connection overview (PDF)** under the list when the bench needs them. The harnesses whose last export did not write that PDF are ticked too.
+3. Click **Export** (it names how many).
+4. Read the line above the list: it says that all outputs are current only when they all are, and the box under it names each harness.
+
+The window lists the harnesses of the project folder (the folder of the System tab, else the folder of the open harness, or choose one) with the state of their outputs: `current`, `stale`, `missing`, `modified` or `not exported`, from the provenance file of their last export, and why. The harnesses that are not current are ticked; a row whose export will stop to ask (outputs changed by hand, or a plan with written test results) has a warning mark, and *(project folder)* stands for outputs next to the harness. The window opens as high as its list needs, up to two thirds of the screen. Tick or untick, then click **Export** (it names how many): each ticked harness is exported as **File > Export…** does, into the folder of its last export. The line above the list counts what happened (*Exported 2 of 14 harnesses; 12 not chosen.*) and says how many still need an export after the list is read again; the box under it names each harness: what was written, what was current and skipped, and what failed. A harness that is open with changes that are not saved is not exported and is named: save it first. The window looks at that again at **Export** and when you come back to it, so an edit made in the Workbench while the window is open is never exported from the old file. The line above the list says that all outputs are current only when they all are; otherwise it counts them (*The outputs of 13 of 15 harnesses are current.*) and names the harnesses that cannot be read and the one with unsaved changes. Under the list are the ticks **PDF for print** and **Connection overview (PDF)**, each with its paper, as in the **Export** window (the papers are the same remembered choices; the overview tick is off when the window opens). When you tick one, the harnesses whose outputs are current but whose last export did not write that PDF are ticked too, and **Why** says so (*its last export wrote no connection overview*), so the folder you send never lacks it; untick the PDF and those rows are unticked again, while your own ticks stay. Before the export replaces an output that was changed by hand or a plan with written test results, one question names those files: **Replace and keep copies** (a filled-in plan is kept as `<name>.results-<date>.ods`), **Export the others** or **Cancel**. The command line does the same with `harness-design-studio export --project DIR`.
 
 ### Write the project report
 
-Click **File > Project report…**, check the project folder (the folder of the open harness, or choose one), click **Write report…** and choose where to save. The Workbench writes one `.ods` file on all harnesses of the folder, the same tables that the command line writes one by one:
+1. Click **File > Project report…**.
+2. Check the project folder (the folder of the open harness, or choose one).
+3. Click **Write report…** and choose where to save.
+
+The Workbench writes one `.ods` file on all harnesses of the folder, the same tables that the command line writes one by one:
 
 - *Report*: one line per part (how many harnesses have release blockers, how many interfaces, the requirement trace, the planned interfaces that are done or open) and what each sheet holds;
 - *Status*: the rules, release blockers, outputs, test results, mass and your own harness fields of each harness (`drc --project`);
@@ -953,7 +1019,12 @@ A micro-D with a factory pigtail comes with its leads already crimped, each in t
 
 When the bench solders the factory leads to the harness wires at a splice (the wires keep the colours of your team), tick **Pigtail leads spliced** under the Pigtail code. The Check then does not compare the wire colours with the code, **Apply pigtail colours** leaves the wires alone, and the harness sheet of the plan prints the factory colour of each lead in its own column *Pigtail lead* next to the wire colour, so the bench finds the lead by its colour. *Production* and *Cut list* have the same column, the PDF for print lists the leads in a table after the BOM, and *Workmanship* lists the splices of the leads (`pigtail_splice`) with their location to fill in.
 
-Type the length the bench cuts those leads to in **Pigtail lead length**, with its unit (`150 mm` or `18 in`; a bare number is refused, because millimetres and inches cannot be told apart). Every *Pigtail lead* cell then reads `Brown (BN), 150 mm`, and the pigtail table on the sheet *Notes* lists each connector with its *Lead length*. Without a length, spliced leads read `to fill in` there, so a lead is not cut by guess. Nothing is worked out from the length.
+To give the length the bench cuts those leads to:
+
+1. Select the connector. In the Inspector, type **Pigtail lead length** with its unit (`150 mm` or `18 in`; a bare number is refused, because millimetres and inches cannot be told apart).
+2. Save the harness and export it. Every *Pigtail lead* cell of the plan then reads `Brown (BN), 150 mm`, and the pigtail table on the sheet *Notes* lists each connector with its *Lead length*.
+
+Without a length, spliced leads read `to fill in` there, so a lead is not cut by guess. Nothing is worked out from the length.
 
 `wires --import` fills a missing colour from the code too. The code name stays in the sidecar (`connectors.<c>.pigtail`), the colours in the `.yml`. A connector library entry can carry the code, so that a connector added from it brings it. See [Pigtail colour codes](META_FORMAT.md#pigtail-colour-codes).
 
