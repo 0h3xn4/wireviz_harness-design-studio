@@ -89,6 +89,7 @@ from hds.overview import (
     Overview,
     Place,
     face_title,
+    item_note,
     layout,
     overview,
 )
@@ -456,12 +457,32 @@ def _legend(ov: Overview, top: float, width: float) -> tuple[list[Shape], float]
         )
         out.append(Text(x + 38.0, y, name, LEGEND_SIZE, INK))
     notes = [HOLLOW_TEXT, MARK_TEXT]
+    numbers = item_note(ov)  # what the number in the circle counts (VIS6-04)
+    if numbers is not None:
+        notes.append(numbers)
     if ov.open_wires:
         notes.append(OPEN_TEXT.format(n=len(ov.open_wires), wires=", ".join(ov.open_wires)))
     for note in notes:
-        y += LEGEND_ROW
-        out.append(Text(MARGIN, y, note, LEGEND_SIZE, MUTED))
+        for line in _wrap(note, width - 2 * MARGIN):  # never wider than the picture (VIS6-04)
+            y += LEGEND_ROW
+            out.append(Text(MARGIN, y, line, LEGEND_SIZE, MUTED))
     return out, y + LEGEND_ROW / 2
+
+
+def _wrap(text: str, width: float) -> list[str]:
+    """`text` in lines of the legend no wider than `width`, broken between words (a word wider
+    than `width` stands on a line of its own)."""
+    lines: list[str] = []
+    line = ""
+    for word in text.split(" "):
+        candidate = f"{line} {word}" if line else word
+        if line and text_width(candidate, LEGEND_SIZE) > width:
+            lines.append(line)
+            line = word
+        else:
+            line = candidate
+    lines.append(line)
+    return lines
 
 
 def label_back(x: float, y: float, text: str, sub: str, key: str | None = None) -> Rect:

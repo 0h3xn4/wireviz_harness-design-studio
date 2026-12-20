@@ -77,6 +77,7 @@ from hds.overview import (
     Layout,
     Overview,
     WireGroup,
+    item_note,
     layout,
     overview,
 )
@@ -87,6 +88,7 @@ ZOOM_RANGE = (0.1, 4.0)
 LINE_WIDTH = 2.5
 SELECTED_WIDTH = 5.0
 HIT_WIDTH = 12.0  # a click this close to a line hits it
+NOTE_ROW = 22.0  # the lines under the picture, one under the other
 TIP_WIRES = 12  # the wires that the tooltip of a line lists (VIS4-16)
 FOCUS_PAD = 5.0  # the focus ring around a box, a joint or a line (A11Y-06)
 LABEL_RING_PAD = 3.0  # the focus ring of a line around its label text (VIS5-07)
@@ -227,10 +229,16 @@ class OverviewView(QGraphicsView):
         self._draw_lines()
         self._draw_nodes()
         self._draw_labels()
+        notes = []
         if self.ov.open_wires:
             wires = ", ".join(self.ov.open_wires)
-            note = S.OVERVIEW_OPEN.format(n=len(self.ov.open_wires), wires=wires)
-            self._text(note, LINE_SIZE, theme.color("text.muted"), 24.0, self.lay.height)
+            notes.append(S.OVERVIEW_OPEN.format(n=len(self.ov.open_wires), wires=wires))
+        items = item_note(self.ov)  # what the number in the circle counts (VIS6-04)
+        if items is not None:
+            notes.append(items)
+        for k, note in enumerate(notes):
+            y = self.lay.height + k * NOTE_ROW
+            self._text(note, LINE_SIZE, theme.color("text.muted"), 24.0, y)
         scene.setSceneRect(scene.itemsBoundingRect().adjusted(-24, -24, 24, 24))
         self.mark_selection()
         self.focus_ring = None

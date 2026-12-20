@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QGraphicsSimpleTextItem
 
 from hds.gui import export_dialog
 from hds.gui import strings as S
@@ -182,3 +182,16 @@ def test_the_export_window_offers_the_overview_pdf(
     dialog.overview_tick.setChecked(True)
     dialog.export(wait=True)
     assert got["overview_pdf"] is True
+
+
+def test_the_view_says_what_the_circled_number_counts(view: OverviewView) -> None:
+    """VIS6-04: the circled number is the No. of used Connectors of the plan, not the BOM Id;
+    a line under the picture and the tooltip of the number say so."""
+    from hds.overview import item_note
+
+    assert view.ov is not None
+    note = item_note(view.ov)
+    assert note is not None  # each box of the fixture has a number
+    texts = [i.text() for i in view.scene().items() if isinstance(i, QGraphicsSimpleTextItem)]
+    assert note in texts
+    assert "not the BOM Id" in S.OVERVIEW_ITEM_TIP
