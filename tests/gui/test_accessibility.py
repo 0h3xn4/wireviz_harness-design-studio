@@ -236,8 +236,8 @@ def test_the_canvas_describes_what_it_shows(window: MainWindow) -> None:
     canvas = window.canvas
     assert canvas.accessibleDescription() == S.CANVAS_EMPTY
     _fill(window)
-    want = S.CANVAS_CONTENT.format(connectors=2, splices=1, wires=1)
-    assert canvas.accessibleDescription() == want == "2 connectors, 1 splices and 1 wires."
+    want = "2 connectors, 1 splice and 1 wire."  # one of a kind in the singular (A11Y2-07)
+    assert canvas.accessibleDescription() == want
     window.store.undo_stack.undo()
     assert canvas.accessibleDescription() == S.CANVAS_EMPTY
     window.store.undo_stack.redo()

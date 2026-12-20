@@ -23,10 +23,20 @@ keyboard. `keyboard_tables`, called by the style for every widget it polishes, t
 Tab and Shift+Tab leave the table, the arrows move between cells, typing or F2 edits. A table
 that is an editing sheet (`mark_sheet`: the Wires tab, the Pin matrix, the Pin table window)
 keeps Tab between its cells, and Ctrl+Tab / Ctrl+Shift+Tab leave it, as in Qt's own text
-fields."""
+fields.
+
+What a screen reader on Linux gets differs from the Qt names in two places (accessibility audit
+2, read over the AT-SPI bus with Orca). A line edit without a description of its own is described
+by its placeholder, also when it holds a value: a filled Inspector field was read "PCDU_J7, not
+given" (A11Y2-02). `placeholder_hints`, called by the style for every widget, gives such a field
+an empty description (one space) while it has text, so the placeholder is only heard while it is
+shown. And Qt gives a combo box its current text as the name; only a label whose buddy it is
+names it, so a box named by `setAccessibleName` alone was read by its value ("Block types combo
+box", A11Y2-03): `name_controls` puts the name in front of the description of such a box."""
 
 from __future__ import annotations
 
+import sys
 from functools import partial
 
 from PySide6.QtCore import QEvent, QObject, Qt
@@ -118,6 +128,23 @@ def _plain(text: str) -> str:
     )
 
 
+def _buddies(root: QWidget) -> set[int]:
+    """The ids of the widgets of `root` that a label names as its buddy (on Linux the only way a
+    combo box gets its label as its name)."""
+    return {id(b) for label in root.findChildren(QLabel) if (b := label.buddy()) is not None}
+
+
+def name_in_description(combo: QComboBox) -> None:
+    """Put the accessible name of `combo` in front of its description (its own, else its
+    tooltip), once: on Linux a combo box without a label buddy is read by its value only, and
+    the description is read after it ("A3 combo box. A3. Paper of the PDF", A11Y2-03)."""
+    name = combo.accessibleName().strip()
+    base = combo.accessibleDescription() or combo.toolTip()
+    if not name or base.startswith(name):
+        return
+    combo.setAccessibleDescription(f"{name}. {base}" if base else name)
+
+
 def _label_texts(root: QWidget) -> dict[int, str]:
     """The texts of the labels of `root` by the id of the widget they label."""
     out: dict[int, str] = {}
@@ -160,9 +187,12 @@ def name_controls(root: QWidget) -> int:
         if name:
             widget.setAccessibleName(name)
             named += 1
+    buddies = _buddies(root.window()) if sys.platform.startswith("linux") else None
     for combo in [root, *root.findChildren(QComboBox)]:
         if not isinstance(combo, QComboBox):
             continue
+        if buddies is not None and id(combo) not in buddies:
+            name_in_description(combo)
         edit = combo.lineEdit()
         if edit is not None and not edit.accessibleName() and combo.accessibleName():
             edit.setAccessibleName(combo.accessibleName())
@@ -292,6 +322,12 @@ def announce(widget: QWidget, text: str) -> None:
         QAccessible.updateAccessibility(event)
 
 
+def plural(n: int, word: str) -> str:
+    """ "1 splice", "2 splices": a count read aloud with its noun in the right number
+    (A11Y2-07: "1 splices" made a listener doubt the count)."""
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
 def text_changed(widget: QWidget, description: bool = False) -> None:
     """Tell a screen reader that the text (the name; `description`: the description) of
     `widget` changed."""
@@ -412,6 +448,50 @@ def name_input_box(box: QInputDialog) -> None:
             if isinstance(field, fields) and field.accessibleName() != text:
                 field.setAccessibleName(text)  # the box is used again with another label
     name_controls(box)
+
+
+NO_HINT = " "  # an accessible description with nothing to say: Qt then skips the placeholder
+_HINTS = "hds_placeholder_hint"  # the property of a line edit whose description follows its text
+
+
+class _PlaceholderHints(QObject):
+    """Follows the text of a line edit when it shows or gets the focus (when a screen reader
+    reads it): its placeholder may have been set after its text, which sends no signal."""
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if isinstance(watched, QLineEdit) and event.type() in (
+            QEvent.Type.Show,
+            QEvent.Type.FocusIn,
+        ):
+            _follow_placeholder(watched)
+        return False
+
+
+_PLACEHOLDER_HINTS = _PlaceholderHints()
+
+
+def placeholder_hints(widget: QWidget) -> None:
+    """Called for every widget the style polishes: a line edit is only described by its
+    placeholder while it is empty (A11Y2-02)."""
+    if isinstance(widget, QLineEdit) and not widget.property(_HINTS):
+        widget.setProperty(_HINTS, True)
+        widget.textChanged.connect(partial(_follow_placeholder, widget))
+        widget.installEventFilter(_PLACEHOLDER_HINTS)
+        _follow_placeholder(widget)
+
+
+def _follow_placeholder(edit: QLineEdit, *_: object) -> None:
+    """Qt describes a line edit by its placeholder when it has no description and no tooltip,
+    whatever it holds; while it has text, it gets the description `NO_HINT` instead. A
+    description or tooltip of its own is left alone."""
+    own = edit.accessibleDescription()
+    if own not in ("", NO_HINT) or edit.toolTip():
+        if own == NO_HINT:
+            edit.setAccessibleDescription("")
+        return
+    want = NO_HINT if edit.text() and edit.placeholderText() else ""
+    if own != want:
+        edit.setAccessibleDescription(want)
 
 
 def input_box_names(widget: QWidget) -> None:

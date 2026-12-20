@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
+from hds.gui.a11y import announce
 from hds.gui.dialogs import Dialog, note_label
 
 SEPARATOR = " › "
@@ -119,7 +120,7 @@ class ListSearch(Dialog):
         self.box.addWidget(self.results, 1)
         self.note = note_label()
         self.box.addWidget(self.note)
-        self.text.textChanged.connect(lambda _t: self.search())
+        self.text.textChanged.connect(lambda _t: self.typed())
         self.text.installEventFilter(self)  # Up, Down and Enter act on the list
         self.results.itemActivated.connect(lambda item, _col: self.run_item(item))
         self.results.itemClicked.connect(lambda item, _col: self.run_item(item))
@@ -131,6 +132,15 @@ class ListSearch(Dialog):
             room = screen.availableGeometry()
             width, height = min(width, room.width() * 3 // 4), min(height, room.height() * 3 // 4)
         self.resize(width, height)
+
+    def typed(self) -> int:
+        """Filter again after a key in the field and say how many rows match ("3 found."), as
+        Find does: the note only changes when nothing matches, so a screen reader heard nothing
+        while there were rows, and Enter went to the first one unheard (A11Y2-05)."""
+        n = self.search()
+        if n:
+            announce(self.text, S.N_FOUND.format(n=n))
+        return n
 
     def search(self) -> int:
         """Fill the list with the rows that match the filter. Returns how many there are."""

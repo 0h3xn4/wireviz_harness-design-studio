@@ -59,11 +59,16 @@ def without_pictures(data: dict[str, Any]) -> dict[str, Any]:
 
 
 class PinMatrixModel(QAbstractTableModel):
-    """The rows of a `PinMatrix`. The heading row of a block spans all the columns."""
+    """The rows of a `PinMatrix`. The heading row of a block spans all the columns.
+
+    A far-end cell of a pin row is read by a screen reader with its far connector ("PCDU_J7:
+    pin 3"): the column heading only says "Far end 1: pin", and which connector that is stands
+    in the far row of the block, above (A11Y2-11)."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.matrix = PinMatrix((), ())
+        self._far_rows: list[int | None] = []
         self._bold = QFont()
         self._bold.setBold(True)
 
@@ -72,7 +77,25 @@ class PinMatrixModel(QAbstractTableModel):
             return
         self.beginResetModel()
         self.matrix = matrix
+        self._far_rows = []
+        far: int | None = None
+        for n, row in enumerate(matrix.rows):
+            if row.kind == "heading":
+                far = None
+            elif row.kind == "far":
+                far = n
+            self._far_rows.append(far)
         self.endResetModel()
+
+    def _spoken(self, row: int, column: int, text: str) -> str | None:
+        """The text a screen reader reads for a far-end cell of a pin row: the far connector's
+        heading of the column, then the value. None for any other cell (its text)."""
+        far = self._far_rows[row] if row < len(self._far_rows) else None
+        if not text or far is None or self.matrix.rows[row].kind != "pin":
+            return None
+        heads = self.matrix.rows[far].cells
+        head = heads[column] if column < len(heads) else ""
+        return f"{head} {text}" if head else None
 
     def rowCount(self, parent: _Index = QModelIndex()) -> int:  # noqa: B008
         return 0 if parent.isValid() else len(self.matrix.rows)
@@ -96,9 +119,15 @@ class PinMatrixModel(QAbstractTableModel):
         if not index.isValid():
             return None
         row = self.matrix.rows[index.row()]
-        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
+        if role in (
+            Qt.ItemDataRole.DisplayRole,
+            Qt.ItemDataRole.ToolTipRole,
+            Qt.ItemDataRole.AccessibleTextRole,
+        ):
             cells = row.cells
             text = cells[index.column()] if index.column() < len(cells) else ""
+            if role == Qt.ItemDataRole.AccessibleTextRole:
+                return self._spoken(index.row(), index.column(), text)
             return (text or None) if role == Qt.ItemDataRole.ToolTipRole else text
         if role == Qt.ItemDataRole.FontRole and row.kind != "pin":
             return self._bold

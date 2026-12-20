@@ -354,6 +354,7 @@ def test_the_refusals_name_the_keyboard_way(small: Path, qtbot: object) -> None:
     assert "Ctrl+Space" in window.last_message and "Ctrl+click" in window.last_message
     assert not window.mark_redundant()
     assert "Ctrl+Space" in window.last_message and "Ctrl+click" in window.last_message
+    window.canvas.select([])  # the keys are the description while nothing is selected
     assert "Ctrl+Space" in window.canvas.accessibleDescription()
     keep = window.actions_["keep_selected"]
     assert keep.shortcut().toString() == "Ctrl+Space"
