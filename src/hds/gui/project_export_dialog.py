@@ -40,7 +40,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label
 from hds.gui.icons import icon
-from hds.gui.pdf_option import OverviewOption, PdfOption
+from hds.gui.pdf_option import OverviewOption, PdfOption, line_up
 from hds.gui.theme import mark
 from hds.project_export import (
     CURRENT,
@@ -212,6 +212,7 @@ class ProjectExportDialog(Dialog):
         # remembered, the tick is off when the window opens
         self.overview_option = OverviewOption()
         self.box.addWidget(self.overview_option)
+        line_up(self.pdf_option, self.overview_option)  # the paper boxes in one column (VIS5-14)
         self.pdf_option.tick.toggled.connect(lambda _on: self._options_changed())
         self.overview_option.tick.toggled.connect(lambda _on: self._options_changed())
         self.outcome = note_label()
@@ -224,7 +225,7 @@ class ProjectExportDialog(Dialog):
         self.summary.setFixedHeight(self._summary_height(1))
         self.summary.setVisible(False)
         self.box.addWidget(self.summary)
-        self.export_button = QPushButton(S.PEXP_EXPORT.format(n=0, es=_es(0)))
+        self.export_button = QPushButton(S.PEXP_EXPORT_NO_LIST)
         mark(self.export_button, "primary")
         self.export_button.setEnabled(False)
         self.export_button.clicked.connect(lambda _checked=False: self.export())
@@ -235,6 +236,15 @@ class ProjectExportDialog(Dialog):
 
     def _folder_changed(self) -> None:
         self._lines, self._summary = [], ""  # the summary of the last export was of that folder
+        if not self.busy:
+            # the list of the folder before is gone, and the line says at once that the new one
+            # is read: an empty list with "Export 0 harnesses" looked like a folder without a
+            # harness for the pause before the reading (VIS5-17)
+            self.listing = None
+            self.table.setRowCount(0)
+            folder = self.folder.folder()
+            self._show(S.PEXP_READING.format(folder=folder) if folder is not None else "")
+            self._count()
         self._timer.start()
 
     # ---- state ----------------------------------------------------------------------------------
@@ -277,8 +287,13 @@ class ProjectExportDialog(Dialog):
                 cell.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
 
     def _count(self) -> None:
+        """The count of the ticked harnesses on the Export button; no count while there is no
+        list yet (it is read: VIS5-17)."""
         n = len(self.chosen())
-        self.export_button.setText(S.PEXP_EXPORT.format(n=n, es=_es(n)))
+        if self.listing is None:
+            self.export_button.setText(S.PEXP_EXPORT_NO_LIST)
+        else:
+            self.export_button.setText(S.PEXP_EXPORT.format(n=n, es=_es(n)))
         self.export_button.setEnabled(n > 0 and not self.busy)
 
     def _unsaved_in(self, folder: Path) -> str | None:

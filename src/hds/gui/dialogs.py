@@ -173,6 +173,15 @@ class NoteLabel(QLabel):
             self._keep_room(False)
 
 
+class OutcomeLabel(NoteLabel):
+    """The outcome line under a table: while it is empty it keeps no room, so that the table
+    reaches down to the buttons (VIS5-13). The rows do not move when a text comes: the line is
+    under them."""
+
+    def _keep_room(self, keep: bool) -> None:
+        super()._keep_room(False)
+
+
 def note_label(text: str = "") -> QLabel:
     """A label that wraps its words and whose text can be selected and copied; hidden while it
     has no text (`NoteLabel`)."""
