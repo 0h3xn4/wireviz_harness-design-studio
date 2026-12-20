@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from hds.cli.base import OK, UsageError, _out
+from hds.cli.base import OK, PROG, UsageError, _err, _out
 
 
 def _types_folders(args: argparse.Namespace) -> tuple[Path, Path]:
@@ -213,7 +213,13 @@ def _types_joint_prefix(config_dir: Path, args: argparse.Namespace) -> Any:
     """The plan of `types joint-prefix` (the first letters of the name of a new solder joint,
     R104 TPL-21) or of `types splice-prefix` (of a new splice, R111)."""
     from hds import types_edit
-    from hds.vocabulary import TypesError, load_types, with_joint_prefix, with_splice_prefix
+    from hds.vocabulary import (
+        TypesError,
+        load_types,
+        prefix_case_twin,
+        with_joint_prefix,
+        with_splice_prefix,
+    )
 
     types = load_types(config_dir if config_dir.is_dir() else None)
     setter = with_joint_prefix if args.action == "joint-prefix" else with_splice_prefix
@@ -221,6 +227,10 @@ def _types_joint_prefix(config_dir: Path, args: argparse.Namespace) -> Any:
         changed = setter(types, args.prefix)
     except TypesError as exc:
         raise UsageError(str(exc)) from None
+    what = "joint" if args.action == "joint-prefix" else "splice"
+    twin = prefix_case_twin(types, changed, what)  # HF8-10: sj over SJ
+    if twin is not None:
+        _err(f"{PROG} types {args.action}: warning: {twin}")
     return types_edit.plan_change(config_dir, changed)
 
 
