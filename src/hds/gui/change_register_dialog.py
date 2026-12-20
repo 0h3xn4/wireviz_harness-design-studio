@@ -72,7 +72,7 @@ VERSION, DATE, BY, TEXT, REVISION, SHEETS = range(6)
 FIT = (VERSION, DATE, REVISION)  # as wide as their values
 SHARED = (BY, SHEETS)  # a share of the width, their words wrap
 SHARE = 14  # characters: the widest *Sheets* starts
-BY_SHARE = 28  # characters: the widest *By* starts; a name fits on one line (VIS6-12)
+BY_SHARE = 22  # characters: the widest *By* starts; a name fits on one line (VIS6-12)
 LEAST_ROWS = 3  # the rows the window made small keeps in sight
 #: the columns that show `to fill in` when empty: the plan asks for them
 ASKED = (DATE, BY, TEXT)
@@ -147,7 +147,9 @@ class ChangeRegisterDialog(Dialog):
         self.view = view
         self.today = today
         text = note_label(S.CHG_TEXT)
-        text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 80)
+        # 8 characters wider than before VIS6-12: *By* takes up to 22 characters instead of 14,
+        # and *What changed* keeps its room
+        text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 88)
         self.box.addWidget(text)
         self.harness_label = note_label()
         self.box.addWidget(self.harness_label)

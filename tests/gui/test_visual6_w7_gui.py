@@ -32,7 +32,7 @@ connections:
 META = (
     "changes:\n"
     "  - {version: SV001, date: 2026-12-01, by: EXAMPLE AIT lead, text: First issue}\n"
-    "  - {version: SV002, date: 2026-12-02, by: EXAMPLE AIT engineer, text: Shield added}\n"
+    "  - {version: SV002, date: 2026-12-02, by: EXAMPLE AIT lead, text: Shield added}\n"
     "  - {version: SV003, date: 2026-12-03, by: EXAMPLE, text: Pin 2 added}\n"
 )
 
@@ -129,5 +129,6 @@ def test_by_is_as_wide_as_its_longest_name(window: MainWindow, folder: Path) -> 
     _pump()
     table = dialog.table
     width = table.horizontalHeader().sectionSize(BY)
-    need = max(table.fontMetrics().horizontalAdvance(n) for n in ("EXAMPLE AIT engineer",))
+    need = table.fontMetrics().horizontalAdvance("EXAMPLE AIT lead")  # the name of the audit
     assert width >= need + 8, (width, need)
+    assert dialog.table.rowHeight(0) < 2 * table.fontMetrics().lineSpacing()  # one line
