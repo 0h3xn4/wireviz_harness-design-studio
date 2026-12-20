@@ -110,6 +110,7 @@ class Inspector(InspectorSections):
     def rebuild(self, *_: object) -> None:
         focus_key = self._focused_key()
         self._kind, self._targets = self._read_selection()
+        self._keep_refusals()  # a refused text stays while the same items are shown (HF8-30)
         self.editors = {}
         self.tables = {}
         self._fields = {}

@@ -4145,6 +4145,16 @@ EXPORT_PLAN_CARRIED_CELLS: Final = (
 EXPORT_NOT_CARRIED: Final = (
     "Not carried into the new plan: {n} typed cell(s) ({cells}). They are in the kept copy {copy}."
 )
+
+# ---- HF8-16: Find lists a wire under the signal of the pins at its ends (R-HFF-61) --------------
+# the signals of the two end pins of a wire without a label of its own: `SENSE_A / SENSE_B`
+FOUND_END_SIGNALS_SEP: Final = " / "
+# a wire with a label of its own, found by the signal of an end pin: `  pin signal RTN_SA`
+FIND_PIN_SIGNAL: Final = "pin signal"
+
+# ---- HF8-30: an Inspector refusal keeps the typed text in its field (R-HFF-60) ------------------
+INSPECTOR_REFUSED_TIP: Final = "Not taken: {reason} The file keeps its value; correct the text."
+
 # Export project: the Why of a harness whose filled plan an export keeps as it is while the
 # overview is ticked: the plan will not name the overview PDF (HF8-24)
 PEXP_KEPT_NO_OVERVIEW: Final = "its filled plan is kept as it is and will not name the overview"

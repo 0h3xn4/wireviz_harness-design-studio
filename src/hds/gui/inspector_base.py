@@ -27,10 +27,12 @@ from PySide6.QtWidgets import (
 from hds.blocks import Diagram
 from hds.gui import metadata
 from hds.gui import strings as S
+from hds.gui.a11y import text_changed
 from hds.gui.cell_table import CellTable
 from hds.gui.commands import DocStore, cable_field_message, conn_id, length_text, split_id, wire_id
 from hds.gui.dialogs import part_details
 from hds.gui.harness_fields import HarnessFieldRows
+from hds.gui.icons import icon
 from hds.gui.inspector_fields import (
     _EDITS,
     CABLE_KEYS,
@@ -56,6 +58,10 @@ from hds.yaml_writer import ACCESSORY_KEYS, DocError, HarnessDoc
 
 if TYPE_CHECKING:
     from hds.gui.pin_table import PinTablePanel
+
+
+#: The object name of the warning sign in a field that holds a refused text (HF8-30).
+_REFUSED_SIGN = "inspector_refused_sign"
 
 
 class _FieldKeys(QObject):
@@ -160,6 +166,10 @@ class InspectorBase(QWidget):
         self._fields: dict[str, Field] = {}
         self._kind = ""
         self._targets: list[tuple[str, ...]] = []
+        # field key -> (the refused text, why): kept in its field, framed red, while the same
+        # items are shown, as the System tab keeps a refused value (HF8-30, D6)
+        self.refused: dict[str, tuple[str, str]] = {}
+        self._refused_owner: tuple[str, tuple[tuple[str, ...], ...]] = ("", ())
         self._keys = _FieldKeys(self)
         self.setObjectName("inspector")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -407,7 +417,10 @@ class InspectorBase(QWidget):
                 editor.setToolTip(MIXED if mixed else FIELD_TIPS.get(key, ""))
             elif isinstance(editor, QComboBox) and editor.isEditable():
                 line = editor.lineEdit()
-                if line is None or not line.isModified():
+                if key in self.refused:  # the refused text stays in its field (HF8-30)
+                    if line is not None and not line.isModified():
+                        editor.setEditText(self.refused[key][0])
+                elif line is None or not line.isModified():
                     index = editor.findText(text)
                     editor.setCurrentIndex(index)
                     editor.setEditText(text)
@@ -419,11 +432,17 @@ class InspectorBase(QWidget):
                     index = editor.count() - 1
                 editor.setCurrentIndex(max(index, 0))
                 editor.setToolTip(MIXED if mixed else FIELD_TIPS.get(key, ""))
+            elif key in self.refused:  # the refused text stays in its field (HF8-30)
+                kept = self.refused[key][0]
+                if not editor.isModified() and editor.text() != kept:
+                    editor.setText(kept)
+                    editor.setCursorPosition(0)
             elif not editor.isModified():
                 editor.setText(text)
                 editor.setCursorPosition(0)  # the start of a long value, not its end (VIS-11)
                 editor.setPlaceholderText(MIXED if mixed else S.NOT_GIVEN)
             editor.blockSignals(False)
+            self._mark(key, editor)
         self._show_auto()
         self._show_part(values)
         self._show_implements()
@@ -502,6 +521,45 @@ class InspectorBase(QWidget):
         self.part_note.setText(part_details(pid, self._part_list.get(pid)) if pid else "")
         self.part_note.setVisible(bool(pid))
 
+    # ---- refused values (HF8-30) -------------------------------------------------------------
+    def _keep_refusals(self) -> None:
+        """A refused text stays while the same items are shown; another selection drops it, and
+        its field shows the value of the file (as the System tab does, HF8-30)."""
+        owner = (self._kind, tuple(self._targets))
+        if owner != self._refused_owner:
+            self.refused = {}
+        self._refused_owner = owner
+
+    def _mark(self, key: str, editor: QLineEdit | QComboBox | QCheckBox) -> None:
+        """Frame the text field of `key` red, with a warning sign and the reason in its tooltip
+        and accessible description, while it holds a refused text; else take the mark off (the
+        same cues as a refused value on the System tab, `hds.gui.block_fields`)."""
+        line = editor.lineEdit() if isinstance(editor, QComboBox) else editor
+        if not isinstance(line, QLineEdit):
+            return
+        held = self.refused.get(key)
+        tip = S.INSPECTOR_REFUSED_TIP.format(reason=held[1]) if held is not None else ""
+        sign = next((a for a in line.actions() if a.objectName() == _REFUSED_SIGN), None)
+        if held is None and sign is None and not line.property("refused"):
+            return  # never marked: nothing to take off (the tooltip is the field's own)
+        if held is not None and sign is not None and line.toolTip() == tip:
+            return
+        line.setProperty("refused", held is not None)  # the theme frames it (status.critical)
+        line.style().unpolish(line)
+        line.style().polish(line)
+        if held is not None and sign is None:  # a second cue besides the frame (A11Y-14)
+            sign = line.addAction(
+                icon("warning", "status.critical"), QLineEdit.ActionPosition.TrailingPosition
+            )
+            sign.setObjectName(_REFUSED_SIGN)
+            sign.setToolTip(S.FIELD_REFUSED_SIGN)
+        elif held is None and sign is not None:
+            line.removeAction(sign)
+        line.setToolTip(tip or FIELD_TIPS.get(key, ""))
+        if line.accessibleDescription() != tip:
+            line.setAccessibleDescription(tip)
+            text_changed(line, description=True)
+
     # ---- edits ------------------------------------------------------------------------------
     def commit_pending(self) -> bool:
         """Set each field whose text is typed but not taken yet (no Enter, no Tab), as Save,
@@ -515,15 +573,22 @@ class InspectorBase(QWidget):
                 if isinstance(editor, QComboBox):
                     ok = self._commit_part(key) and ok
                 else:
-                    ok = self._commit_text(key) and ok
+                    ok = self._commit_text(key, hold=False) and ok
         return ok
 
-    def _commit_text(self, key: str) -> bool:
+    def _commit_text(self, key: str, hold: bool = True) -> bool:
+        """Set the text typed in the field of `key` (Enter, Tab, or `commit_pending`). A refused
+        text stays in the field (HF8-30). After Enter or Tab it stays typed (`hold`), so that the
+        next Save or close says why once more and stays, as on the System tab; after that one
+        (`commit_pending`) the next Save or close goes on, and the file keeps its value."""
         editor = self.editors.get(key)
         if not isinstance(editor, QLineEdit) or not editor.isModified():
             return True
         editor.setModified(False)
-        return self.set_value(key, editor.text())
+        ok = self.set_value(key, editor.text())
+        if not ok and hold and key in self.refused and self.editors.get(key) is editor:
+            editor.setModified(True)
+        return ok
 
     def _commit_choice(self, key: str) -> None:
         editor = self.editors.get(key)
@@ -553,6 +618,8 @@ class InspectorBase(QWidget):
         text = editor.currentText().strip()
         values = {str(v.get(key) or "") for v in self._values()}
         if values == {text}:
+            if self.refused.pop(key, None) is not None:  # the value of the file again
+                self._mark(key, editor)
             return True
         return self.set_value(key, text)
 
@@ -579,24 +646,13 @@ class InspectorBase(QWidget):
             return True
 
         cables = sorted({t[1] for t in targets}) if kind == "wire" else []
-        if kind == "conn" and key == "id":
-            what = S.UNDO_RENAME.format(old=targets[0][1], new=text.strip())
-        elif kind == "wire" and key in CABLE_KEYS and len(cables) == 1:
-            what = S.UNDO_SET_CABLE_FIELD.format(field=label_of(key).lower(), cable=cables[0])
-        elif kind == "wire" and key == "cable":
-            into = text.strip() or S.OWN_CABLES
-            what = S.UNDO_MOVE_WIRES.format(n=len(targets), cable=into)
-        else:
-            what = S.UNDO_SET_FIELD.format(label=label_of(key).lower())
-        result = self.store.apply(what, edit)
-        ok = result is not None
-        if not ok:
-            self.refresh()
-        elif kind == "conn" and key == "id":
+        result = self._apply_value(key, text, _undo_text(kind, key, targets, text), edit)
+        ok = result is not None  # refused: `_apply_value` said why and showed the values again
+        if ok and kind == "conn" and key == "id":
             self.store.select([conn_id(text.strip())])
-        elif kind == "wire" and key == "cable" and isinstance(result, list):
+        elif ok and kind == "wire" and key == "cable" and isinstance(result, list):
             self.store.select(result)
-        elif kind == "wire" and key in CABLE_KEYS:  # say that the other wires changed too
+        elif ok and kind == "wire" and key in CABLE_KEYS:  # say that the other wires changed too
             notes = [cable_field_message(self.store.doc, c, key) for c in cables]
             if any(notes):
                 self.store.message.emit(" ".join(n for n in notes if n))
@@ -605,9 +661,60 @@ class InspectorBase(QWidget):
         self._report_rename(ok, kind, key, targets, text)
         return ok
 
+    def _apply_value(
+        self, key: str, text: str, what: str, edit: Callable[[HarnessDoc], object]
+    ) -> object:
+        """Run `edit` as the undo step `what`; None when refused. A text that is no value of the
+        field (`abc` in a number field) is refused with the message of the field, which names it
+        once (HF8-30: not `Set depth (mm): Depth (mm): 'abc' is not a number.`). A refused text
+        stays in its field, framed, with the reason (D6); the values are shown again."""
+        held = self.refused.pop(key, None)  # a new text: the refusal before ends
+        spec = self._fields[key]
+        refusal = None
+        if not (self._kind == "wire" and key == "cable"):  # a cable name is any text
+            try:
+                spec.value(text)
+            except DocError as exc:
+                refusal = str(exc)
+        reasons: list[str] = []
+        self.store.failed.connect(reasons.append)
+        try:
+            if refusal is None:
+                result = self.store.apply(what, edit)
+            else:
+                result = None
+                self.store.message.emit(refusal)
+                self.store.failed.emit(refusal)
+        finally:
+            self.store.failed.disconnect(reasons.append)
+        if result is None:
+            editor = self.editors.get(key)
+            typed = isinstance(editor, QLineEdit) or (
+                isinstance(editor, QComboBox) and editor.isEditable()
+            )
+            if typed and reasons:
+                self.refused[key] = (text, reasons[0])
+            elif held is not None:
+                self.refused[key] = held
+            self.refresh()
+        return result
+
     def _report_rename(
         self, ok: bool, kind: str, key: str, targets: list[tuple[str, ...]], text: str
     ) -> None:
         """Send `connector_renamed` after a rename of a connector (R43)."""
         if ok and kind == "conn" and key == "id" and text.strip() != targets[0][1]:
             self.connector_renamed.emit(targets[0][1], text.strip())
+
+
+def _undo_text(kind: str, key: str, targets: list[tuple[str, ...]], text: str) -> str:
+    """The text of the undo step that sets field `key` of `targets` (of kind `kind`)."""
+    cables = sorted({t[1] for t in targets}) if kind == "wire" else []
+    if kind == "conn" and key == "id":
+        return S.UNDO_RENAME.format(old=targets[0][1], new=text.strip())
+    if kind == "wire" and key in CABLE_KEYS and len(cables) == 1:
+        return S.UNDO_SET_CABLE_FIELD.format(field=label_of(key).lower(), cable=cables[0])
+    if kind == "wire" and key == "cable":
+        into = text.strip() or S.OWN_CABLES
+        return S.UNDO_MOVE_WIRES.format(n=len(targets), cable=into)
+    return S.UNDO_SET_FIELD.format(label=label_of(key).lower())

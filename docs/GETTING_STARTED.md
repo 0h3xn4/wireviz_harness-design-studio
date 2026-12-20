@@ -172,7 +172,7 @@ The format of the sidecar is in [Sidecar and config format](META_FORMAT.md).
 
 Windows keeps the names CON, PRN, AUX, NUL, COM1 to COM9 and LPT1 to LPT9 for devices, also with an extension (`con.yml`), and does not open a file of such a name. The Workbench and the command line therefore refuse these names for every new file, also on Linux, so that the project opens on every computer: a harness, a library device or part, a new harness made from the block diagram, a harness kind or model (it is also a folder name) and a team standard. The message says why and offers another name (`CON_1.yml`). A file of such a name that was made before still opens and saves.
 
-**Save**, **Save as…**, **Check** and **Export** first take the value that you are still typing in the Inspector or in a cell. If the Workbench refuses that value, the save stops, the message gives the reason, and the file does not change.
+**Save**, **Save as…**, **Check** and **Export** first take the value that you are still typing in the Inspector or in a cell. If the Workbench refuses that value, the save stops, the message gives the reason, and the file does not change. The refused text stays in its field with a red frame and a warning sign, and the reason is in its tooltip, so you can correct it; a field of the **Properties** on the System tab does the same. Select another item, or type a value that is taken, and the field shows the value of the file again. Once the Workbench said why, the next **Save** or close goes on and keeps the value of the file.
 
 Each save keeps the file before as a backup: `demo.yml.bak` and `demo.meta.yaml.bak`. If the disk is full or you cannot write to the folder, the status bar tells you in plain words. The old file then stays as it was.
 
@@ -214,7 +214,7 @@ If the Workbench meets an error that it does not expect, it shows one box that n
 ### Find an item and show a part of the harness
 
 1. Select **Edit > Find…** (Ctrl+F).
-2. Type a part of a name, a signal or a part, for example `J2`, `J1:3`, `CAN_H`, `W1`, a part number, an MPN, a manufacturer, an interface, an ICD document, a wire colour (`RD`) or a gauge (`22 AWG`). The row says which field matches.
+2. Type a part of a name, a signal or a part, for example `J2`, `J1:3`, `CAN_H`, `W1`, a part number, an MPN, a manufacturer, an interface, an ICD document, a wire colour (`RD`) or a gauge (`22 AWG`). The row says which field matches. A signal also finds the wires that end on its pins, after the pins, with their two ends (`Wire W1:3  RTN_SA  SAS_OUT:4 - PCDU_J7:3`).
 3. Click a row. The Workbench selects the connector, pin, cable or wire and scrolls the canvas to it.
 
 On the System tab, the same **Find…** searches the block diagram: blocks, subsystems, ports, links, types, requirement IDs, field values (`6,5` finds 6.5), notes and the harnesses that build a link. When nothing is found where Find searches but the other place has matches (the open harness, or the diagram), the line under the list says how many and on which tab (see [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab)).
@@ -235,7 +235,7 @@ Go to takes one project: the one of the System tab while it shows, else the fold
 
 When the bench reports a change of a delivered harness (another colour, a new length), change the wire in the harness first:
 
-1. Select the wire: click it on the canvas, or its row on the **Wires** tab. **Edit > Find…** finds it by its name, for example `W1:3`, or its colour (`BK`). The signal that the bench names, for example `RTN_SA`, is the name of the pins at its ends: Find lists those pins (`SAS_OUT:4`), and the wire is the row of the **Wires** tab with that pin in **From** or **To**.
+1. Select the wire: click it on the canvas, or its row on the **Wires** tab. **Edit > Find…** finds it by its name, for example `W1:3`, by its colour (`BK`), or by the signal that the bench names, for example `RTN_SA`: the name of the pins at its ends. Find then lists those pins first (`Pin SAS_OUT:4  RTN_SA`) and the wire below them, with the signal and its two ends (`Wire W1:3  RTN_SA  SAS_OUT:4 - PCDU_J7:3`). Select the row of the wire, not a pin: a pin has no **Colour**.
 2. In the Inspector, type the new value: **Colour** (for example `BU`), or **Gauge (cable W1)** and **Length (cable W2)** with the unit (`150 mm`, `0.75 mm2`). The gauge and the length belong to the whole cable.
 3. Push Enter or click the canvas. Each change is one step of **Undo**.
 4. Save the harness (`Ctrl+S`), then **Check** it (see [Check the rules](#check-the-rules)) and record the change for the cable maker (see [Record what changed](#record-what-changed)).

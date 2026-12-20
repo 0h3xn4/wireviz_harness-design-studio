@@ -398,14 +398,16 @@ def test_the_unit_task_says_where_the_subsystem_comes_from() -> None:
 
 
 def test_change_a_wire_promises_what_find_and_the_inspector_do() -> None:
-    """HF8-16 (the docs part): the wire Inspector has no Signal field, and Find finds a wire by
-    its name or colour; a signal finds the pins at its ends."""
+    """HF8-16: the wire Inspector has no Signal field, and Find finds a wire by its name or
+    colour; a signal finds the pins at its ends and, since N12 (D5), the wire between them."""
     k = kit()
     change = next(t for t in k.AIT_KIT.tasks if t.id == "ait_change")
     steps = [s for s in _steps_of(change) if s[0].isdigit()]
     assert "**Signal**" not in steps[1] and "**Colour**" in steps[1]
     assert "`W1:3`" in steps[0] and "finds it by its signal" not in steps[0]
     assert "pins at its ends" in steps[0]
+    assert "`Wire W1:3  RTN_SA  SAS_OUT:4 - PCDU_J7:3`" in steps[0]  # the row Find lists (N12)
+    assert "below them the wire W1:3" in change.watch
 
 
 def _se_table(*rows: str, sep: str = ",") -> str:
