@@ -25,7 +25,7 @@ from hds.block_verify import OPEN, same_name, short, verify
 from hds.blocks import BlocksError, Diagram, Interface, dump_blocks, load_blocks
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.block_canvas import kind_of, name_of
+from hds.gui.block_canvas_items import kind_of, name_of
 from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog
 from hds.gui.block_editor_base import DiagramStep, EditorBase, cut_waiting
 from hds.gui.carry_dialog import files_text

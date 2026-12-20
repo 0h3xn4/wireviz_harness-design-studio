@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication, QInputDialog
 from hds.block_outputs import svg
 from hds.blocks import FILE_NAME, load_blocks
 from hds.gui import strings as S
-from hds.gui.block_canvas import FAINT
+from hds.gui.block_canvas_items import FAINT
 from hds.gui.block_editor import BlockEditor
 from hds.gui.block_highlight import (
     EMPTY_FIELD,

@@ -125,6 +125,8 @@ PUBLIC = {
     "hds.ods.verify53": {"hds.ods.verify53"},
     # the block diagram model, split by R132
     "hds.blocks": {"hds.blocks"},
+    # the names a project can extend, split by R137
+    "hds.vocabulary": {"hds.vocabulary"},
 }
 CORE_FORBIDDEN = ("PySide6", "argparse", "hds.gui", "hds.cli")
 CORE = sorted(n for n in MODULES if C.layer(n) < C.layer("hds.cli"))
@@ -438,10 +440,17 @@ INSPECTOR_LAYERS = (
     ("hds.gui.inspector_sections", "InspectorSections"),
     ("hds.gui.inspector", "Inspector"),
 )
+# The layers of the System tab canvas (R137), built the same way; its items are
+# hds.gui.block_canvas_items (no layer)
+BLOCK_CANVAS_LAYERS = (
+    ("hds.gui.block_canvas_base", "BlockCanvasBase"),
+    ("hds.gui.block_canvas_view", "BlockCanvasView"),
+    ("hds.gui.block_canvas", "BlockCanvas"),
+)
 # (layer, method of a higher layer): Open of a system.blocks.yaml opens its project
 UPWARD_CALLS = {("hds.gui.file_commands", "open_project")}
 # the longest class of a layer, in lines (MainWindow had 2,755 lines, HarnessDoc 1,319,
-# BlockEditor 2,071, HarnessCanvas 1,255 and Inspector 1,044)
+# BlockEditor 2,071, HarnessCanvas 1,255, Inspector 1,044 and BlockCanvas 1,315)
 MAX_LAYER_LINES = 900
 
 
@@ -475,8 +484,15 @@ def _upward_calls(layers: tuple[tuple[str, str], ...]) -> list[str]:
 
 ALL_LAYERS = pytest.mark.parametrize(
     "layers",
-    [WINDOW_LAYERS, DOC_LAYERS, EDITOR_LAYERS, CANVAS_LAYERS, INSPECTOR_LAYERS],
-    ids=["window", "document", "editor", "canvas", "inspector"],
+    [
+        WINDOW_LAYERS,
+        DOC_LAYERS,
+        EDITOR_LAYERS,
+        CANVAS_LAYERS,
+        INSPECTOR_LAYERS,
+        BLOCK_CANVAS_LAYERS,
+    ],
+    ids=["window", "document", "editor", "canvas", "inspector", "block canvas"],
 )
 
 
@@ -564,6 +580,12 @@ DIALOG_MODULES = (
     "hds.gui.project_export_dialog",
     "hds.gui.project_parts_dialog",
 )
+# The device windows (R137): hds.gui.device_window_base holds what they share and imports none
+# of them; the window of a whole device and the KiCad import are built on it and on no other
+# device window; the devices window opens both (device_window.py had 1,466 lines).
+DEVICE_BASE = "hds.gui.device_window_base"
+DEVICE_PAGES = ("hds.gui.new_device_dialog", "hds.gui.kicad_import_dialog")
+DEVICE_WINDOW = "hds.gui.device_window"
 # the longest module of the split, in lines (cli.py had 2,866 lines and dialogs.py 2,320)
 MAX_SPLIT_LINES = 900
 
@@ -597,7 +619,32 @@ def test_each_dialog_module_is_built_on_the_base_only() -> None:
         assert not other, f"{name} imports {sorted(other)}: move the shared part to the base"
 
 
-@pytest.mark.parametrize("name", ["hds.cli", CLI_BASE, *CLI_COMMANDS, DIALOG_BASE, *DIALOG_MODULES])
+def test_each_device_window_module_is_built_on_the_base_only() -> None:
+    family = {DEVICE_BASE, *DEVICE_PAGES, DEVICE_WINDOW}
+    assert not _imports(DEVICE_BASE) & family, "the base imports no device window module"
+    for name in DEVICE_PAGES:
+        got = _imports(name) & family
+        assert got == {DEVICE_BASE}, f"{name} imports {sorted(got - {DEVICE_BASE})}"
+    assert _imports(DEVICE_WINDOW) & family == {DEVICE_BASE, *DEVICE_PAGES}
+    users = {n for n in MODULES if _imports(n) & {DEVICE_BASE, *DEVICE_PAGES}} - family
+    assert not {n for n in users if n.startswith("hds.")} - {"hds.gui.device_window"}, users
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "hds.cli",
+        CLI_BASE,
+        *CLI_COMMANDS,
+        DIALOG_BASE,
+        *DIALOG_MODULES,
+        DEVICE_BASE,
+        *DEVICE_PAGES,
+        DEVICE_WINDOW,
+        "hds.gui.block_canvas_items",
+        *(m for m, _ in BLOCK_CANVAS_LAYERS),
+    ],
+)
 def test_no_module_of_the_split_is_too_long(name: str) -> None:
     size = len(MODULES[name].read_text(encoding="utf-8").splitlines())
     assert size <= MAX_SPLIT_LINES, f"{name} has {size} lines: split it"
@@ -658,8 +705,8 @@ def test_python_m_hds_cli_runs_the_command_line() -> None:
 # only modules before it in its chain (so the first, the base, imports none of the package), the
 # package itself only re-exports their public names, and no module is longer than the split
 # limit. R108 split config.py (2,359 lines) and ods/verify.py (2,124) the same way, R120
-# ods/layout53.py (2,062), ods/verify53.py (1,894) and ods/plan.py (1,796), and R132 blocks.py
-# (1,695).
+# ods/layout53.py (2,062), ods/verify53.py (1,894) and ods/plan.py (1,796), R132 blocks.py
+# (1,695) and R137 vocabulary.py (1,552).
 SPLIT_PACKAGES = {
     "hds.block_outputs": (
         "base",
@@ -686,6 +733,7 @@ SPLIT_PACKAGES = {
     ),
     "hds.ods.verify53": ("base", "ends_and_labels", "harness_rows", "cover_notes"),
     "hds.blocks": ("base", "items", "structure", "problems", "model", "files"),
+    "hds.vocabulary": ("base", "reading", "writing", "edits"),
 }
 SPLIT_MODULES = [f"{p}.{m}" for p, chain in SPLIT_PACKAGES.items() for m in chain]
 

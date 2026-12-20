@@ -71,7 +71,8 @@ from hds.connection_list import ViewCache
 from hds.files import FileLock, disk_message
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
+from hds.gui.block_canvas import BlockCanvas
+from hds.gui.block_canvas_items import kind_of, name_of
 from hds.gui.block_highlight import (
     CHANGED,
     LINK_KINDS,

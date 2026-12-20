@@ -23,8 +23,9 @@ from shiboken6 import isValid
 
 from hds.blocks import FILE_NAME
 from hds.gui import strings as S
-from hds.gui.device_window import DeviceWindow, NewDeviceDialog
+from hds.gui.device_window import DeviceWindow
 from hds.gui.main_window import MainWindow
+from hds.gui.new_device_dialog import NewDeviceDialog
 from hds.library import find_device, load_library
 
 FLATSAT = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "flatsat"

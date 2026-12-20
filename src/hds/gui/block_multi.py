@@ -43,7 +43,7 @@ from hds.blocks import (
     reqs_from_text,
 )
 from hds.gui import strings as S
-from hds.gui.block_canvas import kind_of, name_of
+from hds.gui.block_canvas_items import kind_of, name_of
 from hds.gui.block_fields import FieldRows, ReqCompleter, TypeBox, unknown_reqs_text
 from hds.gui.dialogs import note_label
 from hds.vocabulary import FieldDef

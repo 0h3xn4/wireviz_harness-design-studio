@@ -29,7 +29,7 @@ from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog
 from hds.gui.check_dialog import CheckDialog, WaiveDialog
 from hds.gui.commands import DocStore
 from hds.gui.config_dialog import ConfigDialog
-from hds.gui.device_window import DeviceWindow, KicadImportDialog, NewDeviceDialog
+from hds.gui.device_window import DeviceWindow
 from hds.gui.dialogs import GETTING_STARTED, Dialog, TextDialog, about_text
 from hds.gui.edit_dialogs import (
     ConnectDialog,
@@ -42,8 +42,10 @@ from hds.gui.edit_dialogs import (
 from hds.gui.export_dialog import ExportDialog
 from hds.gui.icd_dialog import IcdDialog
 from hds.gui.inspector_widgets import ElidedButton
+from hds.gui.kicad_import_dialog import KicadImportDialog
 from hds.gui.library_window import LibraryWindow
 from hds.gui.main_window import MainWindow
+from hds.gui.new_device_dialog import NewDeviceDialog
 from hds.gui.pin_table import PinTableDialog
 from hds.gui.report_dialog import ProjectReportDialog
 from hds.library import (
