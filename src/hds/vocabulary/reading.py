@@ -28,6 +28,7 @@ from hds.vocabulary.base import (
     INTERFACE_TYPE_KEYS,
     JOINT_PREFIX,
     JOINT_PREFIX_PATTERN,
+    KIND_KEYS,
     KIND_PATTERN,
     MAX_WIDTH,
     NAME_PATTERN,
@@ -286,12 +287,14 @@ def _interface_type(
     )
 
 
-def _named(data: Mapping[str, Any], name: str, shipped: tuple[Named, ...]) -> tuple[Named, ...]:
+def _named(
+    data: Mapping[str, Any], name: str, shipped: tuple[Named, ...], keys: tuple[str, ...]
+) -> tuple[Named, ...]:
     out = {n.key: n for n in shipped}
     for key, entry in _section(data, name).items():
         path = f"{TYPES_FILE}: {name}.{key}"
         k = check_name(path, key, kind=True)
-        e = _object(path, entry, NAMED_KEYS)
+        e = _object(path, entry, keys)
         base = out.get(k) or Named(k, k)
         out[k] = replace(
             base,
@@ -385,9 +388,9 @@ def from_dict(raw: object, source: Path | None = None) -> Types:
         lines[it.key] = it
     out = Types(
         tuple(blocks.values()),
-        _named(data, "models", SHIPPED_MODELS),
+        _named(data, "models", SHIPPED_MODELS, NAMED_KEYS),
         tuple(lines.values()),
-        _named(data, "harness_kinds", SHIPPED_KINDS),
+        _named(data, "harness_kinds", SHIPPED_KINDS, KIND_KEYS),
         _terminations(data),
         source,
         colour_codes=_colour_codes(data),

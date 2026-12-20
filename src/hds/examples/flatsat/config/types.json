@@ -26,7 +26,7 @@
     "analog": {"hidden": true}
   },
   "harness_kinds": {
-    "Bench": {"name": "EGSE bench cable"},
+    "Bench": {"name": "EGSE bench cable", "alone_on_box": true},
     "TVAC": {"hidden": true}
   },
   "terminations": {

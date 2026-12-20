@@ -178,21 +178,24 @@ def rename(types: Types, section: str, old: str, new: str) -> Types:
 
 def with_alone_on_box(types: Types, kind: str, alone: bool) -> Types:
     """The types with the harness kind `kind` marked as taking a box connector alone or not
-    (roadmap R141, `Types.alone_on_box`): on its `harness_kinds` entry when it has one, else on
-    its model entry. A value that the kind has without it (true for a model, false for another
-    kind) is not written, so the file keeps only the team's own choices."""
+    (roadmap R141, `Types.alone_on_box`), on its `harness_kinds` entry. A model without one
+    gets one (with the text of the kind as the tool shows it, "PFM harness"). A value that the
+    kind has by default (true for a model, false for another kind) is not written, so the file
+    keeps only the team's own choices."""
     if kind not in types.kind_keys():
         raise TypesError(
             f"{kind}: the project has no harness kind of that name (the kinds are "
             f"{', '.join(types.kind_keys())})."
         )
+    value = None if alone == (types.model(kind) is not None) else alone
     own = item(types, "harness_kinds", kind)
     if isinstance(own, Named):
-        value = None if alone == types.model_alone_on_box(kind) else alone
         return put(types, "harness_kinds", replace(own, alone_on_box=value))
-    model = item(types, "models", kind)
-    assert isinstance(model, Named)  # a kind with no entry of its own is a model
-    return put(types, "models", replace(model, alone_on_box=None if alone else False))
+    if value is None:
+        return types  # a model, counted as it is by default
+    shown = types.kind(kind)  # a model with no kind entry: its kind as the tool shows it
+    assert shown is not None
+    return put(types, "harness_kinds", replace(shown, shipped=False, alone_on_box=value))
 
 
 def with_colours(

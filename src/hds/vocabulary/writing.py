@@ -39,6 +39,11 @@ def types_json_schema() -> dict[str, Any]:
     named = {
         "type": "object",
         "additionalProperties": False,
+        "properties": {"name": label, "hidden": hidden},
+    }
+    kind = {
+        "type": "object",
+        "additionalProperties": False,
         "properties": {
             "name": label,
             "hidden": hidden,
@@ -46,7 +51,7 @@ def types_json_schema() -> dict[str, Any]:
                 "type": "boolean",
                 "description": "true: its harnesses take a box connector alone, so two of them "
                 "on one box connector give box-connector-shared; default true for a model, "
-                "false for another kind. The entry under harness_kinds wins over the model.",
+                "false for another kind.",
             },
         },
     }
@@ -147,7 +152,7 @@ def types_json_schema() -> dict[str, Any]:
             "harness_kinds": {
                 "type": "object",
                 "propertyNames": {"pattern": KIND_PATTERN},
-                "additionalProperties": named,
+                "additionalProperties": kind,
             },
             JOINT_PREFIX: {
                 "type": "string",

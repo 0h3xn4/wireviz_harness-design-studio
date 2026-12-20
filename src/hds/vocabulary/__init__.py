@@ -68,12 +68,12 @@ names and can rename, recolour or hide the shipped ones:
 - Every model is a harness kind too; `harness_kinds` adds kinds that are no model (a test
   harness). A kind is also a folder name (`config/kinds/<KIND>/`), so it has none of
   `/ \\ : * ? " < > |` and does not start with a dot.
-- `alone_on_box` (roadmap R141) on a harness kind (or a model) says whether its harnesses take a
+- `alone_on_box` (roadmap R141) on a harness kind says whether its harnesses take a
   box connector alone: two harnesses of such a kind that name one box connector give the warning
   `box-connector-shared`. Default: `true` for a model (an FM harness), `false` for another kind
   (a test harness that is mated one at a time). A team that plans its bench cables as a fixed
   set-up sets `true` on its *Bench* kind; a team that mates its FM harnesses one at a time sets
-  `false` on `FM`. The entry of the kind wins over that of its model.
+  `false` on the kind `FM` (an entry under `harness_kinds` with the key of a model).
 - A pin termination (sidecar `pins.<connector>.<pin>.termination`) with `crimped: true` (the
   default for a new one) is crimped: the harness plan shows the crimp tool of the contact part
   (`parts.json`); `false` (as `solder`) needs no crimp tool.
@@ -119,6 +119,7 @@ from hds.vocabulary.base import (
     INTERFACE_TYPE_KEYS,
     JOINT_PREFIX,
     JOINT_PREFIX_PATTERN,
+    KIND_KEYS,
     KIND_PATTERN,
     MAX_WIDTH,
     MIL_STD_681,
@@ -214,6 +215,7 @@ __all__ = [
     "Item",
     "JOINT_PREFIX",
     "JOINT_PREFIX_PATTERN",
+    "KIND_KEYS",
     "KIND_PATTERN",
     "MAX_WIDTH",
     "MIL_STD_681",

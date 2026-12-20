@@ -47,7 +47,8 @@ FIELD_KINDS = (TEXT, NUMBER)
 # Whether the harnesses of a kind take a box connector alone (roadmap R141, HF5-28): two of the
 # kind on one box connector give `box-connector-shared`. Default: a model does, another kind not.
 ALONE_ON_BOX = "alone_on_box"
-NAMED_KEYS = ("name", "hidden", ALONE_ON_BOX)  # a model or a harness kind
+NAMED_KEYS = ("name", "hidden")  # a model
+KIND_KEYS = (*NAMED_KEYS, ALONE_ON_BOX)  # a harness kind
 TERMINATION_KEYS = ("name", "crimped", "hidden")
 COLOUR_CODE_KEYS = ("name", "colours", "source", "hidden")  # a pigtail colour code (R94)
 # A WireViz colour code: one or more colours of two capital letters (`BK`, `WHBKBN`).
@@ -152,8 +153,9 @@ class InterfaceType:
 @dataclass(frozen=True)
 class Named:
     """A model or a harness kind: the value of the file and the text a person reads.
-    `alone_on_box` (roadmap R141) is the team's word on whether its harnesses take a box
-    connector alone (None: not said, the default holds; `Types.alone_on_box`)."""
+    `alone_on_box` (roadmap R141, a harness kind only) is the team's word on whether its
+    harnesses take a box connector alone (None: not said, the default holds;
+    `Types.alone_on_box`)."""
 
     key: str
     name: str
@@ -349,7 +351,7 @@ class Types:
         keys = {k.key for k in out}
         for m in self.models:
             if m.key not in keys:
-                out.append(Named(m.key, f"{m.name} harness", m.hidden, m.shipped, m.alone_on_box))
+                out.append(Named(m.key, f"{m.name} harness", m.hidden, m.shipped))
                 keys.add(m.key)
         return tuple(out)
 
@@ -359,23 +361,15 @@ class Types:
     def alone_on_box(self, kind: str | None) -> bool:
         """Whether harnesses of the kind `kind` take a box connector alone (roadmap R141), so
         that two of them on one box connector give `box-connector-shared`: as the entry of the
-        kind under `harness_kinds` says, else as the entry of the model says, else true for a
-        model (`FM`, `EM`, a model of `config/types.json`) and false for another kind (a test
-        harness such as `TVAC`) and for no kind."""
+        kind under `harness_kinds` says, else true for a model (`FM`, `EM`, a model of
+        `config/types.json`) and false for another kind (a test harness such as `TVAC`) and for
+        no kind."""
         if kind is None:
             return False
         own = next((k for k in self.own_kinds if k.key == kind), None)
         if own is not None and own.alone_on_box is not None:
             return own.alone_on_box
-        return self.model_alone_on_box(kind)
-
-    def model_alone_on_box(self, kind: str) -> bool:
-        """`alone_on_box` of the kind without its `harness_kinds` entry: as the model entry
-        says, else whether it is a model."""
-        m = self.model(kind)
-        if m is None:
-            return False
-        return True if m.alone_on_box is None else m.alone_on_box
+        return self.model(kind) is not None
 
     def kind_keys(self) -> tuple[str, ...]:
         return tuple(k.key for k in self.harness_kinds)
@@ -579,9 +573,7 @@ def own_entries(types: Types) -> dict[str, Any]:
             sections["block_types"][t.key] = e
     ship_m = {n.key: n for n in SHIPPED_MODELS}
     for n in types.models:
-        # a model takes a box connector alone unless it says false (R141)
-        alone = False if n.alone_on_box is False else None
-        if (e := _own_named(n, ship_m.get(n.key), alone)) is not None:
+        if (e := _own_named(n, ship_m.get(n.key))) is not None:
             sections["models"][n.key] = e
     ship_l = {t.key: t for t in SHIPPED_INTERFACE_TYPES}
     for it in types.interface_types:
@@ -589,9 +581,9 @@ def own_entries(types: Types) -> dict[str, Any]:
             sections["interface_types"][it.key] = e
     ship_k = {n.key: n for n in SHIPPED_KINDS}
     for n in types.own_kinds:
-        # written when it differs from what the model entry (or no entry) gives (R141)
+        # written when it differs from the default: true for a model, false else (R141)
         alone = n.alone_on_box
-        if alone is not None and alone == types.model_alone_on_box(n.key):
+        if alone is not None and alone == (types.model(n.key) is not None):
             alone = None
         if (e := _own_named(n, ship_k.get(n.key), alone)) is not None:
             sections["harness_kinds"][n.key] = e

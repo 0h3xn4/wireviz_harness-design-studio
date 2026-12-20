@@ -45,8 +45,7 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
                 for b in t.block_types
             ],
             "models": [
-                {"key": m.key, "name": m.name, "alone_on_box": t.model_alone_on_box(m.key),
-                 "shipped": m.shipped, "hidden": m.hidden}
+                {"key": m.key, "name": m.name, "shipped": m.shipped, "hidden": m.hidden}
                 for m in t.models
             ],
             "interface_types": [

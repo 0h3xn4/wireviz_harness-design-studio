@@ -65,29 +65,31 @@ def test_the_column_shows_it_and_an_edit_writes_it(folder: Path, qtbot: object) 
     assert dialog.table.horizontalHeaderItem(2).text() == S.TYPES_ALONE_COLUMN
     cells = _cells(dialog)
     assert cells["FM"] == S.YES and cells["Flatsat"] == S.YES
-    assert cells["Bench"] == S.NO and cells["TVAC"] == S.NO
+    assert cells["Bench"] == S.YES  # the flatsat ticks it
+    assert cells["TVAC"] == S.NO
     dialog.select("Bench")
     old = item(dialog.types, "harness_kinds", "Bench")
     assert isinstance(old, Named)
     from dataclasses import replace
 
+    dialog.ask_entry = lambda _e: replace(old, alone_on_box=False)  # type: ignore[method-assign]
+    assert dialog.edit()  # the default of a kind that is no model: the key goes
+    assert not load_types(folder / "config").alone_on_box("Bench")
+    assert _own(folder)["harness_kinds"]["Bench"] == {"name": "EGSE bench cable"}  # type: ignore[index]
+    assert _cells(dialog)["Bench"] == S.NO
     dialog.ask_entry = lambda _e: replace(old, alone_on_box=True)  # type: ignore[method-assign]
     assert dialog.edit()
-    assert load_types(folder / "config").alone_on_box("Bench")
     assert _own(folder)["harness_kinds"]["Bench"] == {  # type: ignore[index]
         "name": "EGSE bench cable",
         "alone_on_box": True,
     }
     assert _cells(dialog)["Bench"] == S.YES
-    dialog.ask_entry = lambda _e: replace(old, alone_on_box=False)  # type: ignore[method-assign]
-    assert dialog.edit()  # back to the default: the key goes
-    assert _own(folder)["harness_kinds"]["Bench"] == {"name": "EGSE bench cable"}  # type: ignore[index]
 
 
 def test_a_model_kind_without_its_own_entry_is_written_on_the_model(
     folder: Path, qtbot: object
 ) -> None:
-    """EM has a shipped kind entry; a team model PFM has none: unticking it writes the model."""
+    """EM has a shipped kind entry; a team model PFM has none: unticking it gives it one."""
     config = folder / "config" / "types.json"
     data = _own(folder)
     data["models"]["PFM"] = {}  # type: ignore[index]
@@ -100,7 +102,11 @@ def test_a_model_kind_without_its_own_entry_is_written_on_the_model(
 
     dialog.ask_entry = lambda _e: replace(pfm, alone_on_box=False)  # type: ignore[method-assign]
     assert dialog.edit()
-    assert _own(folder)["models"]["PFM"] == {"alone_on_box": False}  # type: ignore[index]
+    assert _own(folder)["models"]["PFM"] == {}  # type: ignore[index]
+    assert _own(folder)["harness_kinds"]["PFM"] == {  # type: ignore[index]
+        "name": "PFM harness",
+        "alone_on_box": False,
+    }
     assert _cells(dialog)["PFM"] == S.NO
 
 
