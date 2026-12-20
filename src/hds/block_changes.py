@@ -223,7 +223,7 @@ def _compare(
         if name in renamed:
             continue  # reported with its new name
         if name in newer:
-            fields = ((key, newer[name], name),)
+            fields: tuple[tuple[str, str, str], ...] = ((key, newer[name], name),)
             out.append(ItemChange(RENAMED, kind, name, fields, about.get(name, "")))
         elif name not in old:
             given = tuple((w, "", v) for w, v in new[name].items() if v)

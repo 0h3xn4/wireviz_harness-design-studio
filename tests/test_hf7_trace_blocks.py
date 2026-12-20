@@ -281,3 +281,74 @@ def test_a_design_change_still_needs_force(w201: Path, capsys: pytest.CaptureFix
     assert item.carried is None and item.guarded
     assert main(["export", "--project", str(w201), "--check"]) == 1
     assert "plan holds 2 written test results: needs --force" in capsys.readouterr().out
+
+
+# ---- HF7-28 -------------------------------------------------------------------------------------
+needs_poppler = pytest.mark.skipif(
+    shutil.which("pdftotext") is None or shutil.which("pdffonts") is None,
+    reason="poppler (pdftotext, pdffonts) is missing",
+)
+
+
+def _contents(data: bytes) -> bytes:
+    """The decompressed content streams of a PDF (the image streams left out)."""
+    import re
+    import zlib
+
+    out = []
+    for m in re.finditer(rb"<< /Length (\d+) /Filter /FlateDecode >>\nstream\n", data):
+        start = m.end()
+        out.append(zlib.decompress(data[start : start + int(m[1])]))
+    return b"\n".join(out)
+
+
+def test_the_review_page_has_an_invisible_text_layer() -> None:
+    """Fails before the fix: the page was one picture with no text."""
+    import zlib
+
+    from hds.block_outputs import TEXT_LAYER, pdf, pdf_page
+    from hds.blocks import FILE_NAME, load_blocks
+
+    diagram = load_blocks(FLATSAT / FILE_NAME)
+    data = pdf(diagram, heading="Project flatsat")
+    content = _contents(data)
+    assert b"BT 3 Tr" in content  # render mode 3: neither filled nor stroked
+    for name in (b"(OBC) Tj", b"(TRX) Tj", b"(RS422 TM/TC) Tj", b"Project flatsat"):
+        assert name in content
+    assert b"/BaseFont /Helvetica /Encoding /WinAnsiEncoding" in data
+    # the picture is the same, pixel for pixel, as the page that is painted
+    page, _ = pdf_page(diagram, heading="Project flatsat  \u00b7  folded: AOCS")
+    rest = data.split(b"/Filter /FlateDecode /Length ", 1)[1]
+    length = int(rest.split(b" ", 1)[0])
+    assert zlib.decompress(rest.split(b"stream\n", 1)[1][:length]) == page.tobytes()
+    assert page.info[TEXT_LAYER][0].text.startswith("Project flatsat")
+
+
+@needs_poppler
+def test_pdftotext_finds_the_names_of_the_review_pdf(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out_dir = tmp_path / "out"
+    assert main(["blocks", "export", str(FLATSAT), "--pdf", "-o", str(out_dir)]) == 0
+    path = out_dir / "system.blocks.pdf"
+    text = subprocess.run(
+        ["pdftotext", str(path), "-"], capture_output=True, text=True, check=True
+    ).stdout
+    for name in ("OBC", "TRX", "CAMERA", "RS422 TM/TC", "Project flatsat"):
+        assert name in text
+    fonts = subprocess.run(["pdffonts", str(path)], capture_output=True, text=True, check=True)
+    assert "Helvetica" in fonts.stdout
+    if shutil.which("pdfinfo"):
+        info = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True, check=True)
+        assert "Pages:           1" in info.stdout and not info.stderr
+
+
+def test_the_overview_pdf_has_the_text_layer_too() -> None:
+    from hds.connection_list import load_views
+    from hds.overview_pdf import overview_pages
+
+    views = [v for name, v in load_views(FLATSAT) if name == "W105.yml"]
+    data, _, _ = overview_pages(views, revision=None)
+    content = _contents(data)
+    assert b"BT 3 Tr" in content
+    assert b"(EX-DS09P-BS [W105:OBC:J3]) Tj" in content and b"(TRX_J2) Tj" in content
