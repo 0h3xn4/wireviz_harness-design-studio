@@ -327,7 +327,8 @@ class DialogCommands(EditCommands):
         config = self.config_dir or Path(folder) / "config"
         old = self.dialogs.get("types")
         if isinstance(old, TypesDialog) and (old.folder, old.config_dir) != (Path(folder), config):
-            old.close()
+            if not old.close():  # a prefix typed for the other folder stays (HF7-07)
+                return old
             del self.dialogs["types"]
 
         def make() -> Dialog:

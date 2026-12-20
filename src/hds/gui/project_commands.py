@@ -168,9 +168,18 @@ class ProjectCommands(FileCommands):
         config = self.dialogs.get("config")  # a value typed and not set yet (HF6-17)
         if isinstance(config, ConfigDialog) and not config.may_close():
             return False
-        # a prefix typed in Types… and a replacement typed in Parts of the project (HF6-17)
+        # a prefix typed in Types… (of the System tab, and of Design > Types… on the Harness tab,
+        # HF7-07) and a replacement typed in Parts of the project (HF6-17); each window once
         editor = self.system.editor
-        for typed in (getattr(editor, "types_dialog", None), self.dialogs.get("project_parts")):
+        windows: list[object] = []
+        for typed in (
+            getattr(editor, "types_dialog", None),
+            self.dialogs.get("types"),
+            self.dialogs.get("project_parts"),
+        ):
+            if typed is not None and all(typed is not w for w in windows):
+                windows.append(typed)
+        for typed in windows:
             may_close = getattr(typed, "may_close", None) if isValid(typed) else None
             if may_close is not None and not may_close():
                 return False
