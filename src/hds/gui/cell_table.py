@@ -28,7 +28,14 @@ from PySide6.QtCore import (
     Qt,
 )
 from PySide6.QtGui import QBrush, QGuiApplication, QKeyEvent, QKeySequence
-from PySide6.QtWidgets import QAbstractItemView, QTableView, QWidget
+from PySide6.QtWidgets import (
+    QAbstractItemDelegate,
+    QAbstractItemView,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+    QTableView,
+    QWidget,
+)
 
 from hds.gui import strings as S
 from hds.gui.theme import current_theme
@@ -187,10 +194,44 @@ class CellModel(QAbstractTableModel):
         return self.on_edit(index.row(), index.column(), text)
 
 
+def editor_name(model: CellModel, row: int, column: int) -> str:
+    """The name of the editor of a cell for a screen reader: its column and its row by the first
+    cell ("Function of Pin 1"); by number when the row has no first cell or the first cell is
+    edited (HF8-32)."""
+    column_title = model.headers[column]
+    key = model.text(row, 0) if 0 <= row < len(model.rows) else ""
+    if column == 0 or not key:
+        return S.CELL_EDITOR_ROW.format(column=column_title, row=row + 1)
+    return S.CELL_EDITOR_NAME.format(column=column_title, row=f"{model.headers[0]} {key}")
+
+
+class _NamedEditors(QStyledItemDelegate):
+    """The cells of a `CellTable` as Qt draws them; each editor gets the name of its cell before
+    it takes the focus (HF8-32: an unnamed edit field was announced)."""
+
+    def __init__(self, model: CellModel, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.cells = model
+
+    def createEditor(
+        self,
+        parent: QWidget,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> QWidget:
+        editor = super().createEditor(parent, option, index)
+        editor.setAccessibleName(editor_name(self.cells, index.row(), index.column()))
+        return editor
+
+
 class CellTable(QTableView):
     """A view of a `CellModel`: Ctrl+V pastes a block at the current cell. With `fit_rows`, the
     size it asks for is the width of all its columns and the height of up to `fit_rows` rows
-    (more rows scroll); with `widest_column` (characters) no column asks for more."""
+    (more rows scroll); with `widest_column` (characters) no column asks for more.
+
+    Each cell editor has the name of its cell. In a table of a form, where Tab leaves the table
+    (A11Y-01), Tab in a cell editor sets the value and closes the editor on its cell, as Enter
+    does; in a sheet (`mark_sheet`, Tab between cells) it opens the next cell (HF8-32)."""
 
     def __init__(
         self,
@@ -208,6 +249,7 @@ class CellTable(QTableView):
         # characters: the widest the table asks to be (a table of many columns scrolls)
         self.widest_table: int | None = None
         self.setModel(model)
+        self.setItemDelegate(_NamedEditors(model, self))
         self.setAccessibleName(name)
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -244,6 +286,22 @@ class CellTable(QTableView):
         height += sum(self.rowHeight(r) for r in range(rows))
         height += self.horizontalScrollBar().sizeHint().height()
         return QSize(max(hint.width(), width), max(hint.height(), height))
+
+    def closeEditor(self, editor: QWidget, hint: QAbstractItemDelegate.EndEditHint) -> None:
+        """Tab in a cell editor of a form table: the value is set (the delegate committed it)
+        and the editor closes on its cell, with the keys in the table; no editor of the next
+        cell opens unasked (HF8-32). In a sheet Tab goes on to the next cell as Qt does."""
+        moves = (
+            QAbstractItemDelegate.EndEditHint.EditNextItem,
+            QAbstractItemDelegate.EndEditHint.EditPreviousItem,
+        )
+        if hint not in moves or self.tabKeyNavigation():
+            super().closeEditor(editor, hint)
+            return
+        had = self.window().focusWidget() is editor  # also while the window is not active
+        super().closeEditor(editor, QAbstractItemDelegate.EndEditHint.NoHint)
+        if had:
+            self.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def paste_text(self, text: str) -> bool:
         """Paste the tab-separated `text` at the current cell. True when the document changed."""

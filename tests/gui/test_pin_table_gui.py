@@ -256,6 +256,38 @@ def test_an_unknown_heading_or_word_changes_nothing(
     assert store.undo_stack.count() == 0
 
 
+def test_two_headings_for_one_column_name_the_column_title(
+    dialog: PinTableDialog, store: DocStore
+) -> None:
+    """HF8-31: the refusal names the column as the table shows it, not its file key."""
+    assert not dialog.paste_with_columns("Pin\tPin label\tPin label\n1\tA_EX\tB_EX\n")
+    text = dialog.outcome.text()
+    assert "Pin label" in text and "signal" not in text
+    assert store.undo_stack.count() == 0
+
+
+def test_tab_in_a_cell_editor_of_the_sheet_opens_the_next_cell_named(
+    dialog: PinTableDialog, store: DocStore
+) -> None:
+    """HF8-32: the Pin table window is a sheet (Tab between cells, A11Y-01): Tab in a cell editor
+    sets the value and opens the next cell, and that editor has the name of its cell."""
+    from PySide6.QtTest import QTest
+
+    table = dialog.table
+    first = dialog.model.index(0, 1)
+    table.setCurrentIndex(first)
+    table.setFocus()
+    QTest.keyClick(table, Qt.Key.Key_F2)
+    editor = table.indexWidget(first)
+    assert editor is not None and editor.accessibleName() == "Pin label of Pin 1"
+    editor.setText("NEW_EX")  # type: ignore[attr-defined]
+    QTest.keyClick(editor, Qt.Key.Key_Tab)
+    QApplication.processEvents()
+    assert dialog.model.text(0, 1) == "NEW_EX"
+    after = table.indexWidget(dialog.model.index(0, 2))
+    assert after is not None and after.accessibleName() == "Function of Pin 1"
+
+
 def test_a_typed_direction_word_is_read_too(dialog: PinTableDialog, store: DocStore) -> None:
     assert _set(dialog, 1, 3, "PWR-RET")
     pin = store.doc.meta.pin("J1", "2")

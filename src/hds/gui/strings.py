@@ -4011,3 +4011,7 @@ CARRY_UNDO_ON_SYSTEM_TAB: Final = (
     "Ctrl+Z here takes back only your own edits; to undo the rename, press Ctrl+Z on the "
     "System tab."
 )
+
+# the name of the editor of a table cell (HF8-32): its column and the row it is in
+CELL_EDITOR_NAME: Final = "{column} of {row}"
+CELL_EDITOR_ROW: Final = "{column}, row {row}"
