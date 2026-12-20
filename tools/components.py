@@ -865,6 +865,10 @@ IO: dict[str, tuple[str, str]] = {
         "`HarnessView`",
         "The rows of Pin matrix, BOM, Budget, Pinout and Labels",
     ),
+    "hds.ods.plan.labels_list": (
+        "`HarnessView`",
+        "The label list for a label printer (`.labels.csv`) from the rows of Labels",
+    ),
     "hds.ods.plan.net_sheets": (
         "`HarnessView`",
         "The nets; the rows of Test, Requirements and Workmanship",

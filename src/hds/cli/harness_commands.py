@@ -256,9 +256,9 @@ def cmd_export(args: argparse.Namespace) -> int:
     if args.all:
         raise UsageError("--all goes with --project only.")
     if args.check:
-        if args.strict or args.force or args.release or args.overview_pdf:
+        if args.strict or args.force or args.release or args.overview_pdf or args.labels:
             raise UsageError(
-                "--check does not go with --strict, --release, --force or --overview-pdf."
+                "--check does not go with --strict, --release, --force, --overview-pdf or --labels."
             )
         return export_check(args)
     view = _view(args, _out)
@@ -273,6 +273,7 @@ def cmd_export(args: argparse.Namespace) -> int:
         pdf=args.pdf,
         paper=_paper(args),
         overview_paper=_paper(args),
+        labels=args.labels,
     )
     if result.refused:
         from hds.ods import written_results
@@ -383,9 +384,12 @@ def export_project(args: argparse.Namespace) -> int:
         raise UsageError("Give a harness file or --project DIR, not both.")
     if args.meta is not None:
         raise UsageError("--meta does not go with --project: each harness has its own sidecar.")
-    if args.check and (args.strict or args.force or args.release or args.all or args.overview_pdf):
+    if args.check and (
+        args.strict or args.force or args.release or args.all or args.overview_pdf or args.labels
+    ):
         raise UsageError(
-            "--check does not go with --strict, --release, --force, --all or --overview-pdf."
+            "--check does not go with --strict, --release, --force, --all, --overview-pdf or "
+            "--labels."
         )
     try:
         listing = list_project(args.project, args.config, args.output)
@@ -407,6 +411,7 @@ def export_project(args: argparse.Namespace) -> int:
             pdf=args.pdf,
             paper=_paper(args),
             overview_paper=_paper(args),
+            labels=args.labels,
         )
         done.append(d)
         (_err if d.failed else _out)(d.line(listing.folder))
@@ -824,6 +829,13 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
         help="also write the connection overview <file>.overview.pdf (one page, A3 unless "
         "--paper: the wires grouped by end pair and role class, the joints, the connector "
         "labels, item numbers and pin faces); the plan names it",
+    )
+    p.add_argument(
+        "--labels",
+        action="store_true",
+        help="also write the label list <file>.labels.csv for a label printer: one row per "
+        "label of the Labels sheet of the plan (Harness, Item, Kind, End, At, Label, Count); "
+        "labels not filled in are left out with a warning",
     )
     p.set_defaults(fn=cmd_export)
 

@@ -435,6 +435,15 @@ def has_overview(item: ProjectItem) -> bool:
     return _last_wrote(item, f"{item.stem}{OVERVIEW_SUFFIX}")
 
 
+def has_labels(item: ProjectItem) -> bool:
+    """True when the last export of the harness wrote its label list (R142): its provenance
+    file lists `<stem>.labels.csv`. `export --project --labels` exports a current harness
+    without one."""
+    from hds.export import LABELS_SUFFIX
+
+    return _last_wrote(item, f"{item.stem}{LABELS_SUFFIX}")
+
+
 def export_item(
     item: ProjectItem,
     *,
@@ -447,18 +456,24 @@ def export_item(
     pdf: bool = False,
     paper: str = "A3",
     overview_paper: str = "A3",
+    labels: bool = False,
 ) -> ItemDone:
     """Export one harness (`hds.export.export_harness`) unless its outputs are current (`every`
     exports it anyway). `force` replaces outputs changed after the last export (a filled-in plan
     is kept as a dated copy). `rules` runs the design rules and the release check of a skipped
     harness too (`--strict`, `--release`). `fresh` reads the harness again (the Workbench: files
     may have changed since the list was made). `overview_pdf`: the connection overview PDF too
-    (R102), on the sheet `overview_paper`; `pdf`, `paper`: also the PDF for print (R91). A
-    current harness whose last export did not make an asked PDF is exported. Never raises for
+    (R102), on the sheet `overview_paper`; `pdf`, `paper`: also the PDF for print (R91);
+    `labels`: also the label list (R142). A current harness whose last export did not make an
+    asked PDF or label list is exported. Never raises for
     one harness: the problem is in `error`."""
     if not item.readable:
         return ItemDone(item, error=f"cannot be read: {'; '.join(item.notes)}")
-    missing = (pdf and not has_pdf(item)) or (overview_pdf and not has_overview(item))
+    missing = (
+        (pdf and not has_pdf(item))
+        or (overview_pdf and not has_overview(item))
+        or (labels and not has_labels(item))
+    )
     if not every and not item.needed and not missing:
         done = ItemDone(item, skipped=True)
         if rules and item.view is not None:
@@ -480,6 +495,7 @@ def export_item(
             pdf=pdf,
             paper=paper,
             overview_paper=overview_paper,
+            labels=labels,
         )
     except Exception as exc:  # one harness that fails does not stop the others
         return ItemDone(item, error=f"failed: {' '.join(str(exc).split())}")
@@ -501,6 +517,7 @@ __all__ = [
     "ProjectItem",
     "ProjectListing",
     "export_item",
+    "has_labels",
     "has_overview",
     "has_pdf",
     "harness_files",

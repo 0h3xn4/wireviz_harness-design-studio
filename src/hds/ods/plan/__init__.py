@@ -145,7 +145,8 @@ The independent check of a written plan is `hds.ods.verify`; it imports nothing 
 The package (roadmap R120, the way of R82 and R108) is a chain of modules, each built only on the
 ones before it: `base` (the words, columns and styles, the cells, leads, open ends, row heights and
 page breaks), `wire_rows` (the connector label and heading, Production, Cut list), `part_sheets`
-(Pin matrix, BOM, Budget, Pinout, Labels), `net_sheets` (the nets, Test, Requirements,
+(Pin matrix, BOM, Budget, Pinout, Labels), `labels_list` (the label list for a label
+printer from the rows of Labels, R142), `net_sheets` (the nets, Test, Requirements,
 Workmanship) and `workbook` (Review, Start here, Provenance and the whole plan). The package only
 re-exports their public names: import from `hds.ods.plan`."""
 
@@ -308,6 +309,13 @@ from hds.ods.plan.base import (
     spliced_end,
     wire_ends,
 )
+from hds.ods.plan.labels_list import (
+    LABEL_LIST_HEAD,
+    LABEL_LIST_SUFFIX,
+    LabelList,
+    label_list,
+    write_label_list,
+)
 from hds.ods.plan.net_sheets import (
     Carried,
     Net,
@@ -322,12 +330,14 @@ from hds.ods.plan.net_sheets import (
     workmanship_body,
 )
 from hds.ods.plan.part_sheets import (
+    LabelRow,
     bom_extra,
     bom_table,
     budget_body,
     contact_parts,
     crimp_tool,
     has_rows,
+    label_rows,
     labels_body,
     matrix_head,
     pin_matrix_body,
@@ -532,6 +542,13 @@ __all__ = [
     "in_mm",
     "known_requirements",
     "labels_body",
+    "LABEL_LIST_HEAD",
+    "LABEL_LIST_SUFFIX",
+    "LabelList",
+    "LabelRow",
+    "label_list",
+    "label_rows",
+    "write_label_list",
     "lead_colour",
     "lead_rows",
     "lead_text",

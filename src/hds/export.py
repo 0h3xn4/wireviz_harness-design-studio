@@ -10,6 +10,7 @@ same checks (AUD-36).
     render_files(yml, out_dir, formats) # the WireViz outputs only (`render`)
     export_harness(..., pdf=True)       # and the drawing as a PDF for print (R91, `PdfRequest`)
     export_harness(..., overview_pdf=True)  # and the connection overview as a PDF (R102)
+    export_harness(..., labels=True)    # and the label list for a label printer (R142)
     drawing_revision(metadata)          # the revision line on the drawing (AUD-12)
     use_local_dot()                     # the full path of Graphviz `dot` for WireViz (AUD-43)
     wireviz_problem()                   # a WireViz that is not the one next to hds (AUD-68)
@@ -48,7 +49,13 @@ plan is kept as `<stem>.results-<date>.ods`.
 The connection overview (roadmap R102, off by default: `export --overview-pdf`, the tick
 *Connection overview (PDF)*) is `<stem>.overview.pdf`, written by `hds.overview_pdf`; the plan
 names it on its harness sheet. An export without it warns, the same way, when the folder holds
-one of an earlier export."""
+one of an earlier export.
+
+The label list (roadmap R142, off by default: `export --labels`, the tick *Label list (.csv)*) is
+`<stem>.labels.csv`, written by `hds.ods.write_label_list` from the rows of the plan's *Labels*
+sheet, for the software of a label printer. A label that is not filled in is left out of it with
+a warning that names it. An export without it warns, the same way, when the folder holds one of
+an earlier export: printed from, it would put old labels on the harness."""
 
 from __future__ import annotations
 
@@ -68,7 +75,7 @@ from hds.print_sheet import drawing_revision, with_revision_label
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
     from hds.harness_pdf import SheetResult, TitleFrame
-    from hds.ods import PlanCarry
+    from hds.ods import LabelList, PlanCarry
     from hds.overview_pdf import OverviewPdf
 
 # WireViz output formats that `render` passes on, and the file each one writes
@@ -87,8 +94,10 @@ STEP_PLAN = "harness plan"
 STEP_RULES = "design rules"
 STEP_PROVENANCE = "provenance"
 STEP_OVERVIEW = "connection overview"  # only with `overview_pdf` (roadmap R102)
+STEP_LABELS = "label list"  # only with `labels` (roadmap R142)
 STEPS = (STEP_RENDER, STEP_PLAN, STEP_RULES, STEP_PROVENANCE)
 OVERVIEW_SUFFIX = ".overview.pdf"
+LABELS_SUFFIX = ".labels.csv"  # the label list (R142), `hds.ods.LABEL_LIST_SUFFIX`
 
 PDF_SUFFIX = ".pdf"  # the drawing for print (R91)
 OLD_PDF = (
@@ -98,6 +107,10 @@ OLD_PDF = (
 OLD_OVERVIEW = (
     "{name} in {folder} is from an earlier export: it does not show this one. Export with the "
     "connection overview (PDF) again, or delete it before the folder is sent."
+)
+OLD_LABELS = (
+    "{name} in {folder} is from an earlier export: its labels may not be those of this one. "
+    "Export with the label list again, or delete it before labels are printed from it."
 )
 
 
@@ -598,7 +611,8 @@ class ExportResult:
     character its fonts do not hold, an old PDF in the folder. `sub_version`: the version of the
     latest change of the register (R110), which the PDF title frame prints beside the revision;
     None when the register is empty. `overview`: the connection overview PDF
-    (`overview_pdf`, R102), None without it."""
+    (`overview_pdf`, R102), None without it. `labels`: the label list (`labels`, R142), None
+    without it; the labels it leaves out (not filled in) are a warning in `warnings`."""
 
     folder: Path
     stem: str
@@ -624,6 +638,7 @@ class ExportResult:
     pdf_notes: list[str] = field(default_factory=list)
     sub_version: str | None = None
     overview: OverviewPdf | None = None
+    labels: LabelList | None = None
     unnamed_overview: str = ""  # the overview PDF written beside a kept plan that does not name it
 
     @property
@@ -678,6 +693,7 @@ def export_harness(
     pdf: bool = False,
     paper: str = "A3",
     overview_paper: str = "A3",
+    labels: bool = False,
 ) -> ExportResult:
     """Export the harness `yml` (with its sidecar `meta`, default next to it, and the config
     folder) into `out_dir`: the WireViz outputs, the harness plan, the rule report and the
@@ -690,7 +706,8 @@ def export_harness(
     `failed`; the others are made. `progress` is called with the name of each step before it
     runs (from the thread of the export). `pdf` also writes `<stem>.pdf` on the sheet `paper`
     (`hds.harness_pdf.SHEETS`, R91), and the overview on the sheet `overview_paper` (one of
-    the same, VIS4-07: `export --overview-pdf --paper`). Raises HarnessError (and the errors of
+    the same, VIS4-07: `export --overview-pdf --paper`). `labels` also writes the label list
+    `<stem>.labels.csv` (R142) after the plan. Raises HarnessError (and the errors of
     the sidecar and the config) when the harness cannot be read."""
     from hds.adapter import load_harness
     from hds.provenance import (
@@ -844,6 +861,16 @@ def export_harness(
         result.overview = write_overview_pdf([view], path, overview_paper)
         return [result.overview.path]
 
+    def label_list() -> list[Path]:
+        from hds.ods import write_label_list
+
+        path = out_dir / f"{stem}{LABELS_SUFFIX}"
+        result.labels = write_label_list(view, path)
+        note = result.labels.note(path.name)
+        if note:
+            result.warnings.append(note)
+        return [path]
+
     def provenance() -> list[Path]:
         checks = Checks(plan_status, tuple(result.plan_problems), result.rules)
         return [write_provenance(view, out_dir, result.outputs, checks, before)]
@@ -862,6 +889,10 @@ def export_harness(
             if not names_overview(out_dir / f"{stem}.ods", file):
                 result.unnamed_overview = file
     register_check()
+    if labels:
+        step(STEP_LABELS, label_list)
+    elif (out_dir / f"{stem}{LABELS_SUFFIX}").is_file():
+        result.warnings.append(OLD_LABELS.format(name=f"{stem}{LABELS_SUFFIX}", folder=out_dir))
     step(STEP_RULES, rules)
     step(STEP_PROVENANCE, provenance)
     return result
@@ -871,7 +902,10 @@ __all__ = [
     "DEFAULT_FORMATS",
     "RENDER_FORMATS",
     "NO_REVISION",
+    "OLD_LABELS",
     "OLD_OVERVIEW",
+    "LABELS_SUFFIX",
+    "STEP_LABELS",
     "OLD_PDF",
     "OVERVIEW_SUFFIX",
     "PDF_SUFFIX",
