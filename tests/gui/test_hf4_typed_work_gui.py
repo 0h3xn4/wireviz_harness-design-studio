@@ -12,9 +12,13 @@ from __future__ import annotations
 
 import json
 import shutil
+import warnings
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
+from conftest import make_active  # the conftest of tests/gui (its folder is on sys.path)
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit
@@ -29,6 +33,16 @@ from hds.library import find_device, load_library
 FLATSAT = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "flatsat"
 
 
+_BOT: list[Any] = []  # the qtbot of the running test, for `_type`
+
+
+@pytest.fixture(autouse=True)
+def _bot(qtbot: Any) -> Iterator[None]:
+    _BOT[:] = [qtbot]
+    yield
+    _BOT.clear()
+
+
 @pytest.fixture
 def fs(tmp_path: Path) -> Path:
     folder = tmp_path / "fs"
@@ -37,12 +51,18 @@ def fs(tmp_path: Path) -> Path:
 
 
 def _type(field: QLineEdit, text: str) -> None:
-    field.window().activateWindow()
+    """Type `text` into `field` with no Enter and no Tab, and leave it being typed.
+
+    The window is made active right before, and no event loop turns after the keys: on Windows
+    a parallel test process may take the foreground in an event loop turn, and the focus out of
+    the field then ends the typing (`editingFinished`, as a Tab does), so that nothing is left
+    for the close or the open to take (2026-12-19, once on master). The caller closes or opens
+    with no `processEvents` between."""
+    make_active(_BOT[0], field)
     field.setFocus()
-    QApplication.processEvents()
+    assert field.hasFocus()
     field.selectAll()
     QTest.keyClicks(field, text)
-    QApplication.processEvents()
 
 
 def _type_reqs(window: MainWindow, fs: Path, text: str) -> None:
@@ -90,6 +110,28 @@ def test_a_refused_value_keeps_the_window_and_says_why(
     other = fs.parent / "other"
     shutil.copytree(FLATSAT, other)
     _type(window.system.editor.properties.if_reqs, "REQ-A, REQ-A")  # type: ignore[union-attr]
+    assert not window.open_project(other)
+    assert window.system.folder == fs.resolve()
+
+
+def test_typing_starts_in_the_active_window_also_after_another_program_took_it(
+    window: MainWindow, fs: Path
+) -> None:
+    """`_type` types into a field that has the focus of the active window, also when another
+    program (a parallel test process on Windows) had the foreground."""
+    assert window.open_project(fs)
+    editor = window.system.editor
+    assert editor is not None
+    editor.canvas.select(["interface:IF-5"])
+    QApplication.processEvents()
+    with warnings.catch_warnings():  # deprecated for programs; here it stands in another program
+        warnings.simplefilter("ignore", DeprecationWarning)
+        QApplication.setActiveWindow(None)
+    _type(editor.properties.if_reqs, "REQ-A, REQ-A")
+    assert QApplication.focusWidget() is editor.properties.if_reqs
+    assert editor.properties.if_reqs.isModified()  # still being typed: the open takes it
+    other = fs.parent / "other"
+    shutil.copytree(FLATSAT, other)
     assert not window.open_project(other)
     assert window.system.folder == fs.resolve()
 

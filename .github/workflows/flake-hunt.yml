@@ -1,0 +1,51 @@
+name: flake-hunt
+# TEMPORARY probe (removed before the PR): old vs new focus tests under parallel load on Windows.
+on:
+  push:
+    branches: [claude/project-thread-jnsytf]
+permissions:
+  contents: read
+jobs:
+  hunt:
+    name: hunt (${{ matrix.os }}, ${{ matrix.which }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        which: [old, new]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      QT_QPA_PLATFORM: windows
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Graphviz (Windows)
+        shell: pwsh
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Screen
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[dev,gui]" pytest-repeat
+      - name: Rounds
+        run: |
+          if [ "${{ matrix.which }}" = old ]; then
+            files="tests/gui/test_zz_old_a11y_focus.py tests/gui/test_zz_old_hf4_typed.py"
+          else
+            files="tests/gui/test_a11y_keyboard_focus.py tests/gui/test_hf4_typed_work_gui.py"
+          fi
+          python -m pytest -n 4 --count 16 -p no:randomly -q $files 2>&1 | tee out.txt | tail -40 || true
+          grep -E "passed|failed" out.txt | tail -1
+          grep -E "^FAILED" out.txt | sed 's/\[.*//' | sort | uniq -c || true
