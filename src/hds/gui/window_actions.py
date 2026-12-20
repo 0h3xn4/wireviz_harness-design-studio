@@ -229,6 +229,9 @@ class WindowActions(DialogCommands):
             act = a(key, slot, keys)
             act.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             self.canvas.addAction(act)
+            # the connection overview: Copy copies, Cut and Paste say why they change nothing
+            # there (HF7-08), the same line as the menu
+            self.overview.addAction(act)
             self.system.addAction(act)  # the block diagram of the System tab
         a("find", self.show_find, sk.Find)
         a("find_command", self.show_command_search, "Ctrl+Shift+P")

@@ -139,6 +139,7 @@ from hds.meta import (
     ConnectorMeta,
     FieldValue,
     HarnessMeta,
+    MetaError,
     PinMeta,
     WireMeta,
     field_value,
@@ -327,6 +328,17 @@ def _record(cls: Any, path: str, old: Any, key: str, value: Any) -> Any:
     else:
         raw[key] = value
     return cls.read(path, raw)
+
+
+# the place of a value in the sidecar file in front of a `MetaError` (`connectors.J1.rows: `,
+# `wires.W1.2.strip_b_mm: `, `harness.kind: `): no word for people in the Inspector (HF7-18)
+_META_PATH = re.compile(r"^(?:harness|connectors|pins|wires)(?:\.[^:]+)?: ")
+
+
+def without_path(message: str) -> str:
+    """`message` of a `MetaError` without the sidecar path in front (`connectors.J1.rows: give
+    …` becomes `give …`); another message stays as it is."""
+    return _META_PATH.sub("", message, count=1)
 
 
 def set_connector_meta(doc: HarnessDoc, cid: str, key: str, value: Any) -> None:
@@ -1593,7 +1605,10 @@ class Inspector(QWidget):
                 return [wire_id(*doc.move_wire(t[1], int(t[2]), new)) for t in targets]
             value = spec.value(text)
             for t in targets:
-                _EDITS[kind](doc, t, key, value)
+                try:
+                    _EDITS[kind](doc, t, key, value)
+                except MetaError as exc:  # the status line names the field already (HF7-18)
+                    raise MetaError(without_path(str(exc))) from None
             return True
 
         cables = sorted({t[1] for t in targets}) if kind == "wire" else []

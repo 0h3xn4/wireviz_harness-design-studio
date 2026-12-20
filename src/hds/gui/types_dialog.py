@@ -818,10 +818,9 @@ class TypesDialog(Dialog):
         except TypesError as exc:
             self.outcome.setText(S.TYPES_REFUSED.format(error=exc))
             return False
-        done = self._run(self._change(types))
-        if not done:
-            self._show_prefix(self.joint_prefix, self.types.joint_prefix)
-        return done
+        # a cancelled or refused change keeps the typed text, so closing still asks about it;
+        # a done Set shows the file value (reload), as a Discard does (HF7-16)
+        return self._run(self._change(types))
 
     def set_splice_prefix(self, text: str | None = None) -> bool:
         """**Set prefix** of splices: the first letters of the name of a new splice
@@ -832,10 +831,9 @@ class TypesDialog(Dialog):
         except TypesError as exc:
             self.outcome.setText(S.TYPES_REFUSED.format(error=exc))
             return False
-        done = self._run(self._change(types))
-        if not done:
-            self._show_prefix(self.splice_prefix, self.types.splice_prefix)
-        return done
+        # a cancelled or refused change keeps the typed text, so closing still asks about it;
+        # a done Set shows the file value (reload), as a Discard does (HF7-16)
+        return self._run(self._change(types))
 
     def _prefix_row(
         self, grid: QGridLayout, row: int, label: str, tip: str, apply: Callable[[], bool]
