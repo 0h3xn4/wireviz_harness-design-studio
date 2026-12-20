@@ -36,7 +36,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from hds.export import OVERVIEW_SUFFIX, ExportResult, export_harness
+from hds.export import (
+    KEPT_PLAN_NO_OVERVIEW,
+    OVERVIEW_SUFFIX,
+    ExportResult,
+    export_harness,
+    names_overview,
+)
 from hds.ods import outputs_folder, plan_path, written_results
 from hds.project_status import (
     CONFIG_FOLDER,
@@ -57,9 +63,6 @@ if TYPE_CHECKING:
 
 #: the state of a harness that cannot be read (its outputs are not looked at)
 CANNOT_READ = "cannot be read"
-#: the end of the result line of a harness whose filled plan stayed as it was while the export
-#: added the connection overview: the kept plan does not name it (HF8-24)
-KEPT_PLAN_NO_OVERVIEW = "the filled plan was kept as it is and does not name the overview {file}"
 
 
 @dataclass(frozen=True)
@@ -310,21 +313,6 @@ def _carried(view: HarnessView, out_dir: Path) -> tuple[int | None, int, str, bo
     return carry.written, carry.typed, carry.left_text(), False
 
 
-def names_overview(plan: Path, file: str) -> bool:
-    """True when the plan `plan` names the connection overview `file` (the line `Connection
-    overview: <file> ...` of its harness sheet, R102; looked for in every sheet, so that a
-    renamed sheet is found too). False when it does not or cannot be read: a kept plan is then
-    said not to name it (HF8-24)."""
-    from hds.odf_read import OdsError, ods_rows, sheet_names
-
-    try:
-        return any(
-            file in c for name in sheet_names(plan) for _, row in ods_rows(plan, name) for c in row
-        )
-    except (OSError, OdsError):
-        return False
-
-
 def _errors_at_export(out_dir: Path, stem: str) -> int | None:
     try:
         rules = read_provenance(provenance_path(out_dir, stem)).get("rule_check")
@@ -495,12 +483,7 @@ def export_item(
         )
     except Exception as exc:  # one harness that fails does not stop the others
         return ItemDone(item, error=f"failed: {' '.join(str(exc).split())}")
-    done = ItemDone(item, result=result)
-    if result.plan_kept is not None and result.overview is not None:
-        file = result.overview.path.name
-        if not names_overview(plan_path(result.folder, result.stem), file):
-            done.unnamed_overview = file
-    return done
+    return ItemDone(item, result=result, unnamed_overview=result.unnamed_overview)
 
 
 __all__ = [

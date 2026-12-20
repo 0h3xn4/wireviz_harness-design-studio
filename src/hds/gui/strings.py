@@ -1519,6 +1519,11 @@ EXPORT_PLAN_KEPT: Final = (
     "Plan kept: {name} stays as people filled it in ({n} written test result(s)); the harness "
     "did not change since it was made."
 )
+# the kept plan was made without the connection overview written beside it (HF8-24, FU-03)
+EXPORT_PLAN_NO_OVERVIEW: Final = (
+    "The kept plan {name} does not name the connection overview {file}: hand the overview to "
+    "the bench with the plan."
+)
 EXPORT_PLAN_CARRIED: Final = (
     "Plan rewritten for the change register: {name} carries over its {n} written test result(s); "
     "only the change register changed since the last export."

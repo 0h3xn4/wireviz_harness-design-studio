@@ -61,9 +61,11 @@ class AddConnectorDialog(Dialog):
         parent: QWidget | None = None,
         parts: Callable[[], dict[str, dict[str, Any]]] = dict,
         library: Callable[[], Library | None] = lambda: None,
+        refused: Callable[[], bool] = lambda: False,
     ) -> None:
         super().__init__(S.ADD_CONNECTOR_TITLE, parent)
         self.store = store
+        self.refused = refused  # True (and the status bar says why): Add changes nothing now
         self.parts = parts
         self.library = library
         self._entries: dict[str, LibraryEntry] = {}
@@ -264,7 +266,10 @@ class AddConnectorDialog(Dialog):
         return True
 
     def submit(self) -> str | None:
-        """Add the connector. Returns its name, or None (the reason is shown in the dialog)."""
+        """Add the connector. Returns its name, or None (the reason is shown in the dialog, or
+        in the status bar when the connection overview shows: FU-02)."""
+        if self.refused():  # the window was opened on the drawing and stays open (HF8-09)
+            return None
         if not self._picked_text_fits():
             self.note.setText(S.PICK_FROM_LIST.format(text=self.source.currentText().strip()))
             return None
