@@ -123,6 +123,8 @@ def test_two_renamed_blocks_pair_by_their_links() -> None:
             ],
         }
     )
-    new = _edited(_edited(old.rename("A", "A2").rename("B", "B2"), "A2", notes="n"), "B2", notes="m")
+    new = _edited(
+        _edited(old.rename("A", "A2").rename("B", "B2"), "A2", notes="n"), "B2", notes="m"
+    )
     pairs = {(c.change, c.old_name, c.name) for c in compare(FLATSAT, "v1", old, new).of(BLOCK)}
     assert pairs == {(RENAMED, "A", "A2"), (RENAMED, "B", "B2")}

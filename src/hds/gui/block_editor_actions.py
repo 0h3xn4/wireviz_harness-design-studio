@@ -73,6 +73,8 @@ QWIDGETSIZE_MAX = (1 << 24) - 1  # no maximum width (Qt's QWIDGETSIZE_MAX)
 
 ALIGN = "@align"  # the place of the Align submenu in `EditorActions.MENU`
 FOLD = "@fold"  # the place of the Fold submenu (Fold, Unfold, Unfold all; VIS2-11)
+PORT = "@port"  # the place of the Port submenu (Add port…, Edit port…, Remove port; HF8-14)
+LINK = "@link"  # the place of the Link submenu (Straighten link, the redundant pair; HF8-14)
 
 ICONS = {
     "save": "save",
@@ -240,9 +242,11 @@ class EditorActions(DiagramFileCommands):
         a("unfold", lambda: self.unfold()).setEnabled(False)  # a folded frame selected: on
         a("unfold_all", lambda: self.unfold_all())
         a("add_port", lambda: self.add_port()).setEnabled(False)  # one block selected: on
-        a("edit_port", lambda: self.edit_port(*(self.canvas.menu_port or ("", ""))))
-        a("remove_port", lambda: self.remove_port(*(self.canvas.menu_port or ("", ""))))
+        # the port of a right click, else one of the selected block (asked): HF8-14
+        a("edit_port", lambda: self.edit_chosen_port()).setEnabled(False)  # a block with ports
+        a("remove_port", lambda: self.remove_chosen_port()).setEnabled(False)
         a("add_bend", self.add_bend_at_menu)
+        self.canvas.point_actions = [self.actions_["add_bend"]]  # needs a point: mouse only
         a("remove_bend", self.remove_bend_at_menu)
         a("straighten", self.straighten_selected)
         a("redundant_pair", lambda: self.mark_redundant()).setEnabled(False)  # two links: on
@@ -350,9 +354,25 @@ class EditorActions(DiagramFileCommands):
         self.fold_menu.setObjectName("block_menu_fold")
         for key in self.FOLD_MENU:
             self.fold_menu.addAction(self.actions_[key])
+        # the ports of the selected block and the links by keyboard (HF8-14, D10): two
+        # submenus, so that the Diagram menu still fits the height of a laptop screen (VIS2-11)
+        self.port_menu = QMenu(S.BLK_MENU_PORT, self)
+        self.port_menu.setObjectName("block_menu_port")
+        for key in self.PORT_MENU:
+            self.port_menu.addAction(self.actions_[key])
+        self.link_menu = QMenu(S.BLK_MENU_LINK, self)
+        self.link_menu.setObjectName("block_menu_link")
+        for key in self.LINK_MENU:
+            self.link_menu.addAction(self.actions_[key])
 
     #: the Fold submenu of the Diagram menu
     FOLD_MENU: tuple[str, ...] = ("fold", "unfold", "unfold_all")
+
+    #: the Port submenu of the Diagram menu: the ports of the selected block (HF8-14)
+    PORT_MENU: tuple[str, ...] = ("add_port", "edit_port", "remove_port")
+
+    #: the Link submenu of the Diagram menu: what acts on the selected links (HF8-14)
+    LINK_MENU: tuple[str, ...] = ("straighten", "redundant_pair", "unpair")
 
     #: the Align submenu (None: a line between groups)
     ALIGN_MENU: tuple[str | None, ...] = (
@@ -385,6 +405,8 @@ class EditorActions(DiagramFileCommands):
         "keep_selected",
         ALIGN,
         FOLD,
+        PORT,
+        LINK,
         "right_angle",
         None,
         "check",
@@ -394,8 +416,6 @@ class EditorActions(DiagramFileCommands):
         "new_harness",
         "new_harnesses",
         "implement",
-        "redundant_pair",
-        "unpair",
         None,
         "export",
         "export_subsystem",
@@ -465,7 +485,10 @@ class EditorActions(DiagramFileCommands):
         box.activated.emit(index)
 
     def fill_menu(self, menu: QMenu) -> None:
-        """Put the actions of the diagram into `menu` (the Diagram menu of the Workbench)."""
+        """Put the actions of the diagram into `menu` (the Diagram menu of the Workbench). Its
+        entries act on the selection: the port and the bend point of the last right click do
+        not count any more (HF8-14)."""
+        self.canvas.menu_port, self.canvas.menu_bend = None, None
         menu.addMenu(self.add_menu)
         menu.addMenu(self.highlight_menu)
         menu.addMenu(self.show_menu)
@@ -478,6 +501,10 @@ class EditorActions(DiagramFileCommands):
                 menu.addMenu(self.align_menu)
             elif key == FOLD:
                 menu.addMenu(self.fold_menu)
+            elif key == PORT:
+                menu.addMenu(self.port_menu)
+            elif key == LINK:
+                menu.addMenu(self.link_menu)
             else:
                 menu.addAction(self.actions_[key])
 
@@ -644,7 +671,9 @@ class EditorActions(DiagramFileCommands):
         A4 only when the A4 filter was chosen). The file type shown at first is the one of the
         suffix of `start` (VIS3-06: a proposed .pdf with the SVG type let a dialog rewrite it).
         A name typed without a known suffix gets the one of the file type chosen (HF7-13: the
-        A4 PDF filter and `review_board` wrote an SVG)."""
+        A4 PDF filter and `review_board` wrote an SVG). The dialog asked about the name as
+        typed; when the name with its suffix exists, the System tab asks itself (HF8-19, D1:
+        `review1` again replaced the review PDF with no word). None: nothing chosen."""
         name, picked = QFileDialog.getSaveFileName(
             self, title, str(self.folder / start), S.BLK_EXPORT_FILTER, picture_filter(start)
         )
@@ -652,8 +681,25 @@ class EditorActions(DiagramFileCommands):
             return None
         if Path(name).suffix.lower() not in DRAWING_SUFFIXES:
             name += FILTER_SUFFIXES.get(picked, ".svg")
+            if Path(name).exists() and not self.ask_replace_picture(Path(name)):
+                self.show_message(S.BLK_PICTURE_NOT_REPLACED.format(name=Path(name).name))
+                return None
         sheets = {S.BLK_EXPORT_PDF_A3: "A3", S.BLK_EXPORT_PDF_A4: "A4"}
         return name, sheets.get(picked, DEFAULT_PAPER)
+
+    def ask_replace_picture(self, path: Path) -> bool:
+        """HF8-19 (D1): True when the person replaces the picture `path` that no file dialog
+        asked about (its suffix was added after the dialog). The default is Cancel."""
+        box = MessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.BLK_PICTURE_REPLACE_TITLE)
+        box.setText(S.BLK_PICTURE_REPLACE_TEXT.format(name=path.name, folder=path.parent))
+        go = box.addButton(S.REPLACE, QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
 
     def picture_status(self) -> dict[str, LinkStatus] | None:
         """The status for an exported or copied picture: as on the canvas, but without the halo
