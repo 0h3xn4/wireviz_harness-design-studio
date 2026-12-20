@@ -5,7 +5,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -330,13 +331,16 @@ def plan_workbook(
     *,
     register_note: str = "",
     carried: Carried | None = None,
+    cells: Mapping[str, Mapping[tuple[int, int], str]] | None = None,
 ) -> Workbook:
     """The sheets of the plan. `overview`: the file of the connection overview PDF that the
     export writes next to the plan (R102), named on the harness sheet; None for none.
     `register_note`: the warning of the export that the harness changed and its change
     register did not, a row of *Start here* (HF7-01). `carried`: the *Result* and *Checked by*
     of the test rows of the plan that this one replaces, written into its *Test* sheet
-    (`hds.ods.results.carried_results`, HF7-04)."""
+    (`hds.ods.results.carried_results`, HF7-04). `cells`: the other cells that people typed into
+    that plan, sheet -> (row, column) -> text, each written into its cell (`hds.ods.carry`,
+    HF8-08); the open items of *Start here* stay those of the harness."""
     from hds.ods.layout53 import MANUFACTURE_53, front_sheets  # it uses this module
 
     view = snapshot(view)  # each list of the harness once, not once per row
@@ -429,7 +433,28 @@ def plan_workbook(
             provenance_body(view),
         ),
     )  # fmt: skip
-    return Workbook(f"{view.name} harness plan", sheets)
+    return Workbook(f"{view.name} harness plan", with_cells(sheets, cells))
+
+
+def with_cells(
+    sheets: Sequence[Sheet], cells: Mapping[str, Mapping[tuple[int, int], str]] | None
+) -> tuple[Sheet, ...]:
+    """`sheets` with the typed cells `cells` carried over (`hds.ods.carry.PlanCarry.cells`,
+    HF8-08): each keeps the style of the cell of the tool."""
+    if not cells:
+        return tuple(sheets)
+    out = []
+    for sheet in sheets:
+        spots = cells.get(sheet.name)
+        if not spots:
+            out.append(sheet)
+            continue
+        rows = [list(r) for r in sheet.rows]
+        for (r, c), text in spots.items():
+            cell = rows[r][c]
+            rows[r][c] = replace(cell, value=text) if cell is not None else Cell(text, CELL)
+        out.append(replace(sheet, rows=tuple(tuple(r) for r in rows)))
+    return tuple(out)
 
 
 def plan_bytes(
@@ -438,10 +463,12 @@ def plan_bytes(
     *,
     register_note: str = "",
     carried: Carried | None = None,
+    cells: Mapping[str, Mapping[tuple[int, int], str]] | None = None,
 ) -> bytes:
     """The `.ods` bytes of the plan: the same view always gives the same bytes (`overview`,
-    `register_note`, `carried`: see `plan_workbook`)."""
-    return write_ods(plan_workbook(view, overview, register_note=register_note, carried=carried))
+    `register_note`, `carried`, `cells`: see `plan_workbook`)."""
+    book = plan_workbook(view, overview, register_note=register_note, carried=carried, cells=cells)
+    return write_ods(book)
 
 
 def write_plan(
@@ -451,12 +478,13 @@ def write_plan(
     *,
     register_note: str = "",
     carried: Carried | None = None,
+    cells: Mapping[str, Mapping[tuple[int, int], str]] | None = None,
 ) -> Path:
     """Write the harness plan of `view` to `out_path` (an `.ods`) and return the path
-    (`overview`: the file of the connection overview PDF; `register_note`, `carried`: see
-    `plan_workbook`)."""
+    (`overview`: the file of the connection overview PDF; `register_note`, `carried`, `cells`:
+    see `plan_workbook`)."""
     out = Path(out_path)
-    data = plan_bytes(view, overview, register_note=register_note, carried=carried)
+    data = plan_bytes(view, overview, register_note=register_note, carried=carried, cells=cells)
     out.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_bytes(out, data, backup=False)
     return out

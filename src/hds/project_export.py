@@ -68,7 +68,10 @@ class ProjectItem:
     the plan with written results), `errors` the open rule errors of the last export (None: not
     known). `carried`: the written results that an export without `force` keeps in the plan or
     carries over into the plan it writes again (None: it would refuse or there are none; the
-    decision of `hds.export`, HF6-03, HF7-04)."""
+    decision of `hds.export`, HF6-03, HF7-04); `typed` the other typed cells of the plan that it
+    carries over and `left` those it does not carry (`Workmanship F9`, HF8-08).
+    `register_note`: the warning of the export that the harness changed and its change
+    register has no new row, while it stands (also the last of `notes`, HF8-18)."""
 
     yml: Path
     out_dir: Path
@@ -79,6 +82,9 @@ class ProjectItem:
     changed: tuple[str, ...] = ()
     errors: int | None = None
     carried: int | None = None
+    typed: int = 0
+    left: str = ""
+    register_note: str = ""
 
     @property
     def file(self) -> str:
@@ -96,6 +102,21 @@ class ProjectItem:
     def needed(self) -> bool:
         """True when the outputs are not current (the export list ticks it)."""
         return self.readable and self.state != CURRENT
+
+    def plan_note(self, carries: str) -> str:
+        """`plan holds 2 written test results and 1 other typed cell: <carries>; not carried:
+        Workmanship F9`, or `...: needs --force` (`export --project --check`, HF5-18, HF7-04,
+        HF8-08); `carries` says what the export does with them."""
+        held = []
+        if self.filled:
+            held.append(_results(self.filled))
+        if self.typed and not self.guarded:
+            other = "other " if self.filled else ""
+            held.append(f"{self.typed} {other}typed cell{'' if self.typed == 1 else 's'}")
+        text = f"plan holds {' and '.join(held)}: {'needs --force' if self.guarded else carries}"
+        if self.left and not self.guarded:
+            text += f"; not carried: {self.left}"
+        return text
 
     @property
     def guarded(self) -> bool:
@@ -214,6 +235,12 @@ class ProjectListing:
     def needed(self) -> list[ProjectItem]:
         return [i for i in self.items if i.needed]
 
+    def unmoved_note(self) -> str:
+        """` (1 with no new change row: W201.yml)`: the current harnesses whose export warned
+        that the change register has no new row, while it stands (HF8-18); empty for none."""
+        files = [i.file for i in self.items if i.readable and not i.needed and i.register_note]
+        return f" ({len(files)} with no new change row: {', '.join(files)})" if files else ""
+
     def item(self, file: str) -> ProjectItem | None:
         return next((i for i in self.items if i.file == file), None)
 
@@ -249,33 +276,24 @@ class ProjectListing:
 
 
 # ---- listing ------------------------------------------------------------------------------------
-def _state(view: HarnessView, out_dir: Path) -> tuple[str, tuple[str, ...], tuple[str, ...], int]:
-    """The state of the outputs of `view` in `out_dir`, the reasons, the outputs that an export
-    would replace, and the written test results of the plan: the state function of `drc
-    --project` (`hds.project_status.output_state`, HF5-05)."""
-    found = output_state(view, out_dir)
-    return found.state, found.notes, found.changed, found.filled
-
-
-def _carried(view: HarnessView, out_dir: Path) -> int | None:
+def _carried(view: HarnessView, out_dir: Path) -> tuple[int | None, int, str]:
     """The written results that `hds.export.export_harness` without `force` keeps in the plan
     (HF6-03) or carries over into the plan it writes again (HF7-04): the same decision, so the
     list and `export --project --check` never ask for `--force` where the export does not.
-    None when it would refuse (or nothing would be replaced)."""
-    from hds.export import modified_outputs, plan_to_carry, plan_to_keep
-    from hds.provenance import read_quietly
+    None when it would refuse (or nothing would be replaced). Then the other typed cells it
+    carries over and the typed cells it does not carry (HF8-08)."""
+    from hds.export import carries_plan, modified_outputs, plan_to_keep
 
     changed = modified_outputs(out_dir, view.name) if out_dir.is_dir() else []
     if not changed:
-        return None
+        return None, 0, ""
     kept = plan_to_keep(out_dir, view, changed)
     if kept is not None:
-        return kept
-    before = read_quietly(provenance_path(out_dir, view.name))
-    carry = plan_to_carry(out_dir, view, changed, before)
+        return kept, 0, ""
+    carry = carries_plan(out_dir, view)
     if carry is None:
-        return None
-    return sum(1 for result, _ in carry.values() if result)
+        return None, 0, ""
+    return carry.written, carry.typed, carry.left_text()
 
 
 def _errors_at_export(out_dir: Path, stem: str) -> int | None:
@@ -346,18 +364,22 @@ def list_project(
         except (OSError, ValueError) as exc:
             items.append(ProjectItem(p, out_dir, CANNOT_READ, (" ".join(str(exc).split()),)))
             continue
-        state, notes, changed, filled = _state(view, out_dir)
+        found = output_state(view, out_dir)
+        carried, typed, left = _carried(view, out_dir) if found.changed else (None, 0, "")
         items.append(
             ProjectItem(
                 p,
                 out_dir,
-                state,
-                notes,
+                found.state,
+                found.notes,
                 view,
-                filled,
-                changed,
+                found.filled,
+                found.changed,
                 _errors_at_export(out_dir, p.stem),
-                _carried(view, out_dir) if changed else None,
+                carried,
+                typed,
+                left,
+                found.register_note,
             )
         )
     return ProjectListing(root, conf, tuple(items))

@@ -222,8 +222,9 @@ def _config_used(view: HarnessView) -> None:
 
 def export_check(args: argparse.Namespace) -> int:
     """`export --check`: compare the provenance file of the output folder with the inputs as
-    they are now and with the outputs. Writes nothing and does not run WireViz."""
+    they are now and with the outputs, and name the "no new row" warning (HF8-18). Draws nothing."""
     from hds.adapter import config_for
+    from hds.export import check_lines
     from hds.meta import load_meta, meta_path_for
     from hds.provenance import check_outputs, input_files, provenance_path
 
@@ -232,14 +233,14 @@ def export_check(args: argparse.Namespace) -> int:
         raise FileNotFoundError(f"There is no meta file {args.meta}.")
     meta = Path(args.meta) if args.meta is not None else meta_path_for(yml)
     sidecar = load_meta(meta)
-    config = config_for(_config_of(args, _out), sidecar)  # the files of its kind
+    config = config_for(folder := _config_of(args, _out), sidecar)  # the files of its kind
     out_dir = Path(args.output) if args.output else yml.parent
     prov = provenance_path(out_dir, yml.stem)
     if not prov.is_file():
         _out(f"{prov}: there is no provenance file. Export first.")
         return FAIL
     result = check_outputs(prov, input_files(yml, meta, config, meta=sidecar))
-    for line in result.lines():
+    for line in check_lines(result, yml, out_dir, meta, folder, bool(sidecar.changes)):
         _out(line)
     return OK if result.ok else FAIL
 
@@ -351,17 +352,15 @@ def _project_check(listing: Any) -> int:
     HF7-04: the decision of `export`)."""
     for item in listing.items:
         notes = list(item.notes)
-        if item.needed and item.filled:
-            s = "" if item.filled == 1 else "s"
-            what = "needs --force" if item.guarded else CARRIES
-            notes.append(f"plan holds {item.filled} written test result{s}: {what}")
+        if item.needed and (item.filled or item.typed):
+            notes.append(item.plan_note(CARRIES))
         why = f" ({'; '.join(notes)})" if notes else ""
         _out(f"{item.file}: {item.state}{why}")
     n = len(listing.items)
     need = [i.file for i in listing.items if i.needed]
     unreadable = [i.file for i in listing.items if not i.readable]
     if not need and not unreadable:
-        _out(f"All {n} harness(es) are current.")
+        _out(f"All {n} harness(es) are current{listing.unmoved_note()}.")
         return OK
     parts = []
     if need:
@@ -369,7 +368,7 @@ def _project_check(listing: Any) -> int:
     if unreadable:
         parts.append(f"{len(unreadable)} cannot be read: {', '.join(unreadable)}")
     current = n - len(need) - len(unreadable)
-    _out("; ".join(parts) + f". {current} of {n} are current.")
+    _out("; ".join(parts) + f". {current} of {n} are current{listing.unmoved_note()}.")
     return FAIL
 
 

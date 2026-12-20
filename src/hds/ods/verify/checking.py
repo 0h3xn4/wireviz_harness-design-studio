@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from xml.etree.ElementTree import Element
 
@@ -356,8 +356,10 @@ def _check(
     overview: str | None = None,
     register_note: str = "",
     carried: dict[tuple[str, ...], tuple[str, str]] | None = None,
+    cells: Mapping[str, Mapping[tuple[int, int], str]] | None = None,
 ) -> list[str]:
-    view = snapshot(view)  # each list of the harness once, not once per row
+    view = snapshot(view)
+    cells = cells or {}  # each list of the harness once, not once per row
     try:
         data = Path(path).read_bytes()
     except OSError as exc:
@@ -388,6 +390,8 @@ def _check(
     expected = _expected(view, front, names=order, register_note=register_note, carried=carried)
     widths, pages = _pages(content, styles)
     for want_front in front:
+        for (r, c), text in cells.get(want_front.name, {}).items():
+            want_front.set(r, c, text)  # typed into the plan it replaced (HF8-08)
         t = by_name.get(want_front.name)
         if t is not None:
             problems += _check_front(t, want_front, widths, pages)
@@ -396,7 +400,9 @@ def _check(
         if t is None:
             continue
         want = expected[sheet]
-        problems += _check_cells(sheet, t, want.grid(sheet, view.name))
+        grid = want.grid(sheet, view.name)
+        grid.update(cells.get(sheet, {}))  # typed into the plan it replaced (HF8-08)
+        problems += _check_cells(sheet, t, grid)
         problems += _check_search(sheet, t, want)
         if sheet in COLOUR_SHEETS:
             problems += _check_colours(sheet, t, want)
@@ -412,14 +418,16 @@ def verify_plan(
     *,
     register_note: str = "",
     carried: dict[tuple[str, ...], tuple[str, str]] | None = None,
+    cells: Mapping[str, Mapping[tuple[int, int], str]] | None = None,
 ) -> list[str]:
     """The problems of the plan at `path` against `view`, one sentence each; [] when it holds
     exactly what the view says. At most `MAX_MESSAGES` are listed, then a count of the rest.
     `overview`: the file of the connection overview PDF that the plan names (R102);
     `register_note`: the row of *Start here* of an export whose harness changed while its
     change register did not (HF7-01); `carried`: the Result and Checked by that the export
-    carried over from the plan it replaced (HF7-04)."""
-    problems = list(dict.fromkeys(_check(path, view, overview, register_note, carried)))
+    carried over from the plan it replaced (HF7-04); `cells`: the other cells typed into that
+    plan that the export carried over, sheet -> (row, column) -> text (HF8-08)."""
+    problems = list(dict.fromkeys(_check(path, view, overview, register_note, carried, cells)))
     if len(problems) > MAX_MESSAGES:
         rest = len(problems) - MAX_MESSAGES
         problems = [*problems[:MAX_MESSAGES], f"... and {rest} more problem(s)"]

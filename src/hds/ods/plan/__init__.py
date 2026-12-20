@@ -358,6 +358,7 @@ from hds.ods.plan.workbook import (
     searched,
     sources,
     start_body,
+    with_cells,
     with_lead,
     write_plan,
 )
@@ -517,6 +518,7 @@ __all__ = [
     "harness_revisions",
     "register_problems",
     "tool_texts",
+    "with_cells",
     "with_results",
     "crimp_tool",
     "cut_length",

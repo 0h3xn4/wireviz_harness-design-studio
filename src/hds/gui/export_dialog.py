@@ -496,7 +496,21 @@ class ExportDialog(Dialog):
         if result.plan_kept is not None:
             lines.append(S.EXPORT_PLAN_KEPT.format(n=result.plan_kept, name=f"{result.stem}.ods"))
         if result.carried is not None:  # only the change register changed (HF7-04)
-            lines.append(S.EXPORT_PLAN_CARRIED.format(n=result.carried, name=f"{result.stem}.ods"))
+            plan = f"{result.stem}.ods"
+            if result.carried or not result.carried_cells:
+                lines.append(S.EXPORT_PLAN_CARRIED.format(n=result.carried, name=plan))
+            if result.carried_cells:  # the other cells the bench typed (HF8-08)
+                lines.append(
+                    S.EXPORT_PLAN_CARRIED_CELLS.format(
+                        name=plan, n=result.carried_cells, sheets=result.carried_sheets
+                    )
+                )
+            if result.not_carried and result.kept is not None:  # never without a word (HF8-08)
+                lines.append(
+                    S.EXPORT_NOT_CARRIED.format(
+                        n=result.not_carried_count, cells=result.not_carried, copy=result.kept.name
+                    )
+                )
         if result.register_note:  # the harness changed, its change register did not (HF7-01)
             lines.append(result.register_note)
         # the rows of the register that name nothing of the harness and its plan (HF7-05)
