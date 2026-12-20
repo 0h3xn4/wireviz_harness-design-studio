@@ -149,6 +149,32 @@ def test_the_pin_matrix_and_the_pin_table_window_are_sheets(win: MainWindow) -> 
     dialog.close()
 
 
+# ---- HF8-32: Tab in a cell editor of a form table ------------------------------------------------
+def test_tab_in_a_pin_cell_editor_of_the_inspector_sets_and_opens_no_other_editor(
+    win: MainWindow, qtbot: Any
+) -> None:
+    """In a table of a form Tab is no key between cells (A11Y-01): Tab in the cell editor sets
+    the value and closes the editor on its cell, as Enter does and as Tab in the pin editor of
+    the canvas does (R109); the next Tab leaves the table. The editor has a name."""
+    table = win.inspector.findChild(QTableView, "inspector_pin_cells")
+    assert table is not None
+    index = table.model().index(0, 1)  # Pin label of pin 1
+    table.setCurrentIndex(index)
+    QApplication.processEvents()
+    _focus(qtbot, table)
+    QTest.keyClick(table, Qt.Key.Key_F2)
+    editor = table.indexWidget(index)
+    assert editor is not None and editor.accessibleName() == "Pin label of Pin 1"
+    editor.setText("NEW_EX")  # type: ignore[attr-defined]
+    QTest.keyClick(editor, Qt.Key.Key_Tab)
+    QApplication.processEvents()
+    assert table.state() != QTableView.State.EditingState, "Tab opened another cell editor"
+    assert table.indexWidget(table.model().index(0, 2)) is None
+    assert table.currentIndex().row() == 0 and table.currentIndex().column() == 1
+    assert win.focusWidget() is table
+    assert table.model().index(0, 1).data() == "NEW_EX"
+
+
 # ---- A11Y-02: a visible focus mark ---------------------------------------------------------------
 
 
