@@ -136,7 +136,8 @@ def test_the_check_of_the_system_tab_opens_its_part(qtbot: object) -> None:
 def test_the_search_matches_word_starts_and_ranks_the_phrase_first() -> None:
     found = manual.index()
     hits = manual.search("go to", found)
-    assert hits[0].section.anchor == "start-the-workbench"  # where Edit > Go to… is described
+    # the how-to of Edit > Go to… (R124) holds the phrase in its title, so it ranks first
+    assert hits[0].section.anchor == "go-to-a-harness-block-or-requirement"
     can = manual.search("CAN", found)
     assert "CAN" in can[0].section.text.split() or "CAN" in can[0].section.text
     assert can[0].section.title != "Places on the canvas"
