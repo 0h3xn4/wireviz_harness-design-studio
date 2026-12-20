@@ -4085,3 +4085,21 @@ MENU_SEARCH_NONE: Final = 'No entry starts with "{typed}". Enter runs nothing.'
 MENU_SEARCH_GREYED: Final = (
     'No entry to run for "{typed}": {entry} is greyed now. Enter runs nothing.'
 )
+
+# ---- HF8-09: Add, Connect, Split and Group on the connection overview (R-HFF-55) -----------------
+# they change nothing there, as Cut, Paste and Delete (HF7-08): the overview only reads the harness
+OVERVIEW_REFUSED: Final = (
+    "The connection overview changes nothing: hide it (View > Connection overview) to {what} on "
+    "the wire drawing."
+)
+OVERVIEW_REFUSED_WHAT: Final[dict[str, str]] = {
+    "add_connector": "add a connector",
+    "add_splice": "add a splice",
+    "add_solder_joint": "add a solder joint",
+    "connect_signals": "connect by signal names",
+    "connect_pins": "connect pins",
+    "split_wire": "split a wire",
+    "group_cable": "group wires as a cable",
+    "group_bundle": "group wires as a bundle",
+    "ungroup_cable": "ungroup a cable",
+}
