@@ -192,9 +192,10 @@ class HarnessStatus:
         )
 
     def field_cells(self, defs: Sequence[HarnessField]) -> tuple[str, ...]:
-        """The values of the own fields `defs` as cells ("" for no value)."""
+        """The values of the own fields `defs` as cells ("" for no value). A number shows without
+        its unit: the column heading names it (`Mass measured [g]` over `412.5`, R130)."""
         got = dict(self.fields)
-        return tuple(field_text(got.get(f.name), f.unit) for f in defs)
+        return tuple(field_text(got.get(f.name)) for f in defs)
 
     def row(self, defs: Sequence[HarnessField]) -> tuple[str, ...]:
         """The cells of the row with the columns of the own fields `defs` before *Note*."""
