@@ -4145,3 +4145,6 @@ EXPORT_PLAN_CARRIED_CELLS: Final = (
 EXPORT_NOT_CARRIED: Final = (
     "Not carried into the new plan: {n} typed cell(s) ({cells}). They are in the kept copy {copy}."
 )
+# Export project: the Why of a harness whose filled plan an export keeps as it is while the
+# overview is ticked: the plan will not name the overview PDF (HF8-24)
+PEXP_KEPT_NO_OVERVIEW: Final = "its filled plan is kept as it is and will not name the overview"
