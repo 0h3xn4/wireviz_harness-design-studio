@@ -36,6 +36,7 @@ from hds.meta import Meta
 from hds.overview import (
     CLASS_MARKS,
     INSERT_UNKNOWN,
+    JOINT_ENTER,
     JOINT_HEAD,
     LINE_SIZE,
     SUB_GAP,
@@ -182,6 +183,32 @@ def test_a_line_meets_a_joint_without_a_short_step() -> None:
             step = max(ys) - min(ys)
             radius = joints[r.group.a if r.group.a in joints else r.group.b][2]
             assert step == 0 or step >= radius / 2, (name, r.group.text, r.points)
+
+
+@pytest.mark.parametrize("paper", [None, *OVERVIEW_PAPERS])
+def test_a_line_runs_straight_into_a_joint_when_its_box_port_lies_in_the_circle(
+    paper: str | None,
+) -> None:
+    """R130 (VIS5 follow-up): on W201 the `2 x power` line from SAS_OUT stepped 10.5 units up
+    just before splice S1 (radius 12) on every paper of the PDF, because a box port was taken
+    in only when it lay 3 units inside the rim. A box port inside the circle (by more than the
+    width of a line, 1.5 units) now gives a straight line into the joint."""
+    assert JOINT_ENTER <= 1.5
+    for name in ("W201", "W202", "W203"):
+        ov = overview(_flatsat(name))
+        lay = layout(ov, faces=paper is not None, aspect=page_aspect(paper) if paper else None)
+        joints = joint_circles(lay)
+        for r in lay.routes:
+            if not (r.group.a in joints) ^ (r.group.b in joints):
+                continue
+            _cx, cy, radius = joints[r.group.a if r.group.a in joints else r.group.b]
+            box_y = r.points[-1][1] if r.group.a in joints else r.points[0][1]
+            if abs(box_y - cy) <= radius - 1.5:
+                ys = {round(y, 3) for _x, y in r.points}
+                assert len(ys) == 1, (name, paper, r.group.text, r.points)
+        if name == "W201":  # the case of the audit
+            [sas] = [r for r in lay.routes if {r.group.a, r.group.b} == {"SAS_OUT", "S1"}]
+            assert len({round(y, 3) for _x, y in sas.points}) == 1, (paper, sas.points)
 
 
 # ---- VIS4-06 ---------------------------------------------------------------------------------

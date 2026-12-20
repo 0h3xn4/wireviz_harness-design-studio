@@ -31,10 +31,18 @@ The `workbench` files have no prefix, those of a day start with its name (`ait-d
 of each participant, the mean SUS score, and the success rate of each task and of all tasks.
 
 The table of answers has exactly these columns: `participant`, `sus_1` to `sus_10` (each a whole
-number from 1, strongly disagree, to 5, strongly agree) and `task_<id>` for each task (`1` for a
-success, `0` for a failure, empty when the task was not tried). The participant is a code such
-as `P01`, never a name: the kit refuses another form, and it refuses any other column, so that
-no personal data comes into the table.
+number from 1, strongly disagree, to 5, strongly agree, or empty when the participant gave no
+answer) and `task_<id>` for each task (`1` for a success, `0` for a failure, empty when the task
+was not tried). The participant is a code such as `P01`, never a name: the kit refuses another
+form, and it refuses any other column, so that no personal data comes into the table. The cells
+may be separated by commas, semicolons (a spreadsheet in a German locale saves so) or tabs.
+When the columns fit no set, the message gives the columns of the set that the file name asks
+for (`se-day-answers.csv`), else of the set nearest by its columns.
+
+The tasks of every row are scored. The SUS score needs all ten answers: a row with a blank
+answer gets none, the mean is taken over the rows that have one, and a note names each row
+without it and its blank answers (`P01: SUS not scored (sus_4 blank)`), so that no answer is
+made up and no participant is dropped.
 
 The SUS score is the standard formula (Brooke, 1996): an odd statement gives the answer less 1,
 an even statement gives 5 less the answer; the sum times 2.5 gives 0 to 100. The arithmetic is
@@ -187,22 +195,25 @@ AIT_DAY = (
         "W201.yml is open on the Harness tab, as delivered.",
         "W1:3 has the colour BU, the cable W2 is 150 mm (0.15 m) long, and the title shows no "
         "unsaved change.",
-        watch="Whether the participant finds the wire by its signal (Find, the Wires tab) or by "
-        "the canvas; a length typed without its unit; the length of W1 changed instead of W2.",
+        watch="How the participant finds the wire of the signal RTN_SA (Find lists the pins "
+        "SAS_OUT:4 and PCDU_J7:3, the wire is W1:3 from SAS_OUT:4 on the Wires tab, or the "
+        "canvas); the pin's Signal changed instead of the wire's Colour; a length typed without "
+        "its unit; the length of W1 changed instead of W2.",
         title="Change two wires",
     ),
     Task(
         "ait_check",
         "Check the rules",
-        "Check W201 against the rules. Deal with what the rules say about your change, so that "
-        "the harness is ready for release, and save it.",
+        "Check W201 against the rules. Deal with the warning about your change: correct it, or "
+        "accept it with a reason. Then save the harness.",
         "W201.yml is open and saved with W1:3 in BU and W2 at 150 mm.",
         "The participant names the warning wire-colour on W1:3 (BU where colours.json allows BK "
-        "for RTN_*), then waives it with a reason and a name (or corrects the colour), and the "
-        "release line says no blocker; the harness is saved.",
+        "for RTN_*), then waives it with a reason and a name (or corrects the colour): the Check "
+        "window lists it as waived (or no longer), and the harness is saved.",
         more=(("A", "Correct or waive a warning"),),
-        watch="Whether the release line is read; a waiver without a real reason; the harness "
-        "left unsaved after Waive (the message says Not saved yet).",
+        watch="Done said at the release line (Release check: no blocker) with the warning left "
+        "as it is; a waiver without a real reason; the harness left unsaved after Waive (the "
+        "message says Not saved yet).",
         title="Check the changed harness",
     ),
     Task(
@@ -253,12 +264,14 @@ AIT_DAY = (
         "each with its connection overview as a PDF.",
         "The Workbench shows the flatsat copy after the tasks before (W201 and W104 changed and "
         "exported).",
-        "File > Export project… ran with Connection overview (PDF) ticked, and the window then "
-        "says that the outputs of all 14 harnesses are current; each harness has its "
-        "<name>.overview.pdf in out.",
+        "File > Export project… ran with Connection overview (PDF) ticked: out holds a "
+        "<name>.overview.pdf for each of the 14 harnesses (the delivery wrote none), and the "
+        "window then says that the outputs of all 14 harnesses are current. That line alone "
+        "does not count: it is true before the task.",
         part="C",
-        watch="Whether the overview tick is found under the list; a harness left with unsaved "
-        "changes (the window names it); the line above the list read at the end.",
+        watch="Whether the overview tick is found under the list, or done said at the line "
+        "above it (all 14 current) without it; a harness left with unsaved changes (the window "
+        "names it); the line above the list read at the end.",
         title="Export the project for the hand-over",
     ),
     Task(
@@ -291,7 +304,8 @@ SE_DAY = (
         "only.",
         part="C",
         watch="How the participant gets the focus onto the canvas (Ctrl+1, Tab); B typed into a "
-        "field; the subsystem set by the arrow keys or left empty; the moment they reach for the "
+        "field; whether the Subsystem it shows (Avionics, the frame in the middle of the "
+        "maximised window) is read, or an arrow key moves it off; the moment they reach for the "
         "mouse.",
         title="Add a unit",
         lead="To add a unit:",
@@ -305,9 +319,9 @@ SE_DAY = (
         "A link of type data from GPS to OBC named RS422 GPS data is in the diagram, made with "
         "the keyboard only.",
         part="C",
-        watch="How the participant tries to select the second block for Link selected blocks "
-        "(Ctrl+Shift+L); the type of a new link left at another type; the link named or left as "
-        "it came.",
+        watch="How the participant selects the second block for Link selected blocks "
+        "(Ctrl+Shift+L): Ctrl+Space (Diagram > Keep in selection), then Tab; the type of a new "
+        "link left at another type; the link named or left as it came.",
         title="Link the new unit",
         lead="To link two blocks:",
     ),
@@ -357,12 +371,15 @@ SE_DAY = (
         "The diagram was reviewed at the Git tag review-1. Show on the diagram what changed since "
         "then, and name it.",
         "The block diagram of the flatsat copy is on the System tab with the GPS and its link "
-        "added since review-1; the mouse is out of reach.",
-        "Highlight > Changed since… review-1 is on, and the participant names the block GPS and "
-        "the link RS422 GPS data as added; keyboard only.",
+        "added since review-1 and the Notes of TRX changed by the moderator before the session; "
+        "the mouse is out of reach.",
+        "Highlight > Changed since… review-1 is on, and the participant names the block TRX "
+        "(which only the highlight tells), the block GPS and the link RS422 GPS data as the "
+        "outlined (added or changed) items; keyboard only.",
         part="C",
         watch="Whether the tag is picked from the list or typed; blocks drawn faint taken for "
-        "removed; the head line read.",
+        "removed; the head line read (2 blocks and 1 link outlined); TRX missed and only what "
+        "the participant remembers named.",
         title="See what changed since the review",
     ),
     Task(
@@ -390,11 +407,11 @@ AIT_SETUP = (
     "1. In the Workbench, choose **File > Open example…**, select `flatsat/`, click **Choose…**, "
     "select a new empty folder (for example `P01-flatsat`) and click **Copy and open**. Close "
     "the Workbench.",
-    "2. In a terminal in that folder, make the delivery: export every harness with its PDFs, "
-    "commit and tag it:",
+    "2. In a terminal in that folder, make the delivery: export every harness with its PDF for "
+    "print (no connection overview: task 7 asks for it), commit and tag it:",
     "",
     "   ```",
-    "   harness-design-studio export --project . --pdf --overview-pdf -o out",
+    "   harness-design-studio export --project . --pdf -o out",
     "   git init -q",
     "   git add -A",
     '   git -c user.name="Moderator" -c user.email="moderator@example.invalid" commit -q -m '
@@ -423,9 +440,13 @@ SE_SETUP = (
     "   git tag review-1",
     "   ```",
     "",
-    "3. Start the Workbench, clear the list of recent files (right-click a row, **Clear list**), "
-    "click **Block diagram…** and choose the folder: the System tab shows the flatsat. Put the "
-    "mouse out of reach.",
+    "3. Start the Workbench, maximise its window, clear the list of recent files (right-click a "
+    "row, **Clear list**), click **Block diagram…** and choose the folder: the System tab shows "
+    "the flatsat.",
+    "4. Make one change that the participant does not know of (task 6 asks for it): click the "
+    "block TRX, type `S-band transceiver from a new supplier (EXAMPLE)` into its **Notes** in the "
+    "Properties, push Enter (the diagram is saved at once) and click an empty place of the "
+    "canvas. Put the mouse out of reach.",
     "",
     "A task counts as a success only when it was done with the keyboard alone. When the "
     "participant cannot go on without the mouse, note where, write `0`, and let them finish with "
@@ -498,16 +519,37 @@ def columns(tasks: Sequence[Task] = TASKS) -> list[str]:
     ]
 
 
-def kit_of(text: str) -> Kit:
+DELIMITERS = (",", ";", "\t")  # a comma, a semicolon (a German locale saves so), a tab
+
+
+def delimiter_of(text: str) -> str:
+    """The separator of the cells of a table of answers: the one of `DELIMITERS` that the
+    heading row holds most often (a comma when it holds none)."""
+    head = text.lstrip("\ufeff").splitlines()[0] if text.strip() else ""
+    return max(DELIMITERS, key=head.count) if any(d in head for d in DELIMITERS) else ","
+
+
+def kit_of(text: str, name: str = "") -> Kit:
     """The set of tasks of a table of answers (CSV text), found by its columns: those of the
     `answers.csv` that `sheets` wrote for it. Another heading row is refused, with the columns
-    of the set that it comes closest to."""
-    head = next(csv.reader(io.StringIO(text)), [])
+    of the set that the file `name` asks for by its prefix (`se-day-answers.csv`), else of the
+    set that it comes closest to; a heading that shares no column with any set names the
+    answer files of all of them."""
+    head = next(csv.reader(io.StringIO(text.lstrip("\ufeff")), delimiter=delimiter_of(text)), [])
+    head = [h.strip() for h in head]
     for kit in KITS:
         if head == columns(kit.tasks):
             return kit
-    near = max(KITS, key=lambda k: len(set(head) & set(columns(k.tasks))))
     got = ", ".join(head) or "none"
+    named = [k for k in KITS if k.prefix and Path(name).name.startswith(k.prefix)]
+    shared = {k.key: len(set(head) & set(columns(k.tasks))) for k in KITS}
+    near = named[0] if named else max(KITS, key=lambda k: shared[k.key])
+    if not named and len(set(shared.values())) == 1:  # no set comes closer than another
+        files = ", ".join(k.file("answers.csv") for k in KITS)
+        raise KitError(
+            f"the columns are {got}; give exactly the columns of the table of answers of the "
+            f"tasks that you ran ({files}, as `sheets` writes them)"
+        )
     raise KitError(
         f"the columns are {got}; give exactly {', '.join(columns(near.tasks))} "
         f"(the columns of {near.file('answers.csv')}, {near.title})"
@@ -532,11 +574,21 @@ def sus_score(answers: Sequence[int]) -> Fraction:
 @dataclass(frozen=True)
 class Result:
     participant: str
-    sus: Fraction
+    sus: Fraction | None  # None: not all ten answers given (`blank` names the missing ones)
     tasks: dict[str, bool | None]  # task id -> success, failure or not tried
+    blank: tuple[str, ...] = ()  # the SUS columns left blank
+
+    def why_no_sus(self) -> str:
+        """Which SUS answers are blank, in words (`sus_4 blank`, `sus_1 to sus_10 blank`)."""
+        if len(self.blank) == SUS_ITEMS:
+            return f"sus_1 to sus_{SUS_ITEMS} blank"
+        return f"{', '.join(self.blank)} blank"
 
 
-def _answer(row: int, name: str, text: str) -> int:
+def _answer(row: int, name: str, text: str) -> int | None:
+    """A SUS answer: 1 to 5, or None when the cell is blank."""
+    if not text.strip():
+        return None
     if not re.fullmatch(r"[1-5]", text.strip()):
         raise KitError(f"row {row}, {name}: give a whole number from 1 to 5")
     return int(text)
@@ -550,9 +602,12 @@ def _outcome(row: int, name: str, text: str) -> bool | None:
 
 
 def read_answers(text: str, tasks: Sequence[Task] = TASKS) -> list[Result]:
-    """The results of each row of a table of answers (CSV text with a heading row)."""
-    reader = csv.DictReader(io.StringIO(text))
+    """The results of each row of a table of answers (CSV text with a heading row, its cells
+    separated by commas, semicolons or tabs)."""
+    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")), delimiter=delimiter_of(text))
     want = columns(tasks)
+    if reader.fieldnames is not None:
+        reader.fieldnames = [f.strip() for f in reader.fieldnames]
     if reader.fieldnames is None or list(reader.fieldnames) != want:
         got = ", ".join(reader.fieldnames or []) or "none"
         raise KitError(f"the columns are {got}; give exactly {', '.join(want)}")
@@ -569,7 +624,10 @@ def read_answers(text: str, tasks: Sequence[Task] = TASKS) -> list[Result]:
         seen.add(who)
         sus = [_answer(row, f"sus_{n}", rec[f"sus_{n}"]) for n in range(1, SUS_ITEMS + 1)]
         done = {t.id: _outcome(row, f"task_{t.id}", rec[f"task_{t.id}"]) for t in tasks}
-        results.append(Result(who, sus_score(sus), done))
+        blank = tuple(f"sus_{n}" for n, a in enumerate(sus, start=1) if a is None)
+        given = [a for a in sus if a is not None]
+        score = None if blank else sus_score(given)
+        results.append(Result(who, score, done, blank))
     if not results:
         raise KitError("the table holds no answers")
     return results
@@ -580,9 +638,11 @@ def _number(v: Fraction) -> int | float:
 
 
 def summary(results: Sequence[Result], tasks: Sequence[Task] = TASKS) -> dict[str, Any]:
-    """The SUS score of each participant and their mean; the success rate of each task (None
-    when nobody tried it) and of all tasks together."""
-    mean = sum((r.sus for r in results), Fraction(0)) / len(results)
+    """The SUS score of each participant with all ten answers and their mean (None when no
+    row has them), the participants without a SUS score and why; the success rate of each task
+    (None when nobody tried it) and of all tasks together, from every row."""
+    sus = {r.participant: r.sus for r in results if r.sus is not None}
+    mean = sum(sus.values(), Fraction(0)) / len(sus) if sus else None
     per_task: dict[str, Any] = {}
     tried_all = done_all = 0
     for t in tasks:
@@ -594,8 +654,9 @@ def summary(results: Sequence[Result], tasks: Sequence[Task] = TASKS) -> dict[st
         per_task[t.id] = {"tried": len(outcomes), "success": done, "rate": rate}
     return {
         "participants": len(results),
-        "sus": {r.participant: _number(r.sus) for r in results},
-        "sus_mean": _number(mean),
+        "sus": {who: _number(score) for who, score in sus.items()},
+        "sus_mean": None if mean is None else _number(mean),
+        "sus_not_scored": {r.participant: r.why_no_sus() for r in results if r.sus is None},
         "tasks": per_task,
         "success_rate": _number(Fraction(done_all, tried_all)) if tried_all else None,
     }
@@ -607,8 +668,19 @@ def _percent(rate: float | None) -> str:
 
 def summary_text(s: dict[str, Any]) -> str:
     lines = [f"Tasks: {s['kit']}"] if "kit" in s else []
-    lines += [f"Participants: {s['participants']}", f"Mean SUS score: {s['sus_mean']:g}"]
+    lines.append(f"Participants: {s['participants']}")
+    missing = s.get("sus_not_scored", {})
+    if s["sus_mean"] is None:
+        lines.append("Mean SUS score: none (no participant gave all ten answers)")
+    elif missing:
+        lines.append(
+            f"Mean SUS score: {s['sus_mean']:g} ({len(s['sus'])} of {s['participants']} "
+            "participants gave all ten answers)"
+        )
+    else:
+        lines.append(f"Mean SUS score: {s['sus_mean']:g}")
     lines += [f"  {who}: SUS {score:g}" for who, score in s["sus"].items()]
+    lines += [f"  {who}: SUS not scored ({why})" for who, why in missing.items()]
     lines.append(f"Success rate of all tasks: {_percent(s['success_rate'])}")
     for tid, t in s["tasks"].items():
         lines.append(f"  {tid}: {t['success']} of {t['tried']} ({_percent(t['rate'])})")
@@ -715,6 +787,10 @@ def moderator_sheet(guide: str, kit: Kit = WORKBENCH) -> str:
         "Read each statement. The participant answers from 1 (strongly disagree) to 5",
         "(strongly agree). Write the answer into the column `sus_<n>`.",
         "",
+        "A SUS score needs all ten answers. Leave an answer that the participant did not give",
+        "blank, and never make one up: the row then gets no SUS score, its tasks still count,",
+        "and `score` names the row.",
+        "",
         *(f"{n}. {s}" for n, s in enumerate(SUS_STATEMENTS, start=1)),
         "",
     ]
@@ -762,7 +838,7 @@ def main(argv: list[str] | None = None) -> int:
                         print(path)
             return 0
         text = args.answers.read_text(encoding="utf-8-sig")
-        kit = kit_of(text)
+        kit = kit_of(text, args.answers.name)
         result = {"kit": kit.key, **summary(read_answers(text, kit.tasks), kit.tasks)}
     except (KitError, OSError, UnicodeDecodeError) as exc:
         print(f"usability_kit: {exc}", file=sys.stderr)

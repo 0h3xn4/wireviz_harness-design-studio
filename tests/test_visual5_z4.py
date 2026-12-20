@@ -120,6 +120,9 @@ def test_a_mark_stays_as_it_was_where_it_is_large_enough() -> None:
     ov = overview(_view("W101.yml"))
     small = {t.size for _f, t in _marks(overview_drawing(ov))}
     a0, _ = page_drawing(ov, "A0")
-    assert {t.size for _f, t in _marks(a0)} == small  # A0: large enough as it was
+    # A0: large enough as it was, but one step smaller where a mark of that size touched the
+    # rim of the next pin (R130): one size for the face, at most half a unit smaller
+    [size] = {t.size for _f, t in _marks(a0)}
+    assert max(small) - 0.5 <= size <= max(small)
     a4, _ = page_drawing(ov, "A4")
     assert min(t.size for _f, t in _marks(a4)) > max(small)
