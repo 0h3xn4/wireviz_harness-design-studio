@@ -23,8 +23,10 @@ two sheets and without the BOM. This module puts WireViz's own outputs on a fixe
   sidecar label), the part number, the last revision and its date, the latest version of the
   change register and its date (`Sub-Version`, R110; only when the register has a row), the
   kind and the own fields of its kind (R74), the Git revision of the file, the page (`1 of
-  3`), the paper with "print at 100 %" and the height of the smallest text on the page, and
-  the logo and company of the WireViz `metadata.company` (the local picture of the HTML page).
+  3`), the paper with "Print at 100 % (actual size)", the scale of the drawing and the height
+  of the smallest text on the page (VIS6-18; a lower frame on the sheets of a split drawing,
+  VIS6-07), and the logo and company of the WireViz `metadata.company` (the local picture of
+  the HTML page).
 
 It draws nothing of the harness (CLAUDE.md rule 1): the picture and the rows come from WireViz
 (`hds.export.render_files` gets them from `wireviz.parse()`); this module imports no WireViz and
@@ -54,12 +56,14 @@ from pathlib import Path
 
 from PIL import Image
 
-from hds.block_outputs import PdfSheet, pdf_document, pdf_string, text_width_pt, unprintable
+from hds.block_outputs import PdfSheet, pdf_document, pdf_string, unprintable
 from hds.files import atomic_write_bytes
+from hds.pdf_fonts import text_width_pt
 from hds.print_sheet import (
     CELL_MM,
     DEFAULT_SHEET,
     GRAPHVIZ_FONT_PT,
+    LEAST_TEXT_MM,
     OVERLAP_MM,
     PAD_MM,
     SHEETS,
@@ -282,6 +286,7 @@ def _draw_frame(
     text_mm: float,
     logo: int = 0,
     sheet: str = "",
+    scale: float = 1.0,
 ) -> None:
     """The border and the title frame of page `number` of `count`; `logo`: the number of the
     logo picture of the page (/Im1 is /Im`logo`); `sheet`: the sheet of a split drawing that
@@ -302,22 +307,26 @@ def _draw_frame(
     title, size = _fit(f.title, inner.w - layout.logo_w - 2 * pad, TITLE_PT, LABEL_PT, True)
     page.text(x0 + pad, ty + pad, title, size, bold=True)
     where = f"{number} of {count}" + (f" ({sheet})" if sheet else "")
-    cells = [
-        *f.cells,
-        ("Page", where),
-        (
-            "Print",
-            f"{layout.paper} {layout.orientation} at 100 %; smallest text {text_mm:.1f} mm",
-        ),
-    ]
-    for k, (name, value) in enumerate(cells):
-        col, row = k % layout.cols, k // layout.cols
+    cells = [*f.cells, ("Page", where), (f"Print: {layout.paper} {layout.orientation}", "")]
+    # one wording for the scale: the paper at 100 %, the drawing at its own scale (VIS6-18: "at
+    # 100 %" stood beside a result line that said the drawing was at 57 %)
+    cells[-1] = (cells[-1][0], print_words(scale, text_mm))
+    for (name, value), (col, row, span) in zip(cells, layout.places, strict=True):
         cx = x0 + col * layout.col_w
         cy = ty - (row + 1) * _pt(CELL_MM)
-        page.rect(cx, cy, layout.col_w, _pt(CELL_MM), line)
+        width = span * layout.col_w
+        page.rect(cx, cy, width, _pt(CELL_MM), line)
         page.text(cx + pad, cy + _pt(CELL_MM) - pad - LABEL_PT, name, LABEL_PT, colour=GREY)
-        text, size = _fit(value, layout.col_w - 2 * pad, VALUE_PT, LABEL_PT)
+        text, size = _fit(value, width - 2 * pad, VALUE_PT, LABEL_PT)
         page.text(cx + pad, cy + pad, text, size)
+
+
+def print_words(scale: float, text_mm: float) -> str:
+    """The print line of the title frame: `Print at 100 % (actual size) · drawing 57 % ·
+    smallest text 2.5 mm` (VIS6-18)."""
+    return (
+        f"Print at 100 % (actual size) · drawing {percent(scale)} · smallest text {text_mm:.1f} mm"
+    )
 
 
 def _draw_logo(layout: SheetLayout, page: _Page, pad: float, n: int) -> None:
@@ -529,14 +538,16 @@ def _first_page_tables(
     nat_w: float,
     nat_h: float,
     scale: float,
+    floor: float = 1.0,
 ) -> tuple[str, float, list[_Table]] | None:
     """Where all the tables of `groups` (the BOM, then the spliced leads; each its rows, the
     header first) go on page 1, one under the other (VIS4-25, VIS5-04): `below` or `beside` the
     drawing, with the scale of the drawing and the tables; None when they fit on neither side.
     The drawing keeps its scale; only a drawing enlarged beyond its natural size gives back
-    room, down to 100 %."""
+    room, down to 100 %, or down to `floor` when that is lower (VIS6-19: shrink the drawing to
+    keep the tables on page 1)."""
     gap = _pt(GAP_MM)
-    least = min(1.0, scale) - 1e-9
+    least = min(1.0, scale, floor) - 1e-9
     options: list[tuple[float, int, str, list[_Table]]] = []
     below = [_table(g, room.w) for g in groups]
     height = _stack_height(below)
@@ -595,18 +606,25 @@ def _first_page(
     nat_w: float,
     nat_h: float,
     font_pt: float,
+    min_text_mm: float | None = None,
 ) -> tuple[_Drawn, int, float]:
     """Page 1 of a drawing on one sheet, with as many of the tables `groups` as fit under or
     beside it, all of them else fewer, in their order (VIS4-25, VIS5-04): the page, the number
     of tables on it and the scale of the drawing."""
     room, scale = placement.layout.room, placement.scale
-    where: tuple[str, float, list[_Table]] | None = None
-    placed = 0
-    for n in range(len(groups), 0, -1):
-        where = _first_page_tables(groups[:n], room, nat_w, nat_h, scale)
-        if where is not None:
-            placed, scale = n, where[1]
-            break
+    # all the tables on page 1 when the drawing may shrink to the smallest text the team allows,
+    # never under LEAST_TEXT_MM (VIS6-19, D4); else as many as fit at the drawing's own scale
+    floor = max(LEAST_TEXT_MM, min_text_mm or 0.0) / _mm(font_pt)
+    where = _first_page_tables(groups, room, nat_w, nat_h, scale, floor) if groups else None
+    placed = len(groups) if where is not None else 0
+    if where is not None:
+        scale = where[1]
+    else:
+        for n in range(len(groups), 0, -1):
+            where = _first_page_tables(groups[:n], room, nat_w, nat_h, scale)
+            if where is not None:
+                placed, scale = n, where[1]
+                break
     w, h = nat_w * scale, nat_h * scale
     page = _Page()
     beside = where is not None and where[0] == "beside"
@@ -672,7 +690,9 @@ def _build(
         groups.append([list(LEADS_HEAD), *(list(r) for r in leads)])
     logo = (frame.logo,) if frame.logo is not None else ()
     if not placement.split:
-        first, placed, scale = _first_page(picture, logo, groups, placement, nat_w, nat_h, font_pt)
+        first, placed, scale = _first_page(
+            picture, logo, groups, placement, nat_w, nat_h, font_pt, min_text_mm
+        )
         drawn = [first]
     else:
         scale = placement.scale
@@ -687,13 +707,15 @@ def _build(
     ]
     sheets = []
     for n, (page, images, text, sheet) in enumerate(drawn, start=1):
-        _draw_frame(layout, page, n, count, text, logo=len(images) - len(logo), sheet=sheet)
+        _draw_frame(
+            layout, page, n, count, text, logo=len(images) - len(logo), sheet=sheet, scale=scale
+        )
         sheets.append(PdfSheet(layout.width, layout.height, page.content(), images))
     for n, on_page in enumerate(table_pages, start=len(drawn) + 1):
         page = _Page()
         for down, page_rows, t in on_page:
             _draw_table(page, room.x, room.y + room.h - down, page_rows, t.widths, t.size)
-        _draw_frame(layout, page, n, count, texts[n - 1], logo=0)
+        _draw_frame(layout, page, n, count, texts[n - 1], logo=0, scale=scale)
         sheets.append(PdfSheet(layout.width, layout.height, page.content(), logo))
     all_text = " ".join([frame.title, frame.company, *(v for c in frame.cells for v in c)])
     all_text += " " + " ".join(" ".join(r) for r in (*rows, *leads))
@@ -810,7 +832,11 @@ def write_sheet(
     built = _build(png, rows, frame, paper, font_pt, min_text_mm, leads)
     atomic_write_bytes(path, built.data, backup=False)
     size, dpi = png_size(png)
-    by_paper = tuple(text_by_paper(size, dpi, font_pt, frame, min_text_mm).items())
+    texts = text_by_paper(size, dpi, font_pt, frame, min_text_mm)
+    # the paper of the PDF: the drawing as it is printed, also when it shrank to keep the tables
+    # on page 1 (VIS6-19)
+    texts[paper] = _mm(font_pt * built.scale)
+    by_paper = tuple(texts.items())
     sheets = tuple(sheets_by_paper(size, dpi, font_pt, frame, min_text_mm).items())
     p = built.placement
     return SheetResult(
