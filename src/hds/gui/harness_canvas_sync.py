@@ -53,7 +53,28 @@ class CanvasSync(CanvasBase):
         scale = self.transform().m11()
         factor = min(max(scale * factor, low), high) / scale
         self.scale(factor, factor)
+        self._keep_selection_in_view()
         self._update_detail()
+
+    def _keep_selection_in_view(self) -> None:
+        """After a zoom by keyboard or menu with the mouse away from the canvas (the zoom then
+        keeps the centre of the view), bring the selected blocks back into view: the block that
+        Tab chose left the view after a few Ctrl++ (VIS5-16). With the mouse over the canvas the
+        zoom keeps the point under it, as the person aims."""
+        if self.viewport().underMouse():
+            return
+        rect = self.items_rect([s for s in self.store.selection if s.startswith("conn:")])
+        if rect.isNull():
+            return
+        view = self.mapToScene(self.viewport().rect()).boundingRect()
+        if view.contains(rect):
+            return
+        if rect.width() <= view.width() and rect.height() <= view.height():
+            spare = min(view.width() - rect.width(), view.height() - rect.height())
+            margin = min(16, int(spare * self.transform().m11() / 2))
+            self.ensureVisible(rect, margin, margin)  # the least move that shows all of it
+        else:
+            self.centerOn(rect.center())
 
     def zoom_in(self) -> None:
         """View > Zoom in (Ctrl++)."""

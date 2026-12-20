@@ -8,11 +8,16 @@ off by default; the choice is remembered (QSettings `export/pdf`, `export/pdf_pa
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QWidget
 
 from hds.gui import strings as S
 from hds.gui.recent import settings
 from hds.harness_pdf import DEFAULT_SHEET, SHEETS, SheetResult
+
+if TYPE_CHECKING:
+    from hds.overview_pdf import OverviewPdf
 
 PDF_KEY = "export/pdf"
 PAPER_KEY = "export/pdf_paper"
@@ -85,6 +90,24 @@ class OverviewOption(PdfOption):
         self.paper_box.setObjectName("export_overview_pdf_paper")
 
 
+def line_up(*options: PdfOption) -> None:
+    """Give the ticks of `options` (rows one under the other) one width, so that their paper
+    boxes stand in one column: the A3 box of *PDF for print* began at x 133, the one of
+    *Connection overview (PDF)* at x 222 (VIS5-14)."""
+    widest = max(o.tick.sizeHint().width() for o in options)
+    for o in options:
+        o.tick.setMinimumWidth(widest)
+
+
 def pdf_done_line(sheet: SheetResult) -> str:
     """The line of the window on the written PDF."""
     return S.EXPORT_PDF_DONE.format(name=sheet.path.name, summary=sheet.summary())
+
+
+def overview_done_line(written: OverviewPdf) -> str:
+    """The line of the window on the written connection overview PDF: its file, its paper and
+    its pages (VIS5-14: the result named the PDF for print only)."""
+    n = written.pages
+    return S.EXPORT_OVERVIEW_DONE.format(
+        name=written.path.name, paper=written.paper, pages=n, s="" if n == 1 else "s"
+    )

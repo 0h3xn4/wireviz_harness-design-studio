@@ -63,7 +63,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.cell_table import CellModel, CellTable, Hints
 from hds.gui.commands import DocStore
-from hds.gui.dialogs import Dialog, NoteLabel, _button_row, note_label, widen
+from hds.gui.dialogs import Dialog, OutcomeLabel, _button_row, note_label, widen
 from hds.meta import Change, MetaError
 from hds.yaml_writer import HarnessDoc
 
@@ -100,15 +100,6 @@ def _listed(versions: list[str]) -> str:
     shown = ", ".join(versions[:MOST_LISTED])
     more = len(versions) - MOST_LISTED
     return f"{shown} and {more} more" if more > 0 else shown
-
-
-class _Outcome(NoteLabel):
-    """The outcome line under the table: while it is empty it keeps no room, so that the table
-    reaches down to the buttons (VIS5-13). The rows do not move when a text comes: the line is
-    under them."""
-
-    def _keep_room(self, keep: bool) -> None:
-        super()._keep_room(False)
 
 
 def latest_revision(data: Mapping[str, Any]) -> str:
@@ -170,7 +161,7 @@ class ChangeRegisterDialog(Dialog):
         self._lay_out_columns()
         self.table.selectionModel().currentChanged.connect(lambda *_a: self._update_buttons())
         self.box.addWidget(self.table, 1)
-        self.outcome = _Outcome()
+        self.outcome = OutcomeLabel()
         self.box.addWidget(self.outcome)
         self.add_button = QPushButton(S.CHG_ADD)
         self.add_button.setToolTip(S.CHG_ADD_TIP)

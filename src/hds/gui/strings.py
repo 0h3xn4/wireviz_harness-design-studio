@@ -1432,6 +1432,7 @@ PEXP_GUARDED_TIP: Final = (
     "plan holds written test results."
 )
 PEXP_EXPORT: Final = "Export {n} harness{es}"
+PEXP_EXPORT_NO_LIST: Final = "Export"  # no count while the list is read (VIS5-17)
 PEXP_READING: Final = "Reading the harnesses of {folder}…"
 PEXP_NO_LIST: Final = "The harnesses cannot be listed: {error}"
 PEXP_NEED: Final = "{n} of {total} harness{es} {are} not current and {are} ticked."
@@ -1472,8 +1473,9 @@ PEXP_REPLACE_OTHERS: Final = "Export the others"
 EXPORT_TITLE: Final = "Export"
 EXPORT_TEXT: Final = (
     "Writes the .yml file, the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan "
-    "(.ods), the rule report and the provenance file into the folder. When the folder is the "
-    "folder of the open harness, the harness is saved first."
+    "(.ods), the rule report and the provenance file into the folder, and the PDFs you tick "
+    "below (PDF for print, connection overview). When the folder is the folder of the open "
+    "harness, the harness is saved first."
 )
 EXPORT_FOLDER: Final = "Export folder"
 # the PDF for the cable maker (roadmap R91): off by default, remembered
@@ -1488,6 +1490,8 @@ EXPORT_PDF_TIP: Final = (
 )
 EXPORT_PDF_PAPER: Final = "Paper of the PDF"
 EXPORT_PDF_DONE: Final = "PDF for print: {name}, {summary}. Print it at 100 % (actual size)."
+# the connection overview PDF in the result (VIS5-14): its file, its paper and its pages
+EXPORT_OVERVIEW_DONE: Final = "Connection overview: {name}, {paper}, {pages} page{s}."
 EXPORT: Final = "Export"
 EXPORT_BUSY: Final = "Exporting…"
 EXPORT_RUNNING: Final = "Exporting: {step}…"
@@ -1517,6 +1521,9 @@ EXPORT_RULES_OPEN: Final = (
 )
 EXPORT_RULES_CLEAN: Final = "Design rules: no open error."
 EXPORT_REVISION: Final = "On the drawing: {revision}."
+# the latest change of the register beside the revision, as the PDF title frame prints it
+# (VIS5-09, decision D2); the part number stays last
+EXPORT_SUB_VERSION: Final = "Sub-Version {version}"
 EXPORT_NO_REVISION: Final = (
     "No revision: the drawing shows none. Add one under Revisions in the Inspector (select "
     "nothing to see the metadata); the template din-6771 also shows them in a title block."
