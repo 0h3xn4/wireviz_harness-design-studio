@@ -56,6 +56,8 @@ from hds.project_export import (
 Replace = Literal["replace", "others", "cancel"]
 SUMMARY_LINES = 8  # the summary box grows to this many lines, then it scrolls
 MIN_ROWS = 10  # the list shows at least this many rows
+LEAST_ROWS = 4  # on a low screen the list gives way down to this many rows (VIS6-03)
+FRAME_ROOM = 40  # px of the screen height kept for the title bar of the window (VIS6-03)
 
 
 def _es(n: int) -> str:
@@ -222,7 +224,8 @@ class ProjectExportDialog(Dialog):
         self.summary.setReadOnly(True)
         self.summary.setAccessibleName(S.PEXP_SUMMARY)
         self.summary.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
-        self.summary.setFixedHeight(self._summary_height(1))
+        self._summary_want = self._summary_height(1)
+        self.summary.setFixedHeight(self._summary_want)
         self.summary.setVisible(False)
         self.box.addWidget(self.summary)
         self.export_button = QPushButton(S.PEXP_EXPORT_NO_LIST)
@@ -333,8 +336,10 @@ class ProjectExportDialog(Dialog):
         self.outcome.setVisible(bool(line))
         self.summary.setPlainText("\n".join(lines))
         self.summary.setVisible(bool(lines))
-        # as high as its lines, up to SUMMARY_LINES; then it scrolls (VIS3-04)
-        self.summary.setFixedHeight(self._summary_height(len(lines)))
+        # as high as its lines, up to SUMMARY_LINES; then it scrolls (VIS3-04); on a low screen
+        # less (`_fit_minimum`)
+        self._summary_want = self._summary_height(len(lines))
+        self.summary.setFixedHeight(self._summary_want)
         self._fit_minimum()
 
     # ---- the size of the window (VIS3-03, VIS3-04) ----------------------------------------------
@@ -353,13 +358,40 @@ class ProjectExportDialog(Dialog):
     def _fit_minimum(self) -> None:
         """The smallest height of the window for its width: the wrapped result line, the
         summary box and the button row always fit below the list (they lay over the list rows
-        when the window was made lower: VIS3-03)."""
+        when the window was made lower: VIS3-03). It stays on the screen (VIS6-03): on a low
+        screen the summary gives way first (down to one line, it scrolls), then the list (down to
+        `LEAST_ROWS` rows). Before the first show the width is the width the window will have:
+        a widget not shown yet is 100 px wide, and the least height for that width (1,283 px)
+        became the height of the window."""
         layout = self.layout()
         if layout is None:
             return
-        need = layout.totalMinimumHeightForWidth(self.width())
+        width = self.width() if self.isVisible() else max(self.width(), self.sizeHint().width())
+        self.table.setMinimumHeight(self._rows_height(MIN_ROWS))
+        if self.summary.isVisible():
+            self.summary.setFixedHeight(self._summary_want)
+        need = layout.totalMinimumHeightForWidth(width)
+        room = self._room()
+        if room is not None and need > room:
+            over = need - room
+            if self.summary.isVisible():
+                least = self._summary_height(1)
+                cut = min(over, max(self._summary_want - least, 0))
+                self.summary.setFixedHeight(self._summary_want - cut)
+                over -= cut
+            if over > 0:
+                rows = self._rows_height(MIN_ROWS)
+                self.table.setMinimumHeight(max(self._rows_height(LEAST_ROWS), rows - over))
+            need = layout.totalMinimumHeightForWidth(width)
         if need > 0 and need != self.minimumHeight():
             self.setMinimumHeight(need)
+
+    def _room(self) -> int | None:
+        """The height that the window may take on its screen (without its title bar)."""
+        screen = self.screen()
+        if screen is None:
+            return None
+        return screen.availableGeometry().height() - FRAME_ROOM
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
@@ -530,7 +562,8 @@ class ProjectExportDialog(Dialog):
             why.extend(lacks)
             self.table.setItem(n, self.COL_WHY, self._text("; ".join(why)))
         self.table.blockSignals(False)
-        self.table.resizeColumnsToContents()
+        # no resizeColumnsToContents: the columns fit their text by their resize mode, and the
+        # call left Why at its text, with a blank band right of it (VIS6-09)
         self._count()
 
     @staticmethod
