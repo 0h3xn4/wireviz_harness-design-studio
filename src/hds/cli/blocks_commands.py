@@ -313,7 +313,7 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
     harness sidecars name is offered, and made with --carry-renames, which changes those
     sidecars too (HF6-11). Code 0, or 3 when a row or a cell of the file was not read or a
     rename was held back (the list says which)."""
-    from hds.block_import import ListImportError, import_list
+    from hds.block_import import BAK_BACK, ListImportError, import_list
     from hds.block_verify import built_by
     from hds.blocks import blocks_path, save_blocks
     from hds.connection_list import ProjectError, load_views
@@ -339,7 +339,7 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
         )
     except ListImportError as exc:
         raise UsageError(str(exc)) from exc
-    sys.stdout.write(result.text())
+    sys.stdout.write(result.text(BAK_BACK))  # no Undo on the command line (HF7-27)
     if args.dry_run:
         _out("dry run: nothing written")
     elif result.changed:

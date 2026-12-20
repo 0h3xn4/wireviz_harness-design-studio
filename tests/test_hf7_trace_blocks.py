@@ -74,3 +74,50 @@ def test_a_complete_harness_row_stays_done(flatsat: Path) -> None:
         r for r in data["rows"] if r["requirement"] == "REQ-FS-030" and r["item"] == "harness"
     )
     assert harness["built_by"][0]["state"] == "done" and "missing" not in harness["built_by"][0]
+
+
+def _renamed_list(folder: Path, old: str, new: str) -> Path:
+    """The list of the diagram (Export list) with block `old` named `new`."""
+    import csv
+    import io
+
+    from hds.block_outputs import LIST_COLUMNS, list_rows
+    from hds.blocks import FILE_NAME, load_blocks
+
+    rows = [list(r) for r in list_rows(load_blocks(folder / FILE_NAME))]
+    head = list(LIST_COLUMNS)
+    for r in rows:
+        for col in ("From", "To"):
+            if r[head.index(col)] == old:
+                r[head.index(col)] = new
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(head)
+    w.writerows(rows)
+    path = folder.parent / "renamed.csv"
+    path.write_text(buf.getvalue(), encoding="utf-8")
+    return path
+
+
+# ---- HF7-27 -------------------------------------------------------------------------------------
+def test_the_command_line_names_the_bak_files(
+    flatsat: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Fails before the fix: the command line said "(Undo writes them back)"."""
+    from hds.cli import main
+
+    path = _renamed_list(flatsat, "TRX", "TRX-A")
+    assert main(["blocks", "import-list", str(path), str(flatsat), "--carry-renames"]) == 0
+    out = capsys.readouterr().out
+    assert "and in the sidecars (the old files are kept as .bak):" in out
+    assert "Undo" not in out
+    assert (flatsat / "W101.meta.yaml.bak").is_file()
+
+
+def test_the_workbench_list_keeps_the_undo_words(flatsat: Path) -> None:
+    from hds.block_import import import_list
+    from hds.blocks import FILE_NAME, load_blocks
+
+    path = _renamed_list(flatsat, "TRX", "TRX-A")
+    done = import_list(load_blocks(flatsat / FILE_NAME), path, flatsat, carry=True)
+    assert "  and in the sidecars (Undo writes them back):" in done.lines()

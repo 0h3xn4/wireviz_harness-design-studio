@@ -101,6 +101,10 @@ BLOCK_FIELD_KEYS = ("Block", "Type", "Subsystem")
 INTERFACE_FIELD_KEYS = ("ID", "From", "To", "Interface", "Interface type")
 PATH_SEP = " > "  # between the subsystems of a path cell ("Flatsat table > Power")
 MAX_NAMES = 8  # the names of what stays, listed before "and N more"
+# how the sidecars of a carried rename come back: Undo in the Workbench, the `.bak` files that
+# `project_rename.apply` keeps on the command line (HF7-27)
+UNDO_BACK = "Undo writes them back"
+BAK_BACK = "the old files are kept as .bak"
 
 
 class ListImportError(ValueError):
@@ -172,14 +176,16 @@ class ListImport:
     def changed(self) -> bool:
         return self.after != self.before
 
-    def lines(self) -> list[str]:
-        """The list of the changes as the person reads it before anything changes."""
+    def lines(self, way_back: str = UNDO_BACK) -> list[str]:
+        """The list of the changes as the person reads it before anything changes. `way_back`:
+        how the sidecars of a carried rename come back (the Workbench: Undo; the command line:
+        `BAK_BACK`, HF7-27)."""
         out: list[str] = []
         carried = self.files.lines if self.files is not None else []
         for old, new in self.renames:
             out.append(f"renamed: block {old} -> {new}")
         if carried:  # the sidecars that a carried rename changes (HF6-11)
-            out.append("  and in the sidecars (Undo writes them back):")
+            out.append(f"  and in the sidecars ({way_back}):")
             out += [f"    {line}" for line in carried]
         for old, new, files in self.held:
             out.append(
@@ -230,9 +236,9 @@ class ListImport:
             tally["renamed"] = len(self.renames)
         return ", ".join(f"{n} {k}" for k, n in tally.items()) or "no change"
 
-    def text(self) -> str:
+    def text(self, way_back: str = UNDO_BACK) -> str:
         head = f"Import of {self.source.name} into the block diagram: {self.counts()}"
-        return "\n".join([head, *self.lines()]) + "\n"
+        return "\n".join([head, *self.lines(way_back)]) + "\n"
 
 
 def _clears(c: ItemChange) -> bool:
