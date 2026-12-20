@@ -5,7 +5,7 @@ only what changed (`sync`), the places of the blocks and Arrange."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
     QFont,
     QPaintEvent,
@@ -58,12 +58,14 @@ class CanvasSync(CanvasBase):
 
     def _keep_selection_in_view(self) -> None:
         """After a zoom by keyboard or menu with the mouse away from the canvas (the zoom then
-        keeps the centre of the view), bring the selected blocks back into view: the block that
-        Tab chose left the view after a few Ctrl++ (VIS5-16). With the mouse over the canvas the
-        zoom keeps the point under it, as the person aims."""
+        keeps the centre of the view), bring the selection back into view: the block that Tab
+        chose left the view after a few Ctrl++ (VIS5-16), and so did a wire that Go to, Find or
+        the Wires tab selected (HF8-29). Every kind counts: blocks, pins, wires and cables. With
+        the mouse over the canvas the zoom keeps the point under it, as the person aims."""
         if self.viewport().underMouse():
             return
-        rect = self.items_rect([s for s in self.store.selection if s.startswith("conn:")])
+        ids = list(self.store.selection)
+        rect = self.items_rect(ids)
         if rect.isNull():
             return
         view = self.mapToScene(self.viewport().rect()).boundingRect()
@@ -73,8 +75,38 @@ class CanvasSync(CanvasBase):
             spare = min(view.width() - rect.width(), view.height() - rect.height())
             margin = min(16, int(spare * self.transform().m11() / 2))
             self.ensureVisible(rect, margin, margin)  # the least move that shows all of it
-        else:
-            self.centerOn(rect.center())
+        elif not self._wires_meet(ids, view):
+            self.centerOn(self._selection_anchor(ids, rect))
+
+    def _selected_wire_items(self, ids: list[str]) -> list[WireItem]:
+        """The drawn wires of the selection ids (the wires of a selected cable too)."""
+        found: list[WireItem] = []
+        for item in ids:
+            kind, _, rest = item.partition(":")
+            if kind == "wire":
+                cable, _, n = rest.rpartition(":")
+                wire = self.wires.get((cable, int(n))) if n.isdigit() else None
+                found += [wire] if wire is not None else []
+            elif kind == "cable":
+                found += [w for (c, _), w in self.wires.items() if c == rest]
+        return found
+
+    def _wires_meet(self, ids: list[str], view: QRectF) -> bool:
+        """True when the selection is wires only and one of them is drawn in `view` (a long
+        wire larger than the view is in view when a piece of it shows): the view stays."""
+        if any(not i.startswith(("wire:", "cable:")) for i in ids):
+            return False
+        return any(w.mapToScene(w.path()).intersects(view) for w in self._selected_wire_items(ids))
+
+    def _selection_anchor(self, ids: list[str], rect: QRectF) -> QPointF:
+        """The point to centre on when the selection is larger than the view: the middle of its
+        rectangle, or for wires only the middle of the first wire (the middle of the rectangle
+        of a bent wire can lie away from the wire)."""
+        if all(i.startswith(("wire:", "cable:")) for i in ids):
+            wires = self._selected_wire_items(ids)
+            if wires:
+                return wires[0].mapToScene(wires[0].path().pointAtPercent(0.5))
+        return rect.center()
 
     def zoom_in(self) -> None:
         """View > Zoom in (Ctrl++)."""

@@ -406,8 +406,11 @@ class DialogCommands(EditCommands):
     #: the library that Add connector lists: (folder, state of its files) and the library read
     _library_read: tuple[tuple[Path, tuple[tuple[str, int, int], ...]], Library] | None = None
 
-    def add_connector(self) -> AddConnectorDialog:
-        """Insert > Add connector: a new connector, or one of the connector library."""
+    def add_connector(self) -> AddConnectorDialog | None:
+        """Insert > Add connector: a new connector, or one of the connector library. None (no
+        window) on the connection overview, which writes nothing (HF8-09)."""
+        if self._refused_on_overview("add_connector"):
+            return None
 
         def make() -> AddConnectorDialog:
             d = AddConnectorDialog(
