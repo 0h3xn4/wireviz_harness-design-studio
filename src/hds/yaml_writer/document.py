@@ -483,9 +483,11 @@ class DocBase:
             raise DocError(f"There is no connector {cid}.") from None
 
     def next_id(self, prefix: str) -> str:
-        taken = set(self.connectors) | set(self.cables)
+        """The first free name `<prefix><n>`: free also in other case (no `sj1` beside `SJ1`,
+        HF8-10)."""
+        taken = {str(k).casefold() for k in (*self.connectors, *self.cables)}
         n = 1
-        while f"{prefix}{n}" in taken:
+        while f"{prefix}{n}".casefold() in taken:
             n += 1
         return f"{prefix}{n}"
 

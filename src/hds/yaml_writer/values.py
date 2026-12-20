@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 import io
 import re
-from collections.abc import Callable, Container, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import redirect_stdout
 from dataclasses import dataclass
 from decimal import Decimal
@@ -228,16 +228,34 @@ def dump_yaml(data: Mapping[str, Any]) -> str:
 
 
 # ---- the document -------------------------------------------------------------------------------
-def check_new_name(cid: str, *taken: Container[str]) -> None:
+def check_new_name(cid: str, *taken: Collection[str]) -> None:
     """`DocError` when `cid` cannot be the name of a new connector or cable: it is empty, it
     holds other characters than letters, digits, _ + and -, it is an arrow or starts with __,
-    or one of `taken` holds it."""
+    or one of `taken` holds it, also in other case (`sj1` beside `SJ1`, HF8-10: a label read in
+    capitals would not tell the two apart)."""
     if not cid:
         raise DocError("Give the connector a name.")
     if not re.match(r"^[A-Za-z0-9_+-]+$", cid) or is_arrow(cid) or cid.startswith("__"):
         raise DocError(f"'{cid}' cannot be a name: use letters, digits, _ + and -.")
     if any(cid in names for names in taken):
         raise DocError(f"The name {cid} is taken.")
+    twin = case_twin(cid, *taken)
+    if twin is not None:
+        raise DocError(
+            f"The name {cid} differs from {twin} only in case: {twin} is there already, and a "
+            f"label read in capitals would not tell them apart. Use {twin} or give another name."
+        )
+
+
+def case_twin(cid: str, *taken: Iterable[str]) -> str | None:
+    """The first name of `taken` that equals `cid` apart from case (not `cid` itself), else
+    None (HF8-10)."""
+    key = cid.casefold()
+    for names in taken:
+        for name in names:
+            if name != cid and str(name).casefold() == key:
+                return str(name)
+    return None
 
 
 def leading_comments(text: str) -> str:

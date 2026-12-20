@@ -27,6 +27,7 @@ from hds.yaml_writer.values import (
     _accessory_order,
     _accessory_value,
     _one_wire,
+    check_new_name,
     yaml_pin,
 )
 from hds.yaml_writer.wires import WireEdits
@@ -249,7 +250,8 @@ class ConnectorEdits(WireEdits):
         new = new.strip()
         if new == old:
             return
-        self._new_id(new)
+        # a rename that changes only the case of the same connector is fine (SJ1 -> sj1)
+        check_new_name(new, [k for k in self.connectors if k != old], self.cables)
         self.data["connectors"] = {(new if k == old else k): v for k, v in self.connectors.items()}
         for entry in self.data["connections"]:
             if not isinstance(entry, list):
@@ -643,17 +645,18 @@ class ConnectorEdits(WireEdits):
         names. Returns the new connector names, then the new cable names, in the order of
         `clip`. All or nothing: when WireViz refuses the result, a `DocError` and the document
         does not change."""
-        taken = set(self.connectors) | set(self.cables)
+        # free also in other case: no J1 pasted beside j1 (HF8-10)
+        taken = {str(k).casefold() for k in (*self.connectors, *self.cables)}
         rename: dict[str, str] = {}
         for old in [*clip["connectors"], *clip["cables"]]:
             new = old
-            if new in taken:
+            if new.casefold() in taken:
                 prefix = re.sub(r"\d+$", "", old)
                 n = 1
-                while f"{prefix}{n}" in taken:
+                while f"{prefix}{n}".casefold() in taken:
                     n += 1
                 new = f"{prefix}{n}"
-            taken.add(new)
+            taken.add(new.casefold())
             rename[old] = new
 
         def edit() -> list[str]:

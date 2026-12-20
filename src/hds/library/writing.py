@@ -6,7 +6,6 @@ harness (connectors and cables)."""
 from __future__ import annotations
 
 import copy
-import re
 from collections.abc import Mapping
 from dataclasses import fields, replace
 from pathlib import Path
@@ -35,7 +34,7 @@ from hds.library.reading import (
     read_file,
 )
 from hds.meta import ICD_FIELDS, PART_FIELDS, ConnectorMeta, Meta, PinMeta, WireMeta
-from hds.yaml_writer import DocError, HarnessDoc, yaml_pin
+from hds.yaml_writer import DocError, HarnessDoc, check_new_name, yaml_pin
 
 
 def add_entry(doc: HarnessDoc, entry: LibraryEntry, name: str | None = None) -> str:
@@ -314,8 +313,7 @@ def add_cable(doc: HarnessDoc, entry: CableEntry, name: str | None = None) -> st
     cid = (name or "").strip() or doc.next_id(CABLE_PREFIX)
     if cid in doc.connectors or cid in doc.cables:
         raise DocError(f"The name {cid} is taken.")
-    if not re.match(r"^[A-Za-z0-9_+-]+$", cid) or cid.startswith("__"):
-        raise DocError(f"'{cid}' cannot be a name: use letters, digits, _ + and -.")
+    check_new_name(cid, doc.connectors, doc.cables)  # also no case twin (HF8-10)
     attrs = copy.deepcopy(entry.attrs)
     count = max(entry.wirecount, 1)
     sets = [[{cid: [n]}] for n in range(1, count + 1)]  # a set for each wire, as the entry has

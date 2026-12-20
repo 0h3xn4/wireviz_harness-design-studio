@@ -50,6 +50,8 @@ To start from an example, select **File > Open example…**. Select an example, 
 4. In **Name**, keep `J2`. In **Pins**, type `1-3`. In **Type**, type `D-sub`. In **Subtype**, type `male`.
 5. Click **Add**, then click **Close**.
 
+A name is one that no connector, joint, splice or cable of the harness has, also in other case: `j1` beside `J1` (or `sas_out` beside `SAS_OUT`) is refused and the Workbench names the one that is there, since a label read in capitals would not tell the two apart. This holds for every new name and every rename (**ID** in the Inspector); a rename that only changes the case of the same item (`SJ1` to `sj1`) is fine. A free name that the Workbench gives (the next `J`, `S`, `W` number) is free in either case too. A harness that holds such a pair already still opens, and no rule reports it.
+
 The field **Pins** accepts a count (`8`), a range (`1-8`, `A1-A8`, or from high to low `8-1`) or a list (`1, 2, GND`). The field must not be empty. Type a range with a plain hyphen and no spaces. The dialog refuses a range that is typed in another way and tells you how to write it: `1–8` (an en dash, often copied from a datasheet), `1 - 8`, `-3`, `1-`, `A1-B3` (two prefixes) and `5.5`. A word that cannot be a pin name, for example `+5V`, becomes the signal of the next free pin, and the dialog tells you so. **Connect pins** uses the same rule for ranges. The Workbench never fills in a value for you.
 
 ### Add a connector from the library
