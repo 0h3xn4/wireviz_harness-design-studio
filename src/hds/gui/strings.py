@@ -3730,6 +3730,8 @@ SYS_CANVAS_SELECTED_ONE: Final = {
     "interface": "link {name}",
 }
 SYS_CANVAS_LINK: Final = "{name} ({a} to {b})"
+# a link with an end inside a folded subsystem: its line goes to the box of the fold (VIS6-05)
+SYS_CANVAS_LINK_FOLDED: Final = "{name} ({a} to {b}; {end} is inside the folded {fold})"
 SYS_CANVAS_SELECTED_MANY: Final = "{n} items selected. "
 SYS_CANVAS_CONTENT: Final = "{blocks} blocks, {subsystems} subsystems and {links} links."
 SYS_CANVAS_EMPTY: Final = "The block diagram is empty."
@@ -4011,3 +4013,7 @@ CARRY_UNDO_ON_SYSTEM_TAB: Final = (
     "Ctrl+Z here takes back only your own edits; to undo the rename, press Ctrl+Z on the "
     "System tab."
 )
+
+# the name of the editor of a table cell (HF8-32): its column and the row it is in
+CELL_EDITOR_NAME: Final = "{column} of {row}"
+CELL_EDITOR_ROW: Final = "{column}, row {row}"
