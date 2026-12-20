@@ -60,7 +60,6 @@ from hds.block_verify import (
     OPEN,
     STARTED,
     Finding,
-    ModelState,
     Verification,
     link_status,
     short,
@@ -82,6 +81,7 @@ from hds.gui.block_highlight import (
     Highlight,
     Lit,
     lit,
+    open_links,
 )
 from hds.gui.block_properties import Properties, type_text
 from hds.gui.carry_dialog import ask_carry, files_text
@@ -97,14 +97,6 @@ ALL = ""  # the Show choice "All models" (None is the plan)
 REMOVED_NAMED = 3  # the head names this many renamed and removed items each, the rest counted
 TITLE_CHARS = 24  # the title of the diagram keeps about this many letters (VIS2-04)
 STATE_CHARS = 8  # the state line beside it may shrink to this many, ending in "…"
-
-
-def _only_started(states: Sequence[ModelState]) -> bool:
-    """True when some of `states` are started (harnesses with no wire yet) and the others open:
-    nothing of the link is built (HF5-02)."""
-    return any(st.state == STARTED for st in states) and all(
-        st.state in (STARTED, OPEN) for st in states
-    )
 
 
 def selected_words(keys: Sequence[str]) -> str:
@@ -483,15 +475,7 @@ class EditorBase(QWidget):
         v = self.harness_verification()
         if v is None:
             return None
-        out = set()
-        for i in self.diagram.interfaces:
-            planned = v.planned_of(i.id)
-            # a link that the model shown does not need is not open
-            needed = planned is None or bool(planned.shown(self.model() or None))
-            started = planned is not None and _only_started(planned.shown(self.model() or None))
-            if needed and (started or self.is_open(i.id)):
-                out.add(i.id)
-        return out
+        return open_links(self.diagram, v, self.model() or None)
 
     def _lit(self) -> Lit | None:
         hl = self.highlight

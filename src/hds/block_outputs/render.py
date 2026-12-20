@@ -15,6 +15,7 @@ from hds.block_outputs.base import (
     PAPER,
     ChangeMarks,
     Drawing,
+    Faint,
     Icon,
     Line,
     LinkStatus,
@@ -46,9 +47,11 @@ def svg(
     status: Mapping[str, LinkStatus] | None = None,
     subsystem: str | None = None,
     marks: ChangeMarks | None = None,
+    faint: Faint | None = None,
 ) -> str:
-    """The drawing as an SVG document (`status`, `subsystem`, `marks`: see `drawing`)."""
-    d = drawing(diagram, status, subsystem, marks)
+    """The drawing as an SVG document (`status`, `subsystem`, `marks`, `faint`: see
+    `drawing`)."""
+    d = drawing(diagram, status, subsystem, marks, faint)
     if subsystem is not None:
         diagram = subsystem_view(diagram, subsystem).diagram
     out = [
@@ -146,11 +149,12 @@ def png(
     status: Mapping[str, LinkStatus] | None = None,
     subsystem: str | None = None,
     marks: ChangeMarks | None = None,
+    faint: Faint | None = None,
 ) -> bytes:
     """The drawing as PNG bytes, `scale` pixels per canvas unit (`status`, `subsystem`,
-    `marks`: see `drawing`)."""
+    `marks`, `faint`: see `drawing`)."""
     buf = io.BytesIO()
-    raster(drawing(diagram, status, subsystem, marks), scale).save(buf, format="PNG")
+    raster(drawing(diagram, status, subsystem, marks, faint), scale).save(buf, format="PNG")
     return buf.getvalue()
 
 
