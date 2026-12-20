@@ -115,6 +115,7 @@ ICONS = {
     "link_selected": "link-selected",
     "next_block": "next-block",
     "previous_block": "previous-block",
+    "keep_selected": "keep-selected",
     "zoom_in": "zoom-in",
     "zoom_out": "zoom-out",
     "fit": "fit",
@@ -159,6 +160,15 @@ def check_head(found: Sequence[tuple[str, str]]) -> str:
     if len(names) > CHECK_HEAD_NAMED:
         text += S.BLK_CHECK_HEAD_MORE.format(n=len(names) - CHECK_HEAD_NAMED)
     return S.BLK_CHECK_HEAD.format(counts=" and ".join(counts), names=text)
+
+
+#: the suffix of each file type of the picture export dialog (HF7-13)
+FILTER_SUFFIXES = {
+    S.BLK_EXPORT_SVG: ".svg",
+    S.BLK_EXPORT_PNG: ".png",
+    S.BLK_EXPORT_PDF_A3: ".pdf",
+    S.BLK_EXPORT_PDF_A4: ".pdf",
+}
 
 
 def picture_filter(name: str) -> str:
@@ -253,6 +263,11 @@ class EditorActions(DiagramFileCommands):
             walk = a(key, lambda b=back: self.canvas.walk(b), keys)  # type: ignore[misc]
             walk.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             self.canvas.addAction(walk)
+        # Ctrl+Space keeps the walked item in the selection, so that two blocks, two links or a
+        # group are selected by keyboard too (HF7-11), as Ctrl+Space in the lists of Qt
+        keep = a("keep_selected", lambda: self.canvas.keep_walked(), "Ctrl+Space")
+        keep.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.canvas.addAction(keep)
         pair = a("link_selected", lambda: self.link_selected(), "Ctrl+Shift+L")
         pair.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.addAction(pair)
@@ -367,6 +382,7 @@ class EditorActions(DiagramFileCommands):
         "select_all",
         "next_block",
         "previous_block",
+        "keep_selected",
         ALIGN,
         FOLD,
         "right_angle",
@@ -626,12 +642,16 @@ class EditorActions(DiagramFileCommands):
     def _picture_file(self, title: str, start: str) -> tuple[str, str] | None:
         """The file the user names for a picture, and the sheet of a PDF (the filter chosen:
         A4 only when the A4 filter was chosen). The file type shown at first is the one of the
-        suffix of `start` (VIS3-06: a proposed .pdf with the SVG type let a dialog rewrite it)."""
+        suffix of `start` (VIS3-06: a proposed .pdf with the SVG type let a dialog rewrite it).
+        A name typed without a known suffix gets the one of the file type chosen (HF7-13: the
+        A4 PDF filter and `review_board` wrote an SVG)."""
         name, picked = QFileDialog.getSaveFileName(
             self, title, str(self.folder / start), S.BLK_EXPORT_FILTER, picture_filter(start)
         )
         if not name:
             return None
+        if Path(name).suffix.lower() not in DRAWING_SUFFIXES:
+            name += FILTER_SUFFIXES.get(picked, ".svg")
         sheets = {S.BLK_EXPORT_PDF_A3: "A3", S.BLK_EXPORT_PDF_A4: "A4"}
         return name, sheets.get(picked, DEFAULT_PAPER)
 

@@ -92,6 +92,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas
 from hds.gui.block_editor_actions import EditorActions
 from hds.gui.block_editor_base import STATE_CHARS, TITLE_CHARS, CutStore, ElidedLabel
+from hds.gui.block_fields import TypeBox
 from hds.gui.block_properties import Properties
 from hds.gui.theme import current_theme, mark
 from hds.vocabulary import SHIPPED
@@ -123,7 +124,9 @@ class BlockEditor(EditorActions):
         self.diagram = Diagram()
         self.undo_stack = QUndoStack(self)
         self.actions_ = {}
-        self.link_type = QComboBox()
+        # the arrow keys open its list, they do not change the type of every next link
+        # without a word (HF7-23, as the Type of a block, HF6-09)
+        self.link_type = TypeBox()
         self.check_dialog = None
         self.tie_button = None  # Tie by id… of the Check window (R54)
         self.ties = None  # what Tie by id… writes (filled by the check)

@@ -201,6 +201,10 @@ class SystemTab(QWidget):
             return self._open()
         if not self._open(create=True):
             return False
+        if self.editor is not None:
+            # the keys go to the new diagram, as after Ctrl+1; else the focus fell from the
+            # hidden button to the toolbar box Type of a new link (HF7-23)
+            self.editor.canvas.setFocus(Qt.FocusReason.OtherFocusReason)
         self.message.emit(S.SYS_CREATED.format(path=blocks_path(self.folder)))
         self.diagram_created.emit(self.folder)
         return True
