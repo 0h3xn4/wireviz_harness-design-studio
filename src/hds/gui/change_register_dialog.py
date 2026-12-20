@@ -14,17 +14,21 @@ is a table of these columns:
   date or name, so an old change never gets today's date;
 - an empty version typed in place, or *Remove change*, takes the row out; a paste never does
   (a blank version pasted over a row keeps its version, HF7-02), and it names the rows it
-  wrote (HF7-15);
+  wrote (HF7-15); a block that would replace filled cells asks first and adds the pasted rows
+  at the end by default, and a replace names the rows pasted over (HF8-11);
 - *Suggest from Git…* asks for a Git tag or revision (the newest tag first) and adds a row whose
   text names what changed in the harness since then (`hds.change_register.suggest_from_git`,
   the unsaved document counts as it is); it writes only when asked, and the person reads the
-  text and changes it; in a folder that is not in a Git repository it asks nothing and says so.
+  text and changes it; in a folder that is not in a Git repository it asks nothing and says so;
+  a text that names the same changes as the latest row asks before a second row (HF8-27).
 
 *What changed* takes the free width and wraps its words; the line above the table names the
 WireViz revisions that the plan's Change_Register prints before these rows (read only here);
 the window made small keeps three rows in sight (visual audit 5). The line under it names
 the pattern of a new version and where it comes from, and a version typed in another form is
-kept and said (HF7-06); *Add change* prefills the latest WireViz revision (HF7-05).
+kept and said (HF7-06), as a version that does not move forward (HF8-02); *Add change*
+prefills the latest WireViz revision (HF7-05). The window opens no higher than the screen
+(`hds.gui.dialogs.widen`, HF8-13).
 
 Each change is one step of the harness undo (Ctrl+Z in the window too) and is kept with File >
 Save, as every other edit of the harness. A value the sidecar refuses (a version twice, a day not
@@ -45,7 +49,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHeaderView, QInputDialog, QPushButton, QWidget
+from PySide6.QtWidgets import QHeaderView, QInputDialog, QMessageBox, QPushButton, QWidget
 
 from hds.adapter import HarnessView, view_of
 from hds.change_register import (
@@ -56,6 +60,7 @@ from hds.change_register import (
     next_version,
     off_pattern_note,
     suggest_from_git,
+    version_order_note,
 )
 from hds.config import CHANGE_VERSION_DEFAULT
 from hds.git_show import git_show, git_tags, git_work_tree
@@ -63,7 +68,14 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.cell_table import CellModel, CellTable, Hints
 from hds.gui.commands import DocStore
-from hds.gui.dialogs import Dialog, OutcomeLabel, _button_row, note_label, widen
+from hds.gui.dialogs import (
+    Dialog,
+    MessageBox,
+    OutcomeLabel,
+    _button_row,
+    note_label,
+    widen,
+)
 from hds.meta import Change, MetaError
 from hds.yaml_writer import HarnessDoc
 
@@ -101,6 +113,22 @@ def _listed(versions: list[str]) -> str:
     shown = ", ".join(versions[:MOST_LISTED])
     more = len(versions) - MOST_LISTED
     return f"{shown} and {more} more" if more > 0 else shown
+
+
+def _words(items: list[str]) -> str:
+    """`date, by and what changed`."""
+    if len(items) < 2:
+        return "".join(items)
+    return f"{', '.join(items[:-1])} {S.CHG_AND} {items[-1]}"
+
+
+_SINCE = re.compile(r"^Since .+?: ")
+
+
+def named_changes(text: str) -> str:
+    """The changes that a text of *Suggest from Git…* names, without its `Since <rev>: `: the
+    same changes read alike since any revision (HF8-27)."""
+    return _SINCE.sub("", text.strip(), count=1)
 
 
 def latest_revision(data: Mapping[str, Any]) -> str:
@@ -330,7 +358,7 @@ class ChangeRegisterDialog(Dialog):
             done = self._apply([*rows, new], S.CHG_UNDO_ADD.format(version=new[VERSION]))
             if done:
                 added = S.CHG_ADDED.format(version=new[VERSION])
-                self.outcome.setText(self._with_note(added, [new[VERSION]]))
+                self.outcome.setText(self._with_note(added, [row]))
             return done
         version = rows[row][VERSION]
         if column == VERSION and not text:
@@ -343,14 +371,25 @@ class ChangeRegisterDialog(Dialog):
         what = S.CHG_UNDO_SET.format(version=version, column=S.CHG_COLUMNS[column].lower())
         done = self._apply(rows, what)
         if done:
-            typed = [text] if column == VERSION else []
+            typed = [row] if column == VERSION else []
             self.outcome.setText(self._with_note("", typed))
         return done
 
-    def _with_note(self, line: str, versions: list[str]) -> str:
-        """`line` and a note for each of `versions` that does not follow the pattern in use:
-        it is kept as typed, and the person sees it (HF7-06: `SV-3` beside `SV003`)."""
-        notes = [n for v in versions if (n := off_pattern_note(v, self._pattern()))]
+    def _with_note(self, line: str, typed: list[int]) -> str:
+        """`line` and the notes on the versions typed in the rows `typed` of the register: one
+        that does not follow the pattern in use is kept as typed, and the person sees it
+        (HF7-06: `SV-3` beside `SV003`); one whose number is not above the rows before it gets
+        the note of `version_order_note` (HF8-02, D2: the row stays, an old register may be
+        typed in order, but the cable maker would read the same or an older Sub-Version)."""
+        changes = self.changes
+        pattern = self._pattern()
+        notes: list[str] = []
+        for row in typed:
+            if not 0 <= row < len(changes):
+                continue
+            version = changes[row].version
+            notes += [off_pattern_note(version, pattern)]
+            notes += [version_order_note(changes[:row], version, pattern)]
         return " ".join(x for x in [line, *notes] if x)
 
     def paste(self, row: int, column: int, block: list[list[str]]) -> bool:
@@ -358,34 +397,78 @@ class ChangeRegisterDialog(Dialog):
         without a version gets the next one. A paste never removes a row: a blank version pasted
         over a row keeps the version it had (HF7-02, D2; a typed clear removes it). No date and no
         name are filled in: the rows of an old register keep what they say. A paste that worked
-        names the rows it wrote (HF7-15)."""
+        names the rows it wrote (HF7-15).
+
+        A block of more than one cell that would replace filled cells of rows there asks first
+        (`ask_paste_over`, HF8-11): pasted at the top instead of the empty last row, an old
+        register rewrote the first issue while the window said "Pasted 1 row: SV001". The
+        default adds the pasted rows at the end (the rows there stay as they are); Replace
+        writes over them, and the window names the rows pasted over and what was replaced. A
+        single cell pasted into a cell is an edit of that cell, as typing it: no question, but
+        the window names what it replaced."""
         rows = self.rows()
-        widest = max((len(line) for line in block), default=0)
-        if not 0 <= row <= len(rows) or not 0 <= column < WIDTH:
-            self.outcome.setText(S.CHG_NOT_CHANGED.format(error=S.PASTE_SELECT_CELL))
-            return False
-        if column + widest > WIDTH:
-            error = S.PASTE_TOO_WIDE.format(columns=widest, room=WIDTH - column)
+        error = self._paste_refused(len(rows), row, column, block)
+        if error:
             self.outcome.setText(S.CHG_NOT_CHANGED.format(error=error))
             return False
-        if not any(any(c.strip() for c in line) for line in block):
-            self.outcome.setText(S.CHG_NOT_CHANGED.format(error=S.PASTE_NO_CELLS))
+        over, columns = self._replaced(rows, row, column, block)
+        at_end = False
+        if over and sum(len(line) for line in block) > 1:
+            answer = self.ask_paste_over([rows[r][VERSION] for r in over], columns)
+            if answer == "cancel":
+                self.outcome.setText(S.CHG_PASTE_CANCELLED)
+                return False
+            at_end = answer == "add"
+        start = len(rows) if at_end else row
+        added, typed = self._write_block(rows, start, column, block)
+        if not self._apply(rows, S.CHG_UNDO_PASTE):
             return False
+        pasted = [rows[r][VERSION] for r in range(start, start + len(block))]
+        if at_end:
+            said = S.CHG_PASTED_AT_END.format(versions=_listed(pasted))
+        elif over:
+            said = self._over_line(rows, over, columns, added, row, len(block))
+        else:
+            form = S.CHG_PASTED_ONE if len(pasted) == 1 else S.CHG_PASTED
+            said = form.format(n=len(pasted), versions=_listed(pasted))
+        self.outcome.setText(self._with_note(said, typed))
+        return True
+
+    @staticmethod
+    def _paste_refused(count: int, row: int, column: int, block: list[list[str]]) -> str:
+        """Why a paste at (`row`, `column`) of a register of `count` rows changes nothing ("" when
+        it can go in)."""
+        widest = max((len(line) for line in block), default=0)
+        if not 0 <= row <= count or not 0 <= column < WIDTH:
+            return S.PASTE_SELECT_CELL
+        if column + widest > WIDTH:
+            return S.PASTE_TOO_WIDE.format(columns=widest, room=WIDTH - column)
+        if not any(any(c.strip() for c in line) for line in block):
+            return S.PASTE_NO_CELLS
+        return ""
+
+    def _write_block(
+        self, rows: list[list[str]], start: int, column: int, block: list[list[str]]
+    ) -> tuple[list[int], list[int]]:
+        """Write `block` into `rows` from row `start` (in place): the rows added at the end and
+        the rows whose version was pasted. A blank version keeps the version of its row (never a
+        removal, HF7-02); a row added without a version gets the next one after the rows above
+        it, never one that is taken."""
         added: list[int] = []
-        typed: list[str] = []
+        typed: list[int] = []
         for i, line in enumerate(block):
-            r = row + i
+            r = start + i
             if r == len(rows):
                 rows.append([""] * WIDTH)
                 added.append(r)
             for j, text in enumerate(line):
                 c = column + j
                 if c == VERSION and not text.strip() and rows[r][VERSION]:
-                    continue  # never a removal: the row keeps its version
+                    continue
                 rows[r][c] = text.strip()
-                if c == VERSION:
-                    typed.append(rows[r][c])
-        for r in added:  # the next version after the rows above it, never one that is taken
+                if c == VERSION and rows[r][c]:
+                    typed.append(r)
+        for r in added:
             if not rows[r][VERSION]:
                 above = [Change(x[VERSION]) for x in rows[:r] if x[VERSION]]
                 everywhere = {x[VERSION] for x in rows if x[VERSION]}
@@ -394,14 +477,81 @@ class ChangeRegisterDialog(Dialog):
                     above.append(Change(version))
                     version = next_version(above, self._pattern())
                 rows[r][VERSION] = version
-        if not self._apply(rows, S.CHG_UNDO_PASTE):
-            return False
-        pasted = [rows[r][VERSION] for r in range(row, row + len(block))]
-        text = S.CHG_PASTED_ONE if len(pasted) == 1 else S.CHG_PASTED
-        self.outcome.setText(
-            self._with_note(text.format(n=len(pasted), versions=_listed(pasted)), typed)
+        return added, typed
+
+    @staticmethod
+    def _replaced(
+        rows: list[list[str]], row: int, column: int, block: list[list[str]]
+    ) -> tuple[list[int], list[str]]:
+        """The rows there whose filled cells the paste would change, and the names of those
+        columns (in the order of the table, lower case: `date`, `what changed`). A cell that is
+        empty, or gets the value it has, is not replaced; a blank version keeps its row."""
+        over: list[int] = []
+        changed: set[int] = set()
+        for i, line in enumerate(block):
+            r = row + i
+            if r >= len(rows):
+                break
+            hit = False
+            for j, text in enumerate(line):
+                c = column + j
+                now, new = rows[r][c], text.strip()
+                if not now or now == new or (c == VERSION and not new):
+                    continue
+                changed.add(c)
+                hit = True
+            if hit:
+                over.append(r)
+        names = [S.CHG_COLUMNS[c].lower() for c in sorted(changed)]
+        return over, names
+
+    def _over_line(
+        self,
+        rows: list[list[str]],
+        over: list[int],
+        columns: list[str],
+        added: list[int],
+        row: int,
+        count: int,
+    ) -> str:
+        """The outcome of a paste that replaced filled cells: the rows pasted over and what
+        was replaced, the rows added (or none) and the rows only filled in (HF8-11)."""
+        parts = [
+            S.CHG_PASTED_OVER.format(
+                versions=_listed([rows[r][VERSION] for r in over]), columns=_words(columns)
+            )
+        ]
+        filled = [r for r in range(row, row + count) if r not in over and r not in added]
+        if filled:
+            parts.append(
+                S.CHG_PASTED_FILLED.format(versions=_listed([rows[r][VERSION] for r in filled]))
+            )
+        if added:
+            parts.append(
+                S.CHG_PASTED_ALSO_ADDED.format(versions=_listed([rows[r][VERSION] for r in added]))
+            )
+        else:
+            parts.append(S.CHG_PASTED_NONE_ADDED)
+        parts.append(S.CHG_PASTED_UNDO)
+        return " ".join(parts)
+
+    def ask_paste_over(self, versions: list[str], columns: list[str]) -> str:
+        """HF8-11: a paste would replace the `columns` of the rows `versions`: "add" (the
+        default: the pasted rows go to the end), "replace" or "cancel" (Esc)."""
+        box = MessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.CHG_PASTE_OVER_TITLE)
+        box.setText(
+            S.CHG_PASTE_OVER_TEXT.format(columns=_words(columns), versions=_words(versions))
         )
-        return True
+        add = box.addButton(S.CHG_PASTE_AT_END, QMessageBox.ButtonRole.AcceptRole)
+        replace = box.addButton(S.CHG_PASTE_REPLACE, QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(add)
+        name_controls(box)
+        box.exec()
+        clicked = box.clickedButton()
+        return "add" if clicked is add else "replace" if clicked is replace else "cancel"
 
     # ---- the buttons ------------------------------------------------------------------------
     def add_change(self, text: str = "") -> str | None:
@@ -492,11 +642,37 @@ class ChangeRegisterDialog(Dialog):
         if not text:
             self.outcome.setText(S.CHG_NO_DIFFERENCE.format(rev=rev))
             return None
+        changes = self.changes
+        if changes and named_changes(changes[-1].text or "") == named_changes(text):
+            latest = changes[-1].version
+            if not self.ask_same_suggestion(latest):
+                self.outcome.setText(S.CHG_SUGGEST_KEPT.format(version=latest))
+                self.table.setCurrentIndex(self.table.cells.index(len(changes) - 1, TEXT))
+                self.table.setFocus(Qt.FocusReason.OtherFocusReason)
+                return None
         version = self.add_change(text)
         if version is not None:
             self.outcome.setText(S.CHG_SUGGESTED.format(version=version, rev=rev))
             self.table.setFocus(Qt.FocusReason.OtherFocusReason)
         return version
+
+    def ask_same_suggestion(self, version: str) -> bool:
+        """HF8-27: the suggested text names the same changes as the latest row `version` (a
+        second Suggest with nothing new between): True adds another row anyway; the default
+        keeps that row."""
+        box = MessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.CHG_SUGGEST_SAME_TITLE)
+        box.setText(S.CHG_SUGGEST_SAME_TEXT.format(version=version))
+        keep = box.addButton(
+            S.CHG_SUGGEST_KEEP.format(version=version), QMessageBox.ButtonRole.RejectRole
+        )
+        add = box.addButton(S.CHG_SUGGEST_ADD_ANYWAY, QMessageBox.ButtonRole.AcceptRole)
+        box.setDefaultButton(keep)
+        box.setEscapeButton(keep)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is add
 
     def _view(self) -> HarnessView:
         if self.view is not None:

@@ -52,6 +52,8 @@ def _versions(dialog: ChangeRegisterDialog) -> list[str]:
 def test_a_pasted_blank_version_keeps_the_row(window: MainWindow, flatsat: Path) -> None:
     dialog = _open(window, flatsat / "W201.yml")
     assert _versions(dialog) == ["SV001", "SV002"]
+    # a paste over filled cells asks since HF8-11; replaced on purpose, the row keeps its version
+    dialog.ask_paste_over = lambda _v, _c: "replace"  # type: ignore[method-assign]
     assert dialog.paste(0, 0, [["", "2025-01-01", "EXAMPLE Old Name", "Old text"]])
     assert _versions(dialog) == ["SV001", "SV002"]
     assert dialog.rows()[0][1:4] == ["2025-01-01", "EXAMPLE Old Name", "Old text"]
@@ -62,6 +64,7 @@ def test_a_blank_version_pasted_over_rows_and_past_the_end(
 ) -> None:
     dialog = _open(window, flatsat / "W201.yml")
     block = [["", f"2025-01-0{n}", "EXAMPLE", f"Old change {n}"] for n in (1, 2, 3)]
+    dialog.ask_paste_over = lambda _v, _c: "replace"  # type: ignore[method-assign]  # HF8-11
     assert dialog.paste(1, 0, block)
     assert _versions(dialog) == ["SV001", "SV002", "SV003", "SV004"]
 
@@ -81,9 +84,13 @@ def test_a_paste_after_a_refused_edit_says_what_was_pasted(
     assert dialog.outcome.text().startswith("Nothing changed")
     block = [["SV000", "", "", "Old change (EXAMPLE)"], ["", "", "", "Another (EXAMPLE)"]]
     assert dialog.paste(2, 0, block)
-    assert dialog.outcome.text() == "Pasted 2 rows: SV000, SV003. Ctrl+Z takes them back."
+    # SV000 after SV002 gets the note of HF8-02 after the line
+    assert dialog.outcome.text().startswith("Pasted 2 rows: SV000, SV003. Ctrl+Z takes them back.")
     assert dialog.paste(0, 3, [["First issue (EXAMPLE)"]])
-    assert dialog.outcome.text() == "Pasted 1 row: SV001. Ctrl+Z takes it back."
+    # a filled cell pasted over is named as replaced since HF8-11
+    assert dialog.outcome.text() == (
+        "Pasted over SV001: what changed replaced. No row added. Ctrl+Z takes the paste back."
+    )
 
 
 # ---- HF7-06: the version pattern in use ----------------------------------------------------------

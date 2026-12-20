@@ -590,16 +590,30 @@ def _hashable(value: object) -> bool:
     return True
 
 
+#: px of the screen height that a window opened by `widen` leaves for its title bar
+FRAME_ROOM = 40
+
+
 def widen(dialog: QWidget, chars: int) -> None:
     """Make `dialog` about `chars` characters wide (of its font, so it follows the scale), never
     wider than the screen and never narrower than it is: a window of wide tables shows more of
-    their columns at once."""
+    their columns at once. It is never higher than the screen either (HF8-13): a table that
+    asks for many rows of wrapped text made the change register 912 px high on a 768 px laptop
+    screen, its buttons below the edge; the table scrolls instead."""
     want = dialog.fontMetrics().averageCharWidth() * chars
     screen = dialog.screen()
+    room = None
     if screen is not None:
-        want = min(want, int(screen.availableGeometry().width() * 0.9))
-    if want > dialog.width():
-        dialog.resize(want, max(dialog.height(), dialog.sizeHint().height()))
+        geometry = screen.availableGeometry()
+        want = min(want, int(geometry.width() * 0.9))
+        room = max(geometry.height() - FRAME_ROOM, dialog.minimumHeight())
+    width, height = dialog.width(), dialog.height()
+    if want > width:
+        width, height = want, max(height, dialog.sizeHint().height())
+    if room is not None:
+        height = min(height, room)
+    if (width, height) != (dialog.width(), dialog.height()):
+        dialog.resize(width, height)
 
 
 def _check_size(dialog: QWidget) -> tuple[int, int]:

@@ -4086,6 +4086,39 @@ MENU_SEARCH_GREYED: Final = (
     'No entry to run for "{typed}": {entry} is greyed now. Enter runs nothing.'
 )
 
+# ---- HF8-11, HF8-27: the change register window (R-HFF-51) ---------------------------------------
+# HF8-11: a paste of more than one cell that would replace filled cells of register rows asks;
+# the default adds the pasted rows at the end and changes no row there
+CHG_PASTE_OVER_TITLE: Final = "Paste over register rows?"
+CHG_PASTE_OVER_TEXT: Final = (
+    "The paste would replace the {columns} of {versions}. These rows tell the cable maker what "
+    "changed in each version that went out. Add the pasted rows at the end instead?"
+)
+CHG_PASTE_AT_END: Final = "Add at the end"
+CHG_PASTE_REPLACE: Final = "Replace"
+CHG_PASTE_CANCELLED: Final = "Nothing pasted: the register is as it was."
+CHG_PASTED_AT_END: Final = (
+    "Added the pasted rows at the end: {versions}. The rows above are as they were. Ctrl+Z "
+    "takes the paste back."
+)
+CHG_PASTED_OVER: Final = "Pasted over {versions}: {columns} replaced."
+CHG_PASTED_ALSO_ADDED: Final = "Added {versions}."
+CHG_PASTED_NONE_ADDED: Final = "No row added."
+CHG_PASTED_FILLED: Final = "Filled in {versions}."
+CHG_PASTED_UNDO: Final = "Ctrl+Z takes the paste back."
+CHG_AND: Final = "and"
+# HF8-27: Suggest from Git… whose text names the same changes as the latest row
+CHG_SUGGEST_SAME_TITLE: Final = "Suggest from Git"
+CHG_SUGGEST_SAME_TEXT: Final = (
+    "{version} names these changes already: nothing else changed in the harness. Add another "
+    "row for the same changes?"
+)
+CHG_SUGGEST_KEEP: Final = "Keep {version}"
+CHG_SUGGEST_ADD_ANYWAY: Final = "Add a row"
+CHG_SUGGEST_KEPT: Final = (
+    "{version} names these changes already: nothing added. Change its text in place if needed."
+)
+
 # ---- HF8-09: Add, Connect, Split and Group on the connection overview (R-HFF-55) -----------------
 # they change nothing there, as Cut, Paste and Delete (HF7-08): the overview only reads the harness
 OVERVIEW_REFUSED: Final = (

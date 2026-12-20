@@ -139,8 +139,8 @@ def cmd_changes(args: argparse.Namespace) -> int:
     holder = FileLock(yml).holder()
     if holder is not None:
         _err(
-            f"note: {yml.name} is open in a Workbench ({holder.describe()}); it asks to read "
-            "the files again before it saves over the new row."
+            f"note: {yml.name} is open in a Workbench ({holder.describe()}); it keeps the new "
+            "row when it saves (it asks first only when its change register was edited there)."
         )
     return OK
 
