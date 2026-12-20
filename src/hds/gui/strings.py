@@ -2340,8 +2340,8 @@ CHG_TEXT: Final = (
     "The plan prints the rows on its sheet Change_Register and the latest version on its Cover; "
     "the PDF of the drawing shows the latest version. Add change gives a row with the next "
     "version and today's date; type in the empty last row or paste rows from a spreadsheet "
-    "(Ctrl+V). Clear a version to remove its row. Each change is one step of Undo and is kept "
-    "with File > Save."
+    "(Ctrl+V). Clear a version to remove its row; a paste never removes one. Each change is "
+    "one step of Undo and is kept with File > Save."
 )
 CHG_TABLE: Final = "Change register of the harness"
 CHG_COLUMNS: Final = ("Version", "Date", "By", "What changed", "Revision", "Sheets")
@@ -2402,6 +2402,11 @@ CHG_UNDO_ADD: Final = "Add change {version}"
 CHG_UNDO_REMOVE: Final = "Remove change {version}"
 CHG_UNDO_SET: Final = "Change {version}: {column}"
 CHG_UNDO_PASTE: Final = "Paste into the change register"
+# HF7-15: a paste that worked says what it wrote
+CHG_PASTED: Final = "Pasted {n} rows: {versions}. Ctrl+Z takes them back."
+CHG_PASTED_ONE: Final = "Pasted 1 row: {versions}. Ctrl+Z takes it back."
+# HF7-06: the pattern of a new version when the window is given a bare pattern
+CHG_PATTERN: Final = "New versions: {pattern}."
 REQS_TITLE: Final = "Requirements"
 REQS_TEXT: Final = (
     "The requirement IDs that the project knows, as your requirement tool lists them. The rule "

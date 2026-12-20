@@ -273,7 +273,7 @@ def test_the_suggestion_names_what_was_added_removed_and_changed(harness: Path) 
     text = suggest_text(diff_views(old, now, "old", "now"), "v1.2")
     assert text.startswith("Since v1.2: added ")
     assert "connector J3" in text and "wire W2:1" in text
-    assert "changed cable W1 (color)" in text
+    assert "changed cable W1 (colour)" in text
 
 
 def _git(folder: Path, *args: str) -> None:
@@ -295,7 +295,7 @@ def test_suggest_from_git_compares_with_a_tag(harness: Path) -> None:
     harness.write_text(YML.replace("J2: {pincount: 2}", "J2: {pincount: 3}"), encoding="utf-8")
     now = load_harness(harness)
     text = suggest_from_git(harness, "v1", now)
-    assert text == "Since v1: added pin J2:3; changed connector J2 (pincount)."
+    assert text == "Since v1: added pin J2:3; changed connector J2 (pin count)."
     with pytest.raises(OSError):
         suggest_from_git(harness, "no-such-tag", now)
 
