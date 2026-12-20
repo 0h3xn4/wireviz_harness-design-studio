@@ -7,9 +7,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtCore import QCoreApplication, QObject, QRunnable, QSize, Qt, QThreadPool, Signal
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QMessageBox, QPushButton, QWidget
+from PySide6.QtWidgets import QFrame, QLabel, QMessageBox, QPushButton, QScrollArea, QWidget
 
 from hds.drc import run_drc
 from hds.export import STEPS, ExportResult, export_harness, keeps_plan, modified_outputs
@@ -25,7 +25,7 @@ from hds.gui.dialogs import (
     document_view,
     note_label,
 )
-from hds.gui.pdf_option import OverviewOption, PdfOption, pdf_done_line
+from hds.gui.pdf_option import OverviewOption, PdfOption, line_up, overview_done_line, pdf_done_line
 from hds.gui.theme import mark
 
 
@@ -76,6 +76,48 @@ class _ExportJob(QRunnable):
         except Exception as exc:  # shown in the window; the export of the CLI raises the same
             result = exc
         self.relay.done.emit(result)
+
+
+def drawing_line(revision: str, sub_version: str | None) -> str:
+    """The revision line of the result with the latest change of the register beside it, as the
+    PDF title frame prints it: `Revision A (2026-12-15), Sub-Version SV002, P/N W201` (VIS5-09,
+    decision D2). Unchanged when the register is empty."""
+    if not sub_version:
+        return revision
+    head, sep, pn = revision.partition(", P/N ")
+    return f"{head}, {S.EXPORT_SUB_VERSION.format(version=sub_version)}{sep}{pn}"
+
+
+RESULT_LEAST_LINES = 3  # a window made low keeps this many lines of the result; the rest scrolls
+
+
+class _ResultArea(QScrollArea):
+    """The result of the export: as high as its text when the window has the room, else it
+    scrolls (VIS5-14: a narrow window cut the last lines). The label inside stays the outcome
+    line of the window (a `NoteLabel`: hidden while empty, said aloud when it changes)."""
+
+    def __init__(self, label: QLabel) -> None:
+        super().__init__()
+        self.label = label
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # the text is read, not a stop of Tab
+        self.setWidget(label)
+        label.clear()  # setWidget shows it: hidden again while it has no text
+
+    def _text_height(self) -> int:
+        if not self.label.text():
+            return 0
+        width = self.viewport().width() if self.isVisible() else self.label.sizeHint().width()
+        return max(self.label.heightForWidth(max(width, 1)), self.label.sizeHint().height())
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt name)
+        return QSize(self.label.sizeHint().width(), self._text_height())
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt name)
+        least = self.label.fontMetrics().lineSpacing() * RESULT_LEAST_LINES
+        return QSize(0, min(self._text_height(), least))
 
 
 def folder_state(store: DocStore, folder: Path | None, config_dir: Path | None = None) -> str:
@@ -195,13 +237,15 @@ class ExportDialog(Dialog):
         self.overview_option = OverviewOption()
         self.overview_tick = self.overview_option.tick
         self.box.addWidget(self.overview_option)
+        line_up(self.pdf_option, self.overview_option)  # the paper boxes in one column (VIS5-14)
         self.state = note_label()
         self.box.addWidget(self.state)
         self.folder.edit.textChanged.connect(self.check_folder)
         # Enter in the folder field exports, as the button (UX-FILES-01)
         self.folder.edit.returnPressed.connect(lambda: self.export())
         self.outcome = note_label()
-        self.box.addWidget(self.outcome)
+        self.result_area = _ResultArea(self.outcome)
+        self.box.addWidget(self.result_area, 1)
         self.export_button = QPushButton(S.EXPORT)
         mark(self.export_button, "primary")
         # the folder of the outputs on the clipboard, after an export (UX-FILES-04, rule 6)
@@ -271,6 +315,7 @@ class ExportDialog(Dialog):
 
     def _show(self, lines: list[str]) -> None:
         self.outcome.setText("\n".join(lines))
+        self.result_area.updateGeometry()
         self.adjustSize()  # the text of the outcome can be longer than before (AUD-57)
 
     def _open_errors(self) -> int:
@@ -441,12 +486,14 @@ class ExportDialog(Dialog):
             lines.append(S.EXPORT_RULES_OPEN.format(n=errors) if errors else S.EXPORT_RULES_CLEAN)
         if any(f.endswith(".svg") for f in map(str, result.files)):  # the drawing was made
             lines.append(
-                S.EXPORT_REVISION.format(revision=result.revision)
+                S.EXPORT_REVISION.format(revision=drawing_line(result.revision, result.sub_version))
                 if result.revision
                 else S.EXPORT_NO_REVISION
             )
         if result.sheet is not None:
             lines.append(pdf_done_line(result.sheet))
+        if result.overview is not None:
+            lines.append(overview_done_line(result.overview))
         lines += result.pdf_notes
         lines += [S.EXPORT_NOT_DONE.format(step=f) for f in result.failed]
         lines += [

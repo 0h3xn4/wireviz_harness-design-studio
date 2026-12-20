@@ -41,6 +41,11 @@ def stylesheet(mono: str = "monospace") -> str:
     ring = px(FOCUS_RING)
     inner = px(CONTROL_HEIGHT - 2)  # the box is min-height plus its 1 px borders
     bar = px(10)
+    # the frame of a checked icon (`QMenu::icon:checked`) holds the icon and its left padding
+    # (s8) from the left edge of the item; the label starts at the left padding of the item
+    # plus the icon column (the icon + 4 px). A left padding of s8 plus the ring width plus 2 px
+    # leaves that room between frame and label: they touched (VIS5-18)
+    label = px(8 + FOCUS_RING + 2)
     down, up = _resource("chevron-down.svg"), _resource("chevron-up.svg")
     return f"""
 QWidget {{ color: {c("text.primary")}; }}
@@ -55,7 +60,7 @@ QMenuBar {{ background: {c("bg.canvas")}; }}
 QMenuBar::item {{ padding: {s4} {s8}; border-radius: {r_ctl}; background: transparent; }}
 QMenuBar::item:selected {{ background: {c("bg.hover")}; }}
 QMenu {{ background: {c("bg.raised")}; border: 1px solid {c("border.strong")}; padding: {s4}; }}
-QMenu::item {{ padding: {s4} {s16} {s4} {s8}; border-radius: {r_ctl}; }}
+QMenu::item {{ padding: {s4} {s16} {s4} {label}; border-radius: {r_ctl}; }}
 QMenu::item:selected {{ background: {c("bg.hover")}; }}
 QMenu::item:disabled {{ color: {c("text.muted")}; }}
 QMenu::icon {{ padding-left: {s8}; }}
@@ -104,7 +109,7 @@ QTabBar::tab:selected {{ color: {c("text.primary")}; font-weight: 600; border-bo
 QTabBar::tab:focus {{ border-color: {c("focus")}; border-radius: {r_ctl}; }}
 QTableView, QTreeView, QListView, QListWidget {{ background: {c("bg.surface")}; alternate-background-color: {c("bg.surface")}; gridline-color: {c("border.subtle")}; selection-background-color: {c("bg.selected")}; selection-color: {c("text.primary")}; border: {ring} solid {c("border.subtle")}; border-radius: {r_ctl}; }}
 QTableView:focus, QTreeView:focus, QListView:focus, QListWidget:focus {{ border-color: {c("focus")}; }}
-QTableView::item, QTreeView::item, QListView::item {{ border-left: {ring} solid transparent; border-right: {ring} solid transparent; }}
+QTableView::item, QTreeView::item, QListView::item {{ border: {ring} solid transparent; }}
 QTableView::item:focus, QTreeView::item:focus, QListView::item:focus {{ border: {ring} solid {c("focus")}; }}
 QComboBox QAbstractItemView {{ background: {c("bg.raised")}; border: 1px solid {c("border.strong")}; selection-background-color: {c("bg.selected")}; selection-color: {c("text.primary")}; }}
 QComboBox QAbstractItemView:focus {{ border: 1px solid {c("border.strong")}; }}
