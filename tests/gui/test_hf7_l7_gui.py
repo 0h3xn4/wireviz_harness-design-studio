@@ -26,7 +26,7 @@ from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QComboBox, QInputDialog, QMenu, QScrollArea, QWidget
 
-from hds.gui import a11y, menu_search
+from hds.gui import a11y
 from hds.gui import strings as S
 from hds.gui.a11y import unnamed
 from hds.gui.main_window import MainWindow
@@ -88,8 +88,12 @@ def test_typed_letters_go_to_an_entry_and_open_no_submenu(
     active = _plain(menu.activeAction())
     assert active.lower().startswith("ne"), active
     assert not any(isinstance(m, QMenu) and m.isVisible() for m in subs)
-    # a submenu entry ("Highlight") is made active and stays closed: Right opens it
-    QTest.qWait(int(menu_search.PAUSE_S * 1000) + 100)
+    # a submenu entry ("Highlight") is made active and stays closed: Right opens it. The menu
+    # opened again starts a new search (no fixed wait for the pause)
+    menu.close()
+    qtbot.waitUntil(lambda: not menu.isVisible())
+    _open(menu, qtbot)
+    subs = [a.menu() for a in menu.actions() if a.menu() is not None]  # filled again
     _type(menu, qtbot, "Hi")
     assert _plain(menu.activeAction()) == "Highlight"
     assert not any(isinstance(m, QMenu) and m.isVisible() for m in subs)
