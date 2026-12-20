@@ -71,7 +71,8 @@ WIDTH = len(COLUMNS)
 VERSION, DATE, BY, TEXT, REVISION, SHEETS = range(6)
 FIT = (VERSION, DATE, REVISION)  # as wide as their values
 SHARED = (BY, SHEETS)  # a share of the width, their words wrap
-SHARE = 14  # characters: the widest *By* and *Sheets* start
+SHARE = 14  # characters: the widest *Sheets* starts
+BY_SHARE = 28  # characters: the widest *By* starts; a name fits on one line (VIS6-12)
 LEAST_ROWS = 3  # the rows the window made small keeps in sight
 #: the columns that show `to fill in` when empty: the plan asks for them
 ASKED = (DATE, BY, TEXT)
@@ -223,11 +224,13 @@ class ChangeRegisterDialog(Dialog):
             table.setMinimumHeight(least)
 
     def _fit_columns(self) -> None:
-        """*By* and *Sheets* as wide as their header and values, at most `SHARE` characters (a
-        longer value wraps); set for each harness, so a column the person dragged stays."""
+        """*By* and *Sheets* as wide as their header and values, at most `BY_SHARE` and `SHARE`
+        characters (a longer value wraps); set for each harness, so a column the person dragged
+        stays."""
         header = self.table.horizontalHeader()
-        most = self.table.fontMetrics().averageCharWidth() * SHARE
+        char = self.table.fontMetrics().averageCharWidth()
         for column in SHARED:
+            most = char * (BY_SHARE if column == BY else SHARE)
             need = max(self.table.sizeHintForColumn(column), header.sectionSizeHint(column))
             header.resizeSection(column, min(need, max(most, header.sectionSizeHint(column))))
 
@@ -264,7 +267,7 @@ class ChangeRegisterDialog(Dialog):
             line += ". " + S.CHG_REVISIONS.format(revisions="; ".join(revisions))
         self.harness_label.setText(line)
         self._used = self._version_pattern()
-        self.pattern_label.setText(self._used.note)
+        self.pattern_label.setText(self._pattern_line())
         self._update_buttons()
 
     def _version_pattern(self) -> VersionPattern:
@@ -272,6 +275,15 @@ class ChangeRegisterDialog(Dialog):
         if isinstance(got, VersionPattern):
             return got
         return VersionPattern(got, S.CHG_PATTERN.format(pattern=got))
+
+    def _pattern_line(self) -> str:
+        """The version a new row gets and the one after it, then the pattern and where it
+        comes from: the line showed only the format (`SV{n:03}`), which reads as text to type
+        (VIS6-12)."""
+        changes = self.changes
+        first = next_version(changes, self._used.pattern)
+        then = next_version([*changes, Change(first)], self._used.pattern)
+        return S.CHG_NEXT_VERSION.format(version=first, then=then) + " " + self._used.note
 
     def _pattern(self) -> str:
         """The version pattern in use (read at the last refresh: the window follows the
