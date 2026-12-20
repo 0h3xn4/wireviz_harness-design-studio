@@ -178,6 +178,13 @@ class ProjectExportDialog(Dialog):
         self._made_pdf: frozenset[str] = frozenset()  # their last export wrote the PDF for print
         self._made_overview: frozenset[str] = frozenset()  # ... the connection overview
         self._auto: set[str] = set()  # current harnesses ticked for a PDF they lack (R121)
+        # ... of them, the ones the person unticked: they stay unticked when a PDF tick changes,
+        # until the list is read again (HF8-23)
+        self._unticked: set[str] = set()
+        # the focus when the window went busy, and where Qt put it when the list was disabled:
+        # it goes back when the list is read (HF8-20)
+        self._focus_was: QWidget | None = None
+        self._focus_moved: QWidget | None = None
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(1)
         self._relay = _Relay(self)
@@ -232,7 +239,7 @@ class ProjectExportDialog(Dialog):
         mark(self.export_button, "primary")
         self.export_button.setEnabled(False)
         self.export_button.clicked.connect(lambda _checked=False: self.export())
-        close = QPushButton(S.CLOSE)
+        close = self.close_button = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(self.export_button, close))
         self._busy_now = False
@@ -244,6 +251,7 @@ class ProjectExportDialog(Dialog):
             # is read: an empty list with "Export 0 harnesses" looked like a folder without a
             # harness for the pause before the reading (VIS5-17)
             self.listing = None
+            self._unticked = set()
             self.table.setRowCount(0)
             folder = self.folder.folder()
             self._show(S.PEXP_READING.format(folder=folder) if folder is not None else "")
@@ -413,6 +421,8 @@ class ProjectExportDialog(Dialog):
             self.resize(self.width(), want)
 
     def _set_busy(self, on: bool) -> None:
+        if on and not self._busy_now:
+            self._focus_was = self.focusWidget()
         self._busy_now = on
         self.folder.setEnabled(not on)
         self.table.setEnabled(not on)
@@ -420,9 +430,28 @@ class ProjectExportDialog(Dialog):
         self.overview_option.setEnabled(not on)
         if on:
             self.setCursor(Qt.CursorShape.BusyCursor)
+            self._focus_moved = self.focusWidget()
         else:
             self.unsetCursor()
         self._count()
+        if not on:
+            self._focus_back()
+
+    def _focus_back(self) -> None:
+        """When the reading or the export ends, the focus goes back to where it was before (the
+        list when it was nowhere, or where it was can take it no more), unless the person put it
+        in the summary meanwhile. The list and the fields are disabled while busy: Qt then put
+        the focus on Close or nowhere, and the first Tab went to the folder field (HF7-25,
+        HF8-20)."""
+        now = self.focusWidget()
+        moved = (self._focus_moved, self.close_button)  # where Qt put it, the only button left
+        if now is not None and now.isEnabled() and all(now is not w for w in moved):
+            return  # the person put it there while the window was busy
+        was = self._focus_was
+        target = was if was is not None and was.isEnabled() and was.isVisible() else self.table
+        if not target.isEnabled():
+            return
+        target.setFocus(Qt.FocusReason.OtherFocusReason)
 
     # ---- the list -------------------------------------------------------------------------------
     def refresh(self, wait: bool = False) -> None:
@@ -450,6 +479,7 @@ class ProjectExportDialog(Dialog):
             return
         result = self.listing = listed.listing
         self._made_pdf, self._made_overview = listed.pdf, listed.overview
+        self._unticked = set()  # a new list: the auto ticks are made again
         self._unsaved = self._unsaved_in(result.folder)
         self._fill(result)
         self._show(self._state_line(result), self._lines)
@@ -501,6 +531,14 @@ class ProjectExportDialog(Dialog):
             why.append(S.PEXP_NO_OVERVIEW)
         return why
 
+    def _kept_unnamed(self, item: ProjectItem) -> bool:
+        """True when the overview is ticked and an export of the harness keeps its filled plan
+        as it is (HF6-03), which does not name the overview (HF8-24): the plan is never written
+        again for it, so that no bench work is lost; the window says so before the export."""
+        if not self.overview_option.pdf or not item.readable or item.file == self._unsaved:
+            return False
+        return item.keeps and not item.plan_overview
+
     def _lacks_line(self, items: Sequence[ProjectItem]) -> str:
         pdf = any(S.PEXP_NO_PDF in self._lacks(i) for i in items)
         overview = any(S.PEXP_NO_OVERVIEW in self._lacks(i) for i in items)
@@ -517,12 +555,16 @@ class ProjectExportDialog(Dialog):
     def _options_changed(self) -> None:
         """A PDF tick was set or cleared: tick the current harnesses whose last export did not
         write a ticked PDF, and untick the ones ticked only for a PDF that is no longer asked;
-        the other ticks stay as the person left them."""
+        the other ticks stay as the person left them. A harness ticked for a PDF that the person
+        unticked stays unticked (HF8-23: it was ticked again, and exported, when the other PDF
+        tick changed), until the list is read again."""
         if self.listing is None or self.busy:
             return
-        keep = [i.file for i in self.chosen() if i.file not in self._auto]
+        ticked = {i.file for i in self.chosen()}
+        self._unticked = {f for f in self._unticked | self._auto if f not in ticked}
+        keep = [f for f in ticked if f not in self._auto]
         self._fill(self.listing)  # the Why column and the new ticks for missing PDFs
-        self.set_ticked([*keep, *self._auto])
+        self.set_ticked([*keep, *(self._auto - self._unticked)])
         self._show(self._state_line(self.listing), self._lines)
 
     def _fill(self, listing: ProjectListing) -> None:
@@ -560,6 +602,8 @@ class ProjectExportDialog(Dialog):
                 k = item.filled
                 why.append(S.PEXP_FILLED.format(n=k, s="" if k == 1 else "s"))
             why.extend(lacks)
+            if self._kept_unnamed(item):
+                why.append(S.PEXP_KEPT_NO_OVERVIEW)
             self.table.setItem(n, self.COL_WHY, self._text("; ".join(why)))
         self.table.blockSignals(False)
         # no resizeColumnsToContents: the columns fit their text by their resize mode, and the

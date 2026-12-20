@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from hds.export import ExportResult, export_harness
+from hds.export import OVERVIEW_SUFFIX, ExportResult, export_harness
 from hds.ods import outputs_folder, plan_path, written_results
 from hds.project_status import (
     CONFIG_FOLDER,
@@ -57,6 +57,9 @@ if TYPE_CHECKING:
 
 #: the state of a harness that cannot be read (its outputs are not looked at)
 CANNOT_READ = "cannot be read"
+#: the end of the result line of a harness whose filled plan stayed as it was while the export
+#: added the connection overview: the kept plan does not name it (HF8-24)
+KEPT_PLAN_NO_OVERVIEW = "the filled plan was kept as it is and does not name the overview {file}"
 
 
 @dataclass(frozen=True)
@@ -71,7 +74,10 @@ class ProjectItem:
     decision of `hds.export`, HF6-03, HF7-04); `typed` the other typed cells of the plan that it
     carries over and `left` those it does not carry (`Workmanship F9`, HF8-08).
     `register_note`: the warning of the export that the harness changed and its change
-    register has no new row, while it stands (also the last of `notes`, HF8-18)."""
+    register has no new row, while it stands (also the last of `notes`, HF8-18).
+    `keeps`: an export without `force` keeps the filled plan as it is (HF6-03, not written
+    again); `plan_overview`: that plan names the connection overview of the harness (an export
+    that adds the overview leaves a kept plan that does not name it, HF8-24)."""
 
     yml: Path
     out_dir: Path
@@ -85,6 +91,8 @@ class ProjectItem:
     typed: int = 0
     left: str = ""
     register_note: str = ""
+    keeps: bool = False
+    plan_overview: bool = False
 
     @property
     def file(self) -> str:
@@ -129,7 +137,9 @@ class ProjectItem:
 @dataclass
 class ItemDone:
     """What the export of one item did. `result` is None when it was skipped (`skipped`), could
-    not be read, or stopped (`error`)."""
+    not be read, or stopped (`error`). `unnamed_overview`: the connection overview PDF that the
+    export wrote while it kept the filled plan, which does not name it (HF8-24); empty when the
+    plan names it, was written again, or no overview was written."""
 
     item: ProjectItem
     result: ExportResult | None = None
@@ -137,6 +147,7 @@ class ItemDone:
     error: str | None = None
     rules: dict[str, int] | None = None  # the counts of a skipped harness, when they were run
     release: Any = None  # the release check of a skipped harness, when it was run
+    unnamed_overview: str = ""
 
     @property
     def failed(self) -> bool:
@@ -187,6 +198,8 @@ class ItemDone:
         if r.overview is not None:  # as the Export window names it (VIS6-08)
             n = r.overview.pages
             text += f"; overview {r.overview.paper}, {n} page{'' if n == 1 else 's'}"
+        if self.unnamed_overview:  # the bench must not look for it in the plan (HF8-24)
+            text += "; " + KEPT_PLAN_NO_OVERVIEW.format(file=self.unnamed_overview)
         return text + _errors(self.open_errors)
 
     def refused_lines(self) -> list[str]:
@@ -276,24 +289,40 @@ class ProjectListing:
 
 
 # ---- listing ------------------------------------------------------------------------------------
-def _carried(view: HarnessView, out_dir: Path) -> tuple[int | None, int, str]:
+def _carried(view: HarnessView, out_dir: Path) -> tuple[int | None, int, str, bool]:
     """The written results that `hds.export.export_harness` without `force` keeps in the plan
     (HF6-03) or carries over into the plan it writes again (HF7-04): the same decision, so the
     list and `export --project --check` never ask for `--force` where the export does not.
     None when it would refuse (or nothing would be replaced). Then the other typed cells it
-    carries over and the typed cells it does not carry (HF8-08)."""
+    carries over, the typed cells it does not carry (HF8-08), and True when it keeps the plan
+    as it is (HF6-03)."""
     from hds.export import carries_plan, modified_outputs, plan_to_keep
 
     changed = modified_outputs(out_dir, view.name) if out_dir.is_dir() else []
     if not changed:
-        return None, 0, ""
+        return None, 0, "", False
     kept = plan_to_keep(out_dir, view, changed)
     if kept is not None:
-        return kept, 0, ""
+        return kept, 0, "", True
     carry = carries_plan(out_dir, view)
     if carry is None:
-        return None, 0, ""
-    return carry.written, carry.typed, carry.left_text()
+        return None, 0, "", False
+    return carry.written, carry.typed, carry.left_text(), False
+
+
+def names_overview(plan: Path, file: str) -> bool:
+    """True when the plan `plan` names the connection overview `file` (the line `Connection
+    overview: <file> ...` of its harness sheet, R102; looked for in every sheet, so that a
+    renamed sheet is found too). False when it does not or cannot be read: a kept plan is then
+    said not to name it (HF8-24)."""
+    from hds.odf_read import OdsError, ods_rows, sheet_names
+
+    try:
+        return any(
+            file in c for name in sheet_names(plan) for _, row in ods_rows(plan, name) for c in row
+        )
+    except (OSError, OdsError):
+        return False
 
 
 def _errors_at_export(out_dir: Path, stem: str) -> int | None:
@@ -365,7 +394,11 @@ def list_project(
             items.append(ProjectItem(p, out_dir, CANNOT_READ, (" ".join(str(exc).split()),)))
             continue
         found = output_state(view, out_dir)
-        carried, typed, left = _carried(view, out_dir) if found.changed else (None, 0, "")
+        carried, typed, left, keeps = (
+            _carried(view, out_dir) if found.changed else (None, 0, "", False)
+        )
+        overview = f"{p.stem}{OVERVIEW_SUFFIX}"
+        named = keeps and names_overview(plan_path(out_dir, p.stem), overview)
         items.append(
             ProjectItem(
                 p,
@@ -380,6 +413,8 @@ def list_project(
                 typed,
                 left,
                 found.register_note,
+                keeps,
+                named,
             )
         )
     return ProjectListing(root, conf, tuple(items))
@@ -460,13 +495,19 @@ def export_item(
         )
     except Exception as exc:  # one harness that fails does not stop the others
         return ItemDone(item, error=f"failed: {' '.join(str(exc).split())}")
-    return ItemDone(item, result=result)
+    done = ItemDone(item, result=result)
+    if result.plan_kept is not None and result.overview is not None:
+        file = result.overview.path.name
+        if not names_overview(plan_path(result.folder, result.stem), file):
+            done.unnamed_overview = file
+    return done
 
 
 __all__ = [
     "CANNOT_READ",
     "CURRENT",
     "FAILED",
+    "KEPT_PLAN_NO_OVERVIEW",
     "MISSING",
     "MODIFIED",
     "NOT_EXPORTED",
@@ -481,4 +522,5 @@ __all__ = [
     "has_pdf",
     "harness_files",
     "list_project",
+    "names_overview",
 ]
