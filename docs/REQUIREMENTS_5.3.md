@@ -142,7 +142,7 @@ Add an import-boundary test, a requirement trace CSV with a test, a component ta
 Do not build these. The note in the CSV gives the reason for each.
 
 **Rule 1 changed (2026-12-13, roadmap R24):** the owner approved one exception to rule 1, the
-system block diagram. `hds` now has its own block diagram model (`src/hds/blocks.py`, one file
+system block diagram. `hds` now has its own block diagram model (`src/hds/blocks/`, one file
 `system.blocks.yaml` per project): blocks, subsystems and typed interfaces between blocks, with no
 connectors, pins or wires, and its own SVG and PNG drawing. A block diagram never writes wires or
 pins into a harness. Device-to-device connections at pin level, a second harness model and a

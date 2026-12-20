@@ -13,7 +13,7 @@ import pytest
 
 from hds import config, schema
 from hds.config import ConfigError, load_config, plan_edits, role_map
-from hds.gui.inspector import set_pin_meta
+from hds.gui.inspector_fields import set_pin_meta
 from hds.gui.lookup import auto_role, name_role
 from hds.yaml_writer import HarnessDoc
 

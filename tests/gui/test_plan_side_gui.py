@@ -16,7 +16,8 @@ from PySide6.QtWidgets import QComboBox
 
 from hds.gui import strings as S
 from hds.gui.commands import DocStore, conn_id
-from hds.gui.inspector import Inspector, set_connector_meta
+from hds.gui.inspector import Inspector
+from hds.gui.inspector_fields import set_connector_meta
 from hds.gui.overview_view import OverviewView
 from hds.gui.pin_face_view import FacePanel
 from hds.pin_face import SIDES

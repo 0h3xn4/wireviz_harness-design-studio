@@ -27,7 +27,7 @@ from hds.gui.block_dialogs import InsertSubsystemDialog
 from hds.gui.block_editor import BlockEditor
 from hds.gui.dialogs import fit_placeholders
 from hds.gui.harness_fields import HarnessFieldForm, HarnessFieldsDialog
-from hds.gui.inspector import ElidedCombo
+from hds.gui.inspector_widgets import ElidedCombo
 from hds.gui.library_users import ProjectUpdateDialog
 from hds.gui.main_window import MainWindow
 from hds.gui.types_dialog import EntryDialog, TypesDialog
