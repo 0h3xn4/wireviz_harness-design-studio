@@ -225,7 +225,7 @@ To open another harness of the project, or to find a block, a link or a requirem
 
 1. Select **Edit > Go to…** (`Ctrl+P`).
 2. Type a part of a name: a harness (`W201`), a block or a link (`OBC`, `IF-8`), a connector by what it plugs into (`PCDU J7`) or a requirement ID (`REQ-FS-030`). Two words narrow the list (`W104 IF-6`).
-3. Push Enter, or click a row. A harness opens on the **Harness** tab (Go to asks about unsaved work first, as **Open** does); a block, a link or a subsystem is selected on the **System** tab, and the focus goes back to the canvas.
+3. Push Enter to take the first row, or press Down to another row first (a click on a row takes it too). When a link and a harness both fit, for example the requirement `REQ-FS-030`, the **System** tab lists the link first: press Down to the row of the harness (`harness W105`), then Enter, to open it. A harness opens on the **Harness** tab (Go to asks about unsaved work first, as **Open** does); a block, a link or a subsystem is selected on the **System** tab, and the focus goes back to the canvas.
 
 Go to takes one project: the one of the System tab while it shows, else the folder of the open harness. On the System tab, a double-click on a solid line opens its harness too.
 
@@ -233,8 +233,8 @@ Go to takes one project: the one of the System tab while it shows, else the fold
 
 When the bench reports a change of a delivered harness (another colour, a new length), change the wire in the harness first:
 
-1. Select the wire: click it on the canvas, or its row on the **Wires** tab (**Edit > Find…** finds it by its signal, for example `RTN_SA`).
-2. In the Inspector, type the new value: **Colour** (for example `BU`), **Signal**, or **Gauge (cable W1)** and **Length (cable W2)** with the unit (`150 mm`, `0.75 mm2`). The gauge and the length belong to the whole cable.
+1. Select the wire: click it on the canvas, or its row on the **Wires** tab. **Edit > Find…** finds it by its name, for example `W1:3`, or its colour (`BK`). The signal that the bench names, for example `RTN_SA`, is the name of the pins at its ends: Find lists those pins (`SAS_OUT:4`), and the wire is the row of the **Wires** tab with that pin in **From** or **To**.
+2. In the Inspector, type the new value: **Colour** (for example `BU`), or **Gauge (cable W1)** and **Length (cable W2)** with the unit (`150 mm`, `0.75 mm2`). The gauge and the length belong to the whole cable.
 3. Push Enter or click the canvas. Each change is one step of **Undo**.
 4. Save the harness (`Ctrl+S`), then **Check** it (see [Check the rules](#check-the-rules)) and record the change for the cable maker (see [Record what changed](#record-what-changed)).
 
@@ -852,13 +852,13 @@ To add a unit:
 1. Press `Ctrl+1` (**View > System**): the System tab shows, with the focus in it.
 2. Press `B` while the canvas has the focus, or choose **Diagram > Add > Unit** (`Alt+G` opens **Diagram**). The new unit is selected, with the cursor in its **Name** at the right.
 3. Type the name, for example `GPS`, and push Enter.
-4. Tab to the other fields of the **Properties**: Space ticks a model, the arrow keys choose the **Subsystem** (for example `Avionics`).
+4. Tab to the other fields of the **Properties**: Space ticks a model. The **Subsystem** shows the frame the unit was put in (the one in the middle of the view, or none); the arrow keys change it (for example to `Avionics`).
 5. Press Esc to go back to the canvas. The arrow keys move the unit by one grid step, Shift+arrow by five.
 
 To link two blocks:
 
 1. On the canvas, press Tab (or Shift+Tab) until the first block of the link is selected; the status bar names it.
-2. Add the second block to the selection (Ctrl+click).
+2. Press `Ctrl+Space` (**Diagram > Keep in selection**) to keep it selected, then Tab (or Shift+Tab) to the second block; the status bar says 2 selected.
 3. Choose the type in **Diagram > Type of a new link**, for example `data`.
 4. Press `Ctrl+Shift+L` (**Diagram > Add > Link selected blocks**). The new link goes from the first block to the second and is selected, with the cursor in its **Name**: type the name, for example `RS422 GPS data`, and push Enter.
 
