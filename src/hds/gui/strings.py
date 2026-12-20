@@ -933,6 +933,8 @@ LOGO_TIP: Final = (
     "plan. A save copies it into the folder logo/ next to the harness."
 )
 NO_LOGO: Final = "No logo"
+LOGO_NOW: Final = "Logo: {name}"  # beside Logo… and No logo; the Company field holds no HTML
+LOGO_NONE: Final = "No logo picture"
 COPY_CHECK_HASH: Final = "Copy check hash"
 COPY_CHECK_HASH_TIP: Final = (
     "Copy the check hash of this connector as it is now (its type, pins and pin data, ICD and "

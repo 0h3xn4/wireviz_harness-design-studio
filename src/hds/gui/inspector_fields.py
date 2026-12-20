@@ -312,7 +312,9 @@ def _edit_cable(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> No
 
 
 def _edit_harness(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> None:
-    if key in METADATA_KEYS:
+    if key == "company":  # the text; the logo tags stay (VIS6-16)
+        metadata.set_company(doc, value)
+    elif key in METADATA_KEYS:
         metadata.set_value(doc, METADATA_KEYS[key], value)
     else:
         set_harness_meta(doc, HARNESS_KEYS[key], value)
