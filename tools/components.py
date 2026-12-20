@@ -71,6 +71,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.sexpr",
             "hds.odf_read",
             "hds.pin_face",  # the places of the pins on a picture of the face (R101)
+            "hds.pdf_fonts",  # the widths of text in the standard fonts of a PDF (VIS6-07)
         ),
     ),
     ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
@@ -864,6 +865,10 @@ IO: dict[str, tuple[str, str]] = {
         "the block diagram",
         "JSON Schemas of the sidecar, the config files and the block diagram; a VS Code settings "
         "fragment",
+    ),
+    "hds.pdf_fonts": (
+        "A text and a font size",
+        "Its width in Helvetica or Helvetica-Bold, from the font metrics of the standard fonts",
     ),
     "hds.sexpr": ("S-expression text (a KiCad netlist)", "A tree of atoms and lists with lines"),
     "hds.odf_read": (

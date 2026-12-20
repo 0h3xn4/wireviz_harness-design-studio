@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 from PIL import Image, UnidentifiedImageError
 
 from hds.git_show import git_revision
+from hds.pdf_fonts import text_width_pt
 from hds.vocabulary import field_text
 
 if TYPE_CHECKING:
@@ -57,6 +58,15 @@ PAD_MM = 1.5
 CELL_MM = 9.0  # the height of a cell of the title frame
 TITLE_MM = 11.0  # the height of the title row
 CELL_MIN_MM = 85.0  # the narrowest column of the title frame
+# the narrowest column of the title frame of a drawing split over several sheets (VIS6-07: on A4
+# two columns and six rows took 65 mm, a third of each sheet); a long value takes two columns
+CELL_NARROW_MM = 55.0
+CELL_FIT_PT = 7.0  # a value of the narrow frame fits its column at this size, else it takes two
+# the frame of a split sheet holds the page as "12 of 12 (drawing sheet 12 of 12)" at the most
+PAGE_SAMPLE = "99 of 99 (drawing sheet 99 of 99)"
+# a drawing shrinks to keep its tables on sheet 1 (VIS6-19), its smallest text never below this
+# nor below the team limit (`plan.json` `pdf_min_text_mm`)
+LEAST_TEXT_MM = 3.0
 LOGO_MM = 50.0  # the width of the cell of the logo and the company
 # a drawing split over several sheets (VIS4-01): the band that two neighbouring sheets share, so
 # that they can be laid together, the two lines above the drawing that name the sheet, and the
@@ -205,9 +215,15 @@ class Box:
 
 class SheetLayout:
     """The places on one paper: the frame, the title frame at its foot and the room above it
-    (the picture of the harness goes into `room`). The paper is landscape unless `portrait`."""
+    (the picture of the harness goes into `room`). The paper is landscape unless `portrait`.
+    `narrow`: the title frame of a drawing split over several sheets, with columns of at least
+    `CELL_NARROW_MM`, a value too long for one of them over two (VIS6-07). `places` holds the
+    column, the row and the columns taken of each cell of the frame (its cells, the page, the
+    print line)."""
 
-    def __init__(self, paper: str, frame: TitleFrame, portrait: bool = False) -> None:
+    def __init__(
+        self, paper: str, frame: TitleFrame, portrait: bool = False, narrow: bool = False
+    ) -> None:
         if paper not in SHEETS:
             raise ValueError(f"{paper}: the paper is one of {', '.join(SHEETS)}.")
         w_mm, h_mm = SHEETS[paper]
@@ -221,10 +237,13 @@ class SheetLayout:
         has_logo = frame.logo is not None or bool(frame.company)
         self.logo_w = pt(LOGO_MM) if has_logo else 0.0
         cells_w = self.inner.w - self.logo_w
-        self.cols = max(2, int(mm(cells_w) // CELL_MIN_MM))
+        self.narrow = narrow
+        self.cols = max(2, int(mm(cells_w) // (CELL_NARROW_MM if narrow else CELL_MIN_MM)))
         self.col_w = cells_w / self.cols
-        n = len(frame.cells) + 2  # and the page, and the print line
-        self.rows = math.ceil(n / self.cols)
+        values = [v for _, v in frame.cells] + [PAGE_SAMPLE]
+        spans = [self._span(v) for v in values] + [min(2, self.cols) if narrow else 1]
+        self.places = _pack(spans, self.cols, stretch=narrow)
+        self.rows = max(row for _, row, _ in self.places) + 1
         self.strip_h = pt(TITLE_MM) + self.rows * pt(CELL_MM)
         pad = pt(PAD_MM) * 2
         top = self.inner.y + self.strip_h
@@ -235,12 +254,37 @@ class SheetLayout:
             self.inner.h - self.strip_h - 2 * pad,
         )
 
+    def _span(self, value: str) -> int:
+        """The columns a value takes: one, or in the narrow frame as many as it needs to fit at
+        `CELL_FIT_PT` (at most all)."""
+        if not self.narrow:
+            return 1
+        need = text_width_pt(value, CELL_FIT_PT) + 2 * pt(PAD_MM)
+        return min(self.cols, max(1, math.ceil(need / self.col_w)))
+
     @property
     def sheet_room(self) -> Box:
         """The room of the part of the drawing on a sheet of a split drawing: under the lines
         that name the sheet, inside a margin for the overlap marks (VIS5-03)."""
         r, m = self.room, pt(SHEET_MARGIN_MM)
         return Box(r.x + m, r.y + m, r.w - 2 * m, r.h - pt(SHEET_HEAD_MM) - 2 * m)
+
+
+def _pack(spans: list[int], cols: int, stretch: bool) -> list[tuple[int, int, int]]:
+    """(column, row, columns taken) of cells of `spans` columns, row by row in their order. A
+    cell that does not fit the rest of its row starts the next one; with `stretch` the cell
+    before it then takes the rest of the row, so that no row has a hole."""
+    places: list[tuple[int, int, int]] = []
+    col = row = 0
+    for span in spans:
+        if col + span > cols:
+            if stretch and places:
+                c, r, s = places[-1]
+                places[-1] = (c, r, cols - c)
+            col, row = 0, row + 1
+        places.append((col, row, span))
+        col += span
+    return places
 
 
 @dataclass(frozen=True)
@@ -300,12 +344,20 @@ def place_drawing(
     it is split over several sheets at its natural size, each sharing `OVERLAP_MM` with its
     neighbours. No height of its own is built in."""
     nat_w, nat_h = natural_pt(size, dpi)
-    layout = SheetLayout(paper, frame, portrait=nat_h > nat_w)
+    portrait = nat_h > nat_w
+    layout = SheetLayout(paper, frame, portrait=portrait)
     room = layout.room
     fit = min(room.w / nat_w, room.h / nat_h)
     floor = 1.0
     if min_text_mm is not None and font_pt > 0:
         floor = min(1.0, min_text_mm / mm(font_pt))
+    if fit >= floor:
+        return Placement(layout, min(fit, MAX_ENLARGE), font_pt)
+    # a drawing that is split gets the narrow frame (VIS6-07); with its room the drawing may fit
+    # on one sheet after all
+    layout = SheetLayout(paper, frame, portrait=portrait, narrow=True)
+    room = layout.room
+    fit = min(room.w / nat_w, room.h / nat_h)
     if fit >= floor:
         return Placement(layout, min(fit, MAX_ENLARGE), font_pt)
     px_per_pt = size[0] / nat_w if nat_w else GRAPHVIZ_DPI / 72
