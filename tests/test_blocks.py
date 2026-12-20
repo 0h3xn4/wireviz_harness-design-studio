@@ -634,7 +634,10 @@ def test_the_block_diagram_never_touches_a_harness(tmp_path: Path) -> None:
     """Rule 1 exception: the block diagram model reads and writes only its own file; the modules
     of the block diagram import no harness module (adapter, yaml_writer, wireviz)."""
     hds = ROOT / "src" / "hds"
-    for path in [hds / "blocks.py", *sorted((hds / "block_outputs").glob("*.py"))]:
+    for path in [
+        *sorted((hds / "blocks").glob("*.py")),
+        *sorted((hds / "block_outputs").glob("*.py")),
+    ]:
         name = path.name
         source = path.read_text(encoding="utf-8")
         for bad in ("wireviz", "hds.adapter", "hds.yaml_writer", "hds.library", "mates_device:"):

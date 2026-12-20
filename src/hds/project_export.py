@@ -163,6 +163,9 @@ class ItemDone:
             text += f"; kept the old plan as {r.kept.name}"
         if r.sheet is not None:
             text += f"; PDF {r.sheet.summary()}"
+        if r.overview is not None:  # as the Export window names it (VIS6-08)
+            n = r.overview.pages
+            text += f"; overview {r.overview.paper}, {n} page{'' if n == 1 else 's'}"
         return text + _errors(self.open_errors)
 
     def refused_lines(self) -> list[str]:

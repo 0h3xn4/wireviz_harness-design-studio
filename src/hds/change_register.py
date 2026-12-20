@@ -28,10 +28,10 @@ the window, where undo exists."""
 from __future__ import annotations
 
 import re
-import string
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from hds.adapter import HarnessView
 from hds.config import (
@@ -42,7 +42,7 @@ from hds.config import (
     change_version_ok,
 )
 from hds.diff import HarnessDiff, ObjectChange, diff_views, load_revision
-from hds.meta import Change, MetaError, read_changes
+from hds.meta import Change, MetaError, read_changes, version_number
 
 #: The kinds of the harness diff that a suggestion leaves out: the places on the canvas and the
 #: register itself are no change of the harness.
@@ -53,24 +53,13 @@ MOST_NAMED = 6
 _WORDS = {"added": "added", "removed": "removed", "changed": "changed"}
 
 
-def _number_pattern(pattern: str) -> re.Pattern[str]:
-    """The pattern of the versions as a regular expression: `{n}` (with any width) is a run of
-    digits, every other character is itself."""
-    out: list[str] = []
-    for literal, name, _spec, _conv in string.Formatter().parse(pattern):
-        out.append(re.escape(literal))
-        if name is not None:
-            out.append(r"(\d+)")
-    return re.compile("".join(out))
-
-
 def follows_pattern(version: str, pattern: str) -> bool:
     """True when `version` has the form of `pattern` (`SV{n:03}`: `SV` and a number, so `SV003`
     and `SV1`, not `SV-3`, `Rev-A` or `sv1`). A version that does not is taken as typed; the
     window and `changes --add` say so (HF7-06)."""
     if not change_version_ok(pattern):
         pattern = CHANGE_VERSION_DEFAULT
-    return _number_pattern(pattern).fullmatch(version) is not None
+    return version_number(version, pattern, ignore_case=False) is not None
 
 
 def off_pattern_note(version: str, pattern: str) -> str:
@@ -124,17 +113,64 @@ def version_pattern(load: Callable[[], Config]) -> VersionPattern:
 
 def next_version(changes: Sequence[Change], pattern: str = CHANGE_VERSION_DEFAULT) -> str:
     """The version of a new row: the pattern (`plan.json` `change_version`) with the number one
-    above the highest number of the versions that follow it, 1 when none does. A version that
-    is taken by a row of another form is skipped, so the new version is never in the list."""
+    above the highest number of the versions that follow it (letters compared without case:
+    `sv005` counts as 5, HF8-02), 1 when none does. A version that is taken by a row of another
+    form is skipped, so the new version is never in the list."""
     if not change_version_ok(pattern):
         pattern = CHANGE_VERSION_DEFAULT
-    rx = _number_pattern(pattern)
-    numbers = [int(m.group(1)) for c in changes if (m := rx.fullmatch(c.version))]
-    taken = {c.version for c in changes}
+    numbers = [n for c in changes if (n := version_number(c.version, pattern)) is not None]
+    taken = {c.version.casefold() for c in changes}
     n = max(numbers, default=0) + 1
-    while pattern.format(n=n) in taken:
+    while pattern.format(n=n).casefold() in taken:
         n += 1
     return pattern.format(n=n)
+
+
+def version_order_note(
+    earlier: Sequence[Change], version: str, pattern: str = CHANGE_VERSION_DEFAULT
+) -> str:
+    """The note for `version` as a new row after the rows `earlier` when its number by the
+    pattern is not above the highest number of `earlier` (`SV000` or `sv002` after `SV002`):
+    the label and the plan would carry a Sub-Version that the cable maker reads as the same or
+    an older one while the harness changed (HF8-02). It names the highest version and the next
+    one. "" when the version moves forward, when no earlier row follows the pattern, or for a
+    version of another form (`off_pattern_note` says that). `changes --add` refuses such a
+    version; the Change register window shows the note (a row may still be typed there, for
+    example to rebuild an old register in order)."""
+    if not change_version_ok(pattern):
+        pattern = CHANGE_VERSION_DEFAULT
+    number = version_number(version, pattern)
+    if number is None:
+        return ""
+    numbered = [
+        (n, c.version) for c in earlier if (n := version_number(c.version, pattern)) is not None
+    ]
+    if not numbered:
+        return ""
+    highest, name = max(numbered, key=lambda item: item[0])
+    if number > highest:
+        return ""
+    return (
+        f"{version} is not newer than {name}, the highest version of the register: the cable "
+        f"maker would read it as the same or an older version. The next version is "
+        f"{next_version(earlier, pattern)}."
+    )
+
+
+#: why `changes --suggest` has nothing to compare with in a folder outside Git: the words of
+#: the Change register window (`hds.gui.strings.CHG_NOT_IN_GIT` begins with them; HF8-25)
+NOT_IN_GIT = (
+    "This folder is not in a Git repository, so there is no earlier version to compare with."
+)
+
+
+def latest_revision(data: Mapping[str, Any]) -> str:
+    """The latest WireViz revision of the harness `data`: the last key of `metadata.revisions`
+    in the order of the file ("" without one). A new row of the register takes it, in the
+    window and with `changes --add` (HF7-05, HF8-26)."""
+    metadata = data.get("metadata")
+    raw = metadata.get("revisions") if isinstance(metadata, Mapping) else None
+    return str(list(raw)[-1]) if isinstance(raw, Mapping) and raw else ""
 
 
 #: The fields of a change in the order of the columns of Design > Change register…
@@ -291,10 +327,13 @@ def add_change(
     """Add a row at the end of the change register of the harness `yml` and write its sidecar
     (`HarnessDoc.save_sidecar`: the `.yml` stays as it is, the old sidecar is kept as `.bak`).
     `version` None gives the next version of `pattern` (`next_version`); a day, a name, a
-    revision and sheets are written only when given. Returns the row as written and the
-    sidecar. Raises `MetaError` (nothing written) for an empty text, a version already in the
-    register or a day not in the form 2026-12-31, naming the argument (`--date: ...`); the
-    errors of `HarnessDoc.load` for a harness or sidecar that cannot be read."""
+    revision and sheets are written only when given (`changes --add` gives the latest WireViz
+    revision unless `--revision` is given, `latest_revision`). Returns the row as written and
+    the sidecar. Raises `MetaError` (nothing written) for an empty text, a version already in
+    the register (without case: `sv002` is `SV002`), a version not newer than the highest one
+    (`version_order_note`, HF8-02) or a day not in the form 2026-12-31, naming the argument
+    (`--date: ...`); the errors of `HarnessDoc.load` for a harness or sidecar that cannot be
+    read."""
     from hds.yaml_writer import HarnessDoc
 
     if not text.strip():
@@ -305,12 +344,16 @@ def add_change(
     if version is not None and not given:
         raise MetaError("VERSION: give a version, or leave it out for the next one.")
     for n, c in enumerate(changes, 1):
-        if c.version == given:
+        if given and c.version.casefold() == given.casefold():
+            also = "" if c.version == given else f" as {c.version}"
             raise MetaError(
-                f"VERSION: {given} is in the change register of {yml.name} already (row {n}); "
-                f"give another version, or leave it out for the next one, "
+                f"VERSION: {given} is in the change register of {yml.name} already{also} (row "
+                f"{n}); give another version, or leave it out for the next one, "
                 f"{next_version(changes, pattern)}."
             )
+    behind = version_order_note(changes, given, pattern) if given else ""
+    if behind:  # the Sub-Version would not move forward (HF8-02)
+        raise MetaError(f"VERSION: {behind} Give a newer version, or leave VERSION out.")
     row = [given or next_version(changes, pattern), date or "", by or "", text]
     row += [revision or "", sheets or ""]
     try:
@@ -327,6 +370,7 @@ __all__ = [
     "COLUMNS",
     "FIELD_WORDS",
     "MOST_NAMED",
+    "NOT_IN_GIT",
     "NOT_SUGGESTED",
     "OPTION_OF",
     "VersionPattern",
@@ -335,9 +379,11 @@ __all__ = [
     "changes_of_rows",
     "field_words",
     "follows_pattern",
+    "latest_revision",
     "next_version",
     "off_pattern_note",
     "suggest_from_git",
     "suggest_text",
+    "version_order_note",
     "version_pattern",
 ]

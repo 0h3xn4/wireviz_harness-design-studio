@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QObject, QRunnable, QSize, Qt, QThreadPool, Signal
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QFrame, QLabel, QMessageBox, QPushButton, QScrollArea, QWidget
 
 from hds.drc import run_drc
@@ -88,6 +88,7 @@ def drawing_line(revision: str, sub_version: str | None) -> str:
     return f"{head}, {S.EXPORT_SUB_VERSION.format(version=sub_version)}{sep}{pn}"
 
 
+FRAME_ROOM = 40  # px of the screen height kept for the title bar of the window
 RESULT_LEAST_LINES = 3  # a window made low keeps this many lines of the result; the rest scrolls
 
 
@@ -317,6 +318,32 @@ class ExportDialog(Dialog):
         self.outcome.setText("\n".join(lines))
         self.result_area.updateGeometry()
         self.adjustSize()  # the text of the outcome can be longer than before (AUD-57)
+        self._fit_minimum()
+
+    # ---- the least size (VIS6-11) -------------------------------------------------------------
+    def _fit_minimum(self) -> None:
+        """The smallest height of the window for its width: each wrapped text keeps the
+        height its lines need and the result gives way (it scrolls); made small, the intro was
+        cut through its last line. Never higher than the screen."""
+        layout = self.layout()
+        if layout is None:
+            return
+        width = self.width() if self.isVisible() else max(self.width(), self.sizeHint().width())
+        need = layout.totalMinimumHeightForWidth(width)
+        screen = self.screen()
+        if screen is not None:
+            need = min(need, screen.availableGeometry().height() - FRAME_ROOM)
+        if need > 0 and need != self.minimumHeight():
+            self.setMinimumHeight(need)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():  # the texts wrap anew
+            self._fit_minimum()
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt name)
+        super().showEvent(event)
+        self._fit_minimum()
 
     def _open_errors(self) -> int:
         """The open errors of the harness in the editor (the same check as Check)."""

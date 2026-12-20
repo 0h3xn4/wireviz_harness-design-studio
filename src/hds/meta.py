@@ -45,6 +45,7 @@ from __future__ import annotations
 import datetime
 import math
 import re
+import string
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -814,23 +815,50 @@ class Change:
 
 
 def read_changes(raw: object) -> list[Change]:
-    """The sidecar list `changes`, each version once (the register names a change by it)."""
+    """The sidecar list `changes`, each version once (the register names a change by it).
+    Versions are compared without case: `sv002` is `SV002` for the cable maker who reads the
+    label (HF8-02)."""
     if raw is None:
         return []
     if not isinstance(raw, list):
         raise MetaError("changes: give a list of changes, such as [{version: SV001, ...}].")
     out: list[Change] = []
-    seen: set[str] = set()
+    seen: dict[str, str] = {}
     for i, rec in enumerate(raw):
         change = Change.read(f"changes[{i}]", rec)
-        if change.version in seen:
+        first = seen.get(change.version.casefold())
+        if first is not None:
+            also = "" if first == change.version else f" (also as {first})"
             raise MetaError(
-                f"changes[{i}].version: {change.version} is in the list twice; give each "
+                f"changes[{i}].version: {change.version} is in the list twice{also}; give each "
                 "version once."
             )
-        seen.add(change.version)
+        seen[change.version.casefold()] = change.version
         out.append(change)
     return out
+
+
+def version_number(version: str, pattern: str, *, ignore_case: bool = True) -> int | None:
+    """The number of a change version by the version pattern (`plan.json` `change_version`):
+    `SV003`, `SV3` and `sv003` are 3 by `SV{n:03}`, letters compared without case (HF8-02;
+    `ignore_case=False` compares them as typed). None for a version of another form, or a
+    pattern without the field `{n}` (`hds.config.change_version_ok` tells a valid pattern)."""
+    out: list[str] = []
+    fields = 0
+    try:
+        parts = list(string.Formatter().parse(pattern))
+    except ValueError:
+        return None
+    for literal, name, _spec, _conv in parts:
+        out.append(re.escape(literal))
+        if name is not None:
+            out.append(r"(\d+)")
+            fields += 1
+    if fields != 1:
+        return None
+    flags = re.IGNORECASE if ignore_case else 0
+    m = re.fullmatch("".join(out), version, flags)
+    return int(m.group(1)) if m else None
 
 
 @dataclass(frozen=True)
