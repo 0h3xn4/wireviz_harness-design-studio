@@ -29,11 +29,18 @@ from __future__ import annotations
 
 import re
 import string
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from hds.adapter import HarnessView
-from hds.config import CHANGE_VERSION_DEFAULT, change_version_ok
+from hds.config import (
+    CHANGE_VERSION_DEFAULT,
+    Config,
+    ConfigError,
+    change_version,
+    change_version_ok,
+)
 from hds.diff import HarnessDiff, ObjectChange, diff_views, load_revision
 from hds.meta import Change, MetaError, read_changes
 
@@ -55,6 +62,64 @@ def _number_pattern(pattern: str) -> re.Pattern[str]:
         if name is not None:
             out.append(r"(\d+)")
     return re.compile("".join(out))
+
+
+def follows_pattern(version: str, pattern: str) -> bool:
+    """True when `version` has the form of `pattern` (`SV{n:03}`: `SV` and a number, so `SV003`
+    and `SV1`, not `SV-3`, `Rev-A` or `sv1`). A version that does not is taken as typed; the
+    window and `changes --add` say so (HF7-06)."""
+    if not change_version_ok(pattern):
+        pattern = CHANGE_VERSION_DEFAULT
+    return _number_pattern(pattern).fullmatch(version) is not None
+
+
+def off_pattern_note(version: str, pattern: str) -> str:
+    """The note for a version typed off the pattern ("" when it follows it)."""
+    if not version or follows_pattern(version, pattern):
+        return ""
+    return f"{version} does not follow the pattern {pattern}; it is kept as typed."
+
+
+@dataclass(frozen=True)
+class VersionPattern:
+    """The pattern of a new version of the register, and a line for people that names it and
+    where it comes from (HF7-06). `error` is the config error when the default is used because
+    the config cannot be read."""
+
+    pattern: str
+    note: str
+    error: str = ""
+
+
+def version_pattern(load: Callable[[], Config]) -> VersionPattern:
+    """The version pattern of the config that `load` gives (`plan.json` `change_version`), with
+    the line that says where it comes from: the kind folder that replaces the base `plan.json`,
+    the base file, or the default; when `load` raises (an invalid pattern, a config that cannot
+    be read), the default and the error. Shared by Design > Change register… and `changes`."""
+    try:
+        config = load()
+    except (ConfigError, OSError, ValueError) as exc:
+        error = " ".join(str(exc).split())
+        note = (
+            f"New versions: {CHANGE_VERSION_DEFAULT}, the default, because the config folder "
+            f"cannot be read: {error}"
+        )
+        return VersionPattern(CHANGE_VERSION_DEFAULT, note, error)
+    pattern = change_version(config)
+    f = config.file("plan")
+    folder = config.directory
+    replaces = bool(f.kind) and folder is not None and (folder / "plan.json").is_file()
+    own = f"plan.json of config/kinds/{f.kind}/" if replaces else f.label
+    if not f.present:
+        where = "the default; plan.json change_version of the config folder gives another"
+    elif f.placeholder:
+        where = f"the default: {f.label} is not reviewed yet"
+    elif f.values().get("change_version") != pattern:
+        gives = "replaces config/plan.json and gives" if replaces else "gives"
+        where = f"the default: {own} {gives} no change_version"
+    else:
+        where = f"{own}, which replaces config/plan.json" if replaces else own
+    return VersionPattern(pattern, f"New versions: {pattern} ({where}).")
 
 
 def next_version(changes: Sequence[Change], pattern: str = CHANGE_VERSION_DEFAULT) -> str:
@@ -89,25 +154,97 @@ def changes_of_rows(rows: Sequence[Sequence[str]]) -> list[Change]:
     return read_changes(raw)
 
 
-def _object(c: ObjectChange) -> str:
-    """One object of the diff in words: `wire W1:2`, `pin J1:3 (colour, length)`."""
-    what = f"{c.kind} {c.id}"
-    if c.change == "changed" and c.fields:
-        what += f" ({', '.join(f.name for f in c.fields)})"
-    return what
+#: The words of a field of the harness diff in a suggestion: the labels of the Workbench, not
+#: the keys of the files (HF7-18). A field not named here reads as its key with spaces.
+FIELD_WORDS = {
+    "color": "colour",
+    "color_code": "colour code",
+    "pincount": "pin count",
+    "wirecount": "wire count",
+    "mpn": "MPN",
+    "spn": "supplier part number",
+    "pn": "part number",
+    "part_id": "part",
+    "ignore_in_bom": "left out of the BOM",
+    "hide_disconnected_pins": "free pins hidden",
+    "additional_components": "additional parts",
+    "strip_a_mm": "strip length A",
+    "strip_b_mm": "strip length B",
+    "depth_mm": "depth",
+    "current_a": "current",
+    "max_mating_cycles": "mating cycles",
+    "reqs": "requirements",
+    "icd_doc": "ICD document",
+    "icd_version": "ICD version",
+    "icd_link": "ICD link",
+    "icd_order": "ICD pin order",
+    "icd_note": "CON sheet note",
+    "icd_copied_from": "CON sheet copied from",
+    "icd_updated": "CON sheet update",
+    "box_type": "box connector type",
+    "box_gender": "box connector gender",
+    "box_name": "box connector name",
+    "library_hash": "library hash",
+    "length_to": "length measured to",
+    "mates_device": "mated device",
+    "mates_harness": "mated harness",
+    "mates_connector": "mated connector",
+    "pigtail": "pigtail code",
+    "pigtail_splice": "pigtail leads spliced",
+    "pigtail_length": "pigtail lead length",
+    "emc_class": "EMC class",
+    "fields": "own fields",
+}
+
+
+#: the words of a part of a key that `FIELD_WORDS` does not name (a unit goes, a short form is
+#: written as the Workbench writes it)
+_TOKEN_WORDS = {"mm": "", "sha256": "hash", "icd": "ICD", "emc": "EMC", "bom": "BOM"}
+
+
+def field_words(name: str) -> str:
+    """A field of the diff in the words of the Workbench: `strip_b_mm` reads `strip length B`,
+    `shield_end_a` reads `shield end A`."""
+    if name in FIELD_WORDS:
+        return FIELD_WORDS[name]
+    words = [_TOKEN_WORDS.get(w, w.upper() if len(w) == 1 else w) for w in name.split("_")]
+    return " ".join(w for w in words if w) or name
+
+
+def _kind_words(kind: str) -> str:
+    """The kind of an object in words: a record of the sidecar is a record of its connector,
+    pin or wire for the person (no file word)."""
+    return kind.removeprefix("sidecar ")
+
+
+def _objects(found: Sequence[ObjectChange], change: str) -> list[str]:
+    """The objects of one group (added, removed, changed) in words: `wire W1:2`, `pin J1:3
+    (colour, label)`. A drawing object and its sidecar record are one entry (`wire W2:1
+    (colour, strip length A)`); the harness record reads `harness`."""
+    named: dict[str, list[str]] = {}
+    for c in found:
+        if c.change != change:
+            continue
+        kind = _kind_words(c.kind)
+        what = kind if c.kind == "sidecar harness" else f"{kind} {c.id}"
+        fields = named.setdefault(what, [])
+        if change == "changed":
+            fields += [w for f in c.fields if (w := field_words(f.name)) not in fields]
+    return [f"{what} ({', '.join(fields)})" if fields else what for what, fields in named.items()]
 
 
 def suggest_text(diff: HarnessDiff, since: str) -> str:
     """The text that *Suggest from Git…* offers for a new row: what was added, removed and
     changed since the revision `since`, each group naming its first `MOST_NAMED` objects
-    (`and 4 more`). The places on the canvas and the register itself are left out. An empty text
-    when nothing else changed."""
+    (`and 4 more`), in the words of the Workbench (`field_words`, no file word such as
+    `sidecar`: the cable maker reads it, HF7-18). The places on the canvas and the register
+    itself are left out. An empty text when nothing else changed."""
     found = [c for c in diff.changes if c.kind not in NOT_SUGGESTED]
     if not found:
         return ""
     parts: list[str] = []
     for kind, word in _WORDS.items():
-        items = [_object(c) for c in found if c.change == kind]
+        items = _objects(found, kind)
         if not items:
             continue
         shown = ", ".join(items[:MOST_NAMED])
@@ -188,13 +325,19 @@ def add_change(
 
 __all__ = [
     "COLUMNS",
+    "FIELD_WORDS",
     "MOST_NAMED",
     "NOT_SUGGESTED",
     "OPTION_OF",
+    "VersionPattern",
     "add_change",
     "change_rows",
     "changes_of_rows",
+    "field_words",
+    "follows_pattern",
     "next_version",
+    "off_pattern_note",
     "suggest_from_git",
     "suggest_text",
+    "version_pattern",
 ]

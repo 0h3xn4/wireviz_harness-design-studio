@@ -938,15 +938,16 @@ The change register of a harness from the command line: the sidecar list [`chang
 | `--suggest REV` | Print the text that **Suggest from Git…** proposes: what was added, removed and changed in the harness since the Git tag, branch or commit `REV` (`Since v1.2: added wire W3:1; changed pin J1:2 (level).`). It writes nothing. |
 | `--config DIR` | The config folder of `plan.json` `change_version`. Default: the folder `config` next to the harness when it exists; `--config none` for none. |
 
-Without `--add` and `--suggest` the command lists the rows, the oldest first, with the latest and the next version:
+Without `--add` and `--suggest` the command lists the rows, the oldest first, with the latest and the next version, and ends with the line that names the pattern of a new version and where it comes from, as the window does:
 
 ```
 W201.yml: change register, 2 rows (latest SV002, next version SV003)
 SV001  2026-12-15  EXAMPLE AIT lead  First issue for the flatsat (EXAMPLE)  [revision A; sheets all]
 SV002  2026-12-19  EXAMPLE AIT lead  Remote sense line joined to +SA at the solder joint S1 (EXAMPLE)  [revision A]
+New versions: SV{n:03} (the default: plan.json of config/kinds/Bench/ replaces config/plan.json and gives no change_version).
 ```
 
-A day, a name or a text that is not given reads *to fill in*, as on the sheet *Change_Register* of the plan.
+A day, a name or a text that is not given reads *to fill in*, as on the sheet *Change_Register* of the plan. A harness kind with its own `plan.json` (`config/kinds/<kind>/`) replaces the base file whole, so the base `change_version` does not hold for it; the last line says so.
 
 `--add` checks the row as the sidecar is read (each version once, a day in the form `2026-12-31`) and then writes only the sidecar: the old sidecar is kept as `<file>.meta.yaml.bak`, and the `.yml` stays byte for byte as it is. It prints the row it wrote and the file, for example:
 
@@ -955,7 +956,7 @@ added SV003  2026-12-20  A. Person  Since v1: changed cable W1 (length).
 wrote W201.meta.yaml (the old file kept as .bak; W201.yml unchanged)
 ```
 
-A version that is in the register already, an empty text or a wrong day writes nothing; the message names the option (`--date: give a day in the form 2026-12-31.`) or the version to take (`VERSION: SV002 is in the change register of W201.yml already (row 2); give another version, or leave it out for the next one, SV004.`). When a Workbench has the harness open, the command says so on the standard error stream: the Workbench asks to read the files again before it saves over the new row.
+A version that is in the register already, an empty text or a wrong day writes nothing; the message names the option (`--date: give a day in the form 2026-12-31.`) or the version to take (`VERSION: SV002 is in the change register of W201.yml already (row 2); give another version, or leave it out for the next one, SV004.`). A `VERSION` in another form than the pattern (`SV-3` where the pattern is `SV{n:03}`) is written as given, with a note on the standard error stream: `note: SV-3 does not follow the pattern SV{n:03}; it is kept as typed.` When a Workbench has the harness open, the command says so on the standard error stream: the Workbench asks to read the files again before it saves over the new row.
 
 `--suggest` and `--add` go one after the other, so that the text is read before it is kept:
 

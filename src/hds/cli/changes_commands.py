@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING
 from hds.cli.base import OK, UsageError, _err, _harness_config, _input, _out
 
 if TYPE_CHECKING:
+    from hds.change_register import VersionPattern
     from hds.meta import Change
 
 #: what a row of the text list shows for a missing day, name or text (as the plan)
@@ -36,13 +37,17 @@ TO_FILL_IN = "to fill in"
 ADD_ONLY = ("text", "by", "date", "revision", "sheets")
 
 
-def _pattern(args: argparse.Namespace, yml: Path, kind: str | None) -> str:
+def _pattern(args: argparse.Namespace, yml: Path, kind: str | None) -> VersionPattern:
     """The version pattern of the team: `plan.json` `change_version` of the config folder of
-    the harness (`--config DIR`, else `config/` next to it), `SV{n:03}` without one."""
-    from hds.config import change_version, load_config
+    the harness (`--config DIR`, else `config/` next to it), `SV{n:03}` without one, with the
+    line that says where it comes from (`hds.change_register.version_pattern`, HF7-06). A config
+    that cannot be read stays an error of the command."""
+    from hds.change_register import version_pattern
+    from hds.config import load_config
 
     folder, _default = _harness_config(args.config, yml)
-    return change_version(load_config(folder, kind))
+    config = load_config(folder, kind)
+    return version_pattern(lambda: config)
 
 
 def _row_line(change: Change) -> str:
@@ -59,7 +64,7 @@ def _row_line(change: Change) -> str:
 def cmd_changes(args: argparse.Namespace) -> int:
     """`changes HARNESS`: list, add (`--add`) or suggest (`--suggest REV`) a row of the change
     register of the harness."""
-    from hds.change_register import COLUMNS, add_change, next_version
+    from hds.change_register import COLUMNS, add_change, next_version, off_pattern_note
     from hds.files import FileLock
 
     yml = _input(args.file)
@@ -74,7 +79,8 @@ def cmd_changes(args: argparse.Namespace) -> int:
     from hds.yaml_writer import HarnessDoc
 
     doc = HarnessDoc.load(yml)
-    pattern = _pattern(args, yml, doc.meta.harness.kind)
+    used = _pattern(args, yml, doc.meta.harness.kind)
+    pattern = used.pattern
     if args.add is None:
         changes = doc.meta.changes
         upcoming = next_version(changes, pattern)
@@ -85,6 +91,7 @@ def cmd_changes(args: argparse.Namespace) -> int:
             return OK
         if not changes:
             _out(f"{yml.name}: the change register is empty (next version {upcoming}).")
+            _out(used.note)
             _out("Add a row: --add --text TEXT [--by NAME] [--date YYYY-MM-DD].")
             return OK
         rows_word = "1 row" if len(changes) == 1 else f"{len(changes)} rows"
@@ -94,6 +101,7 @@ def cmd_changes(args: argparse.Namespace) -> int:
         )
         for c in changes:
             _out(_row_line(c))
+        _out(used.note)
         return OK
     if args.text is None or not args.text.strip():
         raise UsageError("--add needs --text TEXT: what changed, for the cable maker.")
@@ -108,6 +116,9 @@ def cmd_changes(args: argparse.Namespace) -> int:
         pattern=pattern,
     )
     _out(f"added {_row_line(change)}")
+    note = off_pattern_note(change.version, pattern)
+    if note:
+        _err(f"note: {note}")
     if sidecar is not None:
         _out(f"wrote {sidecar} (the old file kept as .bak; {yml.name} unchanged)")
     holder = FileLock(yml).holder()

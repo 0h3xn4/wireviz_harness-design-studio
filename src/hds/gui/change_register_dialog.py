@@ -12,7 +12,9 @@ is a table of these columns:
 - a cell is typed in place; the empty last row adds a row (with the next version when none is
   typed); Ctrl+V pastes a block of cells from a spreadsheet (an old register) and fills in no
   date or name, so an old change never gets today's date;
-- an empty version, or *Remove change*, takes the row out;
+- an empty version typed in place, or *Remove change*, takes the row out; a paste never does
+  (a blank version pasted over a row keeps its version, HF7-02), and it names the rows it
+  wrote (HF7-15);
 - *Suggest from Git…* asks for a Git tag or revision (the newest tag first) and adds a row whose
   text names what changed in the harness since then (`hds.change_register.suggest_from_git`,
   the unsaved document counts as it is); it writes only when asked, and the person reads the
@@ -20,7 +22,9 @@ is a table of these columns:
 
 *What changed* takes the free width and wraps its words; the line above the table names the
 WireViz revisions that the plan's Change_Register prints before these rows (read only here);
-the window made small keeps three rows in sight (visual audit 5).
+the window made small keeps three rows in sight (visual audit 5). The line under it names
+the pattern of a new version and where it comes from, and a version typed in another form is
+kept and said (HF7-06); *Add change* prefills the latest WireViz revision (HF7-05).
 
 Each change is one step of the harness undo (Ctrl+Z in the window too) and is kept with File >
 Save, as every other edit of the harness. A value the sidecar refuses (a version twice, a day not
@@ -46,9 +50,11 @@ from PySide6.QtWidgets import QHeaderView, QInputDialog, QPushButton, QWidget
 from hds.adapter import HarnessView, view_of
 from hds.change_register import (
     COLUMNS,
+    VersionPattern,
     change_rows,
     changes_of_rows,
     next_version,
+    off_pattern_note,
     suggest_from_git,
 )
 from hds.config import CHANGE_VERSION_DEFAULT
@@ -85,6 +91,25 @@ def readable(error: str) -> str:
     return re.sub(r"changes\[(\d+)\]", lambda m: f"Row {int(m.group(1)) + 1}", text)
 
 
+#: the versions a paste line names; more are counted
+MOST_LISTED = 6
+
+
+def _listed(versions: list[str]) -> str:
+    """`SV001, SV002` (the first `MOST_LISTED`, then `and 4 more`)."""
+    shown = ", ".join(versions[:MOST_LISTED])
+    more = len(versions) - MOST_LISTED
+    return f"{shown} and {more} more" if more > 0 else shown
+
+
+def latest_revision(data: Mapping[str, Any]) -> str:
+    """The latest WireViz revision of the harness `data`: the last key of `metadata.revisions`
+    in the order of the file ("" without one). *Add change* prefills it (HF7-05)."""
+    metadata = data.get("metadata")
+    raw = metadata.get("revisions") if isinstance(metadata, Mapping) else None
+    return str(list(raw)[-1]) if isinstance(raw, Mapping) and raw else ""
+
+
 def wireviz_revisions(data: Mapping[str, Any]) -> list[str]:
     """The revisions of WireViz `metadata.revisions` of the harness `data`, in the order of the
     file, each as `A (2026-12-15: First issue)` (the parts that are given): the sheet
@@ -103,13 +128,14 @@ def wireviz_revisions(data: Mapping[str, Any]) -> list[str]:
 
 class ChangeRegisterDialog(Dialog):
     """The change register of the harness of `store`; `pattern()` gives the version pattern of
-    the team (`hds.config.change_version`) and `view()` the view of the open document for a
+    the team (`hds.change_register.version_pattern`: the pattern and the line that says where it
+    comes from; a bare pattern is taken too) and `view()` the view of the open document for a
     suggestion (`hds.gui.dialogs.document_view`)."""
 
     def __init__(
         self,
         store: DocStore,
-        pattern: Callable[[], str] | None = None,
+        pattern: Callable[[], str | VersionPattern] | None = None,
         view: Callable[[], HarnessView] | None = None,
         parent: QWidget | None = None,
         today: Callable[[], datetime.date] = datetime.date.today,
@@ -124,6 +150,9 @@ class ChangeRegisterDialog(Dialog):
         self.box.addWidget(text)
         self.harness_label = note_label()
         self.box.addWidget(self.harness_label)
+        # the pattern of a new version and where it comes from (HF7-06)
+        self.pattern_label = note_label()
+        self.box.addWidget(self.pattern_label)
         model = CellModel(S.CHG_COLUMNS, self, on_edit=self.edit)
         model.tips = dict(enumerate(S.CHG_COLUMN_TIPS))
         self.table = CellTable(model, S.CHG_TABLE, on_paste=self.paste, fit_rows=12)
@@ -234,7 +263,20 @@ class ChangeRegisterDialog(Dialog):
         if revisions:
             line += ". " + S.CHG_REVISIONS.format(revisions="; ".join(revisions))
         self.harness_label.setText(line)
+        self._used = self._version_pattern()
+        self.pattern_label.setText(self._used.note)
         self._update_buttons()
+
+    def _version_pattern(self) -> VersionPattern:
+        got = self.pattern()
+        if isinstance(got, VersionPattern):
+            return got
+        return VersionPattern(got, S.CHG_PATTERN.format(pattern=got))
+
+    def _pattern(self) -> str:
+        """The version pattern in use (read at the last refresh: the window follows the
+        document, and a change of its kind refreshes it)."""
+        return self._used.pattern
 
     def _update_buttons(self) -> None:
         index = self.table.currentIndex()
@@ -269,11 +311,12 @@ class ChangeRegisterDialog(Dialog):
             if not text:
                 return False
             new = [""] * WIDTH
-            new[VERSION] = next_version(self.changes, self.pattern())
+            new[VERSION] = next_version(self.changes, self._pattern())
             new[column] = text
             done = self._apply([*rows, new], S.CHG_UNDO_ADD.format(version=new[VERSION]))
             if done:
-                self.outcome.setText(S.CHG_ADDED.format(version=new[VERSION]))
+                added = S.CHG_ADDED.format(version=new[VERSION])
+                self.outcome.setText(self._with_note(added, [new[VERSION]]))
             return done
         version = rows[row][VERSION]
         if column == VERSION and not text:
@@ -286,13 +329,22 @@ class ChangeRegisterDialog(Dialog):
         what = S.CHG_UNDO_SET.format(version=version, column=S.CHG_COLUMNS[column].lower())
         done = self._apply(rows, what)
         if done:
-            self.outcome.setText("")
+            typed = [text] if column == VERSION else []
+            self.outcome.setText(self._with_note("", typed))
         return done
+
+    def _with_note(self, line: str, versions: list[str]) -> str:
+        """`line` and a note for each of `versions` that does not follow the pattern in use:
+        it is kept as typed, and the person sees it (HF7-06: `SV-3` beside `SV003`)."""
+        notes = [n for v in versions if (n := off_pattern_note(v, self._pattern()))]
+        return " ".join(x for x in [line, *notes] if x)
 
     def paste(self, row: int, column: int, block: list[list[str]]) -> bool:
         """Paste a block of cells from a spreadsheet at (`row`, `column`); a row added at the end
-        without a version gets the next one. No date and no name are filled in: the rows of an
-        old register keep what they say."""
+        without a version gets the next one. A paste never removes a row: a blank version pasted
+        over a row keeps the version it had (HF7-02, D2; a typed clear removes it). No date and no
+        name are filled in: the rows of an old register keep what they say. A paste that worked
+        names the rows it wrote (HF7-15)."""
         rows = self.rows()
         widest = max((len(line) for line in block), default=0)
         if not 0 <= row <= len(rows) or not 0 <= column < WIDTH:
@@ -306,36 +358,49 @@ class ChangeRegisterDialog(Dialog):
             self.outcome.setText(S.CHG_NOT_CHANGED.format(error=S.PASTE_NO_CELLS))
             return False
         added: list[int] = []
+        typed: list[str] = []
         for i, line in enumerate(block):
             r = row + i
             if r == len(rows):
                 rows.append([""] * WIDTH)
                 added.append(r)
             for j, text in enumerate(line):
-                rows[r][column + j] = text.strip()
+                c = column + j
+                if c == VERSION and not text.strip() and rows[r][VERSION]:
+                    continue  # never a removal: the row keeps its version
+                rows[r][c] = text.strip()
+                if c == VERSION:
+                    typed.append(rows[r][c])
         for r in added:  # the next version after the rows above it, never one that is taken
             if not rows[r][VERSION]:
                 above = [Change(x[VERSION]) for x in rows[:r] if x[VERSION]]
                 everywhere = {x[VERSION] for x in rows if x[VERSION]}
-                version = next_version(above, self.pattern())
+                version = next_version(above, self._pattern())
                 while version in everywhere:
                     above.append(Change(version))
-                    version = next_version(above, self.pattern())
+                    version = next_version(above, self._pattern())
                 rows[r][VERSION] = version
-        rows = [r for r in rows if r[VERSION]]
-        return self._apply(rows, S.CHG_UNDO_PASTE)
+        if not self._apply(rows, S.CHG_UNDO_PASTE):
+            return False
+        pasted = [rows[r][VERSION] for r in range(row, row + len(block))]
+        text = S.CHG_PASTED_ONE if len(pasted) == 1 else S.CHG_PASTED
+        self.outcome.setText(
+            self._with_note(text.format(n=len(pasted), versions=_listed(pasted)), typed)
+        )
+        return True
 
     # ---- the buttons ------------------------------------------------------------------------
     def add_change(self, text: str = "") -> str | None:
         """Add a row with the next version, today's date, the name of the row before and `text`,
         in one undo step; the edit of its text starts. The version, or None (refused)."""
         rows = self.rows()
-        version = next_version(self.changes, self.pattern())
+        version = next_version(self.changes, self._pattern())
         new = [""] * WIDTH
         new[VERSION] = version
         new[DATE] = self.today().isoformat()
         new[BY] = rows[-1][BY] if rows else ""
         new[TEXT] = text
+        new[REVISION] = latest_revision(self.store.doc.data)  # HF7-05: offered, can be changed
         if not self._apply([*rows, new], S.CHG_UNDO_ADD.format(version=version)):
             return None
         self.outcome.setText(S.CHG_ADDED.format(version=version))

@@ -531,17 +531,15 @@ class DialogCommands(EditCommands):
         """Design > Change register…: the changes of the open harness for the cable maker
         (roadmap R110, `hds.gui.change_register_dialog`): one undo step for each change, kept
         with File > Save. The version pattern is `plan.json` `change_version` of the config of
-        the harness (else SV001, SV002 …)."""
+        the harness (else SV001, SV002 …); the window names it and where it comes from, or the
+        config error when the default is used because of it (HF7-06)."""
+        from hds.change_register import VersionPattern, version_pattern
         from hds.gui.change_register_dialog import ChangeRegisterDialog
 
-        def pattern() -> str:
+        def pattern() -> VersionPattern:
             from hds.adapter import config_for
-            from hds.config import CHANGE_VERSION_DEFAULT, change_version
 
-            try:
-                return change_version(config_for(self.config_dir, self.store.doc.meta))
-            except (ConfigError, OSError, ValueError):
-                return CHANGE_VERSION_DEFAULT
+            return version_pattern(lambda: config_for(self.config_dir, self.store.doc.meta))
 
         def make() -> Dialog:
             return ChangeRegisterDialog(

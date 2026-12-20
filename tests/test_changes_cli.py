@@ -75,6 +75,11 @@ def test_the_list_shows_each_row_and_the_next_version(
     assert lines[0] == "W1.yml: change register, 2 rows (latest SV002, next version SV003)"
     assert lines[1] == "SV001  2026-12-01  EXAMPLE  First issue  [revision A; sheets all]"
     assert lines[2] == "SV002  to fill in  to fill in  Pin 2 added"
+    # where the pattern of the next version comes from (HF7-06)
+    assert lines[3] == (
+        "New versions: SV{n:03} (the default; plan.json change_version of the config folder "
+        "gives another)."
+    )
 
 
 def test_the_list_as_json_names_every_field_and_the_pattern(
@@ -258,7 +263,7 @@ def test_suggest_prints_the_text_of_the_window_and_writes_nothing(
     before = _meta(harness).read_bytes()
     code, out, _err = _run(capsys, str(harness), "--suggest", "v1")
     assert code == cli.OK
-    assert out == "Since v1: added pin J2:3; changed connector J2 (pincount).\n"
+    assert out == "Since v1: added pin J2:3; changed connector J2 (pin count).\n"
     assert _meta(harness).read_bytes() == before
     code, _out, err = _run(capsys, str(harness), "--suggest", "no-such-tag")
     assert code == cli.FAIL
