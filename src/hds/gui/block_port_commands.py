@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtWidgets import QDialog, QMessageBox
+from PySide6.QtWidgets import QDialog, QInputDialog, QMessageBox
 
 from hds import project_rename
 from hds.block_harness import device_of
@@ -228,6 +228,36 @@ class PortCommands(HarnessCommands):
             )
             return None
         return port
+
+    def chosen_port(self) -> tuple[str, str] | None:
+        """The port that Edit port… and Remove port act on (HF8-14): the one of the right
+        click, else a port of the selected block: its only one, or the one the person chooses.
+        None: none chosen (the status bar says why)."""
+        if self.canvas.menu_port is not None:
+            return self.canvas.menu_port
+        block = self.selected_block()
+        if block is None:
+            self.show_message(S.BLK_PORT_SELECT_ONE)
+            return None
+        names = self.device_ports(block)
+        if not names:
+            self.show_message(S.BLK_PORT_NONE.format(block=block))
+            return None
+        if len(names) == 1:
+            return block, names[0]
+        label = S.BLK_PORT_CHOOSE_LABEL.format(block=block)
+        picked, ok = QInputDialog.getItem(self, S.BLK_PORT_CHOOSE_TITLE, label, names, 0, False)
+        return (block, picked) if ok and picked in names else None
+
+    def edit_chosen_port(self) -> str | None:
+        """Edit port… from a menu: the port of `chosen_port`."""
+        chosen = self.chosen_port()
+        return None if chosen is None else self.edit_port(*chosen)
+
+    def remove_chosen_port(self) -> bool:
+        """Remove port from a menu: the port of `chosen_port`."""
+        chosen = self.chosen_port()
+        return chosen is not None and self.remove_port(*chosen)
 
     def edit_port(
         self,
