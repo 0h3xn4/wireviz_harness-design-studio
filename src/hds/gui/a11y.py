@@ -28,11 +28,12 @@ fields.
 What a screen reader on Linux gets differs from the Qt names in two places (accessibility audit
 2, read over the AT-SPI bus with Orca). A line edit without a description of its own is described
 by its placeholder, also when it holds a value: a filled Inspector field was read "PCDU_J7, not
-given" (A11Y2-02). `placeholder_hints`, called by the style for every widget, gives such a field
-an empty description (one space) while it has text, so the placeholder is only heard while it is
-shown. And Qt gives a combo box its current text as the name; only a label whose buddy it is
-names it, so a box named by `setAccessibleName` alone was read by its value ("Block types combo
-box", A11Y2-03): `name_controls` puts the name in front of the description of such a box."""
+given" (A11Y2-02). `placeholder_hints`, called by the style for every widget, describes such a
+field by its own name while it has text (a screen reader leaves that out as said already), so the
+placeholder is only heard while it is shown. And Qt gives a combo box its current text as the
+name; only a label whose buddy it is names it, so a box named by `setAccessibleName` alone was
+read by its value ("Block types combo box", A11Y2-03): `name_controls` puts the name in front of
+the description of such a box."""
 
 from __future__ import annotations
 
@@ -450,8 +451,8 @@ def name_input_box(box: QInputDialog) -> None:
     name_controls(box)
 
 
-NO_HINT = " "  # an accessible description with nothing to say: Qt then skips the placeholder
 _HINTS = "hds_placeholder_hint"  # the property of a line edit whose description follows its text
+_HINT_SET = "hds_placeholder_hint_set"  # the description that `_follow_placeholder` gave it
 
 
 class _PlaceholderHints(QObject):
@@ -482,16 +483,17 @@ def placeholder_hints(widget: QWidget) -> None:
 
 def _follow_placeholder(edit: QLineEdit, *_: object) -> None:
     """Qt describes a line edit by its placeholder when it has no description and no tooltip,
-    whatever it holds; while it has text, it gets the description `NO_HINT` instead. A
-    description or tooltip of its own is left alone."""
+    whatever it holds; while it has text, it is described by its own name instead, which a
+    screen reader leaves out as said already (Orca reads a description of one space as
+    "space"). A description that another part gave it is left alone, and so is a tooltip."""
     own = edit.accessibleDescription()
-    if own not in ("", NO_HINT) or edit.toolTip():
-        if own == NO_HINT:
-            edit.setAccessibleDescription("")
-        return
-    want = NO_HINT if edit.text() and edit.placeholderText() else ""
+    if own != str(edit.property(_HINT_SET) or ""):
+        return  # a description of its own
+    filled = edit.text() and edit.placeholderText() and not edit.toolTip()
+    want = edit.accessibleName() if filled else ""
     if own != want:
         edit.setAccessibleDescription(want)
+        edit.setProperty(_HINT_SET, want)
 
 
 def input_box_names(widget: QWidget) -> None:

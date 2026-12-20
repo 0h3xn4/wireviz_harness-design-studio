@@ -32,7 +32,7 @@ from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QWidge
 
 from hds.gui import a11y, command_search
 from hds.gui import strings as S
-from hds.gui.a11y import NO_HINT, plural
+from hds.gui.a11y import plural
 from hds.gui.main_window import MainWindow
 
 FLATSAT = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "flatsat"
@@ -57,6 +57,7 @@ def _described(widget: QWidget) -> str:
 def test_a_filled_line_edit_is_not_described_by_its_placeholder(qtbot: Any) -> None:
     host = QWidget()
     edit, tipped = QLineEdit(host), QLineEdit(host)
+    edit.setAccessibleName("Name")
     edit.setPlaceholderText(S.NOT_GIVEN)
     tipped.setPlaceholderText(S.NOT_GIVEN)
     tipped.setToolTip("The part number of the BOM")
@@ -65,7 +66,7 @@ def test_a_filled_line_edit_is_not_described_by_its_placeholder(qtbot: Any) -> N
     QApplication.processEvents()
     assert _described(edit) == S.NOT_GIVEN  # empty: the placeholder is what it shows
     edit.setText("PCDU_J7")
-    assert S.NOT_GIVEN not in _described(edit) and not _described(edit).strip()
+    assert _described(edit) == "Name"  # its own name: a screen reader does not say it twice
     assert edit.placeholderText() == S.NOT_GIVEN  # the field itself is not changed
     edit.clear()
     assert _described(edit) == S.NOT_GIVEN
@@ -96,7 +97,8 @@ def test_the_filled_inspector_fields_are_not_read_as_not_given(
     for edit in filled:
         edit.setFocus()
         qtbot.waitUntil(edit.hasFocus)
-    assert len(filled) > 5 and all(e.accessibleDescription() == NO_HINT for e in filled)
+    assert len(filled) > 5
+    assert all(e.accessibleDescription() == e.accessibleName() != "" for e in filled)
 
 
 # ---- A11Y2-03 (R-A11Y-33) -----------------------------------------------------------------------
