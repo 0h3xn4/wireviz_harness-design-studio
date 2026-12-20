@@ -612,6 +612,7 @@ def status_sheet(status: ProjectStatus, title: str | None = None) -> Sheet:
     `title` is the page header (default: the title of the table)."""
     rows: list[Sequence[str]] = []
     first = NOTE_AT  # the column of the first own field
+    note = list(status.columns).index(COLUMNS[NOTE_AT])
     for r in status.rows:
         cells = list(r.row(status.fields))
         if r.problem is None:
@@ -620,7 +621,10 @@ def status_sheet(status: ProjectStatus, title: str | None = None) -> Sheet:
             for n, f in enumerate(status.fields, start=first):
                 if f.name in r.has_fields:  # its kind has the field: a value is wanted
                     cells[n] = cells[n] or TO_FILL
-        rows.append(cells)
+        # a value that is not given reads `-`, as in the text table and the Sub-Version of a
+        # harness without a register; a blank Note stays blank (VIS6-17: Sub-Version printed
+        # `-` and Mass measured nothing for the same "none")
+        rows.append([c or (c if n == note else NO_REGISTER) for n, c in enumerate(cells)])
     if title is None:
         title = status_title(status)
     return table_sheet(title, "Status", status.columns, rows, status.widths)
