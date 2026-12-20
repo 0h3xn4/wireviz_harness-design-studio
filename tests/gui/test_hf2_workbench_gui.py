@@ -32,8 +32,8 @@ from PySide6.QtWidgets import QApplication
 
 from hds.gui import strings as S
 from hds.gui.commands import cable_id, conn_id, wire_id
-from hds.gui.device_window import NewDeviceDialog
 from hds.gui.main_window import MainWindow
+from hds.gui.new_device_dialog import NewDeviceDialog
 from hds.gui.requirements_dialog import RequirementsDialog
 from hds.library import add_device_port, find_device, load_library
 from hds.reqs import load_requirements

@@ -28,9 +28,9 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 from test_block_keys_gui import _open, folder  # noqa: F401  (the fixture of the small diagram)
 
-from hds.gui import a11y, block_canvas
+from hds.gui import a11y, block_canvas_base
 from hds.gui import strings as S
-from hds.gui.block_canvas import FAINT
+from hds.gui.block_canvas_items import FAINT
 from hds.gui.block_editor import BlockEditor
 from hds.gui.dialogs import Dialog, note_label
 from hds.gui.main_window import MainWindow
@@ -64,7 +64,7 @@ def test_the_system_canvas_says_what_is_selected(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     window = _open(folder, qtbot)
-    sent = _spy(monkeypatch, block_canvas)
+    sent = _spy(monkeypatch, block_canvas_base)
     canvas = window.canvas
     canvas.select(["block:OBC"])
     text = canvas.accessibleDescription()

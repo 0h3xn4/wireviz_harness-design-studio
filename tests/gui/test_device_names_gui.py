@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from hds.gui.device_window import valid_name
+from hds.gui.device_window_base import valid_name
 from hds.gui.main_window import MainWindow
 
 

@@ -23,7 +23,9 @@ import yaml
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from hds.gui import strings as S
-from hds.gui.device_window import DeviceWindow, KicadImportDialog, valid_name
+from hds.gui.device_window import DeviceWindow
+from hds.gui.device_window_base import valid_name
+from hds.gui.kicad_import_dialog import KicadImportDialog
 from hds.gui.main_window import MainWindow
 from hds.library import import_device
 from hds.ods.odf import Cell, Sheet, Workbook, write_ods

@@ -24,8 +24,8 @@ import yaml
 from PySide6.QtWidgets import QApplication
 
 from hds.gui import strings as S
-from hds.gui.device_window import NewDeviceDialog, device_changes
 from hds.gui.main_window import MainWindow
+from hds.gui.new_device_dialog import NewDeviceDialog, device_changes
 from hds.gui.requirements_dialog import RequirementsDialog
 from hds.library import DeviceConnector, add_device_port, read_device, save_device
 

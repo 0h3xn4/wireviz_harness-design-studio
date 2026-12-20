@@ -1,0 +1,130 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""What the device windows share (`hds.gui.device_window`): the columns of a connector and a
+pin (`CONNECTOR_KEYS`, `PIN_KEYS`), whether a device exists and the question before it is
+replaced (`ask_replace`), the check of a device name (`valid_name`), the tree of connectors
+with a tick box each and the text of a box connector (`box_text`).
+
+The base of the device windows (roadmap R137): it imports none of them."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QMessageBox, QTreeWidget, QTreeWidgetItem, QWidget
+
+from hds.file_names import windows_device
+from hds.gui import strings as S
+from hds.gui.a11y import name_controls
+from hds.gui.dialogs import MessageBox
+from hds.library import ENTRY_SUFFIXES, LibraryError, check_name
+
+ITEM = Qt.ItemDataRole.UserRole
+# The columns of the connector table and of the pin table of `NewDeviceDialog`: the fields of
+# `hds.library.DeviceConnector` (`id`, `interface`, the WireViz part, `DEVICE_FIELDS`) and of
+# `hds.library.DevicePin`.
+CONNECTOR_KEYS = (
+    "id", "interface", "type", "subtype", "box_type", "box_gender", "pn", "manufacturer", "mpn",
+    "part_id", "icd_doc", "icd_version", "icd_link", "depth_mm", "length_to",
+    "max_mating_cycles", "rows",
+)  # fmt: skip
+PIN_KEYS = (
+    "pin", "signal", "function", "direction", "level", "role", "current_a", "description",
+    "contact_part", "colour", "notes",
+)  # fmt: skip
+CONNECTOR_WIDTH = len(CONNECTOR_KEYS)
+PIN_WIDTH = len(PIN_KEYS)
+_PART_KEYS = ("type", "subtype", "pn", "mpn")  # WireViz; manufacturer is WireViz and sidecar
+
+NETLIST_SUFFIXES = (".net",)  # a KiCad netlist; any other file is a device table
+_NOT_IN_NAME = re.compile(r"[^A-Za-z0-9_.+-]+")
+
+
+def device_exists(folder: Path, name: str) -> bool:
+    """True when the library folder has an entry file `name` (`.yml` or `.yaml`)."""
+    return any((folder / f"{name.strip()}{s}").exists() for s in ENTRY_SUFFIXES)
+
+
+def ask_replace(parent: QWidget, name: str) -> bool:
+    """True when the person replaces the device `name` of the library."""
+    box = MessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Warning)
+    box.setWindowTitle(S.REPLACE_TITLE)
+    box.setText(S.REPLACE_TEXT.format(name=name))
+    go = box.addButton(S.REPLACE, QMessageBox.ButtonRole.DestructiveRole)
+    box.addButton(QMessageBox.StandardButton.Cancel)
+    name_controls(box)
+    box.exec()
+    return box.clickedButton() is go
+
+
+def valid_name(*texts: str | None) -> str:
+    """The first of `texts` that makes a valid device name when each run of other characters
+    becomes `_` (a board title "OBC board" gives `OBC_board`). Empty when none does."""
+    for text in texts:
+        name = _NOT_IN_NAME.sub("_", (text or "").strip()).strip("._")
+        if windows_device(name) is not None:  # a board titled "AUX" is not offered as AUX.yml
+            continue
+        try:
+            return check_name(name)
+        except LibraryError:
+            continue
+    return ""
+
+
+def _tree(headers: Sequence[str], name: str) -> QTreeWidget:
+    tree = QTreeWidget()
+    tree.setHeaderLabels(list(headers))
+    tree.setRootIsDecorated(False)
+    tree.setAccessibleName(name)
+    return tree
+
+
+def _item(tree: QTreeWidget, key: str) -> QTreeWidgetItem | None:
+    """The row of `tree` whose key (the data of column 0) is `key`."""
+    for i in range(tree.topLevelItemCount()):
+        item = tree.topLevelItem(i)
+        if item is not None and item.data(0, ITEM) == key:
+            return item
+    return None
+
+
+def _tick(tree: QTreeWidget, key: str, on: bool) -> bool:
+    item = _item(tree, key)
+    if item is None:
+        return False
+    item.setCheckState(0, Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+    return True
+
+
+def _ticked(tree: QTreeWidget) -> list[str]:
+    """The keys of the ticked rows of `tree`, in their order."""
+    out = []
+    for i in range(tree.topLevelItemCount()):
+        item = tree.topLevelItem(i)
+        if item is not None and item.checkState(0) == Qt.CheckState.Checked:
+            out.append(str(item.data(0, ITEM)))
+    return out
+
+
+def _number_text(value: object) -> str:
+    """A value of a table cell: `9.5`, `500`, `1.5`; a whole float without `.0`."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def box_text(meta: object) -> str:
+    """The box connector of a device connector: its type and gender (`D-sub 9 male`)."""
+    words = [getattr(meta, "box_type", None), getattr(meta, "box_gender", None)]
+    return " ".join(str(w) for w in words if w)
+
+
+def _fit(tree: QTreeWidget) -> None:
+    for i in range(tree.columnCount()):
+        tree.resizeColumnToContents(i)

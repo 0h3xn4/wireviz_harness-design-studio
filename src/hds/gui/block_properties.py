@@ -42,7 +42,7 @@ from hds.blocks import (
 )
 from hds.gui import strings as S
 from hds.gui.a11y import follow_rows
-from hds.gui.block_canvas import kind_of, name_of
+from hds.gui.block_canvas_items import kind_of, name_of
 from hds.gui.block_fields import FieldRows, ReqCompleter, TypeBox, unknown_reqs_text
 from hds.gui.block_multi import SeveralPage, parent_text, unfolded_text
 from hds.gui.dialogs import note_label

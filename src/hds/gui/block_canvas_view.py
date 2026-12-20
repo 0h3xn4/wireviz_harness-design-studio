@@ -1,0 +1,444 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The middle layer of the canvas of the block diagram (`hds.gui.block_canvas`, roadmap R137), on
+`BlockCanvasBase`: what lies under a point, zoom and fit, the edits that a drag asks for (move,
+resize, bend points), the walk by keyboard and the menu of the selection."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import (
+    QAction,
+    QBrush,
+    QColor,
+    QKeyEvent,
+    QKeySequence,
+    QPen,
+    QResizeEvent,
+    QShowEvent,
+    QWheelEvent,
+)
+from PySide6.QtWidgets import QGraphicsPathItem, QGraphicsRectItem, QMenu
+
+from hds import block_edit
+from hds.block_outputs import FRAME_HEAD
+from hds.block_ports import fitting
+from hds.blocks import Box
+from hds.gui import strings as S
+from hds.gui.block_canvas_base import BlockCanvasBase
+from hds.gui.block_canvas_items import (
+    EDGE,
+    KEY,
+    MAX_ZOOM,
+    MIN_ZOOM,
+    NEAR,
+    ZOOM_STEP,
+    _select,
+    _target,
+    kind_of,
+    name_of,
+)
+
+
+class BlockCanvasView(BlockCanvasBase):
+    """What lies under a point, zoom and fit, the edits a drag asks for, the walk by keyboard and
+    the menus (roadmap R137), on `BlockCanvasBase`."""
+
+    def key_at(self, pos: QPointF) -> str | None:
+        """The key of the topmost diagram item at the scene point `pos` (lines with a little
+        room on each side)."""
+        room = 4.0
+        area = QRectF(pos.x() - room, pos.y() - room, 2 * room, 2 * room)
+        for item in self.scene().items(area, Qt.ItemSelectionMode.IntersectsItemShape):
+            key = item.data(KEY)
+            if not isinstance(key, str):
+                continue
+            if kind_of(key) == "interface" or item.contains(item.mapFromScene(pos)):
+                return key
+        return None
+
+    def block_at(self, pos: QPointF) -> str | None:
+        """The name of the block at the scene point `pos` (frames and lines do not count)."""
+        for b in reversed(self.diagram.blocks):
+            box = b.box
+            if box is None or self.hidden(b.name):
+                continue
+            if QRectF(box.x, box.y, box.width, box.height).contains(pos):
+                return b.name
+        return None
+
+    def block_near(self, pos: QPointF, other_than: str | None = None) -> str | None:
+        """The block at the scene point `pos`, else the nearest one less than `NEAR` pixels of
+        the screen away (a drag that misses its block by a hair still finds it). `other_than`
+        does not count (the block that a link starts at)."""
+        at = self.block_at(pos)
+        if at is not None:
+            return at if at != other_than else None
+        room = NEAR / max(self.zoom(), 1e-6)
+        best: tuple[float, str] | None = None
+        for b in self.diagram.blocks:
+            if b.box is None or b.name == other_than or self.hidden(b.name):
+                continue
+            dx = max(b.box.x - pos.x(), 0.0, pos.x() - (b.box.x + b.box.width))
+            dy = max(b.box.y - pos.y(), 0.0, pos.y() - (b.box.y + b.box.height))
+            away = (dx * dx + dy * dy) ** 0.5
+            if away <= room and (best is None or away < best[0]):
+                best = (away, b.name)
+        return None if best is None else best[1]
+
+    def on_edge(self, block: str, pos: QPointF) -> bool:
+        """True when `pos` is near the border of the block (a press there starts a link)."""
+        b = self.diagram.block(block)
+        if b is None or b.box is None:
+            return False
+        r = QRectF(b.box.x, b.box.y, b.box.width, b.box.height)
+        inner = r.adjusted(EDGE, EDGE, -EDGE, -EDGE)
+        return r.contains(pos) and not inner.contains(pos)
+
+    # ---- zoom ------------------------------------------------------------------------------
+    def zoom(self) -> float:
+        return self.transform().m11()
+
+    def _zoom_by(self, factor: float) -> None:
+        self._fit_on_show = False  # the person chose a zoom: it stays
+        now = self.zoom()
+        factor = max(MIN_ZOOM / now, min(MAX_ZOOM / now, factor))
+        self.scale(factor, factor)
+
+    def zoom_in(self) -> None:
+        self._zoom_by(ZOOM_STEP)
+
+    def zoom_out(self) -> None:
+        self._zoom_by(1 / ZOOM_STEP)
+
+    def fit(self) -> None:
+        """Show the whole drawing (not more than 100 %): with its title and legend, which
+        belong to no item (the title was cut at the top: VIS-04). A fit while the canvas is
+        hidden is done again when it shows, and as its size settles, until the person zooms,
+        clicks, scrolls or types on it (VIS3-10: it showed at 24 %)."""
+        if not self.isVisible():
+            self._fit_on_show = True
+        self._fit_view()
+
+    def _fit_view(self) -> None:
+        rect = self.scene().itemsBoundingRect() if self._items else QRectF()
+        if rect.isEmpty():
+            self.resetTransform()
+            self.centerOn(0.0, 0.0)
+            return
+        self.fitInView(rect.adjusted(-20, -20, 20, 20), Qt.AspectRatioMode.KeepAspectRatio)
+        if self.zoom() > 1.0:
+            self.resetTransform()
+            self.centerOn(rect.center())
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if self._fit_on_show:  # once the layout gave the viewport its size
+            QTimer.singleShot(0, self._fit_when_shown)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        # the splitter of the tab gives the canvas its size in steps; only a new size of the
+        # canvas itself counts (a scroll bar that comes or goes resizes the viewport: a fit on
+        # that could swing between the two sizes)
+        if self.size() != self._fitted_at:
+            self._fit_when_shown()
+
+    def _fit_when_shown(self) -> None:
+        if self._fit_on_show and self.isVisible():
+            self._fitted_at = self.size()
+            self._fit_view()
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        self._fit_on_show = False
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self._zoom_by(ZOOM_STEP if event.angleDelta().y() > 0 else 1 / ZOOM_STEP)
+            event.accept()
+            return
+        super().wheelEvent(event)
+
+    # ---- link mode -------------------------------------------------------------------------
+    def set_link_mode(self, on: bool) -> None:
+        self.link_mode = on
+        self.viewport().setCursor(Qt.CursorShape.CrossCursor if on else Qt.CursorShape.ArrowCursor)
+        if on:
+            self.message.emit(S.BLK_LINK_HINT)
+
+    def _moving(self) -> list[str]:
+        return [name_of(k) for k in self.selected if kind_of(k) in ("block", "subsystem")]
+
+    def _light_fitting(self, target: str, pos: QPointF) -> None:
+        """While a link from a port is dragged over `target`: its ports that fit glow, and the
+        one that the link would snap to glows the most."""
+        if self._link_from is None or self._link_port is None:
+            return
+        fits = [
+            q.connector
+            for _p, q in fitting(self.ports, self._link_from, target, self._link_port)
+            if q is not None
+        ]
+        snap = self.snapped_port(self._link_from, self._link_port, target, pos)
+        for connector in dict.fromkeys([*fits, *([snap] if snap else [])]):
+            entry = self.port_items.get((target, connector))
+            if entry is None:
+                continue
+            glow = QGraphicsPathItem(entry[0].path())
+            colour = _target()
+            wide = QPen(colour, 6.0 if connector == snap else 3.5)
+            wide.setCosmetic(True)
+            glow.setPen(wide)
+            glow.setZValue(10_003)
+            self.scene().addItem(glow)
+            self._ghosts.append(glow)
+
+    def _moving_all(self) -> list[str]:
+        names = set(self._moving())
+        for n in list(names):
+            if self.diagram.subsystem(n) is not None:
+                names.update(self.diagram.inside(n))
+        return sorted(names)
+
+    def _ghost(self, rect: QRectF, band: bool = False, colour: QColor | None = None) -> None:
+        item = QGraphicsRectItem(rect)
+        colour = colour if colour is not None else _select()
+        pen = QPen(colour, 1.5 if band else 2.0, Qt.PenStyle.DashLine)
+        pen.setCosmetic(True)
+        item.setPen(pen)
+        if band:
+            item.setBrush(QBrush(QColor(colour.red(), colour.green(), colour.blue(), 30)))
+        item.setZValue(10_002)
+        self.scene().addItem(item)
+        self._ghosts.append(item)
+
+    def move_selection(self, dx: float, dy: float) -> None:
+        """Move the selected blocks and frames by (dx, dy) and drop them (one undo step)."""
+        names = self._moving()
+        if not names or (block_edit.snap(dx) == 0 and block_edit.snap(dy) == 0):
+            return
+        self.edit_requested.emit(lambda d: block_edit.drop(d, names, dx, dy), S.BLK_UNDO_MOVE, None)
+
+    def resize_selected(self, dw: float, dh: float) -> None:
+        """Make the one selected block or frame `dw` wider and `dh` higher (one undo step)."""
+        if len(self.selected) != 1:
+            return
+        key = self.selected[0]
+        box = self.box_of(key)
+        if box is None:
+            return
+        new = Box(box.x, box.y, box.width + dw, box.height + dh)
+        name = name_of(key)
+        self.edit_requested.emit(
+            lambda d: block_edit.resize(d, name, new),
+            S.BLK_UNDO_RESIZE.format(name=name),
+            None,
+        )
+
+    def add_bend(self, iid: str, pt: tuple[float, float]) -> None:
+        """A new bend point of the link `iid` at `pt` (one undo step)."""
+        self.edit_requested.emit(
+            lambda d: block_edit.add_bend(d, iid, pt)[0],
+            S.BLK_UNDO_BEND_ADD.format(id=iid),
+            None,
+        )
+
+    def move_bend(self, iid: str, index: int, pt: tuple[float, float]) -> None:
+        """The bend point `index` of the link `iid` to `pt` (one undo step)."""
+        self.edit_requested.emit(
+            lambda d: block_edit.move_bend(d, iid, index, pt),
+            S.BLK_UNDO_BEND_MOVE.format(id=iid),
+            None,
+        )
+
+    def remove_bend(self, iid: str, index: int) -> None:
+        """The link `iid` without its bend point `index` (one undo step)."""
+        self.edit_requested.emit(
+            lambda d: block_edit.remove_bend(d, iid, index),
+            S.BLK_UNDO_BEND_REMOVE.format(id=iid),
+            None,
+        )
+
+    def straighten(self, iid: str) -> None:
+        """The link `iid` without bend points (one undo step)."""
+        self.edit_requested.emit(
+            lambda d: block_edit.straighten(d, iid),
+            S.BLK_UNDO_STRAIGHTEN.format(id=iid),
+            None,
+        )
+
+    def _in_frame_ground(self, key: str, pos: QPointF) -> bool:
+        """True when `pos` is inside the frame `key`, below the line of its name."""
+        box = self.box_of(key)
+        return box is not None and pos.y() > box.y + FRAME_HEAD
+
+    # ---- the keyboard (roadmap R86) ---------------------------------------------------------
+    ARROWS = {
+        Qt.Key.Key_Left: (-1, 0),
+        Qt.Key.Key_Right: (1, 0),
+        Qt.Key.Key_Up: (0, -1),
+        Qt.Key.Key_Down: (0, 1),
+    }
+
+    def walk_order(self) -> list[str]:
+        """The keys that Tab walks: the drawn blocks (and folded frames) in reading order, then
+        the drawn links in the order of the diagram (HF7-11)."""
+        out = []
+        for name in block_edit.reading_order(self.diagram):
+            kind = "block" if self.diagram.block(name) is not None else "subsystem"
+            out.append(f"{kind}:{name}")
+        links = [f"interface:{i.id}" for i in self.diagram.interfaces]
+        return out + [k for k in links if self.has(k)]
+
+    def walk_name(self, key: str) -> str:
+        """The name of a walked item for the status bar: a block by its name, a link by its
+        name and its two ends ("28 V power (OBC to PCDU)")."""
+        link = self.diagram.interface(name_of(key)) if kind_of(key) == "interface" else None
+        if link is None:
+            return name_of(key)
+        words = dict(name=link.name or link.id, a=link.from_block, b=link.to_block)
+        hidden = [end for end in (link.from_block, link.to_block) if self.hidden(end)]
+        if hidden:  # its line is drawn to the box of the folded frame (VIS6-05)
+            fold = self.diagram.fold_of(hidden[0])
+            return S.SYS_CANVAS_LINK_FOLDED.format(**words, end=hidden[0], fold=fold)
+        return S.SYS_CANVAS_LINK.format(**words)
+
+    def walk(self, back: bool = False) -> str | None:
+        """Select the next block in reading order (`back`: the previous one), then the links,
+        from the item walked to last (else the last selected one), and bring it into view; with
+        none selected the first (`back`: the last). The items kept with Ctrl+Space stay selected
+        with it (`keep_walked`). After the last item (before the first) the focus moves on from
+        the canvas, as on the Harness tab, so that Tab never traps the keyboard (A11Y-05).
+        Returns its key (None: the diagram has no block, or the focus moved on)."""
+        order = self.walk_order()
+        here = [self.walked] if self.walked in order else self.selected
+        at = [order.index(k) for k in here if k in order]
+        if at and not 0 <= at[-1] + (-1 if back else 1) < len(order):
+            words = S.SYS_LEFT_FIRST if back else S.SYS_LEFT_LAST
+            self.message.emit(words.format(name=self.walk_name(order[at[-1]])))
+            super().focusNextPrevChild(not back)
+            return None
+        key = block_edit.next_in_order(order, here, back)
+        if key is None:
+            return None
+        kept = [k for k in self.kept if k in self.selected]
+        self.select([*kept, key])
+        self.walked, self.kept = key, kept
+        self._style_marks()
+        self.reveal([key])
+        words = S.BLK_WALKED_LINK if kind_of(key) == "interface" else S.BLK_WALKED
+        at_now = dict(name=self.walk_name(key), at=order.index(key) + 1, of=len(order))
+        if [k for k in kept if k != key]:
+            words = S.BLK_WALKED_WITH
+            at_now["n"] = len(self.selected)
+        self.message.emit(words.format(**at_now))
+        return key
+
+    def keep_walked(self) -> str | None:
+        """Ctrl+Space (HF7-11): the item that Tab walked to stays in the selection, so that the
+        next Tab adds the next item to it; on an item kept already, it goes out of the
+        selection. With a selection made otherwise (a click, Go to), the selection stays and
+        the next Tab adds to it. Returns the key of the item (None: nothing to keep)."""
+        key = self.walked
+        if key is None:
+            if not self.selected:
+                self.message.emit(S.BLK_KEEP_NONE)
+                return None
+            key = self.selected[-1]
+            kept = list(self.selected)
+        else:
+            kept = [k for k in self.kept if k in self.selected]
+        out = key in self.kept
+        kept = [k for k in kept if k != key] if out else [*dict.fromkeys([*kept, key])]
+        self.select(kept)
+        self.walked, self.kept = key, kept
+        self._style_marks()
+        words = S.BLK_UNKEPT if out else S.BLK_KEPT
+        self.message.emit(words.format(name=self.walk_name(key), n=len(self.selected)))
+        return key
+
+    def _nudge_key(self, event: QKeyEvent) -> bool:
+        """An arrow key: True when it asked to move the selection (`nudge_requested`)."""
+        step = self.ARROWS.get(Qt.Key(event.key()))
+        mods = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        shift = mods == Qt.KeyboardModifier.ShiftModifier
+        if step is None or not (shift or mods == Qt.KeyboardModifier.NoModifier):
+            return False
+        names = self._moving()
+        if not names or not self.editable or self._mode is not None:
+            return False  # nothing to move: the arrows scroll the view, as before
+        size = block_edit.GRID * (block_edit.NUDGE_BIG if shift else 1)
+        self.nudge_requested.emit(names, step[0] * size, step[1] * size)
+        return True
+
+    def _link_key_refused(self, event: QKeyEvent) -> bool:
+        """The key of Link selected blocks while the action is greyed: the status bar says
+        what to select (a greyed action takes no key, so it would do nothing without a word)."""
+        act = self.link_selected_action
+        if act is None or act.isEnabled() or act.shortcut().isEmpty():
+            return False
+        if QKeySequence(event.keyCombination()) != act.shortcut():
+            return False
+        self.message.emit(act.toolTip())
+        return True
+
+    def _menu_of(self, key: str | None) -> list[QAction]:
+        """The entries of the menu of the item `key` (None: of empty ground)."""
+        if key is None:
+            return list(self.ground_actions)
+        extra = {
+            "subsystem": self.frame_actions,
+            "interface": self.link_actions,
+            "block": self.block_actions,
+        }
+        return [*self.item_actions, *extra.get(kind_of(key), [])]
+
+    def open_selection_menu(self) -> QMenu | None:
+        """The menu of the selection by keyboard (the Menu key, Shift+F10: HF8-14): of the item
+        walked to (else the last selected one), brought into view and placed at it; with
+        nothing selected the menu of empty ground, in the middle of the view. The menu of a
+        block holds the port entries too, as a port cannot be walked to; the entries that need
+        a point of the canvas are left out. Returns the menu (None: it has no entry)."""
+        self.menu_port, self.menu_bend = (
+            None,
+            None,
+        )  # the last right click does not count
+        key = self.walked if self.walked in self.selected else None
+        if key is None and self.selected:
+            key = self.selected[-1]
+        view = self.viewport().rect()
+        at = view.center()
+        if key is not None:
+            self.reveal([key])
+            box = self.box_of(key)
+            rect = QRectF()
+            if box is not None:
+                rect = QRectF(box.x, box.y, box.width, box.height)
+            else:  # a link: round its drawn line
+                for item in self.items_of(key):
+                    rect = rect.united(item.sceneBoundingRect())
+            if not rect.isNull() and view.contains(self.mapFromScene(rect.center())):
+                at = self.mapFromScene(rect.center())
+        point = self.mapToScene(at)
+        self.menu_point = (point.x(), point.y())
+        actions = self._menu_of(key)
+        if key is not None and kind_of(key) == "block":
+            actions += [a for a in self.port_actions if a not in actions]
+        actions = [a for a in actions if a not in self.point_actions]
+        return self._popup(actions, self.viewport().mapToGlobal(at))
+
+    def _popup(self, actions: list[QAction], at: QPoint) -> QMenu | None:
+        """Open a menu of `actions` at the global point `at` (None: no entry). A menu that is
+        open already stays the one (a key and a menu event of one press open one menu)."""
+        if not actions:
+            return None
+        old = self.context_menu
+        if old is not None:
+            if old.isVisible():
+                return old
+            old.deleteLater()
+        menu = QMenu(self)
+        menu.setObjectName("system_canvas_menu")
+        for act in actions:
+            menu.addAction(act)
+        self.context_menu = menu
+        menu.popup(at)
+        return menu

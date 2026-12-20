@@ -346,6 +346,22 @@ IO: dict[str, tuple[str, str]] = {
         "`config/types.json` of a project",
         "`Types`: the shipped and own block types, models, interface types and harness kinds",
     ),
+    "hds.vocabulary.base": (
+        "The shipped names; the types a project uses",
+        "The words and entries of `config/types.json`, `TypesError`, `Types`; the own entries",
+    ),
+    "hds.vocabulary.reading": (
+        "`config/types.json` of a project, a value of it",
+        "`Types` read and checked; a name, a field, lines, colours; the joint and splice prefix",
+    ),
+    "hds.vocabulary.writing": (
+        "The types of a project",
+        "The text of `config/types.json` (same types, same text); its JSON schema",
+    ),
+    "hds.vocabulary.edits": (
+        "The types of a project, an added, changed, renamed or removed entry or own field",
+        "New types for each edit (`hds.types_edit` carries them through the files)",
+    ),
     "hds.budget": (
         "`HarnessView` and the masses of `config/parts.json`",
         "`Budget`: length per gauge and per cable, mass lines and the total (`to fill in` gaps)",
@@ -559,6 +575,18 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram (`Diagram`), the mouse and the keys",
         "The canvas of the block diagram (the drawing of `blocks export`); the edits it asks for",
     ),
+    "hds.gui.block_canvas_items": (
+        "A key of the block diagram, the theme",
+        "The sizes and keys of the canvas, the screen colours, the text item, a type picture",
+    ),
+    "hds.gui.block_canvas_base": (
+        "The block diagram (`Diagram`), its ports, the highlight, the change marks",
+        "The state of the canvas; the diagram drawn, the selection and what it says",
+    ),
+    "hds.gui.block_canvas_view": (
+        "The canvas, a point of it, the keys",
+        "What lies under a point, zoom and fit, the edits a drag asks for, the walk, the menus",
+    ),
     "hds.gui.block_dialogs": (
         "The block diagram, the selected block; a block diagram file to insert a subsystem of",
         "Add copies… and Insert subsystem…: what will be added and the names, before any change",
@@ -630,8 +658,20 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.device_window": (
         "A connector library folder, `config/library.json`, a device table (CSV, `.ods`), a KiCad "
         "netlist, the document",
-        "The devices, device and KiCad import windows; added device connectors; library "
-        "device files (new, edited, saved from harness connectors)",
+        "The devices window; added device connectors; library device files (imported, removed, "
+        "saved from harness connectors)",
+    ),
+    "hds.gui.device_window_base": (
+        "A connector library folder, a device name",
+        "The columns of a connector and a pin, the replace question, the connector tree",
+    ),
+    "hds.gui.new_device_dialog": (
+        "A device of the library, the device file on the disk",
+        "The window of a whole device: its connectors and pins; the device file (new or edited)",
+    ),
+    "hds.gui.kicad_import_dialog": (
+        "A KiCad netlist, `config/library.json`",
+        "The KiCad import window; the ticked connectors written as a device",
     ),
     "hds.gui.graphviz_check": ("The PATH", "Whether Graphviz `dot` is installed"),
     "hds.gui.harness_canvas": ("The document", "The Harness tab; edits of the user"),
