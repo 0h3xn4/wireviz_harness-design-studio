@@ -4103,3 +4103,12 @@ OVERVIEW_REFUSED_WHAT: Final[dict[str, str]] = {
     "group_bundle": "group wires as a bundle",
     "ungroup_cable": "ungroup a cable",
 }
+
+# ---- HF8-08: a register-only export carries the bench cells of the plan (R-HFF-53) --------------
+EXPORT_PLAN_CARRIED_CELLS: Final = (
+    "Plan rewritten for the change register: {name} carries over {n} cell(s) that people typed "
+    "in besides the test results ({sheets})."
+)
+EXPORT_NOT_CARRIED: Final = (
+    "Not carried into the new plan: {n} typed cell(s) ({cells}). They are in the kept copy {copy}."
+)

@@ -26,6 +26,10 @@ export`. A test row typed twice (a retest after rework) is one test with two res
 that is no row of the export (a note) is named and not counted (HF3-16). When the tests are the
 same but the plan was made for another revision of the harness (the *Version* of its *Cover*),
 the results were measured on another article: `plan of an older revision`, not counted (HF3-18).
+When the harness or its sidecar changed after the export that wrote the plan, its results are
+marked as written for the harness as it was (HF5-05), unless only the change register changed:
+then the next export carries them over (`hds.ods.carry.carries_plan`), and the note says so
+(HF8-12).
 Nothing is stored and nothing is written: the count is made from the person's own spreadsheet
 each time."""
 
@@ -70,6 +74,10 @@ COVER, VERSION = "Cover", "Version"  # the sheet and label of the revision (hds.
 CELL_TEXTS = 3  # the Result texts shown in the cell; the note lists all of them
 TEXT_CHARS = 24  # a longer Result text is cut in the cell
 HARNESS_CHANGED = "harness changed since this plan"  # HF5-05
+# the note when only the change register changed since the plan, so its results stay (HF8-12)
+REGISTER_ONLY = (
+    "only the change register changed since this plan; the next export carries the results over"
+)
 SPREADSHEET_COPIES = (".xlsx", ".xls")  # where results may be when the .ods holds none (HF3-26)
 
 
@@ -287,12 +295,25 @@ def plan_results(view: HarnessView, folder: str | Path) -> PlanResults:
         return PlanResults(NO_TESTS)
     found_results = _counted(view, path, rows, expected, order)
     if found_results.written and harness_changed_since(view, folder):
+        if _carried_over(view, folder):  # the decision of the export (HF8-12)
+            note = f"{path.name}: {REGISTER_ONLY}"
+            return replace(found_results, note=_join(note, found_results.note))
         note = (
             f"{path.name}: the harness changed after the export that wrote this plan; its "
             "results were written for the harness as it was"
         )
         return replace(found_results, harness_changed=True, note=_join(note, found_results.note))
     return found_results
+
+
+def _carried_over(view: HarnessView, folder: str | Path) -> bool:
+    """True when the next export without --force writes the plan again with its results carried
+    over: only the change register changed since the export that wrote it (HF7-04, HF8-12;
+    `hds.ods.carry.carries_plan`, the same decision as the export)."""
+    from hds.ods.carry import carries_plan  # it reads the plan with this module
+
+    carry = carries_plan(Path(folder), view)
+    return carry is not None and carry.written > 0
 
 
 def harness_changed_since(view: HarnessView, folder: str | Path) -> bool:
@@ -401,14 +422,15 @@ def written_results(path: str | Path) -> int | None:
     return sum(bool(r.result) for r in rows if r.tool[EXPECTED] in TESTS)
 
 
-def carried_results(
+def test_carry(
     view: HarnessView, path: str | Path
 ) -> dict[tuple[str, ...], tuple[str, str]] | None:
-    """The written *Result* and *Checked by* of each test row of the plan at `path`, by the tool
-    cells of the row (*Test* to *Expected*), for the new plan of `view` to carry over (HF7-04).
-    None when they cannot be carried cell by cell: the plan cannot be read, its rows are not
-    exactly the rows of the harness now (a row missing, changed, repeated for a retest or
-    added as a note), it is the plan of another revision, or it holds no written result."""
+    """The *Result* and *Checked by* of each test row of the plan at `path` that holds either,
+    by the tool cells of the row (*Test* to *Expected*), for the new plan of `view` to carry over
+    (HF7-04, HF8-08; empty when none is written). None when they cannot be carried cell by cell:
+    the plan cannot be read, its rows are not exactly the rows of the harness now (a row
+    missing, changed, repeated for a retest or added as a note), or it is the plan of another
+    revision."""
     p = Path(path)
     if not p.is_file():
         return None
@@ -421,9 +443,17 @@ def carried_results(
     planned = _plan_revision(p)
     if planned is not None and planned != _harness_revision(view):
         return None
-    out = {r.tool: (r.result, r.checked) for r in rows if r.result or r.checked}
-    written = sum(bool(r.result) for r in rows if r.tool[EXPECTED] in TESTS)
-    return out if written else None
+    return {r.tool: (r.result, r.checked) for r in rows if r.result or r.checked}
+
+
+def carried_results(
+    view: HarnessView, path: str | Path
+) -> dict[tuple[str, ...], tuple[str, str]] | None:
+    """`test_carry` when the plan holds a written result (HF7-04); else None."""
+    out = test_carry(view, path)
+    if not out or not any(result for result, _ in out.values()):
+        return None
+    return out
 
 
 def copy_name(path: str | Path, day: _dt.date | None = None) -> Path:
@@ -470,6 +500,7 @@ __all__ = [
     "plan_path",
     "plan_results",
     "results_summary",
+    "test_carry",
     "texts_note",
     "written_results",
 ]

@@ -39,7 +39,11 @@ folder when it exists (as the Workbench finds it next to a harness, D7), else no
   R74: `Serial number`, `Test house` ...): the value of the sidecar `harness.fields`, as typed
   (`to fill in` in the `.ods` when the kind of the harness has the field and no value is given;
   empty when its kind does not have it). JSON: `fields` of each harness;
-- `Note`: why the outputs are not current, or why the harness cannot be read;
+- `Note`: why the outputs are not current, or why the harness cannot be read; and the warning
+  of the export that the harness changed since its latest change version was exported and the
+  change register has no new row, while it stands: the outputs stay `current` (an export
+  again does not clear it, a new row does), the note says it and the summary counts them
+  (`Outputs: 13 current (1 with no new change row)`, HF8-18);
 - `Sub-Version`: the version of the latest row of the change register of the harness (sidecar
   `changes`, Design > Change register…), `-` for a harness without a register (HF7-22). It is the
   last column, so that the columns before it keep their places for the tools that read them.
@@ -81,7 +85,15 @@ from hds.ods import (
     tables_ods,
     written_results,
 )
-from hds.provenance import OutputCheck, check_outputs, file_label, provenance_path, view_inputs
+from hds.provenance import (
+    OutputCheck,
+    check_outputs,
+    file_label,
+    provenance_path,
+    read_quietly,
+    register_not_moved,
+    view_inputs,
+)
 from hds.vocabulary import HarnessField, field_text
 
 FORMAT = "hds-project-status"
@@ -102,6 +114,8 @@ COLUMNS = (
 )
 NOTE_AT = COLUMNS.index("Note")  # the own fields of the harnesses go before Note (R74)
 NO_REGISTER = "-"  # the Sub-Version of a harness without a change register (HF7-22)
+# current outputs while the export warns that the change register has no new row (HF8-18)
+NO_NEW_ROW = "no new change row"
 WIDTHS = (40.0, 14.0, 18.0, 16.0, 18.0, 20.0, 18.0, 44.0, 24.0, 44.0, 90.0, 24.0)  # mm, in .ods
 FIELD_WIDTH = 36.0  # mm: the column of an own field of the harnesses (R74)
 SUFFIXES = (".ods", ".csv", ".tsv")
@@ -151,6 +165,7 @@ class HarnessStatus:
     notes: tuple[str, ...] = ()
     tests: PlanResults | None = None  # the written results of the plan (R49)
     problem: str | None = None
+    register_note: str = ""  # the "no new row" warning of the export, while it stands (HF8-18)
     # the own fields of the harness (R74): (name, value as typed), and the names its kind has
     fields: tuple[tuple[str, str | int | float], ...] = ()
     has_fields: tuple[str, ...] = ()
@@ -307,6 +322,9 @@ class ProjectStatus:
                 counts[r.outputs] = counts.get(r.outputs, 0) + 1
         order = (CURRENT, STALE, MODIFIED, MISSING, FAILED, NOT_EXPORTED, UNREADABLE)
         parts = [f"{counts[s]} {s}" for s in order if s in counts]
+        unmoved = sum(1 for r in self.rows if r.outputs == CURRENT and r.register_note)
+        if unmoved and parts and parts[0].endswith(CURRENT):  # current, with the warning (HF8-18)
+            parts[0] += f" ({unmoved} with {NO_NEW_ROW})"
         if parts:
             line += f" Outputs: {', '.join(parts)}."
         if self.inline:
@@ -436,12 +454,17 @@ class OutputState:
     --project` and `export --project` (HF5-05): `state` (one of the words above), `notes` (why),
     `changed` (the outputs that an export would replace: changed after the export, or the plan
     with written test results) and `filled` (the written test results of the plan). The status
-    table adds a note on `filled`; `export --project` says it in its own words."""
+    table adds a note on `filled`; `export --project` says it in its own words.
+    `register_note`: the warning of the export that the harness changed since its latest change
+    version was exported and the change register has no new row
+    (`hds.provenance.register_not_moved`, HF7-01); it stands until the register has a new row,
+    also while the outputs are current, and is the last of the `notes` (HF8-18)."""
 
     state: str
     notes: tuple[str, ...] = ()
     changed: tuple[str, ...] = ()
     filled: int = 0
+    register_note: str = ""  # the export's "no new row" warning, which stands (HF8-18)
 
 
 def output_state(view: HarnessView, folder: Path) -> OutputState:
@@ -479,15 +502,19 @@ def output_state(view: HarnessView, folder: Path) -> OutputState:
         state = FAILED
     else:
         state = CURRENT
-    return OutputState(state, tuple(notes), tuple(changed), filled)
+    register = register_not_moved(read_quietly(path), view) or ""
+    if register:
+        notes.append(register)
+    return OutputState(state, tuple(notes), tuple(changed), filled, register)
 
 
-def _outputs(view: HarnessView, folder: Path) -> tuple[str, tuple[str, ...]]:
-    """The output state of `view` from its provenance file in `folder`, and why."""
+def _outputs(view: HarnessView, folder: Path) -> tuple[str, tuple[str, ...], str]:
+    """The output state of `view` from its provenance file in `folder`, why, and the "no new
+    row" warning of the change register (HF8-18)."""
     found = output_state(view, folder)
     n = found.filled
     held = (f"its plan holds {n} written test result{'' if n == 1 else 's'}",) if n else ()
-    return found.state, (*found.notes, *held)
+    return found.state, (*found.notes, *held), found.register_note
 
 
 @dataclass(frozen=True)
@@ -526,7 +553,7 @@ def _row(
     place = path.parent
     if outputs is None:
         outputs = outputs_folder(place, view.name)
-    state, notes = _outputs(view, outputs)
+    state, notes, register = _outputs(view, outputs)
     if outputs.resolve() != place.resolve() and outputs.parent.resolve() == place.resolve():
         notes = (f"outputs in {outputs.name}/ (the folder of the last export)", *notes)
     budget = harness_budget(view)
@@ -544,6 +571,7 @@ def _row(
         mass_missing=budget.missing,
         outputs=state,
         notes=notes,
+        register_note=register,
         tests=tests,
         fields=view.meta.harness.fields,
         has_fields=tuple(f.name for f in view.config.types.fields_of_kind(view.meta.harness.kind)),

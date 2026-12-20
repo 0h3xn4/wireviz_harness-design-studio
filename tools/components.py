@@ -833,6 +833,10 @@ IO: dict[str, tuple[str, str]] = {
         "`HarnessView`, its `DrcReport`",
         "Review, Start here, Provenance and the whole plan (`.ods`)",
     ),
+    "hds.ods.carry": (
+        "`HarnessView`, its filled-in plan (`.ods`), the provenance of the last export",
+        "The typed cells that the plan written again carries over, and those it does not",
+    ),
     "hds.ods.results": (
         "`HarnessView`, its filled-in plan (`.ods`, sheet *Test*)",
         "The written test results (`12 of 40 written`) or why they are not counted",
