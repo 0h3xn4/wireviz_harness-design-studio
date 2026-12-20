@@ -221,7 +221,7 @@ def test_add_notes_a_workbench_that_has_the_harness_open(
         lock.release()
     assert code == cli.OK
     assert "W1.yml is open in a Workbench" in err
-    assert "asks to read the files again" in err
+    assert "it keeps the new row when it saves" in err  # since HF8-07 (N1)
 
 
 def test_diff_shows_the_added_row_as_a_change_of_the_register(
