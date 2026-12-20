@@ -4079,3 +4079,9 @@ BLK_PICTURE_REPLACE_TEXT: Final = (
     "{name} already exists in {folder}. Replace it with the picture of the diagram as it is now?"
 )
 BLK_PICTURE_NOT_REPLACED: Final = "Nothing written: {name} stays as it was."
+
+# ---- HF8-05: menu type-ahead with no match (R-HFF-50) --------------------------------------------
+MENU_SEARCH_NONE: Final = 'No entry starts with "{typed}". Enter runs nothing.'
+MENU_SEARCH_GREYED: Final = (
+    'No entry to run for "{typed}": {entry} is greyed now. Enter runs nothing.'
+)
