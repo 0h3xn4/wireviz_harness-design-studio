@@ -57,8 +57,6 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import (
-    QAccessible,
-    QAccessibleEvent,
     QAction,
     QContextMenuEvent,
     QFocusEvent,
@@ -77,7 +75,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.a11y import status_hushed
+from hds.gui.a11y import say_description, status_hushed
 from hds.gui.commands import (
     DocStore,
     apply_pigtail_colours,
@@ -508,11 +506,9 @@ class HarnessCanvas(CanvasSync):
 
     def _announce(self, _ids: list[str] | None = None) -> None:
         """The accessible description names the selection; a screen reader hears the change
-        (A11Y-03)."""
-        self.setAccessibleDescription(self.describe())
-        QAccessible.updateAccessibility(
-            QAccessibleEvent(self, QAccessible.Event.DescriptionChanged)
-        )
+        (A11Y-03); on Windows it is also announced while the canvas has the focus
+        (A11YWIN-01)."""
+        say_description(self, self.describe())
 
     def event(self, event: QEvent) -> bool:
         if event.type() == QEvent.Type.ShortcutOverride and isinstance(event, QKeyEvent):
