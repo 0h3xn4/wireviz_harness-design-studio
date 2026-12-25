@@ -69,6 +69,7 @@ from hds.gui.device_window_base import (
     ask_replace,
     box_text,
     device_exists,
+    plain_folder,
 )
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label, place_new
 from hds.gui.kicad_import_dialog import KicadImportDialog
@@ -176,7 +177,7 @@ class DeviceWindow(Dialog):
                 self.outcome.setText(str(exc))
                 folder = None
             if folder is not None:
-                self.folder.edit.setText(str(folder))  # refresh() follows
+                self.folder.edit.setText(str(plain_folder(folder)))  # refresh() follows
             elif not self.outcome.text():
                 self.refresh()  # tells the person to choose the folder
         else:
