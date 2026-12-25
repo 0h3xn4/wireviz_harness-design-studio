@@ -36,6 +36,7 @@ from hds.meta import (
     read_utf8,
     yaml_error,
 )
+from hds.yaml_words import MisreadWord, harness_words, sidecar_words
 from wireviz import wireviz  # the core engine: parse() and nothing parallel to it
 from wireviz.Harness import Harness
 from wireviz.wv_colors import get_color_hex
@@ -414,7 +415,8 @@ def accessory_counts(harness: Harness, data: dict[str, Any] | None = None) -> di
 
 def locate_harness_error(name: str, text: str, message: str) -> str:
     """A WireViz error of the file `name` with the line and column of the connector or cable
-    that it names (the first one it names), when the text holds one."""
+    that it names (the first one it names), when the text holds one, and the words of that
+    connector or cable that YAML reads as something else (`misread_hint`)."""
     try:
         root = load_yaml(text)
     except yaml.YAMLError:
@@ -429,7 +431,26 @@ def locate_harness_error(name: str, text: str, message: str) -> str:
                     best = (m.start(), f"{section}.{key}")
     pos = locate(text, best[1], key=True) if best else None
     where = f", line {pos[0]}, column {pos[1]}" if pos else ""
-    return f"{name}{where}: {message}"
+    return f"{name}{where}: {message}{misread_hint(text, message)}"
+
+
+def misread_hint(text: str, message: str) -> str:
+    """The words of the harness `text` that YAML reads as something else, on the connectors and
+    cables that the WireViz error `message` names, as a sentence to add to it; "" when there is
+    none (R167: `ON` among the pin labels is true, which is pin 1, and WireViz says that X1:1
+    is defined both in pinlabels and pins)."""
+    words = [
+        w
+        for w in harness_words(text)
+        if re.search(rf"(?<![\w.-]){re.escape(w.place.split(' ')[0])}(?![\w-])", message)
+    ]
+    if not words:
+        return ""
+    said = ", ".join(f"{w.written} in {w.place} as {w.read}" for w in words)
+    bools = any(w.read in ("true", "false") for w in words)
+    note = " (true is 1 and false is 0 to WireViz)" if bools else ""
+    more = ", and the others alike" if len(words) > 1 else ""
+    return f" YAML reads {said}{note}. Write {words[0].fix}{more}."
 
 
 def _end(name: object, pin: object) -> End | None:
@@ -592,6 +613,8 @@ class HarnessView:
     meta_path: Path | None = None
     # what WireViz warned about while reading the harness (`parse_harness_warnings`)
     wireviz_warnings: tuple[str, ...] = ()
+    # the words of the .yml and the sidecar that YAML reads as something else (R167)
+    yaml_words: tuple[MisreadWord, ...] = ()
 
     @property
     def name(self) -> str:
@@ -803,8 +826,29 @@ def load_harness(
     check_sidecar(harness, meta, data, mp, path.name)
     config = config_for(config_dir, meta)
     return HarnessView(
-        harness, data, meta, config, path, mp if mp.is_file() else None, wireviz_warnings=warnings
+        harness,
+        data,
+        meta,
+        config,
+        path,
+        mp if mp.is_file() else None,
+        wireviz_warnings=warnings,
+        yaml_words=file_words(path, text, mp),
     )
+
+
+def file_words(path: Path, text: str, meta_path: Path | None) -> tuple[MisreadWord, ...]:
+    """The words of the harness `path` (whose text is `text`) and of its sidecar `meta_path`
+    that YAML reads as something else (`hds.yaml_words`). A sidecar that cannot be read gives
+    none: its reader says why."""
+    words = harness_words(text, path.name)
+    if meta_path is not None and meta_path.is_file():
+        try:
+            # as read_utf8 reads it: the places of the words are in the text with its line ends
+            words += sidecar_words(meta_path.read_bytes().decode("utf-8"), meta_path.name)
+        except (OSError, UnicodeDecodeError):
+            pass
+    return words
 
 
 def load_harness_text(
@@ -828,7 +872,8 @@ def load_harness_text(
         raise HarnessError(locate_harness_error(label, text, str(exc))) from exc
     meta = meta or Meta()
     check_sidecar(harness, meta, data, None, label)
-    return HarnessView(harness, data, meta, Config(), wireviz_warnings=warnings)
+    words = harness_words(text, label)
+    return HarnessView(harness, data, meta, Config(), wireviz_warnings=warnings, yaml_words=words)
 
 
 def config_for(config_dir: str | Path | None, meta: Meta) -> Config:

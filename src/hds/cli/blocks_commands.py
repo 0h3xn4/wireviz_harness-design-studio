@@ -85,7 +85,8 @@ def cmd_blocks(args: argparse.Namespace) -> int:
         list_text,
         write_list,
     )
-    from hds.blocks import FILE_NAME
+    from hds.blocks import FILE_NAME, Problem
+    from hds.yaml_words import RULE_ID, blocks_words
 
     if args.action == "diff":  # a missing folder is a read error (2), not a change (1)
         return _blocks_diff(Path(args.folder), args)
@@ -120,7 +121,9 @@ def cmd_blocks(args: argparse.Namespace) -> int:
         requirements, why_reqs = _known_requirements(folder, getattr(args, "config", None))
     problems = diagram.check(library, requirements)
     errors = [p for p in problems if p.severity == "error"]
-    if args.action == "check":
+    if args.action == "check":  # and the words that YAML reads as something else (R167)
+        text = (folder / FILE_NAME).read_text(encoding="utf-8")
+        problems += [Problem("warning", RULE_ID, FILE_NAME, w.text) for w in blocks_words(text)]
         warnings = len(problems) - len(errors)
         library_state = "checked" if library is not None else f"not checked ({why})"
         reqs_state = "checked" if requirements is not None else f"not checked ({why_reqs})"

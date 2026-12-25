@@ -285,16 +285,18 @@ def test_no_tool_writes_the_check_fields() -> None:
     types the values; the texts are in gui/strings.py) and the command that prints the hash (it
     writes no file)."""
     src = Path(__file__).resolve().parents[1] / "src" / "hds"
-    # the Inspector names the hash where it offers to copy it (inspector_sections.py, R132)
+    # the Inspector names the hash where it offers to copy it (inspector_sections.py, R132); the
+    # sidecar schema is the package hds.meta (R160): its records and its docstring
     allowed = {
-        "meta.py",
+        "meta/__init__.py",
+        "meta/records.py",
         "build_rules.py",
         "inspector_sections.py",
         "strings.py",
         "harness_commands.py",
     }
     for path in src.rglob("*.py"):
-        if path.name in allowed:
+        if path.name in allowed or path.relative_to(src).as_posix() in allowed:
             continue
         text = path.read_text(encoding="utf-8")
         for field in ("checked_by", "checked_on", "checked_sha256"):

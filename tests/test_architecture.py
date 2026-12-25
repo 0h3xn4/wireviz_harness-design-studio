@@ -127,6 +127,9 @@ PUBLIC = {
     "hds.blocks": {"hds.blocks"},
     # the names a project can extend, split by R137
     "hds.vocabulary": {"hds.vocabulary"},
+    # the sidecar and the canvas edits of the block diagram, split by R160
+    "hds.meta": {"hds.meta"},
+    "hds.block_edit": {"hds.block_edit"},
 }
 CORE_FORBIDDEN = ("PySide6", "argparse", "hds.gui", "hds.cli")
 CORE = sorted(n for n in MODULES if C.layer(n) < C.layer("hds.cli"))
@@ -707,7 +710,7 @@ def test_python_m_hds_cli_runs_the_command_line() -> None:
 # package itself only re-exports their public names, and no module is longer than the split
 # limit. R108 split config.py (2,359 lines) and ods/verify.py (2,124) the same way, R120
 # ods/layout53.py (2,062), ods/verify53.py (1,894) and ods/plan.py (1,796), R132 blocks.py
-# (1,695) and R137 vocabulary.py (1,552).
+# (1,695), R137 vocabulary.py (1,552) and R160 meta.py (1,410) and block_edit.py (1,278).
 SPLIT_PACKAGES = {
     "hds.block_outputs": (
         "base",
@@ -735,6 +738,16 @@ SPLIT_PACKAGES = {
     "hds.ods.verify53": ("base", "ends_and_labels", "harness_rows", "cover_notes"),
     "hds.blocks": ("base", "items", "structure", "problems", "model", "files"),
     "hds.vocabulary": ("base", "reading", "writing", "edits"),
+    "hds.meta": ("base", "records", "changes", "document", "loading"),
+    "hds.block_edit": (
+        "base",
+        "links",
+        "folding",
+        "placing",
+        "copies",
+        "pasting",
+        "many_edits",
+    ),
 }
 SPLIT_MODULES = [f"{p}.{m}" for p, chain in SPLIT_PACKAGES.items() for m in chain]
 

@@ -527,12 +527,16 @@ def document_view(store: DocStore, config_dir: Path | None) -> Any:
     """The view of the harness in the editor, as the rules read it: the unsaved document, the
     config of its kind and the path of its file (None while untitled). With the path the rules
     that read the folder (the block diagram, the harnesses it mates with) run as in `drc` on the
-    saved file (UX-CHECK-04). Raises `HarnessError`, `ConfigError` or `OSError`."""
+    saved file (UX-CHECK-04), with the words of the files on disk that YAML reads as something
+    else (R167). Raises `HarnessError`, `ConfigError` or `OSError`."""
+    from dataclasses import replace
+
     from hds.adapter import config_for, view_of
 
     doc = store.doc
     config = config_for(config_dir, doc.meta)  # the files of its kind too
-    return view_of(doc.wireviz_data(), doc.meta, config, store.path)
+    view = view_of(doc.wireviz_data(), doc.meta, config, store.path)
+    return replace(view, yaml_words=store.yaml_words) if store.yaml_words else view
 
 
 class _Recheck(QObject):

@@ -51,6 +51,7 @@ from hds.gui.inspector_fields import set_connector_meta, set_harness_meta
 from hds.gui.pin_table import built_in_words
 from hds.gui.start_card import OPEN_ERRORS, recent_name, recent_text
 from hds.gui.window_base import WindowBase
+from hds.gui.yaml_words_note import ask_quote_words
 from hds.meta import MetaError, meta_path_for
 from hds.signal_names import BUILT_IN, Naming, naming_of
 from hds.vocabulary import SHIPPED
@@ -448,7 +449,25 @@ class FileCommands(WindowBase):
             opened = S.OPENED.format(name=p.name)
         has_blocks = S.HAS_BLOCKS if self.system.has_diagram else ""
         self.show_message(f"{opened} {self.config_text()}. {has_blocks}")
-        self.offer_autosave()
+        if not self.offer_autosave():
+            self.offer_quotes()
+        return True
+
+    def offer_quotes(self) -> bool:
+        """Offer to quote the words of the open files that YAML reads as something else (R167):
+        Quote them writes the files with those words in quotes as one undo step; Not now leaves
+        them (Check lists them). True when they were quoted."""
+        words, path = self.store.yaml_words, self.store.path
+        if not words or path is None or not self.store.is_saved:
+            return False
+        if not ask_quote_words(self, path.name, words, self.store.read_only):
+            return False
+        try:
+            n = self.store.quote_words()
+        except OPEN_ERRORS as exc:
+            self.show_error(S.QUOTE_FAILED.format(error=exc))
+            return False
+        self.show_message(S.QUOTED.format(n=n, name=path.name))
         return True
 
     # ---- lock, change on disk, autosave -----------------------------------------------------

@@ -27,6 +27,7 @@ from hds.drc import (
 )
 from hds.file_names import device_name_message, windows_device
 from hds.meta import ConnectorMeta, PinMeta, WireMeta
+from hds.yaml_words import MisreadWord
 from hds.yaml_writer import HarnessDoc, normalise
 
 ENTRY_SUFFIXES = (".yml", ".yaml")
@@ -175,6 +176,9 @@ class Library:
     cables: list[CableEntry] = field(default_factory=list)
     # the entry files with no connector and no cable: devices with no ports yet (HF2-21)
     empty: list[Path] = field(default_factory=list)
+    # the words of the entry files that YAML reads as something else (R167): a pin label NO
+    # of an entry would be false in each harness that adds it
+    words: list[MisreadWord] = field(default_factory=list)
 
     def names(self) -> list[str]:
         """The names of the connector entries."""
@@ -260,6 +264,14 @@ def read_file(path: Path) -> tuple[list[LibraryEntry], list[CableEntry]]:
     `connectors`, `cables` and `connections` (`{}`, `connectors: {}`) gives two empty lists: a
     device with no ports yet (HF2-21); another file with no connector and no cable raises
     `LibraryError`."""
+    connectors, cables, _words = _read_file(path)
+    return connectors, cables
+
+
+def _read_file(
+    path: Path,
+) -> tuple[list[LibraryEntry], list[CableEntry], tuple[MisreadWord, ...]]:
+    """`read_file`, and the words of the file that YAML reads as something else."""
     path = Path(path)
     view = load_harness(path)
     doc = HarnessDoc(normalise(view.yaml_data, path.parent), view.meta)
@@ -293,7 +305,7 @@ def read_file(path: Path) -> tuple[list[LibraryEntry], list[CableEntry]]:
         )
         for cid, attrs in doc.cables.items()
     ]
-    return connectors, cables
+    return connectors, cables, view.yaml_words
 
 
 def _no_items(data: object) -> bool:
@@ -321,10 +333,11 @@ def load_library(folder: str | Path) -> Library:
             continue
         seen[path.stem] = path
         try:
-            connectors, cables = read_file(path)
+            connectors, cables, words = _read_file(path)
         except (OSError, ValueError) as exc:  # HarnessError, MetaError, LibraryError
             lib.problems.append((path, str(exc)))
             continue
+        lib.words.extend(words)
         if not connectors and not cables:
             lib.empty.append(path)
         lib.entries.extend(connectors)

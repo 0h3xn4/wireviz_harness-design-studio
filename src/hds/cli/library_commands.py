@@ -122,6 +122,8 @@ def cmd_library(args: argparse.Namespace) -> int:
         _out(f"{folder}: no entry matches {text}")
     for path, why in lib.problems:
         _err(f"{path.name}: cannot be read: {why}")
+    for word in lib.words:  # a warning: the entry reads, with another value (R167)
+        _err(f"warning yaml-reads-as: {word.text}")
     return FAIL if lib.problems else OK
 
 

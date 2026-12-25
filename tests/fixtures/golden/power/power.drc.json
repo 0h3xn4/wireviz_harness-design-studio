@@ -468,6 +468,11 @@
       "status": "pass"
     },
     {
+      "rule_id": "yaml-reads-as",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "wireviz-warning",
       "requirement": "",
       "status": "pass"

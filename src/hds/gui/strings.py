@@ -815,6 +815,28 @@ GIVE_FILE_NAME: Final = "Give a file name."
 FILE_READ_ONLY: Final = "{name} is read-only. Save it with Save as under a new name."
 NO_AUTOSAVE: Final = "No autosave copy: {error}"
 UNDO_RESTORE: Final = "Restore autosave copy"
+UNDO_QUOTE_WORDS: Final = "Quote the words that YAML reads as something else"
+
+# ---- words that YAML reads as something else (R167) --------------------------------------------
+QUOTE_TITLE: Final = "Words read as something else"
+QUOTE_TEXT: Final = (
+    "{name} writes {n} word(s) without quotes that YAML reads as something else, so the "
+    "harness shows another value than the file means:\n\n{lines}\n\n"
+    "Quote them writes the same files with these words in quotes and changes nothing else (the "
+    "files before stay as .bak; Edit > Undo takes it back). Not now leaves the files as they "
+    "are; Check lists the words as yaml-reads-as."
+)
+QUOTE_TEXT_READ_ONLY: Final = (
+    "{name} writes {n} word(s) without quotes that YAML reads as something else, so the "
+    "harness shows another value than the file means:\n\n{lines}\n\n"
+    "The file is read-only: write these words in quotes in the file, or ask its owner to. "
+    "Check lists them as yaml-reads-as."
+)
+QUOTE_MORE: Final = "… and {n} more (Check lists them all)"
+QUOTE_THEM: Final = "&Quote them"
+QUOTED: Final = "Quoted {n} word(s) in {name}; the files before are kept as .bak."
+QUOTE_FAILED: Final = "The words were not quoted: {error}"
+QUOTE_DISK_FAILED: Final = "{error} Nothing was quoted."
 
 # ---- the Inspector -------------------------------------------------------------------------------
 FIELD_LABELS: Final[dict[str, str]] = {
@@ -2011,6 +2033,10 @@ CANNOT_READ_LIBRARY: Final = "Cannot read the library: {error}"
 N_ENTRIES: Final = "{n} entries."
 ONE_ENTRY: Final = "1 entry."
 UNREADABLE_FILES: Final = " {n} files cannot be read. First: {name}: {why}"
+LIBRARY_WORDS: Final = (
+    " {n} word(s) of the entry files are read as something else by YAML (write them in "
+    "quotes). First: {first}"
+)
 SELECT_ENTRY: Final = "Select an entry."
 UNDO_ADD_ENTRY: Final = "Add {entry} from the library"
 CANNOT_ADD_ENTRY: Final = "Cannot add {entry}; see the status bar."

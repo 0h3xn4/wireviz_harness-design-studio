@@ -13,7 +13,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from hds.meta import INTERFACE_ID, REQ_ID_PATTERN
+from hds.meta import INTERFACE_ID, QUOTE_HINT, REQ_ID_PATTERN
 from hds.vocabulary import (
     SHIPPED_BLOCK_TYPES,
     SHIPPED_INTERFACE_TYPES,
@@ -83,6 +83,8 @@ def _what(v: object) -> str:
 
 def _name(path: str, v: object) -> str:
     """A name: a text that is not empty and has no spaces at its ends."""
+    if isinstance(v, (bool, int, float)):  # a word or a number that YAML did not read as text
+        raise BlocksError(f"{path}: give a name as a text, not {_what(v)} ({QUOTE_HINT}).")
     if not isinstance(v, str):
         raise BlocksError(f"{path}: give a name as a text, not {_what(v)}.")
     if not v.strip() or v != v.strip():
@@ -97,7 +99,9 @@ def block_name(path: str, v: object) -> str:
 
 
 def _text(path: str, v: object) -> str:
-    if isinstance(v, bool) or not isinstance(v, (str, int, float)):
+    if isinstance(v, bool):
+        raise BlocksError(f"{path}: give a text, not true or false ({QUOTE_HINT}).")
+    if not isinstance(v, (str, int, float)):
         raise BlocksError(f"{path}: give a text, not {_what(v)}.")
     return str(v)
 
