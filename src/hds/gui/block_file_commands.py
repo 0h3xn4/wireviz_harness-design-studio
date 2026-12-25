@@ -34,9 +34,21 @@ class DiagramFileCommands(PortCommands):
         count that blocks nothing, with where the list is."""
         text = super().head_text()
         n = self.fill_total() if self.verification is not None else None
-        if not n:
+        failed = self._fill.failed(self.views or []) if n is not None and self._fill else []
+        if not n and not failed:
             return text
-        return f"{text} · {S.BLK_TO_FILL[0 if n == 1 else 1].format(n=n)}"
+        count = S.BLK_TO_FILL[0 if n == 1 else 1].format(n=n)
+        if failed:  # a plan that cannot be built is not a 0 (CHK-07)
+            count += " " + S.BLK_TO_FILL_FAILED.format(names=", ".join(failed))
+        return f"{text} · {count}"
+
+    def _update_head(self) -> None:
+        """The head of `EditorBase`; while it shows the count, its tooltip says that the Expected
+        values of the sheet Mate are not counted and where they are (CHK-01)."""
+        super()._update_head()
+        with contextlib.suppress(RuntimeError):  # the head that Qt is taking down
+            if self.counts.text() != super().head_text():  # the count is shown
+                self.counts.setToolTip(self.counts.toolTip() + "\n" + S.SYS_TO_FILL_TIP)
 
     def fill_total(self) -> int | None:
         """The values to fill in of the harnesses read for the status, or None while some are

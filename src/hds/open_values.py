@@ -23,7 +23,16 @@ Check window; this list puts them in one place, read only:
   status table leaves them out; so are the rules that no value of the harness can let run
   (`NO_VALUE`: the other end is outside this harness, the rule needs all harnesses, the harness
   cannot say which wires make one circuit), which are only counted: the Check window lists
-  them.
+  them. So are the rules that only apply when the harness has an element of their kind, while
+  no pin of it has one (`NOT_FOR_HARNESS`: no pin with the role power, no named power, return
+  or ground pin, no pin with a voltage as its level, CHK-06): a data harness or a coax has none,
+  and a person must not give its pins a role or a level only to make a row go.
+
+- **Not counted, always said:** the *Expected* values of the sheet *Mate* (the safe-to-mate
+  check of `wires --project` and the project report, roadmap R52). The tool stores no expected
+  value, so the person writes them on the bench sheet from the procedure, and a count of them
+  would never fall; the list, its sheet, its JSON (`mate_expected`) and the head of the System
+  tab say that they are left out and where they are, with the number of pins (CHK-01).
 
 The tool counts what the team has not given. It suggests no value and judges none: a value that
 is open does not block an export, a check or a release (the release check has its own
@@ -43,15 +52,26 @@ from pathlib import Path
 from typing import Any, Literal
 
 from hds.adapter import HarnessView, config_for, load_harness
+from hds.connection_list import ProjectNets, connection_list
 from hds.drc import ANALYSES, run_drc
 from hds.files import atomic_write, atomic_write_bytes
+from hds.mate_sheet import PINS_NOT_KNOWN, MateRow, box_pin_lists, mate_rows
 from hds.ods import MANUFACTURE, MANUFACTURE_53, Sheet, plan_values, table_sheet, tables_ods
 from hds.pin_rows import natural_key
 
 FORMAT = "hds-to-fill-in"
 FORMAT_VERSION = 1
 COLUMNS = ("Place", "Sheet", "Missing", "Count", "Items", "Cells", "Waits on", "Fill in at")
-WIDTHS = (34.0, 28.0, 60.0, 14.0, 70.0, 40.0, 50.0, 90.0)  # mm, in .ods
+WIDTHS = (
+    34.0,
+    28.0,
+    90.0,
+    14.0,
+    40.0,
+    40.0,
+    50.0,
+    90.0,
+)  # the reasons of rules wrap less  # mm, in .ods
 SUFFIXES = (".ods", ".csv", ".tsv")
 SHEET = "To fill in"  # the sheet of the list in its own file and in the project report
 CONFIG_FOLDER = "config"  # the config folder of a project: next to its harnesses
@@ -68,6 +88,23 @@ NO_VALUE = re.compile(
     r"outside this harness|one harness at a time|does not say which wires|"
     r"whole-connector mate|open wire end or fewer than two pins|has no block diagram|"
     r"record kept by people"
+)
+# The reasons of a rule not checked that say that no pin of the harness has an element of the kind
+# the rule checks (CHK-06): the rule applies only to a harness with power pins or voltage levels.
+NOT_FOR_HARNESS = re.compile(
+    r"^No pin with a wire has the role power\b|^No named pin has the role power, return or "
+    r"ground\b|^No pin (?:at a wire end )?states a voltage as its level\b"
+)
+# The reasons that name a value of the pin data of a connector, or the part and its ratings
+# (CHK-C07): where it is given when the reason names no file.
+PIN_FIELD = re.compile(r"\b(?:states? (?:a|no) (?:current|voltage)|level|role|direction|current)\b")
+PART_FIELD = re.compile(r"\b(?:names? a part|no part|rated|withstand|maximum temperature)\b")
+MATE = "Mate"
+MATE_EXPECTED = "Expected"
+MATE_WAITS = "the safe-to-mate check at the bench; not counted"
+MATE_WHERE = (
+    "written on the sheet Mate of the project report (wires --project) from your procedure: the "
+    "tool stores no expected value"
 )
 
 # Where a person fills in the value of each column heading of the plan. A heading that is not
@@ -148,8 +185,14 @@ def rule_fill_in(reason: str) -> str:
     found = NAMED_FILE.search(reason)
     if found:
         return f"{found.group(0)} (Config and parts…)"
+    if PART_FIELD.search(reason):
+        return "Inspector: Part (sidecar part_id), its ratings in config/parts.json"
+    if PIN_FIELD.search(reason):
+        return "Inspector of the connector: Pin data (sidecar connectors.<c>.pins.<p>)"
     if "sidecar" in reason:
         return "the sidecar (Inspector)"
+    if "WireViz" in reason:
+        return "the harness in the Workbench (WireViz .yml)"
     return "as the reason says"
 
 
@@ -246,6 +289,7 @@ class HarnessValues:
     rows: tuple[OpenValue, ...] = ()
     problem: str | None = None
     left_out: int = 0  # the rules not checked that no value of the harness can let run
+    not_for: int = 0  # the rules that apply only to harnesses with power pins or levels
 
     @property
     def values(self) -> int:
@@ -264,6 +308,7 @@ class HarnessValues:
             "values": self.values,
             "rules_not_checked": self.rules,
             "rules_left_out": self.left_out,
+            "rules_not_for_this_harness": self.not_for,
             "rows": [r.to_dict() for r in self.rows],
         }
 
@@ -299,13 +344,16 @@ def harness_values(view: HarnessView, place: str | None = None) -> HarnessValues
     place = place or (view.path.name if view.path is not None else f"{view.name}.yml")
     rows = _grouped(place, plan_values(view))
     seen: set[tuple[str, str]] = set()
-    left_out = 0
+    left_out = not_for = 0
     for n in run_drc(view).not_checked:
         if n.rule_id in ANALYSIS_RULES or (n.rule_id, n.reason) in seen:
             continue
         seen.add((n.rule_id, n.reason))
         if NO_VALUE.search(n.reason):
             left_out += 1
+            continue
+        if NOT_FOR_HARNESS.search(n.reason):
+            not_for += 1
             continue
         rows.append(
             OpenValue(
@@ -319,7 +367,7 @@ def harness_values(view: HarnessView, place: str | None = None) -> HarnessValues
                 rule=n.rule_id,
             )
         )
-    return HarnessValues(place, tuple(rows), left_out=left_out)
+    return HarnessValues(place, tuple(rows), left_out=left_out, not_for=not_for)
 
 
 def count_values(view: HarnessView) -> int:
@@ -329,12 +377,58 @@ def count_values(view: HarnessView) -> int:
 
 
 @dataclass(frozen=True)
+class MateExpected:
+    """The *Expected* cells of the sheet *Mate*, which the list does not count (CHK-01): the
+    pins to measure before mating and the matings; `count` None when a harness cannot be read
+    (the sheet is then not made)."""
+
+    count: int | None
+    matings: int = 0
+
+    def line(self) -> str:
+        if self.count is None:
+            what = "not known while a harness cannot be read"
+        else:
+            n, k = self.count, self.matings
+            what = f"{n} pin{'' if n == 1 else 's'} at {k} mating{'' if k == 1 else 's'}"
+        return (
+            f"Not counted: the {MATE_EXPECTED} values of the sheet {MATE} ({what}), which you "
+            "write on the bench sheet from your procedure."
+        )
+
+    def row(self, place: str) -> tuple[str, ...]:
+        count = "" if self.count is None else str(self.count)
+        return (place, MATE, MATE_EXPECTED, count, "", "", MATE_WAITS, MATE_WHERE)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"count": self.count, "matings": self.matings, "counted": False}
+
+
+def mate_expected(
+    folder: Path, views: Sequence[tuple[str, HarnessView]] | None, rows: Sequence[MateRow] | None
+) -> MateExpected:
+    """The Expected cells of the sheet *Mate* of `views` (all harnesses of `folder`; None when
+    one cannot be read), or of its rows `rows` when the caller has them."""
+    if rows is None:
+        if views is None:
+            return MateExpected(None)
+        project = ProjectNets(views)
+        rows = mate_rows(
+            connection_list(folder, views, project), project, pins=box_pin_lists(folder)
+        )
+    asked = [m for m in rows if m.state != PINS_NOT_KNOWN]  # that row asks for no value
+    matings = {(m.device, m.box_connector, m.harness, m.connector) for m in rows}
+    return MateExpected(len(asked), len(matings))
+
+
+@dataclass(frozen=True)
 class OpenValues:
     """The list of a folder: one `HarnessValues` per `.yml` file, in natural order."""
 
     folder: Path
     config: Path | None
     harnesses: tuple[HarnessValues, ...] = field(default_factory=tuple)
+    mate: MateExpected = field(default_factory=lambda: MateExpected(None))
 
     @property
     def rows(self) -> tuple[OpenValue, ...]:
@@ -351,6 +445,10 @@ class OpenValues:
     @property
     def left_out(self) -> int:
         return sum(h.left_out for h in self.harnesses)
+
+    @property
+    def not_for(self) -> int:
+        return sum(h.not_for for h in self.harnesses)
 
     @property
     def unread(self) -> tuple[HarnessValues, ...]:
@@ -374,17 +472,23 @@ class OpenValues:
             line += f" ({each})"
         k = self.rules
         line += f"; {k} rule{' is' if k == 1 else 's are'} not checked for a missing value"
-        left = sum(h.left_out for h in self.harnesses)
+        left, other = self.left_out, self.not_for
+        why = []
         if left:
-            line += (
-                f" ({left} more need data outside the harness and are left out: the Check "
-                "window lists them)"
+            why.append(f"{left} more need data outside the harness")
+        if other:
+            verb = "applies" if other == 1 else "apply"
+            why.append(
+                f"{other} {verb} only to a harness with power pins or voltage levels, which it has "
+                "none of"
             )
+        if why:
+            line += f" ({'; '.join(why)}: left out, the Check window lists them)"
         if self.unread:
             u = len(self.unread)
             verb = "is" if u == 1 else "are"
             line += f"; {u} harness{'' if u == 1 else 'es'} cannot be read and {verb} not counted"
-        return line + "."
+        return f"{line}. {self.mate.line()}"
 
     def to_text(self) -> str:
         where = str(self.config) if self.config is not None else "none"
@@ -415,6 +519,8 @@ class OpenValues:
             "values": self.values,
             "rules_not_checked": self.rules,
             "rules_left_out": self.left_out,
+            "rules_not_for_this_harness": self.not_for,
+            "mate_expected": self.mate.to_dict(),
             "harnesses": [h.to_dict() for h in self.harnesses],
         }
 
@@ -429,6 +535,7 @@ class OpenValues:
             if h.problem is not None:
                 out.append((h.file, "", f"cannot be read: {h.problem}", "", "", "", "", ""))
             out += [r.row() for r in h.rows]
+        out.append(self.mate.row(self.folder.resolve().name))  # not counted, always said
         return out
 
     def sheet(self, title: str | None = None) -> Sheet:
@@ -460,10 +567,12 @@ def read_open_values(
     folder: str | Path,
     config: str | Path | None = None,
     views: Sequence[tuple[str, HarnessView]] | None = None,
+    mate: Sequence[MateRow] | None = None,
 ) -> OpenValues:
     """The list of the `.yml` files of `folder` (see the module). `config` is the config folder
     (default: `config/` in `folder` when it exists); `views` the harnesses already read without a
-    config (`hds.connection_list.load_views`; None: each is read here). Reads only."""
+    config (`hds.connection_list.load_views`; None: each is read here); `mate` the rows of the
+    sheet *Mate* when the caller has them (the report). Reads only."""
     root = Path(folder)
     if not root.is_dir():
         raise OpenValuesError(f"There is no folder {root}.")
@@ -489,12 +598,16 @@ def read_open_values(
             except (OSError, ValueError) as exc:
                 read.append((p.name, " ".join(str(exc).split())))
     out = []
+    readable: list[tuple[str, HarnessView]] | None = []
     for name, got in sorted(read, key=lambda r: natural_key(r[0])):
         if isinstance(got, str):
             out.append(HarnessValues(name, problem=got))
+            readable = None
         else:
             out.append(harness_values(got, name))
-    return OpenValues(root, conf, tuple(out))
+            if readable is not None:
+                readable.append((name, got))
+    return OpenValues(root, conf, tuple(out), mate_expected(root, readable, mate))
 
 
 def _delimited(found: OpenValues, delimiter: str) -> str:

@@ -83,3 +83,37 @@ def test_the_count_follows_a_value_given_and_counts_only_the_changed_harness(
     editor._update_head()
     assert counted == ["W001"]  # read again only the harness that changed (R55)
     assert editor.counts.text().endswith(S.BLK_TO_FILL[1].format(n=357))
+
+
+def test_the_head_tooltip_says_the_mate_values_are_not_counted(folder: Path, qtbot: object) -> None:
+    """R-GAPF-07 (CHK-01): while the head shows the count, its tooltip says that the Expected
+    values of the sheet Mate are not counted."""
+    editor = _open(folder, qtbot)
+    _show_all(editor)
+    _counted(editor, qtbot)
+    editor._update_head()
+    assert S.SYS_TO_FILL_TIP in editor.counts.toolTip()
+    assert "Not counted: the Expected values of the sheet Mate" in S.SYS_TO_FILL_TIP
+
+
+def test_a_harness_whose_plan_fails_is_named_not_counted_as_zero(
+    folder: Path, qtbot: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-GAPF-10 (CHK-07): a harness whose plan cannot be built is not a 0 in the head: the
+    head names it as not counted."""
+    import hds.gui.fill_count as fc
+
+    real = fc.count_values
+
+    def fails(view: object) -> int:
+        if getattr(view, "name", "") == "W002":
+            raise ValueError("no plan")
+        return real(view)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(fc, "count_values", fails)
+    editor = _open(folder, qtbot)
+    _show_all(editor)
+    text = _counted(editor, qtbot)
+    assert text.endswith(
+        S.BLK_TO_FILL[1].format(n=359 - 89) + " " + S.BLK_TO_FILL_FAILED.format(names="W002.yml")
+    )

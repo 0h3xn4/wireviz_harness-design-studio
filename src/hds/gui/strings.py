@@ -3118,6 +3118,12 @@ BLK_TO_FILL: Final = (
     "{n} value to fill in (Project report)",
     "{n} values to fill in (Project report)",
 )
+BLK_TO_FILL_FAILED: Final = "({names} not counted)"  # a plan that cannot be built (CHK-07)
+SYS_TO_FILL_TIP: Final = (
+    "Values to fill in: the cells of the plans that read 'to fill in' (File > Project report…, "
+    "sheet To fill in; drc --project DIR --to-fill-in). Not counted: the Expected values of the "
+    "sheet Mate, which you write on the bench sheet from your procedure."
+)
 BLK_HARNESS_ERRORS: Final = ("{n} harness error", "{n} harness errors")
 BLK_HARNESS_WARNINGS: Final = ("{n} harness warning", "{n} harness warnings")
 BLK_SAVE_FAILED: Final = "Cannot save the block diagram: {error}"

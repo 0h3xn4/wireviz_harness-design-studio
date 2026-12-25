@@ -28,6 +28,7 @@ from hds.open_values import (
     FORMAT,
     NO_VALUE,
     RULES,
+    WIDTHS,
     OpenValuesError,
     cell_runs,
     count_values,
@@ -109,16 +110,16 @@ def test_the_rules_listed_wait_on_a_value_and_the_others_are_only_counted() -> N
     the sidecar; the analyses outside the tool and the rules that no value of the harness can
     let run (outside this harness, all harnesses, which wires make a circuit) are left out and
     counted."""
-    found = read_open_values(FLATSAT)
-    rules = [r for r in found.rows if r.kind == "rule"]
+    project = read_open_values(PROJECT)
+    rules = [r for r in project.rows if r.kind == "rule"]
     assert rules and all(r.sheet == RULES and r.count == 1 for r in rules)
     assert not any(NO_VALUE.search(r.missing) for r in rules)
     assert not any(
         r.rule in {"thermal-analysis", "multipactor", "bundle-separation"} for r in rules
     )
+    found = read_open_values(FLATSAT)
     assert found.left_out > 0
-    assert "need data outside the harness and are left out" in found.summary()
-    project = read_open_values(PROJECT)
+    assert "need data outside the harness" in found.summary()
     by_rule = {r.rule: r for r in project.rows if r.kind == "rule"}
     assert by_rule["wire-colour"].fill_in == "config/colours.json (Config and parts…)"
     assert by_rule["emc-mixed"].fill_in == "the sidecar (Inspector)"
@@ -162,11 +163,12 @@ def test_the_list_is_read_only_and_writes_ods_csv_and_tsv(project: Path, tmp_pat
     ods = write_open_values(found, tmp_path / "out" / "fill.ods")
     rows = [r for r in sheets(ods.read_bytes())["To fill in"] if any(r)]
     assert rows[0] == list(COLUMNS)  # the title is in the page header
-    assert len(rows) - 1 == len(found.rows)
+    assert len(rows) - 1 == len(found.rows) + 1  # the last row: the Mate values, not counted
+    assert rows[-1][:4] == ["project", "Mate", "Expected", "18"]
     for suffix, delim in ((".csv", ","), (".tsv", "\t")):
         path = write_open_values(found, tmp_path / f"fill{suffix}")
         table = list(csv.reader(path.read_text(encoding="utf-8").splitlines(), delimiter=delim))
-        assert table[0] == list(COLUMNS) and len(table) == len(found.rows) + 1
+        assert table[0] == list(COLUMNS) and len(table) == len(found.rows) + 2
     with pytest.raises(OpenValuesError, match=r"fill\.txt: write a \.ods, \.csv or \.tsv"):
         write_open_values(found, tmp_path / "fill.txt")
     assert read_open_values(project).to_text() == found.to_text()  # the same every time
@@ -181,11 +183,13 @@ def test_the_command_prints_writes_and_blocks_nothing(
     text = capsys.readouterr().out
     assert "W001.yml: 181 values to fill in" in text
     assert "Cut list: Strip A [mm], 5 (W1:1, W1:2, W1:3, W1:4, W1:5)" in text
-    assert text.rstrip().endswith("the Check window lists them).")
+    assert "the Check window lists them). Not counted: the Expected values" in text
+    assert text.rstrip().endswith("which you write on the bench sheet from your procedure.")
     assert cli.main(["drc", "--project", str(project), "--to-fill-in", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["format"] == FORMAT and data["format_version"] == 1
     assert data["values"] == 359 and data["harnesses"][0]["file"] == "W001.yml"
+    assert data["mate_expected"] == {"count": 18, "matings": 6, "counted": False}
     out = tmp_path / "fill.ods"
     assert cli.main(["drc", "--project", str(project), "--to-fill-in", str(out)]) == 0
     printed = capsys.readouterr().out.splitlines()
@@ -246,3 +250,47 @@ def test_the_plan_values_are_the_cells_of_the_plan() -> None:
             c = c * 26 + ord(ch) - 64
         got = book[sheet].rows[row][c - 1]
         assert got is not None and got.value == TO_FILL, (sheet, cell)
+
+
+def test_the_list_always_says_that_the_mate_expected_values_are_not_counted() -> None:
+    """R-GAPF-07 (CHK-01): the Expected cells of the sheet Mate are no plan cells and HDS stores
+    no expected value, so they stay uncounted; the summary, the sheet, the text and the JSON
+    always say so, with their number and where they are written."""
+    found = read_open_values(FLATSAT)
+    assert found.values == 3  # the count is unchanged
+    line = (
+        "Not counted: the Expected values of the sheet Mate (266 pins at 30 matings), which you "
+        "write on the bench sheet from your procedure."
+    )
+    assert found.summary().endswith(line) and found.to_text().rstrip().endswith(line)
+    assert found.to_dict()["mate_expected"] == {"count": 266, "matings": 30, "counted": False}
+    last = found.table()[-1]
+    assert last[:4] == ("flatsat", "Mate", "Expected", "266")
+    assert "not counted" in last[6] and "wires --project" in last[7]
+
+
+def test_rules_that_apply_only_to_power_pins_are_counted_apart() -> None:
+    """R-GAPF-08 (CHK-06): a harness with no power pin and no voltage level does not list the
+    power and level rules as values to fill in: they are counted apart, and the summary says
+    why. The complete flatsat example then lists no rule at all."""
+    found = read_open_values(FLATSAT)
+    assert not [r for r in found.rows if r.kind == "rule"]
+    assert found.not_for == 12 and found.to_dict()["rules_not_for_this_harness"] == 12
+    assert "12 apply only to a harness with power pins or voltage levels" in found.summary()
+    project = read_open_values(PROJECT)
+    assert project.not_for == 1
+    assert "1 applies only to a harness with power pins" in project.summary()
+
+
+def test_each_rule_names_the_field_that_lets_it_run() -> None:
+    """R-GAPF-09 (CHK-C07): a rule that waits on a pin value names the pin data of the
+    connector, one that waits on a part rating names the part and config/parts.json; the
+    column Missing is wide enough for the reasons."""
+    by_rule = {r.rule: r for r in read_open_values(PROJECT).rows if r.kind == "rule"}
+    pins = "Inspector of the connector: Pin data (sidecar connectors.<c>.pins.<p>)"
+    assert by_rule["current-over-contact"].fill_in == pins
+    assert by_rule["voltage-drop"].fill_in == pins
+    part = "Inspector: Part (sidecar part_id), its ratings in config/parts.json"
+    assert by_rule["part-unapproved"].fill_in == part
+    assert by_rule["wire-voltage"].fill_in == part
+    assert WIDTHS[COLUMNS.index("Missing")] >= 90

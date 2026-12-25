@@ -336,17 +336,18 @@ def read_report(folder: str | Path) -> ProjectReport:
     unknown: tuple[str, ...] = ()
     if diagram is not None:
         unknown = tuple(unknown_mates(root, views, {b.name for b in diagram.blocks}))
+    interfaces = interfaces_of(root, views)
     return ProjectReport(
         root,
         status,
-        interfaces_of(root, views),
+        interfaces,
         trace,
         verification,
         tuple(missing),
         diagram,
         unknown,
         parts_of(root, views),
-        read_open_values(root, views=views),
+        read_open_values(root, views=views, mate=interfaces.mate),  # its Mate rows (CHK-01)
     )
 
 

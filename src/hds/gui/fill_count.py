@@ -7,7 +7,8 @@ Each harness is counted as `drc --project DIR --to-fill-in` counts it (`hds.open
 cells of its plan that read `to fill in`, with the config folder of the project for its kind),
 one harness at a time while the window is idle, so that the System tab of a big project opens as
 fast as before; the count shows once every harness is counted. A harness is counted again only
-when its view (a new read of its file, roadmap R55) or the config folder changed."""
+when its view (a new read of its file, roadmap R55) or the config folder changed. A harness whose
+plan cannot be built is not counted as 0: it is named (`failed`), and the head says so (CHK-07)."""
 
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ class FillCount(QObject):
     def __init__(self, done: Callable[[], None], parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._done = done
-        self._counts: dict[str, tuple[HarnessView, ConfigKey, int]] = {}
+        self._counts: dict[str, tuple[HarnessView, ConfigKey, int | None]] = {}
         self._todo: list[tuple[str, HarnessView]] = []
         self._key: ConfigKey = ()
         self._config_of: Callable[[str | None], Any] = lambda _kind: None
@@ -60,7 +61,11 @@ class FillCount(QObject):
             if not self._timer.isActive():
                 self._timer.start()
             return None
-        return sum(self._counts[n][2] for n, _ in views)
+        return sum(self._counts[n][2] or 0 for n, _ in views)
+
+    def failed(self, views: Sequence[tuple[str, HarnessView]]) -> list[str]:
+        """The harnesses of `views` whose plan could not be built, so they are not counted."""
+        return [n for n, _ in views if n in self._counts and self._counts[n][2] is None]
 
     def finish(self) -> None:
         """Count every harness that is left now (for a test or a shut-down)."""
@@ -80,10 +85,11 @@ class FillCount(QObject):
         if kind not in self._configs:
             self._configs[kind] = self._config_of(kind)
         config = self._configs[kind]
+        n: int | None
         try:
             n = count_values(replace(view, config=config) if config is not None else view)
-        except (OSError, ValueError):  # the rules of the harness say why; nothing to count
-            n = 0
+        except (OSError, ValueError):  # the rules of the harness say why; named, not 0 (CHK-07)
+            n = None
         self._counts[name] = (view, self._key, n)
 
     def _step(self) -> None:
