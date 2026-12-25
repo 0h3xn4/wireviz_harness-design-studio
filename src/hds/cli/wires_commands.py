@@ -262,9 +262,11 @@ def cmd_wires(args: argparse.Namespace) -> int:
         _err(f"{yml.name} is not changed: fix the rows above and import again.")
         return FAIL
     _out(f"{result.added} wires added, {result.updated} changed")
+    for line in result.cables:  # each wire of the cable takes it (CHK-B11)
+        _out(f"cable {line} (all its wires)")
     if result.filled:
         _out(f"{result.filled} wire colours filled in from the pigtail colour codes")
-    if not (result.added or result.updated or result.filled):
+    if not (result.added or result.updated or result.filled or result.cables):
         _out(f"{yml.name} is not changed: it already holds these values.")
         return OK
     for written in doc.save(yml):

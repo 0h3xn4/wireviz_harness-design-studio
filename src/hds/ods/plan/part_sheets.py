@@ -37,6 +37,7 @@ from hds.ods.plan.base import (
     OPEN_END,
     OPEN_ENDS,
     OPEN_ENDS_BAND,
+    RUN_ON,
     SPLICE,
     TO_FILL,
     TOTAL,
@@ -118,7 +119,7 @@ def pin_matrix_body(view: HarnessView) -> Body:
             if not here:
                 arriving = ends_b.get((c.id, p))
                 what = B_END + ", ".join(arriving) if arriving else NOT_CONNECTED
-                body.append((Cell(p, CELL), Cell(label, CELL), Cell(what, CELL)))
+                body.append((Cell(p, CELL), Cell(label, CELL), Cell(what, RUN_ON)))
                 continue
             for w in here:
                 row: list[Cell | None] = [

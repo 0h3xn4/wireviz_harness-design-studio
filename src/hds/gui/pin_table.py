@@ -36,7 +36,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QComboBox,
     QDialogButtonBox,
@@ -52,7 +52,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import mark_sheet
 from hds.gui.cell_table import CellModel, CellTable, Hints, clipboard_cells
 from hds.gui.commands import EDIT_ERRORS, DocStore
-from hds.gui.dialogs import Dialog, _button_row, note_label
+from hds.gui.dialogs import Dialog, _button_row, note_label, undo_keys
 from hds.gui.inspector_fields import PIN_FIELDS, label_of, set_pin_meta
 from hds.gui.lookup import auto_role
 from hds.meta import DIRECTIONS
@@ -595,12 +595,7 @@ class PinTableDialog(Dialog):
         self.column_dialog: ColumnPickDialog | None = None
         # the undo keys of the main window do not reach this window (UX-WIRES-08)
         stack = store.undo_stack
-        for key, slot in (
-            (QKeySequence.StandardKey.Undo, stack.undo),
-            (QKeySequence.StandardKey.Redo, stack.redo),
-        ):
-            for sequence in QKeySequence.keyBindings(key):
-                QShortcut(sequence, self, slot)
+        undo_keys(self, stack.undo, stack.redo)
 
     # the panel, as the window had them before
     @property

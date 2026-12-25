@@ -107,6 +107,7 @@ from hds.blocks.base import (
 from hds.blocks.files import (
     blocks_from_text,
     blocks_path,
+    blocks_text,
     dump_blocks,
     find_blocks,
     load_blocks,
@@ -160,6 +161,7 @@ __all__ = [
     "block_name",
     "blocks_from_text",
     "blocks_path",
+    "blocks_text",
     "dump_blocks",
     "field_value",
     "fields_to_dict",

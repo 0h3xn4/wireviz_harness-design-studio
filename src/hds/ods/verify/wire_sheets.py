@@ -20,6 +20,7 @@ try:  # defusedxml refuses entity expansion and DTDs
 except ImportError:  # pragma: no cover - defusedxml is a dependency of hds
     _SafeET = None
 from hds.ods.verify.base import (
+    B_END,
     BOM_PART_COLUMNS,
     HEADS,
     MM,
@@ -114,7 +115,7 @@ def _pin_matrix(view: HarnessView) -> tuple[tuple[str, ...], Rows]:
             mine = starts[c.id].get(p, [])
             if not mine:
                 came = arrive.get((c.id, p))
-                rows.append((p, label, "B end: " + ", ".join(came) if came else NOT_CONNECTED))
+                rows.append((p, label, B_END + ", ".join(came) if came else NOT_CONNECTED))
             for w in mine:
                 pair: tuple[Value, ...] = (OPEN, "")
                 if w.to_connector is not None:

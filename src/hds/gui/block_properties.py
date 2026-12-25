@@ -69,18 +69,32 @@ def _link_choice(i: Interface) -> str:
     return f"{i.id}{name} ({i.from_block} - {i.to_block})"
 
 
+NBSP = "\u00a0"
+
+
+def unbroken(runs: str) -> str:
+    """The runs of pins with no-break spaces inside each run (`8 to 9` stays on one line), so
+    that the wrapped side panel never breaks a range over two lines (CHK-C09)."""
+    return ", ".join(run.replace(" ", NBSP) for run in runs.split(", ")) if runs else runs
+
+
 def free_pins_text(f: FreePins) -> str:
     """One line of the side panel of a block: `J4 · 7 of 9 pins free: 2, 4 to 9 (spare 9)`,
-    or `J4 · pins not known` (R154)."""
+    `J4 · 0 of 9 pins free, 1 spare wire (9 → CAMERA_J2:1 (CAMERA J2))`, or `J4 · pins not
+    known` (R154)."""
     text = S.BLK_FREE_PINS_LINE.format(connector=f.box_connector or f.device, count=f.count_text())
     if f.known and f.free:
-        text += S.BLK_FREE_PINS_RUNS.format(runs=f.runs())
+        text += S.BLK_FREE_PINS_RUNS.format(runs=unbroken(f.runs()))
     if f.spare:
-        text += S.BLK_FREE_PINS_SPARE.format(runs=pin_runs(f.pins, f.spare))
-    if f.known and not f.harnesses:
+        text += S.BLK_FREE_PINS_SPARE.format(runs=unbroken(pin_runs(f.pins, f.spare)))
+    if f.spare_far:
+        text += S.BLK_FREE_PINS_SPARE_WIRES.format(wires="; ".join(f.spare_far))
+    if f.known and not f.harnesses and not f.near:  # a near name does reach it (CHK-04)
         text += S.BLK_FREE_PINS_NONE_YET
     if f.not_counted:
         text += S.BLK_FREE_PINS_NOT_COUNTED.format(who=", ".join(f.not_counted))
+    if f.near:
+        text += S.BLK_FREE_PINS_NEAR.format(who="; ".join(f.near))
     return text
 
 
@@ -430,11 +444,18 @@ class Properties(QWidget):
 
     def _show_free(self, block: str) -> None:
         """The row Free pins of a block: one line per connector of its library device (R154);
-        hidden when it has none."""
+        hidden when it has none. While a harness of the folder cannot be read, a block with
+        ports says why nothing is counted, and keeps the button Pins of OBC… (CHK-05)."""
         free = [free_pins_text(f) for f in self.editor.free_pins_of(block)]
+        problem = self.editor.free_pins_problem()
+        if problem and self.editor.device_ports(block):
+            free = [S.BLK_FREE_PINS_UNREADABLE.format(error=problem)]
         self.block_free.setText("\n".join(free))
         self.block_form.setRowVisible(self.block_free, bool(free))
-        self.block_pins.setText(S.BLK_DEVICE_PINS_BUTTON.format(device=block))
+        text = S.BLK_DEVICE_PINS_BUTTON.format(device=block)
+        self.block_pins.setText(text)
+        # the name as the button reads, without the ellipsis: a voice user says what is shown
+        self.block_pins.setAccessibleName(text.rstrip("…"))  # (CHK-C05, WCAG 2.5.3)
         self.block_form.setRowVisible(self.block_pins, bool(free))
 
     def lines_text(self, iid: str, lines: tuple[str, ...]) -> str:

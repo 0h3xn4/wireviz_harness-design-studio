@@ -192,6 +192,34 @@ def library_users(
     return out
 
 
+# the states in which the rule library-drift reports a connector (a library version to take)
+DRIFTS = (LIBRARY_CHANGED, CHANGED_HERE, BOTH, DIFFERS)
+
+
+def device_drift(folder: str | Path, lib: Library, device: str) -> list[str]:
+    """The harnesses of `folder` (by name without `.yml`) with a connector of the library
+    device `device` that differs from its entry now, so that their Check shows library-drift
+    (CHK-A04: Save as device… named every harness that uses the device, also those that match
+    it). A harness that cannot be read is left out."""
+    out: list[str] = []
+    for path in harness_files(folder):
+        named = _named(path)
+        if not any(n.split(":", 1)[0].strip() == device for n in named):
+            continue
+        try:
+            doc = HarnessDoc.load(path)
+        except (OSError, ValueError):
+            continue
+        for cid in doc.connectors:
+            name = doc.meta.connector(cid).library
+            if not name or name.split(":", 1)[0].strip() != device:
+                continue
+            if state_of(doc, cid, _entry(lib, name))[0] in DRIFTS:
+                out.append(path.name.removesuffix(".yml"))
+                break
+    return out
+
+
 @dataclass
 class HarnessUpdate:
     """What an update of one entry changes in one harness: per connector that differs, its

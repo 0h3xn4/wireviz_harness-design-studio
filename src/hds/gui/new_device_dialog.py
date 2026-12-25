@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Signal
-from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFormLayout,
     QHeaderView,
@@ -37,14 +36,13 @@ from hds.gui.device_window_base import (
     ask_replace,
     device_exists,
 )
-from hds.gui.dialogs import Dialog, MessageBox, _button_row, note_label, widen
+from hds.gui.dialogs import Dialog, MessageBox, _button_row, note_label, undo_keys, widen
 from hds.gui.theme import mark
 from hds.library import (
     DEVICE_FIELDS,
     DeviceConnector,
     DevicePin,
     LibraryError,
-    harnesses_using_device,
     merged_device,
     read_device,
     save_device,
@@ -222,12 +220,7 @@ class NewDeviceDialog(Dialog):
         self._show()
         for table in (self.connector_table, self.pin_table):
             table.resizeColumnsToContents()  # each header in full
-        for standard, slot in (
-            (QKeySequence.StandardKey.Undo, self.undo),
-            (QKeySequence.StandardKey.Redo, self.redo),
-        ):
-            for sequence in QKeySequence.keyBindings(standard):
-                QShortcut(sequence, self, slot)
+        undo_keys(self, self.undo, self.redo)
         widen(self, 120)
         self.baseline = self._typed()
 
@@ -657,8 +650,8 @@ class NewDeviceDialog(Dialog):
         else:
             text = S.SAVED_DEVICE.format(name=written.stem, file=written.name)
         project = self.project()
-        users = harnesses_using_device(project, written.stem) if replace and project else []
-        if users:  # the harnesses that the change concerns (HF2-11)
+        users = drifted_harnesses(project, folder, written.stem) if replace and project else []
+        if users:  # the harnesses that now differ from the device (HF2-11, CHK-A04)
             text += " " + S.DEVICE_USED_BY.format(names=", ".join(users))
         if overwritten:
             text += " " + S.DEVICE_OTHER_CHANGE_KEPT.format(file=f"{written.name}.bak")
@@ -668,3 +661,17 @@ class NewDeviceDialog(Dialog):
             self.watch_disk()
         self.saved.emit(written.stem)
         return written
+
+
+def drifted_harnesses(project: Path, folder: Path, device: str) -> list[str]:
+    """The harnesses of the folder `project` whose connectors of `device` differ from the
+    library `folder` now: their Check shows library-drift (CHK-A04). None of them when the
+    library cannot be read."""
+    from hds.library import LibraryError, load_library
+    from hds.library_users import device_drift
+
+    try:
+        lib = load_library(folder)
+    except LibraryError:
+        return []
+    return device_drift(project, lib, device)

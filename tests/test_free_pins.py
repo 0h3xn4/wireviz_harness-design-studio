@@ -85,7 +85,7 @@ def test_each_box_connector_counts_the_pins_no_harness_reaches() -> None:
     assert j2.runs() == "2, 4, 6, 8 to 15"
     assert j2.harnesses == ("W101.yml PCDU_J2 (Flatsat)",)  # who reaches it, with its kind
     assert j2.cells() == (
-        "PCDU", "J2", "15", "4", "11", "2, 4, 6, 8 to 15", "W101.yml PCDU_J2 (Flatsat)", "",
+        "PCDU", "J2", "15", "4", "11", "2, 4, 6, 8 to 15", "", "W101.yml PCDU_J2 (Flatsat)", "",
     )  # fmt: skip
     full = _one(FLATSAT, "OBC", "J4")
     assert (full.count_text(), full.runs(), full.free) == ("0 of 9 pins free", "", ())
@@ -119,16 +119,49 @@ def test_a_block_that_no_harness_reaches_has_all_its_pins_free(flatsat: Path) ->
     assert not [f for f in read_free_pins(flatsat) if f.device == "SPARE-UNIT"]
 
 
-def test_a_pin_wired_as_a_spare_counts_as_free_and_is_named_so(flatsat: Path) -> None:
+def test_a_pin_wired_as_a_spare_is_a_spare_wire_not_a_free_pin(flatsat: Path) -> None:
+    """Human factors (CHK-03): a pin wired as a spare carries a contact and a wire to another
+    unit. It is not free (safe-to-mate, labels); it is counted apart with its far end, the room a
+    late signal has only by re-using that wire."""
     _edit(
         flatsat / "W107.meta.yaml",
         "    '7': {direction: in, level: LVDS, current_a: 0.004, role: signal,",
         "    '7': {direction: in, level: LVDS, current_a: 0.004, role: spare,",
     )
     j4 = _one(flatsat, "OBC", "J4")
-    assert j4.free == ("7",) and j4.spare == ("7",)
-    assert j4.count_text() == "1 of 9 pins free"
-    assert j4.cells()[-1] == "spare: 7"
+    assert j4.free == () and j4.spare == () and j4.spare_wired == ("7",)
+    assert j4.spare_far == ("7 → CAMERA_J2:4 (CAMERA J2)",)
+    assert j4.count_text() == "0 of 9 pins free, 1 spare wire"
+    cells = j4.cells()
+    assert cells[2:7] == ("9", "8", "0", "", "7 → CAMERA_J2:4 (CAMERA J2)") and cells[-1] == ""
+    assert j4.data()["spare_wired"] == ["7"] and j4.data()["free"] == []
+    camera = _one(flatsat, "CAMERA", "J2")  # the other end of the wire is wired there
+    assert "4" in camera.wired
+    summary = free_pins_summary(read_free_pins(flatsat))
+    assert summary.startswith("Free pins: 151 of 266 pins free at 30 box connectors, ")
+    assert "1 spare wire apart." in summary
+
+
+def test_a_name_that_differs_only_in_case_is_not_counted_as_free(flatsat: Path) -> None:
+    """Human factors (CHK-04): `mates_device: obc` must not make all of OBC J4 read as free while
+    W107 wires its nine pins; both rows say what was meant."""
+    _edit(flatsat / "W107.meta.yaml", "mates_device: OBC\n", "mates_device: obc\n")
+    j4 = _one(flatsat, "OBC", "J4")
+    text = "W107.yml OBC_J4 names obc (did you mean OBC?)"
+    assert j4.near == (text,) and j4.near_pins == j4.pins
+    assert j4.free == () and j4.count_text() == "0 of 9 pins free"
+    assert j4.notes() == [f"not counted: {text}"]
+    written = _one(flatsat, "obc", "J4")
+    assert not written.known and f"not counted: {text}" in written.notes()
+    assert written.data()["case_only"] == [text]
+    summary = free_pins_summary(read_free_pins(flatsat))
+    assert "1 harness connector names a device or connector that differs only in case" in summary
+
+
+def test_a_connector_that_differs_only_in_case_is_not_counted_as_free(flatsat: Path) -> None:
+    _edit(flatsat / "W107.meta.yaml", "mates_connector: J4\n", "mates_connector: j4\n")
+    j4 = _one(flatsat, "OBC", "J4")
+    assert j4.near == ("W107.yml OBC_J4 names j4 (did you mean J4?)",) and j4.free == ()
 
 
 def test_the_library_role_spare_counts_only_while_no_harness_uses_the_pin(flatsat: Path) -> None:

@@ -50,7 +50,7 @@ from pathlib import Path
 
 import yaml
 
-from hds.files import atomic_write
+from hds.files import atomic_write, write_files
 from hds.meta import ConnectorMeta, MetaError
 from hds.types_edit import _scalar, _value, sidecars
 
@@ -500,12 +500,10 @@ def plan_requirement(folder: Path, old: str, new: str) -> Plan:
 
 # ---- writing ----------------------------------------------------------------------------------
 def apply(plan: Plan) -> list[Path]:
-    """Write the plan: each sidecar atomically, with its `.bak`. Returns the files written."""
-    done: list[Path] = []
-    for path, text in plan.writes.items():
-        if atomic_write(path, text):
-            done.append(path)
-    return done
+    """Write the plan: all sidecars as one step, each with its `.bak`; after a failure none of
+    them is changed (`hds.files.write_files`, CHK-B02: a rename half done left the project at
+    odds with itself). Raises `hds.files.PairError`. Returns the files written."""
+    return write_files(plan.writes)
 
 
 def undo(plan: Plan) -> tuple[list[Path], list[Path]]:

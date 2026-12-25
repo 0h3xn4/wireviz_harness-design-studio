@@ -81,6 +81,7 @@ def test_save_writes_backups_and_keeps_the_mode(bench: Path) -> None:
     before_yml = bench.read_text()
     before_meta = bench.with_name("bench.meta.yaml").read_text()
     doc.set_wire("W1", 1, label="W1-EXAMPLE")
+    doc.set_connector("J1", subtype="male")  # a change of the .yml too
     doc.save(bench)
     assert backup_path(bench).read_text() == before_yml
     assert backup_path(bench.with_name("bench.meta.yaml")).read_text() == before_meta
@@ -101,6 +102,7 @@ def test_an_empty_sidecar_goes_to_the_backup(bench: Path) -> None:
 def test_a_disk_error_on_save_is_plain_words(bench: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     doc = HarnessDoc.load(bench)
     doc.set_wire("W1", 1, label="W1-EXAMPLE")
+    doc.set_connector("J1", subtype="male")
     before = bench.read_bytes()
 
     def refuse(*_a: object, **_k: object) -> Path:
@@ -296,6 +298,8 @@ def test_a_save_keeps_the_comments_at_the_top(bench: Path) -> None:
     mp = bench.with_name("bench.meta.yaml")
     mp.write_text(head_meta + "connectors:\n  J1: {mates_device: Unit (EXAMPLE)}\n")
     doc = HarnessDoc.load(bench).copy()
+    doc.set_connector("J1", subtype="male")  # a change: the file is written (CHK-B10)
+    doc.set_connector_notes("J1", "EXAMPLE note")
     doc.save(bench)
     text = bench.read_text()
     assert text.startswith(head_yml) and not text[len(head_yml) :].startswith(("#", "\n"))

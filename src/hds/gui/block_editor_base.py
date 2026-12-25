@@ -343,6 +343,7 @@ class EditorBase(QWidget):
     read_only: bool
     lock: FileLock | None
     holder: str | None  # who holds the lock of another Workbench
+    protected: str | None  # why the file cannot be written here (CHK-B01), None: it can
     # the block types, models and interface types of the project (config/types.json)
     types: Types
     type_actions: list[QAction]  # Add > a block of each type of the project
@@ -695,12 +696,13 @@ class EditorBase(QWidget):
             self.title.setToolTip(str(self.folder))
             self.counts.setText(self.head_text())
             self._mark_highlight()
-            tip = self.counts.text() + "\n" + S.SYS_STATE_TIP.format(path=self.path)
+            more = S.SYS_STATE_TIP.format(path=self.path)
             if self.tests_line:
-                tip += "\n" + S.SYS_TESTS_TIP
+                more += "\n" + S.SYS_TESTS_TIP
             if self.undo_stack.canUndo():
-                tip += "\n" + S.SYS_UNDO_TIP.format(what=self.undo_stack.undoText())
-            self.counts.setToolTip(tip)
+                more += "\n" + S.SYS_UNDO_TIP.format(what=self.undo_stack.undoText())
+            self.counts.setToolTip(self.counts.text() + "\n" + more)
+            self.counts.setAccessibleDescription(more)  # not the name again (CHK-C06)
             undo, redo = self.actions_["undo"], self.actions_["redo"]
             undo.setToolTip(S.UNDO_TIP.format(what=self.undo_stack.undoText()).strip())
             redo.setToolTip(S.REDO_TIP.format(what=self.undo_stack.redoText()).strip())
@@ -768,7 +770,7 @@ class EditorBase(QWidget):
     def link_selected_why(self) -> str:
         """Why Link selected blocks (R86) does nothing now: what to select."""
         if self.read_only:
-            return S.SYS_READ_ONLY.format(holder=self.holder or "-")
+            return read_only_text(self)
         return S.BLK_LINK_SELECTED_WHY.format(selected=selected_words(self.canvas.selected))
 
     def _selection(self) -> None:
@@ -1126,9 +1128,8 @@ class EditorBase(QWidget):
             else:
                 done, left = project_rename.apply(plan), []
         except OSError as exc:
-            self.show_message(
-                S.CARRY_FAILED.format(error=disk_message(exc, Path(exc.filename or self.folder)))
-            )
+            where = Path(getattr(exc, "path", None) or exc.filename or self.folder)
+            self.show_message(S.CARRY_FAILED.format(error=disk_message(exc, where)))
             return
         names = [p.name for p in done]
         changes = [c.reverse() if back else c for c in plan.changes if c.path in done]
@@ -1156,9 +1157,8 @@ class EditorBase(QWidget):
             else:
                 done, left = project_rename.apply(plan), []
         except OSError as exc:
-            self.show_message(
-                S.CARRY_FAILED.format(error=disk_message(exc, Path(exc.filename or self.folder)))
-            )
+            where = Path(getattr(exc, "path", None) or exc.filename or self.folder)
+            self.show_message(S.CARRY_FAILED.format(error=disk_message(exc, where)))
             return
         names = [p.name for p in done]
         if names:
@@ -1235,3 +1235,11 @@ class EditorBase(QWidget):
     def point(self, x: float, y: float) -> QPointF:
         """The point of the view for the point (x, y) of the file (for tests)."""
         return QPointF(self.canvas.mapFromScene(QPointF(x, y)))
+
+
+def read_only_text(editor: EditorBase) -> str:
+    """Why the diagram is read-only here: the file is write-protected or its folder takes no
+    file (CHK-B01), or another Workbench has it open."""
+    if editor.protected is not None:
+        return editor.protected
+    return S.SYS_READ_ONLY.format(holder=editor.holder or "-")
