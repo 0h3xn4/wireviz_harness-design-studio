@@ -540,6 +540,21 @@ def test_no_layer_class_is_too_long(layers: tuple[tuple[str, str], ...]) -> None
         assert size <= MAX_LAYER_LINES, f"{mod}.{node.name} has {size} lines: split it"
 
 
+# the base of the block diagram editor keeps room for a fix of the System tab (R172: it was at 898
+# of 900 lines, and four features had to put their code elsewhere); its head and the state line
+# of the highlight are functions of hds.gui.block_editor_head that it calls
+EDITOR_BASE_ROOM = 750
+
+
+def test_the_base_of_the_editor_keeps_room() -> None:
+    (mod, node), *_ = _layer_classes(EDITOR_LAYERS)
+    size = (node.end_lineno or node.lineno) - node.lineno + 1
+    assert size <= EDITOR_BASE_ROOM, f"{mod}.{node.name} has {size} lines: move a group out"
+    head = ast.parse(MODULES["hds.gui.block_editor_head"].read_text(encoding="utf-8"))
+    classes = [n.name for n in head.body if isinstance(n, ast.ClassDef)]
+    assert not classes, "the head module holds functions of the editor, no layer"
+
+
 def test_the_editor_layers_are_all_of_the_block_editor() -> None:
     """Every class of the chain of the block diagram editor is a base of `BlockEditor`, in the
     order of EDITOR_LAYERS, and the Properties at the right are no layer (R56)."""
