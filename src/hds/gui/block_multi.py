@@ -129,11 +129,14 @@ class SeveralPage(QWidget):
         self.reqs_now = note_label()
         form.addRow(S.BLK_REQS, self.reqs_now)
         # VIS2-13: the ID field takes the whole width of its row; the two buttons sit below it,
-        # so that the field does not shrink to its placeholder's first words.
+        # so that the field does not shrink to its placeholder's first words. VIS7-02: the
+        # buttons have a row of the whole panel width of their own (under the field column
+        # "Take from all" was cut to "ake from al" when the panel showed its scroll bar).
         self.req_box = QWidget()
         column = QVBoxLayout(self.req_box)
         column.setContentsMargins(0, 0, 0, 0)
-        row = QHBoxLayout()
+        self.req_buttons = QWidget()
+        row = QHBoxLayout(self.req_buttons)
         row.setContentsMargins(0, 0, 0, 0)
         self.req_id = QLineEdit()
         self.req_id.setPlaceholderText(S.MULTI_REQ_PLACEHOLDER)
@@ -143,12 +146,13 @@ class SeveralPage(QWidget):
         self.req_add = QPushButton(S.MULTI_REQ_ADD)
         self.req_remove = QPushButton(S.MULTI_REQ_REMOVE)
         column.addWidget(self.req_id)
+        row.addStretch(1)  # under the field, at its right end, as the buttons of a window
         for w in (self.req_add, self.req_remove):
+            w.setMinimumWidth(w.sizeHint().width())
             row.addWidget(w)
-        row.addStretch(1)
-        column.addLayout(row)
         form.addRow(S.MULTI_REQ_ID, self.req_box)
-        self.fields = FieldRows(form, self.req_box, self._field, self._refused, only_typed=True)
+        form.addRow(self.req_buttons)
+        self.fields = FieldRows(form, self.req_buttons, self._field, self._refused, only_typed=True)
         self.notes = QLineEdit()
         self.notes.setAccessibleName(S.BLK_NOTES)
         self.notes.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -199,6 +203,7 @@ class SeveralPage(QWidget):
         self.form.setRowVisible(self.subsystem, only_blocks)
         self.form.setRowVisible(self.reqs_now, all_typed)
         self.form.setRowVisible(self.req_box, all_typed)
+        self.form.setRowVisible(self.req_buttons, all_typed)
         if only_blocks:
             self._fill_blocks(d, blocks)
         elif only_links:

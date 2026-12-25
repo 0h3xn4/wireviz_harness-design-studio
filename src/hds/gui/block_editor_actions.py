@@ -302,7 +302,7 @@ class EditorActions(DiagramFileCommands):
             self.actions_[key].setCheckable(True)
         a("highlight_requirement", lambda: self.highlight_requirement()).setCheckable(True)
         a("highlight_changed", lambda: self.highlight_changed()).setCheckable(True)
-        self.highlight_menu = QMenu(S.BLK_HL, self)
+        self.highlight_menu = QMenu(S.BLK_MENU_HL, self)
         self.highlight_menu.setObjectName("block_menu_highlight")
         self.highlight_menu.setToolTipsVisible(True)
         self.highlight_menu.aboutToShow.connect(self.fill_highlight_menu)
@@ -320,9 +320,9 @@ class EditorActions(DiagramFileCommands):
         self.link_type.setToolTip(S.BLK_LINK_TYPE)
         # the menu twins of the two choices of the toolbar, so the keyboard reaches them from
         # the Diagram menu too (A11Y-05)
-        self.show_menu = self._choice_menu(S.BLK_SHOW, self.show_model, "block_menu_show")
+        self.show_menu = self._choice_menu(S.BLK_MENU_SHOW, self.show_model, "block_menu_show")
         self.link_type_menu = self._choice_menu(
-            S.BLK_LINK_TYPE, self.link_type, "block_menu_link_type"
+            S.BLK_MENU_LINK_TYPE, self.link_type, "block_menu_link_type"
         )
         self.add_menu = QMenu(S.BLK_MENU_ADD, self)
         self.add_menu.setObjectName("block_menu_add")
@@ -392,16 +392,10 @@ class EditorActions(DiagramFileCommands):
         "same_size",
     )
 
-    #: the Diagram menu of the Workbench (None: a line between groups)
+    #: the Diagram menu of the Workbench (None: a line between groups). Undo, Redo, Cut, Copy,
+    #: Paste, Delete and Select all are not in it: the Edit menu acts on the diagram while the
+    #: System tab shows, and the menu fits a 768 px screen in one column (VIS7-03)
     MENU: tuple[str | None, ...] = (
-        "undo",
-        "redo",
-        None,
-        "cut",
-        "copy",
-        "paste",
-        "delete",
-        "select_all",
         "next_block",
         "previous_block",
         "keep_selected",

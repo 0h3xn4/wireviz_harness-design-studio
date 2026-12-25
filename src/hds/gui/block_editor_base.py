@@ -281,11 +281,14 @@ def harness_findings_text(found: Sequence[Finding]) -> str:
 
 class ElidedLabel(QLabel):
     """A one-line label that ends in "…" when it is cut (the folder of the title stopped in the
-    middle of a letter: VIS-28); the tooltip has the folder whole."""
+    middle of a letter: VIS-28); the tooltip has the folder whole. `elide` says where the "…"
+    goes."""
+
+    elide = Qt.TextElideMode.ElideRight
 
     def shown_text(self) -> str:
         width = self.contentsRect().width()
-        return self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, width)
+        return self.fontMetrics().elidedText(self.text(), self.elide, width)
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)

@@ -15,7 +15,7 @@ Everyone edits: there is no edit mode and no lock for a role. Human factors inst
 - **Every change is written at once** (the head says "Saved"); a write that fails says so in the
   head and in the status bar. The first write of a session keeps the file as it was opened in
   `system.blocks.yaml.bak`, a way back after the session.
-- **Undo takes any change back** (Ctrl+Z on the System tab, also in the Diagram menu; the
+- **Undo takes any change back** (Ctrl+Z on the System tab, also in the Edit menu; the
   tooltip of the head names what Undo takes back), also a move by a slip of the mouse.
 - **Deleting a link that a harness builds asks first** (a block or a frame takes its links with
   it): the harness stays, its tie to the plan would break.
@@ -207,6 +207,10 @@ class BlockEditor(EditorActions):
         self.title.setMinimumWidth(chars * TITLE_CHARS)
         self.counts = ElidedLabel()
         self.counts.setObjectName("system_state")
+        # cut in the middle: the start (Saved) and the end (the open harness that Implement
+        # uses) stay; the highlight that is cut first is in the status bar and on its button
+        # (VIS7-15)
+        self.counts.elide = Qt.TextElideMode.ElideMiddle
         self.counts.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.counts.setMinimumWidth(chars * STATE_CHARS)
         mark(self.counts, "muted")
