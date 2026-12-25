@@ -1105,6 +1105,14 @@ def test_a_hanging_test_fails_after_a_timeout() -> None:
     assert "pytest-timeout" in dev
 
 
+def test_a_hanging_test_writes_its_stacks_before_the_timeout() -> None:
+    """R-BLD-55: a test that hangs writes the stacks of its threads to the log (faulthandler)
+    before pytest-timeout ends it: on Windows the timeout ends the whole xdist worker, and the
+    log said only "node down: Not properly terminated" (PR 807, a Windows GUI worker)."""
+    ini = _pyproject()["tool"]["pytest"]["ini_options"]  # type: ignore[index]
+    assert 0 < ini["faulthandler_timeout"] < ini["timeout"]
+
+
 def test_the_schema_test_and_coverage_have_their_tools() -> None:
     """AUD-67: tests/test_schema.py skips without jsonschema; CI measures coverage."""
     dev = _pyproject()["project"]["optional-dependencies"]["dev"]  # type: ignore[index]

@@ -247,7 +247,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -c packaging/constraints.txt -e ".[dev,gui]"
       - name: The timed tests of 20,000 wires and of a project of 150 harnesses
-        run: python -m pytest -m slow -s tests/test_performance.py
+        # they run longer than the stack dump of a hanging test (faulthandler_timeout, R-BLD-55)
+        run: python -m pytest -m slow -s tests/test_performance.py -o faulthandler_timeout=0
 
   # AUD-66: the Python of Ubuntu 24.04 itself (3.12, /usr/bin/python3, with Debian's
   # sitecustomize.py), as a user who installs from source runs it: the whole test suite, with the
