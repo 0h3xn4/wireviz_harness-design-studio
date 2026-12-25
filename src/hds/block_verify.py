@@ -78,7 +78,6 @@ Nothing is written into a harness or into the diagram."""
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -108,6 +107,7 @@ from hds.drc import (
     unknown_connector_text,
     unticked_kind,
 )
+from hds.drc import same_name as same_name  # the name compare of the links, used here too
 from hds.inline import inline_pairs
 from hds.interfaces import NOT_GIVEN, DevicePin, InterfaceRow, device_pins, interface_rows
 from hds.project_status import LineFinding, ProjectStatus
@@ -121,19 +121,11 @@ STARTED = "started"  # harnesses that join the two blocks with no wire yet (HF5-
 LINES_MISSING = "lines-missing"  # built without a wire for some lines of the type (HF6-06)
 NO_WIRE_YET = "no wire yet"
 LINES_MISSING_TEXT = "lines missing: {lines}"
-_IGNORED = re.compile(r"[\s_-]+")
 
 
 def missing_text(lines: Sequence[str]) -> str:
     """`lines missing: TX-, RX+`: the mark of a link built without some of its lines (HF6-06)."""
     return LINES_MISSING_TEXT.format(lines=", ".join(lines))
-
-
-def same_name(a: str | None, b: str | None) -> bool:
-    """True when two interface names are the same name (without case, spaces, `-` and `_`)."""
-    if not a or not b:
-        return False
-    return _IGNORED.sub("", a).casefold() == _IGNORED.sub("", b).casefold()
 
 
 def _names(row: InterfaceRow) -> list[str]:

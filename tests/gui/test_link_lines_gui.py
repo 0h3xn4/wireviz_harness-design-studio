@@ -68,7 +68,8 @@ def test_the_types_window_shows_and_writes_the_lines(folder: Path, qtbot: object
     heads = [dialog.table.horizontalHeaderItem(c).text() for c in range(3)]
     assert heads[2] == S.TYPES_LINES_COLUMN
     rows = {dialog.table.item(r, 0).text(): r for r in range(dialog.table.rowCount())}
-    assert dialog.table.item(rows["data"], 2).text() == "TX+, TX-, RX+, RX-, GND"
+    # the flatsat data type asks for shielded pairs too (R145): the column names it after them
+    assert dialog.table.item(rows["data"], 2).text() == "TX+, TX-, RX+, RX-, GND; shielded pairs"
     assert dialog.table.item(rows["rf"], 2).text() == ""
     dialog.select("rf")
     old = item(dialog.types, "interface_types", "rf")

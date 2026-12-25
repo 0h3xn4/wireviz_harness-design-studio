@@ -196,6 +196,9 @@ class Properties(QWidget):
         self.if_lines = note_label()  # the lines of its type against its harnesses (R71)
         self.if_lines.setToolTip(S.BLK_CARRIES_TIP)
         form.addRow(S.BLK_CARRIES, self.if_lines)
+        self.if_shield = note_label()  # the shield that its type asks for (R145)
+        self.if_shield.setToolTip(S.BLK_SHIELD_TIP)
+        form.addRow(S.BLK_SHIELD, self.if_shield)
         self.if_form = form
         self.new_button = QPushButton(S.BLK_ACTIONS["new_harness"][0])
         self.new_button.setToolTip(S.BLK_ACTIONS["new_harness"][1])
@@ -388,6 +391,9 @@ class Properties(QWidget):
             carries = self.lines_text(iface.id, d.types.interface_lines(iface.type))
             self.if_lines.setText(carries)
             self.if_form.setRowVisible(self.if_lines, bool(carries))
+            shield = d.types.interface_shield(iface.type)
+            self.if_shield.setText(S.BLK_SHIELD_TEXT[shield] if shield else "")
+            self.if_form.setRowVisible(self.if_shield, bool(shield))
             self.pages.setCurrentWidget(self.if_page)
 
     def lines_text(self, iid: str, lines: tuple[str, ...]) -> str:

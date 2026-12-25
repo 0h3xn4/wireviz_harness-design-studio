@@ -24,7 +24,14 @@ from hds.vocabulary.base import (
     TypesError,
     _new_name,
 )
-from hds.vocabulary.reading import _label, check_name, read_colours, read_harness_field, read_lines
+from hds.vocabulary.reading import (
+    _label,
+    check_name,
+    read_colours,
+    read_harness_field,
+    read_lines,
+    read_shield,
+)
 
 # ---- edits (each returns new types; `hds.types_edit` carries them through the files) ---------
 Item = BlockType | InterfaceType | Named | Termination | ColourCode
@@ -220,6 +227,15 @@ def with_lines(types: Types, key: str, lines: Iterable[str]) -> Types:
     if not isinstance(x, InterfaceType):
         raise TypesError(f"{key}: interface_types has no entry of that name.")
     return put(types, "interface_types", replace(x, lines=read_lines("lines", list(lines))))
+
+
+def with_shield(types: Types, key: str, shield: str | None) -> Types:
+    """The types with the shield that a link of the interface type `key` must have set (R145:
+    `overall`, `pairs`; None: not checked), checked as `read_shield` checks it."""
+    x = item(types, "interface_types", key)
+    if not isinstance(x, InterfaceType):
+        raise TypesError(f"{key}: interface_types has no entry of that name.")
+    return put(types, "interface_types", replace(x, shield=read_shield("shield", shield)))
 
 
 # ---- the own fields of a type (R48; `hds.types_edit` carries a rename through the diagram) ----

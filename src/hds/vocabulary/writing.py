@@ -19,6 +19,8 @@ from hds.vocabulary.base import (
     KIND_PATTERN,
     MAX_WIDTH,
     NAME_PATTERN,
+    SHIELD,
+    SHIELDS,
     SPLICE_PREFIX,
     WIREVIZ_COLOUR_PATTERN,
     Types,
@@ -144,6 +146,13 @@ def types_json_schema() -> dict[str, Any]:
                             "built in.",
                             "items": {"type": "string", "pattern": NAME_PATTERN},
                             "uniqueItems": True,
+                        },
+                        SHIELD: {
+                            "enum": list(SHIELDS),
+                            "description": "The shield that a link of the type must have: "
+                            "overall (each cable of its wires has a shield) or pairs (each "
+                            "twisted group of its wires runs in a shielded cable); the rule "
+                            "interface-shield-missing. None is built in.",
                         },
                         "hidden": hidden,
                     },
