@@ -6,6 +6,7 @@ here has the `gui` marker, and no test can block on a question box or a file dia
 from __future__ import annotations
 
 import atexit
+import gc
 import inspect
 import os
 import re
@@ -103,7 +104,14 @@ def _deleted_at_the_end(qapp: QApplication) -> Iterator[None]:
     a later test (a `qtbot.waitUntil`) deleted the windows of all tests before it at once. On a
     Windows runner that took up to 2.7 s inside a 3 s wait
     (test_an_edit_checks_again_and_keeps_the_selected_finding timed out). Torn down after the
-    `window` fixture, which is set up after this one."""
+    `window` fixture, which is set up after this one.
+
+    First the Qt objects that the tests before left in a reference cycle (a DocStore of the
+    `store` fixture, a widget made without a parent) are freed, here in the GUI thread: they
+    are no longer held once a test is over, and the cycle collector freed them whenever it ran
+    next, also in a worker thread of a later test (an export, a Preview, while the GUI thread
+    waited for it), which then ran their C++ destructors outside the GUI thread."""
+    gc.collect()
     yield
     delete_closed_widgets()
 
@@ -186,6 +194,30 @@ def _unlock(fd: int) -> None:
         fcntl.flock(fd, fcntl.LOCK_UN)
 
 
+def leave_the_clipboard() -> None:
+    """Windows: empty the clipboard with no owner, so that this process is not its owner when
+    the next test process empties or fills it.
+
+    Windows gives the clipboard to the window that empties it (`QClipboard.clear()` too), and the
+    next `EmptyClipboard` of any process waits until the owner has answered its message
+    (WM_DESTROYCLIPBOARD). The owner was the test process that let the lock go last: when it was
+    waiting for the lock again (`_lock` answers no messages) or for its next test, the process
+    with the lock waited in `QClipboard.clear()` for it. On windows-2022 a test then waited more
+    than 60 s in `_lock` or in `clear()` (R-BLD-56); past 120 s pytest-timeout ends the worker.
+    `OpenClipboard(NULL)` and `EmptyClipboard` leave the clipboard with no owner; the message
+    to the window of Qt that owned it is sent within this thread."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    if user32.OpenClipboard(None):
+        try:
+            user32.EmptyClipboard()
+        finally:
+            user32.CloseClipboard()
+
+
 @pytest.fixture(autouse=True)
 def _one_clipboard_user(
     request: pytest.FixtureRequest,
@@ -231,6 +263,7 @@ def _one_clipboard_user(
             try:
                 if QGuiApplication.instance() is not None:
                     real().clear()
+                    leave_the_clipboard()
             finally:
                 _unlock(held[0])
                 os.close(held[0])
