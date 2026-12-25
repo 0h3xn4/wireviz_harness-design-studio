@@ -78,6 +78,7 @@ from hds.block_outputs.base import (
     BLOCK_STYLE,
     BLOCK_W,
     DONE,
+    FAINT_CHANGED_LEGEND,
     FAINT_LEGEND,
     FAINT_PALE,
     FOLD_H,
@@ -189,6 +190,7 @@ from hds.block_outputs.lists import (
 )
 from hds.block_outputs.pdf_writer import (
     DEFAULT_PAPER,
+    HARNESS_FILES,
     HEADING_GAP,
     HEADING_MM,
     MAX_ENLARGE,
@@ -268,6 +270,7 @@ __all__ = [
     "END_PAD",
     "FIELD_WIDTH",
     "FOLDED",
+    "FAINT_CHANGED_LEGEND",
     "FAINT_LEGEND",
     "FAINT_PALE",
     "FOLD_H",
@@ -284,6 +287,7 @@ __all__ = [
     "GAP_Y",
     "GridState",
     "HALO",
+    "HARNESS_FILES",
     "HEADING_GAP",
     "HEADING_MM",
     "ICON_LEFT",
