@@ -47,7 +47,8 @@ P = dict(
     cls=30012, kfocusable=30009, hasfocus=30008, offscreen=30022, enabled=30010, pid=30002,
     rect=30001, fdesc=30159, value=30045, hasvalue=30043, readonly=30046, toggle=30086,
     expand=30070, selected=30079, live=30135, status=30026, posinset=30152, sizeofset=30153,
-    level=30154, required=30025, haslabel=30018,
+    level=30154, required=30025, haslabel=30018, hastoggle=30041, hasexpand=30028,
+    hasselitem=30036,
 )
 PNAME = {v: k for k, v in P.items()}
 
@@ -85,14 +86,19 @@ def describe(e, cached=False):
         if val not in ("", None, 0):
             parts.append(f"{k}={short(val)}")
     if g("hasvalue") is True:
-        parts.append(f"value={short(g('value'))}" + (" ro" if g("readonly") is True else ""))
-    for k, word in (("toggle", "toggle"), ("expand", "expand")):
-        val = g(k)
-        if isinstance(val, int) and not isinstance(val, bool):
-            parts.append(f"{word}={val}")
+        val = g("value")
+        if val not in ("", None) or CT.get(ct) in ("Edit", "ComboBox", "Spinner", "DataItem"):
+            parts.append(f"value={short(val)}" + (" ro" if g("readonly") is True else ""))
+    if g("hastoggle") is True:
+        parts.append(f"toggle={g('toggle')}")
+    if g("hasexpand") is True:
+        parts.append(f"expand={g('expand')}")
+    sel = g("selected") is True and g("hasselitem") is True
     flags = [w for k, w in (("kfocusable", "focusable"), ("hasfocus", "FOCUSED"),
-                            ("offscreen", "offscreen"), ("selected", "selected"),
+                            ("offscreen", "offscreen"),
                             ("required", "required")) if g(k) is True]
+    if sel:
+        flags.append("selected")
     if g("enabled") is False:
         flags.append("disabled")
     if flags:
@@ -157,7 +163,8 @@ class PropH(comtypes.COMObject):
             if mine(sender):
                 nm = _v(sender, P["name"])
                 ct = _v(sender, P["ctype"])
-                log(f"PROP   {PNAME.get(propertyId, propertyId)}={short(newValue)} on "
+                nv = getattr(newValue, "value", newValue)
+                log(f"PROP   {PNAME.get(propertyId, propertyId)}={short(nv)} on "
                     f"{CT.get(ct, ct)} name={short(nm, 80)}")
         except Exception:
             log("PROP   <error>")

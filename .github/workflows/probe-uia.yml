@@ -47,9 +47,15 @@ jobs:
             "=== $s"
             python .github/probe/uia/reader.py ".github/probe/uia/$s.py" "$out\$s"
             "reader exit $LASTEXITCODE"
-            Get-Content "$out\$s\events.log" -TotalCount 25
           }
           exit 0
+      - name: Print the results (artifacts cannot be fetched from the audit container)
+        if: always()
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP\uia" -Recurse -Include events.log, app.out, *.tree.txt | Sort-Object FullName | ForEach-Object {
+            "@@@@ FILE $($_.FullName.Substring($env:RUNNER_TEMP.Length))"
+            Get-Content $_.FullName -Encoding utf8
+          }
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -106,7 +112,7 @@ jobs:
           [speech]
           	synth = silence
           "@ | Set-Content "$cfg\nvda.ini" -Encoding utf8
-          foreach ($s in "w0_start", "w1_menus", "w2_system", "w3_harness", "w4_find", "w6_controls") {
+          foreach ($s in "w0_start", "w1_menus", "w2_system", "w3_harness", "w4_find", "w5_dialogs", "w6_controls") {
             "=== $s"
             $log = "$out\$s-nvda.log"
             Start-Process $nvda -ArgumentList "-m", "--log-level=12", "--log-file=$log", "-c", $cfg
@@ -117,9 +123,22 @@ jobs:
             Start-Process $nvda -ArgumentList "-q" -Wait
             Start-Sleep 4
             Get-Process nvda* -ErrorAction SilentlyContinue | Stop-Process -Force
-            if (Test-Path $log) { Select-String -Path $log -Pattern "Speaking" | Select-Object -First 15 | ForEach-Object { $_.Line } } else { "no NVDA log" }
+            if (-not (Test-Path $log)) { "no NVDA log" }
           }
           exit 0
+      - name: Print the results (artifacts cannot be fetched from the audit container)
+        if: always()
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP\nvda" -Recurse -Include events.log, app.out | Sort-Object FullName | ForEach-Object {
+            "@@@@ FILE $($_.FullName.Substring($env:RUNNER_TEMP.Length))"
+            Get-Content $_.FullName -Encoding utf8
+          }
+          Get-ChildItem "$env:RUNNER_TEMP\nvda" -Filter *-nvda.log | Sort-Object Name | ForEach-Object {
+            "@@@@ NVDA $($_.Name)"
+            Select-String -Path $_.FullName -Pattern "^Speaking|^ERROR|^WARNING|^CRITICAL" -Context 1,0 | ForEach-Object {
+              "@@ " + $_.Context.PreContext[0]; $_.Line
+            }
+          }
       - uses: actions/upload-artifact@v6
         if: always()
         with:
