@@ -582,7 +582,8 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p.add_argument(
         "--outputs",
         metavar="DIR",
-        help="with --project: the folder of the exported outputs (default: DIR)",
+        help="with --project: the folder of the exported outputs (default: for each harness, the "
+        "folder of its last export)",
     )
     p.add_argument(
         "--export", metavar="FILE", help="with --project: write the table to .ods, .csv or .tsv"
