@@ -337,6 +337,16 @@ class DialogCommands(EditCommands):
             ),
         )
 
+    def show_project_diff(self) -> Dialog:
+        """File > Changes in the project since… (R181): what changed in the project folder since
+        a Git revision (`hds.gui.project_diff_dialog`); it writes only an export that is asked
+        for. The folder: `window_project` (HF5-26)."""
+        from hds.gui.project_diff_dialog import ProjectDiffDialog
+
+        return self._dialog(
+            "project_diff", lambda: ProjectDiffDialog(self.store, self.window_project, self)
+        )
+
     def show_export_project(self) -> ProjectExportDialog:
         """File > Export project…: every harness of a folder whose outputs are not current (works
         without an open harness too). The folder: `window_project` (HF5-26)."""

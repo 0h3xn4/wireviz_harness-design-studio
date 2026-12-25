@@ -956,6 +956,7 @@ The generic parts come first, then the rows by kind and part number. A part that
 ```
 harness-design-studio diff [--format {text,json}] old new
 harness-design-studio diff --rev REV [--format {text,json}] old
+harness-design-studio diff --project DIR --rev REV [--format {text,json}] [--export FILE]
 ```
 
 Lists what changed between two harnesses. The command reads each harness through WireViz (`wireviz.parse()`) and reads its sidecar. It does not read the config folder.
@@ -965,6 +966,8 @@ Lists what changed between two harnesses. The command reads each harness through
 | `old` | The old harness: a `.yml` file, or `REV:PATH`, a file of a Git revision (for example `HEAD~1:harness.yml`). With `--rev`, the file to compare. |
 | `new` | The new harness: a `.yml` file, or `REV:PATH`. Do not give it with `--rev`. |
 | `--rev REV` | Compare the file `old` with its version in the Git revision `REV` (a commit, a branch or a tag). |
+| `--project DIR` | With `--rev`: list what changed in the whole project folder `DIR` since `REV`. See [What changed in the project since a revision](#what-changed-in-the-project-since-a-revision). Do not give `old` or `new` with it. |
+| `--export FILE` | Only with `--project`: also write the list to `FILE`, an `.ods` file, a `.csv` file or a `.txt` file. |
 | `--format {text,json}` | `text` (default): a report to read. `json`: the same data as JSON. |
 
 Examples:
@@ -1006,6 +1009,29 @@ The JSON report has the keys `old`, `new`, `equal`, `counts` and `changes`. Each
 - The command calls the local `git` program (`git show`). It reads the repository on your disk only. It does not fetch or push, and it does not use the network.
 - If Git is not installed, or the revision or the file does not exist, the command prints the reason and gives code `2`.
 - A file name that exists, or a Windows path such as `C:\work\harness.yml`, is always a file and never `REV:PATH`.
+
+### What changed in the project since a revision
+
+`diff --project DIR --rev REV` gives one list of what changed in the project folder `DIR` since the Git revision `REV` (a tag such as `CDR`, a branch or a commit). Use it for a review board, a delivery note to the bench or a change note. **File > Changes in the project since…** in the Workbench shows the same list.
+
+```
+harness-design-studio diff --project flatsat --rev CDR
+harness-design-studio diff --project flatsat --rev CDR --export flatsat-changes-since-CDR.ods
+harness-design-studio diff --project flatsat --rev v6.26.0 --format json
+```
+
+The list has four parts:
+
+- **Harnesses.** The `.yml` files of the folder (not of its subfolders) that are *added*, *removed*, *renamed* or *changed*, and the count of the unchanged ones. A harness is the same harness when it has the same file name. A harness that went away and a new one are one *renamed* harness when at least half of their objects are the same (places on the canvas are not counted) and neither has another such twin. Otherwise they stay removed and added: nothing is guessed. For a changed or renamed harness, the list gives the same objects and fields as `diff` above, sidecar included.
+- **Block diagram.** The changes of `system.blocks.yaml`, as `blocks diff --since REV` lists them (blocks, subsystems, interfaces and their renames). See [Block diagram format](BLOCKS_FORMAT.md).
+- **Change register rows added.** The rows of the sidecar `changes` with a version that the harness did not have at `REV`.
+- **Changed without a new change register row.** The changed and renamed harnesses that have no new change register row. A change of places on the canvas only, or of the register only, does not need one. Check that the change board saw these harnesses.
+
+The text starts with `Project changes in <folder> since <REV>`. The JSON has `format` (`"hds-project-diff"`), `version` (`1`), `folder`, `rev`, `changed`, `notes`, `harnesses` (each with `name`, `change`, `was` (the old file name of a renamed harness, or `null`), `counts`, `changes` as in the JSON of `diff`, and `register`), `unchanged` (the file names), `block_diagram` (`null` when there is no block diagram now or at `REV`; else `note` and `changes`, each with `change`, `kind`, `name`, `about` and `fields`), `change_register` (each with `harness`, `version`, `date`, `by`, `text`, `revision` and `sheets`) and `without_register_row` (the file names).
+
+The `.ods` file has the sheets *Harnesses*, *Harness changes* (one row for each changed field), *Block diagram changes* and *Change register*. The `.csv` file has one table with the column *Part* (`harness`, `harness change`, `block diagram` or `change register`). The `.txt` file holds the text that the command prints. With `--format json`, the line `wrote FILE` goes to the standard error output, so the standard output stays JSON.
+
+The command only reads. It keeps no baseline and signs nothing off. It reads Git as `diff --rev` does: with the local `git` program, without the network. The code is `0` when nothing changed, `1` when something changed, and `2` for wrong use, for a folder that is not in a Git repository, for a revision that Git does not know, and for a harness or a block diagram that cannot be read.
 
 ## harness-design-studio verify
 

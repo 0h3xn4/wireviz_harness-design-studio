@@ -551,9 +551,38 @@ def _diff_side(arg: str) -> tuple[HarnessView, str]:
     return load_revision(rev[0], rev[1], Path.cwd()), arg
 
 
+def _diff_project(args: argparse.Namespace) -> int:
+    """`diff --project DIR --rev REV` (R181): what changed in the project since the revision
+    (`hds.project_diff`). Code 0 when nothing changed, 1 for changes, 2 as `diff`."""
+    from hds.project_diff import SUFFIXES, read_project_diff, write_project_diff
+
+    if args.old is not None or args.new is not None:
+        raise UsageError("give --project DIR and --rev REV, without a file.")
+    if args.rev is None:
+        raise UsageError("--project needs --rev REV (a tag, a branch or a commit).")
+    if args.export and Path(args.export).suffix.lower() not in SUFFIXES:
+        raise UsageError(f"{Path(args.export).name}: diff writes an .ods, .csv or .txt file.")
+    try:
+        result = read_project_diff(Path(args.project), args.rev)
+        if args.export:  # on stderr with --format json, so that stdout stays JSON
+            wrote = f"wrote {write_project_diff(result, args.export)}"
+            (_err if args.format == "json" else _out)(wrote)
+    except (OSError, ValueError) as exc:  # GitError, ProjectDiffError: 1 means "changed"
+        _err(f"{PROG} diff: {exc}")
+        return USAGE
+    _out(result.json().rstrip("\n") if args.format == "json" else result.text().rstrip("\n"))
+    return FAIL if result.changed else OK
+
+
 def cmd_diff(args: argparse.Namespace) -> int:
     from hds.diff import diff_views, load_file, load_revision
 
+    if args.project is not None:
+        return _diff_project(args)
+    if args.export is not None:
+        raise UsageError("--export goes with --project DIR --rev REV.")
+    if args.old is None:
+        raise UsageError("give OLD and NEW, --rev REV and one file, or --project DIR --rev REV.")
     if args.rev is not None and args.new is not None:
         raise UsageError("give one file with --rev, or OLD and NEW without --rev.")
     if args.rev is None and args.new is None:
@@ -783,9 +812,22 @@ def add_compare_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p.set_defaults(fn=cmd_schema)
 
     p = sub.add_parser("diff", help="list what changed between two harnesses and sidecars")
-    p.add_argument("old", help="the old .yml file, or REV:PATH (a file of a Git revision)")
+    p.add_argument(
+        "old", nargs="?", help="the old .yml file, or REV:PATH (a file of a Git revision)"
+    )
     p.add_argument("new", nargs="?", help="the new .yml file, or REV:PATH")
     p.add_argument("--rev", metavar="REV", help="compare the file with its version in Git REV")
+    p.add_argument(
+        "--project",
+        metavar="DIR",
+        help="with --rev: what changed in the whole project folder since REV (harnesses, "
+        "sidecars, the block diagram, the change register rows added)",
+    )
+    p.add_argument(
+        "--export",
+        metavar="FILE",
+        help="with --project: also write the list to FILE (.ods, .csv or .txt)",
+    )
     p.add_argument(
         "--format", choices=("text", "json"), default="text", help="text (default) or json"
     )

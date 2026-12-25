@@ -1,0 +1,244 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The window File > Changes in the project since… (roadmap R181): one list of what changed in
+the project folder since a Git tag, branch or commit (`hds.project_diff`), and Export… for the
+review board or the delivery note."""
+
+from __future__ import annotations
+
+import shutil
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QFileDialog,
+    QFormLayout,
+    QPlainTextEdit,
+    QPushButton,
+    QWidget,
+)
+
+from hds.gui import strings as S
+from hds.gui.a11y import field_help
+from hds.gui.commands import DocStore
+from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
+from hds.gui.theme import mark
+
+LIST_LINES = 18  # the height of the list, in lines; it scrolls past them
+LIST_CHARS = 100  # its width, in characters
+
+
+class ProjectDiffDialog(Dialog):
+    """File > Changes in the project since…: the project folder (the one of Go to and Export
+    project, HF5-26), the revision (the tags offered, the newest first; any revision can be
+    typed), **List changes**, the list, and **Export…** (`.ods`, `.csv` or `.txt`). One window,
+    no steps. It reads the saved files and Git, and writes only the export (rule 7: no baseline,
+    no sign-off)."""
+
+    def __init__(
+        self,
+        store: DocStore,
+        project: Callable[[], Path | None] | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(S.PDIFF_TITLE, parent)
+        self.store = store
+        self.project = project
+        self.found: Any = None  # the last `hds.project_diff.ProjectDiff`
+        self.written: Path | None = None
+        self._filled_for: Path | None = None
+        self._tags_for: Path | None = None
+        self.box.addWidget(note_label(S.PDIFF_TEXT))
+        form = QFormLayout()
+        self.folder = _FolderRow(S.PDIFF_FOLDER)
+        self.folder.edit.editingFinished.connect(self.fill_tags)
+        form.addRow(S.PDIFF_FOLDER, self.folder)
+        self.rev = QComboBox()
+        self.rev.setEditable(True)
+        self.rev.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.rev.setAccessibleName(S.PDIFF_REV)
+        field_help(self.rev, S.PDIFF_REV_HELP)
+        line = self.rev.lineEdit()
+        if line is not None:
+            line.setPlaceholderText(S.PDIFF_REV_HELP)
+            line.returnPressed.connect(lambda: self.list_changes())  # Enter lists
+        form.addRow(S.PDIFF_REV, self.rev)
+        self.box.addLayout(form)
+        self.unsaved = note_label()
+        self.unsaved.setVisible(False)
+        self.box.addWidget(self.unsaved)
+        self.outcome = note_label()
+        self.box.addWidget(self.outcome)
+        self.summary = QPlainTextEdit()
+        self.summary.setReadOnly(True)
+        self.summary.setAccessibleName(S.PDIFF_SUMMARY)
+        self.summary.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        metrics = self.summary.fontMetrics()
+        self.summary.setMinimumWidth(metrics.averageCharWidth() * LIST_CHARS)
+        self.summary.setFixedHeight(metrics.lineSpacing() * LIST_LINES)
+        self.summary.setVisible(False)
+        self.box.addWidget(self.summary)
+        self.list_button = QPushButton(S.PDIFF_LIST)
+        mark(self.list_button, "primary")
+        self.list_button.clicked.connect(lambda _checked=False: self.list_changes())
+        self.export_button = QPushButton(S.PDIFF_EXPORT)
+        self.export_button.setEnabled(False)
+        self.export_button.clicked.connect(lambda _checked=False: self.export())
+        self.copy_button = QPushButton(S.COPY_PATH)  # rule 6: a path goes on the clipboard
+        self.copy_button.setVisible(False)
+        self.copy_button.clicked.connect(self.copy_path)
+        close = QPushButton(S.CLOSE)
+        close.clicked.connect(self.close)
+        self.box.addLayout(
+            _button_row(self.copy_button, self.export_button, self.list_button, close)
+        )
+
+    def present(self) -> None:
+        """Fill in the project folder (a folder filled in for another project is replaced) and
+        its tags, name an open harness with unsaved changes, and show. The list is made only
+        when asked (List changes), as Git is read for every harness."""
+        folder = self.project() if self.project is not None else None
+        if folder is None and self.store.path is not None:
+            folder = self.store.path.parent
+        if folder != self._filled_for:
+            self.folder.edit.setText(str(folder) if folder is not None else "")
+            self._filled_for = folder
+            self.found = None
+            self.written = None
+            self._show("")
+        self.fill_tags()
+        self.check_unsaved()
+        super().present()
+
+    def fill_tags(self) -> list[str]:
+        """Offer the tags of the repository of the folder, the newest first; the typed text
+        stays. Returns the tags."""
+        from hds.git_show import git_tags
+
+        folder = self.folder.folder()
+        if folder == self._tags_for and self.rev.count():
+            return [self.rev.itemText(i) for i in range(self.rev.count())]
+        typed = self.rev.currentText()
+        tags = git_tags(folder) if folder is not None else []
+        self.rev.clear()
+        self.rev.addItems(tags)
+        self.rev.setEditText(typed or (tags[0] if tags else ""))
+        self._tags_for = folder
+        return tags
+
+    def check_unsaved(self) -> str:
+        """Name the open harness when it is in the folder and has unsaved changes: the list holds
+        the saved file."""
+        folder = self.folder.folder()
+        path = self.store.path
+        text = ""
+        if (
+            folder is not None
+            and path is not None
+            and not self.store.is_saved
+            and path.parent.resolve() == folder.resolve()
+        ):
+            text = S.PDIFF_UNSAVED.format(name=path.name)
+        self.unsaved.setText(text)
+        self.unsaved.setVisible(bool(text))
+        return text
+
+    def list_changes(self) -> object:
+        """List what changed in the folder since the revision of the field. Returns the
+        `ProjectDiff`, or None when it cannot be made (the reason is shown)."""
+        from hds.git_show import git_work_tree
+        from hds.project_diff import read_project_diff
+
+        self.found = None
+        self.written = None
+        self.check_unsaved()
+        self.fill_tags()  # a folder chosen with Choose… offers its own tags
+        folder = self.folder.folder()
+        rev = self.rev.currentText().strip()
+        if folder is None:
+            self._show(S.CHOOSE_A_FOLDER)
+            return None
+        if shutil.which("git") is None:
+            self._show(S.PDIFF_NO_GIT)
+            return None
+        if not git_work_tree(folder):  # not the raw "fatal: not a git repository" (VIS5-11)
+            self._show(S.PDIFF_NOT_IN_GIT.format(folder=folder))
+            return None
+        if not rev:
+            self._show(S.PDIFF_NO_REV)
+            return None
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            found = read_project_diff(folder, rev)
+        except (OSError, ValueError) as exc:  # GitError, ProjectDiffError
+            self._show(S.PDIFF_CANNOT.format(error=" ".join(str(exc).split())))
+            return None
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.found = found
+        if found.changed:
+            line = S.PDIFF_COUNTS.format(rev=rev, counts=found.counts_text())
+            if found.without_register_row:  # first, not at the end of a long list
+                line += " " + S.PDIFF_NO_ROW.format(names=", ".join(found.without_register_row))
+        else:
+            line = S.PDIFF_NONE.format(folder=folder.resolve().name, rev=rev)
+        self._show(line, found.text().splitlines()[1:])
+        return found
+
+    def ask_path(self) -> Path | None:
+        """Where to export: a file dialog that starts with `<folder>-changes-since-<rev>.ods` in
+        the folder. No path is remembered."""
+        from hds.project_diff import default_name
+
+        found = self.found
+        start = found.folder / default_name(found.folder, found.rev)
+        chosen, kind = QFileDialog.getSaveFileName(self, S.PDIFF_EXPORT, str(start), S.PDIFF_FILTER)
+        if not chosen:
+            return None
+        path = Path(chosen)
+        if path.suffix.lower() in (".ods", ".csv", ".txt"):
+            return path
+        suffix = ".csv" if "csv" in kind else ".txt" if "txt" in kind else ".ods"
+        return path.with_name(path.name + suffix)
+
+    def export(self, path: str | Path | None = None) -> Path | None:
+        """Write the list (`path` skips the question; else ask where). Returns the path."""
+        from hds.project_diff import write_project_diff
+
+        if self.found is None and self.list_changes() is None:
+            return None
+        found = self.found
+        target = Path(path) if path is not None else self.ask_path()
+        if target is None:
+            return None
+        try:
+            write_project_diff(found, target)
+        except (OSError, ValueError) as exc:
+            self.outcome.setText(S.PDIFF_CANNOT.format(error=" ".join(str(exc).split())))
+            return None
+        self.written = target
+        self.copy_button.setVisible(True)
+        self.outcome.setText(S.PDIFF_WROTE.format(name=target.name, folder=target.parent))
+        return target
+
+    def copy_path(self) -> str | None:
+        """Put the path of the export on the clipboard. Returns it."""
+        if self.written is None:
+            return None
+        text = str(self.written)
+        QGuiApplication.clipboard().setText(text)
+        self.store.message.emit(S.PATH_COPIED.format(path=text))
+        return text
+
+    def _show(self, line: str, lines: list[str] | None = None) -> None:
+        self.export_button.setEnabled(self.found is not None)
+        self.copy_button.setVisible(self.written is not None)
+        self.outcome.setText(line)
+        self.summary.setPlainText("\n".join(lines or []))
+        self.summary.setVisible(bool(lines))
+        self.adjustSize()

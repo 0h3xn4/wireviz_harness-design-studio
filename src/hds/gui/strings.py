@@ -241,6 +241,11 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Retest list…",
         "Which tests to repeat after a change: the harness against the plan that people filled in",
     ),
+    "project_diff": (
+        "Changes in the project since…",
+        "What changed in the project since a Git tag: harnesses, sidecars, the block diagram "
+        "and the change register rows added",
+    ),
     "project_report": (
         "Project report…",
         "Write one .ods file on all harnesses of a folder: status, interfaces, trace, diagram",
@@ -2554,6 +2559,40 @@ CHG_NOT_IN_GIT: Final = (
     "This folder is not in a Git repository, so there is no earlier version to compare with. "
     "Type what changed in the register."
 )
+# File > Changes in the project since… (`hds.project_diff`, roadmap R181)
+PDIFF_TITLE: Final = "Changes in the project since…"
+PDIFF_TEXT: Final = (
+    "One list of what changed in the project folder since a Git tag, branch or commit: the "
+    "harnesses added, removed, renamed or changed (sidecars included), the block diagram, the "
+    "change register rows added, and the harnesses changed without one. It reads the saved "
+    "files and Git on this computer, and writes nothing."
+)
+PDIFF_FOLDER: Final = "Project folder"
+PDIFF_REV: Final = "Since"
+PDIFF_REV_HELP: Final = (
+    "A tag of the repository (the newest first), or any branch or commit typed (CDR, HEAD~3)"
+)
+PDIFF_LIST: Final = "List changes"
+PDIFF_EXPORT: Final = "Export…"
+PDIFF_SUMMARY: Final = "Changes in the project"
+PDIFF_FILTER: Final = "OpenDocument spreadsheet (*.ods);;CSV table (*.csv);;Text (*.txt)"
+PDIFF_NO_GIT: Final = (
+    "Git is not installed (or not on the PATH), so there is no revision to compare with."
+)
+PDIFF_NOT_IN_GIT: Final = (
+    "The folder {folder} is not in a Git repository, so there is no revision to compare with."
+)
+PDIFF_NO_REV: Final = "Type or choose the tag, branch or commit to compare with."
+PDIFF_CANNOT: Final = "The changes cannot be listed: {error}"
+PDIFF_NONE: Final = "Nothing changed in {folder} since {rev}."
+PDIFF_COUNTS: Final = "Since {rev}: {counts}."
+PDIFF_NO_ROW: Final = (
+    "Changed without a new change register row: {names}. Check that the change board saw them."
+)
+PDIFF_UNSAVED: Final = (
+    "{name} has unsaved changes: the list holds the saved file. Save it to list them."
+)
+PDIFF_WROTE: Final = "Wrote {name} in {folder}."
 CHG_ASK_TITLE: Final = "Suggest from Git"
 CHG_ASK_LABEL: Final = (
     "Compare the harness with this Git tag or revision (the newest tag first; a branch or a "

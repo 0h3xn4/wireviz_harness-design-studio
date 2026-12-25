@@ -711,6 +711,15 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M21 16a4 4 0 1 1-1.2-2.8",
         "M20 10v3.2h-3.2",
     ),
+    # a sheet with its rows and a delta (a change) beside it: the changes of the project since
+    # a revision (R181)
+    "project-changes": (
+        "M3 3h10v18H3z",
+        "M6 8h4",
+        "M6 12h4",
+        "M6 16h4",
+        "M17.5 11l4 8h-8z",
+    ),
 }
 
 

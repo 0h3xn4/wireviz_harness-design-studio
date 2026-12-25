@@ -34,6 +34,7 @@
    13 trace       hds.trace (the requirement trace matrix of a folder)
    14 interfaces  hds.interfaces (the interfaces between the devices of a folder)
    15 changes     hds.interface_changes (the interfaces of now against a Git revision)
+      project diff  hds.project_diff (what changed in a project since a Git revision, R181)
    16 diagram     hds.block_verify (the harnesses of a folder against the block diagram)
       tie         hds.block_tie (the ties by name of a folder written as ties by id)
    17 connect     hds.block_harness (a new harness from interfaces of the block diagram)

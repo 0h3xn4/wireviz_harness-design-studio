@@ -90,6 +90,7 @@ ACTION_ICONS = {
     "block_diagram": "blocks",
     "project_report": "report",
     "retest": "retest",  # File > Retest list… (R168): the tests to repeat
+    "project_diff": "project-changes",  # File > Changes in the project since… (R181)
     # View > a tab (R35): the icon of the tab
     "tab_system": "blocks",
     "tab_harness": "harness",
@@ -196,6 +197,7 @@ class WindowActions(DialogCommands):
         a("export_project", self.show_export_project)
         a("project_report", self.show_project_report)
         a("retest", self.show_retest)
+        a("project_diff", self.show_project_diff)
         a("close", self.close_harness, sk.Close)
         a("quit", self.close, sk.Quit)
         a("undo", self.undo, sk.Undo)
@@ -378,6 +380,7 @@ class WindowActions(DialogCommands):
                 "export_project",
                 "project_report",
                 "retest",
+                "project_diff",
                 None,
                 "quit",
             ],

@@ -150,6 +150,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("device pins", ("hds.device_pins",)),
     ("interfaces", ("hds.interfaces",)),  # the interfaces between devices: reads the project
     ("changes", ("hds.interface_changes",)),  # the interfaces of now against a Git revision
+    # what changed in a project since a Git revision (R181): the harness diffs, the block
+    # diagram changes and the change register rows added, in one list
+    ("project diff", ("hds.project_diff",)),
     # the harnesses of a project against its planned block diagram: reads the interfaces
     ("diagram", ("hds.block_verify",)),
     # the items that a highlight keeps as they are (R57): the System tab and the picture of a
@@ -1144,6 +1147,12 @@ IO: dict[str, tuple[str, str]] = {
     "hds.interface_changes": (
         "A folder of `.yml` files and a Git revision (local `git show`)",
         "Interfaces and box pins added, removed or changed since the revision; text, `.ods`",
+    ),
+    "hds.project_diff": (
+        "A folder of `.yml` files, their sidecars, `system.blocks.yaml` and a Git revision "
+        "(local `git show`)",
+        "Harnesses added, removed, renamed or changed with their diffs, the block diagram "
+        "changes, the change register rows added; text, JSON, `.ods`, CSV",
     ),
     "hds.project_export": (
         "A folder of `.yml` files, their sidecars, the config folder, the provenance files",

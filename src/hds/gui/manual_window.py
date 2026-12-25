@@ -125,6 +125,7 @@ WINDOW_TOPICS: dict[str, Topic] = {
     "ProjectPartsDialog": (_GS, "choose-a-part"),
     "ProjectReportDialog": (_GS, "write-the-project-report"),
     "RetestDialog": (_GS, "export"),  # File > Retest list… (R168), told under Export
+    "ProjectDiffDialog": ("CLI.md", "what-changed-in-the-project-since-a-revision"),  # R181
     "ProjectUpdateDialog": (_GS, "keep-connectors-in-step-with-the-library"),
     "RequirementsDialog": (_GS, "list-the-requirements-of-the-project"),
     "ChangeRegisterDialog": (_GS, "record-what-changed"),  # HF7-19
