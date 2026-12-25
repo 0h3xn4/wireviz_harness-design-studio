@@ -612,6 +612,10 @@ IO: dict[str, tuple[str, str]] = {
         "The harness in the editor, its filled-in plan",
         "The tests to repeat after a change; the retest list (`.ods`)",
     ),
+    "hds.gui.project_diff_dialog": (
+        "The project folder, a typed or chosen Git revision",
+        "What changed in the project since the revision; its export (`.ods`, `.csv`, `.txt`)",
+    ),
     "hds.gui.project_export_dialog": (
         "A project folder",
         "The outputs of the ticked harnesses (`hds.project_export`); one summary",
