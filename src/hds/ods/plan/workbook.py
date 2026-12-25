@@ -38,6 +38,7 @@ from hds.ods.plan.base import (
     CUT_NOTE,
     CUT_SEARCHED,
     CUT_WIDTHS,
+    DOT,
     EMC_CLASS,
     EMC_CLASS_WIDTH,
     ENDS_NOT_DECIDED,
@@ -151,6 +152,68 @@ def open_values(sheets: Sequence[tuple[Sheet, Sequence[str]]]) -> list[tuple[str
                 if cell is not None and cell.value == TO_FILL:
                     out.append((sh.name, f"{column(c)}{r + 1}", head[c]))
     return out
+
+
+# The sheets whose rows name their item in a block heading row (the connector) and a pin column.
+BLOCK_SHEETS = frozenset({PRODUCTION, PINOUT})
+
+
+def _item(sheet: str, head: Sequence[str], row: Sequence[Cell | None], block: str) -> str:
+    """The item of a row of a work sheet, as the person finds it in the Workbench: the
+    connector pin (`P1.3`) on Production and Pinout, the wire on Cut list, the item and end on
+    Labels (`W1:1 A`), the line on Budget (`connector P1`), the test on Test, the designators
+    on BOM, else the first cell of the row."""
+
+    def at(name: str) -> str:
+        if name not in head:
+            return ""
+        i = head.index(name)
+        cell = row[i] if i < len(row) else None
+        return "" if cell is None or cell.value is None else str(cell.value).strip()
+
+    first = "" if not row or row[0] is None or row[0].value is None else str(row[0].value)
+    if sheet in BLOCK_SHEETS:
+        return f"{block}.{at('Pin')}" if block and at("Pin") else first
+    if sheet == LABELS:
+        return " ".join(x for x in (at("Item"), at("End")) if x)
+    if sheet == BUDGET:
+        return " ".join(x for x in (at("Line"), at("Item")) if x)
+    if sheet == TEST:
+        return f"test {first}" if first else ""
+    if sheet == BOM:
+        return at("Designators") or at("Description") or first
+    return first.strip()
+
+
+def open_items(
+    sheets: Sequence[tuple[Sheet, Sequence[str]]],
+) -> list[tuple[str, str, str, str]]:
+    """`open_values` with the item of each row (`_item`): (sheet, cell, heading, item)."""
+    out = []
+    for sh, head in sheets:
+        first = (sh.repeat_rows or (0, 0))[1] + 1
+        block = ""
+        for r in range(first, len(sh.rows)):
+            row = sh.rows[r]
+            filled = [c for c in row if c is not None and c.value not in (None, "")]
+            if len(filled) == 1 and row[0] is filled[0] and isinstance(row[0].value, str):
+                block = row[0].value.split(DOT, 1)[0].strip()  # a block heading row
+            for c, cell in enumerate(row):
+                if cell is not None and cell.value == TO_FILL:
+                    out.append(
+                        (sh.name, f"{column(c)}{r + 1}", head[c], _item(sh.name, head, row, block))
+                    )
+    return out
+
+
+def plan_values(view: HarnessView) -> list[tuple[str, str, str, str]]:
+    """Each value that the plan of `view` reads `to fill in` and that its *Start here* counts
+    (the cells of the sheets of the 5.3 layout, then of the work sheets), as (sheet, cell,
+    heading, item); the item is empty on the sheets of the 5.3 layout. The plan is built in
+    memory without its rule report, and nothing is written (roadmap R157)."""
+    front, middle, own = work_sheets(snapshot(view))
+    out = [(*v, "") for _, opened in front for v in opened]
+    return out + open_items([m for m in middle if m[0].name in own])
 
 
 def sources(view: HarnessView) -> list[tuple[str, str]]:
@@ -325,25 +388,19 @@ def searched(head: Sequence[str], names: Sequence[str]) -> tuple[int, ...]:
     return tuple(head.index(n) for n in names)
 
 
-def plan_workbook(
-    view: HarnessView,
-    overview: str | None = None,
-    *,
-    register_note: str = "",
-    carried: Carried | None = None,
-    cells: Mapping[str, Mapping[tuple[int, int], str]] | None = None,
-) -> Workbook:
-    """The sheets of the plan. `overview`: the file of the connection overview PDF that the
-    export writes next to the plan (R102), named on the harness sheet; None for none.
-    `register_note`: the warning of the export that the harness changed and its change
-    register did not, a row of *Start here* (HF7-01). `carried`: the *Result* and *Checked by*
-    of the test rows of the plan that this one replaces, written into its *Test* sheet
-    (`hds.ods.results.carried_results`, HF7-04). `cells`: the other cells that people typed into
-    that plan, sheet -> (row, column) -> text, each written into its cell (`hds.ods.carry`,
-    HF8-08); the open items of *Start here* stay those of the harness."""
-    from hds.ods.layout53 import MANUFACTURE_53, front_sheets  # it uses this module
+Sheets = tuple[tuple[Sheet, Sequence[str]], ...]
+Opened = tuple[str, str, str]  # an open value of a sheet of the 5.3 layout: (sheet, cell, what)
 
-    view = snapshot(view)  # each list of the harness once, not once per row
+
+def work_sheets(
+    view: HarnessView, overview: str | None = None, carried: Carried | None = None
+) -> tuple[Sequence[tuple[Sheet, Sequence[Opened]]], Sheets, tuple[str, ...]]:
+    """The sheets of the plan of `view` (a snapshot) that hold values: the sheets of the 5.3
+    layout with their open values, the work sheets with their column headings, and the names
+    of the work sheets whose `to fill in` cells count on *Start here* (`overview`, `carried`:
+    see `plan_workbook`)."""
+    from hds.ods.layout53 import front_sheets  # it uses this module
+
     front = front_sheets(view, overview)
     head, bom_rows = bom_table(view)
     bom_widths = [BOM_WIDTHS.get(h, BOM_WIDTH) for h in head]
@@ -407,9 +464,32 @@ def plan_workbook(
             view, REQUIREMENTS, REQUIREMENTS_HEAD, REQUIREMENTS_WIDTHS, REQUIREMENTS_SEARCH, reqs
         )
         middle = (*middle, (sheet, REQUIREMENTS_HEAD))
+    own = (*OPEN_VALUE_SHEETS, *((WORKMANSHIP,) if work else ()))
+    return front, middle, own
+
+
+def plan_workbook(
+    view: HarnessView,
+    overview: str | None = None,
+    *,
+    register_note: str = "",
+    carried: Carried | None = None,
+    cells: Mapping[str, Mapping[tuple[int, int], str]] | None = None,
+) -> Workbook:
+    """The sheets of the plan. `overview`: the file of the connection overview PDF that the
+    export writes next to the plan (R102), named on the harness sheet; None for none.
+    `register_note`: the warning of the export that the harness changed and its change
+    register did not, a row of *Start here* (HF7-01). `carried`: the *Result* and *Checked by*
+    of the test rows of the plan that this one replaces, written into its *Test* sheet
+    (`hds.ods.results.carried_results`, HF7-04). `cells`: the other cells that people typed into
+    that plan, sheet -> (row, column) -> text, each written into its cell (`hds.ods.carry`,
+    HF8-08); the open items of *Start here* stay those of the harness."""
+    from hds.ods.layout53 import MANUFACTURE_53  # it uses this module
+
+    view = snapshot(view)  # each list of the harness once, not once per row
+    front, middle, own = work_sheets(view, overview, carried)
     report = run_drc(view)
     values = [v for _, opened in front for v in opened]
-    own = (*OPEN_VALUE_SHEETS, *((WORKMANSHIP,) if work else ()))
     values += open_values([m for m in middle if m[0].name in own])
     counted = (*(sh.name for sh, _ in front), *own)
     names = (*(sh.name for sh, _ in front), START, *(sh.name for sh, _ in middle), REVIEW,

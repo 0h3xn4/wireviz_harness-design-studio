@@ -94,9 +94,10 @@ The command prints `wrote <path>` for each file. The messages of WireViz go to t
 ```
 harness-design-studio drc [--meta META] [--config CONFIG] [--json] [--connector-hash ID | --release [--since REV]] file
 harness-design-studio drc --project DIR [--config CONFIG] [--outputs DIR] [--release] [--json | --export FILE]
+harness-design-studio drc --project DIR --to-fill-in [FILE] [--config CONFIG] [--json]
 ```
 
-Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.md). With `--project`, it prints the status table of all harnesses of a folder instead: see [The status table of a project](#the-status-table-of-a-project).
+Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.md). With `--project`, it prints the status table of all harnesses of a folder instead: see [The status table of a project](#the-status-table-of-a-project). With `--project` and `--to-fill-in`, it lists the values still to fill in of the folder: see [The values still to fill in](#the-values-still-to-fill-in).
 
 | Option | Meaning |
 | --- | --- |
@@ -107,6 +108,7 @@ Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.m
 | `--project DIR` | Print the status table of the harnesses in the folder `DIR`, not the report of one harness. Not with `file`, `--meta`, `--connector-hash` or `--since` (code `2`). |
 | `--outputs DIR` | Only with `--project`. The folder where the outputs of the harnesses were exported (the `-o` folder of `export`). Default: for each harness, the folder of its last export: the folder of the harnesses or a subfolder of it (such as `out`) that holds `<stem>.provenance.json`, the newest when several do, else the one that holds the plan `<stem>.ods`. `Note` names a subfolder (`outputs in out/ (the folder of the last export)`). The head of the System tab and File > Project report… find the plans the same way. |
 | `--export FILE` | Only with `--project`. Write the status table to `.ods`, `.csv` or `.tsv` instead of printing it. Not with `--json` (code `2`). |
+| `--to-fill-in [FILE]` | Only with `--project`. List the values still to fill in of the folder instead of the status table; with `FILE`, write the list to `.ods`, `.csv` or `.tsv`. Not with `--export`, `--outputs` or `--release`, and `FILE` not with `--json` (code `2`). See [The values still to fill in](#the-values-still-to-fill-in). |
 | `--since REV` | Only with `--release`. Also print what changed in the harness and its sidecar since the file of the Git revision `REV` (a tag of the last release, for example), as `harness-design-studio diff --rev REV file` prints it. The changes do not change the exit code. Code `2` when Git cannot read `REV`. |
 
 The text report has these parts:
@@ -194,6 +196,34 @@ The summary under the table adds the test results of the project, `Test results:
 The JSON (`--json`) has the keys `format` (`hds-project-status`), `format_version` (`1`), `folder`, `config` and `outputs` (relative to the folder), `ready`, `ok`, `summary`, `mass` (`mass_g` as exact decimal text, `complete`, `lines_without_mass`, `harnesses_not_counted`), `tests` (`written` and `total` over the plans that are counted, `plans`: the count of plans in each state) and `harnesses`. Each harness has `file`, `kind`, `revision`, `ready` and either `problem` (it cannot be read) or `counts` (`errors`, `warnings`, `not_checked`, `blockers`), `blockers` (as in the release check), `mass` (`mass_g`, `complete`, `lines_without_mass`), `outputs` (`status` and `notes`), `tests` (`status`: `written`, `not exported`, `plan changed since export`, `no tests` or `cannot be read`; `written`, `total`, and `note` when there is one), `fields` (the own fields with a value, by name; only when there is one) and `sub_version`.
 
 Exit code: `0` when every harness can be read and has no open error; with `--release`, when every harness can be read and has no release blocker. Else `1`. A folder that does not exist or holds no `.yml` file, and a config or outputs folder that does not exist, gives `1`. The Workbench shows the table as the sheet *Status* of File > Project report…, and the head of the System tab gives the total of the test results (`Test results: 12 of 40 rows filled in, in 2 of 14 plans`, with `plans in out/` when they are in a subfolder) while it shows the status of the harnesses.
+
+### The values still to fill in
+
+```
+harness-design-studio drc --project harnesses --to-fill-in
+harness-design-studio drc --project harnesses --to-fill-in to-fill-in.ods
+```
+
+The tool never invents a value, so a young project has many cells that read `to fill in` and many rules that are *not checked*, spread over the plans, the sheets and the Check window. Before a review or an integration, this list puts them in one place: what is still open, where, what waits on it and where it is filled in. The command reads each `.yml` file of the folder (not of its subfolders) with its sidecar and the config folder (the one of `--config`, else the folder `config` in `DIR` when it exists), builds the plan of each harness in memory (it writes no plan) and runs its rules. Each harness gets these rows:
+
+| Column | Value |
+| --- | --- |
+| `Place` | The harness file. |
+| `Sheet` | The sheet of the plan (`Cover`, the harness sheet, a `CON_...` sheet, `Production`, `Cut list`, `BOM`, `Budget`, `Pinout`, `Labels`, `Test`, `Workmanship`), or `Rules` for a rule not checked. |
+| `Missing` | The column heading of the cells (`Strip A [mm]`, `Length to (here)`, `Mass per piece [g]`), or the reason of the rule. |
+| `Count` | How many cells of that sheet and heading read `to fill in`. |
+| `Items` | The items of their rows, as the Workbench names them: the connector pin (`P1.3`) on *Production* and *Pinout*, the wire (`W1:2`) on *Cut list*, the item and end (`W1:2 A`) on *Labels*, the line (`connector P1`) on *Budget*, the test on *Test*. Empty on the sheets of the 5.3 layout. |
+| `Cells` | The cells of the plan, as runs (`E6:E10, E12:E16`). |
+| `Waits on` | The sheet of the plan that shows the value, with `for manufacture` for a value that manufacture needs (parts, lengths, gauges, colours, labels, terminations), as *Start here* of the plan splits them; for a rule, `rule <id> not checked`. |
+| `Fill in at` | Where a person gives the value: the field of the Inspector and the sidecar key (`Inspector of the wire: Strip A (mm) (sidecar strip_a_mm)`), the config file and key (`config/parts.json: mass_g of the part`), or for a rule the config file that its reason names, `the sidecar (Inspector)`, or `as the reason says`. |
+
+The values of a harness are the cells that the sheet *Start here* of its plan counts (both rows of values to fill in), so the count of a harness is the count of its *Start here*. A value shown on two sheets (a strip length on *Production* and on *Cut list*) counts on each, as *Start here* counts it. The rules are those of the rule report that did not run for a missing value or a missing or placeholder config file. The analyses outside the tool, which every report lists, are left out, as the status table leaves them out. So are the rules that no value of the harness can let run: the other end is outside this harness (`mate-mismatch`, `connector-manufacturer`), the rule needs all harnesses (`emc-class-split`), the harness cannot say which wires make one circuit or carry current together, a whole-connector mate, a net with an open end, a folder without a block diagram. The summary counts them, and the Check window lists them.
+
+The text names each harness (`W001.yml: 181 values to fill in, 21 rules not checked for a missing value`), then a line for each row, and ends with the summary: `359 values to fill in, in 3 of 3 harnesses (W001.yml 181, W002.yml 89, W003.yml 89); 62 rules are not checked for a missing value (18 more need data outside the harness and are left out: the Check window lists them).` A line names at most six items and counts the rest. With `FILE`, the command writes the sheet *To fill in* (`.ods`) or the same columns (`.csv`, `.tsv`), and prints `wrote <path>` and the summary. The JSON (`--json`) has the keys `format` (`hds-to-fill-in`), `format_version` (`1`), `folder`, `summary`, `values`, `rules_not_checked`, `rules_left_out` and `harnesses`: one object per harness with `file`, `values`, `rules_not_checked`, `rules_left_out` and `rows` (each with `kind`, `value` or `rule`, `sheet` and `missing`; a value with `count`, `items`, `cells`, `waits_on` and `fill_in`; a rule with `rule` and `fill_in`), or `file` and `problem` for a harness that cannot be read.
+
+The list counts what the team has not given. It suggests no value and judges none, and an open value blocks nothing: an export, a check and the release check go on as before (the release check has its own blockers). File > Project report… has the same list as the sheet *To fill in*, and the head of the System tab shows the count (`359 values to fill in`) while it shows the status of the links. A harness that cannot be read is a row with its problem; the other harnesses are still listed. The command writes nothing next to the harnesses.
+
+Exit code: `0`, also with values to fill in. `1` when a harness cannot be read (the list misses it), or when the folder does not exist or holds no `.yml` file.
 
 ## harness-design-studio plan
 
