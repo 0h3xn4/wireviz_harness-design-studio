@@ -55,6 +55,7 @@ from hds.gui.block_file_commands import DiagramFileCommands
 from hds.gui.block_highlight import (
     CHANGED,
     EMPTY_FIELD,
+    HARNESS_KIND,
     NOT_BUILT,
     REDUNDANT,
     REQUIREMENT,
@@ -305,6 +306,11 @@ class EditorActions(DiagramFileCommands):
         self.highlight_menu.setObjectName("block_menu_highlight")
         self.highlight_menu.setToolTipsVisible(True)
         self.highlight_menu.aboutToShow.connect(self.fill_highlight_menu)
+        # Highlight > Harness kind (R156): the kinds of the project and of the harnesses, filled
+        # in when the Highlight menu opens
+        self.highlight_kind_menu = QMenu(S.BLK_HL_KINDS, self)
+        self.highlight_kind_menu.setObjectName("block_menu_highlight_kind")
+        self.highlight_kind_menu.setToolTipsVisible(True)
         self.fill_highlight_menu()
         self.fill_show_model()
         self.show_model.setAccessibleName(S.BLK_SHOW)
@@ -446,14 +452,43 @@ class EditorActions(DiagramFileCommands):
         menu.addSeparator()
         for key, kind in (
             ("highlight_not_built", NOT_BUILT),
+            (None, HARNESS_KIND),
             ("highlight_empty_field", EMPTY_FIELD),
             ("highlight_redundant", REDUNDANT),
             ("highlight_requirement", REQUIREMENT),
             ("highlight_changed", CHANGED),
         ):
+            if key is None:
+                self.fill_highlight_kind_menu()
+                menu.addMenu(self.highlight_kind_menu)
+                continue
             act = self.actions_[key]
             act.setChecked(hl is not None and hl.kind == kind)
             menu.addAction(act)
+
+    def fill_highlight_kind_menu(self) -> None:
+        """Highlight > Harness kind (R156): one tick per harness kind of the project (its own
+        names, `config/types.json`; a hidden kind only when a harness of the folder has it) and
+        each kind of a harness that the project does not list; the tick says which is on. A
+        kind lights the links that its harnesses build, so that a test set-up shows alone."""
+        menu = self.highlight_kind_menu
+        menu.clear()
+        hl = self.highlight
+        on = hl.harness_kind if hl is not None and hl.kind == HARNESS_KIND else None
+        views = getattr(self, "views", None) or ()  # read already: opening a menu reads nothing
+        used = tuple(dict.fromkeys(k for _n, view in views if (k := view.meta.harness.kind)))
+        for key in self.types.offered_kinds(used):
+            name = self.types.kind_name(key)
+            act = menu.addAction(S.BLK_HL_KIND_ITEM.format(kind=key, name=name) if name else key)
+            act.setObjectName(f"block_highlight_kind_{key}")
+            act.setToolTip(S.BLK_HL_KIND_TIP.format(kind=key))
+            act.setCheckable(True)
+            act.setChecked(key == on)
+            act.triggered.connect(
+                lambda _c=False, k=key: self.set_highlight(Highlight(HARNESS_KIND, harness_kind=k))
+            )
+        if menu.isEmpty():
+            menu.addAction(S.BLK_HL_NO_KINDS).setEnabled(False)
 
     def _choice_menu(self, title: str, box: QComboBox, name: str) -> QMenu:
         """A submenu that offers the choices of `box` (filled when it opens) and picks one as

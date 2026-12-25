@@ -3272,9 +3272,9 @@ BLK_SHOW_ALL: Final = "All models"
 # Highlight on the System tab (roadmap R57): a view, never saved; Export picture… can draw it (R140)
 BLK_HL: Final = "Highlight"
 BLK_HL_TIP: Final = (
-    "Highlight interface types, links not built yet, items with a field left empty or a "
-    "requirement ID; the rest is drawn faint (a view only: not saved; with a highlight on, "
-    "Export picture… can draw it)"
+    "Highlight interface types, links not built yet, the links of a harness kind, items with a "
+    "field left empty or a requirement ID; the rest is drawn faint (a view only: not saved; "
+    "with a highlight on, Export picture… can draw it)"
 )
 BLK_HL_ON_TIP: Final = (
     "Highlight is on ({what}): the faint items are still there. Choose Nothing, or press Esc "
@@ -3295,6 +3295,14 @@ BLK_HL_ENDED: Final = "Highlight off: every item is drawn as it is"
 BLK_HL_REQ_TITLE: Final = "Highlight a requirement ID"
 BLK_HL_REQ_LABEL: Final = "Light up the blocks and links that name this requirement ID:"
 BLK_HL_NO_TYPES: Final = "No interface types in the project"
+# Highlight > Harness kind (roadmap R156): the links that the harnesses of one kind build
+BLK_HL_KINDS: Final = "Harness kind"
+BLK_HL_KIND_ITEM: Final = "{kind} ({name})"
+BLK_HL_KIND_TIP: Final = (
+    "Keep the links that the harnesses of kind {kind} build (tied by id or by name, as Check "
+    "ties them) and their blocks; the rest is drawn faint"
+)
+BLK_HL_NO_KINDS: Final = "No harness kinds in the project"
 # Highlight > Changed since… and Export picture with changes marked… (roadmap R73)
 BLK_HL_CHANGED_SHORT: Final = "changed since {rev}"
 BLK_HL_STATE_CHANGED: Final = "Highlight: {what}, {blocks} block{bs} and {links} link{ls} outlined"

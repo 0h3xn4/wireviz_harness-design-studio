@@ -18,6 +18,10 @@ export draws the whole diagram. One highlight at a time:
   matter);
 - **redundant pairs** (R72): the links that are in a redundant pair (`redundant_with`) and the
   blocks at their ends;
+- **a harness kind** (R156; `Bench`, `FM`, a kind of `config/types.json`): the links that a
+  harness of that kind builds, tied by id or by name as `blocks verify` ties them (`kind_links`),
+  and the blocks at their ends, so that a test set-up (the bench, the EGSE) shows alone; a kind
+  that builds no link says so in the state line;
 - **changed since a Git revision** (R73): the subsystems, blocks and links added or changed
   since the revision (`hds.block_changes`, as `blocks diff --since`), and the blocks at the ends
   of a changed link, so that the link reads; what was removed cannot be drawn, so the state line
@@ -56,22 +60,28 @@ EMPTY_FIELD = "empty_field"
 REQUIREMENT = "requirement"
 REDUNDANT = "redundant"
 CHANGED = "changed"
+HARNESS_KIND = "harness_kind"
 
 #: the kinds of a highlight that count links only (their blocks are the ends of the links)
-LINK_KINDS = (TYPES, NOT_BUILT, REDUNDANT)
+LINK_KINDS = (TYPES, NOT_BUILT, REDUNDANT, HARNESS_KIND)
+#: the kinds of a highlight that the harnesses of the folder decide (`blocks verify`): not known
+#: while the diagram has errors or a harness cannot be read
+FROM_HARNESSES = (NOT_BUILT, HARNESS_KIND)
 
 
 @dataclass(frozen=True)
 class Highlight:
     """What the person chose to highlight: `kind` is one of `TYPES`, `NOT_BUILT`,
-    `EMPTY_FIELD`, `REQUIREMENT`, `REDUNDANT` and `CHANGED`; `types` the interface type keys
-    (for `TYPES`), `requirement` the requirement ID (for `REQUIREMENT`), `rev` the Git revision
-    (for `CHANGED`)."""
+    `EMPTY_FIELD`, `REQUIREMENT`, `REDUNDANT`, `CHANGED` and `HARNESS_KIND`; `types` the
+    interface type keys (for `TYPES`), `requirement` the requirement ID (for `REQUIREMENT`),
+    `rev` the Git revision (for `CHANGED`), `harness_kind` the key of the harness kind (for
+    `HARNESS_KIND`)."""
 
     kind: str
     types: tuple[str, ...] = ()
     requirement: str = ""
     rev: str = ""
+    harness_kind: str = ""
 
 
 @dataclass(frozen=True)
@@ -112,18 +122,18 @@ def _changed(diagram: Diagram, changed: Collection[str]) -> tuple[set[str], set[
 
 
 def _matches(
-    diagram: Diagram, highlight: Highlight, open_links: Collection[str] | None
+    diagram: Diagram, highlight: Highlight, links: Collection[str] | None
 ) -> tuple[set[str], set[str]]:
     """The names of the blocks and the ids of the links that `highlight` matches (not for
     `CHANGED`: `_changed`)."""
     kind = highlight.kind
-    if kind == NOT_BUILT and open_links is None:  # not known: nothing is faint
+    if kind in FROM_HARNESSES and links is None:  # not known: nothing is faint
         return {b.name for b in diagram.blocks}, {i.id for i in diagram.interfaces}
     if kind in LINK_KINDS:
         if kind == REDUNDANT:
             wanted = {i.id for pair in diagram.redundant_pairs() for i in pair}
         else:
-            wanted = set(highlight.types) if kind == TYPES else set(open_links or ())
+            wanted = set(highlight.types) if kind == TYPES else set(links or ())
         found = [i for i in diagram.interfaces if (i.type if kind == TYPES else i.id) in wanted]
         ends = {name for i in found for name in (i.from_block, i.to_block)}
         return ends, {i.id for i in found}
@@ -155,18 +165,19 @@ def _frames(diagram: Diagram, blocks: set[str]) -> set[str]:
 def lit(
     diagram: Diagram,
     highlight: Highlight,
-    open_links: Collection[str] | None = None,
+    from_harnesses: Collection[str] | None = None,
     changed: Collection[str] = (),
 ) -> Lit:
-    """The items of `diagram` that `highlight` keeps as they are. `open_links`: the ids of the
-    interfaces with no harness yet for the model shown (for `NOT_BUILT`; None: not known, for
-    example while the diagram has errors: then every item stays as it is). `changed`: the
-    `item_key` of the items added or changed since the revision (for `CHANGED`,
-    `hds.block_changes.changed_keys`)."""
+    """The items of `diagram` that `highlight` keeps as they are. `from_harnesses`: the ids of
+    the interfaces that the harnesses give a highlight of `FROM_HARNESSES`: for `NOT_BUILT` those
+    with no harness yet for the model shown (`open_links`), for `HARNESS_KIND` those that a
+    harness of the kind builds (`kind_links`); None: not known, for example while the diagram
+    has errors: then every item stays as it is. `changed`: the `item_key` of the items added or
+    changed since the revision (for `CHANGED`, `hds.block_changes.changed_keys`)."""
     if highlight.kind == CHANGED:
         blocks, links = _changed(diagram, changed)
     else:
-        blocks, links = _matches(diagram, highlight, open_links)
+        blocks, links = _matches(diagram, highlight, from_harnesses)
     counted = sum(diagram.block(n) is not None for n in blocks)
     shown = set(blocks)
     frames: set[str] = set()
@@ -193,13 +204,13 @@ def subsystem_lit(
     diagram: Diagram,
     highlight: Highlight,
     subsystem: str,
-    open_links: Collection[str] | None = None,
+    from_harnesses: Collection[str] | None = None,
     changed: Collection[str] = (),
 ) -> Lit:
     """`lit` for the picture of the subsystem `subsystem` with its partners (`subsystem_view`, as
     `blocks export --subsystem` draws it): its keys and counts are those of the page, not of the
     whole diagram (HF9-08)."""
-    return lit(subsystem_view(diagram, subsystem).diagram, highlight, open_links, changed)
+    return lit(subsystem_view(diagram, subsystem).diagram, highlight, from_harnesses, changed)
 
 
 def _hidden(diagram: Diagram, links: Collection[str]) -> tuple[tuple[str, int], ...]:
@@ -278,9 +289,38 @@ def open_links(diagram: Diagram, verification: Verification, model: str | None) 
     return out
 
 
+# ---- the links of one harness kind (roadmap R156) -------------------------------------------
+def kind_links(verification: Verification, kind: str) -> set[str]:
+    """The ids of the planned interfaces that a harness of the kind `kind` builds: those that
+    `blocks verify` ties to it, by `harness.implements` or by the interface names of its ends
+    (`Verification.covers`), whatever their state (a harness with no wire yet is part of the
+    set-up too)."""
+    return {
+        iid
+        for harness, ids in verification.covers.items()
+        if verification.kinds.get(harness) == kind
+        for iid in ids
+    }
+
+
+def kinds_used(verification: Verification) -> tuple[str, ...]:
+    """The harness kinds of the harnesses of the folder, in the order of the files."""
+    return tuple(dict.fromkeys(k for k in verification.kinds.values() if k))
+
+
+def kind_none_note(highlight: Highlight, got: Lit) -> str:
+    """What the state line adds when a harness kind builds no link (R156): " (no harness of
+    this kind builds a link)", so that 0 of 16 is not taken for a set-up that needs nothing;
+    "" otherwise."""
+    if highlight.kind != HARNESS_KIND or got.links:
+        return ""
+    return " (no harness of this kind builds a link)"
+
+
 # ---- a highlight in a picture of its own (roadmap R140) --------------------------------------
 NOT_BUILT_WORD, EMPTY_FIELD_WORD, REDUNDANT_WORD = "not-built", "field-empty", "redundant"
 REQ_PREFIX, TYPE_PREFIX, CHANGED_PREFIX = "req:", "type:", "changed:"
+KIND_PREFIX = "kind:"
 #: the words of `blocks export --highlight` that are not interface types
 HIGHLIGHT_WORDS = {
     NOT_BUILT_WORD: NOT_BUILT,
@@ -301,8 +341,28 @@ def highlight_choices(types: Types) -> str:
     return (
         f"an interface type of the project ({keys}; several with commas, type:KEY when a key "
         f"is one of the words), {NOT_BUILT_WORD}, {EMPTY_FIELD_WORD}, {REDUNDANT_WORD}, "
-        f"{REQ_PREFIX}ID or {CHANGED_PREFIX}REV"
+        f"{REQ_PREFIX}ID, {CHANGED_PREFIX}REV or {KIND_PREFIX}KIND ({kind_choices(types)})"
     )
+
+
+def kind_choices(types: Types, used: Collection[str] = ()) -> str:
+    """The harness kinds that `kind:KIND` takes, for a message: the kinds of the project that
+    are not hidden, and each of `used`."""
+    return ", ".join(types.offered_kinds(used)) or "none"
+
+
+def kind_key(types: Types, word: str, used: Collection[str] = ()) -> str | None:
+    """The key of the harness kind that `word` names: a kind of the project (its key, else its
+    name; the case of letters does not matter) or one of `used` (the kinds of the harnesses);
+    None for none of them."""
+    keys = [*types.kind_keys(), *(k for k in used if k not in types.kind_keys())]
+    if word in keys:
+        return word
+    folded = word.casefold()
+    for key in keys:
+        if folded in (key.casefold(), (types.kind_name(key) or "").casefold()):
+            return key
+    return None
 
 
 def _type_key(types: Types, word: str) -> str | None:
@@ -318,13 +378,22 @@ def _type_key(types: Types, word: str) -> str | None:
     return None
 
 
-def parse_highlight(text: str, types: Types) -> Highlight:
+def parse_highlight(text: str, types: Types, kinds: Collection[str] = ()) -> Highlight:
     """The highlight that `blocks export --highlight TEXT` names: `not-built`, `field-empty`,
-    `redundant`, `req:ID`, `changed:REV` (Changed since… of the System tab, HF9-22), or
-    interface types of the project (`power`, `power,data`, the name of
-    a type, or `type:KEY` for a team type whose key is one of the words). Raises ValueError with
-    the choices when TEXT names none of them."""
+    `redundant`, `req:ID`, `changed:REV` (Changed since… of the System tab, HF9-22),
+    `kind:KIND` (a harness kind of the project or one of `kinds`, the kinds of the harnesses,
+    R156), or interface types of the project (`power`, `power,data`, the name of a type, or
+    `type:KEY` for a team type whose key is one of the words). Raises ValueError with the
+    choices when TEXT names none of them."""
     word = text.strip()
+    if word[: len(KIND_PREFIX)].casefold() == KIND_PREFIX:
+        name = word[len(KIND_PREFIX) :].strip()
+        key = kind_key(types, name, kinds) if name else None
+        if key is None:
+            raise ValueError(
+                f"{text}: give a harness kind after kind: ({kind_choices(types, kinds)})."
+            )
+        return Highlight(HARNESS_KIND, harness_kind=key)
     if word.casefold() in HIGHLIGHT_WORDS:
         return Highlight(HIGHLIGHT_WORDS[word.casefold()])
     if word[: len(REQ_PREFIX)].casefold() == REQ_PREFIX:
@@ -352,10 +421,12 @@ def parse_highlight(text: str, types: Types) -> Highlight:
 def highlight_name(highlight: Highlight, types: Types, model: str | None = None) -> str:
     """What `highlight` shows, in a few words, as the System tab names it: "Power, Data",
     "not built yet for FM" ("not built yet for every model" without `model`, HF9-10),
-    "REQ-PWR-010", "changed since v2"."""
+    "REQ-PWR-010", "changed since v2", "harness kind Bench"."""
     kind = highlight.kind
     if kind == TYPES:
         return ", ".join(types.interface_type(k).name or k for k in highlight.types)
+    if kind == HARNESS_KIND:
+        return kind_name(highlight.harness_kind)
     if kind == REQUIREMENT:
         return highlight.requirement
     if kind == CHANGED:
@@ -364,6 +435,12 @@ def highlight_name(highlight: Highlight, types: Types, model: str | None = None)
     if kind == NOT_BUILT:
         return f"{name} for {model or 'every model'}"
     return name
+
+
+def kind_name(kind: str) -> str:
+    """What a highlight of the harness kind `kind` shows, in a few words: "harness kind
+    Bench" (the key, as the sidecars and the Inspector name it)."""
+    return f"harness kind {kind}"
 
 
 def _safe(text: str) -> str:
@@ -380,10 +457,13 @@ def changes_slug(rev: str) -> str:
 def highlight_slug(highlight: Highlight, model: str | None = None) -> str:
     """The part of a file name that names `highlight`: `highlight-power`,
     `highlight-power-data`, `highlight-not-built` (`-FM` with `model`), `highlight-field-empty`,
-    `highlight-redundant`, `highlight-req-REQ-PWR-010`, `highlight-changed-since-v2`."""
+    `highlight-redundant`, `highlight-req-REQ-PWR-010`, `highlight-changed-since-v2`,
+    `highlight-kind-Bench`."""
     kind = highlight.kind
     if kind == TYPES:
         word = "-".join(_safe(k) for k in highlight.types)
+    elif kind == HARNESS_KIND:
+        word = "kind-" + _safe(highlight.harness_kind)
     elif kind == REQUIREMENT:
         word = "req-" + _safe(highlight.requirement)
     elif kind == CHANGED:
@@ -411,8 +491,12 @@ def counts_text(highlight: Highlight, got: Lit) -> str:
 def state_line(highlight: Highlight, what: str, got: Lit) -> str:
     """The line that names a highlight and counts what it keeps, as the head of the System tab
     says it: "Highlight: Power, 14 of 52 links"; "Highlight: field left empty, 2 of 9 blocks, 1 of
-    12 links"; lit links behind a fold are named (`hidden_note`)."""
-    return f"Highlight: {what}, {counts_text(highlight, got)}{hidden_note(got)}"
+    12 links"; lit links behind a fold are named (`hidden_note`); a harness kind that builds no
+    link says so (`kind_none_note`)."""
+    return (
+        f"Highlight: {what}, {counts_text(highlight, got)}"
+        f"{kind_none_note(highlight, got)}{hidden_note(got)}"
+    )
 
 
 def page_line(highlight: Highlight, what: str, page: Lit, whole: Lit) -> str:
@@ -425,7 +509,7 @@ def page_line(highlight: Highlight, what: str, page: Lit, whole: Lit) -> str:
         in_diagram = counts_text(highlight, whole).removesuffix(" outlined")
     return (
         f"Highlight: {what}, {counts_text(highlight, page)} on this page "
-        f"({in_diagram} in the diagram){hidden_note(page)}"
+        f"({in_diagram} in the diagram){kind_none_note(highlight, whole)}{hidden_note(page)}"
     )
 
 
@@ -433,11 +517,11 @@ def faint_of(got: Lit, line: str, what: str, highlight: Highlight | None = None)
     """What a picture of the highlight needs (`hds.block_outputs.Faint`): the keys drawn as they
     are, the `line` for its legend (`state_line`) and the short `what` for the PDF title line.
     With `highlight`: Changed since says that faint is unchanged (what was removed is named in
-    the row of the marks, HF9-21), and not built yet makes the title line of a PDF name the Git
-    state of the harnesses (HF9-05)."""
+    the row of the marks, HF9-21), and not built yet and a harness kind (R156) make the title
+    line of a PDF name the Git state of the harnesses (HF9-05)."""
     if highlight is None:
         return Faint(got.keys, line, what)
     legend = FAINT_LEGEND
     if highlight.kind == CHANGED:
         legend = FAINT_CHANGED_LEGEND.format(rev=highlight.rev)
-    return Faint(got.keys, line, what, legend, highlight.kind == NOT_BUILT)
+    return Faint(got.keys, line, what, legend, highlight.kind in FROM_HARNESSES)
