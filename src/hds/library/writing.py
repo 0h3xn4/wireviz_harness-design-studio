@@ -11,8 +11,7 @@ from dataclasses import fields, replace
 from pathlib import Path
 from typing import Any
 
-from hds.drc import PART_ATTRS, section_sides
-from hds.drc.library_rules import FIELDS, LIBRARY, PART, PINS, difference_items, pin_section
+from hds.drc import PART_ATTRS, difference_items, pin_section, section_sides
 from hds.library.reading import (
     _PIN_LISTS,
     CABLE_PLACE_ATTRS,
@@ -308,6 +307,10 @@ def _check_wired_pins(doc: HarnessDoc, cid: str, old_pins: list[str], entry: Lib
             )
 
 
+# The sections of `library_sections` (`hds.drc.library_rules`) and the side "library changed".
+_PART, _FIELDS, _PINS, _LIBRARY = "part", "fields", "pins", "library"
+
+
 def mergeable(doc: HarnessDoc, cid: str) -> bool:
     """True when the sidecar of the connector `cid` has `library_sections` (roadmap R147), so
     that `merge_entry` can tell the library's lines from the harness's own."""
@@ -339,26 +342,26 @@ def merge_entry(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> tuple[list[st
         return [], []
     sections = list(dict.fromkeys(s for s, _ in items))
     sides = section_sides(mine, theirs, recorded, sections)
-    take = {s for s in sections if sides[s] == LIBRARY}
+    take = {s for s in sections if sides[s] == _LIBRARY}
     taken = [line for (s, _), line in zip(items, lines, strict=True) if s in take]
     kept = [line for (s, _), line in zip(items, lines, strict=True) if s not in take]
     old_pins = doc.pins(cid)
-    take_pins = PINS in take
+    take_pins = _PINS in take
     if take_pins:
         _check_wired_pins(doc, cid, old_pins, entry)
     before = doc.copy()
     try:
         doc.connectors[cid] = _merged_attrs(doc, cid, entry, take)
-        if PART in take:
+        if _PART in take:
             part = {"connectors": {cid: doc.connectors[cid]}, "connections": [[cid]]}
             doc.pictures.update(doc.new_pictures(part, entry.file.parent))
         values: dict[str, Any] = {
             "library_hash": entry_hash(entry),
             "library_sections": entry_sections(entry),
         }
-        if PART in take:
+        if _PART in take:
             values.update({f: getattr(entry.connector_meta, f) for f in PART_FIELDS})
-        if FIELDS in take:
+        if _FIELDS in take:
             values.update(
                 {
                     f: getattr(entry.connector_meta, f)
@@ -397,15 +400,15 @@ def _merged_attrs(doc: HarnessDoc, cid: str, entry: LibraryEntry, take: set[str]
     old = doc.connectors[cid]
     old_pins = doc.pins(cid)
     new = copy.deepcopy(old)
-    if PART in take:
+    if _PART in take:
         for k, v in entry.attrs.items():
             if k not in ("pincount", "pins", *_PIN_LISTS):
                 new[k] = copy.deepcopy(v)
         for k in PART_ATTRS:
             if k not in entry.attrs:
                 new.pop(k, None)
-    pins = list(entry.pins) if PINS in take else list(old_pins)
-    if PINS in take:
+    pins = list(entry.pins) if _PINS in take else list(old_pins)
+    if _PINS in take:
         new.pop("pincount", None)
         if entry.attrs.get("style") != "simple":
             new["pins"] = [yaml_pin(p) for p in pins]
