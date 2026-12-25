@@ -1,0 +1,103 @@
+name: probe-uia
+
+# R149/R162/R174/R184 (temporary, the branch goes on Burki's delete list): what UI Automation (the API that
+# Narrator and NVDA read) gives of the Workbench on a Windows runner, and what NVDA says.
+on:
+  push:
+    branches: [claude/project-thread-fw06j3]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nvda:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: windows
+      PYTHONUTF8: "1"
+      # R184: Rename signal (R179), Changes in the project since (R181), Go to part rows (R182)
+      SCENARIOS: "w12_rename w13_pdiff w14_part"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[gui]"
+          python -m pip install comtypes
+      - name: Graphviz
+        run: |
+          # the Graphviz version of packaging/graphviz.txt, as in CI
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Install NVDA 2026.1
+        run: |
+          $exe = "$env:RUNNER_TEMP\nvda_2026.1.exe"
+          Invoke-WebRequest "https://download.nvaccess.org/releases/2026.1/nvda_2026.1.exe" -OutFile $exe
+          $h = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "sha256 $h"
+          if ($h -ne "8ddb7dabce62640b465ed2b7bfa63d9ac21f9901ec816bbc1a1f3678bf92be28") { throw "checksum" }
+          $p = Start-Process $exe -ArgumentList "--install-silent" -PassThru -Wait
+          "installer exit $($p.ExitCode)"
+          Get-ChildItem "C:\Program Files\NVDA", "C:\Program Files (x86)\NVDA" -Filter nvda*.exe -ErrorAction SilentlyContinue | Select-Object FullName
+          Get-Process nvda* -ErrorAction SilentlyContinue
+      - name: Probe with NVDA
+        run: |
+          $out = "$env:RUNNER_TEMP\nvda"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $nvda = @("C:\Program Files\NVDA\nvda.exe", "C:\Program Files (x86)\NVDA\nvda.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          "nvda: $nvda"
+          Get-Process nvda* -ErrorAction SilentlyContinue | Stop-Process -Force
+          $cfg = "$env:RUNNER_TEMP\nvdacfg"
+          New-Item -ItemType Directory -Force $cfg | Out-Null
+          @"
+          [general]
+          	showWelcomeDialogAtStartup = False
+          [update]
+          	autoCheck = False
+          	startupNotification = False
+          	askedAllowUsageStats = True
+          	allowUsageStats = False
+          [speech]
+          	synth = silence
+          "@ | Set-Content "$cfg\nvda.ini" -Encoding utf8
+          foreach ($s in $env:SCENARIOS.Split(" ")) {
+            "=== $s"
+            $log = "$out\$s-nvda.log"
+            Start-Process $nvda -ArgumentList "-m", "--log-level=12", "--log-file=$log", "-c", $cfg
+            Start-Sleep 12
+            Get-Process nvda* -ErrorAction SilentlyContinue | Select-Object Id, ProcessName
+            python .github/probe/uia/reader.py ".github/probe/uia/$s.py" "$out\$s"
+            "reader exit $LASTEXITCODE"
+            Start-Process $nvda -ArgumentList "-q" -Wait
+            Start-Sleep 4
+            Get-Process nvda* -ErrorAction SilentlyContinue | Stop-Process -Force
+            if (-not (Test-Path $log)) { "no NVDA log" }
+          }
+          exit 0
+      - name: Print the results (artifacts cannot be fetched from the audit container)
+        if: always()
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP\nvda" -Recurse -Include events.log, app.out, *.tree.txt | Sort-Object FullName | ForEach-Object {
+            "@@@@ FILE $($_.FullName.Substring($env:RUNNER_TEMP.Length))"
+            Get-Content $_.FullName -Encoding utf8
+          }
+          Get-ChildItem "$env:RUNNER_TEMP\nvda" -Filter *-nvda.log | Sort-Object Name | ForEach-Object {
+            "@@@@ NVDA $($_.Name)"
+            Select-String -Path $_.FullName -Pattern "^Speaking|^ERROR|^WARNING|^CRITICAL" -Context 1,0 | ForEach-Object {
+              "@@ " + $_.Context.PreContext[0]; $_.Line
+            }
+          }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: nvda-windows-2022
+          path: ${{ runner.temp }}/nvda
