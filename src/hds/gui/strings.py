@@ -2107,6 +2107,17 @@ UPDATE_MIXED: Final = (
     "tool cannot tell which line changed on which side. Show the library entry to compare."
 )
 UPDATE_SHOW_ENTRY: Final = "Show the library entry"
+# R147: the sidecar has library_sections, so each line says which side changed it
+UPDATE_MARKED: Final = (
+    "\n\nEach line says which side changed it. Take library changes only takes the lines "
+    "marked 'library changed' and keeps the lines changed here or on both sides."
+)
+UPDATE_TAKE_CHANGES: Final = "Take library changes only"
+UPDATE_KEPT_OWN: Final = "Kept the lines changed in this harness: {n} in {cids}."
+MERGED_NOTHING: Final = (
+    "{cid} took no line from the entry {entry}: each library change is on a line that was "
+    "changed here too, so the connector keeps those lines. Compare them with the entry."
+)
 UPDATE_COMPARE: Final = (
     "{cid} is unchanged. The entry {entry} is selected: compare its pins with the connector, "
     "then press Update from library again."

@@ -11,6 +11,15 @@ connectors:
     mates_connector: J3
     library: ADCS:J3
     library_hash: 84a576e0dc0f0f38
+    library_sections:
+      part: 89711ce8
+      fields: 6f859d59
+      pins: e676933d
+      pin 1: 3d618646
+      pin 2: 08eccb4d
+      pin 3: 4e6dca8a
+      pin 4: 991d265a
+      pin 5: 69ee3bfe
     interface: RS422 wheel data
     icd_doc: ICD-FS-ADCS (EXAMPLE)
     icd_version: '3'
@@ -33,6 +42,15 @@ connectors:
     mates_connector: J2
     library: RW1:J2
     library_hash: b8d64baf2165c891
+    library_sections:
+      part: 89711ce8
+      fields: 940d70da
+      pins: e676933d
+      pin 1: 4c51a3e6
+      pin 2: 18703ad1
+      pin 3: 91c07c2a
+      pin 4: 05144ba6
+      pin 5: 69ee3bfe
     interface: RS422 wheel data
     icd_doc: ICD-FS-RW (EXAMPLE)
     icd_version: '3'

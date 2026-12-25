@@ -16,7 +16,15 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from hds.adapter import load_harness
-from hds.drc import SIDE_WORDS, PartSide, changed_side, differences, part_of, side_hash
+from hds.drc import (
+    SIDE_WORDS,
+    PartSide,
+    changed_side,
+    marked_differences,
+    part_of,
+    section_hashes,
+    side_hash,
+)
 from hds.file_names import device_name_message, windows_device
 from hds.meta import ConnectorMeta, PinMeta, WireMeta
 from hds.yaml_writer import HarnessDoc, normalise
@@ -390,6 +398,13 @@ def entry_hash(entry: LibraryEntry) -> str:
     return side_hash(entry_side(entry))
 
 
+def entry_sections(entry: LibraryEntry) -> tuple[tuple[str, str], ...]:
+    """The hash of each section of the library entry as it is now: the sidecar
+    `library_sections` of a connector added or updated from it (roadmap R147,
+    `hds.drc.library_rules.section_hashes`)."""
+    return section_hashes(entry_side(entry))
+
+
 def changed(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> str | None:
     """Which side changed since the connector `cid` of `doc` was added from `entry`: "library",
     "here" or "both" (`hds.drc.library_rules.changed_side`), or None when the sidecar has no
@@ -414,8 +429,11 @@ class ChangedHere(LibraryError):
 
 def drift(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> list[str]:
     """What differs between the connector `cid` of `doc` and the library entry `entry`, in the
-    words of the rule library-drift; empty when they match."""
-    return differences(doc_side(doc, cid), entry_side(entry))
+    words of the rule library-drift; empty when they match. With the sidecar `library_sections`
+    each line ends with the side that changed it (roadmap R147)."""
+    return marked_differences(
+        doc_side(doc, cid), entry_side(entry), doc.meta.connector(cid).sections()
+    )
 
 
 def search_library(lib: Library, text: str = "", exclude: Sequence[str] = ()) -> list[LibraryItem]:

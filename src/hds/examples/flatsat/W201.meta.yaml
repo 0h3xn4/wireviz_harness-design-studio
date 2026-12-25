@@ -12,6 +12,13 @@ connectors:
     mates_connector: OUT
     library: SAS
     library_hash: 2b48dc37905c19e4
+    library_sections:
+      part: 78b553d7
+      fields: 73d55f1e
+      pins: 6df6a997
+      pin 1: baf3f5f9
+      pin 2: d4b16f41
+      pin 4: d9cb7f00
     interface: Solar array input
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
@@ -41,6 +48,13 @@ connectors:
     mates_connector: J7
     library: PCDU:J7
     library_hash: 4c0d485ff35d1696
+    library_sections:
+      part: 89711ce8
+      fields: 9ad1957e
+      pins: e676933d
+      pin 1: a8ad61f5
+      pin 3: a6bbafeb
+      pin 5: f42f06c3
     interface: Solar array input
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'

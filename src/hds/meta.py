@@ -14,7 +14,9 @@ Every field is optional. A missing value is never replaced by a default; the rul
            icd_link: "ICD-001.pdf", depth_mm: 12.5, length_to: rear, part_id: CONN-001,
            max_mating_cycles: 50, manufacturer: "EXAMPLE", label: "J1 OBC", rows: "1:11 / 12:21",
            checked_by: "EXAMPLE", checked_on: 2026-12-31, checked_sha256: "<64 hex>",
-           library: "D38999_26", library_hash: "<16 hex>", reqs: [REQ-PWR-010]}
+           library: "D38999_26", library_hash: "<16 hex>", reqs: [REQ-PWR-010],
+           library_sections: {part: "<8 hex>", fields: "<8 hex>", pins: "<8 hex>",
+                              pin 1: "<8 hex>"}}   # R147, written by the add
       S1: {joint: true}
       J7: {pigtail: MIL-STD-681}   # a connector with a factory pigtail (R94, hds.pigtail)
       J8: {pigtail: MIL-STD-681, pigtail_splice: true,   # its leads spliced to the harness wires
@@ -212,6 +214,33 @@ def _short_hash(path: str, v: object) -> str:
     raise MetaError(f"{path}: give a hash of 16 hexadecimal characters, in quotes.")
 
 
+# A section of the sidecar `library_sections` (`hds.drc.library_rules.section_hash`): part,
+# fields, pins, or `pin <name>` (a pin name of no line break and no spaces at its ends).
+SECTION_NAME = r"^(part|fields|pins|pin \S([^\n]*\S)?)$"
+
+LibrarySections = tuple[tuple[str, str], ...]
+
+
+def _sections(path: str, v: object) -> LibrarySections:
+    """The hashes of the sections of a library entry as it was at the add (roadmap R147): a
+    mapping of section names (`part`, `fields`, `pins`, `pin <name>`) to 8 hexadecimal
+    characters, in the order of the file."""
+    if not isinstance(v, Mapping):
+        raise MetaError(f"{path}: give a mapping of section names to hashes.")
+    out: list[tuple[str, str]] = []
+    for k, value in v.items():
+        name = str(k)
+        if not re.fullmatch(SECTION_NAME, name):
+            raise MetaError(
+                f"{path}.{name}: unknown section {name!r}; the sections are part, fields, pins "
+                "and pin <name>."
+            )
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9a-fA-F]{8}", value.strip()):
+            raise MetaError(f"{path}.{name}: give a hash of 8 hexadecimal characters, in quotes.")
+        out.append((name, value.strip().lower()))
+    return tuple(out)
+
+
 def _name(path: str, v: object) -> str:
     """A short name: a text that is not empty, with no spaces at the ends."""
     t = _text(path, v)
@@ -387,6 +416,13 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
     _sha256: {"type": "string", "pattern": r"^\s*[0-9a-fA-F]{64}\s*$"},
     _short_hash: {"type": "string", "pattern": r"^\s*[0-9a-fA-F]{16}\s*$"},
     _name: {"anyOf": [{"type": "string", "pattern": r"^\S([\s\S]*\S)?$"}, {"type": "number"}]},
+    _sections: {
+        "type": "object",
+        "propertyNames": {"pattern": SECTION_NAME},
+        "additionalProperties": {"type": "string", "pattern": r"^\s*[0-9a-fA-F]{8}\s*$"},
+        "description": "The hash of each section of the library entry at the add: part, "
+        "fields, pins and pin <name>. Written by the add and the update; do not type it.",
+    },
     _harness_name: {
         "anyOf": [
             {"type": "string", "pattern": r"^[^/\\]*$", "not": {"pattern": r"(?i)\.ya?ml\s*$"}},
@@ -576,6 +612,13 @@ class ConnectorMeta(_Record):
     # library-drift then tells "the library changed" from "changed here" (5.3 REQ-LIB-07). Only
     # the add and the update write it; a sidecar without it works as before.
     library_hash: str | None = None
+    # The short hash (8 hexadecimal characters) of each section of the library entry as it was at
+    # the add or the last update (roadmap R147, `hds.drc.library_rules.section_hashes`): the
+    # part, the interface fields, the pin names and each pin with a label or pin data. With it,
+    # each line of a library drift says which side changed it, and the update can take the
+    # library's lines and keep the harness's own. Only the add and the update write it; a
+    # sidecar with `library_hash` alone works as before.
+    library_sections: LibrarySections = ()
     # the requirement IDs that the connector serves (the trace matrix, roadmap R20)
     reqs: tuple[str, ...] | None = None
     # The pigtail colour code of a connector with a factory pigtail (roadmap R94): the name of a
@@ -625,6 +668,7 @@ class ConnectorMeta(_Record):
         "joint": _bool,
         "library": _name,
         "library_hash": _short_hash,
+        "library_sections": _sections,
         "reqs": _reqs,
         "pigtail": _pigtail,  # a name of config/types.json, checked as one
         "pigtail_splice": _bool,
@@ -641,6 +685,20 @@ class ConnectorMeta(_Record):
                 "(it plugs into a connector of another harness), not both."
             )
         return rec
+
+    def to_dict(self) -> dict[str, Any]:
+        out = super().to_dict()
+        out.pop("library_sections", None)
+        if self.library_sections:
+            at = list(out).index("library_hash") + 1 if "library_hash" in out else len(out)
+            items = list(out.items())
+            items.insert(at, ("library_sections", dict(self.library_sections)))
+            out = dict(items)
+        return out
+
+    def sections(self) -> dict[str, str] | None:
+        """The hashes of `library_sections` by section name; None when the sidecar has none."""
+        return dict(self.library_sections) or None
 
 
 # The sidecar fields of a connector that describe the part, not its place in one harness: a save

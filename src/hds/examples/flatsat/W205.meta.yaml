@@ -27,6 +27,18 @@ connectors:
     mates_connector: J5
     library: OBC:J5
     library_hash: d6043fa21b4b74c5
+    library_sections:
+      part: 5a8eec29
+      fields: 92b13902
+      pins: 332bc3b2
+      pin 1: 1171aff5
+      pin 2: 4a614ae8
+      pin 3: aabd5116
+      pin 4: 3fbdc4eb
+      pin 6: 08b57e91
+      pin 7: 69ee3bfe
+      pin 8: 69ee3bfe
+      pin 15: da295e58
     interface: Umbilical
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'
