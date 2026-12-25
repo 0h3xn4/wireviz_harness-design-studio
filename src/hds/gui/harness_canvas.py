@@ -283,6 +283,7 @@ class HarnessCanvas(CanvasSync):
         return None
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        self.keep_view()  # the person works on the view: its zoom stays (VIS7-01)
         self.end_nudge()  # a click ends a run of arrow keys (R109)
         pos = event.position().toPoint()
         if event.button() == Qt.MouseButton.MiddleButton:
@@ -525,6 +526,8 @@ class HarnessCanvas(CanvasSync):
         super().hideEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if Qt.Key(event.key()) not in _MODIFIER_KEYS:
+            self.keep_view()
         if self._nudge_key(event):
             event.accept()
             return
@@ -638,6 +641,7 @@ class HarnessCanvas(CanvasSync):
         event.accept()
 
     def wheelEvent(self, event: QWheelEvent) -> None:
+        self.keep_view()
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             factor = 1.15 ** (event.angleDelta().y() / 120)
             scale = self.transform().m11() * factor
