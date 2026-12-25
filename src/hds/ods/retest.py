@@ -37,11 +37,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hds.adapter import HarnessView
-from hds.odf_read import OdsError
+from hds.odf_read import OdsError, ods_rows
+from hds.ods.layout53 import PLAN_LINE
 from hds.ods.odf import Sheet
 from hds.ods.plan import CONTINUITY, ISOLATION, TEST, TEST_HEAD, TEST_WIDTHS
 from hds.ods.results import (
     CHECKED_HEAD,
+    COVER,
     EXPECTED,
     RESULT_HEAD,
     TESTS,
@@ -306,6 +308,12 @@ def read_retest(view: HarnessView, plan: str | Path, outputs: str | Path | None 
     path = Path(plan)
     if not path.is_file():
         raise OdsError(f"{path.name}: no such plan; export the harness first.")
+    other = plan_harness(path)
+    if other is not None and other.casefold() != view.name.casefold():  # CHKF-06
+        raise OdsError(
+            f"{path.name} is the plan of {other}, not of {view.name}: its results are not those "
+            f"of {view.name}. Choose the filled-in plan of {view.name}."
+        )
     rows = compare(_sheet_rows(path), expected_rows(view))
     notes = []
     planned, now = _plan_revision(path), _harness_revision(view)
@@ -325,6 +333,23 @@ def read_retest(view: HarnessView, plan: str | Path, outputs: str | Path | None 
         notes.append(f"{path.name} holds no written result in its sheet {TEST}")
     notes += [ISOLATION_NOTE, NOTHING_CARRIED]
     return Retest(view.name, path, rows, tuple(notes))
+
+
+def plan_harness(path: Path) -> str | None:
+    """The harness that the plan `path` is of, from the line `<name> Harness Plan` of its
+    *Cover*; None when the plan has no such line (a plan made before the 5.3 layout, or a
+    Cover that a person changed): then it is not compared (CHKF-06: the plan of W002, picked
+    by mistake for W001, passed as 0 changed with the results of W002)."""
+    head, _, tail = PLAN_LINE.partition("{name}")
+    try:
+        for _, cells in ods_rows(path, COVER):
+            for cell in cells:
+                text = cell.strip()
+                if text.startswith(head) and text.endswith(tail) and len(text) > len(tail):
+                    return text[len(head) : len(text) - len(tail)].strip() or None
+    except (OSError, OdsError):
+        return None
+    return None
 
 
 def retest_name(plan: str | Path, stem: str, day: _dt.date | None = None) -> Path:
@@ -363,6 +388,7 @@ __all__ = [
     "compare",
     "default_plan",
     "kept_copies",
+    "plan_harness",
     "read_retest",
     "repeat_counts",
     "retest_name",

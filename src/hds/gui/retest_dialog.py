@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
+from hds.gui.a11y import announce
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, _button_row, note_label
 from hds.gui.icons import icon
@@ -93,7 +94,7 @@ class RetestDialog(Dialog):
         if path != self._filled_for:
             self.plan.setText(str(self._default_plan() or ""))
             self._filled_for = path
-        self.compare()
+        self.compare(speak=False)  # the window opens with it: its text is read with the window
         super().present()
 
     def _default_plan(self) -> Path | None:
@@ -117,51 +118,55 @@ class RetestDialog(Dialog):
             self.plan.setText(name)
             self.compare()
 
-    def compare(self) -> object:
+    def compare(self, speak: bool = True) -> object:
         """Compare the harness in the editor with the plan of the field; show the counts and the
-        tests. Returns the `Retest`, or None when it cannot be made (the reason is shown)."""
+        tests (and with `speak`, a compare that the person started with Choose or Enter, say
+        the outcome to a screen reader: CHKF-07). Returns the `Retest`, or None when it cannot
+        be made (the reason is shown)."""
         from hds.ods import outputs_folder, read_retest
 
         self.found = None
         self.written = None
         text = self.plan.text().strip()
         if self.store.path is None:
-            self._show(S.RETEST_NO_FILE)
+            self._show(S.RETEST_NO_FILE, speak=speak)
             return None
         if not text:
-            self._show(S.RETEST_NO_PLAN)
+            self._show(S.RETEST_NO_PLAN, speak=speak)
             return None
         plan = Path(text)
         try:
             view = self.view()
             found = read_retest(view, plan, outputs_folder(self.store.path.parent, view.name))
         except Exception as exc:  # the plan (OSError, OdsError) or the harness cannot be read
-            self._show(S.RETEST_CANNOT.format(error=" ".join(str(exc).split())))
+            self._show(S.RETEST_CANNOT.format(error=" ".join(str(exc).split())), speak=speak)
             return None
         self.found = found
         line = S.RETEST_COUNTS.format(plan=plan.name, counts=found.counts_text())
         if not found.to_repeat:
             line += " " + S.RETEST_NONE
-        self._show(line, _summary(found))
+        self._show(line, _summary(found), speak=speak)
         return found
 
     def write(self) -> Path | None:
         """Write the retest list next to the plan (a new file each time). Returns its path."""
         from hds.ods import retest_name, write_retest
 
-        if self.found is None and self.compare() is None:
+        if self.found is None and self.compare(speak=False) is None:
             return None
         found = self.found
         out = retest_name(found.plan, found.harness)
         try:
             write_retest(found, out)
         except (OSError, ValueError) as exc:
-            self._show(S.RETEST_CANNOT.format(error=" ".join(str(exc).split())), _summary(found))
+            error = " ".join(str(exc).split())
+            self._show(S.RETEST_CANNOT.format(error=error), _summary(found), speak=True)
             return None
         self.written = out
         self._show(
             S.RETEST_WROTE.format(name=out.name, folder=out.parent, counts=found.counts_text()),
             _summary(found),
+            speak=True,
         )
         return out
 
@@ -174,10 +179,12 @@ class RetestDialog(Dialog):
         self.store.message.emit(S.PATH_COPIED.format(path=text))
         return text
 
-    def _show(self, line: str, lines: list[str] | None = None) -> None:
+    def _show(self, line: str, lines: list[str] | None = None, speak: bool = False) -> None:
         self.write_button.setEnabled(self.found is not None)
         self.copy_button.setVisible(self.written is not None)
         self.outcome.setText(line)
         self.summary.setPlainText("\n".join(lines or []))
         self.summary.setVisible(bool(lines))
         self.adjustSize()
+        if speak:  # the outcome appears in a label, and the focus stays where it is
+            announce(self.outcome, line)
