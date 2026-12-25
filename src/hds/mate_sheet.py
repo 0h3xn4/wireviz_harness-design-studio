@@ -20,6 +20,16 @@ of the folder (`ProjectNets`). Nothing is stored and no harness file or sidecar 
   - `Expected` reads `to fill in`: the tool never writes an expected value (rule 5);
   - `Measured`, `Checked by`, `Mated on`: empty cells for the person (no journal is kept).
 
+  - **unwired pins** (HF4-20, roadmap R144): under the wired rows of a mating, one row for each
+    pin of the box connector that no wire of that harness connector reaches, `not wired` in
+    `Wire`, so that a stray voltage on an unused pin is measured before mating too. The pin list
+    of a box connector comes from the library device (`box_pin_lists`: the `library` device of
+    the block of that name, else the device of that name). When it is not known (no library,
+    no such device or connector, a device file that cannot be read, no `mates_connector`, only
+    the placeholder pin of a port made on a block, or a wired pin that the list does not have)
+    the mating gets one row `pins not known` instead, which says that only the wired pins are
+    listed and why. The tool never guesses the pins of a box connector.
+
   `mate_rows(..., device=...)` gives the rows of one unit only (`wires --project DIR --mate
   DEVICE`), and `model=...` only the harnesses of that kind and those without a kind (`--model`).
   The rows are grouped by kind within each box connector.
@@ -40,12 +50,20 @@ from __future__ import annotations
 import csv
 import io
 import shutil
-from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from hds.adapter import ConnectorView, HarnessView
-from hds.connection_list import ConnectionList, ProjectError, ProjectNets, pin_signal, same_unit
+from hds.connection_list import (
+    BoxPinRow,
+    ConnectionList,
+    ProjectError,
+    ProjectNets,
+    pin_signal,
+    same_unit,
+)
+from hds.meta import PinMeta
 from hds.odf_read import OdsError, ods_rows, ods_sheet_names
 from hds.ods import (
     CONTINUITY,
@@ -86,6 +104,8 @@ MATE_WIDTHS += (40.0, 30.0, 30.0, 26.0, 24.0)  # mm, in the .ods
 CHAIN_COLUMNS = TEST_HEAD
 CHAIN_WIDTHS: tuple[float, ...] = tuple(float(w) for w in TEST_WIDTHS)
 SAME_PIN = "same pin"
+NOT_WIRED = "not wired"  # the Wire cell of a pin of the box connector that no wire reaches
+PINS_NOT_KNOWN = "pins not known"  # the Wire cell of the one row of a mating without a pin list
 NO_WIRE_BEYOND = "no wire beyond the inline pair"
 OTHER_CHAIN_NETS = "chain nets"  # "chain nets C2, C3" in the To cell of an isolation test
 
@@ -105,6 +125,13 @@ class MateRow:
     far_ends: tuple[str, ...]
     also: tuple[str, ...]  # "W102.yml P1", "W102.yml P1 (same pin)"
     kind: str | None = None  # the harness kind (None: no kind)
+    # "" a wired pin; NOT_WIRED a pin of the box connector that no wire reaches; PINS_NOT_KNOWN
+    # the one row of a mating whose box connector has no known pin list (`far_ends` says why)
+    state: str = ""
+
+    @property
+    def wired(self) -> bool:
+        return not self.state
 
     def cells(self) -> tuple[str, ...]:
         return (
@@ -116,14 +143,29 @@ class MateRow:
             self.pin,
             self.signal,
             self.pin_data,
-            ", ".join(self.wires),
+            ", ".join(self.wires) if self.wired else self.state,
             ", ".join(self.far_ends),
             ", ".join(self.also),
-            TO_FILL,
+            "" if self.state == PINS_NOT_KNOWN else TO_FILL,
             "",
             "",
             "",
         )
+
+
+@dataclass(frozen=True)
+class BoxPins:
+    """The pins of one box connector as its library device gives them, with the pin labels and
+    the sidecar pin data of the device (a hint for the pins that the harness leaves out).
+    `placeholder`: only the one pin `1` of a port made on a block (`hds.library.PORT_PINS`),
+    with no type and no part number, so the real pins are not known yet. A device file that
+    cannot be read is kept under (device, "") with `problem`, the reason."""
+
+    pins: tuple[str, ...]
+    signals: Mapping[str, str] = field(default_factory=dict)
+    pin_meta: Mapping[str, PinMeta] = field(default_factory=dict)
+    placeholder: bool = False
+    problem: str = ""  # under (device, ""): why the device file cannot be read
 
 
 @dataclass(frozen=True)
@@ -152,7 +194,10 @@ def pin_data(c: ConnectorView | None, pin: str) -> str:
     current 3 A; function main power`. Empty when the sidecar gives none of them."""
     if c is None:
         return ""
-    m = c.pin(pin)
+    return _meta_text(c.pin(pin))
+
+
+def _meta_text(m: PinMeta) -> str:
     parts = []
     if m.direction:
         parts.append(f"direction {m.direction}")
@@ -165,16 +210,112 @@ def pin_data(c: ConnectorView | None, pin: str) -> str:
     return "; ".join(parts)
 
 
+def box_pin_lists(folder: str | Path) -> dict[tuple[str, str], BoxPins]:
+    """The pin lists of the box connectors that the library of the project folder knows, by
+    (device, connector) as a sidecar names them (`mates_device`, `mates_connector`): for each
+    block of `system.blocks.yaml` the connectors of its `library` device (else the device of
+    its name), then each device of the library under its own name. The library is the folder
+    of `config/library.json`. Empty when there is no library or it cannot be read; a block
+    diagram that cannot be read is left out (the device names still count)."""
+    from hds.blocks import BlocksError, blocks_path, load_blocks
+    from hds.config import ConfigError, library_folder
+    from hds.library import PORT_PINS, Device, LibraryError, devices, load_library
+
+    config = Path(folder) / "config"
+    try:
+        where = library_folder(config) if config.is_dir() else None
+        if where is None or not where.is_dir():
+            return {}
+        lib = load_library(where)
+        known = {d.name: d for d in devices(lib)}
+    except (ConfigError, LibraryError, OSError):
+        return {}
+    problems = {path.stem: why for path, why in lib.problems}
+    names: dict[str, Device | str] = {}
+    path = blocks_path(folder)
+    if path.is_file():
+        try:
+            diagram = load_blocks(path)
+        except (BlocksError, OSError):
+            diagram = None
+        for b in diagram.blocks if diagram is not None else ():
+            for n in dict.fromkeys(x for x in (b.library, b.name) if x):
+                if n in known or n in problems:
+                    names[b.name] = known.get(n) or problems[n]
+                    break
+    for name, device in known.items():
+        names.setdefault(name, device)
+    for name, why in problems.items():
+        names.setdefault(name, why)
+    out: dict[tuple[str, str], BoxPins] = {}
+    for name, d in names.items():
+        if isinstance(d, str):
+            out[(name, "")] = BoxPins((), problem=d)
+            continue
+        for e in d.entries:
+            given = any(e.attrs.get(k) for k in ("type", "subtype", "pn", "mpn"))
+            out[(name, e.connector)] = BoxPins(
+                e.pins,
+                dict(e.signals),
+                dict(e.pin_meta),
+                placeholder=e.pins == PORT_PINS and not given,
+            )
+    return out
+
+
+def _not_known(
+    box_connector: str,
+    device: str,
+    box: BoxPins | None,
+    wired: set[str],
+    known: bool,
+    problem: str = "",
+) -> str:
+    """Why the pins of a box connector without a wire cannot be listed ("" when they can)."""
+    if not box_connector:
+        return "only the wired pins are listed: the sidecar gives no mates_connector"
+    if box is None and problem:
+        return (
+            f"only the wired pins are listed: the library device {device} cannot be read: {problem}"
+        )
+    if box is None and not known:
+        return (
+            "only the wired pins are listed: the project has no connector library "
+            "(config/library.json) that gives the pins of the box connector"
+        )
+    if box is None:
+        return (
+            f"only the wired pins are listed: no library device {device} with the connector "
+            f"{box_connector} gives its pins"
+        )
+    if box.placeholder:
+        return (
+            f"only the wired pins are listed: {box_connector} of the library device {device} "
+            "has only the placeholder pin 1 of a port made on a block"
+        )
+    extra = sorted(wired - set(box.pins), key=natural_key)
+    if extra:
+        return (
+            f"only the wired pins are listed: {box_connector} of the library device {device} has "
+            f"no pin {', '.join(extra)}, which this harness connector wires"
+        )
+    return ""
+
+
 def mate_rows(
     result: ConnectionList,
     project: ProjectNets,
     device: str | None = None,
     model: str | None = None,
+    pins: Mapping[tuple[str, str], BoxPins] | None = None,
 ) -> list[MateRow]:
     """The rows of the sheet *Mate*: each row of the connection list, sorted by device, box
     connector, kind, harness (in the order of the folder), harness connector and pin. `device`:
     only the box connectors of this device; `model`: only the harnesses of this kind and those
-    without a kind (HF5-09)."""
+    without a kind (HF5-09). `pins`: the pin lists of the box connectors (`box_pin_lists`); each
+    mating then gets a `not wired` row under its wired rows for each pin of the box connector
+    that no wire reaches, or one `pins not known` row (HF4-20, R144). None: the wired rows
+    only."""
     rows = [
         r
         for r in result.rows
@@ -187,13 +328,19 @@ def mate_rows(
             place.setdefault(r.claimant, (r.kind, set()))[1].add(r.pin)
     order = {name: n for n, name in enumerate(result.harnesses)}
     out = []
-    for r in rows:
-        others = on_box.get((r.device, r.box_connector), {}) if r.box_connector else {}
-        also = tuple(
-            who + (f" ({SAME_PIN})" if r.pin in pins else "")
-            for who, (kind, pins) in others.items()
-            if who != r.claimant and same_unit(kind, r.kind)
+
+    def also_of(
+        r_device: str, box: str, claimant: str, kind: str | None, pin: str | None
+    ) -> tuple[str, ...]:
+        others = on_box.get((r_device, box), {}) if box else {}
+        return tuple(
+            who + (f" ({SAME_PIN})" if pin in wired else "")
+            for who, (other_kind, wired) in others.items()
+            if who != claimant and same_unit(other_kind, kind)
         )
+
+    for r in rows:
+        also = also_of(r.device, r.box_connector, r.claimant, r.kind, r.pin)
         out.append(
             MateRow(
                 device=r.device,
@@ -209,6 +356,9 @@ def mate_rows(
                 kind=r.kind,
             )
         )
+    if pins is not None:
+        out += _unwired_rows(rows, project, pins, also_of)
+    states = {"": 0, NOT_WIRED: 1, PINS_NOT_KNOWN: 2}
     out.sort(
         key=lambda m: (
             natural_key(m.device),
@@ -216,9 +366,51 @@ def mate_rows(
             natural_key(m.kind or ""),
             order.get(m.harness, len(order)),
             natural_key(m.connector),
+            states[m.state],
             natural_key(m.pin),
         )
     )
+    return out
+
+
+def _unwired_rows(
+    rows: Sequence[BoxPinRow],
+    project: ProjectNets,
+    pins: Mapping[tuple[str, str], BoxPins],
+    also_of: Callable[[str, str, str, str | None, str | None], tuple[str, ...]],
+) -> list[MateRow]:
+    """The `not wired` rows of each mating of `rows` (or its one `pins not known` row)."""
+    matings: dict[tuple[str, str, str, str], tuple[BoxPinRow, set[str]]] = {}
+    for r in rows:
+        key = (r.device, r.box_connector, r.harness, r.connector)
+        matings.setdefault(key, (r, set()))[1].add(r.pin)
+    out: list[MateRow] = []
+    for (dev, box_name, harness, connector), (first, wired) in matings.items():
+        box = pins.get((dev, box_name)) if box_name else None
+        unread = pins.get((dev, ""))
+        problem = unread.problem if unread is not None else ""
+        why = _not_known(box_name, dev, box, wired, bool(pins), problem)
+        blank = MateRow(dev, box_name, harness, connector, "", "", "", (), (), (), first.kind)
+        if why or box is None:
+            also = also_of(dev, box_name, first.claimant, first.kind, None)
+            out.append(replace(blank, far_ends=(why,), also=also, state=PINS_NOT_KNOWN))
+            continue
+        c = project.connector(harness, connector)
+        for pin in box.pins:
+            if pin in wired:
+                continue
+            meta = box.pin_meta.get(pin, PinMeta())
+            signal = (pin_signal(c, pin, []) if c is not None else "") or box.signals.get(pin, "")
+            out.append(
+                replace(
+                    blank,
+                    pin=pin,
+                    signal=signal or meta.function or "",
+                    pin_data=pin_data(c, pin) or _meta_text(meta),
+                    also=also_of(dev, box_name, first.claimant, first.kind, pin),
+                    state=NOT_WIRED,
+                )
+            )
     return out
 
 
@@ -260,13 +452,25 @@ def unknown_mates(
 
 
 def mate_summary(rows: Sequence[MateRow]) -> str:
+    """`Mate: 18 wired pins, 7 not wired, at 6 matings of a harness connector to a box
+    connector; Expected is to fill in.`, and a second sentence for the matings whose pins
+    without a wire are not listed (R144)."""
     boxes = {(m.device, m.box_connector, m.harness, m.connector) for m in rows}
-    n, k = len(rows), len(boxes)
-    return (
-        f"Mate: {n} pin{'' if n == 1 else 's'} at {k} mating"
+    n = sum(1 for m in rows if m.wired)
+    loose = sum(1 for m in rows if m.state == NOT_WIRED)
+    unknown = sum(1 for m in rows if m.state == PINS_NOT_KNOWN)
+    k = len(boxes)
+    text = (
+        f"Mate: {n} wired pin{'' if n == 1 else 's'}, {loose} not wired, at {k} mating"
         f"{'' if k == 1 else 's'} of a harness connector to a box connector; Expected is "
         f"{TO_FILL}."
     )
+    if unknown:
+        text += (
+            f" The pins without a wire of {unknown} mating{'' if unknown == 1 else 's'} are not "
+            f"listed: the pin list of the box connector is not known ({PINS_NOT_KNOWN})."
+        )
+    return text
 
 
 def mate_sheet(rows: Sequence[MateRow], title: str) -> Sheet:
@@ -627,13 +831,17 @@ __all__ = [
     "CHAIN_TEST",
     "MATE",
     "MATE_COLUMNS",
+    "NOT_WIRED",
+    "PINS_NOT_KNOWN",
     "BenchRecordsError",
+    "BoxPins",
     "ChainRow",
     "MateRow",
     "chain_rows",
     "chain_sheet",
     "chain_summary",
     "bench_records",
+    "box_pin_lists",
     "keep_bench_records",
     "mate_devices",
     "mate_rows",

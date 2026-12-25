@@ -63,7 +63,15 @@ from hds.connection_list import (
     write_connection_list,
 )
 from hds.files import atomic_write, atomic_write_bytes
-from hds.mate_sheet import ChainRow, MateRow, chain_rows, chain_sheet, mate_rows, mate_sheet
+from hds.mate_sheet import (
+    ChainRow,
+    MateRow,
+    box_pin_lists,
+    chain_rows,
+    chain_sheet,
+    mate_rows,
+    mate_sheet,
+)
 from hds.ods import TO_FILL, Sheet, table_sheet, tables_ods
 from hds.pin_rows import natural_key
 from hds.schema import INTERFACES_FORMAT, INTERFACES_VERSION
@@ -544,7 +552,7 @@ def interfaces_of(folder: str | Path, views: Sequence[tuple[str, HarnessView]]) 
         connections,
         tuple(pins),
         tuple(interface_rows(pins)),
-        tuple(mate_rows(connections, project)),
+        tuple(mate_rows(connections, project, pins=box_pin_lists(folder))),
         tuple(chain_rows(project)),
     )
 

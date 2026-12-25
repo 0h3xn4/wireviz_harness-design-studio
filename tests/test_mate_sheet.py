@@ -23,6 +23,9 @@ from hds.mate_sheet import (
     CHAIN_COLUMNS,
     MATE_COLUMNS,
     NO_WIRE_BEYOND,
+    NOT_WIRED,
+    PINS_NOT_KNOWN,
+    box_pin_lists,
     chain_rows,
     chain_summary,
     mate_devices,
@@ -46,12 +49,13 @@ def _sheet(path: Path, name: str) -> list[list[str]]:
     return [cells for _, cells in ods_rows(path, name)]
 
 
-def _mate(folder: Path, device: str | None = None) -> list[list[str]]:
+def _mate(folder: Path, device: str | None = None, wired: bool = False) -> list[list[str]]:
+    """The Mate rows of `folder` as the command writes them; `wired`: the wired rows only."""
     views = load_views(folder)
     project = ProjectNets(views)
-    return [
-        list(m.cells()) for m in mate_rows(connection_list(folder, views, project), project, device)
-    ]
+    result = connection_list(folder, views, project)
+    rows = mate_rows(result, project, device, pins=box_pin_lists(folder))
+    return [list(m.cells()) for m in rows if m.wired or not wired]
 
 
 def _chain(folder: Path) -> list[tuple[str, ...]]:
@@ -68,7 +72,7 @@ def inline(tmp_path: Path) -> Path:
 
 # ---- Mate ---------------------------------------------------------------------------------------
 def test_the_mate_sheet_has_a_row_for_each_box_pin_of_the_connection_list() -> None:
-    rows = _mate(PROJECT)
+    rows = _mate(PROJECT, wired=True)
     listed = read_project(PROJECT).rows
     assert len(rows) == len(listed)
     assert {(r[0], r[1], r[2], r[4], r[5]) for r in rows} == {
@@ -84,7 +88,7 @@ def test_the_rows_of_one_mating_stay_together() -> None:
     keys = [tuple(r[:5]) for r in rows]  # device, box connector, harness, kind, connector
     blocks = [k for n, k in enumerate(keys) if n == 0 or keys[n - 1] != k]
     assert len(blocks) == len(set(blocks))  # each mating is one block of rows
-    pcdu_j2 = [r[5] for r in rows if r[:2] == ["PCDU", "J2"]]
+    pcdu_j2 = [r[5] for r in rows if r[:2] == ["PCDU", "J2"] and r[8] != NOT_WIRED]
     assert pcdu_j2 == ["1", "3", "5", "7"]  # pins in natural order
 
 
@@ -178,7 +182,8 @@ def test_the_ods_adds_mate_and_chain_test_with_the_test_columns(
     assert out.read_bytes() == project_ods(read_interfaces(inline))  # the same bytes each time
     mate = _sheet(out, "Mate")
     assert mate[0] == list(MATE_COLUMNS)
-    assert len(mate) == 1 + 6
+    assert len(mate) == 1 + 6 + 2  # 6 wired pins; no library: one "pins not known" per mating
+    assert [r[8] for r in mate].count(PINS_NOT_KNOWN) == 2
     chain = _sheet(out, "Chain test")
     assert tuple(chain[0]) == CHAIN_COLUMNS == TEST_HEAD  # the plan's Test sheet layout
     assert chain[1][:7] == [
@@ -194,7 +199,8 @@ def test_the_command_prints_the_mate_sheet_of_one_device(
     out, err = capsys.readouterr()
     views = load_views(FLATSAT)
     project = ProjectNets(views)
-    assert out == mate_text(mate_rows(connection_list(FLATSAT, views, project), project, "PCDU"))
+    result = connection_list(FLATSAT, views, project)
+    assert out == mate_text(mate_rows(result, project, "PCDU", pins=box_pin_lists(FLATSAT)))
     assert err.startswith("Mate: ")
 
 
@@ -264,5 +270,5 @@ def test_the_ods_export_prints_the_bench_summaries(
 ) -> None:
     assert cli.main(["wires", "--project", str(inline), "--export", str(tmp_path / "p.ods")]) == 0
     out = capsys.readouterr().out
-    assert "Mate: 6 pins at 2 matings" in out
+    assert "Mate: 6 wired pins, 0 not wired, at 2 matings" in out
     assert "Chain test: 3 nets through matched inline pairs; 3 continuity and 3 isolation" in out
