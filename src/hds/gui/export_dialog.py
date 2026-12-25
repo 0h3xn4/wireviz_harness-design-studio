@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 from hds.drc import run_drc
 from hds.export import STEPS, ExportResult, export_harness, keeps_plan, modified_outputs
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls, status_hushed
+from hds.gui.a11y import field_help, name_controls, status_hushed
 from hds.gui.commands import EDIT_ERRORS, DocStore
 from hds.gui.dialogs import (
     Dialog,
@@ -249,6 +249,7 @@ class ExportDialog(Dialog):
         self.box.addWidget(self.config_line)
         self.box.addWidget(note_label(S.EXPORT_TEXT))
         self.folder = _FolderRow(S.EXPORT_FOLDER)
+        field_help(self.folder.edit, S.EXPORT_FOLDER_HELP)  # the intro is one sentence (A11YWIN-03)
         self.box.addWidget(self.folder)
         self.pdf_option = PdfOption()  # the PDF for the cable maker (R91), remembered
         self.box.addWidget(self.pdf_option)

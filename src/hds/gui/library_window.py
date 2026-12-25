@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (
 
 from hds.drc import SIDE_WORDS
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import field_help, name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label, place_new
 from hds.gui.library_users import ProjectUpdateDialog, open_docs, users_text
@@ -154,6 +154,7 @@ class LibraryWindow(Dialog):
         self.entries.setHeaderLabels(list(ENTRY_COLUMNS))
         self.entries.setRootIsDecorated(False)
         self.entries.setAccessibleName(S.LIBRARY_ENTRIES)
+        field_help(self.entries, S.LIBRARY_ENTRIES_HELP)  # the intro is one sentence (A11YWIN-03)
         self.box.addWidget(self.entries, 1)
         self.preview = QTreeWidget()
         self.preview.setHeaderLabels(list(PIN_COLUMNS))
