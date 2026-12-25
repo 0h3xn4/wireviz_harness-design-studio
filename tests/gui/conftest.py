@@ -272,6 +272,7 @@ def window(qtbot: object, monkeypatch: pytest.MonkeyPatch) -> Iterator[MainWindo
     yield win
     win.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
     win.ask_waiting_rows = lambda _n: True  # type: ignore[method-assign]
+    win.ask_drop_refused = lambda _lines: True  # type: ignore[method-assign]
     win.confirm_close_project = lambda: True  # type: ignore[method-assign]
     win.confirm_drafts = lambda: True  # type: ignore[method-assign]
     win.close()

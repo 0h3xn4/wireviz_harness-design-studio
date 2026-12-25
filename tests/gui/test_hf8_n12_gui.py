@@ -182,6 +182,7 @@ def test_close_with_a_refused_value_stays_once_and_says_why(
     assert len(errors) == 1 and errors[0].startswith(S.NOT_CLOSED_EDIT.split("{")[0])
     assert errors[0].casefold().count("depth (mm)") == 1
     assert editor.text() == "abc" and editor.property("refused") is True
-    # said once: the next close goes on (as on the System tab); the file keeps its value
+    # said once: the next close asks (HF9-13); Discard goes on, and the file keeps its value
+    monkeypatch.setattr(window, "ask_drop_refused", lambda _lines: True)
     assert window.confirm_discard()
     assert len(errors) == 1
