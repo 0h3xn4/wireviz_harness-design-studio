@@ -73,6 +73,8 @@ Pick **New connector** at the top of the list to type the pins yourself again. W
 
 You can also double-click the space after a pin name on the canvas to set its signal.
 
+To rename a signal later in every harness of the project (an ICD revision renames `VBAT` to `+28V_BAT`), select a pin or wire that carries it and choose **Edit > Rename signal…**. Type the new name and press **List places** (or Enter): the window lists each pin label and wire label of that name per harness, the labels that differ only in case (they are not changed), and the config files and library entries that name the signal (change them there). **Rename** writes the harnesses as one step, each with its `.bak`; the open harness changes in one undo step. When the new name is a signal of such a harness already, nothing is renamed, so that two signals never become one. See [rename-signal](CLI.md#harness-design-studio-rename-signal).
+
 ### Add the wires
 
 To draw a wire:

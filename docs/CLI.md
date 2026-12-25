@@ -1706,8 +1706,7 @@ Renames a signal in every harness of a folder, for example after an ICD revision
 
 | Option | Meaning |
 | --- | --- |
-| `OLD` | The signal now: the whole label, case and all. Only a pin label or wire label that is exactly `OLD` changes; there is no pattern rename (`VBAT*`). |
-| `NEW` | Its new name. |
+| `old`, `new` | `OLD`: the signal now, the whole label, case and all. Only a pin label or wire label that is exactly `OLD` changes; there is no pattern rename (`VBAT*`). `NEW`: its new name. |
 | `--project DIR` | The folder of the harnesses (its `.yml` files, not its subfolders). This option is necessary. |
 | `--dry-run` | List the places and write nothing. |
 

@@ -65,7 +65,7 @@ ACTION_ICONS = {
     "find": "search",
     "find_command": "command",
     "go_to": "go-to",
-    "rename_signal": "wire",  # Edit > Rename signal… (R179): a signal is the name of its wires
+    "rename_signal": "rename-signal",  # Edit > Rename signal… (R179)
     "connect_signals": "connect",
     "connect_pins": "connect-pins",
     "zoom_in": "zoom-in",

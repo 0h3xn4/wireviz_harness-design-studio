@@ -91,6 +91,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Select all",
             "Find…",
             "Go to…",
+            "Rename signal…",
             "Next connector",
             "Previous connector",
         ],
