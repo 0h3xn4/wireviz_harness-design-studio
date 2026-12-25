@@ -510,6 +510,8 @@ def test_ci_runs_the_timed_test_of_a_large_harness() -> None:
     job = _load(WORKFLOWS / "ci.yml")["jobs"]["performance"]
     runs = "\n".join(str(s.get("run", "")) for s in job["steps"])
     assert "python -m pytest -m slow -s tests/test_performance.py" in runs
+    # the timed tests run longer than the stack dump of a hanging test (R-BLD-55)
+    assert "-o faulthandler_timeout=0" in runs
     text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "addopts = \"-ra --strict-markers -m 'not slow and not generated'\"" in text
 

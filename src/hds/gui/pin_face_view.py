@@ -273,10 +273,11 @@ class PinFaceView(QWidget):
             return self.current
         return min(rows, key=lambda p: (abs(p.y - here.y), abs(p.x - here.x), p.x)).pin
 
-    def set_current(self, pin: str | None) -> None:
-        """Put the focus ring on `pin` (None: no ring) and say it."""
+    def set_current(self, pin: str | None, *, quiet: bool = False) -> None:
+        """Put the focus ring on `pin` (None: no ring) and say it (`quiet`: the focus comes in,
+        and its event reads the description: no announcement too, A11YWIN-07)."""
         self.current = pin if pin in self.pins else None
-        self._describe()
+        self._describe(quiet=quiet)
         if self.current is not None:
             if self.hasFocus():  # its description says the pin; the status bar shows it only
                 with status_hushed():  # (A11Y3-05: each pin was said twice)
@@ -294,14 +295,16 @@ class PinFaceView(QWidget):
         at = order.index(self.current) + 1 if self.current in order else 0
         return S.FACE_FOCUS_AT.format(tip=tip, at=at, of=len(order))
 
-    def _describe(self) -> None:
+    def _describe(self, *, quiet: bool = False) -> None:
         """The side and the title; with a focus ring, the pin as its tooltip says it too. On
         Windows a new pin is also announced while the face has the focus (A11YWIN-02: the
-        arrows were silent with NVDA; the status bar stays hushed, A11Y3-05)."""
+        arrows were silent with NVDA; the status bar stays hushed, A11Y3-05): the pin alone,
+        the side and connector are heard with the focus (A11YWIN-10)."""
         if self.current is None:
-            say_description(self, self.description)
+            say_description(self, self.description, quiet=quiet)
         else:
-            say_description(self, f"{self.description}. {self.status_text()}")
+            line = self.status_text()
+            say_description(self, f"{self.description}. {line}", spoken=line, quiet=quiet)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt name)
         key = event.key()
@@ -320,7 +323,7 @@ class PinFaceView(QWidget):
         if self.current is None:
             order = self.reading_order()
             first = [p for p in order if p in self.selected] or order
-            self.set_current(first[0] if first else None)
+            self.set_current(first[0] if first else None, quiet=True)
         else:
             self.update()
 

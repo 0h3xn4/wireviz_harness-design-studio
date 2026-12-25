@@ -216,6 +216,10 @@ def _plan(view: HarnessView, out: Path) -> tuple[Path, list[str]]:
 def cmd_plan(args: argparse.Namespace) -> int:
     from hds.ods import copy_name, keep_old_plan, written_results
 
+    if args.retest:
+        return plan_retest(args)
+    if args.plan is not None:
+        raise UsageError("--plan goes with --retest only.")
     view = _view(args, _out)
     out = Path(args.output) if args.output else Path(args.file).with_suffix(".ods")
     written = written_results(out)
@@ -238,6 +242,38 @@ def cmd_plan(args: argparse.Namespace) -> int:
     for p in problems:
         _err(f"plan check: {p}")
     return FAIL if problems else OK
+
+
+def plan_retest(args: argparse.Namespace) -> int:
+    """`plan FILE --retest`: the tests to repeat after a change, from the filled-in plan of the
+    last export (or `--plan`) against the harness now (R168); writes a new `.ods` file and never
+    the plan."""
+    from hds.odf_read import OdsError
+    from hds.ods import default_plan, outputs_folder, read_retest, retest_name, write_retest
+
+    if args.force:
+        raise UsageError("--retest does not go with --force: it writes no plan.")
+    view = _view(args, _out)
+    yml = Path(args.file)
+    if args.plan is not None:
+        plan, note = Path(args.plan), ""
+    else:
+        plan, note = default_plan(view, yml.parent)
+    try:
+        found = read_retest(view, plan, outputs_folder(yml.parent, view.name))
+    except (OSError, OdsError) as exc:
+        _err(f"{PROG} plan: {' '.join(str(exc).split())}")
+        return FAIL
+    _out(f"compared {yml.name} with {plan}" + (f" ({note})" if note else ""))
+    for line in found.lines():
+        _out(line)
+    out = Path(args.output) if args.output else retest_name(plan, view.name)
+    try:
+        write_retest(found, out)
+    except ValueError as exc:
+        raise UsageError(str(exc)) from exc
+    _out(f"wrote {out}")
+    return OK
 
 
 def _config_used(view: HarnessView) -> None:
@@ -320,6 +356,11 @@ def cmd_export(args: argparse.Namespace) -> int:
             "file(s); a plan that people filled in is then kept as "
             f"{yml.stem}.results-<date>.ods. Save a copy of any other changed file first."
         )
+        if any(name == f"{yml.stem}.ods" for name in result.refused):
+            _err(
+                f"{PROG} export: `{PROG} plan {yml} --retest` lists the tests to repeat "
+                "(new, changed and gone), before or after the export."
+            )
         return FAIL
     if result.kept is not None:
         _out(f"kept a copy of the old plan as {result.kept}")
@@ -627,13 +668,33 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     )
     p.set_defaults(fn=cmd_drc)
 
-    p = sub.add_parser("plan", help="write the harness plan (.ods) and verify it")
+    p = sub.add_parser(
+        "plan", help="write the harness plan (.ods) and verify it; or the tests to repeat"
+    )
     _harness_args(p)
-    p.add_argument("-o", "--output", help="the .ods file (default: <file>.ods)")
+    p.add_argument(
+        "-o",
+        "--output",
+        help="the .ods file (default: <file>.ods; with --retest <stem>.retest-<date>.ods next "
+        "to the plan compared)",
+    )
     p.add_argument(
         "--force",
         action="store_true",
         help="replace a plan that holds written test results (a dated copy of it is kept)",
+    )
+    p.add_argument(
+        "--retest",
+        action="store_true",
+        help="list the tests to repeat after a change: the new, changed and gone tests of the "
+        "harness against its filled-in plan, and the unchanged ones with their results; "
+        "writes a new .ods file, not the plan",
+    )
+    p.add_argument(
+        "--plan",
+        metavar="PLAN",
+        help="with --retest: the filled-in plan to compare (default: <stem>.ods of the folder "
+        "of the last export, or the copy <stem>.results-<date>.ods that the export kept)",
     )
     p.set_defaults(fn=cmd_plan)
 

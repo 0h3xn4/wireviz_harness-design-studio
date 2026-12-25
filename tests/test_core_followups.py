@@ -33,9 +33,10 @@ def test_the_natural_sort_puts_numbers_first_and_ignores_case() -> None:
 
 
 def test_the_natural_sort_is_the_same_in_every_module() -> None:
-    from hds import diff, meta, pin_matrix
+    from hds import diff, pin_matrix
     from hds.drc import report
     from hds.library import device_import
+    from hds.meta import document as meta
     from hds.ods.plan import base as plan
 
     items = ["²", "a", "10", "A", "2", "1", "J1:10", "J1:2", "x01", "x1"]

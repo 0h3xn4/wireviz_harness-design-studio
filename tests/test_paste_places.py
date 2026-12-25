@@ -10,11 +10,11 @@ from __future__ import annotations
 from hds.block_edit import (
     PASTE_STEP,
     PASTE_TRIES,
-    _overlap,
     cut_links,
     paste_cut,
     paste_offset,
 )
+from hds.block_edit.base import _overlap
 from hds.blocks import Block, Box, Diagram, Subsystem
 
 

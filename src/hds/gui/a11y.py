@@ -403,7 +403,9 @@ def has_focus_in(widget: QWidget) -> bool:
     return focus is not None and (focus is widget or widget.isAncestorOf(focus))
 
 
-def say_description(widget: QWidget, text: str) -> None:
+def say_description(
+    widget: QWidget, text: str, *, spoken: str | None = None, quiet: bool = False
+) -> None:
     """Make `text` the accessible description of `widget` and tell a screen reader that it
     changed. On Linux that is heard: Orca reads a changed description of the focused widget.
     On Windows it is not: Qt 6.12 raises no UI Automation event for a description change, so
@@ -411,12 +413,17 @@ def say_description(widget: QWidget, text: str) -> None:
     connectors of the Harness canvas, the pins of the pin face or the state of the Preview
     (A11YWIN-01, -02, -04; P-W1 of the Windows audit, a plain Qt program does the same). There
     a changed text is also announced while the focus is in `widget` (a UIA notification, which
-    NVDA speaks); not on Linux, where Orca would say it twice."""
+    NVDA speaks); not on Linux, where Orca would say it twice.
+
+    `spoken`: the part of `text` that is new, said instead of the whole text (the pin of the
+    pin face, not again its side and connector: A11YWIN-10). `quiet`: no announcement, for a
+    text set while the focus comes in, which the focus event reads already (the pin face and the
+    Preview said their line twice: A11YWIN-07)."""
     changed = text != widget.accessibleDescription()
     widget.setAccessibleDescription(text)
     text_changed(widget, description=True)
-    if changed and sys.platform == "win32" and has_focus_in(widget):
-        announce(widget, text)
+    if changed and not quiet and sys.platform == "win32" and has_focus_in(widget):
+        announce(widget, text if spoken is None else spoken)
 
 
 def field_help(widget: QWidget, text: str) -> None:

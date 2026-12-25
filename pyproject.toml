@@ -101,6 +101,10 @@ addopts = "-ra --strict-markers -m 'not slow and not generated'"
 # pytest-timeout: a test that hangs (a modal box, a dead dot) fails after 120 s instead of holding
 # the CI job until its 45-minute limit. The timed tests of a large harness set their own limit.
 timeout = 120
+# A test still running after 110 s writes the stacks of all its threads to the log first: on
+# Windows pytest-timeout ends the whole xdist worker, which shows only "node down: Not properly
+# terminated" and no place (R-BLD-55). The timed tests (job performance) turn it off.
+faulthandler_timeout = 110
 markers = [
     "gui: needs Qt (QT_QPA_PLATFORM=offscreen)",
     "slow: the timed tests of a large harness (REQ-PERF-01) and of a big project (R55); run them with pytest -m slow",

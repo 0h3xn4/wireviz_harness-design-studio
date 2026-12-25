@@ -325,6 +325,18 @@ class DialogCommands(EditCommands):
         assert isinstance(dialog, ProjectReportDialog)
         return dialog
 
+    def show_retest(self) -> Dialog:
+        """File > Retest list… (R168): the tests of the harness in the editor against the plan
+        that people filled in (`hds.gui.retest_dialog`); it writes only the new list."""
+        from hds.gui.retest_dialog import RetestDialog
+
+        return self._dialog(
+            "retest",
+            lambda: RetestDialog(
+                self.store, lambda: document_view(self.store, self.config_dir), self
+            ),
+        )
+
     def show_export_project(self) -> ProjectExportDialog:
         """File > Export project…: every harness of a folder whose outputs are not current (works
         without an open harness too). The folder: `window_project` (HF5-26)."""

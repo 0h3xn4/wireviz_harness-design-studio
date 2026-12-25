@@ -383,20 +383,33 @@ class ExportDialog(Dialog):
         except (HarnessError, ConfigError, OSError):
             return 0  # the export itself reports why the harness cannot be read
 
-    @staticmethod
-    def _changed_text(folder: Path, stem: str, changed: list[str]) -> str:
+    def _changed_text(self, folder: Path, stem: str, changed: list[str]) -> str:
         """The replace question: the changed outputs, and how many written test results the
-        plan holds and where the export keeps it (HF3-04)."""
+        plan holds and where the export keeps it (HF3-04); when its tests changed, how many
+        are new, changed and gone, and where the retest list is (R168)."""
         from hds.ods import copy_name, plan_path, written_results
 
         text = S.ASK_CHANGED_TEXT.format(files=", ".join(changed))
         plan = plan_path(folder, stem)
         written = written_results(plan) if plan.name in changed else 0
         if written:
-            text = S.ASK_CHANGED_PLAN.format(
-                plan=plan.name, n=written, copy=copy_name(plan).name
-            ) + ("\n\n" + text if len(changed) > 1 else "")
+            head = S.ASK_CHANGED_PLAN.format(plan=plan.name, n=written, copy=copy_name(plan).name)
+            retest = self._retest_counts(plan)
+            if retest:
+                head += " " + S.ASK_CHANGED_RETEST.format(counts=retest)
+            text = head + ("\n\n" + text if len(changed) > 1 else "")
         return text
+
+    def _retest_counts(self, plan: Path) -> str:
+        """`1 new, 3 changed, 1 gone, 2 unchanged tests` of the harness in the editor against
+        the filled plan, when a test is new, changed or gone (R168); else empty."""
+        from hds.ods import read_retest
+
+        try:
+            found = read_retest(document_view(self.store, self.config_dir()), plan)
+        except Exception:  # the question asks without the counts; the export reports why
+            return ""
+        return found.counts_text() if found.to_repeat or found.count("gone") else ""
 
     def export(self, wait: bool = False) -> ExportResult | None:
         """Ask, save or copy the harness, and start the export. With `wait`, block until it is

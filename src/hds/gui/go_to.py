@@ -12,12 +12,16 @@ nothing outside the folder is read):
   sidecar ties them to (`harness.implements`); a harness whose sidecar cannot be read says so
   on its row, with the reason (HF5-15);
 - the connectors of each harness, by name and by what they plug into (`mates_device`,
-  `mates_connector`): Enter opens the harness with the connector selected (HF5-25). Wires and
-  signals are not listed (Edit > Find in the open harness), and the note says so;
+  `mates_connector`): Enter opens the harness with the connector selected (HF5-25);
 - the pins of each device (R155): one row per pin of each box connector, by device, connector,
   pin, signal and harness (`OBC J4 3`), with the harnesses that reach it or `free`
   (`hds.device_pins`): Enter opens **Pins of OBC…** on the System tab with that pin chosen (the
   harness of the pin, with its wire selected, when the folder has no block diagram);
+- the signals (R169): one row per wire of each harness that carries a signal name, by the
+  signal, the harness and its kind, the wire and both ends (through matched inline pairs, as
+  `hds.signal_rows` gives them: `+28V_OBC · W101 W1:1 · PCDU J2 1 → OBC J1 1`): Enter opens the
+  harness with the wire selected. A wire without a signal name is not listed (Edit > Find in the
+  open harness), and the note says so;
 - the block diagram (`system.blocks.yaml`): its links by id, name, type and end blocks (and the
   harnesses that build them), its blocks by name, type, subsystem and library device, its
   subsystems by name;
@@ -61,6 +65,7 @@ from hds.gui.icons import icon
 from hds.meta import Meta, MetaError, load_meta, load_yaml, meta_path_for
 from hds.pin_rows import natural_key
 from hds.reqs import KnownRequirements
+from hds.signal_rows import SignalRow
 
 HARNESS = "harness"
 LINK = "link"
@@ -68,12 +73,16 @@ BLOCK = "block"
 SUBSYSTEM = "subsystem"
 CONNECTOR = "connector"
 PIN = "pin"  # a pin of a device (R155)
+SIGNAL = "signal"  # a wire that carries a signal (R169)
 REQUIREMENT = "requirement"
 #: the order of the kinds in the list when the rows rank the same
-KINDS = (HARNESS, LINK, BLOCK, SUBSYSTEM, CONNECTOR, PIN, REQUIREMENT)
+KINDS = (HARNESS, LINK, BLOCK, SUBSYSTEM, CONNECTOR, PIN, SIGNAL, REQUIREMENT)
 #: the order on the System tab: the items of the diagram before the harnesses, so that Enter on
 #: the first row stays on the tab (HF5-24)
-DIAGRAM_KINDS = (LINK, BLOCK, SUBSYSTEM, HARNESS, CONNECTOR, PIN, REQUIREMENT)
+DIAGRAM_KINDS = (LINK, BLOCK, SUBSYSTEM, HARNESS, CONNECTOR, PIN, SIGNAL, REQUIREMENT)
+#: the kinds that come once a word is typed: hundreds of them would push the requirements out of
+#: the list that shows when the window opens (R155, R169)
+TYPED_KINDS = (PIN, SIGNAL)
 KIND_ICONS = {
     HARNESS: "harness",
     LINK: "link",
@@ -81,6 +90,7 @@ KIND_ICONS = {
     SUBSYSTEM: "frame",
     CONNECTOR: "connector",
     PIN: "connector",
+    SIGNAL: "wire",
     REQUIREMENT: "requirements",
 }
 MAX_ROWS = 300  # a longer list is cut; the note says to type more
@@ -237,6 +247,24 @@ def pin_targets(pins: ProjectPins) -> list[Target]:
     return out
 
 
+def signal_targets(rows: Sequence[SignalRow], folder: Path) -> list[Target]:
+    """One row per wire that carries a signal name (R169), named by its signal: Enter opens its
+    harness with the wire selected. A wire without a name is left out (Edit > Find)."""
+    return [
+        Target(
+            SIGNAL,
+            r.signal,
+            S.GO_TO_SIGNAL.format(row=r.text()),
+            r.harness,
+            _words(*r.names, r.harness, r.kind or "", r.wire, r.start, r.end),
+            path=folder / r.harness,
+            items=r.items(),
+        )
+        for r in rows
+        if r.names
+    ]
+
+
 def _diagram_targets(diagram: Diagram, built: Mapping[str, Sequence[str]]) -> list[Target]:
     out: list[Target] = []
     for i in diagram.interfaces:
@@ -349,10 +377,10 @@ def project_targets(
 ) -> list[Target]:
     """Every row of Go to… for the project folder `folder`: the harnesses, then the links,
     blocks and subsystems of `diagram` (its block diagram; None: none), the connectors, the
-    pins of the devices (`pins`: None, none) and the requirement IDs (`known`: the list of
-    `config/requirements.csv`, None: none). `built` adds the harnesses that build a link
-    (interface id -> file names) to those whose sidecar ties them to it; `open_path` is the open
-    harness (its row says so)."""
+    pins of the devices and the wires that carry a signal (`pins`: None, none) and the
+    requirement IDs (`known`: the list of `config/requirements.csv`, None: none). `built` adds
+    the harnesses that build a link (interface id -> file names) to those whose sidecar ties
+    them to it; `open_path` is the open harness (its row says so)."""
     harnesses = [read_harness(p) for p in harness_files(folder)]
     links: dict[str, list[str]] = {}
     for h in harnesses:
@@ -368,6 +396,7 @@ def project_targets(
         out += _connector_targets(h)
     if pins is not None:
         out += pin_targets(pins)
+        out += signal_targets(pins.signals, folder)
     return out + _requirement_targets(folder, diagram, harnesses, known)
 
 
@@ -393,13 +422,16 @@ def go_to_matches(
     first, then a row named as one of the words (`W117 IF-23`), then a row whose name begins with
     the text, then the rest; within each, harnesses, links, blocks, subsystems, connectors,
     requirements (`diagram_first`, on the System tab: links, blocks and subsystems before the
-    harnesses, HF5-24). An empty text keeps every row but the device pins in that order."""
+    harnesses, HF5-24). An empty text keeps every row but the device pins and the signals in that
+    order."""
     words = text.casefold().split()
     whole = " ".join(words)
     kinds = DIAGRAM_KINDS if diagram_first else KINDS
-    # the device pins come once a word is typed: hundreds of them would push the requirements
-    # out of the list that shows when the window opens (R155)
-    found = [t for t in targets if all(w in t.words for w in words) and (words or t.kind != PIN)]
+    found = [
+        t
+        for t in targets
+        if all(w in t.words for w in words) and (words or t.kind not in TYPED_KINDS)
+    ]
     return sorted(found, key=lambda t: _rank(t, whole, words, kinds))
 
 

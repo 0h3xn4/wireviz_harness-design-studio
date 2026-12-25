@@ -102,6 +102,7 @@ class PortCommands(HarnessCommands):
             self.pins_window.open_requested.connect(
                 lambda name, items: self.show_in_harness_requested.emit(self.folder / name, items)
             )
+        self.pins_window.folder = self.folder  # where Export… starts (R171)
         self.pins_window.show_device(block, select)
         self.pins_window.present()
         return self.pins_window

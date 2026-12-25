@@ -23,6 +23,12 @@ the unwired Mate rows, the shield of an interface type, kinds alone on a box con
 accessories in the mass budget, and Part D names the Lines and Shield of an interface type; the
 README names the side of each line of a library drift and Take library changes only (R147).
 
+The docs pass of R154 to R163 (roadmap R164, R-DOC-70 to R-DOC-75): two new pictures (the free pins
+in the side panel with the harness kind Bench highlighted, the Pins of OBC window), the README and
+the Quick start name the free pins, Pins of a device, the harness kind highlight and the values
+still to fill in, Part B has `--to-fill-in`, and the status table says what its `outputs:` line
+names.
+
 The Windows text size (roadmap R123, R-A11Y-21): Qt 6.12 does not pass it on, so Getting started
 sends a Windows user who wants larger text to the display scaling."""
 
@@ -413,3 +419,62 @@ def test_the_readme_names_the_sides_of_a_library_drift() -> None:
     for words in (f"**{S.UPDATE_TAKE_CHANGES}**", "`library update --merge`", "`changed here`"):
         assert words in section, words
     assert "CLI.md#library-drift" in section
+
+
+def test_the_pictures_of_r164_stand_in_the_part_of_their_feature() -> None:
+    text = _text(GETTING_STARTED)
+    part_c = _section(text, "Part C: the block diagram, for systems engineers")
+    section = _section(part_c, "Redundant pairs, lines and link sums")
+    alts = {Path(t).name: a for a, t in IMAGE.findall(section)}
+    free = alts["system-free-pins.png"]
+    for words in (S.BLK_FREE_PINS, S.BLK_DEVICE_PINS_BUTTON.format(device="OBC"), "Bench"):
+        assert words in free, words
+    pins = alts["device-pins.png"]
+    for words in (S.DEVPINS_WINDOW.format(device="OBC"), "Far end", "free", "Open harness"):
+        assert words in pins, words
+    shown = {Path(t).name: a for a, t in IMAGE.findall(text)}
+    for picture in ("block-diagram-status.png", "system-highlight.png"):
+        assert "values to fill in (Project report)" in shown[picture], picture
+
+
+def test_the_readme_and_the_quick_start_name_the_features_of_r154_to_r157() -> None:
+    section = _section(_text(ROOT / "README.md"), "What you can do")
+    for words in (
+        f"**{S.BLK_FREE_PINS}**",
+        f"**{S.BLK_DEVICE_PINS_BUTTON.format(device='OBC')}**",
+        "**Diagram > Port > Pins of device…**",
+        "what one harness kind builds",
+        "`drc --project harnesses --to-fill-in`",
+    ):
+        assert words in section, words
+    for anchor in ("CLI.md#free-pins-of-each-box-connector", "CLI.md#the-values-still-to-fill-in"):
+        assert anchor in section, anchor
+    text = _text(DOCS / "QUICK_START.md")
+    plan = _section(text, "Plan the system")
+    assert f"**{S.BLK_FREE_PINS}**" in plan and "harness kind" in plan
+    assert "--to-fill-in" in _section(text, "Build a harness")
+
+
+def test_part_b_lists_the_values_to_fill_in_and_names_the_outputs_line() -> None:
+    text = _text(GETTING_STARTED)
+    part_b = text[text.index("## Part B: the command line") : text.index("## Part C:")]
+    fill = _section(part_b, "List what is still to fill in")
+    for words in (
+        "drc --project harnesses --to-fill-in",
+        "*To fill in*",
+        "CLI.md#the-values-still-to-fill-in",
+    ):
+        assert words in fill, words
+    assert "`outputs: harnesses`" in _section(part_b, "Check a whole project before release")
+    status = _section(_text(DOCS / "CLI.md"), "The status table of a project")
+    assert "(config: harnesses/config; outputs: harnesses)" in status
+    assert "Without `--outputs`, `outputs:` names the folder of the harnesses" in status
+
+
+def test_the_block_diagram_format_names_the_free_pins_and_the_pins_of_a_device() -> None:
+    rows = _text(DOCS / "BLOCKS_FORMAT.md").splitlines()
+    free = next(x for x in rows if x.startswith("| See the free pins of a unit"))
+    assert f"**{S.BLK_FREE_PINS}**" in free
+    pins = next(x for x in rows if x.startswith("| See where every pin of a unit goes"))
+    assert f"**{S.BLK_DEVICE_PINS_BUTTON.format(device='OBC')}**" in pins
+    assert f"**Diagram > Port > {S.BLK_ACTIONS['device_pins'][0]}**" in pins

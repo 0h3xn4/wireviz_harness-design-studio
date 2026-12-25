@@ -147,7 +147,7 @@ def test_an_unknown_release_blocker_lists_the_rules() -> None:
         "plan.json: release_blockers[1]: there is no rule zzzz. Write a rule ID as the rule "
         "report shows it: box-connector-shared, "
     )
-    assert text.endswith(", wireviz-warning.")
+    assert text.endswith(", wireviz-warning, yaml-reads-as.")
     check_file("plan", {"placeholder": False, "release_blockers": ["part-generic"]})
 
 

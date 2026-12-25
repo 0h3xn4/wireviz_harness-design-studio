@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from hds.block_edit import _overlap
+from hds.block_edit.base import _overlap
 from hds.example_copy import EXAMPLES
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor

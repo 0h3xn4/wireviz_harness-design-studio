@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls, status_hushed
+from hds.gui.a11y import field_help, name_controls, status_hushed
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label
 from hds.gui.theme import mark
@@ -84,6 +84,7 @@ class ProjectReportDialog(Dialog):
         self._relay.done.connect(self._done, Qt.ConnectionType.QueuedConnection)
         self.box.addWidget(note_label(S.REPORT_TEXT))
         self.folder = _FolderRow(S.REPORT_FOLDER)
+        field_help(self.folder.edit, S.REPORT_FOLDER_HELP)  # the intro is short (A11YWIN-08)
         self.box.addWidget(self.folder)
         self.unsaved = note_label()
         self.box.addWidget(self.unsaved)
@@ -101,6 +102,7 @@ class ProjectReportDialog(Dialog):
         self.summary.setVisible(False)
         self.box.addWidget(self.summary)
         self.write_button = QPushButton(S.REPORT_WRITE)
+        field_help(self.write_button, S.REPORT_WRITE_HELP)
         mark(self.write_button, "primary")
         # the path of the written report on the clipboard (UX-FILES-04, rule 6)
         self.copy_button = QPushButton(S.COPY_PATH)

@@ -120,7 +120,13 @@ def test_a_plan_whose_tests_changed_is_not_counted(folder: Path) -> None:
     edit_test_sheet(folder / "W001.ods", ["ok"])
     (folder / "W001.yml").write_text(CLOSED.replace("SIG]", "DATA]"), encoding="utf-8")
     got = plan_results(load_harness(folder / "W001.yml"), folder)
-    assert got.state == CHANGED and got.text() == "plan changed since export"
+    assert got.state == CHANGED
+    # the counts of the retest list (R168): the signal of one net changed, so its continuity
+    # test and its isolation test are changed
+    assert (
+        got.text()
+        == "plan changed since export: 0 new, 2 changed, 0 gone tests; see the retest list"
+    )
     assert (got.written, got.total) == (1, 4)
     assert "W001.ods" in got.note and "1 of 4 results written for the old tests" in got.note
 
@@ -184,7 +190,7 @@ def test_the_plan_is_read_in_the_outputs_folder(folder: Path, tmp_path: Path) ->
 def test_a_changed_plan_says_why_in_the_note(folder: Path) -> None:
     (folder / "W001.yml").write_text(CLOSED.replace("SIG]", "DATA]"), encoding="utf-8")
     row = cells(folder)["W001.yml"]
-    assert row["Test results"] == "plan changed since export"
+    assert row["Test results"].startswith("plan changed since export: ")
     assert "the tests of the harness changed since the plan was exported" in row["Note"]
 
 

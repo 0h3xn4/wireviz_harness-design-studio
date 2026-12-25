@@ -86,6 +86,8 @@ HARNESS_CHANGED = "harness changed since this plan"  # HF5-05
 REGISTER_ONLY = (
     "only the change register changed since this plan; the next export carries the results over"
 )
+# where the list of the tests to repeat is, after the counts of a changed plan (R168)
+RETEST_HINT = "see the retest list"
 SPREADSHEET_COPIES = (".xlsx", ".xls")  # where results may be when the .ods holds none (HF3-26)
 
 
@@ -110,6 +112,9 @@ class PlanResults:
     words: ResultWords | None = None
     passed: int | None = None
     failed: int | None = None
+    # CHANGED: the new, changed and gone tests of the harness against the plan (R168,
+    # `hds.ods.retest`); None for the other states
+    retest: tuple[int, int, int] | None = None
 
     @property
     def judged(self) -> bool:
@@ -135,9 +140,18 @@ class PlanResults:
             plan = f"rev {self.revision}" if self.revision else "no revision"
             text = self.counts_text() or f"{self.written} of {self.total} written"
             text = f"{text} (plan of {plan})"
+        elif self.state == CHANGED and self.retest is not None:
+            return f"{self.state}: {self.retest_text()}; {RETEST_HINT}"
         else:
             return self.state
         return f"{text} ({HARNESS_CHANGED})" if self.harness_changed else text
+
+    def retest_text(self) -> str:
+        """`3 new, 2 changed, 1 gone tests` for CHANGED (R168); else empty."""
+        if self.retest is None:
+            return ""
+        new, changed, gone = self.retest
+        return f"{new} new, {changed} changed, {gone} gone tests"
 
     def counts_text(self) -> str:
         """`6 passed, 1 failed, 1 other ("TBD" 1), 2 not written of 10` by the team's words
@@ -182,6 +196,8 @@ class PlanResults:
             out["plan_revision"] = self.revision or None
         if self.harness_changed:
             out["harness_changed"] = True
+        if self.retest is not None:
+            out["retest"] = dict(zip(("new", "changed", "gone"), self.retest, strict=True))
         if self.note:
             out["note"] = self.note
         return out
@@ -342,9 +358,14 @@ def plan_results(
             f"{path.name}: the tests of the harness changed since the plan was exported "
             f"({written} of {len(test_rows)} results written for the old tests); export again "
             f"(it keeps a copy of the old plan with its results: {path.stem}.results-<date>.ods) "
-            "and write the results for the new tests"
+            "and write the results for the new tests; the retest list says which tests are new, "
+            f"changed or gone (plan {view.path.name if view.path else view.name} --retest, or "
+            "File > Retest list…)"
         )
-        return PlanResults(CHANGED, written, len(test_rows), note, order)
+        from hds.ods.retest import repeat_counts  # it reads the plan with this module
+
+        retest = repeat_counts(rows, view)
+        return PlanResults(CHANGED, written, len(test_rows), note, order, retest=retest)
     if not any(t[EXPECTED] in TESTS for t in expected):
         return PlanResults(NO_TESTS)
     words = result_words(view.config if config is None else config)

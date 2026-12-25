@@ -31,12 +31,21 @@ diagram never writes pins (rule 1)."""
 
 from __future__ import annotations
 
+import csv
+import io
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from hds.adapter import HarnessView
-from hds.connection_list import BoxPinRow, ConnectionList, ProjectNets, connection_list
+from hds.connection_list import (
+    BoxPinRow,
+    ConnectionList,
+    ProjectError,
+    ProjectNets,
+    connection_list,
+)
+from hds.files import atomic_write, atomic_write_bytes
 from hds.free_pins import (
     NOT_COUNTED,
     SPARE,
@@ -49,11 +58,27 @@ from hds.free_pins import (
 from hds.library import NOT_CONNECTED
 from hds.mate_sheet import PINS_NOT_KNOWN, BoxPins
 from hds.pin_rows import natural_key
+from hds.signal_rows import SignalRow, signal_rows
 
 FREE = "free"  # the state of a pin that no wire of any harness reaches
 WIRED = ""  # the state of a pin that a wire reaches for a signal
 SPARE_WIRE = "spare wire"  # the state of a pin that every harness on it wires as a spare
 COLUMNS = ("Connector", "Pin", "Signal", "Harness", "Wire", "Far end", "Notes")
+#: the columns of the file that Export… and `wires --project DIR --device OBC` write (R171)
+EXPORT_COLUMNS = (
+    "Connector",
+    "Pin",
+    "Signal",
+    "Harness",
+    "Harness connector",
+    "Wire",
+    "Far end",
+    "State",
+    "Notes",
+)
+EXPORT_WIDTHS = (20.0, 10.0, 30.0, 26.0, 26.0, 18.0, 56.0, 20.0, 40.0)  # mm, A4 landscape
+EXPORT_SUFFIXES = (".ods", ".csv", ".tsv")
+WIRED_WORD = "wired"  # the State cell of a wired pin in the file (the window shows none)
 
 
 @dataclass(frozen=True)
@@ -131,6 +156,25 @@ class DevicePin:
         if (notes := self.notes_text()) != "":
             parts.append(notes)
         return f"{where}: {', '.join(parts)}."
+
+    def export_cells(self) -> tuple[str, ...]:
+        """The cells of the row in the file (`EXPORT_COLUMNS`): the harness and its connector
+        apart, the state in a column of its own (`wired`, `free`, `spare`, `spare wire`, `pins
+        not known`, `not counted`)."""
+        harness = ""
+        if self.harness:
+            harness = f"{self.harness} ({self.kind})" if self.kind else self.harness
+        return (
+            self.box_connector,
+            self.pin,
+            self.signal,
+            harness,
+            self.connector,
+            ", ".join(self.wires),
+            ", ".join(self.far_ends),
+            self.state or WIRED_WORD,
+            "; ".join(self.notes),
+        )
 
     def words(self) -> str:
         """What a filter looks in (case folded)."""
@@ -273,6 +317,56 @@ def _summary_notes(rows: Sequence[DevicePin]) -> str:
     return text
 
 
+def device_pins_title(device: str, folder: str, shown: int, total: int, text: str = "") -> str:
+    """The title line of the file of the pins of a device (R171): `Pins of OBC (flatsat): all
+    66 rows`, or with the filter of the window `Pins of OBC (flatsat): 12 of 66 rows, only those
+    with "J4" (the filter of the window)`, so that a filtered list is never taken for the whole
+    pin-out."""
+    head = f"Pins of {device} ({folder}): "
+    if not text.strip():
+        return head + f"all {total} row{'' if total == 1 else 's'}"
+    return head + (
+        f'{shown} of {total} rows, only those with "{text.strip()}" (the filter of the window)'
+    )
+
+
+def device_pins_text(rows: Sequence[DevicePin], title: str, delimiter: str = "\t") -> str:
+    """The rows as TSV (or CSV with `delimiter=","`): the title line, the heading row, then one
+    line per row (`EXPORT_COLUMNS`)."""
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=delimiter, lineterminator="\n")
+    w.writerow((title,))
+    w.writerow(EXPORT_COLUMNS)
+    for r in rows:
+        w.writerow(r.export_cells())
+    return buf.getvalue()
+
+
+def device_pins_ods(rows: Sequence[DevicePin], title: str, device: str) -> bytes:
+    """The `.ods` bytes: one sheet *Pins of OBC*, the title line above its heading row. The
+    same rows always give the same bytes."""
+    from hds.ods import table_sheet, tables_ods, titled_sheet
+
+    cells = [r.export_cells() for r in rows]
+    sheet = table_sheet(title, f"Pins of {device}"[:31], EXPORT_COLUMNS, cells, EXPORT_WIDTHS)
+    return tables_ods(title, (titled_sheet(sheet, title),))
+
+
+def write_device_pins(rows: Sequence[DevicePin], title: str, device: str, path: str | Path) -> Path:
+    """Write the rows to `path` (`.ods`, `.csv` or `.tsv`). Returns the path."""
+    p = Path(path)
+    suffix = p.suffix.lower()
+    if suffix not in EXPORT_SUFFIXES:
+        raise ProjectError(f"{p.name}: the pins of a device are written to .ods, .csv or .tsv.")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if suffix == ".ods":
+        atomic_write_bytes(p, device_pins_ods(rows, title, device), backup=False)
+    else:
+        text = device_pins_text(rows, title, "\t" if suffix == ".tsv" else ",")
+        atomic_write(p, text, backup=False)
+    return p
+
+
 def pin_rows_of(rows: Sequence[DevicePin], box_connector: str, pin: str) -> list[DevicePin]:
     """The rows of one pin of a box connector (one per harness connector on it)."""
     return [r for r in rows if (r.box_connector, r.pin) == (box_connector, pin)]
@@ -281,11 +375,13 @@ def pin_rows_of(rows: Sequence[DevicePin], box_connector: str, pin: str) -> list
 @dataclass(frozen=True)
 class ProjectPins:
     """What the pins of every device of a folder are read from: its connection list, its free
-    pins and its pin lists."""
+    pins and its pin lists; with the wires of its harnesses and their signals (`hds.signal_rows`,
+    R169), read from the same nets for Edit > Go to…."""
 
     connections: ConnectionList
     free: tuple[FreePins, ...]
     pins: Mapping[tuple[str, str], BoxPins]
+    signals: tuple[SignalRow, ...] = ()
 
     def devices(self) -> list[str]:
         """The devices with a known connector or a harness connector on them, in natural
@@ -310,7 +406,8 @@ def project_pins(
     project = ProjectNets(views)
     connections = connection_list(folder, views, project)
     pins = box_pin_lists(folder)
-    return ProjectPins(connections, tuple(free_pins(connections, pins, blocks, project)), pins)
+    free = tuple(free_pins(connections, pins, blocks, project))
+    return ProjectPins(connections, free, pins, tuple(signal_rows(views, project)))
 
 
 def read_project_pins(folder: str | Path) -> ProjectPins:
@@ -344,6 +441,8 @@ class ProjectPinsCache:
 
 __all__ = [
     "COLUMNS",
+    "EXPORT_COLUMNS",
+    "EXPORT_SUFFIXES",
     "FREE",
     "SPARE_WIRE",
     "WIRED",
@@ -351,8 +450,12 @@ __all__ = [
     "ProjectPins",
     "ProjectPinsCache",
     "device_pins",
+    "device_pins_ods",
     "device_pins_summary",
+    "device_pins_text",
+    "device_pins_title",
     "pin_rows_of",
     "project_pins",
     "read_project_pins",
+    "write_device_pins",
 ]
