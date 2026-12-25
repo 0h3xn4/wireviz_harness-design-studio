@@ -12,6 +12,7 @@ through `QAccessible` (the source of what Qt puts on the bus).
 - A11Y2-04: the connection overview keeps its keys as its description (the walk is said once).
 - A11Y2-05: Go to and Find command say how many rows match.
 - A11Y2-06..09: wording (keyboard words, singular counts, metadata, About title).
+- A11Y2-10: the page stacks of the work area have names (not "layered pane, layered pane").
 - A11Y2-11: a far-end cell of the Pin matrix is read with its far connector.
 - A11Y2-12: the Inspector's scroll area says what the fields are for.
 
@@ -28,7 +29,14 @@ import pytest
 from conftest import make_active  # the conftest of tests/gui (its folder is on sys.path)
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAccessible
-from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QLabel,
+    QLineEdit,
+    QStackedWidget,
+    QWidget,
+)
 
 from hds.gui import a11y, command_search
 from hds.gui import strings as S
@@ -171,6 +179,32 @@ def test_the_words_a_screen_reader_says() -> None:
     assert plural(0, "link") == "0 links"
     assert "none is filled in" not in S.METADATA_TIP
     assert S.ABOUT_TITLE == "About Harness Design Studio"
+
+
+# ---- A11Y2-10 (R-A11Y-40) -----------------------------------------------------------------------
+def _stack_names(window: MainWindow) -> dict[str, str]:
+    """The name a screen reader gets for each page stack of the main window, by object name."""
+    names = {}
+    for stack in window.findChildren(QStackedWidget):
+        iface = QAccessible.queryAccessibleInterface(stack)
+        assert iface is not None
+        names[stack.objectName() or repr(stack)] = iface.text(QAccessible.Text.Name)
+    return names
+
+
+def test_the_page_stacks_of_the_work_area_have_names(window: MainWindow, flatsat: Path) -> None:
+    # empty start: the stack of the tab widget, of the Harness tab and of the System tab
+    assert len(_stack_names(window)) == 3
+    assert all(_stack_names(window).values()), _stack_names(window)
+    tabs = window.tabs.findChild(QStackedWidget, "qt_tabwidget_stackedwidget")
+    assert tabs is not None and tabs.accessibleName() == S.TAB_PAGES
+    assert window.harness_page.accessibleName() == S.HARNESS_PAGE
+    assert window.system.pages.accessibleName() == S.SYS_PAGES
+    # a diagram open: the page stack of its Properties too
+    assert window.open_project(flatsat)
+    QApplication.processEvents()
+    assert len(_stack_names(window)) == 4
+    assert all(_stack_names(window).values()), _stack_names(window)
 
 
 # ---- A11Y2-11 (R-A11Y-41) -----------------------------------------------------------------------

@@ -89,6 +89,7 @@ class Properties(QWidget):
         heading.setProperty("heading", True)
         box.addWidget(heading)
         self.pages = QStackedWidget()
+        self.pages.setAccessibleName(S.BLK_PANEL)  # not "layered pane" (A11Y2-10)
         box.addWidget(self.pages, 1)
         # the diagram (nothing selected)
         page, form = self._page()

@@ -183,6 +183,11 @@ class MainWindow(WindowActions):
         self.tabs.setDocumentMode(True)
         self.tabs.tabBar().setAccessibleName(S.TAB_BAR)
         self.tabs.setAccessibleName(S.TABS_NAME)
+        # the page stacks get a word for a screen reader, not "layered pane" (A11Y2-10)
+        self.harness_page.setAccessibleName(S.HARNESS_PAGE)
+        tab_pages = self.tabs.findChild(QStackedWidget, "qt_tabwidget_stackedwidget")
+        if tab_pages is not None:  # the page stack of QTabWidget, by its Qt name
+            tab_pages.setAccessibleName(S.TAB_PAGES)
         for page, label, name in zip(
             (self.harness_page, self.wires, self.pin_matrix, self.preview),
             S.TABS,
