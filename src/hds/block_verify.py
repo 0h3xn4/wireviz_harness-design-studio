@@ -68,9 +68,10 @@ same harness or pass the same box connector of a block (`redundant_shared`).
 **A box connector taken twice** (roadmap R85): two or more harnesses of one kind whose sidecars
 name the same box connector (`mates_device` and `mates_connector`) give the warning
 `box-connector-shared`, one for each box connector (`box_connector_shared`): a box connector
-takes one plug. Only kinds that are models count, and not the box connectors of a block without
-models (EGSE, GSE, facility). The rule of the same name gives it in the rule report of each of
-the harnesses.
+takes one plug. Only kinds that take a box connector alone count (`Types.alone_on_box`: the
+models, unless `config/types.json` says otherwise; roadmap R141), and not the box connectors of
+a block without models (EGSE, GSE, facility). The rule of the same name gives it in the rule
+report of each of the harnesses.
 
 Nothing is written into a harness or into the diagram."""
 
