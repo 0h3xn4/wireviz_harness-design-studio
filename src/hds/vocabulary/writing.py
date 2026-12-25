@@ -10,6 +10,7 @@ from typing import Any
 
 from hds.block_icons import FILE_PATTERN, SHIPPED_PICTURES
 from hds.vocabulary.base import (
+    ALONE_ON_BOX,
     COLOUR_PATTERN,
     FIELD_KINDS,
     HARNESS_FIELDS,
@@ -39,6 +40,20 @@ def types_json_schema() -> dict[str, Any]:
         "type": "object",
         "additionalProperties": False,
         "properties": {"name": label, "hidden": hidden},
+    }
+    kind = {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "name": label,
+            "hidden": hidden,
+            ALONE_ON_BOX: {
+                "type": "boolean",
+                "description": "true: its harnesses take a box connector alone, so two of them "
+                "on one box connector give box-connector-shared; default true for a model, "
+                "false for another kind.",
+            },
+        },
     }
     field_props: dict[str, Any] = {
         "name": {"type": "string", "pattern": NAME_PATTERN},
@@ -137,7 +152,7 @@ def types_json_schema() -> dict[str, Any]:
             "harness_kinds": {
                 "type": "object",
                 "propertyNames": {"pattern": KIND_PATTERN},
-                "additionalProperties": named,
+                "additionalProperties": kind,
             },
             JOINT_PREFIX: {
                 "type": "string",

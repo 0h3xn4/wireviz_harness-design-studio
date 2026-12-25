@@ -17,6 +17,7 @@ from typing import Any
 from hds.block_icons import check_icon
 from hds.colours import COLOUR_HEX
 from hds.vocabulary.base import (
+    ALONE_ON_BOX,
     BLOCK_TYPE_KEYS,
     COLOUR_CODE_KEYS,
     COLOUR_PATTERN,
@@ -27,6 +28,7 @@ from hds.vocabulary.base import (
     INTERFACE_TYPE_KEYS,
     JOINT_PREFIX,
     JOINT_PREFIX_PATTERN,
+    KIND_KEYS,
     KIND_PATTERN,
     MAX_WIDTH,
     NAME_PATTERN,
@@ -285,17 +287,22 @@ def _interface_type(
     )
 
 
-def _named(data: Mapping[str, Any], name: str, shipped: tuple[Named, ...]) -> tuple[Named, ...]:
+def _named(
+    data: Mapping[str, Any], name: str, shipped: tuple[Named, ...], keys: tuple[str, ...]
+) -> tuple[Named, ...]:
     out = {n.key: n for n in shipped}
     for key, entry in _section(data, name).items():
         path = f"{TYPES_FILE}: {name}.{key}"
         k = check_name(path, key, kind=True)
-        e = _object(path, entry, NAMED_KEYS)
+        e = _object(path, entry, keys)
         base = out.get(k) or Named(k, k)
         out[k] = replace(
             base,
             name=_label(f"{path}.name", e["name"]) if "name" in e else base.name,
             hidden=_bool(f"{path}.hidden", e["hidden"]) if "hidden" in e else base.hidden,
+            alone_on_box=_bool(f"{path}.{ALONE_ON_BOX}", e[ALONE_ON_BOX])
+            if ALONE_ON_BOX in e
+            else base.alone_on_box,
         )
     return tuple(out.values())
 
@@ -381,9 +388,9 @@ def from_dict(raw: object, source: Path | None = None) -> Types:
         lines[it.key] = it
     out = Types(
         tuple(blocks.values()),
-        _named(data, "models", SHIPPED_MODELS),
+        _named(data, "models", SHIPPED_MODELS, NAMED_KEYS),
         tuple(lines.values()),
-        _named(data, "harness_kinds", SHIPPED_KINDS),
+        _named(data, "harness_kinds", SHIPPED_KINDS, KIND_KEYS),
         _terminations(data),
         source,
         colour_codes=_colour_codes(data),

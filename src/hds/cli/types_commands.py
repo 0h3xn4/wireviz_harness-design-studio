@@ -54,7 +54,8 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
                 for i in t.interface_types
             ],
             "harness_kinds": [
-                {"key": k.key, "name": k.name, "shipped": k.shipped, "hidden": k.hidden}
+                {"key": k.key, "name": k.name, "alone_on_box": t.alone_on_box(k.key),
+                 "shipped": k.shipped, "hidden": k.hidden}
                 for k in t.harness_kinds
             ],
             "terminations": [
@@ -103,7 +104,11 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
         for i in t.interface_types
     ]
     lines.append("Harness kinds:")
-    lines += [f"  {k.key}: {k.name}{mark(k.shipped, k.hidden)}" for k in t.harness_kinds]
+    lines += [
+        f"  {k.key}: {k.name}{'; takes a box connector alone' * t.alone_on_box(k.key)}"
+        f"{mark(k.shipped, k.hidden)}"
+        for k in t.harness_kinds
+    ]
     lines.append("Pin terminations:")
     lines += [
         f"  {x.key}: {x.name}; {'crimped' if x.crimped else 'not crimped'}"
@@ -234,6 +239,20 @@ def _types_joint_prefix(config_dir: Path, args: argparse.Namespace) -> Any:
     return types_edit.plan_change(config_dir, changed)
 
 
+def _types_kind_alone(config_dir: Path, args: argparse.Namespace) -> Any:
+    """The plan of `types kind-alone KIND yes|no`: whether the harnesses of the kind take a box
+    connector alone (roadmap R141; `box-connector-shared` counts the kind)."""
+    from hds import types_edit
+    from hds.vocabulary import TypesError, load_types, with_alone_on_box
+
+    types = load_types(config_dir if config_dir.is_dir() else None)
+    try:
+        changed = with_alone_on_box(types, args.key, args.alone == "yes")
+    except TypesError as exc:
+        raise UsageError(str(exc)) from None
+    return types_edit.plan_change(config_dir, changed)
+
+
 def _types_new(types: Any, args: argparse.Namespace, pictures: dict[str, bytes]) -> Any:
     """The new entry of `types add` (checked against the options of its section)."""
     from dataclasses import replace
@@ -259,6 +278,8 @@ def _types_new(types: Any, args: argparse.Namespace, pictures: dict[str, bytes])
         raise UsageError("--not-crimped: only for a pin termination (terminations).")
     if args.icon and args.section != "block_types":
         raise UsageError("--icon: only for a block type (block_types).")
+    if args.alone_on_box and args.section != "harness_kinds":
+        raise UsageError("--alone-on-box: only for a harness kind (harness_kinds).")
     if (args.colours is not None or args.source is not None) != (args.section == "colour_codes"):
         raise UsageError(
             "--colours (and --source): give them for a pigtail colour code (colour_codes), "
@@ -278,7 +299,7 @@ def _types_new(types: Any, args: argparse.Namespace, pictures: dict[str, bytes])
     elif args.section == "terminations":
         new = Termination(args.key, args.key, crimped=not args.not_crimped)
     else:
-        new = Named(args.key, args.key)
+        new = Named(args.key, args.key, alone_on_box=True if args.alone_on_box else None)
     if args.name:
         new = replace(new, name=args.name)
         if isinstance(new, BlockType):
@@ -289,11 +310,11 @@ def _types_new(types: Any, args: argparse.Namespace, pictures: dict[str, bytes])
 
 
 def cmd_types(args: argparse.Namespace) -> int:
-    """`types list|add|rename|remove|picture|lines|code|joint-prefix|field|field-rename|
-    field-remove`: the block types, models, interface types, harness kinds and pin terminations
-    of a project (`config/types.json`), the lines that a link of an interface type must carry
-    (R71), the joint name prefix (R104 TPL-21) and the own fields of the block and interface
-    types (R48). A rename
+    """`types list|add|rename|remove|picture|lines|code|joint-prefix|kind-alone|field|
+    field-rename|field-remove`: the block types, models, interface types, harness kinds and pin
+    terminations of a project (`config/types.json`), the lines that a link of an interface type
+    must carry (R71), the joint name prefix (R104 TPL-21), whether the harnesses of a kind take
+    a box connector alone (R141) and the own fields of the block and interface types (R48). A rename
     or a removal goes through the block diagram, the sidecars and the kind folders of the
     project folder."""
     from dataclasses import replace
@@ -329,6 +350,8 @@ def cmd_types(args: argparse.Namespace) -> int:
         plan = _types_code(config_dir, args)
     elif args.action in ("joint-prefix", "splice-prefix"):
         plan = _types_joint_prefix(config_dir, args)
+    elif args.action == "kind-alone":
+        plan = _types_kind_alone(config_dir, args)
     elif args.action == "field":
         plan = _types_field(config_dir, args)
     elif args.action == "field-rename":
@@ -467,6 +490,12 @@ def add_types_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
         "'BK BN RD WHBK'",
     )
     q.add_argument("--source", metavar="TEXT", help="a pigtail colour code: where it comes from")
+    q.add_argument(
+        "--alone-on-box",
+        action="store_true",
+        help="a harness kind whose harnesses take a box connector alone (two of them on one box "
+        "connector give box-connector-shared)",
+    )
     writing(q)
     q = acts.add_parser(
         "picture",
@@ -532,6 +561,15 @@ def add_types_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
         "prefix",
         help="the prefix, such as SP (a letter first, no digit at the end); S is the shipped one",
     )
+    writing(q)
+    q = acts.add_parser(
+        "kind-alone",
+        help="say whether the harnesses of a kind take a box connector alone: two harnesses of "
+        "such a kind on one box connector give the warning box-connector-shared (default: yes "
+        "for a model, no for another kind)",
+    )
+    q.add_argument("key", metavar="KIND", help="the harness kind (its name in the files)")
+    q.add_argument("alone", choices=("yes", "no"), help="yes: counted; no: not counted")
     writing(q)
     typed = ("block_types", "interface_types")
     q = acts.add_parser(

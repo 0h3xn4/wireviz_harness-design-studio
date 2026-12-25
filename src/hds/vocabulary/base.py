@@ -44,7 +44,11 @@ INTERFACE_TYPE_KEYS = ("name", "colour", "width", "dashes", "fields", "lines", "
 FIELD_KEYS = ("name", "unit", "kind", "sum")  # one own field of a block or interface type (R48)
 TEXT, NUMBER = "text", "number"
 FIELD_KINDS = (TEXT, NUMBER)
-NAMED_KEYS = ("name", "hidden")
+# Whether the harnesses of a kind take a box connector alone (roadmap R141, HF5-28): two of the
+# kind on one box connector give `box-connector-shared`. Default: a model does, another kind not.
+ALONE_ON_BOX = "alone_on_box"
+NAMED_KEYS = ("name", "hidden")  # a model
+KIND_KEYS = (*NAMED_KEYS, ALONE_ON_BOX)  # a harness kind
 TERMINATION_KEYS = ("name", "crimped", "hidden")
 COLOUR_CODE_KEYS = ("name", "colours", "source", "hidden")  # a pigtail colour code (R94)
 # A WireViz colour code: one or more colours of two capital letters (`BK`, `WHBKBN`).
@@ -148,12 +152,16 @@ class InterfaceType:
 
 @dataclass(frozen=True)
 class Named:
-    """A model or a harness kind: the value of the file and the text a person reads."""
+    """A model or a harness kind: the value of the file and the text a person reads.
+    `alone_on_box` (roadmap R141, a harness kind only) is the team's word on whether its
+    harnesses take a box connector alone (None: not said, the default holds;
+    `Types.alone_on_box`)."""
 
     key: str
     name: str
     hidden: bool = False
     shipped: bool = False
+    alone_on_box: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -350,6 +358,19 @@ class Types:
     def kind(self, key: str) -> Named | None:
         return next((k for k in self.harness_kinds if k.key == key), None)
 
+    def alone_on_box(self, kind: str | None) -> bool:
+        """Whether harnesses of the kind `kind` take a box connector alone (roadmap R141), so
+        that two of them on one box connector give `box-connector-shared`: as the entry of the
+        kind under `harness_kinds` says, else true for a model (`FM`, `EM`, a model of
+        `config/types.json`) and false for another kind (a test harness such as `TVAC`) and for
+        no kind."""
+        if kind is None:
+            return False
+        own = next((k for k in self.own_kinds if k.key == kind), None)
+        if own is not None and own.alone_on_box is not None:
+            return own.alone_on_box
+        return self.model(kind) is not None
+
     def kind_keys(self) -> tuple[str, ...]:
         return tuple(k.key for k in self.harness_kinds)
 
@@ -497,12 +518,16 @@ def _own_line(t: InterfaceType, base: InterfaceType | None) -> dict[str, Any] | 
     return e if e or base is None else None
 
 
-def _own_named(n: Named, base: Named | None) -> dict[str, Any] | None:
+def _own_named(n: Named, base: Named | None, alone: bool | None = None) -> dict[str, Any] | None:
+    """The entry of a model or harness kind; `alone`: its `alone_on_box` to write (None: none,
+    as it is the default)."""
     e: dict[str, Any] = {}
     if n.name != (base.name if base else n.key):
         e["name"] = n.name
     if n.hidden:
         e["hidden"] = True
+    if alone is not None:
+        e[ALONE_ON_BOX] = alone
     return e if e or base is None else None
 
 
@@ -556,7 +581,11 @@ def own_entries(types: Types) -> dict[str, Any]:
             sections["interface_types"][it.key] = e
     ship_k = {n.key: n for n in SHIPPED_KINDS}
     for n in types.own_kinds:
-        if (e := _own_named(n, ship_k.get(n.key))) is not None:
+        # written when it differs from the default: true for a model, false else (R141)
+        alone = n.alone_on_box
+        if alone is not None and alone == (types.model(n.key) is not None):
+            alone = None
+        if (e := _own_named(n, ship_k.get(n.key), alone)) is not None:
             sections["harness_kinds"][n.key] = e
     ship_t = {t.key: t for t in SHIPPED_TERMINATIONS}
     for term in types.terminations:
