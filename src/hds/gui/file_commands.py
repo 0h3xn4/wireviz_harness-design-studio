@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 
 from hds import project_rename
 from hds.adapter import HarnessError, ToolFormatError, config_for
-from hds.block_harness import name_series, next_names, taken_names
+from hds.block_harness import folder_kinds, name_series, next_harness_name, taken_names
 from hds.block_tie import KEY as TIE_KEY
 from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.config import (
@@ -350,16 +350,15 @@ class FileCommands(WindowBase):
 
     def proposed_name(self) -> str:
         """The file name that Save offers a new harness: the next free number of the series of
-        the folder (W208 after W207, as New harnesses… names them), else `harness.yml`
-        (HF5-19)."""
+        the harnesses of its kind in the folder, of all of them when none has the kind (W108
+        after the Flatsat harnesses W101 to W107), as New harnesses… names them (HF5-19,
+        DOCS-66), else `harness.yml`."""
         folder = self.start_folder()
-        try:
-            stems = [p.name[: -len(p.suffix)] for p in folder.glob("*.yml") if p.is_file()]
-        except OSError:
+        names = folder_kinds(folder)
+        if name_series(list(names)) is None:
             return S.DEFAULT_FILE_NAME
-        if name_series(stems) is None:
-            return S.DEFAULT_FILE_NAME
-        return next_names(stems, taken_names(folder), 1)[0] + ".yml"
+        kind = self.store.doc.meta.harness.kind
+        return next_harness_name(names, kind, taken_names(folder)) + ".yml"
 
     def start_folder(self) -> Path:
         """Where the Open and Save dialogs start: the folder of the open harness, of the links
