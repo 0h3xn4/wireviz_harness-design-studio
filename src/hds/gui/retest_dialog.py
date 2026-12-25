@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
+from hds.gui.a11y import field_help, tab_readable
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, _button_row, note_label
 from hds.gui.icons import icon
@@ -51,12 +52,19 @@ class RetestDialog(Dialog):
         self.found: Any = None  # the last `hds.ods.Retest`
         self.written: Path | None = None
         self._filled_for: Path | None = None
-        self.box.addWidget(note_label(S.RETEST_TEXT))
-        row = QHBoxLayout()
+        self.box.addWidget(note_label(S.RETEST_TEXT))  # one sentence; the rest is on the field
+        # the field and Choose in a box of their own (no frame): NVDA reads every line of a
+        # dialog that is no field label as its dialog text, again on some Tab moves, but leaves
+        # out a line right after such a box, so the outcome line is not read again and again
+        # (A11Y-84, as A11YWIN-09); it is a Tab stop of its own instead
+        plan_row = QWidget()
+        row = QHBoxLayout(plan_row)
+        row.setContentsMargins(0, 0, 0, 0)
         self.plan = QLineEdit()
         self.plan.setPlaceholderText(S.RETEST_PLAN_HINT)
         self.plan.setAccessibleName(S.RETEST_PLAN)
         self.plan.setMinimumWidth(self.plan.fontMetrics().averageCharWidth() * 50)
+        field_help(self.plan, S.RETEST_PLAN_HELP)
         self.plan.editingFinished.connect(self.compare)
         self.choose = QPushButton(icon("open"), S.CHOOSE)
         self.choose.setAccessibleDescription(S.RETEST_PLAN)
@@ -64,8 +72,8 @@ class RetestDialog(Dialog):
         self.choose.clicked.connect(self.choose_plan)
         row.addWidget(self.plan, 1)
         row.addWidget(self.choose)
-        self.box.addLayout(row)
-        self.outcome = note_label()
+        self.box.addWidget(plan_row)
+        self.outcome = tab_readable(note_label())
         self.box.addWidget(self.outcome)
         self.summary = QPlainTextEdit()
         self.summary.setReadOnly(True)

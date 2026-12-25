@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -317,12 +318,24 @@ def _summary_notes(rows: Sequence[DevicePin]) -> str:
     return text
 
 
-def device_pins_title(device: str, folder: str, shown: int, total: int, text: str = "") -> str:
+def device_pins_file_name(device: str, text: str = "", suffix: str = ".ods") -> str:
+    """The file name that Export… suggests: `OBC-pins.ods`, or with the filter of the window
+    `OBC-J4-pins.ods`, so that a filtered list is not taken for the whole pin-out (CHKF-10)."""
+    part = re.sub(r"[^\w.+-]+", "_", text.strip()).strip("_.")
+    return f"{device}-{part}-pins{suffix}" if part else f"{device}-pins{suffix}"
+
+
+def device_pins_title(
+    device: str, folder: str, shown: int, total: int, text: str = "", connector: str = ""
+) -> str:
     """The title line of the file of the pins of a device (R171): `Pins of OBC (flatsat): all
     66 rows`, or with the filter of the window `Pins of OBC (flatsat): 12 of 66 rows, only those
     with "J4" (the filter of the window)`, so that a filtered list is never taken for the whole
-    pin-out."""
+    pin-out. With `connector` (a filter that names one connector of the device, R175 CHKF-14):
+    `Pins of OBC (flatsat): 9 of 66 rows, only the connector J1`."""
     head = f"Pins of {device} ({folder}): "
+    if connector:
+        return head + f"{shown} of {total} rows, only the connector {connector}"
     if not text.strip():
         return head + f"all {total} row{'' if total == 1 else 's'}"
     return head + (
@@ -330,12 +343,12 @@ def device_pins_title(device: str, folder: str, shown: int, total: int, text: st
     )
 
 
-def device_pins_text(rows: Sequence[DevicePin], title: str, delimiter: str = "\t") -> str:
-    """The rows as TSV (or CSV with `delimiter=","`): the title line, the heading row, then one
-    line per row (`EXPORT_COLUMNS`)."""
+def device_pins_text(rows: Sequence[DevicePin], delimiter: str = "\t") -> str:
+    """The rows as TSV (or CSV with `delimiter=","`): the heading row, then one line per row
+    (`EXPORT_COLUMNS`). No title line: a tool that reads the first row as the headings gets
+    them (CHKF-10); the file name and the outcome line name the filter."""
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=delimiter, lineterminator="\n")
-    w.writerow((title,))
     w.writerow(EXPORT_COLUMNS)
     for r in rows:
         w.writerow(r.export_cells())
@@ -353,7 +366,8 @@ def device_pins_ods(rows: Sequence[DevicePin], title: str, device: str) -> bytes
 
 
 def write_device_pins(rows: Sequence[DevicePin], title: str, device: str, path: str | Path) -> Path:
-    """Write the rows to `path` (`.ods`, `.csv` or `.tsv`). Returns the path."""
+    """Write the rows to `path` (`.ods`, `.csv` or `.tsv`; `title` goes above the heading row
+    of the `.ods` only). Returns the path."""
     p = Path(path)
     suffix = p.suffix.lower()
     if suffix not in EXPORT_SUFFIXES:
@@ -362,7 +376,7 @@ def write_device_pins(rows: Sequence[DevicePin], title: str, device: str, path: 
     if suffix == ".ods":
         atomic_write_bytes(p, device_pins_ods(rows, title, device), backup=False)
     else:
-        text = device_pins_text(rows, title, "\t" if suffix == ".tsv" else ",")
+        text = device_pins_text(rows, "\t" if suffix == ".tsv" else ",")
         atomic_write(p, text, backup=False)
     return p
 
@@ -452,6 +466,7 @@ __all__ = [
     "device_pins",
     "device_pins_ods",
     "device_pins_summary",
+    "device_pins_file_name",
     "device_pins_text",
     "device_pins_title",
     "pin_rows_of",

@@ -55,7 +55,7 @@ from hds.gui import strings as S
 from hds.meta import Change, HarnessMeta, Meta, MetaError, meta_from_text, meta_path_for
 from hds.pigtail import Applied, apply_pigtail, fill_wires
 from hds.vocabulary import SHIPPED, Types
-from hds.yaml_words import MisreadWord, quoted
+from hds.yaml_words import MisreadWord, quote_conflicts, quoted
 from hds.yaml_writer import DocError, HarnessDoc, Wire
 
 T = TypeVar("T")
@@ -462,7 +462,8 @@ class DocStore(QObject):
         if self._read_only and p == self._path:
             raise DocError(S.FILE_READ_ONLY.format(name=p.name))
         replaced = p != self._path and p.is_file()
-        self._doc.save(p)
+        numbers = {f.name for f in self.types().harness_fields if f.number}
+        self._doc.save(p, self._kept_words(p), numbers)
         self.drop_autosave()  # the copy of the old name (Save as)
         self._path = p
         self._note_disk()
@@ -475,12 +476,23 @@ class DocStore(QObject):
         self.path_changed.emit()
         return p
 
+    def _kept_words(self, path: Path) -> tuple[MisreadWord, ...]:
+        """The words of the files read last that YAML reads as something else, named for the
+        files of `path` (a Save as): a save writes each as the file wrote it, in quotes, where
+        the value is still the one read (CHKF-04: Not now, then a save, lost a contact `NO`)."""
+        if self._path is None or not self.yaml_words:
+            return ()
+        before, after = self._files(self._path), self._files(path)
+        names = {b.name: a.name for b, a in zip(before, after, strict=True)}
+        return tuple(replace(w, file=names.get(w.file, w.file)) for w in self.yaml_words)
+
     def _note_words(self) -> None:
         """Note the words of the files on disk that YAML reads as something else."""
         assert self._path is not None
         yml, mp = self._files(self._path)
         try:
-            self.yaml_words = file_words(yml, yml.read_bytes().decode("utf-8"), mp)
+            text = yml.read_bytes().decode("utf-8")
+            self.yaml_words = file_words(yml, text, mp, self.types())
         except (OSError, UnicodeDecodeError):
             self.yaml_words = ()
 
@@ -500,6 +512,10 @@ class DocStore(QObject):
             if own:
                 before[path] = path.read_bytes().decode("utf-8")  # its line ends stay
                 writes[path] = quoted(before[path], own)
+        if files[0] in before:  # a pin that a connection names as read (CHKF-05): say so
+            why = quote_conflicts(before[files[0]], self.yaml_words)
+            if why:
+                raise DocError(S.QUOTE_CONFLICT.format(why="; ".join(why)))
         try:
             write_files(writes)
         except PairError as exc:
