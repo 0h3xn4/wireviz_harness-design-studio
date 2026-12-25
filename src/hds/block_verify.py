@@ -1093,15 +1093,28 @@ def _state_text(states: Sequence[ModelState], several: bool) -> str:
     return "; ".join(parts)
 
 
-def built_text(planned: Planned | None) -> str:
+def built_text(planned: Planned | None, unknown: str = "") -> str:
     """Who builds the planned interface, per model, in one cell (the boundary list, R170):
     `FM W101; EM not built yet`, `W301` for a link to an EGSE, GSE or facility block, `no model
-    in common` when its blocks share no model."""
+    in common` when its blocks share no model. `unknown`: the text of a model that is not done
+    while a harness of the folder cannot be read (CHKF-16: that harness could build it), as in
+    `Flatsat W107; EM not known (W103.yml cannot be read)`; "" (the default) says what the
+    harnesses read build."""
     if planned is None:
-        return "not built yet"
+        return unknown or "not built yet"
     if not planned.states:
         return "no model in common"
-    return _state_text(planned.states, True)
+    if not unknown:
+        return _state_text(planned.states, True)
+    parts = [
+        _state_text((st,), True) if st.state == DONE else _model_text(st.model, unknown)
+        for st in planned.states
+    ]
+    return "; ".join(parts)
+
+
+def _model_text(model: str, what: str) -> str:
+    return what if model == ANY else f"{model} {what}"
 
 
 def link_status(

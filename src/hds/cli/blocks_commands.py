@@ -167,7 +167,7 @@ def _blocks_list(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
         if Path(args.export).suffix.lower() == ".ods":
             more, why = folder_sheets(folder, diagram)
         if why and more:
-            _out(f"notice: Built by of the sheets Boundary is not known: {why}.")
+            _out(f"notice: Built by of the sheets Boundary may say not known: {why}.")
         _out(f"wrote {write_list(diagram, args.export, more)}")
     else:
         sys.stdout.write(list_json(diagram) if args.json else list_text(diagram))
@@ -179,9 +179,9 @@ def _blocks_boundary(folder: Path, diagram: Any, args: argparse.Namespace) -> in
     subsystem NAME, with who builds them; a name that is no subsystem gives code 2."""
     from hds.block_boundary import boundary, folder_verification
 
-    verification, why = folder_verification(folder, diagram)
+    verification, why, unread = folder_verification(folder, diagram)
     try:
-        found = boundary(diagram, args.boundary, verification, why)
+        found = boundary(diagram, args.boundary, verification, why, unread)
     except ValueError as exc:
         raise UsageError(f"--boundary {exc}") from exc
     if args.export:

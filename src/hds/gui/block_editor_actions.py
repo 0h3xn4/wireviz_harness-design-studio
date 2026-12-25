@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds import block_edit
-from hds.block_boundary import boundary_sheets
+from hds.block_boundary import folder_sheets
 from hds.block_highlight import changes_slug, highlight_slug
 from hds.block_import import ListImport, plan_import, read_list
 from hds.block_outputs import (
@@ -843,7 +843,7 @@ class EditorActions(DiagramFileCommands):
         if target.suffix.lower() not in (".ods", ".csv", ".txt", ".json"):
             target = target.with_suffix(".ods")
         try:
-            more = boundary_sheets(self.diagram, self.harness_verification())  # R170
+            more, _ = folder_sheets(self.folder, self.diagram)  # R170, CHKF-16
             out = write_list(self.diagram, target, more)
         except OSError as exc:
             self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))

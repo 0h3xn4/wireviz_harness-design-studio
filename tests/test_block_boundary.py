@@ -23,9 +23,7 @@ from hds import cli
 from hds.block_boundary import (
     BOUNDARY_COLUMNS,
     BOUNDARY_FORMAT,
-    FROM_INSIDE,
     NOT_KNOWN,
-    TO_INSIDE,
     boundaries,
     boundary,
     boundary_sheets,
@@ -142,7 +140,7 @@ def test_the_rows_name_both_sides_and_who_builds_them(
     assert first["ID"] == "IF-5" and first["Interface type"] == "power"
     assert first["Inside block"] == "CAMERA" and first["Inside at"] == "Flatsat table > Payload"
     assert first["Outside block"] == "PCDU" and first["Outside at"] == "Flatsat table > Power"
-    assert first["Drawn"] == TO_INSIDE  # drawn from the PCDU into the payload
+    assert first["Link drawn from"] == "PCDU"  # drawn from the PCDU into the payload
     assert first["Lines"] == ", ".join(d.types.interface_lines("power"))
     assert first["Requirements"] == "REQ-FS-010"
     assert first["Built by"] == "Flatsat W103"
@@ -160,7 +158,7 @@ def test_drawn_and_top_level_in_a_nested_diagram(nested: Path) -> None:
     got = boundary(d, "optics")  # the case of letters does not matter
     assert got.subsystem == "Optics"
     rows = {r[0]: dict(zip(got.columns(), r, strict=True)) for r in got.rows()}
-    assert rows["IF-2"]["Drawn"] == FROM_INSIDE and rows["IF-3"]["Drawn"] == TO_INSIDE
+    assert rows["IF-2"]["Link drawn from"] == "CAM" and rows["IF-3"]["Link drawn from"] == "PDU"
     assert rows["IF-5"]["Outside at"] == "top level"
     assert rows["IF-3"]["Built by"] == NOT_KNOWN  # the harnesses were not checked
     assert "Built by: not known (the harnesses were not checked)" in got.text()
@@ -179,7 +177,7 @@ def test_blocks_list_boundary_prints_text_and_json(
     said = capsys.readouterr().out
     assert said.splitlines()[0].startswith("Boundary of Payload (in Flatsat table): 2 of 16")
     assert "  IF-5  CAMERA (inside) - PCDU (Flatsat table > Power): " in said
-    assert "drawn to inside" in said and "built by Flatsat W103" in said
+    assert "link drawn from PCDU" in said and "built by Flatsat W103" in said
     assert cli.main(["blocks", "list", str(project), "--boundary", "payload", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["format"] == BOUNDARY_FORMAT and data["version"] == 1
@@ -247,21 +245,25 @@ def test_built_by_is_not_known_while_a_harness_cannot_be_read(
 ) -> None:
     (project / "W999.yml").write_text("connectors: [this is not a harness\n", encoding="utf-8")
     d = load_blocks(project / FILE_NAME)
-    verification, why = folder_verification(project, d)
-    assert verification is None and why.startswith("a harness cannot be read")
-    assert cli.main(["blocks", "list", str(project), "--boundary", "Payload", "--json"]) == 0
+    verification, why, unread = folder_verification(project, d)
+    assert verification is not None and unread == ("W999.yml",)  # the others are read (CHKF-16)
+    assert why.startswith("a harness cannot be read")
+    assert cli.main(["blocks", "list", str(project), "--boundary", "Power", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
-    assert data["built_by_known"] is False and data["links"][0]["built_by"] is None
+    assert data["unread"] == ["W999.yml"]
+    # the harnesses read build every link of Power: W999 leaves nothing open
+    assert data["built_by_known"] is True and all(x["built_by_known"] for x in data["links"])
     target = project / "list.ods"
     assert cli.main(["blocks", "list", str(project), "--export", str(target)]) == 0
-    assert "notice: Built by of the sheets Boundary is not known" in capsys.readouterr().out
-    assert any(NOT_KNOWN in cells for _n, cells in ods_rows(target, "Boundary Payload"))
+    assert "notice: Built by of the sheets Boundary may say not known" in capsys.readouterr().out
+    rows = [cells for _n, cells in ods_rows(target, "Boundary Power")]
+    assert not any(any(NOT_KNOWN in c for c in cells) for cells in rows)
 
 
 def test_a_folder_without_harnesses_builds_nothing_yet(nested: Path) -> None:
     d = load_blocks(nested / FILE_NAME)
-    verification, why = folder_verification(nested, d)
-    assert verification is not None and why == ""
+    verification, why, unread = folder_verification(nested, d)
+    assert verification is not None and why == "" and unread == ()
     got = boundary(d, "Payload", verification, why)
     assert {r[0]: r[10] for r in got.rows()}["IF-1"] == "FM not built yet"
 

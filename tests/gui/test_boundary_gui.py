@@ -41,6 +41,12 @@ def _editor(window: MainWindow, folder: Path) -> BlockEditor:
     return editor
 
 
+def _frame_pen(editor: BlockEditor, name: str) -> float:
+    """The pen width of the frame of the subsystem `name` on the canvas."""
+    frame = editor.canvas._items[item_key("subsystem", name)][0]
+    return float(frame.pen().widthF())  # type: ignore[attr-defined]
+
+
 # ---- R-BOUND-08: Highlight > Across the boundary of… ------------------------------------------
 def test_the_menu_asks_for_the_subsystem_and_lights_its_boundary(
     qapp: QApplication, project: Path, monkeypatch: pytest.MonkeyPatch
@@ -68,10 +74,13 @@ def test_the_menu_asks_for_the_subsystem_and_lights_its_boundary(
         kind, name = key.split(":")
         assert not editor.canvas.is_faint(item_key(kind, name)), key
     assert editor.canvas.is_faint(item_key("interface", "IF-1"))
+    assert _frame_pen(editor, "Payload") == 3.0  # the boundary frame is marked (CHKF-18)
+    assert _frame_pen(editor, "Avionics") == 1.0
     editor.highlight_menu.aboutToShow.emit()
     assert act.isChecked()
     editor.set_highlight(None)
     assert not editor.canvas.is_faint(item_key("interface", "IF-1"))
+    assert _frame_pen(editor, "Payload") == 1.0
     assert (project / FILE_NAME).read_bytes() == before  # a view only
     window.close()
 

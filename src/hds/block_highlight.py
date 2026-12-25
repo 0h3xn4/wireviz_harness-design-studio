@@ -566,4 +566,5 @@ def faint_of(got: Lit, line: str, what: str, highlight: Highlight | None = None)
     legend = FAINT_LEGEND
     if highlight.kind == CHANGED:
         legend = FAINT_CHANGED_LEGEND.format(rev=highlight.rev)
-    return Faint(got.keys, line, what, legend, highlight.kind in FROM_HARNESSES)
+    boundary = highlight.subsystem if highlight.kind == BOUNDARY else ""  # CHKF-18
+    return Faint(got.keys, line, what, legend, highlight.kind in FROM_HARNESSES, boundary)

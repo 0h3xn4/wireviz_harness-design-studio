@@ -50,7 +50,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hds.adapter import HarnessView
-from hds.block_boundary import SHEET_PREFIX, boundaries, boundary_summary
+from hds.block_boundary import SHEET_PREFIX, boundaries, boundary_sheets, boundary_summary
 from hds.block_outputs import field_sheets
 from hds.block_verify import Verification, link_lines, verify
 from hds.blocks import FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
@@ -225,7 +225,7 @@ class ProjectReport:
                     table_sheet(title, "Diagram findings", FINDING_COLUMNS, rows, FINDING_WIDTHS)
                 )
             if self.diagram is not None:  # the ICD of each subsystem (R170)
-                out += [b.sheet(title) for b in boundaries(self.diagram, self.verification)]
+                out += boundary_sheets(self.diagram, self.verification, title=title)
         if self.diagram is not None:
             out += field_sheets(self.diagram, title)
         names = {s.name for s in out}

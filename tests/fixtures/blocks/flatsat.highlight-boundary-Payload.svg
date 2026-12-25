@@ -9,8 +9,8 @@
 <text x="56" y="133" font-size="12" fill="#4a5263" text-anchor="start" dominant-baseline="central" font-weight="bold">Power</text>
 <rect x="324" y="410" width="560" height="170" rx="8" fill="#eceff3" stroke="#8a94a6" stroke-width="1"/>
 <text x="336" y="423" font-size="12" fill="#4a5263" text-anchor="start" dominant-baseline="central" font-weight="bold">Avionics</text>
-<rect x="924" y="410" width="320" height="170" rx="8" fill="#eceff3" stroke="#8a94a6" stroke-width="1"/>
-<text x="936" y="423" font-size="12" fill="#4a5263" text-anchor="start" dominant-baseline="central" font-weight="bold">Payload</text>
+<rect x="924" y="410" width="320" height="170" rx="8" fill="#eceff3" stroke="#1e5eea" stroke-width="3"/>
+<text x="936" y="423" font-size="12" fill="#1e5eea" text-anchor="start" dominant-baseline="central" font-weight="bold">Payload</text>
 <rect x="24" y="680" width="1240" height="170" rx="8" fill="#fbfcfd" stroke="#d0d4db" stroke-width="1"/>
 <text x="36" y="693" font-size="12" fill="#848995" text-anchor="start" dominant-baseline="central" font-weight="bold">EGSE bench</text>
 <polyline points="219,365 799,365 799,470" fill="none" stroke="#e6b0aa" stroke-width="3.5"/>

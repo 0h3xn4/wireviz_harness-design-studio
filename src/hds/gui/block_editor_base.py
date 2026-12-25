@@ -77,6 +77,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas
 from hds.gui.block_canvas_items import kind_of, name_of
 from hds.gui.block_highlight import (
+    BOUNDARY,
     CHANGED,
     FROM_HARNESSES,
     Highlight,
@@ -446,8 +447,10 @@ class EditorBase(QWidget):
         self.change_marks = None
         self.lit_items = self._lit()
         keys = None if self.lit_items is None else self.lit_items.keys
+        hl = self.highlight
+        boundary = hl.subsystem if hl is not None and hl.kind == BOUNDARY else ""  # CHKF-18
         self.canvas.show_diagram(
-            diagram, selected, self.status, self.ports(), keys, self.change_marks
+            diagram, selected, self.status, self.ports(), keys, self.change_marks, boundary
         )
         self._selection()
         self._update_head()

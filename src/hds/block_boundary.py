@@ -31,13 +31,12 @@ from typing import Any
 from hds.block_outputs import field_cells, list_title, reqs_text
 from hds.block_verify import Verification, built_text, verify
 from hds.blocks import FILE_NAME, Diagram, Interface, fields_to_dict, value_text
-from hds.connection_list import ProjectError, load_views
+from hds.connection_list import readable_views
 from hds.files import atomic_write, atomic_write_bytes
 from hds.ods import Sheet, table_sheet, tables_ods
 
 BOUNDARY_FORMAT = "hds-blocks-boundary"  # the `format` of the JSON list
 BOUNDARY_VERSION = 1
-FROM_INSIDE, TO_INSIDE = "from inside", "to inside"  # how the line is drawn
 NOT_KNOWN = "not known"  # Built by while the harnesses cannot be checked
 SHEET_PREFIX = "Boundary "
 BOUNDARY_COLUMNS = (
@@ -48,7 +47,7 @@ BOUNDARY_COLUMNS = (
     "Inside at",
     "Outside block",
     "Outside at",
-    "Drawn",
+    "Link drawn from",
     "Lines",
     "Requirements",
     "Built by",
@@ -63,29 +62,40 @@ BOUNDARY_SUFFIXES = (".txt", ".csv", ".ods", ".json")
 @dataclass(frozen=True)
 class BoundaryLink:
     """One link across the boundary: the interface, its block inside and its block outside,
-    and who builds it (`built_text`; `NOT_KNOWN` while the harnesses cannot be checked)."""
+    and who builds it (`built_text`; `NOT_KNOWN` while the harnesses cannot be checked).
+    `known`: *Built by* holds no `NOT_KNOWN` (CHKF-16: one unreadable harness leaves the links
+    that the others build known)."""
 
     interface: Interface
     inside: str
     outside: str
     built: str
+    known: bool = True
 
     @property
-    def drawn(self) -> str:
-        """`FROM_INSIDE` when the line is drawn from the block inside (its `from`), else
-        `TO_INSIDE` (a power link drawn from the PCDU outside into the payload)."""
-        return FROM_INSIDE if self.interface.from_block == self.inside else TO_INSIDE
+    def drawn_from(self) -> str:
+        """The block that the line is drawn from (its `from` in the file; CHKF-17: a block name,
+        not "inside", which a reader of an ICD could take as a signal or power direction)."""
+        return self.interface.from_block
 
 
 @dataclass(frozen=True)
 class Boundary:
     """The links that cross the boundary of the subsystem `subsystem` of `diagram`, in the
-    order of the file. `why`: why *Built by* is not known ("" when it is)."""
+    order of the file. `why`: why *Built by* is not known ("" when it is), for every link, or
+    for some when `unread` names the harnesses of the folder that cannot be read (CHKF-16)."""
 
     diagram: Diagram
     subsystem: str
     links: tuple[BoundaryLink, ...]
     why: str = ""
+    unread: tuple[str, ...] = ()
+
+    @property
+    def known(self) -> bool:
+        """*Built by* is known for every link: the harnesses were checked, and none that
+        cannot be read could build a link that the others leave open (CHKF-16)."""
+        return (not self.why or bool(self.unread)) and all(b.known for b in self.links)
 
     @property
     def inside(self) -> tuple[str, ...]:
@@ -113,7 +123,7 @@ class Boundary:
                 self.where(b.inside),
                 b.outside,
                 self.where(b.outside),
-                b.drawn,
+                b.drawn_from,
                 ", ".join(d.types.interface_lines(b.interface.type)),
                 reqs_text(b.interface.reqs),
                 b.built,
@@ -138,16 +148,19 @@ class Boundary:
 
     def text(self) -> str:
         """The list as text: the summary, then one line per link (`IF-5  CAMERA (inside) -
-        PCDU (Flatsat table > Power): Camera power (power; drawn to inside; ...)`)."""
+        PCDU (Flatsat table > Power): Camera power (power; link drawn from PCDU; ...)`)."""
         out = [self.summary()]
-        if self.why:
+        if self.why and self.unread:
+            files = _names(self.unread)
+            out.append(f"Built by: {NOT_KNOWN} where {files} could build the link ({self.why})")
+        elif self.why:
             out.append(f"Built by: {NOT_KNOWN} ({self.why})")
         if not self.links:
             out.append(f"No link crosses the boundary of {self.subsystem}.")
         units = {f.name: f.unit for f in self.diagram.field_columns("interface")}
         for b in self.links:
             i = b.interface
-            parts = [i.type, f"drawn {b.drawn}"]
+            parts = [i.type, f"link drawn from {b.drawn_from}"]
             lines = self.diagram.types.interface_lines(i.type)
             if lines:
                 parts.append(f"lines {', '.join(lines)}")
@@ -168,15 +181,20 @@ class Boundary:
         w.writerows(self.rows())
         return buf.getvalue()
 
-    def sheet(self, title: str) -> Sheet:
-        """The sheet *Boundary NAME* (`sheet_name`)."""
+    def sheet(self, title: str, name: str = "") -> Sheet:
+        """The sheet *Boundary NAME* (`name`, default `sheet_name`). When the sheet name does
+        not show the subsystem as it is (a sign a spreadsheet refuses, or `(2)` after a name
+        that another subsystem already gave, CHKF-15), the page header names it in full."""
+        name = name or sheet_name(self.subsystem)
+        if name != SHEET_PREFIX + self.subsystem:
+            title = f"{title}: boundary of {self.subsystem}"
         cols = self.columns()
         widths = (*BOUNDARY_WIDTHS, *(FIELD_WIDTH,) * (len(cols) - len(BOUNDARY_COLUMNS)))
-        return table_sheet(title, sheet_name(self.subsystem), cols, self.rows(), widths)
+        return table_sheet(title, name, cols, self.rows(), widths)
 
     def ods(self) -> bytes:
         title = f"{list_title(self.diagram)}: boundary of {self.subsystem}"
-        return tables_ods(title, [self.sheet(title)])
+        return tables_ods(title, [self.sheet(title, SHEET_PREFIX + self.subsystem)])
 
     def data(self) -> dict[str, Any]:
         """The list as data for JSON (`BOUNDARY_FORMAT`; `docs/BLOCKS_FORMAT.md`)."""
@@ -187,7 +205,8 @@ class Boundary:
             "subsystem": self.subsystem,
             "path": list(self.diagram.path(self.subsystem)),
             "inside": list(self.inside),
-            "built_by_known": not self.why,
+            "built_by_known": self.known,
+            "unread": list(self.unread),
             "links": [
                 {
                     "id": b.interface.id,
@@ -197,12 +216,13 @@ class Boundary:
                     "inside_path": list(self.diagram.path(b.inside)),
                     "outside": b.outside,
                     "outside_path": list(self.diagram.path(b.outside)),
-                    "drawn": b.drawn,
+                    "drawn_from": b.drawn_from,
                     "lines": list(self.diagram.types.interface_lines(b.interface.type)),
                     "reqs": list(b.interface.reqs),
                     "fields": fields_to_dict(b.interface.fields),
                     "notes": b.interface.notes,
-                    "built_by": None if self.why else b.built,
+                    "built_by": b.built if b.known or self.unread else None,
+                    "built_by_known": b.known,
                 }
                 for b in self.links
             ],
@@ -230,11 +250,15 @@ class Boundary:
 
 def subsystem_key(word: str, subsystems: Sequence[str]) -> str | None:
     """The subsystem of `subsystems` that `word` names: its name, else its name in another case
-    of letters; None for none."""
+    of letters; None for none. Raises ValueError when `word` is not a name as it is and two
+    subsystems differ from it only in case (`Power`, `power`; CHKF-15), with both names."""
     if word in subsystems:
         return word
     folded = word.casefold()
-    return next((s for s in subsystems if s.casefold() == folded), None)
+    twins = [s for s in subsystems if s.casefold() == folded]
+    if len(twins) > 1:
+        raise ValueError(f"{word}: {' and '.join(twins)} differ only in case: give the exact name.")
+    return twins[0] if twins else None
 
 
 def crossing(diagram: Diagram, subsystem: str) -> tuple[Interface, ...]:
@@ -247,72 +271,100 @@ def crossing(diagram: Diagram, subsystem: str) -> tuple[Interface, ...]:
 
 
 def boundary(
-    diagram: Diagram, subsystem: str, verification: Verification | None = None, why: str = ""
+    diagram: Diagram,
+    subsystem: str,
+    verification: Verification | None = None,
+    why: str = "",
+    unread: Sequence[str] = (),
 ) -> Boundary:
     """The boundary of `subsystem` (see the module); *Built by* from `verification` (the
     harnesses of the folder against `diagram`), or `NOT_KNOWN` without it (`why` says why).
+    `unread`: the harnesses of the folder that cannot be read (`folder_verification`): a model
+    of a link that the others do not build is `NOT_KNOWN` then, as one of them could build it.
     `subsystem` may differ from the name in the case of letters. Raises ValueError for a name
-    that is no subsystem of `diagram`, with the subsystems."""
+    that is no subsystem of `diagram`, with the subsystems, or that two of them share but for
+    the case of letters."""
     subsystem = subsystem_key(subsystem.strip(), [s.name for s in diagram.subsystems]) or subsystem
     if diagram.subsystem(subsystem) is None:
-        known = ", ".join(s.name for s in diagram.subsystems) or "none"
+        names = ", ".join(s.name for s in diagram.subsystems) or "none"
         raise ValueError(
-            f"{subsystem}: {FILE_NAME} has no subsystem of that name (its subsystems: {known})."
+            f"{subsystem}: {FILE_NAME} has no subsystem of that name (its subsystems: {names})."
         )
     if verification is None and not why:
         why = "the harnesses were not checked"
+    unknown = f"{NOT_KNOWN} ({_names(unread)} cannot be read)" if unread else ""
     held = set(diagram.inside(subsystem))
     links = []
     for i in crossing(diagram, subsystem):
         inside, outside = (
             (i.from_block, i.to_block) if i.from_block in held else (i.to_block, i.from_block)
         )
-        built = NOT_KNOWN if verification is None else built_text(verification.planned_of(i.id))
-        links.append(BoundaryLink(i, inside, outside, built))
-    return Boundary(diagram, subsystem, tuple(links), "" if verification is not None else why)
+        built = NOT_KNOWN
+        if verification is not None:
+            built = built_text(verification.planned_of(i.id), unknown)
+        known = verification is not None and not (unknown and unknown in built)
+        links.append(BoundaryLink(i, inside, outside, built, known))
+    if verification is None:
+        return Boundary(diagram, subsystem, tuple(links), why)
+    return Boundary(diagram, subsystem, tuple(links), why if unread else "", tuple(unread))
 
 
 def boundaries(
-    diagram: Diagram, verification: Verification | None = None, why: str = ""
+    diagram: Diagram,
+    verification: Verification | None = None,
+    why: str = "",
+    unread: Sequence[str] = (),
 ) -> list[Boundary]:
     """The boundary of each subsystem that a link crosses, in the order of the file."""
     return [
-        boundary(diagram, s.name, verification, why)
+        boundary(diagram, s.name, verification, why, unread)
         for s in diagram.subsystems
         if crossing(diagram, s.name)
     ]
 
 
 def boundary_sheets(
-    diagram: Diagram, verification: Verification | None = None, why: str = "", title: str = ""
+    diagram: Diagram,
+    verification: Verification | None = None,
+    why: str = "",
+    title: str = "",
+    unread: Sequence[str] = (),
 ) -> list[Sheet]:
     """One sheet *Boundary NAME* per subsystem that a link crosses (Export list…, `blocks list
-    --export FILE.ods`, the project report); `title`: the title in the page header (default:
-    the title of the list)."""
+    --export FILE.ods`, the project report), each with a name of its own (`sheet_names`);
+    `title`: the title in the page header (default: the title of the list)."""
     head = title or list_title(diagram)
-    return [b.sheet(head) for b in boundaries(diagram, verification, why)]
+    found = boundaries(diagram, verification, why, unread)
+    names = sheet_names([b.subsystem for b in found])
+    return [b.sheet(head, name) for b, name in zip(found, names, strict=True)]
 
 
-def folder_verification(folder: str | Path, diagram: Diagram) -> tuple[Verification | None, str]:
-    """The harnesses of `folder` against `diagram`, for *Built by*: None and why not while the
-    diagram has errors (`blocks check`) or a harness cannot be read. A folder without a
+def folder_verification(
+    folder: str | Path, diagram: Diagram
+) -> tuple[Verification | None, str, tuple[str, ...]]:
+    """The harnesses of `folder` against `diagram`, for *Built by*: (the check, why *Built by*
+    is not known or "", the harnesses that cannot be read). None and why while the diagram has
+    errors (`blocks check`). A harness that cannot be read leaves the others checked (CHKF-16):
+    its name is in the third item and `why` says what is wrong with it. A folder without a
     harness gives a check with no harness (every link not built yet)."""
     errors = [p for p in diagram.check() if p.severity == "error"]
     if errors:
-        return None, f"{FILE_NAME} has errors (blocks check)"
-    root = Path(folder)
-    try:
-        views = load_views(root) if any(root.glob("*.yml")) else []
-    except (ProjectError, OSError, ValueError) as exc:
-        return None, f"a harness cannot be read: {exc}"
-    return verify(diagram, views), ""
+        return None, f"{FILE_NAME} has errors (blocks check)", ()
+    views, unread = readable_views(folder)
+    names = tuple(u.split(": ", 1)[0] for u in unread)
+    why = f"a harness cannot be read: {'; '.join(unread)}" if unread else ""
+    return verify(diagram, views), why, names
 
 
 def folder_sheets(folder: str | Path, diagram: Diagram) -> tuple[list[Sheet], str]:
     """`boundary_sheets` with *Built by* from the harnesses of `folder`, and why it is not
-    known ("" when it is)."""
-    verification, why = folder_verification(folder, diagram)
-    return boundary_sheets(diagram, verification, why), why
+    known for some or all links ("" when it is known)."""
+    verification, why, unread = folder_verification(folder, diagram)
+    return boundary_sheets(diagram, verification, why, unread=unread), why
+
+
+def _names(files: Sequence[str]) -> str:
+    return ", ".join(files)
 
 
 _SHEET_BAD = re.compile(r"[\[\]*?:/\\']+")
@@ -322,6 +374,23 @@ def sheet_name(subsystem: str) -> str:
     """The name of the sheet of the boundary of `subsystem`: `Boundary Payload` (the signs a
     spreadsheet does not take in a sheet name, `[ ] * ? : / \\ '`, read as `-`)."""
     return SHEET_PREFIX + (_SHEET_BAD.sub("-", subsystem).strip() or "-")
+
+
+def sheet_names(subsystems: Sequence[str]) -> list[str]:
+    """The sheet names of the boundaries of `subsystems`, each one its own (CHKF-15): a name
+    that an earlier subsystem already gave, in any case of letters (`Power/Data` and
+    `Power-Data`, `Power` and `power`), gets `(2)`, `(3)`, ... after it, as a spreadsheet takes
+    a sheet name once and LibreOffice reads two that differ only in case as one."""
+    used: set[str] = set()
+    out = []
+    for sub in subsystems:
+        base = name = sheet_name(sub)
+        n = 2
+        while name.casefold() in used:
+            name, n = f"{base} ({n})", n + 1
+        used.add(name.casefold())
+        out.append(name)
+    return out
 
 
 def boundary_summary(found: Sequence[Boundary]) -> str:
@@ -337,10 +406,8 @@ def boundary_summary(found: Sequence[Boundary]) -> str:
 __all__ = [
     "BOUNDARY_COLUMNS",
     "BOUNDARY_FORMAT",
-    "FROM_INSIDE",
     "NOT_KNOWN",
     "SHEET_PREFIX",
-    "TO_INSIDE",
     "Boundary",
     "BoundaryLink",
     "boundaries",
@@ -351,5 +418,6 @@ __all__ = [
     "folder_sheets",
     "folder_verification",
     "sheet_name",
+    "sheet_names",
     "subsystem_key",
 ]
