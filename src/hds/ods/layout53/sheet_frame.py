@@ -197,20 +197,22 @@ class _HarnessFrame:
         for (r, c), cell in self.g.cells.items():
             if not cell.style.wrap or not isinstance(cell.value, str) or c >= len(widths):
                 continue
+            pad = 2 * cell.style.padding_mm  # the padding takes room from the text (CHK-C04)
             if cell.style == HEAD:
-                widths[c] = max(widths[c], _mm_up(word_mm(cell.value, bold=True)))
+                widths[c] = max(widths[c], _mm_up(word_mm(cell.value, bold=True) + pad))
                 if r in self.head_rows and cell.value in ("Color", LEAD_HEAD):
                     # a lead with its length (R111) gets more room: Brown (BN), 150 mm
                     colours[c] = LEAD_MM if cell.value == LEAD_HEAD else COLOUR_MM
             elif r > HARNESS_HEADING[1]:
-                need = min(word_mm(cell.value, cell.style.bold), COLOUR_MM)
+                need = min(word_mm(cell.value, cell.style.bold) + pad, COLOUR_MM)
                 widths[c] = max(widths[c], _mm_up(need))
         for first, end in self.block_rows:
             for r in range(first, end + 1):
                 for c, most in colours.items():
                     found = self.g.cells.get((r, c))
                     if found is not None and isinstance(found.value, str) and found.value:
-                        need = min(text_mm(found.value) + PADDING_MM, most)
+                        pad = 2 * found.style.padding_mm
+                        need = min(text_mm(found.value) + PADDING_MM + pad, most)
                         widths[c] = max(widths[c], _mm_up(need))
 
     def wrap_cells(self) -> None:

@@ -23,6 +23,7 @@ try:  # defusedxml refuses entity expansion and DTDs
 except ImportError:  # pragma: no cover - defusedxml is a dependency of hds
     _SafeET = None
 from hds.ods.verify.base import (
+    B_END,
     BUDGET_NOTE,
     CHAR_MM,
     CUT_NOTE,
@@ -31,6 +32,7 @@ from hds.ods.verify.base import (
     LINE_MM,
     MAX_REPEAT,
     MIMETYPE,
+    NOT_CONNECTED,
     NOTE,
     OPEN_SHEETS,
     PAD_MM,
@@ -167,17 +169,40 @@ def _expected(
     return out
 
 
+def _lines(text: str, room: Fraction) -> int:
+    """The lines a wrapped text takes in a cell with `room` mm for its text (`row_heights`)."""
+    room = max(room, Fraction(1))
+    return sum(max(1, math.ceil(len(p) * CHAR_MM / room)) for p in text.split("\n"))
+
+
 def _heights(want: _Want, mm: list[float]) -> list[Fraction]:
-    """The estimated height (mm at 100 %) of each row: one line, the title in proportion to its
-    font, a column heading as many lines as its text takes in its column."""
+    """The estimated height (mm at 100 %) of each row: the title in proportion to its font; the
+    note over the width of the table; a column heading and each text of the body as many lines
+    as it takes in its column (CHK-C01); a `to fill in` cell, a
+    number and a band row (one cell over the table) one line; the last text of a short row
+    (`not connected`) over the columns after it."""
     width = [Fraction(str(w)) for w in mm]
     heights = [LINE_MM * TITLE_PT / 10] + [LINE_MM] * (want.first - 1)
-    for row in want.rows:  # a text of several lines takes a line each
-        heights.append(LINE_MM * max(str(v).count("\n") + 1 for v in row))
+    if want.note:
+        heights[1] = LINE_MM * _lines(want.note, sum(width, Fraction(0)) - PAD_MM)
+    for row in want.rows:
+        lines = 1
+        for c, v in enumerate(row):
+            if not isinstance(v, str) or v == "":
+                continue
+            if len(row) == 1 and len(want.head) > 1:  # a band row over the table
+                lines = max(lines, _lines(v, sum(width, Fraction(0)) - PAD_MM))
+                continue
+            if v == TO_FILL or c >= len(width):
+                lines = max(lines, v.count("\n") + 1)
+                continue
+            run_on = c == len(row) - 1 and (v == NOT_CONNECTED or v.startswith(B_END))
+            wide = sum(width[c:], Fraction(0)) if run_on else width[c]
+            lines = max(lines, _lines(v, wide - PAD_MM))
+        heights.append(LINE_MM * lines)
     for c, h in enumerate(want.head):
-        room = max(width[c] - PAD_MM, Fraction(1)) if c < len(width) else Fraction(1)
-        lines = max(1, math.ceil(len(h) * CHAR_MM / room))
-        heights[want.first - 1] = max(heights[want.first - 1], LINE_MM * lines)
+        room = width[c] - PAD_MM if c < len(width) else Fraction(1)
+        heights[want.first - 1] = max(heights[want.first - 1], LINE_MM * _lines(h, room))
     return heights
 
 
@@ -275,6 +300,8 @@ class _Table:
     breaks: list[int] = field(default_factory=list)  # rows with a page break before them
     fills: dict[tuple[int, int], str] = field(default_factory=dict)  # cell -> background
     formulas: dict[tuple[int, int], str] = field(default_factory=dict)  # without "of:="
+    # the cells under a cell that spans columns (a band row, the note, `not connected`)
+    covered: set[tuple[int, int]] = field(default_factory=set)
 
 
 def _count(e: Element, attr: str) -> int:
@@ -375,8 +402,11 @@ def _tables(content: Element) -> list[_Table]:
                     style_name = cell.get(_q("table", "style-name"), "")
                     style = maps.get(style_name, ())
                     fill = fills.get(style_name, "")
+                    covered = cell.tag == _q("table", "covered-table-cell")
                     for rr in range(r, r + n_rows):
                         for cc in range(c, c + n):
+                            if covered:
+                                t.covered.add((rr, cc))
                             if kind or shown:
                                 t.cells[rr, cc] = _Got(kind, value, shown, stored)
                             if style:
