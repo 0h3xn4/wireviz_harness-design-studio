@@ -146,6 +146,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("to fill in", ("hds.open_values",)),
     # every wire of a folder and the signals it carries (R169): the nets of the project
     ("signals", ("hds.signal_rows",)),
+    # every item of a folder that holds a part (R182): WireViz's BOM rows and the sidecar parts
+    ("part uses", ("hds.part_uses",)),
     # every pin of a device and where it goes (R155): the connection list and the free pins
     ("device pins", ("hds.device_pins",)),
     ("interfaces", ("hds.interfaces",)),  # the interfaces between devices: reads the project
@@ -1137,6 +1139,11 @@ IO: dict[str, tuple[str, str]] = {
     "hds.signal_rows": (
         "The nets of the harnesses of a folder (`ProjectNets`, matched inline pairs)",
         "Every wire that carries a signal, with its harness, kind and both ends; TSV, JSON",
+    ),
+    "hds.part_uses": (
+        "A folder of `.yml` files (`HarnessView`, WireViz's BOM rows) and their sidecars",
+        "Every item that holds a part, with its harness and the part numbers it is found by; "
+        "TSV, JSON",
     ),
     "hds.device_pins": (
         "The connection list of a folder, its free pins and the pin lists of the library",

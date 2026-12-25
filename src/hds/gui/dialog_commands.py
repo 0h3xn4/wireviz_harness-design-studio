@@ -246,7 +246,7 @@ class DialogCommands(EditCommands):
         (R155)."""
         if len(target.pin) == 3 and self._go_to_pin(folder, target):
             return True  # else (no block diagram) the harness of the pin, as a connector row
-        if target.path is not None and target.said:  # a signal row: say the signal and its ends,
+        if target.path is not None and target.said:  # a signal or part row: say what it is,
             with status_hushed():  # not the long Opened line (A11Y-85)
                 gone = self._go_to_harness(target.path, list(target.items))
             if gone:

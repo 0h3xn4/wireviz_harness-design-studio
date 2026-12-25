@@ -1471,13 +1471,14 @@ harness-design-studio library import-templates templates --dir library
 
 ```
 harness-design-studio parts replace OLD NEW --project DIR [--manufacturer M] [--pn PN] [--dry-run]
+harness-design-studio parts used PATTERN --project DIR [--format text|json]
 ```
 
-The BOM step of a project: replaces a part number in every harness of a folder, for example a generic part of the materials list (see [import-parts](#harness-design-studio-import-parts)) by the part that the buy chose. It lists the changes per harness first.
+The BOM step of a project: `parts used` lists where a part is used (see [Where a part is used](#where-a-part-is-used) below); `parts replace` replaces a part number in every harness of a folder, for example a generic part of the materials list (see [import-parts](#harness-design-studio-import-parts)) by the part that the buy chose. It lists the changes per harness first.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `replace`: the one action of the command. |
+| `action` | `replace` (below) or `used` ([Where a part is used](#where-a-part-is-used)). |
 | `OLD` | The part to replace, as the [parts list](#the-parts-list-of-a-project) names it: a WireViz `mpn`, a WireViz `pn` (a part ID) or a sidecar `part_id`. |
 | `NEW` | The actual part: a part ID of the reviewed `parts.json` of the harness, or else the manufacturer part number. |
 | `--project DIR` | The folder of the harnesses (its `.yml` files, not its subfolders). This option is necessary. |
@@ -1496,6 +1497,26 @@ What changes, in each harness of the folder:
 The command prints whether `NEW` is a part of `parts.json`, then for each harness that changes one line per change, for example `connector J1: mpn (not given) -> EX-MD09S` and `connector J1: sidecar part_id FS-GEN-MD09-F -> FS-MD09-F`, then a summary (`FS-GEN-MD09-F -> FS-MD09-F: 3 items in 2 harnesses`; it counts only the items that are written, a wire with its cable, and adds `; 1 item left` or `; N items left` for the items left as they were). Without `--dry-run` it writes each harness that changes once: the `.yml` and its sidecar as one step, each old file kept as `.bak`, and prints `wrote W101.yml (the old file kept as .bak)`. A harness whose file or folder cannot be written is not touched and is named on the standard error stream with the reason; the other harnesses are still written. The Workbench does the same in **Design > Parts of the project…**, with one undo step for the open harness.
 
 The code is `0` when every harness that uses the part was written (or with `--dry-run` listed), `1` when a harness cannot be read or written or an item keeps the old part (a `left:` line), and `2` for wrong use (a folder that does not exist, an empty part number, `NEW` the same as `OLD`).
+
+### Where a part is used
+
+```
+harness-design-studio parts used PATTERN --project DIR [--format text|json]
+```
+
+For a nonconformance on a connector batch, a shortage or an obsolete part: every item of every harness of the folder that holds the part, one row per harness and item (roadmap R182). The Workbench shows the same rows in **Edit > Go to…** (Ctrl+P) once a word is typed (`Part EX-DS09S-BS · W101 (Flatsat) OBC_J1 (connector) · also FS-DS09-F`); Enter opens the harness with the item selected.
+
+| Option | Meaning |
+| --- | --- |
+| `PATTERN` | The part number: a WireViz `mpn`, `pn` (a part ID) or `spn`, or a sidecar `part_id`. Case is ignored, `*` stands for any text and `?` for one character (`'D38999/26*'`, `'EX-DS09?-BS'`); `[` is a letter. Without `*` or `?` the whole number must match. A description is never matched. |
+| `--project DIR` | The folder of the harnesses (its `.yml` files, not its subfolders). This option is necessary. |
+| `--format text\|json` | `text` (the default): tab-separated rows with a heading row; `json`: `{"part": PATTERN, "uses": [...]}` with one object per row (the keys of the columns, `null` for an empty cell). |
+
+The rows come from WireViz's BOM of each harness (the rows of its BOM, never made a second way), one per item that a BOM row names: a connector, a cable, the wires of a bundle (the row names the bundle; its colours of one part are one row), an accessory of a connector or a cable, or a harness part (`additional_bom_items`). A BOM row that names no item (a connector drawn without its name) is listed with the harness alone, as `(not named in the drawing)`. The sidecar parts count too: a connector's `part_id` (a joint's sleeve part) is a number of its row, and a wire or an accessory whose sidecar `part_id` its BOM row does not name is a row of its own (`C1:2 (wire)`). So a part typed into a harness as a bare `mpn`, not picked from the library, is found as surely as one picked by its part ID.
+
+The columns are *Part* (the `mpn`, else the `pn`, else the `part_id`, else the description), *Harness*, *Kind* (`harness.kind`), *Item* (`OBC_J1`, `C1`, `C1:2`), *What* (`connector`, `cable`, `wires of the bundle`, `wire`, `accessory`, `harness part`, `not named in the drawing`), *MPN*, *PN*, *SPN*, *Part ID*, *Manufacturer* and *Description*. The summary on the standard error stream counts the items and names the harnesses (`EX-DS09S-BS: 6 items in 3 harnesses (W101, W102, W103).`). When no item holds the part, it names the part numbers of the folder that contain the text, with the pattern to try (`DS09: no item holds exactly this part number; 4 numbers contain it (EX-DS09P-BS, EX-DS09S-BS, FS-DS09-F, FS-DS09-M): try 'DS09*' ...`), and the standard output stays empty. The command only lists parts: it does not judge them (no approved or obsolete verdict); the rule Approved parts does that. It reads only.
+
+The code is `0` when an item holds the part, `1` when none does or a harness cannot be read, and `2` for wrong use (a folder that does not exist, an empty part number).
 
 ## harness-design-studio import-tool
 

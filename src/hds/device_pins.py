@@ -58,6 +58,7 @@ from hds.free_pins import (
 )
 from hds.library import NOT_CONNECTED
 from hds.mate_sheet import PINS_NOT_KNOWN, BoxPins
+from hds.part_uses import PartUse, part_uses
 from hds.pin_rows import natural_key
 from hds.signal_rows import SignalRow, signal_rows
 
@@ -390,12 +391,14 @@ def pin_rows_of(rows: Sequence[DevicePin], box_connector: str, pin: str) -> list
 class ProjectPins:
     """What the pins of every device of a folder are read from: its connection list, its free
     pins and its pin lists; with the wires of its harnesses and their signals (`hds.signal_rows`,
-    R169), read from the same nets for Edit > Go to…."""
+    R169), read from the same nets, and the items that hold a part (`hds.part_uses`, R182) for
+    Edit > Go to…."""
 
     connections: ConnectionList
     free: tuple[FreePins, ...]
     pins: Mapping[tuple[str, str], BoxPins]
     signals: tuple[SignalRow, ...] = ()
+    parts: tuple[PartUse, ...] = ()  # every item that holds a part (`hds.part_uses`, R182)
 
     def devices(self) -> list[str]:
         """The devices with a known connector or a harness connector on them, in natural
@@ -421,7 +424,8 @@ def project_pins(
     connections = connection_list(folder, views, project)
     pins = box_pin_lists(folder)
     free = tuple(free_pins(connections, pins, blocks, project))
-    return ProjectPins(connections, free, pins, tuple(signal_rows(views, project)))
+    signals = tuple(signal_rows(views, project))
+    return ProjectPins(connections, free, pins, signals, tuple(part_uses(views)))
 
 
 def read_project_pins(folder: str | Path) -> ProjectPins:
