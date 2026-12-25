@@ -16,6 +16,16 @@ and its fastest time is held against its limit, with all times in the output. On
 noise: a full run of Python's garbage collector over the objects of 20,000 wires (about 0.3 s)
 falls into a step or into the next one by chance, and the GitHub runners differ by up to 1.4
 times. A step that really becomes slower makes every time slower, so its fastest time still fails.
+
+The runners of the job are not equally fast (R-PERF-12): on the slowest seen, every step took about
+1.65 times its time on the usual runner, and steps near their limit failed with nothing changed.
+So the job first times a fixed piece of work of the standard library alone (`runner_speed.py`, no
+line of HDS in it) and compares it with the time of that work on the usual runner
+(`SPEED_REFERENCE`). On a slower runner each limit grows by the same factor, at most
+`MAX_ALLOWANCE` times, never shrinks, and the row says so; a step that passes only with this
+allowance also gives a warning on the job. A step that really becomes slower is slower than the
+runner itself, so it still fails: twice as slow fails on every runner, as before. A step over its
+limit times the work again before it fails, in case the runner became slower during the job.
 The generated data is EXAMPLE data, not a design."""
 
 from __future__ import annotations
@@ -30,6 +40,8 @@ import shutil  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
 from collections.abc import Callable, Iterator  # noqa: E402
+from dataclasses import dataclass  # noqa: E402
+from functools import cache  # noqa: E402
 from pathlib import Path  # noqa: E402
 from types import ModuleType  # noqa: E402
 from typing import Any, TypeVar  # noqa: E402
@@ -41,6 +53,9 @@ from hds.adapter import HarnessView, load_harness  # noqa: E402
 from hds.drc import run_drc  # noqa: E402
 from hds.ods import verify_plan, write_plan  # noqa: E402
 from wireviz import wireviz  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import runner_speed  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
@@ -76,6 +91,15 @@ LIMITS = {
 }
 # The short Workbench steps are timed this many times; the fastest time counts (see above).
 REPEAT = 3
+# The time in seconds of `runner_speed.measure()` on the usual runner of the CI job `performance`
+# (ubuntu-24.04, Python 3.14), the runner of the baselines above (parse about 6.1 s). Measure it
+# again from the job summary of a few CI runs when the work of runner_speed.py or the Python of the
+# job changes (`RUNNER_WORK_SUM` notices a change of the work).
+SPEED_REFERENCE = 0.30
+RUNNER_WORK_SUM = 477_130
+# A limit grows with a slower runner by at most this factor: a runner even slower than that is
+# not a runner on which a time says anything.
+MAX_ALLOWANCE = 2.0
 # pytest-timeout (pyproject.toml: 120 s per test) would stop the rules, plan and check of 20,000
 # wires before their own limits; the timed tests get the sum of their limits and a margin.
 SLOW_TIMEOUT = 900
@@ -96,6 +120,55 @@ def _summary(row: str, title: str = "REQ-PERF-01: 20,000 wires") -> None:
         fh.write(row + "\n")
 
 
+@dataclass(frozen=True)
+class Runner:
+    """The speed of this runner: the time of the fixed work and how much the limits grow."""
+
+    seconds: float
+    cpu: str = ""
+
+    @property
+    def allowance(self) -> float:
+        """The factor of the limits: how much slower than the usual runner this one is, at least
+        1 (a fast runner keeps the limits) and at most `MAX_ALLOWANCE`."""
+        return min(max(self.seconds / SPEED_REFERENCE, 1.0), MAX_ALLOWANCE)
+
+    def text(self) -> str:
+        cpu = f" on {self.cpu}" if self.cpu else ""
+        return (
+            f"fixed work {self.seconds:.3f} s{cpu}, {self.seconds / SPEED_REFERENCE:.2f} times the "
+            f"usual runner ({SPEED_REFERENCE:g} s); limits x{self.allowance:.2f} "
+            f"(at most x{MAX_ALLOWANCE:g})"
+        )
+
+
+def measure_runner() -> Runner:
+    """Time the fixed work of `runner_speed.py` now."""
+    return Runner(runner_speed.measure(), runner_speed.cpu())
+
+
+@cache
+def _runner_once() -> Runner:
+    found = measure_runner()
+    print(f"Runner speed: {found.text()}")
+    _note(f"Runner speed: {found.text()}.")
+    return found
+
+
+def runner() -> Runner:
+    """The speed of this runner, timed once per test process before the first timed step, and
+    printed and written to the job summary."""
+    return _runner_once()
+
+
+def _note(text: str) -> None:
+    """Add a line of text to the GitHub job summary (only in GitHub Actions)."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"\n{text}\n")
+
+
 def _generator() -> ModuleType:
     if str(TOOLS) not in sys.path:
         sys.path.insert(0, str(TOOLS))
@@ -112,9 +185,10 @@ def timed(
     between: Callable[[], object] | None = None,
 ) -> T:
     """Run `step`, print its time and fail when it takes longer than its limit (`name` in
-    `limits`, default `LIMITS`). With `repeat`, run it that many times and call `between` (not
-    timed) before each run after the first, to take back what the step did; the fastest time
-    counts, and all times are printed. Returns the result of the last run."""
+    `limits`, default `LIMITS`) times the allowance of a slow runner (`runner`). With `repeat`,
+    run it that many times and call `between` (not timed) before each run after the first, to
+    take back what the step did; the fastest time counts, and all times are printed. Returns the
+    result of the last run."""
     limit = (LIMITS if limits is None else limits)[name]
     times: list[float] = []
     result: T
@@ -127,10 +201,168 @@ def timed(
     seconds = min(times)
     label = f"{name} ({what})" if what else name
     runs = f" (runs {', '.join(f'{t:.2f}' for t in times)})" if repeat > 1 else ""
-    print(f"{title.split(':')[0]} {label}: {seconds:.2f} s{runs} (limit {limit:g} s)")
-    _summary(f"| {label} | {seconds:.2f}{runs} | {limit:g} |", title)
-    assert seconds < limit, f"{label} took {seconds:.1f} s{runs}; the limit is {limit} s"
+    speed = runner()
+    if seconds >= limit * speed.allowance:
+        # before a failure: is the runner slower now than at the start of the job?
+        again = measure_runner()
+        print(f"Runner speed again before a failure of {label}: {again.text()}")
+        if again.allowance > speed.allowance:
+            speed = again
+    allowed = limit * speed.allowance
+    shown = (
+        f"{allowed:.1f} ({limit:g} x {speed.allowance:.2f})"
+        if speed.allowance > 1
+        else f"{limit:g}"
+    )
+    print(f"{title.split(':')[0]} {label}: {seconds:.2f} s{runs} (limit {shown} s)")
+    _summary(f"| {label} | {seconds:.2f}{runs} | {shown} |", title)
+    assert seconds < allowed, (
+        f"{label} took {seconds:.1f} s{runs}; the limit is {shown} s. Runner: {speed.text()}"
+    )
+    if seconds >= limit:
+        warning = (
+            f"{label} took {seconds:.1f} s, over its limit of {limit:g} s; it passed only because "
+            f"this runner is slower ({speed.text()})"
+        )
+        print(f"::warning title=Slow runner::{warning}")
+        _note(f"Warning: {warning}.")
     return result
+
+
+# ---- the runner speed (in the default run) ------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _usual_runner(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The tests of the default run time nothing real: they see the usual runner and time no
+    fixed work (a test that wants another runner sets its own)."""
+    if request.node.get_closest_marker("slow") is None:
+        usual = Runner(SPEED_REFERENCE)
+        monkeypatch.setattr(sys.modules[__name__], "runner", lambda: usual)
+        monkeypatch.setattr(sys.modules[__name__], "measure_runner", lambda: usual)
+
+
+def _runner_of(monkeypatch: pytest.MonkeyPatch, *speeds: float) -> None:
+    """The runner times the fixed work in `speeds` times the reference: first at the start of
+    the job, then again before each failure (the last speed stays)."""
+    found = [Runner(SPEED_REFERENCE * f, "Example CPU") for f in speeds]
+    monkeypatch.setattr(sys.modules[__name__], "runner", lambda: found[0])
+    monkeypatch.setattr(
+        sys.modules[__name__],
+        "measure_runner",
+        lambda: found.pop(1) if len(found) > 1 else found[0],
+    )
+
+
+def test_the_allowance_follows_the_runner_between_one_and_the_most() -> None:
+    """R-PERF-12: a slower runner gets limits as much larger as it is slower; a faster runner
+    keeps the limits; no runner gets more than `MAX_ALLOWANCE`, and that is at most 2."""
+    assert Runner(SPEED_REFERENCE).allowance == 1.0
+    assert Runner(SPEED_REFERENCE * 0.8).allowance == 1.0
+    assert Runner(SPEED_REFERENCE * 1.65).allowance == pytest.approx(1.65)
+    assert Runner(SPEED_REFERENCE * 3).allowance == MAX_ALLOWANCE
+    assert 1.0 < MAX_ALLOWANCE <= 2.0
+
+
+def test_a_slow_runner_passes_a_step_that_is_slow_only_by_the_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """R-PERF-12: `wires --project` took 27.39 s against 27 s on a runner where the parse of
+    20,000 wires took 10.16 s (about 6.1 s on the usual runner) (PR 794, 2026-12-25). Timed with
+    that runner's allowance it passes, the row shows the limit and its factor, and the job gets
+    a warning that it passed only because of the runner."""
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    _runner_of(monkeypatch, 1.65)
+    monkeypatch.setattr(time, "perf_counter", _Clock([27.39]))
+    timed("wires --project", lambda: None, limits=PROJECT_LIMITS, title=PROJECT_TITLE)
+    out = capsys.readouterr().out
+    assert "R55 wires --project: 27.39 s (limit 44.5 (27 x 1.65) s)" in out
+    assert "::warning title=Slow runner::wires --project took 27.4 s, over its limit of 27 s" in out
+    text = summary.read_text(encoding="utf-8")
+    assert "| wires --project | 27.39 | 44.5 (27 x 1.65) |" in text
+    assert "passed only because this runner is slower" in text
+
+
+def test_a_real_slowdown_fails_also_on_a_slow_runner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R-PERF-12: a step that became 2.5 times slower fails on a runner 1.65 times slower too:
+    the runner lifts the limit as much as it slows the step, so the step stands to its limit as
+    on the usual runner (wires --project: 2.5 x 1.65 x 13.2 s = 54.4 s against 27 x 1.65 s)."""
+    _runner_of(monkeypatch, 1.65)
+    slow = 2.5 * 1.65 * PROJECT_BASELINE["wires --project"]
+    monkeypatch.setattr(time, "perf_counter", _Clock([slow]))
+    with pytest.raises(AssertionError, match=r"took 54\.4 s; the limit is 44\.5 \(27 x 1\.65\)"):
+        timed("wires --project", lambda: None, limits=PROJECT_LIMITS, title=PROJECT_TITLE)
+
+
+def test_a_fast_runner_does_not_lift_the_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    _runner_of(monkeypatch, 0.8)
+    monkeypatch.setattr(time, "perf_counter", _Clock([13.1]))
+    with pytest.raises(AssertionError, match=r"took 13\.1 s; the limit is 13 s"):
+        timed("parse", lambda: None)
+
+
+def test_a_runner_slower_than_the_most_is_held_to_the_most(monkeypatch: pytest.MonkeyPatch) -> None:
+    _runner_of(monkeypatch, 3.0)
+    monkeypatch.setattr(time, "perf_counter", _Clock([26.5]))
+    with pytest.raises(AssertionError, match=r"the limit is 26\.0 \(13 x 2\.00\)"):
+        timed("parse", lambda: None)
+
+
+def test_a_step_over_its_limit_times_the_runner_again(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """R-PERF-12: the runner was as fast as usual at the start of the job and became 1.6 times
+    slower; a step over its plain limit times the work again and is held to the new allowance.
+    A runner that became faster again does not lower the allowance it had."""
+    _runner_of(monkeypatch, 1.0, 1.6)
+    monkeypatch.setattr(time, "perf_counter", _Clock([16.0]))
+    timed("parse", lambda: None)
+    out = capsys.readouterr().out
+    assert "Runner speed again before a failure of parse: fixed work" in out
+    assert "parse: 16.00 s (limit 20.8 (13 x 1.60) s)" in out
+    _runner_of(monkeypatch, 1.5, 1.2)
+    monkeypatch.setattr(time, "perf_counter", _Clock([19.0]))
+    timed("parse", lambda: None)
+    assert "parse: 19.00 s (limit 19.5 (13 x 1.50) s)" in capsys.readouterr().out
+
+
+def test_the_fixed_work_holds_no_line_of_hds_or_wireviz() -> None:
+    """R-PERF-12: the work that times the runner imports only the standard library, so a slower
+    HDS cannot make the runner look slower and lift its own limits; and it is still the work of
+    `SPEED_REFERENCE` (its check sum)."""
+    import ast
+
+    tree = ast.parse(Path(runner_speed.__file__).read_text(encoding="utf-8"))
+    names = {
+        a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names
+    }
+    names |= {
+        (n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)
+    }
+    assert names <= set(sys.stdlib_module_names) | {"__future__"}, names
+    assert runner_speed.work() == RUNNER_WORK_SUM
+
+
+def test_the_runner_speed_goes_to_the_job_summary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The speed is timed once per process, printed and written to the job summary."""
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(
+        sys.modules[__name__],
+        "measure_runner",
+        lambda: Runner(SPEED_REFERENCE * 1.5, "Example CPU"),
+    )
+    _runner_once.cache_clear()
+    try:
+        assert _runner_once() is _runner_once()
+    finally:
+        _runner_once.cache_clear()
+    line = f"on Example CPU, 1.50 times the usual runner ({SPEED_REFERENCE:g} s); limits x1.50"
+    assert capsys.readouterr().out.count(line) == 1
+    assert summary.read_text(encoding="utf-8").count(line) == 1
 
 
 # ---- the generator (in the default run) ---------------------------------------------------------

@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 # The size of the work: about 0.3 s on the usual runner of the CI job `performance`.
-ROWS = 80_000
+ROWS = 60_000
 WORD = re.compile(r"([A-Z]+)(\d+)")
 
 
@@ -44,6 +44,46 @@ class _Wire:
     colour: str
 
 
+class _Reader:
+    """Reads a text one character at a time, through method calls, as a pure-Python parser of
+    YAML does (most of the time of a parse of a harness)."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text + "\0"
+        self.pointer = 0
+        self.line = 0
+
+    def peek(self, index: int = 0) -> str:
+        return self.text[self.pointer + index]
+
+    def forward(self, length: int = 1) -> None:
+        for _ in range(length):
+            if self.text[self.pointer] == "\n":
+                self.line += 1
+            self.pointer += 1
+
+
+def scan(text: str) -> list[tuple[str, str]]:
+    """The tokens of `text`: words, numbers and single other characters; spaces are skipped."""
+    reader = _Reader(text)
+    tokens: list[tuple[str, str]] = []
+    while (ch := reader.peek()) != "\0":
+        if ch in " \n":
+            reader.forward()
+        elif ch.isalpha() or ch.isdigit():
+            length = 0
+            while reader.peek(length).isalnum():
+                length += 1
+            start = reader.pointer
+            reader.forward(length)
+            word = reader.text[start : reader.pointer]
+            tokens.append(("number" if word.isdigit() else "word", word))
+        else:
+            tokens.append(("mark", ch))
+            reader.forward()
+    return tokens
+
+
 def work(rows: int = ROWS) -> int:
     """The fixed work; returns a check sum so that nothing of it can be left out."""
     colours = ("BK", "RD", "BU", "GN", "YE", "WH", "VT", "GY")
@@ -58,7 +98,9 @@ def work(rows: int = ROWS) -> int:
                 colours[n % len(colours)],
             )
         )
-    lines = [f"{w.cable}:{w.index} {w.a.connector}:{w.a.pin} -> {w.b.connector}:{w.b.pin}" for w in wires]
+    lines = [
+        f"{w.cable}:{w.index} {w.a.connector}:{w.a.pin} -> {w.b.connector}:{w.b.pin}" for w in wires
+    ]
     pins: dict[str, set[str]] = {}
     for w in wires:
         for end in (w.a, w.b):
@@ -67,12 +109,17 @@ def work(rows: int = ROWS) -> int:
     for line in lines:
         head, _, tail = line.partition(" ")
         match = WORD.match(head)
-        rows_out.append({"cable": head, "ends": tail.split(" -> "), "n": int(match.group(2)) if match else 0})
+        rows_out.append(
+            {"cable": head, "ends": tail.split(" -> "), "n": int(match.group(2)) if match else 0}
+        )
     rows_out.sort(key=lambda r: (r["n"], r["cable"]))
     per_colour: dict[str, int] = {}
     for w in wires:
         per_colour[w.colour] = per_colour.get(w.colour, 0) + len(w.cable)
-    return len(rows_out) + sum(len(p) for p in pins.values()) + sum(per_colour.values())
+    tokens = scan("\n".join(lines[: rows // 4]))
+    return (
+        len(rows_out) + sum(len(p) for p in pins.values()) + sum(per_colour.values()) + len(tokens)
+    )
 
 
 def measure(runs: int = 5) -> float:
