@@ -152,7 +152,7 @@ The tool never changes the harness to fix a finding. This table tells a person w
 | `part-unused` | Wire the connector or cable in a connection set, or remove it from the .yml; waive the warning with a reason for a part that stays unwired by design. |
 | `length-missing` | Give the cable a length above 0 (WireViz length and length_unit). |
 | `gauge-unit-missing` | Write the unit with the gauge: 24 AWG or 0.5 mm2. |
-| `wireviz-warning` | Correct the .yml as the warning says: one unit for the gauge or the length, and the WireViz colour codes (for example RD, GNYE). |
+| `wireviz-warning` | Correct the .yml as the warning says: one unit for the gauge or the length, the WireViz colour codes (for example RD, GNYE), and a connection set for each connector and cable of the .yml (or remove the one that no connection set uses). |
 | `connector-voltage` | Use a connector with a higher voltage rating, or lower the working voltage. |
 | `wire-voltage` | Use a wire with a higher voltage rating, or lower the working voltage. |
 | `temperature-margin` | Use a part with a higher temperature rating, or lower the ambient temperature. |

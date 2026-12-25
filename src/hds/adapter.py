@@ -212,13 +212,23 @@ def check_expanded_size(data: object, label: str = "the harness") -> None:
 
 
 def _warning_lines(text: str) -> list[str]:
-    out = []
+    """The warnings of the printed `text`, one for each warning: WireViz prints a warning that
+    lists names as a line that ends with `:` and the names on the next line; the two are one
+    warning (`The following components are not referenced in any connection set: J3, X5`)."""
+    out: list[str] = []
+    joined = False
     for line in text.splitlines():
         line = line.strip()
         if line.startswith("Warning:"):
             line = line[len("Warning:") :].strip()
-        if line:
-            out.append(line)
+        if not line:
+            continue
+        if out and out[-1].endswith(":") and not joined:
+            out[-1] = f"{out[-1]} {line}"
+            joined = True
+            continue
+        out.append(line)
+        joined = False
     return out
 
 
