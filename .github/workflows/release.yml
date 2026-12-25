@@ -312,10 +312,12 @@ jobs:
           ref: ${{ needs.tag.outputs.sha }}
           sparse-checkout: |
             CHANGELOG.md
+            docs/GETTING_STARTED.md
             packaging/constraints.txt
             tools/build_pdfs.py
             tools/pins.py
             tools/release_bundle.py
+            tools/usability_kit.py
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v7
         with:
@@ -355,8 +357,10 @@ jobs:
                 "(harness-design-studio-" + version + "-release-bundle.tar) holds the "
                 "SBOMs, the installer script, the software "
                 "configuration file (harness-design-studio-" + version + "-configuration.json: "
-                "the versions of each part and the SHA-256 of each file) and the offline "
-                "audit of the installed .deb (offline-audit/: JSON report and summary). "
+                "the versions of each part and the SHA-256 of each file), the offline "
+                "audit of the installed .deb (offline-audit/: JSON report and summary) and "
+                "the usability kit (usability-kit/: task sheets, moderator sheets, tables "
+                "of answers and the script that scores them). "
                 "The Windows setup and programs are not signed: Windows SmartScreen may warn "
                 "before the setup starts. Check the file with SHA256SUMS first; SECURITY.md "
                 "(\"The Windows programs are not signed\") says how IT can allow it.")
@@ -383,7 +387,7 @@ jobs:
           python3 tools/build_pdfs.py --version "$VERSION" --check "$p/tar/harness-design-studio-$VERSION/docs"
           python3 tools/build_pdfs.py --version "$VERSION" --check "$p/zip/harness-design-studio-$VERSION/docs"
           grep -F 'Name: "{group}\Documentation"' "dist/harness-design-studio-$VERSION.iss"
-      - name: The release bundle (SBOMs, installer script, configuration file, offline audit)
+      - name: The release bundle (SBOMs, installer script, configuration file, offline audit, usability kit)
         env:
           VERSION: ${{ needs.tag.outputs.version }}
         run: |

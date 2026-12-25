@@ -9,7 +9,7 @@ distribution is `harness-design-studio`, the Python package stays `hds`. The rel
 `harness-design-studio-X-linux-x86_64.tar.gz`, `harness-design-studio_X_amd64.deb`,
 `harness-design-studio-X-windows-x86_64-setup.exe` and `.zip`, the wheel, the sdist and
 `harness-design-studio-X-release-bundle.tar` (SBOMs, offline audit, installer script,
-configuration file). The documentation as PDF is in the installer packages: the `.deb` in
+configuration file, usability kit). The documentation as PDF is in the installer packages: the `.deb` in
 `/usr/share/doc/harness-design-studio/`, the `.tar.gz`, the `.zip` and the Windows setup in
 `docs/` of the program folder. It is not a separate release file, and the wheel and the sdist do
 not hold it.

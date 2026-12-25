@@ -19,6 +19,11 @@ files from the folder DIST that the release workflow fills:
 - `DIST/build-info-*.json` (written by `info` in the build job of each platform) -> into the
   configuration file
 
+and the usability kit of tools/usability_kit.py -> `usability-kit/`: the task sheet, the moderator
+sheet and the table of answers of each set of tasks (the Workbench, the AIT day, the SE day),
+written from docs/GETTING_STARTED.md of the checkout, the script itself (for `score`) and a
+README, so that a moderator with only the installed program can run a session (roadmap R139),
+
 and a `README.txt` and the software configuration file
 `harness-design-studio-<version>-configuration.json`, all under one top folder named like the
 archive without `.tar`. The configuration file names the versions of hds, WireViz, Python and the
@@ -34,8 +39,9 @@ The PDF documents (tools/build_pdfs.py) are not in the bundle: they are in the i
 packages (tools/build_installer.py --docs).
 
 `check` fails unless the archive holds the README, the configuration file (valid, with both
-platforms and the hashes of the bundle files), the two SBOMs and the .iss, and the offline audit
-of the installed Linux package (JSON and Markdown, verdict clean). It also fails when the archive
+platforms and the hashes of the bundle files), the two SBOMs and the .iss, the offline audit
+of the installed Linux package (JSON and Markdown, verdict clean) and the usability kit (its
+README, the script and the three files of each set). It also fails when the archive
 holds a PDF document. It compares the hash of each release file that lies next to the archive
 with the configuration file.
 """
@@ -57,6 +63,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
+import usability_kit
 from pins import read_pins
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,6 +74,11 @@ DEFAULT_EPOCH = 1767225600  # 2026-01-01, as tools/build_installer.py
 PLATFORMS = ("linux", "windows")
 # The offline audit of the installed .deb (REQ-OFFLINE-02): the report and its summary
 OFFLINE_AUDIT = ("offline-audit/offline-audit-linux.json", "offline-audit/offline-audit-linux.md")
+# The usability kit (roadmap R139): the sheets of every set, the script that scores and a README
+KIT = usability_kit.KIT_FOLDER
+KIT_SCRIPT = Path(usability_kit.__file__)
+KIT_SHEETS = tuple(kit.file(n) for kit in usability_kit.KITS
+                   for n in ("tasks.md", "moderator.md", "answers.csv"))  # fmt: skip
 
 
 def bundle_name(version: str) -> str:
@@ -165,6 +177,10 @@ def readme(version: str, members: list[str]) -> str:
         "  offline-audit/",
         "            the offline audit of the installed .deb (strace, no network, canaries):",
         "            the JSON report and its Markdown summary",
+        f"  {KIT}/",
+        "            the usability kit: the task sheets, the moderator sheets and the tables of",
+        "            answers of a usability test of the Workbench, and the script that scores",
+        "            them (see its README.txt)",
         f"  {configuration_name(version)}",
         "            the software configuration: the versions of hds, WireViz, Python, Graphviz",
         "            and the Python packages, and the SHA-256 of each release file",
@@ -193,6 +209,20 @@ def collect(dist: Path) -> dict[str, Path]:
     return files
 
 
+def kit_entries(version: str, guide: Path = usability_kit.GUIDE) -> dict[str, bytes]:
+    """{path in the bundle: bytes} of the usability kit: the sheets of every set written from
+    the guide of this checkout, the script (LF line ends, as in git) and its README."""
+    if not guide.is_file():
+        raise SystemExit(f"{guide} is missing: the usability kit is written from it")
+    sheets = usability_kit.bundle_files(guide.read_text(encoding="utf-8"))
+    script = KIT_SCRIPT.read_bytes().replace(b"\r\n", b"\n")
+    return {
+        f"{KIT}/README.txt": usability_kit.bundle_readme(version).encode("utf-8"),
+        f"{KIT}/{KIT_SCRIPT.name}": script,
+        **{f"{KIT}/{n}": body.encode("utf-8") for n, body in sheets.items()},
+    }
+
+
 def build_infos(dist: Path) -> dict[str, Path]:
     """{platform: DIST/build-info-<platform>.json}; each platform must have one."""
     found = {p.name[len("build-info-") : -len(".json")]: p for p in dist.glob("build-info-*.json")}
@@ -209,6 +239,7 @@ def build(dist: Path, version: str, out: Path | None = None) -> Path:
     out = out or dist / f"{top}.tar"
     epoch = _epoch()
     entries = {name: path.read_bytes() for name, path in files.items()}
+    entries.update(kit_entries(version))
     taken = {*files.values(), *info_files.values()}
     release_files = {p.name: p.read_bytes() for p in sorted(dist.iterdir()) if p.is_file()
                      and p not in taken and p.name not in ("SHA256SUMS", f"{top}.tar")}  # fmt: skip
@@ -257,6 +288,7 @@ def check(archive: Path, version: str) -> list[str]:
     if not any(n.startswith("windows/") and n.endswith(".iss") for n in names):
         problems.append("windows/*.iss is missing")
     problems += check_offline_audit(data)
+    problems += check_kit(data)
     pdfs = sorted(n for n in names if n.lower().endswith(".pdf"))
     problems += [f"{n}: the PDF documents belong in the installer packages" for n in pdfs]
     return problems
@@ -279,6 +311,23 @@ def check_offline_audit(members: dict[str, bytes]) -> list[str]:
             problems.append(f"{report}: the audit has no strace lane")
     if summary in members and not members[summary].startswith(b"# Offline audit: "):
         problems.append(f"{summary} is not the summary of the audit")
+    return problems
+
+
+def check_kit(members: dict[str, bytes]) -> list[str]:
+    """The usability kit is in the bundle: its README, the script and the three files of each
+    set, each answers file with the columns `participant` and `sus_1` to `sus_10` first."""
+    names = ["README.txt", KIT_SCRIPT.name, *KIT_SHEETS]
+    problems = [f"{KIT}/{n} is missing" for n in names if f"{KIT}/{n}" not in members]
+    sus = ",".join(["participant", *(f"sus_{n}" for n in range(1, 11))]) + ","
+    for n in KIT_SHEETS:
+        data = members.get(f"{KIT}/{n}")
+        if data is None:
+            continue
+        if n.endswith("answers.csv") and not data.startswith(sus.encode()):
+            problems.append(f"{KIT}/{n} is not a table of answers of the kit")
+        if n.endswith(".md") and not data.startswith(b"# Usability test of "):
+            problems.append(f"{KIT}/{n} is not a sheet of the kit")
     return problems
 
 

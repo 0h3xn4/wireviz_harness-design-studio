@@ -30,6 +30,11 @@ The `workbench` files have no prefix, those of a day start with its name (`ait-d
 `score` reads a table of answers, finds its set of tasks by its columns, and prints the SUS score
 of each participant, the mean SUS score, and the success rate of each task and of all tasks.
 
+The release bundle (tools/release_bundle.py, `harness-design-studio-<version>-release-bundle.tar`)
+holds the kit in its folder `usability-kit/`: the sheets of every set (`bundle_files`), this
+script for `score`, and a `README.txt`. A moderator with only the installed program and the
+bundle can run a session; `sheets` needs the repository (it copies the steps of the guide).
+
 The table of answers has exactly these columns: `participant`, `sus_1` to `sus_10` (each a whole
 number from 1, strongly disagree, to 5, strongly agree, or empty when the participant gave no
 answer) and `task_<id>` for each task (`1` for a success, `0` for a failure, empty when the task
@@ -70,6 +75,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "GETTING_STARTED.md"
 PARTICIPANT = re.compile(r"P\d{1,4}")
 SUS_ITEMS = 10
+KIT_FOLDER = "usability-kit"  # the folder of the kit in the release bundle
 
 
 class KitError(ValueError):
@@ -402,7 +408,8 @@ SE_DAY = (
 # The moderator prepares a new copy for each participant, so that one session never starts from
 # the work of another.
 AIT_SETUP = (
-    "Git and Graphviz are installed. Prepare a new copy for each participant:",
+    "Git is installed (and Graphviz when the program came with pip: the packages bring their own). "
+    "Prepare a new copy for each participant:",
     "",
     "1. In the Workbench, choose **File > Open example…**, select `flatsat/`, click **Choose…**, "
     "select a new empty folder (for example `P01-flatsat`) and click **Copy and open**. Close "
@@ -758,8 +765,13 @@ def moderator_sheet(guide: str, kit: Kit = WORKBENCH) -> str:
         "",
         "Record each participant as a code (P01, P02, ...), never with a name. Write the",
         f"answers into `{answers}`: `1` for a success, `0` for a failure, nothing when the",
-        "participant did not try the task. Then type",
-        f"`python tools/usability_kit.py score {answers}`.",
+        "participant did not try the task. Then, in the folder of `usability_kit.py` (the folder",
+        f"`{KIT_FOLDER}` of the release bundle, or `tools` of the repository), type",
+        f"`python usability_kit.py score {answers}`. It needs Python 3.11 or later and nothing",
+        "else.",
+        "",
+        "The reference steps below are copied from *Getting started* (Help > User manual in the",
+        "Workbench, and the user manual PDF in the documentation of the program).",
         "",
     ]
     if kit.setup:
@@ -776,7 +788,7 @@ def moderator_sheet(guide: str, kit: Kit = WORKBENCH) -> str:
         ]
         for part, heading, lead in t.sections():
             out += [
-                f"Reference steps (docs/GETTING_STARTED.md, Part {part}, *{heading}*):",
+                f"Reference steps (Getting started, Part {part}, *{heading}*):",
                 "",
                 *_steps(guide_steps(guide, heading, part, lead)),
                 "",
@@ -797,16 +809,69 @@ def moderator_sheet(guide: str, kit: Kit = WORKBENCH) -> str:
     return "\n".join(out)
 
 
+def sheet_files(guide: str, kit: Kit = WORKBENCH) -> dict[str, str]:
+    """{file name: text} of tasks.md, moderator.md and answers.csv of `kit` (with its prefix),
+    from the text of the guide."""
+    return {
+        kit.file("tasks.md"): tasks_sheet(kit),
+        kit.file("moderator.md"): moderator_sheet(guide, kit),
+        kit.file("answers.csv"): ",".join(columns(kit.tasks)) + "\n",
+    }
+
+
+def bundle_files(guide: str) -> dict[str, str]:
+    """{file name: text} of the sheets of every set, as the release bundle holds them in its
+    folder `usability-kit/` beside this script and the README (bundle_readme)."""
+    return {name: body for kit in KITS for name, body in sheet_files(guide, kit).items()}
+
+
+def bundle_readme(version: str) -> str:
+    """The README.txt of the folder `usability-kit/` of the release bundle."""
+    lines = [
+        f"Harness Design Studio {version}: usability kit",
+        "",
+        "The material of a usability test of the Workbench, with one moderator and one",
+        "participant at a time. Three sets of tasks:",
+        "  tasks.md, moderator.md, answers.csv",
+        "            the Workbench tasks of Getting started, on an empty harness and on the",
+        "            example project (File > Open example...)",
+        "  ait-day-tasks.md, ait-day-moderator.md, ait-day-answers.csv",
+        "            an AIT engineer's day, a change after delivery, on a copy of the flatsat",
+        "            example",
+        "  se-day-tasks.md, se-day-moderator.md, se-day-answers.csv",
+        "            a systems engineer's day on the block diagram of the flatsat example, by",
+        "            keyboard only",
+        "  usability_kit.py",
+        "            scores a table of answers: the SUS score of each participant and the",
+        "            success rate of each task",
+        "",
+        "Print the tasks sheet for the participant and the moderator sheet for yourself. The",
+        "moderator sheet says how to prepare the start state with the installed program (and",
+        "Git for the two days), what counts as a success, what to watch for, and the steps of",
+        "Getting started for each task. Copy the answers file of the set, fill it in with",
+        "participant codes (P01, P02, ...), never names, then type in this folder:",
+        "",
+        "  python usability_kit.py score ait-day-answers.csv",
+        "",
+        "It needs Python 3.11 or later and nothing else; it does not use the network.",
+        "The sheets match the program of this release. To write them again for another",
+        "version of Getting started, use tools/usability_kit.py sheets in the repository.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
 def write_sheets(out: Path, guide: Path = GUIDE, kit: Kit = WORKBENCH) -> list[Path]:
     """Write tasks.md, moderator.md and answers.csv of `kit` (with its prefix) into `out` and
     return them."""
+    if not guide.is_file():
+        raise KitError(
+            f"{guide} is not here. The sheets of the release bundle (folder {KIT_FOLDER}) are"
+            " written already; to write them again, use tools/usability_kit.py of the repository"
+        )
     text = guide.read_text(encoding="utf-8")
     out.mkdir(parents=True, exist_ok=True)
-    files = {
-        kit.file("tasks.md"): tasks_sheet(kit),
-        kit.file("moderator.md"): moderator_sheet(text, kit),
-        kit.file("answers.csv"): ",".join(columns(kit.tasks)) + "\n",
-    }
+    files = sheet_files(text, kit)
     written = []
     for name, body in files.items():
         path = out / name

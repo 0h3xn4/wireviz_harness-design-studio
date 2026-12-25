@@ -400,6 +400,18 @@ def test_the_release_bundle_holds_the_configuration_file() -> None:
     assert "configuration.json" in run  # named in the release notes
 
 
+def test_the_release_job_writes_the_usability_kit() -> None:
+    """R-USE-09: the release job checks out the guide and the kit script, so that
+    release_bundle.py build writes the usability kit into the bundle; the notes name it."""
+    data = _load(WORKFLOWS / "release.yml")
+    steps = data["jobs"]["release"]["steps"]
+    checkout = next(s for s in steps if "actions/checkout" in s.get("uses", ""))
+    sparse = set(checkout["with"]["sparse-checkout"].split())
+    assert {"docs/GETTING_STARTED.md", "tools/usability_kit.py"} <= sparse
+    run = _job_runs(data, "release")
+    assert "the usability kit (usability-kit/:" in run
+
+
 def _step_index(steps: list[dict[str, Any]], text: str) -> int:
     return next(i for i, s in enumerate(steps) if text in str(s.get("run", "")))
 
