@@ -15,10 +15,13 @@ from hds.ods.fit import height_mm, lines, word_mm
 from hds.ods.odf import Cell, Page, Sheet, Style, Workbook, write_ods
 from hds.ods.plan import print_scale
 
-_HEAD = Style(bold=True, background="#dbe5f1", border=True, wrap=True)
+# mm between the text of a cell and its left and right border: printed, the text sat on the
+# grid line ("│0" read as "10" in a narrow column; visual audit 7 VIS7-16, decision D2)
+CELL_PAD_MM = 1.0
+_HEAD = Style(bold=True, background="#dbe5f1", border=True, wrap=True, padding_mm=CELL_PAD_MM)
 # a reader sizes the rows to the wrapped text; the text of a row of several lines starts at the
 # top of each cell (a one-line cell sat at the bottom of a two-line row: VIS6-17)
-_BODY = Style(border=True, wrap=True, valign="top")
+_BODY = Style(border=True, wrap=True, valign="top", padding_mm=CELL_PAD_MM)
 
 
 def table_sheet(
@@ -63,11 +66,12 @@ def fit_widths(
     had 70 mm, VIS6-06). A column narrower than its longest word (of the bold heading or a cell)
     is widened to it; the room is taken from the columns with room to spare beyond their own
     longest word, in proportion to it, so the table keeps its width where it can."""
-    need = [word_mm(h, bold=True) for h in header]
+    pad = 2 * CELL_PAD_MM  # the padding of the cell, left and right (VIS7-16)
+    need = [word_mm(h, bold=True) + pad for h in header]
     for row in rows:
         for k, value in enumerate(row):
             if value:
-                need[k] = max(need[k], word_mm(value))
+                need[k] = max(need[k], word_mm(value) + pad)
     out = [max(float(w), round(n + 0.05, 1)) for w, n in zip(widths, need, strict=True)]
     extra = sum(out) - sum(widths)
     if extra <= 0:
@@ -83,7 +87,9 @@ def fit_widths(
 def _height(row: Sequence[str], widths: Sequence[float], bold: bool = False) -> float:
     """The height in mm of a row whose cells wrap over more than one line (`hds.ods.fit`), or 0
     for a row of one line, which a reader sizes itself."""
-    n = max((lines(v, w, bold) for v, w in zip(row, widths, strict=False) if v), default=1)
+    pad = 2 * CELL_PAD_MM  # the padding of the cell takes room from the text (VIS7-16)
+    cells = zip(row, widths, strict=False)
+    n = max((lines(v, w - pad, bold) for v, w in cells if v), default=1)
     return height_mm(n) if n > 1 else 0
 
 
