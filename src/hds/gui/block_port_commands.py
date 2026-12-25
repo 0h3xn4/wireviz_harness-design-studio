@@ -428,3 +428,15 @@ class PortCommands(HarnessCommands):
         else:
             self.show_message(S.BLK_PORT_REMOVED.format(port=connector, block=block, device=device))
         return True
+
+    # ---- the library folder (moved from EditorBase by R172) ----------------------------------
+    def library_dir(self) -> Path | None:
+        """The connector library folder that `config/library.json` names (None: none). The
+        folder need not exist yet."""
+        from hds.config import ConfigError, library_folder
+
+        config = self.config_folder() or (self.folder / "config")
+        try:
+            return library_folder(config) if config.is_dir() else None
+        except ConfigError:
+            return None

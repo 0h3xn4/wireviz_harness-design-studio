@@ -86,6 +86,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.block_outputs import item_key
 from hds.blocks import Diagram, blocks_path
 from hds.connection_list import ViewCache
 from hds.device_pins import ProjectPinsCache
@@ -97,6 +98,7 @@ from hds.gui.block_editor_actions import EditorActions
 from hds.gui.block_editor_base import STATE_CHARS, TITLE_CHARS, CutStore, ElidedLabel
 from hds.gui.block_fields import TypeBox
 from hds.gui.block_properties import Properties
+from hds.gui.lookup import Found, find_in_diagram
 from hds.gui.theme import current_theme, mark
 from hds.vocabulary import SHIPPED
 
@@ -307,3 +309,34 @@ class BlockEditor(EditorActions):
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self.fit_toolbar()
+
+    # ---- Find, Go to and the selection of interfaces (moved from EditorBase by R172) --------
+    def select_interfaces(self, ids: list[str]) -> None:
+        """Select the interfaces `ids` (those that the diagram has) and show them."""
+        keys = [item_key("interface", i) for i in ids if self.diagram.interface(i) is not None]
+        self.unfold_for(keys)
+        self.canvas.select(keys)
+        items = [it for k in keys for it in self.canvas.items_of(k)]
+        if items:
+            rect = items[0].sceneBoundingRect()
+            for it in items[1:]:
+                rect = rect.united(it.sceneBoundingRect())
+            self.canvas.ensureVisible(rect)
+
+    def find_text(self, text: str) -> list[Found]:
+        """The blocks, subsystems, ports and links that hold `text`, with the harnesses of the
+        folder that build each link (all models; none while the diagram has errors) and the
+        ports drawn on the canvas (HF3-15)."""
+        v = self.harness_verification()
+        built = {} if v is None else {p.interface.id: p.harnesses for p in v.planned}
+        return find_in_diagram(self.diagram, text, built, self.canvas.ports)
+
+    def show_keys(self, keys: list[str]) -> list[str]:
+        """Select the items `keys` that the diagram has, show them in the Properties and scroll
+        them into view when they are out of view (the zoom stays). Returns the keys shown."""
+        self.unfold_for(keys)
+        keys = [k for k in keys if self.canvas.has(k)]
+        if keys:
+            self.canvas.select(keys)
+            self.canvas.reveal(keys)
+        return keys

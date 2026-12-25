@@ -1,0 +1,218 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The head of the System tab: what the highlight shows and its state line (roadmap R57, R73,
+R156), the line of a picture of the highlight (R140) and the state at the right of the head
+(saved, the problems, the status counts, the open harness).
+
+Functions of the editor (`EditorBase`), moved out of the class by roadmap R172 so that the base
+layer of the editor has room; `EditorBase` keeps a method of each name that calls them, so the
+layers above and the Workbench call them as before. They read the editor and change nothing."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
+from hds.block_highlight import (
+    faint_of,
+    hidden_note,
+    highlight_name,
+    kind_none_note,
+    page_line,
+    planned_models,
+    subsystem_lit,
+)
+from hds.block_outputs import ChangeMarks, Faint
+from hds.block_verify import Finding
+from hds.gui import strings as S
+from hds.gui.block_highlight import (
+    CHANGED,
+    FROM_HARNESSES,
+    HARNESS_KIND,
+    LINK_KINDS,
+    NOT_BUILT,
+    REDUNDANT,
+    REQUIREMENT,
+    TYPES,
+    Lit,
+)
+
+if TYPE_CHECKING:
+    from hds.gui.block_editor_base import EditorBase
+
+REMOVED_NAMED = 3  # the head names this many renamed and removed items each, the rest counted
+
+
+def harness_findings_text(found: Sequence[Finding]) -> str:
+    """The findings of the harnesses against the diagram (`blocks verify`) in the head of the
+    System tab: "1 harness warning (Check)", "2 harness errors, 1 harness warning (Check)"
+    (HF5-13)."""
+    errors = sum(f.severity == "error" for f in found)
+    warnings = len(found) - errors
+    words = []
+    if errors:
+        words.append(S.BLK_HARNESS_ERRORS[0 if errors == 1 else 1].format(n=errors))
+    if warnings:
+        words.append(S.BLK_HARNESS_WARNINGS[0 if warnings == 1 else 1].format(n=warnings))
+    return S.BLK_HARNESS_FINDINGS.format(what=", ".join(words))
+
+
+def highlight_what(e: EditorBase) -> str:
+    """What the highlight shows, in a few words ("Power, Data"); "" without one."""
+    hl = e.highlight
+    if hl is None:
+        return ""
+    if hl.kind in (TYPES, HARNESS_KIND, REQUIREMENT):  # as `blocks export --highlight`
+        return highlight_name(hl, e.types)
+    if hl.kind == NOT_BUILT:  # with the model that Show shows (HF9-10), as the CLI
+        return S.BLK_HL_NOT_BUILT_SHORT.format(model=e.model() or S.BLK_HL_EVERY_MODEL)
+    if hl.kind == REDUNDANT:
+        return S.BLK_HL_REDUNDANT_SHORT
+    if hl.kind == CHANGED:
+        return S.BLK_HL_CHANGED_SHORT.format(rev=hl.rev)
+    return S.BLK_HL_EMPTY_FIELD_SHORT
+
+
+def highlight_text(e: EditorBase, names: bool = True) -> str:
+    """The state line of the highlight: "Highlight: Power, 14 of 52 links"; "" without
+    one. A lit link that a folded subsystem hides is named ("1 inside folded AOCS",
+    HF9-23). `names`: Changed since… names what was renamed and removed (False for a
+    picture, whose row of the marks names them once, HF9-21)."""
+    hl, got = e.highlight, e.lit_items
+    if hl is None or got is None:
+        return ""
+    what = e.highlight_what()
+    if hl.kind in FROM_HARNESSES and e.harness_verification() is None:
+        return S.BLK_HL_STATE_UNKNOWN.format(what=what)
+    if e.model_not_planned():  # HF9-09
+        return S.BLK_HL_STATE_NO_MODEL.format(what=what, model=e.model())
+    if hl.kind in LINK_KINDS:
+        text = S.BLK_HL_STATE_LINKS.format(what=what, n=got.links, total=got.all_links)
+        text += kind_none_note(hl, got)  # a kind that builds no link says so (R156)
+    elif hl.kind == CHANGED:
+        text = changed_text(e, what, got, names)
+    else:
+        text = S.BLK_HL_STATE_ITEMS.format(
+            what=what,
+            blocks=got.blocks,
+            all_blocks=got.all_blocks,
+            links=got.links,
+            all_links=got.all_links,
+        )
+    return text + hidden_note(got)
+
+
+def model_not_planned(e: EditorBase) -> bool:
+    """Not built yet is on while Show shows a model that no block of the diagram is planned
+    for: no link needs it, so a count of 0 would read "that model is complete" (HF9-09)."""
+    model = e.model()
+    hl = e.highlight
+    return (
+        hl is not None
+        and hl.kind == NOT_BUILT
+        and bool(model)
+        and model not in planned_models(e.diagram)
+    )
+
+
+def changed_text(e: EditorBase, what: str, got: Lit, names: bool = True) -> str:
+    """The state line of Changed since…: the changed blocks and links, what was renamed (as
+    `blocks diff` and the review picture name it, HF8-21) and what was removed (it cannot be
+    drawn, so it is named): the first few of each, the rest counted. Without `names` only
+    the counts (the picture names them in the row of the marks, HF9-21)."""
+    text = S.BLK_HL_STATE_CHANGED.format(
+        what=what,
+        blocks=got.blocks,
+        bs="" if got.blocks == 1 else "s",
+        links=got.links,
+        ls="" if got.links == 1 else "s",
+    )
+    marks = e.change_marks
+    renamed = marks.renamed if marks is not None else ()
+    removed = e.removed_since
+    if not removed and not got.keys:
+        return S.BLK_HL_STATE_UNCHANGED.format(what=what)
+    if not names:
+        return text
+    for words, items in ((S.BLK_HL_RENAMED, renamed), (S.BLK_HL_REMOVED, removed)):
+        if items:
+            text += words.format(names=", ".join(items[:REMOVED_NAMED]))
+            if len(items) > REMOVED_NAMED:
+                text += S.BLK_HL_REMOVED_MORE.format(n=len(items) - REMOVED_NAMED)
+    return text
+
+
+def highlight_faint(e: EditorBase, subsystem: str | None = None) -> Faint | None:
+    """The highlight on, for a picture of it (R140); None without one, and while what it
+    keeps is not known (Not built yet while the diagram has errors or the harnesses cannot
+    be read: the canvas then draws every item as it is). `subsystem`: for the picture of
+    that subsystem, whose row counts what is on its page (HF9-08, HF9-22). The row of
+    Changed since… leaves the removed items to the row of the marks (HF9-21)."""
+    hl, got = e.highlight, e.lit_items
+    if hl is None or got is None:
+        return None
+    if hl.kind in FROM_HARNESSES and e.harness_verification() is None:
+        return None
+    what, line = e.highlight_what(), e.highlight_text(names=False)
+    if subsystem is not None and e.diagram.subsystem(subsystem) is not None:
+        links = e.from_harnesses()
+        marks = e.change_marks if hl.kind == CHANGED else None
+        changed = marks.keys if marks is not None else frozenset()
+        page = subsystem_lit(e.diagram, hl, subsystem, links, changed)
+        if not e.model_not_planned():
+            line = page_line(hl, what, page, got)
+        return faint_of(page, line, what, hl)
+    return faint_of(got, line, what, hl)
+
+
+def highlight_marks(e: EditorBase, faint: Faint | None) -> ChangeMarks | None:
+    """The marks of a picture of Changed since… (`faint` drawn), as the canvas outlines the
+    changed items (VIS3-07); None for any other picture."""
+    if faint is not None and e.highlight is not None and e.highlight.kind == CHANGED:
+        return e.change_marks
+    return None
+
+
+def head_text(e: EditorBase) -> str:
+    """The state at the right of the head: saved, the problems, the status counts, the open
+    harness and what Undo takes back."""
+    problems = e.diagram.check()
+    errors = sum(p.severity == "error" for p in problems)
+    parts = []
+    if e.read_only:
+        parts.append(S.SYS_STATE_READ_ONLY)
+    elif e.save_error is not None:
+        parts.append(S.SYS_STATE_NOT_SAVED)
+    else:
+        parts.append(S.SYS_STATE_SAVED)
+    if e.highlight is not None:
+        parts.append(e.highlight_text())
+    found = e.verification.findings if e.verification is not None else ()
+    warnings = len(problems) - errors
+    counts = {
+        "errors": S.BLK_ERRORS_COUNT[0 if errors == 1 else 1].format(n=errors),
+        "warnings": S.BLK_WARNINGS_COUNT[0 if warnings == 1 else 1].format(n=warnings),
+    }
+    if found:
+        # the findings of the harnesses count too, not only those of the diagram (HF5-13)
+        parts.append(S.BLK_PROBLEMS_DIAGRAM.format(**counts))
+        parts.append(harness_findings_text(found))
+    else:
+        parts.append(S.BLK_PROBLEMS.format(**counts))
+    if e.verification is not None:
+        model = e.model()
+        done, opened = e.verification.counts(model or None)
+        started = e.verification.started(model or None)
+        bad = e.verification.problems(model or None)
+        parts.append(
+            S.BLK_STATUS_COUNTS_STARTED.format(
+                done=done, started=started, open=opened, problems=bad
+            )
+            if started  # harnesses with no wire yet are not done (HF5-02)
+            else S.BLK_STATUS_COUNTS.format(done=done, open=opened, problems=bad)
+        )
+        if e.tests_line:
+            parts.append(e.tests_line)
+        if e.open_harness:
+            parts.append(S.BLK_OPEN_HARNESS.format(name=e.open_harness))
+    return " · ".join(parts)
