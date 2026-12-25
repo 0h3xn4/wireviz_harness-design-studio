@@ -23,6 +23,7 @@ from hds.config.base import (
     NOTES_LAYOUTS,
     PARTIAL_L,
     PARTS_KEYS,
+    RULE_IDS,
     SOURCES_KEY,
     WORKMANSHIP_PROCESSES,
     Config,
@@ -323,8 +324,9 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
     # (`hds.drc.release.BLOCKING_RULES`), for example ["part-generic"]
     ("plan", "release_blockers"): ValueCheck(
         _rule_ids,
-        'a list of rule IDs whose open warnings block a release too, for example ["part-generic"]',
-        {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": r"^[a-z0-9-]+$"}},
+        "a list of rule IDs whose open warnings block a release too, for example "
+        '["part-generic"] (an ID that is no rule of the rule report is refused)',
+        {"type": "array", "minItems": 1, "items": {"enum": list(RULE_IDS)}},
     ),
     # R143: the team's words for a passed and a failed test; without the key the test results
     # list the written texts and judge none (HF3-06)

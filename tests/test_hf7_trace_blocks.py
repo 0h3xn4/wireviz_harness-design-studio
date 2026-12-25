@@ -170,7 +170,7 @@ def test_the_marked_picture_names_the_rename(
     assert main(args) == 0
     out = capsys.readouterr().out
     assert "3 items added or changed, 1 renamed, 0 removed" in out
-    svg = (out_dir / "system.blocks.svg").read_text(encoding="utf-8")
+    svg = (out_dir / "system.blocks.changes-since-v1.svg").read_text(encoding="utf-8")
     assert "renamed: TRX -&gt; TRX-A" in svg or "renamed: TRX -> TRX-A" in svg
     assert "removed: block TRX" not in svg
 

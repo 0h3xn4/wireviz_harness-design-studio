@@ -651,14 +651,17 @@ class EditorBase(QWidget):
         if self.highlight is not None:
             parts.append(self.highlight_text())
         found = self.verification.findings if self.verification is not None else ()
+        warnings = len(problems) - errors
+        counts = {
+            "errors": S.BLK_ERRORS_COUNT[0 if errors == 1 else 1].format(n=errors),
+            "warnings": S.BLK_WARNINGS_COUNT[0 if warnings == 1 else 1].format(n=warnings),
+        }
         if found:
             # the findings of the harnesses count too, not only those of the diagram (HF5-13)
-            parts.append(
-                S.BLK_PROBLEMS_DIAGRAM.format(errors=errors, warnings=len(problems) - errors)
-            )
+            parts.append(S.BLK_PROBLEMS_DIAGRAM.format(**counts))
             parts.append(harness_findings_text(found))
         else:
-            parts.append(S.BLK_PROBLEMS.format(errors=errors, warnings=len(problems) - errors))
+            parts.append(S.BLK_PROBLEMS.format(**counts))
         if self.verification is not None:
             model = self.model()
             done, opened = self.verification.counts(model or None)

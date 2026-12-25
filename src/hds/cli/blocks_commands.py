@@ -274,8 +274,10 @@ def _not_built_links(folder: Path, diagram: Any, model: str | None) -> set[str]:
 def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     """`blocks export`: write the drawings that the options choose (SVG and PNG by default),
     of the whole diagram or of `--subsystem`, into `-o` or the project folder; with
-    `--mark-changes REV` the changes since that Git revision are marked, with `--highlight WHAT`
-    what the highlight leaves out is faint and the file names name it (both off by default)."""
+    `--mark-changes REV` the changes since that Git revision are marked and the file names say
+    so (`system.blocks.changes-since-REV.svg`), with `--highlight WHAT` what the highlight leaves
+    out is faint and the file names name it (both off by default)."""
+    from hds.block_highlight import changes_slug
     from hds.block_outputs import subsystem_stem, write_drawing
     from hds.blocks import FILE_NAME
 
@@ -296,6 +298,9 @@ def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> in
             _err(f"{PROG} blocks export --mark-changes: {exc}")
             _err("Nothing was written: export without --mark-changes for a picture with no marks.")
             return FAIL
+        # the name that Export picture with changes marked… of the System tab offers, so that
+        # the marked picture never replaces the plain one (DOCS-06)
+        stem += "." + changes_slug(args.mark_changes)
     faint = None
     if args.highlight is not None:
         try:
@@ -524,8 +529,10 @@ def _blocks_new_harness(folder: Path, diagram: Any, args: argparse.Namespace) ->
     from hds.blocks import FILE_NAME
     from hds.connection_list import load_views
 
-    if bool(args.ids) == bool(args.not_built):
+    if args.ids and args.not_built:
         raise UsageError("give the interface ids (IF-1 IF-2 ...) or --not-built, not both.")
+    if not args.ids and not args.not_built:  # DOCS-46: the other mistake, its own words
+        raise UsageError("give the interface ids (IF-1 IF-2 ...) or --not-built (one of them).")
     errors = [p for p in diagram.check() if p.severity == "error"]
     if errors:
         for p in errors:
@@ -674,7 +681,8 @@ def add_blocks_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         metavar="REV",
         help="for a review: outline the subsystems, blocks and links added or changed since the "
         "Git revision REV (a tag such as v2, a branch or a commit) and name what was removed in "
-        "a legend line (as blocks diff --since; off by default)",
+        "a legend line (as blocks diff --since; off by default); the files are named "
+        "system.blocks.changes-since-REV.svg, .png, .pdf, so the plain picture stays",
     )
     q.add_argument(
         "--highlight",
@@ -683,7 +691,7 @@ def add_blocks_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         "and name the highlight under the title, in the PDF title line and in the file names "
         "(system.blocks.highlight-power.svg). WHAT: an interface type of the project (power; "
         "several with commas: power,data; type:KEY for a type whose key is one of the words), "
-        "not-built, field-empty, redundant or req:ID (off by default)",
+        "not-built, field-empty, redundant, req:ID or changed:REV (off by default)",
     )
     q.add_argument(
         "--model",
