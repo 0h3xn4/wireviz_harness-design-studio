@@ -62,6 +62,7 @@ from hds.config.base import (
     PROFILE_SETTINGS,
     PROFILES,
     RESULT_WORD_KINDS,
+    RESULT_WORD_TRIM,
     SCHEMA_DIALECT,
     SOURCES_KEY,
     STRICT_FILES,
@@ -75,6 +76,7 @@ from hds.config.base import (
     ResultWords,
     gauge_table,
     number,
+    result_words_problem,
 )
 from hds.config.edits import (
     EDITABLE_FILES,
@@ -224,6 +226,7 @@ __all__ = [
     "PLAN_NO_KEY",
     "PROFILES",
     "RESULT_WORD_KINDS",
+    "RESULT_WORD_TRIM",
     "PROFILE_SETTINGS",
     "ProfileSetting",
     "Q",
@@ -291,6 +294,7 @@ __all__ = [
     "project_types",
     "release_blockers",
     "result_words",
+    "result_words_problem",
     "reviewed_parts",
     "role_map",
     "settable",
