@@ -227,6 +227,11 @@ def _device_connector_record(con: DeviceConnector, cid: str, pins: list[str]) ->
     missing = rec.rows.missing(pins) if rec.rows is not None else []
     if missing:
         raise LibraryError(f"{where}: the pin rows name the pin {missing[0]}, which it lacks.")
+    unknown = [p for p in rec.icd_order or () if p not in pins]
+    if unknown:
+        raise LibraryError(
+            f"{where}: the ICD pin order names the pin {unknown[0]}, which it lacks."
+        )
     return rec
 
 

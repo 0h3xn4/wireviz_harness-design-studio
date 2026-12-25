@@ -483,17 +483,26 @@ def _gauge_unit_missing(ctx: Ctx, out: Out) -> None:
 # ---- wireviz-warning -----------------------------------------------------------------------------
 _NAMED = re.compile(r"^(?:Cable|Connector) (\S+) ")
 _COLOUR = re.compile(r"^Unknown color name: (\S+)")
+_UNUSED = re.compile(r"^The following components are not referenced in any connection set: (.+)$")
 
 
 def _wireviz_warning(ctx: Ctx, out: Out) -> None:
+    """One finding for each warning of WireViz, in its own words. The target is the cable or
+    connector that the warning names, `colour <code>` for an unknown colour code, else (a
+    warning that names several templates or none) the harness."""
     view = ctx.view
+    items = {*view.harness.cables, *view.harness.connectors}
     for text in view.wireviz_warnings:
         named = _NAMED.match(text)
         colour = _COLOUR.match(text)
-        if named and (named[1] in view.harness.cables or named[1] in view.harness.connectors):
+        unused = _UNUSED.match(text)
+        names = [n.strip() for n in unused[1].split(",")] if unused else []
+        if named and named[1] in items:
             target = named[1]
         elif colour:
             target = f"colour {colour[1]}"
+        elif len(names) == 1:  # a template of the .yml that no connection set uses
+            target = names[0]
         else:
             target = view.name
         out.hit(target, f"WireViz: {text}")
@@ -559,7 +568,9 @@ REVIEW_RULES: tuple[Rule, ...] = (
          "WireViz goes on after a warning: it ignores a unit that contradicts the value and "
          "draws an unknown colour code in its default colour, so the drawing, the BOM and the "
          "plan show something else than the .yml says.",
-         "Correct the .yml as the warning says: one unit for the gauge or the length, and the "
-         "WireViz colour codes (for example RD, GNYE).", _wireviz_warning,
+         "Correct the .yml as the warning says: one unit for the gauge or the length, the "
+         "WireViz colour codes (for example RD, GNYE), and a connection set for each connector "
+         "and cable of the .yml (or remove the one that no connection set uses).",
+         _wireviz_warning,
          basis=REVIEW_PRACTICE),
 )  # fmt: skip

@@ -183,7 +183,10 @@ class ConnectorEdits(WireEdits):
             pm[new] = pm.pop(old)
         cm = self.meta.connectors.get(cid)
         if cm is not None and cm.rows is not None:  # the pin keeps its place on the face
-            self.meta.connectors[cid] = replace(cm, rows=cm.rows.renamed(old, new))
+            cm = self.meta.connectors[cid] = replace(cm, rows=cm.rows.renamed(old, new))
+        if cm is not None and cm.icd_order:  # and its place in the ICD pin order
+            order = tuple(new if p == old else p for p in cm.icd_order)
+            self.meta.connectors[cid] = replace(cm, icd_order=order)
 
     def _mated(self, cid: str, pin: str) -> bool:
         """True when a mate (a connection set with an arrow) names pin `pin` of `cid`."""
@@ -242,6 +245,10 @@ class ConnectorEdits(WireEdits):
             pm.pop(pin, None)
             if not pm:
                 del self.meta.pins[cid]
+        cm = self.meta.connectors.get(cid)
+        if cm is not None and cm.icd_order and pin in cm.icd_order:  # the ICD order lists pins
+            order = tuple(p for p in cm.icd_order if p != pin) or None
+            self.meta.connectors[cid] = replace(cm, icd_order=order)
         return len(wires)
 
     def rename_connector(self, old: str, new: str) -> None:

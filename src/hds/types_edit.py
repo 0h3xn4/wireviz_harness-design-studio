@@ -825,8 +825,12 @@ def apply(plan: Plan) -> list[Path]:
     return done
 
 
-def lines_of(plan: Plan) -> Iterator[str]:
-    yield from plan.lines or ["nothing to change"]
+def lines_of(plan: Plan, dry_run: bool = False) -> Iterator[str]:
+    """The lines of `plan`; with `dry_run` the line of config/types.json says that it would be
+    written (DOCS-31: a dry run printed `config/types.json: written`)."""
+    written = f"{TYPES_LABEL}: written"
+    for line in plan.lines or ["nothing to change"]:
+        yield f"{TYPES_LABEL}: would be written" if dry_run and line == written else line
 
 
 # ---- the own fields of the harnesses (R74) ------------------------------------------------------

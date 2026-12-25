@@ -366,7 +366,7 @@ def cmd_types(args: argparse.Namespace) -> int:
         plan = types_edit.plan_rename(folder, config_dir, args.section, args.old, args.new)
     else:
         plan = types_edit.plan_remove(folder, config_dir, args.section, args.key, args.replace_with)
-    for line in types_edit.lines_of(plan):
+    for line in types_edit.lines_of(plan, args.dry_run):
         _out(line)
     if args.dry_run:
         _out("dry run: nothing written")

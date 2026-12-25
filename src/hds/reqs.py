@@ -76,27 +76,37 @@ def requirements_path(directory: Path | None) -> Path | None:
     return path if path.is_file() else None
 
 
-def _separator(heading: str) -> str:
+def label_of(path: Path) -> str:
+    """The file `path` as a message names it: its config folder and its name
+    (`config/requirements.csv`, `rq/requirements.csv` for a config folder named rq; DOCS-40)."""
+    path = Path(path)
+    folder = path.parent.name or path.resolve().parent.name
+    return f"{folder}/{path.name}" if folder else path.name
+
+
+def _separator(heading: str, label: str = LABEL) -> str:
     found = [s for s in SEPARATORS if s in heading]
     if len(found) > 1:
         raise RequirementsError(
-            f"{LABEL}, line 1: the heading row mixes separators; use commas, semicolons or tabs."
+            f"{label}, line 1: the heading row mixes separators; use commas, semicolons or tabs."
         )
     return found[0] if found else ","
 
 
 def parse_requirements(text: str, path: Path) -> KnownRequirements:
-    """The requirements of the text of `config/requirements.csv` (see the module)."""
+    """The requirements of the text of `config/requirements.csv` (see the module). A message
+    names the file `path` with its config folder (`label_of`)."""
+    label = label_of(path)
     text = text.removeprefix("﻿")
     lines = text.splitlines()
     if not lines or not lines[0].strip():
-        raise RequirementsError(f"{LABEL}, line 1: give the heading row id (or id and title).")
-    sep = _separator(lines[0])
+        raise RequirementsError(f"{label}, line 1: give the heading row id (or id and title).")
+    sep = _separator(lines[0], label)
     reader = csv.reader(io.StringIO(text), delimiter=sep, strict=True)
     heading = tuple(c.strip().casefold() for c in next(reader))
     if heading not in (COLUMNS[:1], COLUMNS):
         raise RequirementsError(
-            f"{LABEL}, line 1: the heading row is id, or id and title; nothing else."
+            f"{label}, line 1: the heading row is id, or id and title; nothing else."
         )
     titles: dict[str, str] = {}
     for row in reader:
@@ -105,16 +115,16 @@ def parse_requirements(text: str, path: Path) -> KnownRequirements:
             continue
         if len(row) > len(heading):
             raise RequirementsError(
-                f"{LABEL}, line {n}: the row has more cells than the heading row."
+                f"{label}, line {n}: the row has more cells than the heading row."
             )
         rid = row[0]
         if not re.fullmatch(REQ_ID_PATTERN, rid):
             raise RequirementsError(
-                f"{LABEL}, line {n}: give a requirement ID that is not empty, with no spaces at "
+                f"{label}, line {n}: give a requirement ID that is not empty, with no spaces at "
                 "the ends, no comma and no line break."
             )
         if rid in titles:
-            raise RequirementsError(f"{LABEL}, line {n}: the requirement ID is in the file twice.")
+            raise RequirementsError(f"{label}, line {n}: the requirement ID is in the file twice.")
         titles[rid] = row[1].strip() if len(row) > 1 else ""
     return KnownRequirements(path, titles)
 
@@ -125,23 +135,24 @@ def load_requirements(directory: Path | None) -> KnownRequirements | None:
     path = requirements_path(directory)
     if path is None:
         return None
+    label = label_of(path)
     try:
         data = path.read_bytes()
     except OSError as exc:
         raise RequirementsError(
-            f"{LABEL}: the file cannot be read ({type(exc).__name__})."
+            f"{label}: the file cannot be read ({type(exc).__name__})."
         ) from exc
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as exc:
         line = data[: exc.start].count(b"\n") + 1
         raise RequirementsError(
-            f"{LABEL}, line {line}: the file is not UTF-8 text. Save it as UTF-8."
+            f"{label}, line {line}: the file is not UTF-8 text. Save it as UTF-8."
         ) from exc
     try:
         return parse_requirements(text, path)
     except csv.Error as exc:
-        raise RequirementsError(f"{LABEL}: not a valid table: {exc}.") from exc
+        raise RequirementsError(f"{label}: not a valid table: {exc}.") from exc
 
 
 def file_separator(path: Path) -> str:
@@ -196,6 +207,7 @@ def write_requirements(directory: Path, rows: Sequence[tuple[str, str]]) -> Path
 __all__ = [
     "LABEL",
     "REQUIREMENTS_FILE",
+    "label_of",
     "KnownRequirements",
     "RequirementsError",
     "load_requirements",
