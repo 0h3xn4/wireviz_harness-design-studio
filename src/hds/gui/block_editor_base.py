@@ -50,7 +50,14 @@ from PySide6.QtWidgets import (
 from hds import block_edit, project_rename
 from hds.adapter import HarnessView
 from hds.block_changes import change_marks, changed_keys, compare, removed_words
-from hds.block_outputs import ChangeMarks, LinkStatus, item_key, list_rows
+from hds.block_highlight import (
+    faint_of,
+    hidden_note,
+    page_line,
+    planned_models,
+    subsystem_lit,
+)
+from hds.block_outputs import ChangeMarks, Faint, LinkStatus, item_key, list_rows
 from hds.block_ports import Port, block_ports, port_of
 from hds.block_tie import TieOffer
 from hds.block_verify import (
@@ -506,39 +513,58 @@ class EditorBase(QWidget):
             return ", ".join(names)
         if hl.kind == REQUIREMENT:
             return hl.requirement
-        if hl.kind == NOT_BUILT:
-            return S.BLK_HL_NOT_BUILT_SHORT
+        if hl.kind == NOT_BUILT:  # with the model that Show shows (HF9-10), as the CLI
+            return S.BLK_HL_NOT_BUILT_SHORT.format(model=self.model() or S.BLK_HL_EVERY_MODEL)
         if hl.kind == REDUNDANT:
             return S.BLK_HL_REDUNDANT_SHORT
         if hl.kind == CHANGED:
             return S.BLK_HL_CHANGED_SHORT.format(rev=hl.rev)
         return S.BLK_HL_EMPTY_FIELD_SHORT
 
-    def highlight_text(self) -> str:
+    def highlight_text(self, names: bool = True) -> str:
         """The state line of the highlight: "Highlight: Power, 14 of 52 links"; "" without
-        one."""
+        one. A lit link that a folded subsystem hides is named ("1 inside folded AOCS",
+        HF9-23). `names`: Changed since… names what was renamed and removed (False for a
+        picture, whose row of the marks names them once, HF9-21)."""
         hl, got = self.highlight, self.lit_items
         if hl is None or got is None:
             return ""
         what = self.highlight_what()
         if hl.kind == NOT_BUILT and self.harness_verification() is None:
             return S.BLK_HL_STATE_UNKNOWN.format(what=what)
+        if self.model_not_planned():  # HF9-09
+            return S.BLK_HL_STATE_NO_MODEL.format(what=what, model=self.model())
         if hl.kind in LINK_KINDS:
-            return S.BLK_HL_STATE_LINKS.format(what=what, n=got.links, total=got.all_links)
-        if hl.kind == CHANGED:
-            return self._changed_text(what, got)
-        return S.BLK_HL_STATE_ITEMS.format(
-            what=what,
-            blocks=got.blocks,
-            all_blocks=got.all_blocks,
-            links=got.links,
-            all_links=got.all_links,
+            text = S.BLK_HL_STATE_LINKS.format(what=what, n=got.links, total=got.all_links)
+        elif hl.kind == CHANGED:
+            text = self._changed_text(what, got, names)
+        else:
+            text = S.BLK_HL_STATE_ITEMS.format(
+                what=what,
+                blocks=got.blocks,
+                all_blocks=got.all_blocks,
+                links=got.links,
+                all_links=got.all_links,
+            )
+        return text + hidden_note(got)
+
+    def model_not_planned(self) -> bool:
+        """Not built yet is on while Show shows a model that no block of the diagram is planned
+        for: no link needs it, so a count of 0 would read "that model is complete" (HF9-09)."""
+        model = self.model()
+        hl = self.highlight
+        return (
+            hl is not None
+            and hl.kind == NOT_BUILT
+            and bool(model)
+            and model not in planned_models(self.diagram)
         )
 
-    def _changed_text(self, what: str, got: Lit) -> str:
+    def _changed_text(self, what: str, got: Lit, names: bool = True) -> str:
         """The state line of Changed since…: the changed blocks and links, what was renamed (as
         `blocks diff` and the review picture name it, HF8-21) and what was removed (it cannot be
-        drawn, so it is named): the first few of each, the rest counted."""
+        drawn, so it is named): the first few of each, the rest counted. Without `names` only
+        the counts (the picture names them in the row of the marks, HF9-21)."""
         text = S.BLK_HL_STATE_CHANGED.format(
             what=what,
             blocks=got.blocks,
@@ -549,14 +575,45 @@ class EditorBase(QWidget):
         marks = self.change_marks
         renamed = marks.renamed if marks is not None else ()
         removed = self.removed_since
-        for words, names in ((S.BLK_HL_RENAMED, renamed), (S.BLK_HL_REMOVED, removed)):
-            if names:
-                text += words.format(names=", ".join(names[:REMOVED_NAMED]))
-                if len(names) > REMOVED_NAMED:
-                    text += S.BLK_HL_REMOVED_MORE.format(n=len(names) - REMOVED_NAMED)
         if not removed and not got.keys:
-            text = S.BLK_HL_STATE_UNCHANGED.format(what=what)
+            return S.BLK_HL_STATE_UNCHANGED.format(what=what)
+        if not names:
+            return text
+        for words, items in ((S.BLK_HL_RENAMED, renamed), (S.BLK_HL_REMOVED, removed)):
+            if items:
+                text += words.format(names=", ".join(items[:REMOVED_NAMED]))
+                if len(items) > REMOVED_NAMED:
+                    text += S.BLK_HL_REMOVED_MORE.format(n=len(items) - REMOVED_NAMED)
         return text
+
+    def highlight_faint(self, subsystem: str | None = None) -> Faint | None:
+        """The highlight on, for a picture of it (R140); None without one, and while what it
+        keeps is not known (Not built yet while the diagram has errors or the harnesses cannot
+        be read: the canvas then draws every item as it is). `subsystem`: for the picture of
+        that subsystem, whose row counts what is on its page (HF9-08, HF9-22). The row of
+        Changed since… leaves the removed items to the row of the marks (HF9-21)."""
+        hl, got = self.highlight, self.lit_items
+        if hl is None or got is None:
+            return None
+        if hl.kind == NOT_BUILT and self.harness_verification() is None:
+            return None
+        what, line = self.highlight_what(), self.highlight_text(names=False)
+        if subsystem is not None and self.diagram.subsystem(subsystem) is not None:
+            links = self.open_links() if hl.kind == NOT_BUILT else None
+            marks = self.change_marks if hl.kind == CHANGED else None
+            changed = marks.keys if marks is not None else frozenset()
+            page = subsystem_lit(self.diagram, hl, subsystem, links, changed)
+            if not self.model_not_planned():
+                line = page_line(hl, what, page, got)
+            return faint_of(page, line, what, hl)
+        return faint_of(got, line, what, hl)
+
+    def _highlight_marks(self, faint: Faint | None) -> ChangeMarks | None:
+        """The marks of a picture of Changed since… (`faint` drawn), as the canvas outlines the
+        changed items (VIS3-07); None for any other picture."""
+        if faint is not None and self.highlight is not None and self.highlight.kind == CHANGED:
+            return self.change_marks
+        return None
 
     def _mark_highlight(self) -> None:
         """The toolbar button says that a highlight is on (pressed; its tooltip, the head and
