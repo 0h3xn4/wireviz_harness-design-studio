@@ -10,14 +10,25 @@ with Types…; and the count of the values still to fill in of the harnesses in 
 from __future__ import annotations
 
 import contextlib
+import errno
+import os
+import stat
 from dataclasses import replace
 
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog
 
 from hds import block_edit
-from hds.blocks import NEW_LINES, BlocksError, Diagram, dump_blocks, load_blocks, project_types
-from hds.files import FileLock, atomic_write, disk_message
+from hds.blocks import (
+    NEW_LINES,
+    BlocksError,
+    Diagram,
+    blocks_text,
+    dump_blocks,
+    load_blocks,
+    project_types,
+)
+from hds.files import FileLock, atomic_write, disk_message, write_protected
 from hds.gui import strings as S
 from hds.gui.block_editor_base import ALL, file_stamp
 from hds.gui.block_port_commands import PortCommands
@@ -148,6 +159,57 @@ class DiagramFileCommands(PortCommands):
         self.show_message(S.BLK_UNDO_CLEARED_TYPES)
 
     # ---- the file --------------------------------------------------------------------------
+    def _check_writable(self) -> bool:
+        """CHK-B01: a `system.blocks.yaml` that is write-protected (chmod 444, the read-only
+        attribute of Windows), or a folder that takes no new file, opens read-only with the
+        reason in the row above the toolbar. For a write-protected file the row asks whether to
+        make it writable (no dead end: one click and the person edits). False: read-only."""
+        folder_ok = os.access(self.folder, os.W_OK | os.X_OK)
+        if folder_ok and not write_protected(self.path):
+            self.protected = None
+            return True
+        self.read_only = True
+        if folder_ok:
+            self.protected = S.SYS_PROTECTED.format(name=self.path.name)
+        else:
+            self.protected = S.SYS_FOLDER_READ_ONLY.format(folder=self.folder)
+        self.lock_label.setText(self.protected)
+        self.edit_anyway_button.setText(S.SYS_MAKE_WRITABLE)
+        self.edit_anyway_button.setToolTip(S.SYS_MAKE_WRITABLE_TIP.format(name=self.path.name))
+        self.edit_anyway_button.setVisible(folder_ok)  # a read-only folder: nothing to click
+        self.lock_row.setVisible(True)
+        return False
+
+    def make_writable(self) -> bool:
+        """Make writable (CHK-B01): the write protection of the file goes (the owner's write
+        bit, the read-only attribute on Windows), then the diagram is edited here as any other
+        (the lock of another Workbench still counts). False: it cannot be changed (another
+        owner); the row says why."""
+        try:
+            mode = os.stat(self.path).st_mode
+            os.chmod(self.path, stat.S_IMODE(mode) | stat.S_IWUSR)
+        except OSError as exc:
+            self.protected = S.SYS_CANNOT_MAKE_WRITABLE.format(error=disk_message(exc, self.path))
+            self.lock_label.setText(self.protected)
+            self.edit_anyway_button.setVisible(False)
+            return False
+        if write_protected(self.path):  # this user may not write it all the same
+            self.protected = S.SYS_CANNOT_MAKE_WRITABLE.format(
+                error=disk_message(PermissionError(errno.EACCES, ""), self.path)
+            )
+            self.lock_label.setText(self.protected)
+            self.edit_anyway_button.setVisible(False)
+            return False
+        self.protected = None
+        self.read_only = False
+        self.lock_row.setVisible(False)
+        self.edit_anyway_button.setText(S.SYS_EDIT_ANYWAY)
+        self.edit_anyway_button.setToolTip(S.SYS_EDIT_ANYWAY_TIP)
+        self._take_lock()
+        self.show_message(S.SYS_MADE_WRITABLE.format(name=self.path.name))
+        self._update_head()
+        return True
+
     def _take_lock(self) -> None:
         lock = FileLock(self.path)
         holder = lock.holder()
@@ -162,8 +224,12 @@ class DiagramFileCommands(PortCommands):
 
     def edit_anyway(self) -> None:
         """Edit a diagram that another Workbench holds: the changes here are written (the last
-        one written wins)."""
+        one written wins). On a write-protected file the same button makes it writable
+        (`make_writable`, CHK-B01)."""
         if not self.read_only:
+            return
+        if self.protected is not None:
+            self.make_writable()
             return
         self.read_only = False
         self.lock_row.setVisible(False)
@@ -223,8 +289,10 @@ class DiagramFileCommands(PortCommands):
         if self.read_only:
             return False
         text = dump_blocks(self.diagram)
-        try:
-            written = atomic_write(self.path, text, backup=not self._backed_up)
+        try:  # the comment lines at the top of the file stay (CHK-B04)
+            written = atomic_write(
+                self.path, blocks_text(self.diagram, self.path), backup=not self._backed_up
+            )
         except OSError as exc:
             self.save_error = disk_message(exc, self.path)
             self.show_message(S.BLK_SAVE_FAILED.format(error=self.save_error))

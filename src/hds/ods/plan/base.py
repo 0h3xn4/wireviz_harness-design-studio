@@ -17,8 +17,11 @@ from typing import Any
 from hds.adapter import ConnectorView, HarnessView, WireView
 from hds.budget import NOT_COUNTED
 from hds.colours import COLOUR_HEX
+from hds.ods.fit import CELL_PAD_MM, PADDING_MM
 from hds.ods.fit import height_mm as fit_height
 from hds.ods.fit import lines as fit_lines
+from hds.ods.fit import text_mm as fit_text
+from hds.ods.fit import word_mm as fit_word
 from hds.ods.odf import (
     Cell,
     Condition,
@@ -207,16 +210,26 @@ CONTACT = "Contact part "
 OPEN_ENDS = "Open end"
 
 _BLUE, _GREY, _AMBER, _YELLOW, _GREEN = "#9bc2e6", "#eeeeee", "#ffe699", "#ffff99", "#a9d18e"
+# On paper a cell cannot be widened: every text cell of the body wraps, with the height of its
+# row stored (`fitted_heights`), and starts at the top of its row; the note and the band rows
+# span the table and wrap too (CHK-C01, C02, C03). The bordered cells keep `CELL_PAD_MM` from
+# their borders, so that a number does not run into the next text (CHK-C04).
+_PAD = CELL_PAD_MM
 TITLE = Style(bold=True, size_pt=14)
-NOTE = Style(italic=True)
-HEAD = Style(bold=True, background=_BLUE, border=True, wrap=True)
-BAND = Style(bold=True, background=_GREY)
-CELL = Style(border=True)
-WRAP_CELL = Style(border=True, wrap=True)
-FILL = Style(background=_AMBER, border=True)
-BOX = Style(background=_YELLOW, border=True)
+NOTE = Style(italic=True, wrap=True, valign="top")
+HEAD = Style(bold=True, background=_BLUE, border=True, wrap=True, padding_mm=_PAD)
+BAND = Style(bold=True, background=_GREY, wrap=True)
+CELL = Style(border=True, wrap=True, valign="top", padding_mm=_PAD)
+WRAP_CELL = CELL
+FILL = Style(background=_AMBER, border=True, valign="top", padding_mm=_PAD)
+BOX = Style(background=_YELLOW, border=True, valign="top", padding_mm=_PAD)
 FOUND = Style(background=_GREEN)
-FAR = Style(bold=True, background=_BLUE, border=True)  # the far connectors of a Pin matrix block
+# the far connectors of a Pin matrix block
+FAR = Style(bold=True, background=_BLUE, border=True, wrap=True, padding_mm=_PAD)
+# the last cell of a short row (`not connected`): it runs on over the empty cells after it
+RUN_ON = Style(border=True, wrap=True, valign="top", padding_mm=_PAD)
+WIDEN_MAX_MM = 60.0  # a column grows to its longest word up to this width (CHK-C01)
+WIDEN_WHOLE_MM = 6.0  # and to its longest whole text when that is at most this much wider
 
 Value = str | int | float
 Body = list[tuple[Cell | None, ...]]
@@ -262,7 +275,14 @@ def colour_style(code: str | None) -> Style:
         return CELL
     r, g, b = (int(first[i : i + 2], 16) for i in (1, 3, 5))
     dark = r * 299 + g * 587 + b * 114 < 128_000
-    return Style(background=first, colour="#ffffff" if dark else "", border=True)
+    return Style(
+        background=first,
+        colour="#ffffff" if dark else "",
+        border=True,
+        wrap=True,
+        valign="top",
+        padding_mm=CELL_PAD_MM,
+    )
 
 
 def _colour_cells(code: str | None) -> tuple[Cell, Cell]:
@@ -439,7 +459,9 @@ def row_heights(rows: Sequence[Sequence[Cell | None]], widths: Sequence[float]) 
                 continue
             parts = cell.value.split("\n") if isinstance(cell.value, str) else [""]
             if cell.style.wrap and isinstance(cell.value, str) and c < len(width):
-                room = max(width[c] - PAD_MM, Fraction(1))
+                # the inner space `PAD_MM` stands for the padding too: the estimate of the
+                # page breaks stays the one that the checks of the plan make
+                room = max(sum(width[c : c + cell.span]) - PAD_MM, Fraction(1))
                 lines = sum(max(1, math.ceil(len(p) * CHAR_MM / room)) for p in parts)
             else:
                 lines = len(parts)
@@ -467,6 +489,7 @@ def fitted_heights(
             text = cell.value if isinstance(cell.value, str) else ""
             if cell.style.wrap and text and r >= first:
                 width = sum(widths[c : c + cell.span]) if c < len(widths) else 0
+                width -= 2 * cell.style.padding_mm  # the padding takes room from the text
                 n = fit_lines(text, width, cell.style.bold, size)
                 wrapped = wrapped or n > 1
             else:
@@ -524,16 +547,20 @@ def _sheet(
     body: Body,
     note: str = "",
     breaks: bool = False,
-    fit: bool = False,
+    fit: bool = True,
 ) -> Sheet:
     """A sheet with the heading rows (the title, the note when given, the search boxes, the
     column headings), the body and the print set-up; with `breaks`, a page break before a block
-    that does not fit on what is left of a page; with `fit`, the height of each body row whose
-    wrapped cells take more than one line (`fitted_heights`)."""
+    that does not fit on what is left of a page; with `fit`, the height of each row below the
+    title whose wrapped cells take more than one line (`fitted_heights`): the note and each band
+    row span the columns of the table and wrap, so they end on the page (CHK-C02)."""
     title = f"{view.name}{DOT}{name}"
+    span = max(len(head), 1)
+    body = [_spread(row, span) for row in body]
+    widths = fit_columns([tuple(Cell(h, HEAD) for h in head), *body], widths)
     top: list[tuple[Cell | None, ...]] = [(Cell(title, TITLE),)]
     if note:
-        top.append((Cell(note, NOTE),))
+        top.append((Cell(note, NOTE, span=span),))
     search_row: list[Cell | None] = [Cell(SEARCH_LABEL, Style(bold=True)) if search else None]
     search_row += [None] * (len(head) - 1)
     for c in search:
@@ -564,8 +591,49 @@ def _sheet(
         conditions=conditions,
         repeat_rows=heading,
         breaks=cuts,
-        heights=fitted_heights(rows, widths, first) if fit else (),
+        heights=fitted_heights(rows, widths, 1) if fit else (),
     )
+
+
+def fit_columns(rows: Sequence[Sequence[Cell | None]], widths: Sequence[float]) -> list[float]:
+    """The column widths in mm, each at least its fixed width: a column grows to the longest
+    word of its wrapped cells (a label such as W201-W2-1 or a part number does not break on
+    paper, where a cut word is misread), up to `WIDEN_MAX_MM`, and to its longest whole text
+    when that is at most `WIDEN_WHOLE_MM` wider than the fixed width (`0.75 mm²` on one line).
+    Longer texts wrap (CHK-C01). A cell over several columns is left out."""
+    word = [0.0] * len(widths)
+    whole = [0.0] * len(widths)
+    for row in rows:
+        for c, cell in enumerate(row):
+            if c >= len(widths) or cell is None or cell.span != 1 or not cell.style.wrap:
+                continue
+            text = cell.value if isinstance(cell.value, str) else ""
+            if not text:
+                continue
+            pad = 2 * cell.style.padding_mm
+            bold, size = cell.style.bold, cell.style.size_pt or 10
+            word[c] = max(word[c], fit_word(text, bold, size) + pad)
+            longest = max(fit_text(t, bold, size) for t in text.split("\n"))
+            whole[c] = max(whole[c], longest + PADDING_MM + pad)
+    out = []
+    for w, a, b in zip(widths, word, whole, strict=True):
+        need = max(a, b) if b <= w + WIDEN_WHOLE_MM else a
+        out.append(max(float(w), min(math.ceil(need * 2) / 2, WIDEN_MAX_MM)))
+    return out
+
+
+def _spread(row: tuple[Cell | None, ...], span: int) -> tuple[Cell | None, ...]:
+    """A band row (one cell in the band style) as one cell over the `span` columns of the
+    table, so that its text wraps at the edge of the table, not of the page (CHK-C02); the last
+    cell of a short row (`RUN_ON`, `not connected`) over the columns after it, so that its text
+    is not cut by their grid lines."""
+    if len(row) == 1 and span > 1 and _band(row[0]) is not None and row[0] is not None:
+        cell = row[0]
+        return (Cell(cell.value, cell.style, cell.formula, span),)
+    last = row[-1] if row else None
+    if last is not None and last.style == RUN_ON and len(row) < span:
+        return (*row[:-1], Cell(last.value, last.style, last.formula, span - len(row) + 1))
+    return row
 
 
 def wire_ends(view: HarnessView) -> dict[tuple[str, str], list[tuple[WireView, str]]]:

@@ -266,6 +266,9 @@ class MainWindow(WindowActions):
         self.recent.changed.connect(self._update_recent)
         self.store.changed.connect(self._update_state)
         self.store.changed.connect(self._start_autosave)
+        # a step is on the stack only after `changed`: a title edit of a new harness counts
+        # once it is (CHK-B13)
+        self.store.undo_stack.indexChanged.connect(self._step_done)
         self.store.path_changed.connect(self._update_title)
         self.store.message.connect(self.show_message)
         self.store.changed.connect(self._edited)

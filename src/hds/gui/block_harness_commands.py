@@ -767,8 +767,13 @@ class HarnessCommands(CanvasCommands):
         ends = S.BLK_PORT_ENDS.format(
             a=a, pa=from_port or S.BLK_NO_PORT, b=b, pb=to_port or S.BLK_NO_PORT
         )
-        if name:
+        if name and from_port and to_port:
             self.show_message(S.BLK_PORT_LINKED.format(id=iid, ends=ends, name=name))
+        elif name:  # one end has no port (CHK-B12)
+            block = b if from_port else a
+            self.show_message(
+                S.BLK_PORT_LINKED_ONE.format(id=iid, ends=ends, name=name, block=block)
+            )
         else:
             self.show_message(S.BLK_PORT_LINKED_UNNAMED.format(id=iid, ends=ends))
             self.properties.focus_name()

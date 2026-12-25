@@ -48,7 +48,7 @@ import copy
 import csv
 import io
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -165,6 +165,9 @@ class WireImport:
     added: int = 0
     updated: int = 0
     filled: int = 0  # wires that got the colour of their pigtail pin (R94)
+    # the gauge or length of a cable that the rows changed: `C1: length 0.8 m -> 0.9 m`. Each
+    # wire of the cable takes it, but only the first row is counted as changed (CHK-B11)
+    cables: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -755,9 +758,23 @@ def apply_rows(doc: HarnessDoc, rows: Sequence[WireRow], types: Types | None = N
             problems.append(f"WireViz refuses the result: {exc}")
     if problems:
         return WireImport(problems)
+    cables = tuple(_cable_changes(doc, run.work))
     doc.data = run.work.data
     doc.meta = run.work.meta
-    return WireImport([], run.added, run.updated, run.filled)
+    return WireImport([], run.added, run.updated, run.filled, cables)
+
+
+def _cable_changes(before: HarnessDoc, after: HarnessDoc) -> Iterator[str]:
+    """`C1: length 0.8 m -> 0.9 m` for each gauge and length of a cable that was there before
+    and changed (a new cable: its wires are counted as added)."""
+    for name, c in after.cables.items():
+        old = before.cables.get(name)
+        if old is None:
+            continue
+        for key, text in (("gauge", _gauge_text), ("length", _length_text)):
+            was, now = text(old), text(c)
+            if was != now:
+                yield f"{name}: {key} {was or 'none'} -> {now or 'none'}"
 
 
 def rename_signals(

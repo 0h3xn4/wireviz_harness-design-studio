@@ -51,6 +51,7 @@ CUT = "Cut length [mm] (rear to rear)"
 CUT_NOTE = f"{NOTE} {CUT}: the length less the depth (depth_mm) of each end measured to the face."
 MM = {"mm": 1, "cm": 10, "m": 1000}
 NOT_CONNECTED = "not connected"
+B_END = "B end: "  # a pin where wires end and none starts (Pin matrix)
 # the config files of a plan
 PLAN_INPUTS = ("derating", "emc", "segregation", "parts", "plan", "colours", "workmanship")
 # The headings of the `to fill in` cells that manufacture needs (counted first on Start here).

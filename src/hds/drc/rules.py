@@ -208,25 +208,82 @@ def _approval_problem(label: str, part: Part, where: str) -> str | None:
     return None
 
 
-def _unapproved_numbers(out: Out, parts: dict[str, Part], used: dict[str, list[str]]) -> None:
+def _records_of(parts: dict[str, Part], mpn: str) -> list[str]:
+    """The part IDs of parts.json whose record has the part number (or the part ID) `mpn`."""
+    return [p for p, rec in parts.items() if p == mpn or _number_of(rec) == mpn]
+
+
+def _unapproved_numbers(
+    out: Out, parts: dict[str, Part], used: dict[str, list[str]], bom: bool = False
+) -> None:
     """HF9-04 (D2): an item named only by its `mpn` (`_mpn_uses`) is judged by the records of
     parts.json with that part number (or that part ID): a finding when none of them is an
-    approved part, or when there is no such record."""
+    approved part, or when there is no such record. With `bom`, the items have a part ID whose
+    record names another part number (`_bom_numbers`, CHK-A02): the BOM number is judged by
+    itself, so that a waiver of the "two different parts" finding does not waive it."""
     for mpn in sorted(used, key=natural_key):
         where = _where(used[mpn])
-        records = [p for p, rec in parts.items() if p == mpn or _number_of(rec) == mpn]
-        problems = [
-            _approval_problem(f"Part number {mpn} (part {p})", parts[p], where) for p in records
-        ]
+        records = _records_of(parts, mpn)
+        label = f"Part number {mpn} in the BOM" if bom else f"Part number {mpn}"
+        problems = [_approval_problem(f"{label} (part {p})", parts[p], where) for p in records]
         if not records:
-            out.hit(
-                mpn,
-                f"Part number {mpn} is used ({where}) with no part ID and is in no record of "
-                "config/parts.json: add the part there with its approval, then pick it by its "
-                "part ID (Design > Parts of the project…)",
-            )
+            if bom:
+                text = (
+                    f"Part number {mpn} is in the BOM ({where}) but in no record of "
+                    "config/parts.json: the cable maker gets a part that nobody approved; "
+                    "correct the part number in the BOM, or add the part to parts.json with "
+                    "its approval"
+                )
+            else:
+                text = (
+                    f"Part number {mpn} is used ({where}) with no part ID and is in no record "
+                    "of config/parts.json: add the part there with its approval, then pick it "
+                    "by its part ID (Design > Parts of the project…)"
+                )
+            out.hit(mpn, text)
         elif all(problems):
             out.hit(mpn, str(problems[0]))
+
+
+def _bom_number_words(parts: dict[str, Part], mpn: str) -> str:
+    """What the BOM number `mpn` of a two-part item is in parts.json (CHK-A02), to add to the
+    finding: `the approved part FS-X`, `the part FS-RIB28, which is 'lab use only', not
+    approved`, or `in no record of config/parts.json`."""
+    records = _records_of(parts, mpn)
+    if not records:
+        return "in no record of config/parts.json"
+    for p in records:
+        if _approval_problem("", parts[p], "") is None:
+            return f"the approved part {p}"
+    p = records[0]
+    status = parts[p].get("approval")
+    if status is None or not str(status).strip():
+        return f"the part {p}, which has no approval status recorded"
+    if str(status).strip().casefold() != "approved":
+        return f"the part {p}, which is '{status}', not approved"
+    return f"the part {p}, which is marked as unverified example data"
+
+
+def _bom_numbers(ctx: Ctx, parts: dict[str, Part]) -> dict[str, list[str]]:
+    """The BOM numbers (WireViz `mpn`) of the items whose sidecar part ID has a record with
+    another part number (the two-part items of `_part_number_differs`), with their items."""
+    harness = ctx.view.harness
+    used: dict[str, list[str]] = defaultdict(list)
+    for c in ctx.connectors.values():
+        pid = c.meta.part_id
+        number = _number_of(parts.get(pid)) if pid else ""
+        mpn = getattr(harness.connectors.get(c.id), "mpn", None)
+        mpn = mpn.strip() if isinstance(mpn, str) else ""
+        if number and mpn and mpn != number:
+            used[mpn].append(c.id)
+    for w in ctx.conductors():
+        pid = w.meta.part_id
+        cable = harness.cables.get(w.cable)
+        number = _number_of(parts.get(pid)) if pid else ""
+        mpn = _wire_mpn(cable, w.wire) if cable is not None and number else ""
+        if mpn and mpn != number and w.id not in used[mpn]:
+            used[mpn].append(w.id)
+    return {k: v for k, v in used.items() if v}
 
 
 def _unapproved_parts(ctx: Ctx, out: Out) -> None:
@@ -249,6 +306,7 @@ def _unapproved_parts(ctx: Ctx, out: Out) -> None:
             out.hit(pid, problem)
     _unapproved_numbers(out, parts, numbers)
     _part_number_differs(ctx, out, parts)
+    _unapproved_numbers(out, parts, _bom_numbers(ctx, parts), bom=True)
 
 
 def _number_of(rec: object) -> str:
@@ -288,8 +346,8 @@ def _part_number_differs(ctx: Ctx, out: Out, parts: dict[str, Any]) -> None:
             out.hit(
                 c.id,
                 f"{c.id} names the part {pid} (part number {number} in parts.json), but its "
-                f"part number in the BOM is {mpn}: the BOM and the Production sheet name two "
-                "different parts",
+                f"part number in the BOM is {mpn} ({_bom_number_words(parts, mpn)}): the BOM "
+                "and the Production sheet name two different parts",
                 group=str(pid),
             )
     found: dict[tuple[str, str, str, str], list[str]] = defaultdict(list)
@@ -310,7 +368,8 @@ def _part_number_differs(ctx: Ctx, out: Out, parts: dict[str, Any]) -> None:
         out.hit(
             cid,
             f"{which} the part {pid} (part number {number} in parts.json), but the part number "
-            f"in the BOM is {mpn}: the BOM and the Production sheet name two different parts",
+            f"in the BOM is {mpn} ({_bom_number_words(parts, mpn)}): the BOM and the Production "
+            "sheet name two different parts",
             group=pid,
         )
 

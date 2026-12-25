@@ -321,7 +321,8 @@ def test_the_scale_fits_the_columns_on_one_page() -> None:
     assert print_scale([276, 276]) == 50
     assert print_scale([10_000]) == 10
     data = plan_bytes(load_harness(ROOT / "tutorial" / "tutorial08.yml"))  # a wide BOM
-    assert 'style:scale-to="84%"' in entry(data, "styles.xml")
+    # its columns grow to their longest word, so that none breaks on paper (CHK-C01)
+    assert 'style:scale-to="83%"' in entry(data, "styles.xml")
 
 
 def test_search_boxes_and_calculation_settings(bench: HarnessView) -> None:

@@ -247,8 +247,13 @@ class DocBase:
                 self.copied.append(target)
         except OSError as exc:
             raise DocError(f"The picture cannot be copied: {disk_message(exc, target)}") from exc
-        try:
-            write_pair(path, self.to_yaml(), mp, meta)
+        try:  # a file whose data did not change keeps its layout and is not written (CHK-B10)
+            write_pair(
+                path,
+                same_data_text(path, self.to_yaml()),
+                mp,
+                None if meta is None else same_data_text(mp, meta),
+            )
         except PairError as exc:
             raise DocError(_pair_message(exc, path)) from exc
         self.base = Path(os.path.abspath(folder))
@@ -270,7 +275,7 @@ class DocBase:
         meta = self.to_meta()
         try:
             if meta is not None:
-                atomic_write(mp, meta)
+                atomic_write(mp, same_data_text(mp, meta))
             elif mp.exists():
                 remove_with_backup(mp)
         except OSError as exc:
@@ -569,3 +574,22 @@ class DocBase:
             isinstance(entry, list) and any(isinstance(x, dict) and cable in x for x in entry)
             for entry in self.data["connections"]
         )
+
+
+def same_data_text(path: Path, text: str) -> str:
+    """`text`, or the text of the file `path` when that holds the same data and only its layout
+    differs (a sidecar written by hand in flow style, `reqs: [REQ-1]`): then a save does not
+    write the file, makes no `.bak` of it and does not show it as changed on disk to another
+    Workbench (CHK-B10, "a file that did not change is not written"). The comment lines at the
+    top count as data: a changed header is written."""
+    try:
+        old = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return text
+    if old == text or leading_comments(old) != leading_comments(text):
+        return text
+    try:
+        same = yaml.safe_load(old) == yaml.safe_load(text)
+    except yaml.YAMLError:
+        return text
+    return old if same else text

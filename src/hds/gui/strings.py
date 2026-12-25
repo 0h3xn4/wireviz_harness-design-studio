@@ -1623,6 +1623,11 @@ EXPORT_LAST_ELSEWHERE: Final = (
 OUTPUTS_UNCHECKED: Final = "The outputs in this folder cannot be checked: {error}"
 OUTPUTS_CURRENT: Final = "The {n} outputs in this folder are current."
 OUTPUTS_OUT_OF_DATE: Final = "The outputs in this folder are out of date ({first}). Export again."
+# CHK-C08: a plan that the bench filled in is no fault: an export keeps what people wrote
+OUTPUTS_PLAN_FILLED: Final = (
+    "{file} was filled in after the export. An export keeps what people wrote in it: it carries "
+    "the results into the new plan or keeps the old file as a copy."
+)
 
 # Config and parts
 CONFIG_TITLE: Final = "Config and parts"
@@ -2325,7 +2330,8 @@ DEVICE_REDONE: Final = "Redone the change of the tables. Nothing is saved before
 DEVICE_CONNECTOR_GONE: Final = "{cid} with {pins}"
 CONNECTORS_REMOVED: Final = "Removed {what}. Ctrl+Z puts it back."
 DEVICE_USED_BY: Final = (
-    "Used by {names}: their Check shows library-drift until each takes the library version."
+    "{names} now differ from the library: their Check shows library-drift until each takes the "
+    "library version."
 )
 # the device files changed since Edit device… opened them (HF2-12)
 DEVICE_CHANGED_TITLE: Final = "Device changed"
@@ -4035,6 +4041,24 @@ SYS_READ_ONLY: Final = (
     "The block diagram is read-only here: another Workbench has it open ({holder}). Click "
     "Edit anyway to change it."
 )
+# CHK-B01: a write-protected system.blocks.yaml opens read-only, and the row asks
+SYS_PROTECTED: Final = (
+    "{name} is write-protected (perhaps a released baseline): the System tab shows it read-only. "
+    "Make it writable if it may change."
+)
+SYS_FOLDER_READ_ONLY: Final = (
+    "The folder {folder} takes no new files: the System tab shows the block diagram read-only. "
+    "Copy the project to a folder you can write to, to change it."
+)
+SYS_MAKE_WRITABLE: Final = "Make writable"
+SYS_MAKE_WRITABLE_TIP: Final = (
+    "Take the write protection off {name} and edit the block diagram here (the file as it is "
+    "now stays in its .bak at the first change)"
+)
+SYS_MADE_WRITABLE: Final = "{name} is writable now: every change is written to it at once."
+SYS_CANNOT_MAKE_WRITABLE: Final = (
+    "The block diagram stays read-only: {error} Ask the owner of the file, or copy the project."
+)
 SYS_RELOADED: Final = "The block diagram changed on disk and was read again."
 SYS_DELETED: Final = "Deleted {n} items. Ctrl+Z (Undo) brings them back."
 SYS_DELETE_KEPT: Final = "Nothing deleted."
@@ -4180,6 +4204,10 @@ BLK_UNDO_STRAIGHTEN: Final = "Straighten {id}"
 BLK_PORT_ENDS: Final = "{a} {pa} to {b} {pb}"
 BLK_NO_PORT: Final = "(no port)"
 BLK_PORT_LINKED: Final = "Added {id}, {ends}: {name}. Both ports with this interface name fit it."
+# CHK-B12: one end has no port, so "both ports" was not true
+BLK_PORT_LINKED_ONE: Final = (
+    "Added {id}, {ends}: {name}. {block} has no port for it yet (Diagram > Port > Add port…)."
+)
 BLK_PORT_LINKED_UNNAMED: Final = (
     "Added {id}, {ends}: the port has no interface name in the library, so give the link a name."
 )

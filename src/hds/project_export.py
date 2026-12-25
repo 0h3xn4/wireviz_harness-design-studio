@@ -174,7 +174,8 @@ class ItemDone:
 
     def line(self, root: Path) -> str:
         """`W101.yml: wrote 8 files`, `W102.yml: current, skipped`, `W103.yml: wrote 8 files, 2
-        open errors` ... (one line, the file name first)."""
+        open errors`, `W104.yml: wrote 7 files; plan kept as people filled it in (2 written test
+        results)` ... (one line, the file name first)."""
         name = self.item.file
         if self.error is not None:
             return f"{name}: {self.error}"
@@ -189,7 +190,12 @@ class ItemDone:
         if r.refused:
             return f"{name}: nothing written: " + "; ".join(self.refused_lines())
         where = _where(r.folder, root)
-        text = f"{name}: wrote {len(r.files)} file{'' if len(r.files) == 1 else 's'}{where}"
+        files = r.files
+        if r.plan_kept is not None:  # not written again: not counted (CHK-A03)
+            files = [p for p in files if p.name != f"{r.stem}.ods"]
+        text = f"{name}: wrote {len(files)} file{'' if len(files) == 1 else 's'}{where}"
+        if r.plan_kept is not None:
+            text += f"; plan kept as people filled it in ({_results(r.plan_kept)})"
         if r.failed:
             text += "; failed: " + "; ".join(r.failed)
         if r.plan_problems:

@@ -95,7 +95,7 @@ def _check_search(sheet: str, t: _Table, want: _Want) -> Iterable[str]:
         missing = [
             r
             for r in range(want.first, want.last_row)
-            if (formula, base) not in t.maps.get((r, c), ())
+            if (formula, base) not in t.maps.get((r, c), ()) and (r, c) not in t.covered
         ]
         if missing:
             yield (

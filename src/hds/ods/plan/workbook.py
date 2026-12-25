@@ -501,7 +501,6 @@ def plan_workbook(
             start_body(
                 view, report, values, counted, MANUFACTURE | MANUFACTURE_53, register_note, names
             ),
-            fit=True,
         ),
         *(sh for sh, _ in middle),
         _sheet(

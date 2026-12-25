@@ -11,13 +11,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from hds.ods.fit import height_mm, lines, word_mm
+from hds.ods.fit import CELL_PAD_MM, height_mm, lines, word_mm
 from hds.ods.odf import Cell, Page, Sheet, Style, Workbook, write_ods
 from hds.ods.plan import print_scale
 
-# mm between the text of a cell and its left and right border: printed, the text sat on the
-# grid line ("│0" read as "10" in a narrow column; visual audit 7 VIS7-16, decision D2)
-CELL_PAD_MM = 1.0
+# CELL_PAD_MM: mm between the text of a cell and its left and right border: printed, the text
+# sat on the grid line ("│0" read as "10" in a narrow column; visual audit 7 VIS7-16, D2)
 _HEAD = Style(bold=True, background="#dbe5f1", border=True, wrap=True, padding_mm=CELL_PAD_MM)
 # a reader sizes the rows to the wrapped text; the text of a row of several lines starts at the
 # top of each cell (a one-line cell sat at the bottom of a two-line row: VIS6-17)
