@@ -11,6 +11,19 @@ connectors:
     mates_connector: J4
     library: OBC:J4
     library_hash: f8e0017aecdb21cf
+    library_sections:
+      part: e99cf693
+      fields: 1fc78007
+      pins: e676933d
+      pin 1: fa485ff6
+      pin 2: 17ab13ac
+      pin 3: 5bdcc057
+      pin 4: 49a68f07
+      pin 5: 58d9974f
+      pin 6: 2af8303d
+      pin 7: 7061523a
+      pin 8: b2fc3803
+      pin 9: 572ab8e8
     interface: SpaceWire
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'
@@ -33,6 +46,19 @@ connectors:
     mates_connector: J2
     library: CAMERA:J2
     library_hash: bb8f328c5d1bb8f5
+    library_sections:
+      part: e99cf693
+      fields: 6218ea71
+      pins: e676933d
+      pin 1: fa485ff6
+      pin 2: 17ab13ac
+      pin 3: 5bdcc057
+      pin 4: 49a68f07
+      pin 5: 58d9974f
+      pin 6: 2af8303d
+      pin 7: 7061523a
+      pin 8: b2fc3803
+      pin 9: 572ab8e8
     interface: SpaceWire
     icd_doc: ICD-FS-CAM (EXAMPLE)
     icd_version: '3'

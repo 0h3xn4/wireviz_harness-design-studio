@@ -12,6 +12,17 @@ connectors:
     mates_connector: J1
     library: SCOE
     library_hash: 8ea9a168f6a592d9
+    library_sections:
+      part: 89d6918f
+      fields: 1b7a066c
+      pins: 76bc29d2
+      pin 1: 330228bb
+      pin 3: bc55d2c8
+      pin 5: '59629966'
+      pin 7: 69ee3bfe
+      pin 13: da295e58
+      pin 14: 149accca
+      pin 16: a10d419e
     interface: Umbilical
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'

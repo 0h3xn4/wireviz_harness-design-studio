@@ -61,6 +61,7 @@ meta:connectors.*.mates_connector,flatsat/W101.meta.yaml,"Inspector, select a co
 meta:connectors.*.mates_harness,flatsat/W204.meta.yaml,"Inspector, select a connector: Mates harness (the inline pair P2 - W205 J1)",
 meta:connectors.*.library,flatsat/W101.meta.yaml,Insert > Devices… or Connector library…: Add to harness; Update from library,library add-device
 meta:connectors.*.library_hash,flatsat/W101.meta.yaml,"Insert > Devices… or Connector library…: Add to harness (written by the add); Update from library (asks first when the connector was changed here)",library update --force
+meta:connectors.*.library_sections,flatsat/W101.meta.yaml,"Insert > Devices… or Connector library…: Add to harness (written by the add); Update from library: Take library changes only",library update --merge
 meta:connectors.*.checked_by,flatsat/W101.meta.yaml,"Inspector, select a connector: Checked by",
 meta:connectors.*.checked_on,flatsat/W101.meta.yaml,"Inspector, select a connector: Checked on",
 meta:connectors.*.checked_sha256,flatsat/W101.meta.yaml,"Inspector, select a connector: Copy check hash, then paste into Check hash",drc --connector-hash

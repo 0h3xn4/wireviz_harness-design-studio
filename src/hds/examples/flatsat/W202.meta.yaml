@@ -12,6 +12,12 @@ connectors:
     mates_connector: OUT
     library: BATSIM
     library_hash: 3d99c593816a4168
+    library_sections:
+      part: 7fd823f0
+      fields: a700cfd7
+      pins: c1a9f25c
+      pin 1: 6a62e326
+      pin 3: 0a9223cd
     interface: Battery line
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
@@ -35,6 +41,12 @@ connectors:
     mates_connector: J1
     library: BOB:J1
     library_hash: 9269f168399ffca7
+    library_sections:
+      part: ddb12eeb
+      fields: 36ebff16
+      pins: c1a9f25c
+      pin 1: 322c6292
+      pin 3: dbe75558
     interface: Battery line
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
