@@ -85,6 +85,8 @@ class Style:
     align: str = ""
     border: bool = False
     valign: str = ""  # "top", "middle" or "bottom"; "": the reader's default (the bottom)
+    # mm of room between the text and the left and the right border; 0: the reader's default
+    padding_mm: float = 0
 
 
 PLAIN = Style()
@@ -306,6 +308,9 @@ def _properties(s: Style) -> str:
         cell.append('style:text-align-source="fix"')
     if s.valign:
         cell.append(f'style:vertical-align="{s.valign}"')
+    if s.padding_mm:
+        pad = number(s.padding_mm)
+        cell.append(f'fo:padding-left="{pad}mm" fo:padding-right="{pad}mm"')
     out = f"<style:table-cell-properties {' '.join(cell)}/>" if cell else ""
     if s.align:
         out += f'<style:paragraph-properties fo:text-align="{s.align}"/>'

@@ -248,6 +248,9 @@ class CellTable(QTableView):
         self.widest_column: int | None = None  # characters: the widest column it asks for
         # characters: the widest the table asks to be (a table of many columns scrolls)
         self.widest_table: int | None = None
+        # rows: the fewest whole rows that the table shows, under its header and above its
+        # scroll bar, when its window is made small (VIS7-05); None: Qt's minimum
+        self.min_rows: int | None = None
         self.setModel(model)
         self.setItemDelegate(_NamedEditors(model, self))
         self.setAccessibleName(name)
@@ -286,6 +289,15 @@ class CellTable(QTableView):
         height += sum(self.rowHeight(r) for r in range(rows))
         height += self.horizontalScrollBar().sizeHint().height()
         return QSize(max(hint.width(), width), max(hint.height(), height))
+
+    def minimumSizeHint(self) -> QSize:
+        hint = super().minimumSizeHint()
+        if self.min_rows is None:
+            return hint
+        height = self.horizontalHeader().sizeHint().height() + 2 * self.frameWidth()
+        height += self.verticalHeader().defaultSectionSize() * self.min_rows
+        height += self.horizontalScrollBar().sizeHint().height()
+        return QSize(hint.width(), max(hint.height(), height))
 
     def closeEditor(self, editor: QWidget, hint: QAbstractItemDelegate.EndEditHint) -> None:
         """Tab in a cell editor of a form table: the value is set (the delegate committed it)

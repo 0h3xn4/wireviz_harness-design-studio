@@ -341,7 +341,11 @@ class ProjectPartsDialog(Dialog):
         if not any(c.lines for c in plan.changes):  # every item is left, with its reason
             self.outcome.setText(f"{plan.summary()}.\n{change_text(plan)}")
             return False
-        if not self.ask(S.PPARTS_ASK.format(summary=plan.summary(), lines=change_text(plan))):
+        lines = change_text(plan)
+        if plan.new_unlisted:  # HF9-04: the rule will warn for a part in no record
+            names = ", ".join(plan.new_unlisted)
+            lines += "\n\n" + S.PPARTS_UNLISTED.format(new=rep.new, harnesses=names)
+        if not self.ask(S.PPARTS_ASK.format(summary=plan.summary(), lines=lines)):
             return False
         messages = self._write(plan, open_name)
         self.reload()

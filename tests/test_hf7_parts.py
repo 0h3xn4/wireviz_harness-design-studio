@@ -69,8 +69,11 @@ def test_replacing_the_mpn_takes_away_the_own_number_and_the_part_id(flatsat: Pa
         assert cables[cid]["manufacturer"] == ["ACME-INV"] * n
     assert _wire_parts(flatsat) == [None] * 5
     assert "FS-W075" not in (flatsat / "W201.meta.yaml").read_text(encoding="utf-8")
-    # the replaced harness is no longer two parts
-    assert _unapproved(flatsat / "W201.yml") == []
+    # the replaced harness is no longer two parts; the typed number is in no record of
+    # parts.json, so part-unapproved names it (HF9-04, D2)
+    found = _unapproved(flatsat / "W201.yml")
+    assert [t for t, _ in found] == ["EX-W075-NEW"]
+    assert "two different parts" not in found[0][1] and "no record" in found[0][1]
 
 
 def test_a_given_own_number_is_written_in_place_of_the_old_one(flatsat: Path) -> None:

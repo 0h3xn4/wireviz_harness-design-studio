@@ -29,6 +29,7 @@ from .context import (
     E,
     Net,
     Out,
+    Part,
     Q,
     Rule,
     and_list,
@@ -170,27 +171,83 @@ def _part_uses(ctx: Ctx) -> dict[str, list[str]]:
     return used
 
 
+def _mpn_uses(ctx: Ctx) -> dict[str, list[str]]:
+    """The items that name their part only by a manufacturer part number (WireViz `mpn`) and
+    have no sidecar `part_id` (HF9-04: a number typed in Replace…): a connector by its `mpn`, a
+    wire by the `mpn` of its one-wire cable or its element of a bundle's list (`_wire_mpn`). A
+    cable with several wires and one `mpn` is left out: that `mpn` names the cable, and its
+    wires name their own parts."""
+    harness = ctx.view.harness
+    used: dict[str, list[str]] = defaultdict(list)
+    for c in ctx.connectors.values():
+        mpn = getattr(harness.connectors.get(c.id), "mpn", None)
+        if not c.meta.part_id and isinstance(mpn, str) and mpn.strip():
+            used[mpn.strip()].append(c.id)
+    for w in ctx.conductors():
+        cable = harness.cables.get(w.cable)
+        mpn = _wire_mpn(cable, w.wire) if cable is not None and not w.meta.part_id else ""
+        if mpn and w.id not in used[mpn]:
+            used[mpn].append(w.id)
+    return {k: v for k, v in used.items() if v}
+
+
+def _where(places: list[str]) -> str:
+    return f"{len(places)} place(s): {and_list(sorted(places, key=natural_key)[:3])}"
+
+
+def _approval_problem(label: str, part: Part, where: str) -> str | None:
+    """The finding text when the record `part` of parts.json is not an approved part (`label`
+    names it: `Part FS-DS09-F`), None when it is."""
+    status = part.get("approval")
+    if status is None or not str(status).strip():
+        return f"{label} is used ({where}) but has no approval status recorded"
+    if str(status).strip().casefold() != "approved":
+        return f"{label} is '{status}', not approved, but is used ({where})"
+    if part.get("unverified") is True:
+        return f"{label} is marked as unverified example data but is used ({where})"
+    return None
+
+
+def _unapproved_numbers(out: Out, parts: dict[str, Part], used: dict[str, list[str]]) -> None:
+    """HF9-04 (D2): an item named only by its `mpn` (`_mpn_uses`) is judged by the records of
+    parts.json with that part number (or that part ID): a finding when none of them is an
+    approved part, or when there is no such record."""
+    for mpn in sorted(used, key=natural_key):
+        where = _where(used[mpn])
+        records = [p for p, rec in parts.items() if p == mpn or _number_of(rec) == mpn]
+        problems = [
+            _approval_problem(f"Part number {mpn} (part {p})", parts[p], where) for p in records
+        ]
+        if not records:
+            out.hit(
+                mpn,
+                f"Part number {mpn} is used ({where}) with no part ID and is in no record of "
+                "config/parts.json: add the part there with its approval, then pick it by its "
+                "part ID (Design > Parts of the project…)",
+            )
+        elif all(problems):
+            out.hit(mpn, str(problems[0]))
+
+
 def _unapproved_parts(ctx: Ctx, out: Out) -> None:
     used = _part_uses(ctx)
-    if not used:
+    numbers = _mpn_uses(ctx)
+    if not used and not numbers:
         out.skip("No connector, contact or wire names a part (sidecar part_id, contact_part)")
         return
     parts = ctx.parts(out)
     if parts is None:
         return
     for pid in sorted(used, key=natural_key):
-        where = f"{len(used[pid])} place(s): {and_list(sorted(used[pid], key=natural_key)[:3])}"
+        where = _where(used[pid])
         part = parts.get(pid)
         if part is None:
             out.hit(pid, f"Part {pid} is used ({where}) but is not in config/parts.json")
             continue
-        status = part.get("approval")
-        if status is None or not str(status).strip():
-            out.hit(pid, f"Part {pid} is used ({where}) but has no approval status recorded")
-        elif str(status).strip().casefold() != "approved":
-            out.hit(pid, f"Part {pid} is '{status}', not approved, but is used ({where})")
-        elif part.get("unverified") is True:
-            out.hit(pid, f"Part {pid} is marked as unverified example data but is used ({where})")
+        problem = _approval_problem(f"Part {pid}", part, where)
+        if problem is not None:
+            out.hit(pid, problem)
+    _unapproved_numbers(out, parts, numbers)
     _part_number_differs(ctx, out, parts)
 
 

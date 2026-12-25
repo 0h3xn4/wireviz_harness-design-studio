@@ -11,14 +11,17 @@ kind folders of the config
 all of them in one go, so that nothing is left behind with the old name:
 
 - `plan_rename(folder, config_dir, section, old, new)`: `old` becomes `new` everywhere. When
-  `new` is already a name of the section, the two become one (a merge).
+  `new` is already a name of the section, the two become one (a merge); a merge of two harness
+  kinds that differ in *Takes a box connector alone* says so (HF9-07).
 - `plan_remove(folder, config_dir, section, key, replacement)`: the entry goes (a shipped one is
   hidden: the tool keeps it). A name that a file still uses is not removed without a
   `replacement`, which then takes its place everywhere (as a rename onto it).
 - `plan_change(config_dir, types, pictures)`: the texts, colours, pictures, `models` and
   `hidden` of the entries, and the joint name prefix (`joint_prefix`, R104 TPL-21):
   `config/types.json` changes, and each new team picture of
-  `pictures` (file name -> SVG bytes) is written to `config/icons/` (R36).
+  `pictures` (file name -> SVG bytes) is written to `config/icons/` (R36). The plan names each
+  changed entry of the file and says when the rest is written again in the standard layout
+  (HF9-18), and what a tick or untick of *Takes a box connector alone* does (HF9-03).
 
 - `plan_field_rename(folder, config_dir, section, key, old, new)` and `plan_field_remove(...)`
   (roadmap R48): an own field of a block type or interface type gets a new name, or goes; the
@@ -99,6 +102,7 @@ from hds.vocabulary import rename as rename_entry
 
 SIDECAR_SUFFIX = ".meta.yaml"
 KIND_SECTIONS = ("models", "harness_kinds")  # their names are harness kinds too
+SHARED_RULE = "box-connector-shared"  # the rule that counts the kinds that take a box alone
 
 
 class TypesEditError(ValueError):
@@ -340,6 +344,95 @@ def _types_write(plan: Plan, config_dir: Path | None, before: Types) -> None:
         plan.lines.append(f"{TYPES_LABEL}: written")
 
 
+MAX_ENTRY_LINES = 8  # the changed entries of config/types.json named one by one (HF9-18)
+NOT_SET = "(not set)"
+
+
+def _leaves(value: object, path: str, out: dict[str, object]) -> None:
+    if isinstance(value, dict) and value:
+        for k, v in value.items():
+            _leaves(v, f"{path}.{k}" if path else str(k), out)
+    else:
+        out[path] = value
+
+
+def _shown(value: object) -> str:
+    text = json.dumps(value, ensure_ascii=False)
+    return text if len(text) <= 40 else text[:39] + "…"
+
+
+def changed_entries(before: Types, after: Types) -> list[str]:
+    """The entries of `config/types.json` that differ between `before` and `after`, one line
+    each, as the file names them (`harness_kinds.Bench.alone_on_box: true -> (not set)`), so
+    that a reviewer finds the one change in a file written in full (HF9-18)."""
+    a: dict[str, object] = {}
+    b: dict[str, object] = {}
+    _leaves(json.loads(dump_types(before)), "", a)
+    _leaves(json.loads(dump_types(after)), "", b)
+    out = []
+    for key in dict.fromkeys([*a, *b]):
+        old = _shown(a[key]) if key in a else NOT_SET
+        new = _shown(b[key]) if key in b else NOT_SET
+        if old != new:
+            out.append(f"{key}: {old} -> {new}")
+    return out
+
+
+def _entry_lines(plan: Plan, config_dir: Path, before: Types) -> None:
+    """Name the changed entries of `config/types.json` (at most MAX_ENTRY_LINES), and say when
+    the file is written in the standard layout of the tool, so that a comparison of the file
+    shows more lines than the change (HF9-18)."""
+    changed = changed_entries(before, plan.types)
+    plan.lines += [f"{TYPES_LABEL}: {line}" for line in changed[:MAX_ENTRY_LINES]]
+    if len(changed) > MAX_ENTRY_LINES:
+        plan.lines.append(f"{TYPES_LABEL}: … and {len(changed) - MAX_ENTRY_LINES} more entries")
+    path = Path(config_dir) / TYPES_FILE
+    try:
+        layout = path.is_file() and path.read_text(encoding="utf-8") != dump_types(before)
+    except (OSError, UnicodeDecodeError):
+        layout = False
+    if layout:
+        plan.lines.append(
+            f"{TYPES_LABEL}: the other entries are written in the standard layout, with the "
+            "same meaning, so a comparison of the file shows more lines than these changes"
+        )
+
+
+def _alone_lines(plan: Plan, before: Types) -> None:
+    """What a change of *Takes a box connector alone* on a kind does (HF9-03): the person who
+    unticks it reads that the rule box-connector-shared stops for that kind."""
+    for k in plan.types.kind_keys():
+        if before.kind(k) is None or before.alone_on_box(k) == plan.types.alone_on_box(k):
+            continue
+        if plan.types.alone_on_box(k):
+            effect = f"now give the warning {SHARED_RULE}"
+        else:
+            effect = (
+                f"no longer give the warning {SHARED_RULE} (the rule reports it as not checked)"
+            )
+        plan.lines.append(f"{k}: two {k} harnesses on one box connector {effect}")
+
+
+def _merge_alone_line(plan: Plan, folder: Path, before: Types, old: str, new: str) -> None:
+    """A kind renamed onto a kind that differs in *Takes a box connector alone* (a merge,
+    HF9-07): its harnesses take the tick of the other kind, so the plan says so."""
+    was, now = before.alone_on_box(old), plan.types.alone_on_box(new)
+    if was == now:
+        return
+    n = sum(_kind_of(p) == old for p in sidecars(folder))
+    harnesses = "1 harness" if n == 1 else f"{n} harnesses"
+    if was:
+        plan.lines.append(
+            f"{old} took a box connector alone and {new} does not: {SHARED_RULE} no longer "
+            f"counts its {harnesses} (tick Takes a box connector alone on {new} to keep it)"
+        )
+    else:
+        plan.lines.append(
+            f"{new} takes a box connector alone and {old} did not: {SHARED_RULE} now counts its "
+            f"{harnesses} too"
+        )
+
+
 def _carry(
     plan: Plan, folder: Path, config_dir: Path | None, section: str, old: str, new: str
 ) -> None:
@@ -414,6 +507,8 @@ def plan_rename(folder: Path, config_dir: Path | None, section: str, old: str, n
     _types_write(plan, config_dir, before)
     if new != old:
         _carry(plan, folder, config_dir, section, old, new)
+        if section in KIND_SECTIONS:
+            _merge_alone_line(plan, folder, before, old, new)
         _shared_note(plan, folder, config_dir)
     return plan
 
@@ -458,6 +553,9 @@ def plan_change(
     before = load_types(config_dir)
     plan = Plan(types)
     _types_write(plan, config_dir, before)
+    if plan.writes and config_dir is not None:
+        _entry_lines(plan, config_dir, before)
+        _alone_lines(plan, before)
     if types.joint_prefix != before.joint_prefix:  # R104 TPL-21
         old, new = before.joint_prefix, types.joint_prefix
         plan.lines.append(

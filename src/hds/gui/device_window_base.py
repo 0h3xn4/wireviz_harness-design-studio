@@ -9,12 +9,21 @@ The base of the device windows (roadmap R137): it imports none of them."""
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QMessageBox, QTreeWidget, QTreeWidgetItem, QWidget
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QSize, Qt
+from PySide6.QtWidgets import (
+    QMessageBox,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QWidget,
+)
 
 from hds.file_names import windows_device
 from hds.gui import strings as S
@@ -75,11 +84,44 @@ def valid_name(*texts: str | None) -> str:
     return ""
 
 
+def plain_folder(folder: Path) -> Path:
+    """`folder` as a person reads it: `config/../library` of a relative `folder` in
+    `config/library.json` shows as `library` beside `config` (VIS7-07). The same folder: when a
+    link makes the short form another place, the real path is shown."""
+    short = Path(os.path.normpath(folder))
+    if short == folder or not folder.exists():  # a folder not made yet: nothing to compare
+        return short
+    try:
+        if short.exists() and os.path.samefile(short, folder):
+            return short
+    except OSError:
+        pass
+    return folder.resolve()
+
+
+class _TableRows(QStyledItemDelegate):
+    """Rows of a list as high as the rows of a table of the same style (the New device and
+    Edit device tables): the tick boxes of the KiCad import and the Devices lists touched the
+    next row at 16 px, so a click ticked the neighbour (VIS7-06)."""
+
+    def sizeHint(
+        self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex
+    ) -> QSize:
+        hint = super().sizeHint(option, index)
+        widget = option.widget
+        style = widget.style() if widget is not None else None
+        if style is not None:
+            row = style.pixelMetric(QStyle.PixelMetric.PM_HeaderDefaultSectionSizeVertical)
+            hint.setHeight(max(hint.height(), row))
+        return hint
+
+
 def _tree(headers: Sequence[str], name: str) -> QTreeWidget:
     tree = QTreeWidget()
     tree.setHeaderLabels(list(headers))
     tree.setRootIsDecorated(False)
     tree.setAccessibleName(name)
+    tree.setItemDelegate(_TableRows(tree))
     return tree
 
 
