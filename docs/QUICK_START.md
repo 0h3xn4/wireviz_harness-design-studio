@@ -37,7 +37,8 @@ When the folder has all three, the card says so in one line. The card reads thes
 8. Give each block its **Library device** (the device entry of the connector library) when you know it: the AIT engineer then gets its box connectors.
 9. **Check** (`Ctrl+R`) lists the problems of the diagram and compares the harnesses of the folder with it: each link is *done*, *open* (no harness yet) or has a problem.
 10. By keyboard: Tab walks the blocks, then the links; **Ctrl+Space** keeps the walked one selected, so that the next Tab adds to it (two blocks to link), and the `Menu` key or `Shift+F10` opens its menu.
-11. In a big diagram, **Highlight** on the toolbar keeps one interface type (or the links not built yet) as it is and draws the rest faint (**Diagram > Export picture…** then offers a picture of just that part for the review board), and **Edit > Go to…** (`Ctrl+P`) finds any block, link or harness by its name.
+11. In a big diagram, **Highlight** on the toolbar keeps one interface type (or the links not built yet, or what one harness kind such as the bench builds) as it is and draws the rest faint (**Diagram > Export picture…** then offers a picture of just that part for the review board), and **Edit > Go to…** (`Ctrl+P`) finds any block, link or harness by its name.
+12. Before you promise one more signal on a unit, select its block: the row **Free pins** of the side panel counts the free pins of each of its connectors over all harnesses. **Pins of OBC…** in the menu of the block lists where every pin goes.
 
 Next: [Part C of Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers) and the [Block diagram format](BLOCKS_FORMAT.md).
 
@@ -53,6 +54,7 @@ Next: [Part C of Getting started](GETTING_STARTED.md#part-c-the-block-diagram-fo
 8. Before a delivery, write what changed in **Design > Change register…** (`SV001`, `SV002`, …; a script uses the command `changes`). When the harness changed since its latest version was exported and the register has no new row, the export warns, so that the cable maker never gets two harnesses with one Sub-Version.
 9. **Export** writes the drawing, the BOM, the harness plan (`.ods`) and the rule report. Tick **PDF for print** for the drawing of the cable maker, **Connection overview (PDF)** for the overview and **Label list (.csv)** for the software of a label printer.
 10. Before a delivery of the whole project, **File > Export project…** exports every harness whose outputs are not current. Tick the same two PDFs under its list: a harness whose last export did not write a PDF you tick is ticked too.
+11. To see what still waits on a value, look at the head of the **System** tab (*3 values to fill in (Project report)*) or type `harness-design-studio drc --project . --to-fill-in` in the project folder: one list of every cell that reads *to fill in* and every rule not checked for a missing value, with where to fill it in.
 
 No block diagram in the project? Click **New harness…** (`Ctrl+N`) on the start card, add the connectors with **Add connector**, and save into the project folder.
 
