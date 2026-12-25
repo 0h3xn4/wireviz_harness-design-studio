@@ -1564,7 +1564,7 @@ W010.yml: connector P5 -> P6
 W011.meta.yaml: J5 mates_connector P5 -> P6
 ```
 
-In the Workbench, type the new name in **ID** in the Inspector: when another sidecar names the connector, a window lists it, with **Change them too** and **Only here**; the other sidecar follows when you save the harness. See [Rename a block, a connector or a harness](BLOCKS_FORMAT.md#rename-a-block-a-connector-or-a-harness).
+In the Workbench, type the new name in **Name** in the Inspector: when another sidecar names the connector, a window lists it, with **Change them too** and **Only here**; the other sidecar follows when you save the harness. See [Rename a block, a connector or a harness](BLOCKS_FORMAT.md#rename-a-block-a-connector-or-a-harness).
 
 ## harness-design-studio types
 
