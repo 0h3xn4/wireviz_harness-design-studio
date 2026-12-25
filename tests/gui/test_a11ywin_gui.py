@@ -26,7 +26,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QAccessible, QFocusEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -41,6 +42,7 @@ from hds.gui.export_dialog import ExportDialog
 from hds.gui.library_window import LibraryWindow
 from hds.gui.main_window import MainWindow
 from hds.gui.project_export_dialog import ProjectExportDialog
+from hds.gui.report_dialog import ProjectReportDialog
 
 FLATSAT = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "flatsat"
 SVG = (
@@ -140,8 +142,10 @@ def test_the_pin_face_arrows_are_announced_on_windows(
     monkeypatch.setattr(picture, "hasFocus", lambda: True)  # the status bar stays hushed
     QTest.keyClick(picture, Qt.Key.Key_Right)
     assert picture.current == order[1]
-    assert said == [picture.accessibleDescription()]
-    assert picture.status_text() in said[0] and "(2 of " in said[0]
+    # the pin alone; the side and connector stay in the description (A11YWIN-10)
+    assert said == [picture.status_text()]
+    assert said[0].startswith("Pin ") and "(2 of " in said[0]
+    assert picture.accessibleDescription() == f"{picture.description}. {said[0]}"
 
 
 # ---- A11YWIN-03 (R-A11Y-72) ---------------------------------------------------------------------
@@ -152,6 +156,7 @@ INTROS = {
     "Export project": S.PEXP_TEXT,
     "Config and parts": S.CONFIG_TEXT,
     "Export": S.EXPORT_TEXT,
+    "Project report": S.REPORT_TEXT,  # A11YWIN-08
 }
 
 
@@ -234,3 +239,87 @@ def test_the_inspector_is_named_once_on_windows(
     assert win.inspector.accessibleName() == panel
     assert win.inspector.scroll_area.accessibleName() == S.INSPECTOR_NAME
     win.close()
+
+
+# ---- re-probe with NVDA: A11YWIN-07 to A11YWIN-10 (R-A11Y-80 to R-A11Y-83) ----------------------
+def _face(window: MainWindow, flatsat: Path) -> Any:
+    assert window.open_file(flatsat / "W201.yml")
+    window.store.select(["conn:PCDU_J7"])
+    QApplication.processEvents()
+    panel = window.inspector.face_panel
+    assert panel is not None
+    return panel.picture
+
+
+def test_the_pin_face_says_nothing_extra_when_the_focus_comes_in(
+    window: MainWindow, flatsat: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    picture = _face(window, flatsat)
+    picture.set_current(None)
+    said = _on(monkeypatch, "win32", picture)
+    monkeypatch.setattr(picture, "hasFocus", lambda: True)
+    picture.focusInEvent(QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason))
+    assert picture.current is not None  # the ring is on the first pin, in the description
+    assert picture.status_text() in picture.accessibleDescription()
+    assert said == []  # the focus event reads the description: not announced too (A11YWIN-07)
+    QTest.keyClick(picture, Qt.Key.Key_Right)
+    assert said == [picture.status_text()]
+
+
+def test_the_preview_says_drawing_once_when_ctrl_5_brings_it(
+    window: MainWindow, flatsat: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert window.open_file(flatsat / "W201.yml")
+    pane = window.preview
+    pane.last_svg = ""  # nothing drawn yet: the pane says it draws
+    said = _on(monkeypatch, "win32", None)  # the focus anywhere: in the pane too
+    monkeypatch.setattr(pane, "_start", lambda: None)  # no drawing in this test
+    window.go_to_tab(pane)
+    assert pane.accessibleDescription() == S.PREVIEW_DRAWING
+    assert S.PREVIEW_DRAWING not in said  # the focus event reads it (A11YWIN-07)
+    pane._say("Graphviz is not installed (EXAMPLE).")  # a later state is announced
+    assert said[-1] == "Graphviz is not installed (EXAMPLE)."
+
+
+def test_the_project_report_says_the_rest_on_its_field_and_button(qtbot: Any) -> None:
+    dialog = ProjectReportDialog(DocStore())
+    qtbot.addWidget(dialog)
+    for widget, text in (
+        (dialog.folder.edit, S.REPORT_FOLDER_HELP),
+        (dialog.write_button, S.REPORT_WRITE_HELP),
+    ):
+        assert widget.toolTip() == text and widget.accessibleDescription() == text
+    assert "requirement trace matrix" in S.REPORT_WRITE_HELP
+    assert "changes no harness" in S.REPORT_TEXT
+
+
+def _before(dialog: QWidget, widget: QWidget) -> Any:
+    """The accessible sibling right before `widget` among the children of `dialog`."""
+    root = QAccessible.queryAccessibleInterface(dialog)
+    kids = [root.child(i) for i in range(root.childCount())]
+    at = [i for i, kid in enumerate(kids) if kid.object() is widget]
+    assert at and at[0] > 0
+    return kids[at[0] - 1]
+
+
+def test_config_lines_follow_a_box_so_nvda_leaves_them_out_of_the_dialog_text(
+    qtbot: Any, tmp_path: Path
+) -> None:
+    dialog = ConfigDialog(tmp_path)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    QApplication.processEvents()
+    # NVDA leaves out a text right after a grouping (a plain widget is a UIA Group)
+    for line in (dialog.hint, dialog.library):
+        before = _before(dialog, line)
+        assert before.role() == QAccessible.Role.Client, before.text(QAccessible.Text.Name)
+    assert dialog.hint.text()  # the hint of the first key
+    assert dialog.value.accessibleDescription() == dialog.hint.text()  # said on Value
+    assert dialog.value.toolTip() == dialog.hint.text()
+    assert dialog.library.focusPolicy() == Qt.FocusPolicy.StrongFocus  # a Tab stop
+    dialog.close()
+
+
+def test_the_colour_note_of_a_pin_is_short_and_explained_once() -> None:
+    assert S.FACE_TIP_CLASS.format(klass="power") == "Colour: power"
+    assert "role class of its net" in S.FACE_VIEW_TIP  # A11YWIN-10
