@@ -27,6 +27,9 @@ that the BOM and the Production sheet never name two parts for one item. So does
 of its cable) was `OLD`. Each change has its line.
 
 `plan_replace` reads the project and lists the changes per harness first; it writes nothing.
+It names the harnesses where a typed `NEW` is in no record of their `parts.json` (no part ID, no
+part number): `part-unapproved` warns for such an item until the part is added and picked
+(HF9-04).
 `write_replace` writes each harness of the plan once, through `HarnessDoc.save` (the `.yml` and
 its sidecar as one step, each old file kept as `.bak`). A file that cannot be written is not
 touched and is named with the reason; the others are still written. The Workbench changes the
@@ -387,6 +390,9 @@ class ReplacePlan:
     unused: int = 0
     problems: list[tuple[Path, str]] = field(default_factory=list)
     new_is_part: list[str] = field(default_factory=list)
+    # the harnesses that change where `new` is no part ID and no part number of a record of
+    # their parts.json: `part-unapproved` warns for it until it is added and picked (HF9-04)
+    new_unlisted: list[str] = field(default_factory=list)
 
     def summary(self) -> str:
         r = self.replacement
@@ -446,6 +452,8 @@ def plan_replace(
         if not lines and not refused:
             plan.unused += 1
             continue
+        if lines and rep.new not in parts and not _ids_of(parts, rep.new):
+            plan.new_unlisted.append(stem)
         writable = can_write(path, meta_path_for(path))
         plan.changes.append(HarnessChange(stem, path, lines, writable, refused))
     return plan
