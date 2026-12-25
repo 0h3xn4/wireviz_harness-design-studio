@@ -92,11 +92,14 @@ LIMITS = {
 # The short Workbench steps are timed this many times; the fastest time counts (see above).
 REPEAT = 3
 # The time in seconds of `runner_speed.measure()` on the usual runner of the CI job `performance`
-# (ubuntu-24.04, Python 3.14), the runner of the baselines above (parse about 6.1 s). Measure it
-# again from the job summary of a few CI runs when the work of runner_speed.py or the Python of the
-# job changes (`RUNNER_WORK_SUM` notices a change of the work).
-SPEED_REFERENCE = 0.30
-RUNNER_WORK_SUM = 477_130
+# (ubuntu-24.04, Python 3.14, an Intel Xeon 6975P-C), the runner of the baselines above (parse
+# about 6.1 s). Probes of 43 runners (2026-12-25) found the work to slow down with the steps of
+# HDS: Xeon 6975P-C 0.35-0.36 s (parse 6.0-6.1 s), EPYC 9V74 0.44 s (6.8 s), Xeon 8370C 0.54 s
+# (9.1 s), EPYC 7763 0.57 s (10.1 s), EPYC 9V45 0.32 s (4.7 s). Measure it again from the job
+# summary of a few CI runs when the work of runner_speed.py or the Python of the job changes
+# (`RUNNER_WORK_SUM` notices a change of the work).
+SPEED_REFERENCE = 0.36
+RUNNER_WORK_SUM = 677_130
 # A limit grows with a slower runner by at most this factor: a runner even slower than that is
 # not a runner on which a time says anything.
 MAX_ALLOWANCE = 2.0

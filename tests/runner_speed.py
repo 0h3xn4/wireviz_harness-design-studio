@@ -7,8 +7,9 @@ The GitHub runners of one image are not one machine: the CI job `performance` sa
 speeds, with the parse of 20,000 wires from 5.0 s to 10.4 s, and on the slowest of them every step
 of HDS took about 1.65 times its time on the usual runner (PRs 793, 794, 2026-12-25), so steps
 near their limit failed although nothing had changed. This work does what the timed steps of HDS
-spend their time on (Python function calls, small objects and dicts, strings, sorting, a regular
-expression, and the garbage collector over many small objects), but not one line of `hds` or
+spend their time on (reading a text one character at a time through method calls, as the
+pure-Python YAML parser does, Python function calls, small objects and dicts, strings, sorting, a
+regular expression, and the garbage collector over many small objects), but not one line of `hds` or
 `wireviz`, so a slower HDS does not make it slower: its time says how fast the runner is, not how
 fast HDS is.
 
@@ -24,7 +25,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-# The size of the work: about 0.3 s on the usual runner of the CI job `performance`.
+# The size of the work: about 0.36 s on the usual runner of the CI job `performance`.
 ROWS = 40_000
 WORD = re.compile(r"([A-Z]+)(\d+)")
 
