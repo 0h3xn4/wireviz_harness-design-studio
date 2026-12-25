@@ -106,6 +106,7 @@ WINDOW_TOPICS: dict[str, Topic] = {
     "ConnectDialog": (_GS, "connect-two-connectors-by-signal-names"),
     "ConnectPinsDialog": (_GS, "add-the-wires"),
     "DeviceWindow": (_GS, "add-the-connectors-of-a-device"),
+    "DevicePinsWindow": (_GS, "redundant-pairs-lines-and-link-sums"),  # Pins of OBC… (R155)
     "ExampleDialog": ("EXAMPLES.md", "use-an-example"),
     "ExportDialog": (_GS, "export"),
     "FieldsDialog": (_BF, "your-own-fields"),

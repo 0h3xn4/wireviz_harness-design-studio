@@ -18,9 +18,11 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
     """`wires --project DIR`: the connection list of the harnesses of a folder (the box pins
     that they reach), as TSV on the standard output or written with `--export`; `--format json`
     gives the interfaces between the devices (`hds.interfaces`) as JSON instead. An `.ods`
-    export holds the sheets *Connections*, *Interfaces* and *Devices*. Code 1 when a box pin is
+    export holds the sheets *Connections*, *Interfaces*, *Devices*, *Mate*, *Chain test* and *Free
+    pins* (R154). Code 1 when a box pin is
     reached by two harness connectors. Writes nothing next to the harnesses."""
     from hds.connection_list import load_views
+    from hds.free_pins import free_pins_summary
     from hds.interfaces import read_interfaces, write_project
     from hds.mate_sheet import chain_summary, mate_summary, unknown_mates
 
@@ -59,6 +61,7 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
         if Path(args.export).suffix.lower() == ".ods":
             _out(mate_summary(result.mate))
             _out(chain_summary(result.chain))
+            _out(free_pins_summary(result.free))
             for line in unknown_mates(args.project, load_views(args.project)):
                 _err(line)  # a mistyped mates_device is on no Mate sheet (HF4-20)
     else:

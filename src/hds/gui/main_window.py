@@ -85,6 +85,8 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QShowEvent
 from PySide6.QtWidgets import QGraphicsView, QLabel, QSplitter, QStackedWidget, QWidget
 
+from hds.connection_list import ViewCache
+from hds.device_pins import ProjectPinsCache
 from hds.git_author import last_author
 from hds.gui import strings as S
 from hds.gui import untitled, window_base
@@ -156,6 +158,8 @@ class MainWindow(WindowActions):
         # the text of the last Copy and the places of its blocks: Paste puts the new blocks
         # near them
         self._copied = None
+        self._pin_views = ViewCache()  # Go to… device pins (R155): read again only when changed
+        self._pin_cache = ProjectPinsCache()
         self.autosave_timer = QTimer(self)
         self.autosave_timer.setSingleShot(True)
         self.autosave_timer.setInterval(AUTOSAVE_MS)
@@ -243,6 +247,8 @@ class MainWindow(WindowActions):
         card.remove_requested.connect(self.remove_recent)
         card.clear_requested.connect(self.recent.clear)
         self.system.open_harness_requested.connect(self.open_file)
+        # a row of Pins of OBC… (R155): the harness with the wire of the pin selected
+        self.system.show_in_harness_requested.connect(self.show_in_harness)
         self.system.new_harness_requested.connect(self.new_harness_from_links)
         self.system.implement_requested.connect(self.implement_interfaces)
         self.system.types_written.connect(self.types_written)

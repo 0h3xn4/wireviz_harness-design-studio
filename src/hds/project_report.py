@@ -14,8 +14,9 @@ writes one by one, from the same modules, and adds nothing of its own:
   failed test (`plan.json` `result_words`, roadmap R143): then the column *Plan* gives the
   counts (`6 passed, 1 failed, 2 not written of 9`) and a column *Counts as* says what each text
   counts as;
-- *Interfaces*, *Devices*, *Connections*, *Mate* and *Chain test*: the project file of `wires
-  --project DIR` (`hds.interfaces`, the bench sheets of `hds.mate_sheet`);
+- *Interfaces*, *Devices*, *Connections*, *Mate*, *Chain test* and *Free pins*: the project file
+  of `wires --project DIR` (`hds.interfaces`, the bench sheets of `hds.mate_sheet`, the free pins
+  of each box connector of `hds.free_pins`, roadmap R154);
 - *Parts*: the parts list of `wires --project DIR --parts FILE` (`hds.project_parts`, roadmap
   R99): the WireViz BOM rows of all harnesses added up per part number, with *Generic*;
 - *Trace matrix*: the requirement trace matrix of `wires --project DIR --trace FILE`
@@ -47,7 +48,8 @@ from hds.block_verify import Verification, link_lines, verify
 from hds.blocks import FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
 from hds.connection_list import ProjectError, load_views
 from hds.files import atomic_write_bytes
-from hds.interfaces import Interfaces, bench_sheets, interfaces_of, project_sheets
+from hds.free_pins import free_pins_summary
+from hds.interfaces import Interfaces, bench_sheets, free_sheet, interfaces_of, project_sheets
 from hds.mate_sheet import chain_summary, mate_summary, unknown_mates
 from hds.ods import Sheet, table_sheet, tables_ods
 from hds.project_parts import ProjectParts, parts_of
@@ -83,6 +85,11 @@ SHEETS = (
         "Expected to fill in",
     ),
     ("Chain test", "continuity and isolation tests of the nets through inline pairs"),
+    (
+        "Free pins",
+        "the pins of each box connector that no wire of any harness reaches, from the library "
+        "pin lists, with the harnesses on it (pins not known where the library does not say)",
+    ),
     ("Parts", "the WireViz BOM rows of all harnesses added up per part number, generic marked"),
     (
         "Trace matrix",
@@ -146,6 +153,7 @@ class ProjectReport:
             out.append(("Mate", mate_summary(i.mate).removeprefix("Mate: ")))
             out += [("Mate", line) for line in self.unknown_mates]
             out.append(("Chain test", chain_summary(i.chain).removeprefix("Chain test: ")))
+            out.append(("Free pins", free_pins_summary(i.free).removeprefix("Free pins: ")))
         if self.parts is not None:
             out.append(("Parts", self.parts.summary()))
         if self.trace is not None:
@@ -174,6 +182,7 @@ class ProjectReport:
         if self.interfaces is not None:
             connections, interfaces, devices = project_sheets(self.interfaces, title)
             out += [interfaces, devices, connections, *bench_sheets(self.interfaces, title)]
+            out.append(free_sheet(self.interfaces, title))
         if self.parts is not None:
             out.append(self.parts.sheet(title))
         if self.trace is not None:

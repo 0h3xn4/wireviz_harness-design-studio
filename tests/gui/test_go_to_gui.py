@@ -21,6 +21,7 @@ from hds.gui.go_to import (
     CONNECTOR,
     HARNESS,
     LINK,
+    PIN,
     REQUIREMENT,
     SUBSYSTEM,
     GoToDialog,
@@ -109,7 +110,8 @@ def test_ctrl_p_opens_go_to_with_no_harness_open(window: MainWindow, project: Pa
     assert window.store.path is None
     dialog = window.show_go_to()
     assert dialog.folder == project.resolve()
-    assert dialog.results.topLevelItemCount() == len(dialog.all) > 0
+    # every row but the device pins, which come once a word is typed (R155)
+    assert dialog.results.topLevelItemCount() == len([t for t in dialog.all if t.kind != PIN]) > 0
 
 
 # ---- R-UX-61: the filter: every word in any order and case; the named item first -----------------
