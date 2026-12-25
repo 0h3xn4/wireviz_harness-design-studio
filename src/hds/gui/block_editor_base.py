@@ -52,7 +52,10 @@ from hds.adapter import HarnessView
 from hds.block_changes import change_marks, changed_keys, compare, removed_words
 from hds.block_highlight import (
     faint_of,
+    harness_links,
     hidden_note,
+    highlight_name,
+    kind_none_note,
     page_line,
     planned_models,
     subsystem_lit,
@@ -82,6 +85,8 @@ from hds.gui.block_canvas import BlockCanvas
 from hds.gui.block_canvas_items import kind_of, name_of
 from hds.gui.block_highlight import (
     CHANGED,
+    FROM_HARNESSES,
+    HARNESS_KIND,
     LINK_KINDS,
     NOT_BUILT,
     REDUNDANT,
@@ -493,6 +498,14 @@ class EditorBase(QWidget):
             return None
         return open_links(self.diagram, v, self.model() or None)
 
+    def from_harnesses(self) -> set[str] | None:
+        """The links that the harnesses give the highlight on (`harness_links`, R156); None for
+        another highlight and while the diagram has errors or the harnesses cannot be read."""
+        hl = self.highlight
+        if hl is None or hl.kind not in FROM_HARNESSES:
+            return None
+        return harness_links(self.diagram, hl, self.harness_verification(), self.model() or None)
+
     def _lit(self) -> Lit | None:
         hl = self.highlight
         if hl is None:
@@ -506,21 +519,15 @@ class EditorBase(QWidget):
             # do not look like the unchanged ends of a changed link (VIS3-07)
             self.change_marks = change_marks(changes)
             return lit(self.diagram, hl, changed=changed_keys(changes))
-        return lit(self.diagram, hl, self.open_links() if hl.kind == NOT_BUILT else None)
+        return lit(self.diagram, hl, self.from_harnesses())
 
     def highlight_what(self) -> str:
         """What the highlight shows, in a few words ("Power, Data"); "" without one."""
         hl = self.highlight
         if hl is None:
             return ""
-        if hl.kind == TYPES:
-            names = []
-            for key in hl.types:
-                t = self.types.interface_type(key)
-                names.append(t.name or key)
-            return ", ".join(names)
-        if hl.kind == REQUIREMENT:
-            return hl.requirement
+        if hl.kind in (TYPES, HARNESS_KIND, REQUIREMENT):  # as `blocks export --highlight`
+            return highlight_name(hl, self.types)
         if hl.kind == NOT_BUILT:  # with the model that Show shows (HF9-10), as the CLI
             return S.BLK_HL_NOT_BUILT_SHORT.format(model=self.model() or S.BLK_HL_EVERY_MODEL)
         if hl.kind == REDUNDANT:
@@ -538,12 +545,13 @@ class EditorBase(QWidget):
         if hl is None or got is None:
             return ""
         what = self.highlight_what()
-        if hl.kind == NOT_BUILT and self.harness_verification() is None:
+        if hl.kind in FROM_HARNESSES and self.harness_verification() is None:
             return S.BLK_HL_STATE_UNKNOWN.format(what=what)
         if self.model_not_planned():  # HF9-09
             return S.BLK_HL_STATE_NO_MODEL.format(what=what, model=self.model())
         if hl.kind in LINK_KINDS:
             text = S.BLK_HL_STATE_LINKS.format(what=what, n=got.links, total=got.all_links)
+            text += kind_none_note(hl, got)  # a kind that builds no link says so (R156)
         elif hl.kind == CHANGED:
             text = self._changed_text(what, got, names)
         else:
@@ -603,11 +611,11 @@ class EditorBase(QWidget):
         hl, got = self.highlight, self.lit_items
         if hl is None or got is None:
             return None
-        if hl.kind == NOT_BUILT and self.harness_verification() is None:
+        if hl.kind in FROM_HARNESSES and self.harness_verification() is None:
             return None
         what, line = self.highlight_what(), self.highlight_text(names=False)
         if subsystem is not None and self.diagram.subsystem(subsystem) is not None:
-            links = self.open_links() if hl.kind == NOT_BUILT else None
+            links = self.from_harnesses()
             marks = self.change_marks if hl.kind == CHANGED else None
             changed = marks.keys if marks is not None else frozenset()
             page = subsystem_lit(self.diagram, hl, subsystem, links, changed)

@@ -199,14 +199,18 @@ def _highlight_faint(folder: Path, diagram: Any, args: argparse.Namespace) -> tu
     ("highlight-power") and, for `changed:REV`, the marks of the changes (as Export picture… of
     Highlight > Changed since…, HF9-22). With `--subsystem` it counts what is on the page
     (HF9-08). Raises UsageError for a WHAT or --model that the project does not have, and
-    OSError or ValueError when the harnesses (`not-built`) or the revision (`changed:`) cannot
-    be read (then nothing is written)."""
+    OSError or ValueError when the harnesses (`not-built`, `kind:KIND`) or the revision
+    (`changed:`) cannot be read (then nothing is written)."""
     from hds.block_highlight import (
         CHANGED,
+        HARNESS_KIND,
+        KIND_PREFIX,
         NOT_BUILT,
         faint_of,
         highlight_name,
         highlight_slug,
+        kind_links,
+        kinds_used,
         lit,
         page_line,
         parse_highlight,
@@ -214,8 +218,12 @@ def _highlight_faint(folder: Path, diagram: Any, args: argparse.Namespace) -> tu
         subsystem_lit,
     )
 
+    verification = None
+    if args.highlight.strip()[: len(KIND_PREFIX)].casefold() == KIND_PREFIX:  # R156
+        verification = _verification(folder, diagram)
+    kinds = kinds_used(verification) if verification is not None else ()
     try:
-        hl = parse_highlight(args.highlight, diagram.types)
+        hl = parse_highlight(args.highlight, diagram.types, kinds)
     except ValueError as exc:
         raise UsageError(f"--highlight {exc}") from exc
     if hl.kind == CHANGED and args.mark_changes is not None:
@@ -225,6 +233,8 @@ def _highlight_faint(folder: Path, diagram: Any, args: argparse.Namespace) -> tu
         )
     model = args.model
     links = _not_built_links(folder, diagram, model) if hl.kind == NOT_BUILT else None
+    if hl.kind == HARNESS_KIND and verification is not None:
+        links = kind_links(verification, hl.harness_kind)
     changed: Any = ()
     marks = None
     if hl.kind == CHANGED:
@@ -252,9 +262,7 @@ def _not_built_links(folder: Path, diagram: Any, model: str | None) -> set[str]:
     block of the diagram is planned for (HF9-09: "not built yet for FM, 0 of 16 links" of a
     diagram that plans no FM unit reads "the FM is complete")."""
     from hds.block_highlight import open_links, planned_models
-    from hds.block_verify import verify
     from hds.blocks import FILE_NAME
-    from hds.connection_list import load_views
 
     known = diagram.types.offered_models(m for b in diagram.blocks for m in b.models)
     if model is not None and model not in known:
@@ -267,8 +275,17 @@ def _not_built_links(folder: Path, diagram: Any, model: str | None) -> set[str]:
             f"needs it and nothing of it can be not built yet; the models of the diagram: "
             f"{planned}. Nothing was written."
         )
+    return open_links(diagram, _verification(folder, diagram), model)
+
+
+def _verification(folder: Path, diagram: Any) -> Any:
+    """The harnesses of `folder` against `diagram` (`blocks verify`), for a highlight that the
+    harnesses decide. Raises OSError or ValueError when a harness cannot be read."""
+    from hds.block_verify import verify
+    from hds.connection_list import load_views
+
     views = load_views(folder) if any(folder.glob("*.yml")) else []
-    return open_links(diagram, verify(diagram, views), model)
+    return verify(diagram, views)
 
 
 def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
@@ -691,7 +708,8 @@ def add_blocks_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         "and name the highlight under the title, in the PDF title line and in the file names "
         "(system.blocks.highlight-power.svg). WHAT: an interface type of the project (power; "
         "several with commas: power,data; type:KEY for a type whose key is one of the words), "
-        "not-built, field-empty, redundant, req:ID or changed:REV (off by default)",
+        "not-built, field-empty, redundant, req:ID, changed:REV or kind:KIND (the links that "
+        "the harnesses of a harness kind build: kind:Bench; off by default)",
     )
     q.add_argument(
         "--model",
