@@ -17,6 +17,7 @@ Both are optional. A missing value is never replaced by a default. A rule that n
 - [Inline connectors](#inline-connectors)
 - [pins](#pins)
 - [wires](#wires)
+- [accessories](#accessories)
 - [waivers](#waivers)
 - [changes](#changes)
 - [layout](#layout)
@@ -44,7 +45,7 @@ The schema is strict:
 - An unknown key is an error. The message gives the path of the key, for example `pins.J1.1.colour: unknown field 'colour'`.
 - A value of the wrong type is an error. The message gives the path of the value.
 - A key that is written two times in one mapping is an error. This applies to the `.yml` file too.
-- Each key must name an object of the `.yml` file: a connector ID under `connectors`, `pins` and `layout`, a pin of that connector, a cable ID under `wires`, and a wire of that cable (`s` is the shield). A key that names nothing is an error, also when you save. Remove the key, or add the object to the `.yml` file. Waivers are not checked this way: the rule report lists a waiver that matches no finding.
+- Each key must name an object of the `.yml` file: a connector ID under `connectors`, `pins` and `layout`, a pin of that connector, a cable ID under `wires`, and a wire of that cable (`s` is the shield), and a connector or cable ID under `accessories` with the row of one of its accessories. A key that names nothing is an error, also when you save. Remove the key, or add the object to the `.yml` file. Waivers are not checked this way: the rule report lists a waiver that matches no finding.
 - A number must be finite: `.nan` and `.inf` are errors. A depth and a strip length must be 0 or more.
 - Each field is optional. `null` is the same as a missing field.
 - Pin keys and wire keys are text. Pin `1` and pin `"1"` are the same pin. So `1` and `"1"` in one mapping (the pins of one connector under `pins`, or the wires of one cable under `wires`) are one key written twice, and that is an error too: no record is dropped without a word. Each command that reads the sidecar (`drc`, `plan`, `export` and the others) stops with code `1`, and the Workbench does not open the harness (*Cannot open ...*). The message gives the file and the path of the key, names the pin or wire and says that it is written twice (the keys are text, so `1` and `"1"` name the same pin). Keep one of the two keys and move the fields of the other one into it.
@@ -55,7 +56,7 @@ Each error message gives the file, the line and the column, then the path of the
 bench.meta.yaml, line 3, column 5: pins.J1.7: connector J1 has no pin 7 in bench.yml. Remove the key from the sidecar, or add the object to the .yml.
 ```
 
-When Harness Design Studio writes the sidecar, it writes only the fields that hold a value. The top keys come in the order of this page (`harness`, `connectors`, `pins`, `wires`, `waivers`, `changes`, `layout`), the connector and cable IDs sorted, the pins and wires in natural order (`2` before `10`), the fields of a record in the order of the tables below, and the waivers and the changes in the order of the file. If no value is left, it removes the sidecar.
+When Harness Design Studio writes the sidecar, it writes only the fields that hold a value. The top keys come in the order of this page (`harness`, `connectors`, `pins`, `wires`, `accessories`, `waivers`, `changes`, `layout`), the connector and cable IDs sorted, the pins and wires in natural order (`2` before `10`), the fields of a record in the order of the tables below, and the waivers and the changes in the order of the file. If no value is left, it removes the sidecar.
 
 Harness Design Studio writes the `.yml` file and the sidecar safely:
 
@@ -74,6 +75,7 @@ The file has these top keys:
 | `connectors` | mapping: connector ID to a record | Data of a connector. |
 | `pins` | mapping: connector ID to a mapping of pin to a record | Data of a pin. |
 | `wires` | mapping: cable ID to a mapping of wire number to a record | Data of a wire. |
+| `accessories` | mapping: connector or cable ID to a mapping of row to a record | Data of an accessory (WireViz `additional_components`) of a connector or a cable. |
 | `waivers` | list of records | Warnings that a person accepted, each with a reason. |
 | `changes` | list of records | The change register of the harness: one record per version, the oldest first. |
 | `layout` | mapping: connector ID to a position | The position of each block in the Workbench. |
@@ -393,7 +395,28 @@ These edits move the sidecar records with the wires and the connectors:
 - **Group wires** (`HarnessDoc.group_wires`) puts single wires into one new cable, or into a WireViz bundle (`category: bundle`). Each wire keeps its ends, colour, signal and sidecar record; the record moves to the new cable and wire number, and a waiver of the wire follows it. WireViz holds one gauge and one length for each cable: the wires must have the same gauge and length, else the edit is refused. The part data of the old cables (WireViz `pn`, `manufacturer`, ...) is not copied. An old cable with no connection left is removed. Twisted groups are names: they keep their meaning.
 - A shielded cable that keeps wires keeps its shield. When all wires of a shielded cable go into a new cable of their own, the shield goes with them (also `wires.<cable>.s`). The edit is refused when the shield would cover wires of other cables or a bundle: set the shield to no first.
 - **Ungroup cable** (`HarnessDoc.ungroup_cable`) makes each wire a one-wire cable of its own, with its colour, signal, the gauge and length of the cable and its sidecar record. A shielded cable is refused: a shield cannot be split over single wires.
-- **Copy and paste** writes the selected connectors as plain text: the first line `# hds clipboard 1`, then YAML with the keys `connectors`, `cables`, `connections` (WireViz data) and `meta` (the sidecar keys `connectors`, `pins` and `wires`). It holds the wires whose ends are all on selected connectors, with their cables. It holds no positions and no waivers. A paste reads only such a text, at most 5 MB, safe YAML without aliases, with the same strict checks as the files; WireViz must read it. A name that is taken becomes the next free name with the same letters (`J3` to `J7`). A paste is all or nothing.
+- **Copy and paste** writes the selected connectors as plain text: the first line `# hds clipboard 1`, then YAML with the keys `connectors`, `cables`, `connections` (WireViz data) and `meta` (the sidecar keys `connectors`, `pins`, `wires` and `accessories`). It holds the wires whose ends are all on selected connectors, with their cables. It holds no positions and no waivers. A paste reads only such a text, at most 5 MB, safe YAML without aliases, with the same strict checks as the files; WireViz must read it. A name that is taken becomes the next free name with the same letters (`J3` to `J7`). A paste is all or nothing.
+
+### accessories
+
+`accessories.<connector or cable ID>.<row>` holds the sidecar data of one accessory of that connector or cable: one item of its WireViz `additional_components` (a backshell, sleeving, a tie, a label). The row is the place of the accessory in that list, from 1, as the table **Accessories** of the Inspector numbers it: `1` is the first item in the `.yml`. A row is a whole number of 1 or more; another key is an error.
+
+| Field | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `part_id` | text | any | The part ID of the accessory in `config/parts.json`. The Inspector shows it in the column **Part** of the table **Accessories** (the column **Part number** is the WireViz `pn`, a text of the `.yml`). The sheet *Budget* of the harness plan and `drc --project` count its mass. |
+
+```yaml
+# W001.meta.yaml (EXAMPLE)
+accessories:
+  J1:
+    "1": {part_id: BACKSHELL-EX}   # the first accessory of J1
+  W1:
+    "2": {part_id: SLEEVE-EX}      # the second accessory of W1
+```
+
+The mass of an accessory in the budget: it is a length when its multiplier is `length` or `total_length` (the length of the cable, or of all its wires) or its unit is `mm`, `cm` or `m`, and its mass is that length times the `mass_g_per_m` of its part. Else it is counted in pieces: its BOM quantity (`qty` times the value of its multiplier, as WireViz counts it in the BOM) times the `mass_g` of its part. An accessory without a `part_id`, or whose part has no such mass, reads `to fill in` and makes the total incomplete. The jacket of a cable is no accessory: give it in the `mass_g_per_m` of the cable part.
+
+The records follow their accessories: when you clear the type of an accessory in the Inspector, its record goes, and the records of the rows below move up one row with their accessories. A rename of a connector renames its key; a connector or cable that you remove takes its records along; copy and paste carry them. When you change the list in the `.yml` outside the Workbench (an editor), check the parts of the rows on the sheet *Budget*: each line names the row and the type of its accessory (`W1 accessory 2: Sleeving`). When the Workbench saves, it drops the record of a row that no longer exists.
 
 ### waivers
 
@@ -645,8 +668,8 @@ Each part record can hold these keys:
 | `mates_with` | text | The part ID of the mating connector. `mate-mismatch` reads it. |
 | `link` | text | A link to the data sheet. The sheet *Review* of the harness plan lists it as a source. |
 | `crimp_tool` | text | The crimp tool of a contact part. It is not empty. The sheet *Pinout* of the harness plan shows it for the contact part of each pin. |
-| `mass_g` | number, 0 or more | The mass of one piece of the part, in grams. The sheet *Budget* of the harness plan and `drc --project` read it for a connector and a contact part. |
-| `mass_g_per_m` | number, 0 or more | The mass of one metre of a wire part (one wire, or the shield of a cable), in grams per metre. The sheet *Budget* reads it for the wires and shields of a cable, over the length of the cable. |
+| `mass_g` | number, 0 or more | The mass of one piece of the part, in grams. The sheet *Budget* of the harness plan and `drc --project` read it for a connector, a contact part and an accessory counted in pieces. |
+| `mass_g_per_m` | number, 0 or more | The mass of one metre of a wire part (one wire, or the shield of a cable), in grams per metre. The sheet *Budget* reads it for the wires and shields of a cable, over the length of the cable, and for an accessory that is a length (see [accessories](#accessories)). |
 | `plan_no` | whole number, 1 or more | The number of the part in the tables of the 5.3 harness sheet: the *Cable / Type* number of a wire part as your team numbers its cable types by hand (*used Cable Types*, the Cable / Type columns and the sums). Each number once in `parts.json`. The cable types of a harness without one take the next numbers that no part takes, in the order of their part IDs; without any `plan_no` the numbers follow the part IDs (1, 2, 3, ...), so a new part renumbers the rows after it. **Import parts…** reads it from a column `Plan No.`. |
 | `unverified` | `true` or `false` | `true` marks example data that nobody has verified. `part-unapproved` reports such a part. |
 | `generic` | `true` or `false` | `true` marks a generic part: a default of the team's materials list (for example "Micro-D 9 socket" or "Wire AWG24 red" without a part number) that stands in until the actual part number is chosen. The part pickers of the Workbench list the generic parts first and mark them. Another value than `true` or `false` is an error. |

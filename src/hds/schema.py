@@ -97,6 +97,17 @@ def meta_schema() -> dict[str, Any]:
         "connectors": _table(_record(meta.ConnectorMeta)),
         "pins": _table(_table(_record(meta.PinMeta))),
         "wires": _table(_table(_record(meta.WireMeta))),
+        "accessories": {
+            **_table(
+                {
+                    "type": ["object", "null"],
+                    "propertyNames": {"pattern": f"^{meta.ROW_KEY.pattern}$"},
+                    "additionalProperties": _record(meta.AccessoryMeta),
+                }
+            ),
+            "description": "The accessories (WireViz additional_components) of a connector or "
+            "a cable, by its name and the row of the accessory (1 is the first in the .yml).",
+        },
         "waivers": {"type": ["array", "null"], "items": waiver},
         "changes": {
             "type": ["array", "null"],

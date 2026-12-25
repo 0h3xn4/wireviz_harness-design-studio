@@ -51,7 +51,13 @@ from hds.gui.inspector_widgets import (
 )
 from hds.gui.pin_face_view import FacePanel
 from hds.gui.theme import current_theme, mark
-from hds.yaml_writer import ACCESSORY_KEYS, QTY_MULTIPLIERS, DocError, HarnessDoc
+from hds.yaml_writer import (
+    ACCESSORY_COLUMN_KEYS,
+    ACCESSORY_PART,
+    QTY_MULTIPLIERS,
+    DocError,
+    HarnessDoc,
+)
 
 
 class InspectorSections(InspectorBase):
@@ -328,9 +334,10 @@ class InspectorSections(InspectorBase):
         form.addRow(heading)
         self._accessory_target = (part, name)
         model = CellModel(ACCESSORY_COLUMNS, self, on_edit=self.set_accessory_cell)
-        column = ACCESSORY_KEYS.index("qty_multiplier")
+        column = ACCESSORY_COLUMN_KEYS.index("qty_multiplier")
         words = QTY_MULTIPLIERS[part]
         model.tips[column] = S.ACCESSORY_MULTIPLIER_TIP.format(part=part, words=", ".join(words))
+        model.tips[ACCESSORY_COLUMN_KEYS.index(ACCESSORY_PART)] = S.ACCESSORY_PART_TIP
         table = CellTable(
             model,
             S.ACCESSORIES_NAME.format(name=name),
@@ -356,7 +363,7 @@ class InspectorSections(InspectorBase):
         """Set one cell of the accessories table (one undo step). True when the document
         changed."""
         part, name = self._accessory_target
-        key = ACCESSORY_KEYS[column]
+        key = ACCESSORY_COLUMN_KEYS[column]
         try:
             items = self.store.doc.accessories(part, name)
         except DocError:

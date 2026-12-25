@@ -1095,6 +1095,13 @@ ACCESSORY_COLUMNS: Final = (
     "Supplier",
     "SPN",
     "Part number",
+    "Part",
+)
+ACCESSORY_PART_TIP: Final = (
+    "The part ID of this accessory in config/parts.json (sidecar part_id, not the WireViz part "
+    "number). Its mass counts in the mass budget: mass_g per piece, or mass_g_per_m when the "
+    "accessory is a length (unit mm, cm or m, or the multiplier length). Empty: the budget "
+    "shows the line as to fill in."
 )
 ACCESSORY_MULTIPLIER_TIP: Final = (
     "The BOM quantity is Qty times this value of the {part}: {words}. Empty: Qty as it is."
