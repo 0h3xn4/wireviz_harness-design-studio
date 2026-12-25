@@ -23,6 +23,7 @@ from hds.block_outputs.base import (
     SMALL_SIZE,
     ChangeMarks,
     Drawing,
+    Faint,
     LinkStatus,
     Text,
     _font,
@@ -51,19 +52,20 @@ def write_drawing(
     subsystem: str | None = None,
     paper: str = DEFAULT_PAPER,
     marks: ChangeMarks | None = None,
+    faint: Faint | None = None,
 ) -> Path:
     """Write the drawing to `path`; its suffix (`.svg`, `.png` or `.pdf`) chooses the format
-    (`status`, `subsystem`, `marks`: see `drawing`; `paper`: the sheet of a PDF, see
+    (`status`, `subsystem`, `marks`, `faint`: see `drawing`; `paper`: the sheet of a PDF, see
     `write_pdf`, which also gives the height of the smallest text)."""
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix == ".svg":
-        atomic_write(path, svg(diagram, status, subsystem, marks), backup=False)
+        atomic_write(path, svg(diagram, status, subsystem, marks, faint), backup=False)
     elif suffix == ".png":
-        data = png(diagram, status=status, subsystem=subsystem, marks=marks)
+        data = png(diagram, status=status, subsystem=subsystem, marks=marks, faint=faint)
         atomic_write_bytes(path, data, backup=False)
     elif suffix == ".pdf":
-        write_pdf(diagram, path, status, subsystem, paper, marks=marks)
+        write_pdf(diagram, path, status, subsystem, paper, marks=marks, faint=faint)
     else:
         raise ValueError(f"{path.name}: give a file .svg, .png or .pdf for the drawing.")
     return path
@@ -154,15 +156,26 @@ def pdf_page(
     paper: str = DEFAULT_PAPER,
     heading: str = "",
     marks: ChangeMarks | None = None,
+    faint: Faint | None = None,
 ) -> tuple[Image.Image, float]:
     """The page of the PDF as an image at PDF_DPI, and the height of its smallest text in mm.
-    `paper`: a key of PAPERS (landscape); `heading`: the title line (`page_heading`); `marks`:
-    see `drawing` (the title line then says which revision the marks compare with)."""
+    `paper`: a key of PAPERS (landscape); `heading`: the title line (`page_heading`); `marks`,
+    `faint`: see `drawing` (the title line then says which revision the marks compare with and
+    which highlight the page shows, `with_highlight`)."""
     if marks is not None and heading:
         heading += SEP + f"changes since {marks.rev} marked"
+    heading = with_highlight(heading, faint)
     if paper not in PAPERS:
         raise ValueError(f"{paper}: the paper is one of {', '.join(PAPERS)}.")
-    return drawing_page(drawing(diagram, status, subsystem, marks), paper, heading)
+    return drawing_page(drawing(diagram, status, subsystem, marks, faint), paper, heading)
+
+
+def with_highlight(heading: str, faint: Faint | None) -> str:
+    """The title line of a page with the highlight that it shows named ("highlight: Power",
+    R140), so that a printed page says it is not the whole diagram."""
+    if faint is None or not heading:
+        return heading
+    return heading + SEP + f"highlight: {faint.name}"
 
 
 def _heading_size(heading: str, room: int) -> float:
@@ -277,13 +290,14 @@ def pdf(
     paper: str = DEFAULT_PAPER,
     heading: str = "",
     marks: ChangeMarks | None = None,
+    faint: Faint | None = None,
 ) -> bytes:
     """The PDF bytes of one page (`pdf_page`). The same diagram and title line always give the
     same bytes: the file holds no date of its own (the date is in the title line). The title
     line names the folded subsystems (`folded_note`, HF4-24)."""
     heading = _with_folds(heading, diagram, subsystem)
-    page, _ = pdf_page(diagram, status, subsystem, paper, heading, marks)
-    return _pdf_bytes(page, heading or (diagram.title or FILE_NAME))
+    page, _ = pdf_page(diagram, status, subsystem, paper, heading, marks, faint)
+    return _pdf_bytes(page, with_highlight(heading, faint) or (diagram.title or FILE_NAME))
 
 
 def write_pdf(
@@ -294,16 +308,17 @@ def write_pdf(
     paper: str = DEFAULT_PAPER,
     heading: str | None = None,
     marks: ChangeMarks | None = None,
+    faint: Faint | None = None,
 ) -> PdfPage:
     """Write the PDF to `path`. `heading`: the title line; None makes it for the folder of
-    `path`'s diagram (`page_heading` of the folder of `path`); `marks`: see `drawing`. The title
-    line names the folded subsystems (`folded_note`, HF4-24)."""
+    `path`'s diagram (`page_heading` of the folder of `path`); `marks`, `faint`: see `drawing`.
+    The title line names the folded subsystems (`folded_note`, HF4-24)."""
     path = Path(path)
     if heading is None:
         heading = page_heading(path.parent, subsystem)
     heading = _with_folds(heading, diagram, subsystem)
-    page, text_mm = pdf_page(diagram, status, subsystem, paper, heading, marks)
-    atomic_write_bytes(path, _pdf_bytes(page, heading), backup=False)
+    page, text_mm = pdf_page(diagram, status, subsystem, paper, heading, marks, faint)
+    atomic_write_bytes(path, _pdf_bytes(page, with_highlight(heading, faint)), backup=False)
     return PdfPage(path, paper, text_mm)
 
 
