@@ -91,6 +91,7 @@ from hds.vocabulary import (
     FIELD_SECTIONS,
     MAX_WIDTH,
     SECTIONS,
+    SHIELDS,
     BlockType,
     ColourCode,
     InterfaceType,
@@ -119,6 +120,20 @@ FIELDS_CHARS = 40  # average characters of Fields that the window widens for (VI
 COLOUR_COLUMN = 3  # the column of the colour (hidden for a section without colours, VIS7-09)
 LEAST_ROWS = 3  # the rows the window made small keeps in sight (VIS5-13)
 FRAME_ROOM = 40  # px of the screen height kept for the title bar of the window
+
+
+def _shield_choice(line: InterfaceType | None) -> QComboBox:
+    """The choice of the shield that a link of an interface type must have (R145), first *Not
+    checked*, set to the shield of `line`."""
+    shield = line.shield if line is not None else None
+    box = QComboBox()
+    box.setToolTip(S.TYPES_SHIELD_TIP)
+    box.addItem(S.TYPES_SHIELD_NONE, None)
+    for value in SHIELDS:
+        box.addItem(S.TYPES_SHIELD_WORDS[value], value)
+    if shield:
+        box.setCurrentIndex(box.findData(shield))
+    return box
 
 
 def _plain(v: float) -> str:
@@ -221,6 +236,7 @@ class EntryDialog(QDialog):
         self.lines_field = QLineEdit(", ".join(line.lines) if line else "")
         self.lines_field.setPlaceholderText(S.TYPES_LINES_PLACEHOLDER)
         self.lines_field.setToolTip(S.TYPES_LINES_TIP)
+        self.shield_field = _shield_choice(line)
         # the line as the diagram draws it, and a note when it would look like another type
         # for a colour blind reader (A11Y-18)
         self.preview = QLabel()
@@ -232,6 +248,7 @@ class EntryDialog(QDialog):
             form.addRow(S.TYPES_WIDTH, self.width_field)
             form.addRow(S.TYPES_DASHES, self.dashes_field)
             form.addRow(S.TYPES_LINES, self.lines_field)
+            form.addRow(S.TYPES_SHIELD, self.shield_field)
             form.addRow(S.TYPES_PREVIEW, self.preview)
             form.addRow("", self.look_alike)
             for field in (self.colour, self.width_field, self.dashes_field):
@@ -480,6 +497,7 @@ class EntryDialog(QDialog):
                 width=self.line_width(line.width),
                 dashes=self.line_dashes(),
                 lines=lines_from_text(self.lines_field.text()),
+                shield=self.shield_field.currentData(),
                 hidden=hidden,
                 known=True,
             )
@@ -734,7 +752,8 @@ class TypesDialog(Dialog):
             if isinstance(x, Termination):
                 models = S.YES if x.crimped else S.NO
             elif isinstance(x, InterfaceType):
-                models = ", ".join(x.lines)
+                shield = [S.TYPES_SHIELD_CELL[x.shield]] if x.shield else []
+                models = "; ".join([", ".join(x.lines), *shield] if x.lines else shield)
             elif isinstance(x, ColourCode):
                 models = S.TYPES_CODE_PINS.format(n=len(x.colours), first=" ".join(x.colours))
             elif section == "harness_kinds":

@@ -34,6 +34,8 @@ from hds.vocabulary.base import (
     NAME_PATTERN,
     NAMED_KEYS,
     NUMBER,
+    SHIELD,
+    SHIELDS,
     SHIPPED,
     SHIPPED_BLOCK_TYPES,
     SHIPPED_COLOUR_CODES,
@@ -267,6 +269,19 @@ def lines_from_text(text: str) -> tuple[str, ...]:
     return read_lines("lines", [t.strip() for t in text.split(",") if t.strip()])
 
 
+def read_shield(path: str, v: object) -> str | None:
+    """The `shield` of an interface type (R145): `overall` or `pairs`; None (JSON null) or an
+    empty text is none. Raises `TypesError` with `path`."""
+    if v is None or v == "":
+        return None
+    if not isinstance(v, str) or v.strip() not in SHIELDS:
+        raise TypesError(
+            f'{path}: give "overall" (a shield over the wires of the link) or "pairs" (a '
+            "shield on each twisted group of the link)."
+        )
+    return v.strip()
+
+
 def _interface_type(
     key: object, entry: object, shipped: Mapping[str, InterfaceType]
 ) -> InterfaceType:
@@ -282,6 +297,7 @@ def _interface_type(
         dashes=_dashes(f"{path}.dashes", e["dashes"]) if "dashes" in e else base.dashes,
         fields=_fields(f"{path}.fields", e["fields"]) if "fields" in e else base.fields,
         lines=read_lines(f"{path}.lines", e["lines"]) if "lines" in e else base.lines,
+        shield=read_shield(f"{path}.{SHIELD}", e[SHIELD]) if SHIELD in e else base.shield,
         hidden=_bool(f"{path}.hidden", e["hidden"]) if "hidden" in e else base.hidden,
         known=True,
     )

@@ -659,7 +659,7 @@ harness-design-studio drc demo.yml
 The first lines of the report:
 
 ```
-Design rule check of demo: 0 error(s), 6 warning(s), 0 waived, 33 not checked. No open error.
+Design rule check of demo: 0 error(s), 6 warning(s), 0 waived, 34 not checked. No open error.
 
 Findings:
   WARNING pair-untwisted W1:1+W1:2: Wires W1:1 (TX+) and W1:2 (TX-) are a pair by their names but are not twisted together (no common twisted_group in the sidecar)

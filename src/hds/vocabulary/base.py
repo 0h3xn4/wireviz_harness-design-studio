@@ -40,7 +40,15 @@ SHIPPED_SPLICE_PREFIX = "S"
 TOP_KEYS = (*SECTIONS, HARNESS_FIELDS, JOINT_PREFIX, SPLICE_PREFIX)
 HARNESS_FIELD_KEYS = ("name", "unit", "kind", "kinds")  # one own field of the harnesses (R74)
 BLOCK_TYPE_KEYS = ("name", "models", "fill", "stroke", "icon", "fields", "hidden")
-INTERFACE_TYPE_KEYS = ("name", "colour", "width", "dashes", "fields", "lines", "hidden")
+INTERFACE_TYPE_KEYS = (
+    "name", "colour", "width", "dashes", "fields", "lines", "shield", "hidden",
+)  # fmt: skip
+# The shield that every link of an interface type must have (roadmap R145, `shield`): an overall
+# shield on the cables of its wires, or a shield on each of its twisted groups. None is shipped:
+# a type without the key is not checked (rule 5).
+SHIELD = "shield"
+OVERALL, PAIRS = "overall", "pairs"
+SHIELDS = (OVERALL, PAIRS)
 FIELD_KEYS = ("name", "unit", "kind", "sum")  # one own field of a block or interface type (R48)
 TEXT, NUMBER = "text", "number"
 FIELD_KINDS = (TEXT, NUMBER)
@@ -148,6 +156,8 @@ class InterfaceType:
     fields: tuple[FieldDef, ...] = ()  # the own fields of its interfaces (R48)
     # the lines that a link of the type must carry, as the team names them (R71); () = not checked
     lines: tuple[str, ...] = ()
+    # the shield that a link of the type must have (R145): `overall`, `pairs`; None = not checked
+    shield: str | None = None
 
 
 @dataclass(frozen=True)
@@ -343,6 +353,11 @@ class Types:
         checked)."""
         return self.interface_type(key).lines
 
+    def interface_shield(self, key: str) -> str | None:
+        """The shield that a link of the interface type `key` must have (R145: `overall` or
+        `pairs`; None: not checked)."""
+        return self.interface_type(key).shield
+
     @property
     def harness_kinds(self) -> tuple[Named, ...]:
         """Every harness kind: the kinds with their own text (shipped and `harness_kinds`), then
@@ -513,6 +528,8 @@ def _own_line(t: InterfaceType, base: InterfaceType | None) -> dict[str, Any] | 
         e["fields"] = [f.to_dict() for f in t.fields]
     if t.lines != ref.lines:
         e["lines"] = list(t.lines)
+    if t.shield != ref.shield and t.shield is not None:
+        e[SHIELD] = t.shield
     if t.hidden:
         e["hidden"] = True
     return e if e or base is None else None
