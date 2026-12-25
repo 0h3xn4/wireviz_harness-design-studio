@@ -79,6 +79,7 @@ class SystemTab(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(0)
         self.pages = QStackedWidget()
+        self.pages.setAccessibleName(S.SYS_PAGES)  # not "layered pane" (A11Y2-10)
         self.note = QWidget()  # no project, no diagram or an unreadable one
         notes = QVBoxLayout(self.note)
         notes.addStretch(1)
