@@ -463,10 +463,11 @@ def overview(view: HarnessView) -> Overview:
 
 
 #: what the number in the circle of a box counts (visual audit 6 VIS6-04, decision D1): the item
-#: of the AIT template, which is not the BOM Id of the PDF for print that goes out with it
+#: of the AIT template, which is not the BOM Id of the PDF for print that goes out with it; the
+#: list is named in quotes as its head reads on the harness sheet (VIS7-13: it read garbled)
 ITEM_NOTE = (
-    "number in a circle = No. of the connector type in the list used Connectors of the harness "
-    "plan {plan}, not the BOM Id of the PDF for print"
+    'number in a circle = No. in the list "used Connectors" of the harness plan {plan} (not the '
+    "BOM Id of the PDF for print)"
 )
 
 
@@ -513,7 +514,7 @@ class Place:
 class Route:
     """A grouped line on the picture: its points (right angles) and its labels, one beside each
     box end (`labels`: the left end of the text and the middle of its first line; the signals
-    `group.sub` follow under it, SUB_GAP lower)."""
+    `group.sub` follow under it, `Layout.sub_gap` lower)."""
 
     group: WireGroup
     points: tuple[tuple[float, float], ...]
@@ -536,6 +537,14 @@ class Layout:
     width: float
     height: float
     mark_room: float = 0.0  # above and under the pins of each face (FACE_MARK_ROOM or 0)
+    # the size of the signals under the label of a line: SUB_SIZE, or larger on a page where
+    # SUB_SIZE would print smaller than the least text (visual audit 7 VIS7-12, decision D3)
+    sub_size: float = SUB_SIZE
+
+    @property
+    def sub_gap(self) -> float:
+        """From the middle of a label to the middle of its signals (SUB_GAP for SUB_SIZE)."""
+        return sub_gap(self.sub_size)
 
     def place_of(self, nid: str) -> Place | None:
         return next((p for p in self.places if p.node.id == nid), None)
@@ -662,11 +671,16 @@ class _Builder:
         below: bool = False,
         room: float = LEGEND_ROOM,
         marks: bool = False,
+        sub: float = SUB_SIZE,
     ) -> None:
         self.ov, self.faces, self.aspect = ov, faces, aspect
+        self.sub = sub
         self.below, self.room = below, room
         self.mark_room = FACE_MARK_ROOM if marks else 0.0
-        self.port_gap, self.node_gap = PORT_GAP * stretch, NODE_GAP * stretch
+        # larger signals (VIS7-12) take their extra height from the next line's label, not
+        # from the gap between them: a label and its signals are 1.25 sizes high under the size
+        port = PORT_GAP + (sub - SUB_SIZE) * 1.25 if sub > SUB_SIZE else PORT_GAP
+        self.port_gap, self.node_gap = port * stretch, NODE_GAP * stretch
         cols = [[n for n in ov.nodes if n.side == s] for s in (NEAR, MIDDLE, FAR)]
         self.cols = [c for c in cols if c]
         self.col_of = {n.id: k for k, col in enumerate(self.cols) for n in col}
@@ -899,7 +913,7 @@ class _Builder:
         rooms: dict[tuple[int, str], float] = defaultdict(float)
         runs: dict[int, list[_Run]] = defaultdict(list)
         for k, (g, p) in enumerate(zip(groups, plans, strict=True)):
-            w = label_width(g)
+            w = label_width(g, self.sub)
             for _end, gap, part in p.labels:
                 rooms[gap, part] = max(rooms[gap, part], w)
             for gap, run in zip(p.gaps, self.runs(k, g, p), strict=True):
@@ -1003,7 +1017,7 @@ class _Builder:
         else:
             cx = self.channel_x[k, p.gaps[0]]
             points = [pa, (cx, ya), (cx, yb), pb]
-        w = label_width(g)
+        w = label_width(g, self.sub)
         labels = []
         for end, _gap, _room in p.labels:
             px, py = pa if end == 0 else pb
@@ -1038,7 +1052,7 @@ class _Builder:
         ]
         bottoms += [p.lane_y[0] for p in plans if p.lane_y]
         height = max(bottoms, default=0.0) + MARGIN
-        return Layout(ov, places, routes, self.width, height, self.mark_room)
+        return Layout(ov, places, routes, self.width, height, self.mark_room, self.sub)
 
 
 def _simplified(points: list[tuple[float, float]]) -> tuple[tuple[float, float], ...]:
@@ -1064,6 +1078,7 @@ def layout(
     aspect: float | None = None,
     room: float = LEGEND_ROOM,
     marks: bool = False,
+    sub: float = SUB_SIZE,
 ) -> Layout:
     """The places of the overview (see the module text). `faces`: room for the pin face of each
     connector (the PDF); the Workbench shows the face in the Inspector. `aspect`: the width over
@@ -1073,12 +1088,13 @@ def layout(
     more room between its lines and boxes (at most MAX_STRETCH times) until it has the shape of
     the page, and one that is taller gets wider gaps between its columns. With faces, the faces
     sit beside their boxes or under them, whichever lets the picture be printed larger. `marks`:
-    room above and under the pins of each face for class marks beside the face (R130)."""
+    room above and under the pins of each face for class marks beside the face (R130). `sub`: the
+    size of the signals under the label of a line (`Layout.sub_size`)."""
     if not aspect:
-        return _Builder(ov, faces, marks=marks).build()
+        return _Builder(ov, faces, marks=marks, sub=sub).build()
     best: tuple[float, Layout] | None = None
     for below in (False, True) if faces else (False,):
-        lay = _filled(ov, faces, aspect, below, room, marks)
+        lay = _filled(ov, faces, aspect, below, room, marks, sub)
         scale = min(aspect / lay.width, 1.0 / (lay.height + room))  # the size on the page
         if best is None or scale > best[0] * 1.01:
             best = (scale, lay)
@@ -1087,23 +1103,36 @@ def layout(
 
 
 def _filled(
-    ov: Overview, faces: bool, aspect: float, below: bool, room: float, marks: bool = False
+    ov: Overview,
+    faces: bool,
+    aspect: float,
+    below: bool,
+    room: float,
+    marks: bool = False,
+    sub: float = SUB_SIZE,
 ) -> Layout:
     """The layout with more room between lines and boxes until it has the shape of the page."""
     stretch = 1.0
-    lay = _Builder(ov, faces, aspect, stretch, below, room, marks).build()
+    lay = _Builder(ov, faces, aspect, stretch, below, room, marks, sub).build()
     for _ in range(FILL_ROUNDS):
         ratio = lay.width / (lay.height + room)
         if ratio <= aspect * 1.02 or stretch >= MAX_STRETCH:
             break
         stretch = min(stretch * ratio / aspect, MAX_STRETCH)
-        lay = _Builder(ov, faces, aspect, stretch, below, room, marks).build()
+        lay = _Builder(ov, faces, aspect, stretch, below, room, marks, sub).build()
     return lay
 
 
-def label_width(g: WireGroup) -> float:
-    """The room of the label of a line: its count and class, and its signals under it."""
-    return max(text_width(g.text, LINE_SIZE), text_width(g.sub, SUB_SIZE))
+def label_width(g: WireGroup, sub: float = SUB_SIZE) -> float:
+    """The room of the label of a line: its count and class, and its signals under it (at
+    the size `sub`)."""
+    return max(text_width(g.text, LINE_SIZE), text_width(g.sub, sub))
+
+
+def sub_gap(sub: float) -> float:
+    """From the middle of a label to the middle of its signals at the size `sub`: SUB_GAP,
+    and as much lower as larger signals are half higher (their tops keep their gap)."""
+    return SUB_GAP + (sub - SUB_SIZE) / 2
 
 
 __all__ = [
@@ -1133,6 +1162,7 @@ __all__ = [
     "WireGroup",
     "face_title",
     "label_width",
+    "sub_gap",
     "net_classes",
     "role_class",
     "sides",

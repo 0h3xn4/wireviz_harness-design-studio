@@ -82,7 +82,6 @@ from hds.overview import (
     RETURN,
     SHIELD,
     SIGNAL,
-    SUB_GAP,
     SUB_SIZE,
     UNKNOWN,
     Layout,
@@ -92,6 +91,7 @@ from hds.overview import (
     item_note,
     layout,
     overview,
+    sub_gap,
 )
 from hds.print_sheet import SHEETS
 
@@ -136,6 +136,13 @@ MARK_SHARE = 0.34  # the size of the letter of a class mark, in pitches
 # the least height of a class mark letter on the chosen paper (visual audit 5 VIS5-15, decision
 # D5: the audit's recommendation of 2 mm; the overview PDF is not judged by plan.json)
 MARK_MIN_MM = 2.0
+# the least height of the capitals of the signals under a line on the chosen paper (visual audit
+# 7 VIS7-12, decision D3): the same 2 mm as the class marks; the layout grows for them
+SUB_MIN_MM = MARK_MIN_MM
+# a little more than the least size, so that the larger layout (printed a little smaller) still
+# keeps the signals at SUB_MIN_MM after one round
+SUB_HEADROOM = 1.04
+SUB_ROUNDS = 3
 # the largest class mark, in pitches: larger, the frame would cover the number of the next pin
 MARK_MAX_SHARE = 0.5
 # R130 (VIS5 follow-up): the room between the frame of a class mark and the rim of another pin
@@ -436,6 +443,12 @@ def mark_floor(scale: float) -> float:
     return MARK_MIN_MM / 25.4 * PDF_DPI / (scale * cap_height(1.0))
 
 
+def sub_floor(scale: float) -> float:
+    """The size of the signals under a line whose capitals print SUB_MIN_MM high at `scale`
+    (VIS7-12: on A4 they printed about 1.5 mm)."""
+    return SUB_MIN_MM / 25.4 * PDF_DPI / (scale * cap_height(1.0))
+
+
 def _legend(ov: Overview, top: float, width: float) -> tuple[list[Shape], float]:
     """The legend under the overview: one sample line per role class that the picture shows, in
     columns across `width`, then the notes."""
@@ -485,11 +498,19 @@ def _wrap(text: str, width: float) -> list[str]:
     return lines
 
 
-def label_back(x: float, y: float, text: str, sub: str, key: str | None = None) -> Rect:
-    """The paper behind the label of a line and its signals under it (one box for both)."""
-    w = max(text_width(text, LINE_SIZE), text_width(sub, SUB_SIZE)) + 6.0
+def label_back(
+    x: float,
+    y: float,
+    text: str,
+    sub: str,
+    key: str | None = None,
+    sub_size: float = SUB_SIZE,
+) -> Rect:
+    """The paper behind the label of a line and its signals under it (one box for both; the
+    signals at `sub_size`)."""
+    w = max(text_width(text, LINE_SIZE), text_width(sub, sub_size)) + 6.0
     top = y - LINE_SIZE * 0.75 - LABEL_BACK_PAD
-    bottom = y + SUB_GAP + SUB_SIZE * 0.75 + LABEL_BACK_PAD
+    bottom = y + sub_gap(sub_size) + sub_size * 0.75 + LABEL_BACK_PAD
     return Rect(x - 3.0, top, w, bottom - top, PAPER, PAPER, 0.0, 0.0, key)
 
 
@@ -499,14 +520,17 @@ def legend_height(ov: Overview, width: float) -> float:
     return bottom + MARGIN
 
 
-def page_layout(ov: Overview, aspect: float | None = None, marks: bool = False) -> Layout:
+def page_layout(
+    ov: Overview, aspect: float | None = None, marks: bool = False, sub: float = SUB_SIZE
+) -> Layout:
     """The layout of `ov` with its pin faces. `aspect`: the shape of the page that the layout
     fills (`page_aspect`), with the room of the legend as it is drawn (VIS4-07). `marks`: room
-    above and under the pins of each face for the class marks beside it (R130)."""
-    lay = layout(ov, faces=True, aspect=aspect, marks=marks)
+    above and under the pins of each face for the class marks beside it (R130). `sub`: the size
+    of the signals under each line (VIS7-12)."""
+    lay = layout(ov, faces=True, aspect=aspect, marks=marks, sub=sub)
     room = legend_height(ov, lay.width)
     if aspect and abs(room - LEGEND_ROOM) > 1.0:
-        lay = layout(ov, faces=True, aspect=aspect, room=room, marks=marks)
+        lay = layout(ov, faces=True, aspect=aspect, room=room, marks=marks, sub=sub)
     return lay
 
 
@@ -537,10 +561,12 @@ def overview_drawing(
     for k, r in enumerate(lay.routes):
         for x, y in r.labels:
             key = f"group:{k}"
-            shapes.append(label_back(x, y, r.group.text, r.group.sub, key))
+            shapes.append(label_back(x, y, r.group.text, r.group.sub, key, lay.sub_size))
             texts.append(Text(x, y, r.group.text, LINE_SIZE, INK, True, "start", None, key))
             texts.append(
-                Text(x, y + SUB_GAP, r.group.sub, SUB_SIZE, MUTED, False, "start", None, key)
+                Text(
+                    x, y + lay.sub_gap, r.group.sub, lay.sub_size, MUTED, False, "start", None, key
+                )
             )
     shapes += texts
     legend, bottom = _legend(ov, lay.height, lay.width)
@@ -557,13 +583,19 @@ def page_drawing(
 ) -> tuple[Drawing, float]:
     """The drawing of `ov` for a page of `paper` under the title line `heading`, and the pixels
     per canvas unit it prints at: laid out for the page, its class marks sized for that scale
-    (`mark_size`; the marks do not change the size of the drawing)."""
+    (`mark_size`; the marks do not change the size of the drawing). The signals under the lines
+    are never printed smaller than SUB_MIN_MM: where SUB_SIZE would be, the page is laid out
+    again with larger signals (VIS7-12, decision D3)."""
     if paper not in OVERVIEW_PAPERS:
         raise ValueError(f"{paper}: the paper is one of {', '.join(OVERVIEW_PAPERS)}.")
     for marks in (False, True):
-        lay = page_layout(ov, page_aspect(paper), marks)
-        d = overview_drawing(ov, lay)
-        scale = fit_scale(d, paper, heading, OVERVIEW_PAPERS)
+        sub = SUB_SIZE
+        for _ in range(SUB_ROUNDS):
+            lay = page_layout(ov, page_aspect(paper), marks, sub)
+            scale = fit_scale(overview_drawing(ov, lay), paper, heading, OVERVIEW_PAPERS)
+            if sub_floor(scale) <= sub:
+                break
+            sub = sub_floor(scale) * SUB_HEADROOM
         d = overview_drawing(ov, lay, mark=mark_size(scale), floor=mark_floor(scale))
         # a class mark with no room at its pin sits beside the face (R130): then the faces get
         # room above and under their pins, and the page is laid out once more
@@ -658,8 +690,10 @@ __all__ = [
     "OVERVIEW_PAPERS",
     "OverviewPdf",
     "MARK_MIN_MM",
+    "SUB_MIN_MM",
     "MarkSpot",
     "class_mark",
+    "sub_floor",
     "colour_of",
     "label_back",
     "legend_height",
