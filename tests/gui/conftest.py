@@ -65,8 +65,9 @@ import pytest  # noqa: E402
 pytest.importorskip("PySide6")
 pytest.importorskip("pytestqt")
 
-from PySide6.QtCore import QEvent, QThreadPool  # noqa: E402
+from PySide6.QtCore import QEvent, Qt, QThreadPool  # noqa: E402
 from PySide6.QtGui import QGuiApplication  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
 from pytestqt.exceptions import TimeoutError as QtTimeoutError  # noqa: E402
 
@@ -116,6 +117,30 @@ def delete_closed_widgets() -> None:
         for pool in top.findChildren(QThreadPool):
             pool.waitForDone()
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+@pytest.fixture(autouse=True)
+def _no_held_keys() -> None:
+    """Each test starts with no key held down, also when the test before it in this process
+    ended with Shift+Tab or another key with Shift (`release_held_keys`)."""
+    release_held_keys()
+
+
+def release_held_keys() -> None:
+    """Make Qt forget the Shift, Ctrl, Alt or Meta that it still counts as held down.
+
+    Qt keeps the modifiers of the last key event (`QGuiApplication.keyboardModifiers()`), and the
+    last event of a QTest key click with Shift (Shift+Tab) is the release of Shift, which carries
+    Shift itself: Qt then counts Shift as held until the next key event, also in a later test.
+    `QTableView.selectRow()` reads that state: with Shift it selects from an anchor that a new
+    table does not have, so it selected no row, and Delete in the Wires table then deleted no
+    waiting row (test_waiting_rows_can_be_deleted failed on CI now and then, after a test of the
+    keys that ran just before it in the same process). The release of a key with no modifier
+    sets the state back; it goes to a widget of its own, which no test sees."""
+    if QGuiApplication.keyboardModifiers() == Qt.KeyboardModifier.NoModifier:
+        return
+    nobody = QWidget()  # never shown; deleted with its Python name at the end of this function
+    QTest.keyRelease(nobody, Qt.Key.Key_Shift, Qt.KeyboardModifier.NoModifier)
 
 
 @pytest.fixture(autouse=True)
