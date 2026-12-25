@@ -87,15 +87,16 @@ def test_the_title_line_names_the_filter_and_how_many_rows() -> None:
     assert device_pins_title("OBC", "flatsat", 1, 1) == "Pins of OBC (flatsat): all 1 row"
 
 
-def test_csv_and_tsv_begin_with_the_title_line_then_the_heading() -> None:
+def test_csv_and_tsv_begin_with_the_heading() -> None:
+    """No title line above the heading row (R175, CHKF-10): a tool that reads the first row as
+    the headings gets them; the file name and the outcome line name the filter."""
     rows = read_project_pins(FLATSAT).of("OBC")
-    text = device_pins_text(rows, "Pins of OBC (flatsat): all 66 rows", ",")
+    text = device_pins_text(rows, ",")
     lines = list(csv.reader(io.StringIO(text)))
-    assert lines[0] == ["Pins of OBC (flatsat): all 66 rows"]
-    assert lines[1] == list(EXPORT_COLUMNS)
-    assert len(lines) == 2 + len(rows)
-    tsv = device_pins_text(rows[:1], "t").splitlines()
-    assert tsv[1] == "\t".join(EXPORT_COLUMNS)
+    assert lines[0] == list(EXPORT_COLUMNS)
+    assert len(lines) == 1 + len(rows)
+    tsv = device_pins_text(rows[:1]).splitlines()
+    assert tsv[0] == "\t".join(EXPORT_COLUMNS)
 
 
 def test_the_ods_has_the_title_line_above_the_heading_and_the_same_bytes_each_time() -> None:
@@ -115,7 +116,7 @@ def test_write_refuses_another_suffix(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="ods, .csv or .tsv"):
         write_device_pins(rows, "t", "OBC", tmp_path / "pins.xlsx")
     out = write_device_pins(rows, "t", "OBC", tmp_path / "sub" / "pins.CSV")
-    assert out.read_text(encoding="utf-8").startswith("t\n")
+    assert out.read_text(encoding="utf-8").startswith("Connector,Pin,")
 
 
 def test_wires_device_prints_every_pin_and_writes_nothing(
@@ -125,9 +126,8 @@ def test_wires_device_prints_every_pin_and_writes_nothing(
     assert cli.main(["wires", "--project", str(flatsat), "--device", "OBC"]) == 0
     out = capsys.readouterr()
     lines = out.out.splitlines()
-    assert lines[0] == "Pins of OBC (flatsat): all 66 rows"
-    assert lines[1] == "\t".join(EXPORT_COLUMNS)
-    assert len(lines) == 2 + 66
+    assert lines[0] == "\t".join(EXPORT_COLUMNS)
+    assert len(lines) == 1 + 66
     assert out.err.startswith("OBC: 6 connectors, 66 pins: 33 wired, 33 free.")
     assert _files(flatsat) == before
 
@@ -159,9 +159,9 @@ def test_wires_device_names_a_spare_wire(flatsat: Path, capsys: pytest.CaptureFi
 def test_wires_device_says_which_devices_the_folder_knows(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert cli.main(["wires", "--project", str(FLATSAT), "--device", "obc"]) == 2
+    assert cli.main(["wires", "--project", str(FLATSAT), "--device", "nope"]) == 2
     err = capsys.readouterr().err
-    assert "knows no device 'obc'" in err and "OBC" in err
+    assert "knows no device 'nope'" in err and "OBC" in err
 
 
 @pytest.mark.parametrize(

@@ -34,7 +34,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hds.device_pins import EXPORT_SUFFIXES, DevicePin, device_pins_title, write_device_pins
+from hds.device_pins import (
+    EXPORT_SUFFIXES,
+    DevicePin,
+    device_pins_file_name,
+    device_pins_title,
+    write_device_pins,
+)
 from hds.gui import strings as S
 from hds.gui.a11y import announce
 from hds.gui.dialogs import Dialog, note_label
@@ -288,11 +294,12 @@ class DevicePinsWindow(Dialog):
         )
 
     def ask_export_path(self) -> Path | None:
-        """The file the person names, `OBC-pins.ods` in the project folder at first; a name
+        """The file the person names, `OBC-pins.ods` in the project folder at first (with the
+        filter of the window in it, `OBC-J4-pins.ods`); a name
         typed without a known suffix gets the one of the file type picked. None: nothing
         chosen, or a name whose file is there already after the suffix was added (the dialog
         did not ask about that name)."""
-        start = (self.folder or Path.home()) / f"{self.device}-pins.ods"
+        start = (self.folder or Path.home()) / device_pins_file_name(self.device, self.text.text())
         name, picked = QFileDialog.getSaveFileName(
             self, S.DEVPINS_EXPORT_TITLE.format(device=self.device), str(start),
             S.DEVPINS_EXPORT_FILTER,

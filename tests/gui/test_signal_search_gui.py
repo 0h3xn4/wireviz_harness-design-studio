@@ -96,7 +96,9 @@ def test_the_go_to_texts_name_the_signals(window: MainWindow) -> None:
 def test_export_writes_the_rows_shown_with_the_filter_in_the_title_line(
     fs: Path, tmp_path: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Human factors (R171): a filtered list handed on as a pin-out says it is filtered."""
+    """Human factors (R171): a filtered list handed on as a pin-out says it is filtered: in the
+    outcome line and the file name that Export… suggests; a CSV starts with its heading row
+    (R175, CHKF-10), so its title is in the outcome line only."""
     said = _said(monkeypatch)
     editor = _open(fs, qtbot)
     win = editor.show_device_pins("OBC")
@@ -109,10 +111,10 @@ def test_export_writes_the_rows_shown_with_the_filter_in_the_title_line(
     assert out == tmp_path / "obc.csv"
     lines = list(csv.reader(io.StringIO(out.read_text(encoding="utf-8"))))
     title = f'Pins of OBC (fs): {shown} of {len(win.rows)} rows, only those with "J4"'
-    assert lines[0][0].startswith(title)
-    assert lines[1] == list(EXPORT_COLUMNS) and len(lines) == 2 + shown
-    assert all(r[0] == "J4" for r in lines[2:])
-    assert said[-1] == S.DEVPINS_EXPORTED.format(name="obc.csv", title=lines[0][0])
+    assert lines[0] == list(EXPORT_COLUMNS) and len(lines) == 1 + shown
+    assert all(r[0] == "J4" for r in lines[1:])
+    assert said[-1] == S.DEVPINS_EXPORTED.format(name="obc.csv", title=win.export_title())
+    assert win.export_title().startswith(title)
     assert win.note.text() == said[-1]
 
 
@@ -133,7 +135,11 @@ def test_export_starts_in_the_project_folder_and_adds_the_suffix(
     out = win.export()
     assert asked == [str(fs / "OBC-pins.ods")]
     assert out == fs / "OBC-pinout.tsv"
-    assert out.read_text(encoding="utf-8").startswith("Pins of OBC (fs): all ")
+    assert out.read_text(encoding="utf-8").startswith("Connector\tPin\t")
+    win.text.setText("J4")  # the filter goes into the name suggested (CHKF-10)
+    asked.clear()
+    win.export()
+    assert asked == [str(fs / "OBC-J4-pins.ods")]
 
 
 def test_export_does_not_replace_a_file_the_dialog_did_not_ask_about(
