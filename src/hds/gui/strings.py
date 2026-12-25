@@ -834,7 +834,8 @@ QUOTE_TEXT: Final = (
     "harness shows another value than the file means:\n\n{lines}\n\n"
     "Quote them writes the same files with these words in quotes and changes nothing else (the "
     "files before stay as .bak; Edit > Undo takes it back). Not now leaves the files as they "
-    "are; Check lists the words as yaml-reads-as."
+    "are; Check lists the words as yaml-reads-as. A save writes them as the file writes them, "
+    "in quotes, where the harness still has the value read."
 )
 QUOTE_TEXT_READ_ONLY: Final = (
     "{name} writes {n} word(s) without quotes that YAML reads as something else, so the "
@@ -847,6 +848,7 @@ QUOTE_THEM: Final = "&Quote them"
 QUOTED: Final = "Quoted {n} word(s) in {name}; the files before are kept as .bak."
 QUOTE_FAILED: Final = "The words were not quoted: {error}"
 QUOTE_DISK_FAILED: Final = "{error} Nothing was quoted."
+QUOTE_CONFLICT: Final = "{why}. Nothing was changed."
 
 # ---- the Inspector -------------------------------------------------------------------------------
 FIELD_LABELS: Final[dict[str, str]] = {

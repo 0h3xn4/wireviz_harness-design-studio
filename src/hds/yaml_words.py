@@ -81,6 +81,7 @@ class MisreadWord:
     end: int  # the index after the word
     number: bool = False  # a pin or a wire: a number is a name there too
     part: bool = False  # a text of a part (a part number, a note), not a name that a pin uses
+    nth: int = 0  # the count of the scalars judged at `place` before it (`written_again`)
 
     @property
     def replacement(self) -> str:
@@ -102,6 +103,13 @@ class MisreadWord:
         """`X1 pinlabels: NO is read as false; write 'NO' (in quotes)`; `X1 pins: 08 is read as
         the text '08', while 07 is the number 7; write 8`."""
         note = ", while 07 is the number 7" if self.read.startswith("the text ") else ""
+        if self.written.lower() == self.read and not self.number:  # `false` itself (CHKF-04)
+            meant = "NO, OFF or N" if self.read == "false" else "YES, ON or Y"
+            return (
+                f"{self.place}: {self.written} is read as {self.read}; if a name was meant, "
+                f"the file may once have said {meant} (an earlier copy may be in "
+                f"{self.file}.bak): write that name in quotes, or {self.fix}"
+            )
         return f"{self.place}: {self.written} is read as {self.read}{note}; write {self.fix}"
 
     @property
@@ -148,9 +156,12 @@ def zero_text(node: ScalarNode) -> str | None:
 class _Finder:
     """Collects the misread words of one text."""
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, every: bool = False) -> None:
         self.name = name
         self.found: dict[int, MisreadWord] = {}  # by the index of the word: an alias once
+        self.count: dict[str, int] = {}  # the scalars judged at each place so far
+        # with `every`: each scalar judged, by its place, in the order of the text
+        self.seen: dict[str, list[ScalarNode]] | None = {} if every else None
 
     def judge(
         self,
@@ -165,6 +176,10 @@ class _Finder:
         too (`zero_text`)."""
         if not isinstance(node, ScalarNode):
             return
+        nth = self.count.get(place, 0)
+        self.count[place] = nth + 1
+        if self.seen is not None:
+            self.seen.setdefault(place, []).append(node)
         read = read_as(node)
         if read is None and zero:
             read = zero_text(node)
@@ -182,6 +197,7 @@ class _Finder:
             node.end_mark.index,
             number,
             part,
+            nth,
         )
 
     def judge_items(
@@ -239,6 +255,11 @@ def harness_words(text: str, name: str = "the harness") -> tuple[MisreadWord, ..
     if root is None:
         return ()
     f = _Finder(name)
+    _scan_harness(f, root)
+    return f.words()
+
+
+def _scan_harness(f: _Finder, root: MappingNode) -> None:
     for key, attrs in _items(_section(root, "connectors")):
         f.judge(key, "connectors")
         for field, value in _items(attrs):
@@ -263,7 +284,6 @@ def harness_words(text: str, name: str = "the harness") -> tuple[MisreadWord, ..
             for key, pins in _items(entry):
                 f.judge(key, f"connections[{i}]")
                 f.judge_items(pins, f"connections[{i}] {key.value}", True)
-    return f.words()
 
 
 # the sidecar sections whose records name things, and the record of each level below
@@ -300,6 +320,11 @@ def sidecar_words(
     if root is None:
         return ()
     f = _Finder(name)
+    _scan_sidecar(f, root, numbers)
+    return f.words()
+
+
+def _scan_sidecar(f: _Finder, root: MappingNode, numbers: Collection[str]) -> None:
     for field, value in _items(_section(root, "harness")):
         if field.value in _text_fields(HarnessMeta):
             f.judge(value, f"harness.{field.value}")
@@ -322,7 +347,6 @@ def sidecar_words(
             for field, value in _items(node):
                 if field.value in texts:
                     f.judge(value, f"{path}.{field.value}")
-    return f.words()
 
 
 # the names of the own fields of the kind number of a block type or an interface type:
@@ -373,6 +397,126 @@ def blocks_words(
                 f.judge(value, f"interfaces[{i}].{field.value}")
         _own_fields(f, link, f"interfaces[{i}]", "interface", numbers)
     return f.words()
+
+
+def _value(text: str) -> object:
+    """What YAML reads for the scalar `text` (a word, or a scalar cut out of a text)."""
+    try:
+        return yaml.load(text, Loader=_LOADER)
+    except yaml.YAMLError:
+        return None
+
+
+def _same(read: object, now: object) -> bool:
+    """Whether the value `now` (written by a writer) is still the value `read` of a word: the
+    same kind and value (false is not 0), or a number written as its text (`83`, `'83'`)."""
+    if type(read) is type(now):
+        return read == now
+    if isinstance(read, (int, float)) and not isinstance(read, bool) and isinstance(now, str):
+        return str(read) == now
+    return False
+
+
+def written_again(
+    text: str,
+    words: Iterable[MisreadWord],
+    sidecar: bool = False,
+    numbers: Collection[str] = (),
+) -> str:
+    """`text`, the harness (or with `sidecar` the sidecar, whose own fields of the kind number
+    are `numbers`) as a writer writes it from the data read, with each word of `words` (found
+    in the file before, at its place and `nth` scalar there) written as that file wrote it, in
+    quotes (`'NO'`), where the value there is still the value that YAML read (CHKF-04: after
+    Not now, a save wrote `false` for a relay contact `NO`, and the name was gone). A pin or a
+    wire (`number`) stays as read: its number is what the connections use. A value changed
+    since is written as it is now."""
+    todo = [w for w in words if not w.number]
+    root = _root(text) if todo else None
+    if root is None:
+        return text
+    f = _Finder("", every=True)
+    if sidecar:
+        _scan_sidecar(f, root, numbers)
+    else:
+        _scan_harness(f, root)
+    assert f.seen is not None
+    spans: dict[int, tuple[int, str]] = {}
+    for w in todo:
+        nodes = f.seen.get(w.place, [])
+        if w.nth >= len(nodes):
+            continue
+        node = nodes[w.nth]
+        start, end = node.start_mark.index, node.end_mark.index
+        if _same(_value(w.written), _value(text[start:end])):
+            spans[start] = (end, w.replacement)
+    out = text
+    for start in sorted(spans, reverse=True):
+        end, new = spans[start]
+        out = f"{out[:start]}{new}{out[end:]}"
+    return out
+
+
+def quote_conflicts(text: str, words: Iterable[MisreadWord]) -> tuple[str, ...]:
+    """Why *Quote them* cannot write the pins of `words` in the harness `text` as the numbers
+    they say (CHKF-05): a pin `010` of X2 is read as 8, and a connection names the pin 8 of X2
+    (the file works as read); written as 10, that connection finds no pin. A pin of a
+    connection that is one of `words` itself is written alike, so it is no conflict. One
+    sentence for each such pin; none when every pin can be written. Connection numbers are
+    never changed on a guess."""
+    words = tuple(words)
+    pins = [w for w in words if w.number and w.place.endswith(" pins")]
+    root = _root(text) if pins else None
+    if root is None:
+        return ()
+    quoting = {w.start for w in words}
+    used: dict[str, list[tuple[int, object]]] = {}
+    sets = _section(root, "connections")
+    for i, group in enumerate(sets.value if isinstance(sets, SequenceNode) else ()):
+        for entry in group.value if isinstance(group, SequenceNode) else (group,):
+            for key, value in _items(entry):
+                for node in _scalars(value):
+                    if node.start_mark.index not in quoting:
+                        for pin in _pins_of(
+                            _value(text[node.start_mark.index : node.end_mark.index])
+                        ):
+                            used.setdefault(str(key.value), []).append((i, pin))
+    out: list[str] = []
+    for w in pins:
+        connector = w.place[: -len(" pins")]
+        read = _value(w.written)
+        if not isinstance(read, int) or isinstance(read, bool) or w.replacement == str(read):
+            continue
+        hit = next((i for i, pin in used.get(connector, ()) if pin == read), None)
+        if hit is not None:
+            out.append(
+                f"{w.place}: {w.written} would become {w.replacement}, but connections[{hit}] "
+                f"names the pin {read} of {connector} (what {w.written} is read as); change "
+                "that pin of the connection first"
+            )
+    return tuple(out)
+
+
+def _scalars(node: Node | None) -> Iterator[ScalarNode]:
+    """The scalars of the list `node` (a single scalar too), and of the lists in it."""
+    if isinstance(node, SequenceNode):
+        for item in node.value:
+            yield from _scalars(item)
+    elif isinstance(node, ScalarNode):
+        yield node
+
+
+def _pins_of(value: object) -> Iterator[object]:
+    """The pins of one item of a connection set, a range `1-4` as its numbers (as WireViz
+    expands it)."""
+    text = str(value)
+    a, dash, b = text.partition("-")
+    if dash and _DECIMAL.fullmatch(a) and _DECIMAL.fullmatch(b):
+        lo, hi = int(a), int(b)
+        yield from range(lo, hi + 1) if lo <= hi else range(lo, hi - 1, -1)
+    elif _DECIMAL.fullmatch(text):
+        yield int(text)
+    else:
+        yield value
 
 
 def quoted(text: str, words: Iterable[MisreadWord]) -> str:
