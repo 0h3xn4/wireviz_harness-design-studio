@@ -148,7 +148,7 @@ Each command of [the command line](CLI.md) has an entry in the Workbench, or a r
 | --- | --- | --- | --- |
 | `render` | Makes the diagram, the BOM and the HTML page with WireViz. | **File > Export…** writes the SVG, PNG, HTML and BOM files. The **Preview** tab shows the diagram. | `power_lead.yml` |
 | `drc` | Checks the design rules. With `--project DIR`, it prints the status table of a folder: errors, warnings, rules not checked, release blockers and whether the outputs are current, for each harness. | **Design > Check ECSS rules** (Ctrl+R). Click **Waive…** to add a waiver. **File > Project report…** writes the status table of a folder as the sheet *Status* of one `.ods` file, with the other project tables. | `power_lead.yml`, `waived_lead.yml` |
-| `plan` | Writes the harness plan (`.ods`) and verifies it. | **File > Export…** writes the plan and verifies it. | `splice_ground.yml` |
+| `plan` | Writes the harness plan (`.ods`) and verifies it. With `--retest`, lists the tests to repeat after a change. | **File > Export…** writes the plan and verifies it. **File > Retest list…** writes the retest list. | `splice_ground.yml` |
 | `export` | Writes the diagram, the BOM, the plan, the rule report and the provenance file. With `--check`, it tells whether the outputs in the folder are current. | **File > Export…**. When you choose a folder, the window tells whether its outputs are current. | `power_lead.yml` |
 | `config` | Makes a config folder, writes the opt-in profile, or sets and unsets one key (`--set`, `--unset`). | **Design > Config and parts…**: **Use folder**, **Write profile** (with the profile list), and **Set** and **Unset** for one key. The Workbench has no entry for `--reviewed`: review the files, then set the key `placeholder` of each file to `false` with **Set**. | `config/derating.json` |
 | `import-parts` | Merges a parts list into `config/parts.json`. | **Design > Config and parts…**: **Import parts…** | `config/parts.json` |
@@ -186,6 +186,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **File > Export…** | `export`; the tick **Connection overview (PDF)** is `export --overview-pdf`, the tick **Label list (.csv)** is `export --labels` |
 | **File > Export project…** | `export --project DIR` (the harnesses that are not current); `export --project DIR --all` when you tick every one; the ticks **PDF for print**, **Connection overview (PDF)** and **Label list (.csv)** are `export --project DIR --pdf`, `export --project DIR --overview-pdf` and `export --project DIR --labels` (their papers: `export --project DIR --overview-pdf --paper A2`) |
 | **File > Project report…** | `drc --project DIR --export FILE.ods`, `wires --project DIR --export FILE.ods`, `wires --project DIR --trace FILE` and `blocks verify DIR`, in one spreadsheet file with a sheet *Report* first. |
+| **File > Retest list…** | `plan FILE --retest` (the tests to repeat after a change; **Choose…** for another plan is `--plan PLAN`) |
 | **File > Quit** | No command: a command stops when it is done. |
 | **Edit > Undo** | No command: the command line does not edit a harness. |
 | **Edit > Redo** | No command: the command line does not edit a harness. |

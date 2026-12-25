@@ -78,6 +78,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Export…",
             "Export project…",
             "Project report…",
+            "Retest list…",
             "Quit",
         ],
         "Edit": [

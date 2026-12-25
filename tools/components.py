@@ -563,6 +563,10 @@ IO: dict[str, tuple[str, str]] = {
         "The tick PDF for print and its paper of the export windows (R91)",
     ),
     "hds.gui.report_dialog": ("A project folder", "The project report (`.ods`)"),
+    "hds.gui.retest_dialog": (
+        "The harness in the editor, its filled-in plan",
+        "The tests to repeat after a change; the retest list (`.ods`)",
+    ),
     "hds.gui.project_export_dialog": (
         "A project folder",
         "The outputs of the ticked harnesses (`hds.project_export`); one summary",
@@ -912,6 +916,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.ods.results": (
         "`HarnessView`, its filled-in plan (`.ods`, sheet *Test*)",
         "The written test results (`12 of 40 written`) or why they are not counted",
+    ),
+    "hds.ods.retest": (
+        "`HarnessView`, its filled-in plan (`.ods`, sheet *Test*)",
+        "The new, changed, gone and unchanged tests; the retest list (`.ods`)",
     ),
     "hds.ods.table": ("A heading and rows of text", "One `.ods` sheet of the table"),
     "hds.ods.verify": ("An `.ods` file, `HarnessView`, its `DrcReport`", "The list of differences"),

@@ -89,6 +89,7 @@ ACTION_ICONS = {
     "import_templates": "templates",
     "block_diagram": "blocks",
     "project_report": "report",
+    "retest": "refresh",  # File > Retest list… (R168): the tests to repeat
     # View > a tab (R35): the icon of the tab
     "tab_system": "blocks",
     "tab_harness": "harness",
@@ -194,6 +195,7 @@ class WindowActions(DialogCommands):
         a("export", self.show_export, "Ctrl+E")
         a("export_project", self.show_export_project)
         a("project_report", self.show_project_report)
+        a("retest", self.show_retest)
         a("close", self.close_harness, sk.Close)
         a("quit", self.close, sk.Quit)
         a("undo", self.undo, sk.Undo)
@@ -375,6 +377,7 @@ class WindowActions(DialogCommands):
                 "export",
                 "export_project",
                 "project_report",
+                "retest",
                 None,
                 "quit",
             ],

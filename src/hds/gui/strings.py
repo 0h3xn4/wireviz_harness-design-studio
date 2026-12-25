@@ -237,6 +237,10 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Export project…",
         "Export every harness of a folder whose outputs are not current, in one step",
     ),
+    "retest": (
+        "Retest list…",
+        "Which tests to repeat after a change: the harness against the plan that people filled in",
+    ),
     "project_report": (
         "Project report…",
         "Write one .ods file on all harnesses of a folder: status, interfaces, trace, diagram",
@@ -1449,6 +1453,27 @@ COPY_PATH: Final = "Copy path"
 COPY_FOLDER_PATH: Final = "Copy folder path"
 PATH_COPIED: Final = "Copied {path} to the clipboard."
 REPORT_LINE: Final = "{part}: {result}"
+# File > Retest list… (`hds.ods.retest`, roadmap R168)
+RETEST_TITLE: Final = "Retest list"
+RETEST_TEXT: Final = (
+    "Which tests to repeat after a change: the tests of the harness in the editor against the "
+    "plan that people filled in. New and changed tests are to repeat; the unchanged ones keep "
+    "the results written before the change, and nothing is carried over: whether the rework "
+    "disturbed them is for the team to decide. The plan is only read."
+)
+RETEST_PLAN: Final = "Filled-in plan"
+RETEST_PLAN_HINT: Final = "The plan (.ods) with the results written before the change"
+RETEST_FILTER: Final = "OpenDocument spreadsheet (*.ods)"
+RETEST_SUMMARY: Final = "Tests to repeat"
+RETEST_WRITE: Final = "Write retest list"
+RETEST_NO_FILE: Final = "Save the harness first: the plan is found in the folder of its file."
+RETEST_NO_PLAN: Final = (
+    "Choose the plan that people filled in (export the harness first when it has none)."
+)
+RETEST_CANNOT: Final = "The retest list cannot be made: {error}"
+RETEST_COUNTS: Final = "Against {plan}: {counts}."
+RETEST_NONE: Final = "No test to repeat."
+RETEST_WROTE: Final = "Wrote {name} in {folder}: {counts}."
 REPORT_SUMMARY: Final = "Summary of the report"
 REPORT_STOPPED: Final = "No report was written: {error}"
 REPORT_CANCELLED: Final = "No report was written."
@@ -1607,6 +1632,11 @@ ASK_CHANGED_TEXT: Final = (
 ASK_CHANGED_PLAN: Final = (
     "{plan} holds {n} written test result(s). The export replaces it with the plan of the "
     "harness now and keeps the old plan with its results as {copy}."
+)
+# after ASK_CHANGED_PLAN when the tests of the plan are not those of the harness (R168)
+ASK_CHANGED_RETEST: Final = (
+    "Its tests changed: {counts}. File > Retest list… says which tests to repeat, before or "
+    "after the export."
 )
 ASK_CHANGED_GO: Final = "Replace them"
 ASK_YML_TITLE: Final = "Replace the harness file?"
