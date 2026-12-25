@@ -44,7 +44,6 @@ from hds.library import (
     DeviceConnector,
     DevicePin,
     LibraryError,
-    harnesses_using_device,
     merged_device,
     read_device,
     save_device,
@@ -657,8 +656,8 @@ class NewDeviceDialog(Dialog):
         else:
             text = S.SAVED_DEVICE.format(name=written.stem, file=written.name)
         project = self.project()
-        users = harnesses_using_device(project, written.stem) if replace and project else []
-        if users:  # the harnesses that the change concerns (HF2-11)
+        users = drifted_harnesses(project, folder, written.stem) if replace and project else []
+        if users:  # the harnesses that now differ from the device (HF2-11, CHK-A04)
             text += " " + S.DEVICE_USED_BY.format(names=", ".join(users))
         if overwritten:
             text += " " + S.DEVICE_OTHER_CHANGE_KEPT.format(file=f"{written.name}.bak")
@@ -668,3 +667,17 @@ class NewDeviceDialog(Dialog):
             self.watch_disk()
         self.saved.emit(written.stem)
         return written
+
+
+def drifted_harnesses(project: Path, folder: Path, device: str) -> list[str]:
+    """The harnesses of the folder `project` whose connectors of `device` differ from the
+    library `folder` now: their Check shows library-drift (CHK-A04). None of them when the
+    library cannot be read."""
+    from hds.library import LibraryError, load_library
+    from hds.library_users import device_drift
+
+    try:
+        lib = load_library(folder)
+    except LibraryError:
+        return []
+    return device_drift(project, lib, device)

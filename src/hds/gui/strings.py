@@ -2321,7 +2321,8 @@ DEVICE_REDONE: Final = "Redone the change of the tables. Nothing is saved before
 DEVICE_CONNECTOR_GONE: Final = "{cid} with {pins}"
 CONNECTORS_REMOVED: Final = "Removed {what}. Ctrl+Z puts it back."
 DEVICE_USED_BY: Final = (
-    "Used by {names}: their Check shows library-drift until each takes the library version."
+    "{names} now differ from the library: their Check shows library-drift until each takes the "
+    "library version."
 )
 # the device files changed since Edit device… opened them (HF2-12)
 DEVICE_CHANGED_TITLE: Final = "Device changed"

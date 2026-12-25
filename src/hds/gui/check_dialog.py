@@ -299,6 +299,11 @@ class CheckDialog(Dialog):
         super().present()
         self.tree.setFocus()  # the arrow keys move in the list, Enter shows the item
 
+    def config_changed(self) -> None:
+        """The types, a team standard or a config file that the rules read changed (CHK-A01):
+        the findings are old as after an edit; grey them and check again."""
+        self._stale()
+
     def _stale(self) -> None:
         """The harness changed: the findings are old. Grey them; Show and Waive are off until
         the next check, which runs by itself soon unless the last one was slow."""
