@@ -20,7 +20,8 @@ The docs pass of the 6.38 features (roadmap R152, R-DOC-60 to R-DOC-65): the ret
 what they show now (the Label list tick of Export project, the order of the link Properties), the
 README and the Quick start name the label list, the highlighted picture, the team's Result words,
 the unwired Mate rows, the shield of an interface type, kinds alone on a box connector and the
-accessories in the mass budget, and Part D names the Lines and Shield of an interface type.
+accessories in the mass budget, and Part D names the Lines and Shield of an interface type; the
+README names the side of each line of a library drift and Take library changes only (R147).
 
 The Windows text size (roadmap R123, R-A11Y-21): Qt 6.12 does not pass it on, so Getting started
 sends a Windows user who wants larger text to the display scaling."""
@@ -405,3 +406,10 @@ def test_part_d_names_the_lines_and_the_shield_of_an_interface_type() -> None:
     row = next(x for x in rows if x.startswith("| Edit an interface"))
     for words in (S.BLK_REDUNDANT, S.BLK_FROM_TO, S.BLK_CARRIES, S.BLK_SHIELD):
         assert f"**{words}**" in row, words
+
+
+def test_the_readme_names_the_sides_of_a_library_drift() -> None:
+    section = _section(_text(ROOT / "README.md"), "What you can do")
+    for words in (f"**{S.UPDATE_TAKE_CHANGES}**", "`library update --merge`", "`changed here`"):
+        assert words in section, words
+    assert "CLI.md#library-drift" in section
