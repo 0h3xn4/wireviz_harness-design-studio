@@ -28,7 +28,7 @@ from hds.free_pins import FreePins, FreePinsCache
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_dialogs import PortDialog
-from hds.gui.block_editor_base import PortStep
+from hds.gui.block_editor_base import PortStep, read_only_text
 from hds.gui.block_harness_commands import HarnessCommands
 from hds.gui.carry_dialog import files_text
 from hds.gui.device_pins_window import DevicePinsWindow
@@ -116,6 +116,12 @@ class PortCommands(HarnessCommands):
         names = [b.name for b in self.diagram.blocks]
         return self._free.of(self.folder, self.views or [], names, self._views_key, block)
 
+    def free_pins_problem(self) -> str | None:
+        """Why no pin is counted: the harness of the folder that cannot be read (None: they
+        can all be read). The side panel says it instead of hiding the row (CHK-05)."""
+        self.read_harnesses()
+        return self.views_error
+
     def ask_make_library(self, folder: Path) -> bool:
         """True when the person makes the connector library of the project in `folder`."""
         box = MessageBox(self)
@@ -188,7 +194,7 @@ class PortCommands(HarnessCommands):
         a copy then keeps the ports, HF2-09). `plan`: the sidecars that follow (a port rename).
         None: nothing changed (the status bar tells why)."""
         if self.read_only:
-            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            self.show_message(read_only_text(self))
             return None
         folder = self.ensure_library()
         if folder is None:

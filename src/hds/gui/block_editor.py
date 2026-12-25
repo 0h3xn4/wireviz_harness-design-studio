@@ -91,7 +91,7 @@ from hds.connection_list import ViewCache
 from hds.device_pins import ProjectPinsCache
 from hds.free_pins import FreePinsCache
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import name_controls, tab_readable
 from hds.gui.block_canvas import BlockCanvas
 from hds.gui.block_editor_actions import EditorActions
 from hds.gui.block_editor_base import STATE_CHARS, TITLE_CHARS, CutStore, ElidedLabel
@@ -120,6 +120,8 @@ class BlockEditor(EditorActions):
         self.read_only = False
         self.lock = None
         self.holder = None  # who holds the lock of another Workbench
+        # why the file cannot be written here (write-protected, a read-only folder), None: it can
+        self.protected = None
         # the block types, models and interface types of the project (config/types.json)
         self.types = SHIPPED
         self.type_actions = []  # Add > a block of each type of the project
@@ -220,6 +222,8 @@ class BlockEditor(EditorActions):
         self.counts.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.counts.setMinimumWidth(chars * STATE_CHARS)
         mark(self.counts, "muted")
+        # Tab reaches the state, the test results and the values to fill in (CHK-C06)
+        tab_readable(self.counts)
         row.addWidget(self.counts)
         # the diagram is open in another Workbench: read-only here, until the person edits anyway
         self.lock_row = QWidget()
@@ -295,7 +299,7 @@ class BlockEditor(EditorActions):
         self.canvas.bend_actions = [self.actions_[k] for k in ("remove_bend", "straighten")]
         self.canvas.port_edit_requested.connect(lambda b, c: self.edit_port(b, c))
         self.undo_stack.indexChanged.connect(lambda _i: self._stack_changed())
-        if lock_files:
+        if self._check_writable() and lock_files:
             self._take_lock()
         self._update_head()
         name_controls(self)

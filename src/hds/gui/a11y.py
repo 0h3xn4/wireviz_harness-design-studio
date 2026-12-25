@@ -636,9 +636,11 @@ def _follow_placeholder(edit: QLineEdit, *_: object) -> None:
     """Qt describes a line edit by its placeholder when it has no description and no tooltip,
     whatever it holds; while it has text, it is described by its own name instead, which a
     screen reader leaves out as said already (Orca reads a description of one space as
-    "space"). A description that another part gave it is left alone, and so is a tooltip."""
+    "space"). A description that another part gave it is left alone, and so is a tooltip; once
+    that part takes it off again (an empty description: a refused value of the Inspector was
+    corrected), the field is followed again (R158: before, it was read "not given" for good)."""
     own = edit.accessibleDescription()
-    if own != str(edit.property(_HINT_SET) or ""):
+    if own and own != str(edit.property(_HINT_SET) or ""):
         return  # a description of its own
     filled = edit.text() and edit.placeholderText() and not edit.toolTip()
     want = edit.accessibleName() if filled else ""

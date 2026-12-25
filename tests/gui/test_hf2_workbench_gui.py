@@ -248,8 +248,10 @@ def test_edit_device_save_names_the_harnesses_that_use_it(window: MainWindow, fs
     assert dialog.edit_connector(0, 1, "28 V power (EXAMPLE, edited)")
     assert dialog.save() is not None
     text = dialog.outcome.text()
-    assert "W101" in text and "W104" in text
-    assert S.DEVICE_USED_BY.split("{")[0] in text
+    # only the harnesses whose connector now differs from the library (CHK-A04): W101 uses
+    # the edited J1; W104 uses J2, which did not change
+    assert "W101" in text and "W104" not in text
+    assert S.DEVICE_USED_BY.split("}")[1].split(":")[0] in text
 
 
 def test_edit_device_does_not_overwrite_a_later_change(window: MainWindow, fs: Path) -> None:

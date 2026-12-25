@@ -338,10 +338,14 @@ def apply_plan(
         now = here.read_bytes()
         if now == data:
             continue
-        changed_here = before is not None and before["files"].get(key) not in (None, _sha(now))
-        why = (
-            "changed in this project since the standard was applied" if changed_here else "differs"
-        )
+        # "" records a file that was kept, not taken: the project's own (CHK-B07)
+        recorded = before["files"].get(key) if before is not None else None
+        if recorded == "":
+            why = "differs (the project's own file)"
+        elif recorded is not None and recorded != _sha(now):
+            why = "changed in this project since the standard was applied"
+        else:
+            why = "differs"
         if replace:
             plan.writes[here] = data
             plan.lines.append(f"{key}: replaced ({why}; the old file stays as .bak)")
@@ -349,6 +353,7 @@ def apply_plan(
             plan.kept.append(key)
             took[key] = before["files"].get(key, "") if before else ""
             plan.lines.append(f"{key}: kept ({why}; replace to take the standard's)")
+    note = _missing_library_note(std.folder, top, plan)
     if plan.writes or before is None or before.get("name") != std.name:
         record = {
             "format": FORMAT,
@@ -359,7 +364,26 @@ def apply_plan(
         }
         plan.writes[top / STANDARD_FILE] = _dump(record)
         plan.lines.append(f"{STANDARD_FILE}: records the standard {std.name}")
+    if note:
+        plan.lines.append(note)
     return plan
+
+
+def _missing_library_note(source: Path, top: Path, plan: Plan) -> str:
+    """The note when the `library.json` of the standard, which the project takes, names a library
+    outside the config folder that is not there (CHK-B08: library steps failed later with a
+    message about a folder the person never set); else ""."""
+    lib = _outer_library(source)
+    if lib is None or "library.json" in plan.kept:
+        return ""
+    if lib.is_relative_to(source):  # a relative path: relative to the project's config folder
+        lib = top / os.path.relpath(lib, source)
+    if Path(os.path.normpath(lib)).is_dir():  # the config folder may not be there yet
+        return ""
+    return (
+        f"Note: library.json names the library {lib}, outside the config folder, and there is "
+        "no such folder: put the team's library there, or change the folder in library.json."
+    )
 
 
 def _dump(data: dict[str, Any]) -> bytes:

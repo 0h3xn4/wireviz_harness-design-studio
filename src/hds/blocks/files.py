@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The block diagram file of a project: where it is (`blocks_path`), the types of its config
 folder (`project_types`), reading it (`load_blocks`, `blocks_from_text`, `find_blocks`) and
-writing it (`dump_blocks`, `save_blocks`: the same diagram always gives the same text)."""
+writing it (`dump_blocks`, `save_blocks`: the same diagram always gives the same text;
+`blocks_text` keeps the comment lines at the top of the file, CHK-B04)."""
 
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ import yaml
 
 from hds.blocks.base import FILE_NAME, BlocksError
 from hds.blocks.model import Diagram
-from hds.files import atomic_write
+from hds.files import atomic_write, leading_comments
 from hds.meta import load_yaml, located, read_utf8, yaml_error
 from hds.vocabulary import Types, TypesError, load_types
 
@@ -121,7 +122,19 @@ def dump_blocks(diagram: Diagram) -> str:
     return text
 
 
+def blocks_text(diagram: Diagram, path: str | Path) -> str:
+    """The text to write for `diagram` into the file `path`: the comment lines at the top of
+    the file as it is now (a note written by hand, the EXAMPLE line of a shipped example), then
+    `dump_blocks` (CHK-B04). Comments further down are not kept."""
+    try:
+        head = leading_comments(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        head = ""
+    return head + dump_blocks(diagram)
+
+
 def save_blocks(path: str | Path, diagram: Diagram) -> bool:
-    """Write the diagram to `path` (the old file stays in `<file>.bak`). Returns True when the
-    file was written (False: it already held this diagram)."""
-    return atomic_write(Path(path), dump_blocks(diagram))
+    """Write the diagram to `path` (the old file stays in `<file>.bak`; the comment lines at its
+    top stay, `blocks_text`). Returns True when the file was written (False: it already held
+    this diagram)."""
+    return atomic_write(Path(path), blocks_text(diagram, path))

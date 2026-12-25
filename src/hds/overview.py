@@ -540,6 +540,9 @@ class Layout:
     # the size of the signals under the label of a line: SUB_SIZE, or larger on a page where
     # SUB_SIZE would print smaller than the least text (visual audit 7 VIS7-12, decision D3)
     sub_size: float = SUB_SIZE
+    # how much larger than on screen each pin face is drawn: 1, or more on a page where the pin
+    # numbers would print smaller than the least text (VIS7 follow-up, roadmap R158, D5)
+    face_scale: float = 1.0
 
     @property
     def sub_gap(self) -> float:
@@ -672,9 +675,10 @@ class _Builder:
         room: float = LEGEND_ROOM,
         marks: bool = False,
         sub: float = SUB_SIZE,
+        face: float = 1.0,
     ) -> None:
         self.ov, self.faces, self.aspect = ov, faces, aspect
-        self.sub = sub
+        self.sub, self.face = sub, face
         self.below, self.room = below, room
         self.mark_room = FACE_MARK_ROOM if marks else 0.0
         # larger signals (VIS7-12) take their extra height from the next line's label, not
@@ -724,15 +728,16 @@ class _Builder:
         if not self.faces:
             return size
         size.below = self.below
+        k = self.face  # the whole face is drawn k times larger (R158)
         if n.rows is None:
             size.no_rows = True
-            size.fw, size.fh = text_width(NO_ROWS, FACE_SIZE), FACE_HEAD / 2
+            size.fw, size.fh = k * text_width(NO_ROWS, FACE_SIZE), k * FACE_HEAD / 2
             return size
         face = face_places(n.rows, *face_view(n.subtype))
         titles = face_title(n)
         size.face = face
-        size.fw = max((face.width + 1) * PITCH, *(text_width(t, FACE_SIZE) for t in titles))
-        size.fh = FACE_HEAD + 2 * self.mark_room + (face.height + 1) * PITCH
+        size.fw = k * max((face.width + 1) * PITCH, *(text_width(t, FACE_SIZE) for t in titles))
+        size.fh = k * (FACE_HEAD + 2 * self.mark_room + (face.height + 1) * PITCH)
         return size
 
     def stack(self) -> None:
@@ -1052,7 +1057,7 @@ class _Builder:
         ]
         bottoms += [p.lane_y[0] for p in plans if p.lane_y]
         height = max(bottoms, default=0.0) + MARGIN
-        return Layout(ov, places, routes, self.width, height, self.mark_room, self.sub)
+        return Layout(ov, places, routes, self.width, height, self.mark_room, self.sub, self.face)
 
 
 def _simplified(points: list[tuple[float, float]]) -> tuple[tuple[float, float], ...]:
@@ -1079,6 +1084,7 @@ def layout(
     room: float = LEGEND_ROOM,
     marks: bool = False,
     sub: float = SUB_SIZE,
+    face: float = 1.0,
 ) -> Layout:
     """The places of the overview (see the module text). `faces`: room for the pin face of each
     connector (the PDF); the Workbench shows the face in the Inspector. `aspect`: the width over
@@ -1089,12 +1095,13 @@ def layout(
     the page, and one that is taller gets wider gaps between its columns. With faces, the faces
     sit beside their boxes or under them, whichever lets the picture be printed larger. `marks`:
     room above and under the pins of each face for class marks beside the face (R130). `sub`: the
-    size of the signals under the label of a line (`Layout.sub_size`)."""
+    size of the signals under the label of a line (`Layout.sub_size`). `face`: how much larger
+    each pin face is drawn (`Layout.face_scale`)."""
     if not aspect:
-        return _Builder(ov, faces, marks=marks, sub=sub).build()
+        return _Builder(ov, faces, marks=marks, sub=sub, face=face).build()
     best: tuple[float, Layout] | None = None
     for below in (False, True) if faces else (False,):
-        lay = _filled(ov, faces, aspect, below, room, marks, sub)
+        lay = _filled(ov, faces, aspect, below, room, marks, sub, face)
         scale = min(aspect / lay.width, 1.0 / (lay.height + room))  # the size on the page
         if best is None or scale > best[0] * 1.01:
             best = (scale, lay)
@@ -1110,16 +1117,17 @@ def _filled(
     room: float,
     marks: bool = False,
     sub: float = SUB_SIZE,
+    face: float = 1.0,
 ) -> Layout:
     """The layout with more room between lines and boxes until it has the shape of the page."""
     stretch = 1.0
-    lay = _Builder(ov, faces, aspect, stretch, below, room, marks, sub).build()
+    lay = _Builder(ov, faces, aspect, stretch, below, room, marks, sub, face).build()
     for _ in range(FILL_ROUNDS):
         ratio = lay.width / (lay.height + room)
         if ratio <= aspect * 1.02 or stretch >= MAX_STRETCH:
             break
         stretch = min(stretch * ratio / aspect, MAX_STRETCH)
-        lay = _Builder(ov, faces, aspect, stretch, below, room, marks, sub).build()
+        lay = _Builder(ov, faces, aspect, stretch, below, room, marks, sub, face).build()
     return lay
 
 

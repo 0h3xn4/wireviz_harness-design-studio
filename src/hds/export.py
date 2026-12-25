@@ -73,7 +73,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
-from hds.files import atomic_write
+from hds.files import atomic_write, is_disk_error, output_message
 from hds.print_sheet import drawing_revision, with_revision_label
 
 if TYPE_CHECKING:
@@ -128,15 +128,20 @@ def _dot_name() -> str:
 def find_dot(path: str | None = None) -> Path | None:
     """The first `dot` in the folders of `path` (default: the PATH). Only absolute folders count:
     an empty entry or `.` would be the current folder, where a received harness folder could hold
-    a `dot.exe` of its own (AUD-43)."""
+    a `dot.exe` of its own (AUD-43). A folder that this user may not search, or one on a network
+    drive that is offline, is passed over as `shutil.which` does (CHK-B03: it stopped every
+    command with a traceback)."""
     text = os.environ.get("PATH", "") if path is None else path
     for entry in text.split(os.pathsep):
         folder = Path(entry.strip().strip('"')) if entry.strip() else None
         if folder is None or not folder.is_absolute():
             continue
         candidate = folder / _dot_name()
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return candidate
+        try:
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return candidate
+        except OSError:
+            continue
     return None
 
 
@@ -286,6 +291,8 @@ def render_files(
     except Exception as exc:  # WireViz and Graphviz raise plain exceptions
         if type(exc).__module__.split(".")[0] == "yaml":
             raise HarnessError(yaml_error(yml, exc)) from exc
+        if isinstance(exc, OSError) and is_disk_error(exc):
+            raise  # the folder takes no file: no fault of the harness (CHK-B09)
         reason = str(exc) or type(exc).__name__  # MemoryError has no text (AUD-65)
         raise HarnessError(f"WireViz cannot render {yml.name}: {reason}") from exc
     finally:
@@ -788,6 +795,8 @@ def export_harness(
             progress(name)
         try:
             result.outputs.extend(fn())
+        except OSError as exc:  # the output and its folder in plain words, no temp file (CHK-B09)
+            result.failed.append(f"{name}: {output_message(exc, out_dir)}")
         except Exception as exc:  # report every step that fails, make the others
             result.failed.append(f"{name}: {exc}")
 

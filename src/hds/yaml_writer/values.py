@@ -22,6 +22,7 @@ import yaml
 from hds.adapter import HarnessError, logo_paths, parse_harness, pin_key
 from hds.colours import COLOUR_HEX
 from hds.files import PairError, atomic_write_bytes, disk_message
+from hds.files import leading_comments as leading_comments  # kept here for its importers
 from hds.meta import WireMeta
 from wireviz.DataClasses import MatePin
 from wireviz.wv_helper import expand, is_arrow
@@ -261,20 +262,6 @@ def case_twin(cid: str, *taken: Iterable[str]) -> str | None:
             if name != cid and str(name).casefold() == key:
                 return str(name)
     return None
-
-
-def leading_comments(text: str) -> str:
-    """The comment lines at the top of a file (blank lines between them included), so that a
-    save keeps them. Empty when the file does not start with a comment."""
-    lines: list[str] = []
-    for line in text.splitlines():
-        if line.lstrip().startswith("#") or (lines and not line.strip()):
-            lines.append(line.rstrip())
-        else:
-            break
-    while lines and not lines[-1]:
-        lines.pop()
-    return "".join(f"{line}\n" for line in lines)
 
 
 _ATOMS = frozenset((str, int, float, bool, type(None)))

@@ -72,7 +72,7 @@ from hds.blocks import (
     Diagram,
     Interface,
     blocks_path,
-    dump_blocks,
+    blocks_text,
     field_value,
     load_blocks,
     number_text,
@@ -441,7 +441,7 @@ def _carry(
     if d is not None:
         after = _renamed_diagram(d, section, old, new)
         if after != d:
-            plan.writes[blocks_path(folder)] = dump_blocks(after)
+            plan.writes[blocks_path(folder)] = blocks_text(after, blocks_path(folder))
             n = sum(a != b for a, b in zip(d.blocks, after.blocks, strict=True)) + sum(
                 a != b for a, b in zip(d.interfaces, after.interfaces, strict=True)
             )
@@ -737,7 +737,7 @@ def _refield(
     after = replace(d, blocks=blocks, interfaces=ifaces)  # type: ignore[arg-type]
     n = sum(a != b for a, b in zip((*d.blocks, *d.interfaces), (*blocks, *ifaces), strict=True))
     if n:
-        plan.writes[blocks_path(folder)] = dump_blocks(after)
+        plan.writes[blocks_path(folder)] = blocks_text(after, blocks_path(folder))
         what = "renamed" if new is not None else "taken out"
         values = "value" if n == 1 else "values"
         plan.lines.append(f"{FILE_NAME}: {n} {values} of {old} {what}")

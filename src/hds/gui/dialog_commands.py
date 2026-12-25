@@ -421,11 +421,20 @@ class DialogCommands(EditCommands):
                 self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
         if self.system.editor is not None:
             self.system.editor.types_changed()
+        self._check_again()
+
+    def _check_again(self) -> None:
+        """The open Check window shows the result of a config that is gone: grey it and check
+        again, as after an edit (CHK-A01)."""
+        check = self.dialogs.get("check")
+        if isinstance(check, CheckDialog) and check.isVisible():
+            check.config_changed()
 
     def _config_written(self, folder: object) -> None:
         """The Config window wrote files of `folder`: read them again when the rules use it."""
         if self.config_dir is not None and Path(str(folder)).resolve() == self.config_dir.resolve():
             self.load_parts()
+            self._check_again()
         self.update_setup()  # the setup lines of the start card
 
     # ---- the setup lines of the start card (R75) ---------------------------------------------

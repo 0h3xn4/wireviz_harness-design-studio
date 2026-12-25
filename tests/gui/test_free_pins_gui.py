@@ -52,7 +52,7 @@ def test_the_side_panel_of_a_block_lists_the_free_pins_of_each_connector(
     _select(editor, "block:OBC")
     assert p.block_form.isRowVisible(p.block_free)
     assert p.block_free.toolTip() == S.BLK_FREE_PINS_TIP
-    lines = p.block_free.text().splitlines()
+    lines = p.block_free.text().replace("\u00a0", " ").splitlines()  # no-break runs (CHK-C09)
     assert lines == [
         "DBG · 8 of 15 pins free: 7, 9 to 15",
         "J1 · 7 of 9 pins free: 2, 4 to 9",
@@ -72,7 +72,7 @@ def test_the_free_pins_follow_a_changed_harness(fs: Path, qtbot: object) -> None
         (fs / name).unlink()
     _select(editor, "block:OBC")
     assert "J4 · 9 of 9 pins free: 1 to 9 (no harness reaches it yet)" in (
-        p.block_free.text().splitlines()
+        p.block_free.text().replace("\u00a0", " ").splitlines()
     )
 
 

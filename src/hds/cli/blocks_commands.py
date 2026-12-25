@@ -409,8 +409,7 @@ def _blocks_rename(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     and each `mates_device: OLD` of the sidecars of the folder with it (not with --only-here).
     The list comes first; --dry-run writes nothing (roadmap R43)."""
     from hds import project_rename
-    from hds.blocks import FILE_NAME, blocks_path, dump_blocks
-    from hds.files import atomic_write
+    from hds.blocks import FILE_NAME, blocks_path, blocks_text
 
     old, new = args.old, args.new.strip()
     after = diagram.rename(old, new)
@@ -427,8 +426,24 @@ def _blocks_rename(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     if args.dry_run:
         _out("dry run: nothing written")
         return OK
-    atomic_write(blocks_path(folder), dump_blocks(after))
-    project_rename.apply(plan)
+    path = blocks_path(folder)
+    # the diagram and the sidecars as one step: all of them or, after a failure, none (CHK-B02)
+    return _write_all({path: blocks_text(after, path), **plan.writes})
+
+
+def _write_all(writes: dict[Path, str]) -> int:
+    """Write the files of a change that runs through the project as one step
+    (`hds.files.write_files`) and say which were written; after a failure, say why and that
+    nothing was changed (or which old contents are in their `.bak`). Code 0 or 1."""
+    from hds.files import PairError, files_message, write_files
+
+    try:
+        written = write_files(writes)
+    except PairError as exc:
+        _err(f"{PROG} blocks: {files_message(exc)}")
+        return FAIL
+    for path in written:
+        _out(f"wrote {path} (the old file is in {path.name}.bak)")
     return OK
 
 
@@ -442,7 +457,7 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
     rename was held back (the list says which)."""
     from hds.block_import import BAK_BACK, ListImportError, import_list
     from hds.block_verify import built_by
-    from hds.blocks import blocks_path, save_blocks
+    from hds.blocks import blocks_path, blocks_text
     from hds.connection_list import ProjectError, load_views
 
     source = Path(args.file)
@@ -470,17 +485,25 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
     if args.dry_run:
         _out("dry run: nothing written")
     elif result.changed:
+        from hds.files import PairError, files_message, write_files
+
         path = blocks_path(folder)
         bak = path.with_name(path.name + ".bak")
         replaced = bak.is_file()  # one .bak level: say that the one before is gone (HF4-22)
-        save_blocks(path, result.after)
+        # the diagram and the sidecars of a carried rename (HF6-11) as one step (CHK-B02)
+        writes = {path: blocks_text(result.after, path)}
+        if result.files is not None:
+            writes.update(result.files.writes)
+        try:
+            written = write_files(writes)
+        except PairError as exc:
+            _err(f"{PROG} blocks: {files_message(exc)}")
+            return FAIL
         more = "; the .bak of the change before was replaced" if replaced else ""
         _out(f"wrote {path} (the old file is in {bak.name}{more})")
-        if result.files is not None:  # the sidecars of a carried rename (HF6-11)
-            from hds import project_rename
-
-            for written in project_rename.apply(result.files):
-                _out(f"wrote {written}")
+        for other in written:
+            if other != path:
+                _out(f"wrote {other}")
     return NOT_ALL_READ if result.notes or result.held else OK
 
 

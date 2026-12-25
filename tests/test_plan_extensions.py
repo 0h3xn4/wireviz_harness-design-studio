@@ -513,14 +513,29 @@ def test_a_block_that_does_not_fit_starts_a_page(tmp_path: Path) -> None:
     production = content[content.index('table:name="Production"') :]
     production = production[: production.index("</table:table>")]
     row_xml = production.split("<table:table-row")[1:]
-    breaks = [i for i, r in enumerate(row_xml) if r.startswith(" table:style-name=")]
+    # the row styles that start a page (a row of wrapped cells has a row style for its
+    # height too, CHK-C01)
+    paged = set(
+        re.findall(r'style:name="(ro[0-9]+)" style:family="table-row">'
+                   r'<style:table-row-properties fo:break-before="page"', content)
+    )  # fmt: skip
+    breaks = [
+        i
+        for i, r in enumerate(row_xml)
+        if (m := re.match(r' table:style-name="(ro[0-9]+)"', r)) and m.group(1) in paged
+    ]
     assert breaks and all(len(rows[i]) == 1 and " · connector · " in rows[i][0] for i in breaks)
     assert verify_plan(out, view) == []
     small = write_plan(load_harness(FIX / "bench.yml"), tmp_path / "small.ods")
     text = zipfile.ZipFile(small).read("content.xml").decode("utf-8")
     sheet = text[text.index('table:name="Production"') :]
     sheet = sheet[: sheet.index("</table:table>")]
-    assert "<table:table-row table:style-name=" not in sheet  # one page: no break
+    paged = re.findall(
+        r'style:name="(ro[0-9]+)" style:family="table-row">'
+        r'<style:table-row-properties fo:break-before="page"',
+        text,
+    )
+    assert not any(f'table:style-name="{name}"' in sheet for name in paged)  # one page
 
 
 def _break_row_style(path: Path) -> str:

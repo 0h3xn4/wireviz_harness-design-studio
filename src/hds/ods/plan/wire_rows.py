@@ -33,6 +33,7 @@ from hds.ods.plan.base import (
     NO_SHIELD,
     NOT_LONGER,
     OPEN_END,
+    RUN_ON,
     SPLICE,
     TO_FILL,
     Body,
@@ -262,7 +263,7 @@ def _wire_row(
 
 
 def _plain_row(pin: str, signal: str, what: str) -> tuple[Cell, ...]:
-    return (Cell(pin, CELL), Cell(signal, CELL), Cell(what, CELL))
+    return (Cell(pin, CELL), Cell(signal, CELL), Cell(what, RUN_ON))
 
 
 def _close_run(body: Body, spare: list[str]) -> None:
