@@ -301,7 +301,7 @@ def test_the_part_picker_lists_reviewed_parts_only(window: MainWindow, tmp_path:
     dialog.part.setCurrentIndex(1)
     note = dialog.part_note.text()
     assert "Fictitious 3-way female connector" in note and "Maker: EXAMPLE" in note
-    assert "Approval: not recorded" in note and "contact_current_a 5" in note
+    assert "Approval: not recorded" in note and "contact current 5 A" in note
     dialog.name.setText("P1")
     dialog.pins.setText("3")
     assert dialog.submit() == "P1"

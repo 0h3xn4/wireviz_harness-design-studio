@@ -10,7 +10,9 @@ The writer is `hds.ods.plan` (on `hds.ods.odf`); the verifier `hds.ods.verify` i
 such `Sheet` and `tables_ods` writes several in one file. `plan_results` counts the written
 *Result* cells of the *Test* sheet of a filled-in plan (`hds.ods.results`, roadmap R49). The
 columns and the words of the *Test* sheet (`TEST_HEAD`, `CONTINUITY`, ...) are public, so that
-the chain test of a project (`hds.mate_sheet`) writes the same layout."""
+the chain test of a project (`hds.mate_sheet`) writes the same layout. `write_label_list` writes
+the label list for a label printer from the rows of the *Labels* sheet (`<stem>.labels.csv`,
+roadmap R142)."""
 
 from hds.ods.carry import (
     PlanCarry,
@@ -30,15 +32,20 @@ from hds.ods.odf import Sheet
 from hds.ods.plan import (
     CONTINUITY,
     ISOLATION,
+    LABEL_LIST_HEAD,
+    LABEL_LIST_SUFFIX,
     NO_TEST,
     NO_TEST_ONE,
     OPEN_END,
     TEST_HEAD,
     TEST_WIDTHS,
     TO_FILL,
+    LabelList,
     connector_label,
+    label_list,
     lead_rows,
     register_problems,
+    write_label_list,
     write_plan,
 )
 from hds.ods.results import (
@@ -60,6 +67,9 @@ __all__ = [
     "lead_rows",
     "CONTINUITY",
     "ISOLATION",
+    "LABEL_LIST_HEAD",
+    "LABEL_LIST_SUFFIX",
+    "LabelList",
     "NO_TEST",
     "NO_TEST_ONE",
     "OPEN_END",
@@ -78,6 +88,7 @@ __all__ = [
     "copy_name",
     "item_numbers",
     "keep_old_plan",
+    "label_list",
     "latest_revision",
     "outputs_folder",
     "plan_carry",
@@ -92,6 +103,7 @@ __all__ = [
     "texts_note",
     "used_connectors",
     "verify_plan",
+    "write_label_list",
     "write_plan",
     "written_results",
 ]

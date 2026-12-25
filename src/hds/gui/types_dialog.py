@@ -18,8 +18,8 @@ the own fields of a block type or interface type (roadmap R48, `hds.gui.block_fi
 R71), in its form and in the column *Lines*. *New solder joints start with* sets the joint name
 prefix (`joint_prefix`, R104 TPL-21: SJ names the next joints SJ1, SJ2, …) and the splice name
 prefix (`splice_prefix`, R111). A harness kind has the tick *Takes a box connector alone*
-(`alone_on_box`, roadmap R141) and the column *Alone on box*: two harnesses of a ticked kind on
-one box connector give the warning `box-connector-shared`. Each change shows what
+(`alone_on_box`, roadmap R141) and the column *Box connector alone*: two harnesses of a ticked
+kind on one box connector give the warning `box-connector-shared`. Each change shows what
 it will write and asks first: the files are shared by the whole project."""
 
 from __future__ import annotations
@@ -115,6 +115,8 @@ from hds.vocabulary import (
 COLUMNS = S.TYPES_COLUMNS
 LIST_COLUMNS = (2, 6)  # the columns that hold lists (Lines, Pins, Fields): cut at LIST_CHARS
 LIST_CHARS = 22  # average characters
+FIELDS_CHARS = 40  # average characters of Fields that the window widens for (VIS7-09)
+COLOUR_COLUMN = 3  # the column of the colour (hidden for a section without colours, VIS7-09)
 LEAST_ROWS = 3  # the rows the window made small keeps in sight (VIS5-13)
 FRAME_ROOM = 40  # px of the screen height kept for the title bar of the window
 
@@ -610,6 +612,32 @@ class TypesDialog(Dialog):
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt name)
         super().showEvent(event)
         self._fit_minimum()
+        self._fit_columns()
+
+    def _fit_columns(self) -> None:
+        """Wider, up to the screen, when the shown columns of the section do not fit the table:
+        in Harness kinds the Fields column stood cut at the right edge above a scroll bar
+        (VIS7-09). The window never gets narrower here."""
+        t = self.table
+        if not self.isVisible():
+            return
+        last = t.columnCount() - 1  # Fields: stretched over the room left
+        most = t.fontMetrics().averageCharWidth() * FIELDS_CHARS  # a longer list is cut (tip)
+        need = sum(t.columnWidth(c) for c in range(last) if not t.isColumnHidden(c))
+        need += min(
+            max(t.sizeHintForColumn(last), t.horizontalHeader().sectionSizeHint(last)), most
+        )
+        bar = t.verticalScrollBar()
+        room = t.width() - 2 * t.frameWidth() - (bar.width() if bar.isVisible() else 0)
+        need += 2  # the grid line and the rounding of the stretched column: no 1 px scroll bar
+        if need <= room:
+            return
+        width = self.width() + need - room
+        screen = self.screen()
+        if screen is not None:
+            width = min(width, int(screen.availableGeometry().width() * 0.9))
+        if width > self.width():
+            self.resize(width, self.height())
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt name)
         super().resizeEvent(event)
@@ -730,21 +758,38 @@ class TypesDialog(Dialog):
                 item = QTableWidgetItem(text)
                 if c in LIST_COLUMNS and text:
                     item.setToolTip(text)
-                if c == 3 and QColor.isValidColorName(text):  # the colour, also as a swatch
+                if c == COLOUR_COLUMN and QColor.isValidColorName(text):  # also as a swatch
                     item.setData(Qt.ItemDataRole.DecorationRole, QColor(text))
                 if c == 0 and isinstance(x, BlockType):  # its colours and its picture (R36)
                     item.setIcon(picture_icon(x.fill, x.stroke, x.icon, self.config_dir))
                     item.setToolTip(self.picture_tip(x))
                 self.table.setItem(r, c, item)
-        self.table.resizeColumnsToContents()
-        cap = self.table.fontMetrics().averageCharWidth() * LIST_CHARS
-        for c in LIST_COLUMNS:
-            if self.table.columnWidth(c) > cap:
-                self.table.setColumnWidth(c, cap)
+        self._size_columns(section, len(entries))
         self.fields_button.setEnabled(section in (*FIELD_SECTIONS, "harness_kinds"))
         self.fields_button.setToolTip(
             S.TYPES_HARNESS_FIELDS_TIP if section == "harness_kinds" else S.TYPES_FIELDS_TIP
         )
+        self._fit_columns()
+
+    def _size_columns(self, section: str, rows: int) -> None:
+        """The columns of the section shown: a section whose entries have no colour (the
+        harness kinds) shows no Colour column, which stood empty in every row and pushed Fields
+        out of view (VIS7-09). The stretched last column is sized to its contents too, then
+        takes the room left: it kept the width of the section shown before, and a 1 or 2 px
+        scroll bar stood under every section. Lists are cut at LIST_CHARS (their tip holds
+        them whole)."""
+        t = self.table
+        colours = [t.item(r, COLOUR_COLUMN) for r in range(rows)]
+        no_colour = rows > 0 and not any(i is not None and i.text() for i in colours)
+        t.setColumnHidden(COLOUR_COLUMN, no_colour or section == "harness_kinds")
+        header = t.horizontalHeader()
+        header.setStretchLastSection(False)
+        t.resizeColumnsToContents()
+        cap = t.fontMetrics().averageCharWidth() * LIST_CHARS
+        for c in LIST_COLUMNS:
+            if t.columnWidth(c) > cap:
+                t.setColumnWidth(c, cap)
+        header.setStretchLastSection(True)
 
     def picture_tip(self, x: BlockType) -> str:
         """The picture of a block type in words: its name, or why it cannot be used."""

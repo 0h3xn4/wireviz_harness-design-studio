@@ -17,7 +17,7 @@ The items it draws (blocks, pin dots, wires, cable tags) are `hds.gui.harness_ca
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QAction,
     QFont,
@@ -108,6 +108,11 @@ class CanvasBase(QGraphicsView):
         self._detoured: set[WireKey] = set()  # the wires led round a splice or joint now
         self.label_rule: LabelRule | None = None  # the connector labels of the blocks (R100)
         self._held = False  # True while a file opens: `sync` waits for `release`
+        # a fit is done again as the size of the canvas settles (the Inspector appears after a
+        # file opened: the drawing was cut at the right, VIS7-01), until the person zooms,
+        # clicks, scrolls or types on it; the size of the canvas at the last of these fits
+        self._fit_pending = False
+        self._fitted_at = QSize()
         self._stale = False  # a sync waits for `release`
         self._syncing = False
         self._placing = False  # True while `sync` places the blocks

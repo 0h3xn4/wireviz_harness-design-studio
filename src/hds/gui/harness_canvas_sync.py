@@ -9,6 +9,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
     QFont,
     QPaintEvent,
+    QResizeEvent,
     QTransform,
 )
 
@@ -34,7 +35,25 @@ from hds.yaml_writer import HarnessDoc
 
 class CanvasSync(CanvasBase):
     def fit(self) -> None:
-        """Show all the blocks."""
+        """Show all the blocks. The fit is done again when the canvas gets another size (the
+        Inspector that appears after a file opened, the window that the layout sizes), until
+        the person zooms, clicks, scrolls or types on the canvas (VIS7-01)."""
+        self._fit_pending = True
+        self._fitted_at = self.size()
+        self._fit_view()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        if self._fit_pending and self.size() != self._fitted_at:
+            self._fitted_at = self.size()
+            self._fit_view()
+
+    def keep_view(self) -> None:
+        """The person chose the view (a zoom, a click, a scroll, a key): a new size of the
+        canvas no longer fits the drawing again."""
+        self._fit_pending = False
+
+    def _fit_view(self) -> None:
         rect = self.content_rect()
         if rect.isEmpty():
             self.resetTransform()
@@ -49,6 +68,7 @@ class CanvasSync(CanvasBase):
         self._update_detail()
 
     def _zoom_by(self, factor: float) -> None:
+        self.keep_view()
         low, high = ZOOM_RANGE
         scale = self.transform().m11()
         factor = min(max(scale * factor, low), high) / scale
@@ -128,6 +148,7 @@ class CanvasSync(CanvasBase):
         rect = self.items_rect(ids)
         if rect.isNull():
             return False
+        self.keep_view()  # Go to, Find, the Wires tab: the view shows what was asked for
         rect = rect.adjusted(-40, -40, 40, 40)
         view = self.mapToScene(self.viewport().rect()).boundingRect()
         if rect.width() > view.width() or rect.height() > view.height():

@@ -11,7 +11,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QModelIndex, Qt
+from PySide6.QtCore import QModelIndex, QPoint, Qt
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -65,8 +65,9 @@ def test_the_requirement_id_field_of_several_items_takes_its_whole_row(
     page = editor.properties.several_page
     assert editor.properties.pages.currentWidget() is page
     field, add, remove = page.req_id, page.req_add, page.req_remove
-    assert add.geometry().top() >= field.geometry().bottom()  # the buttons below the field
-    assert remove.geometry().top() >= field.geometry().bottom()
+    bottom = field.mapTo(page, QPoint(0, field.height())).y()
+    assert add.mapTo(page, QPoint(0, 0)).y() >= bottom  # the buttons below the field
+    assert remove.mapTo(page, QPoint(0, 0)).y() >= bottom
     assert field.width() >= page.req_box.width() - 2  # the whole width of its row
     metrics = field.fontMetrics()
     assert field.width() > metrics.horizontalAdvance(S.MULTI_REQ_PLACEHOLDER[:12])

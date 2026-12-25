@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The tick *Takes a box connector alone* of a harness kind in the Types window (roadmap R141,
-HF5-28): the column *Alone on box* shows it for every kind, the form of a kind has the tick with
-its value now, and a change writes `alone_on_box` to `config/types.json` only where it differs
-from the default (true for a model, false for another kind). EXAMPLE data (the flatsat
+HF5-28): the column *Box connector alone* shows it for every kind, the form of a kind has the
+tick with its value now, and a change writes `alone_on_box` to `config/types.json` only where it
+differs from the default (true for a model, false for another kind). EXAMPLE data (the flatsat
 example)."""
 
 from __future__ import annotations

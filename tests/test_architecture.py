@@ -559,6 +559,7 @@ def test_the_editor_layers_are_all_of_the_block_editor() -> None:
 CLI_BASE = "hds.cli.base"
 CLI_COMMANDS = (
     "hds.cli.harness_commands",
+    "hds.cli.config_commands",
     "hds.cli.wires_commands",
     "hds.cli.library_commands",
     "hds.cli.parts_commands",
@@ -662,8 +663,8 @@ def test_the_command_line_keeps_its_commands_and_names() -> None:
         "drc": "harness",
         "plan": "harness",
         "export": "harness",
-        "config": "harness",
-        "import-parts": "harness",
+        "config": "config",
+        "import-parts": "config",
         "wires": "wires",
         "schema": "harness",
         "diff": "harness",
@@ -723,7 +724,7 @@ SPLIT_PACKAGES = {
     "hds.tool_import": ("reading", "building", "reimport_merge", "batch", "templates"),
     "hds.config": ("base", "labels", "value_checks", "library_config", "loading", "edits"),
     "hds.ods.verify": ("base", "wire_sheets", "other_sheets", "reading", "checking"),
-    "hds.ods.plan": ("base", "wire_rows", "part_sheets", "net_sheets", "workbook"),
+    "hds.ods.plan": ("base", "wire_rows", "part_sheets", "labels_list", "net_sheets", "workbook"),
     "hds.ods.layout53": (
         "base",
         "connector_sheets",

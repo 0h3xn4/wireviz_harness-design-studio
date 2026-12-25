@@ -178,7 +178,8 @@ def test_the_diagram_menu_holds_straighten_and_the_port_entries(small: Path, qtb
     link = window.diagram.interface("IF-1")
     assert link is not None and not link.route
     # Port and Link: no more lines than before, so it fits a laptop screen (VIS2-11)
-    assert len([a for a in menu.actions() if not a.isSeparator()]) == 32  # as before
+    # (32 lines until the seven entries of the Edit menu left it: VIS7-03)
+    assert len([a for a in menu.actions() if not a.isSeparator()]) == 25
 
 
 def test_edit_port_from_the_diagram_menu_asks_which_port(

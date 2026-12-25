@@ -1230,6 +1230,20 @@ PART_GENERIC: Final = (
 PART_GENERIC_ITEM: Final = "{item} (generic)"
 PART_WRITES: Final = "Writes the WireViz part fields {fields} and the sidecar part {pid}."
 PART_NO_RATINGS: Final = "Ratings: not given."
+# the words and the unit of each rating key of parts.json (`hds.drc.parts.RATING_KEYS`) in the
+# part note: "max_temp_c 200.0" read as a code (VIS7-08); a key of the team's own stays as written
+PART_RATING_WORDS: Final = {
+    "contact_current_a": ("contact current", "A"),
+    "rated_voltage_v": ("rated voltage", "V"),
+    "dielectric_withstand_v": ("dielectric withstand", "V"),
+    "max_temp_c": ("max temp", "°C"),
+    "mating_cycles": ("mating cycles", ""),
+    "shield_insulated": ("shield insulated", ""),
+    "conductive_finish": ("conductive finish", ""),
+    "resistance_ohm_per_km": ("resistance", "Ω/km"),
+}
+PART_RATING_YES: Final = "yes"
+PART_RATING_NO: Final = "no"
 
 # Add connector
 ADD_CONNECTOR_TITLE: Final = "Add connector"
@@ -1470,9 +1484,10 @@ PEXP_FILLED: Final = "its plan holds {n} written test result{s}"
 PEXP_NO_PDF: Final = "its last export wrote no PDF for print"
 PEXP_NO_OVERVIEW: Final = "its last export wrote no connection overview"
 PEXP_LACKS: Final = "{n} current harness{es} {are} ticked too: {why}."
-PEXP_LACKS_PDF: Final = "the last export wrote no PDF for print"
-PEXP_LACKS_OVERVIEW: Final = "the last export wrote no connection overview"
-PEXP_LACKS_BOTH: Final = "the last export wrote no PDF for print or connection overview"
+PEXP_NO_LABELS: Final = "its last export wrote no label list"  # R142
+# the why of PEXP_LACKS for any mix of the ticked outputs (R142): the names joined with "or"
+PEXP_LACKS_WHAT: Final = "the last export wrote no {what}"
+PEXP_LACKS_NAMES: Final = ("PDF for print", "connection overview", "label list")
 PEXP_RUNNING: Final = "Exporting {name} ({k} of {n})…"
 PEXP_SUMMARY: Final = "What the last export did"
 PEXP_STOPPED: Final = "The export stopped: {error}"
@@ -2563,6 +2578,15 @@ EXPORT_OVERVIEW_TIP: Final = (
     "end pair and role class, the joints, the connector labels, item numbers and pin faces; "
     "the plan names it (export --overview-pdf --paper)"
 )
+# the label list for a label printer (R142): the tick of the Export and Export project windows
+EXPORT_LABELS: Final = "Label list (.csv)"
+EXPORT_LABELS_TIP: Final = (
+    "Also write <harness>.labels.csv for the software of a label printer: one row per label of "
+    "the Labels sheet of the plan, with the same text (columns Harness, Item, Kind, End, At, "
+    "Label, Count). A label that is not filled in is left out and named (export --labels). "
+    "Open it in a spreadsheet only with the Label column as text: a spreadsheet reads 0012 as 12"
+)
+EXPORT_LABELS_DONE: Final = "Label list: {name}, {n} label{s} to print."
 EXPORT_OVERVIEW_PAPER: Final = "Paper of the connection overview"
 FACE_TIP_PIN: Final = "Pin {pin}"
 FACE_TIP_SIGNAL: Final = "Signal: {signal}"
@@ -2737,6 +2761,11 @@ BLK_TOOLBAR: Final = "Block diagram tools"
 BLK_MENU_ADD: Final = "&Add"
 BLK_MENU_ALIGN: Final = "A&lign"
 BLK_MENU_FOLD: Final = "F&old"
+# the other submenu titles of the Diagram menu: every submenu has one underlined letter, the
+# actions none, as in the File menu (VIS7-04)
+BLK_MENU_HL: Final = "&Highlight"
+BLK_MENU_SHOW: Final = "&Show"
+BLK_MENU_LINK_TYPE: Final = "&Type of a new link"
 BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "save": ("Save", "Save the block diagram (system.blocks.yaml)"),
     "export": (
@@ -3468,7 +3497,9 @@ TYPES_ALONE_TIP: Final = (
     "cables are all mated at once; untick it for a kind whose harnesses are mated one at a "
     "time. Default: ticked for a model, not for another kind."
 )
-TYPES_ALONE_COLUMN: Final = "Alone on box"
+# the column head says what the tick of the entry says (VIS7-09: "Alone on box" and "Takes a
+# box connector alone" for one setting)
+TYPES_ALONE_COLUMN: Final = "Box connector alone"
 TYPES_COLOUR: Final = "Colour"
 TYPES_COLOUR_PLACEHOLDER: Final = "#rrggbb (empty: a colour of its own)"
 TYPES_BORDER: Final = "Border colour"
@@ -4125,8 +4156,8 @@ MENU_SEARCH_GREYED: Final = (
 # the default adds the pasted rows at the end and changes no row there
 CHG_PASTE_OVER_TITLE: Final = "Paste over register rows?"
 CHG_PASTE_OVER_TEXT: Final = (
-    "The paste would replace the {columns} of {versions}. These rows tell the cable maker what "
-    "changed in each version that went out. Add the pasted rows at the end instead?"
+    "The paste would replace the {columns} text of {versions}. These rows tell the cable maker "
+    "what changed in each version that went out. Add the pasted rows at the end instead?"
 )
 CHG_PASTE_AT_END: Final = "Add at the end"
 CHG_PASTE_REPLACE: Final = "Replace"

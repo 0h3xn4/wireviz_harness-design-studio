@@ -89,7 +89,7 @@ def test_a_paste_after_a_refused_edit_says_what_was_pasted(
     assert dialog.paste(0, 3, [["First issue (EXAMPLE)"]])
     # a filled cell pasted over is named as replaced since HF8-11
     assert dialog.outcome.text() == (
-        "Pasted over SV001: what changed replaced. No row added. Ctrl+Z takes the paste back."
+        'Pasted over SV001: "What changed" replaced. No row added. Ctrl+Z takes the paste back.'
     )
 
 

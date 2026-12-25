@@ -86,6 +86,7 @@ from hds.ods import (
     written_results,
 )
 from hds.provenance import (
+    OLD_OUTPUT,
     OutputCheck,
     check_outputs,
     file_label,
@@ -490,6 +491,8 @@ def output_state(view: HarnessView, folder: Path) -> OutputState:
         notes.append(f"modified: {', '.join(by_hand)} (changed after the export)")
     if check.missing:
         notes.append(f"missing: {', '.join(check.missing)}")
+    if check.old:  # a label list or a PDF of an earlier export beside the outputs (HF9-06)
+        notes.append(f"old: {', '.join(check.old)} ({OLD_OUTPUT})")
     if check.reasons:
         state = STALE
     elif by_hand:
@@ -500,6 +503,8 @@ def output_state(view: HarnessView, folder: Path) -> OutputState:
         state = STALE
     elif check.failed:
         state = FAILED
+    elif check.old:
+        state = STALE
     else:
         state = CURRENT
     register = register_not_moved(read_quietly(path), view) or ""
