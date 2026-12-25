@@ -231,9 +231,10 @@ Exit code: `0`, also with values to fill in. `1` when a harness cannot be read (
 
 ```
 harness-design-studio plan [--meta META] [--config CONFIG] [-o OUTPUT] [--force] [--retest] [--plan PLAN] file
+harness-design-studio plan --retest --project DIR [--config CONFIG] [--write]
 ```
 
-Writes the harness plan (`.ods`) and then verifies it with an independent reader. With `--retest` it writes no plan: it lists the tests to repeat after a change (see [The tests to repeat after a change](#the-tests-to-repeat-after-a-change)).
+Writes the harness plan (`.ods`) and then verifies it with an independent reader. With `--retest` it writes no plan: it lists the tests to repeat after a change (see [The tests to repeat after a change](#the-tests-to-repeat-after-a-change)), with `--project DIR` for every harness of a folder (see [The tests to repeat in the whole project](#the-tests-to-repeat-in-the-whole-project)).
 
 | Option | Meaning |
 | --- | --- |
@@ -241,6 +242,8 @@ Writes the harness plan (`.ods`) and then verifies it with an independent reader
 | `-o`, `--output OUTPUT` | The `.ods` file. Default: `<file>.ods` next to the `.yml` file. The command makes the folder if it does not exist. With `--retest`: the retest list, default `<stem>.retest-<date>.ods` next to the plan compared. |
 | `--force` | Replace a plan that holds written test results. A copy of the old plan is kept first. Not with `--retest`. |
 | `--retest` | List the tests to repeat after a change: the new, changed and gone tests of the harness against its filled-in plan, and the unchanged ones with their results. Writes a new `.ods` file, never the plan. |
+| `--project DIR` | With `--retest`: the tests to repeat of every harness of the folder, one line each. Not with a harness file, `--meta`, `--plan`, `-o` or `--force`. The config folder is `config/` in the folder when it exists (`--config DIR`, `--config none`). |
+| `--write` | With `--retest --project`: also write the retest list `<stem>.retest-<date>.ods` of each harness with a new, changed or gone test next to its plan. A plan up to date gets none. |
 | `--plan PLAN` | With `--retest`: the filled-in plan to compare. Default: `<stem>.ods` in the folder of the last export, or, when it holds no result, the newest copy `<stem>.results-<date>.ods` that an export kept there. |
 
 When the `.ods` file is a plan that holds written test results (a `Result` cell with text in the sheet `Test`), the command writes nothing: it prints `<file> holds <n> written test results; nothing written.` on the standard error stream and gives code `1`. With `--force` it replaces the plan and keeps the old one with its results as `<stem>.results-<date>.ods` next to it (`<stem>.results-<date>-2.ods` when a copy of that day exists: a copy is never overwritten), and prints `kept a copy of the old plan as <path>`.
@@ -308,7 +311,7 @@ wrote out/W101.retest-2026-12-25.ods
 
 The row number (`Test`) and the net name (`Net`) of a test change when a net comes before it, so a test is known by its ends. A `continuity` test is the same test when it joins the same two pins (`From` and `To`, in either order); it is **changed** when it runs through other wires or has another `Signal`. An `isolation` test is the same test when its net starts at the same pin; it is measured between the pins of its net and the pins of all other nets, so it is **changed** when the pins of its net changed, when the pins of the other nets changed (a wire moved to a free pin, a net added or gone) or when its `Signal` changed. The pins of each net are read from the rows of the sheet. A test of the harness that the plan does not have is **new**; a test of the plan that the harness no longer has is **gone**; the others are **unchanged**. A test typed in several rows (a retest after rework) counts with the result written lowest in the sheet. Sorting the sheet or inserting a column does not matter.
 
-The plan compared is `<stem>.ods` of the folder of the last export, as for the [status table](#the-status-table-of-a-project). When it holds no written result and an export replaced it with `--force` (or **Replace them** in the Export window), the newest kept copy `<stem>.results-<date>.ods` is compared, and the first line says so. `--plan PLAN` names another plan. A plan of another harness is refused: its *Cover* names its harness (`W002 Harness Plan`), and `W002.ods is the plan of W002, not of W001` stops the command (exit 1) before anything is written, so the results of one harness are never taken for another one with the same connector names. A plan without that line (made before the 5.3 layout) is compared.
+The plan compared is `<stem>.ods` of the folder of the last export, as for the [status table](#the-status-table-of-a-project). When it holds no written result and an export replaced it with `--force` (or **Replace them** in the Export window), the newest kept copy `<stem>.results-<date>.ods` is compared, and the first line says so. `--plan PLAN` names another plan. A plan of another harness is refused: its sheet *Provenance* names its harness file (`Harness file`, `W002.yml`), and `W002.ods is the plan of W002, not of W001` stops the command (exit 1) before anything is written, so the results of one harness are never taken for another one with the same connector names. A plan without that row is known by the line `<harness> Harness Plan` of its *Cover*; a team's own line (`plan.json` `cover_plan_line`, such as `FS-EGSE-W001 Harness Plan`) counts as the plan of the harness whose name it holds as a word. A plan with neither (made before the 5.3 layout) is compared.
 
 The file `<stem>.retest-<date>.ods` (`-2`, `-3` when one of that day exists; never the plan) has the sheets:
 
@@ -319,6 +322,37 @@ The file `<stem>.retest-<date>.ods` (`-2`, `-3` when one of that day exists; nev
 | `Notes` | The harness, the plan compared, the counts and the notes: the plan of another revision, the harness changed after the export although its tests are the same (a part, a length, a sidecar value), the plan holds no result. |
 
 Nothing is carried over: the results of the unchanged tests were measured before the change, and whether the rework disturbed them is for the team to decide. The command reads the harness and the plan only. A plan that does not exist or cannot be read gives code `1` and writes nothing. In the Workbench: **File > Retest list…** (the harness in the editor, with its unsaved changes, against the plan; **Write retest list** writes the file next to the plan). The status table of a project gives the counts in its `Test results` cell, and the refusal of `export` over a filled plan names the command.
+
+### The tests to repeat in the whole project
+
+A rework at a unit connector or a part change touches several harnesses at once. Before the bench day is planned, `plan --retest --project DIR` makes the comparison above for every harness of the folder (its `.yml` files, not those of subfolders) against the filled-in plan of its last export, and prints one line for each harness, also for those that need nothing, so that the list is visibly complete:
+
+```
+W101.yml: 1 new, 3 changed, 1 gone, 22 unchanged tests
+  note: compared with out/W101.ods
+W102.yml: plan up to date (18 unchanged tests)
+  note: compared with out/W102.ods
+W103.yml: no plan with results
+  note: not exported
+W104.yml: cannot be read
+  note: W104.ods is the plan of W105, not of W104: its results are not those of W104. Choose the filled-in plan of W104.
+retest: 1 of 4 harnesses changed since the filled-in plan (4 tests to repeat); 1 plan up to date; 1 without a plan with results; 1 cannot be read
+note: An isolation test is changed when ...
+note: Nothing is carried over. ...
+```
+
+Each harness is in one of these states:
+
+| State | Meaning |
+| --- | --- |
+| `<n> new, <n> changed, <n> gone, <n> unchanged tests` | The tests of the harness differ from those of its plan: repeat the new and the changed tests. |
+| `plan up to date (<n> unchanged tests)` | The tests are those of the plan. A note says when the harness still changed after the export (a part, a length or a sidecar value) or when the plan is of another revision. |
+| `no plan with results` | The harness was not exported (`not exported`), or its plan holds no written result (`<stem>.ods holds no result`) and no copy that an export kept: there is nothing to repeat yet, the whole plan is still to be tested. |
+| `cannot be read` | The harness or its plan cannot be read, or the plan is the plan of another harness; the note says why. |
+
+The plan compared is the one `plan FILE --retest` takes: `<stem>.ods` in the folder of the last export, or the newest kept copy `<stem>.results-<date>.ods` when it holds no result. The harness is read with the config folder of the project. The command writes nothing unless `--write` is given: then it writes the retest list of each harness with a new, changed or gone test next to its plan, as `plan FILE --retest` writes it, and prints `wrote <path>` for each. Nothing is carried over.
+
+Exit code: `0`, also with tests to repeat. `1` when a harness or its plan cannot be read, or when the folder does not exist or holds no `.yml` file. In the Workbench, **File > Project report…** has the same list as the sheet *Retest* (columns `Harness`, `State`, `To repeat`, `New`, `Changed`, `Gone`, `Unchanged`, `Plan read` and `Note`), and its sheet *Report* has the line `Retest` with the summary.
 
 ## harness-design-studio export
 

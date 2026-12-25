@@ -216,6 +216,12 @@ def _plan(view: HarnessView, out: Path) -> tuple[Path, list[str]]:
 def cmd_plan(args: argparse.Namespace) -> int:
     from hds.ods import copy_name, keep_old_plan, written_results
 
+    if args.project is not None:
+        return plan_retest_project(args)
+    if args.file is None:
+        raise UsageError("Give the harness file, or --retest --project DIR.")
+    if args.write:
+        raise UsageError("--write goes with --retest --project only.")
     if args.retest:
         return plan_retest(args)
     if args.plan is not None:
@@ -274,6 +280,32 @@ def plan_retest(args: argparse.Namespace) -> int:
         raise UsageError(str(exc)) from exc
     _out(f"wrote {out}")
     return OK
+
+
+def plan_retest_project(args: argparse.Namespace) -> int:
+    """`plan --retest --project DIR` (R180): the retest of every harness of the folder against
+    the filled-in plan of its last export, one line each; `--write` writes the retest list of
+    each harness that changed next to its plan. Code 1 when a harness or its plan cannot be
+    read."""
+    from hds.ods import read_project_retest
+
+    if not args.retest:
+        raise UsageError("--project goes with --retest: export --project writes the plans.")
+    if args.file is not None:
+        raise UsageError("Give a harness file or --project DIR, not both.")
+    for given, name in ((args.meta, "--meta"), (args.plan, "--plan"), (args.output, "--output")):
+        if given is not None:
+            raise UsageError(f"{name} does not go with --project.")
+    if args.force:
+        raise UsageError("--retest does not go with --force: it writes no plan.")
+    none = args.config is not None and args.config.lower() == "none"
+    found = read_project_retest(args.project, None if none else args.config, no_config=none)
+    for line in found.lines():
+        _out(line)
+    if args.write:
+        for path in found.write():
+            _out(f"wrote {path}")
+    return FAIL if found.of("cannot be read") else OK
 
 
 def _config_used(view: HarnessView) -> None:
@@ -626,8 +658,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 # ---- the parser ---------------------------------------------------------------------------------
-def _harness_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("file", help="the WireViz .yml file")
+def _harness_args(p: argparse.ArgumentParser, optional: bool = False) -> None:
+    p.add_argument("file", nargs="?" if optional else None, help="the WireViz .yml file")
     p.add_argument("--meta", help="the sidecar (default: <file>.meta.yaml next to it)")
     p.add_argument(
         "--config",
@@ -700,7 +732,18 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p = sub.add_parser(
         "plan", help="write the harness plan (.ods) and verify it; or the tests to repeat"
     )
-    _harness_args(p)
+    _harness_args(p, optional=True)
+    p.add_argument(
+        "--project",
+        metavar="DIR",
+        help="with --retest: the tests to repeat of every harness of the folder, one line each",
+    )
+    p.add_argument(
+        "--write",
+        action="store_true",
+        help="with --retest --project: write the retest list of each harness that changed next "
+        "to its plan",
+    )
     p.add_argument(
         "-o",
         "--output",

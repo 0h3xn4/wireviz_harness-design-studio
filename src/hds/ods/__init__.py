@@ -9,7 +9,8 @@ The writer is `hds.ods.plan` (on `hds.ods.odf`); the verifier `hds.ods.verify` i
 `table_ods` writes one plain table as an `.ods` sheet (`hds.ods.table`); `table_sheet` makes one
 such `Sheet` and `tables_ods` writes several in one file. `plan_results` counts the written
 *Result* cells of the *Test* sheet of a filled-in plan (`hds.ods.results`, roadmap R49);
-`read_retest` lists which of its tests to repeat after a change (`hds.ods.retest`, R168). The
+`read_retest` lists which of its tests to repeat after a change (`hds.ods.retest`, R168), and
+`read_project_retest` does so for each harness of a folder (R180). The
 columns and the words of the *Test* sheet (`TEST_HEAD`, `CONTINUITY`, ...) are public, so that
 the chain test of a project (`hds.mate_sheet`) writes the same layout. `write_label_list` writes
 the label list for a label printer from the rows of the *Labels* sheet (`<stem>.labels.csv`,
@@ -65,11 +66,14 @@ from hds.ods.results import (
     written_results,
 )
 from hds.ods.retest import (
+    HarnessRetest,
+    ProjectRetest,
     Retest,
     RetestRow,
     default_plan,
     kept_copies,
     plan_harness,
+    read_project_retest,
     read_retest,
     retest_name,
     write_retest,
@@ -78,11 +82,14 @@ from hds.ods.table import table_ods, table_sheet, tables_ods, titled_sheet
 from hds.ods.verify import verify_plan
 
 __all__ = [
+    "HarnessRetest",
+    "ProjectRetest",
     "Retest",
     "RetestRow",
     "default_plan",
     "kept_copies",
     "plan_harness",
+    "read_project_retest",
     "read_retest",
     "retest_name",
     "write_retest",
