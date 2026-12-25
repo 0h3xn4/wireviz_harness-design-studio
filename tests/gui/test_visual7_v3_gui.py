@@ -93,8 +93,8 @@ def test_the_library_folder_is_shown_without_config_dot_dot(
 
 
 def test_a_linked_config_folder_keeps_the_real_library(tmp_path: Path) -> None:
-    """VIS7-07: `config/..` of a config folder that is a link is not the folder beside the link;
-    the real folder is shown then, never another one."""
+    """VIS7-07: `config/..` of a config folder that is a link is not the folder beside the link
+    on Linux; the folder that the system opens is shown then, never another one."""
     real = tmp_path / "team" / "config"
     real.mkdir(parents=True)
     (tmp_path / "team" / "library").mkdir()
@@ -104,6 +104,12 @@ def test_a_linked_config_folder_keeps_the_real_library(tmp_path: Path) -> None:
         (project / "config").symlink_to(real, target_is_directory=True)
     except OSError:
         pytest.skip("no symbolic links here")
-    shown = plain_folder(project / "config" / ".." / "library")
-    assert os.path.samefile(shown, tmp_path / "team" / "library")
+    given = project / "config" / ".." / "library"
+    shown = plain_folder(given)
+    assert ".." not in shown.parts
+    # the place the system opens: on Linux `..` of the link is beside its target (team), on
+    # Windows `..` is taken away by name first (project, no library there)
+    assert shown.exists() == given.exists()
+    if given.exists():
+        assert os.path.samefile(shown, given)
     assert plain_folder(tmp_path / "x" / ".." / "new") == tmp_path / "new"  # not made yet
