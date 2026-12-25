@@ -18,8 +18,8 @@ the own fields of a block type or interface type (roadmap R48, `hds.gui.block_fi
 R71), in its form and in the column *Lines*. *New solder joints start with* sets the joint name
 prefix (`joint_prefix`, R104 TPL-21: SJ names the next joints SJ1, SJ2, …) and the splice name
 prefix (`splice_prefix`, R111). A harness kind has the tick *Takes a box connector alone*
-(`alone_on_box`, roadmap R141) and the column *Alone on box*: two harnesses of a ticked kind on
-one box connector give the warning `box-connector-shared`. Each change shows what
+(`alone_on_box`, roadmap R141) and the column *Box connector alone*: two harnesses of a ticked
+kind on one box connector give the warning `box-connector-shared`. Each change shows what
 it will write and asks first: the files are shared by the whole project."""
 
 from __future__ import annotations
