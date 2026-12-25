@@ -431,7 +431,7 @@ IO: dict[str, tuple[str, str]] = {
     "hds.cli.base": ("The arguments of a command", "The exit codes, text out, checked files"),
     "hds.cli.harness_commands": (
         "A harness file, its sidecar, the config folder",
-        "render, drc, plan, export, schema, diff, verify: files, text",
+        "render, drc, plan, export, schema, diff, verify, rename-connector: files, text",
     ),
     "hds.cli.config_commands": (
         "A config folder, a profile name, a parts list",
@@ -460,8 +460,7 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.cli.blocks_commands": (
         "The block diagram of a project folder, its harnesses",
-        "blocks check, list, export, verify, diff, rename, import-list, new-harness; "
-        "rename-connector",
+        "blocks check, list, export, verify, diff, rename, import-list, new-harness",
     ),
     "hds.cli.types_commands": (
         "config/types.json, the standards folder",

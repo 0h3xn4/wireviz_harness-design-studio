@@ -88,10 +88,14 @@ from collections.abc import Sequence
 
 import hds
 from hds.cli.base import BARE_LENGTHS, FAIL, OK, PROG, USAGE, UsageError, _err, _input
-from hds.cli.blocks_commands import add_blocks_parser, add_rename_connector_parser
+from hds.cli.blocks_commands import add_blocks_parser
 from hds.cli.changes_commands import add_changes_parser
 from hds.cli.config_commands import add_config_parsers
-from hds.cli.harness_commands import add_compare_parsers, add_harness_parsers
+from hds.cli.harness_commands import (
+    add_compare_parsers,
+    add_harness_parsers,
+    add_rename_connector_parser,
+)
 from hds.cli.import_commands import add_import_tool_parser
 from hds.cli.library_commands import add_library_parser
 from hds.cli.parts_commands import add_parts_parser
