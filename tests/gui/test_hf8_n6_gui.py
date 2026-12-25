@@ -132,7 +132,7 @@ def test_a_pasted_old_row_over_a_filled_row_asks_and_goes_to_the_end(
 
     monkeypatch.setattr(dialog, "ask_paste_over", ask)
     assert dialog.paste(0, 0, [OLD_ROW])
-    assert asked == [(["SV001"], ["date", "by", "what changed"])]
+    assert asked == [(["SV001"], ["Date", "By", "What changed"])]
     rows = dialog.rows()
     assert rows[:2] == before  # SV001 and SV002 are as they were
     assert rows[2][:4] == ["SV003", *OLD_ROW[1:]]
@@ -154,7 +154,7 @@ def test_replace_names_the_rows_pasted_over(
     assert dialog.rows()[0][1:4] == OLD_ROW[1:]
     text = dialog.outcome.text()
     assert text.startswith(
-        S.CHG_PASTED_OVER.format(versions="SV001, SV002", columns="date, by and what changed")
+        S.CHG_PASTED_OVER.format(versions="SV001, SV002", columns='"Date", "By" and "What changed"')
     ), text
     assert S.CHG_PASTED_NONE_ADDED in text
     assert "Pasted 2 rows" not in text
@@ -186,7 +186,7 @@ def test_one_cell_pasted_over_a_filled_cell_names_it_without_asking(
     monkeypatch.setattr(dialog, "ask_paste_over", never)
     assert dialog.paste(0, 3, [["First issue (EXAMPLE)"]])
     text = dialog.outcome.text()
-    assert text.startswith(S.CHG_PASTED_OVER.format(versions="SV001", columns="what changed"))
+    assert text.startswith(S.CHG_PASTED_OVER.format(versions="SV001", columns='"What changed"'))
 
 
 def test_a_paste_into_empty_cells_and_the_last_row_asks_nothing(

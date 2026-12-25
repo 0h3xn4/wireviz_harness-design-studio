@@ -122,6 +122,12 @@ def _words(items: list[str]) -> str:
     return f"{', '.join(items[:-1])} {S.CHG_AND} {items[-1]}"
 
 
+def _heads(columns: list[str]) -> str:
+    """The column heads in quotes, `"Date", "By" and "What changed"`: lower-cased in the
+    sentence they read as words ("replace the what changed of SV001", VIS7-14)."""
+    return _words([f'"{c}"' for c in columns])
+
+
 _SINCE = re.compile(r"^Since .+?: ")
 
 
@@ -502,7 +508,7 @@ class ChangeRegisterDialog(Dialog):
                 hit = True
             if hit:
                 over.append(r)
-        names = [S.CHG_COLUMNS[c].lower() for c in sorted(changed)]
+        names = [S.CHG_COLUMNS[c] for c in sorted(changed)]
         return over, names
 
     def _over_line(
@@ -518,7 +524,7 @@ class ChangeRegisterDialog(Dialog):
         was replaced, the rows added (or none) and the rows only filled in (HF8-11)."""
         parts = [
             S.CHG_PASTED_OVER.format(
-                versions=_listed([rows[r][VERSION] for r in over]), columns=_words(columns)
+                versions=_listed([rows[r][VERSION] for r in over]), columns=_heads(columns)
             )
         ]
         filled = [r for r in range(row, row + count) if r not in over and r not in added]
@@ -542,7 +548,7 @@ class ChangeRegisterDialog(Dialog):
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.CHG_PASTE_OVER_TITLE)
         box.setText(
-            S.CHG_PASTE_OVER_TEXT.format(columns=_words(columns), versions=_words(versions))
+            S.CHG_PASTE_OVER_TEXT.format(columns=_heads(columns), versions=_words(versions))
         )
         add = box.addButton(S.CHG_PASTE_AT_END, QMessageBox.ButtonRole.AcceptRole)
         replace = box.addButton(S.CHG_PASTE_REPLACE, QMessageBox.ButtonRole.DestructiveRole)
