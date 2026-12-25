@@ -2743,7 +2743,11 @@ BLK_MENU_ALIGN: Final = "A&lign"
 BLK_MENU_FOLD: Final = "F&old"
 BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "save": ("Save", "Save the block diagram (system.blocks.yaml)"),
-    "export": ("Export picture…", "Write the drawing as SVG, PNG or a PDF page for a review"),
+    "export": (
+        "Export picture…",
+        "Write the drawing as SVG, PNG or a PDF page for a review; with a highlight on, the "
+        "highlighted picture or the whole diagram",
+    ),
     "export_subsystem": (
         "Export subsystem picture…",
         "Draw one subsystem with the blocks outside it that it has interfaces with",
@@ -3033,6 +3037,15 @@ BLK_HARNESS_WARNINGS: Final = ("{n} harness warning", "{n} harness warnings")
 BLK_SAVE_FAILED: Final = "Cannot save the block diagram: {error}"
 BLK_WROTE: Final = "Wrote {path}."
 BLK_EXPORT_TITLE: Final = "Export the drawing"
+# Export picture… with a highlight on (roadmap R140): the highlighted picture first
+BLK_EXPORT_WHICH_TITLE: Final = "Export picture"
+BLK_EXPORT_WHICH: Final = (
+    "A highlight is on ({what}). Export the highlighted picture ({what}), with the rest drawn "
+    "faint and the highlight named under the title, or the whole diagram?"
+)
+BLK_EXPORT_HIGHLIGHTED: Final = "Highlighted picture"
+BLK_EXPORT_WHOLE: Final = "Whole diagram"
+BLK_EXPORT_HIGHLIGHT_TITLE: Final = "Export the highlighted picture ({what})"
 BLK_EXPORT_PDF_A3: Final = "PDF for a review, A3 landscape (*.pdf)"
 BLK_EXPORT_PDF_A4: Final = "PDF for a review, A4 landscape (*.pdf)"
 BLK_EXPORT_SVG: Final = "SVG drawing (*.svg)"

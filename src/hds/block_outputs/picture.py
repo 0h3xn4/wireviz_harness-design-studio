@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The block diagram as a list of shapes (`drawing`): frames, blocks, lines, labels, the change
-marks (R73) and the legend."""
+marks (R73), what a highlight leaves out drawn faint (R140) and the legend."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ from hds.block_outputs.base import (
     BLOCK_STYLE,
     BLOCK_W,
     DONE,
+    FAINT_LEGEND,
+    FAINT_PALE,
     FOLD_LEGEND,
     FOLD_STACK,
     FRAME_FILLS,
@@ -45,6 +47,7 @@ from hds.block_outputs.base import (
     TITLE_SIZE,
     ChangeMarks,
     Drawing,
+    Faint,
     Icon,
     Line,
     Lines,
@@ -156,13 +159,17 @@ def drawing(
     status: Mapping[str, LinkStatus] | None = None,
     subsystem: str | None = None,
     marks: ChangeMarks | None = None,
+    faint: Faint | None = None,
 ) -> Drawing:
     """The shapes of the drawing of the diagram, in canvas units, in drawing order: the title, the
     frames (outer first), the lines, the blocks, the line labels, the box connectors at the ends
     of the built lines, then the legend. `status`: the state of each interface (see the module);
     None draws the plan. `subsystem`: draw only that subsystem with its partners
     (`subsystem_view`); None draws the whole diagram. `marks`: the changes since a revision to
-    mark (R73), with a legend line under the title; None (the default) marks nothing."""
+    mark (R73), with a legend line under the title; None (the default) marks nothing. `faint`: a
+    highlight (R140): the items whose key it does not hold are drawn faint, and a legend row
+    under the title names it and says what faint means; None (the default) draws every item as
+    it is."""
     marked = _marked(diagram, marks)
     partners: Mapping[str, str] = {}
     if subsystem is not None:
@@ -182,7 +189,7 @@ def drawing(
     if not xs:
         xs, ys = [0.0, BLOCK_W], [0.0, BLOCK_H]
     head = MARGIN + (TITLE_SIZE * 2 if diagram.title else 0.0)
-    top = head + (MARK_ROW if marks is not None else 0.0)
+    top = head + MARK_ROW * ((marks is not None) + (faint is not None))
     dx, dy = MARGIN - min(xs), top - min(ys)
 
     shapes: list[Shape] = []
@@ -214,14 +221,14 @@ def drawing(
         square=diagram.lines == RIGHT_ANGLE,
     )
     shapes += ends
+    shapes = _faded(shapes, faint)
     shapes, shift, right, low = _on_paper(shapes, bool(diagram.title))
     dx += shift
     width = max(max(xs) + dx + MARGIN, right)
-    if marks is not None:  # under the title, where it stays (not moved by `_on_paper`)
-        counted = _mark_counts(diagram, boxes, lines, marked)
-        legend_row = _mark_legend(marks, counted, head + MARK_ROW / 2 - SMALL_SIZE * 0.3)
-        shapes += legend_row
-        width = max(width, max(_right(s) for s in legend_row) + MARGIN)
+    counted = _mark_counts(diagram, boxes, lines, marked)
+    head_rows = _head_rows(marks, counted, faint, head)
+    shapes += head_rows
+    width = max([width] + [_right(s) + MARGIN for s in head_rows])
     height = max(max(ys) + dy + MARGIN, low)
     states = None
     if status is not None:
@@ -351,6 +358,51 @@ def _mark_legend(marks: ChangeMarks, counted: tuple[int, int, int], y: float) ->
         Line(((MARGIN, y), (MARGIN + 30.0, y)), MARK_BAND[0], 2.0 + MARK_BAND[1]),
         _outline(MARGIN + 3.0, y - 5.0, 24.0, 10.0, 0.0, None),
         Text(MARGIN + 38.0, y, mark_legend_text(marks, counted), SMALL_SIZE, INK),
+    ]
+
+
+# ---- a picture of a highlight (roadmap R140) ----------------------------------------------------
+def _faint_shape(s: Shape) -> Shape:
+    """`s` drawn faint: its colours go `FAINT_PALE` of the way toward the paper (the paper box
+    behind a label stays, so the label still hides the line under it)."""
+    if isinstance(s, Rect):
+        return replace(s, fill=_pale(s.fill, FAINT_PALE), stroke=_pale(s.stroke, FAINT_PALE))
+    return replace(s, colour=_pale(s.colour, FAINT_PALE))
+
+
+def _faded(shapes: list[Shape], faint: Faint | None) -> list[Shape]:
+    """The shapes with each item of the diagram that `faint` does not keep drawn faint (the
+    title and the legend have no key and stay); all as they are without `faint`."""
+    if faint is None:
+        return shapes
+    keys = faint.keys
+    return [s if s.key is None or s.key in keys else _faint_shape(s) for s in shapes]
+
+
+def _head_rows(
+    marks: ChangeMarks | None, counted: tuple[int, int, int], faint: Faint | None, head: float
+) -> list[Shape]:
+    """The legend rows under the title, where they stay (not moved by `_on_paper`): the mark
+    legend (R73), then the highlight legend (R140), each `MARK_ROW` high."""
+    rows: list[Shape] = []
+    y = head + MARK_ROW / 2 - SMALL_SIZE * 0.3
+    if marks is not None:
+        rows += _mark_legend(marks, counted, y)
+        y += MARK_ROW
+    if faint is not None:
+        rows += _faint_legend(faint, y)
+    return rows
+
+
+def _faint_legend(faint: Faint, y: float) -> list[Shape]:
+    """The highlight legend: a small box as it is and a faint one, then what the highlight is
+    and counts, and what faint means (a faint link is not a removed one)."""
+    fill, stroke = MUTED, INK  # dark, so that the faint one beside it reads as faint
+    pale_fill, pale_stroke = _pale(fill, FAINT_PALE), _pale(stroke, FAINT_PALE)
+    return [
+        Rect(MARGIN, y - 5.0, 13.0, 10.0, fill, stroke, 1.5, 2.0),
+        Rect(MARGIN + 17.0, y - 5.0, 13.0, 10.0, pale_fill, pale_stroke, 1.5, 2.0),
+        Text(MARGIN + 38.0, y, faint.line + SEP + FAINT_LEGEND, SMALL_SIZE, INK),
     ]
 
 

@@ -149,6 +149,8 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     # export
     if args.paper is not None and not args.pdf:
         raise UsageError("--paper is the sheet of the PDF: give it with --pdf.")
+    if args.model is not None and (args.highlight or "").strip().casefold() != "not-built":
+        raise UsageError("--model is the model of --highlight not-built: give it with that.")
     _output_is_a_folder(args.output)
     if errors:
         for p in errors:
@@ -191,10 +193,51 @@ def _change_marks(folder: Path, rev: str) -> Any:
     return marks
 
 
+def _highlight_faint(folder: Path, diagram: Any, args: argparse.Namespace) -> tuple[Any, str]:
+    """`blocks export --highlight WHAT` (roadmap R140): what the picture draws as it is (the rest
+    faint, as the System tab draws it) and the part of the file names that names the highlight
+    ("highlight-power"). Raises UsageError for a WHAT or --model that the project does not have,
+    and ValueError when the harnesses for `not-built` cannot be read (then nothing is written)."""
+    from hds.block_highlight import (
+        NOT_BUILT,
+        faint_of,
+        highlight_name,
+        highlight_slug,
+        lit,
+        open_links,
+        parse_highlight,
+        state_line,
+    )
+
+    try:
+        hl = parse_highlight(args.highlight, diagram.types)
+    except ValueError as exc:
+        raise UsageError(f"--highlight {exc}") from exc
+    model = args.model
+    links = None
+    if hl.kind == NOT_BUILT:
+        from hds.block_verify import verify
+        from hds.connection_list import load_views
+
+        known = diagram.types.offered_models(m for b in diagram.blocks for m in b.models)
+        if model is not None and model not in known:
+            raise UsageError(f"--model: give one of {', '.join(known)}.")
+        views = load_views(folder) if any(folder.glob("*.yml")) else []
+        links = open_links(diagram, verify(diagram, views), model)
+    got = lit(diagram, hl, links)
+    what = highlight_name(hl, diagram.types, model)
+    line = state_line(hl, what, got)
+    _out(line)
+    if not got.keys:  # every item faint: say why, the picture still says it (legend row)
+        _out("notice: no item is in the highlight: every item is drawn faint.")
+    return faint_of(got, line, what), highlight_slug(hl, model)
+
+
 def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     """`blocks export`: write the drawings that the options choose (SVG and PNG by default),
     of the whole diagram or of `--subsystem`, into `-o` or the project folder; with
-    `--mark-changes REV` the changes since that Git revision are marked (off by default)."""
+    `--mark-changes REV` the changes since that Git revision are marked, with `--highlight WHAT`
+    what the highlight leaves out is faint and the file names name it (both off by default)."""
     from hds.block_outputs import subsystem_stem, write_drawing
     from hds.blocks import FILE_NAME
 
@@ -215,6 +258,15 @@ def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> in
             _err(f"{PROG} blocks export --mark-changes: {exc}")
             _err("Nothing was written: export without --mark-changes for a picture with no marks.")
             return FAIL
+    faint = None
+    if args.highlight is not None:
+        try:
+            faint, slug = _highlight_faint(folder, diagram, args)
+        except (OSError, ValueError) as exc:  # a harness that cannot be read (not-built)
+            _err(f"{PROG} blocks export --highlight: {exc}")
+            _err("Nothing was written: the links not built yet are not known.")
+            return FAIL
+        stem += "." + slug
     out = Path(args.output) if args.output else folder
     out.mkdir(parents=True, exist_ok=True)
     chosen = ((".svg", args.svg), (".png", args.png), (".pdf", args.pdf))
@@ -222,9 +274,10 @@ def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> in
     for suffix in suffixes:
         path = out / (stem + suffix)
         if suffix == ".pdf":
-            _blocks_pdf(folder, diagram, path, args, marks)
+            _blocks_pdf(folder, diagram, path, args, marks, faint)
             continue
-        _out(f"wrote {write_drawing(diagram, path, subsystem=args.subsystem, marks=marks)}")
+        written = write_drawing(diagram, path, subsystem=args.subsystem, marks=marks, faint=faint)
+        _out(f"wrote {written}")
     _shared_notices(diagram, args.subsystem)
     return OK
 
@@ -244,7 +297,12 @@ def _shared_notices(diagram: Any, subsystem: str | None) -> None:
 
 
 def _blocks_pdf(
-    folder: Path, diagram: Any, path: Path, args: argparse.Namespace, marks: Any = None
+    folder: Path,
+    diagram: Any,
+    path: Path,
+    args: argparse.Namespace,
+    marks: Any = None,
+    faint: Any = None,
 ) -> None:
     """`blocks export --pdf`: one landscape page (A3 unless --paper A4) with the title line of
     the folder (project, file, Git revision, date); says how high its smallest text prints."""
@@ -253,7 +311,13 @@ def _blocks_pdf(
     paper = args.paper or DEFAULT_PAPER
     heading = page_heading(folder, args.subsystem)
     page = write_pdf(
-        diagram, path, subsystem=args.subsystem, paper=paper, heading=heading, marks=marks
+        diagram,
+        path,
+        subsystem=args.subsystem,
+        paper=paper,
+        heading=heading,
+        marks=marks,
+        faint=faint,
     )
     _out(f"wrote {page.path} ({paper} landscape, smallest text {page.text_mm:.1f} mm)")
 
@@ -572,6 +636,21 @@ def add_blocks_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         help="for a review: outline the subsystems, blocks and links added or changed since the "
         "Git revision REV (a tag such as v2, a branch or a commit) and name what was removed in "
         "a legend line (as blocks diff --since; off by default)",
+    )
+    q.add_argument(
+        "--highlight",
+        metavar="WHAT",
+        help="for a review: draw what the Highlight menu of the System tab would leave out faint "
+        "and name the highlight under the title, in the PDF title line and in the file names "
+        "(system.blocks.highlight-power.svg). WHAT: an interface type of the project (power; "
+        "several with commas: power,data; type:KEY for a type whose key is one of the words), "
+        "not-built, field-empty, redundant or req:ID (off by default)",
+    )
+    q.add_argument(
+        "--model",
+        metavar="MODEL",
+        help="with --highlight not-built: the links not built yet for this model (default: "
+        "every model): FM, EM, QM, Flatsat or a model of config/types.json",
     )
     q = acts.add_parser(
         "verify",

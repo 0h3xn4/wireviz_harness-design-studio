@@ -140,6 +140,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("changes", ("hds.interface_changes",)),  # the interfaces of now against a Git revision
     # the harnesses of a project against its planned block diagram: reads the interfaces
     ("diagram", ("hds.block_verify",)),
+    # the items that a highlight keeps as they are (R57): the System tab and the picture of a
+    # highlight (R140); the links not built yet come from the check of the harnesses above
+    ("highlight", ("hds.block_highlight",)),
     # the requirement trace matrix of a folder: the project, the diagram check (Built by) and the
     # test results of the plans (roadmap R90)
     ("trace", ("hds.trace",)),
@@ -263,6 +266,12 @@ IO: dict[str, tuple[str, str]] = {
     "hds.block_verify": (
         "The block diagram, the harnesses of its project folder (`HarnessView`)",
         "Per planned interface and model: done, open or problem; findings (text, JSON)",
+    ),
+    "hds.block_highlight": (
+        "The block diagram, a highlight (`blocks export --highlight WHAT` or the Highlight "
+        "menu), the harnesses checked against the diagram",
+        "The items that a highlight keeps as they are and their counts (R57); the links not "
+        "built yet; the name, file name part and legend of a picture of a highlight (R140)",
     ),
     "hds.block_tie": (
         "The block diagram, the harnesses of its folder tied to it by interface name",
@@ -587,8 +596,8 @@ IO: dict[str, tuple[str, str]] = {
         "Add copies… and Insert subsystem…: what will be added and the names, before any change",
     ),
     "hds.gui.block_highlight": (
-        "The block diagram, the Highlight choice, the links not built yet for the model shown",
-        "The items that a highlight of the System tab keeps as they are, and their counts (R57)",
+        "The names of `hds.block_highlight`",
+        "The highlight of the System tab, worked out without Qt (R57)",
     ),
     "hds.gui.block_fields": (
         "The own fields of a block or interface type (`config/types.json`), the selected item",
