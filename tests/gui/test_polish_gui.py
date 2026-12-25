@@ -92,10 +92,11 @@ def test_the_diagram_toolbar_does_not_repeat_undo_redo_check(
     tools = editor.toolbar.actions()
     for key in ("undo", "redo", "check"):
         assert editor.actions_[key] not in tools, key
-    window._fill_diagram_menu()  # the Diagram menu still has them
-    in_menu = window.diagram_menu.actions()
-    for key in ("undo", "redo", "check"):
-        assert editor.actions_[key] in in_menu, key
+    window._fill_diagram_menu()  # the Diagram menu has Check; Undo and Redo are in the Edit
+    in_menu = window.diagram_menu.actions()  # menu, which acts on the diagram (VIS7-03)
+    assert editor.actions_["check"] in in_menu
+    for key in ("undo", "redo"):
+        assert editor.actions_[key] not in in_menu, key
     # the Workbench's Undo acts on the diagram there
     assert window._undo_stack() is editor.undo_stack
 

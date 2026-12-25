@@ -2761,6 +2761,11 @@ BLK_TOOLBAR: Final = "Block diagram tools"
 BLK_MENU_ADD: Final = "&Add"
 BLK_MENU_ALIGN: Final = "A&lign"
 BLK_MENU_FOLD: Final = "F&old"
+# the other submenu titles of the Diagram menu: every submenu has one underlined letter, the
+# actions none, as in the File menu (VIS7-04)
+BLK_MENU_HL: Final = "&Highlight"
+BLK_MENU_SHOW: Final = "&Show"
+BLK_MENU_LINK_TYPE: Final = "&Type of a new link"
 BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "save": ("Save", "Save the block diagram (system.blocks.yaml)"),
     "export": (
