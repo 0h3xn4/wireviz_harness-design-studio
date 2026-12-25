@@ -210,7 +210,7 @@ def test_find_on_the_system_tab_names_the_matches_of_the_harness(
 def test_both_sides_changed_says_the_list_mixes_them_and_shows_the_entry(
     window: MainWindow, fs: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A sidecar from before 6.39 (library_hash, no library_sections): the lines cannot tell
+    """A sidecar from before 6.38 (library_hash, no library_sections): the lines cannot tell
     their side, so the question says so and offers the entry to compare."""
     from dataclasses import replace
 

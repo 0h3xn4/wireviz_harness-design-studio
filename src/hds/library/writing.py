@@ -331,7 +331,7 @@ def merge_entry(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> tuple[list[st
     recorded = rec.sections()
     if recorded is None:
         raise LibraryError(
-            f"{cid} has no library_sections in its sidecar (added before 6.39), so the tool "
+            f"{cid} has no library_sections in its sidecar (added before 6.38), so the tool "
             "cannot tell which lines changed in the library; take the whole library version "
             "(--force) or keep the edit. The next update records them."
         )

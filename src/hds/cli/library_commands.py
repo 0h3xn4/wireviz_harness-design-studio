@@ -482,7 +482,7 @@ def add_library_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser])
         action="store_true",
         help="take only the lines that changed in the library since the add and keep the lines "
         "changed in the harness (also where both sides changed); needs the sidecar "
-        "library_sections, which an add or update since 6.39 writes",
+        "library_sections, which an add or update since 6.38 writes",
     )
     q = acts.add_parser(
         "used", help="list the harnesses of a project that use a library entry, with their state"
