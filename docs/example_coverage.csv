@@ -369,7 +369,7 @@ system:refresh,flatsat/system.blocks.yaml,System tab: Read harnesses again (16 o
 system:open_harness,flatsat/W107.yml,"System tab: select a link, Open harness",
 system:types,flatsat/config/types.json,System tab: Types…,types
 system:add_port,flatsat/library/PCDU.yml,System tab: right-click a block > Add port…, or Diagram > Port > Add port… (writes a connector of its library device),
-system:device_pins,flatsat/library/OBC.yml,"System tab: right-click a block > Pins of OBC…, or Diagram > Port > Pins of device…, or the button under Free pins in the side panel (every pin of the device and where it goes: OBC J5 1 to SCOE_J1:1 via W204.yml; Enter opens W205.yml with wire C1:1 selected; Edit > Go to… finds OBC J5 1)",wires --project flatsat
+system:device_pins,flatsat/library/OBC.yml,"System tab: right-click a block > Pins of OBC…, or Diagram > Port > Pins of device…, or the button under Free pins in the side panel (every pin of the device and where it goes: OBC J5 1 to SCOE_J1:1 via W204.yml; Enter opens W205.yml with wire C1:1 selected; Export… writes OBC-pins.ods; Edit > Go to… finds OBC J5 1 and the signal +28V_OBC in W101)",wires --project flatsat --device OBC
 system:edit_port,flatsat/library/PCDU.yml,"System tab: double-click a port (Edit port…), or select PCDU > Diagram > Port > Edit port… and choose the port (also the Menu key or Shift+F10 on the block)",
 system:remove_port,flatsat/library/PCDU.yml,"System tab: right-click a port > Remove port, or select the block > Diagram > Port > Remove port (the last port leaves the device with no ports; the block keeps it)",
 system:add_bend,flatsat/system.blocks.yaml,System tab: drag a selected link or right-click > Add bend point,

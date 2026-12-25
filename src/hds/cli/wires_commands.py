@@ -28,6 +28,8 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
 
     if args.file is not None:
         raise UsageError("Give a harness file or --project DIR, not both.")
+    if args.signal is not None or args.device is not None:
+        return project_signal(args) if args.signal is not None else project_device(args)
     if args.parts is not None:
         return project_parts(args)
     if args.model is not None and args.mate is None:
@@ -154,6 +156,78 @@ def project_mate(args: argparse.Namespace) -> int:
     return FAIL if claims else OK
 
 
+def _alone(args: argparse.Namespace, what: str, allowed: tuple[str, ...]) -> None:
+    """Refuse the options that do not go with `what` (`--signal`, `--device`)."""
+    given = (
+        ("--import", args.import_), ("--since", args.since), ("--trace", args.trace),
+        ("--mate", args.mate), ("--parts", args.parts), ("--model", args.model),
+        ("--config", args.config), ("--signal", args.signal), ("--device", args.device),
+        ("--export", args.export), ("--format", args.format),
+        ("--force", args.force or None),
+    )  # fmt: skip
+    for name, value in given:
+        if value is not None and name != what and name not in allowed:
+            raise UsageError(f"{what} does not go with {name}.")
+
+
+def project_signal(args: argparse.Namespace) -> int:
+    """`wires --project DIR --signal NAME`: every wire of the harnesses of the folder that
+    carries the signal NAME (`hds.signal_rows`, roadmap R169), case ignored, `*` for any text
+    and `?` for one character: the signal, the harness and its kind, the wire and both ends
+    (through matched inline pairs). TSV on the standard output, or JSON with `--format json`.
+    Code 0 when a wire carries it, 1 when none does (or a harness cannot be read)."""
+    from hds.connection_list import load_views
+    from hds.signal_rows import find_signal, signal_json, signal_rows, signal_summary, signal_text
+
+    _alone(args, "--signal", ("--format",))
+    if not args.signal.strip():
+        raise UsageError("--signal needs a name, such as +28V_OBC or 'CAN*'.")
+    rows = find_signal(signal_rows(load_views(args.project)), args.signal)
+    if args.format == "json":
+        sys.stdout.write(signal_json(args.signal, rows))
+    else:
+        sys.stdout.write(signal_text(rows))
+    _err(signal_summary(args.signal, rows))
+    return OK if rows else FAIL
+
+
+def project_device(args: argparse.Namespace) -> int:
+    """`wires --project DIR --device OBC`: every pin of each box connector of the device and
+    where it goes (`hds.device_pins`, the rows of the window Pins of OBC…, roadmap R171): TSV on
+    the standard output, or written with `--export FILE` (`.ods`, `.csv` or `.tsv`), with the
+    title line above the heading row. Code 0; 2 for a device that the folder does not know."""
+    from hds.device_pins import (
+        EXPORT_SUFFIXES,
+        device_pins_summary,
+        device_pins_text,
+        device_pins_title,
+        read_project_pins,
+        write_device_pins,
+    )
+
+    _alone(args, "--device", ("--export",))
+    if args.export and Path(args.export).suffix.lower() not in EXPORT_SUFFIXES:
+        raise UsageError(f"{Path(args.export).name}: --device writes an .ods, .csv or .tsv file.")
+    pins = read_project_pins(args.project)
+    devices = pins.devices()
+    if args.device not in devices:
+        known = ", ".join(devices) if devices else "none (no block or sidecar names a device)"
+        raise UsageError(
+            f"The folder knows no device {args.device!r} (the names are exact). The devices: "
+            f"{known}."
+        )
+    rows = pins.of(args.device)
+    folder = Path(args.project).resolve().name
+    title = device_pins_title(args.device, folder, len(rows), len(rows))
+    if args.export:
+        _out(f"wrote {write_device_pins(rows, title, args.device, args.export)}")
+        _out(device_pins_summary(args.device, rows))
+    else:
+        sys.stdout.write(device_pins_text(rows, title))
+        _err(device_pins_summary(args.device, rows))
+    return OK
+
+
 def project_parts(args: argparse.Namespace) -> int:
     """`wires --project DIR --parts FILE [--model MODEL]`: the parts list of the folder
     (`hds.project_parts`, roadmap R99): the WireViz BOM rows of all harnesses added up per part
@@ -238,6 +312,10 @@ def cmd_wires(args: argparse.Namespace) -> int:
         raise UsageError("--trace goes with --project only (the trace matrix of a folder).")
     if args.mate is not None or args.model is not None:
         raise UsageError("--mate goes with --project only (the safe-to-mate sheet of a unit).")
+    if args.signal is not None:
+        raise UsageError("--signal goes with --project only (a signal in every harness).")
+    if args.device is not None:
+        raise UsageError("--device goes with --project only (the pins of a device).")
     if args.parts is not None:
         raise UsageError("--parts goes with --project only (the parts list of a folder).")
     if not (args.import_ or args.export):
@@ -315,6 +393,18 @@ def add_wires_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
         metavar="DEVICE",
         help="with --project: the safe-to-mate sheet of one device (its box pins with Expected "
         "left to fill in) as TSV, or written with --export to .ods, .tsv or .csv",
+    )
+    p.add_argument(
+        "--signal",
+        metavar="NAME",
+        help="with --project: every wire of every harness that carries this signal (case "
+        "ignored, * for any text, ? for one character) as TSV, or JSON with --format json",
+    )
+    p.add_argument(
+        "--device",
+        metavar="DEVICE",
+        help="with --project: every pin of the device and where it goes (the rows of Pins of "
+        "DEVICE…) as TSV, or written with --export to .ods, .csv or .tsv",
     )
     p.add_argument(
         "--parts",

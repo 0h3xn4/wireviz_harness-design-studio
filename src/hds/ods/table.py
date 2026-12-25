@@ -10,6 +10,7 @@ writes one; the project file of `hds.interfaces` writes several sheets of this k
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from hds.ods.fit import CELL_PAD_MM, height_mm, lines, word_mm
 from hds.ods.odf import Cell, Page, Sheet, Style, Workbook, write_ods
@@ -90,6 +91,22 @@ def _height(row: Sequence[str], widths: Sequence[float], bold: bool = False) -> 
     cells = zip(row, widths, strict=False)
     n = max((lines(v, w - pad, bold) for v, w in cells if v), default=1)
     return height_mm(n) if n > 1 else 0
+
+
+def titled_sheet(sheet: Sheet, line: str) -> Sheet:
+    """`sheet` (made with `table_sheet`) with one bold line above its heading row, over all the
+    columns: what the table holds, where a reader sees it on the screen and on paper (R171: a
+    filtered list must not be taken for the whole). The heading row stays the one repeated on
+    each page and kept in view."""
+    n = len(sheet.widths)
+    title = Cell(line, Style(bold=True, wrap=False, padding_mm=CELL_PAD_MM), span=max(n, 1))
+    return replace(
+        sheet,
+        rows=((title,), *sheet.rows),
+        repeat_rows=(1, 1),
+        freeze_rows=2,
+        heights=(0.0, *sheet.heights),
+    )
 
 
 def table_ods(

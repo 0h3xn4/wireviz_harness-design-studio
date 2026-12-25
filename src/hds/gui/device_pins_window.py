@@ -8,7 +8,9 @@ One row per pin and harness connector on it: connector, pin, signal, harness, wi
 known`. A filter field narrows the rows (all of its words, any order and case, as Go to…). Up
 and Down in the field choose a row and say it; Enter (in the field or the list) or a double click
 opens the harness of the row on the Harness tab with its wire selected, and the window stays open
-for the next pin. A row without a harness says that there is nothing to open.
+for the next pin. A row without a harness says that there is nothing to open. **Export…** writes
+the rows shown as `.ods`, `.csv` or `.tsv` (R171): with a filter only those, and the title line of
+the file names the filter, so that a filtered list is never handed on as the whole pin-out.
 
 For a screen reader the list has a name and each row reads as one sentence (`J4 pin 3, CAN_H:
 W101.yml P1 (Flatsat), wire W1:2, far end ...`), as the findings of Check do (A11Y-19). The window
@@ -17,11 +19,13 @@ only reads: it changes no file."""
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QHideEvent, QKeyEvent
 from PySide6.QtWidgets import (
     QDialogButtonBox,
+    QFileDialog,
     QHeaderView,
     QLineEdit,
     QPushButton,
@@ -30,7 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hds.device_pins import DevicePin
+from hds.device_pins import EXPORT_SUFFIXES, DevicePin, device_pins_title, write_device_pins
 from hds.gui import strings as S
 from hds.gui.a11y import announce
 from hds.gui.dialogs import Dialog, note_label
@@ -39,6 +43,8 @@ from hds.gui.dialogs import Dialog, note_label
 Reader = Callable[[str], tuple[list[DevicePin], str]]
 _ROW = Qt.ItemDataRole.UserRole
 WATCH_MS = 2000  # how often an open window looks whether a harness changed (CHK-02)
+#: the file type picked in the save dialog -> the suffix added to a name typed without one
+FILTER_SUFFIXES = dict(zip(S.DEVPINS_EXPORT_FILTER.split(";;"), EXPORT_SUFFIXES, strict=True))
 
 
 def pin_matches(row: DevicePin, text: str) -> bool:
@@ -64,6 +70,7 @@ class DevicePinsWindow(Dialog):
         self.watch.setInterval(WATCH_MS)
         self.watch.timeout.connect(lambda: self.follow())
         self.device = ""
+        self.folder: Path | None = None  # the project folder: where Export… starts
         self.rows: list[DevicePin] = []
         self.head = note_label()
         self.head.setObjectName("device_pins_head")
@@ -92,6 +99,14 @@ class DevicePinsWindow(Dialog):
         self.open_button.setObjectName("device_pins_open")
         self.open_button.setAutoDefault(False)
         buttons.addButton(self.open_button, QDialogButtonBox.ButtonRole.ActionRole)
+        self.export_button = QPushButton(S.DEVPINS_EXPORT)
+        self.export_button.setObjectName("device_pins_export")
+        self.export_button.setAutoDefault(False)
+        self.export_button.setToolTip(S.DEVPINS_EXPORT_TIP)
+        self.export_button.setAccessibleName(S.DEVPINS_EXPORT.rstrip("…"))  # as it reads
+        self.export_button.setAccessibleDescription(S.DEVPINS_EXPORT_TIP)
+        buttons.addButton(self.export_button, QDialogButtonBox.ButtonRole.ActionRole)
+        self.export_button.clicked.connect(lambda: self.export())
         buttons.rejected.connect(self.close)
         self.open_button.clicked.connect(lambda: self.open_current())
         self.box.addWidget(buttons)
@@ -164,6 +179,7 @@ class DevicePinsWindow(Dialog):
             self.list.setColumnWidth(column, min(self.list.columnWidth(column), self.width() // 3))
         self.note.setText(S.DEVPINS_HINT if found else S.DEVPINS_NONE)
         self._update_open()
+        self.export_button.setEnabled(bool(found))
         return len(found)
 
     def typed(self) -> int:
@@ -261,6 +277,58 @@ class DevicePinsWindow(Dialog):
         )
         self.open_requested.emit(row.harness, list(row.items()))
         return True
+
+    # ---- Export… --------------------------------------------------------------------------
+    def export_title(self) -> str:
+        """The title line of the file: the device, the folder, how many rows of how many, and
+        the filter when one applies (R171)."""
+        folder = self.folder.name if self.folder is not None else ""
+        return device_pins_title(
+            self.device, folder, len(self.rows_shown()), len(self.rows), self.text.text()
+        )
+
+    def ask_export_path(self) -> Path | None:
+        """The file the person names, `OBC-pins.ods` in the project folder at first; a name
+        typed without a known suffix gets the one of the file type picked. None: nothing
+        chosen, or a name whose file is there already after the suffix was added (the dialog
+        did not ask about that name)."""
+        start = (self.folder or Path.home()) / f"{self.device}-pins.ods"
+        name, picked = QFileDialog.getSaveFileName(
+            self, S.DEVPINS_EXPORT_TITLE.format(device=self.device), str(start),
+            S.DEVPINS_EXPORT_FILTER,
+        )  # fmt: skip
+        if not name:
+            self._say(S.DEVPINS_EXPORT_CANCELLED)
+            return None
+        path = Path(name)
+        if path.suffix.lower() not in EXPORT_SUFFIXES:
+            path = path.with_name(path.name + FILTER_SUFFIXES.get(picked, ".ods"))
+            if path.exists():
+                self._say(S.DEVPINS_EXPORT_EXISTS.format(name=path.name))
+                return None
+        return path
+
+    def export(self, path: str | Path | None = None) -> Path | None:
+        """Write the rows shown to `path` (None: ask) with the title line; say what was
+        written, or why not. Returns the path written, or None."""
+        rows = list(self.rows_shown())
+        if not rows:
+            return None
+        target = Path(path) if path is not None else self.ask_export_path()
+        if target is None:
+            return None  # ask_export_path said why
+        title = self.export_title()
+        try:
+            written = write_device_pins(rows, title, self.device, target)
+        except (OSError, ValueError) as exc:
+            self._say(S.DEVPINS_EXPORT_FAILED.format(name=target.name, error=exc))
+            return None
+        self._say(S.DEVPINS_EXPORTED.format(name=written.name, title=title))
+        return written
+
+    def _say(self, text: str) -> None:
+        self.note.setText(text)
+        announce(self.list if self.list.hasFocus() else self.text, text)
 
     def rows_shown(self) -> Sequence[DevicePin]:
         """The rows in the list now (for tests and the caller)."""
