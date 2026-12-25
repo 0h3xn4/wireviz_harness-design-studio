@@ -423,6 +423,59 @@ def keyboard_tables(widget: QWidget) -> None:
             shortcut.activated.connect(partial(_leave_by, shortcut, forward))
 
 
+# ---- Ctrl+Space on a button of the System tab (HF9-11, D6) ---------------------------------------
+
+#: The object name of the System tab editor (`hds.gui.block_editor.BlockEditor`).
+SYSTEM_EDITOR = "block_editor"
+_PLAIN_SPACE = "hds_plain_space"  # the property of a button that has the filter below
+
+
+class _PlainSpace(QObject):
+    """Ctrl+Space keeps the walked block or link in the selection of the System canvas (HF7-11).
+    One Tab too many put the focus on a button of the Properties, and Qt presses a button on
+    Space with any modifier: the trained Ctrl+Space turned a link round (*Swap ends*) or tied it
+    to the open harness, with no word (HF9-11). On the System tab a button takes Space alone;
+    Ctrl+Space presses nothing there, and the status bar says why."""
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() != QEvent.Type.KeyPress or not isinstance(event, QKeyEvent):
+            return False
+        if event.key() != Qt.Key.Key_Space or not isinstance(watched, QAbstractButton):
+            return False
+        if not event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            return False
+        editor = system_editor(watched)
+        if editor is None:
+            return False
+        event.accept()
+        say = getattr(editor, "show_message", None)
+        if callable(say):
+            say(S.KEEP_ONLY_ON_CANVAS.format(button=_plain(watched.text()) or watched.toolTip()))
+        return True
+
+
+_SPACE = _PlainSpace()
+
+
+def system_editor(widget: QWidget) -> QWidget | None:
+    """The System tab editor that holds `widget`, or None."""
+    parent = widget.parentWidget()
+    while parent is not None:
+        if parent.objectName() == SYSTEM_EDITOR:
+            return parent
+        parent = parent.parentWidget()
+    return None
+
+
+def plain_space(widget: QWidget) -> None:
+    """Called for every widget the style polishes: a button of the System tab is not pressed by
+    Ctrl+Space (HF9-11). Where the button is is looked up at the key press: a button polished
+    before it was put into the System tab follows it too."""
+    if isinstance(widget, QAbstractButton) and not widget.property(_PLAIN_SPACE):
+        widget.setProperty(_PLAIN_SPACE, True)
+        widget.installEventFilter(_SPACE)
+
+
 # ---- input boxes (HF7-25) ------------------------------------------------------------------------
 
 
