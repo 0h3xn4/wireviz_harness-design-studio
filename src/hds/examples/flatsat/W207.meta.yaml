@@ -61,3 +61,7 @@ wires:
   C1:
     '1': {part_id: FS-RG316, label: W207-C1-1, emc_class: RF, strip_a_mm: 3.0, strip_b_mm: 3.0}
     s: {part_id: FS-RG316-S, shield_end_a: backshell_360, shield_end_b: backshell_360}
+accessories:
+  C1:
+    '1':
+      part_id: FS-HS-MARK

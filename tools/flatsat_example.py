@@ -178,6 +178,16 @@ for pid, desc, mpn, mass, extra_r, kw in [
 ]:
     part(pid, "connector", desc, mpn, {"mass_g": mass}, {**CONN_RATINGS, **extra_r}, **kw)
 
+# accessories of a cable (WireViz additional_components; their sidecar part_id, R146)
+part(
+    "FS-HS-MARK",
+    "accessory",
+    "Heat-shrink marker sleeve for a cable label",
+    "EX-M-HS-MARK",
+    {"mass_g": 0.3},
+    {},
+)
+
 # contacts
 part(
     "FS-CT20",
@@ -1445,6 +1455,7 @@ harness(
                     "pn": "EX-HS-MARK",
                     "manufacturer": "EXAMPLE",
                     "mpn": "EX-M-HS-MARK",
+                    "part_id": "FS-HS-MARK",  # the sidecar: Part of the Accessories table
                 }
             ],
         )
@@ -1602,6 +1613,7 @@ def harness_files(h: dict[Any, Any]) -> tuple[str, dict[Any, Any]]:
     ctypes = {_end_id(e): _end_type(e) for e in h["ends"]}
     cables: dict[Any, Any] = {}
     wmeta: dict[Any, Any] = {}
+    ameta: dict[Any, Any] = {}  # the sidecar records of the accessories (R146)
     connections = []
     for c in h["cables"]:
         n = len(c["wires"])
@@ -1627,7 +1639,16 @@ def harness_files(h: dict[Any, Any]) -> tuple[str, dict[Any, Any]]:
         if c["shield"]:
             cab["shield"] = True
         if c["accessories"]:
-            cab["additional_components"] = c["accessories"]
+            cab["additional_components"] = [
+                {k: v for k, v in a.items() if k != "part_id"} for a in c["accessories"]
+            ]
+            rows = {
+                str(i): {"part_id": a["part_id"]}
+                for i, a in enumerate(c["accessories"], start=1)
+                if a.get("part_id")
+            }
+            if rows:
+                ameta[c["id"]] = rows
         cables[c["id"]] = cab
         wires = {}
         wire_no = 0
@@ -1693,6 +1714,8 @@ def harness_files(h: dict[Any, Any]) -> tuple[str, dict[Any, Any]]:
         "pins": pmeta,
         "wires": wmeta,
     }
+    if ameta:
+        meta["accessories"] = ameta
     if h.get("waivers"):
         meta["waivers"] = [
             {

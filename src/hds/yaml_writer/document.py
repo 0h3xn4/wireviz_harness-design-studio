@@ -305,8 +305,26 @@ class DocBase:
 
     def check(self) -> None:
         """Raise `hds.adapter.HarnessError` when WireViz refuses the document, and
-        `hds.meta.MetaError` when a sidecar key names no object of the document."""
+        `hds.meta.MetaError` when a sidecar key names no object of the document. First the
+        sidecar records of accessories that are gone (with their connector or cable, or by an
+        edit of the list outside the accessories table) are dropped: they belong to nothing."""
+        self._tidy_accessories()
         check_sidecar(self.parse(), self.meta, self.data)
+
+    def _tidy_accessories(self) -> None:
+        counts = {}
+        for table in (self.connectors, self.cables):
+            for name, attrs in table.items():
+                items = attrs.get("additional_components") if isinstance(attrs, dict) else None
+                counts[name] = sum(isinstance(a, dict) for a in items or ()) if isinstance(
+                    items, list) else 0  # fmt: skip
+        for owner in list(self.meta.accessories):
+            rows = {k: r for k, r in self.meta.accessories[owner].items()
+                    if int(k) <= counts.get(owner, 0)}  # fmt: skip
+            if rows:
+                self.meta.accessories[owner] = rows
+            else:
+                del self.meta.accessories[owner]
 
     # ---- pictures ---------------------------------------------------------------------------
     def picture_file(self, src: str) -> Path | None:

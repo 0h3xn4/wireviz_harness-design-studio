@@ -343,7 +343,7 @@ def test_the_project_status_is_ready_and_the_mass_is_complete(
     assert cli.main(["drc", "--project", str(FOLDER), "--release", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["ready"] and data["ok"]
-    assert data["mass"]["complete"] and data["mass"]["mass_g"] == "786.55"
+    assert data["mass"]["complete"] and data["mass"]["mass_g"] == "787.15"
     rows = {h["file"]: h for h in data["harnesses"]}
     assert list(rows) == [p.name for p in HARNESSES]
     for name, h in rows.items():

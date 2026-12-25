@@ -310,7 +310,11 @@ class InspectorBase(QWidget):
             items = self.store.doc.accessories(part, name)
         except DocError:  # it is gone: the selection follows
             return
-        rows = [[_text(a.get(k)) for k in ACCESSORY_KEYS] for a in items]
+        doc = self.store.doc
+        rows = [
+            [*(_text(a.get(k)) for k in ACCESSORY_KEYS), doc.accessory_part(part, name, i) or ""]
+            for i, a in enumerate(items)
+        ]  # the WireViz fields, then the sidecar part (R146)
         self.accessories.cells.set_rows([*rows, []])
         self.accessories.updateGeometry()
 

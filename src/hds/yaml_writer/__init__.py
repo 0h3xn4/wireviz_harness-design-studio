@@ -30,7 +30,9 @@ import copy
 from hds.yaml_writer.connectors import ConnectorEdits
 from hds.yaml_writer.document import grouped_part_data, rename_reqs, ungrouped_part_data
 from hds.yaml_writer.values import (
+    ACCESSORY_COLUMN_KEYS,
     ACCESSORY_KEYS,
+    ACCESSORY_PART,
     JOINT_INPUTS,
     JOINT_MIN_PINS,
     JOINT_OUTPUTS,
@@ -61,7 +63,9 @@ from hds.yaml_writer.values import (
 
 __all__ = [
     "HarnessDoc",
+    "ACCESSORY_COLUMN_KEYS",
     "ACCESSORY_KEYS",
+    "ACCESSORY_PART",
     "DocError",
     "GroupedPart",
     "JOINT_INPUTS",
