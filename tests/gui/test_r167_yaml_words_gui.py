@@ -143,12 +143,15 @@ def test_a_file_without_such_words_asks_nothing(
 def test_a_save_notes_the_words_of_the_file_written(
     window: MainWindow, relay: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """After Not now and a save, the file holds `false` (as before R167): Check still names it,
-    so the lost label does not go unseen."""
+    """After Not now and a save, the file holds the words as the file wrote them, in quotes
+    (R175, CHKF-04: before, it held `false` and the contact name NO was gone); the pin `010`
+    is written as the pin 8 that the harness used. No word is left to note."""
     _answer(monkeypatch, False)
     window.open_file(relay)
     window.store.save()
-    assert [w.written for w in window.store.yaml_words if w.file == "relay.yml"] == ["false"]
+    assert "pinlabels: [COM, 'NO', NC, A, B]" in relay.read_text(encoding="utf-8")
+    assert "'0123'" in relay.with_name("relay.meta.yaml").read_text(encoding="utf-8")
+    assert window.store.yaml_words == ()
 
 
 # ---- R-YAML-08: the note -----------------------------------------------------------------------

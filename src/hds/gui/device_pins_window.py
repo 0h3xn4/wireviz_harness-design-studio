@@ -34,7 +34,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hds.device_pins import EXPORT_SUFFIXES, DevicePin, device_pins_title, write_device_pins
+from hds.device_pins import (
+    EXPORT_SUFFIXES,
+    DevicePin,
+    device_pins_file_name,
+    device_pins_title,
+    write_device_pins,
+)
 from hds.gui import strings as S
 from hds.gui.a11y import announce
 from hds.gui.dialogs import Dialog, note_label
@@ -48,9 +54,24 @@ FILTER_SUFFIXES = dict(zip(S.DEVPINS_EXPORT_FILTER.split(";;"), EXPORT_SUFFIXES,
 
 
 def pin_matches(row: DevicePin, text: str) -> bool:
-    """Whether the row holds every word of `text` (any order and case)."""
+    """Whether the row holds every word of `text` (any order and case); a first word `any`
+    only says to look in every column (`filter_connector`)."""
     words = row.words()
-    return all(w in words for w in text.casefold().split())
+    wanted = text.casefold().split()
+    if wanted[:1] == [S.DEVPINS_ANY]:
+        wanted = wanted[1:]
+    return all(w in words for w in wanted)
+
+
+def filter_connector(rows: Sequence[DevicePin], text: str) -> str | None:
+    """The connector of the device that the filter `text` names alone (`J1`, any case), or
+    None. Such a filter lists the rows of that connector only: `J1` matched the far ends
+    `JTAG-PROBE J1` of other connectors too, and Export wrote 23 rows as the pins of J1, 14 of
+    them of other connectors (R175, CHKF-14). `any J1` looks in every column."""
+    want = text.strip().casefold()
+    if not want or " " in want:
+        return None
+    return next((r.box_connector for r in rows if r.box_connector.casefold() == want), None)
 
 
 class DevicePinsWindow(Dialog):
@@ -152,7 +173,20 @@ class DevicePinsWindow(Dialog):
 
     def _shown(self) -> list[DevicePin]:
         text = self.text.text()
+        connector = filter_connector(self.rows, text)
+        if connector is not None:
+            return [r for r in self.rows if r.box_connector == connector]
         return [r for r in self.rows if pin_matches(r, text)]
+
+    def _scope_note(self, found: Sequence[DevicePin]) -> str:
+        """The line under the list while the filter is a connector name with rows of other
+        connectors that name it too; "" else."""
+        connector = filter_connector(self.rows, self.text.text())
+        if connector is None:
+            return ""
+        others = [r for r in self.rows if r.box_connector != connector]
+        more = sum(1 for r in others if pin_matches(r, connector))
+        return S.DEVPINS_SCOPED.format(connector=connector, n=len(found), m=more) if more else ""
 
     def search(self, select: tuple[str, str] | None = None) -> int:
         """List the rows that hold the words of the filter. Returns how many."""
@@ -177,7 +211,7 @@ class DevicePinsWindow(Dialog):
         for column in range(self.list.columnCount() - 1):
             self.list.resizeColumnToContents(column)
             self.list.setColumnWidth(column, min(self.list.columnWidth(column), self.width() // 3))
-        self.note.setText(S.DEVPINS_HINT if found else S.DEVPINS_NONE)
+        self.note.setText((self._scope_note(found) or S.DEVPINS_HINT) if found else S.DEVPINS_NONE)
         self._update_open()
         self.export_button.setEnabled(bool(found))
         return len(found)
@@ -283,16 +317,19 @@ class DevicePinsWindow(Dialog):
         """The title line of the file: the device, the folder, how many rows of how many, and
         the filter when one applies (R171)."""
         folder = self.folder.name if self.folder is not None else ""
+        connector = filter_connector(self.rows, self.text.text())
         return device_pins_title(
-            self.device, folder, len(self.rows_shown()), len(self.rows), self.text.text()
-        )
+            self.device, folder, len(self.rows_shown()), len(self.rows), self.text.text(),
+            connector or "",
+        )  # fmt: skip
 
     def ask_export_path(self) -> Path | None:
-        """The file the person names, `OBC-pins.ods` in the project folder at first; a name
+        """The file the person names, `OBC-pins.ods` in the project folder at first (with the
+        filter of the window in it, `OBC-J4-pins.ods`); a name
         typed without a known suffix gets the one of the file type picked. None: nothing
         chosen, or a name whose file is there already after the suffix was added (the dialog
         did not ask about that name)."""
-        start = (self.folder or Path.home()) / f"{self.device}-pins.ods"
+        start = (self.folder or Path.home()) / device_pins_file_name(self.device, self.text.text())
         name, picked = QFileDialog.getSaveFileName(
             self, S.DEVPINS_EXPORT_TITLE.format(device=self.device), str(start),
             S.DEVPINS_EXPORT_FILTER,

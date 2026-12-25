@@ -763,6 +763,7 @@ SPLIT_PACKAGES = {
         "copies",
         "pasting",
         "many_edits",
+        "merging",  # R175 CHKF-11: a change put on a file that changed on the disk
     ),
 }
 SPLIT_MODULES = [f"{p}.{m}" for p, chain in SPLIT_PACKAGES.items() for m in chain]

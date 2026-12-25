@@ -46,6 +46,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import yaml
@@ -110,6 +111,7 @@ class Target:
     keys: tuple[str, ...] = ()  # the items of the block diagram to show (`block:OBC`)
     items: tuple[str, ...] = ()  # the items to select in the harness (`conn:J1`)
     pin: tuple[str, ...] = ()  # a device pin (R155): device, box connector, pin
+    said: str = ""  # what is said when the row was gone to (a signal row, A11Y-85)
 
 
 @dataclass(frozen=True)
@@ -259,6 +261,13 @@ def signal_targets(rows: Sequence[SignalRow], folder: Path) -> list[Target]:
             _words(*r.names, r.harness, r.kind or "", r.wire, r.start, r.end),
             path=folder / r.harness,
             items=r.items(),
+            said=S.GO_TO_SIGNAL_SAID.format(
+                signal=r.signal,
+                wire=r.wire,
+                harness=r.harness.removesuffix(".yml"),
+                start=r.start,
+                end=r.end,
+            ),
         )
         for r in rows
         if r.names
@@ -430,9 +439,21 @@ def go_to_matches(
     found = [
         t
         for t in targets
-        if all(w in t.words for w in words) and (words or t.kind not in TYPED_KINDS)
+        if all(_has(t, w) for w in words) and (words or t.kind not in TYPED_KINDS)
     ]
     return sorted(found, key=lambda t: _rank(t, whole, words, kinds))
+
+
+def _has(t: Target, word: str) -> bool:
+    """Whether the row `t` holds the case-folded `word`: a part of its words, or, for a word
+    with `*` (any text) or `?` (one character), its name or one of its words whole, as
+    `wires --signal` reads a pattern (CHKF-08: `+28V*` found nothing here)."""
+    if "*" not in word and "?" not in word:
+        return word in t.words
+    want = word.replace("[", "[[]")
+    return fnmatchcase(t.name.casefold(), want) or any(
+        fnmatchcase(part, want) for part in t.words.split()
+    )
 
 
 class GoToDialog(ListSearch):

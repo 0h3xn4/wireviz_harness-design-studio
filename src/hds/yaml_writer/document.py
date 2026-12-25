@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import copy
 import os
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Self
@@ -27,6 +27,7 @@ from hds.adapter import (
 )
 from hds.files import PairError, atomic_write, disk_message, remove_with_backup, write_pair
 from hds.meta import Meta, dump_meta, load_meta, load_yaml, meta_path_for, read_utf8, yaml_error
+from hds.yaml_words import MisreadWord, written_again
 from hds.yaml_writer.values import (
     CABLE_PART_KEYS,
     WIRE_PART_KEYS,
@@ -224,7 +225,12 @@ class DocBase:
     def to_meta(self) -> str | None:
         return None if self.meta.is_empty() else self.header_meta + dump_meta(self.meta)
 
-    def save(self, yaml_path: str | Path) -> tuple[Path, Path | None]:
+    def save(
+        self,
+        yaml_path: str | Path,
+        keep: Sequence[MisreadWord] = (),
+        numbers: Collection[str] = (),
+    ) -> tuple[Path, Path | None]:
         """Write the `.yml` and, when it holds a value, the `.meta.yaml` (an old sidecar with no
         values left is removed). WireViz checks it first: a file WireViz refuses is not written.
         The pictures that the `.yml` uses and that are not in the folder of `yaml_path` yet are
@@ -233,13 +239,22 @@ class DocBase:
         replaced (the old file stays as `<file>.bak`); when the sidecar cannot be replaced, the
         `.yml` is put back, so the pair on disk always opens (AUD-37). A disk error is a
         `DocError` in plain words. Then the folder of `yaml_path` is the `base` of the
-        document."""
+        document. `keep` are the words of the files read before that YAML reads as something
+        else (`hds.yaml_words`): where a value is still the one read, it is written as the file
+        wrote it, in quotes (`written_again`; `numbers` are the own fields of the harness of the
+        kind number, which the sidecar words leave out)."""
         self.check()
         path = Path(yaml_path)
         folder = path.parent
         plan, found = self._picture_plan(folder)
         mp = meta_path_for(path)
         meta = self.to_meta()
+        yml = self.to_yaml()
+        if keep:
+            yml = written_again(yml, [w for w in keep if w.file == path.name])
+            if meta is not None:
+                own = [w for w in keep if w.file == mp.name]
+                meta = written_again(meta, own, sidecar=True, numbers=numbers)
         self.copied = []
         try:
             for source, target in plan:
@@ -250,7 +265,7 @@ class DocBase:
         try:  # a file whose data did not change keeps its layout and is not written (CHK-B10)
             write_pair(
                 path,
-                same_data_text(path, self.to_yaml()),
+                same_data_text(path, yml),
                 mp,
                 None if meta is None else same_data_text(mp, meta),
             )

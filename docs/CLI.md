@@ -308,7 +308,7 @@ wrote out/W101.retest-2026-12-25.ods
 
 The row number (`Test`) and the net name (`Net`) of a test change when a net comes before it, so a test is known by its ends. A `continuity` test is the same test when it joins the same two pins (`From` and `To`, in either order); it is **changed** when it runs through other wires or has another `Signal`. An `isolation` test is the same test when its net starts at the same pin; it is measured between the pins of its net and the pins of all other nets, so it is **changed** when the pins of its net changed, when the pins of the other nets changed (a wire moved to a free pin, a net added or gone) or when its `Signal` changed. The pins of each net are read from the rows of the sheet. A test of the harness that the plan does not have is **new**; a test of the plan that the harness no longer has is **gone**; the others are **unchanged**. A test typed in several rows (a retest after rework) counts with the result written lowest in the sheet. Sorting the sheet or inserting a column does not matter.
 
-The plan compared is `<stem>.ods` of the folder of the last export, as for the [status table](#the-status-table-of-a-project). When it holds no written result and an export replaced it with `--force` (or **Replace them** in the Export window), the newest kept copy `<stem>.results-<date>.ods` is compared, and the first line says so. `--plan PLAN` names another plan.
+The plan compared is `<stem>.ods` of the folder of the last export, as for the [status table](#the-status-table-of-a-project). When it holds no written result and an export replaced it with `--force` (or **Replace them** in the Export window), the newest kept copy `<stem>.results-<date>.ods` is compared, and the first line says so. `--plan PLAN` names another plan. A plan of another harness is refused: its *Cover* names its harness (`W002 Harness Plan`), and `W002.ods is the plan of W002, not of W001` stops the command (exit 1) before anything is written, so the results of one harness are never taken for another one with the same connector names. A plan without that line (made before the 5.3 layout) is compared.
 
 The file `<stem>.retest-<date>.ods` (`-2`, `-3` when one of that day exists; never the plan) has the sheets:
 
@@ -836,9 +836,9 @@ harness-design-studio wires --project flatsat --signal CAN_H --format json
 | `Wire` | The wire, `W1:3` (cable and wire), as **Edit > Find** selects it. |
 | `From`, `To` | Each end of the wire: the device, connector and pin it mates (`PCDU J2 1`), the connector and pin of the harness (`X1:3`) or the splice or joint (`SP1`). An end on a matched inline connector is followed into the next harnesses, with the harnesses passed: `OBC J5 7 via W205.yml`. |
 
-The name is compared without case. `*` stands for any text and `?` for one character, so `+28V*` finds `+28V_OBC` and `+28V_TRX`, and a signal named two ways (`VBAT`, `VBAT_28V`) is found by `VBAT*`. Without `*` or `?` the whole name must match. A wire without any name is never listed: find it with **Edit > Find** in its harness. The summary on the standard error names every harness, for example `+28V*: 5 wires in 3 harnesses (W101, W102, W103).`. With `--format json` the rows are objects with the keys `signal`, `names` (every name the wire is found by), `harness`, `kind`, `wire`, `from` and `to`, under `wires`. The code is `0` when a wire carries the signal and `1` when none does (or a harness cannot be read). The command writes nothing.
+The name is compared without case. `*` stands for any text and `?` for one character, so `+28V*` finds `+28V_OBC` and `+28V_TRX`, and a signal named two ways (`VBAT`, `VBAT_28V`) is found by `VBAT*`. Without `*` or `?` the whole name must match; when none does, the summary names the signals that contain the text and the pattern to try (`+28V: no wire carries exactly this signal; 5 names contain it (+28V_ADCS, +28V_CAM, +28V_OBC, +28V_RW1, …): try '+28V*'`), and the heading row is left out. A wire without any name is never listed: find it with **Edit > Find** in its harness. The summary on the standard error names every harness, for example `+28V*: 5 wires in 3 harnesses (W101, W102, W103).`. With `--format json` the rows are objects with the keys `signal`, `names` (every name the wire is found by), `harness`, `kind`, `wire`, `from` and `to`, under `wires`. The code is `0` when a wire carries the signal and `1` when none does (or a harness cannot be read). The command writes nothing.
 
-In the Workbench, **Edit > Go to…** lists the same rows once a word is typed (`Signal +28V_OBC · W101 (Flatsat) W1:1 · PCDU J2 1 → OBC J1 1`); Enter opens the harness with the wire selected.
+In the Workbench, **Edit > Go to…** lists the same rows once a word is typed (`Signal +28V_OBC · W101 (Flatsat) W1:1 · PCDU J2 1 → OBC J1 1`); Enter opens the harness with the wire selected. A word there is found as a part of a name (`+28V`), and a word with `*` or `?` is read as a pattern, as here (`+28V*`). After Enter the status bar says the signal, its wire and its ends (`+28V_OBC: wire W1:1 of W101, PCDU J2 1 to OBC J1 1`).
 
 ### The pins of a device
 
@@ -847,7 +847,7 @@ harness-design-studio wires --project flatsat --device OBC
 harness-design-studio wires --project flatsat --device OBC --export OBC-pins.ods
 ```
 
-`--device DEVICE` gives the rows of the window **Pins of OBC…** of the System tab for the unit team or the bench: every pin of each box connector of the device, one row per pin and harness connector on it. The first line is a title line, for example `Pins of OBC (flatsat): all 66 rows`, then a heading row:
+`--device DEVICE` gives the rows of the window **Pins of OBC…** of the System tab for the unit team or the bench: every pin of each box connector of the device, one row per pin and harness connector on it. The first line is the heading row:
 
 | Column | Meaning |
 | --- | --- |
@@ -857,9 +857,9 @@ harness-design-studio wires --project flatsat --device OBC --export OBC-pins.ods
 | `State` | `wired`, `free`, `spare`, `spare wire`, `pins not known` or `not counted`, as the window and the sheet *Free pins* count them. |
 | `Notes` | `not connected on the board`, the other harness connectors on the pin, or why it is not counted. |
 
-Without `--export` the rows go to the standard output as TSV and the summary of the device to the standard error (`OBC: 6 connectors, 66 pins: 33 wired, 33 free.`). `--export` writes `.ods` (one sheet *Pins of OBC*, the title line above the heading row), `.csv` or `.tsv`. The command reads only; while a harness of the folder cannot be read it writes nothing and gives code `1`.
+Without `--export` the rows go to the standard output as TSV and the summary of the device to the standard error (`OBC: 6 connectors, 66 pins: 33 wired, 33 free.`). `--export` writes `.ods` (one sheet *Pins of OBC*, a title line such as `Pins of OBC (flatsat): all 66 rows` above the heading row), `.csv` or `.tsv` (from the heading row, for a tool that reads the first row as the headings). A device name in other case (`obc`) is taken when one device of the folder has it, with a note. The command reads only; while a harness of the folder cannot be read it writes nothing and gives code `1`.
 
-**Export…** in the window **Pins of OBC…** writes the rows shown in the same columns. With a filter only those rows are written, and the title line says so: `Pins of OBC (flatsat): 9 of 66 rows, only those with "J4" (the filter of the window)`. A filtered list is then never handed to the unit supplier as the whole pin-out.
+**Export…** in the window **Pins of OBC…** writes the rows shown in the same columns. With a filter only those rows are written, and the title line of the `.ods` and the line under the list say so: `Pins of OBC (flatsat): 4 of 66 rows, only those with "CAN" (the filter of the window)`; the file name suggested names the filter too (`OBC-CAN-pins.ods`). A filter that is the name of one connector of the device alone (`J1`) lists the pins of that connector only (`Pins of OBC (flatsat): 9 of 66 rows, only the connector J1`), and the line under the list says how many other rows name it, for example at a far end; `any J1` looks in every column. A filtered list is then never handed to the unit supplier as the whole pin-out.
 
 ### Interface changes since a Git revision
 
