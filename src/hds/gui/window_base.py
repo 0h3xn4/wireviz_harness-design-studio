@@ -57,7 +57,7 @@ from PySide6.QtWidgets import (
 
 from hds.files import FileLock
 from hds.gui import strings as S
-from hds.gui.a11y import announce, name_controls, text_changed
+from hds.gui.a11y import announce, name_controls, status_hushed, status_said, text_changed
 from hds.gui.block_editor import BlockEditor
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, MessageBox, config_line
@@ -155,7 +155,7 @@ class MessageBar(QStatusBar):
         sends `messageChanged` only for a new text."""
         same = bool(text) and text == self.currentMessage()
         super().showMessage(text, timeout or 0)
-        if same:
+        if same and status_said():
             announce(self, text)
 
     def _announce(self, text: str) -> None:
@@ -163,7 +163,8 @@ class MessageBar(QStatusBar):
         changes without the focus going there (A11Y-03)."""
         self.setAccessibleDescription(text)
         text_changed(self)
-        announce(self, text)
+        if status_said():  # not when the window looked at says it already (A11Y3-04)
+            announce(self, text)
 
     def message_rect(self) -> QRect:
         """Where the message is drawn: from the left edge to the first field that shows."""
@@ -388,8 +389,10 @@ class WindowBase(QMainWindow):
 
     def show_error(self, text: str) -> None:
         """A failed Open or Save: in the status bar and in a box that is not modal (the status
-        bar alone is easy to miss)."""
-        self.show_message(text)
+        bar alone is easy to miss). The box says it, so the status bar does not say it too
+        (A11Y3-04: "Not saved: …" was heard three times)."""
+        with status_hushed():
+            self.show_message(text)
         box = self.error_box
         if box is None:
             box = self.error_box = MessageBox(self)
@@ -402,6 +405,13 @@ class WindowBase(QMainWindow):
         name_controls(box)
         box.show()
         box.raise_()
+
+    def close_error(self) -> None:
+        """Close the box of the last failed Open or Save: a new try of Save or close stands for
+        it (a correct field saves; a failed one opens the box again), so that the old box is
+        not left over the close question, read as "frame 1 unfocused dialog" (A11Y3-04)."""
+        if self.error_box is not None and self.error_box.isVisible():
+            self.error_box.hide()
 
     def event(self, event: QEvent) -> bool:
         if event.type() == QEvent.Type.StatusTip:  # a hover over a menu: keep the message

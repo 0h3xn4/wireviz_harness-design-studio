@@ -143,6 +143,10 @@ class NoteLabel(QLabel):
     first result, A11Y-20). A hide or show by the caller is kept: the label only shows itself
     again when it was the one that hid itself."""
 
+    #: a change of the text is said aloud in a window of its own; False: the window says it
+    #: in its own words (Find says only the count per typed letter, A11Y3-06)
+    say = True
+
     def __init__(self, text: str = "") -> None:
         super().__init__(text)
         self._self_hidden = False
@@ -159,7 +163,7 @@ class NoteLabel(QLabel):
             # a result in a window of its own (Export, Project report…) is said aloud; the
             # notes of the main window change with each selection, the canvas and the status
             # bar say those (A11Y-03)
-            if isinstance(self.window(), QDialog):
+            if self.say and isinstance(self.window(), QDialog):
                 announce(self, text)
 
     def clear(self) -> None:

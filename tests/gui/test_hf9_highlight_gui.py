@@ -76,7 +76,7 @@ def test_not_built_names_the_model_shown(
     editor = _editor(window, flatsat)
     _show(editor, "Flatsat")
     editor.set_highlight(Highlight(NOT_BUILT))
-    monkeypatch.setattr(editor, "ask_highlighted_picture", lambda _what: True)
+    monkeypatch.setattr(editor, "ask_highlighted_picture", lambda _what, empty=False: True)
     _save_as(monkeypatch, tmp_path / "open.svg", [])
     out = editor.export_picture()
     assert out is not None
@@ -100,7 +100,7 @@ def test_the_subsystem_picture_asks_for_the_highlight_and_counts_its_page(
     editor.set_highlight(Highlight(TYPES, ("power",)))
     asked: list[str] = []
 
-    def ask(what: str) -> bool:
+    def ask(what: str, empty: bool = False) -> bool:
         asked.append(what)
         return True
 

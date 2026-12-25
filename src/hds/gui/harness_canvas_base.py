@@ -78,6 +78,8 @@ class CanvasBase(QGraphicsView):
     def __init__(self, store: DocStore, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.store = store
+        # the selection that the Tab walk made and its line, the description while it holds
+        self.walk_said: tuple[tuple[str, ...], str] | None = None
         self._scene = QGraphicsScene(self)
         self._scene.setSceneRect(QRectF(-100000, -100000, 200000, 200000))
         self.setScene(self._scene)
@@ -276,6 +278,11 @@ class CanvasBase(QGraphicsView):
         doc = self.store.doc
         if not doc.connectors:
             return S.CANVAS_EMPTY
+        walked = self.walk_said
+        if walked is not None and walked[0] == tuple(self.store.selection):
+            # the Tab walk's line: the selection and its place in one (A11Y3-07)
+            return walked[1] + self._filter_words()
+        self.walk_said = None  # the selection changed in another way
         selected = self.selection_words()
         if selected:  # not the counts again at each step of the Tab walk (A11Y2-01)
             return selected.strip() + self._filter_words()
@@ -519,7 +526,9 @@ class CanvasBase(QGraphicsView):
                     label.setFont(self._font)
                 label.setZValue(5)
                 label.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
-                label.setToolTip(S.FOUND_CABLE.format(cable=cable, n=len(items), shield=""))
+                label.setToolTip(
+                    S.FOUND_CABLE.format(cable=cable, wires=plural(len(items), "wire"), shield="")
+                )
                 self._scene.addItem(label)
                 self.cable_labels[cable] = label
             ends = []

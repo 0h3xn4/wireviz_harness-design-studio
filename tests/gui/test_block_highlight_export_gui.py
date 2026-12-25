@@ -72,7 +72,7 @@ def test_with_a_highlight_it_asks_and_writes_the_highlighted_picture(
     editor.set_highlight(Highlight(TYPES, ("power",)))
     asked: list[str] = []
 
-    def ask(what: str) -> bool:
+    def ask(what: str, empty: bool = False) -> bool:
         asked.append(what)
         return True
 
@@ -100,7 +100,9 @@ def test_the_whole_diagram_or_cancel(
     editor = _editor(window, project)
     editor.set_highlight(Highlight(TYPES, ("data",)))
     answers = [False, None]
-    monkeypatch.setattr(editor, "ask_highlighted_picture", lambda _what: answers.pop(0))
+    monkeypatch.setattr(
+        editor, "ask_highlighted_picture", lambda _what, empty=False: answers.pop(0)
+    )
     starts: list[str] = []
     _save_as(monkeypatch, tmp_path / "whole.svg", starts)
     out = editor.export_picture()
@@ -139,7 +141,7 @@ def test_not_built_names_the_model_shown(
     editor.show_model.setCurrentIndex(editor.show_model.findData("FM"))
     editor.set_highlight(Highlight(NOT_BUILT))
     assert editor.highlight_file_part() == "highlight-not-built-FM"
-    monkeypatch.setattr(editor, "ask_highlighted_picture", lambda _what: True)
+    monkeypatch.setattr(editor, "ask_highlighted_picture", lambda _what, empty=False: True)
     starts: list[str] = []
     _save_as(monkeypatch, tmp_path / "open.svg", starts)
     out = editor.export_picture()

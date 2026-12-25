@@ -37,6 +37,7 @@ from hds.block_ports import Port
 from hds.blocks import Diagram
 from hds.drc import name_direction, signal_relation
 from hds.gui import strings as S
+from hds.gui.a11y import plural
 from hds.gui.commands import cable_id, conn_id, pin_id, wire_id
 from hds.signal_names import Naming, partner_named, partner_relation
 from hds.signal_names import partner_rest as partner_rest
@@ -49,13 +50,14 @@ MAX_FOUND = 200
 class Found:
     item: str  # a selection id
     text: str  # one line for the list
+    what: str = ""  # what the status bar says was selected, when not the item's name (a port)
 
 
 def _cable_text(doc: HarnessDoc, cable: str) -> str:
     c = doc.cables[cable]
     n = len([w for w in doc.wires() if w.cable == cable])
     shield = S.FOUND_SHIELD if c.get("shield") else ""
-    return S.FOUND_CABLE.format(cable=cable, n=n, shield=shield)
+    return S.FOUND_CABLE.format(cable=cable, wires=plural(n, "wire"), shield=shield)
 
 
 def _end(cid: str | None, pin: str | None) -> str:
@@ -244,7 +246,8 @@ def find_in_diagram(
                 text = S.FOUND_PORT.format(
                     port=port.connector, block=b.name, interface=iface, plugged=plugged
                 )
-                out.append(Found(item_key("block", b.name), text))
+                what = S.FOUND_PORT_WHAT.format(port=port.connector, block=b.name)
+                out.append(Found(item_key("block", b.name), text, what))
     for i in diagram.interfaces:
         type_name = diagram.types.interface_type(i.type).name
         reqs = hits(i.reqs)

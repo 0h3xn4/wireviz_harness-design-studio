@@ -38,9 +38,11 @@ the description of such a box."""
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import partial
 
-from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtCore import QEvent, QItemSelectionModel, QObject, Qt
 from PySide6.QtGui import (
     QAccessible,
     QAccessibleAnnouncementEvent,
@@ -70,6 +72,7 @@ from PySide6.QtWidgets import (
     QScrollBar,
     QTabBar,
     QTableView,
+    QTableWidget,
     QTextEdit,
     QToolButton,
     QWidget,
@@ -283,7 +286,8 @@ def _stops(item: QLayoutItem | None) -> list[QWidget]:
         return []
     widget = item.widget()
     if widget is not None:
-        found = controls(widget)
+        # a read-only line that Tab stops on (`tab_readable`) is a stop too
+        found = [widget] if isinstance(widget, QLabel) else controls(widget)
         return [w for w in found if w.focusPolicy() & Qt.FocusPolicy.TabFocus]
     layout = item.layout()
     if layout is None:
@@ -292,6 +296,40 @@ def _stops(item: QLayoutItem | None) -> list[QWidget]:
     for i in range(layout.count()):
         out += _stops(layout.itemAt(i))
     return out
+
+
+def tab_readable(label: QLabel) -> QLabel:
+    """Let Tab stop on the read-only line `label` of a form, so that a screen reader or a
+    magnifier reaches it as it reaches the fields round it; the arrows move in its text. The
+    facts of a link in the Properties (Between, Harnesses needed, Status, Lines, Shield) were
+    skipped by Tab: heard by nobody (A11Y3-02). A hidden (empty) line is no stop. Returns it."""
+    label.setTextInteractionFlags(
+        Qt.TextInteractionFlag.TextSelectableByMouse
+        | Qt.TextInteractionFlag.TextSelectableByKeyboard
+    )
+    label.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    return label
+
+
+def refill_rows(table: QTableWidget, rows: int) -> None:
+    """Make `table` ready to be filled again with `rows` rows: its old cells are cleared
+    first, so that a screen reader reads the new cells and row count. Items only set over the
+    old ones left Qt's accessibility cache with the cells and count of the fill before (the
+    Types table read an interface type's values after Section changed to Harness kinds,
+    A11Y3-03). The clear resets the model, so the current cell and the selected rows are put
+    back where they still are."""
+    picks = table.selectionModel()
+    current = (table.currentRow(), table.currentColumn())
+    chosen = [(i.row(), i.column()) for i in picks.selectedIndexes()]
+    table.clearContents()
+    table.setRowCount(rows)
+    model = table.model()
+    if 0 <= current[0] < rows:
+        here = model.index(current[0], max(current[1], 0))
+        picks.setCurrentIndex(here, QItemSelectionModel.SelectionFlag.NoUpdate)
+    for row, column in chosen:
+        if row < rows:
+            picks.select(model.index(row, column), QItemSelectionModel.SelectionFlag.Select)
 
 
 def follow_rows(form: QFormLayout) -> None:
@@ -321,6 +359,28 @@ def announce(widget: QWidget, text: str) -> None:
         event = QAccessibleAnnouncementEvent(widget, text)
         event.setPoliteness(QAccessible.AnnouncementPoliteness.Polite)
         QAccessible.updateAccessibility(event)
+
+
+_hushed = 0  # > 0: the status bar shows its messages without saying them (`status_hushed`)
+
+
+@contextmanager
+def status_hushed() -> Iterator[None]:
+    """Inside: a new status bar message is shown (and kept as its description) but not said
+    aloud, because what the person looks at says it already: the line of the Export or Project
+    report window, the error box of a failed Save, the pin face's own description (A11Y3-04,
+    A11Y3-05). Each was said twice, three times at Save."""
+    global _hushed
+    _hushed += 1
+    try:
+        yield
+    finally:
+        _hushed -= 1
+
+
+def status_said() -> bool:
+    """Whether a status bar message is said aloud now (False inside `status_hushed`)."""
+    return _hushed == 0
 
 
 def plural(n: int, word: str) -> str:
@@ -509,12 +569,17 @@ _HINT_SET = "hds_placeholder_hint_set"  # the description that `_follow_placehol
 
 
 class _PlaceholderHints(QObject):
-    """Follows the text of a line edit when it shows or gets the focus (when a screen reader
-    reads it): its placeholder may have been set after its text, which sends no signal."""
+    """Follows the text of a line edit when it shows, when it is drawn and when it gets the
+    focus: its placeholder may have been set after its text, and a text set with its signals
+    blocked (the Inspector filling its fields) sends no signal. Drawn: a filled field is
+    described right after its text is set, so that the change no longer comes with the focus,
+    which made a screen reader read each filled field twice (A11Y3-15); the focus stays a last
+    chance for a field that was not drawn since."""
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if isinstance(watched, QLineEdit) and event.type() in (
             QEvent.Type.Show,
+            QEvent.Type.Paint,
             QEvent.Type.FocusIn,
         ):
             _follow_placeholder(watched)
