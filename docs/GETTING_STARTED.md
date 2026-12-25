@@ -836,7 +836,7 @@ When a panel break, a bulkhead or a separation connector splits a link into two 
 harness-design-studio drc --project harnesses --release
 ```
 
-The command prints one row for each harness of the folder: its kind, revision, open errors and warnings, rules not checked, release blockers, mass, whether its outputs are current and how many test results are written in its plan (`12 of 40 written: "PASS" 11, "FAIL" 1`, counted from the `Result` cells you fill in on the sheet *Test*, with each text you wrote; the tool does not judge pass or fail). A plan of an older revision of the harness reads `(plan of rev A)` and is not counted. With `--release` it gives code `1` while any harness has a blocker. The last column, `Sub-Version`, is the latest version of the change register of each harness. See [The status table of a project](CLI.md#the-status-table-of-a-project).
+The command prints one row for each harness of the folder: its kind, revision, open errors and warnings, rules not checked, release blockers, mass, whether its outputs are current and how many test results are written in its plan (`12 of 40 written: "PASS" 11, "FAIL" 1`, counted from the `Result` cells you fill in on the sheet *Test*, with each text you wrote; the tool does not judge pass or fail). When your team sets its words for a passed and a failed test (**Design > Config and parts…**, file `plan.json`, key `plan.result_words`, for example `{"passed": ["PASS"], "failed": ["FAIL"]}`), each test counts by the first word of its result: `6 passed, 1 failed, 2 not written of 9`, here, on the System tab and in the project report. A plan of an older revision of the harness reads `(plan of rev A)` and is not counted. With `--release` it gives code `1` while any harness has a blocker. The last column, `Sub-Version`, is the latest version of the change register of each harness. See [The status table of a project](CLI.md#the-status-table-of-a-project).
 
 ### Export every harness of a folder
 
@@ -1027,7 +1027,7 @@ The Workbench writes one `.ods` file on all harnesses of the folder, the same ta
 
 - *Report*: one line per part (how many harnesses have release blockers, how many interfaces, the requirement trace, the planned interfaces that are done or open) and what each sheet holds;
 - *Status*: the rules, release blockers, outputs, test results, mass and your own harness fields of each harness (`drc --project`);
-- *Test results*: each *Result* text written in the plans of the harnesses, with its count (the tool counts, it does not judge), when a plan holds a written result;
+- *Test results*: each *Result* text written in the plans of the harnesses, with its count (the tool counts, it does not judge; with your team's words of `plan.json` `result_words`, the column *Counts as* says passed, failed or other for each text), when a plan holds a written result;
 - *Interfaces*, *Devices* and *Connections*: the interfaces between devices, the box pins and the connection list (`wires --project`);
 - *Mate* and *Chain test*: the safe-to-mate sheet of every box connector and the end-to-end tests of the nets through inline pairs (`wires --project`), with the cells for your values left empty;
 - *Parts*: the part numbers of all harnesses, added up from their WireViz bills of materials, with the harnesses, the harness kinds, *at least* when a cable has no length, and *Generic* (`wires --project --parts`; no spare factor);

@@ -365,7 +365,7 @@ def plan_edits(directory: Path, changes: Sequence[tuple[str, str | None]]) -> Co
         new = None if text is None else parse_value(text, check)
         if text is not None and (new is None or not check.check(new)):
             shown = "null" if new is None else show(new)
-            raise ConfigError(f"{name}.{key}: give {check.what}, not {shown}.")
+            raise ConfigError(f"{name}.{key}: give {check.what}, not {shown}.{check.wrong(new)}")
         old = _put(data[name], key, new)
         check_file(name, data[name])
         edits.append(ConfigEdit(name, key, old, new))

@@ -10,7 +10,10 @@ writes one by one, from the same modules, and adds nothing of its own:
   own field of the harnesses (roadmap R74);
 - *Test results*: each distinct *Result* text of the plan of each harness with its count (the
   plans next to the harnesses or in the folder of their last export), when a plan holds one;
-  the tool does not judge them (HF3-06);
+  the tool does not judge them (HF3-06), unless the team gives its words for a passed and a
+  failed test (`plan.json` `result_words`, roadmap R143): then the column *Plan* gives the
+  counts (`6 passed, 1 failed, 2 not written of 9`) and a column *Counts as* says what each text
+  counts as;
 - *Interfaces*, *Devices*, *Connections*, *Mate* and *Chain test*: the project file of `wires
   --project DIR` (`hds.interfaces`, the bench sheets of `hds.mate_sheet`);
 - *Parts*: the parts list of `wires --project DIR --parts FILE` (`hds.project_parts`, roadmap
@@ -64,6 +67,7 @@ FINDING_COLUMNS = ("Severity", "Code", "Target", "Message")
 FINDING_WIDTHS = (18.0, 26.0, 50.0, 180.0)
 RESULT_COLUMNS = ("Harness", "Plan", "Result text", "Rows")
 RESULT_WIDTHS = (40.0, 50.0, 140.0, 16.0)
+COUNTS_AS = ("Counts as", 22.0)  # the column of the team's words (R143), only when they are set
 NO_MODEL = "no model in common"
 
 # What each sheet holds, in the order of the file (the rows of *Report* under the summary).
@@ -158,7 +162,11 @@ class ProjectReport:
         out: list[Sheet] = [status_sheet(self.status, title)]
         results = result_rows(self.status)
         if results:
-            out.append(table_sheet(title, "Test results", RESULT_COLUMNS, results, RESULT_WIDTHS))
+            columns: tuple[str, ...] = RESULT_COLUMNS
+            widths: tuple[float, ...] = RESULT_WIDTHS
+            if len(results[0]) > len(columns):  # the team's words (R143)
+                columns, widths = (*columns, COUNTS_AS[0]), (*widths, COUNTS_AS[1])
+            out.append(table_sheet(title, "Test results", columns, results, widths))
         if self.interfaces is not None:
             connections, interfaces, devices = project_sheets(self.interfaces, title)
             out += [interfaces, devices, connections, *bench_sheets(self.interfaces, title)]
@@ -193,15 +201,20 @@ class ProjectReport:
 def result_rows(status: ProjectStatus) -> list[tuple[str, ...]]:
     """One row per harness and distinct *Result* text of its plan: the harness, the state of
     the plan (`written`, `plan changed since export`, ...), the text and how many test rows hold
-    it."""
+    it. When a plan is counted by the team's words (`plan.json` `result_words`, R143), every row
+    gets a fifth cell, what the text counts as (`passed`, `failed`, `other`), and the state of a
+    counted plan is its counts."""
+    tests = [(r.file, r.tests) for r in status.rows if r.tests is not None]
+    words = any(t.words is not None for _, t in tests)
     rows: list[tuple[str, ...]] = []
-    for r in status.rows:
-        t = r.tests
-        if t is None:
-            continue
+    for file, t in tests:
         for text, n in t.texts:
-            plan = f"{t.written} of {t.total} written" if t.counted else t.state
-            rows.append((r.file, plan, text, str(n)))
+            if t.counted:
+                plan = t.counts_text() or f"{t.written} of {t.total} written"
+            else:
+                plan = t.state
+            row: tuple[str, ...] = (file, plan, text, str(n))
+            rows.append((*row, t.kind(text)) if words else row)
     return rows
 
 
