@@ -14,8 +14,13 @@ writes one by one, from the same modules, and adds nothing of its own:
   failed test (`plan.json` `result_words`, roadmap R143): then the column *Plan* gives the
   counts (`6 passed, 1 failed, 2 not written of 9`) and a column *Counts as* says what each text
   counts as;
-- *Interfaces*, *Devices*, *Connections*, *Mate* and *Chain test*: the project file of `wires
-  --project DIR` (`hds.interfaces`, the bench sheets of `hds.mate_sheet`);
+- *To fill in*: the values still to fill in of the harnesses (`drc --project DIR --to-fill-in`,
+  `hds.open_values`, roadmap R157): the plan cells that read `to fill in`, grouped per harness,
+  sheet and heading, and the rules not checked for a missing value; a plain list that blocks
+  nothing and suggests no value;
+- *Interfaces*, *Devices*, *Connections*, *Mate*, *Chain test* and *Free pins*: the project file
+  of `wires --project DIR` (`hds.interfaces`, the bench sheets of `hds.mate_sheet`, the free pins
+  of each box connector of `hds.free_pins`, roadmap R154);
 - *Parts*: the parts list of `wires --project DIR --parts FILE` (`hds.project_parts`, roadmap
   R99): the WireViz BOM rows of all harnesses added up per part number, with *Generic*;
 - *Trace matrix*: the requirement trace matrix of `wires --project DIR --trace FILE`
@@ -47,9 +52,11 @@ from hds.block_verify import Verification, link_lines, verify
 from hds.blocks import FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
 from hds.connection_list import ProjectError, load_views
 from hds.files import atomic_write_bytes
-from hds.interfaces import Interfaces, bench_sheets, interfaces_of, project_sheets
+from hds.free_pins import free_pins_summary
+from hds.interfaces import Interfaces, bench_sheets, free_sheet, interfaces_of, project_sheets
 from hds.mate_sheet import chain_summary, mate_summary, unknown_mates
 from hds.ods import Sheet, table_sheet, tables_ods
+from hds.open_values import OpenValues, read_open_values
 from hds.project_parts import ProjectParts, parts_of
 from hds.project_status import ProjectError as StatusError
 from hds.project_status import ProjectStatus, read_status, status_sheet
@@ -74,6 +81,11 @@ NO_MODEL = "no model in common"
 SHEETS = (
     ("Status", "the rules, release blockers, outputs and mass of each harness (drc --project)"),
     ("Test results", "each Result text written in the plans, with its count (not judged)"),
+    (
+        "To fill in",
+        "the plan cells that read to fill in, per harness, sheet and heading, with where each is "
+        "filled in, and the rules not checked for a missing value (drc --project --to-fill-in)",
+    ),
     ("Interfaces", "the interfaces between devices, for systems engineers (wires --project)"),
     ("Devices", "the box pins of each device and the wire that reaches them, for AIT"),
     ("Connections", "the connection list: each box pin and the harness connectors on it"),
@@ -83,6 +95,11 @@ SHEETS = (
         "Expected to fill in",
     ),
     ("Chain test", "continuity and isolation tests of the nets through inline pairs"),
+    (
+        "Free pins",
+        "the pins of each box connector that no wire of any harness reaches, from the library "
+        "pin lists, with the harnesses on it (pins not known where the library does not say)",
+    ),
     ("Parts", "the WireViz BOM rows of all harnesses added up per part number, generic marked"),
     (
         "Trace matrix",
@@ -117,6 +134,7 @@ class ProjectReport:
     diagram: Diagram | None = None  # the block diagram, for the sheets of its own fields (R48)
     unknown_mates: tuple[str, ...] = ()  # mates_device that is no block: on no Mate (HF4-20)
     parts: ProjectParts | None = None  # the parts list of the project (R99)
+    open_values: OpenValues | None = None  # the values still to fill in (R157)
 
     @property
     def title(self) -> str:
@@ -134,6 +152,8 @@ class ProjectReport:
             ("Config folder", config),
             ("Harnesses", st.summary()),
         ]
+        if self.open_values is not None:
+            out.append(("To fill in", self.open_values.summary()))
         if self.interfaces is not None:
             i = self.interfaces
             unnamed = sum(1 for r in i.interfaces if r.interface is None)
@@ -146,6 +166,7 @@ class ProjectReport:
             out.append(("Mate", mate_summary(i.mate).removeprefix("Mate: ")))
             out += [("Mate", line) for line in self.unknown_mates]
             out.append(("Chain test", chain_summary(i.chain).removeprefix("Chain test: ")))
+            out.append(("Free pins", free_pins_summary(i.free).removeprefix("Free pins: ")))
         if self.parts is not None:
             out.append(("Parts", self.parts.summary()))
         if self.trace is not None:
@@ -171,9 +192,12 @@ class ProjectReport:
             if len(results[0]) > len(columns):  # the team's words (R143)
                 columns, widths = (*columns, COUNTS_AS[0]), (*widths, COUNTS_AS[1])
             out.append(table_sheet(title, "Test results", columns, results, widths))
+        if self.open_values is not None:
+            out.append(self.open_values.sheet(title))
         if self.interfaces is not None:
             connections, interfaces, devices = project_sheets(self.interfaces, title)
             out += [interfaces, devices, connections, *bench_sheets(self.interfaces, title)]
+            out.append(free_sheet(self.interfaces, title))
         if self.parts is not None:
             out.append(self.parts.sheet(title))
         if self.trace is not None:
@@ -295,7 +319,12 @@ def read_report(folder: str | Path) -> ProjectReport:
         parts = ["Interfaces", "Parts", "Requirements"]
         if blocks_path(root).is_file():
             parts.append("Block diagram")
-        return ProjectReport(root, status, missing=tuple((part, why) for part in parts))
+        return ProjectReport(
+            root,
+            status,
+            missing=tuple((part, why) for part in parts),
+            open_values=read_open_values(root),
+        )
     missing: list[tuple[str, str]] = []
     diagram, diagram_why = _diagram(root)
     verification, verify_why = _verification(diagram, diagram_why, views)
@@ -307,16 +336,18 @@ def read_report(folder: str | Path) -> ProjectReport:
     unknown: tuple[str, ...] = ()
     if diagram is not None:
         unknown = tuple(unknown_mates(root, views, {b.name for b in diagram.blocks}))
+    interfaces = interfaces_of(root, views)
     return ProjectReport(
         root,
         status,
-        interfaces_of(root, views),
+        interfaces,
         trace,
         verification,
         tuple(missing),
         diagram,
         unknown,
         parts_of(root, views),
+        read_open_values(root, views=views, mate=interfaces.mate),  # its Mate rows (CHK-01)
     )
 
 

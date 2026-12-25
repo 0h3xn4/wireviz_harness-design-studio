@@ -77,6 +77,7 @@ from __future__ import annotations
 
 from hds.ods.verify.base import (
     A4_LANDSCAPE,
+    B_END,
     BOM_PART_COLUMNS,
     BREAK_SHEETS,
     BUDGET_NOTE,
@@ -137,6 +138,7 @@ __all__ = [
     "MIMETYPE",
     "MM",
     "NOTE",
+    "B_END",
     "NOT_CONNECTED",
     "OPEN",
     "OPEN_SHEETS",

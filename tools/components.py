@@ -136,6 +136,13 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("project", ("hds.connection_list", "hds.project_status")),
     # the bench sheets of a folder (safe-to-mate, chain test): the connection list and its nets
     ("bench", ("hds.mate_sheet",)),
+    # the free pins of each box connector (R154): the connection list and the library pin lists
+    ("free", ("hds.free_pins",)),
+    # the values still to fill in of a folder (R157): the plan cells and the rules of each
+    # harness; the report reads it
+    ("to fill in", ("hds.open_values",)),
+    # every pin of a device and where it goes (R155): the connection list and the free pins
+    ("device pins", ("hds.device_pins",)),
     ("interfaces", ("hds.interfaces",)),  # the interfaces between devices: reads the project
     ("changes", ("hds.interface_changes",)),  # the interfaces of now against a Git revision
     # the harnesses of a project against its planned block diagram: reads the interfaces
@@ -659,6 +666,14 @@ IO: dict[str, tuple[str, str]] = {
         "`config/types.json` and the files of a project that use its names",
         "The Types window: added, changed, renamed and removed types, carried through the files",
     ),
+    "hds.gui.fill_count": (
+        "The harnesses read for the status of the System tab, the config folder",
+        "The count of the values to fill in for the head, counted in idle time (R157)",
+    ),
+    "hds.gui.device_pins_window": (
+        "The pins of a device (`hds.device_pins`), read again when it shows",
+        "Pins of OBC…: a filtered list; Enter opens the harness with the wire selected",
+    ),
     "hds.gui.device_window": (
         "A connector library folder, `config/library.json`, a device table (CSV, `.ods`), a KiCad "
         "netlist, the document",
@@ -1017,6 +1032,19 @@ IO: dict[str, tuple[str, str]] = {
     "hds.mate_sheet": (
         "The connection list and the nets of a folder (`ProjectNets`, matched inline pairs)",
         "The sheets Mate (safe-to-mate, Expected `to fill in`) and Chain test (across harnesses)",
+    ),
+    "hds.free_pins": (
+        "The connection list of a folder, the pin lists of the library devices, the blocks",
+        "The free pins of each box connector (spare, not connected, not known): `.ods`, JSON",
+    ),
+    "hds.device_pins": (
+        "The connection list of a folder, its free pins and the pin lists of the library",
+        "Every pin of a device: harness, wire, far end, or free (the window Pins of OBC…)",
+    ),
+    "hds.open_values": (
+        "A folder of `.yml` files, their sidecars, the config folder",
+        "The plan cells that read `to fill in` and the rules not checked for a missing value, "
+        "per harness, with where each is filled in: text, JSON, `.ods`, CSV",
     ),
     "hds.project_parts": (
         "A folder of `.yml` files (`HarnessView`, WireViz's BOM rows), `config/parts.json`",

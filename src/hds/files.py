@@ -5,6 +5,12 @@
 - `atomic_write`, `atomic_write_bytes`: write a temporary file in the same folder, then replace
   the file in one step. The old file stays as `<file>.bak` (one backup copy).
 - `write_pair`: the `.yml` and the `.meta.yaml` as one step (both or, after a failure, neither).
+- `write_files`: several files as one step (all or, after a failure, none), for a change that
+  runs through a project (a rename of a block and the sidecars that name it, CHK-B02).
+- `write_protected`, `WriteProtectedError`: a file that its mode marks as not writable (chmod
+  444, the read-only attribute of Windows) is never replaced, although Linux would let a
+  replace through a writable folder do it (CHK-B01).
+- `leading_comments`: the comment lines at the top of a file, which a rewrite keeps.
 - `FileLock`: the lock file `.<file>.lock` next to a file that a Workbench has open. A lock of a
   process that no longer runs on this computer is stale and is taken over.
 - `disk_state`: the content hash of files, to see a change on disk.
@@ -26,11 +32,13 @@ import errno
 import hashlib
 import os
 import platform
+import re
 import secrets
 import shutil
+import stat
 import sys
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -58,6 +66,60 @@ def check_new_file(path: Path) -> None:
         raise DeviceNameError(path)
 
 
+# ---- a file that is write-protected -------------------------------------------------------------
+class WriteProtectedError(PermissionError):
+    """An existing file that is write-protected (CHK-B01): it is not replaced. Its text says so
+    in plain words; `disk_message` gives the same."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = Path(path)
+        super().__init__(errno.EACCES, protected_message(self.path.name), str(self.path))
+
+    def __str__(self) -> str:
+        return protected_message(self.path.name)
+
+
+def protected_message(name: str) -> str:
+    return (
+        f"{name} is write-protected, so it was not changed. Make it writable if it may change "
+        "(its file properties, or chmod u+w), or choose another folder or file."
+    )
+
+
+def write_protected(path: Path) -> bool:
+    """True when `path` is a file that its mode marks as not writable for its owner (chmod 444,
+    the read-only attribute of Windows), or that this user may not write. On Linux `os.replace`
+    through a writable folder would replace such a file without a word; Windows refuses it. A
+    file that is not there is not write-protected."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    if not stat.S_ISREG(st.st_mode):
+        return False
+    return not st.st_mode & stat.S_IWUSR or not os.access(path, os.W_OK)
+
+
+def check_writable(path: Path) -> None:
+    """Raise `WriteProtectedError` when `path` is a file that is write-protected."""
+    if write_protected(path):
+        raise WriteProtectedError(path)
+
+
+def leading_comments(text: str) -> str:
+    """The comment lines at the top of a file (blank lines between them included), so that a
+    save keeps them. Empty when the file does not start with a comment."""
+    lines: list[str] = []
+    for line in text.splitlines():
+        if line.lstrip().startswith("#") or (lines and not line.strip()):
+            lines.append(line.rstrip())
+        else:
+            break
+    while lines and not lines[-1]:
+        lines.pop()
+    return "".join(f"{line}\n" for line in lines)
+
+
 # ---- writing ------------------------------------------------------------------------------------
 def backup_path(path: Path) -> Path:
     """`harness.yml` -> `harness.yml.bak` next to it."""
@@ -68,8 +130,22 @@ def atomic_write(path: Path, text: str, *, backup: bool = True) -> bool:
     """Write `text` (UTF-8, `\\n` line ends) to `path` through a temporary file in the same folder
     and `os.replace`. With `backup`, the old content stays in `<file>.bak`. A file that already
     holds `text` is not written again (its backup stays). Returns True when the file was
-    written. Raises `OSError`; the old file is then unchanged."""
-    return atomic_write_bytes(path, text.encode("utf-8"), backup=backup)
+    written. Raises `OSError` (`WriteProtectedError` for a file that is write-protected); the old
+    file is then unchanged. A file that holds `text` with `\r\n` line ends (written on Windows
+    or checked out by Git there) holds it too: only its line ends would change."""
+    data = text.encode("utf-8")
+    with contextlib.suppress(OSError):
+        if Path(path).is_file() and same_text(Path(path).read_bytes(), data):
+            return False
+    return atomic_write_bytes(path, data, backup=backup)
+
+
+def same_text(old: bytes | None, data: bytes | None) -> bool:
+    """True when the file content `old` holds the text `data` (`\n` line ends) already, also
+    with `\r\n` line ends: a save does not rewrite a file only for its line ends (CHK-B10)."""
+    if old is None or data is None:
+        return old is data
+    return old == data or (b"\r\n" in old and old.replace(b"\r\n", b"\n") == data)
 
 
 def atomic_write_bytes(path: Path, data: bytes, *, backup: bool = True) -> bool:
@@ -80,6 +156,7 @@ def atomic_write_bytes(path: Path, data: bytes, *, backup: bool = True) -> bool:
         if path.is_file() and path.read_bytes() == data:
             return False
     check_new_file(path)
+    check_writable(path)
     tmp = _temporary(path, data)
     try:
         _replace(tmp, path, backup)
@@ -134,9 +211,10 @@ def _replace(tmp: Path, path: Path, backup: bool) -> None:
 
 
 class PairError(OSError):
-    """A save of a file and its sidecar that failed at `path` (`write_pair`). `restored` is
-    True when the first file was put back as it was, False when that failed too (its old
-    content is then in `<file>.bak`), None when nothing had been replaced yet."""
+    """A save of a file and its sidecar (`write_pair`), or of several files (`write_files`),
+    that failed at `path`. `restored` is True when the files replaced before were put back as
+    they were, False when that failed too (their old content is then in `<file>.bak`), None
+    when nothing had been replaced yet."""
 
     def __init__(self, cause: OSError, path: Path, restored: bool | None) -> None:
         super().__init__(cause.errno, cause.strerror or str(cause) or type(cause).__name__)
@@ -155,14 +233,15 @@ def write_pair(first: Path, first_text: str, second: Path, second_text: str | No
     for path in (first, second) if second_text is not None else (first,):
         try:
             check_new_file(path)
-        except DeviceNameError as exc:
+            check_writable(path)
+        except OSError as exc:
             raise PairError(exc, path, None) from exc
     data1 = first_text.encode("utf-8")
     data2 = None if second_text is None else second_text.encode("utf-8")
     old1 = _read(first)
     old2 = _read(second)
-    change1 = old1 != data1
-    change2 = old2 != data2
+    change1 = not same_text(old1, data1)
+    change2 = not same_text(old2, data2)
     temps: list[Path] = []
     tmp1 = tmp2 = None
     try:
@@ -192,6 +271,55 @@ def write_pair(first: Path, first_text: str, second: Path, second_text: str | No
             with contextlib.suppress(OSError):
                 tmp.unlink()
     return change1 or change2
+
+
+def write_files(writes: Mapping[Path, str]) -> list[Path]:
+    """Write several files as one step (CHK-B02): each file is checked first (a new name that
+    Windows keeps for a device, a file that is write-protected), then every temporary file is
+    written; a failure there changes nothing. Then each file is replaced (its old content stays
+    in `<file>.bak`). When a replace fails, the files replaced before are put back as they were.
+    A file that holds its text already is not written. Raises `PairError` (its `path` is the
+    file that failed). Returns the files written, in the order given."""
+    items = [(Path(p), text.encode("utf-8")) for p, text in writes.items()]
+    for path, _ in items:
+        try:
+            check_new_file(path)
+            check_writable(path)
+        except OSError as exc:
+            raise PairError(exc, path, None) from exc
+    old = {path: _read(path) for path, _ in items}
+    todo = [(path, data) for path, data in items if not same_text(old[path], data)]
+    temps: dict[Path, Path] = {}
+    done: list[Path] = []
+    try:
+        for path, data in todo:
+            try:
+                temps[path] = _temporary(path, data)
+            except OSError as exc:
+                raise PairError(exc, path, None) from exc
+        for path, _ in todo:
+            try:
+                _replace(temps[path], path, True)
+            except OSError as exc:
+                back = [_put_back(p, old[p]) for p in reversed(done)]
+                raise PairError(exc, path, all(back) if done else None) from exc
+            done.append(path)
+    finally:
+        for tmp in temps.values():
+            with contextlib.suppress(OSError):
+                tmp.unlink()
+    return done
+
+
+def files_message(exc: PairError) -> str:
+    """A failed `write_files` in plain words: which file, why, and what is on the disk now."""
+    text = disk_message(exc, exc.path)
+    if exc.restored is False:
+        return (
+            f"{text} The files written before it could not all be put back: their old "
+            "content is in <file>.bak."
+        )
+    return f"{text} Nothing was changed."
 
 
 def _read(path: Path) -> bytes | None:
@@ -233,6 +361,8 @@ def disk_message(exc: OSError, path: Path, *, writing: bool = True) -> str:
     cause = exc.cause if isinstance(exc, PairError) else exc
     if isinstance(cause, DeviceNameError):
         return cause.strerror or device_name_message(cause.path.name)
+    if isinstance(cause, WriteProtectedError):
+        return protected_message(cause.path.name)
     code = exc.errno
     if isinstance(exc, PermissionError) or code in (errno.EACCES, errno.EPERM):
         return f"You have no permission to {verb} {name}. Choose another folder or file."
@@ -250,14 +380,47 @@ def disk_message(exc: OSError, path: Path, *, writing: bool = True) -> str:
     return f"The computer cannot {verb} {name}: {reason}."
 
 
+# errors of the disk, never of the content that was written
+_DISK_ERRNOS = (errno.EACCES, errno.EPERM, errno.EROFS, errno.ENOSPC)
+_TEMPORARY = re.compile(r"\.(.+)\.[0-9a-f]{8}\.tmp")
+
+
+def is_disk_error(exc: OSError) -> bool:
+    """True for an error of the disk (no permission, a read-only disk, a full disk)."""
+    return isinstance(exc, PermissionError) or exc.errno in _DISK_ERRNOS
+
+
+def output_message(exc: OSError, folder: Path) -> str:
+    """CHK-B09: an output that could not be written into `folder`, in plain words: a folder
+    that takes no file is named as the folder, a temporary file (`.<name>.<hex>.tmp`) as the
+    file it was for. Never the errno text of a hidden file."""
+    folder = Path(folder)
+    if isinstance(exc, WriteProtectedError):
+        return protected_message(exc.path.name)
+    if not is_disk_error(exc) and not exc.filename:  # names no file: its own words
+        return str(exc) or type(exc).__name__
+    closed = not os.access(folder, os.W_OK | os.X_OK)
+    if closed and is_disk_error(exc) and exc.errno != errno.ENOSPC:
+        return (
+            f"You have no permission to write in the folder {folder}. Choose another output "
+            "folder. Nothing in it was changed."
+        )
+    name = Path(str(exc.filename)).name if exc.filename else ""
+    match = _TEMPORARY.fullmatch(name)
+    real = match.group(1) if match else name
+    return disk_message(exc, folder / real if real else folder)
+
+
 # ---- a change on disk ---------------------------------------------------------------------------
 def can_write(path: Path, *others: Path) -> bool:
     """True when a save can replace `path` (and each of `others` that exists): the folder takes
-    new files (the temporary file and the `.bak` copy) and no file is read-only."""
+    new files (the temporary file and the `.bak` copy) and no file is read-only
+    (`write_protected`)."""
     folder = path.parent if str(path.parent) else Path(".")
     if not os.access(folder, os.W_OK | os.X_OK):
         return False
-    return all(not p.exists() or os.access(p, os.W_OK) for p in (path, *others))
+    files = (path, *others)
+    return all(not p.exists() or (os.access(p, os.W_OK) and not write_protected(p)) for p in files)
 
 
 def disk_state(paths: Iterable[Path]) -> tuple[str | None, ...]:

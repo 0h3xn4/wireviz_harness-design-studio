@@ -308,7 +308,7 @@ def test_the_ods_holds_connections_interfaces_and_devices_the_same_each_time(
     second = write_project(read_interfaces(project), tmp_path / "b.ods").read_bytes()
     assert first == second
     got = sheets(first)
-    assert list(got) == ["Connections", "Interfaces", "Devices", "Mate", "Chain test"]
+    assert list(got) == ["Connections", "Interfaces", "Devices", "Mate", "Chain test", "Free pins"]
     assert got["Interfaces"][0] == list(INTERFACE_COLUMNS)
     assert got["Interfaces"][3] == ["OBC", "J5", "PCDU", "J1", "28V power", "W001.yml", "1"]
     assert got["Interfaces"][5] == ["OBC", "J6", INLINE, "X4", "HK_UART", "W002.yml", "1"]

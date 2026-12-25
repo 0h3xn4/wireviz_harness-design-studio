@@ -122,6 +122,8 @@ class InspectorBase(QWidget):
     diagram_requested = Signal(list)  # Show in block diagram: the interface ids to select
     connector_renamed = Signal(str, str)  # a connector got a new name: old, new (R43)
     canvas_requested = Signal()  # Esc in a field: back to the canvas (R109)
+    # a field began or stopped holding a refused text: the window title marks it unsaved (R158)
+    refusals_changed = Signal()
 
     def __init__(
         self,
@@ -170,6 +172,7 @@ class InspectorBase(QWidget):
         # items are shown, as the System tab keeps a refused value (HF8-30, D6)
         self.refused: dict[str, tuple[str, str]] = {}
         self._refused_owner: tuple[str, tuple[tuple[str, ...], ...]] = ("", ())
+        self._said_refusals: frozenset[str] = frozenset()  # as `refusals_changed` last said
         self._keys = _FieldKeys(self)
         self.setObjectName("inspector")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -533,6 +536,15 @@ class InspectorBase(QWidget):
         if owner != self._refused_owner:
             self.refused = {}
         self._refused_owner = owner
+        self._say_refusals()
+
+    def _say_refusals(self) -> None:
+        """Send `refusals_changed` when the fields that hold a refused text changed, so that the
+        window title shows the `*` of unsaved work while one is held (R158, HF9-13 rest)."""
+        keys = frozenset(self.refused)
+        if keys != self._said_refusals:
+            self._said_refusals = keys
+            self.refusals_changed.emit()
 
     def _mark(self, key: str, editor: QLineEdit | QComboBox | QCheckBox) -> None:
         """Frame the text field of `key` red, with a warning sign and the reason in its tooltip
@@ -643,6 +655,7 @@ class InspectorBase(QWidget):
         if values == {text}:
             if self.refused.pop(key, None) is not None:  # the value of the file again
                 self._mark(key, editor)
+                self._say_refusals()
             return True
         return self.set_value(key, text)
 
@@ -720,6 +733,7 @@ class InspectorBase(QWidget):
             elif held is not None:
                 self.refused[key] = held
             self.refresh()
+        self._say_refusals()
         return result
 
     def _report_rename(

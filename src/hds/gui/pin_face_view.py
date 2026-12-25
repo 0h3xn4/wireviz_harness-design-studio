@@ -76,7 +76,7 @@ from PySide6.QtWidgets import (
 
 from hds.gui import recent
 from hds.gui import strings as S
-from hds.gui.a11y import status_hushed
+from hds.gui.a11y import say_description, status_hushed
 from hds.gui.commands import DocStore, pin_id, split_id
 from hds.gui.lookup import auto_role
 from hds.gui.theme import current_theme, mark
@@ -295,11 +295,13 @@ class PinFaceView(QWidget):
         return S.FACE_FOCUS_AT.format(tip=tip, at=at, of=len(order))
 
     def _describe(self) -> None:
-        """The side and the title; with a focus ring, the pin as its tooltip says it too."""
+        """The side and the title; with a focus ring, the pin as its tooltip says it too. On
+        Windows a new pin is also announced while the face has the focus (A11YWIN-02: the
+        arrows were silent with NVDA; the status bar stays hushed, A11Y3-05)."""
         if self.current is None:
-            self.setAccessibleDescription(self.description)
+            say_description(self, self.description)
         else:
-            self.setAccessibleDescription(f"{self.description}. {self.status_text()}")
+            say_description(self, f"{self.description}. {self.status_text()}")
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt name)
         key = event.key()

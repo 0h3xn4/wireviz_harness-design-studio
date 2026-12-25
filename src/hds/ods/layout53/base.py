@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from hds.adapter import ConnectorView, HarnessView, WireView
-from hds.ods.fit import height_mm
+from hds.ods.fit import CELL_PAD_MM, height_mm
 from hds.ods.odf import Cell, Style, column, sheet_ref
 from hds.ods.plan import (
     PAGE_WIDTH_MM,
@@ -82,17 +82,19 @@ TITLE = Style(bold=True, size_pt=14)
 BIG = Style(bold=True, size_pt=20, align="center", wrap=True)  # a long title wraps (VIS4-11)
 BIG_FILL = Style(bold=True, size_pt=20, align="center", background=_AMBER, wrap=True)
 CENTRE = Style(align="center", wrap=True)
-HEAD = Style(bold=True, background=_BLUE, border=True, wrap=True)
+# the bordered cells keep CELL_PAD_MM from their borders: `1|Red (RD)` read as `1Red` (CHK-C04)
+_PAD = CELL_PAD_MM
+HEAD = Style(bold=True, background=_BLUE, border=True, wrap=True, padding_mm=_PAD)
 BOLD = Style(bold=True)
-GREY = Style(background=_GREY, border=True)
-TYPED = Style(colour=_RED, background=_LIGHT, border=True)
-FILL = Style(background=_AMBER, border=True)
-YELLOW = Style(background=_YELLOW, border=True)
-BOX = Style(border=True)
+GREY = Style(background=_GREY, border=True, padding_mm=_PAD)
+TYPED = Style(colour=_RED, background=_LIGHT, border=True, padding_mm=_PAD)
+FILL = Style(background=_AMBER, border=True, padding_mm=_PAD)
+YELLOW = Style(background=_YELLOW, border=True, padding_mm=_PAD)
+BOX = Style(border=True, padding_mm=_PAD)
 RED_BOLD = Style(bold=True, colour=_RED)
-REGISTER_HEAD = Style(bold=True, background=_REGISTER, border=True)
+REGISTER_HEAD = Style(bold=True, background=_REGISTER, border=True, padding_mm=_PAD)
 WRAP = Style(wrap=True)
-WRAP_BOX = Style(border=True, wrap=True)
+WRAP_BOX = Style(border=True, wrap=True, padding_mm=_PAD)
 LEFT = Style(align="start")
 NOTE = Style(italic=True)
 

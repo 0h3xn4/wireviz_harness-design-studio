@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls, refill_rows, status_hushed
+from hds.gui.a11y import field_help, name_controls, refill_rows, status_hushed
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label
 from hds.gui.icons import icon
@@ -207,11 +207,13 @@ class ProjectExportDialog(Dialog):
         self._timer.timeout.connect(lambda: self.refresh())
         self.box.addWidget(note_label(S.PEXP_TEXT))
         self.folder = _FolderRow(S.PEXP_FOLDER)
+        field_help(self.folder.edit, S.PEXP_FOLDER_HELP)  # the intro is one sentence (A11YWIN-03)
         self.box.addWidget(self.folder)
         self.folder.edit.textChanged.connect(lambda _t: self._folder_changed())
         self.table = QTableWidget(0, 4)
         self.table.setObjectName("project_export_table")
         self.table.setAccessibleName(S.PEXP_TITLE)
+        field_help(self.table, S.PEXP_TABLE_HELP)
         self.table.setHorizontalHeaderLabels(list(S.PEXP_COLUMNS))
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)

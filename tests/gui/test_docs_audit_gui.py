@@ -42,8 +42,10 @@ def test_a_paste_that_sets_the_length_of_a_cable_says_so(qtbot: Any, store: DocS
 # ---- DOCS-22, DOCS-64: window texts -----------------------------------------------------------
 def test_the_export_text_says_what_export_does() -> None:
     assert not S.EXPORT_TEXT.startswith("Writes the .yml")
-    assert "The harness is saved first and exported from its file" in S.EXPORT_TEXT
-    assert "harness.yml" in S.EXPORT_TEXT
+    assert S.EXPORT_TEXT.startswith("Saves the harness")
+    # the details are the help of the folder field: NVDA reads the intro again (A11YWIN-03)
+    assert "The harness is saved first and exported from its file" in S.EXPORT_FOLDER_HELP
+    assert "harness.yml" in S.EXPORT_FOLDER_HELP
 
 
 def test_the_new_harness_note_is_about_no_tick() -> None:

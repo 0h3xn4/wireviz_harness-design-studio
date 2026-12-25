@@ -23,6 +23,7 @@ from hds.library.reading import (
     check_new_entry,
     device_connector_name,
     entry_hash,
+    entry_sections,
     find_device,
     load_library,
     prefix_of,
@@ -106,6 +107,7 @@ def add_device(
                 mates_connector=c,
                 library=e.name,
                 library_hash=entry_hash(e),
+                library_sections=entry_sections(e),
             )
             doc.insert_connector_as(
                 name, e.attrs, connector_meta=meta, pin_meta=e.pin_meta, base=e.file.parent

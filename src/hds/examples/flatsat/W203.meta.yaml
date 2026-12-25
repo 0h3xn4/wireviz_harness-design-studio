@@ -12,6 +12,12 @@ connectors:
     mates_connector: J2
     library: BOB:J2
     library_hash: 033c65c4b41a4ca6
+    library_sections:
+      part: b582dce5
+      fields: 3ec4983a
+      pins: c1a9f25c
+      pin 1: 6235bfef
+      pin 3: 5ca31b6a
     interface: Battery line
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
@@ -35,6 +41,12 @@ connectors:
     mates_connector: J8
     library: PCDU:J8
     library_hash: f7f79385b257904b
+    library_sections:
+      part: b582dce5
+      fields: 1c636b90
+      pins: c1a9f25c
+      pin 1: cb1399c2
+      pin 3: 1ce78959
     interface: Battery line
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'

@@ -78,12 +78,15 @@ windows of the menus (`hds.gui.dialog_commands`) and the actions, menus and tool
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QShowEvent
 from PySide6.QtWidgets import QGraphicsView, QLabel, QSplitter, QStackedWidget, QWidget
 
+from hds.connection_list import ViewCache
+from hds.device_pins import ProjectPinsCache
 from hds.git_author import last_author
 from hds.gui import strings as S
 from hds.gui import untitled, window_base
@@ -155,6 +158,8 @@ class MainWindow(WindowActions):
         # the text of the last Copy and the places of its blocks: Paste puts the new blocks
         # near them
         self._copied = None
+        self._pin_views = ViewCache()  # Go to… device pins (R155): read again only when changed
+        self._pin_cache = ProjectPinsCache()
         self.autosave_timer = QTimer(self)
         self.autosave_timer.setSingleShot(True)
         self.autosave_timer.setInterval(AUTOSAVE_MS)
@@ -242,6 +247,8 @@ class MainWindow(WindowActions):
         card.remove_requested.connect(self.remove_recent)
         card.clear_requested.connect(self.recent.clear)
         self.system.open_harness_requested.connect(self.open_file)
+        # a row of Pins of OBC… (R155): the harness with the wire of the pin selected
+        self.system.show_in_harness_requested.connect(self.show_in_harness)
         self.system.new_harness_requested.connect(self.new_harness_from_links)
         self.system.implement_requested.connect(self.implement_interfaces)
         self.system.types_written.connect(self.types_written)
@@ -259,6 +266,9 @@ class MainWindow(WindowActions):
         self.recent.changed.connect(self._update_recent)
         self.store.changed.connect(self._update_state)
         self.store.changed.connect(self._start_autosave)
+        # a step is on the stack only after `changed`: a title edit of a new harness counts
+        # once it is (CHK-B13)
+        self.store.undo_stack.indexChanged.connect(self._step_done)
         self.store.path_changed.connect(self._update_title)
         self.store.message.connect(self.show_message)
         self.store.changed.connect(self._edited)
@@ -267,6 +277,7 @@ class MainWindow(WindowActions):
         self.inspector.diagram_requested.connect(self.show_in_block_diagram)
         self.inspector.connector_renamed.connect(self.connector_renamed)
         self.inspector.canvas_requested.connect(self.focus_work)  # Esc in a field (R109)
+        self.inspector.refusals_changed.connect(self._update_title)  # R158
         self.canvas.inspector_requested.connect(self.focus_inspector)  # Enter on the canvas
         self.store.path_changed.connect(self._tell_system)
         self.store.changed.connect(self._update_block_action)
@@ -300,7 +311,12 @@ class MainWindow(WindowActions):
         self._update_title()
         self._update_block_action()
         self.menuBar().setAccessibleName(S.MENU_BAR)
-        self.inspector.setAccessibleName(S.INSPECTOR_NAME)  # also of its scroll area (HF7-25)
+        if sys.platform == "win32":
+            # NVDA says each new ancestor of the focus: a named panel round the named area was
+            # "Inspector, grouping. Inspector, grouping" (A11YWIN-05); the area alone is named
+            self.inspector.scroll_area.setAccessibleName(S.INSPECTOR_NAME)
+        else:
+            self.inspector.setAccessibleName(S.INSPECTOR_NAME)  # also of its area (HF7-25)
         name_controls(self)
 
     # ---- the fields of the status bar (POL-06) --------------------------------------------------
@@ -421,9 +437,18 @@ class MainWindow(WindowActions):
         # the Properties of the diagram take the place of the Inspector of the harness; the
         # start card needs no Inspector (a calm home screen)
         current = self.tabs.currentWidget()
-        self.inspector.setVisible(
-            current is not self.system and not (empty and current is self.harness_page)
-        )
+        shown = current is not self.system and not (empty and current is self.harness_page)
+        held = self.focusWidget()
+        if (
+            not shown
+            and current is not None
+            and held is not None
+            and self.inspector.isAncestorOf(held)
+        ):
+            # the focus goes straight to the tab that shows, not first through the hidden panel
+            # and the next widget of the chain (A11Y3 O1, R158: a magnifier jumped to 0,0)
+            self.go_to_tab(current)
+        self.inspector.setVisible(shown)
         self._fit_tools_to_tab()
         self._update_status_fields()
         # the Diagram menu only with a project on the System tab (an empty window stays small:
@@ -438,6 +463,9 @@ class MainWindow(WindowActions):
 
     def _update_title(self) -> None:
         title = self.store.title()
+        if self.store.is_saved and self.inspector.held_refusals():
+            # a typed value that the file did not take is unsaved work too (R158, HF9-13 rest)
+            title = S.UNSAVED_SUFFIX.format(name=title)
         path = self.store.path
         self.file_label.setText(title)
         tip = str(path) if path else S.NOT_SAVED_YET

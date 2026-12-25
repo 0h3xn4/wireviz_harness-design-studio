@@ -56,7 +56,7 @@ from PySide6.QtWidgets import (
 from hds.drc.parts import wireviz_part
 from hds.example_copy import Example, ExampleError, copy_example, list_examples
 from hds.gui import strings as S
-from hds.gui.a11y import announce, status_hushed
+from hds.gui.a11y import announce, field_help, status_hushed
 from hds.gui.commands import DocStore, wire_id
 from hds.gui.dialogs import (
     Dialog,
@@ -604,7 +604,10 @@ class ConnectPinsDialog(Dialog):
         self.to_pins = QLineEdit()
         for edit in (self.from_pins, self.to_pins):
             edit.setPlaceholderText(S.PIN_LIST_PLACEHOLDER)
+            field_help(edit, S.PINS_COUNT_HELP)  # the intro is one sentence (A11YWIN-03)
         self.wires.setPlaceholderText(S.WIRES_PLACEHOLDER)
+        field_help(self.wires, S.WIRES_HELP)
+        field_help(self.cable, S.CABLE_HELP)
         line = self.cable.lineEdit()
         if line is not None:
             line.setPlaceholderText(S.CABLE_PLACEHOLDER)

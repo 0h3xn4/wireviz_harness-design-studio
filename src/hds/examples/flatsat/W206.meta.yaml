@@ -12,6 +12,19 @@ connectors:
     mates_connector: J1
     library: JTAG-PROBE
     library_hash: 04cd9e17fae39543
+    library_sections:
+      part: 9c123bf3
+      fields: 77db8e40
+      pins: e82855a2
+      pin 1: 6d334028
+      pin 2: 7df6aa8c
+      pin 3: 69ee3bfe
+      pin 4: e00a7387
+      pin 5: 69ee3bfe
+      pin 6: 8df554b0
+      pin 8: d8abfb2e
+      pin 9: 69ee3bfe
+      pin 10: e75e98b8
     interface: JTAG debug
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
@@ -39,6 +52,17 @@ connectors:
     mates_connector: DBG
     library: OBC:DBG
     library_hash: 972198e2cd42f4a2
+    library_sections:
+      part: 699dd146
+      fields: 8bfc0e6d
+      pins: 332bc3b2
+      pin 1: e5fe4dda
+      pin 2: 4d8a2f82
+      pin 3: 3602c64c
+      pin 4: f9ada5db
+      pin 5: fd0daf7a
+      pin 6: d1131bba
+      pin 8: 69ee3bfe
     interface: JTAG debug
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'

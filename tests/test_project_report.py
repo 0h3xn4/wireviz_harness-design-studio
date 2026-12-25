@@ -87,13 +87,14 @@ def test_the_report_of_a_plain_project_holds_status_and_interfaces(
     assert _files(plain) == before  # nothing is written next to the harnesses
     got = sheets(out.read_bytes())
     assert list(got) == [
-        "Report", "Status", "Interfaces", "Devices", "Connections", "Mate", "Chain test", "Parts",
+        "Report", "Status", "To fill in", "Interfaces", "Devices", "Connections", "Mate",
+        "Chain test", "Free pins", "Parts",
     ]  # fmt: skip
     # each sheet is the one that the command writes
     status = sheets(status_ods(read_status(plain)))
     assert got["Status"] == status["Status"]
     project = sheets(project_ods(read_interfaces(plain)))
-    for name in ("Interfaces", "Devices", "Connections", "Mate", "Chain test"):
+    for name in ("Interfaces", "Devices", "Connections", "Mate", "Chain test", "Free pins"):
         assert got[name] == project[name], name
     lines = _report(got["Report"])
     assert lines["Folder"] == "plain"
@@ -125,11 +126,13 @@ def test_the_report_adds_the_trace_matrix_and_the_diagram_check(full: Path, tmp_
     assert list(got) == [
         "Report",
         "Status",
+        "To fill in",
         "Interfaces",
         "Devices",
         "Connections",
         "Mate",
         "Chain test",
+        "Free pins",
         "Parts",
         "Trace matrix",
         "Planned interfaces",
@@ -183,7 +186,8 @@ def test_a_harness_that_cannot_be_read_leaves_the_project_sheets_out(
     (full / "W005.yml").write_text("connectors: [this is not a mapping\n", encoding="utf-8")
     report = read_report(full)
     got = sheets(report.ods())
-    assert list(got) == ["Report", "Status"]
+    assert list(got) == ["Report", "Status", "To fill in"]  # the others still listed (R157)
+    assert any(r[0] == "W005.yml" and r[2].startswith("cannot be read") for r in got["To fill in"])
     status = {r[0]: r for r in got["Status"][1:]}
     # the problem in its column; the empty cells after it are written too (VIS6-17)
     assert any(c.startswith("cannot be read") for c in status["W005.yml"])

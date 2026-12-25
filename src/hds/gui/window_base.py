@@ -30,11 +30,9 @@ from typing import Any
 from PySide6.QtCore import QEvent, QRect, QRectF, QSize, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
-    QKeySequence,
     QPainter,
     QPaintEvent,
     QResizeEvent,
-    QShortcut,
     QUndoStack,
 )
 from PySide6.QtWidgets import (
@@ -55,12 +53,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.connection_list import ViewCache
+from hds.device_pins import ProjectPinsCache
 from hds.files import FileLock
 from hds.gui import strings as S
 from hds.gui.a11y import announce, name_controls, status_hushed, status_said, text_changed
 from hds.gui.block_editor import BlockEditor
 from hds.gui.commands import DocStore
-from hds.gui.dialogs import Dialog, MessageBox, config_line
+from hds.gui.dialogs import Dialog, MessageBox, config_line, undo_keys
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.inspector import Inspector
 from hds.gui.lookup import FilterOption, filter_options
@@ -286,6 +286,8 @@ class WindowBase(QMainWindow):
     _shown: bool  # the first show gives the focus to the start card
     # the text of the last Copy and the places of its blocks: Paste puts the new blocks near them
     _copied: tuple[str, list[QRectF]] | None
+    _pin_views: ViewCache  # the harnesses of the Go to… folder for its device pins (R155)
+    _pin_cache: ProjectPinsCache
     autosave_timer: QTimer
     untitled: UntitledAutosave  # the copy of work without a file name
     canvas: HarnessCanvas
@@ -451,12 +453,7 @@ class WindowBase(QMainWindow):
         redo the harness, as in the main window: the keys of the main window do not reach
         another window. Always the harness, also while the System tab shows the diagram."""
         stack = self.store.undo_stack
-        for standard, slot in (
-            (QKeySequence.StandardKey.Undo, lambda: self.undo_on(stack)),
-            (QKeySequence.StandardKey.Redo, lambda: self.redo_on(stack)),
-        ):
-            for sequence in QKeySequence.keyBindings(standard):
-                QShortcut(sequence, dialog, slot)
+        undo_keys(dialog, lambda: self.undo_on(stack), lambda: self.redo_on(stack))
 
     # ---- dialogs ----------------------------------------------------------------------------
     def _dialog(self, key: str, make: Callable[[], Dialog]) -> Dialog:

@@ -131,9 +131,10 @@ def library_update(args: argparse.Namespace, lib: Library) -> int:
     names a library entry) takes the version of the library entry that its sidecar `library`
     names (rule library-drift); says what differed and writes the files once. A connector that
     was changed in the harness since the add needs `--force` (`ChangedHere`: exit 1, the list
-    of what it would overwrite, nothing written). All or nothing: when one connector cannot be
-    updated, no file is written (HF3-25)."""
-    from hds.library import LibraryError, update_entry
+    of what it would overwrite, nothing written). With `--merge` each connector takes only the
+    lines that changed in the library and keeps those changed here (R147, `merge_entry`). All
+    or nothing: when one connector cannot be updated, no file is written (HF3-25)."""
+    from hds.library import LibraryError, merge_entry, update_entry
     from hds.yaml_writer import HarnessDoc
 
     if args.action == "used":
@@ -144,6 +145,8 @@ def library_update(args: argparse.Namespace, lib: Library) -> int:
     doc = HarnessDoc.load(yml)
     if args.all and args.connector:
         raise UsageError("give the connectors or --all, not both.")
+    if args.merge and args.force:
+        raise UsageError("give --merge (keep the lines changed here) or --force, not both.")
     if args.all:
         cids = [c for c in doc.connectors if doc.meta.connector(c).library]
         if not cids:
@@ -152,7 +155,9 @@ def library_update(args: argparse.Namespace, lib: Library) -> int:
         cids = list(dict.fromkeys(args.connector))
     else:
         raise UsageError("give a connector (or several), or --all.")
+    before = (doc.to_yaml(), doc.to_meta())
     taken_all: list[tuple[str, str, list[str]]] = []
+    kept_all: dict[str, list[str]] = {}
     for cid in cids:
         if cid not in doc.connectors:
             raise LibraryError(f"{yml.name} has no connector {cid}.")
@@ -162,15 +167,25 @@ def library_update(args: argparse.Namespace, lib: Library) -> int:
                 f"{cid} names no library entry (sidecar connectors.{cid}.library); add the "
                 "connector from the library, or write the entry name into the sidecar."
             )
-        taken_all.append((cid, name, update_entry(doc, cid, lib.find(name), force=args.force)))
+        if args.merge:
+            taken, kept_all[cid] = merge_entry(doc, cid, lib.find(name))
+        else:
+            taken = update_entry(doc, cid, lib.find(name), force=args.force)
+        taken_all.append((cid, name, taken))
     for cid, name, taken in taken_all:
-        if not taken:
+        kept = kept_all.get(cid, [])
+        if not taken and not kept:
             _out(f"{cid} matches the library entry {name}; nothing to update")
             continue
-        _out(f"updated {cid} from the library entry {name}:")
-        for line in taken:
-            _out(f"  {line}")
-    if not any(taken for _, _, taken in taken_all):
+        if taken:
+            _out(f"updated {cid} from the library entry {name}:")
+            for line in taken:
+                _out(f"  {line}")
+        if kept:
+            _out(f"kept the lines of {cid} that were changed here:")
+            for line in kept:
+                _out(f"  {line}")
+    if (doc.to_yaml(), doc.to_meta()) == before:  # a merge that took nothing records nothing new
         return OK
     for p in [*doc.save(yml), *doc.copied]:
         if p is not None:
@@ -461,6 +476,13 @@ def add_library_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser])
         help="take the library version also when the connector was changed in the harness "
         "since the add (sidecar library_hash); without it the update lists what it would "
         "overwrite and changes nothing",
+    )
+    q.add_argument(
+        "--merge",
+        action="store_true",
+        help="take only the lines that changed in the library since the add and keep the lines "
+        "changed in the harness (also where both sides changed); needs the sidecar "
+        "library_sections, which an add or update since 6.38 writes",
     )
     q = acts.add_parser(
         "used", help="list the harnesses of a project that use a library entry, with their state"

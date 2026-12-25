@@ -24,6 +24,9 @@ SIZE_MM = 10 * 25.4 / 72  # 10 pt
 FIRST_LINE_MM = 4.52  # the height of a row of one line of 10 pt text
 NEXT_LINE_MM = 3.95  # each further line
 PADDING_MM = 1.5  # the room a cell keeps from its borders, left and right together
+# mm of room that the bordered cells of the plan and the reports keep, left and right each, on
+# top of `PADDING_MM` (the text sat on the grid line: VIS7-16, CHK-C04)
+CELL_PAD_MM = 1.0
 SLACK = 1.06  # a text is taken as this much wider than its widths add up to
 BOLD = 1.08  # bold characters are about this much wider
 _WIDE = 1000

@@ -56,7 +56,7 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import field_help, name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id, split_id
 from hds.gui.device_window_base import (
     ITEM,
@@ -121,6 +121,7 @@ class DeviceWindow(Dialog):
         self.box.addWidget(self.folder)
         self.device_list = _tree(S.DEVICE_COLUMNS, S.DEVICE_LIST)
         self.connectors = _tree(S.DEVICE_CONNECTOR_COLUMNS, S.DEVICE_CONNECTORS)
+        field_help(self.connectors, S.DEVICE_CONNECTORS_HELP)  # the intro is short (A11YWIN-03)
         lists = QHBoxLayout()  # the devices at the left of the connectors of the selected one
         lists.setSpacing(current_theme().space(8))
         lists.addWidget(self.device_list, 1)

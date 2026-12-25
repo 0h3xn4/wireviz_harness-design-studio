@@ -11,6 +11,13 @@ connectors:
     mates_connector: J2
     library: OBC:J2
     library_hash: 279aefb4a675709f
+    library_sections:
+      part: fb9da1cc
+      fields: 201bead2
+      pins: e676933d
+      pin 2: dd502557
+      pin 3: 69ee3bfe
+      pin 7: e140cd97
     interface: CAN bus
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'
@@ -34,6 +41,13 @@ connectors:
     mates_connector: J5
     library: PCDU:J5
     library_hash: 8521dcf32bca6d16
+    library_sections:
+      part: 40e43361
+      fields: cbb023b0
+      pins: e676933d
+      pin 2: f8bf0ebe
+      pin 3: 69ee3bfe
+      pin 7: ba94a518
     interface: CAN bus
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
@@ -56,6 +70,13 @@ connectors:
     mates_connector: J6
     library: PCDU:J6
     library_hash: 317504f2ae4571cb
+    library_sections:
+      part: eb19712a
+      fields: 02e54321
+      pins: e676933d
+      pin 2: dc3be3ce
+      pin 3: 69ee3bfe
+      pin 7: 02a946ca
     interface: CAN bus
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
@@ -78,6 +99,13 @@ connectors:
     mates_connector: J2
     library: ADCS:J2
     library_hash: 0d508e3218bd9e6f
+    library_sections:
+      part: fb9da1cc
+      fields: 492d52fb
+      pins: e676933d
+      pin 2: e6d5edb4
+      pin 3: 69ee3bfe
+      pin 7: 5d0086b9
     interface: CAN bus
     icd_doc: ICD-FS-ADCS (EXAMPLE)
     icd_version: '3'

@@ -263,6 +263,48 @@ def box_pin_lists(folder: str | Path) -> dict[tuple[str, str], BoxPins]:
     return out
 
 
+ONLY_WIRED = "only the wired pins are listed"  # the head of the Far end of a `pins not known` row
+
+
+def pins_not_known(
+    box_connector: str,
+    device: str,
+    box: BoxPins | None,
+    wired: Collection[str],
+    known: bool,
+    problem: str = "",
+    wires: str = "this harness connector wires",
+) -> str:
+    """Why the pins of a box connector are not known ("" when they are): no `mates_connector`,
+    a library device file that cannot be read (`problem`), no library at all (`known` False), no
+    such device or connector, only the placeholder pin of a port made on a block, or a pin of
+    `wired` that the list does not have (`wires` says who wires it). The *Mate* sheet (R144) and
+    the free pins (`hds.free_pins`, R154) say it; neither guesses the pins (rule 5)."""
+    if not box_connector:
+        return "the sidecar gives no mates_connector"
+    if box is None and problem:
+        return f"the library device {device} cannot be read: {problem}"
+    if box is None and not known:
+        return (
+            "the project has no connector library (config/library.json) that gives the pins of "
+            "the box connector"
+        )
+    if box is None:
+        return f"no library device {device} with the connector {box_connector} gives its pins"
+    if box.placeholder:
+        return (
+            f"{box_connector} of the library device {device} has only the placeholder pin 1 of a "
+            "port made on a block"
+        )
+    extra = sorted(set(wired) - set(box.pins), key=natural_key)
+    if extra:
+        return (
+            f"{box_connector} of the library device {device} has no pin {', '.join(extra)}, "
+            f"which {wires}"
+        )
+    return ""
+
+
 def _not_known(
     box_connector: str,
     device: str,
@@ -272,34 +314,8 @@ def _not_known(
     problem: str = "",
 ) -> str:
     """Why the pins of a box connector without a wire cannot be listed ("" when they can)."""
-    if not box_connector:
-        return "only the wired pins are listed: the sidecar gives no mates_connector"
-    if box is None and problem:
-        return (
-            f"only the wired pins are listed: the library device {device} cannot be read: {problem}"
-        )
-    if box is None and not known:
-        return (
-            "only the wired pins are listed: the project has no connector library "
-            "(config/library.json) that gives the pins of the box connector"
-        )
-    if box is None:
-        return (
-            f"only the wired pins are listed: no library device {device} with the connector "
-            f"{box_connector} gives its pins"
-        )
-    if box.placeholder:
-        return (
-            f"only the wired pins are listed: {box_connector} of the library device {device} "
-            "has only the placeholder pin 1 of a port made on a block"
-        )
-    extra = sorted(wired - set(box.pins), key=natural_key)
-    if extra:
-        return (
-            f"only the wired pins are listed: {box_connector} of the library device {device} has "
-            f"no pin {', '.join(extra)}, which this harness connector wires"
-        )
-    return ""
+    why = pins_not_known(box_connector, device, box, wired, known, problem)
+    return f"{ONLY_WIRED}: {why}" if why else ""
 
 
 def mate_rows(
@@ -832,6 +848,7 @@ __all__ = [
     "MATE",
     "MATE_COLUMNS",
     "NOT_WIRED",
+    "ONLY_WIRED",
     "PINS_NOT_KNOWN",
     "BenchRecordsError",
     "BoxPins",
@@ -849,6 +866,7 @@ __all__ = [
     "mate_summary",
     "mate_text",
     "pin_data",
+    "pins_not_known",
     "unknown_mates",
     "write_mate",
 ]

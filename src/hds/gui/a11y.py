@@ -57,6 +57,7 @@ from PySide6.QtWidgets import (
     QAbstractScrollArea,
     QAbstractSlider,
     QAbstractSpinBox,
+    QApplication,
     QComboBox,
     QDialog,
     QFormLayout,
@@ -396,6 +397,38 @@ def text_changed(widget: QWidget, description: bool = False) -> None:
     QAccessible.updateAccessibility(QAccessibleEvent(widget, kind))
 
 
+def has_focus_in(widget: QWidget) -> bool:
+    """Whether the keyboard focus is on `widget` or on a widget inside it."""
+    focus = QApplication.focusWidget()
+    return focus is not None and (focus is widget or widget.isAncestorOf(focus))
+
+
+def say_description(widget: QWidget, text: str) -> None:
+    """Make `text` the accessible description of `widget` and tell a screen reader that it
+    changed. On Linux that is heard: Orca reads a changed description of the focused widget.
+    On Windows it is not: Qt 6.12 raises no UI Automation event for a description change, so
+    NVDA (and Narrator) said nothing while Tab walked the blocks of the System tab, the
+    connectors of the Harness canvas, the pins of the pin face or the state of the Preview
+    (A11YWIN-01, -02, -04; P-W1 of the Windows audit, a plain Qt program does the same). There
+    a changed text is also announced while the focus is in `widget` (a UIA notification, which
+    NVDA speaks); not on Linux, where Orca would say it twice."""
+    changed = text != widget.accessibleDescription()
+    widget.setAccessibleDescription(text)
+    text_changed(widget, description=True)
+    if changed and sys.platform == "win32" and has_focus_in(widget):
+        announce(widget, text)
+
+
+def field_help(widget: QWidget, text: str) -> None:
+    """Explain `widget` with `text`: its tooltip (seen on hover) and its accessible description
+    (heard once, when the focus comes to it). The part of a long dialog intro that is about one
+    field goes there (A11YWIN-03): NVDA reads the whole static text of a dialog again on some
+    Tab moves inside it (P-W5), so an intro of 45 words was heard 5 times in 10 Tabs, and the
+    intro keeps only its first sentence."""
+    widget.setToolTip(text)
+    widget.setAccessibleDescription(text)
+
+
 # ---- Tab and tables (A11Y-01) --------------------------------------------------------------------
 
 SHEET = "hds_sheet"  # the property of a table that keeps Tab between its cells
@@ -603,9 +636,11 @@ def _follow_placeholder(edit: QLineEdit, *_: object) -> None:
     """Qt describes a line edit by its placeholder when it has no description and no tooltip,
     whatever it holds; while it has text, it is described by its own name instead, which a
     screen reader leaves out as said already (Orca reads a description of one space as
-    "space"). A description that another part gave it is left alone, and so is a tooltip."""
+    "space"). A description that another part gave it is left alone, and so is a tooltip; once
+    that part takes it off again (an empty description: a refused value of the Inspector was
+    corrected), the field is followed again (R158: before, it was read "not given" for good)."""
     own = edit.accessibleDescription()
-    if own != str(edit.property(_HINT_SET) or ""):
+    if own and own != str(edit.property(_HINT_SET) or ""):
         return  # a description of its own
     filled = edit.text() and edit.placeholderText() and not edit.toolTip()
     want = edit.accessibleName() if filled else ""

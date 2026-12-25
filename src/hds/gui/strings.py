@@ -396,9 +396,9 @@ COMMAND_SEARCH_OFF: Final = "This command is not available now: it is greyed out
 # Edit > Go to… (Ctrl+P, roadmap R76): the harnesses, blocks, links, subsystems and requirement
 # IDs of the project folder
 GO_TO_WINDOW: Final = "Go to"
-GO_TO_PLACEHOLDER: Final = "Type a part of a name, for example W101, OBC, IF-3 or REQ-PWR"
+GO_TO_PLACEHOLDER: Final = "Type a part of a name, for example W101, OBC, IF-3, OBC J4 3 or REQ-PWR"
 GO_TO_LIST: Final = (
-    "Harnesses, links, blocks, subsystems, connectors and requirements of the project"
+    "Harnesses, links, blocks, subsystems, connectors, device pins and requirements of the project"
 )
 GO_TO_ITEM: Final = "Item"
 GO_TO_WHERE: Final = "File"  # in the project folder (the line above the list)
@@ -409,8 +409,8 @@ GO_TO_NO_PROJECT: Final = (
 )
 GO_TO_HINT: Final = "Enter goes to the selected item; Up and Down choose another one."
 GO_TO_NONE: Final = (
-    "No harness, link, block, subsystem, connector or requirement of this project folder has "
-    "these words. Wires and signals: Edit > Find in the open harness."
+    "No harness, link, block, subsystem, connector, device pin or requirement of this project "
+    "folder has these words. Wires and signals: Edit > Find in the open harness."
 )
 GO_TO_MORE: Final = "The first {n} of {total} items are shown. Type more of the name to find yours."
 GO_TO_HARNESS: Final = "Harness {name}{title}{more}"
@@ -437,6 +437,10 @@ GO_TO_NOT_TRACED_SOME: Final = (
 GO_TO_SIDECAR_BROKEN: Final = "  (sidecar cannot be read: {error})"
 GO_TO_CONNECTOR: Final = "Connector {cid} of {harness}{more}"
 GO_TO_MATES: Final = "  mates {mates}"
+GO_TO_PIN: Final = "Pin {connector} {pin} of {device}{signal}:  {what}"
+GO_TO_PIN_SIGNAL: Final = " ({signal})"
+GO_TO_PIN_FREE: Final = "free"
+GO_TO_PIN_LIBRARY: Final = "library"  # where a pin that no harness reaches is (its pin list)
 GO_TO_GONE: Final = "{where} is not in the project folder any more."
 GO_TO_IS_OPEN: Final = "{name} is the open harness."
 GO_TO_SWITCHED: Final = "{shown} The System tab now shows {now} (was {was})."
@@ -1460,13 +1464,21 @@ REPORT_KEPT: Final = "Kept the old report as {copy}."
 
 # File > Export project… (`hds.project_export`, roadmap R88)
 PEXP_TITLE: Final = "Export project"
+# the intro keeps one short sentence: NVDA reads it again on some Tab moves (A11YWIN-03); the
+# rest is said on the field it is about (`a11y.field_help`)
 PEXP_TEXT: Final = (
-    "Exports every ticked harness of the folder, each as File > Export… does: the diagram, BOM, "
-    "harness plan, rule report and provenance file, into the folder of its last export. The "
-    "harnesses whose outputs are not current are ticked (from their provenance files). It reads "
-    "the saved files and the config/ folder of the project folder, as the command line does."
+    "Exports every ticked harness of the folder as File > Export… does, into the folder of its "
+    "last export."
 )
 PEXP_FOLDER: Final = "Project folder (the folder of the harnesses)"
+PEXP_FOLDER_HELP: Final = (
+    "It reads the saved files and the config/ folder of the project folder, as the command line "
+    "does."
+)
+PEXP_TABLE_HELP: Final = (
+    "Each ticked harness gets its diagram, BOM, harness plan, rule report and provenance file. "
+    "The harnesses whose outputs are not current are ticked (from their provenance files)."
+)
 PEXP_COLUMNS: Final = ("Harness", "Outputs", "Output folder", "Why")
 PEXP_ROOT: Final = "(project folder)"  # the output folder is the project folder itself
 PEXP_GUARDED_TIP: Final = (
@@ -1514,13 +1526,16 @@ PEXP_REPLACE_OTHERS: Final = "Export the others"
 
 # Export
 EXPORT_TITLE: Final = "Export"
-EXPORT_TEXT: Final = (
-    "Writes the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (.ods), the rule "
-    "report and the provenance file into the folder, and what you tick below (PDF for print, "
-    "connection overview, label list). The harness is saved first and exported from its file; a "
-    "harness with no file yet is written into the folder as harness.yml."
+EXPORT_TEXT: Final = (  # one short sentence (A11YWIN-03); the rest on the folder field
+    "Saves the harness and writes its diagram, BOM, harness plan, rule report, provenance file "
+    "and the ticked PDFs and label list into the folder."
 )
 EXPORT_FOLDER: Final = "Export folder"
+EXPORT_FOLDER_HELP: Final = (
+    "The diagram as SVG, PNG and HTML, the BOM as TSV, the harness plan as .ods. The harness is "
+    "saved first and exported from its file; a harness with no file yet is written into the "
+    "folder as harness.yml."
+)
 # the PDF for the cable maker (roadmap R91): off by default, remembered
 EXPORT_PDF: Final = "PDF for print"
 EXPORT_PDF_TIP: Final = (
@@ -1608,16 +1623,23 @@ EXPORT_LAST_ELSEWHERE: Final = (
 OUTPUTS_UNCHECKED: Final = "The outputs in this folder cannot be checked: {error}"
 OUTPUTS_CURRENT: Final = "The {n} outputs in this folder are current."
 OUTPUTS_OUT_OF_DATE: Final = "The outputs in this folder are out of date ({first}). Export again."
+# CHK-C08: a plan that the bench filled in is no fault: an export keeps what people wrote
+OUTPUTS_PLAN_FILLED: Final = (
+    "{file} was filled in after the export. An export keeps what people wrote in it: it carries "
+    "the results into the new plan or keeps the old file as a copy."
+)
 
 # Config and parts
 CONFIG_TITLE: Final = "Config and parts"
-CONFIG_TEXT: Final = (
+CONFIG_TEXT: Final = (  # one short sentence (A11YWIN-03); the rest on the folder field
     "The config folder holds the values that the rules need (derating, EMC, segregation, "
-    "parts) and the label format of the harness plan. The tool does not invent values: a rule "
-    "without them is not checked. To give one harness kind its own files, choose the folder "
-    "kinds/<KIND> in the config folder."
+    "parts) and the label format of the harness plan."
 )
 CONFIG_FOLDER: Final = "Config folder"
+CONFIG_FOLDER_HELP: Final = (
+    "The tool does not invent values: a rule without them is not checked. To give one harness "
+    "kind its own files, choose the folder kinds/<KIND> in the config folder."
+)
 USE_FOLDER: Final = "Use folder"
 WRITE_PROFILE: Final = "Write profile"
 WRITE_PROFILE_TIP: Final = (
@@ -1935,11 +1957,13 @@ PASTE_GO: Final = "Paste"
 
 # Connect pins
 CONNECT_PINS_TITLE: Final = "Connect pins"
-CONNECT_PINS_TEXT: Final = (
+CONNECT_PINS_TEXT: Final = (  # one short sentence (A11YWIN-03); the rest on the fields
     "Type pins and wires as a list (1,2,5), a range (1-4, or 24-19 from high to low) or a "
-    "mixture (1-3,7). The counts must be the same, or give one pin on a side. An empty Cable "
-    "gives each wire a cable of its own. Empty Wires: the first free wires of the cable."
+    "mixture (1-3,7)."
 )
+PINS_COUNT_HELP: Final = "The From and To counts must be the same, or give one pin on a side."
+CABLE_HELP: Final = "An empty Cable gives each wire a cable of its own."
+WIRES_HELP: Final = "Empty Wires: the first free wires of the cable."
 FROM_CONNECTOR: Final = "From connector"
 FROM_PINS: Final = "From pins"
 CABLE: Final = "Cable"
@@ -1957,10 +1981,10 @@ UNDO_CONNECT_PINS: Final = "Connect pins of {a} and {b}: {n} wires"
 
 # Connector library
 LIBRARY_TITLE: Final = "Connector library"
-LIBRARY_TEXT: Final = (
-    "The library is a folder of WireViz .yml files. Each connector and each cable in them is an "
-    "entry; a file with more connectors is also a device. The pin and wire data is in the "
-    ".meta.yaml file next to it."
+LIBRARY_TEXT: Final = "The library is a folder of WireViz .yml files."  # short (A11YWIN-03)
+LIBRARY_ENTRIES_HELP: Final = (
+    "Each connector and each cable of the .yml files is an entry; a file with more connectors "
+    "is also a device. The pin and wire data is in the .meta.yaml file next to it."
 )
 LIBRARY_FOLDER: Final = "Library folder"
 LIBRARY_SEARCH: Final = "Search: name or part number (also type, pin or pin label)"
@@ -2092,6 +2116,17 @@ UPDATE_MIXED: Final = (
     "tool cannot tell which line changed on which side. Show the library entry to compare."
 )
 UPDATE_SHOW_ENTRY: Final = "Show the library entry"
+# R147: the sidecar has library_sections, so each line says which side changed it
+UPDATE_MARKED: Final = (
+    "\n\nEach line says which side changed it. Take library changes only takes the lines "
+    "marked 'library changed' and keeps the lines changed here or on both sides."
+)
+UPDATE_TAKE_CHANGES: Final = "Take library changes only"
+UPDATE_KEPT_OWN: Final = "Kept the lines changed in this harness: {n} in {cids}."
+MERGED_NOTHING: Final = (
+    "{cid} took no line from the entry {entry}: each library change is on a line that was "
+    "changed here too, so the connector keeps those lines. Compare them with the entry."
+)
 UPDATE_COMPARE: Final = (
     "{cid} is unchanged. The entry {entry} is selected: compare its pins with the connector, "
     "then press Update from library again."
@@ -2130,10 +2165,13 @@ NEW_HARNESS_KIND: Final = "New harness ({kind})."
 
 # Devices
 DEVICES_TITLE: Final = "Devices"
-DEVICES_TEXT: Final = (
+DEVICES_TEXT: Final = (  # one short sentence (A11YWIN-03); the rest on the connector list
     "A device is a file of the connector library with the connectors of one unit, for example "
-    "a board. Tick the connectors to add. Each one gets the name DEVICE_CONNECTOR and the mating "
-    "device and connector in the sidecar. The connectors that config/library.json excludes start "
+    "a board."
+)
+DEVICE_CONNECTORS_HELP: Final = (
+    "Tick the connectors to add. Each one gets the name DEVICE_CONNECTOR and the mating device "
+    "and connector in the sidecar. The connectors that config/library.json excludes start "
     "unticked."
 )
 DEVICE_LIST: Final = "Devices of the library"
@@ -2292,7 +2330,8 @@ DEVICE_REDONE: Final = "Redone the change of the tables. Nothing is saved before
 DEVICE_CONNECTOR_GONE: Final = "{cid} with {pins}"
 CONNECTORS_REMOVED: Final = "Removed {what}. Ctrl+Z puts it back."
 DEVICE_USED_BY: Final = (
-    "Used by {names}: their Check shows library-drift until each takes the library version."
+    "{names} now differ from the library: their Check shows library-drift until each takes the "
+    "library version."
 )
 # the device files changed since Edit device… opened them (HF2-12)
 DEVICE_CHANGED_TITLE: Final = "Device changed"
@@ -2892,6 +2931,11 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Copy a subsystem with its blocks and links from any block diagram file, such as a "
         "standard one on a shared drive",
     ),
+    "device_pins": (
+        "Pins of device…",
+        "Every pin of each connector of the device of the selected block: the harness, wire and "
+        "far end it goes to over all harnesses of the folder, or free. Read only",
+    ),
     "copies": (
         "Add copies…",
         "Add redundant copies of the selected block with its links, such as OBC-R and OBC-3",
@@ -3074,6 +3118,20 @@ BLK_ERRORS_COUNT: Final = ("{n} error", "{n} errors")
 BLK_WARNINGS_COUNT: Final = ("{n} warning", "{n} warnings")
 # the findings of the harnesses against the diagram, in the head too (HF5-13)
 BLK_HARNESS_FINDINGS: Final = "{what} (Check)"
+# the values still to fill in of the harnesses of the folder (R157): a plain count, with where the
+# list is (File > Project report…, sheet To fill in; drc --project --to-fill-in)
+BLK_TO_FILL: Final = (
+    "{n} value to fill in (Project report)",
+    "{n} values to fill in (Project report)",
+)
+BLK_TO_FILL_FAILED: Final = "({names} not counted)"  # a plan that cannot be built (CHK-07)
+BLK_TO_FILL_UNREAD: Final = "values to fill in: not counted ({name} cannot be read)"  # CHK-05
+BLK_TO_FILL_A_HARNESS: Final = "a harness"
+SYS_TO_FILL_TIP: Final = (
+    "Values to fill in: the cells of the plans that read 'to fill in' (File > Project report…, "
+    "sheet To fill in; drc --project DIR --to-fill-in). Not counted: the Expected values of the "
+    "sheet Mate, which you write on the bench sheet from your procedure."
+)
 BLK_HARNESS_ERRORS: Final = ("{n} harness error", "{n} harness errors")
 BLK_HARNESS_WARNINGS: Final = ("{n} harness warning", "{n} harness warnings")
 BLK_SAVE_FAILED: Final = "Cannot save the block diagram: {error}"
@@ -3261,9 +3319,9 @@ BLK_SHOW_ALL: Final = "All models"
 # Highlight on the System tab (roadmap R57): a view, never saved; Export picture… can draw it (R140)
 BLK_HL: Final = "Highlight"
 BLK_HL_TIP: Final = (
-    "Highlight interface types, links not built yet, items with a field left empty or a "
-    "requirement ID; the rest is drawn faint (a view only: not saved; with a highlight on, "
-    "Export picture… can draw it)"
+    "Highlight interface types, links not built yet, the links of a harness kind, items with a "
+    "field left empty or a requirement ID; the rest is drawn faint (a view only: not saved; "
+    "with a highlight on, Export picture… can draw it)"
 )
 BLK_HL_ON_TIP: Final = (
     "Highlight is on ({what}): the faint items are still there. Choose Nothing, or press Esc "
@@ -3284,6 +3342,14 @@ BLK_HL_ENDED: Final = "Highlight off: every item is drawn as it is"
 BLK_HL_REQ_TITLE: Final = "Highlight a requirement ID"
 BLK_HL_REQ_LABEL: Final = "Light up the blocks and links that name this requirement ID:"
 BLK_HL_NO_TYPES: Final = "No interface types in the project"
+# Highlight > Harness kind (roadmap R156): the links that the harnesses of one kind build
+BLK_HL_KINDS: Final = "Harness kind"
+BLK_HL_KIND_ITEM: Final = "{kind} ({name})"
+BLK_HL_KIND_TIP: Final = (
+    "Keep the links that the harnesses of kind {kind} build (tied by id or by name, as Check "
+    "ties them) and their blocks; the rest is drawn faint"
+)
+BLK_HL_NO_KINDS: Final = "No harness kinds in the project"
 # Highlight > Changed since… and Export picture with changes marked… (roadmap R73)
 BLK_HL_CHANGED_SHORT: Final = "changed since {rev}"
 BLK_HL_STATE_CHANGED: Final = "Highlight: {what}, {blocks} block{bs} and {links} link{ls} outlined"
@@ -3776,6 +3842,47 @@ BLK_LINK_SUMS_TIP: Final = (
     "that have the field: those drawn from it and those drawn to it, apart (the direction of "
     "the arrow in the diagram; no limit is checked). At least … while a link has no value."
 )
+# Pins of a device (R155): every pin of each connector of a block's device and where it goes
+BLK_DEVICE_PINS_BUTTON: Final = "Pins of {device}…"
+DEVPINS_WINDOW: Final = "Pins of {device}"
+DEVPINS_FILTER: Final = "Filter the pins of {device}"
+DEVPINS_PLACEHOLDER: Final = "Type a connector, pin, signal or harness, for example J4, CAN or W101"
+DEVPINS_TABLE: Final = "Pins of {device}, one row per pin and harness"
+DEVPINS_COLUMNS: Final = ("Connector", "Pin", "Signal", "Harness", "Wire", "Far end", "Notes")
+DEVPINS_HINT: Final = (
+    "Enter or a double click opens the harness of the selected pin with its wire selected. "
+    "Up and Down in the filter choose another pin. The window only reads the files."
+)
+DEVPINS_OPEN: Final = "Open harness"
+DEVPINS_NONE: Final = "No pin holds all of the words. Clear the filter to see every pin."
+DEVPINS_NO_HARNESS: Final = (
+    "{place} of {device}: no harness reaches it, so there is nothing to open."
+)
+DEVPINS_OPENING: Final = "Opening {harness} at {place} of {device}."
+DEVPINS_UNREADABLE: Final = (
+    "The pins cannot be traced: a harness of the folder cannot be read ({error}). A list "
+    "without it could call a pin free that it uses."
+)
+DEVPINS_SELECT_BLOCK: Final = "Select one block to see the pins of its device."
+# the free pins of each box connector of the block's library device (R154)
+BLK_FREE_PINS: Final = "Free pins"
+BLK_FREE_PINS_LINE: Final = "{connector} · {count}"
+BLK_FREE_PINS_RUNS: Final = ": {runs}"
+BLK_FREE_PINS_SPARE: Final = " (spare {runs})"
+BLK_FREE_PINS_NONE_YET: Final = " (no harness reaches it yet)"
+BLK_FREE_PINS_NOT_COUNTED: Final = " · not counted: {who} (no Mates connector)"
+BLK_FREE_PINS_SPARE_WIRES: Final = " ({wires})"  # the spare wires and their far ends (CHK-03)
+BLK_FREE_PINS_NEAR: Final = " · not counted: {who}"  # a name that differs only in case (CHK-04)
+#: the Free pins row while a harness of the folder cannot be read (CHK-05)
+BLK_FREE_PINS_UNREADABLE: Final = "not counted: {error}"
+BLK_FREE_PINS_TIP: Final = (
+    "The pins of each connector of the library device of this block that no wire of any harness "
+    "of the folder reaches, of any kind (FM, Flatsat, Bench...). An unwired pin with the library "
+    "role spare counts as free; a pin wired as a spare is not free and is named as a spare wire "
+    "with its far end. Pins not known: the library does not give the pins of the connector, so "
+    "nothing is counted. File > Project report… lists them on the sheet Free pins, with the "
+    "harnesses on each connector."
+)
 BLK_SUMS_TIP: Final = (
     "The number fields that are added up, over the blocks inside (at any depth); at least … "
     "while a block has no value."
@@ -3934,6 +4041,24 @@ SYS_READ_ONLY: Final = (
     "The block diagram is read-only here: another Workbench has it open ({holder}). Click "
     "Edit anyway to change it."
 )
+# CHK-B01: a write-protected system.blocks.yaml opens read-only, and the row asks
+SYS_PROTECTED: Final = (
+    "{name} is write-protected (perhaps a released baseline): the System tab shows it read-only. "
+    "Make it writable if it may change."
+)
+SYS_FOLDER_READ_ONLY: Final = (
+    "The folder {folder} takes no new files: the System tab shows the block diagram read-only. "
+    "Copy the project to a folder you can write to, to change it."
+)
+SYS_MAKE_WRITABLE: Final = "Make writable"
+SYS_MAKE_WRITABLE_TIP: Final = (
+    "Take the write protection off {name} and edit the block diagram here (the file as it is "
+    "now stays in its .bak at the first change)"
+)
+SYS_MADE_WRITABLE: Final = "{name} is writable now: every change is written to it at once."
+SYS_CANNOT_MAKE_WRITABLE: Final = (
+    "The block diagram stays read-only: {error} Ask the owner of the file, or copy the project."
+)
 SYS_RELOADED: Final = "The block diagram changed on disk and was read again."
 SYS_DELETED: Final = "Deleted {n} items. Ctrl+Z (Undo) brings them back."
 SYS_DELETE_KEPT: Final = "Nothing deleted."
@@ -4079,6 +4204,10 @@ BLK_UNDO_STRAIGHTEN: Final = "Straighten {id}"
 BLK_PORT_ENDS: Final = "{a} {pa} to {b} {pb}"
 BLK_NO_PORT: Final = "(no port)"
 BLK_PORT_LINKED: Final = "Added {id}, {ends}: {name}. Both ports with this interface name fit it."
+# CHK-B12: one end has no port, so "both ports" was not true
+BLK_PORT_LINKED_ONE: Final = (
+    "Added {id}, {ends}: {name}. {block} has no port for it yet (Diagram > Port > Add port…)."
+)
 BLK_PORT_LINKED_UNNAMED: Final = (
     "Added {id}, {ends}: the port has no interface name in the library, so give the link a name."
 )

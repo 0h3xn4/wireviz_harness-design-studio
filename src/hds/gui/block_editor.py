@@ -45,7 +45,8 @@ The parts:
 - **Diagram menu** of the Workbench (`fill_menu`): the same actions, with Align, Export list…,
   Copy as picture, Read harnesses again and Implement in open harness.
 - **Highlight** (roadmap R57, beside Show and in the Diagram menu): interface types, the links
-  not built yet, the items with a field left empty or a requirement ID stay as they are, the
+  not built yet, the links of a harness kind (R156, a submenu filled from the kinds of the
+  project), the items with a field left empty or a requirement ID stay as they are, the
   rest is drawn faint (`hds.gui.block_highlight`). The button stays pressed and names what it
   shows, the head counts it ("Highlight: Power, 14 of 52 links"); Nothing or Esc ends it. A
   view only: not saved, not in exported pictures, Find still finds faint items. **Changed
@@ -87,8 +88,10 @@ from PySide6.QtWidgets import (
 
 from hds.blocks import Diagram, blocks_path
 from hds.connection_list import ViewCache
+from hds.device_pins import ProjectPinsCache
+from hds.free_pins import FreePinsCache
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import name_controls, tab_readable
 from hds.gui.block_canvas import BlockCanvas
 from hds.gui.block_editor_actions import EditorActions
 from hds.gui.block_editor_base import STATE_CHARS, TITLE_CHARS, CutStore, ElidedLabel
@@ -117,6 +120,8 @@ class BlockEditor(EditorActions):
         self.read_only = False
         self.lock = None
         self.holder = None  # who holds the lock of another Workbench
+        # why the file cannot be written here (write-protected, a read-only folder), None: it can
+        self.protected = None
         # the block types, models and interface types of the project (config/types.json)
         self.types = SHIPPED
         self.type_actions = []  # Add > a block of each type of the project
@@ -143,6 +148,9 @@ class BlockEditor(EditorActions):
         self._results = {}
         self.verification = None
         self.status = None
+        self._free = FreePinsCache()  # the free pins of the box connectors (R154)
+        self._pins = ProjectPinsCache()  # the pins of every device (R155)
+        self.pins_window = None  # Pins of OBC… (R155): made the first time
         self.highlight = None  # Highlight (R57): a view only, never saved
         self.lit_items = None
         self.changes_base = None  # Changed since… (R73): (revision, the diagram as it was then)
@@ -214,6 +222,8 @@ class BlockEditor(EditorActions):
         self.counts.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.counts.setMinimumWidth(chars * STATE_CHARS)
         mark(self.counts, "muted")
+        # Tab reaches the state, the test results and the values to fill in (CHK-C06)
+        tab_readable(self.counts)
         row.addWidget(self.counts)
         # the diagram is open in another Workbench: read-only here, until the person edits anyway
         self.lock_row = QWidget()
@@ -279,7 +289,9 @@ class BlockEditor(EditorActions):
             self.actions_[k] for k in ("fold", "unfold", "export_subsystem")
         ]
         self.canvas.unfold_requested.connect(lambda name: self.unfold([name]))
-        self.canvas.block_actions = [self.actions_[k] for k in ("add_port", "link_selected")]
+        self.canvas.block_actions = [
+            self.actions_[k] for k in ("device_pins", "add_port", "link_selected")
+        ]
         self.canvas.port_actions = [self.actions_[k] for k in ("edit_port", "remove_port")]
         self.canvas.link_actions = [
             self.actions_[k] for k in ("add_bend", "straighten", "redundant_pair", "unpair")
@@ -287,7 +299,7 @@ class BlockEditor(EditorActions):
         self.canvas.bend_actions = [self.actions_[k] for k in ("remove_bend", "straighten")]
         self.canvas.port_edit_requested.connect(lambda b, c: self.edit_port(b, c))
         self.undo_stack.indexChanged.connect(lambda _i: self._stack_changed())
-        if lock_files:
+        if self._check_writable() and lock_files:
             self._take_lock()
         self._update_head()
         name_controls(self)

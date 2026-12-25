@@ -194,8 +194,9 @@ def test_part_unapproved_warns_when_the_part_id_names_another_number(flatsat: Pa
     data["cables"]["W1"]["mpn"] = ["EX-W075-NEW", "EX-W075", "EX-W075-NEW"]
     path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     found = _unapproved(path)
-    assert [t for t, _m in found] == ["W1"]
-    message = found[0][1]
+    # the BOM number is judged by itself too (CHK-A02): it is in no record of parts.json
+    assert sorted(t for t, _m in found) == ["EX-W075-NEW", "W1"]
+    message = dict(found)["W1"]
     assert "W1:1 and W1:3" in message and "FS-W075" in message
     assert "EX-W075" in message and "EX-W075-NEW" in message
 
@@ -226,5 +227,7 @@ def test_part_unapproved_warns_for_a_connector_with_another_number(tmp_path: Pat
         encoding="utf-8",
     )
     found = _unapproved(path)
-    assert [t for t, _m in found] == ["J1"]
-    assert "EX-MD9S-01" in found[0][1] and "EX-MD9S-02" in found[0][1]
+    # the BOM number is judged by itself too (CHK-A02): it is in no record of parts.json
+    assert sorted(t for t, _m in found) == ["EX-MD9S-02", "J1"]
+    message = dict(found)["J1"]
+    assert "EX-MD9S-01" in message and "EX-MD9S-02" in message

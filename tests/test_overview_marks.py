@@ -51,10 +51,16 @@ def _shapes(name: str, paper: str):  # type: ignore[no-untyped-def]
     view = load_harness(FLATSAT / f"{name}.yml", None, FLATSAT / "config")
     d, scale = page_drawing(overview(view), paper)
     shapes = list(d.shapes)
-    pins = [s for s in shapes if isinstance(s, Rect) and math.isclose(s.radius, PIN_R)
-            and math.isclose(s.width, 2 * PIN_R)]  # fmt: skip
-    centres = {(p.x + PIN_R, p.y + PIN_R) for p in pins}
-    numbers = [s for s in shapes if isinstance(s, Text) and (s.x, s.y) in centres]
+    # the pins: circles with a plain number at their centre (a face may be drawn larger on a
+    # small sheet, R158: its pins are then larger than PIN_R; the item circles hold bold numbers)
+    plain = {(round(s.x, 6), round(s.y, 6)) for s in shapes if isinstance(s, Text) and not s.bold}
+    pins = [s for s in shapes if isinstance(s, Rect) and s.radius >= PIN_R - 1e-9
+            and math.isclose(s.width, 2 * s.radius) and math.isclose(s.height, 2 * s.radius)
+            and (round(s.x + s.radius, 6), round(s.y + s.radius, 6)) in plain]  # fmt: skip
+    centres = {(round(p.x + p.radius, 6), round(p.y + p.radius, 6)) for p in pins}
+    numbers = [
+        s for s in shapes if isinstance(s, Text) and (round(s.x, 6), round(s.y, 6)) in centres
+    ]
     marks = [
         (shapes[k - 1], s)
         for k, s in enumerate(shapes)
@@ -65,7 +71,7 @@ def _shapes(name: str, paper: str):  # type: ignore[no-untyped-def]
                and s.width < 1.0]  # fmt: skip
     letters = {id(t) for _f, t in marks}
     others = [s for s in shapes if isinstance(s, Text) and id(s) not in letters and s.text
-              and (s.x, s.y) not in centres]  # fmt: skip
+              and (round(s.x, 6), round(s.y, 6)) not in centres]  # fmt: skip
     return pins, numbers, marks, leaders, scale, others
 
 
@@ -81,7 +87,7 @@ def test_a_class_mark_touches_no_other_pin(name: str, paper: str) -> None:
     pins, numbers, marks, leaders, scale, others = _shapes(name, paper)
     frames = [(f.x, f.y, f.width, f.height) for f, _t in marks]
     for (_frame, text), box in zip(marks, frames, strict=True):
-        near = [p for p in pins if _gap(p.x + PIN_R, p.y + PIN_R, box) < PIN_R + TOUCH]
+        near = [p for p in pins if _gap(p.x + p.radius, p.y + p.radius, box) < p.radius + TOUCH]
         # at its pin (it touches that one rim only) or beside the face with a leader
         assert len(near) <= 1, (name, paper, text.text, box)
         if not near:
@@ -89,7 +95,9 @@ def test_a_class_mark_touches_no_other_pin(name: str, paper: str) -> None:
             assert ends, (name, paper, text.text, box)
             start = ends[0].points[0]
             assert any(
-                math.isclose(math.hypot(start[0] - p.x - PIN_R, start[1] - p.y - PIN_R), PIN_R)
+                math.isclose(
+                    math.hypot(start[0] - p.x - p.radius, start[1] - p.y - p.radius), p.radius
+                )
                 for p in pins
             )
         # never over a pin number, never over another mark
@@ -112,7 +120,7 @@ def test_w101_on_a4_was_the_case_of_the_audit() -> None:
     assert len(marks) == 8
     for frame, _text in marks:
         box = (frame.x, frame.y, frame.width, frame.height)
-        assert sum(_gap(p.x + PIN_R, p.y + PIN_R, box) < PIN_R + TOUCH for p in pins) <= 1
+        assert sum(_gap(p.x + p.radius, p.y + p.radius, box) < p.radius + TOUCH for p in pins) <= 1
 
 
 def test_a_face_too_dense_for_the_floor_puts_its_marks_beside_it_with_a_leader() -> None:

@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -142,7 +142,14 @@ SUB_MIN_MM = MARK_MIN_MM
 # a little more than the least size, so that the larger layout (printed a little smaller) still
 # keeps the signals at SUB_MIN_MM after one round
 SUB_HEADROOM = 1.04
-SUB_ROUNDS = 3
+SUB_ROUNDS = 4
+# the least height of the pin numbers of the faces on the chosen paper (VIS7 follow-up, roadmap
+# R158, decision D5): the same 2 mm; the faces are drawn larger for them (`Layout.face_scale`)
+PIN_MIN_MM = MARK_MIN_MM
+# the smallest text of fixed size on the page (the box, line, item, face title and legend texts):
+# where the drawing cannot print every text at 2 mm (a wide harness on A4), the signals and the
+# faces grow only while the smallest text of the page grows with them (R158)
+FIXED_LEAST = min(LABEL_SIZE, ID_SIZE, LINE_SIZE, ITEM_SIZE, FACE_SIZE, LEGEND_SIZE)
 # the largest class mark, in pitches: larger, the frame would cover the number of the next pin
 MARK_MAX_SHARE = 0.5
 # R130 (VIS5 follow-up): the room between the frame of a class mark and the rim of another pin
@@ -193,14 +200,47 @@ def _box(p: Place) -> list[Shape]:
     return out
 
 
+def _scaled(shapes: list[Shape], ox: float, oy: float, k: float) -> list[Shape]:
+    """`shapes` drawn `k` times larger about (ox, oy): places, sizes and corners grow; the
+    strokes keep their width, as every other line of the page (R158)."""
+    if k == 1.0:
+        return shapes
+
+    def at(x: float, y: float) -> tuple[float, float]:
+        return ox + (x - ox) * k, oy + (y - oy) * k
+
+    out: list[Shape] = []
+    for s in shapes:
+        if isinstance(s, Line):
+            out.append(replace(s, points=tuple(at(x, y) for x, y in s.points)))
+        elif isinstance(s, Rect):
+            x, y = at(s.x, s.y)
+            out.append(replace(s, x=x, y=y, width=s.width * k, height=s.height * k,
+                               radius=s.radius * k))  # fmt: skip
+        elif isinstance(s, Text):
+            x, y = at(s.x, s.y)
+            out.append(replace(s, x=x, y=y, size=s.size * k))
+        else:  # a face draws no icon
+            out.append(s)
+    return out
+
+
 def _face(
-    ov: Overview, p: Place, mark: float, floor: float = 0.0, room: float = 0.0
+    ov: Overview,
+    p: Place,
+    mark: float,
+    floor: float = 0.0,
+    room: float = 0.0,
+    k: float = 1.0,
 ) -> list[Shape]:
+    """The pin face of `p`, drawn `k` times larger than on screen (`Layout.face_scale`); `mark`,
+    `floor` and `room` are sizes of the face before it is scaled."""
     if p.face_box is None:
         return []
     fx, fy, fw, _fh = p.face_box
     if p.no_rows:
-        return [Text(fx, fy + 8.0, NO_ROWS, FACE_SIZE, MUTED)]
+        return _scaled([Text(fx, fy + 8.0, NO_ROWS, FACE_SIZE, MUTED)], fx, fy, k)
+    fw /= k
     face = p.face
     assert face is not None
     side, what = face_title(p.node)
@@ -237,7 +277,7 @@ def _face(
         if spot.leader is not None:
             marks.append(Line(spot.leader, colour_of(spot.klass), LEADER_WIDTH))
         marks += class_mark(spot.cx, spot.cy, spot.klass, spot.size)
-    return out + marks  # the marks over the pins of the next row
+    return _scaled(out + marks, fx, fy, k)  # the marks over the pins of the next row
 
 
 # ---- the places of the class marks (R130) ----------------------------------------------------
@@ -443,6 +483,18 @@ def mark_floor(scale: float) -> float:
     return MARK_MIN_MM / 25.4 * PDF_DPI / (scale * cap_height(1.0))
 
 
+def pin_size(ov: Overview) -> float:
+    """The size of the smallest pin number of the faces of `ov`, before a face is scaled."""
+    long = any(len(pin) > 2 for n in ov.nodes if not n.joint for pin in n.pins)
+    return PIN_TEXT * (0.8 if long else 1.0)
+
+
+def pin_floor(scale: float) -> float:
+    """The size of a pin number whose digits print PIN_MIN_MM high at `scale` (VIS7 follow-up:
+    on A4 the pin numbers of W101 and W104 printed about 1.8 mm)."""
+    return PIN_MIN_MM / 25.4 * PDF_DPI / (scale * cap_height(1.0))
+
+
 def sub_floor(scale: float) -> float:
     """The size of the signals under a line whose capitals print SUB_MIN_MM high at `scale`
     (VIS7-12: on A4 they printed about 1.5 mm)."""
@@ -521,16 +573,20 @@ def legend_height(ov: Overview, width: float) -> float:
 
 
 def page_layout(
-    ov: Overview, aspect: float | None = None, marks: bool = False, sub: float = SUB_SIZE
+    ov: Overview,
+    aspect: float | None = None,
+    marks: bool = False,
+    sub: float = SUB_SIZE,
+    face: float = 1.0,
 ) -> Layout:
     """The layout of `ov` with its pin faces. `aspect`: the shape of the page that the layout
     fills (`page_aspect`), with the room of the legend as it is drawn (VIS4-07). `marks`: room
     above and under the pins of each face for the class marks beside it (R130). `sub`: the size
-    of the signals under each line (VIS7-12)."""
-    lay = layout(ov, faces=True, aspect=aspect, marks=marks, sub=sub)
+    of the signals under each line (VIS7-12). `face`: how much larger each face is drawn (R158)."""
+    lay = layout(ov, faces=True, aspect=aspect, marks=marks, sub=sub, face=face)
     room = legend_height(ov, lay.width)
     if aspect and abs(room - LEGEND_ROOM) > 1.0:
-        lay = layout(ov, faces=True, aspect=aspect, room=room, marks=marks, sub=sub)
+        lay = layout(ov, faces=True, aspect=aspect, room=room, marks=marks, sub=sub, face=face)
     return lay
 
 
@@ -543,7 +599,8 @@ def overview_drawing(
 ) -> Drawing:
     """The shapes of the overview with the pin faces and the legend (the page of the PDF).
     `aspect`: see `page_layout`; `mark`: the size of the class mark letters (`mark_size`);
-    `floor`: the least size of a letter (`mark_floor`; `place_marks`)."""
+    `floor`: the least size of a letter (`mark_floor`; `place_marks`); both in the units of a
+    face before it is scaled (`Layout.face_scale`)."""
     if lay is None:
         lay = page_layout(ov, aspect)
     shapes: list[Shape] = []
@@ -554,7 +611,7 @@ def overview_drawing(
         )
     for p in lay.places:
         shapes += _box(p)
-        shapes += _face(ov, p, mark, floor, lay.mark_room)
+        shapes += _face(ov, p, mark, floor, lay.mark_room, lay.face_scale)
     # the labels: every background first, then every text, so that the background of the
     # signals under a label never covers the tails of its letters (VIS4-06: "1 x oower")
     texts: list[Shape] = []
@@ -585,18 +642,34 @@ def page_drawing(
     per canvas unit it prints at: laid out for the page, its class marks sized for that scale
     (`mark_size`; the marks do not change the size of the drawing). The signals under the lines
     are never printed smaller than SUB_MIN_MM: where SUB_SIZE would be, the page is laid out
-    again with larger signals (VIS7-12, decision D3)."""
+    again with larger signals (VIS7-12, decision D3). Nor the pin numbers of the faces smaller
+    than PIN_MIN_MM: the faces are drawn larger (R158, decision D5)."""
     if paper not in OVERVIEW_PAPERS:
         raise ValueError(f"{paper}: the paper is one of {', '.join(OVERVIEW_PAPERS)}.")
+    least = pin_size(ov)
     for marks in (False, True):
-        sub = SUB_SIZE
+        sub, face = SUB_SIZE, 1.0
+        best: tuple[float, Layout, float] | None = None
         for _ in range(SUB_ROUNDS):
-            lay = page_layout(ov, page_aspect(paper), marks, sub)
+            lay = page_layout(ov, page_aspect(paper), marks, sub, face)
             scale = fit_scale(overview_drawing(ov, lay), paper, heading, OVERVIEW_PAPERS)
-            if sub_floor(scale) <= sub:
+            # the smallest text of this round as printed (larger is better)
+            printed = min(FIXED_LEAST, sub, least * face) * scale
+            if best is None or printed >= best[0]:
+                best = (printed, lay, scale)
+            grow_sub = sub_floor(scale) > sub
+            grow_face = pin_floor(scale) > least * face
+            if not (grow_sub or grow_face):
                 break
-            sub = sub_floor(scale) * SUB_HEADROOM
-        d = overview_drawing(ov, lay, mark=mark_size(scale), floor=mark_floor(scale))
+            if grow_sub:
+                sub = sub_floor(scale) * SUB_HEADROOM
+            if grow_face:
+                face = pin_floor(scale) / least * SUB_HEADROOM
+        assert best is not None
+        _printed, lay, scale = best
+        face = lay.face_scale
+        inner = scale * face  # the pixels per unit of a face before it is scaled
+        d = overview_drawing(ov, lay, mark=mark_size(inner), floor=mark_floor(inner))
         # a class mark with no room at its pin sits beside the face (R130): then the faces get
         # room above and under their pins, and the page is laid out once more
         if not any(_is_leader(s) for s in d.shapes):
@@ -691,6 +764,9 @@ __all__ = [
     "OverviewPdf",
     "MARK_MIN_MM",
     "SUB_MIN_MM",
+    "PIN_MIN_MM",
+    "pin_floor",
+    "pin_size",
     "MarkSpot",
     "class_mark",
     "sub_floor",

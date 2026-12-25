@@ -14,7 +14,9 @@ Every field is optional. A missing value is never replaced by a default; the rul
            icd_link: "ICD-001.pdf", depth_mm: 12.5, length_to: rear, part_id: CONN-001,
            max_mating_cycles: 50, manufacturer: "EXAMPLE", label: "J1 OBC", rows: "1:11 / 12:21",
            checked_by: "EXAMPLE", checked_on: 2026-12-31, checked_sha256: "<64 hex>",
-           library: "D38999_26", library_hash: "<16 hex>", reqs: [REQ-PWR-010]}
+           library: "D38999_26", library_hash: "<16 hex>", reqs: [REQ-PWR-010],
+           library_sections: {part: "<8 hex>", fields: "<8 hex>", pins: "<8 hex>",
+                              pin 1: "<8 hex>"}}   # R147, written by the add
       S1: {joint: true}
       J7: {pigtail: MIL-STD-681}   # a connector with a factory pigtail (R94, hds.pigtail)
       J8: {pigtail: MIL-STD-681, pigtail_splice: true,   # its leads spliced to the harness wires
@@ -56,6 +58,7 @@ from typing import Any, ClassVar
 
 import yaml
 from yaml.composer import ComposerError
+from yaml.constructor import SafeConstructor
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from hds.pin_rows import RowLayout, RowsError, natural_key, parse_rows
@@ -210,6 +213,33 @@ def _short_hash(path: str, v: object) -> str:
     if isinstance(v, str) and re.fullmatch(r"[0-9a-fA-F]{16}", v.strip()):
         return v.strip().lower()
     raise MetaError(f"{path}: give a hash of 16 hexadecimal characters, in quotes.")
+
+
+# A section of the sidecar `library_sections` (`hds.drc.library_rules.section_hash`): part,
+# fields, pins, or `pin <name>` (a pin name of no line break and no spaces at its ends).
+SECTION_NAME = r"^(part|fields|pins|pin \S([^\n]*\S)?)$"
+
+LibrarySections = tuple[tuple[str, str], ...]
+
+
+def _sections(path: str, v: object) -> LibrarySections:
+    """The hashes of the sections of a library entry as it was at the add (roadmap R147): a
+    mapping of section names (`part`, `fields`, `pins`, `pin <name>`) to 8 hexadecimal
+    characters, in the order of the file."""
+    if not isinstance(v, Mapping):
+        raise MetaError(f"{path}: give a mapping of section names to hashes.")
+    out: list[tuple[str, str]] = []
+    for k, value in v.items():
+        name = str(k)
+        if not re.fullmatch(SECTION_NAME, name):
+            raise MetaError(
+                f"{path}.{name}: unknown section {name!r}; the sections are part, fields, pins "
+                "and pin <name>."
+            )
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9a-fA-F]{8}", value.strip()):
+            raise MetaError(f"{path}.{name}: give a hash of 8 hexadecimal characters, in quotes.")
+        out.append((name, value.strip().lower()))
+    return tuple(out)
 
 
 def _name(path: str, v: object) -> str:
@@ -387,6 +417,13 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
     _sha256: {"type": "string", "pattern": r"^\s*[0-9a-fA-F]{64}\s*$"},
     _short_hash: {"type": "string", "pattern": r"^\s*[0-9a-fA-F]{16}\s*$"},
     _name: {"anyOf": [{"type": "string", "pattern": r"^\S([\s\S]*\S)?$"}, {"type": "number"}]},
+    _sections: {
+        "type": "object",
+        "propertyNames": {"pattern": SECTION_NAME},
+        "additionalProperties": {"type": "string", "pattern": r"^\s*[0-9a-fA-F]{8}\s*$"},
+        "description": "The hash of each section of the library entry at the add: part, "
+        "fields, pins and pin <name>. Written by the add and the update; do not type it.",
+    },
     _harness_name: {
         "anyOf": [
             {"type": "string", "pattern": r"^[^/\\]*$", "not": {"pattern": r"(?i)\.ya?ml\s*$"}},
@@ -576,6 +613,13 @@ class ConnectorMeta(_Record):
     # library-drift then tells "the library changed" from "changed here" (5.3 REQ-LIB-07). Only
     # the add and the update write it; a sidecar without it works as before.
     library_hash: str | None = None
+    # The short hash (8 hexadecimal characters) of each section of the library entry as it was at
+    # the add or the last update (roadmap R147, `hds.drc.library_rules.section_hashes`): the
+    # part, the interface fields, the pin names and each pin with a label or pin data. With it,
+    # each line of a library drift says which side changed it, and the update can take the
+    # library's lines and keep the harness's own. Only the add and the update write it; a
+    # sidecar with `library_hash` alone works as before.
+    library_sections: LibrarySections = ()
     # the requirement IDs that the connector serves (the trace matrix, roadmap R20)
     reqs: tuple[str, ...] | None = None
     # The pigtail colour code of a connector with a factory pigtail (roadmap R94): the name of a
@@ -625,6 +669,7 @@ class ConnectorMeta(_Record):
         "joint": _bool,
         "library": _name,
         "library_hash": _short_hash,
+        "library_sections": _sections,
         "reqs": _reqs,
         "pigtail": _pigtail,  # a name of config/types.json, checked as one
         "pigtail_splice": _bool,
@@ -641,6 +686,20 @@ class ConnectorMeta(_Record):
                 "(it plugs into a connector of another harness), not both."
             )
         return rec
+
+    def to_dict(self) -> dict[str, Any]:
+        out = super().to_dict()
+        out.pop("library_sections", None)
+        if self.library_sections:
+            at = list(out).index("library_hash") + 1 if "library_hash" in out else len(out)
+            items = list(out.items())
+            items.insert(at, ("library_sections", dict(self.library_sections)))
+            out = dict(items)
+        return out
+
+    def sections(self) -> dict[str, str] | None:
+        """The hashes of `library_sections` by section name; None when the sidecar has none."""
+        return dict(self.library_sections) or None
 
 
 # The sidecar fields of a connector that describe the part, not its place in one harness: a save
@@ -1170,6 +1229,65 @@ class StrictLoader(yaml.SafeLoader):
         return node
 
 
+# the implicit tags whose pin keys YAML turns into numbers, true/false or null: two such keys that
+# read as the same value (`01` and `1`) are one key of the mapping, and the last record wins
+_VALUE_TAGS = frozenset(f"tag:yaml.org,2002:{t}" for t in ("int", "float", "bool", "null"))
+_INT_TAG = "tag:yaml.org,2002:int"
+
+
+def _key_word(value: object) -> str:
+    """A key read as `value`, in the words of YAML (true, null, 1)."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return "null" if value is None else str(value)
+
+
+def _pin_key_error(name: str, text: str) -> str | None:
+    """The error of a pin key of the sidecar `text` that YAML reads as another pin than it says
+    (R158, decision D5), with the file, the line and the column; None when there is none. Two
+    keys of one connector that YAML reads as the same number (`01` and `1`) lost the record of
+    the first without a word, and a key such as `010` is the octal number 8 to YAML. Only the
+    pin keys of a sidecar are judged: no other file stops opening for it."""
+    try:
+        root = yaml.compose(text, Loader=StrictLoader)  # noqa: S506 (a SafeLoader)
+    except (yaml.YAMLError, RecursionError):
+        return None  # said by the reader
+    if not isinstance(root, MappingNode):
+        return None
+    pins = next((v for k, v in root.value if isinstance(k, ScalarNode) and k.value == "pins"), None)
+    if not isinstance(pins, MappingNode):
+        return None
+    build = SafeConstructor()
+    for cnode, mapping in pins.value:
+        if not isinstance(cnode, ScalarNode) or not isinstance(mapping, MappingNode):
+            continue
+        cid = cnode.value
+        seen: dict[object, ScalarNode] = {}
+        for key, _ in mapping.value:
+            if not isinstance(key, ScalarNode) or key.tag not in _VALUE_TAGS:
+                continue
+            value = build.construct_object(key)
+            where = f"{name}, line {key.start_mark.line + 1}, column {key.start_mark.column + 1}"
+            digits = key.value.lstrip("+-").replace("_", "")
+            octal = key.tag == _INT_TAG and digits.isdigit() and digits.startswith("0")
+            if octal and value != int(key.value.replace("_", ""), 10):
+                return (
+                    f"{where}: pins.{cid}.{key.value}: YAML reads the pin key {key.value} as "
+                    f"{value} (a number with a leading 0 is an octal number). Write "
+                    f"{int(digits, 10)}, or quote it as '{key.value}'."
+                )
+            first = seen.setdefault(value, key)
+            if first is not key and first.value != key.value:
+                word = _key_word(value)
+                return (
+                    f"{where}: pins.{cid}.{word}: the pin {word} is written twice in pins.{cid} "
+                    f"(as {first.value} on line {first.start_mark.line + 1} and as {key.value}; "
+                    f"YAML reads both as {word}). Keep one of the two keys and put all fields "
+                    f"of the pin under it."
+                )
+    return None
+
+
 def load_yaml(text: str) -> Any:
     """`text` read with `StrictLoader`. Raises `yaml.YAMLError` (also for a file that is nested
     too deep to read)."""
@@ -1283,6 +1401,9 @@ def meta_from_text(path: Path, text: str) -> Meta:
         data = load_yaml(text)
     except yaml.YAMLError as exc:
         raise MetaError(yaml_error(path, exc, text)) from exc
+    pin_key = _pin_key_error(path.name, text) if "pins" in text else None
+    if pin_key is not None:
+        raise MetaError(pin_key)
     try:
         return Meta.from_dict(data)
     except MetaError as exc:

@@ -14,6 +14,10 @@ nothing outside the folder is read):
 - the connectors of each harness, by name and by what they plug into (`mates_device`,
   `mates_connector`): Enter opens the harness with the connector selected (HF5-25). Wires and
   signals are not listed (Edit > Find in the open harness), and the note says so;
+- the pins of each device (R155): one row per pin of each box connector, by device, connector,
+  pin, signal and harness (`OBC J4 3`), with the harnesses that reach it or `free`
+  (`hds.device_pins`): Enter opens **Pins of OBC…** on the System tab with that pin chosen (the
+  harness of the pin, with its wire selected, when the folder has no block diagram);
 - the block diagram (`system.blocks.yaml`): its links by id, name, type and end blocks (and the
   harnesses that build them), its blocks by name, type, subsystem and library device, its
   subsystems by name;
@@ -48,6 +52,7 @@ from PySide6.QtWidgets import QHBoxLayout, QPushButton, QTreeWidgetItem, QWidget
 from hds.block_outputs import item_key
 from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.blocks import Diagram
+from hds.device_pins import DevicePin, ProjectPins
 from hds.drc import items_with_reqs
 from hds.gui import strings as S
 from hds.gui.command_search import ListSearch
@@ -62,18 +67,20 @@ LINK = "link"
 BLOCK = "block"
 SUBSYSTEM = "subsystem"
 CONNECTOR = "connector"
+PIN = "pin"  # a pin of a device (R155)
 REQUIREMENT = "requirement"
 #: the order of the kinds in the list when the rows rank the same
-KINDS = (HARNESS, LINK, BLOCK, SUBSYSTEM, CONNECTOR, REQUIREMENT)
+KINDS = (HARNESS, LINK, BLOCK, SUBSYSTEM, CONNECTOR, PIN, REQUIREMENT)
 #: the order on the System tab: the items of the diagram before the harnesses, so that Enter on
 #: the first row stays on the tab (HF5-24)
-DIAGRAM_KINDS = (LINK, BLOCK, SUBSYSTEM, HARNESS, CONNECTOR, REQUIREMENT)
+DIAGRAM_KINDS = (LINK, BLOCK, SUBSYSTEM, HARNESS, CONNECTOR, PIN, REQUIREMENT)
 KIND_ICONS = {
     HARNESS: "harness",
     LINK: "link",
     BLOCK: "blocks",
     SUBSYSTEM: "frame",
     CONNECTOR: "connector",
+    PIN: "connector",
     REQUIREMENT: "requirements",
 }
 MAX_ROWS = 300  # a longer list is cut; the note says to type more
@@ -92,6 +99,7 @@ class Target:
     path: Path | None = None  # the harness to open
     keys: tuple[str, ...] = ()  # the items of the block diagram to show (`block:OBC`)
     items: tuple[str, ...] = ()  # the items to select in the harness (`conn:J1`)
+    pin: tuple[str, ...] = ()  # a device pin (R155): device, box connector, pin
 
 
 @dataclass(frozen=True)
@@ -189,6 +197,43 @@ def _connector_targets(h: HarnessFile) -> list[Target]:
         out.append(
             Target(CONNECTOR, cid, text, h.path.name, words, path=h.path, items=(f"conn:{cid}",))
         )
+    return out
+
+
+def pin_targets(pins: ProjectPins) -> list[Target]:
+    """One row per pin of each box connector of each device (R155), named `OBC J4 3`: its
+    signal and the harnesses that reach it, or `free`. Enter opens Pins of OBC… with the pin
+    chosen; `path` and `items` are its first harness and wires, for a folder without a block
+    diagram."""
+    out: list[Target] = []
+    for device in pins.devices():
+        by_pin: dict[tuple[str, str], list[DevicePin]] = {}
+        for row in pins.of(device):
+            if row.box_connector and row.pin:
+                by_pin.setdefault((row.box_connector, row.pin), []).append(row)
+        for (connector, pin), rows in by_pin.items():
+            signal = next((r.signal for r in rows if r.signal), "")
+            wired = [r for r in rows if r.wired]
+            harnesses = list(dict.fromkeys(r.harness for r in wired))
+            what = ", ".join(r.harness_text() for r in wired) or S.GO_TO_PIN_FREE
+            shown = S.GO_TO_PIN_SIGNAL.format(signal=signal) if signal else ""
+            text = S.GO_TO_PIN.format(
+                connector=connector, pin=pin, device=device, signal=shown, what=what
+            )
+            words = _words(device, connector, pin, signal, *harnesses, what)
+            first = wired[0] if wired else None
+            out.append(
+                Target(
+                    PIN,
+                    f"{device} {connector} {pin}",
+                    text,
+                    ", ".join(harnesses) or S.GO_TO_PIN_LIBRARY,
+                    words,
+                    path=pins.connections.folder / first.harness if first is not None else None,
+                    items=first.items() if first is not None else (),
+                    pin=(device, connector, pin),
+                )
+            )
     return out
 
 
@@ -300,12 +345,14 @@ def project_targets(
     known: KnownRequirements | None = None,
     built: Mapping[str, Sequence[str]] | None = None,
     open_path: Path | None = None,
+    pins: ProjectPins | None = None,
 ) -> list[Target]:
     """Every row of Go to… for the project folder `folder`: the harnesses, then the links,
-    blocks and subsystems of `diagram` (its block diagram; None: none), then the requirement
-    IDs (`known`: the list of `config/requirements.csv`, None: none). `built` adds the harnesses
-    that build a link (interface id -> file names) to those whose sidecar ties them to it;
-    `open_path` is the open harness (its row says so)."""
+    blocks and subsystems of `diagram` (its block diagram; None: none), the connectors, the
+    pins of the devices (`pins`: None, none) and the requirement IDs (`known`: the list of
+    `config/requirements.csv`, None: none). `built` adds the harnesses that build a link
+    (interface id -> file names) to those whose sidecar ties them to it; `open_path` is the open
+    harness (its row says so)."""
     harnesses = [read_harness(p) for p in harness_files(folder)]
     links: dict[str, list[str]] = {}
     for h in harnesses:
@@ -319,6 +366,8 @@ def project_targets(
         out += _diagram_targets(diagram, links)
     for h in harnesses:
         out += _connector_targets(h)
+    if pins is not None:
+        out += pin_targets(pins)
     return out + _requirement_targets(folder, diagram, harnesses, known)
 
 
@@ -344,11 +393,13 @@ def go_to_matches(
     first, then a row named as one of the words (`W117 IF-23`), then a row whose name begins with
     the text, then the rest; within each, harnesses, links, blocks, subsystems, connectors,
     requirements (`diagram_first`, on the System tab: links, blocks and subsystems before the
-    harnesses, HF5-24). An empty text keeps every row in that order."""
+    harnesses, HF5-24). An empty text keeps every row but the device pins in that order."""
     words = text.casefold().split()
     whole = " ".join(words)
     kinds = DIAGRAM_KINDS if diagram_first else KINDS
-    found = [t for t in targets if all(w in t.words for w in words)]
+    # the device pins come once a word is typed: hundreds of them would push the requirements
+    # out of the list that shows when the window opens (R155)
+    found = [t for t in targets if all(w in t.words for w in words) and (words or t.kind != PIN)]
     return sorted(found, key=lambda t: _rank(t, whole, words, kinds))
 
 

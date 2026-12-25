@@ -199,14 +199,18 @@ def _highlight_faint(folder: Path, diagram: Any, args: argparse.Namespace) -> tu
     ("highlight-power") and, for `changed:REV`, the marks of the changes (as Export picture… of
     Highlight > Changed since…, HF9-22). With `--subsystem` it counts what is on the page
     (HF9-08). Raises UsageError for a WHAT or --model that the project does not have, and
-    OSError or ValueError when the harnesses (`not-built`) or the revision (`changed:`) cannot
-    be read (then nothing is written)."""
+    OSError or ValueError when the harnesses (`not-built`, `kind:KIND`) or the revision
+    (`changed:`) cannot be read (then nothing is written)."""
     from hds.block_highlight import (
         CHANGED,
+        HARNESS_KIND,
+        KIND_PREFIX,
         NOT_BUILT,
         faint_of,
         highlight_name,
         highlight_slug,
+        kind_links,
+        kinds_used,
         lit,
         page_line,
         parse_highlight,
@@ -214,8 +218,12 @@ def _highlight_faint(folder: Path, diagram: Any, args: argparse.Namespace) -> tu
         subsystem_lit,
     )
 
+    verification = None
+    if args.highlight.strip()[: len(KIND_PREFIX)].casefold() == KIND_PREFIX:  # R156
+        verification = _verification(folder, diagram)
+    kinds = kinds_used(verification) if verification is not None else ()
     try:
-        hl = parse_highlight(args.highlight, diagram.types)
+        hl = parse_highlight(args.highlight, diagram.types, kinds)
     except ValueError as exc:
         raise UsageError(f"--highlight {exc}") from exc
     if hl.kind == CHANGED and args.mark_changes is not None:
@@ -225,6 +233,8 @@ def _highlight_faint(folder: Path, diagram: Any, args: argparse.Namespace) -> tu
         )
     model = args.model
     links = _not_built_links(folder, diagram, model) if hl.kind == NOT_BUILT else None
+    if hl.kind == HARNESS_KIND and verification is not None:
+        links = kind_links(verification, hl.harness_kind)
     changed: Any = ()
     marks = None
     if hl.kind == CHANGED:
@@ -252,9 +262,7 @@ def _not_built_links(folder: Path, diagram: Any, model: str | None) -> set[str]:
     block of the diagram is planned for (HF9-09: "not built yet for FM, 0 of 16 links" of a
     diagram that plans no FM unit reads "the FM is complete")."""
     from hds.block_highlight import open_links, planned_models
-    from hds.block_verify import verify
     from hds.blocks import FILE_NAME
-    from hds.connection_list import load_views
 
     known = diagram.types.offered_models(m for b in diagram.blocks for m in b.models)
     if model is not None and model not in known:
@@ -267,8 +275,17 @@ def _not_built_links(folder: Path, diagram: Any, model: str | None) -> set[str]:
             f"needs it and nothing of it can be not built yet; the models of the diagram: "
             f"{planned}. Nothing was written."
         )
+    return open_links(diagram, _verification(folder, diagram), model)
+
+
+def _verification(folder: Path, diagram: Any) -> Any:
+    """The harnesses of `folder` against `diagram` (`blocks verify`), for a highlight that the
+    harnesses decide. Raises OSError or ValueError when a harness cannot be read."""
+    from hds.block_verify import verify
+    from hds.connection_list import load_views
+
     views = load_views(folder) if any(folder.glob("*.yml")) else []
-    return open_links(diagram, verify(diagram, views), model)
+    return verify(diagram, views)
 
 
 def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
@@ -392,8 +409,7 @@ def _blocks_rename(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     and each `mates_device: OLD` of the sidecars of the folder with it (not with --only-here).
     The list comes first; --dry-run writes nothing (roadmap R43)."""
     from hds import project_rename
-    from hds.blocks import FILE_NAME, blocks_path, dump_blocks
-    from hds.files import atomic_write
+    from hds.blocks import FILE_NAME, blocks_path, blocks_text
 
     old, new = args.old, args.new.strip()
     after = diagram.rename(old, new)
@@ -410,8 +426,24 @@ def _blocks_rename(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     if args.dry_run:
         _out("dry run: nothing written")
         return OK
-    atomic_write(blocks_path(folder), dump_blocks(after))
-    project_rename.apply(plan)
+    path = blocks_path(folder)
+    # the diagram and the sidecars as one step: all of them or, after a failure, none (CHK-B02)
+    return _write_all({path: blocks_text(after, path), **plan.writes})
+
+
+def _write_all(writes: dict[Path, str]) -> int:
+    """Write the files of a change that runs through the project as one step
+    (`hds.files.write_files`) and say which were written; after a failure, say why and that
+    nothing was changed (or which old contents are in their `.bak`). Code 0 or 1."""
+    from hds.files import PairError, files_message, write_files
+
+    try:
+        written = write_files(writes)
+    except PairError as exc:
+        _err(f"{PROG} blocks: {files_message(exc)}")
+        return FAIL
+    for path in written:
+        _out(f"wrote {path} (the old file is in {path.name}.bak)")
     return OK
 
 
@@ -425,7 +457,7 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
     rename was held back (the list says which)."""
     from hds.block_import import BAK_BACK, ListImportError, import_list
     from hds.block_verify import built_by
-    from hds.blocks import blocks_path, save_blocks
+    from hds.blocks import blocks_path, blocks_text
     from hds.connection_list import ProjectError, load_views
 
     source = Path(args.file)
@@ -453,17 +485,25 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
     if args.dry_run:
         _out("dry run: nothing written")
     elif result.changed:
+        from hds.files import PairError, files_message, write_files
+
         path = blocks_path(folder)
         bak = path.with_name(path.name + ".bak")
         replaced = bak.is_file()  # one .bak level: say that the one before is gone (HF4-22)
-        save_blocks(path, result.after)
+        # the diagram and the sidecars of a carried rename (HF6-11) as one step (CHK-B02)
+        writes = {path: blocks_text(result.after, path)}
+        if result.files is not None:
+            writes.update(result.files.writes)
+        try:
+            written = write_files(writes)
+        except PairError as exc:
+            _err(f"{PROG} blocks: {files_message(exc)}")
+            return FAIL
         more = "; the .bak of the change before was replaced" if replaced else ""
         _out(f"wrote {path} (the old file is in {bak.name}{more})")
-        if result.files is not None:  # the sidecars of a carried rename (HF6-11)
-            from hds import project_rename
-
-            for written in project_rename.apply(result.files):
-                _out(f"wrote {written}")
+        for other in written:
+            if other != path:
+                _out(f"wrote {other}")
     return NOT_ALL_READ if result.notes or result.held else OK
 
 
@@ -691,7 +731,8 @@ def add_blocks_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         "and name the highlight under the title, in the PDF title line and in the file names "
         "(system.blocks.highlight-power.svg). WHAT: an interface type of the project (power; "
         "several with commas: power,data; type:KEY for a type whose key is one of the words), "
-        "not-built, field-empty, redundant, req:ID or changed:REV (off by default)",
+        "not-built, field-empty, redundant, req:ID, changed:REV or kind:KIND (the links that "
+        "the harnesses of a harness kind build: kind:Bench; off by default)",
     )
     q.add_argument(
         "--model",

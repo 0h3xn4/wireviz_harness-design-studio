@@ -85,8 +85,8 @@ def cmd_drc(args: argparse.Namespace) -> int:
         return drc_project(args)
     if args.file is None:
         raise UsageError("Give the harness file, or --project DIR for the status table.")
-    if args.export is not None or args.outputs is not None:
-        raise UsageError("--export and --outputs go with --project only.")
+    if args.export is not None or args.outputs is not None or args.to_fill_in is not None:
+        raise UsageError("--export, --outputs and --to-fill-in go with --project only.")
     if args.since is not None and not args.release:
         raise UsageError("--since goes with --release.")
     if args.connector_hash is not None and args.release:
@@ -158,6 +158,8 @@ def drc_project(args: argparse.Namespace) -> int:
             raise UsageError(f"{name} does not go with --project.")
     if args.json and args.export is not None:
         raise UsageError("--project prints JSON or writes --export FILE, not both.")
+    if args.to_fill_in is not None:
+        return drc_to_fill_in(args)
     from hds.block_verify import link_lines, with_redundant
 
     status = read_status(args.project, args.config, args.outputs, link_lines)
@@ -175,6 +177,32 @@ def drc_project(args: argparse.Namespace) -> int:
         _out(status.to_text(release=args.release).rstrip("\n"))
     good = status.ready if args.release else status.ok
     return OK if good else FAIL
+
+
+def drc_to_fill_in(args: argparse.Namespace) -> int:
+    """`drc --project DIR --to-fill-in [FILE]`: the values still to fill in of the folder
+    (`hds.open_values`, roadmap R157) as text or JSON, or written to FILE. It blocks nothing:
+    code 0 with open values; code 1 only when a harness cannot be read (the list misses it)."""
+    from hds.open_values import read_open_values, write_open_values
+
+    for given, name in (
+        (args.export, "--export"),
+        (args.outputs, "--outputs"),
+        (args.release or None, "--release"),
+    ):
+        if given is not None:
+            raise UsageError(f"{name} does not go with --to-fill-in.")
+    if args.json and args.to_fill_in:
+        raise UsageError("--to-fill-in prints JSON or writes FILE, not both.")
+    found = read_open_values(args.project, args.config)  # a missing folder: code 1
+    if args.to_fill_in:
+        _out(f"wrote {write_open_values(found, args.to_fill_in)}")
+        _out(found.summary())
+    elif args.json:
+        sys.stdout.write(found.json())
+    else:
+        _out(found.to_text().rstrip("\n"))
+    return OK if found.ok else FAIL
 
 
 def _plan(view: HarnessView, out: Path) -> tuple[Path, list[str]]:
@@ -587,6 +615,15 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     )
     p.add_argument(
         "--export", metavar="FILE", help="with --project: write the table to .ods, .csv or .tsv"
+    )
+    p.add_argument(
+        "--to-fill-in",
+        metavar="FILE",
+        nargs="?",
+        const="",
+        help="with --project: list the values still to fill in (the plan cells that read "
+        "'to fill in' and the rules not checked for a missing value); FILE: write .ods, .csv or "
+        ".tsv",
     )
     p.set_defaults(fn=cmd_drc)
 

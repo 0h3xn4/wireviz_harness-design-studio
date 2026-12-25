@@ -11,6 +11,14 @@ connectors:
     mates_connector: J3
     library: PCDU:J3
     library_hash: afa3361c91b34662
+    library_sections:
+      part: 5a8eec29
+      fields: a29bc75b
+      pins: 332bc3b2
+      pin 1: db94d097
+      pin 3: 55f4ca3a
+      pin 5: 9b88798d
+      pin 7: 982f3e9d
     interface: 28 V power out B
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
@@ -33,6 +41,12 @@ connectors:
     mates_connector: J1
     library: ADCS:J1
     library_hash: 55bb84249e393fda
+    library_sections:
+      part: 895ff6c7
+      fields: 96d1a953
+      pins: e676933d
+      pin 1: d4c52606
+      pin 3: 6045b137
     interface: 28 V power ADCS
     icd_doc: ICD-FS-ADCS (EXAMPLE)
     icd_version: '3'
@@ -55,6 +69,12 @@ connectors:
     mates_connector: J1
     library: RW1:J1
     library_hash: 88c8f36f523c6751
+    library_sections:
+      part: 895ff6c7
+      fields: a3d1dc04
+      pins: e676933d
+      pin 1: 18ae7245
+      pin 3: 5d728643
     interface: 28 V power wheel
     icd_doc: ICD-FS-RW (EXAMPLE)
     icd_version: '3'

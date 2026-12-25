@@ -312,6 +312,13 @@ class DocStore(QObject):
         return not self._doc.connectors and not self._doc.cables
 
     @property
+    def has_work(self) -> bool:
+        """True when the document holds work that a person made: a connector or a cable, or an
+        edit that is not saved, such as the title or the notes of a new harness (CHK-B13: the
+        crash autosave did not keep those)."""
+        return not self.is_empty or not self.undo_stack.isClean()
+
+    @property
     def is_saved(self) -> bool:
         self.finish_pending()  # a move still in progress counts as a change (R109)
         return self.undo_stack.isClean()

@@ -680,6 +680,16 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M14 12h3",
     ),
     # arrange blocks (R104 TPL-20): two boxes left, a joint in the middle, two boxes right
+    # the pins of a device and where one goes: a connector face with three pins, an arrow out
+    # (Pins of OBC…, R155)
+    "device-pins": (
+        "M3 5h8v14H3z",
+        "M7 9h.01",
+        "M7 12h.01",
+        "M7 15h.01",
+        "M11 12h10",
+        "m18 9 3 3-3 3",
+    ),
     "arrange": (
         "M2 4h5v6H2z",
         "M2 14h5v6H2z",

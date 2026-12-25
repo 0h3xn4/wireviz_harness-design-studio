@@ -199,7 +199,8 @@ class Faint:
     title; `name`: the highlight in a few words ("Power"), for the title line of a PDF;
     `legend`: what faint means, after `line` (`FAINT_LEGEND`; for Changed since
     `FAINT_CHANGED_LEGEND`, HF9-21); `harnesses`: the highlight reads the harnesses of the folder
-    (not built yet), so the title line of a PDF names their Git state too (HF9-05)."""
+    (not built yet, a harness kind), so the title line of a PDF names their Git state too
+    (HF9-05)."""
 
     keys: frozenset[str]
     line: str

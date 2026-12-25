@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 
 from hds.gui import graphviz_check
 from hds.gui import strings as S
+from hds.gui.a11y import say_description
 from hds.gui.commands import DocStore
 from hds.gui.icons import icon
 from hds.gui.theme import current_theme, mark
@@ -234,6 +235,10 @@ class PreviewPane(QWidget):
         # says its name and the message (HF7-25)
         self.setAccessibleName(S.PREVIEW_PANE)
         self.setAccessibleDescription(EMPTY_TEXT)
+        # a Tab stop while it shows a message instead of the picture: Ctrl+5 gives it the focus
+        # then, and UI Automation reported a pane without a focus policy as not focusable, so
+        # NVDA said nothing (A11YWIN-04); with the picture, the picture takes the focus
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         # "out of date" over the old diagram while a new one is drawn
         self.state_label = QLabel(S.PREVIEW_STALE, self)
         self.state_label.setObjectName("preview_state")
@@ -343,9 +348,10 @@ class PreviewPane(QWidget):
         self._pool.start(job)
 
     def _say(self, text: str) -> None:
-        """The message of the pane, also as its accessible description."""
+        """The message of the pane, also as its accessible description; on Windows also
+        announced while the pane or its picture has the focus (A11YWIN-04)."""
         self.message_label.setText(text)
-        self.setAccessibleDescription(text)
+        say_description(self, text)
 
     def _done(self, generation: int, svg: str, problem: str, warnings: list[str]) -> None:
         self._busy = False
@@ -364,10 +370,12 @@ class PreviewPane(QWidget):
             self.svg_widget.show()
             if self.window().focusWidget() is self:  # View > Preview came before the drawing:
                 self.svg_widget.setFocus(Qt.FocusReason.OtherFocusReason)  # the keys go to it (R35)
+            self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # the picture is the Tab stop now
             self.zoom_row.show()
             self.message_label.hide()
         else:
             self.svg_widget.hide()
+            self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # the message is (A11YWIN-04)
             self.zoom_row.hide()
             self._say(problem)
             self.message_label.show()

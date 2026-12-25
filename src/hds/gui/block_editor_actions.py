@@ -50,11 +50,12 @@ from hds.blocks import BLOCK_TYPES, Diagram
 from hds.files import disk_message
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.block_editor_base import STEM, TieStep
+from hds.gui.block_editor_base import STEM, TieStep, read_only_text
 from hds.gui.block_file_commands import DiagramFileCommands
 from hds.gui.block_highlight import (
     CHANGED,
     EMPTY_FIELD,
+    HARNESS_KIND,
     NOT_BUILT,
     REDUNDANT,
     REQUIREMENT,
@@ -107,6 +108,7 @@ ICONS = {
     "add_gse": "connector",
     "add_facility": "connector",
     "add_subsystem": "frame",
+    "device_pins": "device-pins",
     "copies": "redundant",
     "redundant_pair": "redundant-pair",
     "unpair": "unpair",
@@ -243,6 +245,7 @@ class EditorActions(DiagramFileCommands):
         a("unfold", lambda: self.unfold()).setEnabled(False)  # a folded frame selected: on
         a("unfold_all", lambda: self.unfold_all())
         a("add_port", lambda: self.add_port()).setEnabled(False)  # one block selected: on
+        a("device_pins", lambda: self.show_device_pins()).setEnabled(False)  # one block (R155)
         # the port of a right click, else one of the selected block (asked): HF8-14
         a("edit_port", lambda: self.edit_chosen_port()).setEnabled(False)  # a block with ports
         a("remove_port", lambda: self.remove_chosen_port()).setEnabled(False)
@@ -305,6 +308,11 @@ class EditorActions(DiagramFileCommands):
         self.highlight_menu.setObjectName("block_menu_highlight")
         self.highlight_menu.setToolTipsVisible(True)
         self.highlight_menu.aboutToShow.connect(self.fill_highlight_menu)
+        # Highlight > Harness kind (R156): the kinds of the project and of the harnesses, filled
+        # in when the Highlight menu opens
+        self.highlight_kind_menu = QMenu(S.BLK_HL_KINDS, self)
+        self.highlight_kind_menu.setObjectName("block_menu_highlight_kind")
+        self.highlight_kind_menu.setToolTipsVisible(True)
         self.fill_highlight_menu()
         self.fill_show_model()
         self.show_model.setAccessibleName(S.BLK_SHOW)
@@ -370,7 +378,7 @@ class EditorActions(DiagramFileCommands):
     FOLD_MENU: tuple[str, ...] = ("fold", "unfold", "unfold_all")
 
     #: the Port submenu of the Diagram menu: the ports of the selected block (HF8-14)
-    PORT_MENU: tuple[str, ...] = ("add_port", "edit_port", "remove_port")
+    PORT_MENU: tuple[str, ...] = ("add_port", "edit_port", "remove_port", "device_pins")
 
     #: the Link submenu of the Diagram menu: what acts on the selected links (HF8-14)
     LINK_MENU: tuple[str, ...] = ("straighten", "redundant_pair", "unpair")
@@ -446,11 +454,16 @@ class EditorActions(DiagramFileCommands):
         menu.addSeparator()
         for key, kind in (
             ("highlight_not_built", NOT_BUILT),
+            (None, HARNESS_KIND),
             ("highlight_empty_field", EMPTY_FIELD),
             ("highlight_redundant", REDUNDANT),
             ("highlight_requirement", REQUIREMENT),
             ("highlight_changed", CHANGED),
         ):
+            if key is None:
+                self.fill_highlight_kind_menu()
+                menu.addMenu(self.highlight_kind_menu)
+                continue
             act = self.actions_[key]
             act.setChecked(hl is not None and hl.kind == kind)
             menu.addAction(act)
@@ -1037,7 +1050,7 @@ class EditorActions(DiagramFileCommands):
         """Tie by id…: write `harness.implements` into the sidecars of the harnesses that the
         diagram ties by name only, after the list (one undo step). False: nothing written."""
         if self.read_only:
-            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            self.show_message(read_only_text(self))
             return False
         self.check_text()  # the files can have changed since the Check window was filled
         offer = self.ties

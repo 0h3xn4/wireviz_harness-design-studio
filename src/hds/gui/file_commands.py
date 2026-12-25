@@ -7,6 +7,7 @@ folder of the open harness and its parts (a layer of `hds.gui.main_window.MainWi
 
 from __future__ import annotations
 
+import contextlib
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -142,9 +143,13 @@ class FileCommands(WindowBase):
             self.store.failed.disconnect(failed)
         return errors[0] if errors else None
 
+    def _step_done(self, _index: int) -> None:
+        with contextlib.suppress(RuntimeError):  # the stack that Qt is taking down
+            self._start_autosave()
+
     def _start_autosave(self) -> None:
         if not self.autosave_timer.isActive() and (
-            self.store.path is not None or not self.store.is_empty
+            self.store.path is not None or self.store.has_work
         ):
             self.autosave_timer.start()
 
@@ -155,7 +160,7 @@ class FileCommands(WindowBase):
         if self.store.path is not None:
             self.untitled.drop()
             return self.store.write_autosave()
-        if self.store.is_saved or self.store.is_empty:
+        if self.store.is_saved or not self.store.has_work:
             self.untitled.drop()
             return False
         try:
@@ -470,13 +475,17 @@ class FileCommands(WindowBase):
             lock.acquire()
 
     def ask_locked(self, path: Path, holder: LockInfo) -> bool:
-        """True when the person opens a file that another Workbench holds."""
+        """True when the person opens a file that another Workbench holds. The default (Enter)
+        and Esc are Cancel (CHK-B05)."""
         box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.LOCKED_TITLE)
         box.setText(S.LOCKED_TEXT.format(name=path.name, holder=holder.describe()))
         go = box.addButton(S.OPEN_ANYWAY, QMessageBox.ButtonRole.AcceptRole)
-        box.addButton(QMessageBox.StandardButton.Cancel)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        # Enter out of habit must not make two writers of one file (CHK-B05)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
         name_controls(box)
         box.exec()
         return box.clickedButton() is go
@@ -517,7 +526,8 @@ class FileCommands(WindowBase):
         return box.clickedButton() is go
 
     def ask_overwrite(self, path: Path) -> bool:
-        """True when the person saves over a file that changed on disk."""
+        """True when the person saves over a file that changed on disk. The default (Enter) and
+        Esc are Cancel (CHK-B05)."""
         box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.CHANGED_TITLE)
@@ -529,7 +539,10 @@ class FileCommands(WindowBase):
             else S.OVERWRITE_TEXT.format(name=path.name)
         )
         go = box.addButton(S.SAVE_OVER, QMessageBox.ButtonRole.AcceptRole)
-        box.addButton(QMessageBox.StandardButton.Cancel)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        # Enter out of habit must not overwrite what another person saved (CHK-B05)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
         name_controls(box)
         box.exec()
         return box.clickedButton() is go
@@ -820,8 +833,9 @@ class FileCommands(WindowBase):
                 return " " + S.CARRY_KEPT.format(files=files_text(plan.files), old=before.stem)
         try:
             done = project_rename.apply(plan)
-        except OSError as exc:
-            self.show_error(S.CARRY_FAILED.format(error=disk_message(exc, path)))
+        except OSError as exc:  # a PairError names the sidecar that failed
+            where = getattr(exc, "path", path)
+            self.show_error(S.CARRY_FAILED.format(error=disk_message(exc, where)))
             return ""
         self.system.refresh()
         return " " + S.CARRY_DONE.format(files=files_text([p.name for p in done])) if done else ""
