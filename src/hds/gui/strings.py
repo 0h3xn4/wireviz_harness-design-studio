@@ -2752,7 +2752,7 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Export picture with changes marked…",
         "For a review board: the drawing with the blocks and links added or changed since a Git "
         "revision outlined, and what was removed named under the title (Export picture… marks "
-        "nothing)",
+        "them too while Highlight > Changed since… is on)",
     ),
     "export_list": ("Export list…", "Write the blocks and interfaces as .ods, .csv, .txt or .json"),
     "import_list": (
@@ -3207,18 +3207,19 @@ BLK_SHOW_TIP: Final = (
 )
 BLK_SHOW_PLAN: Final = "Plan"
 BLK_SHOW_ALL: Final = "All models"
-# Highlight on the System tab (roadmap R57): a view, never saved, not in exported pictures
+# Highlight on the System tab (roadmap R57): a view, never saved; Export picture… can draw it (R140)
 BLK_HL: Final = "Highlight"
 BLK_HL_TIP: Final = (
     "Highlight interface types, links not built yet, items with a field left empty or a "
-    "requirement ID; the rest is drawn faint (a view only: not saved, not in exported pictures)"
+    "requirement ID; the rest is drawn faint (a view only: not saved; with a highlight on, "
+    "Export picture… can draw it)"
 )
 BLK_HL_ON_TIP: Final = (
     "Highlight is on ({what}): the faint items are still there. Choose Nothing, or press Esc "
     "on the canvas, to draw every item as it is"
 )
 BLK_HL_TYPES: Final = "Interface types"
-BLK_HL_NOT_BUILT_SHORT: Final = "not built yet"
+BLK_HL_NOT_BUILT_SHORT: Final = "not built yet for {model}"  # HF9-10: the model shown
 BLK_HL_EMPTY_FIELD_SHORT: Final = "field left empty"
 BLK_HL_REDUNDANT_SHORT: Final = "redundant pairs"
 BLK_HL_STATE_LINKS: Final = "Highlight: {what}, {n} of {total} links"
@@ -4212,3 +4213,12 @@ REFUSED_KEPT_TEXT: Final = (
     "{lines}\n\nCancel keeps the typed text in its field, so that you can correct it. Discard "
     "goes on, and the file keeps its value."
 )
+
+# Highlight > Not built yet with Show set to a model that no block is planned for (HF9-09): no
+# count, which would read "every link of that model is built"
+BLK_HL_STATE_NO_MODEL: Final = (
+    "Highlight: {what}: no block is planned for {model}, so no link needs it (choose a model "
+    "of the diagram under Show)"
+)
+# Highlight > Not built yet with Show set to Plan or All models (HF9-10)
+BLK_HL_EVERY_MODEL: Final = "every model"

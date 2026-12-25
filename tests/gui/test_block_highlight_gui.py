@@ -169,9 +169,9 @@ def test_not_built_follows_the_model_that_show_shows(qapp: QApplication, project
     # W003 builds IF-3 and IF-4 for FM, W004 builds IF-5 for any model: they are faint
     assert {"interface:IF-3", "interface:IF-4", "interface:IF-5"} <= faint
     assert "interface:IF-1" not in faint and "interface:IF-2" not in faint
-    assert S.BLK_HL_STATE_LINKS.format(what=S.BLK_HL_NOT_BUILT_SHORT, n=2, total=5) in (
-        editor.counts.text()
-    )
+    assert S.BLK_HL_STATE_LINKS.format(
+        what=S.BLK_HL_NOT_BUILT_SHORT.format(model="FM"), n=2, total=5
+    ) in (editor.counts.text())
     # the EM does not need the links of the FM-only payload: they are not "not built yet"
     editor.show_model.setCurrentIndex(editor.show_model.findData("EM"))
     editor.refresh_status()

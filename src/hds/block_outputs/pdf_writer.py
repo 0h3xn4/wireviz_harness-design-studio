@@ -81,6 +81,9 @@ def write_drawing(
 
 # the key of `Image.info` under which `drawing_page` gives the text of its page (`PageText`)
 TEXT_LAYER = "hds.text_layer"
+#: the files of the harnesses of a project folder, for the Git state of a highlight that reads
+#: them (`page_heading`, HF9-05)
+HARNESS_FILES = ("*.yml", "*.meta.yaml")
 
 
 @dataclass(frozen=True)
@@ -110,14 +113,18 @@ def page_heading(
     subsystem: str | None = None,
     today: date | None = None,
     revision: str | None | bool = True,
+    harnesses: bool = False,
 ) -> str:
     """The title line of a PDF of the block diagram of `folder`: the project (the folder name),
     the file (and the subsystem), the Git revision of the file (`hds.git_show.git_revision`;
     "not in Git" without one) and the date. `revision`: True reads it from Git; a text or None
-    gives it (the tests)."""
+    gives it (the tests). `harnesses`: the picture shows what the harnesses of the folder build
+    (a highlight of the links not built yet), so a harness file that differs from the revision
+    adds "+ changes not committed" too (HF9-05): the revision must prove what the page shows."""
     folder = Path(folder)
     if revision is True:
-        revision = git_revision(folder / FILE_NAME)
+        also = HARNESS_FILES if harnesses else ()
+        revision = git_revision(folder / FILE_NAME, also)
     what = FILE_NAME if subsystem is None else f"{FILE_NAME}, subsystem {subsystem}"
     rev = f"Git {revision}" if revision else "not in Git"
     day = (today or date.today()).isoformat()
@@ -315,7 +322,8 @@ def write_pdf(
     The title line names the folded subsystems (`folded_note`, HF4-24)."""
     path = Path(path)
     if heading is None:
-        heading = page_heading(path.parent, subsystem)
+        reads = faint is not None and faint.harnesses
+        heading = page_heading(path.parent, subsystem, harnesses=reads)
     heading = _with_folds(heading, diagram, subsystem)
     page, text_mm = pdf_page(diagram, status, subsystem, paper, heading, marks, faint)
     atomic_write_bytes(path, _pdf_bytes(page, with_highlight(heading, faint)), backup=False)

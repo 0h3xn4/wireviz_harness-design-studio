@@ -193,44 +193,82 @@ def _change_marks(folder: Path, rev: str) -> Any:
     return marks
 
 
-def _highlight_faint(folder: Path, diagram: Any, args: argparse.Namespace) -> tuple[Any, str]:
+def _highlight_faint(folder: Path, diagram: Any, args: argparse.Namespace) -> tuple[Any, str, Any]:
     """`blocks export --highlight WHAT` (roadmap R140): what the picture draws as it is (the rest
-    faint, as the System tab draws it) and the part of the file names that names the highlight
-    ("highlight-power"). Raises UsageError for a WHAT or --model that the project does not have,
-    and ValueError when the harnesses for `not-built` cannot be read (then nothing is written)."""
+    faint, as the System tab draws it), the part of the file names that names the highlight
+    ("highlight-power") and, for `changed:REV`, the marks of the changes (as Export picture… of
+    Highlight > Changed since…, HF9-22). With `--subsystem` it counts what is on the page
+    (HF9-08). Raises UsageError for a WHAT or --model that the project does not have, and
+    OSError or ValueError when the harnesses (`not-built`) or the revision (`changed:`) cannot
+    be read (then nothing is written)."""
     from hds.block_highlight import (
+        CHANGED,
         NOT_BUILT,
         faint_of,
         highlight_name,
         highlight_slug,
         lit,
-        open_links,
+        page_line,
         parse_highlight,
         state_line,
+        subsystem_lit,
     )
 
     try:
         hl = parse_highlight(args.highlight, diagram.types)
     except ValueError as exc:
         raise UsageError(f"--highlight {exc}") from exc
+    if hl.kind == CHANGED and args.mark_changes is not None:
+        raise UsageError(
+            f"--highlight {args.highlight} marks the changes since {hl.rev} itself: leave out "
+            "--mark-changes."
+        )
     model = args.model
-    links = None
-    if hl.kind == NOT_BUILT:
-        from hds.block_verify import verify
-        from hds.connection_list import load_views
+    links = _not_built_links(folder, diagram, model) if hl.kind == NOT_BUILT else None
+    changed: Any = ()
+    marks = None
+    if hl.kind == CHANGED:
+        from hds.block_changes import change_marks, changed_keys, read_changes
 
-        known = diagram.types.offered_models(m for b in diagram.blocks for m in b.models)
-        if model is not None and model not in known:
-            raise UsageError(f"--model: give one of {', '.join(known)}.")
-        views = load_views(folder) if any(folder.glob("*.yml")) else []
-        links = open_links(diagram, verify(diagram, views), model)
-    got = lit(diagram, hl, links)
+        changes = read_changes(folder, hl.rev)
+        changed, marks = changed_keys(changes), change_marks(changes)
+        if marks.all_new:  # every item is outlined: say why (HF5-27)
+            _out(f"{hl.rev} has no block diagram in this folder: every item is new.")
+    got = lit(diagram, hl, links, changed)
     what = highlight_name(hl, diagram.types, model)
     line = state_line(hl, what, got)
+    if args.subsystem is not None:  # the counts of the page (HF9-08)
+        got_page = subsystem_lit(diagram, hl, args.subsystem, links, changed)
+        line, got = page_line(hl, what, got_page, got), got_page
     _out(line)
     if not got.keys:  # every item faint: say why, the picture still says it (legend row)
         _out("notice: no item is in the highlight: every item is drawn faint.")
-    return faint_of(got, line, what), highlight_slug(hl, model)
+    return faint_of(got, line, what, hl), highlight_slug(hl, model), marks
+
+
+def _not_built_links(folder: Path, diagram: Any, model: str | None) -> set[str]:
+    """`--highlight not-built [--model MODEL]`: the links with no harness yet for MODEL (every
+    model without it). Raises UsageError for a model that the project does not offer or that no
+    block of the diagram is planned for (HF9-09: "not built yet for FM, 0 of 16 links" of a
+    diagram that plans no FM unit reads "the FM is complete")."""
+    from hds.block_highlight import open_links, planned_models
+    from hds.block_verify import verify
+    from hds.blocks import FILE_NAME
+    from hds.connection_list import load_views
+
+    known = diagram.types.offered_models(m for b in diagram.blocks for m in b.models)
+    if model is not None and model not in known:
+        raise UsageError(f"--model: give one of {', '.join(known)}.")
+    used = planned_models(diagram)
+    if model is not None and model not in used:
+        planned = ", ".join(used) if used else "none (no block has a model yet)"
+        raise UsageError(
+            f"--model {model}: no block of {FILE_NAME} is planned for {model}, so no link "
+            f"needs it and nothing of it can be not built yet; the models of the diagram: "
+            f"{planned}. Nothing was written."
+        )
+    views = load_views(folder) if any(folder.glob("*.yml")) else []
+    return open_links(diagram, verify(diagram, views), model)
 
 
 def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
@@ -261,11 +299,12 @@ def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> in
     faint = None
     if args.highlight is not None:
         try:
-            faint, slug = _highlight_faint(folder, diagram, args)
-        except (OSError, ValueError) as exc:  # a harness that cannot be read (not-built)
+            faint, slug, changed_marks = _highlight_faint(folder, diagram, args)
+        except (OSError, ValueError) as exc:  # a harness (not-built) or a revision (changed:)
             _err(f"{PROG} blocks export --highlight: {exc}")
-            _err("Nothing was written: the links not built yet are not known.")
+            _err("Nothing was written: what the highlight keeps is not known.")
             return FAIL
+        marks = changed_marks if changed_marks is not None else marks
         stem += "." + slug
     out = Path(args.output) if args.output else folder
     out.mkdir(parents=True, exist_ok=True)
@@ -309,7 +348,7 @@ def _blocks_pdf(
     from hds.block_outputs import DEFAULT_PAPER, page_heading, write_pdf
 
     paper = args.paper or DEFAULT_PAPER
-    heading = page_heading(folder, args.subsystem)
+    heading = page_heading(folder, args.subsystem, harnesses=faint is not None and faint.harnesses)
     page = write_pdf(
         diagram,
         path,
