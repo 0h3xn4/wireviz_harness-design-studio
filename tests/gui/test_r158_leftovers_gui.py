@@ -99,20 +99,25 @@ def test_ctrl_1_from_an_inspector_field_focuses_the_canvas_at_once(
 ) -> None:
     assert window.open_file(flatsat / "W101.yml")
     editor = _depth(window)
+    make_active(qtbot, window)  # under xcb the field gets its FocusIn once the window is active
     editor.setFocus()
-    QApplication.processEvents()
-    assert window.focusWidget() is editor
-    stops: list[QWidget | None] = []
+    qtbot.waitUntil(editor.hasFocus)  # type: ignore[attr-defined]
+    stops: list[str] = []
     app = QApplication.instance()
     assert isinstance(app, QApplication)
-    app.focusChanged.connect(lambda _old, new: stops.append(new))
+    # by name: under xcb the signal may hand over another Python wrapper of the same widget
+    app.focusChanged.connect(lambda _old, new: stops.append(new.objectName() if new else ""))
     make_active(qtbot, window)
     QTest.keyClick(editor, Qt.Key.Key_1, Qt.KeyboardModifier.ControlModifier)
     QApplication.processEvents()
     assert window.tabs.currentWidget() is window.system
     canvas = window.system.canvas
     assert canvas is not None
-    assert stops == [canvas]  # no stop on the hidden panel, the tab bar or a toolbar box
+    while stops and stops[0] == editor.objectName():  # a late FocusIn of the field itself
+        stops.pop(0)
+    # no stop on the hidden panel, the tab bar or a toolbar box
+    assert stops == [canvas.objectName()]
+    assert canvas.hasFocus()
 
 
 # ---- A11Y2-02: a corrected refusal leaves the field described by its name -----------------------
@@ -123,19 +128,22 @@ def _description(widget: QWidget) -> str:
 
 
 def test_a_corrected_refusal_leaves_the_filled_field_described_by_its_name(
-    window: MainWindow, flatsat: Path, monkeypatch: pytest.MonkeyPatch
+    window: MainWindow, flatsat: Path, monkeypatch: pytest.MonkeyPatch, qtbot: object
 ) -> None:
     assert window.open_file(flatsat / "W101.yml")
     monkeypatch.setattr(window, "show_error", lambda _text: None)
     editor = _depth(window)
+    window.inspector.scroll_area.ensureWidgetVisible(editor)  # drawn, as a field one reads
+    make_active(qtbot, window)  # under xcb a field of an inactive window gets no FocusIn
     editor.setFocus()
-    QApplication.processEvents()
-    assert _description(editor) == "Depth (mm)"  # filled: no "not given" (A11Y2-02)
+    wait = qtbot.waitUntil  # type: ignore[attr-defined]
+    wait(lambda: _description(editor) == "Depth (mm)")  # filled: no "not given" (A11Y2-02)
     _type(editor, "12,5")
     assert _description(editor).startswith("Not taken: Depth (mm)")  # the reason (HF8-30)
     _type(editor, "10")  # corrected: set, the mark goes
     editor.clearFocus()
+    make_active(qtbot, window)
     editor.setFocus()  # the next time the screen reader reads it
-    QApplication.processEvents()
+    editor.update()
     assert editor.text() == "10"
-    assert _description(editor) == "Depth (mm)"  # was "not given", the placeholder
+    wait(lambda: _description(editor) == "Depth (mm)")  # was "not given", the placeholder
