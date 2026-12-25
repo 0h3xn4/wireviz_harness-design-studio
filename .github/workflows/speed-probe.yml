@@ -1,0 +1,25 @@
+name: speed-probe
+on:
+  push:
+    branches: [claude/project-thread-p56mi8]
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        i: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - run: |
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y graphviz
+      - run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[dev]"
+      - run: python tools/_speed_probe.py
