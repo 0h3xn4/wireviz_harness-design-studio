@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The ports of a block on the System tab: the connectors of its library device, added,
 edited and removed (a new library and a new device when the block has none), each one undo step
-that writes the device files back, and the free pins of each of them over the harnesses of the
-folder for the side panel (R154) (a layer of `hds.gui.block_editor.BlockEditor`, see
+that writes the device files back, the free pins of each of them over the harnesses of the
+folder for the side panel (R154), and the window Pins of OBC… with every pin of the device and
+where it goes (R155) (a layer of `hds.gui.block_editor.BlockEditor`, see
 `hds.gui.block_editor_base`)."""
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QDialog, QInputDialog, QMessageBox
 
 from hds import project_rename
@@ -21,6 +23,7 @@ from hds.block_harness import device_of
 from hds.block_outputs import item_key
 from hds.block_ports import Port, port_of
 from hds.block_verify import short
+from hds.device_pins import DevicePin, ProjectPins, ProjectPinsCache, device_pins_summary
 from hds.free_pins import FreePins
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
@@ -28,6 +31,7 @@ from hds.gui.block_dialogs import PortDialog
 from hds.gui.block_editor_base import PortStep
 from hds.gui.block_harness_commands import HarnessCommands
 from hds.gui.carry_dialog import files_text
+from hds.gui.device_pins_window import DevicePinsWindow
 from hds.gui.dialogs import MessageBox
 from hds.library import (
     LibraryError,
@@ -50,6 +54,57 @@ def device_name(block: str) -> str:
 
 
 class PortCommands(HarnessCommands):
+    #: a harness of the folder (its path) to open with the items selected (`hds.gui.commands`
+    #: ids): a row of Pins of OBC… (R155)
+    show_in_harness_requested = Signal(object, list)
+    _pins: ProjectPinsCache  # the pins of every device of the folder (R155), read when shown
+    pins_window: DevicePinsWindow | None  # Pins of OBC… (R155): made the first time
+
+    def _selection(self) -> None:
+        """Pins of device… acts on one selected block and names it (R155)."""
+        block = self.selected_block()
+        act = self.actions_["device_pins"]
+        act.setEnabled(block is not None)
+        text = S.BLK_DEVICE_PINS_BUTTON.format(device=block) if block else None
+        act.setText(text or S.BLK_ACTIONS["device_pins"][0])
+        super()._selection()
+
+    def project_pins(self) -> ProjectPins | None:
+        """The pins of every device over all harnesses of the folder (`hds.device_pins`); None
+        while a harness cannot be read (a list without it could call a pin free that it uses)."""
+        self.read_harnesses()
+        if self.views_error is not None:
+            return None
+        names = [b.name for b in self.diagram.blocks]
+        return self._pins.of(self.folder, self.views or [], names, self._views_key)
+
+    def device_pins_of(self, device: str) -> tuple[list[DevicePin], str]:
+        """The rows of Pins of `device` and the line above them."""
+        found = self.project_pins()
+        if found is None:
+            return [], S.DEVPINS_UNREADABLE.format(error=self.views_error)
+        rows = found.of(device)
+        return rows, device_pins_summary(device, rows)
+
+    def show_device_pins(
+        self, block: str | None = None, select: tuple[str, str] | None = None
+    ) -> DevicePinsWindow | None:
+        """Pins of OBC…: the window of every pin of the device of `block` (the selected block
+        when None) and where it goes, with the pin `select` (box connector, pin) chosen. None
+        when no block is given or selected."""
+        block = block or self.selected_block()
+        if block is None:
+            self.message.emit(S.DEVPINS_SELECT_BLOCK)
+            return None
+        if self.pins_window is None:
+            self.pins_window = DevicePinsWindow(self.device_pins_of, self)
+            self.pins_window.open_requested.connect(
+                lambda name, items: self.show_in_harness_requested.emit(self.folder / name, items)
+            )
+        self.pins_window.show_device(block, select)
+        self.pins_window.present()
+        return self.pins_window
+
     def free_pins_of(self, block: str) -> list[FreePins]:
         """The free pins of each box connector of the library device of `block` over all the
         harnesses of the folder (R154, `hds.free_pins`): for the side panel of the block. Empty

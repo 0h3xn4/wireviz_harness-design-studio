@@ -87,6 +87,7 @@ from PySide6.QtWidgets import (
 
 from hds.blocks import Diagram, blocks_path
 from hds.connection_list import ViewCache
+from hds.device_pins import ProjectPinsCache
 from hds.free_pins import FreePinsCache
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
@@ -145,6 +146,8 @@ class BlockEditor(EditorActions):
         self.verification = None
         self.status = None
         self._free = FreePinsCache()  # the free pins of the box connectors (R154)
+        self._pins = ProjectPinsCache()  # the pins of every device (R155)
+        self.pins_window = None  # Pins of OBC… (R155): made the first time
         self.highlight = None  # Highlight (R57): a view only, never saved
         self.lit_items = None
         self.changes_base = None  # Changed since… (R73): (revision, the diagram as it was then)
@@ -281,7 +284,9 @@ class BlockEditor(EditorActions):
             self.actions_[k] for k in ("fold", "unfold", "export_subsystem")
         ]
         self.canvas.unfold_requested.connect(lambda name: self.unfold([name]))
-        self.canvas.block_actions = [self.actions_[k] for k in ("add_port", "link_selected")]
+        self.canvas.block_actions = [
+            self.actions_[k] for k in ("device_pins", "add_port", "link_selected")
+        ]
         self.canvas.port_actions = [self.actions_[k] for k in ("edit_port", "remove_port")]
         self.canvas.link_actions = [
             self.actions_[k] for k in ("add_bend", "straighten", "redundant_pair", "unpair")

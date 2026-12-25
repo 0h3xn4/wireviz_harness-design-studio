@@ -165,6 +165,12 @@ class Properties(QWidget):
         self.block_free = tab_readable(note_label())
         self.block_free.setToolTip(S.BLK_FREE_PINS_TIP)
         form.addRow(S.BLK_FREE_PINS, self.block_free)
+        # every pin of the device and where it goes (R155): the window Pins of OBC…
+        self.block_pins = QPushButton(S.BLK_ACTIONS["device_pins"][0])
+        self.block_pins.setObjectName("block_device_pins")
+        self.block_pins.setToolTip(S.BLK_ACTIONS["device_pins"][1])
+        self.block_pins.clicked.connect(lambda: self.editor.show_device_pins())
+        form.addRow("", self.block_pins)
         self.block_form = form
         follow_rows(form)
         self.block_page = page
@@ -428,6 +434,8 @@ class Properties(QWidget):
         free = [free_pins_text(f) for f in self.editor.free_pins_of(block)]
         self.block_free.setText("\n".join(free))
         self.block_form.setRowVisible(self.block_free, bool(free))
+        self.block_pins.setText(S.BLK_DEVICE_PINS_BUTTON.format(device=block))
+        self.block_form.setRowVisible(self.block_pins, bool(free))
 
     def lines_text(self, iid: str, lines: tuple[str, ...]) -> str:
         """The lines of the type of the link `iid` and, per harness that builds it, which have

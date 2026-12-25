@@ -396,9 +396,9 @@ COMMAND_SEARCH_OFF: Final = "This command is not available now: it is greyed out
 # Edit > Go to… (Ctrl+P, roadmap R76): the harnesses, blocks, links, subsystems and requirement
 # IDs of the project folder
 GO_TO_WINDOW: Final = "Go to"
-GO_TO_PLACEHOLDER: Final = "Type a part of a name, for example W101, OBC, IF-3 or REQ-PWR"
+GO_TO_PLACEHOLDER: Final = "Type a part of a name, for example W101, OBC, IF-3, OBC J4 3 or REQ-PWR"
 GO_TO_LIST: Final = (
-    "Harnesses, links, blocks, subsystems, connectors and requirements of the project"
+    "Harnesses, links, blocks, subsystems, connectors, device pins and requirements of the project"
 )
 GO_TO_ITEM: Final = "Item"
 GO_TO_WHERE: Final = "File"  # in the project folder (the line above the list)
@@ -409,8 +409,8 @@ GO_TO_NO_PROJECT: Final = (
 )
 GO_TO_HINT: Final = "Enter goes to the selected item; Up and Down choose another one."
 GO_TO_NONE: Final = (
-    "No harness, link, block, subsystem, connector or requirement of this project folder has "
-    "these words. Wires and signals: Edit > Find in the open harness."
+    "No harness, link, block, subsystem, connector, device pin or requirement of this project "
+    "folder has these words. Wires and signals: Edit > Find in the open harness."
 )
 GO_TO_MORE: Final = "The first {n} of {total} items are shown. Type more of the name to find yours."
 GO_TO_HARNESS: Final = "Harness {name}{title}{more}"
@@ -437,6 +437,10 @@ GO_TO_NOT_TRACED_SOME: Final = (
 GO_TO_SIDECAR_BROKEN: Final = "  (sidecar cannot be read: {error})"
 GO_TO_CONNECTOR: Final = "Connector {cid} of {harness}{more}"
 GO_TO_MATES: Final = "  mates {mates}"
+GO_TO_PIN: Final = "Pin {connector} {pin} of {device}{signal}:  {what}"
+GO_TO_PIN_SIGNAL: Final = " ({signal})"
+GO_TO_PIN_FREE: Final = "free"
+GO_TO_PIN_LIBRARY: Final = "library"  # where a pin that no harness reaches is (its pin list)
 GO_TO_GONE: Final = "{where} is not in the project folder any more."
 GO_TO_IS_OPEN: Final = "{name} is the open harness."
 GO_TO_SWITCHED: Final = "{shown} The System tab now shows {now} (was {was})."
@@ -2921,6 +2925,11 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Copy a subsystem with its blocks and links from any block diagram file, such as a "
         "standard one on a shared drive",
     ),
+    "device_pins": (
+        "Pins of device…",
+        "Every pin of each connector of the device of the selected block: the harness, wire and "
+        "far end it goes to over all harnesses of the folder, or free. Read only",
+    ),
     "copies": (
         "Add copies…",
         "Add redundant copies of the selected block with its links, such as OBC-R and OBC-3",
@@ -3805,6 +3814,28 @@ BLK_LINK_SUMS_TIP: Final = (
     "that have the field: those drawn from it and those drawn to it, apart (the direction of "
     "the arrow in the diagram; no limit is checked). At least … while a link has no value."
 )
+# Pins of a device (R155): every pin of each connector of a block's device and where it goes
+BLK_DEVICE_PINS_BUTTON: Final = "Pins of {device}…"
+DEVPINS_WINDOW: Final = "Pins of {device}"
+DEVPINS_FILTER: Final = "Filter the pins of {device}"
+DEVPINS_PLACEHOLDER: Final = "Type a connector, pin, signal or harness, for example J4, CAN or W101"
+DEVPINS_TABLE: Final = "Pins of {device}, one row per pin and harness"
+DEVPINS_COLUMNS: Final = ("Connector", "Pin", "Signal", "Harness", "Wire", "Far end", "Notes")
+DEVPINS_HINT: Final = (
+    "Enter or a double click opens the harness of the selected pin with its wire selected. "
+    "Up and Down in the filter choose another pin. The window only reads the files."
+)
+DEVPINS_OPEN: Final = "Open harness"
+DEVPINS_NONE: Final = "No pin holds all of the words. Clear the filter to see every pin."
+DEVPINS_NO_HARNESS: Final = (
+    "{place} of {device}: no harness reaches it, so there is nothing to open."
+)
+DEVPINS_OPENING: Final = "Opening {harness} at {place} of {device}."
+DEVPINS_UNREADABLE: Final = (
+    "The pins cannot be traced: a harness of the folder cannot be read ({error}). A list "
+    "without it could call a pin free that it uses."
+)
+DEVPINS_SELECT_BLOCK: Final = "Select one block to see the pins of its device."
 # the free pins of each box connector of the block's library device (R154)
 BLK_FREE_PINS: Final = "Free pins"
 BLK_FREE_PINS_LINE: Final = "{connector} · {count}"
