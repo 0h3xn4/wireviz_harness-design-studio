@@ -396,9 +396,12 @@ COMMAND_SEARCH_OFF: Final = "This command is not available now: it is greyed out
 # Edit > Go to… (Ctrl+P, roadmap R76): the harnesses, blocks, links, subsystems and requirement
 # IDs of the project folder
 GO_TO_WINDOW: Final = "Go to"
-GO_TO_PLACEHOLDER: Final = "Type a part of a name, for example W101, OBC, IF-3, OBC J4 3 or REQ-PWR"
+GO_TO_PLACEHOLDER: Final = (
+    "Type a part of a name, for example W101, OBC, IF-3, OBC J4 3, +28V_OBC or REQ-PWR"
+)
 GO_TO_LIST: Final = (
-    "Harnesses, links, blocks, subsystems, connectors, device pins and requirements of the project"
+    "Harnesses, links, blocks, subsystems, connectors, device pins, signals and requirements of "
+    "the project"
 )
 GO_TO_ITEM: Final = "Item"
 GO_TO_WHERE: Final = "File"  # in the project folder (the line above the list)
@@ -409,8 +412,9 @@ GO_TO_NO_PROJECT: Final = (
 )
 GO_TO_HINT: Final = "Enter goes to the selected item; Up and Down choose another one."
 GO_TO_NONE: Final = (
-    "No harness, link, block, subsystem, connector, device pin or requirement of this project "
-    "folder has these words. Wires and signals: Edit > Find in the open harness."
+    "No harness, link, block, subsystem, connector, device pin, signal or requirement of this "
+    "project folder has these words. A wire without a signal name: Edit > Find in the open "
+    "harness."
 )
 GO_TO_MORE: Final = "The first {n} of {total} items are shown. Type more of the name to find yours."
 GO_TO_HARNESS: Final = "Harness {name}{title}{more}"
@@ -441,6 +445,8 @@ GO_TO_PIN: Final = "Pin {connector} {pin} of {device}{signal}:  {what}"
 GO_TO_PIN_SIGNAL: Final = " ({signal})"
 GO_TO_PIN_FREE: Final = "free"
 GO_TO_PIN_LIBRARY: Final = "library"  # where a pin that no harness reaches is (its pin list)
+# a wire that carries a signal (R169): `+28V_OBC · W101 (FM) W1:1 · PCDU J2 1 → OBC J1 1`
+GO_TO_SIGNAL: Final = "Signal {row}"
 GO_TO_GONE: Final = "{where} is not in the project folder any more."
 GO_TO_IS_OPEN: Final = "{name} is the open harness."
 GO_TO_SWITCHED: Final = "{shown} The System tab now shows {now} (was {was})."
@@ -3864,6 +3870,18 @@ DEVPINS_UNREADABLE: Final = (
     "without it could call a pin free that it uses."
 )
 DEVPINS_SELECT_BLOCK: Final = "Select one block to see the pins of its device."
+# Export… of the window (R171): the rows shown, as .ods, .csv or .tsv
+DEVPINS_EXPORT: Final = "Export…"
+DEVPINS_EXPORT_TIP: Final = (
+    "Write the rows shown to a .ods, .csv or .tsv file. With a filter only the rows shown are "
+    "written, and the title line of the file says so."
+)
+DEVPINS_EXPORT_TITLE: Final = "Export the pins of {device}"
+DEVPINS_EXPORT_FILTER: Final = "Spreadsheet (*.ods);;Comma-separated (*.csv);;Tab-separated (*.tsv)"
+DEVPINS_EXPORTED: Final = "Wrote {name}: {title}."
+DEVPINS_EXPORT_FAILED: Final = "{name} was not written: {error}"
+DEVPINS_EXPORT_EXISTS: Final = "{name} is there already and was not replaced. Choose another name."
+DEVPINS_EXPORT_CANCELLED: Final = "Nothing was exported."
 # the free pins of each box connector of the block's library device (R154)
 BLK_FREE_PINS: Final = "Free pins"
 BLK_FREE_PINS_LINE: Final = "{connector} · {count}"

@@ -585,9 +585,11 @@ harness-design-studio wires --project DIR --since REV [--export FILE]
 harness-design-studio wires --project DIR --trace FILE [--config CONFIG]
 harness-design-studio wires --project DIR --mate DEVICE [--model MODEL] [--export FILE] [--force]
 harness-design-studio wires --project DIR --parts FILE [--model MODEL]
+harness-design-studio wires --project DIR --signal NAME [--format {tsv,json}]
+harness-design-studio wires --project DIR --device DEVICE [--export FILE]
 ```
 
-Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision). With `--trace FILE`, it writes the requirement trace matrix of the folder: see [Requirement trace matrix](#requirement-trace-matrix). With `--mate DEVICE`, it writes the safe-to-mate sheet of one unit: see [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets). With `--parts FILE`, it writes the parts list of the folder: see [The parts list of a project](#the-parts-list-of-a-project).
+Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision). With `--trace FILE`, it writes the requirement trace matrix of the folder: see [Requirement trace matrix](#requirement-trace-matrix). With `--mate DEVICE`, it writes the safe-to-mate sheet of one unit: see [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets). With `--parts FILE`, it writes the parts list of the folder: see [The parts list of a project](#the-parts-list-of-a-project). With `--signal NAME`, it lists every wire of every harness that carries a signal: see [A signal in every harness](#a-signal-in-every-harness). With `--device DEVICE`, it lists every pin of a device and where it goes: see [The pins of a device](#the-pins-of-a-device).
 
 | Option | Meaning |
 | --- | --- |
@@ -598,6 +600,8 @@ Imports or exports the wire list of a harness. You must give one of `--import` a
 | `--project DIR` | Write the connection list of the harnesses in the folder `DIR`: the box pins that they reach. Without `--export`, the list goes to the standard output as TSV. |
 | `--force` | With `--project --export` (and `--mate`). Replace a file whose sheet *Mate* or *Chain test* holds filled-in rows; the old file is kept first as `<stem>.results-<date>` next to it. See [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets). |
 | `--mate DEVICE` | With `--project` only. Write the safe-to-mate sheet of the device `DEVICE` (the exact name of the sidecar `mates_device`): to the standard output as TSV, or with `--export` to `.ods` (the one sheet *Mate*), `.tsv` or `.csv`. Not with `--format`, `--since` or `--trace` (code `2`). |
+| `--signal NAME` | With `--project` only. List every wire of every harness of the folder that carries the signal `NAME` (case ignored; `*` stands for any text, `?` for one character): TSV on the standard output, or JSON with `--format json`. Code `0` when a wire carries it, `1` when none does. Not with `--export` or the other options of `--project` (code `2`). See [A signal in every harness](#a-signal-in-every-harness). |
+| `--device DEVICE` | With `--project` only. List every pin of each box connector of the device `DEVICE` (the exact name of a block or of a sidecar `mates_device`) and where it goes: TSV on the standard output, or with `--export` to `.ods`, `.csv` or `.tsv`. A device that the folder does not know gives code `2` and the list of the devices. See [The pins of a device](#the-pins-of-a-device). |
 | `--parts FILE` | With `--project` only. Write the parts list of the folder to `.ods` (one sheet *Parts*), `.csv` or `.json`. See [The parts list of a project](#the-parts-list-of-a-project). |
 | `--model MODEL` | With `--mate` or `--parts` only. Only the harnesses of that kind (`FM`, `EM`, `Flatsat`, ...) and those without a kind, for the bench or the order of one unit; with `--mate`, the `claimed:` lines and the code count only that kind. Default: all kinds (with `--mate` grouped by kind). |
 | `--format {tsv,json}` | With `--project` only (else the code is `2`). Without `--export`: `tsv` (the default) writes the connection list to the standard output, `json` writes the interfaces (both levels) as JSON. With `--export`, the suffix of the file chooses the format; a `--format` that does not match it (`json` with a file that is not `.json`, `tsv` with a file that is not `.tsv`) gives code `2`. |
@@ -784,6 +788,47 @@ The last sheet of the project `.ods`, *Free pins*, answers "is there room on OBC
 The `.ods` export prints one line for the sheet, for example `Free pins: 151 of 266 pins free at 30 box connectors.`, with a sentence for the box connectors whose pins are not known and for the harness connectors not counted. The project report (**File > Project report…**) has the same sheet and line, the JSON has the key `free_pins`, and on the System tab the side panel of a block shows one line per connector of its library device (*J1 · 7 of 9 pins free: 2, 4 to 9*). HDS writes nothing next to the harnesses and never guesses a pin list.
 
 **A mistyped device is named.** When the folder has a block diagram, `--mate` and the `.ods` export print one line for each harness connector whose `mates_device` is no block of the diagram, for example `not on a Mate sheet: W103.yml PCDU_J4 mates PDCU, which is no block of the block diagram; correct mates_device.` Its pins are on no *Mate* sheet. The sheet *Report* of the project report has the same line.
+
+### A signal in every harness
+
+```
+harness-design-studio wires --project flatsat --signal '+28V*'
+harness-design-studio wires --project flatsat --signal CAN_H --format json
+```
+
+`--signal NAME` answers "where does `+28V_OBC` go?" across every harness of the folder. A signal is named in each harness on its own, so one harness of a chain is easily missed; the list names every harness. It prints one row per wire (TSV, with a heading row):
+
+| Column | Meaning |
+| --- | --- |
+| `Signal` | The label of the wire, else the signals of the pins at its ends (the pin label, else the sidecar `function` of the pin). A wire that carries neither, for example one from a splice on, takes the names of the other wires of its net, so that every branch of a supply is found. |
+| `Harness`, `Kind` | The harness file and its kind (`harness.kind` of the sidecar). |
+| `Wire` | The wire, `W1:3` (cable and wire), as **Edit > Find** selects it. |
+| `From`, `To` | Each end of the wire: the device, connector and pin it mates (`PCDU J2 1`), the connector and pin of the harness (`X1:3`) or the splice or joint (`SP1`). An end on a matched inline connector is followed into the next harnesses, with the harnesses passed: `OBC J5 7 via W205.yml`. |
+
+The name is compared without case. `*` stands for any text and `?` for one character, so `+28V*` finds `+28V_OBC` and `+28V_TRX`, and a signal named two ways (`VBAT`, `VBAT_28V`) is found by `VBAT*`. Without `*` or `?` the whole name must match. A wire without any name is never listed: find it with **Edit > Find** in its harness. The summary on the standard error names every harness, for example `+28V*: 5 wires in 3 harnesses (W101, W102, W103).`. With `--format json` the rows are objects with the keys `signal`, `names` (every name the wire is found by), `harness`, `kind`, `wire`, `from` and `to`, under `wires`. The code is `0` when a wire carries the signal and `1` when none does (or a harness cannot be read). The command writes nothing.
+
+In the Workbench, **Edit > Go to…** lists the same rows once a word is typed (`Signal +28V_OBC · W101 (Flatsat) W1:1 · PCDU J2 1 → OBC J1 1`); Enter opens the harness with the wire selected.
+
+### The pins of a device
+
+```
+harness-design-studio wires --project flatsat --device OBC
+harness-design-studio wires --project flatsat --device OBC --export OBC-pins.ods
+```
+
+`--device DEVICE` gives the rows of the window **Pins of OBC…** of the System tab for the unit team or the bench: every pin of each box connector of the device, one row per pin and harness connector on it. The first line is a title line, for example `Pins of OBC (flatsat): all 66 rows`, then a heading row:
+
+| Column | Meaning |
+| --- | --- |
+| `Connector`, `Pin`, `Signal` | The connector of the device, the pin and its signal (of the harness, or of the library for a free pin). |
+| `Harness`, `Harness connector` | The harness that reaches the pin with its kind, `W101.yml (Flatsat)`, and its connector, `OBC_J1`. |
+| `Wire`, `Far end` | The wires on the pin and the far ends of the connection list, with the splices, joints and harnesses passed. |
+| `State` | `wired`, `free`, `spare`, `spare wire`, `pins not known` or `not counted`, as the window and the sheet *Free pins* count them. |
+| `Notes` | `not connected on the board`, the other harness connectors on the pin, or why it is not counted. |
+
+Without `--export` the rows go to the standard output as TSV and the summary of the device to the standard error (`OBC: 6 connectors, 66 pins: 33 wired, 33 free.`). `--export` writes `.ods` (one sheet *Pins of OBC*, the title line above the heading row), `.csv` or `.tsv`. The command reads only; while a harness of the folder cannot be read it writes nothing and gives code `1`.
+
+**Export…** in the window **Pins of OBC…** writes the rows shown in the same columns. With a filter only those rows are written, and the title line says so: `Pins of OBC (flatsat): 9 of 66 rows, only those with "J4" (the filter of the window)`. A filtered list is then never handed to the unit supplier as the whole pin-out.
 
 ### Interface changes since a Git revision
 

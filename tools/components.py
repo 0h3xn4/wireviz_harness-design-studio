@@ -141,6 +141,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the values still to fill in of a folder (R157): the plan cells and the rules of each
     # harness; the report reads it
     ("to fill in", ("hds.open_values",)),
+    # every wire of a folder and the signals it carries (R169): the nets of the project
+    ("signals", ("hds.signal_rows",)),
     # every pin of a device and where it goes (R155): the connection list and the free pins
     ("device pins", ("hds.device_pins",)),
     ("interfaces", ("hds.interfaces",)),  # the interfaces between devices: reads the project
@@ -1036,6 +1038,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.free_pins": (
         "The connection list of a folder, the pin lists of the library devices, the blocks",
         "The free pins of each box connector (spare, not connected, not known): `.ods`, JSON",
+    ),
+    "hds.signal_rows": (
+        "The nets of the harnesses of a folder (`ProjectNets`, matched inline pairs)",
+        "Every wire that carries a signal, with its harness, kind and both ends; TSV, JSON",
     ),
     "hds.device_pins": (
         "The connection list of a folder, its free pins and the pin lists of the library",
