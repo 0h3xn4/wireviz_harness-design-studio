@@ -155,6 +155,13 @@ class NewHarnessDialog(Dialog):
 FIND_HARNESS, FIND_DIAGRAM, FIND_NO_DIAGRAM = "harness", "diagram", "none"
 
 
+def overview_refused(key: str) -> str:
+    """Why the Add of a window opened on the wire drawing changes nothing while the connection
+    overview shows (FU-02), for its own note: the window the person looks at says it too, not a
+    stale "Added XJ1." (HF9-15). `key`: the action, as in `S.OVERVIEW_REFUSED_WHAT`."""
+    return S.OVERVIEW_REFUSED.format(what=S.OVERVIEW_REFUSED_WHAT[key])
+
+
 class FindDialog(Dialog):
     """Find a connector, a pin (by its name or signal), a cable or a wire by name; on the System
     tab, a block, a subsystem or a link of the block diagram (roadmap R44). `scope` says which
@@ -175,6 +182,8 @@ class FindDialog(Dialog):
         self.scope = scope
         self.diagram_search = diagram_search
         self.mode = ""
+        # Up or Down chose the current row since the last Enter: Enter shows that row (HF9-12)
+        self.chosen = False
         self.text = QLineEdit()
         self.text.setAccessibleName(S.FIND)
         self.box.addWidget(self.text)
@@ -190,6 +199,7 @@ class FindDialog(Dialog):
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(self.show_button, close))
         self.text.textChanged.connect(self.search)
+        self.text.textChanged.connect(self._new_text)
         self.text.installEventFilter(self)  # Enter, Shift+Enter, Down and Up step in the list
         self.results.itemActivated.connect(lambda _item: self.show_current())
         self.results.itemClicked.connect(lambda _item: self.show_current())
@@ -239,8 +249,8 @@ class FindDialog(Dialog):
             self.note.setText(S.FIND_NO_DIAGRAM)
         elif not self.text.text().strip():
             self.note.setText(S.FIND_HINT if self.mode == FIND_HARNESS else S.FIND_DIAGRAM_HINT)
-        elif found:
-            self.note.setText(S.N_FOUND.format(n=len(found)))
+        elif found:  # the keys too, as Go to and Find command say them (HF9-12)
+            self.note.setText(S.N_FOUND.format(n=len(found)) + S.FIND_KEYS)
         else:
             self.note.setText(self._nothing_found())
         self.show_button.setEnabled(bool(found))
@@ -263,12 +273,25 @@ class FindDialog(Dialog):
                 key = event.key()
                 back = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
                 if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-                    self.step(-1 if back else 1)
+                    self.enter(back)
                     return True
                 if key in (Qt.Key.Key_Down, Qt.Key.Key_Up):
-                    self.move_in_list(1 if key == Qt.Key.Key_Down else -1)
+                    self.chosen = self.move_in_list(1 if key == Qt.Key.Key_Down else -1) >= 0
                     return True
         return super().eventFilter(watched, event)
+
+    def _new_text(self) -> None:
+        self.chosen = False  # Enter starts at the first match of the new text
+
+    def enter(self, back: bool = False) -> str | None:
+        """Enter in the field: the row chosen with Up or Down since the last Enter, as in Go to
+        and Find command (HF9-12: it showed the row after it); else the next match (Shift+Enter:
+        the one before)."""
+        if self.chosen and self.results.currentItem() is not None:
+            self.chosen = False
+            return self.show_current()
+        self.chosen = False
+        return self.step(-1 if back else 1)
 
     def move_in_list(self, by: int) -> int:
         """Make the next (`by` 1) or the one before (-1) the current row; it wraps. Returns the
@@ -478,7 +501,8 @@ class ConnectDialog(Dialog):
     def add(self) -> list[tuple[str, int]]:
         """Add the checked wires in one undo step. Returns the new wires (none while the
         connection overview shows: the window stays open from the drawing, FU-02)."""
-        if self.refused():
+        if self.refused():  # the window says why too, not only the status bar (HF9-15)
+            self.outcome.setText(overview_refused("connect_signals"))
             return []
         chosen = self.chosen()
         if not chosen:
@@ -692,7 +716,10 @@ class ConnectPinsDialog(Dialog):
     def add(self) -> list[tuple[str, int]]:
         """Add the wires of the preview in ONE undo step. Returns the new wires (none while the
         connection overview shows: the window stays open from the drawing, FU-02)."""
-        if self.refused() or not self.update_preview():
+        if self.refused():  # the window says why too, not only the status bar (HF9-15)
+            self.outcome.setText(overview_refused("connect_pins"))
+            return []
+        if not self.update_preview():
             return []
         a, b = self.from_cid.currentText(), self.to_cid.currentText()
         n = len(self.links)

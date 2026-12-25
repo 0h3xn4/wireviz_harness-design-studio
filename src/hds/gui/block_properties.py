@@ -681,4 +681,10 @@ class Properties(QWidget):
         new = replace(
             iface, from_block=iface.to_block, to_block=iface.from_block, route=iface.route[::-1]
         )
-        self._apply(lambda d: d.update_interface(new), S.BLK_UNDO_EDIT.format(name=iface.id), [key])
+        if self._filling:
+            return
+        what = S.BLK_UNDO_EDIT.format(name=iface.id)
+        if self.editor.apply(lambda d: d.update_interface(new), what, [key]):
+            # the direction is saved at once: the status bar says so (HF9-11)
+            done = S.BLK_SWAPPED.format(name=iface.id, a=new.from_block, b=new.to_block)
+            self.editor.show_message(done)

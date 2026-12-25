@@ -560,6 +560,25 @@ class InspectorBase(QWidget):
             line.setAccessibleDescription(tip)
             text_changed(line, description=True)
 
+    def held_refusals(self) -> list[str]:
+        """One sentence per field that holds a refused text: the field, the value that the file
+        keeps and the text that was not taken (HF9-13). Each Save says them, and a close asks,
+        so that a "Saved" is never read as "the typed value is saved"."""
+        if not self.refused:
+            return []
+        values = self._values()
+        lines: list[str] = []
+        for key, (typed, _why) in self.refused.items():
+            if key not in self.editors:
+                continue
+            texts = {_text(v.get(key)) for v in values}
+            if len(texts) > 1:
+                kept = S.REFUSED_KEPT_MIXED
+            else:
+                kept = next(iter(texts), "") or S.NOT_GIVEN
+            lines.append(S.REFUSED_KEPT.format(label=self._label(key), kept=kept, typed=typed))
+        return lines
+
     # ---- edits ------------------------------------------------------------------------------
     def commit_pending(self) -> bool:
         """Set each field whose text is typed but not taken yet (no Enter, no Tab), as Save,

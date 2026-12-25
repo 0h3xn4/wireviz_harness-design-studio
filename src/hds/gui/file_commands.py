@@ -259,15 +259,35 @@ class FileCommands(WindowBase):
         box.exec()
         return box.clickedButton() is go
 
+    def ask_drop_refused(self, lines: list[str]) -> bool:
+        """True when the person discards the texts that the Inspector did not take (`lines`:
+        the field, the value that the file keeps, the typed text); Cancel (Esc) keeps them in
+        their fields, as the Config window keeps a typed value (HF9-13)."""
+        box = MessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.REFUSED_KEPT_TITLE)
+        box.setText(S.REFUSED_KEPT_TEXT.format(lines="\n".join(lines)))
+        drop = box.addButton(S.CONFIG_TYPED_DISCARD, QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is drop
+
     def confirm_discard(self) -> bool:
         """True when the work can go: it is saved, saved now, or the person discards it. A value
         still being typed (in the Inspector or in a table cell, no Enter yet) is taken first, as
         Save takes it, so it counts as unsaved work; a value that is refused says why and the
-        work stays (HF3-03). Pasted wire rows that wait (not in the harness) are asked about
-        next."""
+        work stays (HF3-03); once that was said, a refused text that its field still holds is
+        asked about each time (HF9-13). Pasted wire rows that wait (not in the harness) are asked
+        about next."""
         error = self.commit_edits()
         if error is not None:
             self.show_error(S.NOT_CLOSED_EDIT.format(error=error))
+            return False
+        held = self.inspector.held_refusals()  # said once: from now on asked each time (HF9-13)
+        if held and not self.ask_drop_refused(held):
             return False
         waiting = self.wires.waiting_rows()
         if waiting and not self.ask_waiting_rows(waiting):
@@ -713,6 +733,9 @@ class FileCommands(WindowBase):
         note = switched + self.carry_after_save(before, path, carry)
         if took:
             note += " " + took
+        held = self.inspector.held_refusals()  # a "Saved" that is not read as "taken" (HF9-13)
+        if held:
+            note += " " + " ".join(held)
         if self.store.replaced == path:
             note += S.SAVED_REPLACED_BAK.format(bak=path.with_name(path.name + ".bak").name)
         waiting = self.wires.waiting_rows()
@@ -750,13 +773,24 @@ class FileCommands(WindowBase):
         why = S.CARRY_WHY_CONNECTOR.format(name=path.name)
         answer = self.ask_carry(plan, old, new, why)
         if answer is None:  # Cancel (Esc): the rename is taken back, nothing written (HF7-10)
-            self.store.undo_stack.undo()
+            self._take_back_rename()
             self.show_message(S.CARRY_CANCELLED.format(old=old))
         elif answer:
             self.store.carry = project_rename.follow(carry, old, new)
             self.show_message(S.CARRY_ON_SAVE.format(files=files_text(plan.files), name=path.name))
         else:
             self.show_message(S.CARRY_KEPT.format(files=files_text(plan.files), old=old))
+
+    def _take_back_rename(self) -> None:
+        """Undo the rename that the person cancelled, and leave nothing to redo: Redo made the
+        cancelled rename again with no question, and the other files did not follow (HF9-24).
+        An obsolete step is not redone; Qt drops it from the stack."""
+        stack = self.store.undo_stack
+        stack.undo()
+        step = stack.command(stack.index())
+        if step is not None:
+            step.setObsolete(True)
+            stack.redo()
 
     def carry_after_save(self, before: Path | None, path: Path, carry: dict[str, str]) -> str:
         """After a save: the other sidecars of the folder follow the connector renames that the

@@ -273,6 +273,10 @@ class AddConnectorDialog(Dialog):
         """Add the connector. Returns its name, or None (the reason is shown in the dialog, or
         in the status bar when the connection overview shows: FU-02)."""
         if self.refused():  # the window was opened on the drawing and stays open (HF8-09)
+            # it says why itself, not only the status bar: no stale "Added XJ1." (HF9-15)
+            self.note.setText(
+                S.OVERVIEW_REFUSED.format(what=S.OVERVIEW_REFUSED_WHAT["add_connector"])
+            )
             return None
         if not self._picked_text_fits():
             self.note.setText(S.PICK_FROM_LIST.format(text=self.source.currentText().strip()))
