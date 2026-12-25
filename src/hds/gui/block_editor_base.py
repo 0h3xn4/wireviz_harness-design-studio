@@ -73,6 +73,7 @@ from hds.block_verify import (
     verify,
 )
 from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, Diagram
+from hds.config import Config, ResultWords, load_config, result_words
 from hds.connection_list import ViewCache
 from hds.files import FileLock, disk_message
 from hds.gui import strings as S
@@ -97,6 +98,7 @@ from hds.gui.dialogs import MessageBox, TextDialog
 from hds.gui.lookup import Found, find_in_diagram
 from hds.library import Library, restore_checked
 from hds.ods import PlanResults, outputs_folder, plan_path, plan_results, results_summary
+from hds.project_status import CONFIG_FOLDER
 from hds.vocabulary import Types
 
 STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, .ods, ...
@@ -357,7 +359,10 @@ class EditorBase(QWidget):
     tests_line: str  # the written results of the plans of the folder (R49)
     _views_key: tuple[tuple[str, int, int], ...] | None
     _view_cache: ViewCache  # a harness is read again only when it changed (R55)
-    _results: dict[str, tuple[HarnessView, tuple[Path, tuple[int, int] | None], PlanResults]]
+    _results: dict[
+        str,
+        tuple[HarnessView, tuple[Path, tuple[int, int] | None, ResultWords | None], PlanResults],
+    ]
     verification: Verification | None
     status: dict[str, LinkStatus] | None
     # Highlight (R57): what the person chose (None: nothing), the items it keeps as they are,
@@ -818,8 +823,9 @@ class EditorBase(QWidget):
 
     def _harness_key(self) -> tuple[tuple[str, int, int], ...]:
         out = []
-        # the plans, for the written test results, also in the folder of the last export (HF3-19)
-        names = ("*.yml", "*.meta.yaml", "*.ods", "*/*.ods", "*/*.provenance.json")
+        # the plans, for the written test results, also in the folder of the last export (HF3-19),
+        # and the config files (the team's words for a test result, plan.json, R143)
+        names = ("*.yml", "*.meta.yaml", "*.ods", "*/*.ods", "*/*.provenance.json", "config/*.json")
         for path in [p for n in names for p in sorted(self.folder.glob(n))]:
             with contextlib.suppress(OSError):
                 st = path.stat()
@@ -843,17 +849,36 @@ class EditorBase(QWidget):
             return
         places: dict[str, None] = {}
         results = []
+        configs: dict[str | None, Config | None] = {}
         for _, view in self.views:
             folder = outputs_folder(self.folder, view.name)
             if folder != self.folder:
                 places[f"{folder.name}/"] = None
-            results.append(self._plan_results(view, folder))
+            kind = view.meta.harness.kind
+            if kind not in configs:
+                configs[kind] = self._project_config(kind)
+            results.append(self._plan_results(view, folder, configs[kind]))
         self.tests_line = results_summary(results, tuple(places))
 
-    def _plan_results(self, view: HarnessView, folder: Path | None = None) -> PlanResults:
+    def _project_config(self, kind: str | None) -> Config | None:
+        """The config folder `config/` of the project for a harness of `kind`, for the team's
+        words for a test result (plan.json result_words, R143); None without the folder or when
+        it cannot be read (the rules of the harness say why)."""
+        try:
+            return load_config(self.folder / CONFIG_FOLDER, kind) if self._has_config() else None
+        except (OSError, ValueError):
+            return None
+
+    def _has_config(self) -> bool:
+        return (self.folder / CONFIG_FOLDER).is_dir()
+
+    def _plan_results(
+        self, view: HarnessView, folder: Path | None = None, config: Config | None = None
+    ) -> PlanResults:
         """The written results of the plan of `view` (R49) in `folder` (default: the folder of
-        the diagram), read again only when the harness or its plan changed (time or size, as
-        `_harness_key`), not for each saved harness (R55)."""
+        the diagram), counted by the team's words of `config` (R143), read again only when the
+        harness, its plan or the words changed (time or size, as `_harness_key`), not for each
+        saved harness (R55)."""
         folder = self.folder if folder is None else folder
         path = plan_path(folder, view.name)
         try:
@@ -861,11 +886,12 @@ class EditorBase(QWidget):
             stamp: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
         except OSError:
             stamp = None
+        words = result_words(config) if config is not None else None
         hit = self._results.get(view.name)
-        if hit is not None and hit[0] is view and hit[1] == (path, stamp):
+        if hit is not None and hit[0] is view and hit[1] == (path, stamp, words):
             return hit[2]
-        result = plan_results(view, folder)
-        self._results[view.name] = (view, (path, stamp), result)
+        result = plan_results(view, folder, config)
+        self._results[view.name] = (view, (path, stamp, words), result)
         return result
 
     def harnesses_on_disk_changed(self) -> bool:

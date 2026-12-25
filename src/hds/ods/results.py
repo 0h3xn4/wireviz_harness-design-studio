@@ -30,6 +30,13 @@ When the harness or its sidecar changed after the export that wrote the plan, it
 marked as written for the harness as it was (HF5-05), unless only the change register changed:
 then the next export carries them over (`hds.ods.carry.carries_plan`), and the note says so
 (HF8-12).
+
+When the team gives its own words for a passed and a failed test (`plan.json` `result_words`,
+roadmap R143, for example PASS and FAIL), each test is counted by the first word of its result
+(`hds.config.ResultWords`): `6 passed, 1 failed, 1 other ("TBD" 1), 2 not written of 10`, so
+that a failed test is counted where people look and "8 of 8 written" is not read as "8 passed".
+A test written in several rows counts with the result written lowest in the sheet (the retest
+after rework). The words are the team's; without the key nothing is judged, as above.
 Nothing is stored and nothing is written: the count is made from the person's own spreadsheet
 each time."""
 
@@ -44,6 +51,7 @@ from pathlib import Path
 from typing import Any
 
 from hds.adapter import HarnessView
+from hds.config import Config, ResultWords, result_words
 from hds.odf_read import OdsError, ods_rows, ods_sheet_names
 from hds.ods.plan import (
     CONTINUITY,
@@ -97,6 +105,21 @@ class PlanResults:
     # the harness or its sidecar changed after the export that wrote the plan (HF5-05): the
     # written results are for the harness as it was
     harness_changed: bool = False
+    # the team's words (plan.json result_words, R143) and the written tests that count as passed
+    # and as failed by them; None without the words (nothing judged)
+    words: ResultWords | None = None
+    passed: int | None = None
+    failed: int | None = None
+
+    @property
+    def judged(self) -> bool:
+        """The tests are counted by the team's words (R143)."""
+        return self.passed is not None and self.failed is not None
+
+    @property
+    def other(self) -> int:
+        """The written tests whose result is no word of the team (0 without the words)."""
+        return self.written - (self.passed or 0) - (self.failed or 0) if self.judged else 0
 
     @property
     def counted(self) -> bool:
@@ -106,13 +129,38 @@ class PlanResults:
     def text(self) -> str:
         """The cell of the status table: `12 of 40 written: "PASS" 11, "FAIL" 1`, or the state."""
         if self.state == WRITTEN:
-            text = f"{self.written} of {self.total} written{self._texts_cell()}"
+            text = self.counts_text() if self.judged else None
+            text = text or f"{self.written} of {self.total} written{self._texts_cell()}"
         elif self.state == OLD_REVISION:
             plan = f"rev {self.revision}" if self.revision else "no revision"
-            text = f"{self.written} of {self.total} written (plan of {plan})"
+            text = self.counts_text() or f"{self.written} of {self.total} written"
+            text = f"{text} (plan of {plan})"
         else:
             return self.state
         return f"{text} ({HARNESS_CHANGED})" if self.harness_changed else text
+
+    def counts_text(self) -> str:
+        """`6 passed, 1 failed, 1 other ("TBD" 1), 2 not written of 10` by the team's words
+        (R143): passed and failed always, other (with its texts) and not written when there are
+        some; empty without the words."""
+        if not self.judged:
+            return ""
+        parts = [f"{self.passed} passed", f"{self.failed} failed"]
+        if self.other:
+            others = [(t, n) for t, n in self.texts if self.kind(t) == "other"]
+            shown = [f'"{_cut(t)}" {n}' for t, n in others[:CELL_TEXTS]]
+            if len(others) > CELL_TEXTS:
+                more = len(others) - CELL_TEXTS
+                shown.append(f"{more} more text{'' if more == 1 else 's'}")
+            parts.append(f"{self.other} other" + (f" ({', '.join(shown)})" if shown else ""))
+        if self.total > self.written:
+            parts.append(f"{self.total - self.written} not written")
+        return f"{', '.join(parts)} of {self.total}"
+
+    def kind(self, text: str) -> str:
+        """What the *Result* text counts as by the team's words: `passed`, `failed` or
+        `other`; empty without the words (R143)."""
+        return self.words.kind(text) if self.words is not None else ""
 
     def _texts_cell(self) -> str:
         if not self.texts:
@@ -127,6 +175,9 @@ class PlanResults:
         out: dict[str, Any] = {"status": self.state, "written": self.written, "total": self.total}
         if self.texts:
             out["results"] = dict(self.texts)
+        if self.judged:
+            out["passed"], out["failed"], out["other"] = self.passed, self.failed, self.other
+            out["not_written"] = self.total - self.written
         if self.state == OLD_REVISION:
             out["plan_revision"] = self.revision or None
         if self.harness_changed:
@@ -266,9 +317,12 @@ def _join(*notes: str) -> str:
     return "; ".join(n for n in notes if n)
 
 
-def plan_results(view: HarnessView, folder: str | Path) -> PlanResults:
+def plan_results(
+    view: HarnessView, folder: str | Path, config: Config | None = None
+) -> PlanResults:
     """The written results of the plan of `view` in the outputs folder `folder` (see the
-    module). Reads only."""
+    module). The team's words for a test result (R143) come from `config` (default: the config
+    of the view). Reads only."""
     path = plan_path(folder, view.name)
     if not path.is_file():
         return PlanResults(NOT_EXPORTED, note=_elsewhere(path))
@@ -293,7 +347,8 @@ def plan_results(view: HarnessView, folder: str | Path) -> PlanResults:
         return PlanResults(CHANGED, written, len(test_rows), note, order)
     if not any(t[EXPECTED] in TESTS for t in expected):
         return PlanResults(NO_TESTS)
-    found_results = _counted(view, path, rows, expected, order)
+    words = result_words(view.config if config is None else config)
+    found_results = _counted(view, path, rows, expected, order, words)
     if found_results.written and harness_changed_since(view, folder):
         if _carried_over(view, folder):  # the decision of the export (HF8-12)
             note = f"{path.name}: {REGISTER_ONLY}"
@@ -344,20 +399,28 @@ def _counted(
     rows: list[_Row],
     expected: list[tuple[str, ...]],
     order: tuple[tuple[str, int], ...],
+    words: ResultWords | None,
 ) -> PlanResults:
     """The plan holds the rows of the harness (`expected`): count the tests, name the repeated
     and the extra rows, and compare the revision of the plan with the harness."""
     want = [t for t in expected if t[EXPECTED] in TESTS]
     test_rows = [r for r in rows if r.tool[EXPECTED] in TESTS]
-    done = {r.tool for r in test_rows if r.result}
-    written = sum(t in done for t in want)
+    last = {r.tool: r.result for r in sorted(test_rows, key=lambda r: r.number) if r.result}
+    written = sum(t in last for t in want)
+    judged: dict[str, Any] = {}
+    if words is not None:
+        kinds = Counter(words.kind(last[t]) for t in want if t in last)
+        judged = {"words": words, "passed": kinds["passed"], "failed": kinds["failed"]}
     seen: Counter[tuple[str, ...]] = Counter(r.tool for r in test_rows)
     repeated = [r.number for r in test_rows if seen[r.tool] > 1]
     known = set(expected)
     extra = [r.number for r in rows if r.tool not in known]
     notes = [texts_note(order) if len(order) > CELL_TEXTS else ""]
     if repeated:
-        notes.append(f"{_rows_text(repeated)} repeat a test; each test counts once")
+        once = "each test counts once"
+        if words is not None:
+            once += ", with the result written lowest in the sheet"
+        notes.append(f"{_rows_text(repeated)} repeat a test; {once}")
     if extra:
         notes.append(f"{_rows_text(extra)} of {TEST} are no rows of the export; not counted")
     if not written:
@@ -372,8 +435,10 @@ def _counted(
             f"{f'revision {now}' if now else 'without a revision'}: the results were written "
             "for the article of the plan; export the plan of this revision and test it",
         )
-        return PlanResults(OLD_REVISION, written, len(want), _join(*notes), order, planned)
-    return PlanResults(WRITTEN, written, len(want), _join(*notes), order)
+        return PlanResults(
+            OLD_REVISION, written, len(want), _join(*notes), order, planned, **judged
+        )
+    return PlanResults(WRITTEN, written, len(want), _join(*notes), order, **judged)
 
 
 def _harness_revision(view: HarnessView) -> str:
@@ -386,7 +451,9 @@ def results_summary(results: list[PlanResults], places: Sequence[str] = ()) -> s
     """The total of several harnesses in one line, worded so that it is not read as pass or
     complete (HF3-06): `Test results: 12 of 40 rows filled in, in 2 of 14 plans`, with the plans
     that are not counted (`12 not exported`) and the outputs folders other than the project
-    folder (`plans in out/`, HF3-19); empty without any harness."""
+    folder (`plans in out/`, HF3-19); empty without any harness. When every counted plan is
+    counted by the team's words (`plan.json` `result_words`, R143): `Test results: 12 passed,
+    1 failed, 27 not written of 40 tests, in 2 of 14 plans`."""
     if not results:
         return ""
     counted = [r for r in results if r.counted]
@@ -396,7 +463,10 @@ def results_summary(results: list[PlanResults], places: Sequence[str] = ()) -> s
     parts = [f"{other[s]} {s}" for s in STATES if other[s]]
     if places:
         parts.append(f"plans in {', '.join(places)}")
-    if counted:
+    if counted and all(r.judged for r in counted):  # by the team's words (R143)
+        plans = f"in {len(counted)} of {len(results)} plans"
+        line = f"Test results: {judged_counts(counted)} tests, {plans}"
+    elif counted:
         line = (
             f"Test results: {written} of {total} rows filled in, in {len(counted)} of "
             f"{len(results)} plans"
@@ -406,6 +476,21 @@ def results_summary(results: list[PlanResults], places: Sequence[str] = ()) -> s
     if parts:
         line += f" ({', '.join(parts)})"
     return line
+
+
+def judged_counts(results: Sequence[PlanResults]) -> str:
+    """The counts of several plans by the team's words (R143): `12 passed, 1 failed, 2 other,
+    25 not written of 40` (other and not written when there are some)."""
+    passed = sum(r.passed or 0 for r in results)
+    failed = sum(r.failed or 0 for r in results)
+    other = sum(r.other for r in results)
+    missing = sum(r.total - r.written for r in results)
+    parts = [f"{passed} passed", f"{failed} failed"]
+    if other:
+        parts.append(f"{other} other")
+    if missing:
+        parts.append(f"{missing} not written")
+    return f"{', '.join(parts)} of {sum(r.total for r in results)}"
 
 
 # ---- the copy of a filled-in plan that a replace keeps (HF3-01, HF3-04) -------------------------
@@ -495,6 +580,7 @@ __all__ = [
     "carried_results",
     "copy_name",
     "expected_rows",
+    "judged_counts",
     "keep_old_plan",
     "outputs_folder",
     "plan_path",

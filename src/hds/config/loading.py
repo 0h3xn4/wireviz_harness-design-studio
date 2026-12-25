@@ -17,14 +17,17 @@ from hds.config.base import (
     LABEL_OPEN_ROLES,
     LIBRARY_FIELDS,
     OPTIONAL_FILES,
+    RESULT_WORD_KINDS,
     STRICT_FILES,
     Config,
     ConfigError,
     ConfigFile,
+    ResultWords,
     _json,
     _names,
     _plan_notes,
     _positive,
+    _result_words,
     _rule_ids,
     _text,
     _unknown_rule_id,
@@ -198,7 +201,7 @@ def check_file(name: str, data: object) -> None:
         for key, value in data.items():
             c = CHECKS.get((name, key))
             if c is not None and value is not None and not c.check(value):
-                raise ConfigError(f"{fname}: {key}: give {c.what}.")
+                raise ConfigError(f"{fname}: {key}: give {c.what}.{c.wrong(value)}")
     if name == "plan":
         problem = _unknown_rule_id("release_blockers", data.get("release_blockers"))
         if problem:
@@ -335,6 +338,18 @@ def release_blockers(config: Config) -> tuple[str, ...]:
     f = config.file("plan")
     v = f.values().get("release_blockers") if f.usable else None
     return tuple(str(x) for x in v) if _rule_ids(v) and isinstance(v, list) else ()
+
+
+def result_words(config: Config) -> ResultWords | None:
+    """`plan.json` `result_words` (the team's words for a passed and a failed test, roadmap
+    R143) when a person has reviewed the file, else None: the test results then list the
+    written texts and judge none (HF3-06). No word is built in."""
+    f = config.file("plan")
+    v = f.values().get("result_words") if f.usable else None
+    if not (_result_words(v) and isinstance(v, dict)):
+        return None
+    passed, failed = (tuple(str(w) for w in v[k]) for k in RESULT_WORD_KINDS)
+    return ResultWords(passed, failed)
 
 
 def signal_colours(config: Config) -> dict[str, list[str]] | None:

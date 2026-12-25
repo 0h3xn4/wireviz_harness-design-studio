@@ -34,7 +34,10 @@ folder when it exists (as the Workbench finds it next to a harness, D7), else no
   `12 of 40 written: "PASS" 12` (each distinct text, HF3-06); `(plan of rev A)` for the plan of
   another revision (HF3-18); `not exported` (no plan), `plan changed since export` (the tests of the
   harness are no longer those of the plan), `no tests` or `cannot be read`. The tool counts what
-  the person wrote and does not judge pass or fail;
+  the person wrote and does not judge pass or fail, unless the team gives its own words in
+  `plan.json` `result_words` (roadmap R143): then `6 passed, 1 failed, 1 other ("TBD" 1), 2 not
+  written of 10` by the first word of each result, and the JSON gets `passed`, `failed`,
+  `other` and `not_written`;
 - one column per own field of the harnesses (`harness_fields` of `config/types.json`, roadmap
   R74: `Serial number`, `Test house` ...): the value of the sidecar `harness.fields`, as typed
   (`to fill in` in the `.ods` when the kind of the harness has the field and no value is given;
@@ -426,12 +429,18 @@ class ProjectStatus:
         for t in counted:
             for text, n in t.texts:
                 texts[text] = texts.get(text, 0) + n
-        return {
+        out: dict[str, Any] = {
             "written": sum(t.written for t in counted),
             "total": sum(t.total for t in counted),
             "plans": states,
             "results": dict(sorted(texts.items(), key=lambda kv: (-kv[1], kv[0]))),
         }
+        if counted and all(t.judged for t in counted):  # by the team's words (R143)
+            out["passed"] = sum(t.passed or 0 for t in counted)
+            out["failed"] = sum(t.failed or 0 for t in counted)
+            out["other"] = sum(t.other for t in counted)
+            out["not_written"] = out["total"] - out["written"]
+        return out
 
     def json(self) -> str:
         return json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n"
