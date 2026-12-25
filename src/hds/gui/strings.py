@@ -3119,6 +3119,8 @@ BLK_TO_FILL: Final = (
     "{n} values to fill in (Project report)",
 )
 BLK_TO_FILL_FAILED: Final = "({names} not counted)"  # a plan that cannot be built (CHK-07)
+BLK_TO_FILL_UNREAD: Final = "values to fill in: not counted ({name} cannot be read)"  # CHK-05
+BLK_TO_FILL_A_HARNESS: Final = "a harness"
 SYS_TO_FILL_TIP: Final = (
     "Values to fill in: the cells of the plans that read 'to fill in' (File > Project report…, "
     "sheet To fill in; drc --project DIR --to-fill-in). Not counted: the Expected values of the "

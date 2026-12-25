@@ -117,3 +117,14 @@ def test_a_harness_whose_plan_fails_is_named_not_counted_as_zero(
     assert text.endswith(
         S.BLK_TO_FILL[1].format(n=359 - 89) + " " + S.BLK_TO_FILL_FAILED.format(names="W002.yml")
     )
+
+
+def test_a_harness_that_cannot_be_read_is_said_in_the_head(folder: Path, qtbot: object) -> None:
+    """R-GAPF-10 (CHK-05): while a harness of the folder cannot be read, the head says that the
+    values to fill in are not counted and which harness, instead of showing no count."""
+    (folder / "W002.yml").write_text("connectors: [x\n", encoding="utf-8")
+    editor = _open(folder, qtbot)
+    _show_all(editor)
+    want = S.BLK_TO_FILL_UNREAD.format(name="W002.yml")
+    assert want == "values to fill in: not counted (W002.yml cannot be read)"
+    assert editor.counts.text().endswith(" · " + want)

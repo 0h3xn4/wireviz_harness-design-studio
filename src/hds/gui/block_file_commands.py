@@ -33,6 +33,10 @@ class DiagramFileCommands(PortCommands):
         still to fill in of the harnesses of the folder once they are counted (R157): a plain
         count that blocks nothing, with where the list is."""
         text = super().head_text()
+        if self.views_error is not None and self.model() is not None:  # said, not hidden (CHK-05)
+            name = self.views_error.split(":", 1)[0]
+            name = name if name.endswith(".yml") else S.BLK_TO_FILL_A_HARNESS
+            return f"{text} · {S.BLK_TO_FILL_UNREAD.format(name=name)}"
         n = self.fill_total() if self.verification is not None else None
         failed = self._fill.failed(self.views or []) if n is not None and self._fill else []
         if not n and not failed:
