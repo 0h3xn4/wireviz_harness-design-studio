@@ -65,6 +65,8 @@ def test_the_system_canvas_says_what_is_selected(
 ) -> None:
     window = _open(folder, qtbot)
     sent = _spy(monkeypatch, a11y)  # the canvas tells it through `a11y.say_description`
+    # the description events; the Windows announcement is in test_a11ywin_gui.py (A11YWIN-01)
+    monkeypatch.setattr(a11y, "sys", types.SimpleNamespace(platform="linux"))
     canvas = window.canvas
     canvas.select(["block:OBC"])
     text = canvas.accessibleDescription()

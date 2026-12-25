@@ -397,6 +397,8 @@ def test_the_selection_is_named_and_announced(
         updateAccessibility=lambda e: sent.append(e) if e.object() is win.canvas else None,
     )
     monkeypatch.setattr(a11y, "QAccessible", spy)  # the canvas tells it through `a11y`
+    # the description events; the Windows announcement is in test_a11ywin_gui.py (A11YWIN-01)
+    monkeypatch.setattr(a11y, "sys", types.SimpleNamespace(platform="linux"))
     _press(win, Qt.Key.Key_Tab)
     first = _order(win)[0]
     text = win.canvas.accessibleDescription()
