@@ -176,6 +176,10 @@ def test_every_gui_test_starts_with_no_held_key(request: pytest.FixtureRequest) 
 def test_the_clipboard_has_no_owner_after_a_test_let_it_go() -> None:
     import ctypes
 
+    if QGuiApplication.platformName() != "windows":
+        # Only the windows platform plugin uses the Windows clipboard (the `gui` jobs); `offscreen`
+        # (the `test` jobs) keeps its clipboard inside the process, so no window owns one there.
+        pytest.skip("Qt uses the Windows clipboard only with the windows platform plugin")
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     user32.GetClipboardOwner.restype = ctypes.c_void_p
     clipboard = QGuiApplication.clipboard()  # this test holds the clipboard lock
