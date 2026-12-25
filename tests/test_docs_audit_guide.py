@@ -138,7 +138,10 @@ def test_the_types_window_options_are_in_part_d() -> None:
 
 def test_the_system_tab_picture_quotes_the_head_and_the_status_of_the_app() -> None:
     alt = next(a for a, t in IMAGE.findall(_text(GUIDE)) if t.endswith("block-diagram-status.png"))
-    assert S.BLK_PROBLEMS_DIAGRAM.format(errors=0, warnings=0) in alt
+    head = S.BLK_PROBLEMS_DIAGRAM.format(
+        errors=S.BLK_ERRORS_COUNT[1].format(n=0), warnings=S.BLK_WARNINGS_COUNT[1].format(n=0)
+    )
+    assert head in alt
     harness = S.BLK_HARNESS_FINDINGS.format(what=S.BLK_HARNESS_ERRORS[0].format(n=1))
     assert harness in alt
     assert "the models that PCDU and OBC both have are FM and EM" in alt
