@@ -16,6 +16,12 @@ the features of 6.35 to 6.38, Part B of Getting started has the `changes` comman
 a folder, the text on the PDF for print says how it shrinks and splits, and the Diagram menu of the
 block diagram format lists its submenus as the Workbench builds them.
 
+The docs pass of the 6.38 features (roadmap R152, R-DOC-60 to R-DOC-65): the retaken pictures say
+what they show now (the Label list tick of Export project, the order of the link Properties), the
+README and the Quick start name the label list, the highlighted picture, the team's Result words,
+the unwired Mate rows, the shield of an interface type, kinds alone on a box connector and the
+accessories in the mass budget, and Part D names the Lines and Shield of an interface type.
+
 The Windows text size (roadmap R123, R-A11Y-21): Qt 6.12 does not pass it on, so Getting started
 sends a Windows user who wants larger text to the display scaling."""
 
@@ -349,3 +355,53 @@ def test_the_diagram_menu_of_the_block_diagram_format_lists_its_submenus() -> No
     assert f"**{S.BLK_ACTIONS['keep_selected'][0]}**" in line
     for title in (S.BLK_SHOW, S.BLK_LINK_TYPE):
         assert f"**{title}**" in line, title
+
+
+def test_the_retaken_pictures_name_what_the_windows_show_now() -> None:
+    alts = {Path(t).name: a for a, t in IMAGE.findall(_text(GETTING_STARTED))}
+    project = alts["export-project.png"]
+    for words in (S.EXPORT_PDF, S.EXPORT_OVERVIEW, S.EXPORT_LABELS):
+        assert words in project, words
+    status = alts["block-diagram-status.png"]
+    for words in (S.BLK_REDUNDANT, S.BLK_FROM_TO, S.BLK_SWAP):
+        assert words in status, words
+    assert status.index(S.BLK_REDUNDANT) < status.index(S.BLK_SWAP)  # Swap ends after the fields
+
+
+def test_the_readme_names_the_features_of_6_38_by_their_workbench_words() -> None:
+    section = _section(_text(ROOT / "README.md"), "What you can do")
+    words = [
+        "`export --labels`",
+        f"**{S.EXPORT_LABELS}**",
+        "`blocks export --highlight`",
+        "`result_words`",
+        "no wire reaches",
+        "the shield the type asks for",
+        "take a box connector alone",
+        "sidecar `accessories`",
+    ]
+    missing = [w for w in words if w not in section]
+    assert missing == []
+    for anchor in (
+        "CLI.md#the-label-list",
+        "BLOCKS_FORMAT.md#a-picture-of-a-highlight",
+        "BLOCKS_FORMAT.md#a-shield-a-link-must-have",
+        "META_FORMAT.md#accessories",
+    ):
+        assert anchor in section, anchor
+
+
+def test_the_quick_start_names_the_label_list_and_the_highlighted_picture() -> None:
+    text = _text(DOCS / "QUICK_START.md")
+    assert f"**{S.EXPORT_LABELS}**" in _section(text, "Build a harness")
+    assert "**Diagram > Export picture…**" in _section(text, "Plan the system")
+
+
+def test_part_d_names_the_lines_and_the_shield_of_an_interface_type() -> None:
+    section = _section(_text(GETTING_STARTED), "Add your own types")
+    for words in (S.TYPES_LINES, S.TYPES_SHIELD, S.TYPES_ALONE):
+        assert f"**{words}**" in section, words
+    rows = _text(DOCS / "BLOCKS_FORMAT.md").splitlines()
+    row = next(x for x in rows if x.startswith("| Edit an interface"))
+    for words in (S.BLK_REDUNDANT, S.BLK_FROM_TO, S.BLK_CARRIES, S.BLK_SHIELD):
+        assert f"**{words}**" in row, words
