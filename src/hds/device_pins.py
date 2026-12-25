@@ -325,12 +325,17 @@ def device_pins_file_name(device: str, text: str = "", suffix: str = ".ods") -> 
     return f"{device}-{part}-pins{suffix}" if part else f"{device}-pins{suffix}"
 
 
-def device_pins_title(device: str, folder: str, shown: int, total: int, text: str = "") -> str:
+def device_pins_title(
+    device: str, folder: str, shown: int, total: int, text: str = "", connector: str = ""
+) -> str:
     """The title line of the file of the pins of a device (R171): `Pins of OBC (flatsat): all
     66 rows`, or with the filter of the window `Pins of OBC (flatsat): 12 of 66 rows, only those
     with "J4" (the filter of the window)`, so that a filtered list is never taken for the whole
-    pin-out."""
+    pin-out. With `connector` (a filter that names one connector of the device, R175 CHKF-14):
+    `Pins of OBC (flatsat): 9 of 66 rows, only the connector J1`."""
     head = f"Pins of {device} ({folder}): "
+    if connector:
+        return head + f"{shown} of {total} rows, only the connector {connector}"
     if not text.strip():
         return head + f"all {total} row{'' if total == 1 else 's'}"
     return head + (

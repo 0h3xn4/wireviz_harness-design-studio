@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.a11y import announce
+from hds.gui.a11y import field_help, tab_readable
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, _button_row, note_label
 from hds.gui.icons import icon
@@ -52,12 +52,19 @@ class RetestDialog(Dialog):
         self.found: Any = None  # the last `hds.ods.Retest`
         self.written: Path | None = None
         self._filled_for: Path | None = None
-        self.box.addWidget(note_label(S.RETEST_TEXT))
-        row = QHBoxLayout()
+        self.box.addWidget(note_label(S.RETEST_TEXT))  # one sentence; the rest is on the field
+        # the field and Choose in a box of their own (no frame): NVDA reads every line of a
+        # dialog that is no field label as its dialog text, again on some Tab moves, but leaves
+        # out a line right after such a box, so the outcome line is not read again and again
+        # (A11Y-84, as A11YWIN-09); it is a Tab stop of its own instead
+        plan_row = QWidget()
+        row = QHBoxLayout(plan_row)
+        row.setContentsMargins(0, 0, 0, 0)
         self.plan = QLineEdit()
         self.plan.setPlaceholderText(S.RETEST_PLAN_HINT)
         self.plan.setAccessibleName(S.RETEST_PLAN)
         self.plan.setMinimumWidth(self.plan.fontMetrics().averageCharWidth() * 50)
+        field_help(self.plan, S.RETEST_PLAN_HELP)
         self.plan.editingFinished.connect(self.compare)
         self.choose = QPushButton(icon("open"), S.CHOOSE)
         self.choose.setAccessibleDescription(S.RETEST_PLAN)
@@ -65,8 +72,8 @@ class RetestDialog(Dialog):
         self.choose.clicked.connect(self.choose_plan)
         row.addWidget(self.plan, 1)
         row.addWidget(self.choose)
-        self.box.addLayout(row)
-        self.outcome = note_label()
+        self.box.addWidget(plan_row)
+        self.outcome = tab_readable(note_label())
         self.box.addWidget(self.outcome)
         self.summary = QPlainTextEdit()
         self.summary.setReadOnly(True)
@@ -94,7 +101,7 @@ class RetestDialog(Dialog):
         if path != self._filled_for:
             self.plan.setText(str(self._default_plan() or ""))
             self._filled_for = path
-        self.compare(speak=False)  # the window opens with it: its text is read with the window
+        self.compare()
         super().present()
 
     def _default_plan(self) -> Path | None:
@@ -118,55 +125,51 @@ class RetestDialog(Dialog):
             self.plan.setText(name)
             self.compare()
 
-    def compare(self, speak: bool = True) -> object:
+    def compare(self) -> object:
         """Compare the harness in the editor with the plan of the field; show the counts and the
-        tests (and with `speak`, a compare that the person started with Choose or Enter, say
-        the outcome to a screen reader: CHKF-07). Returns the `Retest`, or None when it cannot
-        be made (the reason is shown)."""
+        tests. Returns the `Retest`, or None when it cannot be made (the reason is shown)."""
         from hds.ods import outputs_folder, read_retest
 
         self.found = None
         self.written = None
         text = self.plan.text().strip()
         if self.store.path is None:
-            self._show(S.RETEST_NO_FILE, speak=speak)
+            self._show(S.RETEST_NO_FILE)
             return None
         if not text:
-            self._show(S.RETEST_NO_PLAN, speak=speak)
+            self._show(S.RETEST_NO_PLAN)
             return None
         plan = Path(text)
         try:
             view = self.view()
             found = read_retest(view, plan, outputs_folder(self.store.path.parent, view.name))
         except Exception as exc:  # the plan (OSError, OdsError) or the harness cannot be read
-            self._show(S.RETEST_CANNOT.format(error=" ".join(str(exc).split())), speak=speak)
+            self._show(S.RETEST_CANNOT.format(error=" ".join(str(exc).split())))
             return None
         self.found = found
         line = S.RETEST_COUNTS.format(plan=plan.name, counts=found.counts_text())
         if not found.to_repeat:
             line += " " + S.RETEST_NONE
-        self._show(line, _summary(found), speak=speak)
+        self._show(line, _summary(found))
         return found
 
     def write(self) -> Path | None:
         """Write the retest list next to the plan (a new file each time). Returns its path."""
         from hds.ods import retest_name, write_retest
 
-        if self.found is None and self.compare(speak=False) is None:
+        if self.found is None and self.compare() is None:
             return None
         found = self.found
         out = retest_name(found.plan, found.harness)
         try:
             write_retest(found, out)
         except (OSError, ValueError) as exc:
-            error = " ".join(str(exc).split())
-            self._show(S.RETEST_CANNOT.format(error=error), _summary(found), speak=True)
+            self._show(S.RETEST_CANNOT.format(error=" ".join(str(exc).split())), _summary(found))
             return None
         self.written = out
         self._show(
             S.RETEST_WROTE.format(name=out.name, folder=out.parent, counts=found.counts_text()),
             _summary(found),
-            speak=True,
         )
         return out
 
@@ -179,12 +182,10 @@ class RetestDialog(Dialog):
         self.store.message.emit(S.PATH_COPIED.format(path=text))
         return text
 
-    def _show(self, line: str, lines: list[str] | None = None, speak: bool = False) -> None:
+    def _show(self, line: str, lines: list[str] | None = None) -> None:
         self.write_button.setEnabled(self.found is not None)
         self.copy_button.setVisible(self.written is not None)
         self.outcome.setText(line)
         self.summary.setPlainText("\n".join(lines or []))
         self.summary.setVisible(bool(lines))
         self.adjustSize()
-        if speak:  # the outcome appears in a label, and the focus stays where it is
-            announce(self.outcome, line)

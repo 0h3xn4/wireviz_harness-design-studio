@@ -110,7 +110,8 @@ def test_export_writes_the_rows_shown_with_the_filter_in_the_title_line(
     out = win.export(tmp_path / "obc.csv")
     assert out == tmp_path / "obc.csv"
     lines = list(csv.reader(io.StringIO(out.read_text(encoding="utf-8"))))
-    title = f'Pins of OBC (fs): {shown} of {len(win.rows)} rows, only those with "J4"'
+    # J4 names a connector of OBC: that connector only (R175, CHKF-14)
+    title = f"Pins of OBC (fs): {shown} of {len(win.rows)} rows, only the connector J4"
     assert lines[0] == list(EXPORT_COLUMNS) and len(lines) == 1 + shown
     assert all(r[0] == "J4" for r in lines[1:])
     assert said[-1] == S.DEVPINS_EXPORTED.format(name="obc.csv", title=win.export_title())

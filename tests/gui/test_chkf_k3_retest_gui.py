@@ -1,21 +1,22 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""R175 batch K3: the R174 check pass findings CHKF-06 and CHKF-07 in the Retest list window
-(R-CHKF-06, R-CHKF-07).
+"""R175 batch K3: the R174 check pass findings CHKF-06 and A11Y-84 in the Retest list window
+(R-CHKF-06, R-A11Y-84).
 
-The window refuses a plan of another harness with the name of its harness, and says the counts
-of a compare that the person started (Choose, Enter in the field) and the outcome of Write
-retest list to a screen reader: before, a screen reader user heard nothing and could press
-Write again. EXAMPLE data only."""
+The window refuses a plan of another harness with the name of its harness. Its intro is one
+short sentence, the rest is said on the plan field, and the outcome line follows a frameless
+box: NVDA on Windows read the 70-word intro and the counts again on Tab, four times in nine
+Tabs (A11Y-84, the A11YWIN-03/-09 pattern). EXAMPLE data only."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QWidget
 
 from hds.adapter import load_harness
-from hds.gui import retest_dialog
+from hds.gui import strings as S
 from hds.gui.main_window import MainWindow
 from hds.gui.retest_dialog import RetestDialog
 from hds.ods import write_plan
@@ -33,13 +34,6 @@ connections:
 """
 
 
-@pytest.fixture
-def spoken(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    said: list[str] = []
-    monkeypatch.setattr(retest_dialog, "announce", lambda _widget, text: said.append(text))
-    return said
-
-
 def _open(window: MainWindow, tmp_path: Path) -> RetestDialog:
     yml = tmp_path / "W001.yml"
     yml.write_text(THREE, encoding="utf-8")
@@ -54,7 +48,7 @@ def _open(window: MainWindow, tmp_path: Path) -> RetestDialog:
 
 
 def test_a_plan_of_another_harness_is_refused_in_the_window(
-    window: MainWindow, tmp_path: Path, spoken: list[str]
+    window: MainWindow, tmp_path: Path
 ) -> None:
     dialog = _open(window, tmp_path)
     dialog.plan.setText(str(tmp_path / "W002.ods"))
@@ -62,17 +56,24 @@ def test_a_plan_of_another_harness_is_refused_in_the_window(
     text = dialog.outcome.text().replace("\u200b", "")
     assert "W002.ods is the plan of W002, not of W001" in text
     assert not dialog.write_button.isEnabled()
-    assert spoken and "W002.ods is the plan of W002" in spoken[-1]
 
 
-def test_the_counts_and_the_file_written_are_spoken(
-    window: MainWindow, tmp_path: Path, spoken: list[str]
+def test_the_intro_is_one_short_sentence_and_the_rest_is_on_the_field(
+    window: MainWindow, tmp_path: Path
+) -> None:
+    text = " ".join(S.RETEST_TEXT.split())
+    assert len(text.split()) < 25 and text.count(". ") == 0
+    dialog = _open(window, tmp_path)
+    assert dialog.plan.accessibleDescription() == S.RETEST_PLAN_HELP
+    assert dialog.plan.toolTip() == S.RETEST_PLAN_HELP
+
+
+def test_the_outcome_follows_a_frameless_box_and_is_a_tab_stop(
+    window: MainWindow, tmp_path: Path
 ) -> None:
     dialog = _open(window, tmp_path)
-    assert spoken == []  # the window opened with its counts: read with the window
-    dialog.plan.setText(str(tmp_path / "W001.ods"))
-    dialog.plan.editingFinished.emit()  # Enter in the field
-    assert spoken[-1].startswith("Against W001.ods: 0 new, 0 changed")
-    out = dialog.write()
-    assert out is not None
-    assert spoken[-1].startswith(f"Wrote {out.name}")
+    box = dialog.plan.parentWidget()
+    assert isinstance(box, QWidget) and box is not dialog
+    items = [dialog.box.itemAt(i).widget() for i in range(dialog.box.count())]
+    assert items.index(dialog.outcome) == items.index(box) + 1
+    assert dialog.outcome.focusPolicy() == Qt.FocusPolicy.StrongFocus

@@ -111,6 +111,7 @@ class Target:
     keys: tuple[str, ...] = ()  # the items of the block diagram to show (`block:OBC`)
     items: tuple[str, ...] = ()  # the items to select in the harness (`conn:J1`)
     pin: tuple[str, ...] = ()  # a device pin (R155): device, box connector, pin
+    said: str = ""  # what is said when the row was gone to (a signal row, A11Y-85)
 
 
 @dataclass(frozen=True)
@@ -260,6 +261,13 @@ def signal_targets(rows: Sequence[SignalRow], folder: Path) -> list[Target]:
             _words(*r.names, r.harness, r.kind or "", r.wire, r.start, r.end),
             path=folder / r.harness,
             items=r.items(),
+            said=S.GO_TO_SIGNAL_SAID.format(
+                signal=r.signal,
+                wire=r.wire,
+                harness=r.harness.removesuffix(".yml"),
+                start=r.start,
+                end=r.end,
+            ),
         )
         for r in rows
         if r.names
