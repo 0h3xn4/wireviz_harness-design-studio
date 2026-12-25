@@ -233,10 +233,7 @@ def _unapproved_parts(ctx: Ctx, out: Out) -> None:
     used = _part_uses(ctx)
     numbers = _mpn_uses(ctx)
     if not used and not numbers:
-        out.skip(
-            "No connector, contact or wire names a part (sidecar part_id, contact_part, or a "
-            "WireViz mpn)"
-        )
+        out.skip("No connector, contact or wire names a part (sidecar part_id, contact_part)")
         return
     parts = ctx.parts(out)
     if parts is None:
