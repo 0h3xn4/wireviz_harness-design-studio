@@ -84,6 +84,10 @@ meta:wires.*.*.shield_end_a,flatsat/W104.meta.yaml,"Inspector, select a cable: S
 meta:wires.*.*.shield_end_b,flatsat/W104.meta.yaml,"Inspector, select a cable: Shield end B",
 meta:wires.*.*.shield_pin_a,flatsat/W204.meta.yaml,"Inspector, select a cable: Shield pin A (SCOE_J1 13)",
 meta:wires.*.*.shield_pin_b,flatsat/W205.meta.yaml,"Inspector, select a cable: Shield pin B (OBC_J5 15)",
+meta:accessories,flatsat/W207.meta.yaml,"Inspector, select a connector or a cable: the table Accessories",
+meta:accessories.*,flatsat/W207.meta.yaml,"Inspector, select a cable: the table Accessories (C1)",
+meta:accessories.*.*,flatsat/W207.meta.yaml,"Inspector, select a cable: one row of the table Accessories (C1, row 1: Heat-shrink marker sleeve)",
+meta:accessories.*.*.part_id,flatsat/W207.meta.yaml,"Inspector, select a cable: the column Part of the table Accessories (C1, row 1: FS-HS-MARK; its mass_g counts in the sheet Budget)",
 meta:waivers,flatsat/W206.meta.yaml,"Design > Check ECSS rules: select a warning, Waive…: reason, waived by (the finding and the day are recorded)",
 meta:changes,flatsat/W201.meta.yaml,"Design > Change register…: Add change (the next version, today's date), type what changed; Suggest from Git… proposes the text; clear a version or Remove change takes a row out",changes flatsat/W201.yml --add --text TEXT --by NAME
 meta:layout,flatsat/W201.meta.yaml,Harness tab: drag the connectors (the places are saved with the harness),

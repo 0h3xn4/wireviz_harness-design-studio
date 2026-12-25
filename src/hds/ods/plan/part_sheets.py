@@ -233,7 +233,7 @@ def _mass_row(m: MassLine) -> tuple[Value, ...]:
         m.kind,
         m.item,
         _or_fill(m.part),
-        m.count,
+        _number(m.count) if isinstance(m.count, Decimal) else m.count,
         "" if pieces else _number(m.length_mm),
         _number(m.per_unit) if pieces else "",
         "" if pieces else _number(m.per_unit),

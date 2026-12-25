@@ -51,6 +51,11 @@ ACCESSORY_KEYS = (
     "spn",
     "pn",
 )
+# The sidecar field of an accessory (`accessories.<owner>.<row>`, roadmap R146): its part in
+# config/parts.json, whose mass counts in the budget. The columns of the accessories table are
+# the WireViz fields, then this one.
+ACCESSORY_PART = "part_id"
+ACCESSORY_COLUMN_KEYS = (*ACCESSORY_KEYS, ACCESSORY_PART)
 
 #: The words of `qty_multiplier` that upstream WireViz knows for a connector and for a cable.
 QTY_MULTIPLIERS = {

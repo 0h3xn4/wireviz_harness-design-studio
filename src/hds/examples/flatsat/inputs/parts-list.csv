@@ -14,6 +14,7 @@ FS-DS15-M,connector,EXAMPLE,EX-DS15P-BS,D-sub 15 pin connector with backshell (E
 FS-DS25-M,connector,EXAMPLE,EX-DS25P-BS,D-sub 25 pin connector with backshell (EXAMPLE),,approved,,datasheets/FS-DS25-M.pdf (EXAMPLE),,26,,,300,1000,125,500,,1,,,
 FS-FER075,contact,EXAMPLE,EX-FER075,Wire ferrule 0.75 mm2 with collar (EXAMPLE),,approved,,datasheets/FS-FER075.pdf (EXAMPLE),EX-FERRULE-CRIMPER square 0.5-2.5 mm2,0.3,,10,,,125,,,,,,
 FS-FER1,contact,EXAMPLE,EX-FER100,Wire ferrule 1 mm2 with collar (EXAMPLE),,approved,,datasheets/FS-FER1.pdf (EXAMPLE),EX-FERRULE-CRIMPER square 0.5-2.5 mm2,0.35,,12,,,125,,,,,,
+FS-HS-MARK,accessory,EXAMPLE,EX-M-HS-MARK,Heat-shrink marker sleeve for a cable label (EXAMPLE),,approved,,datasheets/FS-HS-MARK.pdf (EXAMPLE),,0.3,,,,,,,,,,,
 FS-IDC10-F,connector,EXAMPLE,EX-IDC10,"IDC 10 socket, 1.27 mm pitch (EXAMPLE)",,approved,,datasheets/FS-IDC10-F.pdf (EXAMPLE),,1.2,,1,300,1000,125,500,,1,,,yes
 FS-MD09-F,connector,EXAMPLE,EX-MD09S,"Micro-D 9 socket connector, pre-wired (EXAMPLE)",,approved,,datasheets/FS-MD09-F.pdf (EXAMPLE),,4.2,,3,300,1000,125,500,,1,,,
 FS-MD09-M,connector,EXAMPLE,EX-MD09P,"Micro-D 9 pin connector, pre-wired (EXAMPLE)",,approved,,datasheets/FS-MD09-M.pdf (EXAMPLE),,4.2,,3,300,1000,125,500,,1,,,

@@ -31,6 +31,9 @@ Every field is optional. A missing value is never replaced by a default; the rul
               shield_end_b: floating, shield_pin_a: "4", shield_pin_b: null,
               twisted_group: TP1, label: "W1-1", note: "", emc_class: EXAMPLE-A,
               reqs: [REQ-EMC-020, REQ-PWR-010]}
+    accessories:   # the WireViz additional_components of a connector or cable, by row (R146)
+      J1:
+        "1": {part_id: BACKSHELL-001}
     waivers:
       - {rule_id: wire-direction, target: "W1:1", reason: "Bench test only"}
     changes:   # the change register of the harness (roadmap R110), the oldest first
@@ -717,6 +720,17 @@ class WireMeta(_Record):
 
 
 @dataclass(frozen=True)
+class AccessoryMeta(_Record):
+    """The sidecar data of one accessory (a WireViz `additional_component` of a connector or a
+    cable), keyed by its owner and its row (1, 2, ... in the order of the `.yml`, as the
+    Inspector's accessories table shows it; roadmap R146)."""
+
+    part_id: str | None = None  # the part in config/parts.json: its mass counts in the budget
+
+    CHECKS: ClassVar[dict[str, Any]] = {"part_id": _text}
+
+
+@dataclass(frozen=True)
 class Waiver:
     """A warning that a person accepted: the rule, the target and the written reason. The
     record of what was accepted is optional, for the waivers written before it: `finding` is the
@@ -880,7 +894,9 @@ class Point:
     y: float
 
 
-TOP_KEYS = ("harness", "connectors", "pins", "wires", "waivers", "changes", "layout")
+TOP_KEYS = (
+    "harness", "connectors", "pins", "wires", "accessories", "waivers", "changes", "layout",
+)  # fmt: skip
 
 
 @dataclass
@@ -892,6 +908,8 @@ class Meta:
     connectors: dict[str, ConnectorMeta] = field(default_factory=dict)
     pins: dict[str, dict[str, PinMeta]] = field(default_factory=dict)
     wires: dict[str, dict[str, WireMeta]] = field(default_factory=dict)
+    # the accessories of a connector or a cable (by its name), by row ("1", "2", ...; R146)
+    accessories: dict[str, dict[str, AccessoryMeta]] = field(default_factory=dict)
     waivers: list[Waiver] = field(default_factory=list)
     # the change register of the harness (roadmap R110), in the order of the file: the last row
     # is the latest change
@@ -924,6 +942,17 @@ class Meta:
                 w: WireMeta.read(f"wires.{cab}.{w}", rec)
                 for w, rec in _text_keys(f"wires.{cab}", wires, "wire")
             }
+        for owner, rows in _text_keys("accessories", raw.get("accessories"), "connector or cable"):
+            m.accessories[owner] = {
+                r: AccessoryMeta.read(f"accessories.{owner}.{r}", rec)
+                for r, rec in _text_keys(f"accessories.{owner}", rows, "accessory")
+            }
+            for r in m.accessories[owner]:
+                if not ROW_KEY.fullmatch(r):
+                    raise MetaError(
+                        f"accessories.{owner}.{r}: give the row of the accessory as a whole "
+                        "number of 1 or more (1 is the first accessory in the .yml)."
+                    )
         waivers = raw.get("waivers") or []
         if not isinstance(waivers, list):
             raise MetaError("waivers: give a list.")
@@ -968,6 +997,14 @@ class Meta:
         wires = {c: ws for c, ws in wires.items() if ws}
         if wires:
             out["wires"] = wires
+        accessories = {
+            o: {r: rec.to_dict() for r, rec in sorted(rows.items(), key=lambda kv: int(kv[0]))
+                if rec.to_dict()}
+            for o, rows in sorted(self.accessories.items())
+        }  # fmt: skip
+        accessories = {o: rows for o, rows in accessories.items() if rows}
+        if accessories:
+            out["accessories"] = accessories
         if self.waivers:
             out["waivers"] = [w.to_dict() for w in self.waivers]
         if self.changes:
@@ -982,13 +1019,17 @@ class Meta:
         return not self.to_dict()
 
     def dangling(
-        self, connectors: Mapping[str, Collection[str]], cables: Mapping[str, Collection[str]]
+        self,
+        connectors: Mapping[str, Collection[str]],
+        cables: Mapping[str, Collection[str]],
+        accessories: Mapping[str, int] | None = None,
     ) -> list[tuple[str, str]]:
         """The keys that name nothing of the harness, as (key path, what is missing).
         `connectors`: each connector of the harness and its pins; `cables`: each cable and its
-        wires (`"1"`, `"2"`, ... and `"s"` for a shield). Waivers are not checked here: a waiver
-        names a finding (also a pair or a part ID), and the rule report lists a waiver that
-        matches no finding."""
+        wires (`"1"`, `"2"`, ... and `"s"` for a shield); `accessories`: the count of the
+        accessories of each connector and cable that has some (None: not checked). Waivers are
+        not checked here: a waiver names a finding (also a pair or a part ID), and the rule
+        report lists a waiver that matches no finding."""
         out: list[tuple[str, str]] = []
         for cid in sorted(self.connectors):
             if cid not in connectors:
@@ -1007,6 +1048,17 @@ class Meta:
             for wire in sorted(wires, key=natural_key):
                 if wire not in cables[cab]:
                     out.append((f"wires.{cab}.{wire}", f"cable {cab} has no wire {wire}"))
+        for owner, rows in sorted(self.accessories.items()) if accessories is not None else ():
+            if owner not in connectors and owner not in cables:
+                out.append((f"accessories.{owner}", f"there is no connector or cable {owner}"))
+                continue
+            count = accessories.get(owner, 0) if accessories is not None else 0
+            for row in sorted(rows, key=int):
+                if int(row) > count:
+                    many = "no accessory" if not count else f"only {count} accessories"
+                    if count == 1:
+                        many = "only 1 accessory"
+                    out.append((f"accessories.{owner}.{row}", f"{owner} has {many}"))
         for cid in sorted(self.layout):
             if cid not in connectors:
                 out.append((f"layout.{cid}", f"there is no connector {cid}"))
@@ -1050,6 +1102,13 @@ class Meta:
 
     def wire(self, cable: str, wire_no: object) -> WireMeta:
         return self.wires.get(cable, {}).get(str(wire_no), WireMeta())
+
+    def accessory(self, owner: str, row: object) -> AccessoryMeta:
+        """The record of accessory `row` (1, 2, ...) of connector or cable `owner`."""
+        return self.accessories.get(owner, {}).get(str(row), AccessoryMeta())
+
+
+ROW_KEY = re.compile(r"[1-9][0-9]*")  # the row of an accessory under `accessories`
 
 
 def _mapping(path: str, v: object) -> Mapping[Any, Any]:
@@ -1240,10 +1299,11 @@ def check_keys(
     cables: Mapping[str, Collection[str]],
     path: Path | None = None,
     harness: str = "the harness",
+    accessories: Mapping[str, int] | None = None,
 ) -> None:
     """Raise `MetaError` when a key of the sidecar names no object of the harness (see
     `Meta.dangling`). With the sidecar `path`, the message gives its line and column."""
-    found = meta.dangling(connectors, cables)
+    found = meta.dangling(connectors, cables, accessories)
     if not found:
         _check_rows(meta, connectors, path, harness)
         return

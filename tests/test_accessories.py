@@ -13,7 +13,13 @@ import pytest
 import yaml
 
 from hds.adapter import parse_harness
-from hds.yaml_writer import ACCESSORY_KEYS, QTY_MULTIPLIERS, DocError, HarnessDoc
+from hds.yaml_writer import (
+    ACCESSORY_COLUMN_KEYS,
+    ACCESSORY_KEYS,
+    QTY_MULTIPLIERS,
+    DocError,
+    HarnessDoc,
+)
 from wireviz.DataClasses import AdditionalComponent, Cable, Connector
 
 
@@ -140,8 +146,8 @@ def test_a_paste_sets_a_block_of_cells_and_adds_rows() -> None:
     ]
     with pytest.raises(DocError, match="type"):  # a pasted row needs a type
         d.set_accessory_cells("cable", "C1", 0, 0, [["", "x"]])
-    with pytest.raises(DocError, match="column"):  # wider than the table
-        d.set_accessory_cells("cable", "C1", 0, len(ACCESSORY_KEYS) - 1, [["a", "b"]])
+    with pytest.raises(DocError, match="column"):  # wider than the table (with the Part, R146)
+        d.set_accessory_cells("cable", "C1", 0, len(ACCESSORY_COLUMN_KEYS) - 1, [["a", "b"]])
 
 
 def test_the_accessories_reach_the_wireviz_bom(tmp_path: Path) -> None:

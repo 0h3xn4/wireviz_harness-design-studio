@@ -7,7 +7,8 @@ the reviewed `config/parts.json`:
     budget.total_g, budget.missing  # the mass of the lines that have one; the lines without
 
 The lengths come from WireViz (each cable has one length, in its own unit), the parts from the
-sidecar (`part_id` of a connector and of each wire, `contact_part` of a pin) and the masses from
+sidecar (`part_id` of a connector, of each wire and of each accessory, `contact_part` of a pin)
+and the masses from
 the parts: `mass_g` (the mass of one piece) and `mass_g_per_m` (the mass of one metre of the
 wire). Every cable counts all its wires (`wirecount`, also the wires that no connection uses: they
 are in the cable) and its shield, each over the length of the cable.
@@ -18,13 +19,20 @@ are in the cable) and its shield, each over the length of the cable.
 - *Mass*: one line per connector (a solder joint is not a part and is left out; a splice is a
   part), one per contact part (the pins that name it, counted), one per cable and wire part (its
   wires, counted, and their length) and one per shield. The mass of a line is the count times
-  `mass_g`, or the length in metres times `mass_g_per_m`, with exact decimals.
+  `mass_g`, or the length in metres times `mass_g_per_m`, with exact decimals. Then one line per
+  accessory of a connector or a cable (the WireViz `additional_components`: backshells,
+  sleeving, ties, labels; roadmap R146) with the part of its sidecar record
+  (`accessories.<owner>.<row>.part_id`): an accessory is a length when its multiplier is
+  `length` or `total_length` (the length of the cable, times its wires) or its unit is mm, cm
+  or m, and its mass is that length times `mass_g_per_m`; else it is pieces, and its mass is
+  its BOM quantity (`qty` times the multiplier, as WireViz counts it) times `mass_g`.
 
 Nothing is invented (rule 5): a line without a part, without a mass of its part, or without a
 length has no mass, says why, and counts in `missing`; the total is then the total of the lines
 that have a mass, marked incomplete. A length in a unit other than mm, cm or m (WireViz allows any
-text) is not added up: the plans give every length in mm. The jacket of a cable, sleeving, ties,
-labels and potting are no part of the sidecar and are not counted; the plan says so.
+text) is not added up: the plans give every length in mm. The jacket of a cable belongs in the
+`mass_g_per_m` of the cable part; what is neither a part nor an accessory (potting that is not
+listed as one, the `additional_bom_items` of the harness) is not counted, and the plan says so.
 
 This module reads; it writes nothing. The plan (`hds.ods`) and `drc --project`
 (`hds.project_status`) show it."""
@@ -36,7 +44,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
 
-from hds.adapter import CableView, ConnectorView, HarnessView
+from hds.adapter import AccessoryView, CableView, ConnectorView, HarnessView
 from hds.config import PART_MASS_KEYS, reviewed_parts
 from hds.pin_rows import natural_key
 
@@ -47,9 +55,22 @@ SHIELD = "s"  # the wire number of the shield of a cable (WireViz, sidecar)
 
 # The kinds of a mass line, in the order of the plan.
 CONNECTOR, CONTACT, WIRE, SHIELD_LINE = "connector", "contact", "wire", "shield"
+ACCESSORY = "accessory"  # a WireViz additional_component of a connector or a cable (R146)
+# the multipliers of a cable accessory that make it a length (WireViz `CableMultiplier`)
+LENGTH_MULTIPLIERS = ("length", "total_length")
+# why an accessory whose part gives only the other mass has none (by the key it needs)
+ACCESSORY_HINTS = {
+    MASS_KEY: "it gives mass_g_per_m: the accessory is counted in pieces; give it the unit mm, "
+    "cm or m to count its length",
+    MASS_PER_M_KEY: "it gives mass_g: the accessory is counted by its length; give it no length "
+    "unit and no length multiplier to count it in pieces",
+}
 NOT_COUNTED = (
-    "Not counted: the jacket of a cable, sleeving, ties, labels, potting and anything else that "
-    "is not a part of the sidecar."
+    "Each accessory of a connector or a cable counts with the part_id of its row in the sidecar: "
+    "its length (unit mm, cm or m, or multiplier length) times mass_g_per_m, else its BOM "
+    "quantity times mass_g. The jacket of a cable belongs in the mass_g_per_m of the cable part. "
+    "Not counted: anything that is neither a part nor an accessory (potting that is not listed "
+    "as one, the additional_bom_items of the harness)."
 )
 
 
@@ -72,19 +93,24 @@ class MassLine:
     """One line of the mass budget. `per_unit` is `mass_g` (pieces) or `mass_g_per_m` (wires);
     `mass_g` is None when it cannot be worked out, and `note` says why."""
 
-    kind: str  # CONNECTOR, CONTACT, WIRE or SHIELD_LINE
-    item: str  # J1; the connectors of the contacts (J1, J2); the cable W1; the shield W1:s
+    kind: str  # CONNECTOR, CONTACT, WIRE, SHIELD_LINE or ACCESSORY
+    # J1; the connectors of the contacts (J1, J2); the cable W1; the shield W1:s; the
+    # accessory `J1 accessory 2: Heat shrink`
+    item: str
     part: str | None
-    count: int  # pieces, or wires
-    length_mm: Decimal | None  # wires and shields: their length together; None for pieces
+    # pieces, or wires; of an accessory its BOM quantity (qty times the multiplier)
+    count: int | Decimal
+    length_mm: Decimal | None  # wires, shields, length accessories: their length; else None
     per_unit: Decimal | None
     mass_g: Decimal | None
     note: str = ""
 
+    per_metre: bool = False  # an accessory counted by its length (`mass_g_per_m`)
+
     @property
     def unit(self) -> str:
-        """The unit of `per_unit`: g for a piece, g/m for a wire."""
-        return "g/m" if self.kind in (WIRE, SHIELD_LINE) else "g"
+        """The unit of `per_unit`: g for a piece, g/m for a wire or a length accessory."""
+        return "g/m" if self.kind in (WIRE, SHIELD_LINE) or self.per_metre else "g"
 
 
 @dataclass(frozen=True)
@@ -200,6 +226,16 @@ class _Parts:
             return None, f"config/parts.json gives no {key} for {part}"
         return value, ""
 
+    def accessory_mass(self, part: str | None, key: str) -> tuple[Decimal | None, str]:
+        """`mass` of an accessory; when its part gives only the other mass, the note says how
+        the accessory is counted and what to change (HF: a sleeving typed without a unit)."""
+        value, note = self.mass(part, key, ACCESSORY)
+        other = MASS_KEY if key == MASS_PER_M_KEY else MASS_PER_M_KEY
+        if value is None and part and not self.problem and part in self.parts:
+            if decimal(self.parts[part].get(other)) is not None:
+                note += f" ({ACCESSORY_HINTS[key]})"
+        return value, note
+
 
 def _pieces(kind: str, item: str, part: str | None, count: int, parts: _Parts) -> MassLine:
     per, note = parts.mass(part, MASS_KEY, "contact" if kind == CONTACT else kind)
@@ -257,6 +293,36 @@ def _cable_lines(view: HarnessView, c: CableView, parts: _Parts) -> list[MassLin
     return out
 
 
+def _exact(value: float) -> Decimal:
+    """A number of WireViz (a float or an int) as the decimal that was written."""
+    return Decimal(repr(value)) if isinstance(value, float) else Decimal(value)
+
+
+def _accessory_line(a: AccessoryView, cables: dict[str, CableView], parts: _Parts) -> MassLine:
+    qty = _exact(round(a.qty, 9))
+    count = qty * _exact(round(a.multiplier_value, 9))  # the BOM quantity, exactly
+    count = count.to_integral_value() if count == count.to_integral_value() else count.normalize()
+    part = a.meta.part_id
+    unit = (a.unit or "").strip()
+    cable = cables.get(a.owner) if a.owner_kind == "cable" else None
+    if a.multiplier in LENGTH_MULTIPLIERS and cable is not None:
+        per, note = parts.accessory_mass(part, MASS_PER_M_KEY)
+        mm = cable_mm(cable)
+        wires = cable.wirecount if a.multiplier == "total_length" else 1
+        length = None if mm is None else qty * mm * wires
+        if per is not None and length is None:
+            note = _no_length(cable)
+    elif unit in MM_PER_UNIT:
+        per, note = parts.accessory_mass(part, MASS_PER_M_KEY)
+        length = count * MM_PER_UNIT[unit]
+    else:
+        per, note = parts.accessory_mass(part, MASS_KEY)
+        mass = None if per is None else per * count
+        return MassLine(ACCESSORY, a.name, part, count, None, per, mass, note)
+    mass = None if per is None or length is None else per * length / 1000
+    return MassLine(ACCESSORY, a.name, part, count, length, per, mass, note, per_metre=True)
+
+
 def harness_budget(view: HarnessView) -> Budget:
     """The budget of one harness (see the module)."""
     parts = _Parts(view)
@@ -283,10 +349,16 @@ def harness_budget(view: HarnessView) -> Budget:
     masses = [*_connector_lines(connectors, parts), *_contact_lines(connectors, parts)]
     for c in cables:
         masses += _cable_lines(view, c, parts)
+    by_id = {c.id: c for c in cables}
+    accessories = view.accessories()
+    order = {"connector": 0, "cable": 1}
+    accessories.sort(key=lambda a: (order[a.owner_kind], natural_key(a.owner), a.row))
+    masses += [_accessory_line(a, by_id, parts) for a in accessories]
     return Budget(tuple(gauge_lines), tuple(cable_lines), tuple(masses))
 
 
 __all__ = [
+    "ACCESSORY",
     "MASS_KEY",
     "MASS_PER_M_KEY",
     "NOT_COUNTED",

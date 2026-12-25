@@ -168,7 +168,7 @@ SPLICE_FIELDS = [
     SPLICE_FIELD,
     *(f for f in CONNECTOR_FIELDS[3:] if f.key != "plan_side"),
 ]
-#: The columns of the accessories table: the headers of `ACCESSORY_KEYS`.
+#: The columns of the accessories table: the headers of `ACCESSORY_COLUMN_KEYS`.
 ACCESSORY_COLUMNS = S.ACCESSORY_COLUMNS
 ACCESSORY_ROWS = 4  # the rows of the accessories table before it scrolls
 FIELD_TIPS = {

@@ -155,7 +155,7 @@
   ],
   "Budget": [
     ["power · Budget"],
-    ["Lengths are in mm, masses in g, from WireViz (lengths), the sidecar (part_id, contact_part) and config/parts.json (mass_g, mass_g_per_m); each cable counts all its wires and its shield over its length. Not counted: the jacket of a cable, sleeving, ties, labels, potting and anything else that is not a part of the sidecar."],
+    ["Lengths are in mm, masses in g, from WireViz (lengths), the sidecar (part_id, contact_part) and config/parts.json (mass_g, mass_g_per_m); each cable counts all its wires and its shield over its length. Each accessory of a connector or a cable counts with the part_id of its row in the sidecar: its length (unit mm, cm or m, or multiplier length) times mass_g_per_m, else its BOM quantity times mass_g. The jacket of a cable belongs in the mass_g_per_m of the cable part. Not counted: anything that is neither a part nor an accessory (potting that is not listed as one, the additional_bom_items of the harness)."],
     ["Search:"],
     ["Line", "Item", "Part", "Count", "Length [mm]", "Mass per piece [g]", "Mass per metre [g/m]", "Mass [g]", "Note"],
     ["Length per gauge"],

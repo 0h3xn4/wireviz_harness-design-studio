@@ -155,6 +155,7 @@ class WireEdits(DocBase):
         if int(c.get("wirecount", 0)) <= 1 and not any(x.cable == cable for x in self.wires()):
             del self.cables[cable]
             self.meta.wires.pop(cable, None)
+            self.meta.accessories.pop(cable, None)
         else:
             self.meta.wires.get(cable, {}).pop(str(wire), None)
 
@@ -382,6 +383,7 @@ class WireEdits(DocBase):
                 if not self._named(s):
                     del self.cables[s]
                     self.meta.wires.pop(s, None)
+                    self.meta.accessories.pop(s, None)
                 elif s in self.meta.wires and not self.meta.wires[s]:
                     del self.meta.wires[s]
             if records:
@@ -434,6 +436,7 @@ class WireEdits(DocBase):
                 out.append((name, 1))
             del self.cables[cable]
             self.meta.wires.pop(cable, None)
+            self.meta.accessories.pop(cable, None)
             self._rename_targets(moves)
             return out
 

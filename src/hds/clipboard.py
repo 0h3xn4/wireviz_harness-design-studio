@@ -31,7 +31,7 @@ from wireviz.wv_helper import is_arrow
 CLIPBOARD_MARK = "# hds clipboard 1"
 CLIPBOARD_LIMIT = 5 * 1024 * 1024  # the largest clipboard text that `paste_items` reads
 CLIPBOARD_KEYS = ("connectors", "cables", "connections", "meta")
-_META_KEYS = ("connectors", "pins", "wires")
+_META_KEYS = ("connectors", "pins", "wires", "accessories")
 _BAD_INPUT = (ValueError, TypeError, KeyError, AttributeError, IndexError)
 
 
@@ -82,8 +82,11 @@ def _sidecar_records(
     doc: HarnessDoc, chosen: Sequence[str], used: Mapping[str, set[str]]
 ) -> dict[str, Any]:
     """The sidecar records of the copied connectors, their pins, and the copied wires (with the
-    shield record `s` of each cable)."""
+    shield record `s` of each cable), and the accessories of the copied connectors and cables."""
     meta = Meta()
+    for name in [*chosen, *used]:
+        if doc.meta.accessories.get(name):
+            meta.accessories[name] = dict(doc.meta.accessories[name])
     for cid in chosen:
         if cid in doc.meta.connectors:
             meta.connectors[cid] = doc.meta.connectors[cid]

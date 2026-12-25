@@ -10,7 +10,7 @@ from fnmatch import fnmatchcase
 from fractions import Fraction
 from typing import Any
 
-from hds.adapter import CableView, HarnessView, WireView
+from hds.adapter import AccessoryView, CableView, HarnessView, WireView
 from hds.ods.verify53 import label_of
 from hds.vocabulary import Types
 from wireviz.wv_bom import bom_list, generate_bom
@@ -394,6 +394,59 @@ def _mass_of(view: HarnessView) -> Callable[[str | None, str, str], tuple[Fracti
     return mass
 
 
+# why an accessory whose part gives only the other mass has none (as `hds.budget` says it)
+_OTHER_MASS = {
+    "mass_g": ("mass_g_per_m", "it gives mass_g_per_m: the accessory is counted in pieces; give "
+               "it the unit mm, cm or m to count its length"),
+    "mass_g_per_m": ("mass_g", "it gives mass_g: the accessory is counted by its length; give "
+                     "it no length unit and no length multiplier to count it in pieces"),
+}  # fmt: skip
+
+
+def _accessory_row(
+    a: AccessoryView,
+    cable: CableView | None,
+    mass: Callable[[str | None, str, str], tuple[Fraction | None, str]],
+    rows: Rows,
+    got: list[Fraction | None],
+) -> None:
+    """The mass line of one accessory (roadmap R146): a length (multiplier `length` or
+    `total_length` of its cable, or the unit mm, cm or m) times `mass_g_per_m`, else its BOM
+    quantity (qty times the multiplier) times `mass_g`."""
+    qty = Fraction(repr(round(a.qty, 9)))
+    count = qty * Fraction(repr(round(a.multiplier_value, 9)))
+    unit = (a.unit or "").strip()
+    length: Fraction | None = None
+    if a.multiplier in ("length", "total_length") and cable is not None:
+        key, one = "mass_g_per_m", _cable_length(cable)
+        n = cable.wirecount if a.multiplier == "total_length" else 1
+        length = None if one is None else qty * one * n
+    elif unit in MM:
+        key, length = "mass_g_per_m", count * MM[unit]
+    else:
+        key = "mass_g"
+    per, note = mass(a.meta.part_id, key, "accessory")
+    if per is None and note.startswith("config/parts.json gives no "):
+        other, hint = _OTHER_MASS[key]
+        if mass(a.meta.part_id, other, "accessory")[0] is not None:
+            note += f" ({hint})"
+    if key == "mass_g":
+        got.append(None if per is None else per * count)
+        rows.append(("accessory", a.name, a.meta.part_id or TO_FILL, _frac_value(count), "",
+                     _frac_value(per), "", _frac_value(got[-1]), note))  # fmt: skip
+        return
+    if per is not None and length is None and cable is not None:
+        note = (
+            f"the cable {cable.id} has no length"
+            if not cable.length > 0
+            else f"the length unit of {cable.id} ({cable.length_unit or 'none'}) is not mm, cm or m"
+        )
+    got.append(None if per is None or length is None else per * length / 1000)
+    part = a.meta.part_id or TO_FILL
+    rows.append(("accessory", a.name, part, _frac_value(count), _frac_value(length), "",
+                 _frac_value(per), _frac_value(got[-1]), note))  # fmt: skip
+
+
 def _budget(view: HarnessView) -> Rows:
     """The rows of Budget: the length per gauge and per cable, then a mass line per connector
     (not a solder joint), contact part, cable and wire part, and shield, and the total."""
@@ -442,6 +495,10 @@ def _budget(view: HarnessView) -> Rows:
             run("wire", c.id, pid or None, own[pid], c)
         if c.shield:
             run("shield", f"{c.id}:s", view.meta.wire(c.id, "s").part_id, 1, c)
+    by_id = {c.id: c for c in cables}
+    for a in sorted(view.accessories(), key=lambda a: (a.owner_kind != "connector",
+                                                       _nat(a.owner), a.row)):  # fmt: skip
+        _accessory_row(a, by_id.get(a.owner) if a.owner_kind == "cable" else None, mass, rows, got)
     lacking = got.count(None)
     total = sum((g for g in got if g is not None), Fraction(0))
     end = f"incomplete: {_plural(lacking, 'line')} without a mass" if lacking else "complete"
