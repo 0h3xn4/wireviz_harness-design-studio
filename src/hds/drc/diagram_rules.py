@@ -408,6 +408,25 @@ def counted_kind(types: Types, kind: str | None) -> bool:
     return types.alone_on_box(kind)
 
 
+def unticked_kind(types: Types, kind: str | None) -> bool:
+    """Whether the team marked `kind` as not taking a box connector alone (its own
+    `alone_on_box: false` under `harness_kinds`, the tick *Takes a box connector alone* taken
+    away; HF9-03): `box-connector-shared` then says it did not check the kind, not that it
+    passed. A kind that is no model and has no word of its own (`TVAC`) is not counted by
+    default, which is no setting that was switched off."""
+    own = next((k for k in types.own_kinds if k.key == kind), None)
+    return own is not None and own.alone_on_box is False
+
+
+def unticked_reason(kind: str) -> str:
+    """Why `box-connector-shared` did not check the harnesses of the unticked kind `kind`."""
+    return (
+        f"The kind {kind} is marked as not taking a box connector alone (Types of the "
+        "project…: Takes a box connector alone is not ticked), so a second harness of that "
+        "kind on the same box connector is not looked for"
+    )
+
+
 def counted_device(diagram: Diagram | None, device: str) -> bool:
     """Whether the box connectors of `device` count: not those of a block of the diagram that has
     no models (an EGSE, GSE or facility block). Without a diagram, or for a device that is no
@@ -422,13 +441,15 @@ def shared_boxes(
     harnesses: Sequence[tuple[str, str | None, Sequence[BoxUse]]],
     types: Types,
     diagram: Diagram | None = None,
+    counted: Callable[[Types, str | None], bool] = counted_kind,
 ) -> dict[BoxKey, list[tuple[str, str]]]:
     """The box connectors that two or more harnesses of one counted kind take: (device, box
     connector, kind) -> the (harness, connector) that take it, in the order of `harnesses`
-    (name, kind, `box_uses`). Names compare as written, as in the connection list."""
+    (name, kind, `box_uses`). Names compare as written, as in the connection list. `counted`
+    says which kinds count (`unticked_kind`: those that are not checked, HF9-03)."""
     by: dict[BoxKey, list[tuple[str, str]]] = {}
     for name, kind, uses in harnesses:
-        if kind is None or not counted_kind(types, kind):
+        if kind is None or not counted(types, kind):
             continue
         for device, box, cid in uses:
             if counted_device(diagram, device):
@@ -491,6 +512,41 @@ def _types_of(view: HarnessView, folder: Path) -> Types:
     return types if types is not None else project_types(folder / "config")
 
 
+def _diagram_of(folder: Path, types: Types) -> Diagram | None:
+    """The block diagram of `folder` with `types`; None without one, or when it cannot be read
+    (its own check reports it; every box connector then counts)."""
+    path = blocks_path(folder)
+    if not path.is_file():
+        return None
+    try:
+        return replace(_diagrams(path, BlocksError), types=types)
+    except (OSError, BlocksError):
+        return None
+
+
+def _also_named(shared: Mapping[BoxKey, Sequence[tuple[str, str]]], name: str) -> str:
+    """`; PCDU J2 is also named by W101`: the box connectors of the harness `name` that other
+    harnesses of its (unticked) kind name too, "" for none."""
+    parts = []
+    for (device, box, _), takers in shared.items():
+        others = list(dict.fromkeys(h.removesuffix(".yml") for h, _ in takers if h != name))
+        if others and any(h == name for h, _ in takers):
+            parts.append(f"{device} {box} is also named by {and_list(others)}")
+    return "; " + "; ".join(parts) if parts else ""
+
+
+def _unticked_shared(
+    path: Path, kind: str, mine: tuple[BoxUse, ...], types: Types
+) -> dict[BoxKey, list[tuple[str, str]]]:
+    """The box connectors of the harness `path` (of the unticked kind `kind`) that other
+    harnesses of its kind take too, as `shared_boxes` gives them."""
+    siblings = sibling_boxes(path.parent, path, kind, {(d, b) for d, b, _ in mine})
+    if not siblings:
+        return {}
+    harnesses = [(path.name, kind, mine), *siblings]
+    return shared_boxes(harnesses, types, _diagram_of(path.parent, types), unticked_kind)
+
+
 def _box_connector_shared(ctx: Ctx, out: Out) -> None:
     view = ctx.view
     kind = view.meta.harness.kind
@@ -513,20 +569,16 @@ def _box_connector_shared(ctx: Ctx, out: Out) -> None:
     except BlocksError as exc:
         out.skip(f"The types of the project cannot be read: {exc}")
         return
-    if not counted_kind(types, kind):
-        return  # a kind that is not alone on a box connector (a test harness): passes
     name = view.path.name
+    if not counted_kind(types, kind):
+        if unticked_kind(types, kind):  # HF9-03: a check switched off is not checked
+            shared = _unticked_shared(view.path, kind, mine, types)
+            out.skip(unticked_reason(kind) + _also_named(shared, name))
+        return  # a kind that is not alone on a box connector (a test harness): passes
     siblings = sibling_boxes(folder, view.path, kind, {(d, b) for d, b, _ in mine})
     if not siblings:
         return
-    diagram: Diagram | None = None
-    path = blocks_path(folder)
-    if path.is_file():
-        try:
-            diagram = replace(_diagrams(path, BlocksError), types=types)
-        except (OSError, BlocksError):
-            diagram = None  # its own check reports it; every box connector counts
-    shared = shared_boxes([(name, kind, mine), *siblings], types, diagram)
+    shared = shared_boxes([(name, kind, mine), *siblings], types, _diagram_of(folder, types))
     for (device, box, _), takers in shared.items():
         others = [f"{h.removesuffix('.yml')} {c}" for h, c in takers if h != name]
         for h, cid in takers:

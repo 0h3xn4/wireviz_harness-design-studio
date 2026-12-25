@@ -33,6 +33,7 @@ from .diagram_rules import (
     tie_problems,
     unknown_connector_text,
     unknown_device_text,
+    unticked_kind,
 )
 from .electrical import ELECTRICAL_RULES, LINK_RULES
 from .library_rules import (
@@ -193,4 +194,5 @@ __all__ = [
     "near_name",
     "unknown_connector_text",
     "unknown_device_text",
+    "unticked_kind",
 ]

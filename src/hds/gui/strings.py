@@ -4211,3 +4211,10 @@ BLK_HL_STATE_NO_MODEL: Final = (
 )
 # Highlight > Not built yet with Show set to Plan or All models (HF9-10)
 BLK_HL_EVERY_MODEL: Final = "every model"
+
+# ---- HF9-04: Replace… by a typed part number that is in no record of the parts list (R-HFF-71) --
+PPARTS_UNLISTED: Final = (
+    "{new} is in no record of the parts list of {harnesses}: the rule Approved parts "
+    "(part-unapproved) will warn, and block a release, until the part is added to the parts "
+    "list with its approval and picked here by its part ID."
+)

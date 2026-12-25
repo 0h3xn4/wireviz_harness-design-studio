@@ -67,6 +67,7 @@ def _pins_text(n: int) -> str:
 
 
 MAX_CHANGES = 12  # the most differences that the question of a changed device lists
+MIN_ROWS = 2  # the fewest whole rows that each table of the window shows (VIS7-05)
 
 
 def _value_text(value: object) -> str:
@@ -182,6 +183,9 @@ class NewDeviceDialog(Dialog):
         self.baseline: tuple[str, list[list[str]], list[list[list[str]]]] = ("", [], [])
         text = note_label(S.NEW_DEVICE_TEXT)
         text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 70)
+        # every line of the note at the narrowest width: a small window cut it mid-line, the
+        # last sentence (the tables scroll to the right) unread (VIS7-05)
+        text.setMinimumHeight(text.heightForWidth(text.minimumWidth()))
         self.box.addWidget(text)
         self.note = note_label()
         self.note.setVisible(False)
@@ -293,6 +297,9 @@ class NewDeviceDialog(Dialog):
         header = table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(True)
+        # never less than two whole rows: a small window shrank the tables to half a row and
+        # kept empty space instead (VIS7-05); the window's minimum height follows
+        table.min_rows = MIN_ROWS
         return table
 
     # ---- what is shown ----------------------------------------------------------------------
