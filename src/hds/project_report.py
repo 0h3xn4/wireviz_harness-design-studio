@@ -77,7 +77,11 @@ SHEETS = (
     ("Interfaces", "the interfaces between devices, for systems engineers (wires --project)"),
     ("Devices", "the box pins of each device and the wire that reaches them, for AIT"),
     ("Connections", "the connection list: each box pin and the harness connectors on it"),
-    ("Mate", "safe-to-mate: each box pin to measure before mating, Expected to fill in"),
+    (
+        "Mate",
+        "safe-to-mate: each box pin to measure before mating, also those without a wire, "
+        "Expected to fill in",
+    ),
     ("Chain test", "continuity and isolation tests of the nets through inline pairs"),
     ("Parts", "the WireViz BOM rows of all harnesses added up per part number, generic marked"),
     (

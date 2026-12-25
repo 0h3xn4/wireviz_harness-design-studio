@@ -100,7 +100,8 @@ def test_the_report_of_a_plain_project_holds_status_and_interfaces(
     assert lines["Config folder"] == "none (no config/ folder)"
     assert lines["Harnesses"] == read_status(plain).summary()
     assert lines["Interfaces"].startswith("6 interfaces between 4 devices")
-    assert lines["Mate"].endswith("Expected is to fill in.")
+    assert lines["Mate"].startswith("22 wired pins, 0 not wired, at 11 matings")
+    assert lines["Mate"].endswith("is not known (pins not known).")  # no library (R144)
     assert (
         lines["Chain test"] == "no net runs through a matched inline pair (sidecar mates_harness)."
     )

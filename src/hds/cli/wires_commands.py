@@ -102,6 +102,7 @@ def project_mate(args: argparse.Namespace) -> int:
     names."""
     from hds.connection_list import ProjectNets, connection_list, load_views
     from hds.mate_sheet import (
+        box_pin_lists,
         mate_devices,
         mate_rows,
         mate_summary,
@@ -126,7 +127,7 @@ def project_mate(args: argparse.Namespace) -> int:
             f"exact). The devices: {known}."
         )
     model = args.model
-    rows = mate_rows(result, project, args.mate, model)
+    rows = mate_rows(result, project, args.mate, model, box_pin_lists(args.project))
     unknown = unknown_mates(args.project, views)
     if args.export:
         title = f"Mate {args.mate}: {result.folder.resolve().name}"
