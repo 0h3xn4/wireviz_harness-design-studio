@@ -177,25 +177,36 @@ def project_signal(args: argparse.Namespace) -> int:
     (through matched inline pairs). TSV on the standard output, or JSON with `--format json`.
     Code 0 when a wire carries it, 1 when none does (or a harness cannot be read)."""
     from hds.connection_list import load_views
-    from hds.signal_rows import find_signal, signal_json, signal_rows, signal_summary, signal_text
+    from hds.signal_rows import (
+        find_signal,
+        signal_json,
+        signal_near,
+        signal_rows,
+        signal_summary,
+        signal_text,
+    )
 
     _alone(args, "--signal", ("--format",))
     if not args.signal.strip():
         raise UsageError("--signal needs a name, such as +28V_OBC or 'CAN*'.")
-    rows = find_signal(signal_rows(load_views(args.project)), args.signal)
+    every = signal_rows(load_views(args.project))
+    rows = find_signal(every, args.signal)
     if args.format == "json":
         sys.stdout.write(signal_json(args.signal, rows))
-    else:
+    elif rows:  # the heading row only above a row (CHKF-08)
         sys.stdout.write(signal_text(rows))
-    _err(signal_summary(args.signal, rows))
+    near = signal_near(every, args.signal) if not rows else []
+    _err(signal_summary(args.signal, rows, near))
     return OK if rows else FAIL
 
 
 def project_device(args: argparse.Namespace) -> int:
     """`wires --project DIR --device OBC`: every pin of each box connector of the device and
     where it goes (`hds.device_pins`, the rows of the window Pins of OBC…, roadmap R171): TSV on
-    the standard output, or written with `--export FILE` (`.ods`, `.csv` or `.tsv`), with the
-    title line above the heading row. Code 0; 2 for a device that the folder does not know."""
+    the standard output (from the heading row), or written with `--export FILE`
+    (`.ods` with the title line above the heading row; `.csv` or `.tsv` start with the heading
+    row, CHKF-10). A device name in other case is taken when one device has it (CHKF-09).
+    Code 0; 2 for a device that the folder does not know."""
     from hds.device_pins import (
         EXPORT_SUFFIXES,
         device_pins_summary,
@@ -210,6 +221,10 @@ def project_device(args: argparse.Namespace) -> int:
         raise UsageError(f"{Path(args.export).name}: --device writes an .ods, .csv or .tsv file.")
     pins = read_project_pins(args.project)
     devices = pins.devices()
+    twins = [d for d in devices if d.casefold() == args.device.casefold()]
+    if args.device not in devices and len(twins) == 1:
+        _err(f"note: {args.device} is taken as the device {twins[0]} (the names are exact).")
+        args.device = twins[0]
     if args.device not in devices:
         known = ", ".join(devices) if devices else "none (no block or sidecar names a device)"
         raise UsageError(
@@ -223,7 +238,7 @@ def project_device(args: argparse.Namespace) -> int:
         _out(f"wrote {write_device_pins(rows, title, args.device, args.export)}")
         _out(device_pins_summary(args.device, rows))
     else:
-        sys.stdout.write(device_pins_text(rows, title))
+        sys.stdout.write(device_pins_text(rows))
         _err(device_pins_summary(args.device, rows))
     return OK
 

@@ -38,7 +38,8 @@ The package (roadmap R160) is a chain of modules, each built only on the ones be
 (the grid, places, frames, drop, nudge, reading order, resize), `links` (new links, the links of
 a Cut, bend points), `folding` (fold and unfold), `placing` (new blocks and frames, align,
 spread, same size), `copies` (redundant copies, an inserted subsystem), `pasting` (where a paste
-goes, Paste after Cut) and `many_edits` (one change on several items). It re-exports every
+goes, Paste after Cut), `many_edits` (one change on several items) and `merging` (a change
+made here put on a file that another program changed since, R175). It re-exports every
 public name of its modules; code outside imports only the package."""
 
 from __future__ import annotations
@@ -113,6 +114,7 @@ from hds.block_edit.many_edits import (
     set_subsystem,
     set_type,
 )
+from hds.block_edit.merging import MergeConflict, merged
 from hds.block_edit.pasting import (
     paste_cut,
     paste_offset,
@@ -140,6 +142,7 @@ __all__ = [
     "INSERT_GAP",
     "Insertion",
     "Item",
+    "MergeConflict",
     "LinksBack",
     "MAX_COPIES",
     "MIN_H",
@@ -197,4 +200,5 @@ __all__ = [
     "unfold",
     "unfold_for",
     "unfold_into",
+    "merged",
 ]

@@ -23,6 +23,7 @@ from hds.device_pins import ProjectPins
 from hds.free_pins import block_names
 from hds.gui import graphviz_check
 from hds.gui import strings as S
+from hds.gui.a11y import status_hushed
 from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.check_dialog import CheckDialog
 from hds.gui.command_search import CommandSearch
@@ -245,6 +246,12 @@ class DialogCommands(EditCommands):
         (R155)."""
         if len(target.pin) == 3 and self._go_to_pin(folder, target):
             return True  # else (no block diagram) the harness of the pin, as a connector row
+        if target.path is not None and target.said:  # a signal row: say the signal and its ends,
+            with status_hushed():  # not the long Opened line (A11Y-85)
+                gone = self._go_to_harness(target.path, list(target.items))
+            if gone:
+                self.show_message(target.said)
+            return gone
         if target.path is not None:
             return self._go_to_harness(target.path, list(target.items))
         if target.keys:

@@ -103,12 +103,11 @@ def test_each_kind_of_word_is_named_with_what_yaml_reads(word: str, read: str) -
     assert (w.written, w.read) == (word, read)
 
 
-@pytest.mark.parametrize(
-    "word", ["01", "07", "1", "12", "1.5", "1.0", "08", "09", "COM", "NC", "Y", "n"]
-)
+@pytest.mark.parametrize("word", ["01", "07", "1", "12", "1.5", "1.0", "COM", "NC", "Y", "n"])
 def test_a_word_read_as_written_is_no_finding(word: str) -> None:
-    """`01` is the pin 1 (a plain decimal number), `08` is the text 08, `1.5` reads as 1.5, and
-    the safe loader of PyYAML reads Y and n as text (YAML 1.1 lists them, PyYAML does not)."""
+    """`01` is the pin 1 (a plain decimal number), `1.5` reads as 1.5, and the safe loader of
+    PyYAML reads Y and n as text (YAML 1.1 lists them, PyYAML does not). (A pin `08` is the
+    text 08 while `07` is the number 7: named since R175, CHKF-03.)"""
     assert harness_words(f"connectors:\n  X1:\n    pins: [{word}]\n") == ()
 
 

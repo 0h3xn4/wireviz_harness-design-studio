@@ -166,7 +166,7 @@ def test_wires_signal_json_and_the_code_when_no_wire_carries_it(
     assert data["signal"] == "CAN*" and len(data["wires"]) == 4
     assert cli.main(["wires", "--project", str(FLATSAT), "--signal", "NOPE"]) == 1
     out = capsys.readouterr()
-    assert out.out == "\t".join(COLUMNS) + "\n"
+    assert out.out == ""  # the heading row only above a row (R175, CHKF-08)
     assert "no wire of the folder carries this signal" in out.err
 
 
