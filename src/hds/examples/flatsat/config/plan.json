@@ -9,7 +9,8 @@
     "cover_contact": "EXAMPLE: a fictitious contact",
     "release_blockers": "EXAMPLE: the team lets no generic part of the materials list into a released plan (R99)",
     "notes": "EXAMPLE: the note lines of the team template, printed on the sheet Notes of each harness plan",
-    "pdf_min_text_mm": "EXAMPLE: the smallest text the flatsat team reads on a printed drawing; each flatsat drawing on A3 has larger text"
+    "pdf_min_text_mm": "EXAMPLE: the smallest text the flatsat team reads on a printed drawing; each flatsat drawing on A3 has larger text",
+    "result_words": "EXAMPLE: the words the flatsat team writes in the Result column of a plan; the test results count PASS as passed and FAIL as failed (R143)"
   },
   "change_version": "SV{n:03}",
   "cover_company": "EXAMPLE Flatsat Team",
@@ -31,5 +32,13 @@
   "pdf_min_text_mm": 2.0,
   "release_blockers": [
     "part-generic"
-  ]
+  ],
+  "result_words": {
+    "passed": [
+      "PASS"
+    ],
+    "failed": [
+      "FAIL"
+    ]
+  }
 }
