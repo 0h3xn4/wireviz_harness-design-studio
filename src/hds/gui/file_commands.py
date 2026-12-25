@@ -470,13 +470,17 @@ class FileCommands(WindowBase):
             lock.acquire()
 
     def ask_locked(self, path: Path, holder: LockInfo) -> bool:
-        """True when the person opens a file that another Workbench holds."""
+        """True when the person opens a file that another Workbench holds. The default (Enter)
+        and Esc are Cancel (CHK-B05)."""
         box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.LOCKED_TITLE)
         box.setText(S.LOCKED_TEXT.format(name=path.name, holder=holder.describe()))
         go = box.addButton(S.OPEN_ANYWAY, QMessageBox.ButtonRole.AcceptRole)
-        box.addButton(QMessageBox.StandardButton.Cancel)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        # Enter out of habit must not make two writers of one file (CHK-B05)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
         name_controls(box)
         box.exec()
         return box.clickedButton() is go
@@ -517,7 +521,8 @@ class FileCommands(WindowBase):
         return box.clickedButton() is go
 
     def ask_overwrite(self, path: Path) -> bool:
-        """True when the person saves over a file that changed on disk."""
+        """True when the person saves over a file that changed on disk. The default (Enter) and
+        Esc are Cancel (CHK-B05)."""
         box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.CHANGED_TITLE)
@@ -529,7 +534,10 @@ class FileCommands(WindowBase):
             else S.OVERWRITE_TEXT.format(name=path.name)
         )
         go = box.addButton(S.SAVE_OVER, QMessageBox.ButtonRole.AcceptRole)
-        box.addButton(QMessageBox.StandardButton.Cancel)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        # Enter out of habit must not overwrite what another person saved (CHK-B05)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
         name_controls(box)
         box.exec()
         return box.clickedButton() is go
@@ -820,8 +828,9 @@ class FileCommands(WindowBase):
                 return " " + S.CARRY_KEPT.format(files=files_text(plan.files), old=before.stem)
         try:
             done = project_rename.apply(plan)
-        except OSError as exc:
-            self.show_error(S.CARRY_FAILED.format(error=disk_message(exc, path)))
+        except OSError as exc:  # a PairError names the sidecar that failed
+            where = getattr(exc, "path", path)
+            self.show_error(S.CARRY_FAILED.format(error=disk_message(exc, where)))
             return ""
         self.system.refresh()
         return " " + S.CARRY_DONE.format(files=files_text([p.name for p in done])) if done else ""

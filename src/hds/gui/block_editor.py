@@ -118,6 +118,8 @@ class BlockEditor(EditorActions):
         self.read_only = False
         self.lock = None
         self.holder = None  # who holds the lock of another Workbench
+        # why the file cannot be written here (write-protected, a read-only folder), None: it can
+        self.protected = None
         # the block types, models and interface types of the project (config/types.json)
         self.types = SHIPPED
         self.type_actions = []  # Add > a block of each type of the project
@@ -288,7 +290,7 @@ class BlockEditor(EditorActions):
         self.canvas.bend_actions = [self.actions_[k] for k in ("remove_bend", "straighten")]
         self.canvas.port_edit_requested.connect(lambda b, c: self.edit_port(b, c))
         self.undo_stack.indexChanged.connect(lambda _i: self._stack_changed())
-        if lock_files:
+        if self._check_writable() and lock_files:
             self._take_lock()
         self._update_head()
         name_controls(self)

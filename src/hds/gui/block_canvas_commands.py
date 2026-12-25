@@ -86,7 +86,7 @@ class CanvasCommands(EditorBase):
         """Make the change `edit` one undo step (written at once). A change that the model
         refuses changes nothing; the status bar tells why. Read-only: nothing changes."""
         if self.read_only:
-            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            self.show_message(self.read_only_text())
             self.properties.fill()
             return False
         try:
@@ -322,7 +322,7 @@ class CanvasCommands(EditorBase):
         and that one Ctrl+Z takes the run back. Nothing changes its subsystem
         (`block_edit.nudge`)."""
         if self.read_only:
-            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            self.show_message(self.read_only_text())
             return False
         after = block_edit.nudge(self.diagram, names, dx, dy)
         if after == self.diagram:
@@ -407,7 +407,7 @@ class CanvasCommands(EditorBase):
             self.show_message(S.BLK_COPIES_SELECT)
             return []
         if self.read_only:
-            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            self.show_message(self.read_only_text())
             return []
         answer = self.ask_copies(block)
         if answer is None:
@@ -459,7 +459,7 @@ class CanvasCommands(EditorBase):
         requirement IDs are not copied. One undo step, written at once; the new items are
         selected. Returns their names (empty: nothing inserted)."""
         if self.read_only:
-            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            self.show_message(self.read_only_text())
             return []
         chosen = Path(path) if path is not None else self.ask_subsystem_file()
         if chosen is None:
@@ -791,7 +791,7 @@ class CanvasCommands(EditorBase):
 
     def cut(self) -> int:
         if self.read_only:
-            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            self.show_message(self.read_only_text())
             return 0
         names = [name_of(k) for k in self.canvas.selected if kind_of(k) != "interface"]
         part = self.diagram.part(names)

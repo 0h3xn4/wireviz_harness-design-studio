@@ -3971,6 +3971,24 @@ SYS_READ_ONLY: Final = (
     "The block diagram is read-only here: another Workbench has it open ({holder}). Click "
     "Edit anyway to change it."
 )
+# CHK-B01: a write-protected system.blocks.yaml opens read-only, and the row asks
+SYS_PROTECTED: Final = (
+    "{name} is write-protected (perhaps a released baseline): the System tab shows it read-only. "
+    "Make it writable if it may change."
+)
+SYS_FOLDER_READ_ONLY: Final = (
+    "The folder {folder} takes no new files: the System tab shows the block diagram read-only. "
+    "Copy the project to a folder you can write to, to change it."
+)
+SYS_MAKE_WRITABLE: Final = "Make writable"
+SYS_MAKE_WRITABLE_TIP: Final = (
+    "Take the write protection off {name} and edit the block diagram here (the file as it is "
+    "now stays in its .bak at the first change)"
+)
+SYS_MADE_WRITABLE: Final = "{name} is writable now: every change is written to it at once."
+SYS_CANNOT_MAKE_WRITABLE: Final = (
+    "The block diagram stays read-only: {error} Ask the owner of the file, or copy the project."
+)
 SYS_RELOADED: Final = "The block diagram changed on disk and was read again."
 SYS_DELETED: Final = "Deleted {n} items. Ctrl+Z (Undo) brings them back."
 SYS_DELETE_KEPT: Final = "Nothing deleted."

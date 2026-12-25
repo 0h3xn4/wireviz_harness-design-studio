@@ -343,6 +343,7 @@ class EditorBase(QWidget):
     read_only: bool
     lock: FileLock | None
     holder: str | None  # who holds the lock of another Workbench
+    protected: str | None  # why the file cannot be written here (CHK-B01), None: it can
     # the block types, models and interface types of the project (config/types.json)
     types: Types
     type_actions: list[QAction]  # Add > a block of each type of the project
@@ -765,10 +766,17 @@ class EditorBase(QWidget):
             S.BLK_ACTIONS["link_selected"][1] if editing and two else self.link_selected_why()
         )
 
+    def read_only_text(self) -> str:
+        """Why the diagram is read-only here: the file is write-protected or its folder takes no
+        file (CHK-B01), or another Workbench has it open."""
+        if self.protected is not None:
+            return self.protected
+        return S.SYS_READ_ONLY.format(holder=self.holder or "-")
+
     def link_selected_why(self) -> str:
         """Why Link selected blocks (R86) does nothing now: what to select."""
         if self.read_only:
-            return S.SYS_READ_ONLY.format(holder=self.holder or "-")
+            return self.read_only_text()
         return S.BLK_LINK_SELECTED_WHY.format(selected=selected_words(self.canvas.selected))
 
     def _selection(self) -> None:
@@ -1126,9 +1134,8 @@ class EditorBase(QWidget):
             else:
                 done, left = project_rename.apply(plan), []
         except OSError as exc:
-            self.show_message(
-                S.CARRY_FAILED.format(error=disk_message(exc, Path(exc.filename or self.folder)))
-            )
+            where = Path(getattr(exc, "path", None) or exc.filename or self.folder)
+            self.show_message(S.CARRY_FAILED.format(error=disk_message(exc, where)))
             return
         names = [p.name for p in done]
         changes = [c.reverse() if back else c for c in plan.changes if c.path in done]
@@ -1156,9 +1163,8 @@ class EditorBase(QWidget):
             else:
                 done, left = project_rename.apply(plan), []
         except OSError as exc:
-            self.show_message(
-                S.CARRY_FAILED.format(error=disk_message(exc, Path(exc.filename or self.folder)))
-            )
+            where = Path(getattr(exc, "path", None) or exc.filename or self.folder)
+            self.show_message(S.CARRY_FAILED.format(error=disk_message(exc, where)))
             return
         names = [p.name for p in done]
         if names:

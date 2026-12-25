@@ -1048,7 +1048,7 @@ class EditorActions(DiagramFileCommands):
         """Tie by id…: write `harness.implements` into the sidecars of the harnesses that the
         diagram ties by name only, after the list (one undo step). False: nothing written."""
         if self.read_only:
-            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            self.show_message(self.read_only_text())
             return False
         self.check_text()  # the files can have changed since the Check window was filled
         offer = self.ties

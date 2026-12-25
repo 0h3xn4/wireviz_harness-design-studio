@@ -120,7 +120,7 @@ class PortCommands(HarnessCommands):
         a copy then keeps the ports, HF2-09). `plan`: the sidecars that follow (a port rename).
         None: nothing changed (the status bar tells why)."""
         if self.read_only:
-            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            self.show_message(self.read_only_text())
             return None
         folder = self.ensure_library()
         if folder is None:
