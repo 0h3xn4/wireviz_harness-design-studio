@@ -89,7 +89,7 @@ ACTION_ICONS = {
     "import_templates": "templates",
     "block_diagram": "blocks",
     "project_report": "report",
-    "retest": "refresh",  # File > Retest list… (R168): the tests to repeat
+    "retest": "retest",  # File > Retest list… (R168): the tests to repeat
     # View > a tab (R35): the icon of the tab
     "tab_system": "blocks",
     "tab_harness": "harness",

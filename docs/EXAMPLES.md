@@ -186,7 +186,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **File > Export…** | `export`; the tick **Connection overview (PDF)** is `export --overview-pdf`, the tick **Label list (.csv)** is `export --labels` |
 | **File > Export project…** | `export --project DIR` (the harnesses that are not current); `export --project DIR --all` when you tick every one; the ticks **PDF for print**, **Connection overview (PDF)** and **Label list (.csv)** are `export --project DIR --pdf`, `export --project DIR --overview-pdf` and `export --project DIR --labels` (their papers: `export --project DIR --overview-pdf --paper A2`) |
 | **File > Project report…** | `drc --project DIR --export FILE.ods`, `wires --project DIR --export FILE.ods`, `wires --project DIR --trace FILE` and `blocks verify DIR`, in one spreadsheet file with a sheet *Report* first. |
-| **File > Retest list…** | `plan FILE --retest` (the tests to repeat after a change; **Choose…** for another plan is `--plan PLAN`) |
+| **File > Retest list…** | `plan FILE --retest` (the tests to repeat after a change; **Choose…** for another plan is `plan FILE --retest --plan PLAN`) |
 | **File > Quit** | No command: a command stops when it is done. |
 | **Edit > Undo** | No command: the command line does not edit a harness. |
 | **Edit > Redo** | No command: the command line does not edit a harness. |

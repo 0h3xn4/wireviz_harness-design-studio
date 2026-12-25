@@ -701,6 +701,16 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M13.3 11 17 7",
         "M13.3 13 17 17",
     ),
+    # the retest list (R168): a sheet with its rows and an arrow round in a circle (tests to do
+    # again)
+    "retest": (
+        "M3 3h10v18H3z",
+        "M6 8h4",
+        "M6 12h4",
+        "M6 16h2",
+        "M21 16a4 4 0 1 1-1.2-2.8",
+        "M20 10v3.2h-3.2",
+    ),
 }
 
 
