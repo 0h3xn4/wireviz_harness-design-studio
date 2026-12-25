@@ -24,7 +24,7 @@ from hds.block_outputs import item_key
 from hds.block_ports import Port, port_of
 from hds.block_verify import short
 from hds.device_pins import DevicePin, ProjectPins, ProjectPinsCache, device_pins_summary
-from hds.free_pins import FreePins
+from hds.free_pins import FreePins, FreePinsCache
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_dialogs import PortDialog
@@ -57,6 +57,7 @@ class PortCommands(HarnessCommands):
     #: a harness of the folder (its path) to open with the items selected (`hds.gui.commands`
     #: ids): a row of Pins of OBC… (R155)
     show_in_harness_requested = Signal(object, list)
+    _free: FreePinsCache  # the free pins of the box connectors (R154), read when shown
     _pins: ProjectPinsCache  # the pins of every device of the folder (R155), read when shown
     pins_window: DevicePinsWindow | None  # Pins of OBC… (R155): made the first time
 

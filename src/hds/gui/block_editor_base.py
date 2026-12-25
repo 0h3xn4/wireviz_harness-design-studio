@@ -79,7 +79,6 @@ from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, Diagram
 from hds.config import Config, ResultWords, load_config, result_words
 from hds.connection_list import ViewCache
 from hds.files import FileLock, disk_message
-from hds.free_pins import FreePinsCache
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas
@@ -371,7 +370,6 @@ class EditorBase(QWidget):
     ]
     verification: Verification | None
     status: dict[str, LinkStatus] | None
-    _free: FreePinsCache  # the free pins of the box connectors (R154), read when shown
     # Highlight (R57): what the person chose (None: nothing), the items it keeps as they are,
     # the toolbar button that says it is on and its menu (a view only: never saved)
     highlight: Highlight | None
