@@ -3,7 +3,7 @@
   "_imports": [
     {
       "file": "parts-list.csv",
-      "sha256": "c3eb874328ca843bb009a1d945a26fe7e065759fe7525f4b8a2fb2723ba63e2e"
+      "sha256": "c427b1ec4b26bb1b1cfb6f4edc2dec6f6f386cb99af97dc1e41db8f60073d62f"
     },
     {
       "file": "materials-list.ods",
@@ -276,6 +276,15 @@
       "category": "wire",
       "description": "Wire AWG24 red, generic (EXAMPLE)",
       "generic": true
+    },
+    "FS-HS-MARK": {
+      "category": "accessory",
+      "manufacturer": "EXAMPLE",
+      "part_number": "EX-M-HS-MARK",
+      "description": "Heat-shrink marker sleeve for a cable label (EXAMPLE)",
+      "approval": "approved",
+      "link": "datasheets/FS-HS-MARK.pdf (EXAMPLE)",
+      "mass_g": 0.3
     },
     "FS-IDC10-F": {
       "category": "connector",

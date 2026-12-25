@@ -15,11 +15,12 @@ from pathlib import Path
 from typing import Any
 
 from hds.adapter import pin_key
-from hds.meta import ConnectorMeta, Meta, PinMeta
+from hds.meta import AccessoryMeta, ConnectorMeta, Meta, PinMeta
 from hds.pins import parse_pins
 from hds.vocabulary import TypesError, check_name
 from hds.yaml_writer.values import (
-    ACCESSORY_KEYS,
+    ACCESSORY_COLUMN_KEYS,
+    ACCESSORY_PART,
     JOINT_INPUTS,
     JOINT_MIN_PINS,
     JOINT_OUTPUTS,
@@ -267,7 +268,7 @@ class ConnectorEdits(WireEdits):
                 if isinstance(item, dict) and old in item:
                     entry[i] = {(new if k == old else k): v for k, v in item.items()}
         m = self.meta
-        for table in (m.connectors, m.pins, m.layout):
+        for table in (m.connectors, m.pins, m.layout, m.accessories):
             if old in table:
                 table[new] = table.pop(old)  # type: ignore[assignment]
         prefix = f"{old}:"
@@ -287,6 +288,7 @@ class ConnectorEdits(WireEdits):
         self.meta.connectors.pop(cid, None)
         self.meta.pins.pop(cid, None)
         self.meta.layout.pop(cid, None)
+        self.meta.accessories.pop(cid, None)
 
     # ---- accessories (WireViz `additional_components`) ---------------------------------------
     def _accessory_owner(self, part: str, name: str) -> dict[str, Any]:
@@ -303,14 +305,54 @@ class ConnectorEdits(WireEdits):
         items = self._accessory_owner(part, name).get("additional_components")
         return [a for a in items if isinstance(a, dict)] if isinstance(items, list) else []
 
+    def accessory_part(self, part: str, name: str, row: int) -> str | None:
+        """The sidecar `part_id` of accessory `row` (from 0) of connector or cable `name`."""
+        self._accessory_owner(part, name)
+        return self.meta.accessory(name, row + 1).part_id
+
+    def _set_accessory_part(self, name: str, row: int, text: str) -> None:
+        """The sidecar record `accessories.<name>.<row + 1>`: `part_id` `text` ("" removes it)."""
+        records = self.meta.accessories.setdefault(name, {})
+        try:
+            rec = AccessoryMeta.read(
+                f"accessories.{name}.{row + 1}", {ACCESSORY_PART: text or None}
+            )
+        except ValueError as exc:  # MetaError
+            raise DocError(str(exc)) from None
+        if rec.to_dict():
+            records[str(row + 1)] = rec
+        else:
+            records.pop(str(row + 1), None)
+        if not records:
+            del self.meta.accessories[name]
+
+    def _drop_accessory_row(self, name: str, row: int) -> None:
+        """Remove the sidecar record of accessory `row` (from 0) of `name`; the records of the
+        rows after it move up one row with their accessories."""
+        records = self.meta.accessories.get(name)
+        if not records:
+            return
+        kept = {}
+        for key, rec in records.items():
+            n = int(key)  # from 1
+            if n != row + 1:
+                kept[str(n if n <= row else n - 1)] = rec
+        if kept:
+            self.meta.accessories[name] = kept
+        else:
+            del self.meta.accessories[name]
+
     def set_accessory(self, part: str, name: str, row: int, key: str, value: object) -> None:
-        """Set field `key` (`ACCESSORY_KEYS`) of accessory `row` of connector or cable `name`.
-        Row `len(accessories)` is a new accessory: give its type first. An empty type removes
-        the accessory, an empty other field its key. `qty` is a number above 0; a
-        `qty_multiplier` is one of `QTY_MULTIPLIERS[part]`. The list stays WireViz data."""
+        """Set field `key` (`ACCESSORY_COLUMN_KEYS`) of accessory `row` of connector or cable
+        `name`. Row `len(accessories)` is a new accessory: give its type first. An empty type
+        removes the accessory (and its sidecar record: the records of the rows after it move up
+        with them), an empty other field its key. `qty` is a number above 0; a `qty_multiplier`
+        is one of `QTY_MULTIPLIERS[part]`. The list stays WireViz data; `part_id`
+        (`ACCESSORY_PART`) goes into the sidecar (`accessories.<name>.<row + 1>`, roadmap
+        R146)."""
         owner = self._accessory_owner(part, name)
         items = [dict(a) for a in self.accessories(part, name)]
-        if key not in ACCESSORY_KEYS:
+        if key not in ACCESSORY_COLUMN_KEYS:
             raise DocError(f"An accessory has no field '{key}'.")
         if not 0 <= row <= len(items):
             raise DocError(f"{name} has no accessory {row + 1}.")
@@ -321,8 +363,12 @@ class ConnectorEdits(WireEdits):
             if not text:
                 return
             items.append({})
+        if key == ACCESSORY_PART:
+            self._set_accessory_part(name, row, text)
+            return
         if key == "type" and not text:
             del items[row]
+            self._drop_accessory_row(name, row)
         elif not text:
             items[row].pop(key, None)
         else:
@@ -336,16 +382,17 @@ class ConnectorEdits(WireEdits):
         self, part: str, name: str, row: int, column: int, cells: Sequence[Sequence[str]]
     ) -> None:
         """Set a block of cells (a paste from a spreadsheet) of the accessories of `name`, from
-        cell (`row`, `column`); the columns are `ACCESSORY_KEYS`. A row past the last one is a
-        new accessory: the block must hold its type. A pasted type may not be empty. Every cell
-        is set or, on an error, none (`DocError`)."""
-        if any(column + len(line) > len(ACCESSORY_KEYS) for line in cells) or column < 0:
-            raise DocError(f"The cells reach past the last column ({len(ACCESSORY_KEYS)}).")
+        cell (`row`, `column`); the columns are `ACCESSORY_COLUMN_KEYS`. A row past the last one
+        is a new accessory: the block must hold its type. A pasted type may not be empty. Every
+        cell is set or, on an error, none (`DocError`)."""
+        width = len(ACCESSORY_COLUMN_KEYS)
+        if any(column + len(line) > width for line in cells) or column < 0:
+            raise DocError(f"The cells reach past the last column ({width}).")
 
         def edit() -> None:
             for r, line in enumerate(cells):
                 for c, text in enumerate(line):
-                    key = ACCESSORY_KEYS[column + c]
+                    key = ACCESSORY_COLUMN_KEYS[column + c]
                     if key == "type" and not text.strip():
                         raise DocError(f"Row {row + r + 1}: an accessory needs a type.")
                     self.set_accessory(part, name, row + r, key, text)
@@ -684,6 +731,8 @@ class ConnectorEdits(WireEdits):
                 self.meta.pins[rename[cid]] = pins
             for cab, recs in side.wires.items():
                 self.meta.wires[rename[cab]] = recs
+            for owner, rows in side.accessories.items():
+                self.meta.accessories[rename[owner]] = rows
             return list(rename.values())
 
         return self._all_or_nothing("The clipboard text cannot be pasted", edit)

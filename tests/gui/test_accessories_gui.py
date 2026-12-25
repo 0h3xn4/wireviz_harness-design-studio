@@ -16,7 +16,7 @@ from hds.gui import strings as S
 from hds.gui.commands import DocStore, cable_id, conn_id, pin_id, wire_id
 from hds.gui.inspector import Inspector
 from hds.gui.inspector_fields import ACCESSORY_COLUMNS
-from hds.yaml_writer import ACCESSORY_KEYS, QTY_MULTIPLIERS, HarnessDoc
+from hds.yaml_writer import ACCESSORY_COLUMN_KEYS, ACCESSORY_KEYS, QTY_MULTIPLIERS, HarnessDoc
 
 
 def _harness(doc: HarnessDoc) -> None:
@@ -36,7 +36,7 @@ def ins(store: DocStore) -> Inspector:
 def _cell(ins: Inspector, row: int, key: str, text: str) -> bool:
     assert ins.accessories is not None
     model = ins.accessories.cells
-    index = model.index(row, ACCESSORY_KEYS.index(key))
+    index = model.index(row, ACCESSORY_COLUMN_KEYS.index(key))
     return model.setData(index, text, Qt.ItemDataRole.EditRole)
 
 
@@ -51,7 +51,7 @@ def test_a_connector_and_a_cable_have_the_table(store: DocStore, ins: Inspector)
         assert ins.accessories is not None
         assert ins.accessories.objectName() == "inspector_accessories"
         assert ins.accessories.cells.headers == list(ACCESSORY_COLUMNS)
-        assert _rows(ins) == [[""] * len(ACCESSORY_KEYS)]  # the empty row adds one
+        assert _rows(ins) == [[""] * len(ACCESSORY_COLUMN_KEYS)]  # the empty row adds one
     for item in (pin_id("J1", "1"), wire_id("C1", 1)):
         store.select([item])
         assert ins.accessories is None
@@ -71,7 +71,7 @@ def test_each_edit_is_one_undo_step_and_pure_wireviz(store: DocStore, ins: Inspe
         column=S.ACCESSORY_COLUMNS[ACCESSORY_KEYS.index("qty_multiplier")].lower(), name="J1"
     )
     assert _rows(ins)[0][:1] == ["Backshell"] and _rows(ins)[1][4] == "pincount"
-    assert _rows(ins)[-1] == [""] * len(ACCESSORY_KEYS)
+    assert _rows(ins)[-1] == [""] * len(ACCESSORY_COLUMN_KEYS)
     data = yaml.safe_load(store.doc.to_yaml())
     assert data["connectors"]["J1"]["additional_components"] == [
         {"type": "Backshell", "mpn": "BS-EX-9"},
@@ -95,7 +95,7 @@ def test_a_refused_value_says_why_and_changes_nothing(store: DocStore, ins: Insp
     assert not _cell(ins, 1, "mpn", "X")  # a new row starts with its type
     assert store.undo_stack.count() == count
     assert len(messages) == 2 and "quantity" in messages[0] and "type" in messages[1]
-    assert _rows(ins)[0][2] == "" and _rows(ins)[1] == [""] * len(ACCESSORY_KEYS)
+    assert _rows(ins)[0][2] == "" and _rows(ins)[1] == [""] * len(ACCESSORY_COLUMN_KEYS)
 
 
 def test_the_multiplier_is_a_choice_of_the_words_of_its_kind(
@@ -129,3 +129,33 @@ def test_a_paste_from_a_spreadsheet_is_one_undo_step(store: DocStore, ins: Inspe
         {"type": "Label", "qty": 2, "unit": "pcs"},
     ]
     assert len(_rows(ins)) == 3
+
+
+def test_the_part_column_writes_the_sidecar_for_the_mass_budget(
+    store: DocStore, ins: Inspector
+) -> None:
+    """R146: the last column Part is the sidecar part_id of the accessory (its mass counts in
+    the budget); the .yml stays pure WireViz, and removing the row takes its part along."""
+    store.select([cable_id("C1")])
+    assert ins.accessories is not None
+    column = ACCESSORY_COLUMN_KEYS.index("part_id")
+    assert column == len(ACCESSORY_KEYS) and ACCESSORY_COLUMNS[column] == "Part"
+    model = ins.accessories.cells
+    tip = model.headerData(column, Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole)
+    assert tip == S.ACCESSORY_PART_TIP and "mass" in tip
+    assert _cell(ins, 0, "type", "Sleeving")
+    assert _cell(ins, 1, "type", "Tie")
+    count = store.undo_stack.count()
+    assert _cell(ins, 0, "part_id", "SLV-EX")
+    assert _cell(ins, 1, "part_id", "TIE-EX")
+    assert store.undo_stack.count() == count + 2
+    assert store.undo_stack.undoText() == S.UNDO_SET_ACCESSORY.format(column="part", name="C1")
+    assert [r[column] for r in _rows(ins)] == ["SLV-EX", "TIE-EX", ""]
+    assert "part_id" not in store.doc.to_yaml()
+    assert store.doc.meta.to_dict()["accessories"] == {
+        "C1": {"1": {"part_id": "SLV-EX"}, "2": {"part_id": "TIE-EX"}}
+    }
+    assert _cell(ins, 0, "type", "")  # remove Sleeving: Tie and its part move up
+    assert [r[column] for r in _rows(ins)] == ["TIE-EX", ""]
+    store.undo_stack.undo()
+    assert [r[column] for r in _rows(ins)] == ["SLV-EX", "TIE-EX", ""]

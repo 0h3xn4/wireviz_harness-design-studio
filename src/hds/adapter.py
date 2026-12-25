@@ -23,6 +23,7 @@ import yaml
 
 from hds.config import Config, load_config
 from hds.meta import (
+    AccessoryMeta,
     ConnectorMeta,
     Meta,
     PinMeta,
@@ -389,7 +390,26 @@ def check_sidecar(
     """Raise `hds.meta.MetaError` when a key of the sidecar names no connector, pin, cable or
     wire of the harness (`harness` and its YAML `data`)."""
     connectors, cables = harness_keys(harness, data)
-    check_keys(meta, connectors, cables, meta_path, name)
+    check_keys(meta, connectors, cables, meta_path, name, accessory_counts(harness, data))
+
+
+def accessory_counts(harness: Harness, data: dict[str, Any] | None = None) -> dict[str, int]:
+    """The count of the accessories (WireViz `additional_components`) of each connector and
+    cable that has some: the rows that a sidecar key under `accessories` may name. The YAML
+    `data` holds also the connectors and cables that no connection uses."""
+    out: dict[str, int] = {}
+    for table in (harness.connectors, harness.cables):
+        for cid, c in table.items():
+            if c.additional_components:
+                out[str(cid)] = len(c.additional_components)
+    for section in ("connectors", "cables"):
+        declared = (data or {}).get(section)
+        for cid, attrs in declared.items() if isinstance(declared, dict) else ():
+            items = attrs.get("additional_components") if isinstance(attrs, dict) else None
+            n = sum(isinstance(a, dict) for a in items) if isinstance(items, list) else 0
+            if n:
+                out[str(cid)] = n
+    return out
 
 
 def locate_harness_error(name: str, text: str, message: str) -> str:
@@ -501,6 +521,36 @@ class CableView:
 
 
 @dataclass(frozen=True)
+class AccessoryView:
+    """One accessory of a connector or a cable (a WireViz `additional_component`: backshell,
+    sleeving, tie, label), as WireViz reads it, and its sidecar record (roadmap R146). `row` is
+    its place in the list of its owner, from 1, as the Inspector shows it. `multiplier_value`
+    is the value of the owner that WireViz multiplies `qty` by (`pincount`, `length`, ...; 1
+    without a multiplier): `quantity` is the BOM quantity."""
+
+    owner_kind: str  # "connector" or "cable"
+    owner: str
+    row: int
+    type: str
+    subtype: str | None
+    qty: float
+    unit: str | None
+    multiplier: str | None
+    multiplier_value: float
+    meta: AccessoryMeta
+
+    @property
+    def quantity(self) -> float:
+        return self.qty * self.multiplier_value
+
+    @property
+    def name(self) -> str:
+        """`J1 accessory 2: Heat shrink, 12 mm`: the owner, the row and the description."""
+        what = self.type.strip() + (f", {self.subtype.strip()}" if self.subtype else "")
+        return f"{self.owner} accessory {self.row}: {what}"
+
+
+@dataclass(frozen=True)
 class WireView:
     """One connection of a WireViz cable: a wire (or the shield, `wire == "s"`) and its ends.
     An end without a connector is `None`."""
@@ -591,6 +641,29 @@ class HarnessView:
                     shield=bool(c.shield),
                 )
             )
+        return out
+
+    def accessories(self) -> list[AccessoryView]:
+        """The accessories of the connectors, then of the cables, each in the order of the
+        `.yml` (as WireViz holds the connectors and cables that a connection uses)."""
+        out = []
+        for kind, table in (("connector", self.harness.connectors), ("cable", self.harness.cables)):
+            for cid, c in table.items():
+                for row, a in enumerate(c.additional_components, start=1):
+                    out.append(
+                        AccessoryView(
+                            owner_kind=kind,
+                            owner=str(cid),
+                            row=row,
+                            type=str(a.type),
+                            subtype=None if a.subtype is None else str(a.subtype),
+                            qty=float(a.qty),
+                            unit=None if a.unit is None else str(a.unit),
+                            multiplier=a.qty_multiplier or None,
+                            multiplier_value=float(c.get_qty_multiplier(a.qty_multiplier)),
+                            meta=self.meta.accessory(str(cid), row),
+                        )
+                    )
         return out
 
     def wires(self) -> list[WireView]:

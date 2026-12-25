@@ -219,6 +219,7 @@ class EditCommands(ProjectCommands):
                 if cable in doc.cables:  # a cable without wires
                     del doc.cables[cable]
                     doc.meta.wires.pop(cable, None)
+                    doc.meta.accessories.pop(cable, None)
             return True
 
         what = self._what(conns, cables)
@@ -642,6 +643,7 @@ class EditCommands(ProjectCommands):
                 if cable in doc.cables:
                     del doc.cables[cable]
                     doc.meta.wires.pop(cable, None)
+                    doc.meta.accessories.pop(cable, None)
             return True
 
         parts = [_connectors_text(doc, conns, {*wires, *on_pins})] if conns else []
