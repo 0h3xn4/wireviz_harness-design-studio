@@ -26,7 +26,11 @@ export draws the whole diagram. One highlight at a time:
 A subsystem frame stays as it is when it holds a highlighted block (at any depth), so that the
 person still sees where the block is. A highlighted link behind a folded frame lights the line
 that draws it (a bundle line "power (2 links)" when any of its links is lit) and the folded box
-at its end, so that nothing lit is hidden (HF4-12)."""
+at its end, so that nothing lit is hidden (HF4-12); a lit link with both ends inside one folded
+subsystem has no line, so the state line names it ("1 inside folded AOCS", HF9-23).
+
+A picture of one subsystem (`subsystem_lit`) counts what is on its page, and says how many the
+whole diagram has (HF9-08)."""
 
 from __future__ import annotations
 
@@ -34,7 +38,14 @@ import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
-from hds.block_outputs import Faint, drawn_lines, item_key
+from hds.block_outputs import (
+    FAINT_CHANGED_LEGEND,
+    FAINT_LEGEND,
+    Faint,
+    drawn_lines,
+    item_key,
+    subsystem_view,
+)
 from hds.block_verify import DONE, OPEN, STARTED, ModelState, Verification
 from hds.blocks import Block, Diagram, Interface
 from hds.vocabulary import Types
@@ -74,6 +85,7 @@ class Lit:
     all_links: int
     blocks: int
     all_blocks: int
+    hidden: tuple[tuple[str, int], ...] = ()  # (folded subsystem, lit links inside it), HF9-23
 
 
 def empty_fields(diagram: Diagram, item: Block | Interface) -> list[str]:
@@ -167,7 +179,50 @@ def lit(
     keys |= {item_key("interface", n) for n in links}
     keys |= {item_key("subsystem", n) for n in _frames(diagram, shown) | frames}
     keys |= _folded_keys(diagram, links)
-    return Lit(frozenset(keys), len(links), len(diagram.interfaces), counted, len(diagram.blocks))
+    return Lit(
+        frozenset(keys),
+        len(links),
+        len(diagram.interfaces),
+        counted,
+        len(diagram.blocks),
+        _hidden(diagram, links),
+    )
+
+
+def subsystem_lit(
+    diagram: Diagram,
+    highlight: Highlight,
+    subsystem: str,
+    open_links: Collection[str] | None = None,
+    changed: Collection[str] = (),
+) -> Lit:
+    """`lit` for the picture of the subsystem `subsystem` with its partners (`subsystem_view`, as
+    `blocks export --subsystem` draws it): its keys and counts are those of the page, not of the
+    whole diagram (HF9-08)."""
+    return lit(subsystem_view(diagram, subsystem).diagram, highlight, open_links, changed)
+
+
+def _hidden(diagram: Diagram, links: Collection[str]) -> tuple[tuple[str, int], ...]:
+    """The folded subsystems that hide lit `links` (both ends inside, so no line draws them),
+    with how many, in the order of the file (HF9-23)."""
+    drawn = drawn_lines(diagram)
+    count: dict[str, int] = {}
+    for i in diagram.interfaces:
+        if i.id in links and i.id in drawn and drawn[i.id] is None:
+            fold = diagram.fold_of(i.from_block)
+            if fold is not None:
+                count[fold] = count.get(fold, 0) + 1
+    return tuple(count.items())
+
+
+def hidden_note(got: Lit) -> str:
+    """What the state line adds for lit links that a folded subsystem hides (HF9-23): ", 1 inside
+    folded AOCS (on its subsystem picture)"; "" for none."""
+    if not got.hidden:
+        return ""
+    parts = ", ".join(f"{n} inside folded {name}" for name, n in got.hidden)
+    where = "its subsystem picture" if len(got.hidden) == 1 else "their subsystem pictures"
+    return f", {parts} (on {where})"
 
 
 def _folded_keys(diagram: Diagram, links: set[str]) -> set[str]:
@@ -196,6 +251,13 @@ def only_started(states: Sequence[ModelState]) -> bool:
     )
 
 
+def planned_models(diagram: Diagram) -> tuple[str, ...]:
+    """The models that the blocks of `diagram` are planned for, in the order of the file. "Not
+    built yet for FM" of a diagram with no FM block would read "the FM is complete" (HF9-09): a
+    model that no block has is not offered for it."""
+    return tuple(dict.fromkeys(m for b in diagram.blocks for m in b.models))
+
+
 def open_links(diagram: Diagram, verification: Verification, model: str | None) -> set[str]:
     """The ids of the interfaces with no harness yet, or only harnesses with no wire between the
     two blocks (HF5-02), for `model` (None: every model, as for the plan); a link that `model`
@@ -218,7 +280,7 @@ def open_links(diagram: Diagram, verification: Verification, model: str | None) 
 
 # ---- a highlight in a picture of its own (roadmap R140) --------------------------------------
 NOT_BUILT_WORD, EMPTY_FIELD_WORD, REDUNDANT_WORD = "not-built", "field-empty", "redundant"
-REQ_PREFIX, TYPE_PREFIX = "req:", "type:"
+REQ_PREFIX, TYPE_PREFIX, CHANGED_PREFIX = "req:", "type:", "changed:"
 #: the words of `blocks export --highlight` that are not interface types
 HIGHLIGHT_WORDS = {
     NOT_BUILT_WORD: NOT_BUILT,
@@ -238,8 +300,8 @@ def highlight_choices(types: Types) -> str:
     keys = ", ".join(t.key for t in types.interface_types) or "none"
     return (
         f"an interface type of the project ({keys}; several with commas, type:KEY when a key "
-        f"is one of the words), {NOT_BUILT_WORD}, {EMPTY_FIELD_WORD}, {REDUNDANT_WORD} "
-        f"or {REQ_PREFIX}ID"
+        f"is one of the words), {NOT_BUILT_WORD}, {EMPTY_FIELD_WORD}, {REDUNDANT_WORD}, "
+        f"{REQ_PREFIX}ID or {CHANGED_PREFIX}REV"
     )
 
 
@@ -258,7 +320,8 @@ def _type_key(types: Types, word: str) -> str | None:
 
 def parse_highlight(text: str, types: Types) -> Highlight:
     """The highlight that `blocks export --highlight TEXT` names: `not-built`, `field-empty`,
-    `redundant`, `req:ID`, or interface types of the project (`power`, `power,data`, the name of
+    `redundant`, `req:ID`, `changed:REV` (Changed since… of the System tab, HF9-22), or
+    interface types of the project (`power`, `power,data`, the name of
     a type, or `type:KEY` for a team type whose key is one of the words). Raises ValueError with
     the choices when TEXT names none of them."""
     word = text.strip()
@@ -269,6 +332,11 @@ def parse_highlight(text: str, types: Types) -> Highlight:
         if not req:
             raise ValueError(f"{text}: give the requirement ID after req: (req:REQ-PWR-010).")
         return Highlight(REQUIREMENT, requirement=req)
+    if word[: len(CHANGED_PREFIX)].casefold() == CHANGED_PREFIX:
+        rev = word[len(CHANGED_PREFIX) :].strip()
+        if not rev:
+            raise ValueError(f"{text}: give the Git revision after changed: (changed:v2).")
+        return Highlight(CHANGED, rev=rev)
     if word[: len(TYPE_PREFIX)].casefold() == TYPE_PREFIX:
         word = word[len(TYPE_PREFIX) :]
     keys: list[str] = []
@@ -283,7 +351,8 @@ def parse_highlight(text: str, types: Types) -> Highlight:
 
 def highlight_name(highlight: Highlight, types: Types, model: str | None = None) -> str:
     """What `highlight` shows, in a few words, as the System tab names it: "Power, Data",
-    "not built yet" ("not built yet for FM" with `model`), "REQ-PWR-010", "changed since v2"."""
+    "not built yet for FM" ("not built yet for every model" without `model`, HF9-10),
+    "REQ-PWR-010", "changed since v2"."""
     kind = highlight.kind
     if kind == TYPES:
         return ", ".join(types.interface_type(k).name or k for k in highlight.types)
@@ -292,7 +361,9 @@ def highlight_name(highlight: Highlight, types: Types, model: str | None = None)
     if kind == CHANGED:
         return f"changed since {highlight.rev}"
     name = KIND_NAMES[kind]
-    return f"{name} for {model}" if kind == NOT_BUILT and model else name
+    if kind == NOT_BUILT:
+        return f"{name} for {model or 'every model'}"
+    return name
 
 
 def _safe(text: str) -> str:
@@ -317,24 +388,49 @@ def highlight_slug(highlight: Highlight, model: str | None = None) -> str:
     return "highlight-" + (word or "items")
 
 
+def counts_text(highlight: Highlight, got: Lit) -> str:
+    """What a highlight keeps, counted: "14 of 52 links"; "2 of 9 blocks, 1 of 12 links"; for
+    Changed since "1 block and 2 links outlined"."""
+    if highlight.kind in LINK_KINDS:
+        return f"{got.links} of {got.all_links} links"
+    if highlight.kind == CHANGED:
+        return (
+            f"{got.blocks} block{'' if got.blocks == 1 else 's'} and "
+            f"{got.links} link{'' if got.links == 1 else 's'} outlined"
+        )
+    return f"{got.blocks} of {got.all_blocks} blocks, {got.links} of {got.all_links} links"
+
+
 def state_line(highlight: Highlight, what: str, got: Lit) -> str:
     """The line that names a highlight and counts what it keeps, as the head of the System tab
     says it: "Highlight: Power, 14 of 52 links"; "Highlight: field left empty, 2 of 9 blocks, 1 of
-    12 links"."""
+    12 links"; lit links behind a fold are named (`hidden_note`)."""
+    return f"Highlight: {what}, {counts_text(highlight, got)}{hidden_note(got)}"
+
+
+def page_line(highlight: Highlight, what: str, page: Lit, whole: Lit) -> str:
+    """The state line of a picture of one subsystem (HF9-08): what is on the page, then what the
+    whole diagram has: "Highlight: power, 2 of 4 links on this page (8 of 16 in the
+    diagram)"."""
     if highlight.kind in LINK_KINDS:
-        return f"Highlight: {what}, {got.links} of {got.all_links} links"
-    if highlight.kind == CHANGED:
-        return (
-            f"Highlight: {what}, {got.blocks} block{'' if got.blocks == 1 else 's'} and "
-            f"{got.links} link{'' if got.links == 1 else 's'} outlined"
-        )
+        in_diagram = f"{whole.links} of {whole.all_links}"
+    else:
+        in_diagram = counts_text(highlight, whole).removesuffix(" outlined")
     return (
-        f"Highlight: {what}, {got.blocks} of {got.all_blocks} blocks, "
-        f"{got.links} of {got.all_links} links"
+        f"Highlight: {what}, {counts_text(highlight, page)} on this page "
+        f"({in_diagram} in the diagram){hidden_note(page)}"
     )
 
 
-def faint_of(got: Lit, line: str, what: str) -> Faint:
+def faint_of(got: Lit, line: str, what: str, highlight: Highlight | None = None) -> Faint:
     """What a picture of the highlight needs (`hds.block_outputs.Faint`): the keys drawn as they
-    are, the `line` for its legend (`state_line`) and the short `what` for the PDF title line."""
-    return Faint(got.keys, line, what)
+    are, the `line` for its legend (`state_line`) and the short `what` for the PDF title line.
+    With `highlight`: Changed since says that faint is unchanged (what was removed is named in
+    the row of the marks, HF9-21), and not built yet makes the title line of a PDF name the Git
+    state of the harnesses (HF9-05)."""
+    if highlight is None:
+        return Faint(got.keys, line, what)
+    legend = FAINT_LEGEND
+    if highlight.kind == CHANGED:
+        legend = FAINT_CHANGED_LEGEND.format(rev=highlight.rev)
+    return Faint(got.keys, line, what, legend, highlight.kind == NOT_BUILT)

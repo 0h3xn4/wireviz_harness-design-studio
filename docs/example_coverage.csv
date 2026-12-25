@@ -310,7 +310,7 @@ menu:help,-,Help > User manual (F1),
 menu:about,-,Help > About,
 system:save,flatsat/system.blocks.yaml,System tab: Save (each change is saved at once),
 system:export,flatsat/system.blocks.yaml,"System tab: Export picture… (file type SVG, PNG, PDF for a review A3 or A4 landscape); with Highlight > Power on it asks first: Highlighted picture gives the power tree of the flatsat (the PCDU, its power links and the EGSE power simulators as they are, the rest faint, Highlight: power, 8 of 16 links under the title; offers system.blocks.highlight-power.svg)",blocks export --svg --png --pdf --paper; blocks export flatsat --pdf --highlight power
-system:export_subsystem,flatsat/system.blocks.yaml,"System tab: Export subsystem picture… (EGSE bench; SVG, PNG or PDF)",blocks export --subsystem --pdf
+system:export_subsystem,flatsat/system.blocks.yaml,"System tab: Export subsystem picture… (EGSE bench; SVG, PNG or PDF); with Highlight > Power on it asks first: Highlighted picture of AOCS counts its page (Highlight: power, 2 of 4 links on this page (8 of 16 in the diagram))",blocks export --subsystem --pdf; blocks export flatsat --svg --subsystem AOCS --highlight power
 system:export_changes,flatsat/system.blocks.yaml,"System tab: Export picture with changes marked… (the flatsat in this repository since the tag v6.26.0: the units and links added or changed since then outlined, what was removed named under the title; a PDF for the review board)",blocks export flatsat --pdf --mark-changes v6.26.0
 system:export_list,flatsat/system.blocks.yaml,System tab: Export list…,blocks list --export
 system:import_list,flatsat/inputs/blocks-list.csv,"System tab: Import list… (the changes show first; Remove what the file does not list is off)",blocks import-list
@@ -369,5 +369,5 @@ system:highlight_not_built,flatsat/system.blocks.yaml,"System tab: Highlight > N
 system:highlight_empty_field,flatsat/system.blocks.yaml,"System tab: Highlight > A field left empty (CAMERA has no Power, so it stays)",
 system:highlight_redundant,flatsat/system.blocks.yaml,"System tab: Highlight > Redundant pairs (IF-12 and IF-14 with SAS, BOB and PCDU)",
 system:highlight_requirement,flatsat/system.blocks.yaml,"System tab: Highlight > Requirement ID… > REQ-FS-010 (PCDU and its power links)",
-system:highlight_changed,flatsat/system.blocks.yaml,"System tab: Highlight > Changed since… > v6.26.0 (the flatsat in this repository: what was added or changed since that tag stays, the head names what was removed)",blocks diff flatsat --since v6.26.0
+system:highlight_changed,flatsat/system.blocks.yaml,"System tab: Highlight > Changed since… > v6.26.0 (the flatsat in this repository: what was added or changed since that tag stays, the head names what was removed; Export picture… > Highlighted picture outlines the changes and draws the rest faint)",blocks diff flatsat --since v6.26.0; blocks export flatsat -o out --pdf --highlight changed:v6.26.0
 system:highlight_off,flatsat/system.blocks.yaml,"System tab: Highlight > Power (an interface type of flatsat/config/types.json), then Highlight > Nothing or Esc",

@@ -15,7 +15,6 @@ from hds.block_outputs.base import (
     BLOCK_STYLE,
     BLOCK_W,
     DONE,
-    FAINT_LEGEND,
     FAINT_PALE,
     FOLD_LEGEND,
     FOLD_STACK,
@@ -402,7 +401,7 @@ def _faint_legend(faint: Faint, y: float) -> list[Shape]:
     return [
         Rect(MARGIN, y - 5.0, 13.0, 10.0, fill, stroke, 1.5, 2.0),
         Rect(MARGIN + 17.0, y - 5.0, 13.0, 10.0, pale_fill, pale_stroke, 1.5, 2.0),
-        Text(MARGIN + 38.0, y, faint.line + SEP + FAINT_LEGEND, SMALL_SIZE, INK),
+        Text(MARGIN + 38.0, y, faint.line + SEP + faint.legend, SMALL_SIZE, INK),
     ]
 
 
