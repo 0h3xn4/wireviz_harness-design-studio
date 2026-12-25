@@ -27,6 +27,7 @@ from hds.config.base import (
     _positive,
     _rule_ids,
     _text,
+    _unknown_rule_id,
 )
 from hds.config.labels import _label_format, _role_map, _signal_colours
 from hds.config.library_config import check_library
@@ -198,6 +199,10 @@ def check_file(name: str, data: object) -> None:
             c = CHECKS.get((name, key))
             if c is not None and value is not None and not c.check(value):
                 raise ConfigError(f"{fname}: {key}: give {c.what}.")
+    if name == "plan":
+        problem = _unknown_rule_id("release_blockers", data.get("release_blockers"))
+        if problem:
+            raise ConfigError(f"{fname}: {problem}")
     if name == "parts":
         _check_parts(fname, data)
 

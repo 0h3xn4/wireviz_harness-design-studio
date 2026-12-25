@@ -12,7 +12,7 @@ Only warnings can be waived."""
 from __future__ import annotations
 
 from hds.adapter import HarnessView
-from hds.config import config_record
+from hds.config import RULE_IDS, config_record
 from hds.provenance import stamp
 
 from .build_rules import BUILD_RULES, connector_hash
@@ -86,6 +86,7 @@ ORDER = (
 )  # fmt: skip
 RULES: tuple[Rule, ...] = tuple(_ALL[i] for i in ORDER)
 assert len(set(ORDER)) == len(ORDER) == len(_ALL), "each rule is in ORDER once"
+assert set(RULE_IDS) == set(_ALL), "hds.config.RULE_IDS (release_blockers) lists every rule"
 
 # Checks that need something outside the tool: always listed as not checked (as the archive did).
 ANALYSES: tuple[NotChecked, ...] = (

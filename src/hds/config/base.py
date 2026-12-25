@@ -7,6 +7,7 @@ The base of `hds.config` (roadmap R108): it imports no other module of the packa
 
 from __future__ import annotations
 
+import difflib
 import json
 import math
 import re
@@ -451,6 +452,48 @@ def _plan_notes(v: object) -> bool:
         ):
             return False
     return True
+
+
+# The IDs of the rules of the rule report (`hds.drc.RULES`; `hds.drc` checks at import that the
+# two lists are the same): `plan.json` `release_blockers` names only these (DOCS-05).
+RULE_IDS: tuple[str, ...] = (
+    "box-connector-shared", "box-connector-unknown", "bundle-current", "category-mixed",
+    "connector-check-stale", "connector-lookalike", "connector-manufacturer", "connector-voltage",
+    "current-over-contact", "current-over-wire", "current-unbalanced", "depth-missing",
+    "emc-class-split", "emc-mixed", "gauge-unit-missing", "interface-tie", "joint-unmarked",
+    "joint-wire-count", "length-missing", "level-conflict", "level-missing", "library-drift",
+    "link-direction", "link-power-return", "link-signal-mismatch", "link-unpaired",
+    "mate-mismatch", "mating-cycles", "pair-untwisted", "part-generic", "part-number-missing",
+    "part-unapproved", "part-unused", "pdf-text-size", "pigtail-colour", "pin-shared",
+    "pin-shared-mark", "plan-ends", "power-return-adjacent", "power-return-short", "req-unknown",
+    "shield-bonding", "shield-parts", "shield-pin-missing", "shield-pin-wired",
+    "shield-place-not-stated", "shield-splice-count", "shield-wrong-end", "signal-unshielded",
+    "splice-undefined", "temperature-margin", "termination-unknown", "voltage-drop",
+    "wire-colour", "wire-direction", "wire-end-open", "wire-signal-mismatch",
+    "wire-specification", "wire-voltage", "wireviz-warning",
+)  # fmt: skip
+
+
+def _unknown_rule_id(key: str, v: object) -> str | None:
+    """The problem of the first entry of the list `v` (at `key`) that is no rule ID of
+    `RULE_IDS`, with the closest rule ID (or all of them) and how to fix it; None when each
+    entry is one, or when `v` is not a list of texts (the value check says that)."""
+    if not isinstance(v, list):
+        return None
+    for i, x in enumerate(v):
+        if not isinstance(x, str) or x in RULE_IDS:
+            continue
+        close = difflib.get_close_matches(x, RULE_IDS, n=1)
+        if close:
+            return (
+                f"{key}[{i}]: there is no rule {x}; did you mean {close[0]}? Write the rule ID "
+                "as the rule report shows it."
+            )
+        return (
+            f"{key}[{i}]: there is no rule {x}. Write a rule ID as the rule report shows it: "
+            f"{', '.join(RULE_IDS)}."
+        )
+    return None
 
 
 def _rule_ids(v: object) -> bool:
