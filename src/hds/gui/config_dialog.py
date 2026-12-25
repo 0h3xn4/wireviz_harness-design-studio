@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
 
 from hds.drc.parts import ImportResult, import_parts
 from hds.gui import strings as S
-from hds.gui.a11y import field_help, name_controls
+from hds.gui.a11y import field_help, name_controls, tab_readable
 from hds.gui.dialogs import (
     Dialog,
     MessageBox,
@@ -281,11 +281,17 @@ class ConfigDialog(Dialog):
         self.source.setPlaceholderText(S.SOURCE_PLACEHOLDER)
         self.source.setAccessibleName(S.SOURCE)
         self.source.returnPressed.connect(lambda: self.set_value())
-        form = QFormLayout()
+        # Key, Value and Source in a box of their own (no frame), and so is the row of Set:
+        # NVDA reads every line of a dialog that is no field label as its dialog text, again on
+        # some Tab moves, but leaves out a line right after such a box (P-W5). The value hint is
+        # said on the Value field and the parts line is a Tab stop (A11YWIN-09)
+        fields = QWidget()
+        form = QFormLayout(fields)
+        form.setContentsMargins(0, 0, 0, 0)
         form.addRow(S.KEY, self.key)
         form.addRow(S.VALUE, self.value)
         form.addRow(S.SOURCE, self.source)
-        self.box.addLayout(form)
+        self.box.addWidget(fields)
         self.hint = note_label()  # what the chosen key takes, with examples
         self.box.addWidget(self.hint)
         self.set_button = QPushButton(S.SET)
@@ -298,8 +304,12 @@ class ConfigDialog(Dialog):
         # the values of the folder in the field, not of the folder before (UX-FILES-07)
         self.folder.edit.textChanged.connect(lambda _t: self.show_value())
         self.value.returnPressed.connect(lambda: self.set_value())  # Enter sets (UX-FILES-01)
-        self.box.addLayout(_button_row(self.set_button, self.unset_button))
-        self.library = note_label()
+        set_row = QWidget()
+        row = _button_row(self.set_button, self.unset_button)
+        row.setContentsMargins(0, 0, 0, 0)
+        set_row.setLayout(row)
+        self.box.addWidget(set_row)
+        self.library = tab_readable(note_label())  # the parts library, read by Tab (A11YWIN-09)
         self.box.addWidget(self.library)
         self.close_button = close
         self.family_dialog: FamilyPickDialog | None = None
@@ -401,6 +411,7 @@ class ConfigDialog(Dialog):
         key = self.key.currentText()
         self.value.setText(_value_text(current_value(folder, key)))
         self.hint.setText(value_hint(key))
+        field_help(self.value, value_hint(key))  # heard on the field it is about (A11YWIN-09)
         self.choices.setStringList(value_choices(key))
         source = source_target(key)
         self.source.setEnabled(source is not None)

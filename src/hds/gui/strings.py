@@ -1447,14 +1447,19 @@ ICD_STORES_NOTHING: Final = (
 
 # File > Project report… (`hds.project_report`)
 REPORT_TITLE: Final = "Project report"
-REPORT_TEXT: Final = (
-    "Writes one .ods file on all harnesses of a folder: the status of each harness (rules, "
-    "release blockers, outputs, mass), the interfaces between devices, the box pins, the "
-    "connection list, the requirement trace matrix and the check against the block diagram "
-    "(system.blocks.yaml). It reads the saved files and the config/ folder of the project "
-    "folder, as the command line does. It changes no harness."
-)
+# one short sentence: NVDA reads it again on some Tab moves (A11YWIN-08); the rest is said on
+# the field and the button it is about (`a11y.field_help`)
+REPORT_TEXT: Final = "Writes one .ods file on all harnesses of a folder and changes no harness."
 REPORT_FOLDER: Final = "Project folder (the folder of the harnesses)"
+REPORT_FOLDER_HELP: Final = (
+    "It reads the saved files and the config/ folder of the project folder, as the command line "
+    "does."
+)
+REPORT_WRITE_HELP: Final = (
+    "The report holds the status of each harness (rules, release blockers, outputs, mass), the "
+    "interfaces between devices, the box pins, the connection list, the requirement trace "
+    "matrix and the check against the block diagram (system.blocks.yaml)."
+)
 REPORT_WRITE: Final = "Write report…"
 REPORT_BUSY: Final = "Writing…"
 REPORT_RUNNING: Final = "Reading the harnesses of {folder}…"
@@ -2615,7 +2620,8 @@ FACE_VIEW_TIP: Final = (
     "Which side the picture shows. The pin rows are written as the mating face of the pin "
     "(male) insert. The socket face is that face mirrored left to right; the wire side is the "
     "rear of this connector, the mirror of its own mating face. The insert comes from the "
-    "subtype: female is a socket insert, anything else a pin insert."
+    "subtype: female is a socket insert, anything else a pin insert. The colour of a pin is the "
+    "role class of its net, as in the connection overview, else its signal name."
 )
 FACE_NAME: Final = "Pin face of {cid}"
 FACE_NO_ROWS: Final = "No face rows given"
@@ -2671,7 +2677,8 @@ FACE_TIP_SIGNAL: Final = "Signal: {signal}"
 FACE_TIP_ROLE: Final = "Role: {role}"
 FACE_TIP_ROLE_AUTO: Final = "Role: {role} (auto, from naming.json)"
 # the colour of a pin of a role class, as in the connection overview (VIS4-03)
-FACE_TIP_CLASS: Final = "Colour: {klass}, the role class of its net, as in the overview"
+# the meaning of the colour is in FACE_VIEW_TIP: said once, not at each pin (A11YWIN-10)
+FACE_TIP_CLASS: Final = "Colour: {klass}"
 FACE_TIP_END: Final = "Far end: {end} ({wire})"
 FACE_TIP_NO_WIRE: Final = "No wire"
 FACE_TIP_CLICK: Final = "Click: select the pin on the Harness tab. Ctrl+click: add it."

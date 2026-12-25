@@ -295,8 +295,10 @@ class PreviewPane(QWidget):
         store.changed.connect(self._schedule)
 
     # ---- public -------------------------------------------------------------------------------
-    def refresh(self) -> None:
-        """Draw the diagram of the document now (in the worker thread)."""
+    def refresh(self, *, quiet: bool = False) -> None:
+        """Draw the diagram of the document now (in the worker thread). `quiet`: the pane was
+        just shown (Ctrl+5 gives it the focus, whose event reads its message): "Drawing the
+        diagram…" is not announced too (A11YWIN-07)."""
         self._timer.stop()
         self._dirty = False
         self._generation += 1
@@ -304,7 +306,7 @@ class PreviewPane(QWidget):
             self._show("", EMPTY_TEXT, [])
             return
         if not self.last_svg:  # nothing drawn yet: say that it is drawn (not "add a connector")
-            self._say(S.PREVIEW_DRAWING)
+            self._say(S.PREVIEW_DRAWING, quiet=quiet)
         if self._busy:
             self._again = True  # the running job is stale; start again when it ends
             return
@@ -347,11 +349,11 @@ class PreviewPane(QWidget):
         )
         self._pool.start(job)
 
-    def _say(self, text: str) -> None:
+    def _say(self, text: str, *, quiet: bool = False) -> None:
         """The message of the pane, also as its accessible description; on Windows also
         announced while the pane or its picture has the focus (A11YWIN-04)."""
         self.message_label.setText(text)
-        say_description(self, text)
+        say_description(self, text, quiet=quiet)
 
     def _done(self, generation: int, svg: str, problem: str, warnings: list[str]) -> None:
         self._busy = False
