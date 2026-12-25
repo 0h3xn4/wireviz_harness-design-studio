@@ -160,13 +160,15 @@ def test_blocks_export_mark_changes(project: Path, capsys: pytest.CaptureFixture
     assert code == 0
     said = capsys.readouterr().out
     assert "marking the changes since v1: 2 items added or changed, 1 removed" in said
-    text = (out / "system.blocks.svg").read_text(encoding="utf-8")
+    text = (out / "system.blocks.changes-since-v1.svg").read_text(encoding="utf-8")
     assert "Outlined: added or changed since v1" in text
-    assert (out / "system.blocks.png").read_bytes().startswith(b"\x89PNG")
+    assert (out / "system.blocks.changes-since-v1.png").read_bytes().startswith(b"\x89PNG")
+    assert not (out / "system.blocks.svg").exists()  # DOCS-06: the plain picture stays
     code = cli.main(
         ["blocks", "export", str(project), "-o", str(out), "--pdf", "--mark-changes", "v1"]
     )
-    assert code == 0 and (out / "system.blocks.pdf").read_bytes().startswith(b"%PDF")
+    pdf = out / "system.blocks.changes-since-v1.pdf"
+    assert code == 0 and pdf.read_bytes().startswith(b"%PDF")
     # off by default: the plain export is the plain drawing
     plain = project / "plain"
     assert cli.main(["blocks", "export", str(project), "-o", str(plain), "--svg"]) == 0

@@ -370,6 +370,13 @@ def _safe(text: str) -> str:
     return re.sub(r"[^\w.-]+", "-", text).strip("-.")
 
 
+def changes_slug(rev: str) -> str:
+    """The part of a file name that says that the picture marks the changes since the Git
+    revision `rev` (Export picture with changes marked…, `blocks export --mark-changes`):
+    `changes-since-v2`, so that the marked picture never replaces the plain one."""
+    return "changes-since-" + (_safe(rev) or "rev")
+
+
 def highlight_slug(highlight: Highlight, model: str | None = None) -> str:
     """The part of a file name that names `highlight`: `highlight-power`,
     `highlight-power-data`, `highlight-not-built` (`-FM` with `model`), `highlight-field-empty`,

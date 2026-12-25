@@ -114,5 +114,5 @@ def test_mark_changes_on_a_folder_with_no_diagram_at_the_revision(
     out = capsys.readouterr().out
     assert code == 0
     assert "v1 has no block diagram in this folder: every item is new." in out
-    svg = (folder / "system.blocks.svg").read_text(encoding="utf-8")
+    svg = (folder / "system.blocks.changes-since-v1.svg").read_text(encoding="utf-8")
     assert "v1 has no block diagram in this folder: every item is new" in svg

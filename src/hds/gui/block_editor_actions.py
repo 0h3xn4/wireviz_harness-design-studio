@@ -8,7 +8,6 @@ menu (roadmap R57); Export
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -28,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds import block_edit
-from hds.block_highlight import highlight_slug
+from hds.block_highlight import changes_slug, highlight_slug
 from hds.block_import import ListImport, plan_import, read_list
 from hds.block_outputs import (
     DEFAULT_PAPER,
@@ -721,9 +720,8 @@ class EditorActions(DiagramFileCommands):
         if marks is None:
             return None
         if path is None:
-            safe = re.sub(r"[^\w.-]+", "-", rev).strip("-.") or "rev"
             title = S.BLK_EXPORT_CHANGES_TITLE.format(rev=rev)
-            chosen = self._picture_file(title, f"{STEM}.changes-since-{safe}.pdf")
+            chosen = self._picture_file(title, f"{STEM}.{changes_slug(rev)}.pdf")
             if chosen is None:
                 return None
             path, paper = chosen
