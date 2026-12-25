@@ -12,6 +12,15 @@ from pathlib import Path
 from hds.cli.base import FAIL, OK, UsageError, _err, _out
 
 
+def unlisted_note(new: str, harnesses: list[str]) -> str:
+    """The note of a typed part number that is in no record of the parts list (HF9-04)."""
+    return (
+        f"note: {new} is in no record of the parts list (parts.json) of {', '.join(harnesses)}: "
+        "the rule Approved parts (part-unapproved) warns, and blocks a release, until the part "
+        "is added there with its approval and picked by its part ID"
+    )
+
+
 def cmd_parts_replace(args: argparse.Namespace) -> int:
     """`parts replace OLD NEW --project DIR [--manufacturer M] [--pn PN] [--dry-run]`: the
     change list per harness, then (without `--dry-run`) each harness written once with its
@@ -36,6 +45,8 @@ def cmd_parts_replace(args: argparse.Namespace) -> int:
         )
     else:
         _out(f"{rep.new} is not a part of parts.json: it is written as the mpn")
+    if plan.new_unlisted:
+        _out(unlisted_note(rep.new, plan.new_unlisted))
     verb = "would change" if args.dry_run else "changes"
     for change in plan.changes:
         note = "" if change.writable else " (the file cannot be written)"

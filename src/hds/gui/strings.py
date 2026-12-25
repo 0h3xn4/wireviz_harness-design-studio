@@ -4191,3 +4191,10 @@ INSPECTOR_REFUSED_TIP: Final = "Not taken: {reason} The file keeps its value; co
 # Export project: the Why of a harness whose filled plan an export keeps as it is while the
 # overview is ticked: the plan will not name the overview PDF (HF8-24)
 PEXP_KEPT_NO_OVERVIEW: Final = "its filled plan is kept as it is and will not name the overview"
+
+# ---- HF9-04: Replace… by a typed part number that is in no record of the parts list (R-HFF-71) --
+PPARTS_UNLISTED: Final = (
+    "{new} is in no record of the parts list of {harnesses}: the rule Approved parts "
+    "(part-unapproved) will warn, and block a release, until the part is added to the parts "
+    "list with its approval and picked here by its part ID."
+)
