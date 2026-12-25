@@ -201,9 +201,28 @@ class ItemDone:
         if r.overview is not None:  # as the Export window names it (VIS6-08)
             n = r.overview.pages
             text += f"; overview {r.overview.paper}, {n} page{'' if n == 1 else 's'}"
+        if r.labels is not None:  # as the Export window names it (HF9-02)
+            n = len(r.labels.rows)
+            text += f"; label list {n} label{'' if n == 1 else 's'}"
         if self.unnamed_overview:  # the bench must not look for it in the plan (HF8-24)
             text += "; " + KEPT_PLAN_NO_OVERVIEW.format(file=self.unnamed_overview)
         return text + _errors(self.open_errors)
+
+    def label_lines(self) -> list[str]:
+        """The warnings of the export on the label list, as the Export window shows them: the
+        labels it left out (not filled in) and a list of an earlier export left in the folder
+        (HF9-02). Empty when there are none."""
+        r = self.result
+        if r is None:
+            return []
+        out = []
+        if r.labels is not None and r.labels.path is not None:
+            note = r.labels.note(r.labels.path.name)
+            if note:
+                out.append(note)
+        if r.old_labels:
+            out.append(r.old_labels)
+        return out
 
     def refused_lines(self) -> list[str]:
         """Why nothing was written: the outputs changed after the last export."""

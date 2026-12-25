@@ -50,7 +50,7 @@ def test_the_export_window_has_the_remembered_tick(
     option = dialog.labels_option
     assert isinstance(option, LabelsOption)
     assert option.text() == S.EXPORT_LABELS and not option.isChecked()  # off at first
-    assert "--labels" in option.toolTip()
+    assert "--labels" in option.toolTip() and "as text" in option.toolTip()  # HF9-14
     layout = dialog.box
     order = [layout.indexOf(w) for w in (dialog.overview_option, option, dialog.state)]
     assert order == sorted(order)  # under the overview tick
@@ -149,3 +149,38 @@ def test_the_whys_of_one_and_two_ticks_read_as_before() -> None:
     both = "the last export wrote no PDF for print or connection overview"
     assert S.PEXP_LACKS_WHAT.format(what=" or ".join(names[:2])) == both
     assert S.PEXP_LACKS_WHAT.format(what=names[0]) == "the last export wrote no PDF for print"
+
+
+@needs_dot
+def test_the_project_window_names_left_out_labels_and_an_old_list(
+    window: MainWindow, project: Path
+) -> None:
+    """LBL-02: Export project shows what Export shows: the list with its count, the labels it left
+    out, and the old list it renamed (R-CLBL-18)."""
+    dialog = _dialog(window, project)
+    dialog.labels_option.setChecked(True)
+    done = dialog.export(wait=True)
+    assert done is not None
+    text = dialog.summary.toPlainText()
+    for d in done:
+        assert d.result is not None and d.result.labels is not None
+        n = len(d.result.labels.rows)
+        assert f"label list {n} label" in text
+        note = d.result.labels.note(f"{d.item.stem}.labels.csv")
+        if note:
+            assert note in text
+    yml = project / "W001.yml"
+    yml.write_text(yml.read_text(encoding="utf-8") + "# changed\n", encoding="utf-8")
+    dialog.labels_option.setChecked(False)
+    dialog.refresh(wait=True)
+    dialog.set_ticked(["W001.yml"])
+    again = dialog.export(wait=True)
+    assert again is not None
+    result = again[0].result
+    assert result is not None and result.old_labels
+    assert result.old_labels in dialog.summary.toPlainText()
+    # the old list stays (D3) and W001 is not called current beside it (HF9-06)
+    assert (project / "W001.labels.csv").is_file()
+    assert "W001.yml" in [i.file for i in dialog.chosen()]
+    assert "old: W001.labels.csv" in _why(dialog, "W001.yml")
+    assert S.PEXP_ALL_CURRENT.format(total=4, es="es") not in dialog.outcome.text()

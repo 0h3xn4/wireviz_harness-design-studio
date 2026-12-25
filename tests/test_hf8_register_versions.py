@@ -123,8 +123,11 @@ def test_the_export_warns_when_the_latest_row_is_older(work: Path) -> None:
     assert "SV000, is not newer than SV002" in result.register_note
     assert "Design > Change register…" in result.register_note
     assert result.register_note in result.warnings
-    # it stays at the next export, until a newer row is added
-    assert _export(work).register_note.startswith("W201 changed since SV000 was exported")
+    # it stays at the next export, until a newer row is added; that export recorded SV000, so
+    # the note does not say that W201 changed since SV000 was exported (HF9-17)
+    again = _export(work).register_note
+    assert again.startswith("W201: the latest row of the change register, SV000, is not newer")
+    assert "changed since SV000" not in again and "(the highest version" in again
     _add_row(work, "SV003")
     assert _export(work).register_note == ""
 

@@ -67,6 +67,10 @@ READ_VERSIONS = (1, 2)
 TOOL = "harness-design-studio"
 TOOL_NAME = "Harness Design Studio"
 SUFFIX = ".provenance.json"
+#: the outputs an export writes only when asked (the PDF for print, R91; the connection overview,
+#: R102; the label list, R142): one in the folder that the last export did not list is from an
+#: earlier export, and the check names it (`OutputCheck.old`, HF9-06, decision D3)
+OPTIONAL_SUFFIXES = (".pdf", ".overview.pdf", ".labels.csv")
 ROLES = {
     "harness": "Harness file",
     "sidecar": "Sidecar",
@@ -294,6 +298,14 @@ REGISTER_NOT_NEWER = (
     "{version}, is not newer than {newer}: add a row with a newer version in Design > Change "
     "register… (Suggest from Git… can write it)"
 )
+#: the same when the version exported last is that latest row (HF9-17): the harness did not change
+#: since that export, the order did not move forward
+REGISTER_OLDER_EXPORTED = (
+    "{name}: the latest row of the change register, {version}, is not newer than {newer} (the "
+    "highest version of the register), so the outputs carry an older Sub-Version than an "
+    "earlier export: add a row with a newer version in Design > Change register… (Suggest from "
+    "Git… can write it)"
+)
 REGISTER_OFF_PATTERN = (
     "{name} changed since {exported} was exported, but the latest row of the change register, "
     "{version}, does not follow the pattern {pattern}, so the cable maker cannot tell that it "
@@ -349,6 +361,8 @@ def register_not_moved(doc: dict[str, Any] | None, view: HarnessView) -> str | N
         return None
     why = _not_newer(view, old)
     if why is not None and why[0] == "older":
+        if exported == version:  # not "changed since SV000 was exported" (HF9-17)
+            return REGISTER_OLDER_EXPORTED.format(name=view.name, version=version, newer=why[1])
         return REGISTER_NOT_NEWER.format(
             name=view.name, exported=exported, version=version, newer=why[1]
         )
@@ -528,13 +542,19 @@ def modified_outputs(path: Path) -> list[str]:
 # ---- the check of an output folder --------------------------------------------------------------
 
 
+#: why a file of an earlier export beside the outputs is named (HF9-06)
+OLD_OUTPUT = "not written by the last export: from an earlier one"
+
+
 @dataclass
 class OutputCheck:
     """What `check_outputs` found. `reasons` say why every output is stale (an input or a
     version changed); `modified` outputs were changed after the export; `missing` are gone.
     `failed` are the checks that failed at the export (the plan check): the outputs are as the
     export made them, but the export found them wrong. `notes` are for the reader only (open
-    rule errors at the export) and do not make the result fail."""
+    rule errors at the export) and do not make the result fail. `old` are files of an earlier
+    export beside the outputs that the last export did not write (`<stem>.labels.csv`, a PDF):
+    printed from, they show an older harness, so the outputs are not called current (HF9-06)."""
 
     reasons: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
@@ -543,16 +563,20 @@ class OutputCheck:
     stale: list[str] = field(default_factory=list)
     modified: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
+    old: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
-        return not (self.reasons or self.failed or self.stale or self.modified or self.missing)
+        return not (
+            self.reasons or self.failed or self.stale or self.modified or self.missing or self.old
+        )
 
     def lines(self) -> list[str]:
         out = list(self.reasons) + list(self.failed)
         out += [f"stale: {f}" for f in self.stale]
         out += [f"modified: {f} (changed after the export)" for f in self.modified]
         out += [f"missing: {f}" for f in self.missing]
+        out += [f"old: {f} ({OLD_OUTPUT})" for f in self.old]
         out += list(self.notes)
         total = len(self.current) + len(self.stale) + len(self.modified) + len(self.missing)
         if self.ok:
@@ -561,6 +585,11 @@ class OutputCheck:
             out.append(
                 f"{len(self.current)} of {total} output(s) are current. Save a copy of each "
                 "modified output before you export again: the export replaces it."
+            )
+        elif self.old and not (self.reasons or self.failed or self.stale or self.missing):
+            out.append(
+                f"{total} output(s) are current, but {len(self.old)} file(s) of an earlier "
+                "export lie beside them. Delete them, or export with them again."
             )
         elif self.failed and not (self.reasons or self.stale or self.missing):
             out.append(
@@ -657,6 +686,13 @@ def check_outputs(path: Path, inputs_now: Sequence[InputFile]) -> OutputCheck:
             result.stale.append(name)
         else:
             result.current.append(name)
+    stem = Path(path).name.removesuffix(SUFFIX)
+    listed = {x["file"] for x in doc["outputs"]}
+    result.old = [
+        f"{stem}{s}"
+        for s in OPTIONAL_SUFFIXES
+        if f"{stem}{s}" not in listed and (folder / f"{stem}{s}").is_file()
+    ]
     return result
 
 
@@ -666,8 +702,11 @@ __all__ = [
     "Checks",
     "InputFile",
     "OutputCheck",
+    "OLD_OUTPUT",
+    "OPTIONAL_SUFFIXES",
     "REGISTER_NOT_MOVED",
     "REGISTER_NOT_NEWER",
+    "REGISTER_OLDER_EXPORTED",
     "REGISTER_OFF_PATTERN",
     "check_outputs",
     "design_sha256",

@@ -2564,7 +2564,8 @@ EXPORT_LABELS: Final = "Label list (.csv)"
 EXPORT_LABELS_TIP: Final = (
     "Also write <harness>.labels.csv for the software of a label printer: one row per label of "
     "the Labels sheet of the plan, with the same text (columns Harness, Item, Kind, End, At, "
-    "Label, Count). A label that is not filled in is left out and named (export --labels)"
+    "Label, Count). A label that is not filled in is left out and named (export --labels). "
+    "Open it in a spreadsheet only with the Label column as text: a spreadsheet reads 0012 as 12"
 )
 EXPORT_LABELS_DONE: Final = "Label list: {name}, {n} label{s} to print."
 EXPORT_OVERVIEW_PAPER: Final = "Paper of the connection overview"

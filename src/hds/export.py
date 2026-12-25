@@ -54,8 +54,12 @@ one of an earlier export.
 The label list (roadmap R142, off by default: `export --labels`, the tick *Label list (.csv)*) is
 `<stem>.labels.csv`, written by `hds.ods.write_label_list` from the rows of the plan's *Labels*
 sheet, for the software of a label printer. A label that is not filled in is left out of it with
-a warning that names it. An export without it warns, the same way, when the folder holds one of
-an earlier export: printed from, it would put old labels on the harness."""
+a warning that names it (also a label that holds `to fill in` in part, HF9-01). An export
+without it warns, the same way, when the folder holds one of an earlier export: printed from, it
+would put old labels on the harness; `export --check` and the project state name such a file
+until it is deleted or written again (`hds.provenance.check_outputs`, HF9-06, decision D3). An
+export without it does not refuse on a list changed by hand, which it does not write (HF9-27):
+the warning says that it was changed by hand."""
 
 from __future__ import annotations
 
@@ -109,9 +113,11 @@ OLD_OVERVIEW = (
     "connection overview (PDF) again, or delete it before the folder is sent."
 )
 OLD_LABELS = (
-    "{name} in {folder} is from an earlier export: its labels may not be those of this one. "
-    "Export with the label list again, or delete it before labels are printed from it."
+    "{name} in {folder} is from an earlier export{by_hand}: its labels may not be those of this "
+    "one. Delete it before labels are printed from it, or export with the label list again; "
+    "until then export --check names it."
 )
+OLD_LABELS_BY_HAND = " and was changed by hand"  # HF9-27: kept, not replaced, not refused on
 
 
 # ---- Graphviz and WireViz -----------------------------------------------------------------------
@@ -388,7 +394,10 @@ PLAN_KEPT_NOTE = (
 #: the end of the result line of a harness whose filled plan stayed as it was while the export
 #: added the connection overview: the kept plan does not name it (HF8-24; FU-03 for the export
 #: of one harness, where it ends the `plan kept:` line)
-KEPT_PLAN_NO_OVERVIEW = "the filled plan was kept as it is and does not name the overview {file}"
+# with the action that the Export window names, and not "kept" twice (HF9-16)
+KEPT_PLAN_NO_OVERVIEW = (
+    "the kept plan does not name the overview {file}: hand the overview to the bench with the plan"
+)
 
 
 def names_overview(plan: Path, file: str) -> bool:
@@ -614,7 +623,7 @@ class ExportResult:
     (`overview_pdf`, R102), None without it. `labels`: the label list (`labels`, R142), None
     without it; the labels it leaves out (not filled in) are a warning in `warnings`.
     `old_labels`: the warning on a label list of an earlier export left in the folder by an export
-    without it (also in `warnings`)."""
+    without it (also in `warnings`, HF9-02)."""
 
     folder: Path
     stem: str
@@ -743,6 +752,9 @@ def export_harness(
     latest = view.meta.latest_change
     result.sub_version = latest.version if latest is not None else None
     changed = modified_outputs(out_dir, stem) if out_dir.is_dir() else []
+    labels_by_hand = f"{stem}{LABELS_SUFFIX}" in changed
+    if not labels:  # not written, so not refused on: the warning names it (HF9-27)
+        changed = [n for n in changed if n != f"{stem}{LABELS_SUFFIX}"]
     # the provenance of the last export: what the change register was then (HF7-01, HF7-04)
     before = read_quietly(provenance_path(out_dir, stem)) if out_dir.is_dir() else None
     carry: PlanCarry | None = None
@@ -895,7 +907,11 @@ def export_harness(
     if labels:
         step(STEP_LABELS, label_list)
     elif (out_dir / f"{stem}{LABELS_SUFFIX}").is_file():
-        result.old_labels = OLD_LABELS.format(name=f"{stem}{LABELS_SUFFIX}", folder=out_dir)
+        result.old_labels = OLD_LABELS.format(
+            name=f"{stem}{LABELS_SUFFIX}",
+            folder=out_dir,
+            by_hand=OLD_LABELS_BY_HAND if labels_by_hand else "",
+        )
         result.warnings.append(result.old_labels)
     step(STEP_RULES, rules)
     step(STEP_PROVENANCE, provenance)
@@ -907,6 +923,7 @@ __all__ = [
     "RENDER_FORMATS",
     "NO_REVISION",
     "OLD_LABELS",
+    "OLD_LABELS_BY_HAND",
     "OLD_OVERVIEW",
     "LABELS_SUFFIX",
     "STEP_LABELS",

@@ -24,6 +24,7 @@ from hds.ods.plan.base import (
     CONTACTS_BAND,
     DOT,
     FAR,
+    FILL,
     GAUGE_BAND,
     HARNESS_KIND,
     MASS_BAND,
@@ -355,12 +356,17 @@ def label_rows(view: HarnessView) -> list[LabelRow]:
 
 def labels_body(view: HarnessView) -> Body:
     """The rows of `label_rows`; with the column EMC class when a wire has one (`to fill in`
-    for a wire without one, empty on the harness and connector rows)."""
+    for a wire without one, empty on the harness and connector rows). A label that holds
+    `to fill in` in part (`EX-DS09S-BS [W101:OBC:to fill in]`) has the style of a cell to fill
+    in too (HF9-01, decision D4), as the label list leaves it out."""
     emc = has_emc_class(view)
     body: Body = []
     for r in label_rows(view):
         cls: tuple[Value, ...] = ()
         if emc:
             cls = (_or_fill(r.emc_class),) if r.kind == "wire" else ("",)
-        body.append(_cells((r.item, r.kind, r.end, r.at, r.label, *cls)))
+        label = _cell(r.label)
+        if isinstance(r.label, str) and TO_FILL in r.label:  # a field of it (HF9-01, D4)
+            label = Cell(r.label, FILL)
+        body.append((*_cells((r.item, r.kind, r.end, r.at)), label, *_cells(cls)))
     return body

@@ -735,7 +735,12 @@ class ProjectExportDialog(Dialog):
         summary = listing.summary(everything, unsaved)
         # the counts only above the list; the names are in the summary box (VIS3-05)
         self._summary = listing.summary(everything, unsaved, names=False)
-        self._lines = [d.line(listing.folder) for d in everything]
+        # each harness line, then the warnings on its label list under it (HF9-02)
+        self._lines = [
+            text
+            for d in everything
+            for text in (d.line(listing.folder), *(f"  {n}" for n in d.label_lines()))
+        ]
         if unsaved:
             self._lines.insert(0, S.PEXP_UNSAVED_LINE.format(name=unsaved[0]))
         self.store.message.emit(summary)
