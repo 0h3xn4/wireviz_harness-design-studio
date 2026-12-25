@@ -8,7 +8,8 @@
 The writer is `hds.ods.plan` (on `hds.ods.odf`); the verifier `hds.ods.verify` imports neither.
 `table_ods` writes one plain table as an `.ods` sheet (`hds.ods.table`); `table_sheet` makes one
 such `Sheet` and `tables_ods` writes several in one file. `plan_results` counts the written
-*Result* cells of the *Test* sheet of a filled-in plan (`hds.ods.results`, roadmap R49). The
+*Result* cells of the *Test* sheet of a filled-in plan (`hds.ods.results`, roadmap R49);
+`read_retest` lists which of its tests to repeat after a change (`hds.ods.retest`, R168). The
 columns and the words of the *Test* sheet (`TEST_HEAD`, `CONTINUITY`, ...) are public, so that
 the chain test of a project (`hds.mate_sheet`) writes the same layout. `write_label_list` writes
 the label list for a label printer from the rows of the *Labels* sheet (`<stem>.labels.csv`,
@@ -63,10 +64,26 @@ from hds.ods.results import (
     texts_note,
     written_results,
 )
+from hds.ods.retest import (
+    Retest,
+    RetestRow,
+    default_plan,
+    kept_copies,
+    read_retest,
+    retest_name,
+    write_retest,
+)
 from hds.ods.table import table_ods, table_sheet, tables_ods
 from hds.ods.verify import verify_plan
 
 __all__ = [
+    "Retest",
+    "RetestRow",
+    "default_plan",
+    "kept_copies",
+    "read_retest",
+    "retest_name",
+    "write_retest",
     "lead_rows",
     "MANUFACTURE",
     "MANUFACTURE_53",
