@@ -69,7 +69,9 @@ different Graphviz can draw the diagrams in a different way.
   (`harness-design-studio-<version>-release-bundle.tar`) holds the SBOMs, the offline audit of
   the installed `.deb`, the installer script and the software configuration file
   `harness-design-studio-<version>-configuration.json`: the versions of each part, the commit
-  and the SHA-256 of each release file.
+  and the SHA-256 of each release file. Its folder `usability-kit` holds the material of a
+  usability test of the Workbench: the task sheets, the moderator sheets and the tables of
+  answers, and the script that scores them (Python 3.11 or later).
 - **On Windows, the setup and the programs are not signed.** Windows SmartScreen can show
   "Windows protected your PC" when the setup starts, and a managed computer can block the
   program. Check the file against `SHA256SUMS` first (`Get-FileHash` in PowerShell), then choose
