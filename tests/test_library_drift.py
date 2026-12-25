@@ -336,7 +336,7 @@ def test_the_command_updates_and_says_what_it_took(harness: Path, config: Path, 
     assert code == 0
     lines = out.splitlines()
     assert lines[0] == "updated J1 from the library entry D38:"
-    assert "  pn: P-123 in the harness, P-124 in the library" in lines
+    assert "  pn: P-123 in the harness, P-124 in the library (library changed)" in lines
     assert lines[-1] == f"wrote {harness}" or f"wrote {harness}" in lines
     assert drift(harness, config) == ([], [], "pass")
     assert ConnectorMeta.read("x", {"library": "D38"}).library == "D38"
@@ -399,7 +399,7 @@ def test_a_change_made_here_is_named_and_the_update_asks_first(
     (found,), _, _ = drift(harness, config)
     assert found == (
         f"J1 differs from its library entry D38 ({HERE_SIDE}): pin label of pin 2: RTN_FIXED in "
-        "the harness, RTN in the library"
+        "the harness, RTN in the library (changed here)"
     )
     doc = HarnessDoc.load(harness)
     before = (doc.to_yaml(), doc.to_meta())
@@ -407,7 +407,7 @@ def test_a_change_made_here_is_named_and_the_update_asks_first(
         update_entry(doc, "J1", load_library(lib).find("D38"))
     assert caught.value.side == "here"
     assert caught.value.found == [
-        "pin label of pin 2: RTN_FIXED in the harness, RTN in the library"
+        "pin label of pin 2: RTN_FIXED in the harness, RTN in the library (changed here)"
     ]
     assert "--force" in str(caught.value)
     assert (doc.to_yaml(), doc.to_meta()) == before
@@ -429,11 +429,14 @@ def test_both_sides_changed_is_named(harness: Path, config: Path, lib: Path) -> 
 
 def test_a_sidecar_without_the_hash_works_as_before(harness: Path, config: Path, lib: Path) -> None:
     doc = HarnessDoc.load(harness)
-    doc.meta.connectors["J1"] = replace(doc.meta.connector("J1"), library_hash=None)
+    doc.meta.connectors["J1"] = replace(
+        doc.meta.connector("J1"), library_hash=None, library_sections=()
+    )
     doc.set_signal("J1", "2", "RTN_FIXED")
     doc.save(harness)
     (found,), _, _ = drift(harness, config)
     assert "the sidecar has no library_hash to tell which" in found
+    assert found.endswith("RTN_FIXED in the harness, RTN in the library")  # no side per line
     doc = HarnessDoc.load(harness)
     assert update_entry(doc, "J1", load_library(lib).find("D38"))  # no question, as before
     assert doc.meta.connector("J1").library_hash == entry_hash(load_library(lib).find("D38"))

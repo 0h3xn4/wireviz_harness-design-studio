@@ -26,7 +26,7 @@ from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox
 
 from hds.gui import strings as S
 from hds.gui.commands import conn_id, wire_id
-from hds.gui.library_window import LibraryWindow
+from hds.gui.library_window import KEEP, LibraryWindow
 from hds.gui.main_window import MainWindow
 from hds.library import entry_hash, load_library
 
@@ -78,7 +78,7 @@ def test_an_icd_update_does_not_ask_about_own_pin_labels(
     _icd_update(fs)
     dialog = _library(window)
     asked: list[str] = []
-    monkeypatch.setattr(dialog, "confirm_update", lambda *a: asked.append(a[0]) or False)
+    monkeypatch.setattr(dialog, "confirm_update", lambda *a, **k: asked.append(a[0]) or KEEP)
     window.store.select([conn_id("OBC_J1")])
     taken = dialog.update_selection()
     assert asked == []
@@ -210,8 +210,17 @@ def test_find_on_the_system_tab_names_the_matches_of_the_harness(
 def test_both_sides_changed_says_the_list_mixes_them_and_shows_the_entry(
     window: MainWindow, fs: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A sidecar from before 6.39 (library_hash, no library_sections): the lines cannot tell
+    their side, so the question says so and offers the entry to compare."""
+    from dataclasses import replace
+
     _open(window, fs / "W101.yml")
-    window.store.apply("fix", lambda doc: doc.set_signal("OBC_J1", "3", "RTN_FIXED"))
+
+    def old_sidecar(doc):  # type: ignore[no-untyped-def]
+        doc.meta.connectors["OBC_J1"] = replace(doc.meta.connector("OBC_J1"), library_sections=())
+        doc.set_signal("OBC_J1", "3", "RTN_FIXED")
+
+    window.store.apply("fix", old_sidecar)
     _icd_update(fs)
     dialog = _library(window)
     seen: list[tuple[str, list[str]]] = []
@@ -229,6 +238,7 @@ def test_both_sides_changed_says_the_list_mixes_them_and_shows_the_entry(
     (text, buttons), = seen  # fmt: skip
     assert "The list mixes both changes" in text
     assert S.UPDATE_SHOW_ENTRY in buttons
+    assert S.UPDATE_TAKE_CHANGES not in buttons  # no sections: nothing to take line by line
     assert window.store.undo_stack.count() == count
     current = dialog.entries.currentItem()
     assert current is not None and current.text(0) == "OBC:J1"
@@ -267,7 +277,7 @@ def test_several_edited_connectors_get_one_question(
     window.store.apply("fix", fix)
     dialog = _library(window)
     asks: list[list[tuple[str, str, str, list[str]]]] = []
-    monkeypatch.setattr(dialog, "confirm_updates", lambda a: asks.append(a) or False)
+    monkeypatch.setattr(dialog, "confirm_updates", lambda a, **k: asks.append(a) or KEEP)
     window.store.select([conn_id("OBC_J1"), conn_id("TRX_J1")])
     assert dialog.update_selection() is None
     assert [[a[0] for a in ask] for ask in asks] == [["OBC_J1", "TRX_J1"]]

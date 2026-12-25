@@ -12,7 +12,7 @@ import pytest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from hds.gui.commands import conn_id
-from hds.gui.library_window import LibraryWindow
+from hds.gui.library_window import KEEP, TAKE, LibraryWindow
 from hds.gui.main_window import MainWindow
 
 EXAMPLE_LIBRARY = Path(__file__).resolve().parents[1] / "fixtures" / "library"
@@ -46,7 +46,9 @@ def test_update_from_library_is_one_undo_step(window: MainWindow, tmp_path: Path
     entry.write_text(text.replace("[PWR, RTN,", "[PWR_28V, RTN,"), encoding="utf-8")
     dialog.refresh()
     taken = dialog.update_selection()
-    assert taken == ["pin label of pin 1: PWR in the harness, PWR_28V in the library"]
+    assert taken == [
+        "pin label of pin 1: PWR in the harness, PWR_28V in the library (library changed)"
+    ]
     assert store.undo_stack.count() == 2
     assert store.doc.signals("J1")["1"] == "PWR_28V"
     assert dialog.outcome.text().startswith("Updated J1 from the entry dsub9_female:")
@@ -79,9 +81,9 @@ def test_update_asks_before_it_overwrites_an_edit_made_here(
     asked: list[tuple[str, str, str, list[str]]] = []
 
     def answer(take: bool) -> None:
-        def ask(cid: str, entry: str, why: str, found: list[str]) -> bool:
+        def ask(cid: str, entry: str, why: str, found: list[str], **_: object) -> str:
             asked.append((cid, entry, why, found))
-            return take
+            return TAKE if take else KEEP
 
         monkeypatch.setattr(dialog, "confirm_update", ask)
 
@@ -90,7 +92,9 @@ def test_update_asks_before_it_overwrites_an_edit_made_here(
     assert dialog.update_selection() is None
     assert asked[0][:2] == ("J1", "dsub9_female")
     assert "changed in this harness" in asked[0][2]
-    assert asked[0][3] == ["pin label of pin 1: PWR_FIX in the harness, PWR in the library"]
+    assert asked[0][3] == [
+        "pin label of pin 1: PWR_FIX in the harness, PWR in the library (changed here)"
+    ]
     assert store.doc.signals("J1")["1"] == "PWR_FIX"
     assert store.undo_stack.count() == count
     assert "keeps its edit" in dialog.outcome.text()
@@ -111,5 +115,5 @@ def test_the_question_keeps_the_edit_by_default(
         return 0
 
     monkeypatch.setattr(QMessageBox, "exec", shown)
-    assert dialog.confirm_update("J1", "dsub9_female", "why", ["a", "b"]) is False
+    assert dialog.confirm_update("J1", "dsub9_female", "why", ["a", "b"]) == KEEP
     assert seen == [("Keep my edit", "Keep my edit", "a\nb")]

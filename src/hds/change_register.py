@@ -221,6 +221,7 @@ FIELD_WORDS = {
     "box_gender": "box connector gender",
     "box_name": "box connector name",
     "library_hash": "library hash",
+    "library_sections": "library section hashes",
     "length_to": "length measured to",
     "mates_device": "mated device",
     "mates_harness": "mated harness",

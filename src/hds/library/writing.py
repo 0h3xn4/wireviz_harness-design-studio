@@ -11,7 +11,8 @@ from dataclasses import fields, replace
 from pathlib import Path
 from typing import Any
 
-from hds.drc import PART_ATTRS
+from hds.drc import PART_ATTRS, section_sides
+from hds.drc.library_rules import FIELDS, LIBRARY, PART, PINS, difference_items, pin_section
 from hds.library.reading import (
     _PIN_LISTS,
     CABLE_PLACE_ATTRS,
@@ -26,9 +27,12 @@ from hds.library.reading import (
     check_name,
     check_new_entry,
     device_connector_name,
+    doc_side,
     drift,
     entry_device,
     entry_hash,
+    entry_sections,
+    entry_side,
     prefix_of,
     read_entries,
     read_file,
@@ -48,7 +52,12 @@ def add_entry(doc: HarnessDoc, entry: LibraryEntry, name: str | None = None) -> 
     `doc` copies it next to the harness (`hds.yaml_writer`). Returns the new name. Raises
     `DocError` (also for a `name` that is taken) or `HarnessError`; then `doc` does not
     change."""
-    meta = replace(entry.connector_meta, library=entry.name, library_hash=entry_hash(entry))
+    meta = replace(
+        entry.connector_meta,
+        library=entry.name,
+        library_hash=entry_hash(entry),
+        library_sections=entry_sections(entry),
+    )
     device = entry_device(entry)
     if device is not None:
         meta = replace(meta, mates_device=device, mates_connector=entry.connector)
@@ -175,10 +184,10 @@ def record_saved_entry(doc: HarnessDoc, connector: str, path: str | Path) -> boo
     entries = [e for e in read_entries(path) if e.name == path.stem]
     if not entries:
         return False
-    new = entry_hash(entries[0])
-    if rec.library_hash == new:
+    new, sections = entry_hash(entries[0]), entry_sections(entries[0])
+    if rec.library_hash == new and rec.library_sections == sections:
         return False
-    doc.meta.connectors[connector] = replace(rec, library_hash=new)
+    doc.meta.connectors[connector] = replace(rec, library_hash=new, library_sections=sections)
     return True
 
 
@@ -224,17 +233,8 @@ def update_entry(
     sidecar `library_hash` shows that the connector was changed in the harness since the add
     (`changed`: "here" or "both"), the update raises `ChangedHere` unless `force` is given, so a
     deliberate edit is not lost without a word. The update records the hash of `entry` in
-    `library_hash`."""
-    if cid not in doc.connectors:
-        raise DocError(f"There is no connector {cid}.")
-    named = doc.meta.connector(cid).library
-    if not named:
-        raise DocError(
-            f"{cid} names no library entry (sidecar connectors.{cid}.library); add the connector "
-            "from the library, or write the entry name into the sidecar."
-        )
-    if named != entry.name:
-        raise DocError(f"{cid} names the library entry {named}, not {entry.name}.")
+    `library_hash` (and each section in `library_sections`)."""
+    _check_named(doc, cid, entry)
     found = drift(doc, cid, entry)
     if not found:
         return []
@@ -243,17 +243,7 @@ def update_entry(
         assert side is not None
         raise ChangedHere(cid, entry.name, side, found)
     old_pins = doc.pins(cid)
-    for pin in old_pins:
-        if pin in entry.pins:
-            continue
-        wires = doc.wires_at(cid, pin)
-        if wires:
-            n = len(wires)
-            raise DocError(
-                f"pin {pin} of {cid} has {n} wire{'' if n == 1 else 's'}, and the library entry "
-                f"{entry.name} has no pin {pin}. Move or delete the wires first; nothing was "
-                "changed."
-            )
+    _check_wired_pins(doc, cid, old_pins, entry)
     before = doc.copy()
     try:
         doc.connectors[cid] = _updated_attrs(doc.connectors[cid], old_pins, entry)
@@ -262,6 +252,7 @@ def update_entry(
         doc.pictures.update(pictures)
         values: dict[str, Any] = {f: getattr(entry.connector_meta, f) for f in PART_FIELDS}
         values["library_hash"] = entry_hash(entry)
+        values["library_sections"] = entry_sections(entry)
         for f in ICD_FIELDS:
             if getattr(entry.connector_meta, f) is not None:
                 values[f] = getattr(entry.connector_meta, f)
@@ -286,6 +277,153 @@ def update_entry(
         doc.data, doc.meta, doc.pictures = before.data, before.meta, before.pictures
         raise
     return found
+
+
+def _check_named(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> None:
+    """Raise `DocError` unless the connector `cid` of `doc` names the library entry `entry`."""
+    if cid not in doc.connectors:
+        raise DocError(f"There is no connector {cid}.")
+    named = doc.meta.connector(cid).library
+    if not named:
+        raise DocError(
+            f"{cid} names no library entry (sidecar connectors.{cid}.library); add the connector "
+            "from the library, or write the entry name into the sidecar."
+        )
+    if named != entry.name:
+        raise DocError(f"{cid} names the library entry {named}, not {entry.name}.")
+
+
+def _check_wired_pins(doc: HarnessDoc, cid: str, old_pins: list[str], entry: LibraryEntry) -> None:
+    """Raise `DocError` when a pin of `old_pins` that the entry does not have has a wire."""
+    for pin in old_pins:
+        if pin in entry.pins:
+            continue
+        wires = doc.wires_at(cid, pin)
+        if wires:
+            n = len(wires)
+            raise DocError(
+                f"pin {pin} of {cid} has {n} wire{'' if n == 1 else 's'}, and the library entry "
+                f"{entry.name} has no pin {pin}. Move or delete the wires first; nothing was "
+                "changed."
+            )
+
+
+def mergeable(doc: HarnessDoc, cid: str) -> bool:
+    """True when the sidecar of the connector `cid` has `library_sections` (roadmap R147), so
+    that `merge_entry` can tell the library's lines from the harness's own."""
+    return bool(doc.meta.connector(cid).library_sections)
+
+
+def merge_entry(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> tuple[list[str], list[str]]:
+    """Take the lines of the library entry `entry` that changed in the library since the add,
+    and keep the lines of the connector `cid` of `doc` that were changed in this harness
+    (roadmap R147, HF3-24). A section that changed on both sides keeps the harness's lines too.
+    The side of each line comes from the sidecar `library_sections`; a connector without it
+    raises `LibraryError` (take the whole library version, or keep the edit). Returns the lines
+    taken and the lines kept, in the words of `drift`; the sidecar then records the entry as it
+    is now (`library_hash`, `library_sections`), so a kept line reads as changed here. All or
+    nothing, as `update_entry`: on `DocError` or `HarnessError` `doc` does not change."""
+    _check_named(doc, cid, entry)
+    rec = doc.meta.connector(cid)
+    recorded = rec.sections()
+    if recorded is None:
+        raise LibraryError(
+            f"{cid} has no library_sections in its sidecar (added before 6.39), so the tool "
+            "cannot tell which lines changed in the library; take the whole library version "
+            "(--force) or keep the edit. The next update records them."
+        )
+    mine, theirs = doc_side(doc, cid), entry_side(entry)
+    items = difference_items(mine, theirs)
+    lines = drift(doc, cid, entry)
+    if not items:
+        return [], []
+    sections = list(dict.fromkeys(s for s, _ in items))
+    sides = section_sides(mine, theirs, recorded, sections)
+    take = {s for s in sections if sides[s] == LIBRARY}
+    taken = [line for (s, _), line in zip(items, lines, strict=True) if s in take]
+    kept = [line for (s, _), line in zip(items, lines, strict=True) if s not in take]
+    old_pins = doc.pins(cid)
+    take_pins = PINS in take
+    if take_pins:
+        _check_wired_pins(doc, cid, old_pins, entry)
+    before = doc.copy()
+    try:
+        doc.connectors[cid] = _merged_attrs(doc, cid, entry, take)
+        if PART in take:
+            part = {"connectors": {cid: doc.connectors[cid]}, "connections": [[cid]]}
+            doc.pictures.update(doc.new_pictures(part, entry.file.parent))
+        values: dict[str, Any] = {
+            "library_hash": entry_hash(entry),
+            "library_sections": entry_sections(entry),
+        }
+        if PART in take:
+            values.update({f: getattr(entry.connector_meta, f) for f in PART_FIELDS})
+        if FIELDS in take:
+            values.update(
+                {
+                    f: getattr(entry.connector_meta, f)
+                    for f in ICD_FIELDS
+                    if getattr(entry.connector_meta, f) is not None
+                }
+            )
+        doc.meta.connectors[cid] = replace(rec, **values)
+        old_pin_meta = doc.meta.pins.get(cid, {})
+        pin_meta: dict[str, PinMeta] = {}
+        for pin in doc.pins(cid):
+            record = old_pin_meta.get(pin, PinMeta())
+            if pin_section(pin) in take or (pin not in old_pins and pin in entry.pins):
+                given = {
+                    f.name: v
+                    for f in fields(PinMeta)
+                    if (v := getattr(entry.pin(pin), f.name)) is not None
+                }
+                record = replace(record, **given)
+            if record.to_dict():
+                pin_meta[pin] = record
+        if pin_meta:
+            doc.meta.pins[cid] = pin_meta
+        else:
+            doc.meta.pins.pop(cid, None)
+        doc.check()
+    except Exception:
+        doc.data, doc.meta, doc.pictures = before.data, before.meta, before.pictures
+        raise
+    return taken, kept
+
+
+def _merged_attrs(doc: HarnessDoc, cid: str, entry: LibraryEntry, take: set[str]) -> dict[str, Any]:
+    """The WireViz attributes of the connector `cid` after `merge_entry`: the sections of `take`
+    from the entry (as `_updated_attrs` takes them), the rest as the harness has them."""
+    old = doc.connectors[cid]
+    old_pins = doc.pins(cid)
+    new = copy.deepcopy(old)
+    if PART in take:
+        for k, v in entry.attrs.items():
+            if k not in ("pincount", "pins", *_PIN_LISTS):
+                new[k] = copy.deepcopy(v)
+        for k in PART_ATTRS:
+            if k not in entry.attrs:
+                new.pop(k, None)
+    pins = list(entry.pins) if PINS in take else list(old_pins)
+    if PINS in take:
+        new.pop("pincount", None)
+        if entry.attrs.get("style") != "simple":
+            new["pins"] = [yaml_pin(p) for p in pins]
+        if "pincolors" in entry.attrs:
+            new["pincolors"] = copy.deepcopy(entry.attrs["pincolors"])
+        elif old_pins != pins:
+            new.pop("pincolors", None)
+    mine = dict(zip(old_pins, old.get("pinlabels") or [], strict=False))
+    theirs = dict(zip(entry.pins, entry.attrs.get("pinlabels") or [], strict=False))
+    labels = []
+    for p in pins:
+        from_library = pin_section(p) in take or (p not in old_pins and p in entry.pins)
+        labels.append((theirs.get(p) or mine.get(p) or "") if from_library else mine.get(p, ""))
+    if any(labels):
+        new["pinlabels"] = labels
+    else:
+        new.pop("pinlabels", None)
+    return new
 
 
 # ---- cables -------------------------------------------------------------------------------------

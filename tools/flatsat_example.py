@@ -36,6 +36,8 @@ INPUTS = OUT / "inputs"
 CHECKED_ON = "2026-12-14"
 # entry name -> its short hash, as an add from the library records it (sidecar library_hash)
 LIB_HASHES: dict[str, str] = {}
+# entry name -> the hash of each section of it, as the add records it (sidecar library_sections)
+LIB_SECTIONS: dict[str, dict[str, str]] = {}
 CHECKED_BY = "EXAMPLE"
 
 
@@ -1542,6 +1544,7 @@ def _connector(
         m = {"mates_device": device, "mates_connector": cid, "library": entry}
         if entry in LIB_HASHES:
             m["library_hash"] = LIB_HASHES[entry]
+            m["library_sections"] = LIB_SECTIONS[entry]
         m.update(box_meta(ctype, b))
         # the header of the CON sheet of the plan (R103): where its pinout was copied from and
         # when it was last brought up to date (Inspector: CON sheet copied from, last update)
@@ -2213,10 +2216,20 @@ def library_hashes() -> dict[str, str]:
     return {e.name: entry_hash(e) for e in load_library(LIB).entries}
 
 
+def library_sections() -> dict[str, dict[str, str]]:
+    """The section hashes of each entry of the example library, as Add to harness records them
+    (roadmap R147)."""
+    from hds.library import entry_sections, load_library
+
+    return {e.name: dict(entry_sections(e)) for e in load_library(LIB).entries}
+
+
 def generate() -> None:
     write_library()
     LIB_HASHES.clear()
     LIB_HASHES.update(library_hashes())
+    LIB_SECTIONS.clear()
+    LIB_SECTIONS.update(library_sections())
     write_parts()
     write_workmanship()
     write_logo()

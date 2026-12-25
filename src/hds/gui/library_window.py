@@ -58,6 +58,8 @@ from hds.library import (
     changed,
     drift,
     load_library,
+    merge_entry,
+    mergeable,
     record_saved_entry,
     save_cable,
     save_entry,
@@ -73,6 +75,9 @@ ITEM = Qt.ItemDataRole.UserRole
 MAX_QUANTITY = 50  # the most connectors of one entry that one Add to harness adds
 # one connector of an update: its name, its entry, what differs, which side changed
 _Update = tuple[str, LibraryEntry, list[str], str | None]
+# The answers to the question of an update over an edit made here (`confirm_update`): take the
+# whole library version, take only the library's lines and keep the harness's own (R147), keep.
+TAKE, MERGE, KEEP = "take", "merge", "keep"
 
 
 def pin_data(entry: LibraryEntry, pin: str) -> str:
@@ -491,34 +496,51 @@ class LibraryWindow(Dialog):
         self.store.message.emit(saved.format(cid=cid))
         return path
 
-    def confirm_update(self, cid: str, entry: str, why: str, found: list[str]) -> bool:
+    def confirm_update(
+        self, cid: str, entry: str, why: str, found: list[str], *, can_merge: bool = False
+    ) -> str:
         """Ask before the update overwrites a connector that was changed in the harness since
-        the add (sidecar library_hash, 5.3 REQ-LIB-07); True to take the library version. The
-        default button keeps the edit. When both sides changed, the question says that the list
-        mixes the library's change and the harness edit, and offers to show the entry in this
-        window to compare (HF3-24)."""
+        the add (sidecar library_hash, 5.3 REQ-LIB-07): `TAKE` the library version, `KEEP` the
+        edit (the default button) or, with `can_merge` (the sidecar has library_sections and
+        both sides changed, R147), `MERGE`: take the library's lines and keep the harness's own.
+        When both sides changed and the lines cannot tell their side, the question says that
+        the list mixes both and offers to show the entry in this window to compare (HF3-24)."""
         both = why == SIDE_WORDS["both"]
         return self._ask_update(
             S.UPDATE_CHANGED_HERE.format(cid=cid, entry=entry, why=why),
             found,
             mixed=both,
-            entry=entry if both else None,
+            entry=entry if both and not can_merge else None,
+            can_merge=can_merge and both,
         )
 
     def _ask_update(
-        self, text: str, lines: list[str], *, mixed: bool, entry: str | None = None
-    ) -> bool:
-        """The question of `confirm_update` and `confirm_updates`: Take library version, Keep
-        my edit (the default, also Esc) and, with `entry`, Show the library entry (it selects
-        the entry in this window; nothing changes)."""
+        self,
+        text: str,
+        lines: list[str],
+        *,
+        mixed: bool,
+        entry: str | None = None,
+        can_merge: bool = False,
+    ) -> str:
+        """The question of `confirm_update` and `confirm_updates`: Take library version, with
+        `can_merge` Take library changes only (R147), Keep my edit (the default, also Esc) and,
+        with `entry`, Show the library entry (it selects the entry in this window; nothing
+        changes). Returns `TAKE`, `MERGE` or `KEEP`."""
         shown = lines[:12]
         more = [S.AND_N_MORE.format(n=len(lines) - len(shown)).lstrip("; ")] if lines[12:] else []
         box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.UPDATE_CHANGED_HERE_TITLE)
-        box.setText(text + (S.UPDATE_MIXED if mixed else ""))
+        tail = S.UPDATE_MARKED if can_merge else S.UPDATE_MIXED if mixed else ""
+        box.setText(text + tail)
         box.setInformativeText("\n".join([*shown, *more]))
         take = box.addButton(S.UPDATE_TAKE_LIBRARY, QMessageBox.ButtonRole.AcceptRole)
+        merge = (
+            box.addButton(S.UPDATE_TAKE_CHANGES, QMessageBox.ButtonRole.ApplyRole)
+            if can_merge
+            else None
+        )
         keep = box.addButton(S.UPDATE_KEEP_EDIT, QMessageBox.ButtonRole.RejectRole)
         show = (
             box.addButton(S.UPDATE_SHOW_ENTRY, QMessageBox.ButtonRole.HelpRole)
@@ -529,24 +551,36 @@ class LibraryWindow(Dialog):
         box.setEscapeButton(keep)
         name_controls(box)
         box.exec()
-        if show is not None and box.clickedButton() is show:
+        clicked = box.clickedButton()
+        if show is not None and clicked is show:
             assert entry is not None
             self.search.clear()
             self.select_entry(entry, "connector")
             self.shown_entry = entry
-            return False
-        return box.clickedButton() is take
+            return KEEP
+        if merge is not None and clicked is merge:
+            return MERGE
+        return TAKE if clicked is take else KEEP
 
-    def confirm_updates(self, asks: list[tuple[str, str, str, list[str]]]) -> bool:
+    def confirm_updates(
+        self, asks: list[tuple[str, str, str, list[str]]], *, can_merge: bool = False
+    ) -> str:
         """One question for several connectors changed in the harness (HF3-25): each one with
-        its entry, its side and what the update would overwrite. True takes the library version
-        of all of them; Keep (the default) keeps them, and the others are still updated."""
+        its entry, its side and what the update would overwrite. `TAKE` takes the library
+        version of all of them; `MERGE` (with `can_merge`: each one has library_sections and
+        one changed on both sides, R147) takes only the library's lines of each; `KEEP` (the
+        default) keeps them, and the others are still updated."""
         lines: list[str] = []
         for cid, entry, side, found in asks:
             lines.append(S.UPDATE_ONE_OF_MANY.format(cid=cid, entry=entry, why=SIDE_WORDS[side]))
             lines += [f"  {line}" for line in found]
         mixed = any(side == "both" for _, _, side, _ in asks)
-        return self._ask_update(S.UPDATE_CHANGED_HERE_MANY.format(n=len(asks)), lines, mixed=mixed)
+        return self._ask_update(
+            S.UPDATE_CHANGED_HERE_MANY.format(n=len(asks)),
+            lines,
+            mixed=mixed,
+            can_merge=can_merge and mixed,
+        )
 
     def update_selection(self) -> list[str] | None:
         """Each selected connector of the harness that names a library entry (the sidecar
@@ -568,12 +602,12 @@ class LibraryWindow(Dialog):
             else:
                 self.outcome.setText(S.ENTRIES_MATCH.format(cids=", ".join(named)))
             return []
-        kept = self._ask_kept(plan)
+        kept, merged = self._ask_kept(plan)
         plan = [p for p in plan if p[0] not in {c for c, _ in kept}]
         if not plan:
             self._say_kept(kept)
             return None
-        return self._take(plan, kept)
+        return self._take(plan, kept, merged)
 
     def _named_selection(self) -> list[str] | None:
         """The selected connectors that name a library entry; None (and the reason in the
@@ -609,18 +643,22 @@ class LibraryWindow(Dialog):
                 plan.append((cid, entry, found, changed(self.store.doc, cid, entry)))
         return plan
 
-    def _ask_kept(self, plan: list[_Update]) -> list[tuple[str, str]]:
-        """Ask about the connectors of `plan` changed in the harness (one question); the
-        connectors and sides that keep their edit (empty when the person takes the library)."""
+    def _ask_kept(self, plan: list[_Update]) -> tuple[list[tuple[str, str]], set[str]]:
+        """Ask about the connectors of `plan` changed in the harness (one question): the
+        connectors and sides that keep their edit (empty when the person takes the library),
+        and the connectors that take only the library's lines (Take library changes only)."""
         asks = [(c, e.name, side, f) for c, e, f, side in plan if side in ("here", "both")]
         if not asks:
-            return []
+            return [], set()
+        can_merge = all(mergeable(self.store.doc, c) for c, _, _, _ in asks)
         if len(asks) == 1:
             cid, name, side, found = asks[0]
-            take = self.confirm_update(cid, name, SIDE_WORDS[side], found)
+            answer = self.confirm_update(cid, name, SIDE_WORDS[side], found, can_merge=can_merge)
         else:
-            take = self.confirm_updates(asks)
-        return [] if take else [(c, side) for c, _, side, _ in asks]
+            answer = self.confirm_updates(asks, can_merge=can_merge)
+        if answer == MERGE:
+            return [], {c for c, _, _, _ in asks}
+        return ([] if answer == TAKE else [(c, side) for c, _, side, _ in asks]), set()
 
     def _say_kept(self, kept: list[tuple[str, str]]) -> None:
         cid, side = kept[0]
@@ -633,11 +671,23 @@ class LibraryWindow(Dialog):
         else:
             self.outcome.setText(S.UPDATES_KEPT.format(cids=", ".join(c for c, _ in kept)))
 
-    def _take(self, plan: list[_Update], kept: list[tuple[str, str]]) -> list[str] | None:
-        """Take the library version of each connector of `plan` in one undo step."""
+    def _take(
+        self, plan: list[_Update], kept: list[tuple[str, str]], merged: set[str] | None = None
+    ) -> list[str] | None:
+        """Take the library version of each connector of `plan` in one undo step; a connector
+        of `merged` takes only the lines that changed in the library (R147, `merge_entry`)."""
+        merged = merged or set()
+        own: dict[str, list[str]] = {}
+
+        def take(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> list[str]:
+            if cid not in merged:
+                return update_entry(doc, cid, entry, force=True)
+            taken, own[cid] = merge_entry(doc, cid, entry)
+            return taken
 
         def edit(doc: HarnessDoc) -> list[tuple[str, list[str]]]:
-            return [(c, update_entry(doc, c, e, force=True)) for c, e, _, _ in plan]
+            own.clear()
+            return [(c, take(doc, c, e)) for c, e, _, _ in plan]
 
         if len(plan) == 1:
             what_undo = S.UNDO_UPDATE_ENTRY.format(cid=plan[0][0], entry=plan[0][1].name)
@@ -653,6 +703,8 @@ class LibraryWindow(Dialog):
             if len(lines) > 3:
                 what += S.AND_N_MORE.format(n=len(lines) - 3)
             text = S.UPDATED_FROM_ENTRY.format(cid=cid, entry=plan[0][1].name, what=what)
+            if not lines:  # a merge where each library change is on a line changed here too
+                text = S.MERGED_NOTHING.format(cid=cid, entry=plan[0][1].name)
             self.store.message.emit(S.UPDATED_FROM_LIBRARY.format(cid=cid))
             result = lines
         else:
@@ -662,5 +714,8 @@ class LibraryWindow(Dialog):
             result = [f"{c}: {line}" for c, lines in taken for line in lines]
         if kept:
             text += " " + S.UPDATES_KEPT.format(cids=", ".join(c for c, _ in kept))
+        if any(own.values()):
+            n = sum(len(lines) for lines in own.values())
+            text += " " + S.UPDATE_KEPT_OWN.format(n=n, cids=", ".join(c for c in own if own[c]))
         self.outcome.setText(text)
         return result

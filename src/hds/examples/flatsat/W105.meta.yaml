@@ -11,6 +11,15 @@ connectors:
     mates_connector: J3
     library: OBC:J3
     library_hash: cbb6f866125f269e
+    library_sections:
+      part: 89711ce8
+      fields: 7e89d164
+      pins: e676933d
+      pin 1: 3d12be94
+      pin 2: e0550e59
+      pin 3: fb06a934
+      pin 4: 6f4796da
+      pin 5: 69ee3bfe
     interface: RS422 TM/TC
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'
@@ -33,6 +42,15 @@ connectors:
     mates_connector: J2
     library: TRX:J2
     library_hash: cb388853db54060a
+    library_sections:
+      part: 89711ce8
+      fields: eb7e8361
+      pins: e676933d
+      pin 1: 033daee7
+      pin 2: 94c9611e
+      pin 3: b3ec1c07
+      pin 4: 544dfe85
+      pin 5: 69ee3bfe
     interface: RS422 TM/TC
     icd_doc: ICD-FS-TRX (EXAMPLE)
     icd_version: '3'

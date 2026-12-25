@@ -114,7 +114,7 @@ CONNECTOR_FIELDS = [
     Field("subtype"),
     *(Field(k) for k in PART_KEYS),
     Field("connector_notes"),  # the WireViz `notes` of the connector
-    *(f for f in _meta_fields(ConnectorMeta) if f.key != "joint"),
+    *(f for f in _meta_fields(ConnectorMeta) if f.key not in ("joint", "library_sections")),
 ]
 # the pin table in the panel shows all its rows: the panel scrolls, the table never scrolls inside
 # it (a wheel over the table scrolled the table, not the panel, and showed one row: VIS4-26)

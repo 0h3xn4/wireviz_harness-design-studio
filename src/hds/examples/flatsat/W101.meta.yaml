@@ -11,6 +11,14 @@ connectors:
     mates_connector: J2
     library: PCDU:J2
     library_hash: 1a93dd2dd58c832d
+    library_sections:
+      part: 26b1a0b1
+      fields: a3cdebb6
+      pins: 332bc3b2
+      pin 1: c7cb1189
+      pin 3: 45d93eaa
+      pin 5: 2600dd08
+      pin 7: 0d05a76a
     interface: 28 V power out A
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
@@ -40,6 +48,12 @@ connectors:
     mates_connector: J1
     library: OBC:J1
     library_hash: ba27b3d0f4ae97da
+    library_sections:
+      part: 895ff6c7
+      fields: 022317a0
+      pins: e676933d
+      pin 1: c435a39b
+      pin 3: ef550692
     interface: 28 V power OBC
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'
@@ -62,6 +76,12 @@ connectors:
     mates_connector: J1
     library: TRX:J1
     library_hash: a5a7a5a219c14801
+    library_sections:
+      part: 895ff6c7
+      fields: f7373c9f
+      pins: e676933d
+      pin 1: c3254a4c
+      pin 3: a3f203ac
     interface: 28 V power TRX
     icd_doc: ICD-FS-TRX (EXAMPLE)
     icd_version: '3'
