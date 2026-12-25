@@ -158,6 +158,11 @@ TOOLBAR: Final = "Main"
 MENU_BAR: Final = "Menu bar"
 TAB_BAR: Final = "Tabs"
 TABS_NAME: Final = "Work area"  # the tab widget itself, a focus stop of its own (A11Y-10)
+# the page stacks a screen reader passes on its way into the work area: a word each, not
+# "layered pane" (A11Y2-10)
+TAB_PAGES: Final = "Tab pages"
+HARNESS_PAGE: Final = "Harness tab"
+SYS_PAGES: Final = "System tab"
 EMPTY_CHOICE: Final = "None"  # how a screen reader reads the empty choice of a combo box
 CANVAS: Final = "Harness canvas"
 #: The accessible description of the canvas: what it shows.
