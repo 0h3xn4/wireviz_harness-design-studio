@@ -7,7 +7,7 @@ wrapped labels and button rows of its form (roadmap R132)."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QAbstractItemModel, QModelIndex, QPersistentModelIndex, QSize, Qt
+from PySide6.QtCore import QAbstractItemModel, QModelIndex, QPersistentModelIndex, QSize, Qt, QTimer
 from PySide6.QtGui import QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QComboBox,
@@ -114,9 +114,29 @@ class ElidedCombo(QComboBox):
         painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
 
 
+class _ChoiceBox(QComboBox):
+    """The choice box of a table cell. `from_list` is True while the choice that Qt says
+    (`activated`) comes from its open list (a click or Enter there): the list hides itself right
+    before it says the choice. A closed box says a choice on each arrow key or typed letter too,
+    and those only change the box (HF9-25)."""
+
+    from_list = False
+
+    def hidePopup(self) -> None:
+        super().hidePopup()
+        self.from_list = True
+        QTimer.singleShot(0, self._list_done)
+
+    def _list_done(self) -> None:
+        self.from_list = False
+
+
 class ChoiceDelegate(QStyledItemDelegate):
     """The editor of a table cell that holds one of a few words: a choice box of an empty
-    choice and `choices`. A choice is set at once."""
+    choice and `choices`. A choice from the open list (Alt+Down, a click) is set at once; the
+    arrows and a typed letter choose in the closed box, and Enter, Tab or another cell sets it:
+    the first Down wrote `pincount` and closed the editor, and the next one moved a row down
+    (HF9-25)."""
 
     def __init__(self, choices: tuple[str, ...], parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -128,7 +148,7 @@ class ChoiceDelegate(QStyledItemDelegate):
         option: QStyleOptionViewItem,
         index: QModelIndex | QPersistentModelIndex,
     ) -> QWidget:
-        box = QComboBox(parent)
+        box = _ChoiceBox(parent)
         box.addItems(["", *self.choices])
         model = index.model()
         if isinstance(model, CellModel):  # named as every other cell editor (HF8-32, FU-01)
@@ -136,7 +156,10 @@ class ChoiceDelegate(QStyledItemDelegate):
         box.activated.connect(lambda _i: self._choose(box))
         return box
 
-    def _choose(self, box: QComboBox) -> None:
+    def _choose(self, box: _ChoiceBox) -> None:
+        if not box.from_list:
+            return  # an arrow key or a letter in the closed box: chosen, not set yet
+        box.from_list = False
         self.commitData.emit(box)
         self.closeEditor.emit(box)
 

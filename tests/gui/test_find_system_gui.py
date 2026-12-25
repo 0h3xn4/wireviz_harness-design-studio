@@ -153,7 +153,7 @@ def test_find_on_the_system_tab_searches_the_diagram(window: MainWindow, project
     dialog.text.setText("W001")  # the links that the harness W001 of the folder builds
     items = [dialog.results.item(i).data(Qt.ItemDataRole.UserRole) for i in range(2)]
     assert dialog.results.count() == 2 and items == ["interface:IF-1", "interface:IF-2"]
-    assert dialog.note.text() == S.N_FOUND.format(n=2)
+    assert dialog.note.text() == S.N_FOUND.format(n=2) + S.FIND_KEYS  # with the keys (HF9-12)
 
 
 def test_show_selects_the_found_block_and_scrolls_to_it(window: MainWindow, project: Path) -> None:

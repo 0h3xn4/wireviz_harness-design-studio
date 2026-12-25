@@ -4224,6 +4224,27 @@ INSPECTOR_REFUSED_TIP: Final = "Not taken: {reason} The file keeps its value; co
 # overview is ticked: the plan will not name the overview PDF (HF8-24)
 PEXP_KEPT_NO_OVERVIEW: Final = "its filled plan is kept as it is and will not name the overview"
 
+# ---- HF9 P4: the keys of the Workbench (R-HFF-84 to R-HFF-89) ------------------------------------
+#: Ctrl+Space on a focused button of the System tab presses nothing (HF9-11, D6); {button}: its text
+KEEP_ONLY_ON_CANVAS: Final = (
+    "Ctrl+Space did not press {button}: it keeps a walked block or link selected on the canvas "
+    "only. Space presses the button; Esc in the Properties goes back to the canvas."
+)
+#: Swap ends of a link said nothing (HF9-11); {a} and {b}: its ends now
+BLK_SWAPPED: Final = "{name}: ends swapped, now {a} to {b}. Ctrl+Z takes it back."
+#: the keys of Find, after "{n} found." (HF9-12)
+FIND_KEYS: Final = (
+    " Enter shows the selected item, Enter again the next one; Up and Down choose another one."
+)
+#: a field of the Inspector that holds a text that was not taken (HF9-13): at each Save and close
+REFUSED_KEPT: Final = "{label} keeps {kept}: {typed!r} was not taken."
+REFUSED_KEPT_MIXED: Final = "its values"  # {kept} of a field of several items with other values
+REFUSED_KEPT_TITLE: Final = "Discard the typed value?"
+REFUSED_KEPT_TEXT: Final = (
+    "{lines}\n\nCancel keeps the typed text in its field, so that you can correct it. Discard "
+    "goes on, and the file keeps its value."
+)
+
 # Highlight > Not built yet with Show set to a model that no block is planned for (HF9-09): no
 # count, which would read "every link of that model is built"
 BLK_HL_STATE_NO_MODEL: Final = (

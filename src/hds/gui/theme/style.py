@@ -70,18 +70,21 @@ class ThemeStyle(QProxyStyle):
         """Fusion's polish; a widget also gets the keyboard rules of `hds.gui.a11y` (Tab leaves
         a table of a form, A11Y-01; the field of an input box is named, HF7-25) and a menu its
         type-ahead (`hds.gui.menu_search`, HF7-12), so every window and menu follows them; a
-        line edit is described by its placeholder only while it is empty (A11Y2-02)."""
+        line edit is described by its placeholder only while it is empty (A11Y2-02); Ctrl+Space
+        presses no button of the System tab (HF9-11)."""
         if isinstance(target, QWidget):
             from hds.gui.a11y import (  # no theme: no cycle
                 input_box_names,
                 keyboard_tables,
                 placeholder_hints,
+                plain_space,
             )
             from hds.gui.menu_search import type_ahead
 
             keyboard_tables(target)
             input_box_names(target)
             placeholder_hints(target)
+            plain_space(target)
             type_ahead(target)
         return super().polish(target)  # type: ignore[call-overload]
 
