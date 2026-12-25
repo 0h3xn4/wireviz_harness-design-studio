@@ -12,12 +12,14 @@ without quotes, some words and numbers are not the text that they look like:
   0x1A, 1_000                         are numbers (26, 1000)
   1.10, 2.50, .5                      are floats  (1.1, 2.5, 0.5)
   null, ~                             are nothing
+  08, 09                              are texts   (while 07 is the number 7)
 
 HDS's own writers quote such words (`yaml.safe_dump` writes `'NO'`), so only a file written by
 hand or by another tool has them. This module finds them where a file means a name (a pin label,
-a pin, a connector, cable or wire name, a sidecar key or text field, a text of the block
-diagram), from the YAML nodes of the text, and never where a number is meant (a length, a
-gauge). It changes nothing: the readers read the file as before, so every file that opens
+a pin, a connector, cable or wire name, a part number, a manufacturer or a note of a part, a
+sidecar key or text field, an own field, a text of the block diagram), from the YAML nodes of
+the text, and never where a number is meant (a length, a gauge, a quantity, an own field of the
+kind number). It changes nothing: the readers read the file as before, so every file that opens
 still opens. `harness_words` and `sidecar_words` give the words of a harness and its sidecar
 (the rule `yaml-reads-as`, the Workbench's *Quote them*), `blocks_words` those of a
 `system.blocks.yaml` (`blocks check`); `quoted` writes the same text with each of them in
@@ -26,7 +28,7 @@ quotes, and nothing else changed."""
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -54,6 +56,15 @@ _BUILD = SafeConstructor()
 # 20,000 wires of REQ-PERF-01), else the Python one
 _LOADER: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 _WHOLE = re.compile(r"[-+]?[0-9][0-9_]*")  # what WireViz reads as a whole number in a connection
+# a pin written with a leading zero that is no octal number (08, 09, 0019): YAML 1.1 reads it as
+# the text '08', while 07 is the number 7, so a connection to the pin 8 finds no pin (CHKF-03)
+_ZERO_TEXT = re.compile(r"0[0-9]*[89][0-9]*")
+# the texts of a part of WireViz (a connector, a cable, one of their additional_components, a
+# line of additional_bom_items) that the BOM lists (CHKF-01): a part number 0123 is 83 there.
+# The numbers of a part (gauge, length, wirecount, qty) and its colours are never judged.
+PART_TEXTS = frozenset(
+    ("pn", "mpn", "spn", "manufacturer", "supplier", "type", "subtype", "notes", "description")
+)
 
 
 @dataclass(frozen=True)
@@ -69,6 +80,7 @@ class MisreadWord:
     start: int  # the index of the word in the text
     end: int  # the index after the word
     number: bool = False  # a pin or a wire: a number is a name there too
+    part: bool = False  # a text of a part (a part number, a note), not a name that a pin uses
 
     @property
     def replacement(self) -> str:
@@ -87,8 +99,10 @@ class MisreadWord:
 
     @property
     def message(self) -> str:
-        """`X1 pinlabels: NO is read as false; write 'NO' (in quotes)`."""
-        return f"{self.place}: {self.written} is read as {self.read}; write {self.fix}"
+        """`X1 pinlabels: NO is read as false; write 'NO' (in quotes)`; `X1 pins: 08 is read as
+        the text '08', while 07 is the number 7; write 8`."""
+        note = ", while 07 is the number 7" if self.read.startswith("the text ") else ""
+        return f"{self.place}: {self.written} is read as {self.read}{note}; write {self.fix}"
 
     @property
     def text(self) -> str:
@@ -122,6 +136,15 @@ def read_as(node: ScalarNode) -> str | None:
     return None  # a date reads as the same digits; binary or merge keys are no names
 
 
+def zero_text(node: ScalarNode) -> str | None:
+    """What YAML reads for the plain scalar `node` of a pin when it writes a whole number with a
+    leading zero that is no octal number (`08`, `09`): the text, while `07` is the number 7;
+    None for any other scalar."""
+    if node.style or node.tag != f"{_TAG}str" or not _ZERO_TEXT.fullmatch(node.value):
+        return None
+    return f"the text '{node.value}'"
+
+
 class _Finder:
     """Collects the misread words of one text."""
 
@@ -129,10 +152,22 @@ class _Finder:
         self.name = name
         self.found: dict[int, MisreadWord] = {}  # by the index of the word: an alias once
 
-    def judge(self, node: Node | None, place: str, number: bool = False) -> None:
+    def judge(
+        self,
+        node: Node | None,
+        place: str,
+        number: bool = False,
+        zero: bool = False,
+        part: bool = False,
+    ) -> None:
+        """`node` when YAML reads it as something else than it writes; with `zero` (a pin of a
+        connector, a pin or wire key of the sidecar) a pin such as `08` that is read as a text
+        too (`zero_text`)."""
         if not isinstance(node, ScalarNode):
             return
         read = read_as(node)
+        if read is None and zero:
+            read = zero_text(node)
         if read is None or node.start_mark.index in self.found:
             return
         mark = node.start_mark
@@ -146,15 +181,28 @@ class _Finder:
             mark.index,
             node.end_mark.index,
             number,
+            part,
         )
 
-    def judge_items(self, node: Node | None, place: str, number: bool = False) -> None:
+    def judge_items(
+        self, node: Node | None, place: str, number: bool = False, zero: bool = False
+    ) -> None:
         """Each scalar of the list `node` (a single scalar too), and of the lists in it."""
         if isinstance(node, SequenceNode):
             for item in node.value:
-                self.judge_items(item, place, number)
+                self.judge_items(item, place, number, zero)
         else:
-            self.judge(node, place, number)
+            self.judge(node, place, number, zero)
+
+    def judge_part(self, attrs: Node | None, place: str) -> None:
+        """The texts of the part `attrs` that the BOM lists (`PART_TEXTS`), and those of each
+        of its `additional_components`."""
+        for field, value in _items(attrs):
+            if field.value in PART_TEXTS:
+                self.judge(value, f"{place} {field.value}", part=True)
+            elif field.value == "additional_components" and isinstance(value, SequenceNode):
+                for i, item in enumerate(value.value):
+                    self.judge_part(item, f"{place} additional_components[{i}]")
 
     def words(self) -> tuple[MisreadWord, ...]:
         return tuple(sorted(self.found.values(), key=lambda w: w.start))
@@ -182,8 +230,11 @@ def _section(root: MappingNode, key: str) -> Node | None:
 
 def harness_words(text: str, name: str = "the harness") -> tuple[MisreadWord, ...]:
     """The misread words of the WireViz text `text` (the file `name`) where it means a name:
-    connector and cable names, pin labels, pins and loops of a connector, wire labels of a
-    cable, and the component names, pins and wire numbers of the connection sets."""
+    connector and cable names, pin labels, pins and loops of a connector (`08` too, a text
+    while `07` is a number), wire labels of a cable, the component names, pins and wire
+    numbers of the connection sets, and the texts of each part that the BOM lists (part
+    numbers, manufacturer, supplier, type, notes: `PART_TEXTS`) of a connector, a cable, their
+    additional components and the lines of `additional_bom_items`."""
     root = _root(text)
     if root is None:
         return ()
@@ -192,12 +243,18 @@ def harness_words(text: str, name: str = "the harness") -> tuple[MisreadWord, ..
         f.judge(key, "connectors")
         for field, value in _items(attrs):
             if field.value in ("pins", "pinlabels", "loops"):
-                f.judge_items(value, f"{key.value} {field.value}", field.value != "pinlabels")
+                pin = field.value != "pinlabels"
+                f.judge_items(value, f"{key.value} {field.value}", pin, zero=pin)
+        f.judge_part(attrs, str(key.value))
     for key, attrs in _items(_section(root, "cables")):
         f.judge(key, "cables")
         for field, value in _items(attrs):
             if field.value == "wirelabels":
                 f.judge_items(value, f"{key.value} {field.value}")
+        f.judge_part(attrs, str(key.value))
+    extra = _section(root, "additional_bom_items")
+    for i, line in enumerate(extra.value if isinstance(extra, SequenceNode) else ()):
+        f.judge_part(line, f"additional_bom_items[{i}]")
     sets = _section(root, "connections")
     for i, group in enumerate(sets.value if isinstance(sets, SequenceNode) else ()):
         for entry in group.value if isinstance(group, SequenceNode) else (group,):
@@ -230,11 +287,15 @@ def _text_fields(record: type) -> frozenset[str]:
     return frozenset(out)
 
 
-def sidecar_words(text: str, name: str = "the sidecar") -> tuple[MisreadWord, ...]:
+def sidecar_words(
+    text: str, name: str = "the sidecar", numbers: Collection[str] = ()
+) -> tuple[MisreadWord, ...]:
     """The misread words of the sidecar text `text` (the file `name`): the keys of
     `connectors`, `pins`, `wires` and `accessories` (connector, pin, cable, wire and row names)
-    and the values of the text fields of each record (a part ID, a level, a label). A field
-    that holds a number (a current, a length) is not judged."""
+    and the values of the text fields of each record (a part ID, a level, a label), and the own
+    fields of the harness (`harness.fields`: a serial number 0123 is 83) except those of the
+    kind number, which `numbers` names (`harness_fields` of `config/types.json`). A field that
+    holds a number (a current, a length) is not judged."""
     root = _root(text)
     if root is None:
         return ()
@@ -242,6 +303,10 @@ def sidecar_words(text: str, name: str = "the sidecar") -> tuple[MisreadWord, ..
     for field, value in _items(_section(root, "harness")):
         if field.value in _text_fields(HarnessMeta):
             f.judge(value, f"harness.{field.value}")
+        elif field.value == "fields":
+            for own, v in _items(value):
+                if own.value not in numbers:
+                    f.judge(v, f"harness.fields.{own.value}")
     for section, (record, depth) in _RECORDS.items():
         texts = _text_fields(record)
         level: list[tuple[str, Node]] = [(section, n) for n in [_section(root, section)] if n]
@@ -249,7 +314,8 @@ def sidecar_words(text: str, name: str = "the sidecar") -> tuple[MisreadWord, ..
             below: list[tuple[str, Node]] = []
             for path, node in level:
                 for key, value in _items(node):
-                    f.judge(key, path, path.count(".") == 1)  # a pin, a wire or a row
+                    pin = path.count(".") == 1  # a pin, a wire or a row
+                    f.judge(key, path, pin, zero=pin and section in ("pins", "wires"))
                     below.append((f"{path}.{key.value}", value))
             level = below
         for path, node in level:
@@ -259,11 +325,36 @@ def sidecar_words(text: str, name: str = "the sidecar") -> tuple[MisreadWord, ..
     return f.words()
 
 
-def blocks_words(text: str, name: str = "system.blocks.yaml") -> tuple[MisreadWord, ...]:
+# the names of the own fields of the kind number of a block type or an interface type:
+# (`block` or `interface`, the type) -> the field names (`Types.block_fields`, `.number`)
+NumberFields = Callable[[str, str], Collection[str]]
+
+
+def _own_fields(
+    f: _Finder, attrs: Node, place: str, kind: str, numbers: NumberFields | None
+) -> None:
+    """The values of the own fields (`fields:`) of a block or an interface whose field is not
+    of the kind number (all of them when `numbers` is None)."""
+    kind_of = next((v.value for k, v in _items(attrs) if k.value == "type"), None)
+    skip: Collection[str] = ()
+    if numbers is not None and isinstance(kind_of, str):
+        skip = numbers(kind, kind_of)
+    for field, value in _items(attrs):
+        if field.value == "fields":
+            for own, v in _items(value):
+                if own.value not in skip:
+                    f.judge(v, f"{place}.fields.{own.value}")
+
+
+def blocks_words(
+    text: str, name: str = "system.blocks.yaml", numbers: NumberFields | None = None
+) -> tuple[MisreadWord, ...]:
     """The misread words of the texts of a block diagram file that take a number as text: the
-    notes of a block and a subsystem, the name and the notes of an interface. (A name, an ID or
-    a type that YAML reads as a number or as true or false does not open: its message says to
-    write it in quotes.)"""
+    notes of a block and a subsystem, the name and the notes of an interface, and the values of
+    the own fields of a block or an interface, except a field of the kind number (`numbers`
+    names them by type: a part number 0123 is 83, a power 1.10 is 1.1 as meant). (A name, an
+    ID or a type that YAML reads as a number or as true or false does not open: its message
+    says to write it in quotes.)"""
     root = _root(text)
     if root is None:
         return ()
@@ -273,11 +364,14 @@ def blocks_words(text: str, name: str = "system.blocks.yaml") -> tuple[MisreadWo
             for field, value in _items(attrs):
                 if field.value == "notes":
                     f.judge(value, f"{section}.{key.value}.notes")
+            if section == "blocks":
+                _own_fields(f, attrs, f"blocks.{key.value}", "block", numbers)
     links = _section(root, "interfaces")
     for i, link in enumerate(links.value if isinstance(links, SequenceNode) else ()):
         for field, value in _items(link):
             if field.value in ("name", "notes"):
                 f.judge(value, f"interfaces[{i}].{field.value}")
+        _own_fields(f, link, f"interfaces[{i}]", "interface", numbers)
     return f.words()
 
 

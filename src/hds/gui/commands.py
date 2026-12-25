@@ -480,7 +480,8 @@ class DocStore(QObject):
         assert self._path is not None
         yml, mp = self._files(self._path)
         try:
-            self.yaml_words = file_words(yml, yml.read_bytes().decode("utf-8"), mp)
+            text = yml.read_bytes().decode("utf-8")
+            self.yaml_words = file_words(yml, text, mp, self.types())
         except (OSError, UnicodeDecodeError):
             self.yaml_words = ()
 

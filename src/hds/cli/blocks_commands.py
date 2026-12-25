@@ -39,6 +39,18 @@ def _diagram(folder: Path, config_arg: str | None = None) -> Any:
     return load_blocks(path, project_types(config_dir if config_dir.is_dir() else None))
 
 
+def _number_fields(diagram: Any) -> Any:
+    """The names of the own fields of the kind number of a block type or an interface type of
+    the types of `diagram` (`hds.yaml_words.blocks_words` does not judge them)."""
+    types = diagram.types
+
+    def numbers(kind: str, key: str) -> set[str]:
+        defs = types.block_fields(key) if kind == "block" else types.interface_fields(key)
+        return {f.name for f in defs if f.number}
+
+    return numbers
+
+
 def _library_devices(folder: Path, config_arg: str | None) -> tuple[list[str] | None, str]:
     """The device names of the connector library of the project, and why they are missing
     (None: the library links are not checked)."""
@@ -123,7 +135,8 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     errors = [p for p in problems if p.severity == "error"]
     if args.action == "check":  # and the words that YAML reads as something else (R167)
         text = (folder / FILE_NAME).read_text(encoding="utf-8")
-        problems += [Problem("warning", RULE_ID, FILE_NAME, w.text) for w in blocks_words(text)]
+        words = blocks_words(text, numbers=_number_fields(diagram))
+        problems += [Problem("warning", RULE_ID, FILE_NAME, w.text) for w in words]
         warnings = len(problems) - len(errors)
         library_state = "checked" if library is not None else f"not checked ({why})"
         reqs_state = "checked" if requirements is not None else f"not checked ({why_reqs})"

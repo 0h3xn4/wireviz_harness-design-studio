@@ -17,7 +17,7 @@ from contextlib import redirect_stdout
 from dataclasses import dataclass, fields
 from functools import cached_property
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
@@ -40,6 +40,9 @@ from hds.yaml_words import MisreadWord, harness_words, sidecar_words
 from wireviz import wireviz  # the core engine: parse() and nothing parallel to it
 from wireviz.Harness import Harness
 from wireviz.wv_colors import get_color_hex
+
+if TYPE_CHECKING:
+    from hds.vocabulary import Types
 
 
 class HarnessError(ValueError):
@@ -442,13 +445,16 @@ def misread_hint(text: str, message: str) -> str:
     words = [
         w
         for w in harness_words(text)
-        if re.search(rf"(?<![\w.-]){re.escape(w.place.split(' ')[0])}(?![\w-])", message)
+        if not w.part  # a part number or a note is no name that a connection uses
+        and re.search(rf"(?<![\w.-]){re.escape(w.place.split(' ')[0])}(?![\w-])", message)
     ]
     if not words:
         return ""
     said = ", ".join(f"{w.written} in {w.place} as {w.read}" for w in words)
     bools = any(w.read in ("true", "false") for w in words)
     note = " (true is 1 and false is 0 to WireViz)" if bools else ""
+    if any(w.read.startswith("the text ") for w in words):
+        note += " (while 07 is the number 7)"
     more = ", and the others alike" if len(words) > 1 else ""
     return f" YAML reads {said}{note}. Write {words[0].fix}{more}."
 
@@ -833,19 +839,24 @@ def load_harness(
         path,
         mp if mp.is_file() else None,
         wireviz_warnings=warnings,
-        yaml_words=file_words(path, text, mp),
+        yaml_words=file_words(path, text, mp, config.types),
     )
 
 
-def file_words(path: Path, text: str, meta_path: Path | None) -> tuple[MisreadWord, ...]:
+def file_words(
+    path: Path, text: str, meta_path: Path | None, types: Types | None = None
+) -> tuple[MisreadWord, ...]:
     """The words of the harness `path` (whose text is `text`) and of its sidecar `meta_path`
-    that YAML reads as something else (`hds.yaml_words`). A sidecar that cannot be read gives
-    none: its reader says why."""
+    that YAML reads as something else (`hds.yaml_words`); an own field of the harness of the
+    kind number in `types` is not judged. A sidecar that cannot be read gives none: its reader
+    says why."""
+    numbers = {f.name for f in (types.harness_fields if types else ()) if f.number}
     words = harness_words(text, path.name)
     if meta_path is not None and meta_path.is_file():
         try:
             # as read_utf8 reads it: the places of the words are in the text with its line ends
-            words += sidecar_words(meta_path.read_bytes().decode("utf-8"), meta_path.name)
+            mtext = meta_path.read_bytes().decode("utf-8")
+            words += sidecar_words(mtext, meta_path.name, numbers)
         except (OSError, UnicodeDecodeError):
             pass
     return words
