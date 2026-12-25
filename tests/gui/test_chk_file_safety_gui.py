@@ -23,6 +23,7 @@ from hds.blocks import FILE_NAME, load_blocks
 from hds.files import LockInfo, backup_path
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
+from hds.gui.block_editor_base import read_only_text
 from hds.gui.main_window import MainWindow
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,7 +70,7 @@ def test_a_write_protected_diagram_opens_read_only_and_asks(folder: Path, qtbot:
     assert window.counts.text().startswith(S.SYS_STATE_READ_ONLY)
     assert window.add_block("flight") is None and not window.save()
     assert path.read_bytes() == before and not backup_path(path).exists()
-    assert window.read_only_text() == S.SYS_PROTECTED.format(name=FILE_NAME)
+    assert read_only_text(window) == S.SYS_PROTECTED.format(name=FILE_NAME)
     # Make writable: one click, then the diagram is edited as any other
     window.edit_anyway_button.click()
     assert not window.read_only and window.lock_row.isHidden()

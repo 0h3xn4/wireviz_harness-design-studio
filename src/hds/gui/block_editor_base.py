@@ -766,17 +766,10 @@ class EditorBase(QWidget):
             S.BLK_ACTIONS["link_selected"][1] if editing and two else self.link_selected_why()
         )
 
-    def read_only_text(self) -> str:
-        """Why the diagram is read-only here: the file is write-protected or its folder takes no
-        file (CHK-B01), or another Workbench has it open."""
-        if self.protected is not None:
-            return self.protected
-        return S.SYS_READ_ONLY.format(holder=self.holder or "-")
-
     def link_selected_why(self) -> str:
         """Why Link selected blocks (R86) does nothing now: what to select."""
         if self.read_only:
-            return self.read_only_text()
+            return read_only_text(self)
         return S.BLK_LINK_SELECTED_WHY.format(selected=selected_words(self.canvas.selected))
 
     def _selection(self) -> None:
@@ -1241,3 +1234,11 @@ class EditorBase(QWidget):
     def point(self, x: float, y: float) -> QPointF:
         """The point of the view for the point (x, y) of the file (for tests)."""
         return QPointF(self.canvas.mapFromScene(QPointF(x, y)))
+
+
+def read_only_text(editor: EditorBase) -> str:
+    """Why the diagram is read-only here: the file is write-protected or its folder takes no
+    file (CHK-B01), or another Workbench has it open."""
+    if editor.protected is not None:
+        return editor.protected
+    return S.SYS_READ_ONLY.format(holder=editor.holder or "-")

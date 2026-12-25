@@ -50,7 +50,7 @@ from hds.blocks import BLOCK_TYPES, Diagram
 from hds.files import disk_message
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.block_editor_base import STEM, TieStep
+from hds.gui.block_editor_base import STEM, TieStep, read_only_text
 from hds.gui.block_file_commands import DiagramFileCommands
 from hds.gui.block_highlight import (
     CHANGED,
@@ -1048,7 +1048,7 @@ class EditorActions(DiagramFileCommands):
         """Tie by id…: write `harness.implements` into the sidecars of the harnesses that the
         diagram ties by name only, after the list (one undo step). False: nothing written."""
         if self.read_only:
-            self.show_message(self.read_only_text())
+            self.show_message(read_only_text(self))
             return False
         self.check_text()  # the files can have changed since the Check window was filled
         offer = self.ties

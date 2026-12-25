@@ -23,7 +23,7 @@ from hds.block_verify import short
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_dialogs import PortDialog
-from hds.gui.block_editor_base import PortStep
+from hds.gui.block_editor_base import PortStep, read_only_text
 from hds.gui.block_harness_commands import HarnessCommands
 from hds.gui.carry_dialog import files_text
 from hds.gui.dialogs import MessageBox
@@ -120,7 +120,7 @@ class PortCommands(HarnessCommands):
         a copy then keeps the ports, HF2-09). `plan`: the sidecars that follow (a port rename).
         None: nothing changed (the status bar tells why)."""
         if self.read_only:
-            self.show_message(self.read_only_text())
+            self.show_message(read_only_text(self))
             return None
         folder = self.ensure_library()
         if folder is None:
