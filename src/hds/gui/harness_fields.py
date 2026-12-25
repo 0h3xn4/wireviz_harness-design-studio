@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (
 
 from hds import types_edit
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import name_controls, refill_rows
 from hds.gui.block_fields import FieldForm, FieldRows
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, note_label
 from hds.gui.theme import current_theme, mark
@@ -187,7 +187,7 @@ class HarnessFieldsDialog(Dialog):
 
     def fill(self, select: str | None = None) -> None:
         defs = self.fields()
-        self.table.setRowCount(len(defs))
+        refill_rows(self.table, len(defs))  # not read from the fill before (A11Y3-03)
         for r, f in enumerate(defs):
             kind = S.FIELD_KIND_NUMBER if f.number else S.FIELD_KIND_TEXT
             kinds = ", ".join(f.kinds) if f.kinds else S.HFIELD_ALL_KINDS

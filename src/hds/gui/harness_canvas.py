@@ -77,6 +77,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
+from hds.gui.a11y import status_hushed
 from hds.gui.commands import (
     DocStore,
     apply_pigtail_colours,
@@ -485,12 +486,15 @@ class HarnessCanvas(CanvasSync):
             super().focusNextPrevChild(not back)
             return None
         cid, side = stops[index]
+        place = S.HKEY_SIDES[side] if side is not None else S.HKEY_NOT_WIRED
+        line = S.HKEY_WALKED.format(name=cid, at=index + 1, of=len(order), side=place)
+        # one sentence per step: the canvas description is the walk's line, and the status bar
+        # shows it without saying it again; the line came late, after the next Tab (A11Y3-07)
+        self.walk_said = ((conn_id(cid),), line)
         self.store.select([conn_id(cid)])
         self.reveal([conn_id(cid)])
-        place = S.HKEY_SIDES[side] if side is not None else S.HKEY_NOT_WIRED
-        self.store.message.emit(
-            S.HKEY_WALKED.format(name=cid, at=index + 1, of=len(order), side=place)
-        )
+        with status_hushed():
+            self.store.message.emit(line)
         return cid
 
     def _nudge_key(self, event: QKeyEvent) -> bool:

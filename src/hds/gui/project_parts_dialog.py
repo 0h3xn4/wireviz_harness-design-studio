@@ -46,7 +46,7 @@ from hds.config import ConfigError, reviewed_parts
 from hds.connection_list import ProjectError, load_views
 from hds.drc.parts import is_generic
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import name_controls, refill_rows
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import (
     Dialog,
@@ -191,7 +191,7 @@ class ProjectPartsDialog(Dialog):
         except (ConfigError, OSError):
             self.catalogue = {}
         self.file_label.setText(S.PPARTS_FOLDER.format(folder=folder, summary=self.parts.summary()))
-        self.table.setRowCount(len(self.parts.rows))
+        refill_rows(self.table, len(self.parts.rows))  # not read from the fill before (A11Y3-03)
         for n, row in enumerate(self.parts.rows):
             cells = (
                 row.part,

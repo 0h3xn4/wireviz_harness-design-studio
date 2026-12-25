@@ -603,7 +603,7 @@ class EditorActions(DiagramFileCommands):
             return None
         faint = self.highlight_faint()
         if faint is not None and highlighted is None and path is None:
-            highlighted = self.ask_highlighted_picture(faint.name)
+            highlighted = self.ask_highlighted_picture(faint.name, empty=not faint.keys)
             if highlighted is None:
                 return None
         if not highlighted:
@@ -628,18 +628,20 @@ class EditorActions(DiagramFileCommands):
             return ""
         return highlight_slug(hl, (self.model() or None) if hl.kind == NOT_BUILT else None)
 
-    def ask_highlighted_picture(self, what: str) -> bool | None:
+    def ask_highlighted_picture(self, what: str, empty: bool = False) -> bool | None:
         """Export picture… with a highlight on (R140): True for the highlighted picture (the
         default button, as the canvas shows it), False for the whole diagram, None for
-        Cancel."""
+        Cancel. `empty`: the highlight holds nothing (not built yet with every link built): the
+        question says so and the whole diagram is the default, so that Enter does not write a
+        faint picture of nothing (A11Y3-16)."""
         box = MessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.BLK_EXPORT_WHICH_TITLE)
-        box.setText(S.BLK_EXPORT_WHICH.format(what=what))
+        box.setText((S.BLK_EXPORT_WHICH_EMPTY if empty else S.BLK_EXPORT_WHICH).format(what=what))
         lit_one = box.addButton(S.BLK_EXPORT_HIGHLIGHTED, QMessageBox.ButtonRole.AcceptRole)
         whole = box.addButton(S.BLK_EXPORT_WHOLE, QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
-        box.setDefaultButton(lit_one)
+        box.setDefaultButton(whole if empty else lit_one)
         name_controls(box)
         box.exec()
         clicked = box.clickedButton()
@@ -681,7 +683,7 @@ class EditorActions(DiagramFileCommands):
             return None
         faint = self.highlight_faint(name)
         if faint is not None and highlighted is None and path is None:
-            highlighted = self.ask_highlighted_picture(faint.name)
+            highlighted = self.ask_highlighted_picture(faint.name, empty=not faint.keys)
             if highlighted is None:
                 return None
         if not highlighted:
