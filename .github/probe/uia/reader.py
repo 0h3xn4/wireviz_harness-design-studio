@@ -127,6 +127,29 @@ def mine(sender):
         return False
 
 
+CHAINS = os.environ.get("A11Y_CHAINS") == "1"
+
+
+def chain(e):
+    """The ancestors of `e` up to the desktop: control type, name, runtime id."""
+    out, walker = [], uia.RawViewWalker
+    try:
+        p = walker.GetParentElement(e)
+        while p and len(out) < 14:
+            ct = _v(p, P["ctype"])
+            try:
+                rid = ".".join(str(x) for x in p.GetRuntimeId())
+            except Exception:
+                rid = "?"
+            out.append(f"{CT.get(ct, ct)}:{short(_v(p, P['name']), 40)}#{rid}")
+            if ct == 50033 and _v(p, P["pid"]) != CHILD_PID[0]:
+                break
+            p = walker.GetParentElement(p)
+    except Exception as exc:
+        out.append(f"<{type(exc).__name__}>")
+    return " < ".join(out)
+
+
 class FocusH(comtypes.COMObject):
     _com_interfaces_ = [U.IUIAutomationFocusChangedEventHandler]
 
@@ -134,6 +157,8 @@ class FocusH(comtypes.COMObject):
         try:
             if mine(sender):
                 log("FOCUS  " + describe(sender))
+                if CHAINS:
+                    log("CHAIN  " + chain(sender))
         except Exception:
             log("FOCUS  <error> " + traceback.format_exc(limit=1).replace("\n", " "))
 

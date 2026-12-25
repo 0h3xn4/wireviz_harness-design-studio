@@ -15,12 +15,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
+        os: [windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
       QT_QPA_PLATFORM: windows
       PYTHONUTF8: "1"
+      # run 3: plain Qt controls and the dialog focus chains
+      SCENARIOS: "w7_plain w5_dialogs"
+      ITEMS: "Connect pins…|Export…|Add connector|Connector library…|Export project…"
+      A11Y_CHAINS: "1"
     defaults:
       run:
         shell: pwsh
@@ -43,7 +47,7 @@ jobs:
       - name: Probe
         run: |
           $out = "$env:RUNNER_TEMP\uia"
-          foreach ($s in "w0_start", "w1_menus", "w2_system", "w3_harness", "w4_find", "w5_dialogs", "w6_controls") {
+          foreach ($s in $env:SCENARIOS.Split(" ")) {
             "=== $s"
             python .github/probe/uia/reader.py ".github/probe/uia/$s.py" "$out\$s"
             "reader exit $LASTEXITCODE"
@@ -68,6 +72,10 @@ jobs:
     env:
       QT_QPA_PLATFORM: windows
       PYTHONUTF8: "1"
+      # run 3: plain Qt controls and the dialog focus chains
+      SCENARIOS: "w7_plain w5_dialogs"
+      ITEMS: "Connect pins…|Export…|Add connector|Connector library…|Export project…"
+      A11Y_CHAINS: "1"
     defaults:
       run:
         shell: pwsh
@@ -112,7 +120,7 @@ jobs:
           [speech]
           	synth = silence
           "@ | Set-Content "$cfg\nvda.ini" -Encoding utf8
-          foreach ($s in "w0_start", "w1_menus", "w2_system", "w3_harness", "w4_find", "w5_dialogs", "w6_controls") {
+          foreach ($s in $env:SCENARIOS.Split(" ")) {
             "=== $s"
             $log = "$out\$s-nvda.log"
             Start-Process $nvda -ArgumentList "-m", "--log-level=12", "--log-file=$log", "-c", $cfg
