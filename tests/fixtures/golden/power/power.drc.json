@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 5,
     "waived": 0,
-    "not_checked": 33
+    "not_checked": 34
   },
   "findings": [
     {
@@ -169,6 +169,11 @@
       "rule_id": "box-connector-unknown",
       "requirement": "",
       "reason": "No connector names a device it mates (sidecar mates_device)"
+    },
+    {
+      "rule_id": "interface-shield-missing",
+      "requirement": "",
+      "reason": "Its folder has no block diagram system.blocks.yaml: no link asks for a shield"
     },
     {
       "rule_id": "part-generic",
@@ -409,6 +414,11 @@
     },
     {
       "rule_id": "box-connector-unknown",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "interface-shield-missing",
       "requirement": "",
       "status": "not_checked"
     },

@@ -49,10 +49,31 @@ diagram of the folder (an EGSE, GSE or facility block) is not counted either. Th
 is read from its view (the edits not saved yet count), the other harnesses from their sidecars,
 with the connectors that their `.yml` still has. No pin, wire or value is judged (rule 5).
 `hds.block_verify` gives the same warning, once for each box connector, in `blocks verify` and
-the System tab Check (`shared_boxes`)."""
+the System tab Check (`shared_boxes`).
+
+`interface-shield-missing` (roadmap R145): an interface type of `config/types.json` may say the
+shield that every link of the type must have (`shield`, `hds.vocabulary`). For each link of such
+a type that the harness builds, the rule looks at the wires of the harness that join the two
+blocks (the nets, through splices, between the connectors that mate each block and carry the
+interface: those with its name, else those that carry no other planned interface of the block;
+a connector to another harness, `mates_harness`, stands for the far block of a chain):
+
+- `overall`: each cable that carries such a wire has a shield (WireViz `shield`); one warning
+  for each cable without one;
+- `pairs`: the link has twisted groups (sidecar `twisted_group`), and each of them runs in a
+  cable with a shield; one warning for each cable of a group without a shield, and one on the
+  interface when no wire of the link is twisted. WireViz has no shield per pair inside a cable,
+  so a team that wants each pair shielded on its own draws each pair as a cable of its own.
+  Wires outside a group (a ground) are not judged.
+
+The harness builds a link when its sidecar names the interface id (`harness.implements`), or,
+without that list, when a connector at one of the two blocks has the name of the interface. A
+type without `shield` is not checked, and no type ships with one (rule 5): the team says what it
+needs. The rule never changes the harness."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -60,11 +81,12 @@ from typing import Generic, TypeVar
 
 import yaml
 
-from hds.adapter import HarnessView, load_harness
+from hds.adapter import HarnessView, WireView, load_harness
 from hds.blocks import (
     FILE_NAME,
     BlocksError,
     Diagram,
+    Interface,
     blocks_from_text,
     blocks_path,
     project_types,
@@ -690,6 +712,131 @@ def _box_connector_unknown(ctx: Ctx, out: Out) -> None:
             out.hit(cid, f"{cid} mates {device} {box}, but {text}.")
 
 
+# ---- interface-shield-missing (roadmap R145) ----------------------------------------------------
+SHIELD_RULE_ID = "interface-shield-missing"
+_IGNORED = re.compile(r"[\s_-]+")
+
+
+def same_name(a: str | None, b: str | None) -> bool:
+    """True when two interface names are the same name (without case, spaces, `-` and `_`)."""
+    if not a or not b:
+        return False
+    return _IGNORED.sub("", a).casefold() == _IGNORED.sub("", b).casefold()
+
+
+def _carrying(ctx: Ctx, diagram: Diagram, i: Interface, block: str) -> set[str]:
+    """The connectors of the harness that mate `block` for the link `i`: those with the name of
+    `i`, else those that carry no other planned interface of the block (as `blocks verify`)."""
+    mates = [c for c in ctx.connectors.values() if c.meta.mates_device == block]
+    named = {c.id for c in mates if same_name(c.meta.interface, i.name)}
+    if named:
+        return named
+    others = [o for o in diagram.interfaces if o.id != i.id and block in o.ends]
+    return {c.id for c in mates if not any(same_name(o.name, c.meta.interface) for o in others)}
+
+
+def link_wires(ctx: Ctx, diagram: Diagram, i: Interface) -> list[WireView]:
+    """The wires of the harness that join the two blocks of the link `i` (shields left out):
+    the nets that reach a connector of each block that carries it, or one of them and a
+    connector to another harness (`mates_harness`: the chain goes on there)."""
+    a, b = (_carrying(ctx, diagram, i, block) for block in i.ends)
+    inline = {c.id for c in ctx.connectors.values() if c.meta.mates_harness}
+    by_id = {w.id: w for w in ctx.conductors()}
+    out: list[WireView] = []
+    for net in ctx.nets():
+        at = {cid for cid, _ in net.ends}
+        if (at & a and at & b) or (at & (a | b) and at & inline):
+            out += [by_id[w] for w in net.wires if w in by_id]
+    return out
+
+
+def built_links(ctx: Ctx, diagram: Diagram) -> list[Interface]:
+    """The links of `diagram` that the harness builds: the ids its sidecar names
+    (`harness.implements`), else the links whose name a connector at one of its blocks has."""
+    ids = ctx.view.meta.harness.implements
+    if ids:
+        return [i for iid in ids if (i := diagram.interface(iid)) is not None]
+    return [
+        i
+        for i in diagram.interfaces
+        if any(
+            c.meta.mates_device in i.ends and same_name(c.meta.interface, i.name)
+            for c in ctx.connectors.values()
+        )
+    ]
+
+
+SHIELD_WORDS = {"overall": "an overall shield", "pairs": "shielded twisted pairs"}
+
+
+def _shield_problems(
+    ctx: Ctx, i: Interface, shield: str, wires: Sequence[WireView]
+) -> tuple[dict[str, list[str]], str | None]:
+    """The cables of `wires` without the shield that `shield` asks for (cable -> its wires) and,
+    for `pairs`, the problem of a link without a twisted group."""
+    if shield == "pairs":
+        wires = [w for w in wires if w.meta.twisted_group]
+        if not wires:
+            return {}, "no wire of it in this harness is in a twisted group (twisted_group)"
+    bad: dict[str, list[str]] = {}
+    for w in wires:
+        cable = ctx.cables.get(w.cable)
+        if cable is not None and not cable.shield:
+            bad.setdefault(w.cable, []).append(w.id)
+    return bad, None
+
+
+def _shield_diagram(ctx: Ctx, out: Out) -> Diagram | None:
+    """The block diagram of the folder of the harness with the types of the project; None (and
+    why, as a skip) when it is not known or no interface type asks for a shield."""
+    view = ctx.view
+    if view.path is None:
+        out.skip("The harness is not saved: the block diagram of its folder is not known")
+        return None
+    folder = view.path.parent
+    path = blocks_path(folder)
+    if not path.is_file():
+        out.skip(f"Its folder has no block diagram {FILE_NAME}: no link asks for a shield")
+        return None
+    try:
+        types = _types_of(view, folder)
+        diagram = replace(_diagrams(path, BlocksError), types=types)
+    except (OSError, BlocksError) as exc:
+        out.skip(f"The block diagram {FILE_NAME} or the types of the project cannot be read: {exc}")
+        return None
+    if not any(t.shield for t in types.interface_types):
+        out.skip(
+            "No interface type of the project asks for a shield (shield in config/types.json, "
+            "Types of the project: Shield it must have)"
+        )
+        return None
+    return diagram
+
+
+def _interface_shield_missing(ctx: Ctx, out: Out) -> None:
+    diagram = _shield_diagram(ctx, out)
+    if diagram is None:
+        return
+    found: dict[str, list[str]] = {}  # cable -> what it lacks, one text per link
+    for i in built_links(ctx, diagram):
+        shield = diagram.types.interface_shield(i.type)
+        if shield is None:
+            continue
+        wires = link_wires(ctx, diagram, i)
+        if not wires:
+            out.skip(f"{ends_text(diagram, i.id)}: no wire of this harness joins its blocks yet")
+            continue
+        asks = f"{ends_text(diagram, i.id)}, whose interface type {i.type} asks for "
+        asks += SHIELD_WORDS[shield]
+        bad, problem = _shield_problems(ctx, i, shield, wires)
+        if problem is not None:
+            out.hit(i.id, f"The harness builds {asks}, but {problem}.")
+        for cable, ids in bad.items():
+            found.setdefault(cable, []).append(f"{asks} (wires {and_list(ids)})")
+    for cable, texts in found.items():
+        out.hit(cable, f"Cable {cable} has no shield, but it carries {'; and '.join(texts)}.")
+
+
 DIAGRAM_BASIS = (
     "It keeps a harness in step with the block diagram of its project, the plan of the systems "
     "engineer (roadmap R26). The design assessment has no requirement for it."
@@ -705,6 +852,13 @@ UNKNOWN_BASIS = (
     "It finds a box connector typed by hand with a slip (a case slip, an old name after a device "
     "change) at design time, where box-connector-shared and the mate sheets would compare it "
     "with nothing (HF5-06). The design assessment has no requirement for it."
+)
+
+SHIELD_BASIS = (
+    "A team rule: the team says in config/types.json which interface types need a shield "
+    "(roadmap R145), so the shield that the systems engineer plans reaches the harness that "
+    "AIT builds. No standard value is built in; the design assessment has no requirement for "
+    "it."
 )
 
 DIAGRAM_RULES: tuple[Rule, ...] = (
@@ -754,5 +908,21 @@ DIAGRAM_RULES: tuple[Rule, ...] = (
         "add the block or the connector of the device.",
         _box_connector_unknown,
         basis=UNKNOWN_BASIS,
+    ),
+    Rule(
+        SHIELD_RULE_ID,
+        "warning",
+        "Link without the shield of its interface type",
+        (),
+        "The harness builds a link of the block diagram whose interface type asks for a shield "
+        "(shield in config/types.json: overall or pairs), but a cable that carries its wires "
+        "has no shield, or, for pairs, no wire of the link is twisted. The plan of the systems "
+        "engineer then never reaches the harness, and the gap shows at the EMC test.",
+        "Use a shielded cable for the wires of the link (Inspector: cable Shield), twist its "
+        "pairs (twisted_group), or waive the warning with the reason when the link is shielded "
+        "another way (an overall braid of the bundle). The team sets what a type needs in Types "
+        "of the project (Shield it must have).",
+        _interface_shield_missing,
+        basis=SHIELD_BASIS,
     ),
 )

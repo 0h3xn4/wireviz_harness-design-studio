@@ -32,6 +32,7 @@ RULE_IDS = [
     "connector-check-stale", "library-drift", "interface-tie",
     "box-connector-shared",
     "box-connector-unknown",
+    "interface-shield-missing",
     "part-number-missing", "part-generic",
     "level-missing", "wire-colour", "pigtail-colour",
     "plan-ends", "part-unused", "length-missing", "gauge-unit-missing", "wireviz-warning",

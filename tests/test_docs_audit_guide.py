@@ -112,7 +112,7 @@ def test_part_b_gives_what_its_steps_need() -> None:
     pins = _section(part_b, "List the box pins of all harnesses")
     assert "flatsat" in pins and "`harnesses`" in pins and "`PCDU`" in pins
     assert pins.index("flatsat") < pins.index("wires --project harnesses")
-    assert "33 not checked" in _section(part_b, "Check the rules")
+    assert "34 not checked" in _section(part_b, "Check the rules")
 
 
 def test_the_blocks_command_lines_name_the_project_folder() -> None:

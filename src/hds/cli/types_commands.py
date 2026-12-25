@@ -50,7 +50,8 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
             ],
             "interface_types": [
                 {"key": i.key, "name": i.name, "fields": [f.to_dict() for f in i.fields],
-                 "lines": list(i.lines), "shipped": i.shipped, "hidden": i.hidden}
+                 "lines": list(i.lines), "shield": i.shield,
+                 "shipped": i.shipped, "hidden": i.hidden}
                 for i in t.interface_types
             ],
             "harness_kinds": [
@@ -100,7 +101,8 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
     lines.append("Interface types:")
     lines += [
         f"  {i.key}: {i.name}{fields(i.fields)}"
-        f"{'; lines ' + ', '.join(i.lines) if i.lines else ''}{mark(i.shipped, i.hidden)}"
+        f"{'; lines ' + ', '.join(i.lines) if i.lines else ''}"
+        f"{'; shield ' + i.shield if i.shield else ''}{mark(i.shipped, i.hidden)}"
         for i in t.interface_types
     ]
     lines.append("Harness kinds:")
@@ -195,6 +197,22 @@ def _types_lines(config_dir: Path, args: argparse.Namespace) -> Any:
         raise UsageError(f"{args.key}: no interface type of that name (types list shows them).")
     try:
         changed = with_lines(types, args.key, lines_from_text(args.lines))
+    except TypesError as exc:
+        raise UsageError(str(exc)) from None
+    return types_edit.plan_change(config_dir, changed)
+
+
+def _types_shield(config_dir: Path, args: argparse.Namespace) -> Any:
+    """The plan of `types shield KEY overall|pairs|none`: the shield that every link of the
+    interface type must have (R145; the rule interface-shield-missing)."""
+    from hds import types_edit
+    from hds.vocabulary import InterfaceType, TypesError, item, load_types, with_shield
+
+    types = load_types(config_dir if config_dir.is_dir() else None)
+    if not isinstance(item(types, "interface_types", args.key), InterfaceType):
+        raise UsageError(f"{args.key}: no interface type of that name (types list shows them).")
+    try:
+        changed = with_shield(types, args.key, None if args.shield == "none" else args.shield)
     except TypesError as exc:
         raise UsageError(str(exc)) from None
     return types_edit.plan_change(config_dir, changed)
@@ -310,13 +328,13 @@ def _types_new(types: Any, args: argparse.Namespace, pictures: dict[str, bytes])
 
 
 def cmd_types(args: argparse.Namespace) -> int:
-    """`types list|add|rename|remove|picture|lines|code|joint-prefix|kind-alone|field|
+    """`types list|add|rename|remove|picture|lines|shield|code|joint-prefix|kind-alone|field|
     field-rename|field-remove`: the block types, models, interface types, harness kinds and pin
     terminations of a project (`config/types.json`), the lines that a link of an interface type
-    must carry (R71), the joint name prefix (R104 TPL-21), whether the harnesses of a kind take
-    a box connector alone (R141) and the own fields of the block and interface types (R48). A rename
-    or a removal goes through the block diagram, the sidecars and the kind folders of the
-    project folder."""
+    must carry (R71) and the shield it must have (R145), the joint name prefix (R104 TPL-21),
+    whether the harnesses of a kind take a box connector alone (R141) and the own fields of the
+    block and interface types (R48). A rename or a removal goes through the block diagram, the
+    sidecars and the kind folders of the project folder."""
     from dataclasses import replace
 
     from hds import types_edit
@@ -346,6 +364,8 @@ def cmd_types(args: argparse.Namespace) -> int:
         plan = types_edit.plan_change(config_dir, put(types, args.section, new), pictures)
     elif args.action == "lines":
         plan = _types_lines(config_dir, args)
+    elif args.action == "shield":
+        plan = _types_shield(config_dir, args)
     elif args.action == "code":
         plan = _types_code(config_dir, args)
     elif args.action in ("joint-prefix", "splice-prefix"):
@@ -428,6 +448,8 @@ def cmd_standard(args: argparse.Namespace) -> int:
 
 def add_types_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """The command `types` and its actions."""
+    from hds.vocabulary import SHIELDS
+
     p = sub.add_parser(
         "types",
         help="list, add, rename or remove the block types, models, interface types, harness "
@@ -531,6 +553,19 @@ def add_types_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
     q.add_argument("key", help="the interface type (its name in the files)")
     q.add_argument(
         "lines", help="the line names with commas between them, such as 'TX+, TX-, RX+, RX-, GND'"
+    )
+    writing(q)
+    q = acts.add_parser(
+        "shield",
+        help="set the shield that every link of an interface type must have (the rule "
+        "interface-shield-missing warns when a cable of its wires has none); none: not checked",
+    )
+    q.add_argument("key", help="the interface type (its name in the files)")
+    q.add_argument(
+        "shield",
+        choices=(*SHIELDS, "none"),
+        help="overall: each cable of the wires of the link has a shield; pairs: each twisted "
+        "group of the link runs in a shielded cable; none: not checked",
     )
     writing(q)
     q = acts.add_parser(

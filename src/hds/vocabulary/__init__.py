@@ -44,7 +44,11 @@ names and can rename, recolour or hide the shipped ones:
   them (`["TX+", "TX-", "RX+", "RX-", "GND"]`, `["+28V", "RTN"]`). `blocks verify` warns
   (`link-line-missing`) when the harness that builds such a link has no wire for one of them; a
   type without `lines` is not checked. No line is built in, and nothing is written into a harness
-  (rule 1).
+  (rule 1). It may say the `shield` (roadmap R145) that every link of the type must have:
+  `overall` (each cable that carries a wire of the link has a shield) or `pairs` (each twisted
+  group of the link runs in a shielded cable). The rule `interface-shield-missing` warns when a
+  harness that builds such a link has none; no type ships with a shield, so a type without the
+  key is not checked (rule 5).
 - A block type and an interface type may list `fields` (roadmap R48): the own fields that its
   blocks or interfaces carry under `fields:` in `system.blocks.yaml` (part number, supplier,
   power, data rate, whatever the team keeps). Each field has a `name`, an optional `unit` and a
@@ -127,7 +131,11 @@ from hds.vocabulary.base import (
     NAME_PATTERN,
     NAMED_KEYS,
     NUMBER,
+    OVERALL,
+    PAIRS,
     SECTIONS,
+    SHIELD,
+    SHIELDS,
     SHIPPED,
     SHIPPED_BLOCK_TYPES,
     SHIPPED_COLOUR_CODES,
@@ -175,6 +183,7 @@ from hds.vocabulary.edits import (
     with_fields,
     with_harness_fields,
     with_lines,
+    with_shield,
 )
 from hds.vocabulary.reading import (
     check_joint_prefix,
@@ -188,6 +197,7 @@ from hds.vocabulary.reading import (
     read_field,
     read_harness_field,
     read_lines,
+    read_shield,
     types_path,
     with_joint_prefix,
     with_splice_prefix,
@@ -224,7 +234,11 @@ __all__ = [
     "NAME_PATTERN",
     "NUMBER",
     "Named",
+    "OVERALL",
+    "PAIRS",
     "SECTIONS",
+    "SHIELD",
+    "SHIELDS",
     "SHIPPED",
     "SHIPPED_BLOCK_TYPES",
     "SHIPPED_COLOUR_CODES",
@@ -262,6 +276,7 @@ __all__ = [
     "read_field",
     "read_harness_field",
     "read_lines",
+    "read_shield",
     "remove",
     "remove_field",
     "remove_harness_field",
@@ -277,5 +292,6 @@ __all__ = [
     "with_harness_fields",
     "with_joint_prefix",
     "with_lines",
+    "with_shield",
     "with_splice_prefix",
 ]

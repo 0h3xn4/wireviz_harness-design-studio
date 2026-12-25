@@ -3298,6 +3298,17 @@ BLK_CARRIES_TIP: Final = (
     "or starts or ends with it (TC_TX+ for TX+). A wire counts for one line only: +28V_RTN is the "
     "return line, not also +28V."
 )
+# the shield that the type of a link asks for (R145), in the side panel of the link
+BLK_SHIELD: Final = "Shield"
+BLK_SHIELD_TIP: Final = (
+    "The shield that a link of this type must have (Diagram > Types of the project…). The Check "
+    "of each harness that builds the link warns (interface-shield-missing) when a cable of its "
+    "wires has none."
+)
+BLK_SHIELD_TEXT: Final = {
+    "overall": "Overall shield on the cables of its wires (checked in each harness)",
+    "pairs": "Each twisted pair in a shielded cable (checked in each harness)",
+}
 BLK_CARRIES_WAITING: Final = "{lines} (checked when a harness builds the link)"
 BLK_CARRIES_ALL: Final = "{harness}: all {n} found ({lines})"
 BLK_CARRIES_SOME: Final = "{harness}: {found} found; missing {missing}"
@@ -3529,7 +3540,23 @@ TYPES_LINES_TIP: Final = (
     "Check warns when the harness that builds a link has no wire with such a signal name "
     "between the two blocks (TC_TX+ and TX_P count for TX+). Nothing is drawn into a harness."
 )
-TYPES_LINES_COLUMN: Final = "Lines"
+# the column of an interface type shows its lines and the shield it must have (R145)
+TYPES_LINES_COLUMN: Final = "Lines and shield"
+# the shield that every link of an interface type must have (roadmap R145)
+TYPES_SHIELD: Final = "Shield it must have"
+TYPES_SHIELD_NONE: Final = "Not checked"
+# the words of each `shield` value, in the form and in the Lines and shield column
+TYPES_SHIELD_WORDS: Final = {
+    "overall": "Overall shield on its cables",
+    "pairs": "Each twisted pair in a shielded cable",
+}
+TYPES_SHIELD_CELL: Final = {"overall": "overall shield", "pairs": "shielded pairs"}
+TYPES_SHIELD_TIP: Final = (
+    "The shield that every link of this type must have, as your team decides. The Check of a "
+    "harness that builds such a link warns (interface-shield-missing) when a cable of its wires "
+    "has no shield (overall), or when its twisted pairs do not run in a shielded cable (pairs). "
+    "Not checked: no warning. Nothing is drawn into a harness."
+)
 TYPES_BAD_DASHES: Final = (
     "Dashes: give lengths above 0 and at most 50 with spaces between them, such as 6 3."
 )
