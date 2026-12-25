@@ -9,7 +9,7 @@ This page tells how this repository relates to [WireViz](https://github.com/wire
 - One part is not a harness: the system block diagram of a project (`system.blocks.yaml`, see [Block diagram format](BLOCKS_FORMAT.md)). It holds blocks, subsystems and typed interfaces, no connectors, pins or wires, so WireViz cannot hold it. Harness Design Studio has its own small model and drawing for it (`src/hds/blocks/`, `src/hds/block_outputs`). A block diagram never writes wires or pins into a harness; a harness refers to it only through its sidecar (`harness.implements`).
 - A harness is a pure WireViz `.yml` file. Standard `wireviz` can read and render each file that Harness Design Studio writes.
 - The data that WireViz does not hold goes into the sidecar `<harness>.meta.yaml` and the `config/` folder. See [Sidecar and config format](META_FORMAT.md).
-- One install gives two commands: `wireviz` (upstream) and Harness Design Studio. `wireviz --version` shows the WireViz version. `harness-design-studio --version` shows both versions.
+- One install gives the upstream command `wireviz` and the commands of Harness Design Studio: `harness-design-studio` and `harness-design-studio-gui`, with the short names `hds` and `hds-gui`. `wireviz --version` shows the WireViz version. `harness-design-studio --version` shows both versions.
 
 | | WireViz (upstream) | Harness Design Studio |
 | --- | --- | --- |
