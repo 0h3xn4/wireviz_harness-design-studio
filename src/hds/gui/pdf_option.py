@@ -4,7 +4,9 @@
 off by default; the choice is remembered (QSettings `export/pdf`, `export/pdf_paper`). The tick
 *Connection overview (PDF)* of the Export window (R102) is the same row with its own paper
 (`OverviewOption`, `export --overview-pdf --paper`): its paper is remembered
-(`export/overview_paper`), its tick is not, so that an export writes what it wrote before."""
+(`export/overview_paper`), its tick is not, so that an export writes what it wrote before. The
+tick *Label list (.csv)* (R142, `export --labels`, `LabelsOption`) is remembered as the PDF for
+print is (`export/labels`): a bench that prints its labels from the list gets it every time."""
 
 from __future__ import annotations
 
@@ -17,11 +19,13 @@ from hds.gui.recent import settings
 from hds.harness_pdf import DEFAULT_SHEET, SHEETS, SheetResult
 
 if TYPE_CHECKING:
+    from hds.export import ExportResult
     from hds.overview_pdf import OverviewPdf
 
 PDF_KEY = "export/pdf"
 PAPER_KEY = "export/pdf_paper"
 OVERVIEW_PAPER_KEY = "export/overview_paper"
+LABELS_KEY = "export/labels"
 
 
 def _on(value: object) -> bool:
@@ -88,6 +92,34 @@ class OverviewOption(PdfOption):
         )
         self.tick.setObjectName("export_overview_pdf")
         self.paper_box.setObjectName("export_overview_pdf_paper")
+
+
+class LabelsOption(QCheckBox):
+    """The tick *Label list (.csv)* (R142): off until it is ticked once; the choice is
+    remembered at once."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(S.EXPORT_LABELS, parent)
+        self.setObjectName("export_labels")
+        self.setToolTip(S.EXPORT_LABELS_TIP)
+        self.setChecked(_on(settings().value(LABELS_KEY, False)))
+        self.toggled.connect(lambda on: settings().setValue(LABELS_KEY, bool(on)))
+
+    @property
+    def labels(self) -> bool:
+        return self.isChecked()
+
+
+def labels_done_lines(result: ExportResult) -> list[str]:
+    """The lines of the window on the written label list: its file and its count, then the
+    labels it left out (not filled in). Empty without a label list."""
+    labels = result.labels
+    if labels is None or labels.path is None:
+        return []
+    n = len(labels.rows)
+    lines = [S.EXPORT_LABELS_DONE.format(name=labels.path.name, n=n, s="" if n == 1 else "s")]
+    note = labels.note(labels.path.name)
+    return [*lines, note] if note else lines
 
 
 def line_up(*options: PdfOption) -> None:

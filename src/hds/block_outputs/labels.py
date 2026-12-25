@@ -16,6 +16,7 @@ from hds.block_outputs.base import (
     PROBLEM,
     SMALL_SIZE,
     STATE_STYLE,
+    Line,
     Lines,
     LinkStatus,
     Point,
@@ -353,8 +354,39 @@ def _label_shapes(
             colour = str(STATE_STYLE[st.state][0])
         key = item_key("interface", i.id)
         bold = st is not None and st.highlight
+        leader = _leader(pts, (mx, my), wide)
+        if leader is not None:
+            (ax, ay), (bx, by) = leader
+            out.append(
+                Line(((ax + dx, ay + dy), (bx + dx, by + dy)), colour, LEADER_WIDTH, (), key)
+            )
         out.append(Text(mx + dx, my + dy, label, SMALL_SIZE, colour, bold, "middle", PAPER, key))
     return out
+
+
+LEADER_WIDTH = 0.8  # the thin line from a label put off a short line to that line (VIS7-11)
+
+
+def _length(points: Sequence[tuple[float, float]]) -> float:
+    return sum(math.dist(a, b) for a, b in zip(points, points[1:], strict=False))
+
+
+def _leader(
+    points: Sequence[tuple[float, float]], centre: tuple[float, float], width: float
+) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    """The thin line from the label at `centre` (`width` wide) to its line, when the line is
+    shorter than its label and the label had to go off it: "Battery line: W202" of the short
+    link BOB-BATSIM floated above the two blocks, beside the label of another line (VIS7-11).
+    None for a label on or just beside its line, or of a line long enough to hold it."""
+    if len(points) < 2 or _length(points) >= width:
+        return None
+    w, h = width + 6.0, SMALL_SIZE * 1.5
+    foot = _foot(points, centre)
+    left, top = centre[0] - w / 2, centre[1] - h / 2
+    edge = (min(max(foot[0], left), left + w), min(max(foot[1], top), top + h))
+    if math.dist(foot, edge) < h:  # next to its line: no leader needed
+        return None
+    return foot, edge
 
 
 PORT_PAD = (4.0, 2.0)  # between a box connector name in a block and its side, its top or bottom
@@ -390,6 +422,29 @@ def _port_place(block: Box, end: tuple[float, float], width: float) -> tuple[flo
     x = min(max(x, block.x + across + width / 2), right - across - width / 2)
     y = min(max(y, block.y + down + h / 2), bottom - down - h / 2)
     return x, y
+
+
+def _port_places(block: Box, end: tuple[float, float], width: float) -> list[tuple[float, float]]:
+    """The places of the name of a box connector inside its block, nearest first: where the
+    line meets the border (`_port_place`), then moved along that side, a line height at a time,
+    up to two lines each way. The name of a port beside the picture of a block went onto the
+    line instead and hid a short line between two blocks ("J1 OUT" between BOB and BATSIM,
+    VIS7-11)."""
+    x, y = _port_place(block, end, width)
+    step = SMALL_SIZE + 2.0
+    across, down = PORT_PAD
+    left, right = block.x + across + width / 2, block.x + block.width - across - width / 2
+    top, bottom = block.y + down + SMALL_SIZE / 2, block.y + block.height - down - SMALL_SIZE / 2
+    on_side = abs(x - left) < 0.5 or abs(x - right) < 0.5  # a left or right side: move up/down
+    out = [(x, y)]
+    for k in (1, -1, 2, -2):
+        if on_side:
+            moved = (x, min(max(y + k * step, top), bottom))
+        else:
+            moved = (min(max(x + k * (width / 2 + step), left), right), y)
+        if moved not in out:
+            out.append(moved)
+    return out
 
 
 def _line_end_place(
@@ -453,10 +508,21 @@ def _end_shapes(
                 continue
             at_start = math.dist(pts[0], b.centre) <= math.dist(pts[-1], b.centre)
             width = text_width(text, SMALL_SIZE)
-            x, y = _port_place(b, pts[0] if at_start else pts[-1], width)
-            box = _text_box(x, y, width + 4.0, high=1.0)
             fits = width + 2 * PORT_PAD[0] <= b.width
-            if fits and not any(_overlaps(box, other) for other in inside):
+            spot = None
+            if fits:
+                end = pts[0] if at_start else pts[-1]
+                spot = next(
+                    (
+                        (xy, box)
+                        for xy in _port_places(b, end, width)
+                        for box in (_text_box(*xy, width + 4.0, high=1.0),)
+                        if not any(_overlaps(box, other) for other in inside)
+                    ),
+                    None,
+                )
+            if spot is not None:
+                (x, y), box = spot
                 inside.append(box)
                 out.append(
                     Text(x + dx, y + dy, text, SMALL_SIZE, colour, True, "middle", None, key)

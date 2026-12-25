@@ -178,7 +178,7 @@ def test_show_and_the_type_of_a_new_link_are_in_the_diagram_menu(
     last = len(kinds.actions()) - 1
     kinds.actions()[last].trigger()
     assert window.link_type.currentIndex() == last
-    assert kinds.title() == S.BLK_LINK_TYPE and show.title() == S.BLK_SHOW
+    assert kinds.title() == S.BLK_MENU_LINK_TYPE and show.title() == S.BLK_MENU_SHOW
 
 
 # ---- A11Y-15 ------------------------------------------------------------------------------------

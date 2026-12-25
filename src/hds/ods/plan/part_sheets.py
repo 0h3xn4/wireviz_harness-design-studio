@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from decimal import Decimal
 
 from hds.adapter import HarnessView, WireView
@@ -23,6 +24,7 @@ from hds.ods.plan.base import (
     CONTACTS_BAND,
     DOT,
     FAR,
+    FILL,
     GAUGE_BAND,
     HARNESS_KIND,
     MASS_BAND,
@@ -317,19 +319,54 @@ def pinout_body(view: HarnessView) -> Body:
     return body
 
 
-def labels_body(view: HarnessView) -> Body:
+@dataclass(frozen=True)
+class LabelRow:
+    """One row of the sheet Labels: the item (the harness, a connector, a wire), its kind
+    (`harness`, `harness kind`, `connector`, `wire`), the end of a wire (A or B, else empty),
+    where that end is (`J1.3`, `open end`, else empty), the label (`to fill in` when there is
+    none) and the EMC class of a wire (None on the other rows). The label list for a label
+    printer (`hds.ods.plan.labels_list`, R142) is made from the same rows, so the two never
+    disagree."""
+
+    item: str
+    kind: str
+    end: str
+    at: str
+    label: Value
+    emc_class: Value | None = None
+
+
+def label_rows(view: HarnessView) -> list[LabelRow]:
     """A row for the harness and a row for its kind, a row per connector (not a splice), then a
-    row per end of each wire; with the column EMC class when a wire has one."""
-    emc = has_emc_class(view)
-    blank: tuple[Value, ...] = ("",) if emc else ()
-    body: Body = [_cells((view.name, "harness", "", "", _or_fill(view.meta.harness.label), *blank))]
-    body.append(_cells((view.name, HARNESS_KIND, "", "", harness_kind(view), *blank)))
-    for c in _not_splices(view):
-        label = _or_fill(connector_label(view, c))
-        body.append(_cells((c.id, "connector", "", "", label, *blank)))
+    row per end of each wire."""
+    rows = [
+        LabelRow(view.name, "harness", "", "", _or_fill(view.meta.harness.label)),
+        LabelRow(view.name, HARNESS_KIND, "", "", harness_kind(view)),
+    ]
+    rows += [
+        LabelRow(c.id, "connector", "", "", _or_fill(connector_label(view, c)))
+        for c in _not_splices(view)
+    ]
     for w in sorted(view.wires(), key=_wire_key):
         label = _wire_label(w)
-        cls: tuple[Value, ...] = (_or_fill(w.meta.emc_class),) if emc else ()
         for end, cid, pin in (("A", w.from_connector, w.from_pin), ("B", w.to_connector, w.to_pin)):
-            body.append(_cells((w.id, "wire", end, _end_text(cid, pin), label, *cls)))
+            rows.append(LabelRow(w.id, "wire", end, _end_text(cid, pin), label, w.meta.emc_class))
+    return rows
+
+
+def labels_body(view: HarnessView) -> Body:
+    """The rows of `label_rows`; with the column EMC class when a wire has one (`to fill in`
+    for a wire without one, empty on the harness and connector rows). A label that holds
+    `to fill in` in part (`EX-DS09S-BS [W101:OBC:to fill in]`) has the style of a cell to fill
+    in too (HF9-01, decision D4), as the label list leaves it out."""
+    emc = has_emc_class(view)
+    body: Body = []
+    for r in label_rows(view):
+        cls: tuple[Value, ...] = ()
+        if emc:
+            cls = (_or_fill(r.emc_class),) if r.kind == "wire" else ("",)
+        label = _cell(r.label)
+        if isinstance(r.label, str) and TO_FILL in r.label:  # a field of it (HF9-01, D4)
+            label = Cell(r.label, FILL)
+        body.append((*_cells((r.item, r.kind, r.end, r.at)), label, *_cells(cls)))
     return body

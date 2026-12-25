@@ -111,11 +111,30 @@ def part_details(pid: str, rec: dict[str, Any] | None) -> str:
         parts.append(S.PART_GENERIC)
     ratings = rec.get("ratings")
     if isinstance(ratings, dict) and ratings:
-        rated = ", ".join(f"{k} {v}" for k, v in sorted(ratings.items()))
+        rated = ", ".join(rating_text(k, v) for k, v in sorted(ratings.items()))
         parts.append(S.PART_RATINGS.format(ratings=rated))
     else:
         parts.append(S.PART_NO_RATINGS)
     return " ".join(parts)
+
+
+def rating_text(key: str, value: object) -> str:
+    """One rating of a part as a person reads it: `max temp 200 °C` for `max_temp_c: 200.0`,
+    `shield insulated yes` for `true` (VIS7-08). A key that `S.PART_RATING_WORDS` does not name
+    (the team's own) and a value that is not a number or a tick stay as written."""
+    words = S.PART_RATING_WORDS.get(key)
+    if isinstance(value, bool):
+        shown = S.PART_RATING_YES if value else S.PART_RATING_NO
+    elif isinstance(value, float) and value.is_integer():
+        shown = str(int(value))  # 200.0 reads 200
+    else:
+        shown = str(value)
+    if words is None:
+        return f"{key} {shown}"
+    name, unit = words
+    if unit and isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f"{name} {shown} {unit}"
+    return f"{name} {shown}"
 
 
 class NoteLabel(QLabel):

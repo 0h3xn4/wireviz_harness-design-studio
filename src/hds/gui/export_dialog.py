@@ -25,7 +25,15 @@ from hds.gui.dialogs import (
     document_view,
     note_label,
 )
-from hds.gui.pdf_option import OverviewOption, PdfOption, line_up, overview_done_line, pdf_done_line
+from hds.gui.pdf_option import (
+    LabelsOption,
+    OverviewOption,
+    PdfOption,
+    labels_done_lines,
+    line_up,
+    overview_done_line,
+    pdf_done_line,
+)
 from hds.gui.theme import mark
 
 
@@ -49,8 +57,10 @@ class _ExportJob(QRunnable):
         paper: str = "A3",
         force: bool = True,
         overview_paper: str = "A3",
+        labels: bool = False,
     ) -> None:
         super().__init__()
+        self.labels = labels
         self.force = force
         self.overview_paper = overview_paper
         self.relay = relay
@@ -72,6 +82,7 @@ class _ExportJob(QRunnable):
                 pdf=self.pdf,  # the tick PDF for print (R91)
                 paper=self.paper,
                 overview_paper=self.overview_paper,  # the paper beside the overview tick
+                labels=self.labels,  # the tick Label list (.csv), R142
             )
         except Exception as exc:  # shown in the window; the export of the CLI raises the same
             result = exc
@@ -198,7 +209,8 @@ def last_export_elsewhere(store: DocStore, folder: Path | None) -> str:
 class ExportDialog(Dialog):
     """Choose a folder and write the WireViz outputs, the plan (.ods), the rule report and the
     provenance file (`hds.export`, the same as the command line); with the tick Connection
-    overview (PDF) also `<harness>.overview.pdf` (R102, `export --overview-pdf`). The questions
+    overview (PDF) also `<harness>.overview.pdf` (R102, `export --overview-pdf`), with the tick
+    Label list (.csv) also `<harness>.labels.csv` (R142, `export --labels`). The questions
     come first (open rule errors, outputs changed by hand), then the harness is saved and its own
     file is exported into the folder (HF5-01; a harness with no file yet is written into the folder,
     after a question when the folder holds another harness file of that name), then the export
@@ -239,6 +251,9 @@ class ExportDialog(Dialog):
         self.overview_tick = self.overview_option.tick
         self.box.addWidget(self.overview_option)
         line_up(self.pdf_option, self.overview_option)  # the paper boxes in one column (VIS5-14)
+        # the label list for the label printer (R142, `export --labels`): remembered
+        self.labels_option = LabelsOption()
+        self.box.addWidget(self.labels_option)
         self.state = note_label()
         self.box.addWidget(self.state)
         self.folder.edit.textChanged.connect(self.check_folder)
@@ -447,6 +462,7 @@ class ExportDialog(Dialog):
             paper=opt.paper,
             overview_paper=self.overview_option.paper,
             force=keep is None,
+            labels=self.labels_option.labels,
         )
         self._pool.start(job)
         if wait:
@@ -465,6 +481,7 @@ class ExportDialog(Dialog):
         self.folder.setEnabled(not on)
         self.pdf_option.setEnabled(not on)
         self.overview_option.setEnabled(not on)
+        self.labels_option.setEnabled(not on)
         if on:
             self.copy_button.setVisible(False)  # the folder of the export before
             self.setCursor(Qt.CursorShape.BusyCursor)
@@ -541,6 +558,9 @@ class ExportDialog(Dialog):
             lines.append(pdf_done_line(result.sheet))
         if result.overview is not None:
             lines.append(overview_done_line(result.overview))
+        lines += labels_done_lines(result)  # the list and the labels it left out (R142)
+        if result.old_labels:  # printed from, an old list puts old labels on the harness
+            lines.append(result.old_labels)
         lines += result.pdf_notes
         lines += [S.EXPORT_NOT_DONE.format(step=f) for f in result.failed]
         lines += [

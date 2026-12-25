@@ -313,7 +313,8 @@ def test_the_diagram_has_no_window_of_its_own_and_a_diagram_menu(
     assert window.diagram_menu.menuAction().isVisible()
     window.diagram_menu.aboutToShow.emit()
     texts = [a.text() for a in window.diagram_menu.actions() if not a.isSeparator()]
-    assert "Undo" in texts and "New harness…" in texts and "Export picture…" in texts
+    assert "New harness…" in texts and "Export picture…" in texts
+    assert "Undo" not in texts  # the Edit menu holds it and acts on the diagram (VIS7-03)
     # the keys of the Workbench act on the diagram while the System tab shows
     assert window.diagram_editor() is editor
     window.actions_["select_all"].trigger()

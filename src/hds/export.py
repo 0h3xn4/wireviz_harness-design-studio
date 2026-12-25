@@ -10,6 +10,7 @@ same checks (AUD-36).
     render_files(yml, out_dir, formats) # the WireViz outputs only (`render`)
     export_harness(..., pdf=True)       # and the drawing as a PDF for print (R91, `PdfRequest`)
     export_harness(..., overview_pdf=True)  # and the connection overview as a PDF (R102)
+    export_harness(..., labels=True)    # and the label list for a label printer (R142)
     drawing_revision(metadata)          # the revision line on the drawing (AUD-12)
     use_local_dot()                     # the full path of Graphviz `dot` for WireViz (AUD-43)
     wireviz_problem()                   # a WireViz that is not the one next to hds (AUD-68)
@@ -48,7 +49,17 @@ plan is kept as `<stem>.results-<date>.ods`.
 The connection overview (roadmap R102, off by default: `export --overview-pdf`, the tick
 *Connection overview (PDF)*) is `<stem>.overview.pdf`, written by `hds.overview_pdf`; the plan
 names it on its harness sheet. An export without it warns, the same way, when the folder holds
-one of an earlier export."""
+one of an earlier export.
+
+The label list (roadmap R142, off by default: `export --labels`, the tick *Label list (.csv)*) is
+`<stem>.labels.csv`, written by `hds.ods.write_label_list` from the rows of the plan's *Labels*
+sheet, for the software of a label printer. A label that is not filled in is left out of it with
+a warning that names it (also a label that holds `to fill in` in part, HF9-01). An export
+without it warns, the same way, when the folder holds one of an earlier export: printed from, it
+would put old labels on the harness; `export --check` and the project state name such a file
+until it is deleted or written again (`hds.provenance.check_outputs`, HF9-06, decision D3). An
+export without it does not refuse on a list changed by hand, which it does not write (HF9-27):
+the warning says that it was changed by hand."""
 
 from __future__ import annotations
 
@@ -68,7 +79,7 @@ from hds.print_sheet import drawing_revision, with_revision_label
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
     from hds.harness_pdf import SheetResult, TitleFrame
-    from hds.ods import PlanCarry
+    from hds.ods import LabelList, PlanCarry
     from hds.overview_pdf import OverviewPdf
 
 # WireViz output formats that `render` passes on, and the file each one writes
@@ -87,8 +98,10 @@ STEP_PLAN = "harness plan"
 STEP_RULES = "design rules"
 STEP_PROVENANCE = "provenance"
 STEP_OVERVIEW = "connection overview"  # only with `overview_pdf` (roadmap R102)
+STEP_LABELS = "label list"  # only with `labels` (roadmap R142)
 STEPS = (STEP_RENDER, STEP_PLAN, STEP_RULES, STEP_PROVENANCE)
 OVERVIEW_SUFFIX = ".overview.pdf"
+LABELS_SUFFIX = ".labels.csv"  # the label list (R142), `hds.ods.LABEL_LIST_SUFFIX`
 
 PDF_SUFFIX = ".pdf"  # the drawing for print (R91)
 OLD_PDF = (
@@ -99,6 +112,12 @@ OLD_OVERVIEW = (
     "{name} in {folder} is from an earlier export: it does not show this one. Export with the "
     "connection overview (PDF) again, or delete it before the folder is sent."
 )
+OLD_LABELS = (
+    "{name} in {folder} is from an earlier export{by_hand}: its labels may not be those of this "
+    "one. Delete it before labels are printed from it, or export with the label list again; "
+    "until then export --check names it."
+)
+OLD_LABELS_BY_HAND = " and was changed by hand"  # HF9-27: kept, not replaced, not refused on
 
 
 # ---- Graphviz and WireViz -----------------------------------------------------------------------
@@ -375,7 +394,10 @@ PLAN_KEPT_NOTE = (
 #: the end of the result line of a harness whose filled plan stayed as it was while the export
 #: added the connection overview: the kept plan does not name it (HF8-24; FU-03 for the export
 #: of one harness, where it ends the `plan kept:` line)
-KEPT_PLAN_NO_OVERVIEW = "the filled plan was kept as it is and does not name the overview {file}"
+# with the action that the Export window names, and not "kept" twice (HF9-16)
+KEPT_PLAN_NO_OVERVIEW = (
+    "the kept plan does not name the overview {file}: hand the overview to the bench with the plan"
+)
 
 
 def names_overview(plan: Path, file: str) -> bool:
@@ -598,7 +620,10 @@ class ExportResult:
     character its fonts do not hold, an old PDF in the folder. `sub_version`: the version of the
     latest change of the register (R110), which the PDF title frame prints beside the revision;
     None when the register is empty. `overview`: the connection overview PDF
-    (`overview_pdf`, R102), None without it."""
+    (`overview_pdf`, R102), None without it. `labels`: the label list (`labels`, R142), None
+    without it; the labels it leaves out (not filled in) are a warning in `warnings`.
+    `old_labels`: the warning on a label list of an earlier export left in the folder by an export
+    without it (also in `warnings`, HF9-02)."""
 
     folder: Path
     stem: str
@@ -624,6 +649,8 @@ class ExportResult:
     pdf_notes: list[str] = field(default_factory=list)
     sub_version: str | None = None
     overview: OverviewPdf | None = None
+    labels: LabelList | None = None
+    old_labels: str = ""  # the warning on a label list of an earlier export in the folder
     unnamed_overview: str = ""  # the overview PDF written beside a kept plan that does not name it
 
     @property
@@ -678,6 +705,7 @@ def export_harness(
     pdf: bool = False,
     paper: str = "A3",
     overview_paper: str = "A3",
+    labels: bool = False,
 ) -> ExportResult:
     """Export the harness `yml` (with its sidecar `meta`, default next to it, and the config
     folder) into `out_dir`: the WireViz outputs, the harness plan, the rule report and the
@@ -690,7 +718,8 @@ def export_harness(
     `failed`; the others are made. `progress` is called with the name of each step before it
     runs (from the thread of the export). `pdf` also writes `<stem>.pdf` on the sheet `paper`
     (`hds.harness_pdf.SHEETS`, R91), and the overview on the sheet `overview_paper` (one of
-    the same, VIS4-07: `export --overview-pdf --paper`). Raises HarnessError (and the errors of
+    the same, VIS4-07: `export --overview-pdf --paper`). `labels` also writes the label list
+    `<stem>.labels.csv` (R142) after the plan. Raises HarnessError (and the errors of
     the sidecar and the config) when the harness cannot be read."""
     from hds.adapter import load_harness
     from hds.provenance import (
@@ -723,6 +752,9 @@ def export_harness(
     latest = view.meta.latest_change
     result.sub_version = latest.version if latest is not None else None
     changed = modified_outputs(out_dir, stem) if out_dir.is_dir() else []
+    labels_by_hand = f"{stem}{LABELS_SUFFIX}" in changed
+    if not labels:  # not written, so not refused on: the warning names it (HF9-27)
+        changed = [n for n in changed if n != f"{stem}{LABELS_SUFFIX}"]
     # the provenance of the last export: what the change register was then (HF7-01, HF7-04)
     before = read_quietly(provenance_path(out_dir, stem)) if out_dir.is_dir() else None
     carry: PlanCarry | None = None
@@ -844,6 +876,16 @@ def export_harness(
         result.overview = write_overview_pdf([view], path, overview_paper)
         return [result.overview.path]
 
+    def label_list() -> list[Path]:
+        from hds.ods import write_label_list
+
+        path = out_dir / f"{stem}{LABELS_SUFFIX}"
+        result.labels = write_label_list(view, path)
+        note = result.labels.note(path.name)
+        if note:
+            result.warnings.append(note)
+        return [path]
+
     def provenance() -> list[Path]:
         checks = Checks(plan_status, tuple(result.plan_problems), result.rules)
         return [write_provenance(view, out_dir, result.outputs, checks, before)]
@@ -862,6 +904,15 @@ def export_harness(
             if not names_overview(out_dir / f"{stem}.ods", file):
                 result.unnamed_overview = file
     register_check()
+    if labels:
+        step(STEP_LABELS, label_list)
+    elif (out_dir / f"{stem}{LABELS_SUFFIX}").is_file():
+        result.old_labels = OLD_LABELS.format(
+            name=f"{stem}{LABELS_SUFFIX}",
+            folder=out_dir,
+            by_hand=OLD_LABELS_BY_HAND if labels_by_hand else "",
+        )
+        result.warnings.append(result.old_labels)
     step(STEP_RULES, rules)
     step(STEP_PROVENANCE, provenance)
     return result
@@ -871,7 +922,11 @@ __all__ = [
     "DEFAULT_FORMATS",
     "RENDER_FORMATS",
     "NO_REVISION",
+    "OLD_LABELS",
+    "OLD_LABELS_BY_HAND",
     "OLD_OVERVIEW",
+    "LABELS_SUFFIX",
+    "STEP_LABELS",
     "OLD_PDF",
     "OVERVIEW_SUFFIX",
     "PDF_SUFFIX",

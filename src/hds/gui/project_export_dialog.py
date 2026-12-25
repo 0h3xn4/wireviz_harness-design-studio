@@ -4,7 +4,9 @@
 (`hds.project_export`, the same as `export --project`, roadmap R88). The list and the export run
 in a worker thread. The ticks *PDF for print* (R91) and *Connection overview (PDF)* (R121) with
 their papers are those of the Export window; a current harness whose last export did not write a
-ticked PDF is ticked too (`export --project --pdf`, `--overview-pdf` export it as well)."""
+ticked PDF is ticked too (`export --project --pdf`, `--overview-pdf` export it as well). The tick
+*Label list (.csv)* (R142) is that of the Export window too, and ticks a current harness whose
+last export wrote no label list the same way (`export --project --labels`)."""
 
 from __future__ import annotations
 
@@ -40,7 +42,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label
 from hds.gui.icons import icon
-from hds.gui.pdf_option import OverviewOption, PdfOption, line_up
+from hds.gui.pdf_option import LabelsOption, OverviewOption, PdfOption, line_up
 from hds.gui.theme import mark
 from hds.project_export import (
     CURRENT,
@@ -48,6 +50,7 @@ from hds.project_export import (
     ProjectItem,
     ProjectListing,
     export_item,
+    has_labels,
     has_overview,
     has_pdf,
     list_project,
@@ -67,11 +70,13 @@ def _es(n: int) -> str:
 @dataclass(frozen=True)
 class _Listed:
     """The list of the folder and the harnesses whose last export wrote the PDF for print and
-    the connection overview (read from their provenance files in the worker thread too)."""
+    the connection overview, and the label list (read from their provenance files in the worker
+    thread too)."""
 
     listing: ProjectListing
     pdf: frozenset[str]
     overview: frozenset[str]
+    labels: frozenset[str] = frozenset()
 
 
 def read_listing(folder: Path) -> _Listed:
@@ -82,6 +87,7 @@ def read_listing(folder: Path) -> _Listed:
         listing,
         frozenset(i.file for i in ok if has_pdf(i)),
         frozenset(i.file for i in ok if has_overview(i)),
+        frozenset(i.file for i in ok if has_labels(i)),
     )
 
 
@@ -119,9 +125,11 @@ class _ExportJob(QRunnable):
         paper: str = "A3",
         overview_pdf: bool = False,
         overview_paper: str = "A3",
+        labels: bool = False,
     ) -> None:
         super().__init__()
         self.relay, self.listing, self.items, self.force = relay, listing, list(items), force
+        self.labels = labels
         self.pdf, self.paper = pdf, paper
         self.overview_pdf, self.overview_paper = overview_pdf, overview_paper
 
@@ -141,6 +149,7 @@ class _ExportJob(QRunnable):
                         paper=self.paper,
                         overview_pdf=self.overview_pdf,  # the tick Connection overview (R121)
                         overview_paper=self.overview_paper,
+                        labels=self.labels,  # the tick Label list (.csv), R142
                     )
                 )
             result: object = done
@@ -177,6 +186,7 @@ class ProjectExportDialog(Dialog):
         self._summary = ""  # the summary line of the last export, shown above the list again
         self._made_pdf: frozenset[str] = frozenset()  # their last export wrote the PDF for print
         self._made_overview: frozenset[str] = frozenset()  # ... the connection overview
+        self._made_labels: frozenset[str] = frozenset()  # ... the label list (R142)
         self._auto: set[str] = set()  # current harnesses ticked for a PDF they lack (R121)
         # ... of them, the ones the person unticked: they stay unticked when a PDF tick changes,
         # until the list is read again (HF8-23)
@@ -222,8 +232,12 @@ class ProjectExportDialog(Dialog):
         self.overview_option = OverviewOption()
         self.box.addWidget(self.overview_option)
         line_up(self.pdf_option, self.overview_option)  # the paper boxes in one column (VIS5-14)
+        # the label list for the label printer (R142), as in Export: remembered
+        self.labels_option = LabelsOption()
+        self.box.addWidget(self.labels_option)
         self.pdf_option.tick.toggled.connect(lambda _on: self._options_changed())
         self.overview_option.tick.toggled.connect(lambda _on: self._options_changed())
+        self.labels_option.toggled.connect(lambda _on: self._options_changed())
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
         # one line per harness of the last export: it scrolls at a large text size
@@ -428,6 +442,7 @@ class ProjectExportDialog(Dialog):
         self.table.setEnabled(not on)
         self.pdf_option.setEnabled(not on)
         self.overview_option.setEnabled(not on)
+        self.labels_option.setEnabled(not on)
         if on:
             self.setCursor(Qt.CursorShape.BusyCursor)
             self._focus_moved = self.focusWidget()
@@ -479,6 +494,7 @@ class ProjectExportDialog(Dialog):
             return
         result = self.listing = listed.listing
         self._made_pdf, self._made_overview = listed.pdf, listed.overview
+        self._made_labels = listed.labels
         self._unticked = set()  # a new list: the auto ticks are made again
         self._unsaved = self._unsaved_in(result.folder)
         self._fill(result)
@@ -521,7 +537,7 @@ class ProjectExportDialog(Dialog):
     # ---- the ticked PDFs (R121) -----------------------------------------------------------------
     def _lacks(self, item: ProjectItem) -> list[str]:
         """Why a current harness is exported for the ticked PDFs: its last export did not write
-        the PDF for print or the connection overview (empty: it is not)."""
+        the PDF for print, the connection overview or the label list (empty: it is not)."""
         if not item.readable or item.needed or item.file == self._unsaved:
             return []
         why = []
@@ -529,6 +545,8 @@ class ProjectExportDialog(Dialog):
             why.append(S.PEXP_NO_PDF)
         if self.overview_option.pdf and item.file not in self._made_overview:
             why.append(S.PEXP_NO_OVERVIEW)
+        if self.labels_option.labels and item.file not in self._made_labels:
+            why.append(S.PEXP_NO_LABELS)
         return why
 
     def _kept_unnamed(self, item: ProjectItem) -> bool:
@@ -540,15 +558,14 @@ class ProjectExportDialog(Dialog):
         return item.keeps and not item.plan_overview
 
     def _lacks_line(self, items: Sequence[ProjectItem]) -> str:
-        pdf = any(S.PEXP_NO_PDF in self._lacks(i) for i in items)
-        overview = any(S.PEXP_NO_OVERVIEW in self._lacks(i) for i in items)
-        why = (
-            S.PEXP_LACKS_BOTH
-            if pdf and overview
-            else S.PEXP_LACKS_PDF
-            if pdf
-            else S.PEXP_LACKS_OVERVIEW
-        )
+        lacking = {w for i in items for w in self._lacks(i)}
+        whys = (S.PEXP_NO_PDF, S.PEXP_NO_OVERVIEW, S.PEXP_NO_LABELS)
+        missing = [n for n, w in zip(S.PEXP_LACKS_NAMES, whys, strict=True) if w in lacking]
+        # "PDF for print or connection overview", "PDF for print, ... or label list" (R142)
+        what = " or ".join(missing[-2:])
+        if len(missing) > 2:
+            what = f"{missing[0]}, {what}"
+        why = S.PEXP_LACKS_WHAT.format(what=what)
         n = len(items)
         return S.PEXP_LACKS.format(n=n, es=_es(n), are="is" if n == 1 else "are", why=why)
 
@@ -671,7 +688,15 @@ class ProjectExportDialog(Dialog):
         self._set_busy(True)
         opt, ovw = self.pdf_option, self.overview_option
         job = _ExportJob(
-            self._relay, self.listing, items, force, opt.pdf, opt.paper, ovw.pdf, ovw.paper
+            self._relay,
+            self.listing,
+            items,
+            force,
+            opt.pdf,
+            opt.paper,
+            ovw.pdf,
+            ovw.paper,
+            self.labels_option.labels,
         )
         self._pool.start(job)
         if wait:
@@ -710,7 +735,12 @@ class ProjectExportDialog(Dialog):
         summary = listing.summary(everything, unsaved)
         # the counts only above the list; the names are in the summary box (VIS3-05)
         self._summary = listing.summary(everything, unsaved, names=False)
-        self._lines = [d.line(listing.folder) for d in everything]
+        # each harness line, then the warnings on its label list under it (HF9-02)
+        self._lines = [
+            text
+            for d in everything
+            for text in (d.line(listing.folder), *(f"  {n}" for n in d.label_lines()))
+        ]
         if unsaved:
             self._lines.insert(0, S.PEXP_UNSAVED_LINE.format(name=unsaved[0]))
         self.store.message.emit(summary)

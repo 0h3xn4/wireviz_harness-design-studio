@@ -374,7 +374,11 @@ IO: dict[str, tuple[str, str]] = {
     "hds.cli.base": ("The arguments of a command", "The exit codes, text out, checked files"),
     "hds.cli.harness_commands": (
         "A harness file, its sidecar, the config folder",
-        "render, drc, plan, export, config, import-parts, schema, diff, verify: files, text",
+        "render, drc, plan, export, schema, diff, verify: files, text",
+    ),
+    "hds.cli.config_commands": (
+        "A config folder, a profile name, a parts list",
+        "config, import-parts: the config files written or changed, text",
     ),
     "hds.cli.changes_commands": (
         "A harness file, its sidecar change register, a Git revision",
@@ -873,6 +877,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.ods.plan.part_sheets": (
         "`HarnessView`",
         "The rows of Pin matrix, BOM, Budget, Pinout and Labels",
+    ),
+    "hds.ods.plan.labels_list": (
+        "`HarnessView`",
+        "The label list for a label printer (`.labels.csv`) from the rows of Labels",
     ),
     "hds.ods.plan.net_sheets": (
         "`HarnessView`",
