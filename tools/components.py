@@ -307,6 +307,10 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram, the selected items, one change",
         "The diagram with the change on each item it fits, and the items it does not fit",
     ),
+    "hds.block_edit.merging": (
+        "Three texts of the block diagram: as read last, as edited, as on the disk now",
+        "The data of the file with both changes, or the item that both changed (a conflict)",
+    ),
     "hds.block_import": (
         "The block diagram; a list of Export list changed in a spreadsheet (`.ods`, `.csv`)",
         "The diagram after the import and the list of its changes (nothing is written)",

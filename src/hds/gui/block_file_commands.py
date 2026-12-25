@@ -286,8 +286,12 @@ class DiagramFileCommands(PortCommands):
         return True
 
     def save(self) -> bool:
-        """Write the diagram now (every change is written at once anyway)."""
+        """Write the diagram now (every change is written at once anyway). When another program
+        changed the file since this editor read or wrote it, the change made here is put on the
+        file first (`take_disk_changes`), so that the other change is not written over."""
         if self.read_only:
+            return False
+        if self.changed_on_disk() and not self.take_disk_changes():
             return False
         text = dump_blocks(self.diagram)
         try:  # the comment lines at the top of the file stay (CHK-B04)
@@ -304,6 +308,40 @@ class DiagramFileCommands(PortCommands):
         self.stamp = file_stamp(self.path)
         self.disk_text = text
         self._update_head()
+        return True
+
+    def take_disk_changes(self) -> bool:
+        """The file changed on the disk since this editor read or wrote it last (another
+        Workbench after *Edit anyway*, `blocks rename`, a sync tool): put the changes made here
+        on the file as it is now (`hds.block_edit.merged`), show that diagram and start the undo
+        history again, since its steps hold diagrams without the other change (R175, CHKF-11:
+        a save wrote over it, and the blocks of the other person were gone without a word).
+        False when both changed one item in different ways: nothing is written, the change
+        made here stays in the editor as not saved, and the status bar says so. A file that
+        cannot be read now is written over as before (it keeps its .bak)."""
+        try:
+            disk = load_blocks(self.path, self.types)
+        except (OSError, BlocksError):
+            return True
+        theirs = dump_blocks(block_edit.placed(disk))  # as the editor reads it (`reload`)
+        if self.disk_text is None or theirs == self.disk_text:  # only its layout changed
+            return True
+        try:
+            data = block_edit.merged(self.disk_text, dump_blocks(self.diagram), theirs)
+            diagram = block_edit.placed(replace(Diagram.from_dict(data), types=self.types))
+        except (block_edit.MergeConflict, BlocksError, ValueError) as exc:
+            self.save_error = S.SYS_NEWER_ON_DISK.format(item=exc)
+            self.show_message(S.BLK_SAVE_FAILED.format(error=self.save_error))
+            self._update_head()
+            return False
+        selected = list(self.canvas.selected)
+        self.undo_stack.blockSignals(True)
+        self.undo_stack.clear()
+        self.undo_stack.blockSignals(False)
+        self.actions_["undo"].setEnabled(False)
+        self.actions_["redo"].setEnabled(False)
+        self._show(diagram, selected)
+        self.show_message(S.SYS_MERGED)
         return True
 
     def close_editor(self) -> None:

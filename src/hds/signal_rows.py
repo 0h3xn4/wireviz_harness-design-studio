@@ -174,8 +174,27 @@ def find_signal(rows: Sequence[SignalRow], pattern: str) -> list[SignalRow]:
     return [r for r in rows if signal_matches(r, pattern)]
 
 
-def signal_summary(pattern: str, rows: Sequence[SignalRow]) -> str:
-    """`+28V*: 4 wires in 2 harnesses (W101, W102).`, or that no wire carries it."""
+def signal_near(rows: Sequence[SignalRow], pattern: str) -> list[str]:
+    """The signal names of `rows` that contain the text of `pattern` (case ignored, without its
+    `*` and `?`), sorted: what `+28V` may have meant when no name is `+28V` whole."""
+    want = pattern.replace("*", "").replace("?", "").strip().casefold()
+    if not want:
+        return []
+    names = {n for r in rows for n in r.names if want in n.casefold()}
+    return sorted(names, key=natural_key)
+
+
+def signal_summary(pattern: str, rows: Sequence[SignalRow], near: Sequence[str] = ()) -> str:
+    """`+28V*: 4 wires in 2 harnesses (W101, W102).`, or that no wire carries it, with the
+    names `near` that contain the text (`signal_near`) and the pattern to try (CHKF-08)."""
+    if not rows and near:
+        shown = ", ".join(near[:4]) + (", …" if len(near) > 4 else "")
+        n = len(near)
+        return (
+            f"{pattern}: no wire carries exactly this signal; {n} name{'' if n == 1 else 's'} "
+            f"contain{'s' if n == 1 else ''} it ({shown}): try '{pattern.strip()}*' (case is "
+            "ignored; * stands for any text, ? for one character)."
+        )
     if not rows:
         return (
             f"{pattern}: no wire of the folder carries this signal (case is ignored; * stands "
@@ -212,6 +231,7 @@ __all__ = [
     "signal_json",
     "signal_matches",
     "signal_rows",
+    "signal_near",
     "signal_summary",
     "signal_text",
 ]

@@ -24,7 +24,7 @@ import contextlib
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
@@ -39,6 +39,8 @@ from hds.gui.block_editor import BlockEditor
 from hds.gui.block_editor_base import ALL, CutStore
 from hds.gui.theme import mark
 from hds.vocabulary import SHIPPED, Types
+
+READ_ONLY_LOOK_MS = 2000  # how often a read-only diagram looks at its file (CHKF-13)
 
 __all__ = ["ALL", "SystemTab"]
 
@@ -102,7 +104,24 @@ class SystemTab(QWidget):
         notes.addStretch(2)
         self.pages.addWidget(self.note)
         box.addWidget(self.pages, 1)
+        # a diagram shown read-only (another Workbench has it) is read again when that one
+        # writes it, also while this window stays in front (R175, CHKF-13): a cheap look at
+        # the time stamp of the file every READ_ONLY_LOOK_MS
+        self.read_only_look = QTimer(self)
+        self.read_only_look.setInterval(READ_ONLY_LOOK_MS)
+        self.read_only_look.timeout.connect(self.look_read_only)
+        self.read_only_look.start()
         self.set_folder(None)
+
+    def look_read_only(self) -> bool:
+        """Read the diagram again when it is shown read-only and its file changed on the disk.
+        True when it was read again."""
+        editor = self.editor
+        with contextlib.suppress(RuntimeError):  # the tab that Qt is taking down
+            if editor is not None and editor.read_only and editor.path.is_file():
+                if editor.changed_on_disk():
+                    return editor.reload()
+        return False
 
     # ---- what the tab shows ------------------------------------------------------------------
     @property

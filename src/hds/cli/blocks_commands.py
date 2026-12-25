@@ -39,6 +39,18 @@ def _diagram(folder: Path, config_arg: str | None = None) -> Any:
     return load_blocks(path, project_types(config_dir if config_dir.is_dir() else None))
 
 
+def _number_fields(diagram: Any) -> Any:
+    """The names of the own fields of the kind number of a block type or an interface type of
+    the types of `diagram` (`hds.yaml_words.blocks_words` does not judge them)."""
+    types = diagram.types
+
+    def numbers(kind: str, key: str) -> set[str]:
+        defs = types.block_fields(key) if kind == "block" else types.interface_fields(key)
+        return {f.name for f in defs if f.number}
+
+    return numbers
+
+
 def _library_devices(folder: Path, config_arg: str | None) -> tuple[list[str] | None, str]:
     """The device names of the connector library of the project, and why they are missing
     (None: the library links are not checked)."""
@@ -108,7 +120,8 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     errors = [p for p in problems if p.severity == "error"]
     if args.action == "check":  # and the words that YAML reads as something else (R167)
         text = (folder / FILE_NAME).read_text(encoding="utf-8")
-        problems += [Problem("warning", RULE_ID, FILE_NAME, w.text) for w in blocks_words(text)]
+        words = blocks_words(text, numbers=_number_fields(diagram))
+        problems += [Problem("warning", RULE_ID, FILE_NAME, w.text) for w in words]
         warnings = len(problems) - len(errors)
         library_state = "checked" if library is not None else f"not checked ({why})"
         reqs_state = "checked" if requirements is not None else f"not checked ({why_reqs})"
@@ -462,7 +475,27 @@ def _blocks_rename(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
         return OK
     path = blocks_path(folder)
     # the diagram and the sidecars as one step: all of them or, after a failure, none (CHK-B02)
-    return _write_all({path: blocks_text(after, path), **plan.writes})
+    code = _write_all({path: blocks_text(after, path), **plan.writes})
+    if code == OK:
+        _lock_note(folder)
+    return code
+
+
+def _lock_note(folder: Path, harnesses: bool = False) -> None:
+    """Say when a Workbench holds the block diagram of `folder` open (its lock file names it),
+    as `changes` does for a harness (R175, CHKF-12): it reads the new files when it comes to
+    the front, and a save there puts its change on the new file (CHKF-11)."""
+    from hds.blocks import FILE_NAME, blocks_path
+    from hds.files import FileLock
+
+    holder = FileLock(blocks_path(folder)).holder()
+    if holder is None:
+        return
+    what = "the new harnesses" if harnesses else "the new file"
+    _err(
+        f"note: {FILE_NAME} is open in a Workbench ({holder.describe()}); it reads {what} when "
+        "it comes to the front, and a change saved there is put on the new file."
+    )
 
 
 def _write_all(writes: dict[Path, str]) -> int:
@@ -538,6 +571,7 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
         for other in written:
             if other != path:
                 _out(f"wrote {other}")
+        _lock_note(folder)
     return NOT_ALL_READ if result.notes or result.held else OK
 
 
@@ -643,6 +677,8 @@ def _blocks_new_harness(folder: Path, diagram: Any, args: argparse.Namespace) ->
         _out("nothing to make: every link is built" if rows else "no link to make")
     elif args.dry_run:
         _out("dry run: nothing written")
+    else:
+        _lock_note(folder, harnesses=True)
     return OK
 
 

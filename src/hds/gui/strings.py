@@ -451,6 +451,8 @@ GO_TO_PIN_FREE: Final = "free"
 GO_TO_PIN_LIBRARY: Final = "library"  # where a pin that no harness reaches is (its pin list)
 # a wire that carries a signal (R169): `+28V_OBC · W101 (FM) W1:1 · PCDU J2 1 → OBC J1 1`
 GO_TO_SIGNAL: Final = "Signal {row}"
+# said and shown after Enter on a signal row, in place of the Opened line (R175, A11Y-85)
+GO_TO_SIGNAL_SAID: Final = "{signal}: wire {wire} of {harness}, {start} to {end}"
 GO_TO_GONE: Final = "{where} is not in the project folder any more."
 GO_TO_IS_OPEN: Final = "{name} is the open harness."
 GO_TO_SWITCHED: Final = "{shown} The System tab now shows {now} (was {was})."
@@ -834,7 +836,8 @@ QUOTE_TEXT: Final = (
     "harness shows another value than the file means:\n\n{lines}\n\n"
     "Quote them writes the same files with these words in quotes and changes nothing else (the "
     "files before stay as .bak; Edit > Undo takes it back). Not now leaves the files as they "
-    "are; Check lists the words as yaml-reads-as."
+    "are; Check lists the words as yaml-reads-as. A save writes them as the file writes them, "
+    "in quotes, where the harness still has the value read."
 )
 QUOTE_TEXT_READ_ONLY: Final = (
     "{name} writes {n} word(s) without quotes that YAML reads as something else, so the "
@@ -847,6 +850,7 @@ QUOTE_THEM: Final = "&Quote them"
 QUOTED: Final = "Quoted {n} word(s) in {name}; the files before are kept as .bak."
 QUOTE_FAILED: Final = "The words were not quoted: {error}"
 QUOTE_DISK_FAILED: Final = "{error} Nothing was quoted."
+QUOTE_CONFLICT: Final = "{why}. Nothing was changed."
 
 # ---- the Inspector -------------------------------------------------------------------------------
 FIELD_LABELS: Final[dict[str, str]] = {
@@ -1489,10 +1493,14 @@ REPORT_LINE: Final = "{part}: {result}"
 # File > Retest list… (`hds.ods.retest`, roadmap R168)
 RETEST_TITLE: Final = "Retest list"
 RETEST_TEXT: Final = (
-    "Which tests to repeat after a change: the tests of the harness in the editor against the "
-    "plan that people filled in. New and changed tests are to repeat; the unchanged ones keep "
-    "the results written before the change, and nothing is carried over: whether the rework "
-    "disturbed them is for the team to decide. The plan is only read."
+    "Which tests to repeat after a change: the harness in the editor against the plan that "
+    "people filled in."
+)
+# the rest of the intro, said on the plan field (A11Y-84: NVDA read the whole intro on Tab)
+RETEST_PLAN_HELP: Final = (
+    "New and changed tests are to repeat; the unchanged ones keep the results written before "
+    "the change, and nothing is carried over: whether the rework disturbed them is for the team "
+    "to decide. The plan is only read."
 )
 RETEST_PLAN: Final = "Filled-in plan"
 RETEST_PLAN_HINT: Final = "The plan (.ods) with the results written before the change"
@@ -3937,6 +3945,12 @@ DEVPINS_HINT: Final = (
 )
 DEVPINS_OPEN: Final = "Open harness"
 DEVPINS_NONE: Final = "No pin holds all of the words. Clear the filter to see every pin."
+# R175 CHKF-14: a filter that is a connector name of the device lists that connector only
+DEVPINS_SCOPED: Final = (
+    "Only the pins of {connector} ({n} rows). {m} more rows name {connector} elsewhere, for "
+    "example at the far end: type any {connector} to list them too."
+)
+DEVPINS_ANY: Final = "any"  # the first word of a filter that looks in every column
 DEVPINS_NO_HARNESS: Final = (
     "{place} of {device}: no harness reaches it, so there is nothing to open."
 )
@@ -4127,8 +4141,9 @@ SYS_LOCKED: Final = (
 )
 SYS_EDIT_ANYWAY: Final = "Edit anyway"
 SYS_EDIT_ANYWAY_TIP: Final = (
-    "Edit and save the diagram here although another Workbench has it open (the last change "
-    "saved wins)"
+    "Edit here although another Workbench has it open: each change made here is put on the "
+    "file as it is on the disk then, so the changes saved there stay; a change of the same "
+    "block or link there and here is not written here"
 )
 SYS_EDITING_ANYWAY: Final = "Editing the block diagram although another Workbench has it open."
 SYS_READ_ONLY: Final = (
@@ -4154,6 +4169,15 @@ SYS_CANNOT_MAKE_WRITABLE: Final = (
     "The block diagram stays read-only: {error} Ask the owner of the file, or copy the project."
 )
 SYS_RELOADED: Final = "The block diagram changed on disk and was read again."
+# R175 CHKF-11: a save onto a file that another program changed since it was read
+SYS_MERGED: Final = (
+    "The block diagram was changed by another program: your change was put on it and saved. "
+    "Undo starts again from here."
+)
+SYS_NEWER_ON_DISK: Final = (
+    "the block diagram was changed by another program, also at {item}; your change was not "
+    "written over it. Come back to the window to read the file again"
+)
 SYS_DELETED: Final = "Deleted {n} items. Ctrl+Z (Undo) brings them back."
 SYS_DELETE_KEPT: Final = "Nothing deleted."
 SYS_DELETE_BUILT_TITLE: Final = "Delete links that harnesses build?"
