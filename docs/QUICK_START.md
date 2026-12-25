@@ -29,7 +29,7 @@ When the folder has all three, the card says so in one line. The card reads thes
 
 1. Click **Block diagram…** on the start card (`Ctrl+Shift+B`). Choose an empty folder for a new project, or the folder of a project you have. The folder is the project: the block diagram, the harnesses and the config folder go into it.
 2. The **System** tab shows **Create diagram**. Click it. Nothing is written before this click.
-3. Add a device with **Unit** on the toolbar of the diagram (or press `B`, or double-click empty ground). Type its name at the right, for example `OBC`, and tick its models (FM, EM, … or your own): a harness is made for one model, and a link needs a harness for each model that both its devices have. **EGSE**, **GSE** and **Facility** add test equipment such as a bench power supply; they serve every model and have none to tick.
+3. Add a device with **Unit** on the toolbar of the diagram (or press `B`, or double-click empty ground). Type its name at the right, for example `OBC`, and tick its models (FM, EM, … or your own): a harness is made for one model, and a link needs a harness for each model that both its devices have. **EGSE**, **GSE** and **Facility** add test equipment such as a bench power supply; they serve every model, so their model ticks are greyed.
 4. Drag from the edge of one block to another block to add a link. The type of the new link is the one next to **Link** on the toolbar; change it and the name at the right.
 5. Select some blocks and click **Subsystem** to put a frame round them, for example `Avionics`.
 6. Your own block types, interface types and models: **Diagram > Types of the project…**.
@@ -64,4 +64,4 @@ Press `F1` in any window or tab: this manual opens at the part about it. **Help 
 
 Every window works by keyboard alone and with a screen reader: see [Work by keyboard and with a screen reader](GETTING_STARTED.md#work-by-keyboard-and-with-a-screen-reader).
 
-The manual opens no web page. A link to one is copied when you click it; paste it into your web browser. The installer packages hold the same text as PDF documents in their `docs` folder.
+The manual opens no web page. A link to one is copied when you click it; paste it into your web browser. The installer packages hold the same text as PDF documents: the `.deb` in `/usr/share/doc/harness-design-studio/`, the `.tar.gz`, the `.zip` and the Windows setup in the `docs` folder of the program.
