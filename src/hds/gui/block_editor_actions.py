@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds import block_edit
+from hds.block_boundary import boundary_sheets
 from hds.block_highlight import changes_slug, highlight_slug
 from hds.block_import import ListImport, plan_import, read_list
 from hds.block_outputs import (
@@ -53,6 +54,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.block_editor_base import STEM, TieStep, read_only_text
 from hds.gui.block_file_commands import DiagramFileCommands
 from hds.gui.block_highlight import (
+    BOUNDARY,
     CHANGED,
     EMPTY_FIELD,
     HARNESS_KIND,
@@ -304,6 +306,7 @@ class EditorActions(DiagramFileCommands):
             self.actions_[key].setCheckable(True)
         a("highlight_requirement", lambda: self.highlight_requirement()).setCheckable(True)
         a("highlight_changed", lambda: self.highlight_changed()).setCheckable(True)
+        a("highlight_boundary", lambda: self.highlight_boundary()).setCheckable(True)  # R170
         self.highlight_menu = QMenu(S.BLK_MENU_HL, self)
         self.highlight_menu.setObjectName("block_menu_highlight")
         self.highlight_menu.setToolTipsVisible(True)
@@ -457,6 +460,7 @@ class EditorActions(DiagramFileCommands):
             (None, HARNESS_KIND),
             ("highlight_empty_field", EMPTY_FIELD),
             ("highlight_redundant", REDUNDANT),
+            ("highlight_boundary", BOUNDARY),
             ("highlight_requirement", REQUIREMENT),
             ("highlight_changed", CHANGED),
         ):
@@ -839,7 +843,8 @@ class EditorActions(DiagramFileCommands):
         if target.suffix.lower() not in (".ods", ".csv", ".txt", ".json"):
             target = target.with_suffix(".ods")
         try:
-            out = write_list(self.diagram, target)
+            more = boundary_sheets(self.diagram, self.harness_verification())  # R170
+            out = write_list(self.diagram, target, more)
         except OSError as exc:
             self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
             return None

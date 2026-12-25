@@ -330,14 +330,20 @@ def list_csv(diagram: Diagram) -> str:
     return buf.getvalue()
 
 
-def list_ods(diagram: Diagram) -> bytes:
+def list_title(diagram: Diagram) -> str:
+    """The title of the list in the page header of its sheets: `Flatsat: interfaces`."""
+    return f"{diagram.title or 'Block diagram'}: interfaces"
+
+
+def list_ods(diagram: Diagram, more: Sequence[Sheet] = ()) -> bytes:
     """The list as `.ods`: the sheet *Interfaces*, then the sheets of the own fields
-    (`field_sheets`) when the diagram has some."""
-    title = f"{diagram.title or 'Block diagram'}: interfaces"
+    (`field_sheets`) when the diagram has some, then `more` (the sheets *Boundary NAME* of
+    `hds.block_boundary`, R170, which read the harnesses)."""
+    title = list_title(diagram)
     cols = list_columns(diagram)
     widths = (*LIST_WIDTHS, *(FIELD_WIDTH,) * (len(cols) - len(LIST_COLUMNS)))
     first = table_sheet(title, "Interfaces", cols, list_rows(diagram), widths)
-    return tables_ods(title, [first, *field_sheets(diagram, title)])
+    return tables_ods(title, [first, *field_sheets(diagram, title), *more])
 
 
 def list_data(diagram: Diagram) -> dict[str, Any]:
@@ -403,12 +409,13 @@ def list_json(diagram: Diagram) -> str:
     return json.dumps(list_data(diagram), indent=2, ensure_ascii=False) + "\n"
 
 
-def write_list(diagram: Diagram, path: str | Path) -> Path:
-    """Write the list to `path`; its suffix (`.txt`, `.csv`, `.ods`, `.json`) chooses the format."""
+def write_list(diagram: Diagram, path: str | Path, more: Sequence[Sheet] = ()) -> Path:
+    """Write the list to `path`; its suffix (`.txt`, `.csv`, `.ods`, `.json`) chooses the format.
+    `more`: sheets that a `.ods` adds after its own (`list_ods`)."""
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix == ".ods":
-        atomic_write_bytes(path, list_ods(diagram), backup=False)
+        atomic_write_bytes(path, list_ods(diagram, more), backup=False)
     elif suffix in (".txt", ".csv", ".json"):
         text = {".txt": list_text, ".csv": list_csv, ".json": list_json}[suffix](diagram)
         atomic_write(path, text, backup=False)

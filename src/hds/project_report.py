@@ -29,6 +29,9 @@ writes one by one, from the same modules, and adds nothing of its own:
   `config/requirements.csv`;
 - *Planned interfaces* and *Diagram findings*: `blocks verify DIR` (`hds.block_verify`), when the
   folder has its block diagram `system.blocks.yaml` without errors;
+- *Boundary NAME*: one sheet per subsystem that a link crosses, the links with one block inside
+  it and one outside and who builds them (`blocks list DIR --boundary NAME`,
+  `hds.block_boundary`, roadmap R170), with the planned interfaces;
 - *Block fields*, *Interface fields*, *Field sums* and *Link sums*: the own fields of the block
   diagram (roadmap R48, R60), the sheets of `blocks list --export FILE.ods`
   (`hds.block_outputs`), when it has some.
@@ -47,6 +50,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hds.adapter import HarnessView
+from hds.block_boundary import SHEET_PREFIX, boundaries, boundary_summary
 from hds.block_outputs import field_sheets
 from hds.block_verify import Verification, link_lines, verify
 from hds.blocks import FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
@@ -108,6 +112,11 @@ SHEETS = (
     ),
     ("Planned interfaces", f"the interfaces of {FILE_NAME}, done or open per model"),
     ("Diagram findings", f"what does not match between the harnesses and {FILE_NAME}"),
+    (
+        SHEET_PREFIX + "…",
+        "the links with one block inside the subsystem and one outside it (the ICD between the "
+        "teams), with their lines, requirements and harnesses (blocks list --boundary NAME)",
+    ),
     ("Block fields", f"the own fields of each block of {FILE_NAME} (config/types.json)"),
     ("Interface fields", f"the own fields of each interface of {FILE_NAME}"),
     ("Field sums", "the number fields added up per subsystem ('at least' while one is missing)"),
@@ -179,6 +188,9 @@ class ProjectReport:
                 f"models; {len(v.findings)} findings"
             )
             out.append(("Block diagram", text))
+            if self.diagram is not None and self.diagram.subsystems:
+                found = boundaries(self.diagram, self.verification)
+                out.append(("Boundaries", boundary_summary(found)))
         out += [(part, f"not in this report: {why}") for part, why in self.missing]
         return out
 
@@ -212,10 +224,15 @@ class ProjectReport:
                 out.append(
                     table_sheet(title, "Diagram findings", FINDING_COLUMNS, rows, FINDING_WIDTHS)
                 )
+            if self.diagram is not None:  # the ICD of each subsystem (R170)
+                out += [b.sheet(title) for b in boundaries(self.diagram, self.verification)]
         if self.diagram is not None:
             out += field_sheets(self.diagram, title)
         names = {s.name for s in out}
         about = [(f"Sheet {name}", what) for name, what in SHEETS if name in names]
+        for s in out:  # the boundary sheets are named by their subsystem (R170)
+            if s.name.startswith(SHEET_PREFIX):
+                about.append((f"Sheet {s.name}", dict(SHEETS)[SHEET_PREFIX + "…"]))
         report = table_sheet(
             title, "Report", REPORT_COLUMNS, [*self.lines(), *about], REPORT_WIDTHS
         )

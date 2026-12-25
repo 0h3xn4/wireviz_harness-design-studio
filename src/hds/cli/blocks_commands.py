@@ -80,11 +80,6 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     diagram `system.blocks.yaml` of a project. Nothing is written into a harness `.yml`; only a
     rename changes the `mates_device` values of the sidecars that name the block, and
     new-harness writes new harness files (never over a file)."""
-    from hds.block_outputs import (
-        list_json,
-        list_text,
-        write_list,
-    )
     from hds.blocks import FILE_NAME, Problem
     from hds.yaml_words import RULE_ID, blocks_words
 
@@ -97,20 +92,10 @@ def cmd_blocks(args: argparse.Namespace) -> int:
         "rename": _blocks_rename,
         "import-list": _blocks_import_list,
         "new-harness": _blocks_new_harness,
+        "list": _blocks_list,
     }.get(args.action)
     if handler is not None:
         return handler(folder, diagram, args)
-    if args.action == "list":
-        if args.export:
-            if args.json:
-                raise UsageError(
-                    "--json writes to the standard output; the suffix of --export "
-                    "chooses the format of the file."
-                )
-            _out(f"wrote {write_list(diagram, args.export)}")
-        else:
-            sys.stdout.write(list_json(diagram) if args.json else list_text(diagram))
-        return OK
     library: list[str] | None = None
     why = "no block names a library device"
     if diagram.library_links():
@@ -161,6 +146,50 @@ def cmd_blocks(args: argparse.Namespace) -> int:
         _err(f"{FILE_NAME} is not drawn: fix the errors above (blocks check).")
         return FAIL
     return _blocks_drawings(folder, diagram, args)
+
+
+def _blocks_list(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
+    """`blocks list`: the list as text or JSON, or written with `--export` (a `.ods` with the
+    sheets Boundary NAME, R170); `--boundary NAME` lists one boundary."""
+    from hds.block_boundary import folder_sheets
+    from hds.block_outputs import list_json, list_text, write_list
+
+    if args.export and args.json:
+        raise UsageError(
+            "--json writes to the standard output; the suffix of --export "
+            "chooses the format of the file."
+        )
+    if args.boundary is not None:
+        return _blocks_boundary(folder, diagram, args)
+    if args.export:
+        more: list[Any] = []  # a .ods adds the sheets Boundary NAME, with Built by (R170)
+        why = ""
+        if Path(args.export).suffix.lower() == ".ods":
+            more, why = folder_sheets(folder, diagram)
+        if why and more:
+            _out(f"notice: Built by of the sheets Boundary is not known: {why}.")
+        _out(f"wrote {write_list(diagram, args.export, more)}")
+    else:
+        sys.stdout.write(list_json(diagram) if args.json else list_text(diagram))
+    return OK
+
+
+def _blocks_boundary(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
+    """`blocks list --boundary NAME` (roadmap R170): the links across the boundary of the
+    subsystem NAME, with who builds them; a name that is no subsystem gives code 2."""
+    from hds.block_boundary import boundary, folder_verification
+
+    verification, why = folder_verification(folder, diagram)
+    try:
+        found = boundary(diagram, args.boundary, verification, why)
+    except ValueError as exc:
+        raise UsageError(f"--boundary {exc}") from exc
+    if args.export:
+        _out(f"wrote {found.write(args.export)}")
+        _out(found.summary())
+    else:
+        sys.stdout.write(found.json() if args.json else found.text())
+    return OK
 
 
 def _output_is_a_folder(output: str | None) -> None:
@@ -226,7 +255,9 @@ def _highlight_faint(folder: Path, diagram: Any, args: argparse.Namespace) -> tu
         verification = _verification(folder, diagram)
     kinds = kinds_used(verification) if verification is not None else ()
     try:
-        hl = parse_highlight(args.highlight, diagram.types, kinds)
+        hl = parse_highlight(
+            args.highlight, diagram.types, kinds, [s.name for s in diagram.subsystems]
+        )
     except ValueError as exc:
         raise UsageError(f"--highlight {exc}") from exc
     if hl.kind == CHANGED and args.mark_changes is not None:
@@ -692,6 +723,12 @@ def add_blocks_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         "--export", metavar="FILE", help="write the list to a .txt, .csv, .ods or .json file"
     )
     q.add_argument("--json", action="store_true", help="the list as JSON on the standard output")
+    q.add_argument(
+        "--boundary",
+        metavar="NAME",
+        help="list only the links across the boundary of the subsystem NAME (one block inside it, "
+        "at any depth, one outside), with their lines, requirements and harnesses: the ICD",
+    )
     q = acts.add_parser("export", help="draw the block diagram as SVG and PNG (or PDF)")
     q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=folder_help)
     q.add_argument("--svg", action="store_true", help="write system.blocks.svg")
@@ -734,8 +771,9 @@ def add_blocks_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         "and name the highlight under the title, in the PDF title line and in the file names "
         "(system.blocks.highlight-power.svg). WHAT: an interface type of the project (power; "
         "several with commas: power,data; type:KEY for a type whose key is one of the words), "
-        "not-built, field-empty, redundant, req:ID, changed:REV or kind:KIND (the links that "
-        "the harnesses of a harness kind build: kind:Bench; off by default)",
+        "not-built, field-empty, redundant, req:ID, changed:REV, kind:KIND (the links that "
+        "the harnesses of a harness kind build: kind:Bench) or boundary:NAME (the links across "
+        "the boundary of a subsystem; off by default)",
     )
     q.add_argument(
         "--model",

@@ -288,7 +288,7 @@ class BlockEditor(EditorActions):
             )
         ]
         self.canvas.frame_actions = [
-            self.actions_[k] for k in ("fold", "unfold", "export_subsystem")
+            self.actions_[k] for k in ("fold", "unfold", "highlight_boundary", "export_subsystem")
         ]
         self.canvas.unfold_requested.connect(lambda name: self.unfold([name]))
         self.canvas.block_actions = [

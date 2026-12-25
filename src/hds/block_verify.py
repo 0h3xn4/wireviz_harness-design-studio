@@ -1093,6 +1093,17 @@ def _state_text(states: Sequence[ModelState], several: bool) -> str:
     return "; ".join(parts)
 
 
+def built_text(planned: Planned | None) -> str:
+    """Who builds the planned interface, per model, in one cell (the boundary list, R170):
+    `FM W101; EM not built yet`, `W301` for a link to an EGSE, GSE or facility block, `no model
+    in common` when its blocks share no model."""
+    if planned is None:
+        return "not built yet"
+    if not planned.states:
+        return "no model in common"
+    return _state_text(planned.states, True)
+
+
 def link_status(
     result: Verification, model: str | None = None, harness: str | None = None
 ) -> dict[str, LinkStatus]:

@@ -26,6 +26,7 @@ from hds.block_outputs import ChangeMarks, Faint
 from hds.block_verify import Finding
 from hds.gui import strings as S
 from hds.gui.block_highlight import (
+    BOUNDARY,
     CHANGED,
     FROM_HARNESSES,
     HARNESS_KIND,
@@ -62,7 +63,7 @@ def highlight_what(e: EditorBase) -> str:
     hl = e.highlight
     if hl is None:
         return ""
-    if hl.kind in (TYPES, HARNESS_KIND, REQUIREMENT):  # as `blocks export --highlight`
+    if hl.kind in (TYPES, HARNESS_KIND, REQUIREMENT, BOUNDARY):  # as `blocks export`
         return highlight_name(hl, e.types)
     if hl.kind == NOT_BUILT:  # with the model that Show shows (HF9-10), as the CLI
         return S.BLK_HL_NOT_BUILT_SHORT.format(model=e.model() or S.BLK_HL_EVERY_MODEL)
