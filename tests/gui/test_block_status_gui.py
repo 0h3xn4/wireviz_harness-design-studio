@@ -238,6 +238,36 @@ def test_the_head_shows_the_tests_written_of_the_plans(window: MainWindow, proje
     assert "counted, not judged" in blocks.counts.toolTip()  # HF3-06
 
 
+def test_the_head_counts_by_the_team_words_and_follows_plan_json(
+    window: MainWindow, project: Path
+) -> None:
+    """R143: with plan.json result_words the head counts passed, failed and not written; a
+    change of plan.json (Config window or an editor) is followed at the next refresh."""
+    import json
+
+    from hds.adapter import load_harness
+    from hds.ods import write_plan
+
+    assert window.open_file(project / "W003.yml")
+    blocks = _diagram(window)
+    write_plan(load_harness(project / "W003.yml"), project / "W003.ods")
+    window.system.refresh()
+    assert "Test results: 0 of " in blocks.counts.text()
+    config = project / "config"
+    config.mkdir()
+    words = {"passed": ["PASS"], "failed": ["FAIL"]}
+    plan = config / "plan.json"
+    plan.write_text(json.dumps({"placeholder": False, "result_words": words}), "utf-8")
+    assert blocks.harnesses_on_disk_changed()
+    window.system.refresh()
+    text = blocks.counts.text()
+    assert "Test results: 0 passed, 0 failed, " in text and " not written of " in text
+    assert "result_words" in blocks.counts.toolTip()
+    plan.write_text(json.dumps({"placeholder": False}), "utf-8")
+    window.system.refresh()
+    assert "Test results: 0 of " in blocks.counts.text()  # without the words: nothing judged
+
+
 def test_the_head_counts_the_plans_in_the_folder_of_the_last_export(
     window: MainWindow, project: Path
 ) -> None:

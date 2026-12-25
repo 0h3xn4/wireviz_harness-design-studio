@@ -39,10 +39,12 @@ from hds.config.base import (
     _partial_table,
     _plan_notes,
     _positive,
+    _result_words,
     _rule_ids,
     _temperature,
     _text,
     _whole,
+    result_words_problem,
 )
 from hds.config.labels import (
     _day,
@@ -114,6 +116,13 @@ class ValueCheck(NamedTuple):
     check: Callable[[object], bool]
     what: str
     schema: dict[str, Any]
+    # what exactly is wrong with a value that fails the check, or None (R143 result_words)
+    problem: Callable[[object], str | None] | None = None
+
+    def wrong(self, value: object) -> str:
+        """` (the problem)` for a value that fails the check, when the check can say it."""
+        found = self.problem(value) if self.problem is not None else None
+        return f" ({found})" if found else ""
 
 
 NAME_PATTERN = r"^\S([\s\S]*\S)?$"  # not empty, no spaces at the ends
@@ -316,6 +325,28 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
         _rule_ids,
         'a list of rule IDs whose open warnings block a release too, for example ["part-generic"]',
         {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": r"^[a-z0-9-]+$"}},
+    ),
+    # R143: the team's words for a passed and a failed test; without the key the test results
+    # list the written texts and judge none (HF3-06)
+    ("plan", "result_words"): ValueCheck(
+        _result_words,
+        'a mapping of passed and failed to the team\'s words, for example {"passed": ["PASS", '
+        '"OK"], "failed": ["FAIL", "NOK"]}: a Result cell whose first word is one of them (any '
+        "case) counts as passed or failed in the test results; any other text counts as other",
+        {
+            "type": "object",
+            "properties": {
+                k: {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {"type": "string", "pattern": r"^\S+$"},
+                }
+                for k in ("passed", "failed")
+            },
+            "required": ["passed", "failed"],
+            "additionalProperties": False,
+        },
+        result_words_problem,
     ),
     **{
         ("plan", key): ValueCheck(

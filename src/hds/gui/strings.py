@@ -3858,8 +3858,10 @@ SYS_STATE_SAVED: Final = "Saved"
 SYS_STATE_NOT_SAVED: Final = "NOT SAVED"
 SYS_STATE_READ_ONLY: Final = "Read-only"
 SYS_TESTS_TIP: Final = (
-    "Test results: a filled-in Result is counted, not judged. Open the plans to see what they "
-    "say (drc --project lists each Result text)."
+    "Test results: a filled-in Result is counted, not judged, unless your team gives its words "
+    "for passed and failed (Design > Config and parts…, plan.json result_words); then a Result "
+    "counts by its first word. Open the plans to see what they say (drc --project lists each "
+    "Result text)."
 )
 SYS_STATE_TIP: Final = (
     "Every change is written to {path} at once. The file as it was opened stays in "

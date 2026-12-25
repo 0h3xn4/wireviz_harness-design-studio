@@ -461,6 +461,64 @@ def _rule_ids(v: object) -> bool:
     )
 
 
+# The team's own words for a test result (roadmap R143, plan.json `result_words`): the kinds a
+# word may count as, in the order of the status text. Nothing is shipped: the words are the
+# team's ("PASS", "OK", "i.O."), and without the key the tool lists the texts and judges none.
+RESULT_WORD_KINDS = ("passed", "failed")
+RESULT_WORD_TRIM = ".,;:!"  # cut from the end of the first word of a Result cell ("PASS:")
+
+
+@dataclass(frozen=True)
+class ResultWords:
+    """The team's words for a passed and a failed test (`plan.json` `result_words`). A *Result*
+    cell counts as passed or failed when its first word, without `RESULT_WORD_TRIM` at its end,
+    is one of the words of that kind, in any case (`pass`, `Pass:`, `PASS 0.2 Ohm`); any other
+    written text counts as other."""
+
+    passed: tuple[str, ...]
+    failed: tuple[str, ...]
+
+    def kind(self, text: str) -> str:
+        """`passed`, `failed` or `other` (also for an empty text)."""
+        words = text.split()
+        first = words[0].rstrip(RESULT_WORD_TRIM).casefold() if words else ""
+        if first and first in {w.casefold() for w in self.passed}:
+            return "passed"
+        if first and first in {w.casefold() for w in self.failed}:
+            return "failed"
+        return "other"
+
+
+def result_words_problem(v: object) -> str | None:
+    """What is wrong with `result_words` of `plan.json`, or None when it is correct: a mapping
+    with both `passed` and `failed`, each a list of words (no spaces, not only punctuation), no
+    word twice in either kind or in both, in any case."""
+    if not isinstance(v, dict):
+        return 'give a mapping such as {"passed": ["PASS"], "failed": ["FAIL"]}'
+    for key in v:
+        if key not in RESULT_WORD_KINDS:
+            return f"result_words.{key}: unknown key; the keys are passed and failed"
+    seen: dict[str, str] = {}
+    for kind in RESULT_WORD_KINDS:
+        words = v.get(kind)
+        if not isinstance(words, list) or not words:
+            return f'result_words.{kind}: give a list of words, for example ["PASS"]'
+        for w in words:
+            if not isinstance(w, str) or not w or w != "".join(w.split()):
+                return f"result_words.{kind}: {w!r}: give one word without spaces"
+            if not w.rstrip(RESULT_WORD_TRIM):
+                return f"result_words.{kind}: {w!r}: give a word, not only punctuation"
+            key = w.rstrip(RESULT_WORD_TRIM).casefold()
+            if key in seen:
+                return f"result_words.{kind}: {w!r} is given twice (also in {seen[key]})"
+            seen[key] = kind
+    return None
+
+
+def _result_words(v: object) -> bool:
+    return result_words_problem(v) is None
+
+
 def _bonding(v: object) -> bool:
     return v == "both_ends_backshell"
 
