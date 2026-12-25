@@ -294,6 +294,12 @@ def _named(
     for key, entry in _section(data, name).items():
         path = f"{TYPES_FILE}: {name}.{key}"
         k = check_name(path, key, kind=True)
+        if name == "models" and isinstance(entry, Mapping) and ALONE_ON_BOX in entry:
+            raise TypesError(  # HF9-19: say where the key goes
+                f"{path}.{ALONE_ON_BOX}: the key belongs to the harness kind of the model: put "
+                f"it under harness_kinds.{k}, or set Takes a box connector alone in Types of the "
+                "project…."
+            )
         e = _object(path, entry, keys)
         base = out.get(k) or Named(k, k)
         out[k] = replace(
