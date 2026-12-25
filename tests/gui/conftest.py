@@ -6,7 +6,6 @@ here has the `gui` marker, and no test can block on a question box or a file dia
 from __future__ import annotations
 
 import atexit
-import gc
 import inspect
 import os
 import re
@@ -104,14 +103,7 @@ def _deleted_at_the_end(qapp: QApplication) -> Iterator[None]:
     a later test (a `qtbot.waitUntil`) deleted the windows of all tests before it at once. On a
     Windows runner that took up to 2.7 s inside a 3 s wait
     (test_an_edit_checks_again_and_keeps_the_selected_finding timed out). Torn down after the
-    `window` fixture, which is set up after this one.
-
-    First the Qt objects that the tests before left in a reference cycle (a DocStore of the
-    `store` fixture, a widget made without a parent) are freed, here in the GUI thread: they
-    are no longer held once a test is over, and the cycle collector freed them whenever it ran
-    next, also in a worker thread of a later test (an export, a Preview, while the GUI thread
-    waited for it), which then ran their C++ destructors outside the GUI thread."""
-    gc.collect()
+    `window` fixture, which is set up after this one."""
     yield
     delete_closed_widgets()
 

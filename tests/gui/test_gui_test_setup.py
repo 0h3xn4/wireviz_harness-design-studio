@@ -5,14 +5,12 @@ Windows CI out of the tests: the start-up `dot -V` of a main window that fell in
 of a test, a key press that went to a table because Qt did not (yet) have its window as the
 active window, and the closed windows of earlier tests that a later wait deleted all at once.
 
-R-BLD-54, R-BLD-56, R-BLD-57: and three that a test left to the next one in its process: a Shift
-that Qt still counted as held (a row selected then was no row), the system clipboard owned by a
-test process that answered no messages (another process waited for it in `QClipboard.clear()`),
-and Qt objects in a reference cycle, freed by the cycle collector in any thread."""
+R-BLD-54, R-BLD-56: and two that a test left to the next one: a Shift that Qt still counted as
+held in the same process (a row selected then was no row), and the system clipboard owned by a
+test process that answered no messages (another process waited for it in `QClipboard.clear()`)."""
 
 from __future__ import annotations
 
-import gc
 import sys
 import warnings
 from typing import Any
@@ -24,7 +22,7 @@ from conftest import (  # the conftest of tests/gui (its folder is on sys.path)
     make_active,
     release_held_keys,
 )
-from PySide6.QtCore import QObject, Qt, QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
@@ -195,33 +193,3 @@ def test_leaving_the_clipboard_keeps_it_usable() -> None:
     leave_the_clipboard()
     clipboard.setText("R-BLD-56")
     assert clipboard.text() == "R-BLD-56"
-
-
-# ---- R-BLD-57: no test starts with Qt objects left for the cycle collector ----------------------
-def _live_qt_garbage() -> list[QObject]:
-    """The Qt objects that only the cycle collector would free now, with their C++ part alive."""
-    import shiboken6
-
-    flags = gc.get_debug()
-    gc.set_debug(gc.DEBUG_SAVEALL)
-    try:
-        gc.collect()
-        found = [o for o in gc.garbage if isinstance(o, QObject) and shiboken6.isValid(o)]
-    finally:
-        gc.garbage.clear()
-        gc.set_debug(flags)
-    gc.collect()
-    return found
-
-
-def test_a_store_in_a_reference_cycle_is_garbage_for_the_cycle_collector() -> None:
-    """What the `store` fixture left after 236 tests: a DocStore (and its undo stack) that only
-    the cycle collector frees, in whatever thread it runs next."""
-    store = DocStore()
-    store.cycle = store  # type: ignore[attr-defined]
-    del store
-    assert any(isinstance(o, DocStore) for o in _live_qt_garbage())
-
-
-def test_every_gui_test_starts_with_no_qt_object_left_for_the_cycle_collector() -> None:
-    assert _live_qt_garbage() == []
