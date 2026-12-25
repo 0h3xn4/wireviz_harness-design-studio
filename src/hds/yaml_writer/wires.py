@@ -148,6 +148,16 @@ class WireEdits(DocBase):
             rec = replace(rec, **{k: None for k, v in side.items() if v is None})
             self.meta.wires.setdefault(cable, {})[str(wire)] = rec
 
+    def set_wire_label(self, cable: str, wire: int, label: str | None) -> None:
+        """Set the WireViz wire label (`wirelabels`) of wire `wire` of `cable`, also of a wire
+        that no connection set uses yet (a spare wire of a cable): a signal rename (R179) changes
+        every label that names the signal. None or "" clears it."""
+        if cable not in self.cables:
+            raise DocError(f"There is no cable {cable}.")
+        if wire < 1:
+            raise DocError(f"There is no wire {cable}:{wire}.")
+        self._slot(self.cables[cable], "wirelabels", wire - 1, (label or "").strip())
+
     def remove_wire(self, cable: str, wire: int) -> None:
         w = self.wire(cable, wire)
         del self.data["connections"][w.index]
