@@ -1506,10 +1506,10 @@ PEXP_REPLACE_OTHERS: Final = "Export the others"
 # Export
 EXPORT_TITLE: Final = "Export"
 EXPORT_TEXT: Final = (
-    "Writes the .yml file, the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan "
-    "(.ods), the rule report and the provenance file into the folder, and the PDFs you tick "
-    "below (PDF for print, connection overview). When the folder is the folder of the open "
-    "harness, the harness is saved first."
+    "Writes the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (.ods), the rule "
+    "report and the provenance file into the folder, and the PDFs you tick below (PDF for "
+    "print, connection overview). The harness is saved first and exported from its file; a "
+    "harness with no file yet is written into the folder as harness.yml."
 )
 EXPORT_FOLDER: Final = "Export folder"
 # the PDF for the cable maker (roadmap R91): off by default, remembered
@@ -3053,8 +3053,12 @@ BLK_EMPTY_HINT: Final = (
     "harness of each interface."
 )
 BLK_COUNTS: Final = "{blocks} blocks, {subsystems} subsystems, {interfaces} interfaces"
-BLK_PROBLEMS: Final = "{errors} errors, {warnings} warnings"
-BLK_PROBLEMS_DIAGRAM: Final = "{errors} errors, {warnings} warnings in the diagram"
+# the problems of the diagram in the head: "{errors}" and "{warnings}" are BLK_ERRORS_COUNT and
+# BLK_WARNINGS_COUNT, one or more (DOCS-65: "1 warnings")
+BLK_PROBLEMS: Final = "{errors}, {warnings}"
+BLK_PROBLEMS_DIAGRAM: Final = "{errors}, {warnings} in the diagram"
+BLK_ERRORS_COUNT: Final = ("{n} error", "{n} errors")
+BLK_WARNINGS_COUNT: Final = ("{n} warning", "{n} warnings")
 # the findings of the harnesses against the diagram, in the head too (HF5-13)
 BLK_HARNESS_FINDINGS: Final = "{what} (Check)"
 BLK_HARNESS_ERRORS: Final = ("{n} harness error", "{n} harness errors")
@@ -3334,7 +3338,9 @@ BLK_NEW_CHOOSE_ONE: Final = (
     "{n} connectors of {device} have this interface, so none is ticked: tick the one this "
     "harness plugs into."
 )
-BLK_NEW_NONE_CHOSEN: Final = "No connector ticked: one connector {block} to fill in (one pin)."
+BLK_NEW_NONE_CHOSEN: Final = (
+    "If no connector is ticked: one connector {block} to fill in (one pin)."
+)
 BLK_NEW_CONNECTOR: Final = "{connector} ({interface})"
 BLK_NEW_NO_INTERFACE: Final = "no interface"
 BLK_NEW_CREATE: Final = "Create"

@@ -635,15 +635,31 @@ class WiresTable(QWidget):
         n = len(rows)
         what = (S.UNDO_PASTE if n != 1 else S.UNDO_PASTE_ONE).format(n=n)
         types = self.store.types()
+        before = _cable_values(self.store.doc)
         result = self.store.apply(what, lambda d: self._apply(d, rows, types))
         if result is None:
             return False
         self._set_waiting([], {})
         self.store.message.emit(
             S.PASTED.format(added=result.added, updated=result.updated, renamed=self._renamed())
+            + self._cables_set(before)
         )
         self.renames = []
         return True
+
+    def _cables_set(self, before: dict[str, dict[str, object]]) -> str:
+        """A gauge or length that the paste gave a cable that was there before is the value of
+        all its wires: say so, as the Inspector does (DOCS-03); "" when none changed."""
+        doc = self.store.doc
+        now = _cable_values(doc)
+        said = [
+            cable_field_message(doc, cable, key)
+            for cable, old in before.items()
+            if cable in now
+            for key in ("gauge", "length")
+            if old[key] != now[cable][key]
+        ]
+        return "".join(f" {m}" for m in said if m)
 
     def waiting_rows(self) -> int:
         """The number of pasted or typed rows that wait (they are not in the harness)."""
@@ -919,3 +935,15 @@ class WiresTable(QWidget):
             )
         finally:
             self._syncing = False
+
+
+def _cable_values(doc: HarnessDoc) -> dict[str, dict[str, object]]:
+    """The gauge and the length (with its unit) of each cable of `doc`."""
+    return {
+        name: {
+            "gauge": (c.get("gauge"), c.get("gauge_unit")),
+            "length": (c.get("length"), c.get("length_unit")),
+        }
+        for name, c in doc.cables.items()
+        if isinstance(c, dict)
+    }
