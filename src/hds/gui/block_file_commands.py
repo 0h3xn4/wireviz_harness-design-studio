@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The file of the block diagram: the lock of another Workbench and Edit anyway, read, read
 again after a change on disk, every change written at once (the first write keeps the file as
-opened in `system.blocks.yaml.bak`), close; and the types of the project (`config/types.json`)
-with Types… (a layer of `hds.gui.block_editor.BlockEditor`, see
+opened in `system.blocks.yaml.bak`), close; the types of the project (`config/types.json`)
+with Types…; and the count of the values still to fill in of the harnesses in the head (R157,
+`hds.gui.fill_count`) (a layer of `hds.gui.block_editor.BlockEditor`, see
 `hds.gui.block_editor_base`)."""
 
 from __future__ import annotations
@@ -21,9 +22,33 @@ from hds.gui import strings as S
 from hds.gui.block_editor_base import ALL, file_stamp
 from hds.gui.block_port_commands import PortCommands
 from hds.gui.block_properties import type_icon
+from hds.gui.fill_count import FillCount
 
 
 class DiagramFileCommands(PortCommands):
+    _fill: FillCount | None  # the values to fill in of the harnesses (R157), made when shown
+
+    def head_text(self) -> str:
+        """The head of `EditorBase`, and while it shows the status of the links, the values
+        still to fill in of the harnesses of the folder once they are counted (R157): a plain
+        count that blocks nothing, with where the list is."""
+        text = super().head_text()
+        n = self.fill_total() if self.verification is not None else None
+        if not n:
+            return text
+        return f"{text} · {S.BLK_TO_FILL[0 if n == 1 else 1].format(n=n)}"
+
+    def fill_total(self) -> int | None:
+        """The values to fill in of the harnesses read for the status, or None while some are
+        still counted in idle time (the head shows the count when the last one is done)."""
+        if self.views_error is not None or not self.views:
+            return None
+        if getattr(self, "_fill", None) is None:
+            self._fill = FillCount(self._update_head, self)
+        assert self._fill is not None
+        key = tuple(k for k in self._views_key or () if k[0].startswith("config/"))
+        return self._fill.total(self.views, self._project_config, key)
+
     def refresh_types(self) -> None:
         """The choices that follow the types of the project: an Add entry for each type that is
         not shipped, the shipped ones that are hidden go, the type of a new link, Show."""

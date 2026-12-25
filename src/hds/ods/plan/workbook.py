@@ -155,7 +155,7 @@ def open_values(sheets: Sequence[tuple[Sheet, Sequence[str]]]) -> list[tuple[str
 
 
 # The sheets whose rows name their item in a block heading row (the connector) and a pin column.
-BLOCK_SHEETS = frozenset({PRODUCTION, PINOUT})
+_BLOCK_SHEETS = frozenset({PRODUCTION, PINOUT})
 
 
 def _item(sheet: str, head: Sequence[str], row: Sequence[Cell | None], block: str) -> str:
@@ -172,7 +172,7 @@ def _item(sheet: str, head: Sequence[str], row: Sequence[Cell | None], block: st
         return "" if cell is None or cell.value is None else str(cell.value).strip()
 
     first = "" if not row or row[0] is None or row[0].value is None else str(row[0].value)
-    if sheet in BLOCK_SHEETS:
+    if sheet in _BLOCK_SHEETS:
         return f"{block}.{at('Pin')}" if block and at("Pin") else first
     if sheet == LABELS:
         return " ".join(x for x in (at("Item"), at("End")) if x)
@@ -211,7 +211,7 @@ def plan_values(view: HarnessView) -> list[tuple[str, str, str, str]]:
     (the cells of the sheets of the 5.3 layout, then of the work sheets), as (sheet, cell,
     heading, item); the item is empty on the sheets of the 5.3 layout. The plan is built in
     memory without its rule report, and nothing is written (roadmap R157)."""
-    front, middle, own = work_sheets(snapshot(view))
+    front, middle, own = _work_sheets(snapshot(view))
     out = [(*v, "") for _, opened in front for v in opened]
     return out + open_items([m for m in middle if m[0].name in own])
 
@@ -388,13 +388,13 @@ def searched(head: Sequence[str], names: Sequence[str]) -> tuple[int, ...]:
     return tuple(head.index(n) for n in names)
 
 
-Sheets = tuple[tuple[Sheet, Sequence[str]], ...]
-Opened = tuple[str, str, str]  # an open value of a sheet of the 5.3 layout: (sheet, cell, what)
+_Sheets = tuple[tuple[Sheet, Sequence[str]], ...]
+_Opened = tuple[str, str, str]  # an open value of a sheet of the 5.3 layout: (sheet, cell, what)
 
 
-def work_sheets(
+def _work_sheets(
     view: HarnessView, overview: str | None = None, carried: Carried | None = None
-) -> tuple[Sequence[tuple[Sheet, Sequence[Opened]]], Sheets, tuple[str, ...]]:
+) -> tuple[Sequence[tuple[Sheet, Sequence[_Opened]]], _Sheets, tuple[str, ...]]:
     """The sheets of the plan of `view` (a snapshot) that hold values: the sheets of the 5.3
     layout with their open values, the work sheets with their column headings, and the names
     of the work sheets whose `to fill in` cells count on *Start here* (`overview`, `carried`:
@@ -487,7 +487,7 @@ def plan_workbook(
     from hds.ods.layout53 import MANUFACTURE_53  # it uses this module
 
     view = snapshot(view)  # each list of the harness once, not once per row
-    front, middle, own = work_sheets(view, overview, carried)
+    front, middle, own = _work_sheets(view, overview, carried)
     report = run_drc(view)
     values = [v for _, opened in front for v in opened]
     values += open_values([m for m in middle if m[0].name in own])

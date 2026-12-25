@@ -22,6 +22,7 @@ from hds.ods.carry import (
     plan_carry,
 )
 from hds.ods.layout53 import (
+    MANUFACTURE_53,
     OVERVIEW_LINE,
     item_numbers,
     latest_revision,
@@ -34,6 +35,7 @@ from hds.ods.plan import (
     ISOLATION,
     LABEL_LIST_HEAD,
     LABEL_LIST_SUFFIX,
+    MANUFACTURE,
     NO_TEST,
     NO_TEST_ONE,
     OPEN_END,
@@ -44,6 +46,7 @@ from hds.ods.plan import (
     connector_label,
     label_list,
     lead_rows,
+    plan_values,
     register_problems,
     write_label_list,
     write_plan,
@@ -65,6 +68,9 @@ from hds.ods.verify import verify_plan
 
 __all__ = [
     "lead_rows",
+    "MANUFACTURE",
+    "MANUFACTURE_53",
+    "plan_values",
     "CONTINUITY",
     "ISOLATION",
     "LABEL_LIST_HEAD",

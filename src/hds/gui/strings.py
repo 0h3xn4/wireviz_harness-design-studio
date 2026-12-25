@@ -3112,6 +3112,12 @@ BLK_ERRORS_COUNT: Final = ("{n} error", "{n} errors")
 BLK_WARNINGS_COUNT: Final = ("{n} warning", "{n} warnings")
 # the findings of the harnesses against the diagram, in the head too (HF5-13)
 BLK_HARNESS_FINDINGS: Final = "{what} (Check)"
+# the values still to fill in of the harnesses of the folder (R157): a plain count, with where the
+# list is (File > Project report…, sheet To fill in; drc --project --to-fill-in)
+BLK_TO_FILL: Final = (
+    "{n} value to fill in (Project report)",
+    "{n} values to fill in (Project report)",
+)
 BLK_HARNESS_ERRORS: Final = ("{n} harness error", "{n} harness errors")
 BLK_HARNESS_WARNINGS: Final = ("{n} harness warning", "{n} harness warnings")
 BLK_SAVE_FAILED: Final = "Cannot save the block diagram: {error}"

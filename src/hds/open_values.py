@@ -9,7 +9,7 @@ Harness Design Studio never invents a value (rule 5), so a young project has man
 Check window; this list puts them in one place, read only:
 
 - **Values:** each cell that the plan of a harness reads `to fill in` and that its sheet *Start
-  here* counts (`hds.ods.plan.plan_values`: the sheets of the 5.3 layout, then Production, Cut
+  here* counts (`hds.ods.plan_values`: the sheets of the 5.3 layout, then Production, Cut
   list, BOM, Budget, Pinout, Labels, Test and Workmanship). They are grouped per harness, sheet
   and column heading into one row: what is missing (the heading), how many cells, the items of
   their rows as the Workbench names them (`P1.3`, `W1:2 A`, `connector P1`), the cells, which
@@ -45,9 +45,7 @@ from typing import Any, Literal
 from hds.adapter import HarnessView, config_for, load_harness
 from hds.drc import ANALYSES, run_drc
 from hds.files import atomic_write, atomic_write_bytes
-from hds.ods import Sheet, table_sheet, tables_ods
-from hds.ods.layout53 import MANUFACTURE_53
-from hds.ods.plan import MANUFACTURE, plan_values
+from hds.ods import MANUFACTURE, MANUFACTURE_53, Sheet, plan_values, table_sheet, tables_ods
 from hds.pin_rows import natural_key
 
 FORMAT = "hds-to-fill-in"
