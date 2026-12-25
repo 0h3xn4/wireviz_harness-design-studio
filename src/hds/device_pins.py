@@ -252,7 +252,14 @@ def device_pins_summary(device: str, rows: Sequence[DevicePin]) -> str:
     text += f" ({len(spare)} {SPARE})" if spare else ""
     if w := len(spare_wires):
         text += f", {w} {SPARE_WIRE}{'' if w == 1 else 's'}"
-    text += "."
+    return text + "." + _summary_notes(rows)
+
+
+def _summary_notes(rows: Sequence[DevicePin]) -> str:
+    """What the summary of a device adds after its count: the connectors whose pins are not
+    known, the harness connectors without a mates_connector and the names that differ only in
+    case (CHK-04)."""
+    text = ""
     unknown = [r.box_connector for r in rows if r.state == PINS_NOT_KNOWN and not r.pin]
     if unknown:
         text += f" {', '.join(unknown)}: {PINS_NOT_KNOWN}."
