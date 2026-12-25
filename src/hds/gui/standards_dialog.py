@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
 from hds import standards as st
 from hds.gui import recent
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import name_controls, refill_rows
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, fit_placeholders, note_label
 
 SETTINGS_KEY = "standards_folder"
@@ -133,7 +133,7 @@ class StandardsDialog(Dialog):
     def reload(self) -> None:
         self.where.setText(S.STD_FOLDER.format(folder=self.folder()))
         self.found = st.standards(self.folder())
-        self.table.setRowCount(len(self.found))
+        refill_rows(self.table, len(self.found))  # not read from the fill before (A11Y3-03)
         for r, s in enumerate(self.found):
             for c, text in enumerate((s.name, s.version, s.saved_on, s.description)):
                 self.table.setItem(r, c, QTableWidgetItem(text))

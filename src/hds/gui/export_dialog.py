@@ -9,12 +9,20 @@ from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QObject, QRunnable, QSize, Qt, QThreadPool, Signal
 from PySide6.QtGui import QGuiApplication, QResizeEvent, QShowEvent
-from PySide6.QtWidgets import QFrame, QLabel, QMessageBox, QPushButton, QScrollArea, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QWidget,
+)
 
 from hds.drc import run_drc
 from hds.export import STEPS, ExportResult, export_harness, keeps_plan, modified_outputs
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import name_controls, status_hushed
 from hds.gui.commands import EDIT_ERRORS, DocStore
 from hds.gui.dialogs import (
     Dialog,
@@ -488,16 +496,23 @@ class ExportDialog(Dialog):
             self._show([*self._lines, S.EXPORT_RUNNING.format(step=STEPS[0])])
         else:
             self.unsetCursor()
+            # Qt moved the focus to Close when the button was greyed out: back on the button,
+            # so that Space or Enter after the result does not close the window (A11Y3-08)
+            focus = QApplication.focusWidget()
+            if focus is None or focus.window() is self:
+                self.export_button.setFocus()
 
     def _step(self, name: str) -> None:
         self._show([*self._lines, S.EXPORT_RUNNING.format(step=name)])
-        self.store.message.emit(S.EXPORT_RUNNING.format(step=name))
+        with status_hushed():  # the window's line says it (A11Y3-04)
+            self.store.message.emit(S.EXPORT_RUNNING.format(step=name))
 
     def _done(self, result: object) -> None:
         self._busy(False)
         if not isinstance(result, ExportResult):
             self._show([*self._lines, S.EXPORT_STOPPED.format(error=result)])
-            self.store.message.emit(S.EXPORT_STOPPED.format(error=result))
+            with status_hushed():
+                self.store.message.emit(S.EXPORT_STOPPED.format(error=result))
             self.finished.emit(None)
             return
         self.exported = result
@@ -569,5 +584,6 @@ class ExportDialog(Dialog):
         ]
         self._show(lines)
         self.check_folder()
-        self.store.message.emit(lines[0] if result.ok else S.EXPORT_SOME_FAILED)
+        with status_hushed():
+            self.store.message.emit(lines[0] if result.ok else S.EXPORT_SOME_FAILED)
         self.finished.emit(result)

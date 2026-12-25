@@ -338,6 +338,7 @@ class InspectorSections(InspectorBase):
         words = QTY_MULTIPLIERS[part]
         model.tips[column] = S.ACCESSORY_MULTIPLIER_TIP.format(part=part, words=", ".join(words))
         model.tips[ACCESSORY_COLUMN_KEYS.index(ACCESSORY_PART)] = S.ACCESSORY_PART_TIP
+        model.spoken[ACCESSORY_COLUMN_KEYS.index(ACCESSORY_PART)] = S.ACCESSORY_PART_SPOKEN
         table = CellTable(
             model,
             S.ACCESSORIES_NAME.format(name=name),

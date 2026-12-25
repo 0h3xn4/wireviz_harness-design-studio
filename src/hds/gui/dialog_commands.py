@@ -116,9 +116,11 @@ class DialogCommands(EditCommands):
         editor = self.diagram_editor()
         return [] if editor is None else editor.find_text(text)
 
-    def show_diagram_items(self, keys: list[str]) -> bool:
+    def show_diagram_items(self, keys: list[str], what: str = "") -> bool:
         """Select the items `keys` of the block diagram and show them (Find on the System tab).
-        The System tab stays; an item that is gone says so in the status bar."""
+        The System tab stays; an item that is gone says so in the status bar. `what`: the words
+        for the first item when not its name (a port row selects its block: "port J2 of OBC",
+        so that two ports of one block do not both sound like "Selected OBC.", A11Y3-01)."""
         editor = self.diagram_editor()
         said = editor.last_message if editor is not None else ""
         shown = [] if editor is None else editor.show_keys(keys)
@@ -126,7 +128,8 @@ class DialogCommands(EditCommands):
             self.show_message(S.NOT_IN_DIAGRAM)
             return False
         more = S.AND_MORE.format(n=len(shown) - 1) if len(shown) > 1 else ""
-        text = S.SELECTED.format(what=shown[0].partition(":")[2], more=more)
+        first = what if what and shown[0] == keys[0] else shown[0].partition(":")[2]
+        text = S.SELECTED.format(what=first, more=more)
         if editor is not None and editor.last_message != said:
             # what the editor said on the way (a folded subsystem unfolded): kept (HF5-24)
             text = f"{text} {editor.last_message}"

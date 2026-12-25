@@ -56,9 +56,11 @@ from PySide6.QtWidgets import (
 from hds.drc.parts import wireviz_part
 from hds.example_copy import Example, ExampleError, copy_example, list_examples
 from hds.gui import strings as S
+from hds.gui.a11y import announce, status_hushed
 from hds.gui.commands import DocStore, wire_id
 from hds.gui.dialogs import (
     Dialog,
+    NoteLabel,
     _button_row,
     _FolderRow,
     note_label,
@@ -75,6 +77,7 @@ from hds.wires_io import PinLink, add_links, plan_links
 from hds.yaml_writer import JOINT_INPUTS, JOINT_MIN_PINS, JOINT_OUTPUTS, DocError, HarnessDoc
 
 ITEM = Qt.ItemDataRole.UserRole
+WHAT = Qt.ItemDataRole.UserRole + 1  # `Found.what`: the words of the status bar for the row
 
 
 def _to_add(n: int) -> str:
@@ -168,7 +171,9 @@ class FindDialog(Dialog):
     one the window shows now; `diagram_search` gives the items of the diagram for a text."""
 
     show_items = Signal(list)  # list[str] of selection ids of the harness
-    show_keys = Signal(list)  # list[str] of keys of the block diagram (`block:OBC`)
+    # list[str] of keys of the block diagram (`block:OBC`), and what the status bar says was
+    # selected when it is not the key's name ("port J2 of OBC", A11Y3-01; empty: the name)
+    show_keys = Signal(list, str)
 
     def __init__(
         self,
@@ -190,7 +195,12 @@ class FindDialog(Dialog):
         self.results = QListWidget()
         self.results.setAccessibleName(S.FOUND_ITEMS)
         self.box.addWidget(self.results, 1)
-        self.note = note_label()
+        self.note = NoteLabel()
+        # the count is said once per typed letter by `typed`, the keys once in the window's
+        # description, as Go to says them: the note repeated a 20-word hint with each letter
+        # (A11Y3-06)
+        self.note.say = False
+        self.setAccessibleDescription(S.FIND_KEYS.strip())
         self.box.addWidget(self.note)
         self.show_button = QPushButton(S.SHOW)
         mark(self.show_button, "primary")
@@ -200,6 +210,7 @@ class FindDialog(Dialog):
         self.box.addLayout(_button_row(self.show_button, close))
         self.text.textChanged.connect(self.search)
         self.text.textChanged.connect(self._new_text)
+        self.text.textChanged.connect(lambda _t: self.typed())
         self.text.installEventFilter(self)  # Enter, Shift+Enter, Down and Up step in the list
         self.results.itemActivated.connect(lambda _item: self.show_current())
         self.results.itemClicked.connect(lambda _item: self.show_current())
@@ -242,6 +253,7 @@ class FindDialog(Dialog):
         for f in found:
             item = QListWidgetItem(f.text)
             item.setData(ITEM, f.item)
+            item.setData(WHAT, f.what)
             self.results.addItem(item)
             if f.item == keep:
                 self.results.setCurrentItem(item)
@@ -255,6 +267,16 @@ class FindDialog(Dialog):
             self.note.setText(self._nothing_found())
         self.show_button.setEnabled(bool(found))
         return len(found)
+
+    def typed(self) -> str:
+        """Say what a typed letter found: "3 found." or why nothing (the note is not said by
+        itself, A11Y3-06). Returns what was said."""
+        if not self.text.text().strip():
+            return ""  # the field was emptied: nothing found, nothing to say
+        n = self.results.count()
+        text = S.N_FOUND.format(n=n) if n else self.note.text()
+        announce(self.text, text)
+        return text
 
     def _nothing_found(self) -> str:
         """ "Nothing found.", or, when the other place holds matches (the open harness while the
@@ -277,6 +299,7 @@ class FindDialog(Dialog):
                     return True
                 if key in (Qt.Key.Key_Down, Qt.Key.Key_Up):
                     self.chosen = self.move_in_list(1 if key == Qt.Key.Key_Down else -1) >= 0
+                    self.say_current()
                     return True
         return super().eventFilter(watched, event)
 
@@ -304,6 +327,21 @@ class FindDialog(Dialog):
         self.results.setCurrentRow(row)
         return row
 
+    def say_current(self) -> str:
+        """Say the row that Up or Down chose, with its place ("Pin J1:3 RTN (2 of 3)"): the focus
+        stays in the field, so a screen reader heard nothing, and Enter showed a row that the
+        person had not heard (A11Y3-01). Returns what was said."""
+        item = self.results.currentItem()
+        if item is None:
+            return ""
+        text = S.ROW_OF.format(
+            text=" ".join(item.text().split()),
+            row=self.results.currentRow() + 1,
+            n=self.results.count(),
+        )
+        announce(self.text, text)
+        return text
+
     def step(self, by: int = 1) -> str | None:
         """Enter in the field: the first match, then the next one (Shift+Enter: the one before),
         selected and shown (UX-WIRES-07)."""
@@ -317,7 +355,10 @@ class FindDialog(Dialog):
         if item is None:
             return None
         target = str(item.data(ITEM))
-        (self.show_keys if self.mode == FIND_DIAGRAM else self.show_items).emit([target])
+        if self.mode == FIND_DIAGRAM:
+            self.show_keys.emit([target], str(item.data(WHAT) or ""))
+        else:
+            self.show_items.emit([target])
         return target
 
 
@@ -501,7 +542,9 @@ class ConnectDialog(Dialog):
     def add(self) -> list[tuple[str, int]]:
         """Add the checked wires in one undo step. Returns the new wires (none while the
         connection overview shows: the window stays open from the drawing, FU-02)."""
-        if self.refused():  # the window says why too, not only the status bar (HF9-15)
+        with status_hushed():  # the outcome line says it, the status bar shows it (A11Y3-04)
+            refused = self.refused()
+        if refused:  # the window says why too, not only the status bar (HF9-15)
             self.outcome.setText(overview_refused("connect_signals"))
             return []
         chosen = self.chosen()
@@ -716,7 +759,9 @@ class ConnectPinsDialog(Dialog):
     def add(self) -> list[tuple[str, int]]:
         """Add the wires of the preview in ONE undo step. Returns the new wires (none while the
         connection overview shows: the window stays open from the drawing, FU-02)."""
-        if self.refused():  # the window says why too, not only the status bar (HF9-15)
+        with status_hushed():  # the outcome line says it, the status bar shows it (A11Y3-04)
+            refused = self.refused()
+        if refused:  # the window says why too, not only the status bar (HF9-15)
             self.outcome.setText(overview_refused("connect_pins"))
             return []
         if not self.update_preview():

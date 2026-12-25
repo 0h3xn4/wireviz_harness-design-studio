@@ -76,6 +76,7 @@ from PySide6.QtWidgets import (
 
 from hds.gui import recent
 from hds.gui import strings as S
+from hds.gui.a11y import status_hushed
 from hds.gui.commands import DocStore, pin_id, split_id
 from hds.gui.lookup import auto_role
 from hds.gui.theme import current_theme, mark
@@ -277,7 +278,11 @@ class PinFaceView(QWidget):
         self.current = pin if pin in self.pins else None
         self._describe()
         if self.current is not None:
-            self.message.emit(self.status_text())
+            if self.hasFocus():  # its description says the pin; the status bar shows it only
+                with status_hushed():  # (A11Y3-05: each pin was said twice)
+                    self.message.emit(self.status_text())
+            else:
+                self.message.emit(self.status_text())
         self.update()
 
     def status_text(self) -> str:

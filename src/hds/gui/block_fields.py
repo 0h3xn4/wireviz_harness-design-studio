@@ -55,7 +55,7 @@ from hds import types_edit
 from hds.blocks import FieldValue, FieldValues, number_text
 from hds.field_numbers import AmbiguousNumber, read_number
 from hds.gui import strings as S
-from hds.gui.a11y import follow_rows, name_controls, text_changed
+from hds.gui.a11y import follow_rows, name_controls, refill_rows, text_changed
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, fit_placeholders, note_label
 from hds.gui.icons import icon
 from hds.vocabulary import (
@@ -468,7 +468,7 @@ class FieldsDialog(Dialog):
 
     def fill(self, select: str | None = None) -> None:
         defs = self.fields()
-        self.table.setRowCount(len(defs))
+        refill_rows(self.table, len(defs))  # not read from the fill before (A11Y3-03)
         for r, f in enumerate(defs):
             kind = S.FIELD_KIND_NUMBER if f.number else S.FIELD_KIND_TEXT
             cells = (f.name, f.unit, kind, S.YES if f.sum else "")
