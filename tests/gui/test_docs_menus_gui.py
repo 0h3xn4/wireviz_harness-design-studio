@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The menus that the pages describe are the menus of the Workbench (roadmap R152, R-DOC-64):
 the sentence of the block diagram format that lists the Diagram menu names only entries that the
-menu or one of its submenus has, and every entry of the menu itself, so that an entry moved to
-another menu (Undo, Cut, Paste went to the Edit menu) cannot stay in the list. Getting started
-says when the Diagram menu is there: only while the System tab holds a project."""
+menu or one of its submenus has, and every entry of the menu itself and of its Fold, Port and
+Link submenus (R164, R-DOC-75: Pins of device…), so that an entry moved to another menu (Undo,
+Cut, Paste went to the Edit menu) cannot stay in the list and a new one cannot be missing.
+Getting started says when the Diagram menu is there: only while the System tab holds a
+project."""
 
 from __future__ import annotations
 
@@ -58,6 +60,11 @@ def test_the_diagram_menu_sentence_lists_the_entries_of_the_menu(
     assert named - tree == set(), "named in the page, not in the Diagram menu"
     # the sentence names each submenu by its title and each other entry of the menu itself
     assert top - named == set(), "in the Diagram menu, not named in the page"
+    # and every entry of the Fold, Port and Link submenus (Align has its own table row)
+    for act in window.diagram_menu.actions():
+        if act.menu() is not None and _plain(act.text()) in {"Fold", "Port", "Link"}:
+            entries = _entries(act.menu())[0]
+            assert entries - named == set(), _plain(act.text())
 
 
 def test_getting_started_says_when_the_diagram_menu_is_there() -> None:
