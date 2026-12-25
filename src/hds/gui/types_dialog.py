@@ -764,27 +764,32 @@ class TypesDialog(Dialog):
                     item.setIcon(picture_icon(x.fill, x.stroke, x.icon, self.config_dir))
                     item.setToolTip(self.picture_tip(x))
                 self.table.setItem(r, c, item)
-        # a section whose entries have no colour (the harness kinds) shows no Colour column:
-        # it stood empty in every row and pushed Fields out of view (VIS7-09)
-        colours = [self.table.item(r, COLOUR_COLUMN) for r in range(len(entries))]
-        no_colour = bool(entries) and not any(i is not None and i.text() for i in colours)
-        self.table.setColumnHidden(COLOUR_COLUMN, no_colour or section == "harness_kinds")
-        # the stretched last column is sized to its contents too, then takes the room left: it
-        # kept the width of the section shown before, and a 1 or 2 px scroll bar stood under
-        # every section (VIS7-09)
-        header = self.table.horizontalHeader()
-        header.setStretchLastSection(False)
-        self.table.resizeColumnsToContents()
-        cap = self.table.fontMetrics().averageCharWidth() * LIST_CHARS
-        for c in LIST_COLUMNS:
-            if self.table.columnWidth(c) > cap:
-                self.table.setColumnWidth(c, cap)
-        header.setStretchLastSection(True)
+        self._size_columns(section, len(entries))
         self.fields_button.setEnabled(section in (*FIELD_SECTIONS, "harness_kinds"))
         self.fields_button.setToolTip(
             S.TYPES_HARNESS_FIELDS_TIP if section == "harness_kinds" else S.TYPES_FIELDS_TIP
         )
         self._fit_columns()
+
+    def _size_columns(self, section: str, rows: int) -> None:
+        """The columns of the section shown: a section whose entries have no colour (the
+        harness kinds) shows no Colour column, which stood empty in every row and pushed Fields
+        out of view (VIS7-09). The stretched last column is sized to its contents too, then
+        takes the room left: it kept the width of the section shown before, and a 1 or 2 px
+        scroll bar stood under every section. Lists are cut at LIST_CHARS (their tip holds
+        them whole)."""
+        t = self.table
+        colours = [t.item(r, COLOUR_COLUMN) for r in range(rows)]
+        no_colour = rows > 0 and not any(i is not None and i.text() for i in colours)
+        t.setColumnHidden(COLOUR_COLUMN, no_colour or section == "harness_kinds")
+        header = t.horizontalHeader()
+        header.setStretchLastSection(False)
+        t.resizeColumnsToContents()
+        cap = t.fontMetrics().averageCharWidth() * LIST_CHARS
+        for c in LIST_COLUMNS:
+            if t.columnWidth(c) > cap:
+                t.setColumnWidth(c, cap)
+        header.setStretchLastSection(True)
 
     def picture_tip(self, x: BlockType) -> str:
         """The picture of a block type in words: its name, or why it cannot be used."""
