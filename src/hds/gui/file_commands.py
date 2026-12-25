@@ -39,7 +39,7 @@ from hds.config import (
 from hds.files import DeviceNameError, FileLock, LockInfo, check_new_file, disk_message
 from hds.gui import strings as S
 from hds.gui import tool_import_gui, untitled, window_base
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import name_controls, status_hushed
 from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import MessageBox
@@ -282,7 +282,9 @@ class FileCommands(WindowBase):
         work stays (HF3-03); once that was said, a refused text that its field still holds is
         asked about each time (HF9-13). Pasted wire rows that wait (not in the harness) are asked
         about next."""
-        error = self.commit_edits()
+        self.close_error()  # not left open over the close question (A11Y3-04)
+        with status_hushed():  # a refusal is said once, by the error box (A11Y3-04)
+            error = self.commit_edits()
         if error is not None:
             self.show_error(S.NOT_CLOSED_EDIT.format(error=error))
             return False
@@ -630,7 +632,9 @@ class FileCommands(WindowBase):
             self._checking_disk = False
 
     def save(self) -> bool:
-        error = self.commit_edits()  # the value still being typed goes into the file
+        self.close_error()  # this try stands for the last failed one (A11Y3-04)
+        with status_hushed():  # a refusal is said once, by the error box (A11Y3-04)
+            error = self.commit_edits()  # the value still being typed goes into the file
         if error is not None:
             self.show_error(S.NOT_SAVED_EDIT.format(error=error))
             return False
@@ -660,7 +664,9 @@ class FileCommands(WindowBase):
         )
 
     def save_as(self, path: str | Path | None = None) -> bool:
-        error = self.commit_edits()
+        self.close_error()  # this try stands for the last failed one (A11Y3-04)
+        with status_hushed():  # a refusal is said once, by the error box (A11Y3-04)
+            error = self.commit_edits()
         if error is not None:
             self.show_error(S.NOT_SAVED_EDIT.format(error=error))
             return False

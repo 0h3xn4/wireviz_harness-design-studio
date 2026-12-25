@@ -25,6 +25,7 @@ from hds.block_outputs import FRAME_HEAD
 from hds.block_ports import fitting
 from hds.blocks import Box
 from hds.gui import strings as S
+from hds.gui.a11y import status_hushed
 from hds.gui.block_canvas_base import BlockCanvasBase
 from hds.gui.block_canvas_items import (
     EDGE,
@@ -320,16 +321,22 @@ class BlockCanvasView(BlockCanvasBase):
         if key is None:
             return None
         kept = [k for k in self.kept if k in self.selected]
-        self.select([*kept, key])
-        self.walked, self.kept = key, kept
-        self._style_marks()
-        self.reveal([key])
+        chosen = list(dict.fromkeys([*kept, key]))
         words = S.BLK_WALKED_LINK if kind_of(key) == "interface" else S.BLK_WALKED
         at_now = dict(name=self.walk_name(key), at=order.index(key) + 1, of=len(order))
         if [k for k in kept if k != key]:
             words = S.BLK_WALKED_WITH
-            at_now["n"] = len(self.selected)
-        self.message.emit(words.format(**at_now))
+            at_now["n"] = len(chosen)
+        line = words.format(**at_now)
+        # one sentence per step: the canvas description is the walk's line, and the status bar
+        # shows it without saying it again; the line came late, after the next Tab (A11Y3-07)
+        self.walk_said = (tuple(chosen), line)
+        self.select(chosen)
+        self.walked, self.kept = key, kept
+        self._style_marks()
+        self.reveal([key])
+        with status_hushed():
+            self.message.emit(line)
         return key
 
     def keep_walked(self) -> str | None:

@@ -53,7 +53,7 @@ from hds.block_verify import ANY, OPEN, short
 from hds.blocks import Diagram
 from hds.git_show import git_tags
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import name_controls, refill_rows
 from hds.gui.block_canvas_commands import CanvasCommands
 from hds.gui.block_canvas_items import kind_of, name_of
 from hds.gui.block_dialogs import _Ask
@@ -271,7 +271,7 @@ class ManyHarnessDialog(QDialog):
         data = self.model_box.currentData()
         self._rows = self._rows_for(None if data is None else str(data))
         self.table.blockSignals(True)
-        self.table.setRowCount(len(self._rows))
+        refill_rows(self.table, len(self._rows))  # not read from the fill before (A11Y3-03)
         for n, r in enumerate(self._rows):
             link = QTableWidgetItem(r.label)
             link.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)

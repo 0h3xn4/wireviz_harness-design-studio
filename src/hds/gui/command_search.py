@@ -182,7 +182,16 @@ class ListSearch(Dialog):
             row = (row + by) % len(items)
             if items[row].flags() & _ENABLED:
                 self.results.setCurrentItem(items[row])
+                self.say_row(items[row], row, len(items))
                 return
+
+    def say_row(self, item: QTreeWidgetItem, row: int, n: int) -> str:
+        """Say the row that Up or Down chose, with its place ("Zoom in, Ctrl++ (3 of 12)"): the
+        focus stays in the field, so a screen reader said nothing (A11Y3-01). Returns it."""
+        cells = [" ".join(item.text(c).split()) for c in range(self.results.columnCount())]
+        text = S.ROW_OF.format(text=", ".join(c for c in cells if c), row=row + 1, n=n)
+        announce(self.text, text)
+        return text
 
 
 class CommandSearch(ListSearch):

@@ -395,15 +395,25 @@ def test_the_selection_is_named_and_announced(
     _press(win, Qt.Key.Key_Tab)
     first = _order(win)[0]
     text = win.canvas.accessibleDescription()
-    assert text == S.CANVAS_SELECTED.format(what=f"connector {first}").strip()  # A11Y2-01
+    # the walk's line: the connector and its place in one sentence (A11Y2-01, A11Y3-07)
+    assert text.startswith(f"{first} (1 of ") and "Selected" not in text
     assert len(sent) == 1 and sent[0].type() == QAccessible.Event.DescriptionChanged
+    win.store.select([f"conn:{first}"])  # the same selection: the same sentence, no new event
+    assert win.canvas.accessibleDescription() == text and len(sent) == 1
+    win.store.select([])
+    win.store.select([f"conn:{first}"])  # selected another way: named as before
+    assert (
+        win.canvas.accessibleDescription()
+        == S.CANVAS_SELECTED.format(what=f"connector {first}").strip()
+    )
+    sent.clear()
     win.store.select([f"conn:{JOINTS[0]}"])
     assert f"splice or joint {JOINTS[0]}" in win.canvas.accessibleDescription()
     win.store.select(["conn:EX_CAP", "conn:EX_PWR"])
     assert win.canvas.accessibleDescription() == "2 connectors selected."
     win.store.select([])
     assert win.canvas.accessibleDescription() == win.canvas._content_words()
-    assert len(sent) == 4
+    assert len(sent) == 3
 
 
 # ---- R-HKEY-08: menu, Find command, icons -------------------------------------------------------

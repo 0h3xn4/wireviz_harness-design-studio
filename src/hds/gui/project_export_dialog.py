@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import name_controls, refill_rows, status_hushed
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label
 from hds.gui.icons import icon
@@ -437,6 +437,19 @@ class ProjectExportDialog(Dialog):
     def _set_busy(self, on: bool) -> None:
         if on and not self._busy_now:
             self._focus_was = self.focusWidget()
+            parted = (
+                self.folder,
+                self.table,
+                self.pdf_option,
+                self.overview_option,
+                self.labels_option,
+            )
+            focus = self._focus_was
+            if focus is not None and any(w is focus or w.isAncestorOf(focus) for w in parted):
+                # no focus while busy: Qt passed it on along the controls as each was greyed
+                # out, and a screen reader read the PDF for print tick and its tooltip before
+                # the list on opening (A11Y3-09); `_focus_back` puts it back
+                focus.clearFocus()
         self._busy_now = on
         self.folder.setEnabled(not on)
         self.table.setEnabled(not on)
@@ -586,7 +599,7 @@ class ProjectExportDialog(Dialog):
 
     def _fill(self, listing: ProjectListing) -> None:
         self.table.blockSignals(True)
-        self.table.setRowCount(len(listing.items))
+        refill_rows(self.table, len(listing.items))  # not read from the fill before (A11Y3-03)
         self._auto = set()
         for n, item in enumerate(listing.items):
             unsaved = item.file == self._unsaved
@@ -713,7 +726,8 @@ class ProjectExportDialog(Dialog):
         if not isinstance(result, list) or listing is None:
             line = S.PEXP_STOPPED.format(error=result)
             self._show(line, self._lines)
-            self.store.message.emit(line)
+            with status_hushed():  # the window's line says it (A11Y3-04)
+                self.store.message.emit(line)
             self.finished.emit(None)
             return
         self.results = result

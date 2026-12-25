@@ -106,6 +106,9 @@ class CellModel(QAbstractTableModel):
         self.on_edit = on_edit
         self.rows: list[list[str]] = []
         self.tips: dict[int, str] = {}  # column -> tooltip of its header
+        # column -> its name for a screen reader when the header alone is ambiguous (A11Y3-13:
+        # "Part" beside "Part number"); the header shows the short text
+        self.spoken: dict[int, str] = {}
         self.hints: Hints = {}
 
     def set_rows(self, rows: Sequence[Sequence[str]], hints: Hints | None = None) -> None:
@@ -158,6 +161,8 @@ class CellModel(QAbstractTableModel):
             return self.headers[section]
         if role == Qt.ItemDataRole.ToolTipRole:
             return self.tips.get(section)
+        if role == Qt.ItemDataRole.AccessibleTextRole:
+            return self.spoken.get(section)
         return None
 
     def flags(self, index: _Index) -> Qt.ItemFlag:
@@ -198,7 +203,7 @@ def editor_name(model: CellModel, row: int, column: int) -> str:
     """The name of the editor of a cell for a screen reader: its column and its row by the first
     cell ("Function of Pin 1"); by number when the row has no first cell or the first cell is
     edited (HF8-32)."""
-    column_title = model.headers[column]
+    column_title = model.spoken.get(column, model.headers[column])
     key = model.text(row, 0) if 0 <= row < len(model.rows) else ""
     if column == 0 or not key:
         return S.CELL_EDITOR_ROW.format(column=column_title, row=row + 1)

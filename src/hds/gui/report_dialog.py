@@ -10,10 +10,17 @@ from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QFileDialog, QMessageBox, QPlainTextEdit, QPushButton, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QWidget,
+)
 
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import name_controls, status_hushed
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label
 from hds.gui.theme import mark
@@ -231,13 +238,19 @@ class ProjectReportDialog(Dialog):
             self._show(S.REPORT_RUNNING.format(folder=folder))
         else:
             self.unsetCursor()
+            # Qt moved the focus to Close when the button was greyed out: back on the button,
+            # so that Space or Enter after the result does not close the window (A11Y3-08)
+            focus = QApplication.focusWidget()
+            if focus is None or focus.window() is self:
+                self.write_button.setFocus()
 
     def _done(self, result: object) -> None:
         self._busy(False)
         if not isinstance(result, tuple):
             line = S.REPORT_STOPPED.format(error=result)
             self._show(line)
-            self.store.message.emit(line)
+            with status_hushed():  # the window's line says it (A11Y3-04)
+                self.store.message.emit(line)
             self.finished.emit(None)
             return
         path, lines = result
@@ -246,5 +259,6 @@ class ProjectReportDialog(Dialog):
         if self._kept is not None and self._kept.is_file():
             wrote += " " + S.REPORT_KEPT.format(copy=self._kept.name)
         self._show(wrote, [S.REPORT_LINE.format(part=p, result=r) for p, r in lines])
-        self.store.message.emit(wrote)
+        with status_hushed():
+            self.store.message.emit(wrote)
         self.finished.emit(path)

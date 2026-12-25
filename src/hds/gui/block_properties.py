@@ -41,7 +41,7 @@ from hds.blocks import (
     with_field,
 )
 from hds.gui import strings as S
-from hds.gui.a11y import follow_rows
+from hds.gui.a11y import follow_rows, tab_readable
 from hds.gui.block_canvas_items import kind_of, name_of
 from hds.gui.block_fields import FieldRows, ReqCompleter, TypeBox, unknown_reqs_text
 from hds.gui.block_multi import SeveralPage, parent_text, unfolded_text
@@ -100,9 +100,9 @@ class Properties(QWidget):
             self.lines.addItem(S.BLK_LINES_CHOICES[style], style)
         self.lines.setToolTip(S.BLK_LINES_TIP)
         form.addRow(S.BLK_LINES, self.lines)
-        self.counts = note_label()
+        self.counts = tab_readable(note_label())
         form.addRow(self.counts)
-        self.sums = note_label()  # the sums of the whole diagram (R48)
+        self.sums = tab_readable(note_label())  # the sums of the whole diagram (R48)
         self.sums.setToolTip(S.BLK_SUMS_TIP)
         form.addRow(S.BLK_SUMS, self.sums)
         self.diagram_form = form
@@ -139,9 +139,10 @@ class Properties(QWidget):
         )
         self.block_notes = QLineEdit()
         form.addRow(S.BLK_NOTES, self.block_notes)
-        self.block_links = note_label()
+        self.block_links = tab_readable(note_label())  # read by Tab too (A11Y3-02)
         form.addRow(S.BLK_INTERFACES, self.block_links)
-        self.block_link_sums = note_label()  # the interface fields added up over its links (R60)
+        # the interface fields added up over its links (R60)
+        self.block_link_sums = tab_readable(note_label())
         self.block_link_sums.setToolTip(S.BLK_LINK_SUMS_TIP)
         form.addRow(S.BLK_LINK_SUMS, self.block_link_sums)
         self.block_form = form
@@ -158,17 +159,13 @@ class Properties(QWidget):
         self.sub_folded = QCheckBox(S.BLK_FOLDED_PROPERTY)  # R59: one box with its links
         self.sub_folded.setToolTip(S.BLK_FOLDED_PROPERTY_TIP)
         form.addRow("", self.sub_folded)
-        self.sub_sums = note_label()  # the number fields added up over its blocks (R48)
+        self.sub_sums = tab_readable(note_label())  # the number fields over its blocks (R48)
         self.sub_sums.setToolTip(S.BLK_SUMS_TIP)
         form.addRow(S.BLK_SUMS, self.sub_sums)
         self.sub_form = form
         self.sub_page = page
         # an interface
         page, form = self._page()
-        self.ends = note_label()
-        form.addRow(S.BLK_FROM_TO, self.ends)
-        self.swap = QPushButton(S.BLK_SWAP)
-        form.addRow(self.swap)
         self.if_name = QLineEdit()
         form.addRow(S.BLK_NAME, self.if_name)
         self.if_type = TypeBox()
@@ -178,7 +175,7 @@ class Properties(QWidget):
         self.if_redundant = QComboBox()  # the other link of a redundant pair (R72)
         self.if_redundant.setToolTip(S.BLK_REDUNDANT_TIP)
         form.addRow(S.BLK_REDUNDANT, self.if_redundant)
-        self.if_redundant_also = note_label()
+        self.if_redundant_also = tab_readable(note_label())
         form.addRow(self.if_redundant_also)
         self.if_reqs = QLineEdit()
         self.if_reqs.setToolTip(S.BLK_REQS_TIP)
@@ -189,14 +186,21 @@ class Properties(QWidget):
         )
         self.if_notes = QLineEdit()
         form.addRow(S.BLK_NOTES, self.if_notes)
-        self.needs = note_label()
+        # the facts of the link after the fields, each a Tab stop, and Swap ends after its
+        # ends: Enter on a link starts on Name, and Tab never reached them above it (A11Y3-02)
+        self.ends = tab_readable(note_label())
+        form.addRow(S.BLK_FROM_TO, self.ends)
+        self.swap = QPushButton(S.BLK_SWAP)
+        form.addRow(self.swap)
+        self.needs = tab_readable(note_label())
         form.addRow(S.BLK_HARNESSES, self.needs)
-        self.if_status = note_label()
+        self.if_status = tab_readable(note_label())
         form.addRow(S.BLK_STATUS, self.if_status)
-        self.if_lines = note_label()  # the lines of its type against its harnesses (R71)
+        # the lines of its type against its harnesses (R71)
+        self.if_lines = tab_readable(note_label())
         self.if_lines.setToolTip(S.BLK_CARRIES_TIP)
         form.addRow(S.BLK_CARRIES, self.if_lines)
-        self.if_shield = note_label()  # the shield that its type asks for (R145)
+        self.if_shield = tab_readable(note_label())  # the shield that its type asks for (R145)
         self.if_shield.setToolTip(S.BLK_SHIELD_TIP)
         form.addRow(S.BLK_SHIELD, self.if_shield)
         self.if_form = form
@@ -206,6 +210,7 @@ class Properties(QWidget):
         self.implement_button = QPushButton(S.BLK_ACTIONS["implement"][0])
         self.implement_button.setToolTip(S.BLK_ACTIONS["implement"][1])
         form.addRow(self.implement_button)
+        follow_rows(form)
         self.if_page = page
         # several items: the values they share, one change for all (R69)
         self.several_page = SeveralPage(window)

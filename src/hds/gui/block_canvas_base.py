@@ -118,6 +118,8 @@ class BlockCanvasBase(QGraphicsView):
         # selection changes in another way (a click, Esc, Go to, an edit)
         self.walked: str | None = None
         self.kept: list[str] = []
+        # the selection that the Tab walk made and its line, the description while it holds
+        self.walk_said: tuple[tuple[str, ...], str] | None = None
         # the frame of each selected block and the outline of each selected link, by key: the
         # walked item has a solid one, the others a dashed one (VIS6-15)
         self.selection_marks: dict[str, list[QGraphicsItem]] = {}
@@ -609,6 +611,10 @@ class BlockCanvasBase(QGraphicsView):
         d = self.diagram
         if not d.blocks and not d.subsystems:
             return S.SYS_CANVAS_EMPTY
+        walked = self.walk_said
+        if walked is not None and walked[0] == tuple(self.selected):
+            return walked[1]  # the Tab walk's line: the selection and its place in one (A11Y3-07)
+        self.walk_said = None  # the selection changed in another way
         selected = self.selection_words()
         if selected:
             return selected.strip()

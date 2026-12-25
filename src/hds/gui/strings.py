@@ -1097,6 +1097,8 @@ ACCESSORY_COLUMNS: Final = (
     "Part number",
     "Part",
 )
+#: the Part column as a screen reader names it: not "Part" beside "Part number" (A11Y3-13)
+ACCESSORY_PART_SPOKEN: Final = "Part ID for the mass budget"
 ACCESSORY_PART_TIP: Final = (
     "The part ID of this accessory in config/parts.json (sidecar part_id, not the WireViz part "
     "number). Its mass counts in the mass budget: mass_g per piece, or mass_g_per_m when the "
@@ -1514,8 +1516,8 @@ PEXP_REPLACE_OTHERS: Final = "Export the others"
 EXPORT_TITLE: Final = "Export"
 EXPORT_TEXT: Final = (
     "Writes the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (.ods), the rule "
-    "report and the provenance file into the folder, and the PDFs you tick below (PDF for "
-    "print, connection overview). The harness is saved first and exported from its file; a "
+    "report and the provenance file into the folder, and what you tick below (PDF for print, "
+    "connection overview, label list). The harness is saved first and exported from its file; a "
     "harness with no file yet is written into the folder as harness.yml."
 )
 EXPORT_FOLDER: Final = "Export folder"
@@ -1758,11 +1760,13 @@ FIND_HINT: Final = (
     "Type a part of a name, a signal, a part number, MPN, manufacturer, interface, colour or gauge."
 )
 N_FOUND: Final = "{n} found."
+#: the row that Up or Down chose in Find, Go to or Find command, read aloud (A11Y3-01)
+ROW_OF: Final = "{text} ({row} of {n})"
 NOTHING_FOUND: Final = "Nothing found."
 FOUND_CONNECTOR: Final = "Connector {cid}{what}"
 FOUND_SPLICE: Final = "Splice {cid}{what}"
 FOUND_PIN: Final = "Pin {cid}:{pin}  {signal}"
-FOUND_CABLE: Final = "Cable {cable} ({n} wires{shield})"
+FOUND_CABLE: Final = "Cable {cable} ({wires}{shield})"  # {wires}: "1 wire", "3 wires" (A11Y3-12)
 FOUND_SHIELD: Final = ", shield"
 FOUND_WIRE: Final = "Wire {cable}:{wire}{signal}  {ends}"
 OPEN_END: Final = "(open)"
@@ -1785,6 +1789,8 @@ FOUND_INTERFACE: Final = "Link {id} {a} – {b}: {name}({type}){more}"
 FOUND_BUILT: Final = "  built by {harnesses}"
 FOUND_NOTES: Final = "  notes: {notes}"
 FOUND_PORT: Final = "Port {port} of {block}{interface}{plugged}"
+#: what the status bar says Find selected for a port row ("Selected port J2 of OBC.", A11Y3-01)
+FOUND_PORT_WHAT: Final = "port {port} of {block}"
 FOUND_PLUGGED: Final = ", plugged by {harnesses}"
 # the field names of a Find row whose part data matches (HF3-15)
 FIND_FIELD_NAMES: Final = {
@@ -3090,6 +3096,11 @@ BLK_EXPORT_WHICH: Final = (
     "A highlight is on ({what}). Export the highlighted picture ({what}), with the rest drawn "
     "faint and the highlight named under the title, or the whole diagram?"
 )
+#: the same question when the highlight holds nothing (A11Y3-16): the whole diagram is the default
+BLK_EXPORT_WHICH_EMPTY: Final = (
+    "A highlight is on ({what}), but it holds nothing: the highlighted picture would draw the "
+    "whole diagram faint. Export the whole diagram, or the highlighted picture anyway?"
+)
 BLK_EXPORT_HIGHLIGHTED: Final = "Highlighted picture"
 BLK_EXPORT_WHOLE: Final = "Whole diagram"
 BLK_EXPORT_HIGHLIGHT_TITLE: Final = "Export the highlighted picture ({what})"
@@ -3517,7 +3528,8 @@ TYPES_EDIT: Final = "Edit…"
 TYPES_RENAME: Final = "Rename…"
 TYPES_REMOVE: Final = "Remove…"
 TYPES_ADD_TITLE: Final = "New type"
-TYPES_EDIT_TITLE: Final = "Edit type"
+#: the title with the name in the files (A11Y3-11: the window did not say which entry it edits)
+TYPES_EDIT_TITLE: Final = "Edit type {key}"
 TYPES_KEY: Final = "Name in the files"
 TYPES_TEXT: Final = "Text"
 TYPES_TEXT_PLACEHOLDER: Final = "what a person reads (default: the name)"

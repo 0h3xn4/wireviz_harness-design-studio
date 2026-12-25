@@ -328,9 +328,12 @@ class NewDeviceDialog(Dialog):
             self.pin_table.cells.set_rows([])
             self.pin_table.setEnabled(False)
             self.pins_label.setText(S.SELECT_CONNECTOR_FOR_PINS)
+            self.pin_table.setAccessibleName(S.DEVICE_PINS)
             return
         self.pin_table.setEnabled(True)
         self.pins_label.setText(S.PINS_OF.format(cid=self.connector_rows[c][0]))
+        # the table's own name says whose pins too: "Pins of the connector" did not (A11Y3-10)
+        self.pin_table.setAccessibleName(self.pins_label.text())
         self.pin_table.cells.set_rows([*self.pin_rows[c], []])
 
     # ---- edits (in memory; nothing is written before Save) -----------------------------------

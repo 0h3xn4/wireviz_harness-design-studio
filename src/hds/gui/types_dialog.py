@@ -71,7 +71,7 @@ from hds.block_icons import (
     team_pictures,
 )
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import name_controls, refill_rows
 from hds.gui.block_fields import FieldsDialog
 from hds.gui.dialogs import (
     Dialog,
@@ -196,7 +196,9 @@ class EntryDialog(QDialog):
         # the other interface types, for the look-alike note (A11Y-18)
         self.others = [o for o in others if entry is None or o.key != entry.key]
         self.pictures: dict[str, bytes] = {}
-        self.setWindowTitle(S.TYPES_ADD_TITLE if entry is None else S.TYPES_EDIT_TITLE)
+        self.setWindowTitle(
+            S.TYPES_ADD_TITLE if entry is None else S.TYPES_EDIT_TITLE.format(key=entry.key)
+        )
         self.section = section
         form = QFormLayout(self)
         self.key = QLineEdit(entry.key if entry is not None else "")
@@ -746,7 +748,9 @@ class TypesDialog(Dialog):
             heads[2] = S.TYPES_ALONE_COLUMN  # takes a box connector alone (R141)
         self.table.setHorizontalHeaderLabels(heads)
         entries = items_of(self.types, section)
-        self.table.setRowCount(len(entries))
+        # cleared first: a screen reader read the cells and row count of the fill before
+        # (Qt keeps them in its cache when items are only set over them; A11Y3-03)
+        refill_rows(self.table, len(entries))
         for r, x in enumerate(entries):
             models = (S.YES if x.models else S.NO) if isinstance(x, BlockType) else ""
             if isinstance(x, Termination):
