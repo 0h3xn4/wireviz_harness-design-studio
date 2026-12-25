@@ -45,7 +45,8 @@ The parts:
 - **Diagram menu** of the Workbench (`fill_menu`): the same actions, with Align, Export list…,
   Copy as picture, Read harnesses again and Implement in open harness.
 - **Highlight** (roadmap R57, beside Show and in the Diagram menu): interface types, the links
-  not built yet, the items with a field left empty or a requirement ID stay as they are, the
+  not built yet, the links of a harness kind (R156, a submenu filled from the kinds of the
+  project), the items with a field left empty or a requirement ID stay as they are, the
   rest is drawn faint (`hds.gui.block_highlight`). The button stays pressed and names what it
   shows, the head counts it ("Highlight: Power, 14 of 52 links"); Nothing or Esc ends it. A
   view only: not saved, not in exported pictures, Find still finds faint items. **Changed

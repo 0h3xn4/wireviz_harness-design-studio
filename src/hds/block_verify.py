@@ -287,6 +287,8 @@ class Verification:
     waived: tuple[Finding, ...] = ()
     # what was not checked because the team switched it off (HF9-03): listed, not counted
     unchecked: tuple[Finding, ...] = ()
+    # the kind of each harness (`harness.kind`; None: no kind), by harness (R156)
+    kinds: dict[str, str | None] = field(default_factory=dict)
 
     def counts(self, model: str | None = None) -> tuple[int, int]:
         """(done, open) over the states of all planned interfaces (of `model` only, when given;
@@ -886,6 +888,7 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
         covers,
         tuple(waived),
         tuple(box_connector_unticked(diagram, views)),
+        kinds,
     )
 
 

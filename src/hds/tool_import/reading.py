@@ -210,11 +210,14 @@ class _Loader(yaml.SafeLoader):
     def _piece(self, line: int) -> int:
         return max(i for i, s in enumerate(self.starts) if s <= line) if self.starts else 0
 
-    def compose_node(self, parent: Node | None, index: Any) -> Node | None:
+    def compose_node(self, parent: Node | None, index: Any) -> Node:
+        # PyYAML always returns a node here; typed `Node` so that both the older stubs
+        # (`Node | None`) and the newer ones (`Node`) accept the override.
         event = self.peek_event()  # type: ignore[no-untyped-call]
         anchor = None if isinstance(event, AliasEvent) else event.anchor
         node = super().compose_node(parent, index)
-        if anchor is not None and node is not None:
+        assert node is not None  # for the older stubs, which say `Node | None`
+        if anchor is not None:
             self.anchored.append((str(anchor), node))
         return node
 
