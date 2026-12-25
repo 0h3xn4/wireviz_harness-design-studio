@@ -244,6 +244,9 @@ class LibraryWindow(Dialog):
             if problems:
                 path, why = problems[0]
                 text += S.UNREADABLE_FILES.format(n=len(problems), name=path.name, why=why)
+            if self.library.words:  # R167
+                first = self.library.words[0].text
+                text += S.LIBRARY_WORDS.format(n=len(self.library.words), first=first)
             self.outcome.setText(text)
         self.fill()
         return self.library

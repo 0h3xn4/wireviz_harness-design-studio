@@ -39,12 +39,18 @@ the harness does not give, and the colour code of the project.
   length-missing       a cable with no length, or a length of 0 or less: the BOM orders 0 m
   gauge-unit-missing   a cable whose gauge in the .yml has no unit (`gauge: 24`): WireViz reads
                        it as mm², also when AWG is meant
+  yaml-reads-as        a word of the .yml or of the sidecar, written without quotes where a name is
+                       meant, that YAML reads as something else (roadmap R167, `hds.yaml_words`):
+                       a pin label `NO` is false, a pin `010` is the pin 8, `1:20` is 80. One
+                       finding for each word, with its line and column; the target is the
+                       connector or cable of the place, else the file
   wireviz-warning      a warning of WireViz on the harness, in its own words: a `gauge_unit` or
                        `length_unit` that it ignores, a colour code that it does not know and
                        draws in its default colour
 
-The last three read the YAML of the harness only for what WireViz drops (a declared part that no
-connection uses, the gauge as written); every other value is WireViz's.
+`part-unused`, `gauge-unit-missing` and `yaml-reads-as` read the YAML of the harness only for what
+WireViz drops (a declared part that no connection uses, the gauge as written, a word written
+without quotes); every other value is WireViz's.
 
 Why `part-number-missing` is a rule of its own: `part-unapproved` checks the parts that the
 harness names against `parts.json` and says nothing about an item that names no part;
@@ -480,6 +486,24 @@ def _gauge_unit_missing(ctx: Ctx, out: Out) -> None:
         )
 
 
+# ---- yaml-reads-as -------------------------------------------------------------------------------
+def _yaml_reads_as(ctx: Ctx, out: Out) -> None:
+    """One finding for each word of the files of the harness that YAML reads as something else
+    (`HarnessView.yaml_words`). A harness held in memory (no file) has none."""
+    view = ctx.view
+    items = {*view.harness.cables, *view.harness.connectors}
+    for word in view.yaml_words:
+        words = word.place.split(" ")
+        owner = words[0].split(".")
+        if words[0].startswith("connections[") and len(words) > 1:
+            name = words[1]  # connections[0] X2
+        elif len(owner) > 1 and owner[0] in ("connectors", "pins", "wires", "accessories"):
+            name = owner[1]  # pins.X1
+        else:
+            name = owner[0]  # X1 pinlabels
+        out.hit(name if name in items else word.file, word.text)
+
+
 # ---- wireviz-warning -----------------------------------------------------------------------------
 _NAMED = re.compile(r"^(?:Cable|Connector) (\S+) ")
 _COLOUR = re.compile(r"^Unknown color name: (\S+)")
@@ -563,6 +587,13 @@ REVIEW_RULES: tuple[Rule, ...] = (
          "WireViz reads a gauge without a unit as mm², so 24 meant as 24 AWG becomes 24 mm² in "
          "the BOM and the cut list.",
          "Write the unit with the gauge: 24 AWG or 0.5 mm2.", _gauge_unit_missing,
+         basis=REVIEW_PRACTICE),
+    Rule("yaml-reads-as", "warning", "Words that YAML reads as something else", (),
+         "YAML reads some words and numbers written without quotes as something else: a pin "
+         "label NO (normally open) is false and gone, ON is true (the pin 1), the pin 010 is "
+         "the pin 8. The drawing, the plan and the rules then show another pin or no label.",
+         "Write the word in quotes ('NO', '010'), or the number as meant (10). The Workbench "
+         "offers Quote them when it opens such a file.", _yaml_reads_as,
          basis=REVIEW_PRACTICE),
     Rule("wireviz-warning", "warning", "Warnings of WireViz", (),
          "WireViz goes on after a warning: it ignores a unit that contradicts the value and "

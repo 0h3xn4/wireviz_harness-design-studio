@@ -74,6 +74,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.pdf_fonts",  # the widths of text in the standard fonts of a PDF (VIS6-07)
         ),
     ),
+    # the words that YAML reads as something else (R167): the adapter, the library and the
+    # block diagram check name them from the YAML nodes of a file
+    ("yaml words", ("hds.yaml_words",)),
     ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
@@ -183,6 +186,11 @@ UPWARD = {("hds.cli", "hds.gui")}
 # What each module reads and what it gives. Keep each text short.
 IO: dict[str, tuple[str, str]] = {
     "hds": ("—", "The version"),
+    "hds.yaml_words": (
+        "The text of a harness, a sidecar or a system.blocks.yaml",
+        "The words written without quotes that YAML reads as something else, with line, column "
+        "and fix; the text with them quoted",
+    ),
     "hds.harness_sides": (
         "The connectors, joints and wires of the view; the sidecar `plan_side` of a connector",
         "The near and the far end of the harness, and where the wiring gives no clear split",
@@ -558,6 +566,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.change_register_dialog": (
         "The open harness (its sidecar change register), the version pattern, a Git revision",
         "Design > Change register…: rows added, edited and removed, one undo step each",
+    ),
+    "hds.gui.yaml_words_note": (
+        "The words of the open files that YAML reads as something else (`hds.yaml_words`)",
+        "The note on open with the words: Quote them or Not now (OK only for a read-only file)",
     ),
     "hds.gui.carry_dialog": (
         "The plan of a rename that other sidecars follow (`hds.project_rename`)",

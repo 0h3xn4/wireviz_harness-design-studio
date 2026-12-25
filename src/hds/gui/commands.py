@@ -40,19 +40,22 @@ from typing import Any, TypeVar
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QUndoCommand, QUndoStack
 
-from hds.adapter import HarnessError
+from hds.adapter import HarnessError, file_words
 from hds.files import (
+    PairError,
     autosave_paths,
     can_write,
     disk_message,
     disk_state,
     remove_autosave,
     write_autosave,
+    write_files,
 )
 from hds.gui import strings as S
 from hds.meta import Change, HarnessMeta, Meta, MetaError, meta_from_text, meta_path_for
 from hds.pigtail import Applied, apply_pigtail, fill_wires
 from hds.vocabulary import SHIPPED, Types
+from hds.yaml_words import MisreadWord, quoted
 from hds.yaml_writer import DocError, HarnessDoc, Wire
 
 T = TypeVar("T")
@@ -284,6 +287,9 @@ class DocStore(QObject):
         # an edit in progress that is not in the document yet (a run of arrow keys on the
         # Harness tab, R109): put in at the next change, save or saved-state question
         self._pending: Callable[[], object] | None = None
+        # the words of the files on disk that YAML reads as something else (R167), as of the
+        # last open or save
+        self.yaml_words: tuple[MisreadWord, ...] = ()
 
     # ---- state ------------------------------------------------------------------------------
     @property
@@ -411,6 +417,7 @@ class DocStore(QObject):
         self.replaced = None
         self._read_only = False
         self.carry = {}
+        self.yaml_words = ()
         self.undo_stack.clear()
         self._set(doc)
         self.path_changed.emit()
@@ -435,6 +442,7 @@ class DocStore(QObject):
         self.replaced = None
         self._read_only = not can_write(*self._files(p))
         self.carry = {}
+        self._note_words()
         self.undo_stack.clear()
         self._set(doc)
         self.path_changed.emit()
@@ -461,10 +469,53 @@ class DocStore(QObject):
         self.replaced = p if replaced else None
         self._read_only = False
         self.carry = {}
+        self._note_words()
         self.drop_autosave()  # the copy of the new name
         self.undo_stack.setClean()
         self.path_changed.emit()
         return p
+
+    def _note_words(self) -> None:
+        """Note the words of the files on disk that YAML reads as something else."""
+        assert self._path is not None
+        yml, mp = self._files(self._path)
+        try:
+            self.yaml_words = file_words(yml, yml.read_text(encoding="utf-8"), mp)
+        except (OSError, UnicodeDecodeError):
+            self.yaml_words = ()
+
+    def quote_words(self) -> int:
+        """Write the files of the open harness with each word of `yaml_words` in quotes
+        (`hds.yaml_words.quoted`: nothing else of the files changes, the files before stay as
+        `<file>.bak`) and read them again as one undo step: Undo gives back the document as it
+        was read before, not saved. Returns the count of words quoted. Raises `DocError` (the
+        disk) or what `open` raises; the files are then as they were."""
+        self.finish_pending()
+        assert self._path is not None
+        files = self._files(self._path)
+        writes: dict[Path, str] = {}
+        before: dict[Path, str] = {}
+        for path in files:
+            own = [w for w in self.yaml_words if w.file == path.name]
+            if own:
+                before[path] = path.read_text(encoding="utf-8")
+                writes[path] = quoted(before[path], own)
+        try:
+            write_files(writes)
+        except PairError as exc:
+            raise DocError(f"{disk_message(exc.cause, exc.path)} Nothing was quoted.") from exc
+        n = len(self.yaml_words)
+        try:
+            doc = HarnessDoc.load(files[0])
+        except EDIT_ERRORS:
+            write_files(before)  # the files as they were: they opened
+            raise
+        self.undo_stack.push(_Swap(self, S.UNDO_QUOTE_WORDS, Snapshot(self._doc), doc))
+        self._note_disk()
+        self._note_words()
+        self.undo_stack.setClean()
+        self.path_changed.emit()
+        return n
 
     @staticmethod
     def _files(path: Path) -> tuple[Path, Path]:

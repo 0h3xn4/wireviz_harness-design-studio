@@ -201,6 +201,17 @@ If you save and the file changed on disk, the Workbench asks before it writes ov
 
 When another program only added rows to the change register (`harness-design-studio changes demo.yml --add ...`), the Workbench does not ask: it takes the new rows into the open harness and keeps your edits, and the status bar names the rows (*demo.meta.yaml changed on disk: another program added to the change register (SV003). Taken in; your edits stay.*). The next save writes both. Ctrl+Z takes back your own edits, not the new rows. If you changed the change register in the Workbench too, it asks as above.
 
+### Words that YAML reads as something else
+
+A harness file written by hand or by another tool can hold words that YAML reads as something else when they are written without quotes: a relay pin label `NO` (normally open) is read as *false* and is gone, `ON` and `YES` are read as *true*, `OFF` as *false*, a pin `010` is the octal number 8, `1:20` is 80 and a version `1.10` is 1.1. Nothing on the drawing looks wrong except a missing label or a pin number that moved.
+
+When the Workbench opens such a file, it shows one note that lists each word with its line, what YAML reads and how to write it (for example *relay.yml, line 3, column 22: X1 pinlabels: NO is read as false; write 'NO' (in quotes)*):
+
+1. Select **Quote them** to write the same files with these words in quotes. A pin or a wire number such as `010` is written as the number it says (`10`), because WireViz reads a pin of a connection set as a whole number. Nothing else in the files changes, their comments and layout stay, and the files before are kept as `.bak`. **Edit > Undo** takes it back in the open harness.
+2. Select **Not now** to leave the files as they are. **Check** lists the words as `yaml-reads-as` warnings, and `harness-design-studio drc` lists them too.
+
+A read-only file gets the note with **OK** only. When such a word makes WireViz refuse the file (`ON` among the pin labels is the pin 1 to WireViz: *X1:1 is defined both in pinlabels and pins*), the message names the word and how to write it. `harness-design-studio library list` and the library window name such words in the entry files, and `harness-design-studio blocks check` names them in the texts of `system.blocks.yaml`.
+
 ### If the Workbench stopped
 
 The Workbench always starts with an empty harness. It does not restore anything at the start. To get your work back:

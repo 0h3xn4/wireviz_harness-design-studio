@@ -87,8 +87,17 @@ def _size(path: str, v: object) -> float:
     return n
 
 
+#: what a message about true or false where a text is meant adds (R167)
+QUOTE_HINT = (
+    "YAML reads the words yes, no, on and off written without quotes as true or false, and 010 "
+    "as the number 8: write such a word in quotes, such as 'NO' or '010'"
+)
+
+
 def _text(path: str, v: object) -> str:
-    if isinstance(v, bool) or not isinstance(v, (str, int, float)):
+    if isinstance(v, bool):
+        raise MetaError(f"{path}: give a text, not true or false ({QUOTE_HINT}).")
+    if not isinstance(v, (str, int, float)):
         raise MetaError(f"{path}: give a text, not {_kind(v)}.")
     return str(v)
 
