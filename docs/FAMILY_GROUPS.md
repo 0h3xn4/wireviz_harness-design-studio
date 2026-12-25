@@ -5,6 +5,8 @@ ECSS-Q-ST-30-11C gives each derating table for a set of *family-group codes*. A 
 The worksheet states only what the standard says. The standard does not say which connector style is in which code. That is in a document that is not part of this repository. A parts engineer must fill in the last column for the parts of a project.
 
 > **Important.** Harness Design Studio does not read family-group codes. It does not read the `category` of a part either. The rules apply the factors of the config folder to every connector part and every wire part. This is conservative when a part is in the family of the table. It is not justified when a part is outside it.
+>
+> The `families` of `parts.json` are something else: connector families that give a contact rating (for example `Micro-D (MIL-DTL-83513)`), matched by part number. They are not the family-group codes of this worksheet.
 
 ## The worksheet
 
@@ -12,7 +14,7 @@ The worksheet states only what the standard says. The standard does not say whic
 | --- | --- | --- | --- | --- | --- |
 | `connector` (not RF) | 02-01, 02-02, 02-03, 02-07, 02-09 | ECSS-Q-ST-30-11_0140050, ECSS-Q-ST-30-11_0140051 | Table 6-10 applies to these five codes. It gives the derating of the contact current, the working voltage and the temperature. | `current-over-contact`, `connector-voltage` and `temperature-margin` use the Table 6-10 values of `derating.json` for every connector part. | to fill in |
 | `connector` (RF) | 02-05 | ECSS-Q-ST-30-11_0140058 | Table 6-11 applies to RF connectors. It gives the derating of the RF power and of the working voltage. | `connector-voltage` serves this requirement. No rule uses `rf_power_factor`. The multipactor margin is never checked (`multipactor`). | to fill in |
-| `contact` | none | ECSS-Q-ST-30-11_0140055 | The standard gives no family-group code for contacts. | `current-over-contact` reads the rating of the sidecar `contact_part`. `connector-manufacturer` serves this requirement. | to fill in |
+| `contact` | none | ECSS-Q-ST-30-11_0140055 | The standard gives no family-group code for contacts. | `current-over-contact` reads the rating of the contact part (the sidecar `contact_part`, else the connector `part_id`), else of a matching entry of `families` in `parts.json` (see [Contact ratings by connector family](META_FORMAT.md#contact-ratings-by-connector-family)). `connector-manufacturer` serves this requirement. | to fill in |
 | `wire` | 13-01 to 13-03 | ECSS-Q-ST-30-11_0140213 | 6.32.4 a gives the same two rules to the three codes: voltage 50 %, and the wire surface temperature 50 °C below the maximum. | `wire-voltage` and `temperature-margin` use these values of `derating.json` for every wire part. | to fill in |
 | Other parts (backshell, sleeving, label, splice) | none | — | Clauses 6.11, 6.12 and 6.32 name no derating table for these parts. | No rule. | to fill in |
 

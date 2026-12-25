@@ -63,6 +63,7 @@ from hds.config.base import (
     PROFILES,
     RESULT_WORD_KINDS,
     RESULT_WORD_TRIM,
+    RULE_IDS,
     SCHEMA_DIALECT,
     SOURCES_KEY,
     STRICT_FILES,
@@ -176,6 +177,7 @@ from hds.config.value_checks import (
 )
 
 __all__ = [
+    "RULE_IDS",
     "BLOCK_NAMES",
     "BLOCK_NAMES_DEFAULT",
     "NOTES_LAYOUTS",

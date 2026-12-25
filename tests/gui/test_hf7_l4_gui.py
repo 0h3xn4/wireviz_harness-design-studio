@@ -202,7 +202,8 @@ def test_a_refused_value_names_the_field_not_the_file_path(window: MainWindow) -
         S.UNDO_SET_FIELD.format(label=S.FIELD_LABELS["pigtail_length"].lower())
     )
     assert "connectors." not in message and "pigtail_length" not in message
-    assert "150 mm" in message and "'150'" in message
+    # no value quoted, as every sidecar message (META_FORMAT.md, DOCS-52)
+    assert "150 mm" in message and "'150'" not in message
     assert "J1" not in window.store.doc.meta.connectors
 
 

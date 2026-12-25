@@ -33,7 +33,7 @@ from hds.block_verify import Verification, same_name
 from hds.blocks import Diagram, Interface, no_common_model_text
 from hds.file_names import device_name_message, windows_device
 from hds.library import Device, Library, LibraryError, add_device, find_device
-from hds.meta import ConnectorMeta, HarnessMeta
+from hds.meta import ConnectorMeta, HarnessMeta, MetaError, load_meta, meta_path_for
 from hds.yaml_writer import DocError, HarnessDoc
 
 PLACEHOLDER_PINS = "1"  # the one pin of a connector to fill in (WireViz needs one)
@@ -251,6 +251,33 @@ def next_names(names: Sequence[str], taken: set[str], n: int) -> list[str]:
     return out
 
 
+def next_harness_name(names: Mapping[str, str | None], kind: str | None, taken: set[str]) -> str:
+    """The name of a new harness of the kind `kind`: the next free name of the numbered series
+    of the harnesses of that kind (`names`: name without `.yml` -> kind), of all of them when
+    none has the kind (W108 after the Flatsat harnesses W101 to W107, also when Bench harnesses
+    W201 to W207 are there). The one rule of New harnesses…, `blocks new-harness` and the name
+    that Save offers a new harness (DOCS-66)."""
+    same = [h for h, k in names.items() if k == kind] if kind is not None else []
+    return next_names(same or list(names), taken, 1)[0]
+
+
+def folder_kinds(folder: Path) -> dict[str, str | None]:
+    """The harnesses of `folder` by name (file name without `.yml`) with the kind that their
+    sidecar gives (None: no kind, no sidecar, or a sidecar that cannot be read); only the
+    sidecars are read, no harness is parsed."""
+    out: dict[str, str | None] = {}
+    try:
+        files = sorted(p for p in folder.glob("*.yml") if p.is_file())
+    except OSError:
+        return out
+    for p in files:
+        try:
+            out[p.stem] = load_meta(meta_path_for(p)).harness.kind
+        except (MetaError, OSError):
+            out[p.stem] = None
+    return out
+
+
 def _built_for(result: Verification | None, iid: str, kind: str | None) -> tuple[str, ...]:
     """The harnesses that build the interface `iid` for the kind `kind` (a link to a non-flight
     block: any harness; `kind` None: any model)."""
@@ -307,8 +334,7 @@ def batch_rows(
         for n, (_i, kind, _b, tick, _note) in enumerate(rows):
             if tick != want:
                 continue
-            same = [h for h, k in names.items() if k == kind] if kind is not None else []
-            name = next_names(same or list(names), taken, 1)[0]
+            name = next_harness_name(names, kind, taken)
             taken.add(name.lower())
             given[n] = name
     return [

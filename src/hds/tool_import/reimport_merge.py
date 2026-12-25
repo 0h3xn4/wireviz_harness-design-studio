@@ -169,8 +169,9 @@ def merge_sidecar(
     keys of `IMPORT_PIN_KEYS` of each connector for which the new file gives them) and every
     other key of `old`, the sidecar of the harness before. `connectors` and `cables` are the
     objects of the new harness (`hds.adapter.harness_keys`): a key of `old` that names no object
-    of them is dropped, as is a `rows` that names a pin the connector no longer has. Returns
-    (merged sidecar, kept, replaced, dropped) with the key path of each line."""
+    of them is dropped, as is a `rows` or an `icd_order` that names a pin the connector no
+    longer has. Returns (merged sidecar, kept, replaced, dropped) with the key path of each
+    line."""
     m = _Merge()
     out = Meta(waivers=list(old.waivers), changes=list(old.changes))
     out.harness = m.record("harness", old.harness, new.harness)
@@ -184,6 +185,12 @@ def merge_sidecar(
             m.dropped.append(f"{path}.rows: connector {cid} has no longer all its pins")
             m.kept.remove(f"{path}.rows: {_value(rec.rows)}")
             rec = dataclasses.replace(rec, rows=None)
+        if rec.icd_order and any(p not in connectors[cid] for p in rec.icd_order):
+            m.dropped.append(f"{path}.icd_order: connector {cid} has no longer all its pins")
+            line = f"{path}.icd_order: {_value(rec.icd_order)}"
+            if line in m.kept:
+                m.kept.remove(line)
+            rec = dataclasses.replace(rec, icd_order=None)
         out.connectors[cid] = rec
     for cid in sorted(old.pins.keys() | new.pins.keys(), key=natural_key):
         owned = _owned_pin_keys(new, cid)

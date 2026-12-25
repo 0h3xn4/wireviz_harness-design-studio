@@ -134,15 +134,17 @@ To work on the code, use Python 3.11 or later, as for the program itself. The st
 ## Your first harness
 
 1. Start the Workbench: `harness-design-studio-gui` (or `harness-design-studio gui`; the short
-   names are `hds-gui` and `hds`). It opens with an empty harness. To look at an example
-   first, select **File > Open example…**.
+   names are `hds-gui` and `hds`). It opens on the start card, the home screen of the
+   **Harness** tab (see [The start card](docs/QUICK_START.md#the-start-card)). The harness is
+   empty: click **New harness…** on the card, or go straight on with step 2. To look at an
+   example first, select **File > Open example…**.
 2. Click **Add connector** (`Ctrl+K`). Add `J1` and `J2`, each with the pins `1-3`.
 3. Click **Wire** (`W`). Click pin 1 of `J1`, then pin 1 of `J2`.
 4. Select **File > Save as…** and save `demo.yml`. The extra data goes to `demo.meta.yaml`.
 5. Click **Check** (`Ctrl+R`). The check window shows the findings and the rules that are *not checked*.
 
-The same on the command line, with the example config folder of
-[`src/hds/examples/`](src/hds/examples):
+The same on the command line. First copy the folder `config` of
+[`src/hds/examples/`](src/hds/examples) next to `demo.yml`, then type in that folder:
 
 ```
 harness-design-studio render demo.yml                           # diagram (SVG, PNG), HTML page and BOM
@@ -159,7 +161,7 @@ A project is a folder of harnesses. Its block diagram is the file `system.blocks
 folder: blocks, nested subsystems and typed interfaces, with no connectors, pins or wires. The
 shipped block types (`flight`, `egse`, `gse`, `facility`), models (`FM`, `EM`, `QM`, `Flatsat`)
 and interface types (`data`, `power`, `discrete`, `analog`, `rf`, `other`) are only a start: add
-your own in **Diagram > Types…** (see [Your own types](docs/BLOCKS_FORMAT.md#your-own-types)).
+your own in **Diagram > Types of the project…** (see [Your own types](docs/BLOCKS_FORMAT.md#your-own-types)).
 You draw, change and use the diagram on the **System** tab of the Workbench: there is no second
 window and no Save.
 
@@ -176,9 +178,9 @@ window and no Save.
    example `RS422 data nominal`. The links are drawn with right-angle runs around the blocks;
    choose **Lines: Straight** in the Properties (nothing selected) for straight lines.
 5. Type the requirement IDs of a block or an interface in **Requirements**, if you trace them.
-6. Click **Check** (`Ctrl+R`). There is nothing to save: each change is written at once, and
-   the first change keeps the file as it was in `system.blocks.yaml.bak`. `Ctrl+Z` takes any
-   change back.
+6. Click **Check** (`Ctrl+R`). There is nothing to save: each change is written at once. When
+   you open a diagram that exists, the first change keeps the file as it was in
+   `system.blocks.yaml.bak`. `Ctrl+Z` takes any change back.
 
 ![The Workbench on the System tab: the head says Saved, 0 errors, 0 warnings; the diagram has a TVAC test setup and a spacecraft with the subsystem Avionics, the blocks Payload, OBC, PCDU and Bench power supply, two RS422 data interfaces and two power interfaces; the interface RS422 data nominal is selected and the Properties at the right show it](docs/images/block-diagram.png)
 
@@ -190,8 +192,9 @@ interface to open its harness, or one not built yet to start it: the Workbench o
 harness with only its end connectors, its kind and the interfaces that it implements. **New harness…**
 (`Ctrl+Shift+H`) starts one harness for several selected interfaces, and **Diagram > New harnesses…**
 makes one harness file for each link not built yet. On the command line,
-`harness-design-studio blocks verify` lists each planned interface as done, open or a problem,
-and `blocks diff --since v2` lists what changed in the plan since the tag `v2`. To see it all
+`harness-design-studio blocks verify DIR` lists each planned interface of the project folder
+`DIR` as done, open or a problem, and `blocks diff DIR --since v2` lists what changed in the
+plan since the tag `v2`. To see it all
 on an example, select **File > Open example…** and choose `project/` (work in progress) or `flatsat/` (a finished project). The steps are in [Part C of Getting started](docs/GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers).
 
 ![The System tab with the flatsat example: subsystems Power, Avionics, Payload and EGSE bench and the folded subsystem AOCS drawn as one box, every link solid with its harness name, the box connectors as ports on the block edges, and the legend of block and interface types](docs/images/system-tab.png)

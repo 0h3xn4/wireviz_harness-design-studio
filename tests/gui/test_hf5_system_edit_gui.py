@@ -228,7 +228,7 @@ def test_the_head_counts_the_harness_findings(window: MainWindow, flatsat: Path)
     codes = [f.code for f in editor.verification.findings]
     assert "box-connector-shared" in codes
     head = editor.head_text()
-    assert S.BLK_PROBLEMS_DIAGRAM.format(errors=0, warnings=0) in head
+    assert "0 errors, 0 warnings in the diagram" in head
     assert harness_findings_text(editor.verification.findings) in head
     assert "harness warning" in head and "(Check)" in head
 

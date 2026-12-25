@@ -165,6 +165,12 @@ def _termination(path: str, v: object) -> str:
         raise MetaError(str(exc)) from None
 
 
+def _pigtail(path: str, v: object) -> str:
+    """A pigtail colour code (R94): a name of `config/types.json` as `_termination` checks it,
+    with its own description in the JSON Schema (DOCS-53)."""
+    return _termination(path, v)
+
+
 def _rows(path: str, v: object) -> RowLayout:
     """The row layout of a connector face, in the text form of `hds.pin_rows`."""
     if not isinstance(v, str):
@@ -353,7 +359,8 @@ def _lead_length(path: str, v: object) -> str:
     if text is None:
         raise MetaError(
             f"{path}: give the length of the pigtail leads with its unit, such as 150 mm or "
-            f"18 in ({', '.join(LEAD_UNITS)}), not {v!r}."
+            f"18 in ({', '.join(LEAD_UNITS)})"
+            + ("." if isinstance(v, str) else f", not {_kind(v)}.")  # no value quoted (DOCS-52)
         )
     return text
 
@@ -402,6 +409,12 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
         "pattern": NAME_PATTERN,
         "description": "The termination of the pin: crimp, solder or a termination of the "
         "project (config/types.json).",
+    },
+    _pigtail: {
+        "type": "string",
+        "pattern": NAME_PATTERN,
+        "description": "The pigtail colour code of the leads: MIL-STD-681 or a code of "
+        "config/types.json colour_codes.",
     },
     _ids: {
         "type": "array",
@@ -610,7 +623,7 @@ class ConnectorMeta(_Record):
         "library": _name,
         "library_hash": _short_hash,
         "reqs": _reqs,
-        "pigtail": _termination,  # a name of config/types.json, checked as one
+        "pigtail": _pigtail,  # a name of config/types.json, checked as one
         "pigtail_splice": _bool,
         "pigtail_length": _lead_length,
         "plan_side": _choice(PLAN_SIDES),
@@ -899,27 +912,27 @@ class Meta:
             )
         m = cls()
         m.harness = HarnessMeta.read("harness", raw.get("harness"))
-        for cid, rec in _mapping("connectors", raw.get("connectors")).items():
-            m.connectors[str(cid)] = ConnectorMeta.read(f"connectors.{cid}", rec)
-        for cid, pins in _mapping("pins", raw.get("pins")).items():
-            m.pins[str(cid)] = {
-                str(p): PinMeta.read(f"pins.{cid}.{p}", rec)
-                for p, rec in _mapping(f"pins.{cid}", pins).items()
+        for cid, rec in _text_keys("connectors", raw.get("connectors"), "connector"):
+            m.connectors[cid] = ConnectorMeta.read(f"connectors.{cid}", rec)
+        for cid, pins in _text_keys("pins", raw.get("pins"), "connector"):
+            m.pins[cid] = {
+                p: PinMeta.read(f"pins.{cid}.{p}", rec)
+                for p, rec in _text_keys(f"pins.{cid}", pins, "pin")
             }
-        for cab, wires in _mapping("wires", raw.get("wires")).items():
-            m.wires[str(cab)] = {
-                str(w): WireMeta.read(f"wires.{cab}.{w}", rec)
-                for w, rec in _mapping(f"wires.{cab}", wires).items()
+        for cab, wires in _text_keys("wires", raw.get("wires"), "cable"):
+            m.wires[cab] = {
+                w: WireMeta.read(f"wires.{cab}.{w}", rec)
+                for w, rec in _text_keys(f"wires.{cab}", wires, "wire")
             }
         waivers = raw.get("waivers") or []
         if not isinstance(waivers, list):
             raise MetaError("waivers: give a list.")
         m.waivers = [Waiver.read(f"waivers[{i}]", w) for i, w in enumerate(waivers)]
         m.changes = read_changes(raw.get("changes"))
-        for cid, pos in _mapping("layout", raw.get("layout")).items():
+        for cid, pos in _text_keys("layout", raw.get("layout"), "connector"):
             if not isinstance(pos, Mapping) or set(pos) != {"x", "y"}:
                 raise MetaError(f"layout.{cid}: give x and y.")
-            m.layout[str(cid)] = Point(
+            m.layout[cid] = Point(
                 _num(f"layout.{cid}.x", pos["x"]), _num(f"layout.{cid}.y", pos["y"])
             )
         return m
@@ -1000,13 +1013,13 @@ class Meta:
         return out
 
     def row_problems(self, connectors: Mapping[str, Collection[str]]) -> list[tuple[str, str]]:
-        """The `rows` that name a pin the connector does not have, as (key path, what is
-        missing). A connector that is not in `connectors` is left to `dangling`."""
+        """The `rows` and `icd_order` that name a pin the connector does not have, as (key path,
+        what is missing). A connector that is not in `connectors` is left to `dangling`."""
         out: list[tuple[str, str]] = []
         for cid, rec in sorted(self.connectors.items()):
-            if rec.rows is None or cid not in connectors:
+            if cid not in connectors:
                 continue
-            missing = rec.rows.missing(connectors[cid])
+            missing = rec.rows.missing(connectors[cid]) if rec.rows is not None else []
             if missing:
                 more = len(missing) - 1
                 also = {0: "", 1: " (and 1 more name)"}.get(more, f" (and {more} more names)")
@@ -1014,6 +1027,13 @@ class Meta:
                     also += " (a hyphen is part of a pin name; write a run of pins as 1:11)"
                 why = f"connector {cid} has no pin {missing[0]}{also}"
                 out.append((f"connectors.{cid}.rows", why))
+            unknown = [p for p in rec.icd_order or () if p not in connectors[cid]]
+            if unknown:
+                more = len(unknown) - 1
+                also = {0: "", 1: " (and 1 more name)"}.get(more, f" (and {more} more names)")
+                why = f"connector {cid} has no pin {unknown[0]}{also}"
+                at = rec.icd_order.index(unknown[0]) if rec.icd_order else 0
+                out.append((f"connectors.{cid}.icd_order[{at}]", why))
         return out
 
     # ---- look-up ----------------------------------------------------------------------------
@@ -1038,6 +1058,25 @@ def _mapping(path: str, v: object) -> Mapping[Any, Any]:
     if not isinstance(v, Mapping):
         raise MetaError(f"{path}: give a mapping.")
     return v
+
+
+def _text_keys(path: str, v: object, what: str) -> list[tuple[str, Any]]:
+    """The items of the mapping at `path` with each key as text. The keys are names (pins, wires,
+    connectors, cables), so `1` and `"1"` are one name: two keys that are the same as text raise
+    `MetaError` (the YAML reader sees them as two keys and would keep only the last record)."""
+    out: list[tuple[str, Any]] = []
+    seen: set[str] = set()
+    for key, rec in _mapping(path, v).items():
+        name = str(key)
+        if name in seen:
+            raise MetaError(
+                f"{path}.{name}: the {what} {name} is written twice in {path} (the keys are "
+                f'text, so 1 and "1" name the same {what}). Keep one of the two keys and put '
+                f"all fields of the {what} under it."
+            )
+        seen.add(name)
+        out.append((name, rec))
+    return out
 
 
 def _plain(v: float) -> float | int:
@@ -1115,19 +1154,20 @@ def yaml_error(path: str | Path, exc: Exception, text: str | None = None) -> str
     return f"{Path(path).name}{where}: not valid YAML: {problem}"
 
 
-def _walk(node: Node, rest: str) -> tuple[Node, Node] | None:
-    """The (key, value) nodes at the key path `rest` (`pins.J1.3`, `waivers[0].reason`)."""
+def _walk(node: Node, rest: str, last: bool = False) -> tuple[Node, Node] | None:
+    """The (key, value) nodes at the key path `rest` (`pins.J1.3`, `waivers[0].reason`); with
+    `last`, of the last key of a mapping that has the name (a key written twice)."""
     if isinstance(node, MappingNode):
-        for k, v in node.value:
+        for k, v in reversed(node.value) if last else node.value:
             if not isinstance(k, ScalarNode):
                 continue
             name = str(k.value)
             if rest == name:
                 return k, v
             if rest.startswith(name + "."):
-                found = _walk(v, rest[len(name) + 1 :])
+                found = _walk(v, rest[len(name) + 1 :], last)
             elif rest.startswith(name + "["):
-                found = _walk(v, rest[len(name) :])
+                found = _walk(v, rest[len(name) :], last)
             else:
                 continue
             if found is not None:
@@ -1137,28 +1177,34 @@ def _walk(node: Node, rest: str) -> tuple[Node, Node] | None:
         if m and int(m.group(1)) < len(node.value):
             item = node.value[int(m.group(1))]
             tail = rest[m.end() :]
-            return (item, item) if not tail else _walk(item, tail)
+            return (item, item) if not tail else _walk(item, tail, last)
     return None
 
 
-def locate(text: str, key_path: str, *, key: bool = False) -> tuple[int, int] | None:
+def locate(
+    text: str, key_path: str, *, key: bool = False, last: bool = False
+) -> tuple[int, int] | None:
     """The line and column (from 1) of the value at `key_path` in the YAML `text` (of its key
-    with `key=True`), or None when the text has no such path."""
+    with `key=True`; of the last key of that name with `last=True`), or None when the text has
+    no such path."""
     try:
         root = yaml.compose(text, Loader=StrictLoader)  # noqa: S506 (a SafeLoader)
     except (yaml.YAMLError, RecursionError):
         return None
-    found = _walk(root, key_path) if root is not None else None
+    found = _walk(root, key_path, last) if root is not None else None
     if found is None:
         return None
     mark = (found[0] if key else found[1]).start_mark
     return mark.line + 1, mark.column + 1
 
 
-def located(name: str, text: str | None, message: str, *, key: bool = False) -> str:
+def located(
+    name: str, text: str | None, message: str, *, key: bool = False, last: bool = False
+) -> str:
     """`message` (`<key path>: <problem>`) with the file name and, when the key path is in
     `text`, the line and column in front."""
-    pos = locate(text, message.split(": ", 1)[0], key=key) if text is not None else None
+    path = message.split(": ", 1)[0]
+    pos = locate(text, path, key=key, last=last) if text is not None else None
     where = f", line {pos[0]}, column {pos[1]}" if pos else ""
     return f"{name}{where}: {message}"
 
@@ -1182,7 +1228,10 @@ def meta_from_text(path: Path, text: str) -> Meta:
         return Meta.from_dict(data)
     except MetaError as exc:
         unknown = ": unknown " in str(exc)  # point at the key, else at the value
-        raise MetaError(located(path.name, text, str(exc), key=unknown)) from exc
+        twice = " is written twice in " in str(exc)  # at the second of the two keys
+        raise MetaError(
+            located(path.name, text, str(exc), key=unknown or twice, last=twice)
+        ) from exc
 
 
 def check_keys(
@@ -1219,14 +1268,16 @@ def check_keys(
 def _check_rows(
     meta: Meta, connectors: Mapping[str, Collection[str]], path: Path | None, harness: str
 ) -> None:
-    """Raise `MetaError` when the `rows` of a connector name a pin that it does not have."""
+    """Raise `MetaError` when the `rows` or the `icd_order` of a connector name a pin that it
+    does not have."""
     found = meta.row_problems(connectors)
     if not found:
         return
     key_path, why = found[0]
+    key = "icd_order" if ".icd_order[" in key_path else "rows"
     message = (
-        f"{key_path}: {why} in {harness}. Name only pins of the connector in rows, or add the pin "
-        "to the .yml."
+        f"{key_path}: {why} in {harness}. Name only pins of the connector in {key}, or add the "
+        "pin to the .yml."
     )
     if path is None:
         raise MetaError(f"sidecar: {message}")
