@@ -25,9 +25,9 @@
 <text x="404" y="537" font-size="13" fill="#1d2330" text-anchor="middle" dominant-baseline="central" font-weight="bold">Bench power supply</text>
 <text x="404" y="556" font-size="10" fill="#4a5263" text-anchor="middle" dominant-baseline="central">EGSE</text>
 <rect x="288.3" y="135.5" width="98" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="337.3" y="143" font-size="10" fill="#a5bfe5" text-anchor="middle" dominant-baseline="central">RS422 data nominal</text>
+<text x="337.3" y="143" font-size="10" fill="#5b8ad0" text-anchor="middle" dominant-baseline="central">RS422 data nominal</text>
 <rect x="415.7" y="149.5" width="110" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="470.7" y="157" font-size="10" fill="#a5bfe5" text-anchor="middle" dominant-baseline="central">RS422 data redundant</text>
+<text x="470.7" y="157" font-size="10" fill="#5b8ad0" text-anchor="middle" dominant-baseline="central">RS422 data redundant</text>
 <rect x="633" y="337.5" width="57" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="661.5" y="345" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">28 V power</text>
 <rect x="118" y="337.5" width="57" height="15" fill="#ffffff" fill-opacity="0.9"/>
