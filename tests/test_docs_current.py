@@ -373,7 +373,7 @@ def test_the_readme_names_the_features_of_6_38_by_their_workbench_words() -> Non
     words = [
         "`export --labels`",
         f"**{S.EXPORT_LABELS}**",
-        "`blocks export --highlight`",
+        "`blocks export harnesses --highlight power`",
         "`result_words`",
         "no wire reaches",
         "the shield the type asks for",
