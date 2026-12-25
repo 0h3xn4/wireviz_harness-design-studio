@@ -57,7 +57,7 @@ from hds.gui.a11y import name_controls, refill_rows
 from hds.gui.block_canvas_commands import CanvasCommands
 from hds.gui.block_canvas_items import kind_of, name_of
 from hds.gui.block_dialogs import _Ask
-from hds.gui.block_highlight import CHANGED, REQUIREMENT, Highlight, toggled
+from hds.gui.block_highlight import CHANGED, HARNESS_KIND, REQUIREMENT, Highlight, toggled
 from hds.gui.dialogs import note_label
 from hds.vocabulary import Types
 
@@ -349,6 +349,7 @@ class ManyHarnessDialog(QDialog):
 class HarnessCommands(CanvasCommands):
     # the model that a new harness of a double-click is for (the menu of HF5-19)
     _model_hint: str | None = None
+    highlight_kind_menu: QMenu  # Highlight > Harness kind (R156), made by EditorActions
 
     # ---- Highlight (roadmap R57): a view of the diagram, never saved --------------------------
     def set_highlight(self, highlight: Highlight | None) -> None:
@@ -356,6 +357,30 @@ class HarnessCommands(CanvasCommands):
         self.highlight = highlight
         self._show(self.diagram, None)
         self.show_message(self.highlight_text() if highlight is not None else S.BLK_HL_ENDED)
+
+    def fill_highlight_kind_menu(self) -> None:
+        """Highlight > Harness kind (R156): one tick per harness kind of the project (its own
+        names, `config/types.json`; a hidden kind only when a harness of the folder has it) and
+        each kind of a harness that the project does not list; the tick says which is on. A
+        kind lights the links that its harnesses build, so that a test set-up shows alone."""
+        menu = self.highlight_kind_menu
+        menu.clear()
+        hl = self.highlight
+        on = hl.harness_kind if hl is not None and hl.kind == HARNESS_KIND else None
+        views = getattr(self, "views", None) or ()  # read already: opening a menu reads nothing
+        used = tuple(dict.fromkeys(k for _n, view in views if (k := view.meta.harness.kind)))
+        for key in self.types.offered_kinds(used):
+            name = self.types.kind_name(key)
+            act = menu.addAction(S.BLK_HL_KIND_ITEM.format(kind=key, name=name) if name else key)
+            act.setObjectName(f"block_highlight_kind_{key}")
+            act.setToolTip(S.BLK_HL_KIND_TIP.format(kind=key))
+            act.setCheckable(True)
+            act.setChecked(key == on)
+            act.triggered.connect(
+                lambda _c=False, k=key: self.set_highlight(Highlight(HARNESS_KIND, harness_kind=k))
+            )
+        if menu.isEmpty():
+            menu.addAction(S.BLK_HL_NO_KINDS).setEnabled(False)
 
     def toggle_highlight_type(self, type_key: str) -> None:
         """Tick or untick the interface type `type_key` in the highlight."""

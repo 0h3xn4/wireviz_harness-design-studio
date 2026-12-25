@@ -34,7 +34,7 @@ wireviz:cables.*.additional_components,flatsat/W207.yml,"Inspector, select a cab
 wireviz:connections,flatsat/W101.yml,"Insert > Wire, Connect pins…, Connect by signal names…, or drag from pin to pin on the Harness tab; the Wires tab",wires --import
 meta:harness,flatsat/W101.meta.yaml,Inspector with nothing selected (the harness),
 meta:harness.label,flatsat/W101.meta.yaml,Inspector with nothing selected (the harness): Label,
-meta:harness.kind,flatsat/W201.meta.yaml,Inspector with nothing selected (the harness): Kind (Bench is a kind of config/types.json),
+meta:harness.kind,flatsat/W201.meta.yaml,"Inspector with nothing selected (the harness): Kind (Bench is a kind of config/types.json); System tab: Highlight > Harness kind > Bench lights the bench set-up (the 6 links that W201 to W207 build and their blocks, the rest faint)",blocks export flatsat -o out --pdf --highlight kind:Bench
 meta:harness.implements,flatsat/W101.meta.yaml,"Inspector with nothing selected (the harness): Implements; or System tab: select a link, New harness… / Implement in open harness",
 meta:harness.reqs,flatsat/W101.meta.yaml,Inspector with nothing selected (the harness): Requirements,
 meta:harness.fields,flatsat/W101.meta.yaml,"Inspector with nothing selected (the harness): one row per own field of its kind (Serial number, Cable maker; W201: Mass measured [g])",
@@ -227,7 +227,7 @@ cli:library import-templates,flatsat/inputs/tool-format/templates/flatsat-templa
 cli:import-tool,flatsat/inputs/tool-format/W208-tool.yaml,File > Open… (a harness of the tool format is imported); File > Import > Harness from the tool format…,import-tool flatsat/inputs/tool-format/W208-tool.yaml --length-unit m -o W208.yml
 cli:blocks check,flatsat/system.blocks.yaml,System tab: Check,blocks check flatsat
 cli:blocks list,flatsat/system.blocks.yaml,System tab: Export list…,blocks list flatsat
-cli:blocks export,flatsat/system.blocks.yaml,"System tab: Export picture…, Export subsystem picture…, Export picture with changes marked… (SVG, PNG, or PDF for a review, A3 or A4 landscape)",blocks export flatsat -o out --pdf --paper A3; blocks export flatsat -o out --pdf --mark-changes v6.26.0; blocks export flatsat -o out --pdf --highlight power
+cli:blocks export,flatsat/system.blocks.yaml,"System tab: Export picture…, Export subsystem picture…, Export picture with changes marked… (SVG, PNG, or PDF for a review, A3 or A4 landscape)",blocks export flatsat -o out --pdf --paper A3; blocks export flatsat -o out --pdf --mark-changes v6.26.0; blocks export flatsat -o out --pdf --highlight power; blocks export flatsat -o out --pdf --highlight kind:Bench
 cli:blocks verify,flatsat/system.blocks.yaml,"System tab: the lines show done or open (Read harnesses again); Check > Tie by id… for harnesses tied by name only",blocks verify flatsat; blocks verify flatsat --tie --dry-run
 cli:blocks diff,flatsat/system.blocks.yaml,"- (compare with a Git revision, for a review)",blocks diff flatsat --since v6.26.0
 cli:blocks import-list,flatsat/inputs/blocks-list.csv,"System tab: Import list… (a list of Export list changed in a spreadsheet)",blocks import-list flatsat/inputs/blocks-list.csv flatsat --dry-run

@@ -67,5 +67,5 @@ pytest-xdist==3.8.0
 referencing==0.37.0
 rpds-py==2026.9.1
 ruff==0.17.6
-types-pyyaml==6.0.12.20261206
+types-pyyaml==6.0.12.20261223
 typing-extensions==4.16.0

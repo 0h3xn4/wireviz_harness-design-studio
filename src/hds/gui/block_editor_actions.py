@@ -55,6 +55,7 @@ from hds.gui.block_file_commands import DiagramFileCommands
 from hds.gui.block_highlight import (
     CHANGED,
     EMPTY_FIELD,
+    HARNESS_KIND,
     NOT_BUILT,
     REDUNDANT,
     REQUIREMENT,
@@ -307,6 +308,11 @@ class EditorActions(DiagramFileCommands):
         self.highlight_menu.setObjectName("block_menu_highlight")
         self.highlight_menu.setToolTipsVisible(True)
         self.highlight_menu.aboutToShow.connect(self.fill_highlight_menu)
+        # Highlight > Harness kind (R156): the kinds of the project and of the harnesses, filled
+        # in when the Highlight menu opens
+        self.highlight_kind_menu = QMenu(S.BLK_HL_KINDS, self)
+        self.highlight_kind_menu.setObjectName("block_menu_highlight_kind")
+        self.highlight_kind_menu.setToolTipsVisible(True)
         self.fill_highlight_menu()
         self.fill_show_model()
         self.show_model.setAccessibleName(S.BLK_SHOW)
@@ -448,11 +454,16 @@ class EditorActions(DiagramFileCommands):
         menu.addSeparator()
         for key, kind in (
             ("highlight_not_built", NOT_BUILT),
+            (None, HARNESS_KIND),
             ("highlight_empty_field", EMPTY_FIELD),
             ("highlight_redundant", REDUNDANT),
             ("highlight_requirement", REQUIREMENT),
             ("highlight_changed", CHANGED),
         ):
+            if key is None:
+                self.fill_highlight_kind_menu()
+                menu.addMenu(self.highlight_kind_menu)
+                continue
             act = self.actions_[key]
             act.setChecked(hl is not None and hl.kind == kind)
             menu.addAction(act)

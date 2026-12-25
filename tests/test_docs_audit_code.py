@@ -255,7 +255,7 @@ def test_blocks_export_help_names_the_file_of_mark_changes_and_changed_rev(
     assert cli.main(["blocks", "export", "--help"]) == 0
     text = " ".join(capsys.readouterr().out.split())
     assert "system.blocks.changes-since-REV.svg" in text  # DOCS-06
-    assert "req:ID or changed:REV" in text  # DOCS-45
+    assert "req:ID, changed:REV or kind:KIND" in text  # DOCS-45, R156
 
 
 # ---- DOCS-44, DOCS-46, DOCS-31: texts of the command line ------------------------------------
