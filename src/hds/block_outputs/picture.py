@@ -61,6 +61,7 @@ from hds.block_outputs.base import (
     _models_line,
     _pale,
     _plural,
+    faint_text,
     item_key,
     text_width,
     type_picture,
@@ -363,9 +364,12 @@ def _mark_legend(marks: ChangeMarks, counted: tuple[int, int, int], y: float) ->
 # ---- a picture of a highlight (roadmap R140) ----------------------------------------------------
 def _faint_shape(s: Shape) -> Shape:
     """`s` drawn faint: its colours go `FAINT_PALE` of the way toward the paper (the paper box
-    behind a label stays, so the label still hides the line under it)."""
+    behind a label stays, so the label still hides the line under it); a text only as far as
+    it stays readable on paper (`faint_text`, VIS7-10)."""
     if isinstance(s, Rect):
         return replace(s, fill=_pale(s.fill, FAINT_PALE), stroke=_pale(s.stroke, FAINT_PALE))
+    if isinstance(s, Text):
+        return replace(s, colour=faint_text(s.colour))
     return replace(s, colour=_pale(s.colour, FAINT_PALE))
 
 

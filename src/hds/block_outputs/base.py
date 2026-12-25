@@ -68,6 +68,11 @@ PARTNER_LEGEND = "a partner outside {subsystem}; the line above its name is its 
 # a picture of a highlight (roadmap R140): what the highlight leaves out goes this far toward the
 # paper, as the canvas draws it at an opacity of 0.4 (A11Y-15: a faint label stays readable)
 FAINT_PALE = 0.6
+# the least contrast of the text of a faint item against the paper: its lines, fills and icons
+# fade by FAINT_PALE, its text only as far as it stays readable on paper (visual audit 7 VIS7-10,
+# decision D1: at 1.7:1 a reviewer could not read which harness a faint link is). 3.5 against the
+# paper keeps at least 3:1 on the faint fill of a block too.
+FAINT_TEXT_CONTRAST = 3.5
 FAINT_LEGEND = "faint: not in the highlight (nothing is removed)"
 # Changed since: the removed items are named once, in the row of the marks (HF9-21)
 FAINT_CHANGED_LEGEND = "faint: unchanged since {rev} (still in the diagram)"
@@ -328,6 +333,42 @@ def _pale(colour: str, part: float = PARTNER_PALE) -> str:
         return colour
     rgb = [int(colour[k : k + 2], 16) for k in (1, 3, 5)]
     return "#" + "".join(f"{round(c + (255 - c) * part):02x}" for c in rgb)
+
+
+def _luminance(colour: str) -> float:
+    """The relative luminance of `colour` (#rrggbb), as WCAG 2 defines it."""
+    out = 0.0
+    for weight, k in ((0.2126, 1), (0.7152, 3), (0.0722, 5)):
+        c = int(colour[k : k + 2], 16) / 255
+        out += weight * (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
+    return out
+
+
+def contrast(a: str, b: str) -> float:
+    """The WCAG 2 contrast ratio of two colours (#rrggbb), from 1 to 21."""
+    la, lb = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def faint_text(colour: str) -> str:
+    """The colour of the text of a faint item: `colour` moved toward the paper as far as
+    FAINT_PALE, but never so far that it falls below FAINT_TEXT_CONTRAST against the paper
+    (VIS7-10). A colour that is lighter than that already stays; any other word stays."""
+    if len(colour) != 7 or not colour.startswith("#"):
+        return colour
+    pale = _pale(colour, FAINT_PALE)
+    if contrast(pale, PAPER) >= FAINT_TEXT_CONTRAST:
+        return pale
+    if contrast(colour, PAPER) <= FAINT_TEXT_CONTRAST:
+        return colour
+    low, high = 0.0, FAINT_PALE  # low keeps the contrast, high does not
+    for _ in range(16):
+        middle = (low + high) / 2
+        if contrast(_pale(colour, middle), PAPER) >= FAINT_TEXT_CONTRAST:
+            low = middle
+        else:
+            high = middle
+    return _pale(colour, low)
 
 
 def _plural(n: int, one: str, many: str) -> str:
