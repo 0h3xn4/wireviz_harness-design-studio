@@ -1,0 +1,50 @@
+# TEMPORARY probe (removed before the PR): the Windows GUI worker crash of PR 807
+name: flake-hunt
+on:
+  push:
+    branches: [claude/project-thread-rgwhzp]
+permissions:
+  contents: read
+jobs:
+  hunt:
+    name: hunt (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      QT_QPA_PLATFORM: windows
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Graphviz
+        shell: pwsh
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[dev,gui]" pytest-repeat
+      - name: Rounds of the export tests under load
+        run: |
+          set +e
+          T="tests/gui/test_project_export_gui.py tests/gui/test_project_export_overview_gui.py tests/gui/test_export_gui.py tests/gui/test_hf5_export_gui.py tests/gui/test_label_list_gui.py"
+          end=$((SECONDS + 1500))
+          round=0
+          while [ $SECONDS -lt $end ]; do
+            round=$((round + 1))
+            echo "=== round $round"
+            python -m pytest -n 4 -p no:cacheprovider -o faulthandler_timeout=60 --count 4 $T -q 2>&1 | grep -aE "Timeout|Thread 0x|File \"|crashed|node down|FAILED|passed|failed|Windows fatal|Fatal Python" | head -400
+          done
