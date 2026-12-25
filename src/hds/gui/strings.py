@@ -1460,13 +1460,21 @@ REPORT_KEPT: Final = "Kept the old report as {copy}."
 
 # File > Export project… (`hds.project_export`, roadmap R88)
 PEXP_TITLE: Final = "Export project"
+# the intro keeps one short sentence: NVDA reads it again on some Tab moves (A11YWIN-03); the
+# rest is said on the field it is about (`a11y.field_help`)
 PEXP_TEXT: Final = (
-    "Exports every ticked harness of the folder, each as File > Export… does: the diagram, BOM, "
-    "harness plan, rule report and provenance file, into the folder of its last export. The "
-    "harnesses whose outputs are not current are ticked (from their provenance files). It reads "
-    "the saved files and the config/ folder of the project folder, as the command line does."
+    "Exports every ticked harness of the folder as File > Export… does, into the folder of its "
+    "last export."
 )
 PEXP_FOLDER: Final = "Project folder (the folder of the harnesses)"
+PEXP_FOLDER_HELP: Final = (
+    "It reads the saved files and the config/ folder of the project folder, as the command line "
+    "does."
+)
+PEXP_TABLE_HELP: Final = (
+    "Each ticked harness gets its diagram, BOM, harness plan, rule report and provenance file. "
+    "The harnesses whose outputs are not current are ticked (from their provenance files)."
+)
 PEXP_COLUMNS: Final = ("Harness", "Outputs", "Output folder", "Why")
 PEXP_ROOT: Final = "(project folder)"  # the output folder is the project folder itself
 PEXP_GUARDED_TIP: Final = (
@@ -1514,13 +1522,16 @@ PEXP_REPLACE_OTHERS: Final = "Export the others"
 
 # Export
 EXPORT_TITLE: Final = "Export"
-EXPORT_TEXT: Final = (
-    "Writes the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (.ods), the rule "
-    "report and the provenance file into the folder, and what you tick below (PDF for print, "
-    "connection overview, label list). The harness is saved first and exported from its file; a "
-    "harness with no file yet is written into the folder as harness.yml."
+EXPORT_TEXT: Final = (  # one short sentence (A11YWIN-03); the rest on the folder field
+    "Saves the harness and writes its diagram, BOM, harness plan, rule report, provenance file "
+    "and the ticked PDFs and label list into the folder."
 )
 EXPORT_FOLDER: Final = "Export folder"
+EXPORT_FOLDER_HELP: Final = (
+    "The diagram as SVG, PNG and HTML, the BOM as TSV, the harness plan as .ods. The harness is "
+    "saved first and exported from its file; a harness with no file yet is written into the "
+    "folder as harness.yml."
+)
 # the PDF for the cable maker (roadmap R91): off by default, remembered
 EXPORT_PDF: Final = "PDF for print"
 EXPORT_PDF_TIP: Final = (
@@ -1611,13 +1622,15 @@ OUTPUTS_OUT_OF_DATE: Final = "The outputs in this folder are out of date ({first
 
 # Config and parts
 CONFIG_TITLE: Final = "Config and parts"
-CONFIG_TEXT: Final = (
+CONFIG_TEXT: Final = (  # one short sentence (A11YWIN-03); the rest on the folder field
     "The config folder holds the values that the rules need (derating, EMC, segregation, "
-    "parts) and the label format of the harness plan. The tool does not invent values: a rule "
-    "without them is not checked. To give one harness kind its own files, choose the folder "
-    "kinds/<KIND> in the config folder."
+    "parts) and the label format of the harness plan."
 )
 CONFIG_FOLDER: Final = "Config folder"
+CONFIG_FOLDER_HELP: Final = (
+    "The tool does not invent values: a rule without them is not checked. To give one harness "
+    "kind its own files, choose the folder kinds/<KIND> in the config folder."
+)
 USE_FOLDER: Final = "Use folder"
 WRITE_PROFILE: Final = "Write profile"
 WRITE_PROFILE_TIP: Final = (
@@ -1935,11 +1948,13 @@ PASTE_GO: Final = "Paste"
 
 # Connect pins
 CONNECT_PINS_TITLE: Final = "Connect pins"
-CONNECT_PINS_TEXT: Final = (
+CONNECT_PINS_TEXT: Final = (  # one short sentence (A11YWIN-03); the rest on the fields
     "Type pins and wires as a list (1,2,5), a range (1-4, or 24-19 from high to low) or a "
-    "mixture (1-3,7). The counts must be the same, or give one pin on a side. An empty Cable "
-    "gives each wire a cable of its own. Empty Wires: the first free wires of the cable."
+    "mixture (1-3,7)."
 )
+PINS_COUNT_HELP: Final = "The From and To counts must be the same, or give one pin on a side."
+CABLE_HELP: Final = "An empty Cable gives each wire a cable of its own."
+WIRES_HELP: Final = "Empty Wires: the first free wires of the cable."
 FROM_CONNECTOR: Final = "From connector"
 FROM_PINS: Final = "From pins"
 CABLE: Final = "Cable"
@@ -1957,10 +1972,10 @@ UNDO_CONNECT_PINS: Final = "Connect pins of {a} and {b}: {n} wires"
 
 # Connector library
 LIBRARY_TITLE: Final = "Connector library"
-LIBRARY_TEXT: Final = (
-    "The library is a folder of WireViz .yml files. Each connector and each cable in them is an "
-    "entry; a file with more connectors is also a device. The pin and wire data is in the "
-    ".meta.yaml file next to it."
+LIBRARY_TEXT: Final = "The library is a folder of WireViz .yml files."  # short (A11YWIN-03)
+LIBRARY_ENTRIES_HELP: Final = (
+    "Each connector and each cable of the .yml files is an entry; a file with more connectors "
+    "is also a device. The pin and wire data is in the .meta.yaml file next to it."
 )
 LIBRARY_FOLDER: Final = "Library folder"
 LIBRARY_SEARCH: Final = "Search: name or part number (also type, pin or pin label)"
@@ -2130,10 +2145,13 @@ NEW_HARNESS_KIND: Final = "New harness ({kind})."
 
 # Devices
 DEVICES_TITLE: Final = "Devices"
-DEVICES_TEXT: Final = (
+DEVICES_TEXT: Final = (  # one short sentence (A11YWIN-03); the rest on the connector list
     "A device is a file of the connector library with the connectors of one unit, for example "
-    "a board. Tick the connectors to add. Each one gets the name DEVICE_CONNECTOR and the mating "
-    "device and connector in the sidecar. The connectors that config/library.json excludes start "
+    "a board."
+)
+DEVICE_CONNECTORS_HELP: Final = (
+    "Tick the connectors to add. Each one gets the name DEVICE_CONNECTOR and the mating device "
+    "and connector in the sidecar. The connectors that config/library.json excludes start "
     "unticked."
 )
 DEVICE_LIST: Final = "Devices of the library"

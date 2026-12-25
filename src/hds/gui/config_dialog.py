@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
 
 from hds.drc.parts import ImportResult, import_parts
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import field_help, name_controls
 from hds.gui.dialogs import (
     Dialog,
     MessageBox,
@@ -239,6 +239,7 @@ class ConfigDialog(Dialog):
         self.current = current  # the folder the Workbench uses now (shown at each present)
         self.box.addWidget(note_label(S.CONFIG_TEXT))
         self.folder = _FolderRow(S.CONFIG_FOLDER)
+        field_help(self.folder.edit, S.CONFIG_FOLDER_HELP)  # the intro is one sentence (A11YWIN-03)
         if folder is not None:
             self.folder.edit.setText(str(folder))
         self.box.addWidget(self.folder)

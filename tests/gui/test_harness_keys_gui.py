@@ -22,7 +22,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit
 from test_arrange_gui import FAR, JOINTS, NEAR, build
 
-from hds.gui import harness_canvas
+from hds.gui import a11y
 from hds.gui import strings as S
 from hds.gui.command_search import commands
 from hds.gui.harness_arrange import walk_order
@@ -390,8 +390,13 @@ def test_the_selection_is_named_and_announced(
     win: MainWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     sent: list[Any] = []
-    spy = types.SimpleNamespace(Event=QAccessible.Event, updateAccessibility=sent.append)
-    monkeypatch.setattr(harness_canvas, "QAccessible", spy)
+    spy = types.SimpleNamespace(
+        Event=QAccessible.Event,
+        AnnouncementPoliteness=QAccessible.AnnouncementPoliteness,
+        # the canvas's own events (`a11y` also tells about the status bar)
+        updateAccessibility=lambda e: sent.append(e) if e.object() is win.canvas else None,
+    )
+    monkeypatch.setattr(a11y, "QAccessible", spy)  # the canvas tells it through `a11y`
     _press(win, Qt.Key.Key_Tab)
     first = _order(win)[0]
     text = win.canvas.accessibleDescription()

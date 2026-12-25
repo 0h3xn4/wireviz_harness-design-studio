@@ -78,6 +78,7 @@ windows of the menus (`hds.gui.dialog_commands`) and the actions, menus and tool
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
@@ -300,7 +301,12 @@ class MainWindow(WindowActions):
         self._update_title()
         self._update_block_action()
         self.menuBar().setAccessibleName(S.MENU_BAR)
-        self.inspector.setAccessibleName(S.INSPECTOR_NAME)  # also of its scroll area (HF7-25)
+        if sys.platform == "win32":
+            # NVDA says each new ancestor of the focus: a named panel round the named area was
+            # "Inspector, grouping. Inspector, grouping" (A11YWIN-05); the area alone is named
+            self.inspector.scroll_area.setAccessibleName(S.INSPECTOR_NAME)
+        else:
+            self.inspector.setAccessibleName(S.INSPECTOR_NAME)  # also of its area (HF7-25)
         name_controls(self)
 
     # ---- the fields of the status bar (POL-06) --------------------------------------------------
