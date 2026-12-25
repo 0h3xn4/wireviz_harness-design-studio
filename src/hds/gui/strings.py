@@ -401,11 +401,12 @@ COMMAND_SEARCH_OFF: Final = "This command is not available now: it is greyed out
 # IDs of the project folder
 GO_TO_WINDOW: Final = "Go to"
 GO_TO_PLACEHOLDER: Final = (
-    "Type a part of a name, for example W101, OBC, IF-3, OBC J4 3, +28V_OBC or REQ-PWR"
+    "Type a part of a name, for example W101, OBC, IF-3, OBC J4 3, +28V_OBC, a part number or "
+    "REQ-PWR"
 )
 GO_TO_LIST: Final = (
-    "Harnesses, links, blocks, subsystems, connectors, device pins, signals and requirements of "
-    "the project"
+    "Harnesses, links, blocks, subsystems, connectors, device pins, signals, parts and "
+    "requirements of the project"
 )
 GO_TO_ITEM: Final = "Item"
 GO_TO_WHERE: Final = "File"  # in the project folder (the line above the list)
@@ -416,8 +417,8 @@ GO_TO_NO_PROJECT: Final = (
 )
 GO_TO_HINT: Final = "Enter goes to the selected item; Up and Down choose another one."
 GO_TO_NONE: Final = (
-    "No harness, link, block, subsystem, connector, device pin, signal or requirement of this "
-    "project folder has these words. A wire without a signal name: Edit > Find in the open "
+    "No harness, link, block, subsystem, connector, device pin, signal, part or requirement of "
+    "this project folder has these words. A wire without a signal name: Edit > Find in the open "
     "harness."
 )
 GO_TO_MORE: Final = "The first {n} of {total} items are shown. Type more of the name to find yours."
@@ -453,6 +454,9 @@ GO_TO_PIN_LIBRARY: Final = "library"  # where a pin that no harness reaches is (
 GO_TO_SIGNAL: Final = "Signal {row}"
 # said and shown after Enter on a signal row, in place of the Opened line (R175, A11Y-85)
 GO_TO_SIGNAL_SAID: Final = "{signal}: wire {wire} of {harness}, {start} to {end}"
+GO_TO_PART: Final = "Part {row}"  # an item that holds a part (R182)
+# said and shown after Enter on a part row, in place of the Opened line (as a signal row)
+GO_TO_PART_SAID: Final = "{part}: {item} in {harness}"
 GO_TO_GONE: Final = "{where} is not in the project folder any more."
 GO_TO_IS_OPEN: Final = "{name} is the open harness."
 GO_TO_SWITCHED: Final = "{shown} The System tab now shows {now} (was {was})."
