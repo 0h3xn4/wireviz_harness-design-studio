@@ -108,6 +108,7 @@ ICONS = {
     "add_gse": "connector",
     "add_facility": "connector",
     "add_subsystem": "frame",
+    "device_pins": "device-pins",
     "copies": "redundant",
     "redundant_pair": "redundant-pair",
     "unpair": "unpair",
@@ -244,6 +245,7 @@ class EditorActions(DiagramFileCommands):
         a("unfold", lambda: self.unfold()).setEnabled(False)  # a folded frame selected: on
         a("unfold_all", lambda: self.unfold_all())
         a("add_port", lambda: self.add_port()).setEnabled(False)  # one block selected: on
+        a("device_pins", lambda: self.show_device_pins()).setEnabled(False)  # one block (R155)
         # the port of a right click, else one of the selected block (asked): HF8-14
         a("edit_port", lambda: self.edit_chosen_port()).setEnabled(False)  # a block with ports
         a("remove_port", lambda: self.remove_chosen_port()).setEnabled(False)
@@ -376,7 +378,7 @@ class EditorActions(DiagramFileCommands):
     FOLD_MENU: tuple[str, ...] = ("fold", "unfold", "unfold_all")
 
     #: the Port submenu of the Diagram menu: the ports of the selected block (HF8-14)
-    PORT_MENU: tuple[str, ...] = ("add_port", "edit_port", "remove_port")
+    PORT_MENU: tuple[str, ...] = ("add_port", "edit_port", "remove_port", "device_pins")
 
     #: the Link submenu of the Diagram menu: what acts on the selected links (HF8-14)
     LINK_MENU: tuple[str, ...] = ("straighten", "redundant_pair", "unpair")

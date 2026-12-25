@@ -15,9 +15,12 @@ from PySide6.QtGui import QShortcut
 from PySide6.QtWidgets import QWidget
 
 from hds import project_rename
+from hds.block_outputs import item_key
 from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.blocks import BlocksError, Diagram, blocks_path, load_blocks
 from hds.config import ConfigError, library_folder
+from hds.device_pins import ProjectPins
+from hds.free_pins import block_names
 from hds.gui import graphviz_check
 from hds.gui import strings as S
 from hds.gui.add_connector_dialog import AddConnectorDialog
@@ -217,12 +220,31 @@ class DialogCommands(EditCommands):
             known = load_requirements(self.config_dir or folder / "config")
         except RequirementsError:
             known = None  # Design > Requirements… says why
-        return folder, project_targets(folder, diagram, known, built, self.store.path)
+        pins = self.project_pins(folder)
+        return folder, project_targets(folder, diagram, known, built, self.store.path, pins)
+
+    def project_pins(self, folder: Path) -> ProjectPins | None:
+        """The pins of every device of the project `folder` for Go to… (R155): those of the
+        System tab when it shows the folder, else read here (a harness is read again only when
+        it changed). None while a harness cannot be read: the System tab, Check and Pins of
+        OBC… say why."""
+        editor = self.system.editor
+        if self._shown_diagram(folder) is not None and editor is not None:
+            return editor.project_pins()
+        try:
+            views = self._pin_views.load(folder)
+            key = tuple((name, id(view)) for name, view in views)
+            return self._pin_cache.of(folder, views, block_names(folder), key)
+        except (OSError, ValueError):
+            return None
 
     def go_to_target(self, folder: Path, target: Target) -> bool:
         """Go to the row `target` of Go to… in the project folder `folder`: open its harness
         (with its items selected), show its items on the System tab, or open Design >
-        Requirements… for a requirement that no item names."""
+        Requirements… for a requirement that no item names; a device pin opens Pins of OBC…
+        (R155)."""
+        if len(target.pin) == 3 and self._go_to_pin(folder, target):
+            return True  # else (no block diagram) the harness of the pin, as a connector row
         if target.path is not None:
             return self._go_to_harness(target.path, list(target.items))
         if target.keys:
@@ -244,6 +266,27 @@ class DialogCommands(EditCommands):
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.setFocus()
         return True
+
+    def _go_to_pin(self, folder: Path, target: Target) -> bool:
+        """Pins of the device of `target` on the System tab of `folder`, with its pin chosen
+        (False: the folder has no block diagram that can be shown)."""
+        device, connector, pin = target.pin
+        if self._shown_diagram(folder) is None and (
+            not blocks_path(folder).is_file() or self.show_block_diagram(folder) is None
+        ):
+            return False
+        self.tabs.setCurrentWidget(self.system)
+        editor = self.system.editor
+        if editor is None:
+            return False
+        if any(b.name == device for b in editor.diagram.blocks):
+            editor.show_keys([item_key("block", device)])  # a device named only by a harness: none
+        return editor.show_device_pins(device, (connector, pin)) is not None
+
+    def show_in_harness(self, path: Path, items: list[str]) -> bool:
+        """Open the harness `path` with `items` selected (a row of Pins of OBC…, R155), after
+        the question about unsaved work."""
+        return self._go_to_harness(Path(path), items)
 
     def _go_to_diagram(self, folder: Path, keys: list[str]) -> bool:
         before = self.system.folder

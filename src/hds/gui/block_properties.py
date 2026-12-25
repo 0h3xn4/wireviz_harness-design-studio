@@ -40,6 +40,7 @@ from hds.blocks import (
     reqs_from_text,
     with_field,
 )
+from hds.free_pins import FreePins, pin_runs
 from hds.gui import strings as S
 from hds.gui.a11y import follow_rows, tab_readable
 from hds.gui.block_canvas_items import kind_of, name_of
@@ -66,6 +67,21 @@ def _link_choice(i: Interface) -> str:
     """A link in the list of Redundant with: `IF-7 28 V power (OBC-B - PCDU)`."""
     name = f" {i.name}" if i.name else ""
     return f"{i.id}{name} ({i.from_block} - {i.to_block})"
+
+
+def free_pins_text(f: FreePins) -> str:
+    """One line of the side panel of a block: `J4 · 7 of 9 pins free: 2, 4 to 9 (spare 9)`,
+    or `J4 · pins not known` (R154)."""
+    text = S.BLK_FREE_PINS_LINE.format(connector=f.box_connector or f.device, count=f.count_text())
+    if f.known and f.free:
+        text += S.BLK_FREE_PINS_RUNS.format(runs=f.runs())
+    if f.spare:
+        text += S.BLK_FREE_PINS_SPARE.format(runs=pin_runs(f.pins, f.spare))
+    if f.known and not f.harnesses:
+        text += S.BLK_FREE_PINS_NONE_YET
+    if f.not_counted:
+        text += S.BLK_FREE_PINS_NOT_COUNTED.format(who=", ".join(f.not_counted))
+    return text
 
 
 def type_text(t: BlockType | InterfaceType) -> str:
@@ -145,6 +161,16 @@ class Properties(QWidget):
         self.block_link_sums = tab_readable(note_label())
         self.block_link_sums.setToolTip(S.BLK_LINK_SUMS_TIP)
         form.addRow(S.BLK_LINK_SUMS, self.block_link_sums)
+        # the free pins of each connector of its library device over all harnesses (R154)
+        self.block_free = tab_readable(note_label())
+        self.block_free.setToolTip(S.BLK_FREE_PINS_TIP)
+        form.addRow(S.BLK_FREE_PINS, self.block_free)
+        # every pin of the device and where it goes (R155): the window Pins of OBC…
+        self.block_pins = QPushButton(S.BLK_ACTIONS["device_pins"][0])
+        self.block_pins.setObjectName("block_device_pins")
+        self.block_pins.setToolTip(S.BLK_ACTIONS["device_pins"][1])
+        self.block_pins.clicked.connect(lambda: self.editor.show_device_pins())
+        form.addRow("", self.block_pins)
         self.block_form = form
         follow_rows(form)
         self.block_page = page
@@ -359,6 +385,7 @@ class Properties(QWidget):
             link_sums = link_sums_lines(d, block.name)
             self.block_link_sums.setText("\n".join(link_sums))
             self.block_form.setRowVisible(self.block_link_sums, bool(link_sums))
+            self._show_free(block.name)
             self.pages.setCurrentWidget(self.block_page)
         elif kind == "subsystem" and sub is not None:
             self.sub_name.setText(sub.name)
@@ -400,6 +427,15 @@ class Properties(QWidget):
             self.if_shield.setText(S.BLK_SHIELD_TEXT[shield] if shield else "")
             self.if_form.setRowVisible(self.if_shield, bool(shield))
             self.pages.setCurrentWidget(self.if_page)
+
+    def _show_free(self, block: str) -> None:
+        """The row Free pins of a block: one line per connector of its library device (R154);
+        hidden when it has none."""
+        free = [free_pins_text(f) for f in self.editor.free_pins_of(block)]
+        self.block_free.setText("\n".join(free))
+        self.block_form.setRowVisible(self.block_free, bool(free))
+        self.block_pins.setText(S.BLK_DEVICE_PINS_BUTTON.format(device=block))
+        self.block_form.setRowVisible(self.block_pins, bool(free))
 
     def lines_text(self, iid: str, lines: tuple[str, ...]) -> str:
         """The lines of the type of the link `iid` and, per harness that builds it, which have

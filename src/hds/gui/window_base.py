@@ -53,6 +53,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.connection_list import ViewCache
+from hds.device_pins import ProjectPinsCache
 from hds.files import FileLock
 from hds.gui import strings as S
 from hds.gui.a11y import announce, name_controls, status_hushed, status_said, text_changed
@@ -284,6 +286,8 @@ class WindowBase(QMainWindow):
     _shown: bool  # the first show gives the focus to the start card
     # the text of the last Copy and the places of its blocks: Paste puts the new blocks near them
     _copied: tuple[str, list[QRectF]] | None
+    _pin_views: ViewCache  # the harnesses of the Go to… folder for its device pins (R155)
+    _pin_cache: ProjectPinsCache
     autosave_timer: QTimer
     untitled: UntitledAutosave  # the copy of work without a file name
     canvas: HarnessCanvas

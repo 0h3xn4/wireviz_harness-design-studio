@@ -38,7 +38,9 @@ joins), for the project checks that compare boxes. Everything here is a read-onl
 tables are written as the sheets *Interfaces* and *Devices* of the project `.ods` (after the sheet
 *Connections* of the connection list, which stays as it is) and as JSON (`hds-interfaces`, schema
 in `hds.schema`). The bench sheets *Mate* and *Chain test* (`hds.mate_sheet`, roadmap R52) follow
-them in the `.ods`; the JSON does not hold them."""
+them in the `.ods`; the JSON does not hold them. The sheet *Free pins* (`hds.free_pins`, roadmap
+R154: the pins of each box connector that no wire reaches) comes last, and the JSON holds it as
+`free_pins`."""
 
 from __future__ import annotations
 
@@ -63,6 +65,7 @@ from hds.connection_list import (
     write_connection_list,
 )
 from hds.files import atomic_write, atomic_write_bytes
+from hds.free_pins import FreePins, block_names, free_pins, free_pins_sheet
 from hds.mate_sheet import (
     ChainRow,
     MateRow,
@@ -300,6 +303,7 @@ class Interfaces:
     interfaces: tuple[InterfaceRow, ...] = ()
     mate: tuple[MateRow, ...] = ()  # the sheet Mate (hds.mate_sheet, roadmap R52)
     chain: tuple[ChainRow, ...] = ()  # the sheet Chain test
+    free: tuple[FreePins, ...] = ()  # the sheet Free pins (hds.free_pins, roadmap R154)
 
     @property
     def folder(self) -> Path:
@@ -338,6 +342,7 @@ class Interfaces:
                 for k in c.claims
             ],
             "unchecked": list(c.unchecked),
+            "free_pins": [f.data() for f in self.free],
         }
 
     def json(self) -> str:
@@ -548,12 +553,14 @@ def interfaces_of(folder: str | Path, views: Sequence[tuple[str, HarnessView]]) 
     project = ProjectNets(views)
     pins = device_pins(views, project)
     connections = connection_list(folder, views, project)
+    lists = box_pin_lists(folder)
     return Interfaces(
         connections,
         tuple(pins),
         tuple(interface_rows(pins)),
-        tuple(mate_rows(connections, project, pins=box_pin_lists(folder))),
+        tuple(mate_rows(connections, project, pins=lists)),
         tuple(chain_rows(project)),
+        tuple(free_pins(connections, lists, block_names(folder), project)),
     )
 
 
@@ -592,16 +599,24 @@ def bench_sheets(result: Interfaces, title: str | None = None) -> tuple[Sheet, S
     return mate_sheet(result.mate, title), chain_sheet(result.chain, title)
 
 
+def free_sheet(result: Interfaces, title: str | None = None) -> Sheet:
+    """The sheet *Free pins* of `hds.free_pins` (roadmap R154)."""
+    return free_pins_sheet(result.free, project_title(result) if title is None else title)
+
+
 def project_ods(result: Interfaces) -> bytes:
     """The `.ods` bytes of the project: the sheets of `project_sheets`, then *Mate* and *Chain
-    test* (`bench_sheets`). The same project always gives the same bytes."""
+    test* (`bench_sheets`) and *Free pins* (`free_sheet`). The same project always gives the same
+    bytes."""
     title = project_title(result)
-    return tables_ods(title, (*project_sheets(result, title), *bench_sheets(result, title)))
+    sheets = (*project_sheets(result, title), *bench_sheets(result, title))
+    return tables_ods(title, (*sheets, free_sheet(result, title)))
 
 
 def write_project(result: Interfaces, path: str | Path, force: bool = False) -> Path:
     """Write the project to `path`: `.tsv` or `.csv` (the connection list alone, as before),
-    `.ods` (the sheets *Connections*, *Interfaces*, *Devices*, *Mate* and *Chain test*) or
+    `.ods` (the sheets *Connections*, *Interfaces*, *Devices*, *Mate*, *Chain test* and *Free
+    pins*) or
     `.json` (`Interfaces.json`). An `.ods` whose bench sheets hold written cells is not replaced
     without `force`; with it the old file is kept (`hds.mate_sheet.keep_bench_records`,
     HF4-01)."""
@@ -637,6 +652,7 @@ __all__ = [
     "bench_sheets",
     "box_links",
     "device_pins",
+    "free_sheet",
     "interface_rows",
     "interfaces_of",
     "project_ods",
