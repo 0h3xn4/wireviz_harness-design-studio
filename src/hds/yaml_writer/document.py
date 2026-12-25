@@ -581,7 +581,10 @@ def same_data_text(path: Path, text: str) -> str:
     differs (a sidecar written by hand in flow style, `reqs: [REQ-1]`): then a save does not
     write the file, makes no `.bak` of it and does not show it as changed on disk to another
     Workbench (CHK-B10, "a file that did not change is not written"). The comment lines at the
-    top count as data: a changed header is written."""
+    top count as data: a changed header is written. Only a plain file is read: on Windows a
+    name such as `CON.yml` is a device, and reading it would wait on the console."""
+    if not path.is_file():
+        return text
     try:
         old = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):

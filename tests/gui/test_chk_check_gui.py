@@ -45,6 +45,7 @@ def test_a_change_of_the_types_checks_the_open_window_again(
         greyed.append(check.stale)
 
     check._stale = spy  # type: ignore[method-assign]
+    check.recheck.seconds = 0.0  # a slow runner: the first check may pass the slow limit
     window.types_written()  # what Types of the project… and a team standard call
     assert greyed == [True]  # old until checked again, as after an edit
     qtbot.waitUntil(lambda: not check.stale, timeout=10000)  # type: ignore[attr-defined]
