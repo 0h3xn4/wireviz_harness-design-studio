@@ -85,7 +85,7 @@ jobs:
           if [ "${{ matrix.variant }}" = "before" ]; then
             git show origin/master:tests/gui/conftest.py > tests/gui/conftest.py
           fi
-          T="tests/gui --deselect tests/gui/test_gui_test_setup.py"
+          T="tests/gui --ignore=tests/gui/test_gui_test_setup.py"
           end=$((SECONDS + 1200))
           round=0
           while [ $SECONDS -lt $end ]; do
