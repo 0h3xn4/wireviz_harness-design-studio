@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 # The size of the work: about 0.3 s on the usual runner of the CI job `performance`.
-ROWS = 60_000
+ROWS = 40_000
 WORD = re.compile(r"([A-Z]+)(\d+)")
 
 
@@ -116,7 +116,7 @@ def work(rows: int = ROWS) -> int:
     per_colour: dict[str, int] = {}
     for w in wires:
         per_colour[w.colour] = per_colour.get(w.colour, 0) + len(w.cable)
-    tokens = scan("\n".join(lines[: rows // 4]))
+    tokens = scan("\n".join(lines))
     return (
         len(rows_out) + sum(len(p) for p in pins.values()) + sum(per_colour.values()) + len(tokens)
     )

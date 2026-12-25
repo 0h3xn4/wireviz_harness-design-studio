@@ -9,7 +9,7 @@ def best(f, n=5):
     for _ in range(n):
         t = time.perf_counter(); f(); ts.append(time.perf_counter() - t)
     return min(ts)
-lines = [f"W{i}:{i % 10} X{i % 200}:{i % 37} -> X{i % 199}:{i % 41}" for i in range(r.ROWS // 4)]
+lines = [f"W{i}:{i % 10} X{i % 200}:{i % 37} -> X{i % 199}:{i % 41}" for i in range(r.ROWS)]
 text = "\n".join(lines)
 s0 = r.measure(); sc0 = best(lambda: r.scan(text))
 g.write(Path("/tmp/large.yml"), meta=True)
