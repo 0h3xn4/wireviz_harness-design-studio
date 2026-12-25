@@ -303,6 +303,19 @@ def kind_links(verification: Verification, kind: str) -> set[str]:
     }
 
 
+def harness_links(
+    diagram: Diagram, highlight: Highlight, verification: Verification | None, model: str | None
+) -> set[str] | None:
+    """The links that the harnesses give `highlight` (`FROM_HARNESSES`, the `from_harnesses` of
+    `lit`): not built yet for `model` (`open_links`) or built by a harness of the kind
+    (`kind_links`); None for another highlight and while `verification` is not known."""
+    if highlight.kind not in FROM_HARNESSES or verification is None:
+        return None
+    if highlight.kind == NOT_BUILT:
+        return open_links(diagram, verification, model)
+    return kind_links(verification, highlight.harness_kind)
+
+
 def kinds_used(verification: Verification) -> tuple[str, ...]:
     """The harness kinds of the harnesses of the folder, in the order of the files."""
     return tuple(dict.fromkeys(k for k in verification.kinds.values() if k))

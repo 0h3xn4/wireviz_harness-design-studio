@@ -466,30 +466,6 @@ class EditorActions(DiagramFileCommands):
             act.setChecked(hl is not None and hl.kind == kind)
             menu.addAction(act)
 
-    def fill_highlight_kind_menu(self) -> None:
-        """Highlight > Harness kind (R156): one tick per harness kind of the project (its own
-        names, `config/types.json`; a hidden kind only when a harness of the folder has it) and
-        each kind of a harness that the project does not list; the tick says which is on. A
-        kind lights the links that its harnesses build, so that a test set-up shows alone."""
-        menu = self.highlight_kind_menu
-        menu.clear()
-        hl = self.highlight
-        on = hl.harness_kind if hl is not None and hl.kind == HARNESS_KIND else None
-        views = getattr(self, "views", None) or ()  # read already: opening a menu reads nothing
-        used = tuple(dict.fromkeys(k for _n, view in views if (k := view.meta.harness.kind)))
-        for key in self.types.offered_kinds(used):
-            name = self.types.kind_name(key)
-            act = menu.addAction(S.BLK_HL_KIND_ITEM.format(kind=key, name=name) if name else key)
-            act.setObjectName(f"block_highlight_kind_{key}")
-            act.setToolTip(S.BLK_HL_KIND_TIP.format(kind=key))
-            act.setCheckable(True)
-            act.setChecked(key == on)
-            act.triggered.connect(
-                lambda _c=False, k=key: self.set_highlight(Highlight(HARNESS_KIND, harness_kind=k))
-            )
-        if menu.isEmpty():
-            menu.addAction(S.BLK_HL_NO_KINDS).setEnabled(False)
-
     def _choice_menu(self, title: str, box: QComboBox, name: str) -> QMenu:
         """A submenu that offers the choices of `box` (filled when it opens) and picks one as
         the box would (`activated`, so the box's own reaction runs)."""

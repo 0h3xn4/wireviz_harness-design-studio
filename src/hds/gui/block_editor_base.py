@@ -52,8 +52,9 @@ from hds.adapter import HarnessView
 from hds.block_changes import change_marks, changed_keys, compare, removed_words
 from hds.block_highlight import (
     faint_of,
+    harness_links,
     hidden_note,
-    kind_name,
+    highlight_name,
     kind_none_note,
     page_line,
     planned_models,
@@ -93,7 +94,6 @@ from hds.gui.block_highlight import (
     TYPES,
     Highlight,
     Lit,
-    kind_links,
     lit,
     open_links,
 )
@@ -376,7 +376,6 @@ class EditorBase(QWidget):
     lit_items: Lit | None
     highlight_button: QToolButton
     highlight_menu: QMenu
-    highlight_kind_menu: QMenu  # Highlight > Harness kind (R156)
     # Changed since… (R73): the Git revision and the diagram as it was then (read once, so that
     # an edit is compared at once without Git), and what was removed since (for the state line)
     changes_base: tuple[str, Diagram] | None
@@ -500,17 +499,12 @@ class EditorBase(QWidget):
         return open_links(self.diagram, v, self.model() or None)
 
     def from_harnesses(self) -> set[str] | None:
-        """The links that the harnesses give the highlight on (`FROM_HARNESSES`): those not built
-        yet for the model shown, or those that a harness of the highlighted kind builds (R156,
-        whatever Show shows); None for another highlight, and while the diagram has errors or
-        the harnesses cannot be read."""
+        """The links that the harnesses give the highlight on (`harness_links`, R156); None for
+        another highlight and while the diagram has errors or the harnesses cannot be read."""
         hl = self.highlight
         if hl is None or hl.kind not in FROM_HARNESSES:
             return None
-        if hl.kind == NOT_BUILT:
-            return self.open_links()
-        v = self.harness_verification()
-        return None if v is None else kind_links(v, hl.harness_kind)
+        return harness_links(self.diagram, hl, self.harness_verification(), self.model() or None)
 
     def _lit(self) -> Lit | None:
         hl = self.highlight
@@ -532,16 +526,8 @@ class EditorBase(QWidget):
         hl = self.highlight
         if hl is None:
             return ""
-        if hl.kind == TYPES:
-            names = []
-            for key in hl.types:
-                t = self.types.interface_type(key)
-                names.append(t.name or key)
-            return ", ".join(names)
-        if hl.kind == REQUIREMENT:
-            return hl.requirement
-        if hl.kind == HARNESS_KIND:
-            return kind_name(hl.harness_kind)
+        if hl.kind in (TYPES, HARNESS_KIND, REQUIREMENT):  # as `blocks export --highlight`
+            return highlight_name(hl, self.types)
         if hl.kind == NOT_BUILT:  # with the model that Show shows (HF9-10), as the CLI
             return S.BLK_HL_NOT_BUILT_SHORT.format(model=self.model() or S.BLK_HL_EVERY_MODEL)
         if hl.kind == REDUNDANT:
