@@ -115,6 +115,10 @@ def test_ctrl_1_from_an_inspector_field_focuses_the_canvas_at_once(
     assert canvas is not None
     while stops and stops[0] == editor.objectName():  # a late FocusIn of the field itself
         stops.pop(0)
+    # the focus leaving the program for a moment (the Windows runner takes the activation away
+    # and gives it back: '' then the canvas again) is no stop on a widget of the program
+    stops = [s for s in stops if s]
+    stops = [s for i, s in enumerate(stops) if i == 0 or s != stops[i - 1]]
     # no stop on the hidden panel, the tab bar or a toolbar box
     assert stops == [canvas.objectName()]
     assert canvas.hasFocus()
