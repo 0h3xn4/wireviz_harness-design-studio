@@ -263,6 +263,34 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram (`Diagram`); an edit of the canvas (drop, resize, align, new item)",
         "The edited `Diagram` with a place for each block and frame",
     ),
+    "hds.block_edit.base": (
+        "The block diagram, a point, a moved or resized item, a key",
+        "Snapped places, the frame under a point, frames grown, a drop, a nudge, the reading order",
+    ),
+    "hds.block_edit.links": (
+        "The block diagram, the two ends of a new link, a Cut, a bend point",
+        "The diagram with the link added, the links of a Cut, the bend points edited",
+    ),
+    "hds.block_edit.folding": (
+        "The block diagram, a subsystem",
+        "The diagram with the subsystem folded or unfolded; what a fold hides",
+    ),
+    "hds.block_edit.placing": (
+        "The block diagram, a new block or frame, the selection",
+        "The diagram with the new item, or the selection aligned, spread or the same size",
+    ),
+    "hds.block_edit.copies": (
+        "The block diagram, a block and its kept links; another `system.blocks.yaml` subsystem",
+        "The copies with their names; what an insert adds and the diagram with it",
+    ),
+    "hds.block_edit.pasting": (
+        "The block diagram, the pasted or cut items",
+        "The offset of a paste on no block; the diagram after a Paste of cut items",
+    ),
+    "hds.block_edit.many_edits": (
+        "The block diagram, the selected items, one change",
+        "The diagram with the change on each item it fits, and the items it does not fit",
+    ),
     "hds.block_import": (
         "The block diagram; a list of Export list changed in a spreadsheet (`.ods`, `.csv`)",
         "The diagram after the import and the list of its changes (nothing is written)",
@@ -849,6 +877,26 @@ IO: dict[str, tuple[str, str]] = {
         "Device connectors; a new device file and sidecar",
     ),
     "hds.meta": ("`<harness>.meta.yaml`", "`Meta`, and the sidecar as text"),
+    "hds.meta.base": (
+        "A value of the sidecar",
+        "`MetaError`, the words of the sidecar, a checked value, the JSON schema of a value",
+    ),
+    "hds.meta.records": (
+        "The mapping of the harness, a connector, a pin, a wire or an accessory",
+        "`HarnessMeta`, `ConnectorMeta`, `PinMeta`, `WireMeta`, `AccessoryMeta`",
+    ),
+    "hds.meta.changes": (
+        "The lists `waivers` and `changes` of the sidecar",
+        "`Waiver`, `Change` (the change register), the order of its versions",
+    ),
+    "hds.meta.document": (
+        "The mapping of a whole sidecar; a harness path",
+        "`Meta`, the path of its sidecar, the sidecar as text",
+    ),
+    "hds.meta.loading": (
+        "`<harness>.meta.yaml`, a YAML text, the harness",
+        "The strict YAML data, `Meta` of a harness, the line of a key, the keys checked",
+    ),
     "hds.ods": ("`HarnessView`", "The harness plan and its check"),
     "hds.ods.fit": ("A text, a column width", "The lines of a wrapped cell, the row height"),
     "hds.ods.odf": ("Sheets of cells", "An `.ods` file"),

@@ -40,7 +40,7 @@ not hold it.
 3. **Keep WireViz YAML pure.** Each `.yml` file that `hds` writes or tests must parse and render
    with standard upstream `wireviz`. Do not write other keys into a `.yml` file.
 4. **Put extra data in sidecar files.** Data that WireViz does not hold goes into the optional
-   `<harness>.meta.yaml` file (`src/hds/meta.py`) and the optional `config/` folder
+   `<harness>.meta.yaml` file (`src/hds/meta/`) and the optional `config/` folder
    (`src/hds/config/`). Keep these files small and strict.
 5. **Do not invent engineering values.** Do not hardcode ECSS limits, derating values, strip
    lengths, connector depths or approved parts. When a value is missing, the rules show
@@ -66,7 +66,7 @@ not hold it.
 - `src/hds/overview.py`, `src/hds/overview_pdf.py`, `src/hds/gui/overview_view.py`: the
   connection overview of a harness (the second rule 1 exception): its model and places, its PDF
   (with the PDF writer of `block_outputs`) and its view on the Harness tab.
-- `src/hds/block_edit.py`, `src/hds/gui/block_editor.py` (built in layers, see
+- `src/hds/block_edit/`, `src/hds/gui/block_editor.py` (built in layers, see
   `src/hds/gui/block_editor_base.py`), `src/hds/gui/block_canvas.py` (built in layers, see
   `src/hds/gui/block_canvas_base.py`): the block
   diagram editor of the System tab (no window of its own; every change is saved at once). `src/hds/block_verify.py` (`blocks verify`): the
