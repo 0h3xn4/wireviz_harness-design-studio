@@ -15,6 +15,7 @@ values)."""
 
 from __future__ import annotations
 
+import re
 import shutil
 from datetime import date
 from pathlib import Path
@@ -118,8 +119,9 @@ def test_pin_keys_01_and_1_are_refused_with_both_named() -> None:
     with pytest.raises(MetaError) as exc:
         meta_from_text(Path("h.meta.yaml"), text)
     assert str(exc.value) == (
-        "h.meta.yaml, line 5, column 5: not valid YAML: the key 1 is written twice (first on "
-        "line 3 as 01; YAML reads both as 1)"
+        "h.meta.yaml, line 5, column 5: pins.J1.1: the pin 1 is written twice in pins.J1 (as 01 "
+        "on line 3 and as 1; YAML reads both as 1). Keep one of the two keys and put all fields "
+        "of the pin under it."
     )
 
 
@@ -129,7 +131,7 @@ def test_pin_keys_01_and_1_are_refused_with_both_named() -> None:
 def test_two_spellings_of_one_value_are_one_key(keys: tuple[str, str]) -> None:
     a, b = keys
     text = f"pins:\n  J1:\n    {a}: {{level: 28V}}\n    {b}: {{role: power}}\n"
-    with pytest.raises(MetaError, match=f"the key .* is written twice .*as {a}"):
+    with pytest.raises(MetaError, match=rf"is written twice in pins\.J1 \(as {re.escape(a)} "):
         meta_from_text(Path("h.meta.yaml"), text)
 
 
@@ -139,8 +141,8 @@ def test_a_key_that_yaml_reads_as_an_octal_number_is_refused() -> None:
     with pytest.raises(MetaError) as exc:
         meta_from_text(Path("h.meta.yaml"), text)
     assert str(exc.value) == (
-        "h.meta.yaml, line 3, column 5: not valid YAML: the key 010 is read as 8 (YAML reads a "
-        "number with a leading 0 as an octal number); write 10, or quote it as '010'"
+        "h.meta.yaml, line 3, column 5: pins.J1.010: YAML reads the pin key 010 as 8 (a number "
+        "with a leading 0 is an octal number). Write 10, or quote it as '010'."
     )
 
 
@@ -158,4 +160,21 @@ def test_the_drc_names_the_two_keys(tmp_path: Path, capsys: pytest.CaptureFixtur
         "pins:\n  J1:\n    01:\n      level: 28V\n    1:\n      role: power\n", encoding="utf-8"
     )
     assert cli.main(["drc", str(yml), "--config", "none"]) != 0
-    assert "the key 1 is written twice (first on line 3 as 01" in capsys.readouterr().err
+    assert "pins.J1.1: the pin 1 is written twice in pins.J1 (as 01 on line 3" in (
+        capsys.readouterr().err
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "connectors:\n  01: {depth_mm: 2}\n  1: {depth_mm: 3}\n",  # not pin keys: as before
+        "harness:\n  fields:\n    010: x\n",
+    ],
+)
+def test_only_pin_keys_are_judged(text: str) -> None:
+    """Decision D5 covers the pin keys of a sidecar; no other key stops a file opening."""
+    try:
+        meta_from_text(Path("h.meta.yaml"), text)
+    except MetaError as exc:
+        assert "octal" not in str(exc) and "YAML reads both" not in str(exc)

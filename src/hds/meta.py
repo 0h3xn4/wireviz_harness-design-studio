@@ -58,6 +58,7 @@ from typing import Any, ClassVar
 
 import yaml
 from yaml.composer import ComposerError
+from yaml.constructor import SafeConstructor
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from hds.pin_rows import RowLayout, RowsError, natural_key, parse_rows
@@ -1206,8 +1207,30 @@ def meta_path_for(yaml_path: Path) -> Path:
 
 
 # ---- reading files: strict YAML, and the line and column of each error ----------------------
-# the implicit tags whose keys YAML turns into numbers, true/false or null: two such keys that read
-# as the same value (`01` and `1`, `1` and `1.0`) are one key of the mapping, and the last wins
+class StrictLoader(yaml.SafeLoader):
+    """The safe YAML loader, but a key written twice in one mapping is an error (plain YAML
+    keeps the last value and says nothing)."""
+
+    def compose_mapping_node(self, anchor: Any) -> MappingNode:
+        node: MappingNode = super().compose_mapping_node(anchor)
+        seen: dict[tuple[str, str], Node] = {}
+        for key, _ in node.value:
+            if not isinstance(key, ScalarNode) or key.tag == "tag:yaml.org,2002:merge":
+                continue
+            first = seen.setdefault((key.tag, key.value), key)
+            if first is not key:
+                raise ComposerError(
+                    "while reading a mapping",
+                    node.start_mark,
+                    f"the key {key.value} is written twice (first on line "
+                    f"{first.start_mark.line + 1})",
+                    key.start_mark,
+                )
+        return node
+
+
+# the implicit tags whose pin keys YAML turns into numbers, true/false or null: two such keys that
+# read as the same value (`01` and `1`) are one key of the mapping, and the last record wins
 _VALUE_TAGS = frozenset(f"tag:yaml.org,2002:{t}" for t in ("int", "float", "bool", "null"))
 _INT_TAG = "tag:yaml.org,2002:int"
 
@@ -1219,55 +1242,50 @@ def _key_word(value: object) -> str:
     return "null" if value is None else str(value)
 
 
-class StrictLoader(yaml.SafeLoader):
-    """The safe YAML loader, but a key written twice in one mapping is an error (plain YAML
-    keeps the last value and says nothing). Two spellings of one number count as the same key
-    (`01` and `1` of one pin: R158, decision D5), and a number key with a leading 0 that YAML
-    reads as an octal number (`010` is 8) is an error too: its record would go to another pin."""
-
-    def compose_mapping_node(self, anchor: Any) -> MappingNode:
-        node: MappingNode = super().compose_mapping_node(anchor)
-        seen: dict[tuple[str, object], Node] = {}
-        for key, _ in node.value:
-            if not isinstance(key, ScalarNode) or key.tag == "tag:yaml.org,2002:merge":
+def _pin_key_error(name: str, text: str) -> str | None:
+    """The error of a pin key of the sidecar `text` that YAML reads as another pin than it says
+    (R158, decision D5), with the file, the line and the column; None when there is none. Two
+    keys of one connector that YAML reads as the same number (`01` and `1`) lost the record of
+    the first without a word, and a key such as `010` is the octal number 8 to YAML. Only the
+    pin keys of a sidecar are judged: no other file stops opening for it."""
+    try:
+        root = yaml.compose(text, Loader=StrictLoader)  # noqa: S506 (a SafeLoader)
+    except (yaml.YAMLError, RecursionError):
+        return None  # said by the reader
+    if not isinstance(root, MappingNode):
+        return None
+    pins = next((v for k, v in root.value if isinstance(k, ScalarNode) and k.value == "pins"), None)
+    if not isinstance(pins, MappingNode):
+        return None
+    build = SafeConstructor()
+    for cnode, mapping in pins.value:
+        if not isinstance(cnode, ScalarNode) or not isinstance(mapping, MappingNode):
+            continue
+        cid = cnode.value
+        seen: dict[object, ScalarNode] = {}
+        for key, _ in mapping.value:
+            if not isinstance(key, ScalarNode) or key.tag not in _VALUE_TAGS:
                 continue
-            ident: tuple[str, object] = (key.tag, key.value)
-            if key.tag in _VALUE_TAGS:
-                value = self.yaml_constructors[key.tag](self, key)
-                self._octal(node, key, value)
-                ident = ("value", value)  # 1, 1.0 and true are one key, as in the mapping read
-            first = seen.setdefault(ident, key)
-            if first is key:
-                continue
-            if first.value == key.value:
-                problem = (
-                    f"the key {key.value} is written twice (first on line "
-                    f"{first.start_mark.line + 1})"
+            value = build.construct_object(key)
+            where = f"{name}, line {key.start_mark.line + 1}, column {key.start_mark.column + 1}"
+            digits = key.value.lstrip("+-").replace("_", "")
+            octal = key.tag == _INT_TAG and digits.isdigit() and digits.startswith("0")
+            if octal and value != int(key.value.replace("_", ""), 10):
+                return (
+                    f"{where}: pins.{cid}.{key.value}: YAML reads the pin key {key.value} as "
+                    f"{value} (a number with a leading 0 is an octal number). Write "
+                    f"{int(digits, 10)}, or quote it as '{key.value}'."
                 )
-            else:
-                problem = (
-                    f"the key {key.value} is written twice (first on line "
-                    f"{first.start_mark.line + 1} as {first.value}; YAML reads both as "
-                    f"{_key_word(ident[1])})"
+            first = seen.setdefault(value, key)
+            if first is not key and first.value != key.value:
+                word = _key_word(value)
+                return (
+                    f"{where}: pins.{cid}.{word}: the pin {word} is written twice in pins.{cid} "
+                    f"(as {first.value} on line {first.start_mark.line + 1} and as {key.value}; "
+                    f"YAML reads both as {word}). Keep one of the two keys and put all fields "
+                    f"of the pin under it."
                 )
-            raise ComposerError("while reading a mapping", node.start_mark, problem, key.start_mark)
-        return node
-
-    @staticmethod
-    def _octal(node: MappingNode, key: ScalarNode, value: object) -> None:
-        """Refuse a key like `010`: YAML reads a number with a leading 0 as octal (8)."""
-        digits = key.value.lstrip("+-").replace("_", "")
-        if key.tag != _INT_TAG or not (digits.isdigit() and digits.startswith("0")):
-            return
-        if value == int(key.value.replace("_", ""), 10):
-            return  # 01 to 07 are 1 to 7: the number that was meant
-        raise ComposerError(
-            "while reading a mapping",
-            node.start_mark,
-            f"the key {key.value} is read as {value} (YAML reads a number with a leading 0 as "
-            f"an octal number); write {int(digits, 10)}, or quote it as '{key.value}'",
-            key.start_mark,
-        )
+    return None
 
 
 def load_yaml(text: str) -> Any:
@@ -1383,6 +1401,9 @@ def meta_from_text(path: Path, text: str) -> Meta:
         data = load_yaml(text)
     except yaml.YAMLError as exc:
         raise MetaError(yaml_error(path, exc, text)) from exc
+    pin_key = _pin_key_error(path.name, text) if "pins" in text else None
+    if pin_key is not None:
+        raise MetaError(pin_key)
     try:
         return Meta.from_dict(data)
     except MetaError as exc:
