@@ -8,10 +8,12 @@ library device of the block, `hds.mate_sheet.box_pin_lists`, as the *Mate* sheet
 is **free** when no wire of any harness of the folder reaches it (the rows of the connection list,
 `hds.connection_list`), of any harness kind: `OBC J4: 9 of 37 pins free`.
 
-- A pin that a harness wires with the sidecar pin role `spare` in every harness connector that
-  reaches it, or that no wire reaches and whose library pin data gives the role `spare`, counts
-  as free and is named so (`spare: 12, 13`). A pin that one harness uses for a signal is taken,
-  whatever the library says.
+- A pin that no wire reaches and whose library pin data gives the role `spare` counts as free
+  and is named so (`spare: 12, 13`). A pin that a harness wires with the sidecar pin role
+  `spare` in every harness connector that reaches it is **not free**: it carries a contact and a
+  wire to another unit. It is counted apart as a spare wire, with its far end (`1 spare wire
+  (9 → CAMERA_J2:1 (CAMERA J2))`, CHK-03): room for a late signal only by re-using that wire. A
+  pin that one harness uses for a signal is taken, whatever the library says.
 - A free pin whose library pin data says `not connected on the board` (the KiCad import,
   `hds.library.NOT_CONNECTED`) keeps that note.
 - A box connector whose pins are not known says `pins not known` and why
@@ -21,6 +23,11 @@ is **free** when no wire of any harness of the folder reaches it (the rows of th
 - A harness connector that names the device (`mates_device`) but not its connector
   (`mates_connector`) wires pins of a box connector that cannot be told: each box connector of
   that device names it as `not counted`, so a pin is not taken as free on trust.
+- A harness connector whose `mates_device` (or `mates_connector`) differs from a block or a
+  connector of its library device only in case (`obc` for `OBC`) is `not counted` on that box
+  connector, with the name it gives (`W107.yml OBC_J4 names obc (did you mean OBC?)`), and its
+  pins are not free (CHK-04), as the rule `box-connector-unknown` names such near matches. The row
+  of the name as written says the same.
 
 The box connectors listed are those of each block of `system.blocks.yaml` whose library device is
 known (also those no harness reaches yet: all their pins are free), and each box connector a
@@ -35,7 +42,7 @@ block diagram never writes pins (rule 1)."""
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -54,10 +61,11 @@ FREE_COLUMNS = (
     "Wired",
     "Free",
     "Free pins",
+    "Spare wires",
     "Harnesses",
     "Notes",
 )
-FREE_WIDTHS = (35.0, 24.0, 14.0, 14.0, 22.0, 50.0, 60.0, 90.0)  # mm, in the .ods
+FREE_WIDTHS = (35.0, 24.0, 14.0, 14.0, 22.0, 50.0, 50.0, 60.0, 90.0)  # mm, in the .ods
 SPARE = "spare"  # the sidecar pin role of a pin kept free on purpose
 NOT_COUNTED = "not counted"
 
@@ -71,11 +79,15 @@ class FreePins:
     box_connector: str  # "" only for a device file that cannot be read and that no harness names
     pins: tuple[str, ...] = ()
     wired: tuple[str, ...] = ()  # the pins a wire reaches for a signal (not as a spare)
-    spare: tuple[str, ...] = ()  # free pins of the role spare (wired as a spare, or never wired)
+    spare: tuple[str, ...] = ()  # free pins whose library role is spare (no wire on them)
     not_connected: tuple[str, ...] = ()  # free pins that the board does not connect
     harnesses: tuple[str, ...] = ()  # the harness connectors that reach it: "W101.yml P1 (FM)"
     not_known: str = ""
     not_counted: tuple[str, ...] = ()  # "W102.yml P2": on the device, without mates_connector
+    spare_wired: tuple[str, ...] = ()  # pins every harness on them wires as a spare (CHK-03)
+    spare_far: tuple[str, ...] = ()  # "9 → CAMERA_J2:1 (CAMERA J2)", one per spare wired pin
+    near: tuple[str, ...] = ()  # "W107.yml OBC_J4 names obc (did you mean OBC?)" (CHK-04)
+    near_pins: tuple[str, ...] = ()  # the pins those harness connectors wire: not counted
 
     @property
     def known(self) -> bool:
@@ -83,8 +95,9 @@ class FreePins:
 
     @property
     def free(self) -> tuple[str, ...]:
-        """The free pins, in the order of the pin list (spare pins too)."""
-        taken = set(self.wired)
+        """The free pins, in the order of the pin list: no wire of any harness on them (pins of
+        the library role spare too, a spare wire or a pin not counted not)."""
+        taken = {*self.wired, *self.spare_wired, *self.near_pins}
         return tuple(p for p in self.pins if p not in taken)
 
     @property
@@ -93,11 +106,14 @@ class FreePins:
         return f"{self.device} {self.box_connector}".strip()
 
     def count_text(self) -> str:
-        """`9 of 37 pins free`, `1 of 9 pins free`, or `pins not known`."""
+        """`9 of 37 pins free`, `0 of 9 pins free, 1 spare wire`, or `pins not known`."""
         if not self.known:
             return PINS_NOT_KNOWN
         n = len(self.pins)
-        return f"{len(self.free)} of {n} pin{'' if n == 1 else 's'} free"
+        text = f"{len(self.free)} of {n} pin{'' if n == 1 else 's'} free"
+        if k := len(self.spare_wired):
+            text += f", {k} spare wire{'' if k == 1 else 's'}"
+        return text
 
     def runs(self) -> str:
         """The free pins as runs of the pin list: `3 to 9, 14` (`to`, not a dash: a pin name may
@@ -117,6 +133,7 @@ class FreePins:
                 f"{NOT_COUNTED}: the pins of {', '.join(self.not_counted)}, whose sidecar names "
                 f"{self.device} but no mates_connector: a pin taken there may read as free here"
             )
+        out += [f"{NOT_COUNTED}: {text}" for text in self.near]
         return out
 
     def cells(self) -> tuple[str, ...]:
@@ -128,6 +145,7 @@ class FreePins:
             str(len(self.wired)) if known else "",
             str(len(self.free)) if known else PINS_NOT_KNOWN,
             self.runs(),
+            "; ".join(self.spare_far),
             ", ".join(self.harnesses),
             "; ".join(self.notes()),
         )
@@ -146,6 +164,8 @@ class FreePins:
             "harnesses": list(self.harnesses),
             "not_known": self.not_known or None,
             "not_counted": list(self.not_counted),
+            "spare_wired": list(self.spare_wired),
+            "case_only": list(self.near),
         }
 
 
@@ -182,16 +202,68 @@ def block_names(folder: str | Path) -> tuple[str, ...] | None:
 class _Box:
     harnesses: dict[str, None]
     roles: dict[str, list[bool]]  # pin -> for each harness connector on it: is it a spare
+    far: dict[str, list[str]] = field(default_factory=dict)  # pin -> its far ends
+    near: dict[str, None] = field(default_factory=dict)  # case-only names (CHK-04)
+    near_pins: dict[str, None] = field(default_factory=dict)
+
+
+def case_only(name: str, known: Collection[str]) -> str | None:
+    """The one name of `known` that `name` matches only by case (`obc` -> `OBC`); None when it
+    is one of them as written, matches none or more than one."""
+    if name in known:
+        return None
+    found = [k for k in known if k.casefold() == name.casefold()]
+    return found[0] if len(found) == 1 else None
+
+
+def near_name(
+    device: str,
+    connector: str,
+    devices: Collection[str],
+    pins: Mapping[tuple[str, str], BoxPins],
+) -> tuple[str, str] | None:
+    """The box connector (device, connector) that a sidecar names only by a difference of case,
+    of the device or of the connector (connector "" when the device matches but the connector
+    does not); None when it names one as written, or none."""
+    to = case_only(device, devices)
+    dev = to or device
+    if dev not in devices:
+        return None
+    if (dev, connector) in pins:
+        return (dev, connector) if to else None
+    near = case_only(connector, [c for d, c in pins if d == dev and c]) if connector else None
+    return (dev, near) if near else ((dev, "") if to else None)
 
 
 def _reached(
-    connections: ConnectionList, project: ProjectNets | None
-) -> tuple[dict[tuple[str, str], _Box], dict[str, dict[str, None]]]:
-    """The harness connectors and pins on each box connector, and per device the harness
-    connectors that give no mates_connector."""
+    connections: ConnectionList,
+    project: ProjectNets | None,
+    devices: Collection[str],
+    pins: Mapping[tuple[str, str], BoxPins],
+) -> tuple[dict[tuple[str, str], _Box], dict[str, dict[str, None]], dict[str, dict[str, None]]]:
+    """The harness connectors and pins on each box connector, per device the harness
+    connectors that give no mates_connector, and per device the case-only names of it whose
+    connector is none of its connectors."""
     boxes: dict[tuple[str, str], _Box] = {}
     blind: dict[str, dict[str, None]] = {}
+    near_device: dict[str, dict[str, None]] = {}
     for r in connections.rows:
+        near = near_name(r.device, r.box_connector, devices, pins) if r.box_connector else None
+        if near is not None:
+            given = (r.device, r.box_connector)
+            # only the part that differs: `names obc (did you mean OBC?)`
+            parts = [i for i in (0, 1) if near[i] and given[i] != near[i]]
+            written = " ".join(given[i] for i in parts)
+            meant = " ".join(near[i] for i in parts)
+            text = f"{r.claimant} names {written} (did you mean {meant}?)"
+            here = boxes.setdefault(near, _Box({}, {})) if near[1] else None
+            if here is not None:
+                here.near[text] = None
+                here.near_pins[r.pin] = None
+            else:
+                near_device.setdefault(near[0], {})[text] = None
+            # the row of the name as written says it too
+            boxes.setdefault((r.device, r.box_connector), _Box({}, {})).near[text] = None
         if not r.box_connector:
             blind.setdefault(r.device, {})[r.claimant] = None
             continue
@@ -200,7 +272,8 @@ def _reached(
         c = project.connector(r.harness, r.connector) if project is not None else None
         role = c.pin(r.pin).role if c is not None else None
         box.roles.setdefault(r.pin, []).append(role == SPARE)
-    return boxes, blind
+        box.far.setdefault(r.pin, []).extend(r.far_ends)
+    return boxes, blind, near_device
 
 
 def free_pins(
@@ -214,8 +287,9 @@ def free_pins(
     (`hds.mate_sheet.box_pin_lists`); `blocks`: the block names of the diagram (None: none);
     `project`: the nets of the folder, for the sidecar pin role (None: no pin counts as a spare
     wire)."""
-    boxes, blind = _reached(connections, project)
-    devices = {d for d, _ in boxes} | set(blind)
+    named = {d for d, _ in pins} | set(blocks or ())
+    boxes, blind, near_device = _reached(connections, project, named, pins)
+    devices = {d for d, _ in boxes} | set(blind) | set(near_device)
     for b in blocks or ():
         if any(d == b for d, _ in pins):
             devices.add(b)
@@ -223,7 +297,10 @@ def free_pins(
     for d, c in pins:  # an unreadable device file that no harness names: one row says so
         if not c and d in devices and not any(k[0] == d for k in keys):
             keys.add((d, ""))
-    out = [_one(d, c, pins, boxes.get((d, c)), tuple(blind.get(d, ()))) for d, c in keys]
+    out = [
+        _one(d, c, pins, boxes.get((d, c)), tuple(blind.get(d, ())), tuple(near_device.get(d, ())))
+        for d, c in keys
+    ]
     out.sort(key=lambda f: (natural_key(f.device), natural_key(f.box_connector)))
     return out
 
@@ -234,9 +311,12 @@ def _one(
     pins: Mapping[tuple[str, str], BoxPins],
     reached: _Box | None,
     not_counted: tuple[str, ...],
+    near_device: tuple[str, ...] = (),
 ) -> FreePins:
     roles = reached.roles if reached is not None else {}
     harnesses = tuple(reached.harnesses) if reached is not None else ()
+    near = (*(reached.near if reached is not None else ()), *near_device)
+    near_pins = set(reached.near_pins) if reached is not None else set()
     used = tuple(sorted((p for p, spare in roles.items() if not all(spare)), key=natural_key))
     box = pins.get((device, connector)) if connector else None
     unread = pins.get((device, ""))
@@ -250,13 +330,31 @@ def _one(
         "a harness of the folder wires",
     )
     if why or box is None:
-        return FreePins(device, connector, (), used, (), (), harnesses, why, not_counted)
+        return FreePins(device, connector, (), used, (), (), harnesses, why, not_counted, near=near)
     taken = set(used)
-    free = [p for p in box.pins if p not in taken]
-    spare = tuple(p for p in free if (all(roles[p]) if p in roles else _meta(box, p, "role")))
+    spare_wired = tuple(p for p in box.pins if p in roles and p not in taken)
+    gone = taken | set(spare_wired) | near_pins
+    free = [p for p in box.pins if p not in gone]
+    spare = tuple(p for p in free if _meta(box, p, "role"))
     off = tuple(p for p in free if NOT_CONNECTED in (_meta(box, p, "description") or ""))
     ordered = tuple(p for p in box.pins if p in taken)
-    return FreePins(device, connector, box.pins, ordered, spare, off, harnesses, "", not_counted)
+    far = reached.far if reached is not None else {}
+    spare_far = tuple(f"{p} → {', '.join(far.get(p, ())) or 'no far end'}" for p in spare_wired)
+    return FreePins(
+        device,
+        connector,
+        box.pins,
+        ordered,
+        spare,
+        off,
+        harnesses,
+        "",
+        not_counted,
+        spare_wired,
+        spare_far,
+        near,
+        tuple(p for p in box.pins if p in near_pins),
+    )
 
 
 def _meta(box: BoxPins, pin: str, key: str) -> str | None:
@@ -340,11 +438,21 @@ def free_pins_summary(rows: Sequence[FreePins]) -> str:
         f"Free pins: {free} of {n} pin{'' if n == 1 else 's'} free at {k} box connector"
         f"{'' if k == 1 else 's'}."
     )
+    spare = sum(len(f.spare_wired) for f in known)
+    if spare:
+        text = text[:-1] + f", {spare} spare wire{'' if spare == 1 else 's'} apart."
     unknown = len(rows) - k
     if unknown:
         text += (
             f" {unknown} box connector{' has' if unknown == 1 else 's have'} no known pin list "
             f"({PINS_NOT_KNOWN})."
+        )
+    near = {t for f in rows for t in f.near}
+    if near:
+        k = len(near)
+        text += (
+            f" {k} harness connector{' names' if k == 1 else 's name'} a device or connector that "
+            f"differs only in case: {NOT_COUNTED}."
         )
     blind = {(f.device, c) for f in rows for c in f.not_counted}
     if blind:
@@ -369,11 +477,13 @@ __all__ = [
     "FreePins",
     "FreePinsCache",
     "block_names",
+    "case_only",
     "free_pins",
     "free_pins_of",
     "free_pins_sheet",
     "free_pins_summary",
     "library_stamp",
+    "near_name",
     "pin_runs",
     "read_free_pins",
 ]

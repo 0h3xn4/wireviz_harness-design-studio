@@ -116,6 +116,12 @@ class PortCommands(HarnessCommands):
         names = [b.name for b in self.diagram.blocks]
         return self._free.of(self.folder, self.views or [], names, self._views_key, block)
 
+    def free_pins_problem(self) -> str | None:
+        """Why no pin is counted: the harness of the folder that cannot be read (None: they
+        can all be read). The side panel says it instead of hiding the row (CHK-05)."""
+        self.read_harnesses()
+        return self.views_error
+
     def ask_make_library(self, folder: Path) -> bool:
         """True when the person makes the connector library of the project in `folder`."""
         box = MessageBox(self)

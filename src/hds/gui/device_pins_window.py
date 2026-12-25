@@ -18,8 +18,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
-from PySide6.QtCore import QEvent, QObject, Qt, Signal
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QHideEvent, QKeyEvent
 from PySide6.QtWidgets import (
     QDialogButtonBox,
     QHeaderView,
@@ -38,6 +38,7 @@ from hds.gui.dialogs import Dialog, note_label
 #: reads the rows of a device and the line above them (`hds.device_pins.device_pins_summary`)
 Reader = Callable[[str], tuple[list[DevicePin], str]]
 _ROW = Qt.ItemDataRole.UserRole
+WATCH_MS = 2000  # how often an open window looks whether a harness changed (CHK-02)
 
 
 def pin_matches(row: DevicePin, text: str) -> bool:
@@ -57,6 +58,11 @@ class DevicePinsWindow(Dialog):
         super().__init__(S.DEVPINS_WINDOW.format(device=""), parent)
         self.setObjectName(self.NAME)
         self.reader = reader
+        # the rows follow a changed harness or library: when the window comes to the front and
+        # on a timer while it shows (the reader reads only what changed): CHK-02
+        self.watch = QTimer(self)
+        self.watch.setInterval(WATCH_MS)
+        self.watch.timeout.connect(lambda: self.follow())
         self.device = ""
         self.rows: list[DevicePin] = []
         self.head = note_label()
@@ -170,6 +176,28 @@ class DevicePinsWindow(Dialog):
     def present(self) -> None:
         super().present()
         self.text.setFocus()
+        self.watch.start()
+
+    def follow(self) -> bool:
+        """Read the rows again when a harness or the library changed since they were read (a
+        saved wire, a harness moved out): the old far end or free pin must never stay on the
+        screen (CHK-02). Returns whether it read again."""
+        if not self.device or not self.isVisible():
+            return False
+        rows, head = self.reader(self.device)
+        if rows == self.rows and head == self.head.text():
+            return False  # the list, its selection and its scroll stay as they are
+        self.read_again()
+        return True
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            self.follow()
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        self.watch.stop()
+        super().hideEvent(event)
 
     # ---- the rows -------------------------------------------------------------------------
     def current_row(self) -> DevicePin | None:
