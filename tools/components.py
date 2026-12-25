@@ -136,6 +136,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("project", ("hds.connection_list", "hds.project_status")),
     # the bench sheets of a folder (safe-to-mate, chain test): the connection list and its nets
     ("bench", ("hds.mate_sheet",)),
+    # the free pins of each box connector (R154): the connection list and the library pin lists
+    ("free", ("hds.free_pins",)),
     ("interfaces", ("hds.interfaces",)),  # the interfaces between devices: reads the project
     ("changes", ("hds.interface_changes",)),  # the interfaces of now against a Git revision
     # the harnesses of a project against its planned block diagram: reads the interfaces
@@ -1017,6 +1019,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.mate_sheet": (
         "The connection list and the nets of a folder (`ProjectNets`, matched inline pairs)",
         "The sheets Mate (safe-to-mate, Expected `to fill in`) and Chain test (across harnesses)",
+    ),
+    "hds.free_pins": (
+        "The connection list of a folder, the pin lists of the library devices, the blocks",
+        "The free pins of each box connector (spare, not connected, not known): `.ods`, JSON",
     ),
     "hds.project_parts": (
         "A folder of `.yml` files (`HarnessView`, WireViz's BOM rows), `config/parts.json`",

@@ -223,6 +223,24 @@ def interfaces_schema() -> dict[str, Any]:
         }
     )
     claim = record({"device": text, "box_connector": text, "pin": text, "claimants": texts})
+    texts_or_null = {"type": ["array", "null"], "items": text}
+    free = record(  # the free pins of a box connector (hds.free_pins, roadmap R154)
+        {
+            "device": text,
+            "box_connector": {
+                **text_or_null,
+                "description": "null: a library device file that cannot be read",
+            },
+            "pins": {**texts_or_null, "description": "null: the pins are not known"},
+            "wired": texts,
+            "free": {**texts_or_null, "description": "null: the pins are not known"},
+            "spare": texts,
+            "not_connected": texts,
+            "harnesses": texts,
+            "not_known": {**text_or_null, "description": "why the pins are not known"},
+            "not_counted": texts,
+        }
+    )
     return {
         "$schema": config.SCHEMA_DIALECT,
         "title": "Harness Design Studio interfaces between the devices of a project",
@@ -237,6 +255,7 @@ def interfaces_schema() -> dict[str, Any]:
                 "pins": {"type": "array", "items": pin},
                 "claims": {"type": "array", "items": claim},
                 "unchecked": texts,
+                "free_pins": {"type": "array", "items": free},
             }
         ),
     }

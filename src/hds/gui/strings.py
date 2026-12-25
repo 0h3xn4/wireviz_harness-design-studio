@@ -3787,6 +3787,20 @@ BLK_LINK_SUMS_TIP: Final = (
     "that have the field: those drawn from it and those drawn to it, apart (the direction of "
     "the arrow in the diagram; no limit is checked). At least … while a link has no value."
 )
+# the free pins of each box connector of the block's library device (R154)
+BLK_FREE_PINS: Final = "Free pins"
+BLK_FREE_PINS_LINE: Final = "{connector} · {count}"
+BLK_FREE_PINS_RUNS: Final = ": {runs}"
+BLK_FREE_PINS_SPARE: Final = " (spare {runs})"
+BLK_FREE_PINS_NONE_YET: Final = " (no harness reaches it yet)"
+BLK_FREE_PINS_NOT_COUNTED: Final = " · not counted: {who} (no Mates connector)"
+BLK_FREE_PINS_TIP: Final = (
+    "The pins of each connector of the library device of this block that no wire of any harness "
+    "of the folder reaches, of any kind (FM, Flatsat, Bench...). A pin with the role spare counts "
+    "as free. Pins not known: the library does not give the pins of the connector, so nothing is "
+    "counted. File > Project report… lists them on the sheet Free pins, with the harnesses on "
+    "each connector."
+)
 BLK_SUMS_TIP: Final = (
     "The number fields that are added up, over the blocks inside (at any depth); at least … "
     "while a block has no value."

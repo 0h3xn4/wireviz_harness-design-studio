@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The ports of a block on the System tab: the connectors of its library device, added,
 edited and removed (a new library and a new device when the block has none), each one undo step
-that writes the device files back (a layer of `hds.gui.block_editor.BlockEditor`, see
+that writes the device files back, and the free pins of each of them over the harnesses of the
+folder for the side panel (R154) (a layer of `hds.gui.block_editor.BlockEditor`, see
 `hds.gui.block_editor_base`)."""
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from hds.block_harness import device_of
 from hds.block_outputs import item_key
 from hds.block_ports import Port, port_of
 from hds.block_verify import short
+from hds.free_pins import FreePins
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_dialogs import PortDialog
@@ -48,6 +50,16 @@ def device_name(block: str) -> str:
 
 
 class PortCommands(HarnessCommands):
+    def free_pins_of(self, block: str) -> list[FreePins]:
+        """The free pins of each box connector of the library device of `block` over all the
+        harnesses of the folder (R154, `hds.free_pins`): for the side panel of the block. Empty
+        while a harness cannot be read (a count without it could call a taken pin free)."""
+        self.read_harnesses()
+        if self.views_error is not None:
+            return []
+        names = [b.name for b in self.diagram.blocks]
+        return self._free.of(self.folder, self.views or [], names, self._views_key, block)
+
     def ask_make_library(self, folder: Path) -> bool:
         """True when the person makes the connector library of the project in `folder`."""
         box = MessageBox(self)

@@ -87,6 +87,7 @@ from PySide6.QtWidgets import (
 
 from hds.blocks import Diagram, blocks_path
 from hds.connection_list import ViewCache
+from hds.free_pins import FreePinsCache
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas
@@ -143,6 +144,7 @@ class BlockEditor(EditorActions):
         self._results = {}
         self.verification = None
         self.status = None
+        self._free = FreePinsCache()  # the free pins of the box connectors (R154)
         self.highlight = None  # Highlight (R57): a view only, never saved
         self.lit_items = None
         self.changes_base = None  # Changed since… (R73): (revision, the diagram as it was then)
