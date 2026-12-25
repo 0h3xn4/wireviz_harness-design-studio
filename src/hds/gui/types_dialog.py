@@ -115,6 +115,8 @@ from hds.vocabulary import (
 COLUMNS = S.TYPES_COLUMNS
 LIST_COLUMNS = (2, 6)  # the columns that hold lists (Lines, Pins, Fields): cut at LIST_CHARS
 LIST_CHARS = 22  # average characters
+FIELDS_CHARS = 40  # average characters of Fields that the window widens for (VIS7-09)
+COLOUR_COLUMN = 3  # the column of the colour (hidden for a section without colours, VIS7-09)
 LEAST_ROWS = 3  # the rows the window made small keeps in sight (VIS5-13)
 FRAME_ROOM = 40  # px of the screen height kept for the title bar of the window
 
@@ -610,6 +612,32 @@ class TypesDialog(Dialog):
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt name)
         super().showEvent(event)
         self._fit_minimum()
+        self._fit_columns()
+
+    def _fit_columns(self) -> None:
+        """Wider, up to the screen, when the shown columns of the section do not fit the table:
+        in Harness kinds the Fields column stood cut at the right edge above a scroll bar
+        (VIS7-09). The window never gets narrower here."""
+        t = self.table
+        if not self.isVisible():
+            return
+        last = t.columnCount() - 1  # Fields: stretched over the room left
+        most = t.fontMetrics().averageCharWidth() * FIELDS_CHARS  # a longer list is cut (tip)
+        need = sum(t.columnWidth(c) for c in range(last) if not t.isColumnHidden(c))
+        need += min(
+            max(t.sizeHintForColumn(last), t.horizontalHeader().sectionSizeHint(last)), most
+        )
+        bar = t.verticalScrollBar()
+        room = t.width() - 2 * t.frameWidth() - (bar.width() if bar.isVisible() else 0)
+        need += 2  # the grid line and the rounding of the stretched column: no 1 px scroll bar
+        if need <= room:
+            return
+        width = self.width() + need - room
+        screen = self.screen()
+        if screen is not None:
+            width = min(width, int(screen.availableGeometry().width() * 0.9))
+        if width > self.width():
+            self.resize(width, self.height())
 
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt name)
         super().resizeEvent(event)
@@ -730,21 +758,33 @@ class TypesDialog(Dialog):
                 item = QTableWidgetItem(text)
                 if c in LIST_COLUMNS and text:
                     item.setToolTip(text)
-                if c == 3 and QColor.isValidColorName(text):  # the colour, also as a swatch
+                if c == COLOUR_COLUMN and QColor.isValidColorName(text):  # also as a swatch
                     item.setData(Qt.ItemDataRole.DecorationRole, QColor(text))
                 if c == 0 and isinstance(x, BlockType):  # its colours and its picture (R36)
                     item.setIcon(picture_icon(x.fill, x.stroke, x.icon, self.config_dir))
                     item.setToolTip(self.picture_tip(x))
                 self.table.setItem(r, c, item)
+        # a section whose entries have no colour (the harness kinds) shows no Colour column:
+        # it stood empty in every row and pushed Fields out of view (VIS7-09)
+        colours = [self.table.item(r, COLOUR_COLUMN) for r in range(len(entries))]
+        no_colour = bool(entries) and not any(i is not None and i.text() for i in colours)
+        self.table.setColumnHidden(COLOUR_COLUMN, no_colour or section == "harness_kinds")
+        # the stretched last column is sized to its contents too, then takes the room left: it
+        # kept the width of the section shown before, and a 1 or 2 px scroll bar stood under
+        # every section (VIS7-09)
+        header = self.table.horizontalHeader()
+        header.setStretchLastSection(False)
         self.table.resizeColumnsToContents()
         cap = self.table.fontMetrics().averageCharWidth() * LIST_CHARS
         for c in LIST_COLUMNS:
             if self.table.columnWidth(c) > cap:
                 self.table.setColumnWidth(c, cap)
+        header.setStretchLastSection(True)
         self.fields_button.setEnabled(section in (*FIELD_SECTIONS, "harness_kinds"))
         self.fields_button.setToolTip(
             S.TYPES_HARNESS_FIELDS_TIP if section == "harness_kinds" else S.TYPES_FIELDS_TIP
         )
+        self._fit_columns()
 
     def picture_tip(self, x: BlockType) -> str:
         """The picture of a block type in words: its name, or why it cannot be used."""
