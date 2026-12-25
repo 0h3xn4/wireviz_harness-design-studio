@@ -214,7 +214,7 @@ def test_the_day_sheets_are_written_with_their_prefix(tmp_path: Path) -> None:
     assert "Ctrl+P" not in tasks and "Suggest from Git" not in tasks  # no solutions
     assert "## Before the session" in moderator and "git tag delivered-1" in moderator
     assert "export --project . --pdf -o out" in moderator  # no overview yet (HF8-15)
-    assert "`python tools/usability_kit.py score ait-day-answers.csv`" in moderator
+    assert "`python usability_kit.py score ait-day-answers.csv`" in moderator  # bundle or tools
     for n, t in enumerate(k.AIT_KIT.tasks, start=1):
         assert f"## Task {n}: {t.title}\n\n{t.goal}\n" in tasks
         assert f"## Task {n}: {t.title} (`task_{t.id}`)" in moderator
@@ -490,3 +490,52 @@ def test_the_moderator_sheet_says_the_sus_needs_all_ten_answers(tmp_path: Path) 
     assert (
         "needs all ten answers" in moderator and "never" in moderator.split("System Usability")[1]
     )
+
+
+def test_the_moderator_sheet_needs_no_repository(tmp_path: Path) -> None:
+    """R-USE-08: the moderator sheet scores with the script beside it (the usability-kit folder
+    of the release bundle, or tools of the repository) and names the guide as the Workbench and
+    the PDFs show it, not as a file of the repository (FU-04)."""
+    k = kit()
+    guide = (ROOT / "docs" / "GETTING_STARTED.md").read_text(encoding="utf-8")
+    for one in k.KITS:
+        moderator = k.moderator_sheet(guide, one)
+        flat = " ".join(moderator.split())
+        assert "python tools/usability_kit.py" not in flat
+        assert f"`python usability_kit.py score {one.file('answers.csv')}`" in flat
+        assert "`usability-kit` of the release bundle, or `tools` of the repository" in flat
+        assert "Help > User manual" in flat
+        assert "docs/GETTING_STARTED.md" not in moderator
+        assert "Reference steps (Getting started, Part " in moderator
+
+
+def test_the_kit_of_the_bundle_holds_every_sheet_and_says_how_to_score() -> None:
+    """R-USE-07: bundle_files gives the three files of every set, the same text as `sheets`
+    writes; the README of the folder names each file and the score line."""
+    k = kit()
+    guide = (ROOT / "docs" / "GETTING_STARTED.md").read_text(encoding="utf-8")
+    files = k.bundle_files(guide)
+    assert len(files) == 9
+    for one in k.KITS:
+        for name, body in k.sheet_files(guide, one).items():
+            assert files[name] == body
+    readme = k.bundle_readme("6.99.0")
+    assert readme.startswith("Harness Design Studio 6.99.0: usability kit\n")
+    for name in [*files, "usability_kit.py"]:
+        assert name in readme, name
+    assert "python usability_kit.py score ait-day-answers.csv" in readme
+    assert "never names" in readme
+
+
+def test_sheets_without_the_guide_says_why(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-USE-08: `sheets` from the script of the bundle (no guide beside it) stops with code 2
+    and says that the sheets of the bundle are written already."""
+    k = kit()
+    monkeypatch.setattr(k, "GUIDE", tmp_path / "docs" / "GETTING_STARTED.md")
+    monkeypatch.setattr(k.write_sheets, "__defaults__", (k.GUIDE, k.WORKBENCH))
+    assert k.main(["sheets", str(tmp_path / "out")]) == 2
+    err = capsys.readouterr().err
+    assert "is not here" in err and "written already" in err and "usability-kit" in err
+    assert not (tmp_path / "out").exists()

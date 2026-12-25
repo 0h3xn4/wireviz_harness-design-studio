@@ -787,6 +787,63 @@ def test_the_bundle_holds_the_offline_audit_of_the_installed_deb(
         assert rb.check_offline_audit(members), bad
 
 
+def _python(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([sys.executable, *args], capture_output=True, text=True, check=False)
+
+
+def test_the_bundle_holds_the_usability_kit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-USE-07, R-USE-09: the release bundle holds the usability kit in `usability-kit/` (the
+    sheets of every set as `sheets` writes them, the script for `score` and a README), listed in
+    the configuration file; check fails when a file of the kit is missing or is not one (FU-04)."""
+    rb = _tool("release_bundle")
+    kit = _tool("usability_kit")
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1767225600")
+    dist = tmp_path / "dist"
+    _fill_dist(dist, "6.9.0")
+    (dist / "harness-design-studio_6.9.0_amd64.deb").write_bytes(b"deb")
+    out = rb.build(dist, "6.9.0")
+    top = "harness-design-studio-6.9.0-release-bundle"
+    with tarfile.open(out) as tf:
+        data = {m.name.removeprefix(top + "/"): tf.extractfile(m).read()  # type: ignore[union-attr]
+                for m in tf.getmembers() if m.isfile()}  # fmt: skip
+    guide = (ROOT / "docs" / "GETTING_STARTED.md").read_text(encoding="utf-8")
+    sheets = kit.bundle_files(guide)
+    assert len(sheets) == 9
+    for name, body in sheets.items():
+        assert data[f"usability-kit/{name}"] == body.encode("utf-8"), name
+    script = (ROOT / "tools" / "usability_kit.py").read_bytes().replace(b"\r\n", b"\n")
+    assert data["usability-kit/usability_kit.py"] == script
+    assert data["usability-kit/README.txt"].startswith(b"Harness Design Studio 6.9.0: usability")
+    assert b"usability-kit/" in data["README.txt"]
+    config = json.loads(data["harness-design-studio-6.9.0-configuration.json"])
+    assert "usability-kit/ait-day-moderator.md" in config["bundle_files"]
+    assert rb.check(out, "6.9.0") == []
+
+    # The script of the bundle scores a table of answers on its own, outside the repository
+    alone = tmp_path / "alone"
+    alone.mkdir()
+    (alone / "usability_kit.py").write_bytes(data["usability-kit/usability_kit.py"])
+    answers = alone / "se-day-answers.csv"
+    head = data["usability-kit/se-day-answers.csv"].decode()
+    tasks = len(head.strip().split(",")) - 11
+    answers.write_text(head + "P01," + "4,2," * 5 + "1," * (tasks - 1) + "1\n", encoding="utf-8")
+    script_alone = str(alone / "usability_kit.py")
+    proc = _python("-I", script_alone, "score", str(answers), "--json")
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout)["kit"] == "se-day"
+    proc = _python("-I", script_alone, "sheets", str(alone / "out"))
+    assert proc.returncode == 2 and "written already" in proc.stderr
+
+    members = {k: v for k, v in data.items() if k != "usability-kit/se-day-tasks.md"}
+    members["usability-kit/answers.csv"] = b"name,score\n"
+    assert rb.check_kit(members) == [
+        "usability-kit/se-day-tasks.md is missing",
+        "usability-kit/answers.csv is not a table of answers of the kit",
+    ]
+
+
 def test_each_release_has_a_configuration_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

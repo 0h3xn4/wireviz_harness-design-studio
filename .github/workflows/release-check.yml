@@ -176,7 +176,7 @@ jobs:
           done
           cd rel
           grep -E "  (harness-design-studio_${v}_amd64\.deb|harness_design_studio-$v-py3-none-any\.whl|harness-design-studio-$v-(linux-x86_64\.tar\.gz|release-bundle\.tar))$" SHA256SUMS | sha256sum -c -
-      - name: The release bundle holds the SBOMs, the installer script and the offline audit (no PDF)
+      - name: The release bundle holds the SBOMs, the installer script, the offline audit and the usability kit (no PDF)
         run: |
           python3 tools/release_bundle.py check "rel/harness-design-studio-$VERSION-release-bundle.tar" --version "$VERSION"
           tar -tf "rel/harness-design-studio-$VERSION-release-bundle.tar"
