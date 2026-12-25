@@ -10,8 +10,6 @@ from collections.abc import Mapping
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
-    QAccessible,
-    QAccessibleEvent,
     QAction,
     QBrush,
     QColor,
@@ -46,7 +44,7 @@ from hds.block_outputs import (
 from hds.block_ports import Port, fitting
 from hds.blocks import Box, Diagram
 from hds.gui import strings as S
-from hds.gui.a11y import plural
+from hds.gui.a11y import plural, say_description
 from hds.gui.block_canvas_items import (
     BEND,
     BEND_SIZE,
@@ -645,14 +643,12 @@ class BlockCanvasBase(QGraphicsView):
         return S.CANVAS_SELECTED.format(what=words.format(name=name))
 
     def _announce(self) -> None:
-        """Set the description and tell a screen reader that it changed."""
+        """Set the description and tell a screen reader that it changed (on Windows also
+        announced while the canvas has the focus: A11YWIN-01)."""
         text = self.describe()
         if text == self.accessibleDescription():
             return
-        self.setAccessibleDescription(text)
-        QAccessible.updateAccessibility(
-            QAccessibleEvent(self, QAccessible.Event.DescriptionChanged)
-        )
+        say_description(self, text)
 
     def _lift_labels(self) -> None:
         """Move the label of the selected link up off its bend handles while it is selected
