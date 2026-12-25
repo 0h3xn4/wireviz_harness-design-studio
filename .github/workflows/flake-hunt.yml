@@ -1,4 +1,5 @@
-# TEMPORARY probe (removed before the PR): the Windows GUI worker crash of PR 807
+# TEMPORARY probe (removed before the PR): clipboard stalls before/after R-BLD-56, and Qt
+# objects freed by the cycle collector in a worker thread on the native Windows platform
 name: flake-hunt
 on:
   push:
@@ -7,12 +8,12 @@ permissions:
   contents: read
 jobs:
   hunt:
-    name: hunt (${{ matrix.os }})
+    name: hunt (${{ matrix.variant }})
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
-    runs-on: ${{ matrix.os }}
+        variant: [before, after]
+    runs-on: windows-2022
     timeout-minutes: 40
     env:
       QT_QPA_PLATFORM: windows
@@ -22,6 +23,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
@@ -37,14 +40,58 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -c packaging/constraints.txt -e ".[dev,gui]" pytest-repeat
-      - name: Rounds of the export tests under load
+      - name: Garbage Qt objects freed by gc in a pool thread (native platform)
+        if: matrix.variant == 'after'
         run: |
           set +e
-          T="tests/gui/test_project_export_gui.py tests/gui/test_project_export_overview_gui.py tests/gui/test_export_gui.py tests/gui/test_hf5_export_gui.py tests/gui/test_label_list_gui.py"
-          end=$((SECONDS + 1500))
+          mkdir -p "$RUNNER_TEMP/gcx"
+          cat > "$RUNNER_TEMP/gcx/gc_in_thread.py" <<'PY'
+          import faulthandler, gc, sys, threading
+          faulthandler.enable()
+          faulthandler.dump_traceback_later(60, exit=True)
+          from PySide6.QtCore import QRunnable, QThreadPool
+          from PySide6.QtWidgets import QApplication
+          app = QApplication(sys.argv)
+          from hds.gui.theme import apply_theme
+          apply_theme(app, "light")
+          from hds.gui.commands import DocStore
+          from hds.gui.wires_table import WiresTable
+          from hds.gui.inspector import Inspector
+          def garbage(kind):
+              store = DocStore()
+              store.cycle = store
+              if kind == "table":
+                  t = WiresTable(store); t.show(); app.processEvents(); t.close(); t.deleteLater()
+                  app.sendPostedEvents(None, 52)
+              if kind == "inspector":
+                  i = Inspector(store); i.cycle = i; i.show(); app.processEvents(); i.close()
+          class Job(QRunnable):
+              def run(self):
+                  print("collect in", threading.current_thread().name, flush=True)
+                  print("collected", gc.collect(), flush=True)
+          gc.disable()
+          for kind in sys.argv[1:]:
+              garbage(kind)
+              pool = QThreadPool()
+              pool.start(Job())
+              pool.waitForDone()
+              app.processEvents()
+              print(kind, "done", flush=True)
+          PY
+          for k in store table inspector; do echo "=== $k"; python -X faulthandler "$RUNNER_TEMP/gcx/gc_in_thread.py" $k; echo "exit $?"; done
+      - name: Rounds of the clipboard and export tests under load
+        run: |
+          set +e
+          if [ "${{ matrix.variant }}" = "before" ]; then
+            git show origin/master:tests/gui/conftest.py > tests/gui/conftest.py
+          fi
+          T="tests/gui --deselect tests/gui/test_gui_test_setup.py"
+          end=$((SECONDS + 1200))
           round=0
           while [ $SECONDS -lt $end ]; do
             round=$((round + 1))
             echo "=== round $round"
-            python -m pytest -n 4 -p no:cacheprovider -o faulthandler_timeout=60 --count 4 $T -q 2>&1 | grep -aE "Timeout|Thread 0x|File \"|crashed|node down|FAILED|passed|failed|Windows fatal|Fatal Python" | head -400
+            python -m pytest -n 4 -p no:cacheprovider -o faulthandler_timeout=30 --count 2 $T \
+              -k "copy or paste or clipboard or cut or project_export or hf5_export" -q 2>&1 \
+              | grep -aE "Timeout \(|^Thread 0x|conftest.py|crashed|node down|FAILED|passed|failed|Windows fatal|Fatal Python" | head -200
           done
