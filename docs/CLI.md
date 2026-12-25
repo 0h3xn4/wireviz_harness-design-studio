@@ -130,7 +130,7 @@ Exit code: `0` when no open error remains. Warnings and not-checked rules do not
 
 - an open error (an error cannot be waived),
 - an open warning of `part-unapproved` (a part that is not approved, not in `parts.json`, or marked as unverified example data), `wire-end-open` (a loose wire end) or `connector-check-stale` (a check of a connector against its ICD that no longer matches it),
-- an open warning of a rule that the team lists in `plan.json` `release_blockers`, for example `["part-generic"]` (a generic part that is not replaced by the actual part yet). Without the key, only the rules above block,
+- an open warning of a rule that the team lists in `plan.json` `release_blockers`, for example `["part-generic"]` (a generic part that is not replaced by the actual part yet). An ID that is no rule is an error that names it, so a misspelt blocker is never taken as a gate (see [plan.json](META_FORMAT.md#planjson)). Without the key, only the rules above block,
 - a config file that the outputs read (`derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`, `colours.json`) and that is still a placeholder (`config-placeholder`) or does not exist in the config folder (`config-missing`): the tool has none of its values, so the rules that read it are not checked,
 - no config folder at all: one `config-missing` blocker with the target `config`.
 
