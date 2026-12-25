@@ -106,6 +106,7 @@ from hds.drc import (
     shared_boxes,
     tie_problems,
     unknown_connector_text,
+    unticked_kind,
 )
 from hds.inline import inline_pairs
 from hds.interfaces import NOT_GIVEN, DevicePin, InterfaceRow, device_pins, interface_rows
@@ -292,6 +293,8 @@ class Verification:
     covers: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # warnings that every harness involved waived in its sidecar (HF5-06): listed, not counted
     waived: tuple[Finding, ...] = ()
+    # what was not checked because the team switched it off (HF9-03): listed, not counted
+    unchecked: tuple[Finding, ...] = ()
 
     def counts(self, model: str | None = None) -> tuple[int, int]:
         """(done, open) over the states of all planned interfaces (of `model` only, when given;
@@ -336,6 +339,7 @@ class Verification:
             out.append(f"{i.id}  {i.from_block} - {i.to_block}: {i.label} ({i.type}): {what}")
         out += [f.text() for f in self.findings]
         out += [f"WAIVED {f.code} {f.target}: {f.message}" for f in self.waived]
+        out += [f"NOT CHECKED {f.code} {f.target}: {f.message}" for f in self.unchecked]
         done, opened = self.counts(model)
         scope = f" for {model}" if model else ""
         bad = self.problems(model)
@@ -388,6 +392,7 @@ class Verification:
             ],
             "findings": [f.to_dict() for f in self.findings],
             "waived": [f.to_dict() for f in self.waived],
+            "not_checked": [f.to_dict() for f in self.unchecked],
         }
 
     def json(self, model: str | None = None) -> str:
@@ -883,7 +888,12 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
         for name, view in views
     }
     return Verification(
-        tuple(name for name, _ in views), tuple(planned), tuple(findings), covers, tuple(waived)
+        tuple(name for name, _ in views),
+        tuple(planned),
+        tuple(findings),
+        covers,
+        tuple(waived),
+        tuple(box_connector_unticked(diagram, views)),
     )
 
 
@@ -976,6 +986,29 @@ def box_connector_shared_waived(
         every = all(_waived(views_of.get(h), "box-connector-shared", c) for h, c in takers)
         (waived if every else open_).append(f)
     return open_, waived
+
+
+def box_connector_unticked(
+    diagram: Diagram, views: Sequence[tuple[str, HarnessView]]
+) -> list[Finding]:
+    """The box connectors that two or more harnesses of one kind take, where the kind is marked
+    as not taking a box connector alone (`hds.drc.unticked_kind`, the tick *Takes a box
+    connector alone* taken away; HF9-03): `box-connector-shared` did not check them, so they
+    are listed as not checked (not counted), never passed in silence."""
+    uses = [(name, view.meta.harness.kind, box_uses(view)) for name, view in views]
+    out: list[Finding] = []
+    shared = shared_boxes(uses, diagram.types, diagram, unticked_kind)
+    for (device, box, kind), takers in shared.items():
+        harnesses = list(dict.fromkeys(short(h) for h, _ in takers))
+        names = f"{', '.join(harnesses[:-1])} and {harnesses[-1]}"
+        every = "both" if len(harnesses) == 2 else "all"
+        message = (
+            f"{device} {box} takes {names}, {every} {kind}; not checked, as the kind {kind} is "
+            "marked as not taking a box connector alone (Types of the project…: Takes a box "
+            "connector alone is not ticked)."
+        )
+        out.append(Finding("box-connector-shared", f"{device} {box}", message, "note"))
+    return out
 
 
 def _config_of(view: HarnessView) -> Path | None:
