@@ -18,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 
@@ -49,11 +50,13 @@ def git_show(rev: str, path: str, cwd: Path) -> str | None:
     return done.stdout.decode("utf-8")
 
 
-def git_revision(path: Path) -> str | None:
+def git_revision(path: Path, also: Sequence[str] = ()) -> str | None:
     """The short commit of the Git repository that holds the file `path` (`HEAD`), with
     "+ changes not committed" when the file differs from that commit or is not in it yet. None
     when Git is missing, the folder is in no repository or the repository has no commit: a
-    file without a revision is not an error."""
+    file without a revision is not an error. `also`: name patterns of other files of the same
+    folder (not of its subfolders) that count too (`*.yml`: the harnesses that a highlight of
+    the block diagram reads, HF9-05); one of them changed, added or deleted is a change."""
     exe = shutil.which("git")
     if exe is None:
         return None
@@ -63,7 +66,8 @@ def git_revision(path: Path) -> str | None:
         head = _run(exe, cwd, "rev-parse", "--verify", "--quiet", "--short=10", "HEAD")
         if head.returncode != 0:
             return None
-        changed = _run(exe, cwd, "status", "--porcelain", "--", path.name)
+        specs = [path.name, *(f":(glob){pattern}" for pattern in also)]
+        changed = _run(exe, cwd, "status", "--porcelain", "--", *specs)
     except GitError:
         return None
     commit = head.stdout.decode("utf-8", "replace").strip()

@@ -69,6 +69,8 @@ PARTNER_LEGEND = "a partner outside {subsystem}; the line above its name is its 
 # paper, as the canvas draws it at an opacity of 0.4 (A11Y-15: a faint label stays readable)
 FAINT_PALE = 0.6
 FAINT_LEGEND = "faint: not in the highlight (nothing is removed)"
+# Changed since: the removed items are named once, in the row of the marks (HF9-21)
+FAINT_CHANGED_LEGEND = "faint: unchanged since {rev} (still in the diagram)"
 
 NAME_SIZE, SMALL_SIZE, TITLE_SIZE, FRAME_SIZE = 13.0, 10.0, 16.0, 12.0
 BLOCK_W, BLOCK_H, BLOCK_PAD = 150.0, 56.0, 14.0
@@ -189,11 +191,16 @@ class Faint:
     highlight on, roadmap R140; made by `hds.block_highlight.faint_of`). `keys`: the `item_key`
     of the items drawn as they are (the others go faint, as on the canvas); `line`: what the
     highlight is and counts ("Highlight: Power, 14 of 52 links"), for the legend row under the
-    title; `name`: the highlight in a few words ("Power"), for the title line of a PDF."""
+    title; `name`: the highlight in a few words ("Power"), for the title line of a PDF;
+    `legend`: what faint means, after `line` (`FAINT_LEGEND`; for Changed since
+    `FAINT_CHANGED_LEGEND`, HF9-21); `harnesses`: the highlight reads the harnesses of the folder
+    (not built yet), so the title line of a PDF names their Git state too (HF9-05)."""
 
     keys: frozenset[str]
     line: str
     name: str
+    legend: str = FAINT_LEGEND
+    harnesses: bool = False
 
 
 def item_key(kind: str, name: str) -> str:

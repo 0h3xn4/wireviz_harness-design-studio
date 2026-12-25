@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds import block_edit
-from hds.block_highlight import faint_of, highlight_slug
+from hds.block_highlight import highlight_slug
 from hds.block_import import ListImport, plan_import, read_list
 from hds.block_outputs import (
     DEFAULT_PAPER,
@@ -615,9 +615,7 @@ class EditorActions(DiagramFileCommands):
                 return None
         if not highlighted:
             faint = None
-        marks = None
-        if faint is not None and self.highlight is not None and self.highlight.kind == CHANGED:
-            marks = self.change_marks  # as the canvas outlines the changed items (VIS3-07)
+        marks = self._highlight_marks(faint)
         if path is None:
             title, start = S.BLK_EXPORT_TITLE, f"{STEM}.svg"
             if faint is not None:
@@ -628,17 +626,6 @@ class EditorActions(DiagramFileCommands):
                 return None
             path, paper = chosen
         return self._write_picture(Path(path), None, paper, marks, faint)
-
-    def highlight_faint(self) -> Faint | None:
-        """The highlight on, for a picture of it (R140); None without one, and while what it
-        keeps is not known (Not built yet while the diagram has errors or the harnesses cannot
-        be read: the canvas then draws every item as it is)."""
-        hl, got = self.highlight, self.lit_items
-        if hl is None or got is None:
-            return None
-        if hl.kind == NOT_BUILT and self.harness_verification() is None:
-            return None
-        return faint_of(got, self.highlight_text(), self.highlight_what())
 
     def highlight_file_part(self) -> str:
         """The part of the file name offered for a picture of the highlight on:
@@ -670,10 +657,17 @@ class EditorActions(DiagramFileCommands):
         return None
 
     def export_subsystem_picture(
-        self, name: str | None = None, path: str | Path | None = None, paper: str = DEFAULT_PAPER
+        self,
+        name: str | None = None,
+        path: str | Path | None = None,
+        paper: str = DEFAULT_PAPER,
+        highlighted: bool | None = None,
     ) -> Path | None:
         """Write the picture of one subsystem with its partners (`blocks export --subsystem`):
-        the subsystem `name`, else the selected frame, else the one the user picks."""
+        the subsystem `name`, else the selected frame, else the one the user picks. With a
+        highlight on it asks first, as Export picture… does (HF9-22): the highlighted picture,
+        whose row counts what is on the page (HF9-08), or the plain one; `highlighted` gives
+        the choice (None: ask, when no `path` is given)."""
         if (n := self._errors()) > 0:
             self.show_message(S.BLK_EXPORT_ERRORS.format(n=n))
             return None
@@ -692,21 +686,33 @@ class EditorActions(DiagramFileCommands):
             name = picked
         if self.diagram.subsystem(name) is None:
             return None
+        faint = self.highlight_faint(name)
+        if faint is not None and highlighted is None and path is None:
+            highlighted = self.ask_highlighted_picture(faint.name)
+            if highlighted is None:
+                return None
+        if not highlighted:
+            faint = None
+        marks = self._highlight_marks(faint)
         if path is None:
             title = S.BLK_EXPORT_SUBSYSTEM_TITLE.format(name=name)
-            chosen = self._picture_file(title, f"{subsystem_stem(name)}.svg")
+            start = subsystem_stem(name)
+            if faint is not None:
+                title = S.BLK_EXPORT_HIGHLIGHT_TITLE.format(what=faint.name)
+                start += "." + self.highlight_file_part()
+            chosen = self._picture_file(title, f"{start}.svg")
             if chosen is None:
                 return None
             path, paper = chosen
-        return self._write_picture(Path(path), name, paper)
+        return self._write_picture(Path(path), name, paper, marks, faint)
 
     def export_changes_picture(
         self, rev: str | None = None, path: str | Path | None = None, paper: str = DEFAULT_PAPER
     ) -> Path | None:
         """Write the drawing with the changes since a Git revision marked, for a review board
         (`blocks export --mark-changes`, roadmap R73): the revision `rev`, else that of the
-        Changed since… highlight on, else the one the person chooses. A plain Export picture…
-        never marks anything."""
+        Changed since… highlight on, else the one the person chooses. Export picture… marks
+        the changes only in the highlighted picture of Changed since…"""
         if (n := self._errors()) > 0:
             self.show_message(S.BLK_EXPORT_ERRORS.format(n=n))
             return None
@@ -789,7 +795,8 @@ class EditorActions(DiagramFileCommands):
             target = target.with_suffix(".svg")
         try:
             if target.suffix.lower() == ".pdf":
-                heading = page_heading(self.folder, subsystem)
+                reads = faint is not None and faint.harnesses  # HF9-05
+                heading = page_heading(self.folder, subsystem, harnesses=reads)
                 status = self.picture_status()
                 page = write_pdf(
                     self.diagram, target, status, subsystem, paper, heading, marks, faint
