@@ -673,6 +673,10 @@ IO: dict[str, tuple[str, str]] = {
         "The state of the editor; the head, the selection, the status of the planned links, "
         "the undo steps",
     ),
+    "hds.gui.block_editor_head": (
+        "The editor: its diagram, highlight, status and undo steps",
+        "What the highlight shows and its state line, the line of its picture, the head text",
+    ),
     "hds.gui.block_canvas_commands": (
         "The block diagram, the selection, the clipboard, a block diagram file to insert",
         "Diagram edits: add, link, copies, insert, rename (and the sidecars that follow), "

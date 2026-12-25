@@ -49,7 +49,7 @@ from hds.block_harness import (
 )
 from hds.block_outputs import ChangeMarks, item_key
 from hds.block_ports import port_of
-from hds.block_verify import ANY, OPEN, short
+from hds.block_verify import ANY, DONE, OPEN, short
 from hds.blocks import Diagram
 from hds.git_show import git_tags
 from hds.gui import strings as S
@@ -778,3 +778,44 @@ class HarnessCommands(CanvasCommands):
             self.show_message(S.BLK_PORT_LINKED_UNNAMED.format(id=iid, ends=ends))
             self.properties.focus_name()
         return iid
+
+    # ---- the state of a link for the Properties, the ports of a link (moved from EditorBase by
+    # R172)
+    def status_text(self, iid: str) -> str:
+        """The state of an interface per model and its problems, for the Properties."""
+        if self.model() is None:
+            return S.BLK_STATUS_OFF
+        if self.verification is None:
+            if self.views_error is not None:
+                return S.BLK_STATUS_UNREADABLE.format(error=self.views_error)
+            return S.BLK_STATUS_ERRORS
+        if not self.verification.harnesses:
+            return S.BLK_STATUS_NONE
+        p = self.verification.planned_of(iid)
+        if p is None:
+            return ""
+        lines = self.state_text(iid, ends=True).split("; ")
+        lines += [f.message for f in self.verification.findings if f.target == iid]
+        return "\n".join(x for x in lines if x)
+
+    def is_open(self, iid: str) -> bool:
+        """True when the interface `iid` has no harness yet for the model shown."""
+        v = self.harness_verification()
+        planned = None if v is None else v.planned_of(iid)
+        if planned is None:
+            return True
+        shown = planned.shown(self.model() or None)
+        return not any(st.state == DONE for st in shown) and not self.harnesses_of(iid)
+
+    def _served(self, a: str, b: str, from_port: str | None, to_port: str | None) -> set[str]:
+        """The planned links between `a` and `b` that the ports `from_port` and `to_port`
+        serve."""
+        served: set[str] = set()
+        for block, connector in ((a, from_port), (b, to_port)):
+            port = port_of(self.canvas.ports, block, connector) if connector else None
+            if port is not None:
+                served |= set(port.links)
+        between = {
+            i.id for i in self.diagram.interfaces if {i.from_block, i.to_block} == {a, b} and a != b
+        }
+        return served & between

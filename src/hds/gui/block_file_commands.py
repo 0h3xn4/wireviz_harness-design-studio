@@ -14,6 +14,7 @@ import errno
 import os
 import stat
 from dataclasses import replace
+from pathlib import Path
 
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog
@@ -385,3 +386,15 @@ class DiagramFileCommands(PortCommands):
             ):
                 self.save()
             self._update_head()
+
+    # ---- the state of the file and of the harnesses on the disk (moved from EditorBase by R172)
+    def types_dir(self) -> Path:
+        """The config folder of the project, where config/types.json is."""
+        return self.config_folder() or (self.folder / "config")
+
+    def is_modified(self) -> bool:
+        """True when the last change could not be written."""
+        return self.save_error is not None
+
+    def harnesses_on_disk_changed(self) -> bool:
+        return self._harness_key() != self._views_key
