@@ -131,8 +131,21 @@ def atomic_write(path: Path, text: str, *, backup: bool = True) -> bool:
     and `os.replace`. With `backup`, the old content stays in `<file>.bak`. A file that already
     holds `text` is not written again (its backup stays). Returns True when the file was
     written. Raises `OSError` (`WriteProtectedError` for a file that is write-protected); the old
-    file is then unchanged."""
-    return atomic_write_bytes(path, text.encode("utf-8"), backup=backup)
+    file is then unchanged. A file that holds `text` with `\r\n` line ends (written on Windows
+    or checked out by Git there) holds it too: only its line ends would change."""
+    data = text.encode("utf-8")
+    with contextlib.suppress(OSError):
+        if Path(path).is_file() and same_text(Path(path).read_bytes(), data):
+            return False
+    return atomic_write_bytes(path, data, backup=backup)
+
+
+def same_text(old: bytes | None, data: bytes | None) -> bool:
+    """True when the file content `old` holds the text `data` (`\n` line ends) already, also
+    with `\r\n` line ends: a save does not rewrite a file only for its line ends (CHK-B10)."""
+    if old is None or data is None:
+        return old is data
+    return old == data or (b"\r\n" in old and old.replace(b"\r\n", b"\n") == data)
 
 
 def atomic_write_bytes(path: Path, data: bytes, *, backup: bool = True) -> bool:
@@ -227,8 +240,8 @@ def write_pair(first: Path, first_text: str, second: Path, second_text: str | No
     data2 = None if second_text is None else second_text.encode("utf-8")
     old1 = _read(first)
     old2 = _read(second)
-    change1 = old1 != data1
-    change2 = old2 != data2
+    change1 = not same_text(old1, data1)
+    change2 = not same_text(old2, data2)
     temps: list[Path] = []
     tmp1 = tmp2 = None
     try:
@@ -275,7 +288,7 @@ def write_files(writes: Mapping[Path, str]) -> list[Path]:
         except OSError as exc:
             raise PairError(exc, path, None) from exc
     old = {path: _read(path) for path, _ in items}
-    todo = [(path, data) for path, data in items if old[path] != data]
+    todo = [(path, data) for path, data in items if not same_text(old[path], data)]
     temps: dict[Path, Path] = {}
     done: list[Path] = []
     try:

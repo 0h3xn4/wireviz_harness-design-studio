@@ -223,3 +223,16 @@ def test_a_save_without_a_data_change_keeps_the_sidecar(fs: Path) -> None:
     doc.set_wire("W1", 1, label="W1-EXAMPLE")  # now the sidecar data changes
     doc.save(w002)
     assert meta.read_bytes() != before and backup_path(meta).read_bytes() == before
+
+
+def test_a_file_with_windows_line_ends_is_not_rewritten_for_them(tmp_path: Path) -> None:
+    """CHK-B10 on Windows: a file that holds the text with `\\r\\n` line ends (written there, or
+    checked out by Git there) is not rewritten only for its line ends."""
+    a, b = tmp_path / "a.yml", tmp_path / "a.meta.yaml"
+    a.write_bytes(b"x: 1\r\ny: 2\r\n")
+    b.write_bytes(b"z: 3\r\n")
+    assert not atomic_write(a, "x: 1\ny: 2\n")
+    assert not files.write_pair(a, "x: 1\ny: 2\n", b, "z: 3\n")
+    assert write_files({a: "x: 1\ny: 2\n", b: "z: 4\n"}) == [b]
+    assert a.read_bytes() == b"x: 1\r\ny: 2\r\n" and not backup_path(a).exists()
+    assert atomic_write(a, "x: 2\n") and a.read_bytes() == b"x: 2\n"
