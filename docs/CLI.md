@@ -25,6 +25,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio import-tool](#harness-design-studio-import-tool)
 - [harness-design-studio blocks](#harness-design-studio-blocks)
 - [harness-design-studio rename-connector](#harness-design-studio-rename-connector)
+- [harness-design-studio rename-signal](#harness-design-studio-rename-signal)
 - [harness-design-studio types](#harness-design-studio-types)
 - [harness-design-studio standard](#harness-design-studio-standard)
 - [harness-design-studio gui](#harness-design-studio-gui)
@@ -1754,6 +1755,55 @@ W011.meta.yaml: J5 mates_connector P5 -> P6
 ```
 
 In the Workbench, type the new name in **Name** in the Inspector: when another sidecar names the connector, a window lists it, with **Change them too** and **Only here**; the other sidecar follows when you save the harness. See [Rename a block, a connector or a harness](BLOCKS_FORMAT.md#rename-a-block-a-connector-or-a-harness).
+
+## harness-design-studio rename-signal
+
+```
+harness-design-studio rename-signal OLD NEW --project DIR [--dry-run]
+```
+
+Renames a signal in every harness of a folder, for example after an ICD revision renames `VBAT` to `+28V_BAT`. In HDS a signal is the pin label of a connector pin (WireViz `pinlabels`) and the wire label (WireViz `wirelabels`) where one is written. Renamed by hand, harness by harness, one harness of a chain is easily missed; the chain then has two names, and [the signal search](#a-signal-in-every-harness), the mate sheets and the bench see two signals. The command lists every place first.
+
+| Option | Meaning |
+| --- | --- |
+| `old`, `new` | `OLD`: the signal now, the whole label, case and all. Only a pin label or wire label that is exactly `OLD` changes; there is no pattern rename (`VBAT*`). `NEW`: its new name. |
+| `--project DIR` | The folder of the harnesses (its `.yml` files, not its subfolders). This option is necessary. |
+| `--dry-run` | List the places and write nothing. |
+
+The list has, in this order:
+
+- For each harness that holds `OLD`, one line per label that changes, for example `connector BATSIM_OUT pin 1: pin label +BAT -> +28V_BAT` or `cable W1 wire 2: wire label +BAT -> +28V_BAT`.
+- `other case, not changed`: each label that differs from `OLD` only in case (`Vbat` beside `VBAT`). A search-and-replace would take it; the rename leaves it. Rename it by itself if it is the same signal.
+- `named elsewhere, not changed`: what else names the signal. A config file of the project (`config/` and its kind folders): `emc.json` `shielded_signals` and `naming.json` `signal_map` that name `OLD`, and a pattern of `colours.json` `signal_colours`, `naming.json` `role_map` or `plan.json` `label_not_connected` that matches one name and not the other (`config/naming.json role_map pattern V* matches VBAT, not +28V_BAT: check it there`). A library entry that gives a renamed pin the label `OLD` (the rule library-drift warns for that connector until the entry has the new name). A sidecar pin `function` that is `OLD`. These are not changed: a config file and the library are often a team standard, so change them there.
+- A summary, for example `+BAT -> +28V_BAT: 4 labels in 2 harnesses`, with `; 1 case twin not changed` and `; 1 harness cannot be read` when there are.
+
+Nothing is renamed, and the code is `1`, when:
+
+- `OLD` is the label of no pin and no wire of the folder;
+- `NEW` is already a signal (case ignored, as the signal search finds it) of a harness that holds `OLD`: a rename would join two signals into one. The message names each place. Rename that one first, or choose another name. `NEW` in a harness that does not hold `OLD` is fine;
+- WireViz would refuse the new name (`s` as a wire label of a shielded cable);
+- a harness that changes cannot be written. All harnesses are written or none.
+
+Without `--dry-run`, every harness that changes is written as one step: its `.yml` only (the sidecar stays as it is), each old file kept as `.bak`, and the command prints `wrote W202.yml (the old file kept as .bak)`. Each harness is read again first; when one changed since the list, or a disk error stops a file, no file changes. A word of a file that YAML reads as something else stays as the file wrote it, in quotes (see the rule `yaml-reads-as`). A harness that cannot be read is named on the standard error stream and is not renamed; the others are, and the code is `1`.
+
+```
+harness-design-studio rename-signal +BAT +28V_BAT --project flatsat --dry-run
+W202: would change:
+  connector BATSIM_OUT pin 1: pin label +BAT -> +28V_BAT
+  connector BOB_J1 pin 1: pin label +BAT -> +28V_BAT
+W203: would change:
+  connector BOB_J2 pin 1: pin label +BAT -> +28V_BAT
+  connector PCDU_J8 pin 1: pin label +BAT -> +28V_BAT
+named elsewhere, not changed:
+  library entry BATSIM gives pin 1 the label +BAT: the rule library-drift warns for W202 BATSIM_OUT until the entry has the new name; change it there too
+  ...
++BAT -> +28V_BAT: 4 labels in 2 harnesses
+--dry-run: nothing written
+```
+
+The code is `0` when every harness was written (or with `--dry-run` listed), `1` as above, and `2` for wrong use (a folder that does not exist, an empty name, a name with a line break, `NEW` the same as `OLD`).
+
+In the Workbench, **Edit > Rename signal…** does the same for the project of the open harness (or of the System tab). The selected pin or wire gives the old name (a row of **Edit > Go to…** for a signal selects its wire). **List places** (or Enter in a field) shows the list; **Rename** is greyed until the list is of the names typed and the rename can go ahead. Rename reads the project again and writes nothing when the list would differ. The open harness changes in the Workbench in one undo step (saved when it was saved before).
 
 ## harness-design-studio types
 

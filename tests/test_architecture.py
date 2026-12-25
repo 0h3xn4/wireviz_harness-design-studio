@@ -582,6 +582,7 @@ CLI_COMMANDS = (
     "hds.cli.wires_commands",
     "hds.cli.library_commands",
     "hds.cli.parts_commands",
+    "hds.cli.signal_commands",
     "hds.cli.import_commands",
     "hds.cli.blocks_commands",
     "hds.cli.types_commands",
@@ -599,6 +600,7 @@ DIALOG_MODULES = (
     "hds.gui.config_dialog",
     "hds.gui.project_export_dialog",
     "hds.gui.project_parts_dialog",
+    "hds.gui.signal_rename_dialog",
 )
 # The device windows (R137): hds.gui.device_window_base holds what they share and imports none
 # of them; the window of a whole device and the KiCad import are built on it and on no other
@@ -694,6 +696,7 @@ def test_the_command_line_keeps_its_commands_and_names() -> None:
         "import-tool": "import",
         "blocks": "blocks",
         "rename-connector": "blocks",
+        "rename-signal": "signal",
         "types": "types",
         "standard": "types",
         "gui": None,

@@ -65,6 +65,7 @@ ACTION_ICONS = {
     "find": "search",
     "find_command": "command",
     "go_to": "go-to",
+    "rename_signal": "rename-signal",  # Edit > Rename signal… (R179)
     "connect_signals": "connect",
     "connect_pins": "connect-pins",
     "zoom_in": "zoom-in",
@@ -242,6 +243,7 @@ class WindowActions(DialogCommands):
         a("find_command", self.show_command_search, "Ctrl+Shift+P")
         # Ctrl+P: the key of "go to a file" of many editors; it works with no harness open too
         a("go_to", self.show_go_to, "Ctrl+P")
+        a("rename_signal", self.show_rename_signal)
         a("delete", self.delete_selection, sk.Delete)
         a("select_all", self.select_all, sk.SelectAll)
         # the keyboard of the Harness tab (R109): Tab and Shift+Tab walk the connectors; they act
@@ -398,6 +400,7 @@ class WindowActions(DialogCommands):
                 "select_all",
                 "find",
                 "go_to",
+                "rename_signal",
                 None,
                 "next_connector",
                 "previous_connector",

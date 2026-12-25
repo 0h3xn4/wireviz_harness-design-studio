@@ -238,6 +238,7 @@ cli:blocks import-list,flatsat/inputs/blocks-list.csv,"System tab: Import list�
 cli:blocks new-harness,flatsat/W101.yml,"System tab: Diagram > New harnesses… (W101 to W107 for the Flatsat links)",blocks new-harness --not-built --model Flatsat flatsat
 cli:blocks rename,flatsat/system.blocks.yaml,"System tab: the side panel of a block: Name (a window lists the sidecars that name it: Change them too, Only here)",blocks rename OBC OBC-A flatsat
 cli:rename-connector,flatsat/W204.yml,"Inspector of a connector: ID (a window lists the other half of the inline pair; it follows at the save)",rename-connector flatsat/W204.yml P2 P20
+cli:rename-signal,flatsat/W202.yml,"Edit > Rename signal…: select pin 1 of BATSIM_OUT (+BAT), type +28V_BAT, List places shows the pin labels of W202 and W203 and the library entries that give +BAT, Rename writes W203 and changes W202 in one undo step",rename-signal +BAT +28V_BAT --project flatsat --dry-run
 cli:types list,flatsat/config/types.json,Design > Types of the project…,types list --config flatsat/config
 cli:types add,flatsat/config/types.json,Design > Types of the project…: Add…,types add block_types lab --name 'lab instrument' flatsat
 cli:types picture,flatsat/config/icons/breakout.svg,"Design > Types of the project…: Edit…, the picture of a block type",types picture breakout breakout.svg flatsat
@@ -283,6 +284,7 @@ menu:select_all,-,"Edit > Select all (editing, no element of its own)",
 menu:find,flatsat/W104.yml,"Edit > Find… (a connector, pin, wire or signal such as CAN_H)",
 menu:find_command,-,Help > Find command…,
 menu:go_to,flatsat/system.blocks.yaml,"Edit > Go to… (Ctrl+P): type W104 IF-6 or REQ-FS-021, Enter opens the harness or shows the link",
+menu:rename_signal,flatsat/W202.yml,"Edit > Rename signal… (a signal in every harness of the project: the places first, case twins and config files listed and not changed; see cli:rename-signal)",rename-signal
 menu:next_connector,-,"Edit > Next connector, Tab on the Harness canvas (selecting, no element of its own; the arrow keys move the selected blocks into the sidecar layout as a drag does)",
 menu:previous_connector,-,"Edit > Previous connector, Shift+Tab on the Harness canvas (selecting, no element of its own)",
 menu:add_connector,flatsat/W204.yml,"Insert > Add connector (the inline P2); its row Part lists the generic parts of the materials list first (FS-GEN-MD09-F (generic)) and writes the WireViz pn, mpn and manufacturer and the sidecar part_id",

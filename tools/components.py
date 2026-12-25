@@ -166,6 +166,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("project parts", ("hds.project_parts",)),
     # a part number replaced in every harness of a folder (roadmap R99), the change list first
     ("part replace", ("hds.part_replace",)),
+    # a signal renamed in every harness of a folder (roadmap R179), the list first; it reads the
+    # library and the config files that name the signal and changes neither
+    ("signal rename", ("hds.signal_rename",)),
     # the harnesses that the diagram ties by name only, tied by id (writes sidecars, list first)
     ("tie", ("hds.block_tie",)),
     # a new harness from interfaces of the block diagram: its end connectors from the library
@@ -441,6 +444,10 @@ IO: dict[str, tuple[str, str]] = {
         "The wire list; the connection list, bench sheets, trace matrix, interface changes, "
         "parts list",
     ),
+    "hds.cli.signal_commands": (
+        "A project folder, a signal name and its new name",
+        "rename-signal: the places per harness; the changed harnesses written as one step",
+    ),
     "hds.cli.parts_commands": (
         "A project folder, a part number and the one that replaces it",
         "The change list per harness; each changed harness written once with its `.bak`",
@@ -623,6 +630,11 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.project_export_dialog": (
         "A project folder",
         "The outputs of the ticked harnesses (`hds.project_export`); one summary",
+    ),
+    "hds.gui.signal_rename_dialog": (
+        "A project folder, the open harness, the old and the new name of a signal",
+        "Edit > Rename signal…: the places first; the harness files written as one step, the "
+        "open harness in one undo step",
     ),
     "hds.gui.project_parts_dialog": (
         "A project folder, the open harness, the parts list of the project",
@@ -1138,6 +1150,12 @@ IO: dict[str, tuple[str, str]] = {
     "hds.project_parts": (
         "A folder of `.yml` files (`HarnessView`, WireViz's BOM rows), `config/parts.json`",
         "The parts list per part number (qty, unit, harnesses, Generic): `.ods`, CSV, JSON",
+    ),
+    "hds.signal_rename": (
+        "A folder of `.yml` files and sidecars, `config/` and the library, a signal name and its "
+        "new name",
+        "The places per harness, case twins, clashes and what else names it; every changed "
+        "harness written as one step with its `.bak`",
     ),
     "hds.part_replace": (
         "A folder of `.yml` files and sidecars, `config/parts.json`, a part number and its "

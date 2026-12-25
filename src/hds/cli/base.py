@@ -4,9 +4,9 @@
 its arguments.
 
 The command modules (`harness_commands`, `config_commands`, `wires_commands`,
-`library_commands`, `import_commands`, `blocks_commands`, `types_commands`, `changes_commands`)
-import only this module of `hds.cli`; `hds.cli` builds the parser from them and runs the command
-(roadmap R77)."""
+`library_commands`, `parts_commands`, `signal_commands`, `import_commands`, `blocks_commands`,
+`types_commands`, `changes_commands`) import only this module of `hds.cli`; `hds.cli` builds the
+parser from them and runs the command (roadmap R77)."""
 
 from __future__ import annotations
 
