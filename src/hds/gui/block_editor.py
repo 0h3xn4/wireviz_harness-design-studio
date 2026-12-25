@@ -89,7 +89,7 @@ from PySide6.QtWidgets import (
 from hds.blocks import Diagram, blocks_path
 from hds.connection_list import ViewCache
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import name_controls, tab_readable
 from hds.gui.block_canvas import BlockCanvas
 from hds.gui.block_editor_actions import EditorActions
 from hds.gui.block_editor_base import STATE_CHARS, TITLE_CHARS, CutStore, ElidedLabel
@@ -217,6 +217,8 @@ class BlockEditor(EditorActions):
         self.counts.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.counts.setMinimumWidth(chars * STATE_CHARS)
         mark(self.counts, "muted")
+        # Tab reaches the state, the test results and the values to fill in (CHK-C06)
+        tab_readable(self.counts)
         row.addWidget(self.counts)
         # the diagram is open in another Workbench: read-only here, until the person edits anyway
         self.lock_row = QWidget()

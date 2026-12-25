@@ -1619,6 +1619,11 @@ EXPORT_LAST_ELSEWHERE: Final = (
 OUTPUTS_UNCHECKED: Final = "The outputs in this folder cannot be checked: {error}"
 OUTPUTS_CURRENT: Final = "The {n} outputs in this folder are current."
 OUTPUTS_OUT_OF_DATE: Final = "The outputs in this folder are out of date ({first}). Export again."
+# CHK-C08: a plan that the bench filled in is no fault: an export keeps what people wrote
+OUTPUTS_PLAN_FILLED: Final = (
+    "{file} was filled in after the export. An export keeps what people wrote in it: it carries "
+    "the results into the new plan or keeps the old file as a copy."
+)
 
 # Config and parts
 CONFIG_TITLE: Final = "Config and parts"
@@ -4135,6 +4140,10 @@ BLK_UNDO_STRAIGHTEN: Final = "Straighten {id}"
 BLK_PORT_ENDS: Final = "{a} {pa} to {b} {pb}"
 BLK_NO_PORT: Final = "(no port)"
 BLK_PORT_LINKED: Final = "Added {id}, {ends}: {name}. Both ports with this interface name fit it."
+# CHK-B12: one end has no port, so "both ports" was not true
+BLK_PORT_LINKED_ONE: Final = (
+    "Added {id}, {ends}: {name}. {block} has no port for it yet (Diagram > Port > Add port…)."
+)
 BLK_PORT_LINKED_UNNAMED: Final = (
     "Added {id}, {ends}: the port has no interface name in the library, so give the link a name."
 )

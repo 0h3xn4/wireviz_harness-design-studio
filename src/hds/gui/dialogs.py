@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer
-from PySide6.QtGui import QKeyEvent, QShowEvent
+from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -272,6 +272,23 @@ def breakable(text: str, longest: int = 16) -> str:
         return "".join(c + "\u200b" if c in "_:-/." else c for c in w)
 
     return " ".join(word(w) for w in text.split(" "))
+
+
+def redo_keys() -> list[QKeySequence]:
+    """The keys of Redo: those of the platform and always Ctrl+Y, as the manual names it.
+    Under xcb on Linux the platform gives Ctrl+Shift+Z only (CHK-B06)."""
+    keys = QKeySequence.keyBindings(QKeySequence.StandardKey.Redo)
+    ctrl_y = QKeySequence("Ctrl+Y")
+    return keys if ctrl_y in keys else [*keys, ctrl_y]
+
+
+def undo_keys(widget: QWidget, undo: Callable[[], object], redo: Callable[[], object]) -> None:
+    """Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y) in `widget`, a window that the keys of the main window
+    do not reach."""
+    for sequence in QKeySequence.keyBindings(QKeySequence.StandardKey.Undo):
+        QShortcut(sequence, widget, undo)
+    for sequence in redo_keys():
+        QShortcut(sequence, widget, redo)
 
 
 def _button_row(*buttons: QPushButton) -> QHBoxLayout:

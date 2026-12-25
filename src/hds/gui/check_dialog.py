@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QFormLayout,
     QLineEdit,
@@ -39,6 +39,7 @@ from hds.gui.dialogs import (
     config_line,
     document_view,
     note_label,
+    undo_keys,
 )
 from hds.gui.icons import icon
 from hds.gui.theme import current_theme, mark
@@ -283,11 +284,7 @@ class CheckDialog(Dialog):
             b.setAutoDefault(False)  # Enter in the list shows the item; it presses no button
         self.box.addLayout(_button_row(*buttons, close))
         # Undo and Redo of the harness work here too: a waiver taken back, an edit of the canvas
-        for keys, slot in (
-            (QKeySequence.StandardKey.Undo, store.undo_stack.undo),
-            (QKeySequence.StandardKey.Redo, store.undo_stack.redo),
-        ):
-            QShortcut(QKeySequence(keys), self, slot)
+        undo_keys(self, store.undo_stack.undo, store.undo_stack.redo)
         self.waive_dialog: WaiveDialog | None = None
         self._findings: list[Any] = []  # the items that can be waived: findings, config blockers
         self._waivers: list[list[Waiver]] = []

@@ -25,6 +25,7 @@ from hds.gui import strings as S
 from hds.gui import tool_import_gui
 from hds.gui.a11y import first_stop, name_controls
 from hds.gui.dialog_commands import DialogCommands
+from hds.gui.dialogs import redo_keys
 from hds.gui.icons import icon
 from hds.gui.manual_window import HelpKey
 from hds.gui.preview_pane import ZOOM_KEYS
@@ -196,7 +197,7 @@ class WindowActions(DialogCommands):
         a("close", self.close_harness, sk.Close)
         a("quit", self.close, sk.Quit)
         a("undo", self.undo, sk.Undo)
-        a("redo", self.redo, sk.Redo)
+        a("redo", self.redo).setShortcuts(redo_keys())  # Ctrl+Y too under xcb (CHK-B06)
         a("add_connector", self.add_connector, "Ctrl+K")
         a("add_splice", self.add_splice, "Ctrl+J")
         a("add_solder_joint", self.ask_solder_joint)

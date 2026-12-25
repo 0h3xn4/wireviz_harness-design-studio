@@ -696,12 +696,13 @@ class EditorBase(QWidget):
             self.title.setToolTip(str(self.folder))
             self.counts.setText(self.head_text())
             self._mark_highlight()
-            tip = self.counts.text() + "\n" + S.SYS_STATE_TIP.format(path=self.path)
+            more = S.SYS_STATE_TIP.format(path=self.path)
             if self.tests_line:
-                tip += "\n" + S.SYS_TESTS_TIP
+                more += "\n" + S.SYS_TESTS_TIP
             if self.undo_stack.canUndo():
-                tip += "\n" + S.SYS_UNDO_TIP.format(what=self.undo_stack.undoText())
-            self.counts.setToolTip(tip)
+                more += "\n" + S.SYS_UNDO_TIP.format(what=self.undo_stack.undoText())
+            self.counts.setToolTip(self.counts.text() + "\n" + more)
+            self.counts.setAccessibleDescription(more)  # not the name again (CHK-C06)
             undo, redo = self.actions_["undo"], self.actions_["redo"]
             undo.setToolTip(S.UNDO_TIP.format(what=self.undo_stack.undoText()).strip())
             redo.setToolTip(S.REDO_TIP.format(what=self.undo_stack.redoText()).strip())

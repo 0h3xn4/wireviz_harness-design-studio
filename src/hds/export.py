@@ -128,15 +128,20 @@ def _dot_name() -> str:
 def find_dot(path: str | None = None) -> Path | None:
     """The first `dot` in the folders of `path` (default: the PATH). Only absolute folders count:
     an empty entry or `.` would be the current folder, where a received harness folder could hold
-    a `dot.exe` of its own (AUD-43)."""
+    a `dot.exe` of its own (AUD-43). A folder that this user may not search, or one on a network
+    drive that is offline, is passed over as `shutil.which` does (CHK-B03: it stopped every
+    command with a traceback)."""
     text = os.environ.get("PATH", "") if path is None else path
     for entry in text.split(os.pathsep):
         folder = Path(entry.strip().strip('"')) if entry.strip() else None
         if folder is None or not folder.is_absolute():
             continue
         candidate = folder / _dot_name()
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return candidate
+        try:
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return candidate
+        except OSError:
+            continue
     return None
 
 

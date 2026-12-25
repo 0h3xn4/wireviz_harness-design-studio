@@ -185,6 +185,10 @@ def folder_state(store: DocStore, folder: Path | None, config_dir: Path | None =
         return S.OUTPUTS_UNCHECKED.format(error=exc)
     if result.ok:
         return S.OUTPUTS_CURRENT.format(n=len(result.current))
+    plan = f"{stem}.ods"
+    others = result.reasons or result.failed or result.stale or result.missing or result.old
+    if result.modified == [plan] and not others:  # filled in by the bench (CHK-C08)
+        return S.OUTPUTS_PLAN_FILLED.format(file=plan)
     first = (result.lines() or [""])[0]
     return S.OUTPUTS_OUT_OF_DATE.format(first=first)
 

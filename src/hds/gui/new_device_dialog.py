@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Signal
-from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFormLayout,
     QHeaderView,
@@ -37,7 +36,7 @@ from hds.gui.device_window_base import (
     ask_replace,
     device_exists,
 )
-from hds.gui.dialogs import Dialog, MessageBox, _button_row, note_label, widen
+from hds.gui.dialogs import Dialog, MessageBox, _button_row, note_label, undo_keys, widen
 from hds.gui.theme import mark
 from hds.library import (
     DEVICE_FIELDS,
@@ -221,12 +220,7 @@ class NewDeviceDialog(Dialog):
         self._show()
         for table in (self.connector_table, self.pin_table):
             table.resizeColumnsToContents()  # each header in full
-        for standard, slot in (
-            (QKeySequence.StandardKey.Undo, self.undo),
-            (QKeySequence.StandardKey.Redo, self.redo),
-        ):
-            for sequence in QKeySequence.keyBindings(standard):
-                QShortcut(sequence, self, slot)
+        undo_keys(self, self.undo, self.redo)
         widen(self, 120)
         self.baseline = self._typed()
 

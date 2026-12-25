@@ -28,7 +28,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import Signal
-from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QHeaderView, QMessageBox, QPushButton, QWidget
 
 from hds import project_rename
@@ -36,7 +35,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.cell_table import CellModel, CellTable, put_block
-from hds.gui.dialogs import Dialog, MessageBox, _button_row, note_label, widen
+from hds.gui.dialogs import Dialog, MessageBox, _button_row, note_label, undo_keys, widen
 from hds.reqs import (
     COLUMNS,
     REQUIREMENTS_FILE,
@@ -110,12 +109,7 @@ class RequirementsDialog(Dialog):
         close = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(close))
-        for standard, slot in (
-            (QKeySequence.StandardKey.Undo, self.undo),
-            (QKeySequence.StandardKey.Redo, self.redo),
-        ):
-            for sequence in QKeySequence.keyBindings(standard):
-                QShortcut(sequence, self, slot)
+        undo_keys(self, self.undo, self.redo)
         self.reload()
         widen(self, 110)
 

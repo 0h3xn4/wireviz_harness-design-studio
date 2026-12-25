@@ -7,6 +7,7 @@ folder of the open harness and its parts (a layer of `hds.gui.main_window.MainWi
 
 from __future__ import annotations
 
+import contextlib
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -142,9 +143,13 @@ class FileCommands(WindowBase):
             self.store.failed.disconnect(failed)
         return errors[0] if errors else None
 
+    def _step_done(self, _index: int) -> None:
+        with contextlib.suppress(RuntimeError):  # the stack that Qt is taking down
+            self._start_autosave()
+
     def _start_autosave(self) -> None:
         if not self.autosave_timer.isActive() and (
-            self.store.path is not None or not self.store.is_empty
+            self.store.path is not None or self.store.has_work
         ):
             self.autosave_timer.start()
 
@@ -155,7 +160,7 @@ class FileCommands(WindowBase):
         if self.store.path is not None:
             self.untitled.drop()
             return self.store.write_autosave()
-        if self.store.is_saved or self.store.is_empty:
+        if self.store.is_saved or not self.store.has_work:
             self.untitled.drop()
             return False
         try:
