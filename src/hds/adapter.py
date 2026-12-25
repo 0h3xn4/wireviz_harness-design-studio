@@ -844,7 +844,8 @@ def file_words(path: Path, text: str, meta_path: Path | None) -> tuple[MisreadWo
     words = harness_words(text, path.name)
     if meta_path is not None and meta_path.is_file():
         try:
-            words += sidecar_words(meta_path.read_text(encoding="utf-8"), meta_path.name)
+            # as read_utf8 reads it: the places of the words are in the text with its line ends
+            words += sidecar_words(meta_path.read_bytes().decode("utf-8"), meta_path.name)
         except (OSError, UnicodeDecodeError):
             pass
     return words

@@ -95,6 +95,16 @@ def test_the_quoted_file_draws_the_label_and_the_pin(
     assert not [f for f in run_drc(view).findings if f.rule_id == "yaml-reads-as"]
 
 
+def test_quote_them_keeps_the_line_ends_of_a_windows_file(
+    window: MainWindow, relay: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    relay.write_bytes(RELAY.replace("\n", "\r\n").encode("utf-8"))
+    _answer(monkeypatch, True)
+    window.open_file(relay)
+    want = RELAY.replace("COM, NO,", "COM, 'NO',").replace(" 010,", " 10,")
+    assert relay.read_bytes() == want.replace("\n", "\r\n").encode("utf-8")
+
+
 # ---- R-YAML-07: Not now, a read-only file, a file without such words ---------------------------
 def test_not_now_changes_nothing_and_check_lists_the_words(
     window: MainWindow, relay: Path, monkeypatch: pytest.MonkeyPatch

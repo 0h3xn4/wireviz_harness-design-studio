@@ -836,6 +836,7 @@ QUOTE_MORE: Final = "… and {n} more (Check lists them all)"
 QUOTE_THEM: Final = "&Quote them"
 QUOTED: Final = "Quoted {n} word(s) in {name}; the files before are kept as .bak."
 QUOTE_FAILED: Final = "The words were not quoted: {error}"
+QUOTE_DISK_FAILED: Final = "{error} Nothing was quoted."
 
 # ---- the Inspector -------------------------------------------------------------------------------
 FIELD_LABELS: Final[dict[str, str]] = {

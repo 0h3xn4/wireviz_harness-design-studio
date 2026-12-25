@@ -210,7 +210,7 @@ When the Workbench opens such a file, it shows one note that lists each word wit
 1. Select **Quote them** to write the same files with these words in quotes. A pin or a wire number such as `010` is written as the number it says (`10`), because WireViz reads a pin of a connection set as a whole number. Nothing else in the files changes, their comments and layout stay, and the files before are kept as `.bak`. **Edit > Undo** takes it back in the open harness.
 2. Select **Not now** to leave the files as they are. **Check** lists the words as `yaml-reads-as` warnings, and `harness-design-studio drc` lists them too.
 
-A read-only file gets the note with **OK** only. When such a word makes WireViz refuse the file (`ON` among the pin labels is the pin 1 to WireViz: *X1:1 is defined both in pinlabels and pins*), the message names the word and how to write it. `harness-design-studio library list` and the library window name such words in the entry files, and `harness-design-studio blocks check` names them in the texts of `system.blocks.yaml`.
+A read-only file gets the note with **OK** only. When such a word makes WireViz refuse the file (`ON` among the pin labels is the pin 1 to WireViz: *X1:1 is defined both in pinlabels and pins*), the message names the word and how to write it. `harness-design-studio library list` and the library window name such words in the entry files, and `harness-design-studio blocks check FOLDER` names them in the texts of the `system.blocks.yaml` of the project folder.
 
 ### If the Workbench stopped
 

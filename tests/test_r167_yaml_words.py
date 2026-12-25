@@ -277,6 +277,19 @@ def test_quoted_changes_only_the_words_and_reads_as_written(relay: Path) -> None
     assert view.yaml_words == ()
 
 
+def test_quoted_keeps_the_line_ends_of_a_windows_file(tmp_path: Path) -> None:
+    """A file with CRLF line ends (written on Windows) keeps them: only the words change."""
+    raw = RELAY.replace("\n", "\r\n").encode("utf-8")
+    path = tmp_path / "relay.yml"
+    path.write_bytes(raw)
+    text = raw.decode("utf-8")
+    words = load_harness(path).yaml_words
+    assert [w.written for w in words] == ["NO", "010", "010"]
+    new = quoted(text, words)
+    assert new == text.replace("COM, NO,", "COM, 'NO',").replace(" 010,", " 10,")
+    assert new.count("\r\n") == text.count("\r\n")
+
+
 def test_quoted_leaves_a_word_that_moved() -> None:
     words = harness_words(RELAY)
     assert quoted("x" + RELAY, words) != quoted(RELAY, words)

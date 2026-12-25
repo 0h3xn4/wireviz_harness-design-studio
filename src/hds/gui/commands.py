@@ -480,7 +480,7 @@ class DocStore(QObject):
         assert self._path is not None
         yml, mp = self._files(self._path)
         try:
-            self.yaml_words = file_words(yml, yml.read_text(encoding="utf-8"), mp)
+            self.yaml_words = file_words(yml, yml.read_bytes().decode("utf-8"), mp)
         except (OSError, UnicodeDecodeError):
             self.yaml_words = ()
 
@@ -498,12 +498,13 @@ class DocStore(QObject):
         for path in files:
             own = [w for w in self.yaml_words if w.file == path.name]
             if own:
-                before[path] = path.read_text(encoding="utf-8")
+                before[path] = path.read_bytes().decode("utf-8")  # its line ends stay
                 writes[path] = quoted(before[path], own)
         try:
             write_files(writes)
         except PairError as exc:
-            raise DocError(f"{disk_message(exc.cause, exc.path)} Nothing was quoted.") from exc
+            error = disk_message(exc.cause, exc.path)
+            raise DocError(S.QUOTE_DISK_FAILED.format(error=error)) from exc
         n = len(self.yaml_words)
         try:
             doc = HarnessDoc.load(files[0])

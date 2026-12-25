@@ -48,6 +48,11 @@ RULE_ID = "yaml-reads-as"
 
 _TAG = "tag:yaml.org,2002:"
 _DECIMAL = re.compile(r"[-+]?[0-9]+")
+_PLAIN_DECIMAL = re.compile(r"[-+]?(?:0|[1-9][0-9]*)")  # read as written: no need to build it
+_BUILD = SafeConstructor()
+# the C parser of PyYAML when it is there (the same nodes, about seven times faster for the
+# 20,000 wires of REQ-PERF-01), else the Python one
+_LOADER: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 _WHOLE = re.compile(r"[-+]?[0-9][0-9_]*")  # what WireViz reads as a whole number in a connection
 
 
@@ -95,14 +100,14 @@ def read_as(node: ScalarNode) -> str | None:
     """What YAML reads for the plain scalar `node` when it is not the text that it writes (in
     the words of YAML: `false`, `8`, `1.1`, `null`); None when it reads the text as written, or
     a number written as a plain decimal number (`7`, `01`: pin 1 stays pin 1)."""
-    if node.style is not None or not node.tag.startswith(_TAG):
+    if node.style or not node.tag.startswith(_TAG):  # quoted ('NO'), a block text (|)
         return None
     kind, text = node.tag[len(_TAG) :], node.value
-    if kind == "str" or not text:
+    if kind == "str" or not text or (kind == "int" and _PLAIN_DECIMAL.fullmatch(text)):
         return None
     try:
-        value = SafeConstructor().construct_object(node)
-    except (yaml.YAMLError, ValueError):
+        value = _BUILD.yaml_constructors[node.tag](_BUILD, node)  # not kept in its cache
+    except (yaml.YAMLError, ValueError, KeyError):
         return None
     if kind == "bool":
         return "true" if value else "false"
@@ -157,7 +162,7 @@ class _Finder:
 
 def _root(text: str) -> MappingNode | None:
     try:
-        root = yaml.compose(text, Loader=yaml.SafeLoader)
+        root = yaml.compose(text, Loader=_LOADER)
     except (yaml.YAMLError, RecursionError):
         return None  # the reader says what is wrong
     return root if isinstance(root, MappingNode) else None
