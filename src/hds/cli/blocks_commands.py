@@ -444,7 +444,27 @@ def _blocks_rename(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
         return OK
     path = blocks_path(folder)
     # the diagram and the sidecars as one step: all of them or, after a failure, none (CHK-B02)
-    return _write_all({path: blocks_text(after, path), **plan.writes})
+    code = _write_all({path: blocks_text(after, path), **plan.writes})
+    if code == OK:
+        _lock_note(folder)
+    return code
+
+
+def _lock_note(folder: Path, harnesses: bool = False) -> None:
+    """Say when a Workbench holds the block diagram of `folder` open (its lock file names it),
+    as `changes` does for a harness (R175, CHKF-12): it reads the new files when it comes to
+    the front, and a save there puts its change on the new file (CHKF-11)."""
+    from hds.blocks import FILE_NAME, blocks_path
+    from hds.files import FileLock
+
+    holder = FileLock(blocks_path(folder)).holder()
+    if holder is None:
+        return
+    what = "the new harnesses" if harnesses else "the new file"
+    _err(
+        f"note: {FILE_NAME} is open in a Workbench ({holder.describe()}); it reads {what} when "
+        "it comes to the front, and a change saved there is put on the new file."
+    )
 
 
 def _write_all(writes: dict[Path, str]) -> int:
@@ -520,6 +540,7 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
         for other in written:
             if other != path:
                 _out(f"wrote {other}")
+        _lock_note(folder)
     return NOT_ALL_READ if result.notes or result.held else OK
 
 
@@ -625,6 +646,8 @@ def _blocks_new_harness(folder: Path, diagram: Any, args: argparse.Namespace) ->
         _out("nothing to make: every link is built" if rows else "no link to make")
     elif args.dry_run:
         _out("dry run: nothing written")
+    else:
+        _lock_note(folder, harnesses=True)
     return OK
 
 

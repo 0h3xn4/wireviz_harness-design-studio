@@ -4116,8 +4116,9 @@ SYS_LOCKED: Final = (
 )
 SYS_EDIT_ANYWAY: Final = "Edit anyway"
 SYS_EDIT_ANYWAY_TIP: Final = (
-    "Edit and save the diagram here although another Workbench has it open (the last change "
-    "saved wins)"
+    "Edit here although another Workbench has it open: each change made here is put on the "
+    "file as it is on the disk then, so the changes saved there stay; a change of the same "
+    "block or link there and here is not written here"
 )
 SYS_EDITING_ANYWAY: Final = "Editing the block diagram although another Workbench has it open."
 SYS_READ_ONLY: Final = (
@@ -4143,6 +4144,15 @@ SYS_CANNOT_MAKE_WRITABLE: Final = (
     "The block diagram stays read-only: {error} Ask the owner of the file, or copy the project."
 )
 SYS_RELOADED: Final = "The block diagram changed on disk and was read again."
+# R175 CHKF-11: a save onto a file that another program changed since it was read
+SYS_MERGED: Final = (
+    "The block diagram was changed by another program: your change was put on it and saved. "
+    "Undo starts again from here."
+)
+SYS_NEWER_ON_DISK: Final = (
+    "the block diagram was changed by another program, also at {item}; your change was not "
+    "written over it. Come back to the window to read the file again"
+)
 SYS_DELETED: Final = "Deleted {n} items. Ctrl+Z (Undo) brings them back."
 SYS_DELETE_KEPT: Final = "Nothing deleted."
 SYS_DELETE_BUILT_TITLE: Final = "Delete links that harnesses build?"
