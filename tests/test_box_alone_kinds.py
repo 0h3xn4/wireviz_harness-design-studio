@@ -211,7 +211,7 @@ def test_types_kind_alone_sets_and_lists_it(
     assert kinds["Bench"]["alone_on_box"] is True and kinds["TVAC"]["alone_on_box"] is False
     assert main(["types", "kind-alone", "Bench", "no", str(bench)]) == 0
     assert not load_types(bench / "config").alone_on_box("Bench")
-    assert main(["types", "add", "harness_kinds", "Rig", "--alone-on-box", str(bench)]) == 0
+    assert main(["types", "add", "harness_kinds", "Rig", str(bench), "--alone-on-box"]) == 0
     assert load_types(bench / "config").alone_on_box("Rig")
 
 
@@ -220,4 +220,4 @@ def test_types_kind_alone_refuses_an_unknown_kind(
 ) -> None:
     assert main(["types", "kind-alone", "Bnech", "yes", str(bench)]) != 0
     assert "Bnech" in capsys.readouterr().err
-    assert main(["types", "add", "block_types", "rig", "--alone-on-box", str(bench)]) != 0
+    assert main(["types", "add", "block_types", "rig", str(bench), "--alone-on-box"]) != 0
