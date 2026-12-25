@@ -65,6 +65,10 @@ PAPER = "#ffffff"
 PARTNER_INK = "#6b7385"  # the texts of a partner block (R29)
 PARTNER_PALE = 0.55  # how far the colours of a partner block go toward the paper (0 to 1)
 PARTNER_LEGEND = "a partner outside {subsystem}; the line above its name is its own subsystem"
+# a picture of a highlight (roadmap R140): what the highlight leaves out goes this far toward the
+# paper, as the canvas draws it at an opacity of 0.4 (A11Y-15: a faint label stays readable)
+FAINT_PALE = 0.6
+FAINT_LEGEND = "faint: not in the highlight (nothing is removed)"
 
 NAME_SIZE, SMALL_SIZE, TITLE_SIZE, FRAME_SIZE = 13.0, 10.0, 16.0, 12.0
 BLOCK_W, BLOCK_H, BLOCK_PAD = 150.0, 56.0, 14.0
@@ -177,6 +181,19 @@ class ChangeMarks:
     # (HF5-27)
     all_new: bool = False
     renamed: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Faint:
+    """A highlight drawn into a picture (`blocks export --highlight` and Export picture… with a
+    highlight on, roadmap R140; made by `hds.block_highlight.faint_of`). `keys`: the `item_key`
+    of the items drawn as they are (the others go faint, as on the canvas); `line`: what the
+    highlight is and counts ("Highlight: Power, 14 of 52 links"), for the legend row under the
+    title; `name`: the highlight in a few words ("Power"), for the title line of a PDF."""
+
+    keys: frozenset[str]
+    line: str
+    name: str
 
 
 def item_key(kind: str, name: str) -> str:
@@ -297,10 +314,13 @@ def folded_size(diagram: Diagram, name: str) -> tuple[float, float]:
     return max(BLOCK_W, math.ceil(wide + 2 * BLOCK_PAD)), FOLD_H
 
 
-def _pale(colour: str) -> str:
-    """`colour` (#rrggbb) moved `PARTNER_PALE` of the way toward the paper."""
+def _pale(colour: str, part: float = PARTNER_PALE) -> str:
+    """`colour` (#rrggbb) moved `part` (default `PARTNER_PALE`) of the way toward the paper; any
+    other colour word ("none") stays."""
+    if len(colour) != 7 or not colour.startswith("#"):
+        return colour
     rgb = [int(colour[k : k + 2], 16) for k in (1, 3, 5)]
-    return "#" + "".join(f"{round(c + (255 - c) * PARTNER_PALE):02x}" for c in rgb)
+    return "#" + "".join(f"{round(c + (255 - c) * part):02x}" for c in rgb)
 
 
 def _plural(n: int, one: str, many: str) -> str:

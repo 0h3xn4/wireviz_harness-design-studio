@@ -55,6 +55,12 @@ each subsystem, block and link added or changed since the revision gets a dashed
 band under a line) in the accent colour, and a legend line under the title says what the outlines
 are and what was removed. Without `marks` (the default) nothing is marked, as before.
 
+**A picture of a highlight** (roadmap R140): `drawing`, `svg`, `png`, `write_drawing` and the PDF
+take optional `faint` (`Faint`, made by `hds.block_highlight.faint_of`): what the highlight leaves
+out is drawn faint, as on the canvas of the System tab, a legend row under the title names the
+highlight with its counts and says that faint is not removed, and the PDF title line names it
+(`with_highlight`). Without `faint` (the default) every item is drawn as it is, as before.
+
 **The modules** (roadmap R82), each built only on the ones before it: `base` (the look, the
 shapes, the size of a block), `placement` (places, the subsystem view, folded subsystems),
 `router` (straight and right-angle lines), `jumps` (line jumps, shared tracks), `labels` (line
@@ -72,6 +78,8 @@ from hds.block_outputs.base import (
     BLOCK_STYLE,
     BLOCK_W,
     DONE,
+    FAINT_LEGEND,
+    FAINT_PALE,
     FOLD_H,
     FOLD_LEGEND,
     FOLD_STACK,
@@ -117,6 +125,7 @@ from hds.block_outputs.base import (
     TITLE_SIZE,
     ChangeMarks,
     Drawing,
+    Faint,
     Icon,
     Line,
     Lines,
@@ -201,6 +210,7 @@ from hds.block_outputs.pdf_writer import (
     pdf_string,
     text_layer,
     unprintable,
+    with_highlight,
     write_drawing,
     write_pdf,
 )
@@ -249,6 +259,7 @@ __all__ = [
     "BLOCK_W",
     "CROSS_EPS",
     "ChangeMarks",
+    "Faint",
     "Crossing",
     "DEFAULT_PAPER",
     "DONE",
@@ -257,6 +268,8 @@ __all__ = [
     "END_PAD",
     "FIELD_WIDTH",
     "FOLDED",
+    "FAINT_LEGEND",
+    "FAINT_PALE",
     "FOLD_H",
     "FOLD_LEGEND",
     "FOLD_STACK",
@@ -404,6 +417,7 @@ __all__ = [
     "text_width",
     "type_picture",
     "unprintable",
+    "with_highlight",
     "write_drawing",
     "write_list",
     "write_pdf",

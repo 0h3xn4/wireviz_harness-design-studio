@@ -28,11 +28,13 @@ from PySide6.QtWidgets import (
 )
 
 from hds import block_edit
+from hds.block_highlight import faint_of, highlight_slug
 from hds.block_import import ListImport, plan_import, read_list
 from hds.block_outputs import (
     DEFAULT_PAPER,
     DRAWING_SUFFIXES,
     ChangeMarks,
+    Faint,
     LinkStatus,
     item_key,
     page_heading,
@@ -592,19 +594,80 @@ class EditorActions(DiagramFileCommands):
                 box.setFixedWidth(narrow + current_theme().space(32))
 
     def export_picture(
-        self, path: str | Path | None = None, paper: str = DEFAULT_PAPER
+        self,
+        path: str | Path | None = None,
+        paper: str = DEFAULT_PAPER,
+        highlighted: bool | None = None,
     ) -> Path | None:
         """Write the drawing: SVG, PNG or a PDF page (`paper` A3 or A4, the filter chosen in the
-        file dialog) with the title line of the project."""
+        file dialog) with the title line of the project. With a highlight on, the person chooses
+        first: the highlighted picture (the rest faint, the highlight named under the title and
+        in the file name offered) or the whole diagram (R140); `highlighted` gives the choice
+        (None: ask, when no `path` is given; a given `path` alone writes the whole diagram, as
+        before)."""
         if (n := self._errors()) > 0:
             self.show_message(S.BLK_EXPORT_ERRORS.format(n=n))
             return None
+        faint = self.highlight_faint()
+        if faint is not None and highlighted is None and path is None:
+            highlighted = self.ask_highlighted_picture(faint.name)
+            if highlighted is None:
+                return None
+        if not highlighted:
+            faint = None
+        marks = None
+        if faint is not None and self.highlight is not None and self.highlight.kind == CHANGED:
+            marks = self.change_marks  # as the canvas outlines the changed items (VIS3-07)
         if path is None:
-            chosen = self._picture_file(S.BLK_EXPORT_TITLE, f"{STEM}.svg")
+            title, start = S.BLK_EXPORT_TITLE, f"{STEM}.svg"
+            if faint is not None:
+                title = S.BLK_EXPORT_HIGHLIGHT_TITLE.format(what=faint.name)
+                start = f"{STEM}.{self.highlight_file_part()}.svg"
+            chosen = self._picture_file(title, start)
             if chosen is None:
                 return None
             path, paper = chosen
-        return self._write_picture(Path(path), None, paper)
+        return self._write_picture(Path(path), None, paper, marks, faint)
+
+    def highlight_faint(self) -> Faint | None:
+        """The highlight on, for a picture of it (R140); None without one, and while what it
+        keeps is not known (Not built yet while the diagram has errors or the harnesses cannot
+        be read: the canvas then draws every item as it is)."""
+        hl, got = self.highlight, self.lit_items
+        if hl is None or got is None:
+            return None
+        if hl.kind == NOT_BUILT and self.harness_verification() is None:
+            return None
+        return faint_of(got, self.highlight_text(), self.highlight_what())
+
+    def highlight_file_part(self) -> str:
+        """The part of the file name offered for a picture of the highlight on:
+        `highlight-power`, `highlight-not-built-FM` (as `blocks export --highlight`)."""
+        hl = self.highlight
+        if hl is None:
+            return ""
+        return highlight_slug(hl, (self.model() or None) if hl.kind == NOT_BUILT else None)
+
+    def ask_highlighted_picture(self, what: str) -> bool | None:
+        """Export picture… with a highlight on (R140): True for the highlighted picture (the
+        default button, as the canvas shows it), False for the whole diagram, None for
+        Cancel."""
+        box = MessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.BLK_EXPORT_WHICH_TITLE)
+        box.setText(S.BLK_EXPORT_WHICH.format(what=what))
+        lit_one = box.addButton(S.BLK_EXPORT_HIGHLIGHTED, QMessageBox.ButtonRole.AcceptRole)
+        whole = box.addButton(S.BLK_EXPORT_WHOLE, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(lit_one)
+        name_controls(box)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is lit_one:
+            return True
+        if clicked is whole:
+            return False
+        return None
 
     def export_subsystem_picture(
         self, name: str | None = None, path: str | Path | None = None, paper: str = DEFAULT_PAPER
@@ -711,24 +774,37 @@ class EditorActions(DiagramFileCommands):
         return {k: replace(v, highlight=False) for k, v in self.status.items()}
 
     def _write_picture(
-        self, target: Path, subsystem: str | None, paper: str, marks: ChangeMarks | None = None
+        self,
+        target: Path,
+        subsystem: str | None,
+        paper: str,
+        marks: ChangeMarks | None = None,
+        faint: Faint | None = None,
     ) -> Path | None:
         """Write the drawing (of `subsystem`, None for the whole) to `target`; a name with no
         known suffix becomes an SVG. A PDF gets the title line of the project folder. `marks`:
-        the changes to mark (Export picture with changes marked…); None marks nothing."""
+        the changes to mark (Export picture with changes marked…); None marks nothing. `faint`:
+        the highlight to draw (R140); None draws every item as it is."""
         if target.suffix.lower() not in DRAWING_SUFFIXES:
             target = target.with_suffix(".svg")
         try:
             if target.suffix.lower() == ".pdf":
                 heading = page_heading(self.folder, subsystem)
                 status = self.picture_status()
-                page = write_pdf(self.diagram, target, status, subsystem, paper, heading, marks)
+                page = write_pdf(
+                    self.diagram, target, status, subsystem, paper, heading, marks, faint
+                )
                 self.show_message(
                     S.BLK_WROTE_PDF.format(path=page.path, paper=paper, mm=page.text_mm)
                 )
                 return page.path
             out = write_drawing(
-                self.diagram, target, self.picture_status(), subsystem=subsystem, marks=marks
+                self.diagram,
+                target,
+                self.picture_status(),
+                subsystem=subsystem,
+                marks=marks,
+                faint=faint,
             )
         except OSError as exc:
             self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
