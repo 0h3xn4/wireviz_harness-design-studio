@@ -239,6 +239,11 @@ def interfaces_schema() -> dict[str, Any]:
             "harnesses": texts,
             "not_known": {**text_or_null, "description": "why the pins are not known"},
             "not_counted": texts,
+            "spare_wired": {**texts, "description": "pins every harness on them wires as a spare"},
+            "case_only": {
+                **texts,
+                "description": "harness connectors that name it only by a difference of case",
+            },
         }
     )
     return {

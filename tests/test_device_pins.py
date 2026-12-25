@@ -18,6 +18,7 @@ import pytest
 from hds.device_pins import (
     COLUMNS,
     FREE,
+    SPARE_WIRE,
     WIRED,
     DevicePin,
     ProjectPinsCache,
@@ -123,15 +124,32 @@ def test_free_pins_show_the_library_signal_and_the_board_note(flatsat: Path) -> 
     assert four.items() == ()  # nothing to open
 
 
-def test_a_pin_wired_as_a_spare_keeps_its_harness_and_reads_spare(flatsat: Path) -> None:
+def test_a_pin_wired_as_a_spare_reads_spare_wire_and_is_not_free(flatsat: Path) -> None:
     _edit(
         flatsat / "W107.meta.yaml",
         "    '7': {direction: in, level: LVDS, current_a: 0.004, role: signal,",
         "    '7': {direction: in, level: LVDS, current_a: 0.004, role: spare,",
     )
-    row = pin_rows_of(_pins(flatsat, "OBC"), "J4", "7")[0]
-    assert row.state == SPARE and row.wired and row.harness == "W107.yml"
-    assert row.cells()[-1] == SPARE
+    rows = _pins(flatsat, "OBC")
+    row = pin_rows_of(rows, "J4", "7")[0]
+    assert row.state == SPARE_WIRE and row.wired and row.harness == "W107.yml"
+    assert row.cells()[-1] == SPARE_WIRE
+    assert device_pins_summary("OBC", rows) == (
+        "OBC: 6 connectors, 66 pins: 32 wired, 33 free, 1 spare wire."
+    )
+
+
+def test_a_device_named_only_by_case_reads_not_counted(flatsat: Path) -> None:
+    """CHK-04: the pins W107 wires under `obc` are not free in Pins of OBC…, and say why."""
+    _edit(flatsat / "W107.meta.yaml", "mates_device: OBC\n", "mates_device: obc\n")
+    rows = _pins(flatsat, "OBC")
+    nine = pin_rows_of(rows, "J4", "9")[0]
+    text = "W107.yml OBC_J4 names obc (did you mean OBC?)"
+    assert (nine.state, nine.harness, nine.notes) == (NOT_COUNTED, "W107.yml", (text,))
+    assert not [r for r in rows if r.box_connector == "J4" and r.state == FREE]
+    summary = device_pins_summary("OBC", rows)
+    assert summary.startswith("OBC: 6 connectors, 66 pins: 24 wired, 33 free.")
+    assert summary.endswith(f"{NOT_COUNTED}: {text}.")
 
 
 def test_a_pin_list_that_is_not_known_is_said_and_the_wired_pins_still_listed(

@@ -15,9 +15,12 @@ answer per device, for the window **Pins of OBC…** of the System tab and the r
   ends of the connection list (`hds.connection_list`): the far end pins of its net, with the device
   and connector they mate, the splices and joints passed and the harnesses passed through matched
   inline pairs (`J1:3 (Payload J1) via W011.yml`), so that every harness on the way is named;
-- a pin that no wire reaches reads `free`, or `spare` (the sidecar or library role, as R154 counts
-  it), with the library signal name when the library gives one and the note `not connected on the
-  board` where the library says so;
+- a pin that no wire reaches reads `free`, or `spare` (its library role), with the library signal
+  name when the library gives one and the note `not connected on the board` where the library
+  says so; a pin that every harness on it wires as a spare reads `spare wire` with its harness,
+  wire and far end, and is not free (CHK-03);
+- a pin that a harness connector wires under a name that differs from the device or connector
+  only in case (`obc` for `OBC`) reads `not counted`, with that name (CHK-04);
 - a box connector whose pins are not known reads `pins not known` and why (rule 5): its wired pins
   are still listed, and nothing is guessed;
 - a harness connector that names the device (`mates_device`) but not its connector
@@ -49,6 +52,7 @@ from hds.pin_rows import natural_key
 
 FREE = "free"  # the state of a pin that no wire of any harness reaches
 WIRED = ""  # the state of a pin that a wire reaches for a signal
+SPARE_WIRE = "spare wire"  # the state of a pin that every harness on it wires as a spare
 COLUMNS = ("Connector", "Pin", "Signal", "Harness", "Wire", "Far end", "Notes")
 
 
@@ -56,8 +60,9 @@ COLUMNS = ("Connector", "Pin", "Signal", "Harness", "Wire", "Far end", "Notes")
 class DevicePin:
     """One row of the pins of a device: a pin of a box connector and one harness connector on
     it, or the pin alone when no wire reaches it. `state`: `WIRED` (""), `FREE`, `SPARE`,
-    `PINS_NOT_KNOWN` (a row that says why, `pin` empty, or a wired pin of such a connector) or
-    `NOT_COUNTED` (a harness connector without `mates_connector`)."""
+    `SPARE_WIRE`, `PINS_NOT_KNOWN` (a row that says why, `pin` empty, or a wired pin of such a
+    connector) or `NOT_COUNTED` (a harness connector without `mates_connector`, or with a name
+    that differs only in case)."""
 
     device: str
     box_connector: str  # "" for a row `not counted`
@@ -157,21 +162,29 @@ def _wired(r: BoxPinRow, state: str, notes: tuple[str, ...] = ()) -> DevicePin:
     )
 
 
-def _connector_rows(f: FreePins, rows: Sequence[BoxPinRow], box: BoxPins | None) -> list[DevicePin]:
+def _connector_rows(
+    f: FreePins, rows: Sequence[BoxPinRow], box: BoxPins | None, near: Sequence[BoxPinRow] = ()
+) -> list[DevicePin]:
     by_pin: dict[str, list[BoxPinRow]] = {}
     for r in rows:
         by_pin.setdefault(r.pin, []).append(r)
+    near_by_pin: dict[str, list[BoxPinRow]] = {}
+    for r in near:
+        near_by_pin.setdefault(r.pin, []).append(r)
     if not f.known:
         why = DevicePin(f.device, f.box_connector, "", PINS_NOT_KNOWN, notes=(f.not_known,))
         wired = sorted(by_pin, key=natural_key)
         return [why, *(_wired(r, PINS_NOT_KNOWN) for p in wired for r in by_pin[p])]
-    spare, off = set(f.spare), set(f.not_connected)
+    spare, off, spare_wired = set(f.spare), set(f.not_connected), set(f.spare_wired)
     out: list[DevicePin] = []
     for pin in f.pins:
         note = (NOT_CONNECTED,) if pin in off else ()
         if pin in by_pin:
-            state = SPARE if pin in spare else WIRED
+            state = SPARE_WIRE if pin in spare_wired else WIRED
             out += [_wired(r, state, note) for r in by_pin[pin]]
+            continue
+        if pin in near_by_pin and pin in f.near_pins:
+            out += [_wired(r, NOT_COUNTED, (*note, *f.near)) for r in near_by_pin[pin]]
             continue
         signal = box.signals.get(pin, "") if box is not None else ""
         state = SPARE if pin in spare else FREE
@@ -190,12 +203,28 @@ def device_pins(
     folder; `free`: its free pins (`hds.free_pins.free_pins`); `pins`: its pin lists
     (`hds.mate_sheet.box_pin_lists`), for the library signal names of the free pins."""
     rows = [r for r in connections.rows if r.device == device]
+    # the harness connectors that name the device or one of its connectors only by case (CHK-04)
+    alike = [
+        r for r in connections.rows if r.device.casefold() == device.casefold() and r.box_connector
+    ]
+    connectors = free_pins_of(free, device)
     out: list[DevicePin] = []
-    for f in free_pins_of(free, device):
+    for f in connectors:
         here = [r for r in rows if r.box_connector == f.box_connector and r.box_connector]
-        out += _connector_rows(f, here, pins.get((f.device, f.box_connector)))
+        near = [
+            r
+            for r in alike
+            if r.box_connector.casefold() == f.box_connector.casefold()
+            and (r.device, r.box_connector) != (device, f.box_connector)
+        ]
+        out += _connector_rows(f, here, pins.get((f.device, f.box_connector)), near)
     blind = (f"{NOT_COUNTED}: the sidecar names {device} but no mates_connector",)
     out += [_wired(r, NOT_COUNTED, blind) for r in rows if not r.box_connector]
+    if any(f.known for f in connectors):  # a near name of the device, of none of its connectors
+        names = {f.box_connector.casefold() for f in connectors}
+        stray = [r for r in alike if r.device != device and r.box_connector.casefold() not in names]
+        texts = tuple(dict.fromkeys(t for f in connectors for t in f.near))
+        out += [_wired(r, NOT_COUNTED, texts) for r in stray]
     return out
 
 
@@ -210,23 +239,30 @@ def device_pins_summary(device: str, rows: Sequence[DevicePin]) -> str:
         )
     connectors = list(dict.fromkeys(r.box_connector for r in rows if r.box_connector))
     pins = {(r.box_connector, r.pin) for r in rows if r.pin and r.state != PINS_NOT_KNOWN}
-    pins.difference_update({(r.box_connector, r.pin) for r in rows if r.state == NOT_COUNTED})
+    pins.difference_update({("", r.pin) for r in rows if not r.box_connector})
     wired = {(r.box_connector, r.pin) for r in rows if r.state == WIRED}
-    free = {(r.box_connector, r.pin) for r in rows if r.state in (FREE, SPARE) and not r.wired}
-    free |= {(r.box_connector, r.pin) for r in rows if r.state == SPARE}
+    free = {(r.box_connector, r.pin) for r in rows if r.state in (FREE, SPARE)}
     spare = {(r.box_connector, r.pin) for r in rows if r.state == SPARE}
+    spare_wires = {(r.box_connector, r.pin) for r in rows if r.state == SPARE_WIRE}
     k, n = len(connectors), len(pins)
     text = (
         f"{device}: {k} connector{'' if k == 1 else 's'}, {n} pin{'' if n == 1 else 's'}: "
         f"{len(wired)} wired, {len(free)} free"
     )
-    text += f" ({len(spare)} {SPARE})." if spare else "."
+    text += f" ({len(spare)} {SPARE})" if spare else ""
+    if w := len(spare_wires):
+        text += f", {w} {SPARE_WIRE}{'' if w == 1 else 's'}"
+    text += "."
     unknown = [r.box_connector for r in rows if r.state == PINS_NOT_KNOWN and not r.pin]
     if unknown:
         text += f" {', '.join(unknown)}: {PINS_NOT_KNOWN}."
-    blind = list(dict.fromkeys(r.harness_text() for r in rows if r.state == NOT_COUNTED))
+    blind = [r for r in rows if r.state == NOT_COUNTED and not r.box_connector]
     if blind:
-        text += f" {NOT_COUNTED}: {', '.join(blind)} (no mates_connector)."
+        names = list(dict.fromkeys(r.harness_text() for r in blind))
+        text += f" {NOT_COUNTED}: {', '.join(names)} (no mates_connector)."
+    near = [n for n in dict.fromkeys(n for r in rows for n in r.notes) if "(did you mean " in n]
+    if near:
+        text += f" {NOT_COUNTED}: {'; '.join(near)}."
     return text
 
 
@@ -302,6 +338,7 @@ class ProjectPinsCache:
 __all__ = [
     "COLUMNS",
     "FREE",
+    "SPARE_WIRE",
     "WIRED",
     "DevicePin",
     "ProjectPins",

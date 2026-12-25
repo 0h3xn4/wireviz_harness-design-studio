@@ -3851,12 +3851,17 @@ BLK_FREE_PINS_RUNS: Final = ": {runs}"
 BLK_FREE_PINS_SPARE: Final = " (spare {runs})"
 BLK_FREE_PINS_NONE_YET: Final = " (no harness reaches it yet)"
 BLK_FREE_PINS_NOT_COUNTED: Final = " · not counted: {who} (no Mates connector)"
+BLK_FREE_PINS_SPARE_WIRES: Final = " ({wires})"  # the spare wires and their far ends (CHK-03)
+BLK_FREE_PINS_NEAR: Final = " · not counted: {who}"  # a name that differs only in case (CHK-04)
+#: the Free pins row while a harness of the folder cannot be read (CHK-05)
+BLK_FREE_PINS_UNREADABLE: Final = "not counted: {error}"
 BLK_FREE_PINS_TIP: Final = (
     "The pins of each connector of the library device of this block that no wire of any harness "
-    "of the folder reaches, of any kind (FM, Flatsat, Bench...). A pin with the role spare counts "
-    "as free. Pins not known: the library does not give the pins of the connector, so nothing is "
-    "counted. File > Project report… lists them on the sheet Free pins, with the harnesses on "
-    "each connector."
+    "of the folder reaches, of any kind (FM, Flatsat, Bench...). An unwired pin with the library "
+    "role spare counts as free; a pin wired as a spare is not free and is named as a spare wire "
+    "with its far end. Pins not known: the library does not give the pins of the connector, so "
+    "nothing is counted. File > Project report… lists them on the sheet Free pins, with the "
+    "harnesses on each connector."
 )
 BLK_SUMS_TIP: Final = (
     "The number fields that are added up, over the blocks inside (at any depth); at least … "
