@@ -166,7 +166,9 @@ def test_the_diagram_menu_holds_straighten_and_the_port_entries(small: Path, qtb
     assert _texts(links) == [A[k][0] for k in ("straighten", "redundant_pair", "unpair")]
     ports = window.port_menu
     assert ports.menuAction() in menu.actions()
-    assert _texts(ports) == [A[k][0] for k in ("add_port", "edit_port", "remove_port")]
+    assert _texts(ports) == [
+        A[k][0] for k in ("add_port", "edit_port", "remove_port", "device_pins")
+    ]  # Pins of device… (R155)
     # greyed until a block with ports or a bent link is selected
     window.canvas.select(["block:OBC"])  # a block without a library device: no port
     assert not window.actions_["edit_port"].isEnabled()

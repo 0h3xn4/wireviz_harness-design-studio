@@ -87,13 +87,14 @@ def test_the_report_of_a_plain_project_holds_status_and_interfaces(
     assert _files(plain) == before  # nothing is written next to the harnesses
     got = sheets(out.read_bytes())
     assert list(got) == [
-        "Report", "Status", "Interfaces", "Devices", "Connections", "Mate", "Chain test", "Parts",
+        "Report", "Status", "Interfaces", "Devices", "Connections", "Mate", "Chain test",
+        "Free pins", "Parts",
     ]  # fmt: skip
     # each sheet is the one that the command writes
     status = sheets(status_ods(read_status(plain)))
     assert got["Status"] == status["Status"]
     project = sheets(project_ods(read_interfaces(plain)))
-    for name in ("Interfaces", "Devices", "Connections", "Mate", "Chain test"):
+    for name in ("Interfaces", "Devices", "Connections", "Mate", "Chain test", "Free pins"):
         assert got[name] == project[name], name
     lines = _report(got["Report"])
     assert lines["Folder"] == "plain"
@@ -130,6 +131,7 @@ def test_the_report_adds_the_trace_matrix_and_the_diagram_check(full: Path, tmp_
         "Connections",
         "Mate",
         "Chain test",
+        "Free pins",
         "Parts",
         "Trace matrix",
         "Planned interfaces",

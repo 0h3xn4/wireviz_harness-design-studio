@@ -47,6 +47,7 @@ class SystemTab(QWidget):
     """The block diagram of the project, edited in place (see the module)."""
 
     open_harness_requested = Signal(object)  # the path of a harness of the folder
+    show_in_harness_requested = Signal(object, list)  # a harness and the items to select (R155)
     new_harness_requested = Signal(object, object)  # HarnessDoc, project folder
     implement_requested = Signal(list)  # interface ids for harness.implements
     types_written = Signal()  # config/types.json (and maybe files of the project) changed
@@ -178,6 +179,7 @@ class SystemTab(QWidget):
         self.problem = None
         editor.set_open_harness(self.open_harness)
         editor.open_harness_requested.connect(self.open_harness_requested.emit)
+        editor.show_in_harness_requested.connect(self.show_in_harness_requested.emit)
         editor.new_harness_requested.connect(self.new_harness_requested.emit)
         editor.implement_requested.connect(self.implement_requested.emit)
         editor.types_written.connect(self.types_written.emit)
