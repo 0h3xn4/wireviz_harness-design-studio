@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 from PySide6.QtWidgets import QApplication, QFileDialog
 
-import hds.gui.block_editor_actions as actions
+import hds.gui.block_file_commands as file_commands
 from hds.blocks import FILE_NAME
 from hds.gui.block_editor import BlockEditor
 from hds.gui.block_highlight import CHANGED, NOT_BUILT, REQUIREMENT, TYPES, Highlight
@@ -138,13 +138,13 @@ def test_the_not_built_pdf_names_harness_changes_not_committed(
     (flatsat / "W204.yml").unlink()
     (flatsat / "W204.meta.yaml").unlink()
     seen: list[str] = []
-    real = actions.write_pdf
+    real = file_commands.write_pdf
 
     def spy(*args: Any, **kwargs: Any) -> Any:
         seen.append(args[5])
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(actions, "write_pdf", spy)
+    monkeypatch.setattr(file_commands, "write_pdf", spy)
     window = MainWindow()
     editor = _editor(window, flatsat)
     editor.set_highlight(Highlight(NOT_BUILT))

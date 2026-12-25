@@ -431,7 +431,11 @@ IO: dict[str, tuple[str, str]] = {
     "hds.cli.base": ("The arguments of a command", "The exit codes, text out, checked files"),
     "hds.cli.harness_commands": (
         "A harness file, its sidecar, the config folder",
-        "render, drc, plan, export, schema, diff, verify, rename-connector: files, text",
+        "render, drc, plan, export, schema, diff, verify: files, text",
+    ),
+    "hds.cli.rename_commands": (
+        "A harness file, the sidecars of its folder",
+        "rename-connector: the harness and the sidecars that name the connector, with `.bak`",
     ),
     "hds.cli.config_commands": (
         "A config folder, a profile name, a parts list",
@@ -460,7 +464,19 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.cli.blocks_commands": (
         "The block diagram of a project folder, its harnesses",
-        "blocks check, list, export, verify, diff, rename, import-list, new-harness",
+        "The parser of blocks; blocks check, list, verify, diff",
+    ),
+    "hds.cli.blocks_base": (
+        "A project folder, its block diagram and harnesses",
+        "What the actions of blocks share: the diagram, the verification, files written as one",
+    ),
+    "hds.cli.blocks_drawing": (
+        "The block diagram, a Git revision, a highlight",
+        "blocks export: SVG, PNG, the PDF page",
+    ),
+    "hds.cli.blocks_edits": (
+        "The block diagram, a list file, the sidecars and library of the folder",
+        "blocks rename, import-list, new-harness: the files written",
     ),
     "hds.cli.types_commands": (
         "config/types.json, the standards folder",
@@ -686,25 +702,26 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.gui.block_canvas_commands": (
         "The block diagram, the selection, the clipboard, a block diagram file to insert",
-        "Diagram edits: add, link, copies, insert, rename (and the sidecars that follow), "
-        "delete, align, copy, cut, paste, lines, bend points",
+        "Diagram edits: add, link, delete, align, copy, cut, paste, lines, bend points",
     ),
     "hds.gui.block_harness_commands": (
         "The block diagram, the harnesses of its folder, the library of its config",
         "Show, open a harness of a link, New harness…, Implement in open harness",
     ),
     "hds.gui.block_port_commands": (
-        "The block diagram, the library of its config",
-        "The ports of a block: connectors of its library device added, edited, removed",
+        "The block diagram, the library of its config, the sidecars of its folder, a block "
+        "diagram file to insert",
+        "The ports of a block: connectors of its library device added, edited, removed; a "
+        "rename (and the sidecars that follow); Add copies…, Insert subsystem…",
     ),
     "hds.gui.block_file_commands": (
         "`system.blocks.yaml`, its lock file, `config/types.json`",
         "The diagram read, read again and written at once, with the `.bak` of the file as "
-        "opened; Types…",
+        "opened; Types…; the pictures: SVG, PNG, PDF, the picture on the clipboard",
     ),
     "hds.gui.block_editor_actions": (
         "The block diagram",
-        "The actions, the Diagram menu and the toolbar of the editor; SVG, PNG, the list, Check",
+        "The actions, the Diagram menu and the toolbar of the editor; the list, Check",
     ),
     "hds.gui.block_multi": (
         "Several selected blocks, links or subsystems of the block diagram",
