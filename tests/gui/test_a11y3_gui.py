@@ -407,17 +407,22 @@ def test_the_export_text_names_the_label_list() -> None:
 
 def test_a_filled_field_is_described_before_it_gets_the_focus(qtbot: Any) -> None:
     host = QWidget()
+    other = QLineEdit(host)  # holds the focus, as the canvas does while the Inspector fills
     edit = QLineEdit(host)
+    edit.move(0, 40)
     edit.setAccessibleName("Name")
     edit.setPlaceholderText(S.NOT_GIVEN)
     qtbot.addWidget(host)
     host.show()
-    QApplication.processEvents()
+    qtbot.waitExposed(host)  # xcb draws only a mapped window
+    other.setFocus()
     edit.blockSignals(True)  # as the Inspector fills its fields
     edit.setText("PCDU_J7")
     edit.blockSignals(False)
-    edit.repaint()  # drawn: the description follows before any focus
-    assert edit.accessibleDescription() == "Name"
+    assert not edit.hasFocus()
+    # drawn: the description follows before any focus
+    qtbot.waitUntil(lambda: edit.accessibleDescription() == "Name", timeout=3000)
+    assert not edit.hasFocus()
 
 
 def test_an_empty_highlight_offers_the_whole_diagram_first(
