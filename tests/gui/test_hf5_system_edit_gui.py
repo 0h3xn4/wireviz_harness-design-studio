@@ -27,7 +27,7 @@ from hds.blocks import FILE_NAME, load_blocks
 from hds.example_copy import EXAMPLES
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
-from hds.gui.block_editor_base import harness_findings_text
+from hds.gui.block_editor_head import harness_findings_text
 from hds.gui.block_fields import ReqCompleter
 from hds.gui.main_window import MainWindow
 

@@ -51,17 +51,10 @@ from hds import block_edit, project_rename
 from hds.adapter import HarnessView
 from hds.block_changes import change_marks, changed_keys, compare, removed_words
 from hds.block_highlight import (
-    faint_of,
     harness_links,
-    hidden_note,
-    highlight_name,
-    kind_none_note,
-    page_line,
-    planned_models,
-    subsystem_lit,
 )
-from hds.block_outputs import ChangeMarks, Faint, LinkStatus, item_key, list_rows
-from hds.block_ports import Port, block_ports, port_of
+from hds.block_outputs import ChangeMarks, Faint, LinkStatus, list_rows
+from hds.block_ports import Port, block_ports
 from hds.block_tie import TieOffer
 from hds.block_verify import (
     ANY,
@@ -69,7 +62,6 @@ from hds.block_verify import (
     LINES_MISSING,
     OPEN,
     STARTED,
-    Finding,
     Verification,
     link_status,
     short,
@@ -79,6 +71,7 @@ from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, Diagram
 from hds.config import Config, ResultWords, load_config, result_words
 from hds.connection_list import ViewCache
 from hds.files import FileLock, disk_message
+from hds.gui import block_editor_head as head
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas
@@ -86,12 +79,6 @@ from hds.gui.block_canvas_items import kind_of, name_of
 from hds.gui.block_highlight import (
     CHANGED,
     FROM_HARNESSES,
-    HARNESS_KIND,
-    LINK_KINDS,
-    NOT_BUILT,
-    REDUNDANT,
-    REQUIREMENT,
-    TYPES,
     Highlight,
     Lit,
     lit,
@@ -100,7 +87,6 @@ from hds.gui.block_highlight import (
 from hds.gui.block_properties import Properties, type_text
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import MessageBox, TextDialog
-from hds.gui.lookup import Found, find_in_diagram
 from hds.library import Library, restore_checked
 from hds.ods import PlanResults, outputs_folder, plan_path, plan_results, results_summary
 from hds.project_status import CONFIG_FOLDER
@@ -109,7 +95,6 @@ from hds.vocabulary import Types
 STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, .ods, ...
 
 ALL = ""  # the Show choice "All models" (None is the plan)
-REMOVED_NAMED = 3  # the head names this many renamed and removed items each, the rest counted
 TITLE_CHARS = 24  # the title of the diagram keeps about this many letters (VIS2-04)
 STATE_CHARS = 8  # the state line beside it may shrink to this many, ending in "…"
 
@@ -270,20 +255,6 @@ def cut_waiting(
         ids=", ".join(ids),
         project=record[1].parent,
     )
-
-
-def harness_findings_text(found: Sequence[Finding]) -> str:
-    """The findings of the harnesses against the diagram (`blocks verify`) in the head of the
-    System tab: "1 harness warning (Check)", "2 harness errors, 1 harness warning (Check)"
-    (HF5-13)."""
-    errors = sum(f.severity == "error" for f in found)
-    warnings = len(found) - errors
-    words = []
-    if errors:
-        words.append(S.BLK_HARNESS_ERRORS[0 if errors == 1 else 1].format(n=errors))
-    if warnings:
-        words.append(S.BLK_HARNESS_WARNINGS[0 if warnings == 1 else 1].format(n=warnings))
-    return S.BLK_HARNESS_FINDINGS.format(what=", ".join(words))
 
 
 class ElidedLabel(QLabel):
@@ -465,14 +436,6 @@ class EditorBase(QWidget):
         index = self.link_type.findData(now)
         self.link_type.setCurrentIndex(index if index >= 0 else 0)
 
-    def types_dir(self) -> Path:
-        """The config folder of the project, where config/types.json is."""
-        return self.config_folder() or (self.folder / "config")
-
-    def is_modified(self) -> bool:
-        """True when the last change could not be written."""
-        return self.save_error is not None
-
     # ---- showing ---------------------------------------------------------------------------
     def _show(self, diagram: Diagram, selected: list[str] | None) -> None:
         if diagram.types is not self.types:  # an undo step keeps the types of now
@@ -523,114 +486,24 @@ class EditorBase(QWidget):
         return lit(self.diagram, hl, self.from_harnesses())
 
     def highlight_what(self) -> str:
-        """What the highlight shows, in a few words ("Power, Data"); "" without one."""
-        hl = self.highlight
-        if hl is None:
-            return ""
-        if hl.kind in (TYPES, HARNESS_KIND, REQUIREMENT):  # as `blocks export --highlight`
-            return highlight_name(hl, self.types)
-        if hl.kind == NOT_BUILT:  # with the model that Show shows (HF9-10), as the CLI
-            return S.BLK_HL_NOT_BUILT_SHORT.format(model=self.model() or S.BLK_HL_EVERY_MODEL)
-        if hl.kind == REDUNDANT:
-            return S.BLK_HL_REDUNDANT_SHORT
-        if hl.kind == CHANGED:
-            return S.BLK_HL_CHANGED_SHORT.format(rev=hl.rev)
-        return S.BLK_HL_EMPTY_FIELD_SHORT
+        """What the highlight shows ("Power, Data"; `block_editor_head`)."""
+        return head.highlight_what(self)
 
     def highlight_text(self, names: bool = True) -> str:
-        """The state line of the highlight: "Highlight: Power, 14 of 52 links"; "" without
-        one. A lit link that a folded subsystem hides is named ("1 inside folded AOCS",
-        HF9-23). `names`: Changed since… names what was renamed and removed (False for a
-        picture, whose row of the marks names them once, HF9-21)."""
-        hl, got = self.highlight, self.lit_items
-        if hl is None or got is None:
-            return ""
-        what = self.highlight_what()
-        if hl.kind in FROM_HARNESSES and self.harness_verification() is None:
-            return S.BLK_HL_STATE_UNKNOWN.format(what=what)
-        if self.model_not_planned():  # HF9-09
-            return S.BLK_HL_STATE_NO_MODEL.format(what=what, model=self.model())
-        if hl.kind in LINK_KINDS:
-            text = S.BLK_HL_STATE_LINKS.format(what=what, n=got.links, total=got.all_links)
-            text += kind_none_note(hl, got)  # a kind that builds no link says so (R156)
-        elif hl.kind == CHANGED:
-            text = self._changed_text(what, got, names)
-        else:
-            text = S.BLK_HL_STATE_ITEMS.format(
-                what=what,
-                blocks=got.blocks,
-                all_blocks=got.all_blocks,
-                links=got.links,
-                all_links=got.all_links,
-            )
-        return text + hidden_note(got)
+        """The state line of the highlight (`block_editor_head`)."""
+        return head.highlight_text(self, names)
 
     def model_not_planned(self) -> bool:
-        """Not built yet is on while Show shows a model that no block of the diagram is planned
-        for: no link needs it, so a count of 0 would read "that model is complete" (HF9-09)."""
-        model = self.model()
-        hl = self.highlight
-        return (
-            hl is not None
-            and hl.kind == NOT_BUILT
-            and bool(model)
-            and model not in planned_models(self.diagram)
-        )
-
-    def _changed_text(self, what: str, got: Lit, names: bool = True) -> str:
-        """The state line of Changed since…: the changed blocks and links, what was renamed (as
-        `blocks diff` and the review picture name it, HF8-21) and what was removed (it cannot be
-        drawn, so it is named): the first few of each, the rest counted. Without `names` only
-        the counts (the picture names them in the row of the marks, HF9-21)."""
-        text = S.BLK_HL_STATE_CHANGED.format(
-            what=what,
-            blocks=got.blocks,
-            bs="" if got.blocks == 1 else "s",
-            links=got.links,
-            ls="" if got.links == 1 else "s",
-        )
-        marks = self.change_marks
-        renamed = marks.renamed if marks is not None else ()
-        removed = self.removed_since
-        if not removed and not got.keys:
-            return S.BLK_HL_STATE_UNCHANGED.format(what=what)
-        if not names:
-            return text
-        for words, items in ((S.BLK_HL_RENAMED, renamed), (S.BLK_HL_REMOVED, removed)):
-            if items:
-                text += words.format(names=", ".join(items[:REMOVED_NAMED]))
-                if len(items) > REMOVED_NAMED:
-                    text += S.BLK_HL_REMOVED_MORE.format(n=len(items) - REMOVED_NAMED)
-        return text
+        """Not built yet for a model that no block is planned for (`block_editor_head`)."""
+        return head.model_not_planned(self)
 
     def highlight_faint(self, subsystem: str | None = None) -> Faint | None:
-        """The highlight on, for a picture of it (R140); None without one, and while what it
-        keeps is not known (Not built yet while the diagram has errors or the harnesses cannot
-        be read: the canvas then draws every item as it is). `subsystem`: for the picture of
-        that subsystem, whose row counts what is on its page (HF9-08, HF9-22). The row of
-        Changed since… leaves the removed items to the row of the marks (HF9-21)."""
-        hl, got = self.highlight, self.lit_items
-        if hl is None or got is None:
-            return None
-        if hl.kind in FROM_HARNESSES and self.harness_verification() is None:
-            return None
-        what, line = self.highlight_what(), self.highlight_text(names=False)
-        if subsystem is not None and self.diagram.subsystem(subsystem) is not None:
-            links = self.from_harnesses()
-            marks = self.change_marks if hl.kind == CHANGED else None
-            changed = marks.keys if marks is not None else frozenset()
-            page = subsystem_lit(self.diagram, hl, subsystem, links, changed)
-            if not self.model_not_planned():
-                line = page_line(hl, what, page, got)
-            return faint_of(page, line, what, hl)
-        return faint_of(got, line, what, hl)
+        """The highlight on, for a picture of it (`block_editor_head`)."""
+        return head.highlight_faint(self, subsystem)
 
     def _highlight_marks(self, faint: Faint | None) -> ChangeMarks | None:
-        """The marks of a picture of Changed since… (`faint` drawn), as the canvas outlines the
-        changed items (VIS3-07); None for any other picture."""
-        if faint is not None and self.highlight is not None and self.highlight.kind == CHANGED:
-            return self.change_marks
-        return None
+        """The marks of a picture of Changed since… (`block_editor_head`)."""
+        return head.highlight_marks(self, faint)
 
     def _mark_highlight(self) -> None:
         """The toolbar button says that a highlight is on (pressed; its tooltip, the head and
@@ -646,48 +519,8 @@ class EditorBase(QWidget):
         button.setToolTip(S.BLK_HL_ON_TIP.format(what=what) if on else S.BLK_HL_TIP)
 
     def head_text(self) -> str:
-        """The state at the right of the head: saved, the problems, the status counts, the open
-        harness and what Undo takes back."""
-        problems = self.diagram.check()
-        errors = sum(p.severity == "error" for p in problems)
-        parts = []
-        if self.read_only:
-            parts.append(S.SYS_STATE_READ_ONLY)
-        elif self.save_error is not None:
-            parts.append(S.SYS_STATE_NOT_SAVED)
-        else:
-            parts.append(S.SYS_STATE_SAVED)
-        if self.highlight is not None:
-            parts.append(self.highlight_text())
-        found = self.verification.findings if self.verification is not None else ()
-        warnings = len(problems) - errors
-        counts = {
-            "errors": S.BLK_ERRORS_COUNT[0 if errors == 1 else 1].format(n=errors),
-            "warnings": S.BLK_WARNINGS_COUNT[0 if warnings == 1 else 1].format(n=warnings),
-        }
-        if found:
-            # the findings of the harnesses count too, not only those of the diagram (HF5-13)
-            parts.append(S.BLK_PROBLEMS_DIAGRAM.format(**counts))
-            parts.append(harness_findings_text(found))
-        else:
-            parts.append(S.BLK_PROBLEMS.format(**counts))
-        if self.verification is not None:
-            model = self.model()
-            done, opened = self.verification.counts(model or None)
-            started = self.verification.started(model or None)
-            bad = self.verification.problems(model or None)
-            parts.append(
-                S.BLK_STATUS_COUNTS_STARTED.format(
-                    done=done, started=started, open=opened, problems=bad
-                )
-                if started  # harnesses with no wire yet are not done (HF5-02)
-                else S.BLK_STATUS_COUNTS.format(done=done, open=opened, problems=bad)
-            )
-            if self.tests_line:
-                parts.append(self.tests_line)
-            if self.open_harness:
-                parts.append(S.BLK_OPEN_HARNESS.format(name=self.open_harness))
-        return " · ".join(parts)
+        """The state at the right of the head (`block_editor_head`)."""
+        return head.head_text(self)
 
     def _update_head(self) -> None:
         with contextlib.suppress(RuntimeError):  # the head that Qt is taking down
@@ -904,9 +737,6 @@ class EditorBase(QWidget):
         self._results[view.name] = (view, (path, stamp, words), result)
         return result
 
-    def harnesses_on_disk_changed(self) -> bool:
-        return self._harness_key() != self._views_key
-
     def _compare(self, errors: int) -> None:
         """Compare the harnesses with the diagram for the Show choice (nothing for the plan,
         or while the diagram has errors)."""
@@ -961,23 +791,6 @@ class EditorBase(QWidget):
             parts.append(S.BLK_STATUS_LINE.format(model=name, what=what))
         return "; ".join(parts) or S.BLK_STATUS_NOT_NEEDED
 
-    def status_text(self, iid: str) -> str:
-        """The state of an interface per model and its problems, for the Properties."""
-        if self.model() is None:
-            return S.BLK_STATUS_OFF
-        if self.verification is None:
-            if self.views_error is not None:
-                return S.BLK_STATUS_UNREADABLE.format(error=self.views_error)
-            return S.BLK_STATUS_ERRORS
-        if not self.verification.harnesses:
-            return S.BLK_STATUS_NONE
-        p = self.verification.planned_of(iid)
-        if p is None:
-            return ""
-        lines = self.state_text(iid, ends=True).split("; ")
-        lines += [f.message for f in self.verification.findings if f.target == iid]
-        return "\n".join(x for x in lines if x)
-
     def selected_interfaces(self) -> list[str]:
         return [name_of(k) for k in self.canvas.selected if kind_of(k) == "interface"]
 
@@ -1001,59 +814,7 @@ class EditorBase(QWidget):
                 names += [h for h in st.harnesses if h not in names]
         return names
 
-    def is_open(self, iid: str) -> bool:
-        """True when the interface `iid` has no harness yet for the model shown."""
-        v = self.harness_verification()
-        planned = None if v is None else v.planned_of(iid)
-        if planned is None:
-            return True
-        shown = planned.shown(self.model() or None)
-        return not any(st.state == DONE for st in shown) and not self.harnesses_of(iid)
-
-    def _served(self, a: str, b: str, from_port: str | None, to_port: str | None) -> set[str]:
-        """The planned links between `a` and `b` that the ports `from_port` and `to_port`
-        serve."""
-        served: set[str] = set()
-        for block, connector in ((a, from_port), (b, to_port)):
-            port = port_of(self.canvas.ports, block, connector) if connector else None
-            if port is not None:
-                served |= set(port.links)
-        between = {
-            i.id for i in self.diagram.interfaces if {i.from_block, i.to_block} == {a, b} and a != b
-        }
-        return served & between
-
-    def select_interfaces(self, ids: list[str]) -> None:
-        """Select the interfaces `ids` (those that the diagram has) and show them."""
-        keys = [item_key("interface", i) for i in ids if self.diagram.interface(i) is not None]
-        self.unfold_for(keys)
-        self.canvas.select(keys)
-        items = [it for k in keys for it in self.canvas.items_of(k)]
-        if items:
-            rect = items[0].sceneBoundingRect()
-            for it in items[1:]:
-                rect = rect.united(it.sceneBoundingRect())
-            self.canvas.ensureVisible(rect)
-
     # ---- Find (Edit > Find on the System tab, roadmap R44) -----------------------------------
-    def find_text(self, text: str) -> list[Found]:
-        """The blocks, subsystems, ports and links that hold `text`, with the harnesses of the
-        folder that build each link (all models; none while the diagram has errors) and the
-        ports drawn on the canvas (HF3-15)."""
-        v = self.harness_verification()
-        built = {} if v is None else {p.interface.id: p.harnesses for p in v.planned}
-        return find_in_diagram(self.diagram, text, built, self.canvas.ports)
-
-    def show_keys(self, keys: list[str]) -> list[str]:
-        """Select the items `keys` that the diagram has, show them in the Properties and scroll
-        them into view when they are out of view (the zoom stays). Returns the keys shown."""
-        self.unfold_for(keys)
-        keys = [k for k in keys if self.canvas.has(k)]
-        if keys:
-            self.canvas.select(keys)
-            self.canvas.reveal(keys)
-        return keys
-
     @property
     def cut_record(self) -> CutRecord | None:
         """The last Cut of the window (see `CutStore`)."""
@@ -1201,17 +962,6 @@ class EditorBase(QWidget):
         """A device file of the library changed: read the library again for the ports."""
         self._lib = False
         self._library = None
-
-    def library_dir(self) -> Path | None:
-        """The connector library folder that `config/library.json` names (None: none). The
-        folder need not exist yet."""
-        from hds.config import ConfigError, library_folder
-
-        config = self.config_folder() or (self.folder / "config")
-        try:
-            return library_folder(config) if config.is_dir() else None
-        except ConfigError:
-            return None
 
     # ---- the bend points of a link ----------------------------------------------------------
     def _bent_link(self) -> str | None:
