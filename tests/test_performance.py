@@ -793,6 +793,7 @@ def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: A
     box = editor.diagram.blocks[40].box
     editor.canvas.select([f"block:{name}"])
     qapp.processEvents()
+
     def move() -> None:
         editor.canvas.move_selection(40, 20)
         editor.canvas.finish_drawing()  # a drawing made in the worker counts too
