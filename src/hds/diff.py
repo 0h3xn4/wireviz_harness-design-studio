@@ -336,9 +336,24 @@ def load_revision(rev: str, path: str, cwd: Path, base_dir: Path | None = None) 
     text = git_show(rev, path, cwd)
     if text is None:
         raise FileNotFoundError(f"The revision {rev} has no file {path}.")
+    meta_text = git_show(rev, revision_meta_path(path), cwd)
+    folder = base_dir if base_dir is not None else cwd / PurePosixPath(path).parent
+    return revision_view(rev, path, text, meta_text, folder)
+
+
+def revision_meta_path(path: str) -> str:
+    """The path of the sidecar of the harness `path` of a revision, as Git reads it (`./` kept)."""
     name = PurePosixPath(path).name
-    meta_path = path[: len(path) - len(name)] + meta_path_for(Path(name)).name  # keeps "./"
-    meta_text = git_show(rev, meta_path, cwd)
+    return path[: len(path) - len(name)] + meta_path_for(Path(name)).name
+
+
+def revision_view(
+    rev: str, path: str, text: str, meta_text: str | None, base_dir: Path
+) -> HarnessView:
+    """The harness `path` of revision `rev` from its text `text` and the text of its sidecar
+    `meta_text` (None: the revision has none), as `load_revision` reads it; the image paths in
+    `base_dir`. For a caller that read the texts of many files at once (the project diff)."""
+    meta_path = revision_meta_path(path)
     meta = Meta()
     if meta_text is not None:
         try:
@@ -350,5 +365,4 @@ def load_revision(rev: str, path: str, cwd: Path, base_dir: Path | None = None) 
             raise MetaError(
                 located(f"{rev}:{meta_path}", meta_text, str(exc), key=unknown)
             ) from exc
-    folder = base_dir if base_dir is not None else cwd / PurePosixPath(path).parent
-    return load_harness_text(text, meta, folder, f"{rev}:{path}")
+    return load_harness_text(text, meta, base_dir, f"{rev}:{path}")

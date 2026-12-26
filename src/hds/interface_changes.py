@@ -22,14 +22,14 @@ next to the harnesses, and Git is only asked for the files of the revision."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from hds.adapter import HarnessView, snapshot
 from hds.connection_list import ProjectError, load_views
-from hds.files import atomic_write, atomic_write_bytes
-from hds.git_show import git_show
+from hds.files import atomic_write, atomic_write_bytes, same_text
+from hds.git_show import git_folder
 from hds.interfaces import (
     DEVICE_COLUMNS,
     INTERFACE_COLUMNS,
@@ -39,6 +39,7 @@ from hds.interfaces import (
     Interfaces,
     interfaces_of,
 )
+from hds.meta import meta_path_for
 from hds.ods import TO_FILL, table_sheet, tables_ods
 from hds.pin_rows import natural_key
 
@@ -178,36 +179,60 @@ class InterfaceChanges:
 
 # ---- reading the revision -----------------------------------------------------------------------
 def revision_views(
-    folder: str | Path, rev: str, unreadable: dict[str, str] | None = None
+    folder: str | Path,
+    rev: str,
+    unreadable: dict[str, str] | None = None,
+    now: Mapping[str, HarnessView] | None = None,
 ) -> list[tuple[str, HarnessView]]:
     """Each `.yml` file of `folder` (not of its subfolders) as it was at Git revision `rev`, by
     file name, with its sidecar of that revision; empty when the folder or its `.yml` files did
     not exist then. A harness of the revision that cannot be read is a `ProjectError`, or, when
     `unreadable` is given, goes into it (file name -> why) and the others are read (the project
     diff, CHKG-09); a folder outside a repository, a missing Git or a wrong revision is a
-    `GitError` (from `hds.git_show`)."""
-    from hds.diff import load_revision  # the reader of `diff --rev`
+    `GitError` (from `hds.git_show`). The files of the revision are read with one call of Git
+    (`git_folder`); `now`: the views of the folder now (the project diff), the same object is
+    given for a harness whose `.yml` and sidecar hold the same text then and now, which is not
+    read again (PERF-02)."""
+    from hds.diff import revision_meta_path, revision_view  # the reader of `diff --rev`
 
     root = Path(folder)
     if not root.is_dir():
         raise ProjectError(f"There is no folder {root}.")
-    listing = git_show(rev, "./", root)  # a tree: "tree REV:./", a blank line, then the names
-    if listing is None or not listing.startswith("tree "):
+    files = git_folder(rev, root, (".yml", ".meta.yaml"))
+    if files is None:
         return []
-    names = sorted(n for n in listing.splitlines()[2:] if n.endswith(".yml") and "/" not in n)
     out: list[tuple[str, HarnessView]] = []
-    for name in names:
+    for name in sorted(n for n in files if n.endswith(".yml")):
+        path = f"./{name}"
         try:
-            view = snapshot(load_revision(rev, f"./{name}", root, root))
+            text, meta = files[name], files.get(revision_meta_path(path)[2:])
+            if text is None:
+                raise FileNotFoundError(f"The revision {rev} has no file {path}.")
+            view = (now or {}).get(name)
+            if view is None or not _same_files(root / name, text, meta):
+                meta_text = None if meta is None else meta.decode("utf-8")
+                view = snapshot(revision_view(rev, path, text.decode("utf-8"), meta_text, root))
         except (OSError, ValueError) as exc:
             if unreadable is not None:
-                unreadable[PurePosixPath(name).name] = " ".join(str(exc).split())
+                unreadable[name] = " ".join(str(exc).split())
                 continue
             raise ProjectError(
                 f"{rev}:{name}: {exc} No changes were listed: the revision cannot be compared."
             ) from exc
-        out.append((PurePosixPath(name).name, view))
+        out.append((name, view))
     return out
+
+
+def _same_files(yml: Path, text: bytes, meta: bytes | None) -> bool:
+    """True when the harness `yml` and its sidecar hold the texts `text` and `meta` (None: no
+    sidecar) of a revision now, also with `\\r\\n` line ends (`hds.files.same_text`)."""
+    side = meta_path_for(yml)
+    try:
+        return same_text(yml.read_bytes(), text) and same_text(
+            side.read_bytes() if side.is_file() else None, meta
+        )
+    except OSError:
+        return False
 
 
 # ---- comparing ----------------------------------------------------------------------------------

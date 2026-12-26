@@ -75,12 +75,17 @@ class DiagramFileCommands(PortCommands):
     def fill_text(self) -> str | None:
         """While the head shows the status of the links, the values still to fill in of the
         harnesses of the folder once they are counted (R157): a plain count that blocks nothing
-        (the tooltip says where the list is); None: no count to show."""
+        (the tooltip says where the list is), and while they are counted how far the count is
+        (PERF-04); None: no count to show."""
         if self.views_error is not None and self.model() is not None:  # said, not hidden (CHK-05)
             name = self.views_error.split(":", 1)[0]
             name = name if name.endswith(".yml") else S.BLK_TO_FILL_A_HARNESS
             return S.BLK_TO_FILL_UNREAD.format(name=name)
         n = self.fill_total() if self.verification is not None else None
+        counter = getattr(self, "_fill", None)  # made by `fill_total` once there are views
+        if n is None and self.verification is not None and counter and self.views:
+            k = counter.counted(self.views)  # not counted yet is not 0 (PERF-04)
+            return S.BLK_TO_FILL_COUNTING.format(k=k, n=len(self.views))
         failed = self._fill.failed(self.views or []) if n is not None and self._fill else []
         if not n and not failed:
             return None
@@ -103,7 +108,7 @@ class DiagramFileCommands(PortCommands):
         if self.views_error is not None or not self.views:
             return None
         if getattr(self, "_fill", None) is None:
-            self._fill = FillCount(self._update_head, self)
+            self._fill = FillCount(self._update_head, self, progress=self._update_head)
         assert self._fill is not None
         key = tuple(k for k in self._views_key or () if k[0].startswith("config/"))
         return self._fill.total(self.views, self._project_config, key)

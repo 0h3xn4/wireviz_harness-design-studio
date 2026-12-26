@@ -46,14 +46,14 @@ import csv
 import io
 import json
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
 from hds.adapter import HarnessView, config_for, load_harness
 from hds.connection_list import ProjectNets, connection_list
-from hds.drc import ANALYSES, run_drc
+from hds.drc import ANALYSES, DrcReport, run_drc
 from hds.files import atomic_write, atomic_write_bytes
 from hds.mate_sheet import PINS_NOT_KNOWN, MateRow, box_pin_lists, mate_rows
 from hds.ods import MANUFACTURE, MANUFACTURE_53, Sheet, plan_values, table_sheet, tables_ods
@@ -333,14 +333,19 @@ def _grouped(place: str, cells: Iterable[tuple[str, str, str, str]]) -> list[Ope
     return out
 
 
-def harness_values(view: HarnessView, place: str | None = None) -> HarnessValues:
+def harness_values(
+    view: HarnessView, place: str | None = None, report: DrcReport | None = None
+) -> HarnessValues:
     """The open values of `view` (its config chosen): the cells of its plan, grouped, then the
-    rules not checked."""
+    rules not checked; `report`: its rule report when the caller ran the rules on the same view
+    already (None: they run here)."""
     place = place or (view.path.name if view.path is not None else f"{view.name}.yml")
     rows = _grouped(place, plan_values(view))
     seen: set[tuple[str, str]] = set()
     left_out = not_for = 0
-    for n in run_drc(view).not_checked:
+    if report is None:
+        report = run_drc(view)
+    for n in report.not_checked:
         if n.rule_id in ANALYSIS_RULES or (n.rule_id, n.reason) in seen:
             continue
         seen.add((n.rule_id, n.reason))
@@ -563,11 +568,16 @@ def read_open_values(
     config: str | Path | None = None,
     views: Sequence[tuple[str, HarnessView]] | None = None,
     mate: Sequence[MateRow] | None = None,
+    reports: Mapping[str, DrcReport] | None = None,
+    step: Callable[[int, int], None] | None = None,
 ) -> OpenValues:
     """The list of the `.yml` files of `folder` (see the module). `config` is the config folder
     (default: `config/` in `folder` when it exists); `views` the harnesses already read without a
     config (`hds.connection_list.load_views`; None: each is read here); `mate` the rows of the
-    sheet *Mate* when the caller has them (the report). Reads only."""
+    sheet *Mate* when the caller has them (the report); `reports` the rule reports of the
+    harnesses with this config, by file name, when the caller has them (the report, from its
+    status table: PERF-01); `step(k, n)` is called before harness k of n is counted (the progress
+    of the project report). Reads only."""
     root = Path(folder)
     if not root.is_dir():
         raise OpenValuesError(f"There is no folder {root}.")
@@ -594,12 +604,14 @@ def read_open_values(
                 read.append((p.name, " ".join(str(exc).split())))
     out = []
     readable: list[tuple[str, HarnessView]] | None = []
-    for name, got in sorted(read, key=lambda r: natural_key(r[0])):
+    for k, (name, got) in enumerate(sorted(read, key=lambda r: natural_key(r[0])), 1):
+        if step is not None:
+            step(k, len(read))
         if isinstance(got, str):
             out.append(HarnessValues(name, problem=got))
             readable = None
         else:
-            out.append(harness_values(got, name))
+            out.append(harness_values(got, name, (reports or {}).get(name)))
             if readable is not None:
                 readable.append((name, got))
     return OpenValues(root, conf, tuple(out), mate_expected(root, readable, mate))
