@@ -254,7 +254,8 @@ jobs:
       # files: this CI step downloads them first (the PyPI advisories of osv.dev, and on Linux the
       # Ubuntu advisories for the bundled Ubuntu libraries; the product never downloads anything).
       # A known vulnerability (a PyPI advisory, or an Ubuntu advisory that Ubuntu has fixed in a
-      # newer version) (exit 1) or a scan that cannot run (exit 2) stops the release. Ubuntu
+      # newer version) (exit 1) or a scan that cannot run (exit 2) stops the release, except an
+      # advisory accepted for one exact version (ACCEPTED in the tool, listed with its reason). Ubuntu
       # advisories without a fix and the parts that no database covers (Python, the Windows DLLs)
       # are listed in the job summary.
       - name: Vulnerability scan of the SBOM (the PyPI and Ubuntu advisories of osv.dev)

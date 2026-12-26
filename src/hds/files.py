@@ -166,17 +166,27 @@ def atomic_write_bytes(path: Path, data: bytes, *, backup: bool = True) -> bool:
     return True
 
 
+def temporary_name() -> str:
+    """The name of a temporary file of a safe write: `.~<8 hex>.tmp`, 14 characters whatever
+    the name of the file. It held the file name before (`.<name>.<hex>.tmp`, 14 characters
+    longer than the file): with Windows long paths off, a harness in a folder of about 225
+    characters could then not be saved at all (R216 PATHS-05)."""
+    return f".~{secrets.token_hex(4)}.tmp"
+
+
 def _temporary(path: Path, data: bytes) -> Path:
-    """A new temporary file next to `path` that holds `data` (flushed to the disk)."""
-    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+    """A new temporary file next to `path` that holds `data` (flushed to the disk). An error
+    names the temporary file; `target` gives the file it was for (`output_message`)."""
+    tmp = path.with_name(temporary_name())
     try:
         with open(tmp, "xb") as fh:
             fh.write(data)
             fh.flush()
             os.fsync(fh.fileno())
-    except OSError:
+    except OSError as exc:
         with contextlib.suppress(OSError):
             tmp.unlink()
+        exc.target = path  # type: ignore[attr-defined]
         raise
     return tmp
 
@@ -367,6 +377,11 @@ def disk_message(exc: OSError, path: Path, *, writing: bool = True) -> str:
     if isinstance(exc, PermissionError) or code in (errno.EACCES, errno.EPERM):
         return f"You have no permission to {verb} {name}. Choose another folder or file."
     if isinstance(exc, FileNotFoundError):
+        too_long = path_too_long(exc, path)
+        if too_long:
+            return too_long
+        if writing and Path(path).parent.is_dir():  # the folder is there: say what failed
+            return f"The computer cannot write {name}: {exc.strerror or exc}."
         if writing:
             return f"The folder of {name} does not exist. Choose another folder."
         return f"There is no file {name}."
@@ -380,9 +395,33 @@ def disk_message(exc: OSError, path: Path, *, writing: bool = True) -> str:
     return f"The computer cannot {verb} {name}: {reason}."
 
 
+# Windows without long paths: a full path takes at most 259 characters (MAX_PATH, 260 with the
+# end mark). Windows then answers a longer path with "file not found" (R216 PATHS-05).
+WINDOWS = sys.platform == "win32"
+MAX_PATH = 259
+
+
+def path_too_long(exc: OSError, path: Path) -> str:
+    """The words for a path that Windows refused for its length ("" when that is not the cause):
+    `exc` names the path that failed (the temporary file of a safe write is 14 characters
+    longer than its folder), `path` the file that the person knows."""
+    if not WINDOWS:
+        return ""
+    failed = os.path.abspath(str(exc.filename or path))
+    if len(failed) <= MAX_PATH:
+        return ""
+    return (
+        f"Windows refused the path of {Path(path).name}: it has {len(failed)} characters, and "
+        f"Windows takes at most {MAX_PATH} while long paths are off. Use a shorter folder or "
+        "file name, or turn on long paths in Windows."
+    )
+
+
 # errors of the disk, never of the content that was written
 _DISK_ERRNOS = (errno.EACCES, errno.EPERM, errno.EROFS, errno.ENOSPC)
-_TEMPORARY = re.compile(r"\.(.+)\.[0-9a-f]{8}\.tmp")
+# a temporary file of a safe write: `.~<hex>.tmp`, and `.<name>.<hex>.tmp` of HDS before 6.38
+_TEMPORARY = re.compile(r"\.~[0-9a-f]{8}\.tmp")
+_OLD_TEMPORARY = re.compile(r"\.(.+)\.[0-9a-f]{8}\.tmp")
 
 
 def is_disk_error(exc: OSError) -> bool:
@@ -406,8 +445,12 @@ def output_message(exc: OSError, folder: Path) -> str:
             "folder. Nothing in it was changed."
         )
     name = Path(str(exc.filename)).name if exc.filename else ""
-    match = _TEMPORARY.fullmatch(name)
-    real = match.group(1) if match else name
+    real = name
+    if _TEMPORARY.fullmatch(name):  # the file it was for: `_temporary`, or `os.replace`
+        target = getattr(exc, "target", None) or exc.filename2
+        real = Path(str(target)).name if target else ""
+    elif match := _OLD_TEMPORARY.fullmatch(name):
+        real = match.group(1)
     return disk_message(exc, folder / real if real else folder)
 
 

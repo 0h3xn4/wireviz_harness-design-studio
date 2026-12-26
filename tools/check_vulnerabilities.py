@@ -29,10 +29,16 @@ once for more databases. An advisory is either OSV
                                         [{"introduced": "0"}, {"fixed": "1.2"}]}]}]}
 or the short form {"id", "package", "versions": [...], "specifier": "<1.2,>=1.0", "summary"}.
 
+Accepted advisories (ACCEPTED below): an advisory that the maintainer has judged and accepted for
+one exact package version, with the reason written down. It is listed as ACCEPTED with its reason
+and does not stop the release. Only that advisory (by its id or an alias) on that package at that
+version is accepted: a newer or older version, another package or any other advisory is a finding
+as before. Remove an entry when the package is updated.
+
 Usage: python tools/check_vulnerabilities.py [--sbom FILE] [--db FILE|DIR|ZIP ...] [--json]
   Without --sbom the SBOM is made from the installed distributions (tools/gen_sbom.py).
-Exit code: 0 nothing found, 1 a component is affected, 2 not checked (no database, or an
-input is unusable).
+Exit code: 0 nothing found (or only accepted advisories), 1 a component is affected, 2 not
+checked (no database, or an input is unusable).
 """
 
 from __future__ import annotations
@@ -54,6 +60,18 @@ from runtime_deps import norm
 
 NOT_CHECKED = "not checked: no advisory database given (--db FILE); nothing was compared"
 NOT_CHECKED_EXIT = 2
+
+# (advisory id, normalised PyPI name, exact version) -> the reason it is accepted. Keep this list
+# short, give each entry its reason and decision date, and remove it when the package moves on.
+ACCEPTED: dict[tuple[str, str, str], str] = {
+    ("GHSA-rr9w-vmjp-9cg9", "pillow", "13.0.0"): (
+        "accepted by the maintainer on 2026-12-26 for release 6.38.0: rated moderate; Pillow's "
+        "ImageMath can crash on an integer division or modulo of INT32_MIN by -1, and neither "
+        "hds nor src/wireviz uses PIL.ImageMath (tests/test_accepted_advisories.py checks this); "
+        "every Pillow version up to 13.0.0 is affected and no fixed version exists yet: update "
+        "Pillow and remove this entry when one is published"
+    ),
+}
 
 
 def _version(text: str) -> Version | None:
@@ -286,6 +304,31 @@ def _affects(adv: dict[str, Any], name: str, version: str) -> bool:
     return False
 
 
+def accepted_reason(finding: dict[str, str], adv: dict[str, Any] | None = None) -> str | None:
+    """The reason when a finding is an accepted advisory (ACCEPTED), else None. The advisory
+    matches by its id or one of its aliases; the package and the version must match exactly."""
+    ids = {finding["id"]} | {str(a) for a in (adv or {}).get("aliases", [])}
+    for (adv_id, name, version), reason in ACCEPTED.items():
+        if adv_id in ids and finding["package"] == name and finding["version"] == version:
+            return reason
+    return None
+
+
+def split_accepted(
+    found: list[dict[str, str]], advisories: list[dict[str, Any]]
+) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """(findings that stop the release, accepted findings with their "reason")."""
+    by_id = {str(a["id"]): a for a in advisories}
+    stop, accepted = [], []
+    for f in found:
+        reason = accepted_reason(f, by_id.get(f["id"]))
+        if reason is None:
+            stop.append(f)
+        else:
+            accepted.append({**f, "reason": reason})
+    return stop, accepted
+
+
 def check(sbom: dict[str, Any], advisories: list[dict[str, Any]]) -> list[dict[str, str]]:
     """The findings: PyPI advisories that affect a component, and Ubuntu advisories with a fixed
     version that the package does not hold."""
@@ -363,6 +406,7 @@ def main(argv: list[str] | None = None) -> int:
         if uncovered:
             raise ValueError(f"no database has advisories for {', '.join(uncovered)}")
         found, unfixed = check_all(sbom, advisories)
+        found, accepted = split_accepted(found, advisories)
     except (OSError, ValueError) as exc:
         print(f"check_vulnerabilities: not checked: {exc}", file=sys.stderr)
         return NOT_CHECKED_EXIT
@@ -372,11 +416,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         status = "affected" if found else "no known vulnerabilities"
         print(json.dumps({"status": status, "components": n, "advisories": len(advisories),
-                          "found": found, "no_fix_yet": unfixed, "not_scanned": skipped},
+                          "found": found, "accepted": accepted, "no_fix_yet": unfixed,
+                          "not_scanned": skipped},
                          indent=2))  # fmt: skip
     else:
         for f in found:
             print(f"AFFECTED {f['package']} {f['version']}: {f['id']} {f['summary']}".rstrip())
+        for f in accepted:
+            print(f"ACCEPTED {f['package']} {f['version']}: {f['id']} ({f['reason']})")
         for f in unfixed:
             print(f"NO FIX YET {f['package']} {f['version']}: {f['id']}")
         for s in skipped:
@@ -384,6 +431,7 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"{n} components checked against {len(advisories)} advisories in {dbs}: "
             + (f"{len(found)} known vulnerabilities" if found else "no known vulnerabilities")
+            + (f"; {len(accepted)} accepted (see ACCEPTED)" if accepted else "")
             + (f"; {len(unfixed)} without a fix from Ubuntu yet" if unfixed else "")
             + (f"; {len(skipped)} components not scanned" if skipped else "")
         )
