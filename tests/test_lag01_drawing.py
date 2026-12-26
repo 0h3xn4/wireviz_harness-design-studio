@@ -8,7 +8,8 @@ of a diagram whose blocks only moved is kept, the text of a diagram is written o
 and the line list of the canvas once per drawing.
 
 Nothing that is drawn or written changes: `DRAWINGS` holds the SHA-256 of the SVG of generated
-diagrams (straight and right-angle lines, with a status) as 6.38.1 drew them, before the change,
+diagrams (straight and right-angle lines, with a status, a halo and connector names at the line
+ends) as 6.38.1 drew them, before the change,
 also after one block moved twice and back (the kept places). A deliberate change of the drawing
 refreshes them with `HDS_UPDATE_GOLDEN=1 pytest tests/test_lag01_drawing.py`."""
 
@@ -56,9 +57,16 @@ def big_diagram(lines: str, blocks: int = 40, links: int = 90) -> Diagram:
 
 
 def status_of(diagram: Diagram) -> dict[str, LinkStatus]:
-    """Two of three links built by a harness (a name on the line), the rest open."""
+    """Two of three links built by a harness (a name on the line), the rest open; every
+    seventh in the open harness, and the box connectors at the ends of most (R30)."""
+    ends = ("J1", "J12 power", "P3", "X", "CONNECTOR-LONG-NAME-17", "")
     return {
-        i.id: LinkStatus(DONE if n % 3 else OPEN, f"FM H{n:03d}" if n % 3 else "", False)
+        i.id: LinkStatus(
+            DONE if n % 3 else OPEN,
+            f"FM H{n:03d}" if n % 3 else "",
+            n % 7 == 0,
+            (ends[n % 6], ends[n * 5 % 6]),
+        )
         for n, i in enumerate(diagram.interfaces)
     }
 

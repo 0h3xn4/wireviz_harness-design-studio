@@ -452,7 +452,7 @@ class Properties(QWidget):
         hidden when it has none. While a harness of the folder cannot be read, a block with
         ports says why nothing is counted, and keeps the button Pins of OBC… (CHK-05)."""
         free = [free_pins_text(f) for f in self.editor.free_pins_of(block)]
-        problem = self.editor.free_pins_problem()
+        problem = self.editor.views_error  # as `free_pins_of` read the harnesses just now
         if problem and self.editor.device_ports(block):
             free = [S.BLK_FREE_PINS_UNREADABLE.format(error=problem)]
         self.block_free.setText("\n".join(free))

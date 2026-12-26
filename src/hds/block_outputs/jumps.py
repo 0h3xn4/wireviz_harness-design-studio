@@ -6,7 +6,10 @@ track."""
 from __future__ import annotations
 
 import math
+import threading
+from collections import OrderedDict
 from collections.abc import Sequence
+from typing import Any
 
 from hds.block_outputs.base import Point, Points
 from hds.block_outputs.placement import layout
@@ -132,9 +135,28 @@ def _near_runs(runs: Sequence[Sequence[tuple[Point, Point]]]) -> list[tuple[int,
     return sorted(pairs, key=lambda x: (x[0], x[2], x[1], x[3]))
 
 
+_CROSSED: OrderedDict[tuple[Any, ...], list[Crossing]] = OrderedDict()
+
+
 def _crossings(lines: Sequence[Sequence[Point]]) -> list[Crossing]:
     """Each crossing of two lines: for each of the two (line, run, distance along the run, room
-    for a jump between the corners of the run), and the point."""
+    for a jump between the corners of the run), and the point. Worked out once for the same
+    lines (the jumps and the frame names that keep off the crossings ask for them, LAG-01)."""
+    key = tuple(tuple(tuple(p) for p in pts) for pts in lines)
+    with _JUMPED_LOCK:
+        known = _CROSSED.get(key)
+        if known is not None:
+            _CROSSED.move_to_end(key)
+            return list(known)
+    out = _crossed(lines)
+    with _JUMPED_LOCK:
+        _CROSSED[key] = list(out)
+        while len(_CROSSED) > _JUMPED_KEEP:
+            _CROSSED.popitem(last=False)
+    return out
+
+
+def _crossed(lines: Sequence[Sequence[Point]]) -> list[Crossing]:
     out: list[Crossing] = []
     runs = [list(zip(pts, pts[1:], strict=False)) for pts in lines]
     for a, m, b, n in _near_runs(runs):
@@ -207,9 +229,31 @@ def _jump_points(p: Point, q: Point, hops: list[tuple[float, float]]) -> list[Po
     return out
 
 
+_JUMPED: OrderedDict[tuple[Any, ...], list[Points]] = OrderedDict()
+_JUMPED_KEEP = 4  # the jumps and crossings of this many drawings are kept
+_JUMPED_LOCK = threading.Lock()
+
+
 def jumped(lines: Sequence[Sequence[Point]], dashed: Sequence[bool] = ()) -> list[Points]:
     """The points of the lines with a jump wherever two of them cross (`dashed`: which lines
-    are drawn with gaps). Lines that cross no other line keep their points."""
+    are drawn with gaps). Lines that cross no other line keep their points. The jumps of the
+    same lines are worked out once (LAG-01: a redraw that moved no line, such as the halo of a
+    harness or a changed field, looked for them again)."""
+    key = (tuple(tuple(tuple(p) for p in pts) for pts in lines), tuple(dashed))
+    with _JUMPED_LOCK:
+        known = _JUMPED.get(key)
+        if known is not None:
+            _JUMPED.move_to_end(key)
+            return [list(pts) for pts in known]
+    out = _jumped(lines, dashed)
+    with _JUMPED_LOCK:
+        _JUMPED[key] = [list(pts) for pts in out]
+        while len(_JUMPED) > _JUMPED_KEEP:
+            _JUMPED.popitem(last=False)
+    return out
+
+
+def _jumped(lines: Sequence[Sequence[Point]], dashed: Sequence[bool]) -> list[Points]:
     jumps = _find_jumps(lines, dashed)
     out: list[Points] = []
     for a, pts in enumerate(lines):
