@@ -31,6 +31,7 @@ import time
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt
 from PySide6.QtGui import QAction, QKeyEvent
 from PySide6.QtWidgets import QApplication, QMenu, QStyle, QToolTip, QWidget
+from shiboken6 import isValid
 
 from hds.gui import strings as S
 from hds.gui.a11y import announce
@@ -213,6 +214,8 @@ _SEARCH = MenuSearch()
 
 
 def type_ahead(widget: QWidget) -> None:
-    """Give the menu `widget` the type-ahead (any other widget is left as it is)."""
-    if isinstance(widget, QMenu):
+    """Give the menu `widget` the type-ahead (any other widget is left as it is). At the exit of
+    Python the C++ side of the search goes first, while Qt still polishes the menus it tears
+    down (seen on Windows): such a menu is left without it (R-BLD-58)."""
+    if isinstance(widget, QMenu) and isValid(_SEARCH):
         widget.installEventFilter(_SEARCH)
