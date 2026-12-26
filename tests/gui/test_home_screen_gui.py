@@ -251,6 +251,27 @@ def test_a_missing_graphviz_is_said_on_the_home_screen(
     assert status.isVisibleTo(window) and "Graphviz" in window.start_card.status_label.text()
 
 
+def test_a_graphviz_folder_it_cannot_read_is_named_on_the_home_screen(
+    window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """R-PATH-04 (PATHS-02): installed under an account name such as Łukasz without a short
+    folder name, dot runs but finds no plug-ins. The card says that the folder name is the
+    cause, not that Graphviz is missing; when it draws again the usual text is back."""
+    from hds import dot_names
+
+    dot = tmp_path / "Bez Ł Ω" / "graphviz" / "bin" / "dot.exe"
+    monkeypatch.setattr(dot_names, "codepage", lambda: "cp1252")
+    monkeypatch.setattr(graphviz_check.shutil, "which", lambda _name: str(dot))
+    monkeypatch.setattr(graphviz_check, "dot_available", lambda timeout=5.0: False)
+    status = window.start_card.status_box
+    assert not window.check_graphviz() and status.isVisibleTo(window)
+    text = window.start_card.status_label.text()
+    assert text.startswith("Graphviz cannot read the name of its folder") and "Ł Ω" in text
+    monkeypatch.setattr(graphviz_check.shutil, "which", lambda _name: None)
+    assert not window.check_graphviz()
+    assert window.start_card.status_label.text() == S.START_NO_DOT
+
+
 def test_the_window_asks_for_graphviz_after_it_shows(
     tmp_path: Path, qtbot: object, monkeypatch: pytest.MonkeyPatch
 ) -> None:
