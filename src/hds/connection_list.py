@@ -465,6 +465,21 @@ def load_views(folder: str | Path) -> list[tuple[str, HarnessView]]:
     return [(path.name, _read_view(path)) for path in _harness_paths(folder)]
 
 
+def readable_views(folder: str | Path) -> tuple[list[tuple[str, HarnessView]], list[str]]:
+    """The views of the `.yml` files of `folder` that can be read, and the names of those that
+    cannot (each with why: `W103.yml: ...`), for an output that still says what the others
+    build (the boundary list, R170). A folder without a `.yml` file gives none of either."""
+    root = Path(folder)
+    views: list[tuple[str, HarnessView]] = []
+    unread: list[str] = []
+    for path in sorted((p for p in root.glob("*.yml") if p.is_file()), key=lambda p: p.name):
+        try:
+            views.append((path.name, snapshot(load_harness(path))))
+        except (OSError, ValueError) as exc:
+            unread.append(f"{path.name}: {exc}")
+    return views, unread
+
+
 class ViewCache:
     """`load_views` that keeps what it read: a harness is read again only when the text of its
     `.yml` file or of its sidecar changed, so the System tab of a big project reads again only
@@ -581,5 +596,6 @@ __all__ = [
     "pin_signal",
     "same_unit",
     "read_project",
+    "readable_views",
     "write_connection_list",
 ]

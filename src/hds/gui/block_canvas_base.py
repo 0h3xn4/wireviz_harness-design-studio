@@ -110,6 +110,7 @@ class BlockCanvasBase(QGraphicsView):
         self.lit: frozenset[str] | None = None
         # the changes since a revision outlined as in the exported picture (VIS3-07); None: none
         self.marks: ChangeMarks | None = None
+        self.boundary = ""  # the subsystem whose boundary Highlight shows (R170, CHKF-18)
         self.selected: list[str] = []
         # the keyboard selection (HF7-11): the item that Tab walked to last (`walk`) and the
         # items that Ctrl+Space kept in the selection (`keep_walked`); both go when the
@@ -167,7 +168,9 @@ class BlockCanvasBase(QGraphicsView):
     def _retheme(self) -> None:
         """Draw again in the colours of the theme (light or dark)."""
         self.setBackgroundBrush(QBrush(screen(PAPER)))
-        self.show_diagram(self.diagram, None, self.status, self.ports, self.lit, self.marks)
+        self.show_diagram(
+            self.diagram, None, self.status, self.ports, self.lit, self.marks, self.boundary
+        )
 
     # ---- showing the diagram -----------------------------------------------------------------
     def show_diagram(
@@ -178,6 +181,7 @@ class BlockCanvasBase(QGraphicsView):
         ports: Mapping[str, tuple[Port, ...]] | None = None,
         lit: frozenset[str] | None = None,
         marks: ChangeMarks | None = None,
+        boundary: str = "",
     ) -> None:
         """Draw `diagram` (the whole scene again: a block diagram is small), then select
         `selected` (None: what is still there of the selection). `status`: the state of each
@@ -185,8 +189,11 @@ class BlockCanvasBase(QGraphicsView):
         plan. `ports`: the ports of the blocks (`hds.block_ports.block_ports`; None: none). `lit`:
         the keys of the items that a highlight keeps as they are, the rest is drawn faint (None:
         no highlight; roadmap R57). `marks`: the changes since a revision, outlined and named in
-        a line under the title as in the exported picture (Changed since…, VIS3-07)."""
+        a line under the title as in the exported picture (Changed since…, VIS3-07). `boundary`:
+        the subsystem whose boundary Highlight shows, its frame marked as in the picture (R170,
+        CHKF-18)."""
         self.diagram = diagram
+        self.boundary = boundary
         self.status = status
         self.lit = lit
         self.marks = marks
@@ -197,7 +204,7 @@ class BlockCanvasBase(QGraphicsView):
         self.overlay = []
         self._lifted = []
         self._items = {}
-        d = drawing(diagram, status, marks=marks)
+        d = drawing(diagram, status, marks=marks, boundary=boundary)
         dx, dy = d.origin
         for z, s in enumerate(d.shapes):
             item: QGraphicsItem

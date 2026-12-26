@@ -22,6 +22,10 @@ export draws the whole diagram. One highlight at a time:
   harness of that kind builds, tied by id or by name as `blocks verify` ties them (`kind_links`),
   and the blocks at their ends, so that a test set-up (the bench, the EGSE) shows alone; a kind
   that builds no link says so in the state line;
+- **across the boundary of a subsystem** (R170; `Payload`): the links with one block inside the
+  subsystem (at any depth) and one outside (`hds.block_boundary`), the blocks at their ends and
+  the frame of the subsystem, so that the interfaces between its team and the others show alone;
+  a subsystem that no link crosses says so in the state line;
 - **changed since a Git revision** (R73): the subsystems, blocks and links added or changed
   since the revision (`hds.block_changes`, as `blocks diff --since`), and the blocks at the ends
   of a changed link, so that the link reads; what was removed cannot be drawn, so the state line
@@ -42,6 +46,7 @@ import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
+from hds.block_boundary import crossing, subsystem_key
 from hds.block_outputs import (
     FAINT_CHANGED_LEGEND,
     FAINT_LEGEND,
@@ -61,9 +66,10 @@ REQUIREMENT = "requirement"
 REDUNDANT = "redundant"
 CHANGED = "changed"
 HARNESS_KIND = "harness_kind"
+BOUNDARY = "boundary"
 
 #: the kinds of a highlight that count links only (their blocks are the ends of the links)
-LINK_KINDS = (TYPES, NOT_BUILT, REDUNDANT, HARNESS_KIND)
+LINK_KINDS = (TYPES, NOT_BUILT, REDUNDANT, HARNESS_KIND, BOUNDARY)
 #: the kinds of a highlight that the harnesses of the folder decide (`blocks verify`): not known
 #: while the diagram has errors or a harness cannot be read
 FROM_HARNESSES = (NOT_BUILT, HARNESS_KIND)
@@ -72,16 +78,17 @@ FROM_HARNESSES = (NOT_BUILT, HARNESS_KIND)
 @dataclass(frozen=True)
 class Highlight:
     """What the person chose to highlight: `kind` is one of `TYPES`, `NOT_BUILT`,
-    `EMPTY_FIELD`, `REQUIREMENT`, `REDUNDANT`, `CHANGED` and `HARNESS_KIND`; `types` the
-    interface type keys (for `TYPES`), `requirement` the requirement ID (for `REQUIREMENT`),
+    `EMPTY_FIELD`, `REQUIREMENT`, `REDUNDANT`, `CHANGED`, `HARNESS_KIND` and `BOUNDARY`; `types`
+    the interface type keys (for `TYPES`), `requirement` the requirement ID (for `REQUIREMENT`),
     `rev` the Git revision (for `CHANGED`), `harness_kind` the key of the harness kind (for
-    `HARNESS_KIND`)."""
+    `HARNESS_KIND`), `subsystem` the name of the subsystem (for `BOUNDARY`)."""
 
     kind: str
     types: tuple[str, ...] = ()
     requirement: str = ""
     rev: str = ""
     harness_kind: str = ""
+    subsystem: str = ""
 
 
 @dataclass(frozen=True)
@@ -132,6 +139,8 @@ def _matches(
     if kind in LINK_KINDS:
         if kind == REDUNDANT:
             wanted = {i.id for pair in diagram.redundant_pairs() for i in pair}
+        elif kind == BOUNDARY:
+            wanted = {i.id for i in crossing(diagram, highlight.subsystem)}
         else:
             wanted = set(highlight.types) if kind == TYPES else set(links or ())
         found = [i for i in diagram.interfaces if (i.type if kind == TYPES else i.id) in wanted]
@@ -186,6 +195,8 @@ def lit(
             n for i in diagram.interfaces if i.id in links for n in (i.from_block, i.to_block)
         }
         frames = {s.name for s in diagram.subsystems if item_key("subsystem", s.name) in changed}
+    if highlight.kind == BOUNDARY and diagram.subsystem(highlight.subsystem) is not None:
+        frames = {highlight.subsystem}  # the boundary itself stays, also with no link across
     keys = {item_key("block", n) for n in shown}
     keys |= {item_key("interface", n) for n in links}
     keys |= {item_key("subsystem", n) for n in _frames(diagram, shown) | frames}
@@ -324,16 +335,18 @@ def kinds_used(verification: Verification) -> tuple[str, ...]:
 def kind_none_note(highlight: Highlight, got: Lit) -> str:
     """What the state line adds when a harness kind builds no link (R156): " (no harness of
     this kind builds a link)", so that 0 of 16 is not taken for a set-up that needs nothing;
-    "" otherwise."""
-    if highlight.kind != HARNESS_KIND or got.links:
+    for a boundary that no link crosses (R170) " (no link crosses it)"; "" otherwise."""
+    if got.links or highlight.kind not in (HARNESS_KIND, BOUNDARY):
         return ""
+    if highlight.kind == BOUNDARY:
+        return " (no link crosses it)"
     return " (no harness of this kind builds a link)"
 
 
 # ---- a highlight in a picture of its own (roadmap R140) --------------------------------------
 NOT_BUILT_WORD, EMPTY_FIELD_WORD, REDUNDANT_WORD = "not-built", "field-empty", "redundant"
 REQ_PREFIX, TYPE_PREFIX, CHANGED_PREFIX = "req:", "type:", "changed:"
-KIND_PREFIX = "kind:"
+KIND_PREFIX, BOUNDARY_PREFIX = "kind:", "boundary:"
 #: the words of `blocks export --highlight` that are not interface types
 HIGHLIGHT_WORDS = {
     NOT_BUILT_WORD: NOT_BUILT,
@@ -354,7 +367,8 @@ def highlight_choices(types: Types) -> str:
     return (
         f"an interface type of the project ({keys}; several with commas, type:KEY when a key "
         f"is one of the words), {NOT_BUILT_WORD}, {EMPTY_FIELD_WORD}, {REDUNDANT_WORD}, "
-        f"{REQ_PREFIX}ID, {CHANGED_PREFIX}REV or {KIND_PREFIX}KIND ({kind_choices(types)})"
+        f"{REQ_PREFIX}ID, {CHANGED_PREFIX}REV, {KIND_PREFIX}KIND ({kind_choices(types)}) or "
+        f"{BOUNDARY_PREFIX}SUBSYSTEM"
     )
 
 
@@ -391,12 +405,15 @@ def _type_key(types: Types, word: str) -> str | None:
     return None
 
 
-def parse_highlight(text: str, types: Types, kinds: Collection[str] = ()) -> Highlight:
+def parse_highlight(
+    text: str, types: Types, kinds: Collection[str] = (), subsystems: Sequence[str] = ()
+) -> Highlight:
     """The highlight that `blocks export --highlight TEXT` names: `not-built`, `field-empty`,
     `redundant`, `req:ID`, `changed:REV` (Changed since… of the System tab, HF9-22),
     `kind:KIND` (a harness kind of the project or one of `kinds`, the kinds of the harnesses,
-    R156), or interface types of the project (`power`, `power,data`, the name of a type, or
-    `type:KEY` for a team type whose key is one of the words). Raises ValueError with the
+    R156), `boundary:NAME` (a subsystem of `subsystems`, R170), or interface types of the
+    project (`power`, `power,data`, the name of a type, or `type:KEY` for a team type whose key
+    is one of the words). Raises ValueError with the
     choices when TEXT names none of them."""
     word = text.strip()
     if word[: len(KIND_PREFIX)].casefold() == KIND_PREFIX:
@@ -407,6 +424,13 @@ def parse_highlight(text: str, types: Types, kinds: Collection[str] = ()) -> Hig
                 f"{text}: give a harness kind after kind: ({kind_choices(types, kinds)})."
             )
         return Highlight(HARNESS_KIND, harness_kind=key)
+    if word[: len(BOUNDARY_PREFIX)].casefold() == BOUNDARY_PREFIX:
+        name = word[len(BOUNDARY_PREFIX) :].strip()
+        sub = subsystem_key(name, subsystems) if name else None
+        if sub is None:
+            known = ", ".join(subsystems) or "none: the diagram has no subsystem"
+            raise ValueError(f"{text}: give a subsystem after boundary: ({known}).")
+        return Highlight(BOUNDARY, subsystem=sub)
     if word.casefold() in HIGHLIGHT_WORDS:
         return Highlight(HIGHLIGHT_WORDS[word.casefold()])
     if word[: len(REQ_PREFIX)].casefold() == REQ_PREFIX:
@@ -434,8 +458,11 @@ def parse_highlight(text: str, types: Types, kinds: Collection[str] = ()) -> Hig
 def highlight_name(highlight: Highlight, types: Types, model: str | None = None) -> str:
     """What `highlight` shows, in a few words, as the System tab names it: "Power, Data",
     "not built yet for FM" ("not built yet for every model" without `model`, HF9-10),
-    "REQ-PWR-010", "changed since v2", "harness kind Bench"."""
+    "REQ-PWR-010", "changed since v2", "harness kind Bench", "across the boundary of
+    Payload"."""
     kind = highlight.kind
+    if kind == BOUNDARY:
+        return f"across the boundary of {highlight.subsystem}"
     if kind == TYPES:
         return ", ".join(types.interface_type(k).name or k for k in highlight.types)
     if kind == HARNESS_KIND:
@@ -471,10 +498,12 @@ def highlight_slug(highlight: Highlight, model: str | None = None) -> str:
     """The part of a file name that names `highlight`: `highlight-power`,
     `highlight-power-data`, `highlight-not-built` (`-FM` with `model`), `highlight-field-empty`,
     `highlight-redundant`, `highlight-req-REQ-PWR-010`, `highlight-changed-since-v2`,
-    `highlight-kind-Bench`."""
+    `highlight-kind-Bench`, `highlight-boundary-Payload`."""
     kind = highlight.kind
     if kind == TYPES:
         word = "-".join(_safe(k) for k in highlight.types)
+    elif kind == BOUNDARY:
+        word = "boundary-" + _safe(highlight.subsystem)
     elif kind == HARNESS_KIND:
         word = "kind-" + _safe(highlight.harness_kind)
     elif kind == REQUIREMENT:
@@ -537,4 +566,5 @@ def faint_of(got: Lit, line: str, what: str, highlight: Highlight | None = None)
     legend = FAINT_LEGEND
     if highlight.kind == CHANGED:
         legend = FAINT_CHANGED_LEGEND.format(rev=highlight.rev)
-    return Faint(got.keys, line, what, legend, highlight.kind in FROM_HARNESSES)
+    boundary = highlight.subsystem if highlight.kind == BOUNDARY else ""  # CHKF-18
+    return Faint(got.keys, line, what, legend, highlight.kind in FROM_HARNESSES, boundary)

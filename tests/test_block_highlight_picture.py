@@ -117,7 +117,8 @@ def test_the_choices_are_those_of_the_highlight_menu(project: Path) -> None:
     assert parse_highlight("power, data,power", types) == Highlight(TYPES, ("power", "data"))
     assert parse_highlight("type:power", types) == Highlight(TYPES, ("power",))
     assert parse_highlight("POWER", types) == Highlight(TYPES, ("power",))  # case of letters
-    choices = "not-built, field-empty, redundant, req:ID, changed:REV or kind:KIND"
+    choices = r"not-built, field-empty, redundant, req:ID, changed:REV, kind:KIND \(.*\) or "
+    choices += "boundary:SUBSYSTEM"  # R170
     with pytest.raises(ValueError, match=choices):
         parse_highlight("nonsense", types)
     with pytest.raises(ValueError, match="requirement ID"):

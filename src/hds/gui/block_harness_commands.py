@@ -57,7 +57,14 @@ from hds.gui.a11y import name_controls, refill_rows
 from hds.gui.block_canvas_commands import CanvasCommands
 from hds.gui.block_canvas_items import kind_of, name_of
 from hds.gui.block_dialogs import _Ask
-from hds.gui.block_highlight import CHANGED, HARNESS_KIND, REQUIREMENT, Highlight, toggled
+from hds.gui.block_highlight import (
+    BOUNDARY,
+    CHANGED,
+    HARNESS_KIND,
+    REQUIREMENT,
+    Highlight,
+    toggled,
+)
 from hds.gui.dialogs import note_label
 from hds.vocabulary import Types
 
@@ -408,6 +415,31 @@ class HarnessCommands(CanvasCommands):
         if not req:
             return False
         self.set_highlight(Highlight(REQUIREMENT, requirement=req))
+        return True
+
+    def highlight_boundary(self, name: str | None = None) -> bool:
+        """Highlight the links across the boundary of the subsystem `name` (R170; None: the
+        one subsystem selected, else ask, with the subsystems of the diagram offered and the
+        one of the highlight on first). False: none given, or the diagram has no subsystem."""
+        names = [s.name for s in self.diagram.subsystems]
+        if not names:
+            self.show_message(S.BLK_HL_NO_SUBSYSTEM)
+            return False
+        if name is None:
+            name = self.selected_subsystem()
+        if name is None:
+            now = self.highlight
+            start = now.subsystem if now is not None and now.kind == BOUNDARY else ""
+            index = names.index(start) if start in names else 0
+            got, ok = QInputDialog.getItem(
+                self, S.BLK_HL_BOUNDARY_TITLE, S.BLK_HL_BOUNDARY_LABEL, names, index, False
+            )
+            if not ok or not got:
+                return False
+            name = got
+        if self.diagram.subsystem(name) is None:
+            return False
+        self.set_highlight(Highlight(BOUNDARY, subsystem=name))
         return True
 
     # ---- Changed since… (roadmap R73): the changes since a Git revision ----------------------

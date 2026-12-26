@@ -59,6 +59,9 @@ MARK_ROW = 24.0  # the height of the mark legend under the title
 MARK_REMOVED = 5  # the removed items the legend names; the others are counted ("and 3 more")
 FRAME_FILLS = ("#f6f7f9", "#eceff3")  # by depth, alternating
 FRAME_STROKE = "#8a94a6"
+# the frame of the subsystem whose boundary a highlight shows (R170, CHKF-18): solid and thick in
+# the accent colour (the change marks are dashed), and its name in that colour
+BOUNDARY_STROKE = (MARK, 3.0)
 INK = "#1d2330"
 MUTED = "#4a5263"
 PAPER = "#ffffff"
@@ -200,13 +203,15 @@ class Faint:
     `legend`: what faint means, after `line` (`FAINT_LEGEND`; for Changed since
     `FAINT_CHANGED_LEGEND`, HF9-21); `harnesses`: the highlight reads the harnesses of the folder
     (not built yet, a harness kind), so the title line of a PDF names their Git state too
-    (HF9-05)."""
+    (HF9-05); `boundary`: the subsystem whose boundary the highlight shows (R170), its frame
+    drawn with `BOUNDARY_STROKE` (CHKF-18: else it looks like the frames lit for their blocks)."""
 
     keys: frozenset[str]
     line: str
     name: str
     legend: str = FAINT_LEGEND
     harnesses: bool = False
+    boundary: str = ""
 
 
 def item_key(kind: str, name: str) -> str:
