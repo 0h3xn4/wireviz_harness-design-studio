@@ -1,0 +1,60 @@
+name: flake-hunt
+# Temporary probe for the hanging dot render of the project export on Windows (removed before
+# the PR). Runs the export GUI tests many times, and the whole suite twice, with a probe that
+# lists the dot and WerFault processes when a test hangs.
+on:
+  push:
+    branches: [claude/gui-flakes-menusearch]
+permissions:
+  contents: read
+jobs:
+  hunt:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        scope: [export, suite]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
+      PYTHONPATH: ${{ github.workspace }}\.github\flake-hunt
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Graphviz (Windows)
+        shell: pwsh
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[dev,gui]" pytest-repeat
+      - name: WER settings
+        shell: pwsh
+        continue-on-error: true
+        run: Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting' | Format-List
+      - name: Export tests, 4 rounds
+        if: matrix.scope == 'export'
+        shell: pwsh
+        run: |
+          $tests = "tests/gui/test_hf5_j6_gui.py","tests/gui/test_project_export_gui.py","tests/gui/test_project_export_overview_gui.py","tests/gui/test_hf5_j7_gui.py","tests/gui/test_label_list_gui.py","tests/gui/test_hf8_n10_gui.py","tests/gui/test_visual5_z5_gui.py","tests/gui/test_visual6_w3_gui.py"
+          foreach ($r in 1..4) {
+            Write-Output "=== round $r ==="
+            python -m pytest -n 4 -p hang_probe --count 4 -q $tests
+          }
+          exit 0
+      - name: Whole suite, 2 rounds
+        if: matrix.scope == 'suite'
+        shell: pwsh
+        run: |
+          foreach ($r in 1..2) {
+            Write-Output "=== round $r ==="
+            python -m pytest -n auto -p hang_probe -q
+          }
+          exit 0
