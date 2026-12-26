@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from test_plan_results import edit_test_sheet
 from test_retest_project import THREE, _harness
 
 from hds.adapter import load_harness
@@ -182,3 +183,23 @@ def test_the_harnesses_with_a_filled_in_plan_are_named(tmp_path: Path) -> None:
     _harness(tmp_path, "W002", plan=True, results=False)
     _harness(tmp_path, "W003", plan=False, results=False)
     assert with_filled_plan(tmp_path, ["W001", "W002", "W003"]) == ["W001"]
+
+
+def test_the_rename_window_names_the_harnesses_with_a_filled_in_plan(tmp_path: Path) -> None:
+    """CHKG-03: a rename of a harness whose plan holds results gives renamed tests, not tests to
+    repeat, and the Rename signal window says so before Rename."""
+    from hds.gui import strings as S
+    from hds.gui.signal_rename_dialog import plan_lines
+    from hds.ods import write_plan
+    from hds.signal_rename import plan_rename
+
+    text = (
+        "connectors:\n  X1:\n    pincount: 2\n    pinlabels: [VBAT, GND]\n  X2:\n    pincount: 2\n"
+        "cables:\n  W1: {wirecount: 2}\nconnections:\n  - [X1: [1-2], W1: [1-2], X2: [1-2]]\n"
+    )
+    for stem in ("H1", "H2"):
+        (tmp_path / f"{stem}.yml").write_text(text, encoding="utf-8")
+    write_plan(load_harness(tmp_path / "H1.yml"), tmp_path / "H1.ods")
+    edit_test_sheet(tmp_path / "H1.ods", ["PASS"] * 4)
+    lines = plan_lines(plan_rename(tmp_path, "GND", "SIG_GND"))
+    assert S.SIGREN_PLANS.format(names="H1") in lines
