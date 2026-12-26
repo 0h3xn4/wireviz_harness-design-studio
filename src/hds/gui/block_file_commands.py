@@ -45,7 +45,7 @@ from hds.blocks import (
 )
 from hds.files import FileLock, atomic_write, disk_message, write_protected
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import name_controls, wrapped_tip
 from hds.gui.block_editor_base import ALL, STEM, file_stamp
 from hds.gui.block_highlight import CHANGED, NOT_BUILT
 from hds.gui.block_port_commands import PortCommands
@@ -72,23 +72,11 @@ def picture_filter(name: str) -> str:
 class DiagramFileCommands(PortCommands):
     _fill: FillCount | None  # the values to fill in of the harnesses (R157), made when shown
 
-    def head_text(self) -> str:
-        """The head of `EditorBase`, and while it shows the status of the links, the values
-        still to fill in of the harnesses of the folder once they are counted (R157): a plain
-        count that blocks nothing, with where the list is; while they are counted, how far the
-        count is (PERF-04). It goes before the open harness, which stays the end of the line
-        that a narrow window shortens in the middle (VIS7-15)."""
-        text = super().head_text()
-        fill = self._fill_text()
-        if not fill:
-            return text
-        last = " · " + S.BLK_OPEN_HARNESS.format(name=self.open_harness)
-        if self.open_harness and text.endswith(last):
-            return f"{text[: -len(last)]} · {fill}{last}"
-        return f"{text} · {fill}"
-
-    def _fill_text(self) -> str:
-        """The part of the head on the values to fill in (`head_text`); empty for none."""
+    def fill_text(self) -> str | None:
+        """While the head shows the status of the links, the values still to fill in of the
+        harnesses of the folder once they are counted (R157): a plain count that blocks nothing
+        (the tooltip says where the list is), and while they are counted how far the count is
+        (PERF-04); None: no count to show."""
         if self.views_error is not None and self.model() is not None:  # said, not hidden (CHK-05)
             name = self.views_error.split(":", 1)[0]
             name = name if name.endswith(".yml") else S.BLK_TO_FILL_A_HARNESS
@@ -100,7 +88,7 @@ class DiagramFileCommands(PortCommands):
             return S.BLK_TO_FILL_COUNTING.format(k=k, n=len(self.views))
         failed = self._fill.failed(self.views or []) if n is not None and self._fill else []
         if not n and not failed:
-            return ""
+            return None
         count = S.BLK_TO_FILL[0 if n == 1 else 1].format(n=n)
         if failed:  # a plan that cannot be built is not a 0 (CHK-07)
             count += " " + S.BLK_TO_FILL_FAILED.format(names=", ".join(failed))
@@ -111,7 +99,7 @@ class DiagramFileCommands(PortCommands):
         values of the sheet Mate are not counted and where they are (CHK-01)."""
         super()._update_head()
         with contextlib.suppress(RuntimeError):  # the head that Qt is taking down
-            if self.counts.text() != super().head_text():  # the count is shown
+            if self.fill_text():  # the count is shown
                 self.counts.setToolTip(self.counts.toolTip() + "\n" + S.SYS_TO_FILL_TIP)
 
     def fill_total(self) -> int | None:
@@ -224,7 +212,8 @@ class DiagramFileCommands(PortCommands):
             self.protected = S.SYS_FOLDER_READ_ONLY.format(folder=self.folder)
         self.lock_label.setText(self.protected)
         self.edit_anyway_button.setText(S.SYS_MAKE_WRITABLE)
-        self.edit_anyway_button.setToolTip(S.SYS_MAKE_WRITABLE_TIP.format(name=self.path.name))
+        tip = S.SYS_MAKE_WRITABLE_TIP.format(name=self.path.name)
+        wrapped_tip(self.edit_anyway_button, tip)  # VIS8-13
         self.edit_anyway_button.setVisible(folder_ok)  # a read-only folder: nothing to click
         self.lock_row.setVisible(True)
         return False
@@ -253,7 +242,7 @@ class DiagramFileCommands(PortCommands):
         self.read_only = False
         self.lock_row.setVisible(False)
         self.edit_anyway_button.setText(S.SYS_EDIT_ANYWAY)
-        self.edit_anyway_button.setToolTip(S.SYS_EDIT_ANYWAY_TIP)
+        wrapped_tip(self.edit_anyway_button, S.SYS_EDIT_ANYWAY_TIP)
         self._take_lock()
         self.show_message(S.SYS_MADE_WRITABLE.format(name=self.path.name))
         self._update_head()

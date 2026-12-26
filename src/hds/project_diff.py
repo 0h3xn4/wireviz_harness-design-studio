@@ -49,7 +49,7 @@ from hds.files import atomic_write, atomic_write_bytes
 from hds.git_show import git_work_tree
 from hds.interface_changes import revision_views
 from hds.meta import Change
-from hds.ods import table_sheet, tables_ods
+from hds.ods import empty_noted, table_sheet, tables_ods
 from hds.pin_rows import natural_key
 
 FORMAT = "hds-project-diff"  # the `format` of the JSON (version 1)
@@ -180,7 +180,8 @@ class HarnessChange:
         out: list[tuple[str, ...]] = []
         for c in self.diff.changes if self.change in (CHANGED, RENAMED) else ():
             for f in c.fields or ():
-                out.append((self.name, c.change, c.kind, c.id, f.name, _cell(f.old), _cell(f.new)))
+                old, new = _cell(f.old, f.name), _cell(f.new, f.name)
+                out.append((self.name, c.change, c.kind, c.id, f.name, old, new))
             if not c.fields:
                 out.append((self.name, c.change, c.kind, c.id, "", "", ""))
         return out
@@ -272,6 +273,14 @@ class ProjectDiff:
         words = ", ".join(f"{n} {k}" for k, n in counts.items() if n)
         return f"Block diagram: {len(items)} item{'' if len(items) == 1 else 's'} ({words})"
 
+    def _blocks_empty(self) -> str:
+        """The sentence of an empty sheet *Block diagram changes*, as the window says it."""
+        if self.blocks_error:
+            return f"The block diagram cannot be read: {self.blocks_error}"
+        if self.blocks is None:
+            return f"There is no {FILE_NAME} in the folder, now or at {self.rev}."
+        return f"No subsystem, block or interface changed since {self.rev}."
+
     def _register_lines(self) -> list[str]:
         rows = self.register
         lines = [f"Change register rows added since {self.rev}: {len(rows)}"]
@@ -350,13 +359,25 @@ class ProjectDiff:
         harness_rows += [(name, "unchanged", "", "0", "0", "0", "", "") for name in self.unchanged]
         details = [r for h in self.harnesses for r in h.details()]
         register = [(name, *_register_cells(c)) for name, c in self.register]
+        title = self.title_line
+        # an empty sheet says in words what the window says (VIS8-09)
         sheets = (
-            table_sheet(self.title_line, SHEETS[0], HARNESS_COLUMNS, harness_rows, HARNESS_WIDTHS),
-            table_sheet(self.title_line, SHEETS[1], DETAIL_COLUMNS, details, DETAIL_WIDTHS),
-            table_sheet(
-                self.title_line, SHEETS[2], CHANGE_COLUMNS, self._block_rows(), BLOCK_WIDTHS
+            empty_noted(
+                table_sheet(title, SHEETS[0], HARNESS_COLUMNS, harness_rows, HARNESS_WIDTHS),
+                f"No harness in the folder, now or at {self.rev}.",
             ),
-            table_sheet(self.title_line, SHEETS[3], REGISTER_COLUMNS, register, REGISTER_WIDTHS),
+            empty_noted(
+                table_sheet(title, SHEETS[1], DETAIL_COLUMNS, details, DETAIL_WIDTHS),
+                f"No field of a harness changed since {self.rev}.",
+            ),
+            empty_noted(
+                table_sheet(title, SHEETS[2], CHANGE_COLUMNS, self._block_rows(), BLOCK_WIDTHS),
+                self._blocks_empty(),
+            ),
+            empty_noted(
+                table_sheet(title, SHEETS[3], REGISTER_COLUMNS, register, REGISTER_WIDTHS),
+                f"No change register row added since {self.rev}.",
+            ),
         )
         return tables_ods(self.title_line, sheets)
 
@@ -378,9 +399,15 @@ class ProjectDiff:
 
 
 # ---- small helpers ------------------------------------------------------------------------------
-def _cell(v: Any) -> str:
+def _cell(v: Any, field: str = "") -> str:
+    """A value of a field as a cell: a list of texts joined by "; " (not the list text
+    `["PCDU_J6:2 -> ADCS_J2:2"]`), the ends of a connection with an arrow as the window shows
+    them (VIS8-09); another value as JSON."""
     if v is None:
         return ""
+    if isinstance(v, list) and all(isinstance(x, str) for x in v):
+        items = [x.replace(" -> ", " \u2192 ") if field == "ends" else x for x in v]
+        return "; ".join(items)
     return v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
 
 

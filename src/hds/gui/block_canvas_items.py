@@ -13,7 +13,17 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QGraphicsItem, QGraphicsPathItem, QStyleOptionGraphicsItem, QWidget
 
-from hds.block_outputs import FRAME_FILLS, FRAME_STROKE, INK, MUTED, PAPER, PARTNER_INK, Icon, Text
+from hds.block_outputs import (
+    FRAME_FILLS,
+    FRAME_STROKE,
+    INK,
+    MARK,
+    MUTED,
+    PAPER,
+    PARTNER_INK,
+    Icon,
+    Text,
+)
 from hds.blocks import Diagram
 from hds.gui.theme import current_theme
 
@@ -59,7 +69,9 @@ def screen(colour: str, key: str | None = None) -> QColor:
     """`colour` of the drawing as the canvas shows it. In the dark theme the paper, the frames,
     the texts on the paper and the lines take the colours of the theme (the canvas was a white
     pane in a dark window: VIS-01); a block keeps its fill and the dark ink of its texts. The
-    exported SVG and PNG stay as they are."""
+    marks (the boundary frame and its name, the outlines of Changed since…) take the accent of
+    the theme: the accent of the light paper was 2.9:1 on a dark frame (VIS8-02). The exported
+    SVG and PNG stay as they are."""
     if not _dark():
         return QColor(colour)
     tokens = current_theme().tokens
@@ -72,6 +84,8 @@ def screen(colour: str, key: str | None = None) -> QColor:
     }
     ink = {INK: "text.primary", MUTED: "text.muted", PARTNER_INK: "text.muted"}
     low = colour.lower()
+    if low == MARK.lower():
+        return QColor(tokens["accent"])
     if low in paper:
         return QColor(tokens[paper[low]])
     if on_paper and low in ink:

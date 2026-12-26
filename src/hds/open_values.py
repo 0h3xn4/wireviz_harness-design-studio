@@ -62,16 +62,10 @@ from hds.pin_rows import natural_key
 FORMAT = "hds-to-fill-in"
 FORMAT_VERSION = 1
 COLUMNS = ("Place", "Sheet", "Missing", "Count", "Items", "Cells", "Waits on", "Fill in at")
-WIDTHS = (
-    34.0,
-    28.0,
-    90.0,
-    14.0,
-    40.0,
-    40.0,
-    50.0,
-    90.0,
-)  # the reasons of rules wrap less  # mm, in .ods
+# mm, in .ods: Missing is mostly one word ("Location"), but the reason of a rule not checked can
+# be long (CHK-C07); Waits on and Fill in at, which wrapped to 2 or 3 lines, take part of its room
+# (VIS8-07), in the same width of the page
+WIDTHS = (34.0, 28.0, 64.0, 14.0, 40.0, 40.0, 66.0, 100.0)
 SUFFIXES = (".ods", ".csv", ".tsv")
 SHEET = "To fill in"  # the sheet of the list in its own file and in the project report
 CONFIG_FOLDER = "config"  # the config folder of a project: next to its harnesses
@@ -103,8 +97,9 @@ MATE = "Mate"
 MATE_EXPECTED = "Expected"
 MATE_WAITS = "the safe-to-mate check at the bench; not counted"
 MATE_WHERE = (
-    "written on the sheet Mate of the project report (wires --project) from your procedure: the "
-    "tool stores no expected value"
+    # no-break hyphens: a printed sheet broke the command after "--" (VIS8-07)
+    "written on the sheet Mate of the project report (wires \u2011\u2011project) from your "
+    "procedure: the tool stores no expected value"
 )
 
 # Where a person fills in the value of each column heading of the plan. A heading that is not

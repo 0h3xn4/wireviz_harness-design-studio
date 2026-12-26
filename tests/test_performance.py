@@ -913,7 +913,7 @@ def test_the_head_count_and_go_to_of_150_harnesses(
     def settle() -> str:
         """The head once it shows the count: the window idles (each event round counts one
         harness and the head says how far it is, PERF-04) until then."""
-        while not re.search(r"\d+ values? to fill in \(", editor.counts.text()):
+        while not re.search(r"\d+ values? to fill in", editor.counts.text()):
             qapp.processEvents()
         return str(editor.counts.text())
 

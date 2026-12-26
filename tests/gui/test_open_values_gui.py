@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The count of the values still to fill in in the head of the System tab (roadmap R157):
-`359 values to fill in (Project report)` while the head shows the status of the links, counted
+`359 values to fill in` while the head shows the status of the links, counted
 one harness at a time in idle time, each again only when it changed; a plain count, the same as
 `drc --project --to-fill-in`. All values are EXAMPLE data."""
 
@@ -56,13 +56,13 @@ def test_the_head_counts_the_values_to_fill_in_as_the_command_does(
 ) -> None:
     editor = _open(folder, qtbot)
     # not counted yet: the plans are counted in idle time, and the head says so (PERF-04)
-    assert "(Project report)" not in editor.counts.text()
+    assert not re.search(r"\d+ values? to fill in", editor.counts.text())
     _show_all(editor)
     assert editor.verification is not None
     n = read_open_values(folder).values
     want = S.BLK_TO_FILL[1].format(n=n)
     assert _counted(editor, qtbot).endswith(" · " + want)
-    assert want == "359 values to fill in (Project report)"
+    assert want == "359 values to fill in"  # where the list is: the tooltip (VIS8-01)
 
 
 def test_the_count_follows_a_value_given_and_counts_only_the_changed_harness(
@@ -146,12 +146,12 @@ def test_the_head_says_how_far_the_count_is_while_it_counts(folder: Path, qtbot:
     assert n == 3
     first = editor.counts.text()
     assert any(first.endswith(" · " + S.BLK_TO_FILL_COUNTING.format(k=k, n=n)) for k in range(n))
-    assert re.search(r" · values to fill in: counting \([0-2] of 3\)…$", first), first
+    assert re.search(r" · values to fill in: counting \([0-2] of 3\)$", first), first
     seen = {first}
 
     def more() -> bool:
         seen.add(editor.counts.text())
-        return "(Project report)" in editor.counts.text()
+        return bool(re.search(r"\d+ values? to fill in", editor.counts.text()))
 
     qtbot.waitUntil(more, timeout=20000)  # type: ignore[attr-defined]
     assert all("not counted" not in t for t in seen)
@@ -166,6 +166,8 @@ def test_the_count_goes_before_the_open_harness(folder: Path, qtbot: object) -> 
     _show_all(editor)
     last = " · " + S.BLK_OPEN_HARNESS.format(name="W001.yml")
     text = editor.counts.text()
-    assert re.search(r" · values to fill in: counting \([0-2] of 3\)…" + re.escape(last), text)
-    qtbot.waitUntil(lambda: "(Project report)" in editor.counts.text(), timeout=20000)  # type: ignore[attr-defined]
+    assert re.search(r" · values to fill in: counting \([0-2] of 3\)" + re.escape(last), text)
+    qtbot.waitUntil(
+        lambda: bool(re.search(r"\d+ values? to fill in", editor.counts.text())), timeout=20000
+    )  # type: ignore[attr-defined]
     assert editor.counts.text().endswith(" · " + S.BLK_TO_FILL[1].format(n=359) + last)

@@ -94,7 +94,14 @@ from hds.gui.block_properties import Properties, type_text
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import MessageBox, TextDialog
 from hds.library import Library, restore_checked
-from hds.ods import PlanResults, outputs_folder, plan_path, plan_results, results_summary
+from hds.ods import (
+    PlanResults,
+    outputs_folder,
+    plan_path,
+    plan_results,
+    results_head,
+    results_summary,
+)
 from hds.project_status import CONFIG_FOLDER
 from hds.vocabulary import Types
 
@@ -269,10 +276,18 @@ class ElidedLabel(QLabel):
     goes."""
 
     elide = Qt.TextElideMode.ElideRight
+    #: shorter forms of the text, each shorter than the one before; the first that fits is
+    #: shown whole, else the last ends in "…" (VIS8-01: the parts that give way first go)
+    shorter: tuple[str, ...] = ()
 
     def shown_text(self) -> str:
         width = self.contentsRect().width()
-        return self.fontMetrics().elidedText(self.text(), self.elide, width)
+        metrics = self.fontMetrics()
+        texts = (self.text(), *self.shorter)
+        for text in texts:
+            if metrics.horizontalAdvance(text) <= width:
+                return text
+        return metrics.elidedText(texts[-1], self.elide, width)
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
@@ -340,6 +355,7 @@ class EditorBase(QWidget):
     views: list[tuple[str, HarnessView]] | None
     views_error: str | None
     tests_line: str  # the written results of the plans of the folder (R49)
+    tests_head: str  # the same, short, for the head: the failed count first (VIS8-01)
     _views_key: tuple[tuple[str, int, int], ...] | None
     _view_cache: ViewCache  # a harness is read again only when it changed (R55)
     _results: dict[
@@ -382,7 +398,7 @@ class EditorBase(QWidget):
     properties: Properties
     splitter: QSplitter
     title: ElidedLabel
-    counts: QLabel
+    counts: ElidedLabel
     lock_row: QWidget
     lock_label: QLabel
     edit_anyway_button: QPushButton
@@ -530,16 +546,22 @@ class EditorBase(QWidget):
         """The state at the right of the head (`block_editor_head`)."""
         return head.head_text(self)
 
+    def fill_text(self) -> str | None:
+        """The values still to fill in, for the head (`DiagramFileCommands`); None: no count."""
+        return None
+
     def _update_head(self) -> None:
         with contextlib.suppress(RuntimeError):  # the head that Qt is taking down
             title = self.diagram.title or self.folder.resolve().name or str(self.folder)
             self.title.setText(S.SYS_TITLE.format(title=title, folder=self.folder))
             self.title.setToolTip(str(self.folder))
-            self.counts.setText(self.head_text())
+            parts = head.head_parts(self)
+            self.counts.setText(" · ".join(text for text, _ in parts))
+            self.counts.shorter = head.head_shorter(parts)  # what gives way first (VIS8-01)
             self._mark_highlight()
             more = S.SYS_STATE_TIP.format(path=self.path)
-            if self.tests_line:
-                more += "\n" + S.SYS_TESTS_TIP
+            if self.tests_line:  # whole, with the plans that are not counted (VIS8-01)
+                more += "\n" + self.tests_line + "\n" + S.SYS_TESTS_TIP
             if self.undo_stack.canUndo():
                 more += "\n" + S.SYS_UNDO_TIP.format(what=self.undo_stack.undoText())
             self.counts.setToolTip(self.counts.text() + "\n" + more)
@@ -690,7 +712,7 @@ class EditorBase(QWidget):
         if not force and key == self._views_key and self.views is not None:
             return
         self._views_key = key
-        self.views, self.views_error, self.tests_line = [], None, ""
+        self.views, self.views_error, self.tests_line, self.tests_head = [], None, "", ""
         if not any(name.endswith(".yml") for name, _, _ in key):
             return
         try:
@@ -710,6 +732,7 @@ class EditorBase(QWidget):
                 configs[kind] = self._project_config(kind)
             results.append(self._plan_results(view, folder, configs[kind]))
         self.tests_line = results_summary(results, tuple(places))
+        self.tests_head = results_head(results)
 
     def _project_config(self, kind: str | None) -> Config | None:
         """The config folder `config/` of the project for a harness of `kind`, for the team's
