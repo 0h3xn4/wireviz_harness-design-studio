@@ -28,7 +28,10 @@ on 150 harnesses of which 30 change. Both run in a worker thread, as the project
 window stays responsive, and List places and Rename are greyed while one runs. The open harness
 changes in the window's thread, at the end. Human factors: a window that does not answer for
 seconds is taken for hung and closed, and the rename is half seen; a closed window still ends
-the rename, and the status bar says the outcome.
+the rename, and the status bar says the outcome. When the open harness is closed, or another
+one opened, while the rename runs (CHKH-01), the harness that was open at the start is renamed
+in its file at the end (read again, with its `.bak`), or named as keeping the old name when its
+file changed meanwhile: else a chain keeps two names while the outcome says one.
 
 Screen readers (A11Y-90, A11Y-92): the intro is one sentence, the rest is on the fields. The
 folder line, the outcome and the list each come right after a frameless box, so NVDA leaves
@@ -37,6 +40,7 @@ own, in the order of the screen."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -52,14 +56,22 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hds.files import PairError, files_message
+from hds.files import PairError, autosave_paths, files_message
 from hds.gui import strings as S
 from hds.gui.a11y import field_help, has_focus_in, tab_readable
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, NoteLabel, _button_row, note_label
 from hds.gui.theme import mark
+from hds.meta import meta_path_for
 from hds.ods import with_filled_plan
-from hds.signal_rename import RenameError, RenamePlan, apply_rename, plan_rename, write_rename
+from hds.signal_rename import (
+    RenameError,
+    RenamePlan,
+    apply_rename,
+    labels,
+    plan_rename,
+    write_rename,
+)
 from hds.yaml_writer import HarnessDoc
 
 PLACES_LINES = 14  # the height of the list, in lines; it scrolls past them
@@ -116,13 +128,15 @@ def plan_lines(plan: RenamePlan) -> list[str]:
 @dataclass
 class _Outcome:
     """What a worker made: the plan and its list, whether the files were written, and what
-    stopped it (`stage` "plan" or "write")."""
+    stopped it (`stage` "plan" or "write"). `skip`: the harnesses it left to the window thread
+    (the one open at the start, CHKH-01)."""
 
     plan: RenamePlan | None = None
     lines: list[str] | None = None
     written: bool = False
     error: Exception | None = None
     stage: str = "plan"
+    skip: Collection[str] = ()
 
 
 class _RenameRelay(QObject):
@@ -154,7 +168,7 @@ class _RenameJob(QRunnable):
         self.relay, self.ask = relay, ask
 
     def run(self) -> None:
-        ask, out = self.ask, _Outcome()
+        ask, out = self.ask, _Outcome(skip=self.ask.skip)
         try:
             out.plan = plan_rename(
                 ask.folder,
@@ -414,32 +428,65 @@ class SignalRenameDialog(Dialog):
             line = S.SIGREN_BLOCKED.format(summary=plan.summary(), why=why) if why else ""
             self._show(f"{S.SIGREN_CHANGED} {line}".strip(), out.lines)
             return
-        name = self._open_name(plan.folder)
-        done = [c.harness for c in plan.changes if c.harness != name]
+        changed = {c.harness for c in plan.changes}
+        kept = [h for h in out.skip if h in changed]  # left by the worker to this thread
+        done = sorted(changed - set(kept))  # written by the worker
         messages: list[str] = []
-        if name is not None and any(c.harness == name for c in plan.changes):
+        name = self._open_name(plan.folder)
+        for harness in kept:
+            if harness != name:  # closed, or another harness opened, while it ran (CHKH-01)
+                messages.append(self._closed(plan, harness, changed, done))
+        if name is not None and name in changed and self._holds_old(plan.old, name):
             was_saved = self.store.is_saved
-            others = sorted(done)
+            others = sorted(h for h in done if h != name)
             names = ", ".join(others[:NAMES_SHOWN]) + (", …" if len(others) > NAMES_SHOWN else "")
             have = "has" if len(others) == 1 else "have"
             words = {"name": name, "old": plan.old, "new": plan.new, "others": names, "have": have}
             text = (S.SIGREN_UNDO_ONLY if others else S.SIGREN_UNDO).format(**words)
             if self.store.apply(text, lambda d: apply_rename(d, plan.old, plan.new)) is not None:
-                done.append(name)
+                done = sorted({*done, name})
                 if was_saved:
                     self.save()
                     said = S.SIGREN_OPEN_SAVED_ONLY if others else S.SIGREN_OPEN_SAVED
                 else:
                     said = S.SIGREN_OPEN_UNSAVED_ONLY if others else S.SIGREN_OPEN_UNSAVED
                 messages.append(said.format(**words))
-        names = ", ".join(sorted(done))
-        messages.insert(0, S.SIGREN_DONE.format(old=plan.old, new=plan.new, names=names))
+        if done:  # only the harnesses that hold the new name now (CHKH-01)
+            names = ", ".join(sorted(done))
+            messages.insert(0, S.SIGREN_DONE.format(old=plan.old, new=plan.new, names=names))
         self.plan = None
-        self._result = True
+        self._result = bool(done)
         self._show(" ".join(messages), out.lines)
         if not self.isVisible():  # closed while it ran: the status bar says it (R-PERF-33)
             self.told.emit(" ".join(messages))
-        self.renamed.emit()
+        if done:
+            self.renamed.emit()
+
+    def _holds_old(self, old: str, name: str) -> bool:
+        """Whether the open harness still has `old` as a label: not when it was opened after
+        the worker wrote its file."""
+        return any(p.text == old for p in labels(self.store.doc, name))
+
+    def _closed(self, plan: RenamePlan, harness: str, changed: set[str], done: list[str]) -> str:
+        """Rename the file of `harness`, the harness open at the start and not open now (closed,
+        or another harness opened while the rename ran, CHKH-01): read again from disk, with
+        its `.bak`, here in the window thread. When the file changed since the list (an edit
+        discarded or saved at the close) or holds an autosave copy, it is not written. Adds it
+        to `done` when renamed; returns what the outcome says of it."""
+        change = next(c for c in plan.changes if c.harness == harness)
+        words = {"name": harness, "old": plan.old, "new": plan.new}
+        if autosave_paths(change.path, meta_path_for(change.path))[0].exists():
+            return S.SIGREN_CLOSED_LEFT.format(**words, why=S.SIGREN_CLOSED_AUTOSAVE)
+        try:
+            write_rename(plan, changed - {harness}, lambda _k, _n: None)
+        except RenameError as exc:  # its first sentence: "nothing was renamed" is not so here
+            why = " ".join(str(exc).split())
+            why = re.split(r" (?:List the places again|Nothing was renamed)", why)[0]
+            return S.SIGREN_CLOSED_LEFT.format(**words, why=why)
+        except PairError as exc:
+            return S.SIGREN_CLOSED_LEFT.format(**words, why=files_message(exc))
+        done.append(harness)
+        return S.SIGREN_CLOSED_RENAMED.format(**words)
 
     def _show(self, line: str, lines: list[str] | None = None) -> None:
         ready = (

@@ -173,3 +173,81 @@ def test_a_failed_write_is_shown_and_rename_can_be_tried_again(
     )
     assert dialog.rename_button.isEnabled() and not dialog.busy
     dialog.close()
+
+
+def _held_rename(
+    window: MainWindow, fs: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[SignalRenameDialog, _Held]:
+    """W202 open, the list of +BAT made, and Rename held inside the worker's write."""
+    assert window.open_file(fs / "W202.yml")
+    dialog = _dialog(window, fs)
+    assert dialog.list_places() is not None
+    held = _Held(monkeypatch, "write_rename")
+    dialog.rename(wait=False)
+    held.wait_reached()
+    return dialog, held
+
+
+def _old_left(fs: Path) -> list[str]:
+    """The harnesses whose file still holds the old name +BAT as a label word."""
+    left = []
+    for name in ("W202", "W203"):
+        text = (fs / f"{name}.yml").read_text(encoding="utf-8")
+        if "+BAT" in text.replace("+28V_BAT", ""):
+            left.append(name)
+    return left
+
+
+def test_another_harness_opened_while_it_renames_leaves_no_harness_with_the_old_name(
+    window: MainWindow, fs: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CHKH-01: the harness open at the start is renamed in the Workbench at the end; when the
+    person opened another one meanwhile, it was renamed nowhere, and the outcome said it was."""
+    dialog, held = _held_rename(window, fs, monkeypatch)
+    assert window.open_file(fs / "W203.yml")  # the person works on
+    held.go()
+    assert dialog.wait() is True
+    assert _old_left(fs) == []
+    text = dialog.outcome.text()
+    assert text.startswith("Renamed +BAT to +28V_BAT in W202, W203."), text
+    assert S.SIGREN_CLOSED_RENAMED.format(name="W202") in text
+    assert "+BAT" not in window.store.doc.to_yaml().replace("+28V_BAT", "")
+    dialog.close()
+
+
+def test_a_harness_closed_while_it_renames_is_renamed_on_disk(
+    window: MainWindow, fs: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dialog, held = _held_rename(window, fs, monkeypatch)
+    assert window.close_harness()
+    held.go()
+    assert dialog.wait() is True
+    assert _old_left(fs) == []
+    assert (fs / "W202.yml.bak").exists()  # each harness written keeps its .bak
+    assert S.SIGREN_CLOSED_RENAMED.format(name="W202") in dialog.outcome.text()
+    dialog.close()
+
+
+def test_a_closed_harness_that_changed_on_disk_is_named_as_not_renamed(
+    window: MainWindow, fs: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The open harness had a +BAT label more than its file (an edit not saved, discarded at the
+    close): its file is left as it is, and the outcome names it, not as renamed."""
+    path = fs / "W202.yml"
+    dialog, held = _held_rename(window, fs, monkeypatch)
+    assert window.close_harness()
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("+BAT", "VBAT_X", 1), encoding="utf-8")  # changed meanwhile
+    changed = path.read_text(encoding="utf-8")
+    held.go()
+    assert dialog.wait() is True
+    assert path.read_text(encoding="utf-8") == changed  # not written
+    outcome = dialog.outcome.text()
+    assert outcome.startswith("Renamed +BAT to +28V_BAT in W203."), outcome
+    assert (
+        S.SIGREN_CLOSED_LEFT.format(
+            name="W202", old="+BAT", why="W202.yml changed since the list was made."
+        )
+        in outcome
+    ), outcome
+    dialog.close()
