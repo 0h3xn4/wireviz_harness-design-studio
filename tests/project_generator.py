@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Write a big generated project for the timed project test (roadmap R55, R-PERF-03 to 08).
+"""Write a big generated project for the timed project test (roadmap R55, R-PERF-03 to 08;
+R190, R-PERF-13 to 24).
 
 The project is a folder as a person keeps it:
 
@@ -10,7 +11,10 @@ The project is a folder as a person keeps it:
 - one pure WireViz `.yml` file per harness, each with its sidecar `.meta.yaml` (kind EM,
   `implements`, requirement IDs, `mates_device`, `mates_connector`, `interface`). A harness has
   two end connectors and 20 to 200 wires in bundles of up to 20; each wire end has its own pin
-  and each pin a signal name.
+  and each pin a signal name. Pin 1 of every fifth interface carries the one signal `SHARED`
+  (30 harnesses, with the inline pairs), so that a signal rename has many harnesses to change.
+  Each connector and each bundle has a part number (`mpn`, WireViz keys): the connectors
+  `EX-CIRC-<pins>`, the bundles `EX-BUNDLE-<wires>`, so that a part is used in many harnesses.
 - `pairs` inline pairs: two harnesses that build one interface together and mate each other at
   an inline connector (`mates_harness`).
 - `open` interfaces that no harness builds yet (work to do).
@@ -41,6 +45,9 @@ import yaml
 BLOCKS, SUBSYSTEMS, HARNESSES, PAIRS, OPEN = 80, 8, 150, 10, 10
 MIN_WIRES, MAX_WIRES, BUNDLE = 20, 200, 20
 REQS = 40  # requirement IDs REQ-P-001 to REQ-P-040
+SHARED = "BUS_28V_MAIN"  # the signal of pin 1 of every SHARED_EVERY-th interface
+SHARED_EVERY = 5
+MANUFACTURER = "EXAMPLE"
 COLOURS = ("BK", "RD", "OG", "YE", "GN", "BU", "VT", "GY", "WH", "BN")
 DUMP: dict[str, Any] = {"sort_keys": False, "allow_unicode": True, "width": 100}
 NOTE = "EXAMPLE data for the timing of a big project; it is not a design."
@@ -146,6 +153,8 @@ def _connector(name: str, pins: int, signals: list[str]) -> dict[str, Any]:
     return {
         "type": "EXAMPLE circular",
         "subtype": "female",
+        "manufacturer": MANUFACTURER,
+        "mpn": f"EX-CIRC-{pins}",
         "pins": list(range(1, pins + 1)),
         "pinlabels": signals,
     }
@@ -153,8 +162,11 @@ def _connector(name: str, pins: int, signals: list[str]) -> dict[str, Any]:
 
 def harness_yaml(stem: str, k: int, wires: int, left: str, right: str) -> dict[str, Any]:
     """A pure WireViz harness of `wires` wires from the connector `left` to `right`, pin n to
-    pin n, in bundles of up to 20 wires."""
+    pin n, in bundles of up to 20 wires; pin 1 carries `SHARED` on every `SHARED_EVERY`-th
+    interface."""
     signals = [f"S{k + 1}_{n}" for n in range(1, wires + 1)]
+    if k % SHARED_EVERY == 0:
+        signals[0] = SHARED
     cables: dict[str, Any] = {}
     connections: list[Any] = []
     first = 1
@@ -163,6 +175,8 @@ def harness_yaml(stem: str, k: int, wires: int, left: str, right: str) -> dict[s
         name = f"W{c + 1}"
         cables[name] = {
             "category": "bundle",
+            "manufacturer": MANUFACTURER,
+            "mpn": f"EX-BUNDLE-{count}",
             "wirecount": count,
             "colors": [COLOURS[n % len(COLOURS)] for n in range(count)],
             "gauge": "0.5 mm2",
