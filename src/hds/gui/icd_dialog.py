@@ -164,7 +164,8 @@ class IcdDialog(Dialog):
         self.result = None
         self.renamed.setVisible(False)
         doc = self.store.doc
-        line = config_line(self.config_dir(), doc.meta.harness.kind, self.store.path is not None)
+        path = self.store.path
+        line = config_line(self.config_dir(), doc.meta.harness.kind, path is not None, path)
         self.config_line.setText(breakable(line))
         self._update_buttons()
         if self.icd is None:

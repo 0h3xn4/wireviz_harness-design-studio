@@ -916,6 +916,10 @@ IO: dict[str, tuple[str, str]] = {
         "The menus of the window",
         "Help > Find command…: the commands found by name; the one chosen runs",
     ),
+    "hds.gui.library_offer": (
+        "A library folder chosen in Devices or Connector library, the config folder of the project",
+        "One question, then library.folder in library.json of the project (WALK-04)",
+    ),
     "hds.gui.go_to": (
         "The harnesses, block diagram and requirements of the project folder",
         "Edit > Go to…: an item found by name; Enter opens it or shows it on the System tab",

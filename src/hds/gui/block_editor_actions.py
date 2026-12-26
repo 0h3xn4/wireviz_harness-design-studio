@@ -53,7 +53,7 @@ from hds.gui.block_highlight import (
 )
 from hds.gui.block_properties import type_text
 from hds.gui.carry_dialog import MAX_LINES
-from hds.gui.dialogs import MessageBox, TextDialog
+from hds.gui.dialogs import MessageBox, ReportDialog
 from hds.gui.icons import icon
 from hds.gui.import_list_dialog import ask_import
 from hds.gui.theme import current_theme
@@ -750,15 +750,15 @@ class EditorActions(DiagramFileCommands):
             for p, device in ports_not_on_device(self.diagram, library, ports)
         ]
 
-    def show_check(self) -> TextDialog:
+    def show_check(self) -> ReportDialog:
         text = self.check_text()
         if self.check_dialog is None:
             self.tie_button = QPushButton(S.BLK_TIE)
             self.tie_button.setToolTip(S.BLK_TIE_TIP)
             self.tie_button.clicked.connect(lambda: self.tie_by_id())
-            self.check_dialog = TextDialog(S.BLK_CHECK_TITLE, text, self, [self.tie_button])
+            self.check_dialog = ReportDialog(S.BLK_CHECK_TITLE, text, self, [self.tie_button])
         else:
-            self.check_dialog.text.setText(text)
+            self.check_dialog.set_report(text)
         self._show_tie_button()
         self.check_dialog.present()
         return self.check_dialog
@@ -805,6 +805,6 @@ class EditorActions(DiagramFileCommands):
         step.selected = list(self.canvas.selected)
         self.undo_stack.push(step)
         if self.check_dialog is not None and self.check_dialog.isVisible():
-            self.check_dialog.text.setText(self.check_text())
+            self.check_dialog.set_report(self.check_text())
             self._show_tie_button()
         return True

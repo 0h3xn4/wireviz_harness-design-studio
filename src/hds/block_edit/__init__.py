@@ -75,6 +75,7 @@ from hds.block_edit.base import (
 )
 from hds.block_edit.copies import (
     Insertion,
+    add_block_beside,
     add_copies,
     copy_names,
     free_place,
@@ -156,6 +157,7 @@ __all__ = [
     "SPREADS",
     "add_bend",
     "add_block",
+    "add_block_beside",
     "add_copies",
     "add_link",
     "add_linked_block",
