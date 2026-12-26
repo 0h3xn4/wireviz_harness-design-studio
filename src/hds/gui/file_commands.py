@@ -239,6 +239,9 @@ class FileCommands(WindowBase):
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.UNSAVED_TITLE)
         box.setText(S.UNSAVED_TEXT.format(name=self.store.title().rstrip(" *")))
+        steps = self._unsaved_renames()
+        if steps:  # Discard would leave a chain with two names (CHKG-02)
+            box.setInformativeText("\n".join(S.SIGREN_UNSAVED_NOTE.format(step=t) for t in steps))
         box.setStandardButtons(
             QMessageBox.StandardButton.Save
             | QMessageBox.StandardButton.Discard
@@ -252,6 +255,17 @@ class FileCommands(WindowBase):
         if answer == QMessageBox.StandardButton.Discard:
             return "discard"
         return "cancel"
+
+    def _unsaved_renames(self) -> list[str]:
+        """The undo steps not saved yet that renamed a signal in the open harness only, while
+        Rename signal wrote the other harnesses (CHKG-02)."""
+        stack = self.store.undo_stack
+        clean, now = stack.cleanIndex(), stack.index()
+        if clean > now:  # steps undone since the save: Discard keeps the saved, renamed file
+            return []
+        head = S.SIGREN_UNDO_ONLY.split("{old}", 1)[0]
+        texts = [stack.text(i) for i in range(max(clean, 0), now)]
+        return [t for t in texts if t.startswith(head) and " only (" in t]
 
     def ask_waiting_rows(self, n: int) -> bool:
         """True when the person discards the pasted rows that wait in the Wires tab."""
