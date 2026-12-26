@@ -4669,6 +4669,11 @@ SIGREN_TWINS: Final = (
     "Other case in other harnesses, not changed (rename each one by itself if it is the same "
     "signal):"
 )
+# the renamed harnesses whose plan holds results (CHKG-03): their retest says renamed, not changed
+SIGREN_PLANS: Final = (
+    "With a filled-in plan: {names}. Their tests of this signal become renamed (same pins), not "
+    "tests to repeat."
+)
 SIGREN_ALSO: Final = "Named elsewhere, not changed:"
 SIGREN_UNREAD: Final = "Cannot be read, so not renamed (check it by hand):"
 SIGREN_UNDO: Final = "Rename signal {old} to {new}"
