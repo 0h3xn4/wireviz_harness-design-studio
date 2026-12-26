@@ -90,6 +90,11 @@ class ProjectDiffDialog(Dialog):
         self.summary.setMinimumWidth(metrics.averageCharWidth() * LIST_CHARS)
         self.summary.setFixedHeight(metrics.lineSpacing() * LIST_LINES)
         self.summary.setVisible(False)
+        # an empty frameless box right before the list: NVDA left the list out of the dialog
+        # text it reads again when Tab wraps to the folder only after such a box (A11Y-93)
+        gap = QWidget()
+        gap.setObjectName("pdiff_list_gap")
+        self.box.addWidget(gap)
         self.box.addWidget(self.summary)
         self.list_button = QPushButton(S.PDIFF_LIST)
         field_help(self.list_button, S.PDIFF_LIST_HELP)

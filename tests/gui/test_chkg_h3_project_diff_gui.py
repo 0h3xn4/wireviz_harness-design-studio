@@ -98,3 +98,14 @@ def test_the_rename_window_names_the_harnesses_with_a_filled_in_plan(tmp_path: P
     edit_test_sheet(tmp_path / "H1.ods", ["PASS"] * 4)
     lines = plan_lines(plan_rename(tmp_path, "GND", "SIG_GND"))
     assert S.SIGREN_PLANS.format(names="H1") in lines
+
+
+def test_the_change_list_follows_a_frameless_box(window: MainWindow) -> None:
+    """A11Y-93: NVDA read the whole change list as dialog text when Tab wrapped from Close to
+    the folder; a list right after a plain QWidget is left out of it."""
+    dialog = window.show_project_diff()
+    assert isinstance(dialog, ProjectDiffDialog)
+    box = dialog.box
+    widgets = [box.itemAt(i).widget() for i in range(box.count())]
+    before = widgets[widgets.index(dialog.summary) - 1]
+    assert type(before) is QWidget and before.objectName() == "pdiff_list_gap"

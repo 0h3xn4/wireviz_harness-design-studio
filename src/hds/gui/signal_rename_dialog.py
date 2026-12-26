@@ -48,7 +48,7 @@ from hds.gui.a11y import field_help, tab_readable
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, _button_row, note_label
 from hds.gui.theme import mark
-from hds.ods.retest import with_filled_plan
+from hds.ods import with_filled_plan
 from hds.signal_rename import RenameError, RenamePlan, apply_rename, plan_rename, write_rename
 
 PLACES_LINES = 14  # the height of the list, in lines; it scrolls past them
