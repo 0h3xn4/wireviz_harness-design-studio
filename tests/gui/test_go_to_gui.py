@@ -21,6 +21,7 @@ from hds.gui.go_to import (
     CONNECTOR,
     HARNESS,
     LINK,
+    LINK_PINS,
     PART,
     PIN,
     REQUIREMENT,
@@ -75,7 +76,7 @@ def _go(window: MainWindow, qtbot: object, text: str) -> GoToDialog:
 def test_the_list_holds_every_kind_of_item_of_the_project(project: Path) -> None:
     targets = _targets(project)
     kinds = {t.kind for t in targets}
-    assert kinds == {HARNESS, LINK, BLOCK, SUBSYSTEM, CONNECTOR, REQUIREMENT}
+    assert kinds == {HARNESS, LINK, LINK_PINS, BLOCK, SUBSYSTEM, CONNECTOR, REQUIREMENT}
     harnesses = [t.name for t in targets if t.kind == HARNESS]
     assert harnesses == sorted(p.stem for p in project.glob("*.yml"))
     diagram = load_blocks(project / FILE_NAME)
@@ -113,7 +114,7 @@ def test_ctrl_p_opens_go_to_with_no_harness_open(window: MainWindow, project: Pa
     dialog = window.show_go_to()
     assert dialog.folder == project.resolve()
     # every row but the device pins, which come once a word is typed (R155)
-    typed = (PIN, SIGNAL, PART)  # listed once a word is typed (R155, R169, R182)
+    typed = (PIN, SIGNAL, PART, LINK_PINS)  # listed once a word is typed (R155, R169, R182, R202)
     assert (
         dialog.results.topLevelItemCount()
         == len([t for t in dialog.all if t.kind not in typed])

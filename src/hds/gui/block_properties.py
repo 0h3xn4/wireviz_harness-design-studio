@@ -244,6 +244,12 @@ class Properties(QWidget):
         self.if_shield.setToolTip(S.BLK_SHIELD_TIP)
         form.addRow(S.BLK_SHIELD, self.if_shield)
         self.if_form = form
+        # the pins of the link as its harnesses build it (R202): the window Pins of IF-5…
+        self.if_pins = QPushButton(S.BLK_ACTIONS["link_pins"][0])
+        self.if_pins.setObjectName("block_link_pins")
+        self.if_pins.setToolTip(S.BLK_ACTIONS["link_pins"][1])
+        self.if_pins.clicked.connect(lambda: self.editor.show_link_pins())
+        form.addRow(self.if_pins)
         self.new_button = QPushButton(S.BLK_ACTIONS["new_harness"][0])
         self.new_button.setToolTip(S.BLK_ACTIONS["new_harness"][1])
         form.addRow(self.new_button)
@@ -436,6 +442,9 @@ class Properties(QWidget):
             shield = d.types.interface_shield(iface.type)
             self.if_shield.setText(S.BLK_SHIELD_TEXT[shield] if shield else "")
             self.if_form.setRowVisible(self.if_shield, bool(shield))
+            text = S.LINKPINS_BUTTON.format(iid=iface.id)
+            self.if_pins.setText(text)
+            self.if_pins.setAccessibleName(text.rstrip("…"))  # as it reads (CHK-C05)
             self.pages.setCurrentWidget(self.if_page)
 
     def _show_free(self, block: str) -> None:
