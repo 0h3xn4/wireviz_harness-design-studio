@@ -214,7 +214,7 @@ def _covers(stretches: Stretches, lo: float, hi: float) -> bool:
     return False
 
 
-Run = tuple[bool, float, float, float]
+_Run = tuple[bool, float, float, float]
 _UNKNOWN: Any = object()  # an edge of `_Grid.edges` not worked out yet
 _TRACK_CELL = 64.0  # the size of a cell of `_Tracks` and `_Boxes`
 _TRACK_PAD = NEAR + 1.0  # how far `_Tracks.near` looks beside a run (more than NEAR)
@@ -229,14 +229,14 @@ class _Tracks:
     across a run, in the order they were added, so that the sums over them are the sums over
     all runs (the runs left out add nothing)."""
 
-    def __init__(self, runs: Sequence[Run] = ()) -> None:
-        self.runs: list[Run] = []
+    def __init__(self, runs: Sequence[_Run] = ()) -> None:
+        self.runs: list[_Run] = []
         self.cells: dict[tuple[int, int], list[int]] = {}
         self.lanes: dict[tuple[bool, int], list[int]] = {}
         for r in runs:
             self.add(r)
 
-    def add(self, run: Run) -> None:
+    def add(self, run: _Run) -> None:
         k = len(self.runs)
         self.runs.append(run)
         flat, at, lo, hi = run
@@ -245,7 +245,7 @@ class _Tracks:
                 self.cells.setdefault((a, b) if flat else (b, a), []).append(k)
         self.lanes.setdefault((flat, math.floor(at / NEAR)), []).append(k)
 
-    def near(self, run: Run) -> list[Run]:
+    def near(self, run: _Run) -> list[_Run]:
         """The runs that share a cell with `run` widened by `_TRACK_PAD`: every run that lies
         along it nearer than `NEAR` or crosses it, and some more."""
         flat, at, lo, hi = run
@@ -256,7 +256,7 @@ class _Tracks:
                 found.update(cells.get((a, b) if flat else (b, a), ()))
         return [self.runs[k] for k in sorted(found)]
 
-    def on_lane(self, flat: bool, at: float, gap: float) -> list[Run]:
+    def on_lane(self, flat: bool, at: float, gap: float) -> list[_Run]:
         """The runs along `flat` at less than `gap` (at most `NEAR`) from `at`, and some more."""
         found: list[int] = []
         lo, hi = math.floor((at - gap - 1.0) / NEAR), math.floor((at + gap + 1.0) / NEAR)
@@ -271,13 +271,13 @@ class _Boxes:
     def __init__(self, boxes: Sequence[Box]) -> None:
         self.boxes = list(boxes)
         self.cells: dict[tuple[int, int], list[int]] = {}
-        self.counts: dict[Run, int] = {}
+        self.counts: dict[_Run, int] = {}
         for k, b in enumerate(self.boxes):
             for a in _cell_span(b.x, b.x + b.width):
                 for c in _cell_span(b.y, b.y + b.height):
                     self.cells.setdefault((a, c), []).append(k)
 
-    def hidden(self, run: Run) -> int:
+    def hidden(self, run: _Run) -> int:
         """How many of the boxes `run` passes through (`_run_hides`), worked out once a run."""
         count = self.counts.get(run)
         if count is None:
@@ -290,7 +290,7 @@ class _Boxes:
         return count
 
 
-Edge = tuple[float, float, float] | None
+_Edge = tuple[float, float, float] | None
 
 
 class _Lane:
@@ -305,16 +305,16 @@ class _Lane:
         self, hides: Stretches, heads: Stretches, along: Stretches, shared: Stretches
     ) -> None:
         self.hides, self.heads, self.along, self.shared = hides, heads, along, shared
-        self.edges: dict[tuple[float, float], Edge] = {}
+        self.edges: dict[tuple[float, float], _Edge] = {}
 
-    def edge(self, lo: float, hi: float) -> Edge:
+    def edge(self, lo: float, hi: float) -> _Edge:
         """The run from `lo` to `hi` along the lane: None behind a block, else its length, what
         it costs through a frame name and along lines drawn before, and what it costs on the
         track of a line."""
         key = (lo, hi)
         if key in self.edges:
             return self.edges[key]
-        found: Edge = None
+        found: _Edge = None
         if not _covers(self.hides, lo, hi):
             found = (
                 hi - lo,
@@ -336,7 +336,7 @@ class _Grid:
     rows: list[_Lane]
     cols: list[_Lane]
     # the run between two neighbouring nodes, by (turn, the lower node), found once (LAG-01)
-    edges: dict[tuple[int, int, int], Edge] = field(default_factory=dict)
+    edges: dict[tuple[int, int, int], _Edge] = field(default_factory=dict)
 
     def node(self, p: Point) -> tuple[int, int]:
         return self.lanes[0].index(p[0]), self.lanes[1].index(p[1])

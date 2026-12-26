@@ -608,7 +608,7 @@ PROJECT_LIMITS = {
     "System tab": 27.0,
     "System tab again": 5.2,
     "find": 1.0,
-    "open a harness": 1.3,
+    "open a harness": 1.0,
     "move a block": 1.0,
     "change a field": 1.0,
 }
