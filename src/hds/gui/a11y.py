@@ -37,6 +37,7 @@ the description of such a box."""
 
 from __future__ import annotations
 
+import html
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -388,6 +389,14 @@ def plural(n: int, word: str) -> str:
     """ "1 splice", "2 splices": a count read aloud with its noun in the right number
     (A11Y2-07: "1 splices" made a listener doubt the count)."""
     return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def wrapped_tip(widget: QWidget, text: str) -> None:
+    """Give `widget` the tooltip `text` as rich text, which Qt wraps at about 80 letters (a plain
+    tooltip is one line: 880 px at 100 %, VIS8-13), and the same words plain as its description
+    for a screen reader."""
+    widget.setToolTip(f"<qt>{html.escape(text)}</qt>")
+    widget.setAccessibleDescription(text)
 
 
 def text_changed(widget: QWidget, description: bool = False) -> None:

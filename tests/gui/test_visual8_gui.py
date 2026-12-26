@@ -6,7 +6,11 @@ before its fix. The project is the flatsat example (EXAMPLE data).
 - VIS8-01: at the start width the state line of the System tab cut its middle, where the failed
   tests and, with a highlight on, the problem counts are.
 - VIS8-02: on the dark canvas the boundary frame and its subsystem name were drawn in the accent
-  of the light paper, 2.9:1 against the frame fill."""
+  of the light paper, 2.9:1 against the frame fill.
+- VIS8-03: Pins of a device cut a far end after a splice ("via SP1, JTAG-…") while Notes had room.
+- VIS8-04: the scope note did not mark the words to type ("type any J1").
+- VIS8-12: in Go to, pin rows and connector rows had the same icon.
+- VIS8-13: the tooltips of Export… (Pins) and Make writable were single lines of 820 to 880 px."""
 
 from __future__ import annotations
 
@@ -17,15 +21,19 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import pytest
+from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 from hds.adapter import load_harness
 from hds.block_outputs import FRAME_FILLS, MARK, item_key
 from hds.gui import strings as S
-from hds.gui.block_editor import BlockEditor
 from hds.gui.block_canvas_items import TextItem, screen
+from hds.gui.block_editor import BlockEditor
 from hds.gui.block_highlight import BOUNDARY, NOT_BUILT, Highlight
+from hds.gui.device_pins_window import FAR_END
+from hds.gui.go_to import CONNECTOR, KIND_ICONS, PIN
+from hds.gui.icons import ICONS
 from hds.gui.theme import apply_theme
 from hds.ods import write_plan
 
@@ -136,3 +144,61 @@ def test_the_boundary_name_reads_on_the_frame_fill_in_both_themes(
         assert screen(MARK).name() == (MARK if mode == "light" else "#4c8dff")
     finally:
         apply_theme(qapp, "light")
+
+
+# ---- VIS8-03, VIS8-04, VIS8-12, VIS8-13 --------------------------------------------------------
+def test_pins_of_a_device_shows_a_far_end_after_a_splice_whole(fs: Path, qtbot: object) -> None:
+    editor = _editor(fs, qtbot, 1366)
+    win = editor.show_device_pins("OBC")
+    assert win is not None
+    win.resize(1040, 520)  # the window at 100 % on a laptop screen
+    QApplication.processEvents()
+    QApplication.processEvents()
+    lst = win.list
+    row = next(
+        lst.topLevelItem(i)
+        for i in range(lst.topLevelItemCount())
+        if lst.topLevelItem(i).text(0) == "DBG" and lst.topLevelItem(i).text(1) == "8"  # type: ignore[union-attr]
+    )
+    assert row is not None
+    text = row.text(FAR_END)
+    assert text.count("via SP1") == 3
+    width = lst.columnWidth(FAR_END)
+    assert width > lst.columnWidth(lst.columnCount() - 1)  # Far end has the room, not Notes
+    flags = int(Qt.TextFlag.TextWordWrap)
+    need = lst.fontMetrics().boundingRect(QRect(0, 0, width - 12, 10_000), flags, text).height()
+    assert lst.visualItemRect(row).height() >= need  # wrapped whole, not cut with "…"
+
+
+def test_the_scope_note_marks_the_words_to_type() -> None:
+    note = S.DEVPINS_SCOPED.format(connector="J1", n=3, m=2)
+    assert "\u201cany J1\u201d" in note, note
+
+
+def test_go_to_gives_pins_an_icon_of_their_own() -> None:
+    assert KIND_ICONS[PIN] != KIND_ICONS[CONNECTOR]
+    assert KIND_ICONS[PIN] in ICONS
+    assert len(set(KIND_ICONS.values())) == len(KIND_ICONS)  # no two kinds share one
+
+
+def test_the_long_new_tooltips_wrap(fs: Path, qtbot: object) -> None:
+    editor = _editor(fs, qtbot, 1366)
+    win = editor.show_device_pins("OBC")
+    assert win is not None
+    buttons = [(win.export_button, S.DEVPINS_EXPORT_TIP)]
+    (fs / "system.blocks.yaml").chmod(0o444)
+    try:
+        other = _editor(fs, qtbot, 1366)
+        assert other.edit_anyway_button.text() == S.SYS_MAKE_WRITABLE
+        tip = S.SYS_MAKE_WRITABLE_TIP.format(name="system.blocks.yaml")
+        buttons.append((other.edit_anyway_button, tip))
+        for button, words in buttons:
+            tip = button.toolTip()
+            assert tip.startswith("<qt>"), tip  # rich text, which Qt wraps
+            shown = QLabel(tip)  # as Qt lays out a rich tooltip
+            shown.setWordWrap(True)
+            chars = shown.fontMetrics().averageCharWidth()
+            assert shown.sizeHint().width() <= 90 * chars, shown.sizeHint()
+            assert button.accessibleDescription() == words  # plain for a screen reader
+    finally:
+        (fs / "system.blocks.yaml").chmod(0o644)

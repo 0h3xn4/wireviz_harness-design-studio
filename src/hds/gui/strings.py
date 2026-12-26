@@ -4004,7 +4004,7 @@ DEVPINS_NONE: Final = "No pin holds all of the words. Clear the filter to see ev
 # R175 CHKF-14: a filter that is a connector name of the device lists that connector only
 DEVPINS_SCOPED: Final = (
     "Only the pins of {connector} ({n} rows). {m} more rows name {connector} elsewhere, for "
-    "example at the far end: type any {connector} to list them too."
+    "example at the far end: type \u201cany {connector}\u201d to list them too."
 )
 DEVPINS_ANY: Final = "any"  # the first word of a filter that looks in every column
 DEVPINS_NO_HARNESS: Final = (

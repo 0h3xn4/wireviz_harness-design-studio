@@ -21,7 +21,17 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QEvent,
+    QModelIndex,
+    QObject,
+    QPersistentModelIndex,
+    QRect,
+    QSize,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import QHideEvent, QKeyEvent
 from PySide6.QtWidgets import (
     QDialogButtonBox,
@@ -29,6 +39,8 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLineEdit,
     QPushButton,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QTreeWidget,
     QTreeWidgetItem,
     QWidget,
@@ -42,13 +54,33 @@ from hds.device_pins import (
     write_device_pins,
 )
 from hds.gui import strings as S
-from hds.gui.a11y import announce
+from hds.gui.a11y import announce, wrapped_tip
 from hds.gui.dialogs import Dialog, note_label
+
+
+class WrapDelegate(QStyledItemDelegate):
+    """The cells of one column of a tree, as tall as their text wrapped at the column width: a
+    `QTreeView` asks a delegate for the height of a row with no width (VIS8-03)."""
+
+    def __init__(self, tree: QTreeWidget) -> None:
+        super().__init__(tree)
+        self.tree = tree
+
+    def sizeHint(
+        self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex
+    ) -> QSize:
+        opt = QStyleOptionViewItem(option)
+        opt.rect = QRect(0, 0, self.tree.columnWidth(index.column()), ROW_ROOM)
+        return super().sizeHint(opt, index)
+
 
 #: reads the rows of a device and the line above them (`hds.device_pins.device_pins_summary`)
 Reader = Callable[[str], tuple[list[DevicePin], str]]
 _ROW = Qt.ItemDataRole.UserRole
 WATCH_MS = 2000  # how often an open window looks whether a harness changed (CHK-02)
+FAR_END = 5  # the column of the far end: the longest (via a splice), it takes the free room
+COLUMN_CHARS = 32  # every other column is fitted to its contents up to this many letters
+ROW_ROOM = 10_000  # the height a wrapped cell may take when its height is asked
 #: the file type picked in the save dialog -> the suffix added to a name typed without one
 FILTER_SUFFIXES = dict(zip(S.DEVPINS_EXPORT_FILTER.split(";;"), EXPORT_SUFFIXES, strict=True))
 
@@ -106,11 +138,24 @@ class DevicePinsWindow(Dialog):
         self.list.setColumnCount(len(S.DEVPINS_COLUMNS))
         self.list.setHeaderLabels(list(S.DEVPINS_COLUMNS))
         self.list.setRootIsDecorated(False)
-        self.list.setUniformRowHeights(True)
+        # a long far end (three ends via a splice) wraps onto a second line instead of ending
+        # in "…" (VIS8-03): the rows are as tall as their text
+        self.list.setWordWrap(True)
+        self.list.setUniformRowHeights(False)
+        self.list.setItemDelegateForColumn(FAR_END, WrapDelegate(self.list))
         self.list.setAlternatingRowColors(True)
         header = self.list.header()
-        header.setStretchLastSection(True)
+        # Far end takes the free room, not Notes: a far end after a splice was cut while Notes
+        # ("free") had room to spare (VIS8-03)
+        header.setStretchLastSection(False)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        header.setSectionResizeMode(FAR_END, QHeaderView.ResizeMode.Stretch)
+        # the heights of the wrapped rows follow the width of their column
+        self.relayout = QTimer(self)
+        self.relayout.setSingleShot(True)
+        self.relayout.setInterval(0)
+        self.relayout.timeout.connect(self.list.doItemsLayout)
+        header.sectionResized.connect(lambda *_: self.relayout.start())
         self.box.addWidget(self.list, 1)
         self.note = note_label()
         self.note.setObjectName("device_pins_note")
@@ -123,9 +168,8 @@ class DevicePinsWindow(Dialog):
         self.export_button = QPushButton(S.DEVPINS_EXPORT)
         self.export_button.setObjectName("device_pins_export")
         self.export_button.setAutoDefault(False)
-        self.export_button.setToolTip(S.DEVPINS_EXPORT_TIP)
+        wrapped_tip(self.export_button, S.DEVPINS_EXPORT_TIP)  # VIS8-13
         self.export_button.setAccessibleName(S.DEVPINS_EXPORT.rstrip("…"))  # as it reads
-        self.export_button.setAccessibleDescription(S.DEVPINS_EXPORT_TIP)
         buttons.addButton(self.export_button, QDialogButtonBox.ButtonRole.ActionRole)
         self.export_button.clicked.connect(lambda: self.export())
         buttons.rejected.connect(self.close)
@@ -208,9 +252,11 @@ class DevicePinsWindow(Dialog):
         if current is not None:
             self.list.setCurrentItem(current)
             self.list.scrollToItem(current)
-        for column in range(self.list.columnCount() - 1):
-            self.list.resizeColumnToContents(column)
-            self.list.setColumnWidth(column, min(self.list.columnWidth(column), self.width() // 3))
+        cap = self.list.fontMetrics().averageCharWidth() * COLUMN_CHARS
+        for column in range(self.list.columnCount()):
+            if column != FAR_END:
+                self.list.resizeColumnToContents(column)
+                self.list.setColumnWidth(column, min(self.list.columnWidth(column), cap))
         self.note.setText((self._scope_note(found) or S.DEVPINS_HINT) if found else S.DEVPINS_NONE)
         self._update_open()
         self.export_button.setEnabled(bool(found))
