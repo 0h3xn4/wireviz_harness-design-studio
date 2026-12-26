@@ -46,9 +46,9 @@ def test_a_pin_key_written_as_number_and_as_text_is_refused() -> None:
     with pytest.raises(MetaError) as exc:
         meta_from_text(Path("h.meta.yaml"), text)
     assert str(exc.value) == (
-        "h.meta.yaml, line 5, column 5: pins.J1.1: the pin 1 is written twice in pins.J1 (the "
-        'keys are text, so 1 and "1" name the same pin). Keep one of the two keys and put all '
-        "fields of the pin under it."
+        "h.meta.yaml, line 5, column 5: pins.J1.1: the pin 1 is written twice in pins.J1 (as 1 "
+        'on line 3 and as "1"; the keys are text, so both name the pin 1). Keep one of the two '
+        "keys and put all fields of the pin under it."
     )
 
 

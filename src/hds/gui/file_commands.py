@@ -8,6 +8,7 @@ folder of the open harness and its parts (a layer of `hds.gui.main_window.MainWi
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -56,6 +57,9 @@ from hds.meta import MetaError, meta_path_for
 from hds.signal_names import BUILT_IN, Naming, naming_of
 from hds.vocabulary import SHIPPED
 from hds.yaml_writer import DocError, HarnessDoc
+
+if TYPE_CHECKING:
+    from hds.gui.commands import DocStore
 
 FILE_FILTER = S.FILE_FILTER
 
@@ -689,12 +693,10 @@ class FileCommands(WindowBase):
             return False
         if self.store.path is None or self.store.read_only:
             return self.save_as()
-        path = self.store.path
-        if self.store.replaced == path and self.store.is_saved and not self.store.disk_changed():
-            # HF8-01: right after a Save as over another harness, the reflex Ctrl+S with no
-            # change would write the backup of the replaced file over with this one
-            bak = path.with_name(path.name + ".bak").name
-            self.show_message(S.NOTHING_TO_SAVE_BAK.format(name=path.name, bak=bak))
+        path, store = self.store.path, self.store
+        if store.is_saved and not store.carry and not store.disk_changed():  # UPG-02, HF8-01
+            held = self.inspector.held_refusals()
+            self.show_message(nothing_to_save(path, store, self.wires.waiting_rows(), held))
             return True
         return self._save_to(path)
 
@@ -966,3 +968,20 @@ class FileCommands(WindowBase):
             self.inspector.rebuild()
         self.add_connector_parts()
         return len(self.parts)
+
+
+def nothing_to_save(path: Path, store: DocStore, waiting: int, held: Sequence[str]) -> str:
+    """The status line of a Save that writes nothing: no change since the file was read or
+    written. Such a save wrote the file again in the layout of the Workbench (its sets, block
+    style, no inline comments), so Git showed a file that nobody changed (UPG-02); right after
+    a Save as over another harness, it wrote the backup of the replaced file over (HF8-01). The
+    line names what a Save names too: pasted wire rows that wait in the Wires tab and a refused
+    Inspector value (HF9-13)."""
+    if store.replaced == path:
+        bak = path.with_name(path.name + ".bak").name
+        text = S.NOTHING_TO_SAVE_BAK.format(name=path.name, bak=bak)
+    else:
+        text = S.NOTHING_TO_SAVE.format(name=path.name)
+    if waiting:
+        text += " " + S.ROWS_STILL_WAIT.format(n=waiting)
+    return " ".join([text, *held])

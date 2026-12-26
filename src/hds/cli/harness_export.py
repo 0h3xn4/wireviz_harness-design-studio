@@ -157,6 +157,30 @@ def _wrote(path: Path, result: Any) -> str:
 CARRIES = "the export carries them over into the new plan"  # HF7-04
 
 
+def _refused_hints(done: Sequence[Any], folder: Path) -> None:
+    """`export --project`: what to do when an output changed after the last export stopped a
+    harness; a filled-in plan names the retest list too (UPG-06)."""
+    if any(d.result is not None and d.result.refused for d in done):
+        _err(
+            f"{PROG} export: export again with --force to replace the changed file(s); a plan "
+            "that people filled in is then kept as <stem>.results-<date>.ods. Save a copy of any "
+            "other changed file first."
+        )
+    if any(d.result is not None and f"{d.result.stem}.ods" in d.result.refused for d in done):
+        _err(_retest_hint(folder))
+
+
+def _retest_hint(folder: Path) -> str:
+    """UPG-06: a filled-in plan stops `export --project` (also after an update alone, which makes
+    every output stale): the person should see which tests to repeat before `--force` hands out
+    blank plans (R180)."""
+    return (
+        f"{PROG} export: `{PROG} plan --retest --project {folder}` lists the tests to repeat in "
+        "each harness (new, changed and gone), before or after the export; after an update of "
+        "the program alone it lists none."
+    )
+
+
 def _project_check(listing: Any) -> int:
     """`export --project DIR --check`: the list only; code 1 when a harness needs an export or
     cannot be read. The harnesses that cannot be read are named apart from those that need an
@@ -182,6 +206,8 @@ def _project_check(listing: Any) -> int:
         parts.append(f"{len(unreadable)} cannot be read: {', '.join(unreadable)}")
     current = n - len(need) - len(unreadable)
     _out("; ".join(parts) + f". {current} of {n} are current{listing.unmoved_note()}.")
+    if any(i.needed and i.filled and i.guarded for i in listing.items):
+        _out(_retest_hint(listing.folder))
     return FAIL
 
 
@@ -231,12 +257,7 @@ def export_project(args: argparse.Namespace) -> int:
             for line in d.result.warnings:
                 _err(f"  {line}")
     _out(listing.summary(done))
-    if any(d.result is not None and d.result.refused for d in done):
-        _err(
-            f"{PROG} export: export again with --force to replace the changed file(s); a plan "
-            "that people filled in is then kept as <stem>.results-<date>.ods. Save a copy of any "
-            "other changed file first."
-        )
+    _refused_hints(done, listing.folder)
     bad = any(d.failed for d in done)
     if args.strict and any(d.open_errors for d in done):
         _err("design rules: open errors (--strict: code 1)")

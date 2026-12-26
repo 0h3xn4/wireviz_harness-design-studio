@@ -4463,6 +4463,14 @@ SAVED_REPLACED_BAK: Final = " The file it replaced is kept as {bak} until a chan
 NOTHING_TO_SAVE_BAK: Final = (
     "Nothing to save: {name} is as you saved it. {bak} still holds the file it replaced."
 )
+# ---- UPG-02: a Save with no change writes nothing (R-UPG-04) ------------------------------------
+NOTHING_TO_SAVE: Final = (
+    "Nothing to save: {name} has no change since it was opened or saved, so the file is not "
+    "written again."
+)
+ROWS_STILL_WAIT: Final = (
+    "{n} pasted wire rows are not in the file: they wait in the Wires tab. Correct or delete them."
+)
 
 # ---- HF8-07: the sidecar changed on disk (R-HFF-41) --------------------------------------------
 CHANGED_BOTH: Final = "{name} and {meta}"
