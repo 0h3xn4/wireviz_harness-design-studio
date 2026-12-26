@@ -5,6 +5,10 @@ its entries and its JSON schema."""
 
 from __future__ import annotations
 
+import contextlib
+import os
+from collections.abc import Iterator
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -130,20 +134,50 @@ def library_folder(directory: Path | None) -> Path | None:
 LIBRARY_ENTRY_SUFFIXES = (".yml", ".yaml")
 
 
+# The listings of library folders made within `listing_once`, by the folder as given.
+_ONCE: ContextVar[dict[Path, list[Path]] | None] = ContextVar(
+    "hds_library_listing_once", default=None
+)
+
+
+@contextlib.contextmanager
+def listing_once() -> Iterator[None]:
+    """Within it, `library_entry_files` lists each folder once and gives the same list to the
+    next caller (a check of every box connector of every harness asks for the same library
+    folder each time, LAG-05). A nested use keeps the listings of the outer one; they are
+    dropped at its end, so a file added afterwards is seen by the next check. Only the thread
+    that entered it lists this way."""
+    token = _ONCE.set({}) if _ONCE.get() is None else None
+    try:
+        yield
+    finally:
+        if token is not None:
+            _ONCE.reset(token)
+
+
 def library_entry_files(folder: Path) -> list[Path]:
     """The entry files of the library `folder` in the order of `hds.library.entry_files`: sorted
-    by name without case (no sidecars, no hidden files)."""
-    return sorted(
-        (
-            p
-            for p in Path(folder).iterdir()
-            if p.is_file()
-            and p.suffix.lower() in LIBRARY_ENTRY_SUFFIXES
-            and not p.name.startswith(".")
-            and not p.name.lower().endswith(".meta.yaml")
-        ),
-        key=lambda p: (p.name.casefold(), p.name),
-    )
+    by name without case (no sidecars, no hidden files). The names are looked at before the kind
+    of each entry, and the kind comes with the listing (`os.scandir`): a folder of a few hundred
+    devices is not asked for each file once more (LAG-05, a file check is slow under a virus
+    scanner)."""
+    folder = Path(folder)
+    once = _ONCE.get()
+    if once is not None and folder in once:
+        return list(once[folder])
+    with os.scandir(folder) as entries:
+        names = [
+            e.name
+            for e in entries
+            if Path(e.name).suffix.lower() in LIBRARY_ENTRY_SUFFIXES
+            and not e.name.startswith(".")
+            and not e.name.lower().endswith(".meta.yaml")
+            and e.is_file()
+        ]
+    files = [folder / n for n in sorted(names, key=lambda n: (n.casefold(), n))]
+    if once is not None:
+        once[folder] = list(files)
+    return files
 
 
 def library_entry_candidates(folder: Path, name: str) -> list[Path]:
