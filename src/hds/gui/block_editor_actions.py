@@ -98,6 +98,7 @@ ICONS = {
     "add_facility": "connector",
     "add_subsystem": "frame",
     "device_pins": "device-pins",
+    "link_pins": "link-pins",
     "copies": "redundant",
     "redundant_pair": "redundant-pair",
     "unpair": "unpair",
@@ -219,6 +220,7 @@ class EditorActions(DiagramFileCommands):
         a("unfold_all", lambda: self.unfold_all())
         a("add_port", lambda: self.add_port()).setEnabled(False)  # one block selected: on
         a("device_pins", lambda: self.show_device_pins()).setEnabled(False)  # one block (R155)
+        a("link_pins", lambda: self.show_link_pins()).setEnabled(False)  # one link (R202)
         # the port of a right click, else one of the selected block (asked): HF8-14
         a("edit_port", lambda: self.edit_chosen_port()).setEnabled(False)  # a block with ports
         a("remove_port", lambda: self.remove_chosen_port()).setEnabled(False)
@@ -355,7 +357,7 @@ class EditorActions(DiagramFileCommands):
     PORT_MENU: tuple[str, ...] = ("add_port", "edit_port", "remove_port", "device_pins")
 
     #: the Link submenu of the Diagram menu: what acts on the selected links (HF8-14)
-    LINK_MENU: tuple[str, ...] = ("straighten", "redundant_pair", "unpair")
+    LINK_MENU: tuple[str, ...] = ("link_pins", "straighten", "redundant_pair", "unpair")
 
     #: the Align submenu (None: a line between groups)
     ALIGN_MENU: tuple[str | None, ...] = (

@@ -78,6 +78,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # block diagram check name them from the YAML nodes of a file
     ("yaml words", ("hds.yaml_words",)),
     ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
+    # the time limit on each Graphviz dot call of WireViz (R200): the adapter, the export and the
+    # Preview put it in place before WireViz draws
+    ("dot limit", ("hds.dot_limit",)),
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
     # the pigtail colour codes by pin (R94): the rules, the plan, the wire list and the Workbench
@@ -160,6 +163,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the links across the boundary of a subsystem (R170): the diagram and, for Built by, the
     # check of the harnesses above; the highlight and the report read it
     ("boundary", ("hds.block_boundary",)),
+    # the pins of one link as its harnesses build it (R202): the check of the harnesses above and
+    # the box pins of the interfaces; the window Pins of IF-5… and `wires --link` read it
+    ("link pins", ("hds.link_pins",)),
     # the items that a highlight keeps as they are (R57): the System tab and the picture of a
     # highlight (R140); the links not built yet come from the check of the harnesses above
     ("highlight", ("hds.block_highlight",)),
@@ -331,6 +337,11 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram, a subsystem, the harnesses of its folder checked against the diagram",
         "The links with one block inside the subsystem and one outside, with who builds them "
         "(the ICD between the teams, R170): text, `.csv`, `.ods`, JSON",
+    ),
+    "hds.link_pins": (
+        "The block diagram, the harnesses of its folder checked against it, a link id",
+        "Per model, each pair of box pins that the link's harnesses join (signal, line, harness, "
+        "wire) and the lines no wire carries (Pins of IF-5…): TSV, CSV, `.ods`, JSON",
     ),
     "hds.block_highlight": (
         "The block diagram, a highlight (`blocks export --highlight WHAT` or the Highlight "
@@ -599,6 +610,10 @@ IO: dict[str, tuple[str, str]] = {
         "The examples (package data), a folder",
         "The list of the examples; a copy of one with its sidecar and config folder",
     ),
+    "hds.dot_limit": (
+        "A Graphviz `dot` call of WireViz (through the `graphviz` package)",
+        "Its result within the time limit; else the `dot` process ended and `DotStopped`",
+    ),
     "hds.git_author": ("The `.git` files of a folder", "The author name of the last commit"),
     "hds.git_show": (
         "A Git revision and a path; a file",
@@ -776,6 +791,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.device_pins_window": (
         "The pins of a device (`hds.device_pins`), read again when it shows",
         "Pins of OBC…: a filtered list; Enter opens the harness with the wire selected",
+    ),
+    "hds.gui.link_pins_window": (
+        "The pins of a link (`hds.link_pins`), read again when it shows",
+        "Pins of IF-5…: per model, a filtered list; Enter opens the harness with the wire selected",
     ),
     "hds.gui.device_window": (
         "A connector library folder, `config/library.json`, a device table (CSV, `.ods`), a KiCad "

@@ -696,6 +696,18 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M11 12h10",
         "m18 9 3 3-3 3",
     ),
+    # the pins of one link (Pins of IF-5…, R202): two connector faces with two pins each, a
+    # wire from each pin to the pin across
+    "link-pins": (
+        "M2 5h6v14H2z",
+        "M16 5h6v14h-6z",
+        "M5 9h.01",
+        "M5 15h.01",
+        "M19 9h.01",
+        "M19 15h.01",
+        "M8 9h8",
+        "M8 15h8",
+    ),
     "arrange": (
         "M2 4h5v6H2z",
         "M2 14h5v6H2z",

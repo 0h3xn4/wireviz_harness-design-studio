@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
+from hds import dot_limit
 from hds.config import Config, load_config
 from hds.meta import (
     AccessoryMeta,
@@ -47,6 +48,15 @@ if TYPE_CHECKING:
 
 class HarnessError(ValueError):
     """WireViz refused the file. The message is WireViz's own reason."""
+
+
+class RenderStopped(HarnessError):
+    """Graphviz `dot` did not finish a picture of `name` within its time limit and was stopped
+    (`hds.dot_limit`, R200); `tries`: how many times it was tried."""
+
+    def __init__(self, name: str, stopped: dot_limit.DotStopped, tries: int = 1) -> None:
+        self.name, self.stopped, self.tries = name, stopped, tries
+        super().__init__(dot_limit.stopped_text(name, stopped, tries))
 
 
 # The pin keys of a connector in the harness files of a team's own WireViz tool (`hds.tool_import`).
@@ -170,13 +180,17 @@ def drawing_png(data: dict[str, Any], base_dir: Path) -> tuple[bytes, str]:
     """The drawing of the WireViz `data` as WireViz makes it (`wireviz.parse()`, Graphviz
     `dot`; no file is written): the PNG and the Graphviz source of the graph. `base_dir` resolves
     the image paths. What WireViz prints is dropped (the export reports it). For the size of the
-    printed drawing (`hds.print_sheet.drawing_size`, R104 TPL-17). Raises HarnessError."""
+    printed drawing (`hds.print_sheet.drawing_size`, R104 TPL-17). Raises HarnessError
+    (`RenderStopped` when `dot` did not finish in its time limit)."""
     check_expanded_size(data)
+    dot_limit.install()  # a dot that never answers is stopped (R200)
     try:
         with redirect_stdout(io.StringIO()):
             png, harness = wireviz.parse(
                 copy.deepcopy(data), return_types=("png", "harness"), image_paths=[base_dir]
             )
+    except dot_limit.DotStopped as exc:
+        raise RenderStopped("the harness", exc) from exc
     except Exception as exc:  # WireViz and Graphviz raise plain exceptions
         raise HarnessError(f"WireViz cannot draw the harness: {exc or type(exc).__name__}") from exc
     return png, harness.graph.source

@@ -3,8 +3,9 @@
 """The ports of a block on the System tab: the connectors of its library device, added,
 edited and removed (a new library and a new device when the block has none), each one undo step
 that writes the device files back, the free pins of each of them over the harnesses of the
-folder for the side panel (R154), and the window Pins of OBC… with every pin of the device and
-where it goes (R155); a rename of a block, a subsystem or a link and the sidecars that follow it,
+folder for the side panel (R154), the window Pins of OBC… with every pin of the device and
+where it goes (R155) and the window Pins of IF-5… with the pins of one link as its harnesses
+build it (R202); a rename of a block, a subsystem or a link and the sidecars that follow it,
 Add copies… (R38) and Insert subsystem… (R39), each one undo step (moved from CanvasCommands by
 R183) (a layer of `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`)."""
 
@@ -25,6 +26,7 @@ from hds.block_outputs import item_key
 from hds.block_ports import Port, port_of
 from hds.block_verify import same_name, short, verify
 from hds.blocks import BlocksError, Diagram, Interface, load_blocks
+from hds.connection_list import ProjectError
 from hds.device_pins import DevicePin, ProjectPins, ProjectPinsCache, device_pins_summary
 from hds.free_pins import FreePins, FreePinsCache
 from hds.gui import strings as S
@@ -35,6 +37,7 @@ from hds.gui.block_harness_commands import HarnessCommands
 from hds.gui.carry_dialog import files_text
 from hds.gui.device_pins_window import DevicePinsWindow
 from hds.gui.dialogs import MessageBox
+from hds.gui.link_pins_window import LinkPinsWindow
 from hds.library import (
     LibraryError,
     add_device_port,
@@ -45,6 +48,7 @@ from hds.library import (
     restore,
     snapshot,
 )
+from hds.link_pins import LinkPins, link_pins
 
 
 def device_name(block: str) -> str:
@@ -62,15 +66,70 @@ class PortCommands(HarnessCommands):
     _free: FreePinsCache  # the free pins of the box connectors (R154), read when shown
     _pins: ProjectPinsCache  # the pins of every device of the folder (R155), read when shown
     pins_window: DevicePinsWindow | None  # Pins of OBC… (R155): made the first time
+    link_window: LinkPinsWindow | None  # Pins of IF-5… (R202): made the first time
+    # the pins of the last link read, by (diagram, harness files, id): the window asks often
+    _link_read: tuple[tuple[object, ...], LinkPins | None, str] | None
 
     def _selection(self) -> None:
-        """Pins of device… acts on one selected block and names it (R155)."""
+        """Pins of device… acts on one selected block and names it (R155), Pins of link… on
+        one selected link (R202)."""
         block = self.selected_block()
         act = self.actions_["device_pins"]
         act.setEnabled(block is not None)
         text = S.BLK_DEVICE_PINS_BUTTON.format(device=block) if block else None
         act.setText(text or S.BLK_ACTIONS["device_pins"][0])
+        link = self.selected_link()
+        act = self.actions_["link_pins"]
+        act.setEnabled(link is not None)
+        text = S.LINKPINS_BUTTON.format(iid=link) if link else None
+        act.setText(text or S.BLK_ACTIONS["link_pins"][0])
         super()._selection()
+
+    def selected_link(self) -> str | None:
+        """The link when exactly one link and nothing else is selected (None: else)."""
+        links = self.selected_interfaces()
+        return links[0] if len(links) == 1 and len(self.canvas.selected) == 1 else None
+
+    def link_pins_of(self, iid: str) -> tuple[LinkPins | None, str]:
+        """The pins of the link `iid` as the harnesses of the folder build it and the line
+        above them (`hds.link_pins`); None and why while a harness cannot be read, the diagram
+        has errors or holds no such link."""
+        self.read_harnesses()
+        if self.views_error is not None:
+            return None, S.LINKPINS_UNREADABLE.format(iid=iid, error=self.views_error)
+        key = (self.diagram, self._views_key, iid)
+        if self._link_read is not None and self._link_read[0] == key:
+            return self._link_read[1], self._link_read[2]
+        if self._errors():
+            return None, S.LINKPINS_NOT_CHECKED.format(iid=iid)
+        # checked here, not taken from the status: that follows a saved harness only when the
+        # System tab shows again, and the window must never show an old pin
+        views = self.views or []
+        try:
+            pins: LinkPins | None = link_pins(self.diagram, verify(self.diagram, views), views, iid)
+        except ProjectError as exc:
+            pins, head = None, str(exc)
+        else:
+            head = pins.summary() if pins is not None else ""
+        self._link_read = (key, pins, head)
+        return pins, head
+
+    def show_link_pins(self, iid: str | None = None) -> LinkPinsWindow | None:
+        """Pins of IF-5…: the window of the pins of the link `iid` (the selected link when
+        None) as the harnesses build it (R202). None when no link is given or selected."""
+        iid = iid or self.selected_link()
+        if iid is None:
+            self.message.emit(S.LINKPINS_SELECT_LINK)
+            return None
+        if self.link_window is None:
+            self.link_window = LinkPinsWindow(self.link_pins_of, self)
+            self.link_window.open_requested.connect(
+                lambda name, items: self.show_in_harness_requested.emit(self.folder / name, items)
+            )
+        self.link_window.folder = self.folder  # where Export… starts
+        self.link_window.show_link(iid)
+        self.link_window.present()
+        return self.link_window
 
     def project_pins(self) -> ProjectPins | None:
         """The pins of every device over all harnesses of the folder (`hds.device_pins`); None

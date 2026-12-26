@@ -29,7 +29,8 @@ nothing outside the folder is read):
   item selected (the harness alone for a row that names no item);
 - the block diagram (`system.blocks.yaml`): its links by id, name, type and end blocks (and the
   harnesses that build them), its blocks by name, type, subsystem and library device, its
-  subsystems by name;
+  subsystems by name; and, once a word is typed, one row **Pins of IF-5** per link (R202):
+  Enter selects the link on the System tab and opens **Pins of IF-5…**;
 - the requirement IDs: one row for each item that names one (a block, a link, a harness, a
   connector or a wire, as the trace matrix lists them), and one row `not traced` for each ID of
   `config/requirements.csv` that no item names (`not traced in the files that can be read` when
@@ -82,18 +83,22 @@ CONNECTOR = "connector"
 PIN = "pin"  # a pin of a device (R155)
 SIGNAL = "signal"  # a wire that carries a signal (R169)
 PART = "part"  # an item of a harness that holds a part (R182)
+LINK_PINS = "link_pins"  # the pins of a link (R202)
 REQUIREMENT = "requirement"
 #: the order of the kinds in the list when the rows rank the same
-KINDS = (HARNESS, LINK, BLOCK, SUBSYSTEM, CONNECTOR, PIN, SIGNAL, PART, REQUIREMENT)
+KINDS = (HARNESS, LINK, LINK_PINS, BLOCK, SUBSYSTEM, CONNECTOR, PIN, SIGNAL, PART, REQUIREMENT)
 #: the order on the System tab: the items of the diagram before the harnesses, so that Enter on
 #: the first row stays on the tab (HF5-24)
-DIAGRAM_KINDS = (LINK, BLOCK, SUBSYSTEM, HARNESS, CONNECTOR, PIN, SIGNAL, PART, REQUIREMENT)
+DIAGRAM_KINDS = (
+    LINK, LINK_PINS, BLOCK, SUBSYSTEM, HARNESS, CONNECTOR, PIN, SIGNAL, PART, REQUIREMENT,
+)  # fmt: skip
 #: the kinds that come once a word is typed: hundreds of them would push the requirements out of
-#: the list that shows when the window opens (R155, R169, R182)
-TYPED_KINDS = (PIN, SIGNAL, PART)
+#: the list that shows when the window opens (R155, R169, R182); a second row per link (R202)
+TYPED_KINDS = (PIN, SIGNAL, PART, LINK_PINS)
 KIND_ICONS = {
     HARNESS: "harness",
     LINK: "link",
+    LINK_PINS: "link-pins",  # as Pins of link…
     BLOCK: "blocks",
     SUBSYSTEM: "frame",
     CONNECTOR: "connector",
@@ -119,6 +124,7 @@ class Target:
     keys: tuple[str, ...] = ()  # the items of the block diagram to show (`block:OBC`)
     items: tuple[str, ...] = ()  # the items to select in the harness (`conn:J1`)
     pin: tuple[str, ...] = ()  # a device pin (R155): device, box connector, pin
+    link: str = ""  # the link whose Pins of IF-5… Enter opens (R202)
     said: str = ""  # what is said when the row was gone to (a signal row, A11Y-85)
 
 
@@ -312,6 +318,9 @@ def _diagram_targets(diagram: Diagram, built: Mapping[str, Sequence[str]]) -> li
         words = _words(i.id, i.name, i.type, type_name, i.from_block, i.to_block, *harnesses)
         keys = (item_key("interface", i.id),)
         out.append(Target(LINK, i.id, text, BLOCKS_FILE, words, keys=keys))
+        text = S.GO_TO_LINK_PINS.format(title=i.title)
+        words = _words(S.GO_TO_LINK_PINS_WORD, words)
+        out.append(Target(LINK_PINS, i.id, text, BLOCKS_FILE, words, keys=keys, link=i.id))
     for b in diagram.blocks:
         type_name = diagram.types.block_type(b.type).name
         more = S.GO_TO_IN.format(subsystem=b.subsystem) if b.subsystem else ""

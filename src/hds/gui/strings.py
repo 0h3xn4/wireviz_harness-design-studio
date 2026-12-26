@@ -439,6 +439,8 @@ GO_TO_BUILDS: Final = "  builds {ids}"
 GO_TO_OPEN_NOW: Final = "  (open now)"
 GO_TO_LINK: Final = "Link {title} ({type}){more}"
 GO_TO_BUILT: Final = "  built by {harnesses}"
+GO_TO_LINK_PINS: Final = "Pins of {title}"  # R202: opens Pins of IF-5…
+GO_TO_LINK_PINS_WORD: Final = "pins"  # what the row is found by besides the words of its link
 GO_TO_BLOCK: Final = "Block {name} ({type}){more}"
 GO_TO_IN: Final = " in {subsystem}"
 GO_TO_SUBSYSTEM: Final = "Subsystem {name}"
@@ -833,6 +835,11 @@ CABLE_FIELD_CLEARED: Final = "{field} of all {n} wires of {cable} cleared."
 # ---- the Preview tab ----------------------------------------------------------------------------
 PREVIEW_EMPTY: Final = "Add a connector to see the diagram."
 PREVIEW_FAILED: Final = "WireViz cannot draw this harness: {error}"
+# R200: Graphviz dot did not answer and was stopped; the next change draws it again
+PREVIEW_DOT_STOPPED: Final = (
+    "Picture not drawn: Graphviz dot did not finish in {seconds} s and was stopped. "
+    "The next change draws it again; if it happens again, see Troubleshooting in the user manual."
+)
 PREVIEW_VIEW: Final = "Diagram"
 PREVIEW_PANE: Final = "Preview"  # the name of the pane while it shows no diagram (HF7-25)
 PREVIEW_DRAWING: Final = "Drawing the diagram…"
@@ -1589,6 +1596,8 @@ PEXP_GUARDED_TIP: Final = (
     "plan holds written test results."
 )
 PEXP_EXPORT: Final = "Export {n} harness{es}"
+# R200: after Graphviz dot was stopped on a harness: the same button exports it again
+PEXP_TRY_AGAIN: Final = "Try again: export {n} harness{es}"
 PEXP_EXPORT_NO_LIST: Final = "Export"  # no count while the list is read (VIS5-17)
 PEXP_READING: Final = "Reading the harnesses of {folder}…"
 PEXP_NO_LIST: Final = "The harnesses cannot be listed: {error}"
@@ -1655,6 +1664,8 @@ EXPORT_PDF_DONE: Final = "PDF for print: {name}, {summary}. Print it at 100 % (a
 EXPORT_OVERVIEW_DONE: Final = "Connection overview: {name}, {paper}, {pages} page{s}."
 EXPORT: Final = "Export"
 EXPORT_BUSY: Final = "Exporting…"
+# R200: after Graphviz dot was stopped: the Export button exports again
+EXPORT_TRY_AGAIN: Final = "Try again"
 EXPORT_RUNNING: Final = "Exporting: {step}…"
 EXPORT_EMPTY: Final = "The harness is empty. Add a connector first."
 EXPORT_STOPPED: Final = "Export stopped: {error}"
@@ -3132,6 +3143,12 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Every pin of each connector of the device of the selected block: the harness, wire and "
         "far end it goes to over all harnesses of the folder, or free. Read only",
     ),
+    "link_pins": (
+        "Pins of link…",
+        "Every pair of box pins that the harnesses of the selected link join, per model: "
+        "connector, pin, signal and line at both blocks, harness and wire, and the lines that "
+        "no wire carries. Read only",
+    ),
     "copies": (
         "Add copies…",
         "Add redundant copies of the selected block with its links, such as OBC-R and OBC-3",
@@ -4114,6 +4131,43 @@ DEVPINS_EXPORTED: Final = "Wrote {name}: {title}."
 DEVPINS_EXPORT_FAILED: Final = "{name} was not written: {error}"
 DEVPINS_EXPORT_EXISTS: Final = "{name} is there already and was not replaced. Choose another name."
 DEVPINS_EXPORT_CANCELLED: Final = "Nothing was exported."
+# Pins of IF-5… (R202): the as-built pin table of one link, per model, with Export…
+LINKPINS_BUTTON: Final = "Pins of {iid}…"
+LINKPINS_WINDOW: Final = "Pins of {iid}"
+LINKPINS_FILTER: Final = "Filter the pins of {iid}"
+LINKPINS_PLACEHOLDER: Final = "Type a connector, pin, signal, line or harness, for example GND"
+LINKPINS_TABLE: Final = "Pins of {iid}, one row per pair of pins, by model"
+#: the columns of the window; {a} and {b} are the blocks at the from and to ends of the link
+LINKPINS_COLUMNS: Final = (
+    "{a} connector",
+    "{a} pin",
+    "Signal",
+    "Line",
+    "{b} connector",
+    "{b} pin",
+    "Harness",
+    "Wire",
+    "Notes",
+)
+LINKPINS_HINT: Final = (
+    "Enter or a double click opens the harness of the selected row with its wire selected. "
+    "Up and Down in the filter choose another row. The window only reads the files."
+)
+LINKPINS_NONE: Final = "No row holds all of the words. Clear the filter to see every row."
+LINKPINS_NO_HARNESS: Final = (
+    "No harness builds {iid} for {model} yet, so there is nothing to open. New harness… on the "
+    "link makes one."
+)
+LINKPINS_OPENING: Final = "Opening {harness} for {iid} ({model})."
+LINKPINS_UNREADABLE: Final = (
+    "The pins of {iid} cannot be listed: a harness of the folder cannot be read ({error}). A "
+    "list without it could leave out the pins that it carries."
+)
+LINKPINS_NOT_CHECKED: Final = (
+    "The pins of {iid} cannot be listed while the block diagram has errors: Check lists them."
+)
+LINKPINS_SELECT_LINK: Final = "Select one link to see its pins."
+LINKPINS_EXPORT_TITLE: Final = "Export the pins of {iid}"
 # the free pins of each box connector of the block's library device (R154)
 BLK_FREE_PINS: Final = "Free pins"
 BLK_FREE_PINS_LINE: Final = "{connector} · {count}"
