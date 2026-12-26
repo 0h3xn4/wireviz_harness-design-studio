@@ -781,20 +781,20 @@ def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: A
 # that they are times of the usual runner as the baselines above; the limits are about twice these,
 # with at least 1 s, as above. The speed fixes of R194 (PERF-01 to PERF-04) lowered the baselines
 # of the values to fill in, the project report, the project diff and the head count to their times
-# after the fixes (a container whose fixed work is that of the usual runner), and the limits with
-# them.
+# in the first CI job `performance` after the fixes (PR 829, on an EPYC 9V74 that took 1.54 times
+# the fixed work of the usual runner), divided by 1.54, and the limits with them.
 CHANGES_BASELINE = {
-    "drc --to-fill-in": 16.7,
-    "project report": 43.3,
+    "drc --to-fill-in": 19.9,
+    "project report": 47.2,
     "plan --retest --project": 5.2,
-    "diff --project": 5.1,
+    "diff --project": 5.2,
     "parts used": 6.7,
     "blocks list --export": 7.7,
     "rename-signal --dry-run": 5.6,
     "rename-signal": 6.9,
     "export --project": 182.7,
-    "head count": 5.7,
-    "head count tick": 0.05,
+    "head count": 7.0,
+    "head count tick": 0.07,
     "go to (open)": 3.7,
     "go to (type)": 0.12,
 }
