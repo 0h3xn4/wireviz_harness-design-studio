@@ -706,10 +706,10 @@ class WiresTable(QWidget):
                 else S.UNDO_SET_CELL.format(column=column.lower(), cable=cable, wire=wire)
             )
             done = self.store.apply(what, edit) is not None
-            if done and whole:
-                note = cable_field_message(self.store.doc, cable, field)
-                if note:
-                    self.store.message.emit(note)
+            if done:
+                note = cable_field_message(self.store.doc, cable, field) if whole else None
+                said = self._cell_done(cable, wire, column, text)
+                self.store.message.emit(f"{said} {note}" if note else said)
             return done
         types = self.store.types()
 
@@ -722,7 +722,17 @@ class WiresTable(QWidget):
         moved = self.store.apply(
             S.UNDO_CHANGE_CELL.format(column=column.lower(), cable=cable, wire=wire), move
         )
+        if moved is not None:
+            self.store.message.emit(self._cell_done(cable, wire, column, text))
         return moved is not None
+
+    @staticmethod
+    def _cell_done(cable: str, wire: int, column: str, text: str) -> str:
+        """The outcome line of a cell edit, as a paste has one ("W1:2: To is now PL_J2:3."): an
+        edit said nothing, and the person was not sure that it took (WALK-11)."""
+        if not text:
+            return S.WIRE_CELL_CLEARED.format(cable=cable, wire=wire, column=column)
+        return S.WIRE_CELL_DONE.format(cable=cable, wire=wire, column=column, value=text)
 
     def add_draft(self) -> bool:
         """Add the wire typed on the new line. True when it went in; the message names it and

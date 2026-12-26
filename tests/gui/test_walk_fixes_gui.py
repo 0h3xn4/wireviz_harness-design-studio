@@ -348,3 +348,91 @@ def test_the_check_of_the_system_tab_shows_a_summary_and_the_report_in_a_field(
     window.canvas.select(["block:PCDU"])
     window.show_check()
     assert dialog.summary.text() == window.check_text().split("\n", 1)[0]
+
+
+# ---- R-WALK-15: an edit in the Wires table says what it changed -------------------------------
+def test_a_cell_edit_of_the_wires_table_says_what_it_changed(window: MainWindow) -> None:
+    from hds.yaml_writer import HarnessDoc
+
+    def build(d: HarnessDoc) -> None:
+        d.add_connector("W1_J1", "1-4")
+        d.add_connector("PL_J2", "1-4")
+        d.add_wire(("W1_J1", "1"), ("PL_J2", "1"), cable="W1")
+        d.add_wire(("W1_J1", "2"), ("PL_J2", "2"), cable="W1")
+
+    window.store.apply("Set up", build)
+    window.tabs.setCurrentWidget(window.wires)
+    model = window.wires.model
+    row = model.rows_of(("W1", 2))[0]
+    assert model.setData(model.index(row, 1), "PL_J2:3")
+    assert window.statusBar().currentMessage() == S.WIRE_CELL_DONE.format(
+        cable="W1", wire=2, column="To", value="PL_J2:3"
+    )
+    assert model.setData(model.index(row, 3), "RTN")  # Signal
+    assert "Signal is now RTN" in window.statusBar().currentMessage()
+    assert model.setData(model.index(row, 3), "")
+    assert window.statusBar().currentMessage() == S.WIRE_CELL_CLEARED.format(
+        cable="W1", wire=2, column="Signal"
+    )
+
+
+# ---- R-WALK-13: the YAML word note says that 010 becomes 10 --------------------------------------
+def test_the_yaml_word_note_does_not_promise_quotes_for_a_number() -> None:
+    assert "in quotes, or a number without its leading zeros" in S.QUOTE_TEXT
+    assert "with these words in quotes" not in S.QUOTE_TEXT
+
+
+# ---- R-WALK-14: New harnesses in a folder with no series asks for the first name ---------------
+FOUR = """\
+format: 1
+title: Sat (EXAMPLE)
+blocks:
+  OBC: {type: flight, models: [FM], x: 0, y: 0, width: 150, height: 60}
+  PCDU: {type: flight, models: [FM], x: 300, y: 0, width: 150, height: 60}
+  PL: {type: flight, models: [FM], x: 600, y: 0, width: 150, height: 60}
+interfaces:
+- {id: IF-1, from: OBC, to: PCDU, name: 28 V OBC, type: power}
+- {id: IF-2, from: PCDU, to: PL, name: 28 V PL, type: power}
+- {id: IF-3, from: OBC, to: PL, name: TM, type: data}
+"""
+
+
+def test_new_harnesses_in_a_new_folder_take_the_series_of_the_first_name(
+    tmp_path: Path, qtbot: object
+) -> None:
+    from hds.gui.block_harness_commands import ManyHarnessDialog
+
+    folder = _project(tmp_path, FOUR)
+    blocks = _open(folder, qtbot)
+    blocks.read_harnesses()
+    dialog = ManyHarnessDialog(
+        folder,
+        lambda m: blocks.batch_rows_for(None, m),
+        blocks.built_text,
+        list(blocks.types.offered_kinds()),
+        "FM",
+    )
+    qtbot.addWidget(dialog)  # type: ignore[attr-defined]
+    assert dialog.new_series and dialog.first.isVisibleTo(dialog)
+    rows = dialog.rows()
+    assert [r.name for r in rows] == ["harness-1", "harness-2", "harness-3"]
+    assert [r.label for r in rows][0].startswith("IF-1")  # the link beside its name
+    dialog.first.setText("W101")
+    dialog.first.editingFinished.emit()
+    assert [r.name for r in dialog.rows()] == ["W101", "W102", "W103"]
+    dialog.first.setText("cable")
+    dialog.first.editingFinished.emit()
+    assert dialog.error.isVisibleTo(dialog)
+    assert S.BLK_MANY_FIRST_NO_NUMBER.format(name="cable") == dialog.error.text()
+    assert [r.name for r in dialog.rows()] == ["W101", "W102", "W103"]  # left as they were
+    # a folder with a series already: no field, the next numbers as before
+    (folder / "W201.yml").write_text("connectors: {}\n", encoding="utf-8")
+    again = ManyHarnessDialog(
+        folder,
+        lambda m: blocks.batch_rows_for(None, m),
+        blocks.built_text,
+        list(blocks.types.offered_kinds()),
+        "FM",
+    )
+    qtbot.addWidget(again)  # type: ignore[attr-defined]
+    assert not again.new_series and not again.first.isVisibleTo(again)

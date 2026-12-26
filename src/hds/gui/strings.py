@@ -858,8 +858,9 @@ QUOTE_TITLE: Final = "Words read as something else"
 QUOTE_TEXT: Final = (
     "{name} writes {n} word(s) without quotes that YAML reads as something else, so the "
     "harness shows another value than the file means:\n\n{lines}\n\n"
-    "Quote them writes the same files with these words in quotes and changes nothing else (the "
-    "files before stay as .bak; Edit > Undo takes it back). Not now leaves the files as they "
+    "Quote them writes each word as its line above says (in quotes, or a number without its "
+    "leading zeros) and changes nothing else (the files before stay as .bak; Edit > Undo takes "
+    "it back). Not now leaves the files as they "
     "are; Check lists the words as yaml-reads-as. A save writes them as the file writes them, "
     "in quotes, where the harness still has the value read."
 )
@@ -2026,6 +2027,8 @@ PASTE_TOO_BIG: Final = (
 )
 NOT_CHANGED_NOTHING: Final = "Nothing changed: {error}"
 PASTED_CELLS: Final = "Pasted {n} cells."
+WIRE_CELL_DONE: Final = "{cable}:{wire}: {column} is now {value}."
+WIRE_CELL_CLEARED: Final = "{cable}:{wire}: {column} cleared."
 PASTE_NO_SUCH_PIN: Final = "Row {row}: {cid} has no pin {pin}."
 PASTE_PIN_TWICE: Final = "Row {row}: the pin {pin} is on row {first} of the paste already."
 PASTE_UNKNOWN_HEADING: Final = (
@@ -3647,6 +3650,15 @@ BLK_MANY_INTRO: Final = (
     "kind builds already starts unticked. No file is overwritten."
 )
 BLK_MANY_MODEL: Final = "For model"
+BLK_MANY_FIRST: Final = "First name"
+BLK_MANY_FIRST_HINT: Final = "such as W101: the others follow it"
+BLK_MANY_FIRST_TIP: Final = (
+    "The folder has no numbered harness yet: the first new harness gets this name and the others"
+    " the next numbers (W101, W102 …). Each name stays editable in its row."
+)
+BLK_MANY_FIRST_NO_NUMBER: Final = (
+    "{name} has no number at its end: give the first name with one, such as W101."
+)
 BLK_MANY_EACH: Final = "Each link: a model not built yet"
 BLK_MANY_COLUMNS: Final = ("Link", "Harness name", "Kind", "Built already")
 BLK_MANY_CREATE: Final = "Create {n}"
