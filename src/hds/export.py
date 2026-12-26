@@ -74,7 +74,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
 from hds.files import atomic_write, is_disk_error, output_message
-from hds.print_sheet import drawing_revision, with_revision_label
+from hds.print_sheet import (
+    drawing_revision,
+    drawing_stopped,
+    one_wait_per_drawing,
+    with_revision_label,
+)
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
@@ -194,6 +199,61 @@ NO_REVISION = (
 # ---- a dot that did not answer (R200) -----------------------------------------------------------
 # the warning before the second try of the command line; the text of `hds.dot_limit` comes first
 DOT_TRY_AGAIN = "Trying {name} once more."
+# the files of an earlier export that a stopped drawing left in the folder (CHKH-04)
+OLD_DRAWING = (
+    "{names} in {folder} {are} from an earlier export ({when}): {they} not show this harness, "
+    "because its drawing was not made. Export again, or delete {them} before the folder is sent."
+)
+
+
+def _stray_files(out_dir: Path, stem: str) -> dict[Path, int | None]:
+    """The files that Graphviz writes while it draws `stem` and that WireViz removes after a
+    finished drawing (the Graphviz source `<stem>`, `<stem>.tmp`, `<stem>.tmp.svg`), each with
+    the time it was last written (None: not there)."""
+    return {p: _written(p) for p in (out_dir / f"{stem}{end}" for end in ("", ".tmp", ".tmp.svg"))}
+
+
+def _written(path: Path) -> int | None:
+    try:
+        return path.stat().st_mtime_ns if path.is_file() else None
+    except OSError:
+        return None
+
+
+def _remove_strays(before: dict[Path, int | None]) -> None:
+    """Remove the files of `_stray_files` that a stopped drawing wrote (CHKH-04); a file that was
+    there before and did not change stays."""
+    for path, when in before.items():
+        now = _written(path)
+        if now is not None and now != when:
+            try:
+                path.unlink()
+            except OSError:
+                pass  # a file that cannot go stays; the export says the drawing was not made
+
+
+def old_drawing_warning(before: dict[Path, int | None]) -> str:
+    """The warning on the files of an earlier export (`before`: each with the time it was last
+    written before the drawing started, None: not there) that are still in the folder unchanged
+    after the drawing was stopped (CHKH-04); "" when there is none."""
+    import datetime as dt
+
+    old = [p for p, when in before.items() if when is not None and _written(p) == when]
+    if not old:
+        return ""
+    names = [p.name for p in old]
+    text = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    newest = max(before[p] or 0 for p in old)
+    when = dt.datetime.fromtimestamp(newest / 1e9).strftime("%Y-%m-%d %H:%M")
+    one = len(old) == 1
+    return OLD_DRAWING.format(
+        names=text,
+        folder=old[0].parent,
+        are="is" if one else "are",
+        when=when,
+        they="it does" if one else "they do",
+        them="it" if one else "them",
+    )
 
 
 # ---- WireViz ------------------------------------------------------------------------------------
@@ -285,6 +345,7 @@ def render_files(
         else:
             inp = with_revision_label(data, line)
     out_dir.mkdir(parents=True, exist_ok=True)
+    strays = _stray_files(out_dir, yml.stem)
     out, buf = _capture()
     got: Any = None
     try:
@@ -297,6 +358,7 @@ def render_files(
             image_paths=[yml.parent],
         )
     except dot_limit.DotStopped as exc:  # the name of the harness and what to do (R200)
+        _remove_strays(strays)  # no half-made Graphviz file stays in the folder (CHKH-04)
         raise RenderStopped(yml.name, exc) from exc
     except Exception as exc:  # WireViz and Graphviz raise plain exceptions
         if type(exc).__module__.split(".")[0] == "yaml":
@@ -641,13 +703,18 @@ class ExportResult:
     without it; the labels it leaves out (not filled in) are a warning in `warnings`.
     `old_labels`: the warning on a label list of an earlier export left in the folder by an export
     without it (also in `warnings`, HF9-02). `dot_stopped`: Graphviz `dot` did not finish the
-    drawing within its time limit and was stopped (R200); the render step is in `failed`."""
+    drawing within its time limit and was stopped (R200); the render step is in `failed`, and
+    `old_drawing` names the files of an earlier export that it left in the folder (also in
+    `warnings`, CHKH-04). `dot_retried`: the line of the second try (`dot_retry`; also in
+    `warnings`), which `export --project` prints before the line of the harness (CHKH-12)."""
 
     folder: Path
     stem: str
     outputs: list[Path] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
     dot_stopped: bool = False
+    dot_retried: str = ""
+    old_drawing: str = ""
     plan_problems: list[str] = field(default_factory=list)
     rules: dict[str, int] | None = None
     warnings: list[str] = field(default_factory=list)
@@ -711,6 +778,7 @@ class ExportResult:
         return [p for p in self.outputs if p != prov]
 
 
+@one_wait_per_drawing()  # a stopped drawing is not waited for again in the rules (CHKH-02)
 def export_harness(
     yml: Path,
     out_dir: Path,
@@ -741,7 +809,8 @@ def export_harness(
     the same, VIS4-07: `export --overview-pdf --paper`). `labels` also writes the label list
     `<stem>.labels.csv` (R142) after the plan. When Graphviz `dot` does not finish the drawing
     in its time limit (`hds.dot_limit`, R200), the render step fails and `dot_stopped` is set;
-    with `dot_retry` (the command line) the drawing is tried once more first. Raises
+    with `dot_retry` (the command line) the drawing is tried once more first. The rules and the
+    plan of the same export do not draw it again (`one_wait_per_drawing`, CHKH-02). Raises
     HarnessError (and the errors of the sidecar and the config) when the harness cannot be
     read."""
     from hds.adapter import RenderStopped, load_harness
@@ -834,18 +903,30 @@ def export_harness(
         elif (out_dir / f"{stem}{PDF_SUFFIX}").is_file():
             result.pdf_notes.append(OLD_PDF.format(name=f"{stem}{PDF_SUFFIX}", folder=out_dir))
         result.warnings.extend(result.pdf_notes)
+        # the files of the export before, to name those that a stopped drawing leaves (CHKH-04)
+        ends = [RENDER_FORMATS[f] for f in DEFAULT_FORMATS] + ([PDF_SUFFIX] if pdf else [])
+        before = {p: _written(p) for p in (out_dir / f"{stem}{end}" for end in ends)}
+
+        def stopped(exc: RenderStopped) -> None:
+            result.dot_stopped = True
+            drawing_stopped(view, exc.stopped)  # the rules do not wait for it again (CHKH-02)
+            result.old_drawing = old_drawing_warning(before)
+            if result.old_drawing:
+                result.warnings.append(result.old_drawing)
+
         try:
             try:
                 return render_files(yml, out_dir, DEFAULT_FORMATS, result.warnings, request)
-            except RenderStopped as stopped:  # a dot that did not answer (R200)
+            except RenderStopped as first:  # a dot that did not answer (R200)
                 if not dot_retry:
-                    result.dot_stopped = True
+                    stopped(first)
                     raise
-                result.warnings.append(f"{stopped.stopped} {DOT_TRY_AGAIN.format(name=yml.name)}")
+                result.dot_retried = f"{first.stopped} {DOT_TRY_AGAIN.format(name=yml.name)}"
+                result.warnings.append(result.dot_retried)
             try:  # a second run of the same input usually finishes
                 return render_files(yml, out_dir, DEFAULT_FORMATS, result.warnings, request)
             except RenderStopped as again:
-                result.dot_stopped = True
+                stopped(again)
                 raise RenderStopped(yml.name, again.stopped, tries=2) from again
         finally:
             if request is not None:
@@ -958,6 +1039,7 @@ def export_harness(
 __all__ = [
     "DEFAULT_FORMATS",
     "DOT_TRY_AGAIN",
+    "OLD_DRAWING",
     "RENDER_FORMATS",
     "NO_REVISION",
     "OLD_LABELS",
@@ -991,6 +1073,7 @@ __all__ = [
     "plan_to_carry",
     "register_warning",
     "plan_to_keep",
+    "old_drawing_warning",
     "output_names",
     "render_files",
     "rule_counts",

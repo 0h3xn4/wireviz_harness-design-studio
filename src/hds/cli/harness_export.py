@@ -25,6 +25,13 @@ from hds.cli.harness_base import _config_of, _config_used, _view
 
 # the papers of `export --pdf` (`hds.harness_pdf.SHEETS`)
 SHEET_NAMES = ("A0", "A1", "A2", "A3", "A4")
+# `export --project`: after this many harnesses whose drawing was stopped on both tries, the rest
+# are tried once only: a `dot` that never answers would cost two waits for each (CHKH-02)
+DOT_RETRY_HARNESSES = 2
+DOT_ONCE_FROM_NOW = (
+    "Graphviz dot was stopped on both tries for {n} harnesses: the drawing of each of the rest is "
+    "tried once only."
+)
 
 
 def export_check(args: argparse.Namespace) -> int:
@@ -239,7 +246,9 @@ def export_project(args: argparse.Namespace) -> int:
         return _project_check(listing)
     _out(f"config folder: {listing.config}" if listing.config else "config folder: none")
     done = []
+    twice = 0  # harnesses whose drawing was stopped on both tries (CHKH-02)
     for item in listing.items:
+        retry = twice < DOT_RETRY_HARNESSES
         d = export_item(
             item,
             config=listing.config,
@@ -251,13 +260,21 @@ def export_project(args: argparse.Namespace) -> int:
             paper=_paper(args),
             overview_paper=_paper(args),
             labels=args.labels,
-            dot_retry=True,  # a stopped dot is tried once more (R200)
+            dot_retry=retry,  # a stopped dot is tried once more (R200)
         )
         done.append(d)
+        retried = d.result.dot_retried if d.result is not None else ""
+        if retried:  # the try comes before the line of the harness, as it happened (CHKH-12)
+            _err(retried)
         (_err if d.failed else _out)(d.line(listing.folder))
         if d.result is not None:
             for line in d.result.warnings:
-                _err(f"  {line}")
+                if line != retried:
+                    _err(f"  {line}")
+            if retry and d.result.dot_stopped:
+                twice += 1
+                if twice == DOT_RETRY_HARNESSES and item is not listing.items[-1]:
+                    _err(DOT_ONCE_FROM_NOW.format(n=twice))
     _out(listing.summary(done))
     _refused_hints(done, listing.folder)
     bad = any(d.failed for d in done)

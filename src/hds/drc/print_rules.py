@@ -10,18 +10,23 @@
 
 The limit is the team's; without it the rule is not checked and draws nothing. With it, the rule
 has WireViz draw the harness as the export does (`hds.print_sheet.drawing_size`, Graphviz `dot`), so
-it takes a moment on a large harness. The finding gives the text on each larger paper and
-suggests grouping the wires of one end pair into one cable or bundle. No height is built in."""
+it takes a moment on a large harness; when `dot` was stopped at its time limit (`hds.dot_limit`),
+the rule is not checked, and within one export it does not wait for that drawing again
+(`hds.print_sheet.one_wait_per_drawing`, CHKH-02). The finding gives the text on each larger
+paper and suggests grouping the wires of one end pair into one cable or bundle. No height is built
+in."""
 
 from __future__ import annotations
 
 from .context import Ctx, Out, Rule
 
 KEY = "pdf_min_text_mm"
+# the drawing was not made: Graphviz `dot` was stopped at its time limit (R200, CHKH-02)
+STOPPED = "the drawing was stopped (Graphviz dot did not finish in {seconds} s)"
 
 
 def _pdf_text_size(ctx: Ctx, out: Out) -> None:
-    from hds.adapter import HarnessError
+    from hds.adapter import HarnessError, RenderStopped
     from hds.print_sheet import (
         DEFAULT_SHEET,
         drawing_size,
@@ -37,6 +42,9 @@ def _pdf_text_size(ctx: Ctx, out: Out) -> None:
         return
     try:
         size, dpi, font = drawing_size(ctx.view)
+    except RenderStopped as stopped:  # no second wait in the same export (CHKH-02)
+        out.skip(STOPPED.format(seconds=stopped.stopped.seconds))
+        return
     except HarnessError as exc:
         out.skip(f"the drawing cannot be made: {exc}")
         return

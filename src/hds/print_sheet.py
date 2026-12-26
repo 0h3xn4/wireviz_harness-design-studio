@@ -23,6 +23,9 @@ import io
 import json
 import math
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -35,6 +38,7 @@ from hds.vocabulary import field_text
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
+    from hds.dot_limit import DotStopped
 
 SHEETS: dict[str, tuple[float, float]] = {
     "A0": (1189.0, 841.0),
@@ -485,25 +489,70 @@ def with_revision_label(data: dict[str, Any], line: str) -> dict[str, Any]:
 # again for the same harness, and Graphviz takes long on a large one
 _DRAWINGS: dict[str, tuple[tuple[int, int], Any, float]] = {}
 _DRAWINGS_KEPT = 32
+# the drawings whose Graphviz `dot` was stopped at its time limit within one export
+# (`one_wait_per_drawing`, CHKH-02): key -> the stop
+_STOPPED: ContextVar[dict[str, DotStopped] | None] = ContextVar(
+    "hds_drawings_stopped", default=None
+)
+
+
+@contextmanager
+def one_wait_per_drawing() -> Iterator[None]:
+    """Within it (one export, in its thread), a drawing whose Graphviz `dot` was stopped at its
+    time limit (`hds.dot_limit`, R200) is not drawn again: `drawing_size` raises the same stop at
+    once, and the rule `pdf-text-size` says it is not checked. So a `dot` that never answers is
+    waited for once per try of the export, not once more for each rule run (CHKH-02). Outside
+    it, each call draws again: the next Check or export is a new try. Nested: the outer one."""
+    if _STOPPED.get() is not None:
+        yield
+        return
+    token = _STOPPED.set({})
+    try:
+        yield
+    finally:
+        _STOPPED.reset(token)
+
+
+def drawing_stopped(view: HarnessView, stopped: DotStopped) -> None:
+    """Remember within `one_wait_per_drawing` that `dot` was stopped on the drawing of `view`
+    (the export drew it and the drawing was stopped there; nothing outside it)."""
+    memo = _STOPPED.get()
+    if memo is not None:
+        memo[_drawing_input(view)[2]] = stopped
+
+
+def _drawing_input(view: HarnessView) -> tuple[Any, Path, str]:
+    """The WireViz input of the drawing of `view` (with the revision on it), its folder and the
+    key of the two."""
+    data = view.yaml_data
+    line = drawing_revision(data.get("metadata")) if isinstance(data, dict) else None
+    inp = with_revision_label(data, line) if line is not None else data
+    folder = view.path.parent if view.path is not None else Path.cwd()
+    text = json.dumps([inp, str(folder)], sort_keys=True, default=str)
+    return inp, folder, hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def drawing_size(view: HarnessView) -> tuple[tuple[int, int], Any, float]:
     """The drawing of `view` as `export --pdf` makes it (`wireviz.parse()` with the revision on
     the drawing, Graphviz `dot`, `hds.adapter.drawing_png`): its size in pixels, its resolution
     (the PNG `dpi`, or None) and its smallest font in pt (`smallest_font_pt`). Kept for the same
-    input in this process. Raises HarnessError when WireViz cannot draw it."""
-    from hds.adapter import drawing_png
+    input in this process. Raises HarnessError when WireViz cannot draw it (`RenderStopped` when
+    `dot` was stopped at its time limit, at once when it was within `one_wait_per_drawing`)."""
+    from hds.adapter import RenderStopped, drawing_png
 
-    data = view.yaml_data
-    line = drawing_revision(data.get("metadata")) if isinstance(data, dict) else None
-    inp = with_revision_label(data, line) if line is not None else data
-    folder = view.path.parent if view.path is not None else Path.cwd()
-    text = json.dumps([inp, str(folder)], sort_keys=True, default=str)
-    key = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    inp, folder, key = _drawing_input(view)
     found = _DRAWINGS.get(key)
     if found is not None:
         return found
-    png, source = drawing_png(inp, folder)
+    memo = _STOPPED.get()
+    if memo is not None and key in memo:
+        raise RenderStopped("the harness", memo[key])
+    try:
+        png, source = drawing_png(inp, folder)
+    except RenderStopped as stopped:
+        if memo is not None:
+            memo[key] = stopped.stopped
+        raise
     size, dpi = png_size(png)
     found = (size, dpi, smallest_font_pt(source))
     if len(_DRAWINGS) >= _DRAWINGS_KEPT:
@@ -522,9 +571,11 @@ __all__ = [
     "TitleFrame",
     "drawing_revision",
     "drawing_size",
+    "drawing_stopped",
     "last_revision",
     "mm",
     "natural_pt",
+    "one_wait_per_drawing",
     "place_drawing",
     "png_size",
     "pt",
