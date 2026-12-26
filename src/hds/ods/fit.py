@@ -17,6 +17,7 @@ VIS4-12)."""
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 
@@ -52,12 +53,26 @@ def _char(c: str) -> int:
     return 556 if n < 0x250 else _WIDE  # Latin letters as an average letter; arrows, signs wide
 
 
+# The widths are worked out for each cell of a sheet, and a big report has a million cells, most of
+# them a name that comes again (a connector, a signal, `to fill in`): the last texts are kept
+# (R204). The functions give the same numbers with or without the cache.
+_KEEP = 1 << 16
+
+
+@functools.lru_cache(maxsize=_KEEP)
+def _units(text: str) -> int:
+    """The width of `text` in 1/1000 of the font size (whole numbers: the same sum in any
+    order)."""
+    return sum(map(_char, text))
+
+
 def text_mm(text: str, bold: bool = False, size_pt: float = 10) -> float:
     """The printed width of `text` on one line, in mm, at `size_pt`."""
-    units = sum(_char(c) for c in text)
+    units = _units(text)
     return units / 1000 * SIZE_MM * size_pt / 10 * SLACK * (BOLD if bold else 1.0)
 
 
+@functools.lru_cache(maxsize=_KEEP)
 def word_mm(text: str, bold: bool = False, size_pt: float = 10) -> float:
     """The width a cell needs so that no word of `text` breaks: its longest word (between
     spaces, so that `PWR-RET` stays on one line too) and the room the cell keeps from its
@@ -66,6 +81,7 @@ def word_mm(text: str, bold: bool = False, size_pt: float = 10) -> float:
     return max((text_mm(w, bold, size_pt) for w in words), default=0.0) + PADDING_MM
 
 
+@functools.lru_cache(maxsize=_KEEP)
 def lines(text: str, width_mm: float, bold: bool = False, size_pt: float = 10) -> int:
     """The lines `text` takes in a wrapped cell `width_mm` wide: each line of the text breaks
     after a space or a hyphen, and a word longer than the cell breaks anywhere."""
