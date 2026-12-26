@@ -10,7 +10,8 @@ taken off the list when a person chooses it."""
 
 from __future__ import annotations
 
-from pathlib import Path
+import os
+from pathlib import Path, PurePath, PureWindowsPath
 
 from PySide6.QtCore import QObject, QSettings, Signal
 
@@ -23,6 +24,43 @@ APPLICATION = "Workbench"
 #: The settings file (an INI file). None: the user settings of the system. The tests set a file of
 #: their own.
 SETTINGS_FILE: Path | None = None
+
+
+def on_drive(opened: PurePath, resolved: PurePath, drive_root: PurePath) -> PurePath:
+    """`resolved` (a share path, `\\\\server\\share\\...`) on the drive letter of `opened`
+    (`P:\\...`) when `drive_root` (that drive resolved) is the start of it; else `resolved`.
+    Windows resolves a mapped drive to its share (R216 PATHS-06)."""
+    win = PureWindowsPath
+    if not win(opened).drive.endswith(":") or not win(resolved).drive.startswith("\\\\"):
+        return resolved
+    try:  # Windows paths compare without case
+        rest = win(resolved).relative_to(win(drive_root))
+    except ValueError:
+        return resolved
+    return type(resolved)(win(opened).drive + "\\", *rest.parts)
+
+
+def short_folder(folder: PurePath) -> str:
+    """The last two folders of `folder` (`R216/Prüfstand`; on Windows `R216\\Prüfstand`), as the
+    window title names them: a status line that read a path of 300 characters lost its end to a
+    screen reader user (R216 PATHS-07)."""
+    parts = [p for p in folder.parts[-2:] if p not in (folder.anchor, "")]
+    return str(type(folder)(*parts)) if parts else str(folder)
+
+
+def kept_path(path: str | Path) -> Path:
+    """`path` resolved, but on a mapped drive kept on its letter as the person opened it
+    (`P:\\Projekte\\W101.yml`, not `\\\\server\\projekte\\W101.yml`): for the recent list and
+    the texts of the Workbench (R216 PATHS-06). Elsewhere it is `Path.resolve()`."""
+    resolved = Path(path).resolve()
+    opened = Path(os.path.abspath(path))
+    if os.name != "nt" or not opened.drive.endswith(":"):
+        return resolved
+    try:
+        root = Path(opened.drive + "\\").resolve()
+    except OSError:
+        return resolved
+    return Path(on_drive(opened, resolved, root))
 
 
 def settings() -> QSettings:
@@ -75,7 +113,7 @@ class RecentFiles(QObject):
 
     def add(self, path: Path) -> None:
         """Put `path` first among the files that are not pinned (a pinned file keeps its place)."""
-        p = Path(path).resolve()
+        p = kept_path(path)
         if p in self.pinned():
             self.changed.emit()  # its date changed
             return

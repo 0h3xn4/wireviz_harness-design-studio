@@ -75,7 +75,7 @@ def test_an_import_never_keeps_the_config_of_the_harness_open_before(
     config_c = _config(target)
     assert window.save_as(target / "HTV32.yml")
     assert window.config_dir == config_c
-    assert str(config_c) in window.config_text()
+    assert S.CONFIG_NEXT_TO in window.config_text()  # in words (R216 PATHS-07)
     # an import next to a config folder takes it at once
     config_b = _config(proj)
     assert tool_import_gui.import_harness(window, proj / SAT, confirmed=True)

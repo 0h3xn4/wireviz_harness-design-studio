@@ -421,9 +421,12 @@ class WindowBase(QMainWindow):
         return super().event(event)
 
     def config_text(self) -> str:
-        """The config folder and the kind of the harness, in one line."""
+        """The config folder and the kind of the harness, in one line of the status bar: the
+        folder `config` next to the harness in words, another by its last two folders (R216
+        PATHS-07)."""
         path = self.store.path
-        return config_line(self.config_dir, self.store.doc.meta.harness.kind, harness=path)
+        kind = self.store.doc.meta.harness.kind
+        return config_line(self.config_dir, kind, harness=path, short=True)
 
     @staticmethod
     def config_next_to(path: Path) -> Path | None:
