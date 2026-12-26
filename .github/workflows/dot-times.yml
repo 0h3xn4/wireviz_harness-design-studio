@@ -1,0 +1,47 @@
+name: dot-times
+# Temporary probe (removed before any PR): the time of one dot render of the 20,000-wire harness
+# of the performance test on the CI runners, for the time limit of R200.
+on:
+  push:
+    branches: [claude/gui-flakes-menusearch]
+permissions:
+  contents: read
+jobs:
+  times:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Graphviz (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y graphviz
+      - name: Graphviz (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e .
+      - name: Times
+        shell: bash
+        run: |
+          dot -V
+          python tests/runner_speed.py || true
+          python tools/make_large_harness.py big.yml
+          for r in 1 2; do python .github/flake-hunt/time_dot.py big.yml out$r 2>&1 | grep -E "^dot|render_files"; done
