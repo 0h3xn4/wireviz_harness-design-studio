@@ -38,7 +38,7 @@ def test_save_as_into_another_project_takes_its_config(window: MainWindow, tmp_p
     assert window.save_as(new / "W101.yml")
     assert window.config_dir == config_new
     message = window.statusBar().currentMessage()
-    assert str(config_new) in message and "new folder" in message
+    assert S.CONFIG_NEXT_TO in message and "new folder" in message  # in words (PATHS-07)
     # into a folder without config/: none, as Open gives
     bare = tmp_path / "bare"
     bare.mkdir()

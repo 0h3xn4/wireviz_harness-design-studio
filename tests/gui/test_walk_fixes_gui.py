@@ -313,12 +313,13 @@ def test_a_config_folder_written_after_the_open_is_named_with_the_way_to_use_it(
     assert (config).is_dir()
     assert S.FOLDER_NONE_IN_USE in dialog.outcome.text()
     line = S.CONFIG_NOT_IN_USE.format(folder=config)
-    assert line in window.config_text()
+    # the status line names the folder by its last two folders (R216 PATHS-07)
+    assert S.CONFIG_NOT_IN_USE.format(folder=Path("demo", "config")) in window.config_text()
     check = window.show_check()
     assert line in check.config_line.text()
     dialog.use_folder()
     assert window.config_dir == config
-    assert str(config) in window.config_text() and line not in window.config_text()
+    assert S.CONFIG_NEXT_TO in window.config_text() and "none in use" not in window.config_text()
 
 
 # ---- R-A11Y-100: the Check of the System tab says a summary, the report is a field ------------

@@ -119,7 +119,8 @@ def test_open_uses_the_config_folder_next_to_the_harness(
     window.set_config_dir(tmp_path / "elsewhere")
     assert window.open_file(yml)
     assert window.config_dir == tmp_path / "lead" / "config"
-    assert str(tmp_path / "lead" / "config") in window.statusBar().currentMessage()
+    # the status line names it in words, not by its whole path (R216 PATHS-07)
+    assert f"Config: {S.CONFIG_NEXT_TO} (kind" in window.statusBar().currentMessage()
     # a harness without a config folder next to it: none, not the folder of the one before
     assert window.open_file(bench_yml)
     assert window.config_dir is None
