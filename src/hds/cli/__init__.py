@@ -189,23 +189,30 @@ def _import_hint(exc: BaseException) -> str:
 
 
 def _replace_unwritable_output() -> None:
-    """A character that the encoding of the standard output cannot hold is written as `?`
-    instead of ending the command with exit 1 after its files were written (WALKWIN-01): a
-    Windows console redirected to a file or a pipe uses code page 1252, which has no `↔`. The
-    frozen programs run in UTF-8 mode (tools/freeze.py) and meet this only with
-    PYTHONIOENCODING; a pip install on Windows meets it at every `> file`. The error stream
-    already writes such a character as `\\u2194`."""
-    out = sys.stdout
-    reconfigure = getattr(out, "reconfigure", None)
-    encoding = getattr(out, "encoding", None) or ""
-    if reconfigure is None or getattr(out, "errors", "strict") != "strict":
-        return
-    try:
-        if codecs.lookup(encoding).name == "utf-8":
-            return
-    except LookupError:
-        pass
-    reconfigure(errors="replace")
+    """Text that goes to a file or a pipe never ends the command with exit 1 because its
+    encoding lacks a character (WALKWIN-01): a Windows console redirected to a file or a pipe
+    uses code page 1252, which has no `↔`.
+
+    The frozen programs (the packages) write UTF-8 there, as on Linux and in CI: the UTF-8 mode
+    of the bootloader (tools/freeze.py) alone left the redirected output of the Windows package
+    in code page 1252 (with `surrogateescape`), so the streams are set to UTF-8 here too. A pip
+    install writes in the encoding of its output and a character that the encoding cannot hold
+    as `?` (the error stream already writes it as `\\u2194`)."""
+    frozen = bool(getattr(sys, "frozen", False))
+    for name in ("stdout", "stderr") if frozen else ("stdout",):
+        stream = getattr(sys, name, None)
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            if codecs.lookup(getattr(stream, "encoding", None) or "").name == "utf-8":
+                continue
+        except LookupError:
+            pass
+        if frozen:
+            reconfigure(encoding="utf-8")
+        elif name == "stdout":
+            reconfigure(errors="replace")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
