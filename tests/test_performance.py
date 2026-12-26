@@ -1412,3 +1412,42 @@ def test_the_preview_of_a_harness_with_pictures_keeps_the_window_answering(
         PICTURE_TITLE,
     )
     assert hold < allowed, f"the window was held {hold:.2f} s (runs {runs}); limit {allowed:.1f} s"
+
+
+# ---- an edit of a harness of a big project --------------------------------------------------
+# The inspector shows the interfaces the harness implements after each edit; it read and parsed
+# the block diagram of the project twice each time (80 blocks: 25-35 ms of each edit, more with
+# an antivirus that looks at each opened file). Now the diagram is read again only when it changed.
+EDIT_BASELINE = {"harness edit": 0.0015}
+EDIT_LIMITS = {"harness edit": 0.01}
+EDIT_TITLE = "An edit of a harness of the big project (80 blocks)"
+
+
+def test_the_edit_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(EDIT_LIMITS) == set(EDIT_BASELINE)
+    for step, limit in EDIT_LIMITS.items():
+        assert EDIT_BASELINE[step] < limit <= max(2.2 * EDIT_BASELINE[step], 1.0), step
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_an_edit_of_a_harness_of_the_big_project(window: Any, big_project: Path) -> None:
+    """R-PERF-54: an edit of a harness of the big project (a wire colour) takes the window
+    thread a few ms: the block diagram is not read again for the inspector."""
+    path = sorted(big_project.glob("*.yml"))[0]
+    assert window.open_file(path)
+    window.store.select([])
+    cable = next(iter(window.store.doc.data["cables"]))
+    times = []
+    for colour in ("VT", "RD", "BU", "GN"):
+        start = time.perf_counter()
+        window.store.apply("colour", lambda d, c=colour: d.set_wire(cable, 1, colour=c))
+        times.append(time.perf_counter() - start)
+    window.store.undo_stack.setClean()
+    best = min(times[1:])  # the first edit reads the diagram once
+    allowed = EDIT_LIMITS["harness edit"] * runner().allowance
+    shown = ", ".join(f"{t * 1000:.0f}" for t in times)
+    print(f"harness edit: {best * 1000:.1f} ms (runs {shown}) (limit {allowed * 1000:.0f} ms)")
+    _summary(f"| harness edit | {best:.3f} (runs {shown} ms) | {allowed:.3f} |", EDIT_TITLE)
+    assert best < allowed, f"an edit took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"

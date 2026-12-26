@@ -7,7 +7,9 @@ harness from links of the diagram, and the examples (a layer of
 from __future__ import annotations
 
 import contextlib
+import stat
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication
@@ -35,6 +37,10 @@ SAMPLE_EXAMPLE = "flatsat"
 
 
 class ProjectCommands(FileCommands):
+    # the block diagram `project_diagram` read last: (file, its time and size, the types), the
+    # diagram (immutable)
+    _diagram_read: tuple[tuple[Path, int, int, Any], Diagram] | None = None
+
     def show_examples(self) -> ExampleDialog:
         dialog = self._dialog(
             "examples",
@@ -286,12 +292,26 @@ class ProjectCommands(FileCommands):
         if folder is None:
             return None, None
         path = blocks_path(folder)
-        if not path.is_file():
-            return None, S.IMPLEMENTS_NO_DIAGRAM
         try:
-            return load_blocks(path, self.types if self.config_dir else None), None
+            found = path.stat()
+        except OSError:
+            found = None
+        if found is None or not stat.S_ISREG(found.st_mode):
+            return None, S.IMPLEMENTS_NO_DIAGRAM
+        types = self.types if self.config_dir else None
+        # read again only when the file changed: the inspector asks on each edit of the harness,
+        # twice, and a diagram of 80 blocks took 25-35 ms to read and parse each time (more where
+        # an antivirus looks at each opened file)
+        key = (path, found.st_mtime_ns, found.st_size, types)
+        kept = self._diagram_read
+        if kept is not None and kept[0][:3] == key[:3] and kept[0][3] is types:
+            return kept[1], None
+        try:
+            diagram = load_blocks(path, types)
         except (OSError, BlocksError) as exc:
             return None, S.IMPLEMENTS_UNREADABLE.format(error=exc)
+        self._diagram_read = (key, diagram)
+        return diagram, None
 
     def _open_harness_in(self, folder: Path) -> str | None:
         path = self.store.path
