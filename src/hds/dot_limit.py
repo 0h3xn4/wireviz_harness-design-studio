@@ -145,6 +145,17 @@ def _run_check_of(execute: Any) -> Any:
     return run_check
 
 
+def run_limited(cmd: Sequence[str], seconds: float) -> Any:
+    """Run a Graphviz command that is not a drawing (`dot -V` of `hds.gui.graphviz_check`) the
+    way the drawings run: its output captured, the hidden console window on Windows, at most
+    `seconds`, and no second wait for its pipes (CHKH-13: the time limit of `subprocess.run`
+    waits for them again on Windows). Returns its completed process; raises `DotStopped` at the
+    limit and OSError when it cannot start."""
+    from graphviz import _compat
+
+    return _run(cmd, {"capture_output": True, "startupinfo": _compat.get_startupinfo()}, seconds)
+
+
 def _run(cmd: Sequence[Any], kwargs: dict[str, Any], seconds: float) -> Any:
     """Run `dot` (`cmd`, with the arguments of `subprocess.run` that the package gives) for at
     most `seconds`; return its completed process, or end it and raise `DotStopped`."""
@@ -176,6 +187,7 @@ __all__ = [
     "DotStopped",
     "install",
     "limit",
+    "run_limited",
     "source_size",
     "stopped_text",
 ]

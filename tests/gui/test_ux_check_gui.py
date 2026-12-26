@@ -47,7 +47,9 @@ def _rows(group: QTreeWidgetItem) -> list[QTreeWidgetItem]:
 
 def _open(window: MainWindow, yml: Path) -> CheckDialog:
     assert window.open_file(yml)
-    return window.show_check()
+    dialog = window.show_check()
+    dialog.wait()  # a harness whose config sets pdf_min_text_mm is drawn first (CHKH-03)
+    return dialog
 
 
 # ---- UX-CHECK-01, -11 (R-UX-01): checks again after an edit, keeps the place -------------------

@@ -76,15 +76,15 @@ def test_no_hds_module_opens_a_url() -> None:
 # - dot_limit.py: the `dot` call of WireViz (through the `graphviz` package) with a time limit
 #   (R200): the same local `dot` command that the package would start, in its one function `_run`
 SUBPROCESS_ALLOWED = {
-    "graphviz_check.py": "dot_available",
     "git_show.py": "_run",
     "dot_limit.py": "_run",
 }
 
 
 def test_subprocess_is_only_the_graphviz_and_the_git_call() -> None:
-    """hds starts no process itself except `dot -V` and the local `git` (`git show`, and the
-    revision of a file), each in one function."""
+    """hds starts no process itself except Graphviz `dot` (its drawings and `dot -V`, with a time
+    limit, CHKH-13) and the local `git` (`git show`, and the revision of a file), each in one
+    function."""
     for path in sorted(HDS.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         if "subprocess" not in _modules(tree):

@@ -415,7 +415,13 @@ When the second try does not finish either, the step fails and names the harness
 harness-design-studio export: diagram and BOM: W101.yml: Graphviz dot did not finish in 60 s and was stopped. It was stopped on a second try too; see Troubleshooting in the user manual.
 ```
 
-With `--project`, the export goes on with the next harness. A script or a nightly export therefore always ends. The limit is about ten times the slowest picture of a harness of 20,000 wires on a slow computer, so a normal harness never comes near it. See [Graphviz dot did not finish](GETTING_STARTED.md#graphviz-dot-did-not-finish).
+The design rules and the plan of the same export do not draw the harness again: the rule `pdf-text-size` says `not checked: the drawing was stopped (Graphviz dot did not finish in 60 s)`, so the export waits at most twice. The files of an earlier export that are still in the folder (the drawing, the BOM, the HTML page) are named in a warning, because they do not show this harness:
+
+```
+W101.png, W101.svg, W101.html and W101.bom.tsv in out are from an earlier export (2026-12-26 07:26): they do not show this harness, because its drawing was not made. Export again, or delete them before the folder is sent.
+```
+
+With `--project`, the export goes on with the next harness, and the line `Trying W101.yml once more.` comes before the line of that harness. After two harnesses whose drawing was stopped on both tries, the drawing of each of the rest is tried once only, and a line says so. A script or a nightly export therefore always ends. The limit is about ten times the slowest picture of a harness of 20,000 wires on a slow computer, so a normal harness never comes near it. See [Graphviz dot did not finish](GETTING_STARTED.md#graphviz-dot-did-not-finish).
 
 ### The label list
 
