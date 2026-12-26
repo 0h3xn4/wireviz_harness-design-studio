@@ -54,8 +54,8 @@ from hds.device_pins import (
     write_device_pins,
 )
 from hds.gui import strings as S
-from hds.gui.a11y import TypedCount, announce, wrapped_tip
-from hds.gui.dialogs import Dialog, note_label
+from hds.gui.a11y import TypedCount, announce, current_on_focus, tab_readable, wrapped_tip
+from hds.gui.dialogs import Dialog, frameless_box, note_label
 
 
 class WrapDelegate(QStyledItemDelegate):
@@ -125,8 +125,11 @@ class DevicePinsWindow(Dialog):
         self.device = ""
         self.folder: Path | None = None  # the project folder: where Export… starts
         self.rows: list[DevicePin] = []
-        self.head = note_label()
+        # the head line and the note each right after a frameless box, the head line a Tab stop
+        # of its own: NVDA read both again on Tab into the filter and the list (P-W5, A11Y-106)
+        self.head = tab_readable(note_label())
         self.head.setObjectName("device_pins_head")
+        self.box.addWidget(frameless_box())
         self.box.addWidget(self.head)
         self.text = QLineEdit()
         self.text.setObjectName("device_pins_filter")
@@ -139,6 +142,7 @@ class DevicePinsWindow(Dialog):
         self.list.setColumnCount(len(S.DEVPINS_COLUMNS))
         self.list.setHeaderLabels(list(S.DEVPINS_COLUMNS))
         self.list.setRootIsDecorated(False)
+        current_on_focus(self.list)  # Tab reads the row that Enter opens
         # a long far end (three ends via a splice) wraps onto a second line instead of ending
         # in "…" (VIS8-03): the rows are as tall as their text
         self.list.setWordWrap(True)
@@ -157,7 +161,7 @@ class DevicePinsWindow(Dialog):
         self.relayout.setInterval(0)
         self.relayout.timeout.connect(self.list.doItemsLayout)
         header.sectionResized.connect(lambda *_: self.relayout.start())
-        self.box.addWidget(self.list, 1)
+        self.box.addWidget(frameless_box(self.list), 1)
         self.note = note_label()
         self.note.setObjectName("device_pins_note")
         self.box.addWidget(self.note)

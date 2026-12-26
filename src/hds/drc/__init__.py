@@ -11,6 +11,8 @@ Only warnings can be waived."""
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from hds.adapter import HarnessView
 from hds.config import RULE_IDS, config_record
 from hds.provenance import stamp
@@ -124,6 +126,17 @@ def rule(rule_id: str) -> Rule:
     return next(r for r in RULES if r.id == rule_id)
 
 
+def run_rules(view: HarnessView, rule_ids: Collection[str]) -> list[Finding]:
+    """The open findings of the rules `rule_ids` only on `view`, after the sidecar's waivers,
+    as `run_drc` gives them: for a view that names the findings of a wire without the cost of
+    every rule (Pins of a link, CHKH-05; no rule draws with Graphviz here, CHKH-03)."""
+    ctx = Ctx(view, None, drawing=False)
+    found = [f for r in RULES if r.id in rule_ids for f in r.run(ctx).hits]
+    report = DrcReport(harness=view.name)
+    apply_waivers(report, [w for w in view.meta.waivers if w.rule_id not in WAIVER_RULES], found)
+    return report.findings
+
+
 def run_drc(view: HarnessView, paper: str | None = None, *, drawing: bool = True) -> DrcReport:
     """Run every rule on `view` and apply the sidecar's waivers. The same input gives the same
     report, in a stable order. The report carries the tool and WireViz versions and the SHA-256
@@ -203,10 +216,11 @@ __all__ = [
     "release_check",
     "rule",
     "run_drc",
-    "waits_for_drawing",
+    "run_rules",
     "sibling_ties",
     "signal_relation",
     "tie_problems",
+    "waits_for_drawing",
     "device_connectors",
     "near_name",
     "same_name",

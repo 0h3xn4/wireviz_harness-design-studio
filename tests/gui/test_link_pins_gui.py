@@ -17,15 +17,15 @@ from typing import Any
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
-from hds.gui import a11y, link_pins_window
+from hds.gui import a11y, dialogs, link_pins_window
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
 from hds.gui.go_to import LINK, LINK_PINS, go_to_matches
 from hds.gui.link_pins_window import LinkPinsWindow
 from hds.gui.main_window import MainWindow
-from hds.link_pins import EXPORT_COLUMNS, MISSING, read_link_pins
+from hds.link_pins import MISSING, link_export_columns, read_link_pins
 
 FLATSAT = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "flatsat"
 W103_WIRES = "- - PCDU_J4: [1, 3]\n  - W1: [1, 2]\n  - CAMERA_J1: [1, 3]"
@@ -192,7 +192,7 @@ def test_enter_opens_the_harness_with_the_wire_selected_and_the_window_stays(
     assert window.store.selection == ["wire:W1:2"]
     assert window.tabs.currentWidget() is window.harness_page
     assert win.isVisible()
-    assert win.note.text() == "Opening W103.yml for IF-5 (Flatsat)."
+    assert win.note.text() == "Opening W103.yml at W1:2 for IF-5 (Flatsat)."  # A11Y-108
     assert _files(fs) == before  # the window changes no file
 
 
@@ -223,7 +223,8 @@ def test_export_writes_the_rows_shown_and_names_the_filter(
     written = win.export(tmp_path / "IF-8-GND-pins.csv")
     assert written is not None
     rows = list(csv.reader(written.open(encoding="utf-8")))
-    assert tuple(rows[0]) == EXPORT_COLUMNS and len(rows) == 2 and rows[1][5] == "GND"
+    assert win.pins is not None and tuple(rows[0]) == link_export_columns(win.pins.interface)
+    assert rows[0][4] == "Signal (OBC / TRX)" and len(rows) == 2 and rows[1][5] == "GND"
     assert win.note.text().startswith("Wrote IF-8-GND-pins.csv: Pins of IF-8")
     assert '1 of 5 rows, only those with "GND"' in win.note.text()
 
@@ -242,13 +243,38 @@ def test_the_window_follows_a_saved_harness(fs: Path, qtbot: Any) -> None:
     assert not win.follow()  # nothing changed since
 
 
-def test_a_harness_that_cannot_be_read_stops_the_list(fs: Path, qtbot: Any) -> None:
+def test_a_harness_that_cannot_be_read_is_named_and_the_others_are_listed(
+    fs: Path, qtbot: Any
+) -> None:
+    """CHKH-10: one unreadable harness anywhere in the folder emptied Pins of every link, and
+    the person copied the table by hand. Now the rows of the others are listed and the head
+    line names it, as a pin that it carries is missing."""
     editor = _open(fs, qtbot)
     (fs / "W107.yml").write_text("connectors: [\n", encoding="utf-8")
     win = editor.show_link_pins("IF-5")
     assert win is not None
-    assert win.rows_shown() == []
-    assert win.head.text().startswith("The pins of IF-5 cannot be listed: a harness")
+    assert len(win.rows_shown()) == 2
+    head = win.head.text()
+    assert "Not counted, it cannot be read: W107.yml" in head, head
+    assert "A pin that it carries is missing here." in head
+    assert "not counted, cannot be read: W107.yml" in win.export_title()
+
+
+def test_another_link_reads_only_its_rows(
+    fs: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CHKH-11: each link checked the whole project again in the window thread (about 1 s on
+    150 harnesses). The check is made once per change of the harnesses."""
+    from hds import link_pins as lp
+
+    editor = _open(fs, qtbot)
+    calls: list[int] = []
+    real = lp.verify
+    monkeypatch.setattr(lp, "verify", lambda *a: calls.append(1) or real(*a))
+    assert editor.show_link_pins("IF-5") is not None
+    assert editor.show_link_pins("IF-8") is not None
+    assert editor.show_link_pins("IF-5") is not None
+    assert len(calls) == 1
 
 
 def test_no_link_selected_says_what_to_select(fs: Path, qtbot: Any) -> None:
@@ -273,3 +299,58 @@ def test_go_to_finds_the_pins_of_a_link_and_opens_them(window: MainWindow, fs: P
     assert editor is not None and editor.link_window is not None
     assert editor.link_window.isVisible() and editor.link_window.iid == "IF-5"
     assert editor.canvas.selected == ["interface:IF-5"]
+
+
+def test_the_head_line_and_the_note_come_right_after_a_box_and_the_head_is_a_tab_stop(
+    fs: Path, qtbot: Any
+) -> None:
+    """A11Y-106: NVDA read the head line and the 25-word hint again on Tab into the filter and
+    into the list (P-W5): about 50 words twice per round of Tab. Each now comes right after a
+    frameless box, and the head line is a Tab stop of its own (as Rename signal, A11Y-90)."""
+    editor = _open(fs, qtbot)
+    win = editor.show_link_pins("IF-8")
+    assert win is not None
+    layout = win.box
+    widgets = [layout.itemAt(k).widget() for k in range(layout.count())]
+    for label in (win.head, win.note):
+        before = widgets[widgets.index(label) - 1]
+        assert before is not None and type(before) is QWidget, label.objectName()
+    assert win.head.focusPolicy() == Qt.FocusPolicy.StrongFocus
+    assert win.list.parentWidget() is widgets[widgets.index(win.note) - 1]
+
+
+def test_the_hint_is_not_said_again_after_a_filter_that_matched_nothing(
+    fs: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A11Y-109: clearing a filter that matched nothing read the 25-word hint before the count."""
+    said: list[str] = []
+    monkeypatch.setattr(dialogs, "announce", lambda _w, text: said.append(text))
+    editor = _open(fs, qtbot)
+    win = editor.show_link_pins("IF-8")
+    assert win is not None
+    win.text.setText("zzz")
+    assert said == [S.LINKPINS_NONE]  # why nothing: said at once, as before
+    win.text.setText("")
+    assert win.note.text() == S.LINKPINS_HINT
+    assert S.LINKPINS_HINT not in said
+
+
+def test_tab_into_the_list_tells_the_reader_the_current_row(fs: Path, qtbot: Any) -> None:
+    """Orca check of R206: on Tab into the list Orca read the section line ("expanded", eight
+    times "collapsed", "not selected") and never the row that Enter opens. Qt tells a reader the
+    current cell only when it changes while the list has the focus: the window sets it again
+    once the list has the focus, and the row and the selection stay as they were."""
+    editor = _open(fs, qtbot)
+    win = editor.show_link_pins("IF-8")
+    assert win is not None
+    win.step(1)
+    row = win.current_row()
+    told: list[object] = []
+    win.list.currentItemChanged.connect(lambda item, _old: told.append(item))
+    win.activateWindow()
+    win.list.setFocus(Qt.FocusReason.TabFocusReason)
+    qtbot.waitUntil(lambda: win.list.hasFocus())
+    qtbot.waitUntil(lambda: told != [])
+    assert told[-1] is win.list.currentItem() and win.current_row() == row
+    assert [it.isSelected() for it in win.list.selectedItems()] == [True]
+    assert win.list.currentItem() in win.list.selectedItems()

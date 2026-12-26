@@ -54,7 +54,7 @@ def test_part_c_has_a_user_page_for_the_pins_of_a_link() -> None:
     assert f"**Diagram > Link > {S.BLK_ACTIONS['link_pins'][0]}**" in pins
     assert f"**{S.LINKPINS_BUTTON.format(iid='IF-8')}**" in pins
     assert "**Edit > Go to…** (`Ctrl+P`)" in pins and "`IF-8 pins`" in pins
-    for state in ("`missing`", "`no line`", "`no wire yet`", "`open`"):
+    for state in ("`missing`", "`other`", "`no wire yet`", "`problem`", "`open`"):
         assert state in pins, state
     assert "`IF-8-GND-pins.ods`" in pins and "**Export…**" in pins
     shown = {Path(t).name: a for a, t in IMAGE.findall(pins)}

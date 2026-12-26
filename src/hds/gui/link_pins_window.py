@@ -15,9 +15,13 @@ selected, and the window stays open for the next row. **Export…** writes the r
 `.ods`, `.csv` or `.tsv`: with a filter only those, and the title line of the file names it.
 
 For a screen reader the list has a name and each row reads as one sentence (`PCDU J4 pin 1 to
-CAMERA J1 pin 1, +28V_CAM, no line: W103.yml (Flatsat), wire W1:1.`), with the model first when
-the link has several. The window follows a saved harness, as Pins of OBC… does. It only reads:
-it changes no file."""
+CAMERA J1 pin 1, +28V_CAM, not a line of the type: W103.yml (Flatsat), wire W1:1.`), with the
+model first when the link has several. The head line and the note each come right after a
+frameless box, so that NVDA leaves them out of the dialog text that it reads again on some Tab
+moves (P-W5, A11Y-106: about 50 words twice per round of Tab); the head line is a Tab stop of
+its own. The hint is not said again when the note goes back to it after a filter that matched
+nothing (A11Y-109), and Enter names the wire to be selected in the line said first (A11Y-108).
+The window follows a saved harness, as Pins of OBC… does. It only reads: it changes no file."""
 
 from __future__ import annotations
 
@@ -38,8 +42,8 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.a11y import TypedCount, announce, wrapped_tip
-from hds.gui.dialogs import Dialog, note_label
+from hds.gui.a11y import TypedCount, announce, current_on_focus, tab_readable, wrapped_tip
+from hds.gui.dialogs import Dialog, NoteLabel, frameless_box, note_label
 from hds.link_pins import (
     EXPORT_SUFFIXES,
     LinkPin,
@@ -81,8 +85,9 @@ class LinkPinsWindow(Dialog):
         self.iid = ""
         self.folder: Path | None = None  # the project folder: where Export… starts
         self.pins: LinkPins | None = None
-        self.head = note_label()
+        self.head = tab_readable(note_label())  # a Tab stop of its own (A11Y-106)
         self.head.setObjectName("link_pins_head")
+        self.box.addWidget(frameless_box())  # the head line comes right after a box (P-W5)
         self.box.addWidget(self.head)
         self.text = QLineEdit()
         self.text.setObjectName("link_pins_filter")
@@ -94,12 +99,13 @@ class LinkPinsWindow(Dialog):
         self.list.setObjectName("link_pins_list")
         self.list.setColumnCount(len(S.LINKPINS_COLUMNS))
         self.list.setRootIsDecorated(False)
+        current_on_focus(self.list)  # Tab reads the row that Enter opens
         self.list.setItemsExpandable(False)
         self.list.setAlternatingRowColors(True)
         header = self.list.header()
         header.setStretchLastSection(True)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        self.box.addWidget(self.list, 1)
+        self.box.addWidget(frameless_box(self.list), 1)  # the note comes right after a box (P-W5)
         self.note = note_label()
         self.note.setObjectName("link_pins_note")
         self.box.addWidget(self.note)
@@ -202,9 +208,14 @@ class LinkPinsWindow(Dialog):
         for column in range(self.list.columnCount() - 1):
             self.list.resizeColumnToContents(column)
             self.list.setColumnWidth(column, min(self.list.columnWidth(column), cap))
-        self.note.setText(S.LINKPINS_HINT if shown else S.LINKPINS_NONE)
+        note = self.note
+        if isinstance(note, NoteLabel):  # the hint again is not said: the count follows (A11Y-109)
+            note.say = not shown
+        note.setText(S.LINKPINS_HINT if shown else S.LINKPINS_NONE)
+        if isinstance(note, NoteLabel):
+            note.say = True
         if pins is None:
-            self.note.setText("")
+            note.setText("")
         self._update_open()
         self.export_button.setEnabled(bool(shown))
         return shown
@@ -311,9 +322,12 @@ class LinkPinsWindow(Dialog):
         if not row.harness:  # only a model that no harness builds (`open`) has none
             self._say(S.LINKPINS_NO_HARNESS.format(iid=self.iid, model=row.model))
             return False
-        self.note.setText(
-            S.LINKPINS_OPENING.format(harness=row.harness, iid=self.iid, model=row.model)
-        )
+        words = {"harness": row.harness, "iid": self.iid, "model": row.model}
+        wires = ", ".join(w for w in row.wires if ":" in w)  # said first: A11Y-108
+        if wires:
+            self.note.setText(S.LINKPINS_OPENING_WIRE.format(wires=wires, **words))
+        else:
+            self.note.setText(S.LINKPINS_OPENING.format(**words))
         self.open_requested.emit(row.harness, list(row.items()))
         return True
 
