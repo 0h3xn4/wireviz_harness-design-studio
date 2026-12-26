@@ -602,6 +602,8 @@ class ExportDialog(Dialog):
             for p in result.plan_problems
         ]
         self._show(lines)
+        if result.dot_stopped:  # the line says "Try again": the button that does it (R200)
+            self.export_button.setText(S.EXPORT_TRY_AGAIN)
         self.check_folder()
         with status_hushed():
             self.store.message.emit(lines[0] if result.ok else S.EXPORT_SOME_FAILED)
