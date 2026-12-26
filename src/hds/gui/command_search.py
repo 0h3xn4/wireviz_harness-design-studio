@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.a11y import announce
+from hds.gui.a11y import TypedCount, announce
 from hds.gui.dialogs import Dialog, note_label
 
 SEPARATOR = " › "
@@ -106,6 +106,7 @@ class ListSearch(Dialog):
         self.text.setAccessibleName(title)
         self.text.setClearButtonEnabled(True)
         self.box.addWidget(self.text)
+        self.count_said = TypedCount(self.text)  # once typing pauses (R-A11Y-96)
         self.results = QTreeWidget()
         self.results.setObjectName(f"{self.NAME}_list")
         self.results.setAccessibleName(list_name)
@@ -136,10 +137,14 @@ class ListSearch(Dialog):
     def typed(self) -> int:
         """Filter again after a key in the field and say how many rows match ("3 found."), as
         Find does: the note only changes when nothing matches, so a screen reader heard nothing
-        while there were rows, and Enter went to the first one unheard (A11Y2-05)."""
+        while there were rows, and Enter went to the first one unheard (A11Y2-05). The count is
+        said once typing pauses (R-A11Y-96); with no row the note says why, and no count waits
+        to come after it."""
         n = self.search()
         if n:
-            announce(self.text, S.N_FOUND.format(n=n))
+            self.count_said.later(S.N_FOUND.format(n=n))
+        else:
+            self.count_said.cancel()
         return n
 
     def search(self) -> int:
@@ -164,6 +169,8 @@ class ListSearch(Dialog):
         if watched is self.text and isinstance(event, QKeyEvent):
             if event.type() == QEvent.Type.KeyPress:
                 key = event.key()
+                if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Down, Qt.Key.Key_Up):
+                    self.count_said.cancel()  # the row is said or acted on instead
                 if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
                     self.run_item(self.results.currentItem())
                     return True

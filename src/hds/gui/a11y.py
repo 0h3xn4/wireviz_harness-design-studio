@@ -43,7 +43,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import partial
 
-from PySide6.QtCore import QEvent, QItemSelectionModel, QObject, Qt
+from PySide6.QtCore import QEvent, QItemSelectionModel, QObject, Qt, QTimer
 from PySide6.QtGui import (
     QAccessible,
     QAccessibleAnnouncementEvent,
@@ -361,6 +361,60 @@ def announce(widget: QWidget, text: str) -> None:
         event = QAccessibleAnnouncementEvent(widget, text)
         event.setPoliteness(QAccessible.AnnouncementPoliteness.Polite)
         QAccessible.updateAccessibility(event)
+
+
+TYPED_PAUSE_MS = 150  # the pause after the last key before a filter field says its count
+
+
+class TypedCount(QObject):
+    """What a filter field found ("3 found."), said once the person stops typing: about
+    `TYPED_PAUSE_MS` after the last key, not after each key (R-A11Y-96). NVDA drops a
+    notification that comes less than about 20 ms after another (P-W8 of the Windows audit), so
+    after a quick burst of keys the count that holds, the last one, was the one not heard, and
+    the first count heard was taken as the result. The visible note still follows each key.
+
+    `later(text)` waits again from now; `cancel()` drops what waits (the field was emptied,
+    nothing is found and the note says why, or Up, Down or Enter say a row instead); `flush()`
+    says what waits at once. Find, Go to, Find command and the Pins windows use it."""
+
+    def __init__(self, widget: QWidget, pause_ms: int = TYPED_PAUSE_MS) -> None:
+        super().__init__(widget)
+        self.widget = widget
+        self.text = ""
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(pause_ms)
+        self.timer.timeout.connect(self._say)
+
+    def later(self, text: str) -> None:
+        """Say `text` once no key came for the pause (an empty text: say nothing)."""
+        if not text.strip():
+            self.cancel()
+            return
+        self.text = text
+        self.timer.start()  # a running wait starts again
+
+    def cancel(self) -> None:
+        """Drop the text that waits."""
+        self.timer.stop()
+        self.text = ""
+
+    @property
+    def pending(self) -> str:
+        """The text that waits to be said ("" when none)."""
+        return self.text if self.timer.isActive() else ""
+
+    def flush(self) -> str:
+        """Say the text that waits now. Returns it ("" when none waited)."""
+        if not self.timer.isActive():
+            return ""
+        self.timer.stop()
+        return self._say()
+
+    def _say(self) -> str:
+        text, self.text = self.text, ""
+        announce(self.widget, text)
+        return text
 
 
 _hushed = 0  # > 0: the status bar shows its messages without saying them (`status_hushed`)
