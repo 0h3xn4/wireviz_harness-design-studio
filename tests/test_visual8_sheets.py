@@ -56,8 +56,9 @@ FLATSAT = Path(__file__).resolve().parents[1] / "src" / "hds" / "examples" / "fl
 
 
 # ---- VIS8-07 (D3) ------------------------------------------------------------------------------
-def test_the_command_of_the_mate_row_does_not_break_and_the_long_columns_got_room() -> None:
-    assert "wires \u2011\u2011project" in MATE_WHERE  # no-break hyphens: no line break after --
+def test_the_command_of_the_mate_row_can_be_copied_and_the_long_columns_got_room() -> None:
+    # plain hyphens: a command copied from the sheet runs (REVIEW-6.38.0 entry 8)
+    assert "wires --project" in MATE_WHERE and "\u2011" not in MATE_WHERE
     widths = dict(zip(COLUMNS, WIDTHS, strict=True))
     assert widths["Missing"] < 90 and widths["Fill in at"] > 90 and widths["Waits on"] > 50
     assert sum(WIDTHS) <= 386  # the page scale is not smaller than before
