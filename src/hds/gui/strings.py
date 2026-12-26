@@ -241,6 +241,11 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Retest list…",
         "Which tests to repeat after a change: the harness against the plan that people filled in",
     ),
+    "project_diff": (
+        "Changes in the project since…",
+        "What changed in the project since a Git tag: harnesses, sidecars, the block diagram "
+        "and the change register rows added",
+    ),
     "project_report": (
         "Project report…",
         "Write one .ods file on all harnesses of a folder: status, interfaces, trace, diagram",
@@ -296,6 +301,11 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "go_to": (
         "Go to…",
         "Go to a harness, block, link or requirement ID of the project by its name",
+    ),
+    "rename_signal": (  # R179
+        "Rename signal…",
+        "Rename a signal in every harness of the project: each pin label and wire label of "
+        "that name",
     ),
     "delete": ("Delete", ""),
     "select_all": ("Select all", ""),
@@ -401,11 +411,12 @@ COMMAND_SEARCH_OFF: Final = "This command is not available now: it is greyed out
 # IDs of the project folder
 GO_TO_WINDOW: Final = "Go to"
 GO_TO_PLACEHOLDER: Final = (
-    "Type a part of a name, for example W101, OBC, IF-3, OBC J4 3, +28V_OBC or REQ-PWR"
+    "Type a part of a name, for example W101, OBC, IF-3, OBC J4 3, +28V_OBC, a part number or "
+    "REQ-PWR"
 )
 GO_TO_LIST: Final = (
-    "Harnesses, links, blocks, subsystems, connectors, device pins, signals and requirements of "
-    "the project"
+    "Harnesses, links, blocks, subsystems, connectors, device pins, signals, parts and "
+    "requirements of the project"
 )
 GO_TO_ITEM: Final = "Item"
 GO_TO_WHERE: Final = "File"  # in the project folder (the line above the list)
@@ -416,8 +427,8 @@ GO_TO_NO_PROJECT: Final = (
 )
 GO_TO_HINT: Final = "Enter goes to the selected item; Up and Down choose another one."
 GO_TO_NONE: Final = (
-    "No harness, link, block, subsystem, connector, device pin, signal or requirement of this "
-    "project folder has these words. A wire without a signal name: Edit > Find in the open "
+    "No harness, link, block, subsystem, connector, device pin, signal, part or requirement of "
+    "this project folder has these words. A wire without a signal name: Edit > Find in the open "
     "harness."
 )
 GO_TO_MORE: Final = "The first {n} of {total} items are shown. Type more of the name to find yours."
@@ -453,6 +464,9 @@ GO_TO_PIN_LIBRARY: Final = "library"  # where a pin that no harness reaches is (
 GO_TO_SIGNAL: Final = "Signal {row}"
 # said and shown after Enter on a signal row, in place of the Opened line (R175, A11Y-85)
 GO_TO_SIGNAL_SAID: Final = "{signal}: wire {wire} of {harness}, {start} to {end}"
+GO_TO_PART: Final = "Part {row}"  # an item that holds a part (R182)
+# said and shown after Enter on a part row, in place of the Opened line (as a signal row)
+GO_TO_PART_SAID: Final = "{part}: {item} in {harness}"
 GO_TO_GONE: Final = "{where} is not in the project folder any more."
 GO_TO_IS_OPEN: Final = "{name} is the open harness."
 GO_TO_SWITCHED: Final = "{shown} The System tab now shows {now} (was {was})."
@@ -2562,6 +2576,40 @@ CHG_NOT_IN_GIT: Final = (
     "This folder is not in a Git repository, so there is no earlier version to compare with. "
     "Type what changed in the register."
 )
+# File > Changes in the project since… (`hds.project_diff`, roadmap R181)
+PDIFF_TITLE: Final = "Changes in the project since…"
+PDIFF_TEXT: Final = (
+    "One list of what changed in the project folder since a Git tag, branch or commit: the "
+    "harnesses added, removed, renamed or changed (sidecars included), the block diagram, the "
+    "change register rows added, and the harnesses changed without one. It reads the saved "
+    "files and Git on this computer, and writes nothing."
+)
+PDIFF_FOLDER: Final = "Project folder"
+PDIFF_REV: Final = "Since"
+PDIFF_REV_HELP: Final = (
+    "A tag of the repository (the newest first), or any branch or commit typed (CDR, HEAD~3)"
+)
+PDIFF_LIST: Final = "List changes"
+PDIFF_EXPORT: Final = "Export…"
+PDIFF_SUMMARY: Final = "Changes in the project"
+PDIFF_FILTER: Final = "OpenDocument spreadsheet (*.ods);;CSV table (*.csv);;Text (*.txt)"
+PDIFF_NO_GIT: Final = (
+    "Git is not installed (or not on the PATH), so there is no revision to compare with."
+)
+PDIFF_NOT_IN_GIT: Final = (
+    "The folder {folder} is not in a Git repository, so there is no revision to compare with."
+)
+PDIFF_NO_REV: Final = "Type or choose the tag, branch or commit to compare with."
+PDIFF_CANNOT: Final = "The changes cannot be listed: {error}"
+PDIFF_NONE: Final = "Nothing changed in {folder} since {rev}."
+PDIFF_COUNTS: Final = "Since {rev}: {counts}."
+PDIFF_NO_ROW: Final = (
+    "Changed without a new change register row: {names}. Check that the change board saw them."
+)
+PDIFF_UNSAVED: Final = (
+    "{name} has unsaved changes: the list holds the saved file. Save it to list them."
+)
+PDIFF_WROTE: Final = "Wrote {name} in {folder}."
 CHG_ASK_TITLE: Final = "Suggest from Git"
 CHG_ASK_LABEL: Final = (
     "Compare the harness with this Git tag or revision (the newest tag first; a branch or a "
@@ -4561,3 +4609,44 @@ PPARTS_UNLISTED: Final = (
     "(part-unapproved) will warn, and block a release, until the part is added to the parts "
     "list with its approval and picked here by its part ID."
 )
+
+# ---- R179: Edit > Rename signal… (R-SIGREN-01 to -08) -------------------------------------------
+SIGREN_TITLE: Final = "Rename signal"
+SIGREN_TEXT: Final = (
+    "Renames a signal in every harness of the project folder: each pin label and wire label "
+    "that is the old name, case and all. The places are listed first."
+)
+SIGREN_FOLDER: Final = "Project folder: {folder}"
+SIGREN_OLD: Final = "Old name"
+SIGREN_NEW: Final = "New name"
+SIGREN_OLD_HELP: Final = (
+    "The signal as the pin labels and wire labels write it, the whole name with its case. A "
+    "selected pin or wire fills it in."
+)
+SIGREN_NEW_HELP: Final = (
+    "The new name. It must be free in each harness that holds the old one, so that two signals "
+    "never become one. Enter lists the places."
+)
+SIGREN_LIST: Final = "List places"
+SIGREN_GO: Final = "Rename"
+SIGREN_PLACES: Final = "Places"
+SIGREN_NO_FOLDER: Final = "Rename signal needs a project folder: open a harness or a project."
+SIGREN_TYPE: Final = "Type the old and the new name, then List places (or Enter)."
+SIGREN_RELIST: Final = "The names changed since the list: List places again, then Rename."
+SIGREN_READY: Final = "{summary}. Rename writes these harnesses as one step, each with its .bak."
+SIGREN_BLOCKED: Final = "{summary}. Nothing can be renamed: {why}."
+SIGREN_CHANGED: Final = (
+    "The project changed since the list. The list is new now: check it, then Rename again."
+)
+SIGREN_HARNESS: Final = "{name}:"
+SIGREN_HARNESS_LEFT: Final = "{name} (the file cannot be written):"
+SIGREN_TWINS: Final = (
+    "Other case, not changed (rename each one by itself if it is the same signal):"
+)
+SIGREN_ALSO: Final = "Named elsewhere, not changed:"
+SIGREN_UNREAD: Final = "Cannot be read, so not renamed (check it by hand):"
+SIGREN_UNDO: Final = "Rename signal {old} to {new}"
+SIGREN_DONE: Final = "Renamed {old} to {new} in {names}."
+SIGREN_OPEN_SAVED: Final = "{name} is open: changed and saved (Ctrl+Z takes it back)."
+SIGREN_OPEN_UNSAVED: Final = "{name} is open: changed, not saved yet (Ctrl+Z takes it back)."
+SIGREN_FAILED: Final = "Nothing was renamed: {why}"

@@ -1,14 +1,15 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The commands on one harness file: render, drc, plan, export, schema, diff and verify (config
-and import-parts are in `config_commands`, rename-connector is in `rename_commands`)."""
+and import-parts are in `config_commands`, rename-connector in `signal_commands`). `export` is in
+`harness_export`, and what it shares with the other commands is in `harness_base` (roadmap
+R183)."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
-from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -19,14 +20,12 @@ from hds.cli.base import (
     USAGE,
     UsageError,
     _err,
-    _harness_config,
     _input,
     _out,
 )
+from hds.cli.harness_base import _config_of, _config_used, _view
+from hds.cli.harness_export import add_export_parser
 from hds.export import DEFAULT_FORMATS, RENDER_FORMATS, render_files
-
-# the papers of `export --pdf` (`hds.harness_pdf.SHEETS`)
-SHEET_NAMES = ("A0", "A1", "A2", "A3", "A4")
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
@@ -44,28 +43,6 @@ def _formats(text: str) -> tuple[str, ...]:
     if not out:
         raise UsageError("Give at least one format.")
     return tuple(out)
-
-
-def _config_of(args: argparse.Namespace, say: Callable[[str], None] | None = None) -> Path | None:
-    """The config folder of the harness `args.file` (`_harness_config`). With `say`, a folder
-    taken by default is named first: "config folder: config (next to the harness; --config
-    none for none)"."""
-    folder, default = _harness_config(args.config, _input(args.file))
-    if default and folder is not None and say is not None:
-        say(DEFAULT_CONFIG_LINE.format(folder=folder))
-    return folder
-
-
-DEFAULT_CONFIG_LINE = "config folder: {folder} (next to the harness; --config none for none)"
-
-
-def _view(args: argparse.Namespace, say: Callable[[str], None] | None = None) -> HarnessView:
-    from hds.adapter import load_harness
-
-    meta = args.meta
-    if meta is not None and not Path(meta).is_file():
-        raise FileNotFoundError(f"There is no meta file {meta}.")
-    return load_harness(_input(args.file), meta, _config_of(args, say))
 
 
 # ---- commands -----------------------------------------------------------------------------------
@@ -216,6 +193,12 @@ def _plan(view: HarnessView, out: Path) -> tuple[Path, list[str]]:
 def cmd_plan(args: argparse.Namespace) -> int:
     from hds.ods import copy_name, keep_old_plan, written_results
 
+    if args.project is not None:
+        return plan_retest_project(args)
+    if args.file is None:
+        raise UsageError("Give the harness file, or --retest --project DIR.")
+    if args.write:
+        raise UsageError("--write goes with --retest --project only.")
     if args.retest:
         return plan_retest(args)
     if args.plan is not None:
@@ -276,261 +259,30 @@ def plan_retest(args: argparse.Namespace) -> int:
     return OK
 
 
-def _config_used(view: HarnessView) -> None:
-    """Print which config files the harness used (the base files or those of its kind)."""
-    from hds.config import config_lines, config_record
+def plan_retest_project(args: argparse.Namespace) -> int:
+    """`plan --retest --project DIR` (R180): the retest of every harness of the folder against
+    the filled-in plan of its last export, one line each; `--write` writes the retest list of
+    each harness that changed next to its plan. Code 1 when a harness or its plan cannot be
+    read."""
+    from hds.ods import read_project_retest
 
-    for line in config_lines(config_record(view.config)):
-        _out(line)
-
-
-def export_check(args: argparse.Namespace) -> int:
-    """`export --check`: compare the provenance file of the output folder with the inputs as
-    they are now and with the outputs, and name the "no new row" warning (HF8-18). Draws nothing."""
-    from hds.adapter import config_for
-    from hds.export import check_lines
-    from hds.meta import load_meta, meta_path_for
-    from hds.provenance import check_outputs, input_files, provenance_path
-
-    yml = _input(args.file)
-    if args.meta is not None and not Path(args.meta).is_file():
-        raise FileNotFoundError(f"There is no meta file {args.meta}.")
-    meta = Path(args.meta) if args.meta is not None else meta_path_for(yml)
-    sidecar = load_meta(meta)
-    config = config_for(folder := _config_of(args, _out), sidecar)  # the files of its kind
-    out_dir = Path(args.output) if args.output else yml.parent
-    prov = provenance_path(out_dir, yml.stem)
-    if not prov.is_file():
-        _out(f"{prov}: there is no provenance file. Export first.")
-        return FAIL
-    result = check_outputs(prov, input_files(yml, meta, config, meta=sidecar))
-    for line in check_lines(result, yml, out_dir, meta, folder, bool(sidecar.changes)):
-        _out(line)
-    return OK if result.ok else FAIL
-
-
-def cmd_export(args: argparse.Namespace) -> int:
-    from hds.export import export_harness
-
-    _pdf_usage(args)
-    if args.project is not None:
-        return export_project(args)
-    if args.file is None:
-        raise UsageError("Give a harness file or --project DIR.")
-    if args.all:
-        raise UsageError("--all goes with --project only.")
-    if args.check:
-        if args.strict or args.force or args.release or args.overview_pdf or args.labels:
-            raise UsageError(
-                "--check does not go with --strict, --release, --force, --overview-pdf or --labels."
-            )
-        return export_check(args)
-    view = _view(args, _out)
-    yml = Path(args.file)
-    out_dir = Path(args.output) if args.output else yml.parent
-    result = export_harness(
-        yml,
-        out_dir,
-        view=view,
-        force=args.force,
-        overview_pdf=args.overview_pdf,
-        pdf=args.pdf,
-        paper=_paper(args),
-        overview_paper=_paper(args),
-        labels=args.labels,
-    )
-    if result.refused:
-        from hds.ods import written_results
-
-        for name in result.refused:
-            written = written_results(out_dir / name) if name == f"{yml.stem}.ods" else 0
-            if written:
-                _err(
-                    f"{PROG} export: {out_dir / name} holds {written} written test "
-                    f"result{'' if written == 1 else 's'}."
-                )
-            else:
-                _err(f"{PROG} export: {out_dir / name} was changed after the last export.")
-        _err(
-            f"{PROG} export: nothing written. Export again with --force to replace the changed "
-            "file(s); a plan that people filled in is then kept as "
-            f"{yml.stem}.results-<date>.ods. Save a copy of any other changed file first."
-        )
-        if any(name == f"{yml.stem}.ods" for name in result.refused):
-            _err(
-                f"{PROG} export: `{PROG} plan {yml} --retest` lists the tests to repeat "
-                "(new, changed and gone), before or after the export."
-            )
-        return FAIL
-    if result.kept is not None:
-        _out(f"kept a copy of the old plan as {result.kept}")
-    for line in result.warnings:
-        _err(line)
-    _wrote_lines(result, yml.stem)
-    _config_used(view)
-    for problem in result.plan_problems:
-        _err(f"plan check: {problem}")
-    for f in result.failed:
-        _err(f"{PROG} export: {f}")
-    if result.rules is not None and result.open_errors:
-        n = result.open_errors
-        _err(
-            f"design rules: {n} open error(s), see {out_dir / (yml.stem + '.drc.txt')}"
-            + (" (--strict: code 1)" if args.strict else " (export goes on)")
-        )
-    if args.release and not export_release(result):
-        return FAIL
-    if not result.ok:
-        return FAIL
-    return FAIL if args.strict and result.open_errors else OK
-
-
-def _pdf_usage(args: argparse.Namespace) -> None:
-    """`--paper` goes with `--pdf` or `--overview-pdf`; `--check` writes no PDF (R91, VIS4-07)."""
-    if args.paper is not None and not (args.pdf or args.overview_pdf):
-        raise UsageError("--paper is the sheet of the PDF: give it with --pdf or --overview-pdf.")
-    if args.check and args.pdf:
-        raise UsageError("--check writes nothing: it does not go with --pdf.")
-
-
-def _paper(args: argparse.Namespace) -> str:
-    from hds.harness_pdf import DEFAULT_SHEET
-
-    return str(args.paper or DEFAULT_SHEET)
-
-
-def _wrote_lines(result: Any, stem: str) -> None:
-    """`wrote ...` for each output; a plan kept (HF6-03) or rewritten (HF7-04) says so."""
-    for p in result.outputs:
-        _out(result.plan_line(p) or f"wrote {_wrote(p, result)}")
-
-
-def _wrote(path: Path, result: Any) -> str:
-    """The written file; the PDF for print with its paper, pages and smallest text (R91)."""
-    sheet = result.sheet
-    return sheet.line() if sheet is not None and path == sheet.path else str(path)
-
-
-CARRIES = "the export carries them over into the new plan"  # HF7-04
-
-
-def _project_check(listing: Any) -> int:
-    """`export --project DIR --check`: the list only; code 1 when a harness needs an export or
-    cannot be read. The harnesses that cannot be read are named apart from those that need an
-    export, and a plan with written test results says that the export needs `--force` (HF5-18),
-    unless the export carries them over into the new plan (a change of the change register only,
-    HF7-04: the decision of `export`)."""
-    for item in listing.items:
-        notes = list(item.notes)
-        if item.needed and (item.filled or item.typed):
-            notes.append(item.plan_note(CARRIES))
-        why = f" ({'; '.join(notes)})" if notes else ""
-        _out(f"{item.file}: {item.state}{why}")
-    n = len(listing.items)
-    need = [i.file for i in listing.items if i.needed]
-    unreadable = [i.file for i in listing.items if not i.readable]
-    if not need and not unreadable:
-        _out(f"All {n} harness(es) are current{listing.unmoved_note()}.")
-        return OK
-    parts = []
-    if need:
-        parts.append(f"{len(need)} of {n} harness(es) need an export: {', '.join(need)}")
-    if unreadable:
-        parts.append(f"{len(unreadable)} cannot be read: {', '.join(unreadable)}")
-    current = n - len(need) - len(unreadable)
-    _out("; ".join(parts) + f". {current} of {n} are current{listing.unmoved_note()}.")
-    return FAIL
-
-
-def export_project(args: argparse.Namespace) -> int:
-    """`export --project DIR`: export each harness of the folder whose outputs are not current
-    (`hds.project_export`), one line each, then a summary. Code 1 when one could not be read or
-    exported or refused to replace a changed output (and with `--strict` / `--release` as for
-    one file, over every harness of the folder)."""
-    from hds.project_export import ProjectError, export_item, list_project
-
+    if not args.retest:
+        raise UsageError("--project goes with --retest: export --project writes the plans.")
     if args.file is not None:
         raise UsageError("Give a harness file or --project DIR, not both.")
-    if args.meta is not None:
-        raise UsageError("--meta does not go with --project: each harness has its own sidecar.")
-    if args.check and (
-        args.strict or args.force or args.release or args.all or args.overview_pdf or args.labels
-    ):
-        raise UsageError(
-            "--check does not go with --strict, --release, --force, --all, --overview-pdf or "
-            "--labels."
-        )
-    try:
-        listing = list_project(args.project, args.config, args.output)
-    except ProjectError as exc:
-        _err(f"{PROG} export: {exc}")
-        return USAGE
-    if args.check:
-        return _project_check(listing)
-    _out(f"config folder: {listing.config}" if listing.config else "config folder: none")
-    done = []
-    for item in listing.items:
-        d = export_item(
-            item,
-            config=listing.config,
-            force=args.force,
-            every=args.all,
-            rules=args.strict or args.release,
-            overview_pdf=args.overview_pdf,
-            pdf=args.pdf,
-            paper=_paper(args),
-            overview_paper=_paper(args),
-            labels=args.labels,
-        )
-        done.append(d)
-        (_err if d.failed else _out)(d.line(listing.folder))
-        if d.result is not None:
-            for line in d.result.warnings:
-                _err(f"  {line}")
-    _out(listing.summary(done))
-    if any(d.result is not None and d.result.refused for d in done):
-        _err(
-            f"{PROG} export: export again with --force to replace the changed file(s); a plan "
-            "that people filled in is then kept as <stem>.results-<date>.ods. Save a copy of any "
-            "other changed file first."
-        )
-    bad = any(d.failed for d in done)
-    if args.strict and any(d.open_errors for d in done):
-        _err("design rules: open errors (--strict: code 1)")
-        bad = True
-    if args.release and not _project_release(done):
-        bad = True
-    return FAIL if bad else OK
-
-
-def _project_release(done: Sequence[Any]) -> bool:
-    """`export --project --release`: print the open release blockers of every harness (exported
-    or skipped). False while one is open or the rules of an exported harness did not run."""
-    good = True
-    for d in done:
-        rc = d.release_check
-        if rc is None and not d.failed:
-            _err(f"release check: {d.item.file}: the design rules did not run")
-            good = False
-        elif rc is not None and not rc.ready:
-            for b in rc.blockers:
-                _err(f"release check: {d.item.file}: {b.line()}")
-            good = False
-    return good
-
-
-def export_release(result: Any) -> bool:
-    """`export --release`: print the open release blockers. False while one is open, or when
-    the rules could not run."""
-    rc = result.release
-    if rc is None:
-        _err("release check: the design rules did not run, so the release check cannot pass")
-        return False
-    if not rc.ready:
-        _err(f"release check: {len(rc.blockers)} blocker(s) (--release: code 1)")
-        for b in rc.blockers:
-            _err(f"  {b.line()}")
-    return bool(rc.ready)
+    for given, name in ((args.meta, "--meta"), (args.plan, "--plan"), (args.output, "--output")):
+        if given is not None:
+            raise UsageError(f"{name} does not go with --project.")
+    if args.force:
+        raise UsageError("--retest does not go with --force: it writes no plan.")
+    none = args.config is not None and args.config.lower() == "none"
+    found = read_project_retest(args.project, None if none else args.config, no_config=none)
+    for line in found.lines():
+        _out(line)
+    if args.write:
+        for path in found.write():
+            _out(f"wrote {path}")
+    return FAIL if found.of("cannot be read") else OK
 
 
 def cmd_schema(args: argparse.Namespace) -> int:
@@ -551,9 +303,38 @@ def _diff_side(arg: str) -> tuple[HarnessView, str]:
     return load_revision(rev[0], rev[1], Path.cwd()), arg
 
 
+def _diff_project(args: argparse.Namespace) -> int:
+    """`diff --project DIR --rev REV` (R181): what changed in the project since the revision
+    (`hds.project_diff`). Code 0 when nothing changed, 1 for changes, 2 as `diff`."""
+    from hds.project_diff import SUFFIXES, read_project_diff, write_project_diff
+
+    if args.old is not None or args.new is not None:
+        raise UsageError("give --project DIR and --rev REV, without a file.")
+    if args.rev is None:
+        raise UsageError("--project needs --rev REV (a tag, a branch or a commit).")
+    if args.export and Path(args.export).suffix.lower() not in SUFFIXES:
+        raise UsageError(f"{Path(args.export).name}: diff writes an .ods, .csv or .txt file.")
+    try:
+        result = read_project_diff(Path(args.project), args.rev)
+        if args.export:  # on stderr with --format json, so that stdout stays JSON
+            wrote = f"wrote {write_project_diff(result, args.export)}"
+            (_err if args.format == "json" else _out)(wrote)
+    except (OSError, ValueError) as exc:  # GitError, ProjectDiffError: 1 means "changed"
+        _err(f"{PROG} diff: {exc}")
+        return USAGE
+    _out(result.json().rstrip("\n") if args.format == "json" else result.text().rstrip("\n"))
+    return FAIL if result.changed else OK
+
+
 def cmd_diff(args: argparse.Namespace) -> int:
     from hds.diff import diff_views, load_file, load_revision
 
+    if args.project is not None:
+        return _diff_project(args)
+    if args.export is not None:
+        raise UsageError("--export goes with --project DIR --rev REV.")
+    if args.old is None:
+        raise UsageError("give OLD and NEW, --rev REV and one file, or --project DIR --rev REV.")
     if args.rev is not None and args.new is not None:
         raise UsageError("give one file with --rev, or OLD and NEW without --rev.")
     if args.rev is None and args.new is None:
@@ -597,8 +378,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 # ---- the parser ---------------------------------------------------------------------------------
-def _harness_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("file", help="the WireViz .yml file")
+def _harness_args(p: argparse.ArgumentParser, optional: bool = False) -> None:
+    p.add_argument("file", nargs="?" if optional else None, help="the WireViz .yml file")
     p.add_argument("--meta", help="the sidecar (default: <file>.meta.yaml next to it)")
     p.add_argument(
         "--config",
@@ -671,7 +452,18 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p = sub.add_parser(
         "plan", help="write the harness plan (.ods) and verify it; or the tests to repeat"
     )
-    _harness_args(p)
+    _harness_args(p, optional=True)
+    p.add_argument(
+        "--project",
+        metavar="DIR",
+        help="with --retest: the tests to repeat of every harness of the folder, one line each",
+    )
+    p.add_argument(
+        "--write",
+        action="store_true",
+        help="with --retest --project: write the retest list of each harness that changed next "
+        "to its plan",
+    )
     p.add_argument(
         "-o",
         "--output",
@@ -698,80 +490,7 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     )
     p.set_defaults(fn=cmd_plan)
 
-    p = sub.add_parser(
-        "export", help="diagram, BOM, harness plan, rule report and provenance in one go"
-    )
-    p.add_argument("file", nargs="?", help="the WireViz .yml file")
-    p.add_argument("--meta", help="the sidecar (default: <file>.meta.yaml next to it)")
-    p.add_argument(
-        "--config",
-        help="the config folder (default: config/ next to the harness file, or in DIR with "
-        "--project, when it exists; --config none: no config folder)",
-    )
-    p.add_argument(
-        "-o",
-        "--output",
-        help="output folder (default: next to the file; with --project: the folder of the last "
-        "export of each harness)",
-    )
-    p.add_argument(
-        "--project",
-        metavar="DIR",
-        help="export every harness of this folder whose outputs are not current",
-    )
-    p.add_argument(
-        "--all",
-        action="store_true",
-        help="with --project: export the harnesses whose outputs are current too",
-    )
-    p.add_argument(
-        "--check",
-        action="store_true",
-        help="write nothing; list the outputs that are stale, modified or missing",
-    )
-    p.add_argument(
-        "--strict",
-        action="store_true",
-        help="exit with code 1 when the design rules have an open error (the outputs are made)",
-    )
-    p.add_argument(
-        "--release",
-        action="store_true",
-        help="exit with code 1 while a release blocker is open (the outputs are made)",
-    )
-    p.add_argument(
-        "--force",
-        action="store_true",
-        help="replace outputs that were changed after the last export (a filled-in plan)",
-    )
-    p.add_argument(
-        "--pdf",
-        action="store_true",
-        help="also write <file>.pdf for the cable maker: the WireViz drawing and BOM on a sheet "
-        "with a title frame (landscape, portrait for a tall drawing, split over sheets at its "
-        "natural size when it does not fit), page n of m and the smallest text size",
-    )
-    p.add_argument(
-        "--paper",
-        choices=SHEET_NAMES,
-        help="the sheet of the PDF and of the overview PDF (default: A3; A1 or A0 give a "
-        "drawing of many wires larger text)",
-    )
-    p.add_argument(
-        "--overview-pdf",
-        action="store_true",
-        help="also write the connection overview <file>.overview.pdf (one page, A3 unless "
-        "--paper: the wires grouped by end pair and role class, the joints, the connector "
-        "labels, item numbers and pin faces); the plan names it",
-    )
-    p.add_argument(
-        "--labels",
-        action="store_true",
-        help="also write the label list <file>.labels.csv for a label printer: one row per "
-        "label of the Labels sheet of the plan (Harness, Item, Kind, End, At, Label, Count); "
-        "labels not filled in are left out with a warning",
-    )
-    p.set_defaults(fn=cmd_export)
+    add_export_parser(sub)
 
 
 def add_compare_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -783,9 +502,22 @@ def add_compare_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p.set_defaults(fn=cmd_schema)
 
     p = sub.add_parser("diff", help="list what changed between two harnesses and sidecars")
-    p.add_argument("old", help="the old .yml file, or REV:PATH (a file of a Git revision)")
+    p.add_argument(
+        "old", nargs="?", help="the old .yml file, or REV:PATH (a file of a Git revision)"
+    )
     p.add_argument("new", nargs="?", help="the new .yml file, or REV:PATH")
     p.add_argument("--rev", metavar="REV", help="compare the file with its version in Git REV")
+    p.add_argument(
+        "--project",
+        metavar="DIR",
+        help="with --rev: what changed in the whole project folder since REV (harnesses, "
+        "sidecars, the block diagram, the change register rows added)",
+    )
+    p.add_argument(
+        "--export",
+        metavar="FILE",
+        help="with --project: also write the list to FILE (.ods, .csv or .txt)",
+    )
     p.add_argument(
         "--format", choices=("text", "json"), default="text", help="text (default) or json"
     )

@@ -27,11 +27,19 @@ counts with the result written lowest in the sheet, as `hds.ods.results` counts 
 Nothing is carried over (decision D2, rule 5): the tool does not judge which results a rework
 disturbed. The list says which tests are new or changed, and that the results of the unchanged
 ones were measured before the change; the team decides. The plan and the harness are only read;
-the list is a new file (`<stem>.retest-<date>.ods`, never written over the plan)."""
+the list is a new file (`<stem>.retest-<date>.ods`, never written over the plan).
+
+For a whole project (roadmap R180), `read_project_retest(folder)` makes the comparison for each
+harness of the folder that has a filled-in plan, against the plan of its last export, and lists
+every harness, also those without a plan with results and those whose plan is up to date, so
+that the list is visibly complete: a harness that mates a reworked box connector is not
+forgotten. `plan --retest --project DIR` prints it, and the project report has it as the sheet
+*Retest*."""
 
 from __future__ import annotations
 
 import datetime as _dt
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,7 +48,7 @@ from hds.adapter import HarnessView
 from hds.odf_read import OdsError, ods_rows
 from hds.ods.layout53 import PLAN_LINE
 from hds.ods.odf import Sheet
-from hds.ods.plan import CONTINUITY, ISOLATION, TEST, TEST_HEAD, TEST_WIDTHS
+from hds.ods.plan import CONTINUITY, ISOLATION, PROVENANCE, TEST, TEST_HEAD, TEST_WIDTHS
 from hds.ods.results import (
     CHECKED_HEAD,
     COVER,
@@ -83,6 +91,7 @@ OTHER_WIDTHS = (*TEST_WIDTHS[: len(TOOL_HEAD)], 22, 36, 36)
 NOTES_HEAD = ("Item", "Value")
 NOTES_WIDTHS = (50, 200)
 SUFFIX = ".retest"  # W101.retest-2026-12-25.ods
+HARNESS_FILE = "Harness file"  # the row of the sheet Provenance that names the harness file
 NOTHING_CARRIED = (
     "Nothing is carried over. The results of the unchanged tests were measured before the "
     "change: whether the rework disturbed them is for the team to decide."
@@ -289,11 +298,16 @@ def default_plan(view: HarnessView, folder: str | Path) -> tuple[Path, str]:
     outputs folder: the plan `<stem>.ods` of the folder of the last export of the project
     `folder` (`outputs_folder`) when it holds a written result; else, when an export replaced
     it and kept the old one, the newest kept copy (`<stem>.results-<date>.ods`); else the plan."""
-    out = outputs_folder(folder, view.name)
-    plan = plan_path(out, view.name)
+    return _default_plan(view.name, folder)
+
+
+def _default_plan(stem: str, folder: str | Path) -> tuple[Path, str]:
+    """`default_plan` of the harness `stem` (its file name without `.yml`)."""
+    out = outputs_folder(folder, stem)
+    plan = plan_path(out, stem)
     if written_results(plan):
         return plan, ""
-    copies = kept_copies(out, view.name)
+    copies = kept_copies(out, stem)
     if copies:
         where = f"{plan.name} holds no result" if plan.is_file() else f"no {plan.name}"
         return copies[-1], f"{where}; compared with {copies[-1].name}, the plan the export kept"
@@ -308,8 +322,8 @@ def read_retest(view: HarnessView, plan: str | Path, outputs: str | Path | None 
     path = Path(plan)
     if not path.is_file():
         raise OdsError(f"{path.name}: no such plan; export the harness first.")
-    other = plan_harness(path)
-    if other is not None and other.casefold() != view.name.casefold():  # CHKF-06
+    other = _other_harness(path, view.name)
+    if other is not None:  # CHKF-06
         raise OdsError(
             f"{path.name} is the plan of {other}, not of {view.name}: its results are not those "
             f"of {view.name}. Choose the filled-in plan of {view.name}."
@@ -336,10 +350,28 @@ def read_retest(view: HarnessView, plan: str | Path, outputs: str | Path | None 
 
 
 def plan_harness(path: Path) -> str | None:
-    """The harness that the plan `path` is of, from the line `<name> Harness Plan` of its
-    *Cover*; None when the plan has no such line (a plan made before the 5.3 layout, or a
-    Cover that a person changed): then it is not compared (CHKF-06: the plan of W002, picked
-    by mistake for W001, passed as 0 changed with the results of W002)."""
+    """The harness that the plan `path` is of: the stem of the *Harness file* row of its sheet
+    *Provenance* (`W001.yml` -> `W001`); else, for a plan without it, the name of the line
+    `<name> Harness Plan` of its *Cover*; None when the plan has neither: then it is not compared
+    (CHKF-06: the plan of W002, picked by mistake for W001, passed as 0 changed with the results
+    of W002). The Cover line is only the fallback, because a team may write its own line there
+    (`plan.json` `cover_plan_line`, such as `FS-EGSE-{harness} Harness Plan`)."""
+    return _provenance_harness(path) or _cover_harness(path)
+
+
+def _provenance_harness(path: Path) -> str | None:
+    """The stem of the harness file that the *Provenance* of the plan names, or None."""
+    try:
+        for _, cells in ods_rows(path, PROVENANCE):
+            if len(cells) > 1 and cells[0].strip() == HARNESS_FILE and cells[1].strip():
+                return Path(cells[1].strip().replace("\\", "/")).stem or None
+    except (OSError, OdsError):
+        return None
+    return None
+
+
+def _cover_harness(path: Path) -> str | None:
+    """The name of the line `<name> Harness Plan` of the *Cover* of the plan, or None."""
     head, _, tail = PLAN_LINE.partition("{name}")
     try:
         for _, cells in ods_rows(path, COVER):
@@ -350,6 +382,19 @@ def plan_harness(path: Path) -> str | None:
     except (OSError, OdsError):
         return None
     return None
+
+
+def _other_harness(path: Path, name: str) -> str | None:
+    """The harness that the plan `path` is of when it is not the harness `name`, else None. A
+    plan known only by its Cover line is of `name` when the line holds `name` as a word (a
+    team's own line, `FS-EGSE-W204 Harness Plan`, holds the harness name among its own words)."""
+    stem = _provenance_harness(path)
+    if stem is not None:
+        return None if stem.casefold() == name.casefold() else stem
+    other = _cover_harness(path)
+    if other is None or re.search(rf"(?<![^\W_]){re.escape(name)}(?![^\W_])", other, re.I):
+        return None
+    return other
 
 
 def retest_name(plan: str | Path, stem: str, day: _dt.date | None = None) -> Path:
@@ -377,10 +422,189 @@ def write_retest(found: Retest, path: str | Path) -> Path:
     return p
 
 
+# ---- the whole project (roadmap R180) -----------------------------------------------------------
+CONFIG_FOLDER = "config"  # the config folder of a project: next to its harnesses
+COMPARED, NO_PLAN, UNREADABLE = "compared", "no plan with results", "cannot be read"
+UP_TO_DATE = "plan up to date"
+PROJECT_SHEET = "Retest"
+PROJECT_HEAD = (
+    "Harness", "State", "To repeat", "New", "Changed", "Gone", "Unchanged", "Plan read", "Note",
+)  # fmt: skip
+PROJECT_WIDTHS = (34.0, 70.0, 18.0, 14.0, 18.0, 14.0, 20.0, 60.0, 150.0)
+# the notes of every list, said once for the project and not on each row
+_GENERAL = (ISOLATION_NOTE, NOTHING_CARRIED)
+
+
+@dataclass(frozen=True)
+class HarnessRetest:
+    """The retest of one harness of a project: `state` COMPARED (`found` holds the tests), NO_PLAN
+    (no plan, or a plan without a written result: there is nothing to repeat, the plan is still
+    to be tested) or UNREADABLE (the harness or its plan; `note` says why). `plan`: the plan that
+    was read or looked for; `note`: which plan was compared, or why there is none."""
+
+    file: str
+    state: str
+    found: Retest | None = None
+    plan: Path | None = None
+    note: str = ""
+
+    @property
+    def to_repeat(self) -> int:
+        return self.found.to_repeat if self.found is not None else 0
+
+    @property
+    def changed(self) -> bool:
+        """True when the plan and the harness differ: a test is new, changed or gone."""
+        return self.found is not None and bool(self.found.of(NEW, CHANGED, GONE))
+
+    def state_text(self) -> str:
+        """`1 new, 3 changed, 1 gone, 22 unchanged tests`, `plan up to date (22 unchanged
+        tests)`, `no plan with results` or `cannot be read`."""
+        if self.found is None:
+            return self.state
+        if self.changed:
+            return self.found.counts_text()
+        return f"{UP_TO_DATE} ({self.found.count(UNCHANGED)} unchanged tests)"
+
+    def notes(self) -> list[str]:
+        """What the row needs said: which plan, why none, and the notes of its list (the plan of
+        another revision, a harness changed after the export) without the general ones."""
+        out = [self.note] if self.note else []
+        if self.found is not None:
+            out += [n for n in self.found.notes if n not in _GENERAL]
+        return out
+
+    def line(self) -> str:
+        """`W101.yml: 1 new, 3 changed, 1 gone, 22 unchanged tests`."""
+        return f"{self.file}: {self.state_text()}"
+
+    def row(self) -> tuple[str, ...]:
+        f = self.found
+        counts = (
+            (str(f.to_repeat), *(str(f.count(k)) for k in KINDS)) if f is not None else ("",) * 5
+        )
+        plan = self.plan.name if self.plan is not None and self.state != NO_PLAN else ""
+        return (self.file, self.state_text(), *counts, plan, "; ".join(self.notes()))
+
+
+@dataclass(frozen=True)
+class ProjectRetest:
+    """The retest of every harness of the folder `folder`, in the order of the file names."""
+
+    folder: Path
+    rows: tuple[HarnessRetest, ...]
+
+    def of(self, *states: str) -> list[HarnessRetest]:
+        return [r for r in self.rows if r.state in states]
+
+    @property
+    def any_plan(self) -> bool:
+        """True when a harness has a plan with results (compared or not readable)."""
+        return any(r.state != NO_PLAN for r in self.rows)
+
+    def summary(self) -> str:
+        """`2 of 14 harnesses changed since the filled-in plan (9 tests to repeat); 1 plan up to
+        date; 11 without a plan with results`: every harness is counted, so the list is visibly
+        complete."""
+        repeat = [r for r in self.rows if r.changed]
+        tests = sum(r.to_repeat for r in repeat)
+        n = len(self.rows)
+        out = [
+            f"{len(repeat)} of {n} harness{'' if n == 1 else 'es'} changed since the filled-in "
+            f"plan ({tests} test{'' if tests == 1 else 's'} to repeat)"
+        ]
+        same = sum(1 for r in self.of(COMPARED) if not r.changed)
+        if same:
+            out.append(f"{same} plan{'' if same == 1 else 's'} up to date")
+        if none := len(self.of(NO_PLAN)):
+            out.append(f"{none} without a plan with results")
+        if bad := len(self.of(UNREADABLE)):
+            out.append(f"{bad} cannot be read")
+        return "; ".join(out)
+
+    def lines(self) -> list[str]:
+        """One line per harness and its notes, then the summary and the general notes."""
+        out: list[str] = []
+        for r in self.rows:
+            out.append(r.line())
+            out += [f"  note: {n}" for n in r.notes()]
+        out.append(f"retest: {self.summary()}")
+        out += [f"note: {n}" for n in _GENERAL]
+        return out
+
+    def sheet(self, title: str) -> Sheet:
+        """The sheet *Retest* of the project report: one row per harness, every harness."""
+        rows = [r.row() for r in self.rows]
+        return table_sheet(title, PROJECT_SHEET, PROJECT_HEAD, rows, PROJECT_WIDTHS)
+
+    def write(self, day: _dt.date | None = None) -> list[Path]:
+        """Write the retest list of each harness with a new, changed or gone test next to its
+        plan (`retest_name`); a plan up to date gets none. Returns the files written."""
+        out = []
+        for r in self.rows:
+            if r.found is not None and r.changed:
+                out.append(write_retest(r.found, retest_name(r.found.plan, r.found.harness, day)))
+        return out
+
+
+def _harness_retest(path: Path, config: Path | None) -> HarnessRetest:
+    """The retest of the harness file `path` against the filled-in plan of its last export. The
+    harness is read only when it has a plan with a written result."""
+    from hds.adapter import load_harness
+
+    plan, note = _default_plan(path.stem, path.parent)
+    written = written_results(plan)
+    if not plan.is_file():
+        return HarnessRetest(path.name, NO_PLAN, plan=plan, note="not exported")
+    if written == 0:
+        return HarnessRetest(path.name, NO_PLAN, plan=plan, note=f"{plan.name} holds no result")
+    try:
+        view = load_harness(path, None, config)
+    except (OSError, ValueError) as exc:
+        return HarnessRetest(path.name, UNREADABLE, plan=plan, note=" ".join(str(exc).split()))
+    try:
+        found = read_retest(view, plan, outputs_folder(path.parent, view.name))
+    except (OSError, OdsError) as exc:
+        return HarnessRetest(path.name, UNREADABLE, plan=plan, note=" ".join(str(exc).split()))
+    where = f"compared with {plan.name}"
+    if plan.parent.resolve() != path.parent.resolve():
+        where = f"compared with {plan.parent.name}/{plan.name}"
+    return HarnessRetest(path.name, COMPARED, found, plan, note or where)
+
+
+def read_project_retest(
+    folder: str | Path, config: str | Path | None = None, no_config: bool = False
+) -> ProjectRetest:
+    """The retest of each `.yml` file of `folder` (not of its subfolders) against the filled-in
+    plan of its last export, as `read_retest` makes it for one harness (with the check that the
+    plan is of that harness, CHKF-06). `config`: the config folder (default: `config/` in
+    `folder` when it exists; `no_config`: none, as `--config none`). Reads only. Raises
+    FileNotFoundError for a folder that does not exist or holds no `.yml` file."""
+    root = Path(folder)
+    if not root.is_dir():
+        raise FileNotFoundError(f"There is no folder {root}.")
+    if no_config:
+        conf = None
+    elif config is None:
+        conf = root / CONFIG_FOLDER if (root / CONFIG_FOLDER).is_dir() else None
+    else:
+        conf = Path(config)
+        if not conf.is_dir():
+            raise FileNotFoundError(f"There is no config folder {conf}.")
+    paths = sorted((p for p in root.glob("*.yml") if p.is_file()), key=lambda p: p.name)
+    if not paths:
+        raise FileNotFoundError(
+            f"There is no .yml file in {root}: give the folder of the harnesses."
+        )
+    return ProjectRetest(root, tuple(_harness_retest(p, conf) for p in paths))
+
+
 __all__ = [
     "CHANGED",
     "GONE",
     "KINDS",
+    "HarnessRetest",
+    "ProjectRetest",
     "NEW",
     "UNCHANGED",
     "Retest",
@@ -389,6 +613,7 @@ __all__ = [
     "default_plan",
     "kept_copies",
     "plan_harness",
+    "read_project_retest",
     "read_retest",
     "repeat_counts",
     "retest_name",

@@ -246,7 +246,7 @@ class DialogCommands(EditCommands):
         (R155)."""
         if len(target.pin) == 3 and self._go_to_pin(folder, target):
             return True  # else (no block diagram) the harness of the pin, as a connector row
-        if target.path is not None and target.said:  # a signal row: say the signal and its ends,
+        if target.path is not None and target.said:  # a signal or part row: say what it is,
             with status_hushed():  # not the long Opened line (A11Y-85)
                 gone = self._go_to_harness(target.path, list(target.items))
             if gone:
@@ -342,6 +342,16 @@ class DialogCommands(EditCommands):
             lambda: RetestDialog(
                 self.store, lambda: document_view(self.store, self.config_dir), self
             ),
+        )
+
+    def show_project_diff(self) -> Dialog:
+        """File > Changes in the project since… (R181): what changed in the project folder since
+        a Git revision (`hds.gui.project_diff_dialog`); it writes only an export that is asked
+        for. The folder: `window_project` (HF5-26)."""
+        from hds.gui.project_diff_dialog import ProjectDiffDialog
+
+        return self._dialog(
+            "project_diff", lambda: ProjectDiffDialog(self.store, self.window_project, self)
         )
 
     def show_export_project(self) -> ProjectExportDialog:
@@ -660,6 +670,57 @@ class DialogCommands(EditCommands):
         if isinstance(dialog, ProjectPartsDialog) and not fresh:
             dialog.reload()
         return dialog
+
+    def show_rename_signal(self) -> Dialog | None:
+        """Edit > Rename signal… (R179): rename a signal in every harness of the project of Go
+        to (`window_project`), the list first (`hds.gui.signal_rename_dialog`). The old name is
+        the signal of the selected pin or wire (a Go to signal row selects its wire)."""
+        from hds.gui.signal_rename_dialog import SignalRenameDialog
+
+        self.commit_edits()
+        folder = self.window_project()
+        if folder is None:
+            folder = self.ask_project_folder()
+            if folder is None:
+                self.show_message(S.SIGREN_NO_FOLDER)
+                return None
+        chosen = Path(folder)
+
+        def make() -> Dialog:
+            d = SignalRenameDialog(self.store, lambda: self.window_project() or chosen, self)
+            d.renamed.connect(self._parts_replaced)
+            return d
+
+        old = self.selected_signal()
+        dialog = self._dialog("rename_signal", make)
+        if isinstance(dialog, SignalRenameDialog):
+            dialog.fill(old)
+            dialog.present()  # the folder line, and the focus to the new name
+        return dialog
+
+    def selected_signal(self) -> str | None:
+        """The signal of the one selected pin (its label) or wire (its label, else the label of
+        a pin at its ends), or None."""
+        items = self.store.selection
+        if len(items) != 1:
+            return None
+        kind, *rest = split_id(items[0])
+        doc = self.store.doc
+        try:
+            if kind == "pin":
+                return doc.signals(rest[0]).get(rest[1]) or None
+            if kind == "wire":
+                cable, n = rest[0], int(rest[1])
+                label = doc.wire_fields(cable, n).get("signal")
+                if label:
+                    return str(label)
+                w = doc.wire(cable, n)
+                for cid, pin in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
+                    if cid is not None and pin is not None and doc.signals(cid).get(str(pin)):
+                        return doc.signals(cid)[str(pin)]
+        except (KeyError, ValueError, IndexError):
+            return None
+        return None
 
     def _parts_replaced(self) -> None:
         """Harness files of the project were written by Parts of the project…: the System tab

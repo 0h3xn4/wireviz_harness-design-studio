@@ -34,6 +34,7 @@
    13 trace       hds.trace (the requirement trace matrix of a folder)
    14 interfaces  hds.interfaces (the interfaces between the devices of a folder)
    15 changes     hds.interface_changes (the interfaces of now against a Git revision)
+      project diff  hds.project_diff (what changed in a project since a Git revision, R181)
    16 diagram     hds.block_verify (the harnesses of a folder against the block diagram)
       tie         hds.block_tie (the ties by name of a folder written as ties by id)
    17 connect     hds.block_harness (a new harness from interfaces of the block diagram)
@@ -593,16 +594,21 @@ CLI_COMMANDS = (
     "hds.cli.wires_commands",
     "hds.cli.library_commands",
     "hds.cli.parts_commands",
+    "hds.cli.signal_commands",
     "hds.cli.import_commands",
     "hds.cli.blocks_commands",
-    "hds.cli.rename_commands",
     "hds.cli.types_commands",
     "hds.cli.changes_commands",
 )
-# The parts of the command `blocks` (R183: blocks_commands.py was at 898 of 900 lines), a chain
-# lowest first: what its actions share, `export`, and the actions that change the project. Each
-# part imports only hds.cli.base and the parts before it; only blocks_commands imports them.
+# The parts of a large command module (R183: blocks_commands.py was at 898 and
+# harness_commands.py at 890 of 900 lines), each a chain lowest first: what its commands share,
+# then the commands moved out of it (blocks: `export`, the actions that change the project;
+# harness: `export`). Each part imports only hds.cli.base and the parts before it; only its
+# command module imports it.
 BLOCKS_PARTS = ("hds.cli.blocks_base", "hds.cli.blocks_drawing", "hds.cli.blocks_edits")
+HARNESS_PARTS = ("hds.cli.harness_base", "hds.cli.harness_export")
+COMMAND_PARTS = {"hds.cli.blocks_commands": BLOCKS_PARTS, "hds.cli.harness_commands": HARNESS_PARTS}
+ALL_PARTS = (*BLOCKS_PARTS, *HARNESS_PARTS)
 # The dialogs (R77): hds.gui.dialogs is their base; each larger window has a module of its own,
 # built on the base and on no other window module.
 DIALOG_BASE = "hds.gui.dialogs"
@@ -615,6 +621,7 @@ DIALOG_MODULES = (
     "hds.gui.config_dialog",
     "hds.gui.project_export_dialog",
     "hds.gui.project_parts_dialog",
+    "hds.gui.signal_rename_dialog",
 )
 # The device windows (R137): hds.gui.device_window_base holds what they share and imports none
 # of them; the window of a whole device and the KiCad import are built on it and on no other
@@ -634,27 +641,29 @@ def test_the_command_modules_import_only_the_base_of_the_command_line() -> None:
     assert not _of_package(CLI_BASE, "hds.cli"), "the base imports no other module of hds.cli"
     for name in CLI_COMMANDS:
         got = _of_package(name, "hds.cli")
-        allowed = {CLI_BASE, *BLOCKS_PARTS} if name == "hds.cli.blocks_commands" else {CLI_BASE}
+        allowed = {CLI_BASE, *COMMAND_PARTS.get(name, ())}
         assert got <= allowed, f"{name} imports {sorted(got - allowed)}"
     users = {n for n in MODULES if set(CLI_COMMANDS) & _of_package(n, "hds.cli")}
     assert users == {"hds.cli"}, f"only hds.cli imports the command modules, not {users}"
 
 
-def test_the_parts_of_the_blocks_command_are_a_chain() -> None:
-    """R183: each part of `blocks` imports only the base of hds.cli and the parts before it,
-    and only blocks_commands imports a part."""
-    for i, name in enumerate(BLOCKS_PARTS):
+@pytest.mark.parametrize("command", sorted(COMMAND_PARTS))
+def test_the_parts_of_a_command_module_are_a_chain(command: str) -> None:
+    """R183: each part of `blocks` and of the harness commands imports only the base of hds.cli
+    and the parts before it, and only its command module imports a part."""
+    parts = COMMAND_PARTS[command]
+    for i, name in enumerate(parts):
         got = _of_package(name, "hds.cli")
-        allowed = {CLI_BASE, *BLOCKS_PARTS[:i]}
+        allowed = {CLI_BASE, *parts[:i]}
         assert got <= allowed, f"{name} imports {sorted(got - allowed)}"
-    users = {n for n in MODULES if set(BLOCKS_PARTS) & _of_package(n, "hds.cli")}
-    assert users - set(BLOCKS_PARTS) == {"hds.cli.blocks_commands"}, users
+    users = {n for n in MODULES if set(parts) & _of_package(n, "hds.cli")}
+    assert users - set(parts) == {command}, users
 
 
 def test_the_command_line_is_all_in_the_listed_modules() -> None:
     """A new module of hds.cli is added to the lists above (and so to the guards)."""
     got = {n for n in MODULES if n.startswith("hds.cli.")}
-    assert got == {CLI_BASE, *CLI_COMMANDS, *BLOCKS_PARTS, "hds.cli.__main__"}
+    assert got == {CLI_BASE, *CLI_COMMANDS, *ALL_PARTS, "hds.cli.__main__"}
 
 
 def test_each_dialog_module_is_built_on_the_base_only() -> None:
@@ -684,7 +693,7 @@ def test_each_device_window_module_is_built_on_the_base_only() -> None:
         "hds.cli",
         CLI_BASE,
         *CLI_COMMANDS,
-        *BLOCKS_PARTS,
+        *ALL_PARTS,
         DIALOG_BASE,
         *DIALOG_MODULES,
         DEVICE_BASE,
@@ -710,7 +719,7 @@ def test_the_command_line_keeps_its_commands_and_names() -> None:
         "render": "harness",
         "drc": "harness",
         "plan": "harness",
-        "export": "harness",
+        "export": "harness_export",
         "config": "config",
         "import-parts": "config",
         "wires": "wires",
@@ -722,7 +731,8 @@ def test_the_command_line_keeps_its_commands_and_names() -> None:
         "parts": "parts",
         "import-tool": "import",
         "blocks": "blocks",
-        "rename-connector": "rename",
+        "rename-connector": "signal",
+        "rename-signal": "signal",
         "types": "types",
         "standard": "types",
         "gui": None,
@@ -730,7 +740,8 @@ def test_the_command_line_keeps_its_commands_and_names() -> None:
     assert list(sub.choices) == list(commands)
     for name, group in commands.items():
         fn = sub.choices[name].get_default("fn")
-        want = "hds.cli" if group is None else f"hds.cli.{group}_commands"
+        parts = {None: "hds.cli", "harness_export": "hds.cli.harness_export"}  # R183
+        want = parts.get(group, f"hds.cli.{group}_commands")
         assert fn.__module__ == want, (name, fn.__module__)
     assert (cli.OK, cli.FAIL, cli.USAGE, cli.BARE_LENGTHS) == (0, 1, 2, 3)
     assert callable(cli.main) and set(cli.__all__) >= {"main", "build_parser", "OK", "USAGE"}

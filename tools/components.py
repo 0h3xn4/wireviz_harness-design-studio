@@ -146,10 +146,15 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("to fill in", ("hds.open_values",)),
     # every wire of a folder and the signals it carries (R169): the nets of the project
     ("signals", ("hds.signal_rows",)),
+    # every item of a folder that holds a part (R182): WireViz's BOM rows and the sidecar parts
+    ("part uses", ("hds.part_uses",)),
     # every pin of a device and where it goes (R155): the connection list and the free pins
     ("device pins", ("hds.device_pins",)),
     ("interfaces", ("hds.interfaces",)),  # the interfaces between devices: reads the project
     ("changes", ("hds.interface_changes",)),  # the interfaces of now against a Git revision
+    # what changed in a project since a Git revision (R181): the harness diffs, the block
+    # diagram changes and the change register rows added, in one list
+    ("project diff", ("hds.project_diff",)),
     # the harnesses of a project against its planned block diagram: reads the interfaces
     ("diagram", ("hds.block_verify",)),
     # the links across the boundary of a subsystem (R170): the diagram and, for Built by, the
@@ -166,6 +171,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("project parts", ("hds.project_parts",)),
     # a part number replaced in every harness of a folder (roadmap R99), the change list first
     ("part replace", ("hds.part_replace",)),
+    # a signal renamed in every harness of a folder (roadmap R179), the list first; it reads the
+    # library and the config files that name the signal and changes neither
+    ("signal rename", ("hds.signal_rename",)),
     # the harnesses that the diagram ties by name only, tied by id (writes sidecars, list first)
     ("tie", ("hds.block_tie",)),
     # a new harness from interfaces of the block diagram: its end connectors from the library
@@ -431,11 +439,15 @@ IO: dict[str, tuple[str, str]] = {
     "hds.cli.base": ("The arguments of a command", "The exit codes, text out, checked files"),
     "hds.cli.harness_commands": (
         "A harness file, its sidecar, the config folder",
-        "render, drc, plan, export, schema, diff, verify: files, text",
+        "render, drc, plan, schema, diff, verify: files, text",
     ),
-    "hds.cli.rename_commands": (
-        "A harness file, the sidecars of its folder",
-        "rename-connector: the harness and the sidecars that name the connector, with `.bak`",
+    "hds.cli.harness_base": (
+        "A harness file, its sidecar, the config folder",
+        "What the harness commands share: the harness read, the config files it used",
+    ),
+    "hds.cli.harness_export": (
+        "A harness file or a project folder, its sidecars, the config folder",
+        "export: diagram, BOM, plan, rule report, provenance, PDFs, label list; --check",
     ),
     "hds.cli.config_commands": (
         "A config folder, a profile name, a parts list",
@@ -449,6 +461,10 @@ IO: dict[str, tuple[str, str]] = {
         "A harness file; a project folder",
         "The wire list; the connection list, bench sheets, trace matrix, interface changes, "
         "parts list",
+    ),
+    "hds.cli.signal_commands": (
+        "A project folder, a signal name and its new name; a harness and a connector name",
+        "rename-signal, rename-connector: the places first; the changed files written",
     ),
     "hds.cli.parts_commands": (
         "A project folder, a part number and the one that replaces it",
@@ -636,9 +652,18 @@ IO: dict[str, tuple[str, str]] = {
         "The harness in the editor, its filled-in plan",
         "The tests to repeat after a change; the retest list (`.ods`)",
     ),
+    "hds.gui.project_diff_dialog": (
+        "The project folder, a typed or chosen Git revision",
+        "What changed in the project since the revision; its export (`.ods`, `.csv`, `.txt`)",
+    ),
     "hds.gui.project_export_dialog": (
         "A project folder",
         "The outputs of the ticked harnesses (`hds.project_export`); one summary",
+    ),
+    "hds.gui.signal_rename_dialog": (
+        "A project folder, the open harness, the old and the new name of a signal",
+        "Edit > Rename signal…: the places first; the harness files written as one step, the "
+        "open harness in one undo step",
     ),
     "hds.gui.project_parts_dialog": (
         "A project folder, the open harness, the parts list of the project",
@@ -1012,8 +1037,8 @@ IO: dict[str, tuple[str, str]] = {
         "The written test results (`12 of 40 written`) or why they are not counted",
     ),
     "hds.ods.retest": (
-        "`HarnessView`, its filled-in plan (`.ods`, sheet *Test*)",
-        "The new, changed, gone and unchanged tests; the retest list (`.ods`)",
+        "`HarnessView`, its filled-in plan (`.ods`, sheet *Test*); a project folder",
+        "The new, changed, gone and unchanged tests; the retest list (`.ods`); per harness",
     ),
     "hds.ods.table": ("A heading and rows of text", "One `.ods` sheet of the table"),
     "hds.ods.verify": ("An `.ods` file, `HarnessView`, its `DrcReport`", "The list of differences"),
@@ -1143,6 +1168,11 @@ IO: dict[str, tuple[str, str]] = {
         "The nets of the harnesses of a folder (`ProjectNets`, matched inline pairs)",
         "Every wire that carries a signal, with its harness, kind and both ends; TSV, JSON",
     ),
+    "hds.part_uses": (
+        "A folder of `.yml` files (`HarnessView`, WireViz's BOM rows) and their sidecars",
+        "Every item that holds a part, with its harness and the part numbers it is found by; "
+        "TSV, JSON",
+    ),
     "hds.device_pins": (
         "The connection list of a folder, its free pins and the pin lists of the library",
         "Every pin of a device: harness, wire, far end, or free (the window Pins of OBC…)",
@@ -1155,6 +1185,12 @@ IO: dict[str, tuple[str, str]] = {
     "hds.project_parts": (
         "A folder of `.yml` files (`HarnessView`, WireViz's BOM rows), `config/parts.json`",
         "The parts list per part number (qty, unit, harnesses, Generic): `.ods`, CSV, JSON",
+    ),
+    "hds.signal_rename": (
+        "A folder of `.yml` files and sidecars, `config/` and the library, a signal name and its "
+        "new name",
+        "The places per harness, case twins, clashes and what else names it; every changed "
+        "harness written as one step with its `.bak`",
     ),
     "hds.part_replace": (
         "A folder of `.yml` files and sidecars, `config/parts.json`, a part number and its "
@@ -1172,6 +1208,12 @@ IO: dict[str, tuple[str, str]] = {
     "hds.interface_changes": (
         "A folder of `.yml` files and a Git revision (local `git show`)",
         "Interfaces and box pins added, removed or changed since the revision; text, `.ods`",
+    ),
+    "hds.project_diff": (
+        "A folder of `.yml` files, their sidecars, `system.blocks.yaml` and a Git revision "
+        "(local `git show`)",
+        "Harnesses added, removed, renamed or changed with their diffs, the block diagram "
+        "changes, the change register rows added; text, JSON, `.ods`, CSV",
     ),
     "hds.project_export": (
         "A folder of `.yml` files, their sidecars, the config folder, the provenance files",

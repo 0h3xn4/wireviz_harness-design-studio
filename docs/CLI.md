@@ -25,6 +25,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio import-tool](#harness-design-studio-import-tool)
 - [harness-design-studio blocks](#harness-design-studio-blocks)
 - [harness-design-studio rename-connector](#harness-design-studio-rename-connector)
+- [harness-design-studio rename-signal](#harness-design-studio-rename-signal)
 - [harness-design-studio types](#harness-design-studio-types)
 - [harness-design-studio standard](#harness-design-studio-standard)
 - [harness-design-studio gui](#harness-design-studio-gui)
@@ -231,9 +232,10 @@ Exit code: `0`, also with values to fill in. `1` when a harness cannot be read (
 
 ```
 harness-design-studio plan [--meta META] [--config CONFIG] [-o OUTPUT] [--force] [--retest] [--plan PLAN] file
+harness-design-studio plan --retest --project DIR [--config CONFIG] [--write]
 ```
 
-Writes the harness plan (`.ods`) and then verifies it with an independent reader. With `--retest` it writes no plan: it lists the tests to repeat after a change (see [The tests to repeat after a change](#the-tests-to-repeat-after-a-change)).
+Writes the harness plan (`.ods`) and then verifies it with an independent reader. With `--retest` it writes no plan: it lists the tests to repeat after a change (see [The tests to repeat after a change](#the-tests-to-repeat-after-a-change)), with `--project DIR` for every harness of a folder (see [The tests to repeat in the whole project](#the-tests-to-repeat-in-the-whole-project)).
 
 | Option | Meaning |
 | --- | --- |
@@ -241,6 +243,8 @@ Writes the harness plan (`.ods`) and then verifies it with an independent reader
 | `-o`, `--output OUTPUT` | The `.ods` file. Default: `<file>.ods` next to the `.yml` file. The command makes the folder if it does not exist. With `--retest`: the retest list, default `<stem>.retest-<date>.ods` next to the plan compared. |
 | `--force` | Replace a plan that holds written test results. A copy of the old plan is kept first. Not with `--retest`. |
 | `--retest` | List the tests to repeat after a change: the new, changed and gone tests of the harness against its filled-in plan, and the unchanged ones with their results. Writes a new `.ods` file, never the plan. |
+| `--project DIR` | With `--retest`: the tests to repeat of every harness of the folder, one line each. Not with a harness file, `--meta`, `--plan`, `-o` or `--force`. The config folder is `config/` in the folder when it exists (`--config DIR`, `--config none`). |
+| `--write` | With `--retest --project`: also write the retest list `<stem>.retest-<date>.ods` of each harness with a new, changed or gone test next to its plan. A plan up to date gets none. |
 | `--plan PLAN` | With `--retest`: the filled-in plan to compare. Default: `<stem>.ods` in the folder of the last export, or, when it holds no result, the newest copy `<stem>.results-<date>.ods` that an export kept there. |
 
 When the `.ods` file is a plan that holds written test results (a `Result` cell with text in the sheet `Test`), the command writes nothing: it prints `<file> holds <n> written test results; nothing written.` on the standard error stream and gives code `1`. With `--force` it replaces the plan and keeps the old one with its results as `<stem>.results-<date>.ods` next to it (`<stem>.results-<date>-2.ods` when a copy of that day exists: a copy is never overwritten), and prints `kept a copy of the old plan as <path>`.
@@ -308,7 +312,7 @@ wrote out/W101.retest-2026-12-25.ods
 
 The row number (`Test`) and the net name (`Net`) of a test change when a net comes before it, so a test is known by its ends. A `continuity` test is the same test when it joins the same two pins (`From` and `To`, in either order); it is **changed** when it runs through other wires or has another `Signal`. An `isolation` test is the same test when its net starts at the same pin; it is measured between the pins of its net and the pins of all other nets, so it is **changed** when the pins of its net changed, when the pins of the other nets changed (a wire moved to a free pin, a net added or gone) or when its `Signal` changed. The pins of each net are read from the rows of the sheet. A test of the harness that the plan does not have is **new**; a test of the plan that the harness no longer has is **gone**; the others are **unchanged**. A test typed in several rows (a retest after rework) counts with the result written lowest in the sheet. Sorting the sheet or inserting a column does not matter.
 
-The plan compared is `<stem>.ods` of the folder of the last export, as for the [status table](#the-status-table-of-a-project). When it holds no written result and an export replaced it with `--force` (or **Replace them** in the Export window), the newest kept copy `<stem>.results-<date>.ods` is compared, and the first line says so. `--plan PLAN` names another plan. A plan of another harness is refused: its *Cover* names its harness (`W002 Harness Plan`), and `W002.ods is the plan of W002, not of W001` stops the command (exit 1) before anything is written, so the results of one harness are never taken for another one with the same connector names. A plan without that line (made before the 5.3 layout) is compared.
+The plan compared is `<stem>.ods` of the folder of the last export, as for the [status table](#the-status-table-of-a-project). When it holds no written result and an export replaced it with `--force` (or **Replace them** in the Export window), the newest kept copy `<stem>.results-<date>.ods` is compared, and the first line says so. `--plan PLAN` names another plan. A plan of another harness is refused: its sheet *Provenance* names its harness file (`Harness file`, `W002.yml`), and `W002.ods is the plan of W002, not of W001` stops the command (exit 1) before anything is written, so the results of one harness are never taken for another one with the same connector names. A plan without that row is known by the line `<harness> Harness Plan` of its *Cover*; a team's own line (`plan.json` `cover_plan_line`, such as `FS-EGSE-W001 Harness Plan`) counts as the plan of the harness whose name it holds as a word. A plan with neither (made before the 5.3 layout) is compared.
 
 The file `<stem>.retest-<date>.ods` (`-2`, `-3` when one of that day exists; never the plan) has the sheets:
 
@@ -319,6 +323,37 @@ The file `<stem>.retest-<date>.ods` (`-2`, `-3` when one of that day exists; nev
 | `Notes` | The harness, the plan compared, the counts and the notes: the plan of another revision, the harness changed after the export although its tests are the same (a part, a length, a sidecar value), the plan holds no result. |
 
 Nothing is carried over: the results of the unchanged tests were measured before the change, and whether the rework disturbed them is for the team to decide. The command reads the harness and the plan only. A plan that does not exist or cannot be read gives code `1` and writes nothing. In the Workbench: **File > Retest list…** (the harness in the editor, with its unsaved changes, against the plan; **Write retest list** writes the file next to the plan). The status table of a project gives the counts in its `Test results` cell, and the refusal of `export` over a filled plan names the command.
+
+### The tests to repeat in the whole project
+
+A rework at a unit connector or a part change touches several harnesses at once. Before the bench day is planned, `plan --retest --project DIR` makes the comparison above for every harness of the folder (its `.yml` files, not those of subfolders) against the filled-in plan of its last export, and prints one line for each harness, also for those that need nothing, so that the list is visibly complete:
+
+```
+W101.yml: 1 new, 3 changed, 1 gone, 22 unchanged tests
+  note: compared with out/W101.ods
+W102.yml: plan up to date (18 unchanged tests)
+  note: compared with out/W102.ods
+W103.yml: no plan with results
+  note: not exported
+W104.yml: cannot be read
+  note: W104.ods is the plan of W105, not of W104: its results are not those of W104. Choose the filled-in plan of W104.
+retest: 1 of 4 harnesses changed since the filled-in plan (4 tests to repeat); 1 plan up to date; 1 without a plan with results; 1 cannot be read
+note: An isolation test is changed when ...
+note: Nothing is carried over. ...
+```
+
+Each harness is in one of these states:
+
+| State | Meaning |
+| --- | --- |
+| `<n> new, <n> changed, <n> gone, <n> unchanged tests` | The tests of the harness differ from those of its plan: repeat the new and the changed tests. |
+| `plan up to date (<n> unchanged tests)` | The tests are those of the plan. A note says when the harness still changed after the export (a part, a length or a sidecar value) or when the plan is of another revision. |
+| `no plan with results` | The harness was not exported (`not exported`), or its plan holds no written result (`<stem>.ods holds no result`) and no copy that an export kept: there is nothing to repeat yet, the whole plan is still to be tested. |
+| `cannot be read` | The harness or its plan cannot be read, or the plan is the plan of another harness; the note says why. |
+
+The plan compared is the one `plan FILE --retest` takes: `<stem>.ods` in the folder of the last export, or the newest kept copy `<stem>.results-<date>.ods` when it holds no result. The harness is read with the config folder of the project. The command writes nothing unless `--write` is given: then it writes the retest list of each harness with a new, changed or gone test next to its plan, as `plan FILE --retest` writes it, and prints `wrote <path>` for each. Nothing is carried over.
+
+Exit code: `0`, also with tests to repeat. `1` when a harness or its plan cannot be read, or when the folder does not exist or holds no `.yml` file. In the Workbench, **File > Project report…** has the same list as the sheet *Retest* (columns `Harness`, `State`, `To repeat`, `New`, `Changed`, `Gone`, `Unchanged`, `Plan read` and `Note`), and its sheet *Report* has the line `Retest` with the summary.
 
 ## harness-design-studio export
 
@@ -956,6 +991,7 @@ The generic parts come first, then the rows by kind and part number. A part that
 ```
 harness-design-studio diff [--format {text,json}] old new
 harness-design-studio diff --rev REV [--format {text,json}] old
+harness-design-studio diff --project DIR --rev REV [--format {text,json}] [--export FILE]
 ```
 
 Lists what changed between two harnesses. The command reads each harness through WireViz (`wireviz.parse()`) and reads its sidecar. It does not read the config folder.
@@ -965,6 +1001,8 @@ Lists what changed between two harnesses. The command reads each harness through
 | `old` | The old harness: a `.yml` file, or `REV:PATH`, a file of a Git revision (for example `HEAD~1:harness.yml`). With `--rev`, the file to compare. |
 | `new` | The new harness: a `.yml` file, or `REV:PATH`. Do not give it with `--rev`. |
 | `--rev REV` | Compare the file `old` with its version in the Git revision `REV` (a commit, a branch or a tag). |
+| `--project DIR` | With `--rev`: list what changed in the whole project folder `DIR` since `REV`. See [What changed in the project since a revision](#what-changed-in-the-project-since-a-revision). Do not give `old` or `new` with it. |
+| `--export FILE` | Only with `--project`: also write the list to `FILE`, an `.ods` file, a `.csv` file or a `.txt` file. |
 | `--format {text,json}` | `text` (default): a report to read. `json`: the same data as JSON. |
 
 Examples:
@@ -1006,6 +1044,29 @@ The JSON report has the keys `old`, `new`, `equal`, `counts` and `changes`. Each
 - The command calls the local `git` program (`git show`). It reads the repository on your disk only. It does not fetch or push, and it does not use the network.
 - If Git is not installed, or the revision or the file does not exist, the command prints the reason and gives code `2`.
 - A file name that exists, or a Windows path such as `C:\work\harness.yml`, is always a file and never `REV:PATH`.
+
+### What changed in the project since a revision
+
+`diff --project DIR --rev REV` gives one list of what changed in the project folder `DIR` since the Git revision `REV` (a tag such as `CDR`, a branch or a commit). Use it for a review board, a delivery note to the bench or a change note. **File > Changes in the project since…** in the Workbench shows the same list.
+
+```
+harness-design-studio diff --project flatsat --rev CDR
+harness-design-studio diff --project flatsat --rev CDR --export flatsat-changes-since-CDR.ods
+harness-design-studio diff --project flatsat --rev v6.26.0 --format json
+```
+
+The list has four parts:
+
+- **Harnesses.** The `.yml` files of the folder (not of its subfolders) that are *added*, *removed*, *renamed* or *changed*, and the count of the unchanged ones. A harness is the same harness when it has the same file name. A harness that went away and a new one are one *renamed* harness when at least half of their objects are the same (places on the canvas are not counted) and neither has another such twin. Otherwise they stay removed and added: nothing is guessed. For a changed or renamed harness, the list gives the same objects and fields as `diff` above, sidecar included.
+- **Block diagram.** The changes of `system.blocks.yaml`, as `blocks diff --since REV` lists them (blocks, subsystems, interfaces and their renames). See [Block diagram format](BLOCKS_FORMAT.md).
+- **Change register rows added.** The rows of the sidecar `changes` with a version that the harness did not have at `REV`.
+- **Changed without a new change register row.** The changed and renamed harnesses that have no new change register row. A change of places on the canvas only, or of the register only, does not need one. Check that the change board saw these harnesses.
+
+The text starts with `Project changes in <folder> since <REV>`. The JSON has `format` (`"hds-project-diff"`), `version` (`1`), `folder`, `rev`, `changed`, `notes`, `harnesses` (each with `name`, `change`, `was` (the old file name of a renamed harness, or `null`), `counts`, `changes` as in the JSON of `diff`, and `register`), `unchanged` (the file names), `block_diagram` (`null` when there is no block diagram now or at `REV`; else `note` and `changes`, each with `change`, `kind`, `name`, `about` and `fields`), `change_register` (each with `harness`, `version`, `date`, `by`, `text`, `revision` and `sheets`) and `without_register_row` (the file names).
+
+The `.ods` file has the sheets *Harnesses*, *Harness changes* (one row for each changed field), *Block diagram changes* and *Change register*. The `.csv` file has one table with the column *Part* (`harness`, `harness change`, `block diagram` or `change register`). The `.txt` file holds the text that the command prints. With `--format json`, the line `wrote FILE` goes to the standard error output, so the standard output stays JSON.
+
+The command only reads. It keeps no baseline and signs nothing off. It reads Git as `diff --rev` does: with the local `git` program, without the network. The code is `0` when nothing changed, `1` when something changed, and `2` for wrong use, for a folder that is not in a Git repository, for a revision that Git does not know, and for a harness or a block diagram that cannot be read.
 
 ## harness-design-studio verify
 
@@ -1410,13 +1471,14 @@ harness-design-studio library import-templates templates --dir library
 
 ```
 harness-design-studio parts replace OLD NEW --project DIR [--manufacturer M] [--pn PN] [--dry-run]
+harness-design-studio parts used PATTERN --project DIR [--format text|json]
 ```
 
-The BOM step of a project: replaces a part number in every harness of a folder, for example a generic part of the materials list (see [import-parts](#harness-design-studio-import-parts)) by the part that the buy chose. It lists the changes per harness first.
+The BOM step of a project: `parts used` lists where a part is used (see [Where a part is used](#where-a-part-is-used) below); `parts replace` replaces a part number in every harness of a folder, for example a generic part of the materials list (see [import-parts](#harness-design-studio-import-parts)) by the part that the buy chose. It lists the changes per harness first.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `replace`: the one action of the command. |
+| `action` | `replace` (below) or `used` ([Where a part is used](#where-a-part-is-used)). |
 | `OLD` | The part to replace, as the [parts list](#the-parts-list-of-a-project) names it: a WireViz `mpn`, a WireViz `pn` (a part ID) or a sidecar `part_id`. |
 | `NEW` | The actual part: a part ID of the reviewed `parts.json` of the harness, or else the manufacturer part number. |
 | `--project DIR` | The folder of the harnesses (its `.yml` files, not its subfolders). This option is necessary. |
@@ -1435,6 +1497,26 @@ What changes, in each harness of the folder:
 The command prints whether `NEW` is a part of `parts.json`, then for each harness that changes one line per change, for example `connector J1: mpn (not given) -> EX-MD09S` and `connector J1: sidecar part_id FS-GEN-MD09-F -> FS-MD09-F`, then a summary (`FS-GEN-MD09-F -> FS-MD09-F: 3 items in 2 harnesses`; it counts only the items that are written, a wire with its cable, and adds `; 1 item left` or `; N items left` for the items left as they were). Without `--dry-run` it writes each harness that changes once: the `.yml` and its sidecar as one step, each old file kept as `.bak`, and prints `wrote W101.yml (the old file kept as .bak)`. A harness whose file or folder cannot be written is not touched and is named on the standard error stream with the reason; the other harnesses are still written. The Workbench does the same in **Design > Parts of the project…**, with one undo step for the open harness.
 
 The code is `0` when every harness that uses the part was written (or with `--dry-run` listed), `1` when a harness cannot be read or written or an item keeps the old part (a `left:` line), and `2` for wrong use (a folder that does not exist, an empty part number, `NEW` the same as `OLD`).
+
+### Where a part is used
+
+```
+harness-design-studio parts used PATTERN --project DIR [--format text|json]
+```
+
+For a nonconformance on a connector batch, a shortage or an obsolete part: every item of every harness of the folder that holds the part, one row per harness and item (roadmap R182). The Workbench shows the same rows in **Edit > Go to…** (Ctrl+P) once a word is typed (`Part EX-DS09S-BS · W101 (Flatsat) OBC_J1 (connector) · also FS-DS09-F`); Enter opens the harness with the item selected.
+
+| Option | Meaning |
+| --- | --- |
+| `PATTERN` | The part number: a WireViz `mpn`, `pn` (a part ID) or `spn`, or a sidecar `part_id`. Case is ignored, `*` stands for any text and `?` for one character (`'D38999/26*'`, `'EX-DS09?-BS'`); `[` is a letter. Without `*` or `?` the whole number must match. A description is never matched. |
+| `--project DIR` | The folder of the harnesses (its `.yml` files, not its subfolders). This option is necessary. |
+| `--format text\|json` | `text` (the default): tab-separated rows with a heading row; `json`: `{"part": PATTERN, "uses": [...]}` with one object per row (the keys of the columns, `null` for an empty cell). |
+
+The rows come from WireViz's BOM of each harness (the rows of its BOM, never made a second way), one per item that a BOM row names: a connector, a cable, the wires of a bundle (the row names the bundle; its colours of one part are one row), an accessory of a connector or a cable, or a harness part (`additional_bom_items`). A BOM row that names no item (a connector drawn without its name) is listed with the harness alone, as `(not named in the drawing)`. The sidecar parts count too: a connector's `part_id` (a joint's sleeve part) is a number of its row, and a wire or an accessory whose sidecar `part_id` its BOM row does not name is a row of its own (`C1:2 (wire)`). So a part typed into a harness as a bare `mpn`, not picked from the library, is found as surely as one picked by its part ID.
+
+The columns are *Part* (the `mpn`, else the `pn`, else the `part_id`, else the description), *Harness*, *Kind* (`harness.kind`), *Item* (`OBC_J1`, `C1`, `C1:2`), *What* (`connector`, `cable`, `wires of the bundle`, `wire`, `accessory`, `harness part`, `not named in the drawing`), *MPN*, *PN*, *SPN*, *Part ID*, *Manufacturer* and *Description*. The summary on the standard error stream counts the items and names the harnesses (`EX-DS09S-BS: 6 items in 3 harnesses (W101, W102, W103).`). When no item holds the part, it names the part numbers of the folder that contain the text, with the pattern to try (`DS09: no item holds exactly this part number; 4 numbers contain it (EX-DS09P-BS, EX-DS09S-BS, FS-DS09-F, FS-DS09-M): try 'DS09*' ...`), and the standard output stays empty. The command only lists parts: it does not judge them (no approved or obsolete verdict); the rule Approved parts does that. It reads only.
+
+The code is `0` when an item holds the part, `1` when none does or a harness cannot be read, and `2` for wrong use (a folder that does not exist, an empty part number).
 
 ## harness-design-studio import-tool
 
@@ -1695,6 +1777,55 @@ W011.meta.yaml: J5 mates_connector P5 -> P6
 ```
 
 In the Workbench, type the new name in **Name** in the Inspector: when another sidecar names the connector, a window lists it, with **Change them too** and **Only here**; the other sidecar follows when you save the harness. See [Rename a block, a connector or a harness](BLOCKS_FORMAT.md#rename-a-block-a-connector-or-a-harness).
+
+## harness-design-studio rename-signal
+
+```
+harness-design-studio rename-signal OLD NEW --project DIR [--dry-run]
+```
+
+Renames a signal in every harness of a folder, for example after an ICD revision renames `VBAT` to `+28V_BAT`. In HDS a signal is the pin label of a connector pin (WireViz `pinlabels`) and the wire label (WireViz `wirelabels`) where one is written. Renamed by hand, harness by harness, one harness of a chain is easily missed; the chain then has two names, and [the signal search](#a-signal-in-every-harness), the mate sheets and the bench see two signals. The command lists every place first.
+
+| Option | Meaning |
+| --- | --- |
+| `old`, `new` | `OLD`: the signal now, the whole label, case and all. Only a pin label or wire label that is exactly `OLD` changes; there is no pattern rename (`VBAT*`). `NEW`: its new name. |
+| `--project DIR` | The folder of the harnesses (its `.yml` files, not its subfolders). This option is necessary. |
+| `--dry-run` | List the places and write nothing. |
+
+The list has, in this order:
+
+- For each harness that holds `OLD`, one line per label that changes, for example `connector BATSIM_OUT pin 1: pin label +BAT -> +28V_BAT` or `cable W1 wire 2: wire label +BAT -> +28V_BAT`.
+- `other case, not changed`: each label that differs from `OLD` only in case (`Vbat` beside `VBAT`). A search-and-replace would take it; the rename leaves it. Rename it by itself if it is the same signal.
+- `named elsewhere, not changed`: what else names the signal. A config file of the project (`config/` and its kind folders): `emc.json` `shielded_signals` and `naming.json` `signal_map` that name `OLD`, and a pattern of `colours.json` `signal_colours`, `naming.json` `role_map` or `plan.json` `label_not_connected` that matches one name and not the other (`config/naming.json role_map pattern V* matches VBAT, not +28V_BAT: check it there`). A library entry that gives a renamed pin the label `OLD` (the rule library-drift warns for that connector until the entry has the new name). A sidecar pin `function` that is `OLD`. These are not changed: a config file and the library are often a team standard, so change them there.
+- A summary, for example `+BAT -> +28V_BAT: 4 labels in 2 harnesses`, with `; 1 case twin not changed` and `; 1 harness cannot be read` when there are.
+
+Nothing is renamed, and the code is `1`, when:
+
+- `OLD` is the label of no pin and no wire of the folder;
+- `NEW` is already a signal (case ignored, as the signal search finds it) of a harness that holds `OLD`: a rename would join two signals into one. The message names each place. Rename that one first, or choose another name. `NEW` in a harness that does not hold `OLD` is fine;
+- WireViz would refuse the new name (`s` as a wire label of a shielded cable);
+- a harness that changes cannot be written. All harnesses are written or none.
+
+Without `--dry-run`, every harness that changes is written as one step: its `.yml` only (the sidecar stays as it is), each old file kept as `.bak`, and the command prints `wrote W202.yml (the old file kept as .bak)`. Each harness is read again first; when one changed since the list, or a disk error stops a file, no file changes. A word of a file that YAML reads as something else stays as the file wrote it, in quotes (see the rule `yaml-reads-as`). A harness that cannot be read is named on the standard error stream and is not renamed; the others are, and the code is `1`.
+
+```
+harness-design-studio rename-signal +BAT +28V_BAT --project flatsat --dry-run
+W202: would change:
+  connector BATSIM_OUT pin 1: pin label +BAT -> +28V_BAT
+  connector BOB_J1 pin 1: pin label +BAT -> +28V_BAT
+W203: would change:
+  connector BOB_J2 pin 1: pin label +BAT -> +28V_BAT
+  connector PCDU_J8 pin 1: pin label +BAT -> +28V_BAT
+named elsewhere, not changed:
+  library entry BATSIM gives pin 1 the label +BAT: the rule library-drift warns for W202 BATSIM_OUT until the entry has the new name; change it there too
+  ...
++BAT -> +28V_BAT: 4 labels in 2 harnesses
+--dry-run: nothing written
+```
+
+The code is `0` when every harness was written (or with `--dry-run` listed), `1` as above, and `2` for wrong use (a folder that does not exist, an empty name, a name with a line break, `NEW` the same as `OLD`).
+
+In the Workbench, **Edit > Rename signal…** does the same for the project of the open harness (or of the System tab). The selected pin or wire gives the old name (a row of **Edit > Go to…** for a signal selects its wire). **List places** (or Enter in a field) shows the list; **Rename** is greyed until the list is of the names typed and the rename can go ahead. Rename reads the project again and writes nothing when the list would differ. The open harness changes in the Workbench in one undo step (saved when it was saved before).
 
 ## harness-design-studio types
 

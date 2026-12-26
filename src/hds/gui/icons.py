@@ -670,6 +670,12 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M19 12a7 7 0 1 1-14 0a7 7 0 1 1 14 0",
         "M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
     ),
+    # rename a signal (R179): pencil-line, a pen over the line of a name
+    "rename-signal": (
+        "M13 21h8",
+        "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
+        "m15 5 4 4",
+    ),
     # connection overview (R102): a box left, a joint in the middle, a box right, grouped lines
     "overview": (
         "M3 5h4v14H3z",
@@ -710,6 +716,15 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M6 16h2",
         "M21 16a4 4 0 1 1-1.2-2.8",
         "M20 10v3.2h-3.2",
+    ),
+    # a sheet with its rows and a delta (a change) beside it: the changes of the project since
+    # a revision (R181)
+    "project-changes": (
+        "M3 3h10v18H3z",
+        "M6 8h4",
+        "M6 12h4",
+        "M6 16h4",
+        "M17.5 11l4 8h-8z",
     ),
 }
 

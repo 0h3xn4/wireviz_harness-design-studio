@@ -123,8 +123,10 @@ WINDOW_TOPICS: dict[str, Topic] = {
     "PinTableDialog": (_GS, "edit-pins-cables-and-shields"),
     "ColumnPickDialog": (_GS, "edit-pins-cables-and-shields"),  # Paste with columns (R104)
     "ProjectPartsDialog": (_GS, "choose-a-part"),
+    "SignalRenameDialog": (_GS, "give-the-pins-their-signals"),  # Edit > Rename signal… (R179)
     "ProjectReportDialog": (_GS, "write-the-project-report"),
     "RetestDialog": (_GS, "export"),  # File > Retest list… (R168), told under Export
+    "ProjectDiffDialog": ("CLI.md", "harness-design-studio-diff"),  # R181, diff --project
     "ProjectUpdateDialog": (_GS, "keep-connectors-in-step-with-the-library"),
     "RequirementsDialog": (_GS, "list-the-requirements-of-the-project"),
     "ChangeRegisterDialog": (_GS, "record-what-changed"),  # HF7-19
