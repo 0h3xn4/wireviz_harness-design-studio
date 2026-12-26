@@ -474,7 +474,10 @@ class EditorBase(QWidget):
         self.canvas.show_diagram(
             diagram, selected, self.status, self.ports(), keys, self.change_marks, boundary
         )
-        self._selection()
+        # the canvas says its selection (`selection_changed`), which fills the side panel: a
+        # second fill here took 20-40 ms on 150 links for nothing
+        if self.canvas.signalsBlocked():
+            self._selection()
         self._update_head()
 
     # ---- Highlight (roadmap R57) -------------------------------------------------------------

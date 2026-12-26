@@ -56,6 +56,34 @@ def _overlaps(a: Box, b: Box) -> bool:
     )
 
 
+class _Boxes(list[Box]):
+    """Boxes, also in a grid of `_CELL` cells (LAG-01): `meets` looks only at the boxes in the
+    cells of a box (the end names of a 150-link diagram asked 400,000 pairs per drawing)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.cells: dict[tuple[int, int], list[Box]] = {}
+
+    def append(self, box: Box) -> None:
+        super().append(box)
+        for cell in _box_cells(box):
+            self.cells.setdefault(cell, []).append(box)
+
+    def meets(self, box: Box) -> bool:
+        """True when `box` overlaps one of the boxes (`_overlaps`)."""
+        cells = self.cells
+        return any(
+            _overlaps(box, other) for cell in _box_cells(box) for other in cells.get(cell, ())
+        )
+
+
+def _box_cells(box: Box) -> list[tuple[int, int]]:
+    """The cells of `_CELL` that `box` reaches into, a little more (rounding)."""
+    x0, x1 = math.floor((box.x - 1.0) / _CELL), math.floor((box.x + box.width + 1.0) / _CELL)
+    y0, y1 = math.floor((box.y - 1.0) / _CELL), math.floor((box.y + box.height + 1.0) / _CELL)
+    return [(i, j) for i in range(x0, x1 + 1) for j in range(y0, y1 + 1)]
+
+
 def _covered(a: Box, b: Box) -> float:
     """The area that the boxes `a` and `b` have in common."""
     w = min(a.x + a.width, b.x + b.width) - max(a.x, b.x)
@@ -723,7 +751,7 @@ def _end_shapes(
     (that place is added to `taken`, so that the line labels keep off it). `notes`: the line
     above the name of a partner block of a subsystem view (R29), which moves its texts."""
     out: list[Shape] = []
-    inside: list[Box] = []
+    inside = _Boxes()
     for block in diagram.blocks:
         b = boxes.get(block.name)
         if b is None:
@@ -764,7 +792,7 @@ def _end_shapes(
                         (xy, box)
                         for xy in _port_places(b, end, width)
                         for box in (_text_box(*xy, width + 4.0, high=1.0),)
-                        if not any(_overlaps(box, other) for other in inside)
+                        if not inside.meets(box)
                     ),
                     None,
                 )

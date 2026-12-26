@@ -436,11 +436,13 @@ class DiagramFileCommands(PortCommands):
         # the undo stack also sends its signals while Qt takes the tab down (its children are
         # gone by then): nothing to write any more
         with contextlib.suppress(RuntimeError):
-            if not self.read_only and (
-                self.save_error is not None or dump_blocks(self.diagram) != self.disk_text
-            ):
-                self.save()
-            self._update_head()
+            wrote = (
+                not self.read_only
+                and (self.save_error is not None or dump_blocks(self.diagram) != self.disk_text)
+                and self.save()
+            )
+            if not wrote:  # (a written diagram has its head refreshed by `save` already)
+                self._update_head()
 
     # ---- the state of the file and of the harnesses on the disk (moved from EditorBase by R172)
     def types_dir(self) -> Path:
