@@ -290,6 +290,9 @@ class DocStore(QObject):
         # the words of the files on disk that YAML reads as something else (R167), as of the
         # last open or save
         self.yaml_words: tuple[MisreadWord, ...] = ()
+        # True while the files on disk are the ones this store read or wrote last: False after
+        # `accept_disk` (Keep mine, a file gone from the disk), so that Save writes (UPG-02)
+        self.as_read = False
 
     # ---- state ------------------------------------------------------------------------------
     @property
@@ -547,9 +550,11 @@ class DocStore(QObject):
         return disk_state(self._files(self._path)) != self._disk
 
     def accept_disk(self) -> None:
-        """Take the files on disk as seen: the next check compares with them."""
+        """Take the files on disk as seen: the next check compares with them. They are not
+        what the document holds (`as_read`), so the next Save writes them."""
         if self._path is not None:
             self._note_disk()
+            self.as_read = False
 
     def _note_disk(self) -> None:
         """Note the files of the open harness as they are on disk now (see `disk_changed`)."""
@@ -561,6 +566,7 @@ class DocStore(QObject):
             raw = None
         self._disk = (disk_state([yml])[0], None if raw is None else _sha(raw))
         self._sidecar = b"" if raw is None else zlib.compress(raw)
+        self.as_read = True
 
     def changed_on_disk(self) -> list[Path]:
         """The files of the open harness (the `.yml`, the `.meta.yaml`) that are not on disk

@@ -175,7 +175,9 @@ def test_every_save_names_the_refused_field_that_keeps_its_value(
     assert window.save()  # the second saves the rest...
     note = S.REFUSED_KEPT.format(label="Depth (mm)", kept="9.5", typed="12,5")
     # ...and says that the file keeps 9.5, not a bare "Saved W101.yml."
-    assert window.statusBar().currentMessage() == S.SAVED.format(name="W101.yml") + " " + note
+    # (with no other change, the file is not written again: UPG-02)
+    message = S.NOTHING_TO_SAVE.format(name="W101.yml")
+    assert window.statusBar().currentMessage() == message + " " + note
     assert window.save()
     assert window.statusBar().currentMessage().endswith(note)
     assert load_meta(flatsat / "W101.meta.yaml").connectors["OBC_J1"].depth_mm == 9.5

@@ -48,6 +48,7 @@ class StrictLoader(yaml.SafeLoader):
 # read as the same value (`01` and `1`) are one key of the mapping, and the last record wins
 _VALUE_TAGS = frozenset(f"tag:yaml.org,2002:{t}" for t in ("int", "float", "bool", "null"))
 _INT_TAG = "tag:yaml.org,2002:int"
+_STR_TAG = "tag:yaml.org,2002:str"
 
 
 def _key_word(value: object) -> str:
@@ -78,8 +79,16 @@ def _pin_key_error(name: str, text: str) -> str | None:
             continue
         cid = cnode.value
         seen: dict[object, ScalarNode] = {}
+        names: dict[str, ScalarNode] = {}  # the keys as text, as the sidecar reads them
         for key, _ in mapping.value:
-            if not isinstance(key, ScalarNode) or key.tag not in _VALUE_TAGS:
+            if not isinstance(key, ScalarNode):
+                continue
+            if key.tag == _STR_TAG:  # `"1"` and `01` name the same pin (UPG-05)
+                twice = _text_twice(names, key.value, key, name, cid)
+                if twice is not None:
+                    return twice
+                continue
+            if key.tag not in _VALUE_TAGS:
                 continue
             value = build.construct_object(key)
             where = f"{name}, line {key.start_mark.line + 1}, column {key.start_mark.column + 1}"
@@ -100,7 +109,35 @@ def _pin_key_error(name: str, text: str) -> str | None:
                     f"YAML reads both as {word}). Keep one of the two keys and put all fields "
                     f"of the pin under it."
                 )
+            twice = _text_twice(names, str(value), key, name, cid)
+            if twice is not None:
+                return twice
     return None
+
+
+def _written(key: ScalarNode) -> str:
+    """The key as the file writes it: `01`, `"1"`, `'1'`."""
+    quote = key.style if key.style in ("'", '"') else ""
+    return f"{quote}{key.value}{quote}"
+
+
+def _text_twice(
+    names: dict[str, ScalarNode], text: str, key: ScalarNode, name: str, cid: str
+) -> str | None:
+    """The error of a pin key that is the same pin as text (`text`) as a key before it, quoted
+    the one and not the other (`01` and `"1"`), with both keys as the file writes them; None
+    when it is the first (`hds.meta.base._text_keys` would refuse the pair with the words of
+    the value only, and the person searched for a `1:` that the file does not have)."""
+    first = names.setdefault(text, key)
+    if first is key:
+        return None
+    where = f"{name}, line {key.start_mark.line + 1}, column {key.start_mark.column + 1}"
+    return (
+        f"{where}: pins.{cid}.{text}: the pin {text} is written twice in pins.{cid} (as "
+        f"{_written(first)} on line {first.start_mark.line + 1} and as {_written(key)}; the "
+        f"keys are text, so both name the pin {text}). Keep one of the two keys and put all "
+        f"fields of the pin under it."
+    )
 
 
 def load_yaml(text: str) -> Any:
