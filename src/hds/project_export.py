@@ -482,6 +482,7 @@ def export_item(
     paper: str = "A3",
     overview_paper: str = "A3",
     labels: bool = False,
+    dot_retry: bool = False,
 ) -> ItemDone:
     """Export one harness (`hds.export.export_harness`) unless its outputs are current (`every`
     exports it anyway). `force` replaces outputs changed after the last export (a filled-in plan
@@ -489,8 +490,9 @@ def export_item(
     harness too (`--strict`, `--release`). `fresh` reads the harness again (the Workbench: files
     may have changed since the list was made). `overview_pdf`: the connection overview PDF too
     (R102), on the sheet `overview_paper`; `pdf`, `paper`: also the PDF for print (R91);
-    `labels`: also the label list (R142). A current harness whose last export did not make an
-    asked PDF or label list is exported. Never raises for
+    `labels`: also the label list (R142); `dot_retry`: a drawing whose Graphviz `dot` was stopped
+    at its time limit is tried once more (the command line, R200). A current harness whose last
+    export did not make an asked PDF or label list is exported. Never raises for
     one harness: the problem is in `error`."""
     if not item.readable:
         return ItemDone(item, error=f"cannot be read: {'; '.join(item.notes)}")
@@ -521,6 +523,7 @@ def export_item(
             paper=paper,
             overview_paper=overview_paper,
             labels=labels,
+            dot_retry=dot_retry,
         )
     except Exception as exc:  # one harness that fails does not stop the others
         return ItemDone(item, error=f"failed: {' '.join(str(exc).split())}")

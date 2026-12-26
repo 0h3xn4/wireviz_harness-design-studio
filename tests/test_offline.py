@@ -73,7 +73,13 @@ def test_no_hds_module_opens_a_url() -> None:
 #   so it cannot reach a network (rule 6).
 # git_show.py: `git_show` and `git_revision` (the title line of a block diagram PDF) both start
 # git through its one function `_run`
-SUBPROCESS_ALLOWED = {"graphviz_check.py": "dot_available", "git_show.py": "_run"}
+# - dot_limit.py: the `dot` call of WireViz (through the `graphviz` package) with a time limit
+#   (R200): the same local `dot` command that the package would start, in its one function `_run`
+SUBPROCESS_ALLOWED = {
+    "graphviz_check.py": "dot_available",
+    "git_show.py": "_run",
+    "dot_limit.py": "_run",
+}
 
 
 def test_subprocess_is_only_the_graphviz_and_the_git_call() -> None:

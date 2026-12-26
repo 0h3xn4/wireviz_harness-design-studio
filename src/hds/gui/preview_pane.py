@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds import dot_limit
 from hds.gui import graphviz_check
 from hds.gui import strings as S
 from hds.gui.a11y import say_description
@@ -97,6 +98,7 @@ def render_with_warnings(
 ) -> tuple[str, list[str]]:
     """The SVG of a WireViz harness dict and the lines WireViz printed while it drew it (its
     warnings). Raises what WireViz raises."""
+    dot_limit.install()  # a dot that never answers is stopped (R200)
     quiet = _quiet_stdout()
     me = threading.get_ident()
     printed: list[str] = []
@@ -131,6 +133,10 @@ class _Job(QRunnable):
             return
         try:
             svg, warnings = render_with_warnings(self.data, self.base)
+        except dot_limit.DotStopped as exc:  # not quiet: say it was stopped (R200)
+            text = S.PREVIEW_DOT_STOPPED.format(seconds=f"{exc.seconds:g}")
+            self.relay.done.emit(self.generation, "", text, [])
+            return
         except Exception as exc:  # WireViz raises plain Exception for every input problem
             text = " ".join(str(exc).split()) or type(exc).__name__
             self.relay.done.emit(self.generation, "", S.PREVIEW_FAILED.format(error=text), [])

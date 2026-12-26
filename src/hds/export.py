@@ -191,6 +191,11 @@ NO_REVISION = (
 )
 
 
+# ---- a dot that did not answer (R200) -----------------------------------------------------------
+# the warning before the second try of the command line; the text of `hds.dot_limit` comes first
+DOT_TRY_AGAIN = "Trying {name} once more."
+
+
 # ---- WireViz ------------------------------------------------------------------------------------
 class _ThreadOutput(io.TextIOBase):
     """`sys.stdout` that keeps what one thread prints (WireViz prints its warnings) and passes
@@ -253,9 +258,12 @@ def render_files(
     (`hds.harness_pdf`, R91)."""
     import yaml
 
-    from hds.adapter import HarnessError, check_expanded_size, tool_format_error
+    from hds import dot_limit
+    from hds.adapter import HarnessError, RenderStopped, check_expanded_size, tool_format_error
     from hds.meta import load_yaml, yaml_error
     from wireviz import wireviz
+
+    dot_limit.install()  # a dot that never answers is stopped (R200)
 
     # the same strict read as the other commands (a key written twice is an error), before
     # WireViz reads the file itself
@@ -288,6 +296,8 @@ def render_files(
             output_name=yml.stem,
             image_paths=[yml.parent],
         )
+    except dot_limit.DotStopped as exc:  # the name of the harness and what to do (R200)
+        raise RenderStopped(yml.name, exc) from exc
     except Exception as exc:  # WireViz and Graphviz raise plain exceptions
         if type(exc).__module__.split(".")[0] == "yaml":
             raise HarnessError(yaml_error(yml, exc)) from exc
@@ -630,12 +640,14 @@ class ExportResult:
     (`overview_pdf`, R102), None without it. `labels`: the label list (`labels`, R142), None
     without it; the labels it leaves out (not filled in) are a warning in `warnings`.
     `old_labels`: the warning on a label list of an earlier export left in the folder by an export
-    without it (also in `warnings`, HF9-02)."""
+    without it (also in `warnings`, HF9-02). `dot_stopped`: Graphviz `dot` did not finish the
+    drawing within its time limit and was stopped (R200); the render step is in `failed`."""
 
     folder: Path
     stem: str
     outputs: list[Path] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
+    dot_stopped: bool = False
     plan_problems: list[str] = field(default_factory=list)
     rules: dict[str, int] | None = None
     warnings: list[str] = field(default_factory=list)
@@ -713,6 +725,7 @@ def export_harness(
     paper: str = "A3",
     overview_paper: str = "A3",
     labels: bool = False,
+    dot_retry: bool = False,
 ) -> ExportResult:
     """Export the harness `yml` (with its sidecar `meta`, default next to it, and the config
     folder) into `out_dir`: the WireViz outputs, the harness plan, the rule report and the
@@ -726,9 +739,12 @@ def export_harness(
     runs (from the thread of the export). `pdf` also writes `<stem>.pdf` on the sheet `paper`
     (`hds.harness_pdf.SHEETS`, R91), and the overview on the sheet `overview_paper` (one of
     the same, VIS4-07: `export --overview-pdf --paper`). `labels` also writes the label list
-    `<stem>.labels.csv` (R142) after the plan. Raises HarnessError (and the errors of
-    the sidecar and the config) when the harness cannot be read."""
-    from hds.adapter import load_harness
+    `<stem>.labels.csv` (R142) after the plan. When Graphviz `dot` does not finish the drawing
+    in its time limit (`hds.dot_limit`, R200), the render step fails and `dot_stopped` is set;
+    with `dot_retry` (the command line) the drawing is tried once more first. Raises
+    HarnessError (and the errors of the sidecar and the config) when the harness cannot be
+    read."""
+    from hds.adapter import RenderStopped, load_harness
     from hds.provenance import (
         Checks,
         provenance_path,
@@ -819,7 +835,18 @@ def export_harness(
             result.pdf_notes.append(OLD_PDF.format(name=f"{stem}{PDF_SUFFIX}", folder=out_dir))
         result.warnings.extend(result.pdf_notes)
         try:
-            return render_files(yml, out_dir, DEFAULT_FORMATS, result.warnings, request)
+            try:
+                return render_files(yml, out_dir, DEFAULT_FORMATS, result.warnings, request)
+            except RenderStopped as stopped:  # a dot that did not answer (R200)
+                if not dot_retry:
+                    result.dot_stopped = True
+                    raise
+                result.warnings.append(f"{stopped.stopped} {DOT_TRY_AGAIN.format(name=yml.name)}")
+            try:  # a second run of the same input usually finishes
+                return render_files(yml, out_dir, DEFAULT_FORMATS, result.warnings, request)
+            except RenderStopped as again:
+                result.dot_stopped = True
+                raise RenderStopped(yml.name, again.stopped, tries=2) from again
         finally:
             if request is not None:
                 result.sheet = request.done
@@ -923,12 +950,14 @@ def export_harness(
         )
         result.warnings.append(result.old_labels)
     step(STEP_RULES, rules)
-    step(STEP_PROVENANCE, provenance)
+    if not result.dot_stopped:  # no drawing: no provenance vouches for the folder (R200, AUD-27)
+        step(STEP_PROVENANCE, provenance)
     return result
 
 
 __all__ = [
     "DEFAULT_FORMATS",
+    "DOT_TRY_AGAIN",
     "RENDER_FORMATS",
     "NO_REVISION",
     "OLD_LABELS",
