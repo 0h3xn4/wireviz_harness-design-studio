@@ -1,0 +1,50 @@
+# W19 (R205): Export with a dot that never answers (stand-in, limit 8 s): (a) one Space: which
+# window is active after the freeze, what the Try again button says; (b) Space again while the
+# window does not answer (a person presses again): does the queued key close the window?
+from common_win import *
+import sys, threading, time
+LIMIT = 8.0
+stand = WORK / "stand_in_dot.py"; WORK.mkdir(parents=True, exist_ok=True)
+stand.write_text("import time\ntime.sleep(600)\n", encoding="utf-8")
+from hds import dot_limit
+dot_limit.limit = lambda _size=0: LIMIT
+from graphviz.backend import dot_command
+_real = dot_command.command
+dot_command.command = lambda *a, **k: [sys.executable, str(stand), *map(str, _real(*a, **k)[1:])]
+proj = scratch("w19")
+app, w = window()
+from PySide6.QtWidgets import QApplication
+def state(tag, e):
+    aw = QApplication.activeWindow()
+    say(f"  {tag}: active={aw.windowTitle() if aw else None!r} export visible={e.isVisible()} button={e.export_button.text()!r} name={e.export_button.accessibleName()!r}")
+def busy_wait(e):
+    for _ in range(90):
+        yield 1000
+        if e.export_button.isEnabled() and e.export_button.text().replace('&','') != "Export":
+            return
+def script():
+    yield 1500
+    w.open_file(proj / "W101.yml"); yield 3000
+    w.activateWindow(); key("ctrl+2"); yield 800
+    for case in ("one Space", "Space, then Space again after 2 s"):
+        say(f"CASE {case}")
+        w.activateWindow(); key("ctrl+e"); yield 2500
+        e = next(t for t in tops() if t is not w and hasattr(t, "export_button"))
+        e.export_button.setText("Export"); e.export_button.setFocus(); yield 800; focus("export button")
+        key("space")
+        if "again" in case:
+            # the window does not answer (_open_errors in the window thread): a second Space
+            # waits in the queue of Windows
+            def again():
+                time.sleep(2.0); say("  second Space (while frozen)"); key("space")
+            threading.Thread(target=again, daemon=True).start()
+        yield from busy_wait(e)
+        yield 1500; state("after the export", e); focus("after export")
+        if e.isVisible():
+            e.activateWindow(); e.raise_(); yield 800
+            e.export_button.setFocus(); yield 1000; focus("Try again button")
+            key("shift+tab"); yield 800; focus("shift+Tab"); key("tab"); yield 800; focus("Tab")
+        yield ck("w19-" + ("a" if "again" not in case else "b"))
+        if e.isVisible():
+            e.close(); yield 1000
+run(script, app)

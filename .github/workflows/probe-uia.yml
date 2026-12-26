@@ -18,7 +18,7 @@ jobs:
       QT_QPA_PLATFORM: windows
       PYTHONUTF8: "1"
       # R205: Pins of a link (R202), typed counts (R203), a dot that never answers (R200), Rename signal in the background (R203)
-      SCENARIOS: "w15_linkpins w16_counts w17_dot w18_rename"
+      SCENARIOS: "w19_export_freeze w18_rename"
     defaults:
       run:
         shell: pwsh
