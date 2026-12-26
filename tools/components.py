@@ -793,7 +793,7 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.gui.fill_count": (
         "The harnesses read for the status of the System tab, the config folder",
-        "The count of the values to fill in for the head, counted in idle time (R157)",
+        "The count of the values to fill in for the head, counted in a worker thread (R157)",
     ),
     "hds.gui.device_pins_window": (
         "The pins of a device (`hds.device_pins`), read again when it shows",
