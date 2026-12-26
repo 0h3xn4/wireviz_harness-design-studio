@@ -337,7 +337,8 @@ class CheckDialog(Dialog):
         self._update_buttons()
         doc = self.store.doc
         saved = self.store.path is not None
-        self.config_line.setText(config_line(self.config_dir(), doc.meta.harness.kind, saved))
+        line = config_line(self.config_dir(), doc.meta.harness.kind, saved, self.store.path)
+        self.config_line.setText(line)
         try:
             view = document_view(self.store, self.config_dir())
             report = run_drc(view)

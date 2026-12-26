@@ -73,6 +73,7 @@ from hds.gui.device_window_base import (
 )
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label, place_new
 from hds.gui.kicad_import_dialog import KicadImportDialog
+from hds.gui.library_offer import ask_use_library, offer_library
 from hds.gui.new_device_dialog import NewDeviceDialog
 from hds.gui.theme import current_theme, mark
 from hds.library import (
@@ -96,16 +97,19 @@ class DeviceWindow(Dialog):
     device table, make a device by hand."""
 
     added = Signal(list)  # the names of the new connectors
+    library_written = Signal(Path)  # the config folder whose library.json names the library
 
     def __init__(
         self,
         store: DocStore,
         config_folder: Callable[[], Path | None] = lambda: None,
         parent: QWidget | None = None,
+        project_folder: Callable[[], Path | None] = lambda: None,
     ) -> None:
         super().__init__(S.DEVICES_TITLE, parent)
         self.store = store
         self.config_folder = config_folder
+        self.project_folder = project_folder
         self.library: Library | None = None
         self.devices: list[Device] = []
         self.new_dialog: NewDeviceDialog | None = None
@@ -162,6 +166,7 @@ class DeviceWindow(Dialog):
             )
         )
         self.folder.edit.textChanged.connect(self.refresh)
+        self.folder.chosen.connect(self.offer_library)
         self.device_list.currentItemChanged.connect(self._show_device)
         self.connectors.currentItemChanged.connect(self._show_pins)
         self.connectors.itemChanged.connect(lambda *_: self._update_buttons())
@@ -184,6 +189,23 @@ class DeviceWindow(Dialog):
         else:
             self.refresh()  # the files can have changed since the window was open
         super().present()
+
+    # ---- the library of the project (WALK-04) ------------------------------------------------
+    def offer_library(self, folder: Path) -> Path | None:
+        """A library folder chosen with Choose…: one question whether the project uses it, then
+        `library.folder` in its `library.json` (`hds.gui.library_offer`). Returns the config
+        folder written (None: nothing written)."""
+        text, written = offer_library(
+            self, folder, self.config_folder(), self.project_folder(), self.ask_use_library
+        )
+        if text:  # after the device count of the folder
+            self.outcome.setText(f"{self.outcome.text()} {text}".strip())
+        if written is not None:
+            self.library_written.emit(written)
+        return written
+
+    def ask_use_library(self, text: str) -> bool:
+        return ask_use_library(self, text)
 
     def exclude(self) -> tuple[str, ...]:
         """The `exclude` of `config/library.json` (empty when it cannot be read: the window

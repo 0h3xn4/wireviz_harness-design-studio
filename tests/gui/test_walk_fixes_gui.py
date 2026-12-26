@@ -193,3 +193,129 @@ def test_enter_in_the_requirement_id_of_several_items_adds_nothing(
     assert page.req_id.text() == "28V PL"  # kept, for the button
     page.req_add.click()
     assert window.diagram.block("PCDU").reqs == ("28V PL",)  # type: ignore[union-attr]
+
+
+# ---- R-WALK-05: the library chosen in Devices becomes that of the project ---------------------
+def test_a_library_chosen_in_devices_can_become_that_of_the_project(
+    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qtbot: object
+) -> None:
+    project = _project(tmp_path)
+    library = project / "library"
+    library.mkdir()
+    window.show_block_diagram(project)
+    assert window.library_project() == project
+    devices = window.show_devices()
+    asked: list[str] = []
+
+    def answer(text: str) -> bool:
+        asked.append(text)
+        return True
+
+    monkeypatch.setattr(devices, "ask_use_library", answer)
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_a: str(library))
+    devices.folder.button.click()
+    assert devices.folder.folder() == library
+    assert len(asked) == 1 and "folder = ../library" in asked[0]
+    config = project / "config"
+    assert (config / "library.json").is_file()
+    from hds.config import library_folder
+
+    assert library_folder(config).resolve() == library.resolve()  # type: ignore[union-attr]
+    assert S.USE_LIBRARY_WRITTEN.split("{", 1)[0] in devices.outcome.text()
+    assert window.config_dir == config  # the rules use the folder they would find at an open
+    # chosen again: the project uses it already, nothing is asked
+    devices.folder.button.click()
+    assert len(asked) == 1
+
+
+def test_only_in_this_window_writes_nothing(
+    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _project(tmp_path)
+    library = tmp_path / "lib"
+    library.mkdir()
+    window.show_block_diagram(project)
+    lib_window = window.show_library()
+    monkeypatch.setattr(lib_window, "ask_use_library", lambda _t: False)
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_a: str(library))
+    lib_window.folder.button.click()
+    assert not (project / "config").exists()
+    assert S.USE_LIBRARY_NOT_WRITTEN in lib_window.outcome.text()
+
+
+def test_the_library_device_box_says_where_a_library_comes_from(
+    tmp_path: Path, qtbot: object
+) -> None:
+    folder = _project(tmp_path)
+    window = _open(folder, qtbot)
+    window.canvas.select(["block:PCDU"])
+    props = window.properties
+    line = props.library.lineEdit()
+    assert line is not None and line.placeholderText() == S.BLK_LIBRARY_NONE
+    line.setText("PCDU_X")
+    line.editingFinished.emit()
+    assert window.diagram.block("PCDU").library == "PCDU_X"  # type: ignore[union-attr]
+    assert S.BLK_LIBRARY_NO_LIBRARY.format(name="PCDU_X") in window.last_message
+
+
+def test_config_asks_for_a_library_folder_that_is_not_there(
+    tmp_path: Path, qtbot: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from hds.gui.config_dialog import ConfigDialog
+
+    project = tmp_path / "sat"
+    (project / "library").mkdir(parents=True)
+    config = project / "config"
+    d = ConfigDialog(config)
+    qtbot.addWidget(d)  # type: ignore[attr-defined]
+    d.present()
+    d.confirm = lambda *_a: True  # type: ignore[method-assign]
+    d.key.setCurrentText("library.folder")
+    asked: list[str] = []
+    monkeypatch.setattr(d, "ask_library_folder", lambda t: asked.append(t) or "cancel")
+    d.value.setText("library")  # the natural guess: relative to the project, not to config
+    assert d.set_value() == []
+    assert len(asked) == 1 and str((config / "library").resolve()) in asked[0]
+    assert not (config / "library.json").exists()
+    # Choose… writes the chosen folder relative to the config folder
+    monkeypatch.setattr(d, "ask_library_folder", lambda _t: "choose")
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_a: str(project / "library"))
+    assert d.set_value() == [config / "library.json"]
+    assert d.value.text() == "../library"
+    # a folder that is there is written without a question
+    monkeypatch.setattr(d, "ask_library_folder", lambda _t: pytest.fail("asked"))
+    d.value.setText("../library")
+    d.set_value()
+
+
+# ---- R-WALK-08: a config folder next to the harness that is not in use is named ---------------
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+
+
+def test_a_config_folder_written_after_the_open_is_named_with_the_way_to_use_it(
+    window: MainWindow, tmp_path: Path
+) -> None:
+    import shutil
+
+    demo = tmp_path / "demo"
+    demo.mkdir()
+    yml = demo / "demo.yml"
+    shutil.copy(FIXTURES / "bench.yml", yml)
+    assert window.open_file(yml)
+    assert window.config_dir is None
+    assert S.NO_CONFIG_FOLDER in window.config_text()
+    assert "next to the harness" not in S.NO_CONFIG_FOLDER.split("(")[0]
+    config = demo / "config"
+    dialog = window.show_config()
+    dialog.confirm = lambda *_a: True  # type: ignore[method-assign]
+    dialog.folder.edit.setText(str(config))
+    dialog.write_profile()
+    assert (config).is_dir()
+    assert S.FOLDER_NONE_IN_USE in dialog.outcome.text()
+    line = S.CONFIG_NOT_IN_USE.format(folder=config)
+    assert line in window.config_text()
+    check = window.show_check()
+    assert line in check.config_line.text()
+    dialog.use_folder()
+    assert window.config_dir == config
+    assert str(config) in window.config_text() and line not in window.config_text()

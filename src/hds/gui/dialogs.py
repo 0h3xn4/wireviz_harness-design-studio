@@ -18,7 +18,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -505,10 +505,17 @@ def about_text() -> str:
     return S.ABOUT.format(version=hds.__version__, wireviz=wireviz.__version__)
 
 
-def config_line(folder: Path | None, kind: str | None, saved: bool = True) -> str:
+def config_line(
+    folder: Path | None, kind: str | None, saved: bool = True, harness: Path | None = None
+) -> str:
     """One line on what the rules use: the config folder and the kind of the harness. An
-    unsaved harness has no folder yet, so it has no config folder "next to" it (UX-CHECK-09)."""
+    unsaved harness has no folder yet, so it has no config folder "next to" it (UX-CHECK-09). A
+    folder `config` next to the harness file `harness` that the rules do not use (written after
+    the open) is named, with the way to use it: "no config folder next to the harness" right
+    after Write profile into it contradicted the file manager (WALK-05)."""
     none = S.NO_CONFIG_FOLDER if saved else S.NO_CONFIG_UNTITLED
+    if folder is None and harness is not None and (harness.parent / "config").is_dir():
+        none = S.CONFIG_NOT_IN_USE.format(folder=harness.parent / "config")
     return S.CONFIG_IN_USE.format(
         folder=folder if folder is not None else none, kind=kind or S.KIND_NOT_SET
     )
@@ -674,6 +681,8 @@ def _check_size(dialog: QWidget) -> tuple[int, int]:
 class _FolderRow(QWidget):
     """A folder field with a "Choose…" button."""
 
+    chosen = Signal(Path)  # a folder chosen with the button (not typed)
+
     def __init__(self, title: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.title = title
@@ -695,6 +704,7 @@ class _FolderRow(QWidget):
         folder = QFileDialog.getExistingDirectory(self, self.title, self.edit.text())
         if folder:
             self.edit.setText(folder)
+            self.chosen.emit(Path(folder))
 
     def folder(self) -> Path | None:
         text = self.edit.text().strip()

@@ -144,7 +144,8 @@ def test_the_check_and_export_windows_name_the_config_folder_and_kind(
     assert S.KIND_NOT_SET in check.config_line.text()
     window.set_config_dir(None)
     window.show_export()
-    assert S.NO_CONFIG_FOLDER in export.config_line.text()
+    # the folder next to the harness that the rules do not use is named (WALK-05)
+    assert S.CONFIG_NOT_IN_USE.format(folder=folder) in export.config_line.text()
 
 
 def test_the_config_window_shows_the_folder_in_use(window: MainWindow, tmp_path: Path) -> None:

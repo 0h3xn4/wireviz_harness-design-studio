@@ -388,9 +388,10 @@ class ConfigDialog(Dialog):
     def _written(self, folder: Path, text: str) -> None:
         """After a write: the outcome, and a note when the rules use another folder."""
         current = self.current() if self.current is not None else folder
-        if current is None or current.resolve() != folder.resolve():
-            shown = current if current is not None else S.NO_CONFIG_FOLDER
-            text = f"{text} {S.FOLDER_NOT_IN_USE.format(folder=shown)}"
+        if current is None:  # none in use: not "no config folder next to the harness" (WALK-05)
+            text = f"{text} {S.FOLDER_NONE_IN_USE}"
+        elif current.resolve() != folder.resolve():
+            text = f"{text} {S.FOLDER_NOT_IN_USE.format(folder=current)}"
         self.outcome.setText(text)
         self.config_written.emit(folder)
         self.show_value()
@@ -510,6 +511,11 @@ class ConfigDialog(Dialog):
         folder = self._folder(create=True)
         if folder is None:
             return []
+        if self.key.currentText() == "library.folder" and text is not None and text.strip():
+            text = self.library_value(folder, text.strip())
+            if text is None:
+                self.outcome.setText(S.NOTHING_WRITTEN)
+                return []
         changes = [(self.key.currentText(), text), *self._source_change(text is None)]
         try:
             plan = plan_edits(folder, changes)
@@ -536,6 +542,48 @@ class ConfigDialog(Dialog):
             return []
         self._written(folder, " ".join(lines + plan.notes()))
         return written
+
+    def library_value(self, folder: Path, text: str) -> str | None:
+        """The value of `library.folder` to write for the typed `text`: as typed when that folder
+        is there (relative to the config folder `folder`); else the person chooses the folder
+        (written relative to `folder`), writes the text anyway (a library made later) or
+        cancels (None). `library` for `sat/library` was taken without a word, and only the next
+        start card said that `config/library` is not there (WALK-04)."""
+        from hds.gui.library_offer import relative_value
+
+        typed = Path(text)
+        where = typed if typed.is_absolute() else folder / typed
+        if where.is_dir():
+            return text
+        answer = self.ask_library_folder(
+            S.LIBRARY_FOLDER_MISSING.format(folder=where.resolve(), config=folder)
+        )
+        if answer == "anyway":
+            return text
+        if answer != "choose":
+            return None
+        chosen = QFileDialog.getExistingDirectory(self, S.LIBRARY_FOLDER, str(folder.parent))
+        if not chosen:
+            return None
+        value = relative_value(Path(chosen), folder)
+        self.value.setText(value)
+        return value
+
+    def ask_library_folder(self, text: str) -> str:
+        """ "choose", "anyway" or "cancel" for a library folder that is not there (the default is
+        Choose…: the folder is chosen, not typed again)."""
+        box = MessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.LIBRARY_FOLDER_MISSING_TITLE)
+        box.setText(text)
+        choose = box.addButton(S.CHOOSE, QMessageBox.ButtonRole.AcceptRole)
+        anyway = box.addButton(S.LIBRARY_FOLDER_ANYWAY, QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(choose)
+        name_controls(box)
+        box.exec()
+        clicked = box.clickedButton()
+        return "choose" if clicked is choose else "anyway" if clicked is anyway else "cancel"
 
     def write_profile(self) -> list[Path]:
         from hds import config

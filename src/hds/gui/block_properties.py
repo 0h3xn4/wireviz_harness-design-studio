@@ -377,9 +377,13 @@ class Properties(QWidget):
             self._parents(self.block_parent, block.subsystem, ())
             self.library.clear()
             self.library.addItem("", None)
-            for dev in self.editor.library_devices():
+            known = self.editor.library_devices()
+            for dev in known:
                 self.library.addItem(dev, dev)
             self.library.setEditText(block.library or "")
+            line = self.library.lineEdit()
+            if line is not None:  # an empty box says where a library comes from (WALK-04)
+                line.setPlaceholderText(S.BLK_LIBRARY_CHOOSE if known else S.BLK_LIBRARY_NONE)
             self.block_reqs.setText(reqs_text(block.reqs))
             self.block_fields.show(d.fields_of(block), block.fields, sel[0])
             self.block_notes.setText(block.notes or "")
@@ -602,6 +606,17 @@ class Properties(QWidget):
                 old, typ = types.block_type(block.type), types.block_type(kind)
                 self._say_type(block.name, type_text(old), type_text(typ))
             self._note_unknown(block.reqs, reqs, block.name)
+            if now is not None and library is not None and library != block.library:
+                self._note_device(library)
+
+    def _note_device(self, device: str) -> None:
+        """Say at once when a library device just typed is not in the library of the project
+        (or there is none): a name that matches nothing was taken without a word (WALK-04)."""
+        known = self.editor.library_devices()
+        if device in known:
+            return
+        text = S.BLK_LIBRARY_UNKNOWN if known else S.BLK_LIBRARY_NO_LIBRARY
+        self.editor.show_message(f"{self.editor.last_message} {text.format(name=device)}")
 
     def _subsystem(self) -> None:
         key = self.key()

@@ -320,7 +320,8 @@ class ExportDialog(Dialog):
 
     def check_folder(self) -> str:
         """Show whether the outputs in the folder are current (from its provenance file)."""
-        self.config_line.setText(config_line(self.config_dir(), self.store.doc.meta.harness.kind))
+        kind = self.store.doc.meta.harness.kind
+        self.config_line.setText(config_line(self.config_dir(), kind, harness=self.store.path))
         folder = self.folder.folder()
         lines = [folder_state(self.store, folder, self.config_dir())]
         lines.append(last_export_elsewhere(self.store, folder))

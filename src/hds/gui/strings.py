@@ -538,7 +538,13 @@ OPENED_EXAMPLE_PROJECT: Final = (
 )
 # the config folder of the harness (AUD-08): after Open, and at the top of Check and Export
 CONFIG_IN_USE: Final = "Config: {folder} (kind {kind})"
-NO_CONFIG_FOLDER: Final = "no config folder next to the harness"
+NO_CONFIG_FOLDER: Final = (
+    "no config folder in use (the rules read a folder config next to the harness when it opens)"
+)
+# a config folder next to the harness that the rules do not use (written after the open, WALK-05)
+CONFIG_NOT_IN_USE: Final = (
+    "none in use; {folder} is next to the harness: Config and parts, Use folder"
+)
 NO_CONFIG_UNTITLED: Final = "no config folder (save the harness next to a config folder)"
 KIND_NOT_SET: Final = "not set"
 NOT_SAVED_EDIT: Final = "Not saved: the value you typed was not taken. {error}"
@@ -1801,6 +1807,10 @@ RULES_USE_FOLDER: Final = "The rules use the config folder {folder}."
 FOLDER_NOT_IN_USE: Final = (
     "The rules still use {folder}. Click Use folder to use the folder of this change."
 )
+FOLDER_NONE_IN_USE: Final = (
+    "The rules use no config folder yet (they read one next to the harness when it opens):"
+    " click Use folder to use this folder now."
+)
 CONFIRM_CONFIG_TITLE: Final = "Change the config files?"
 CONFIG_TYPED_TITLE: Final = "Set the typed value?"
 CONFIG_TYPED_TEXT: Final = (
@@ -2096,6 +2106,28 @@ ADD_TO_HARNESS: Final = "Add to harness"
 SAVE_SELECTION: Final = "Save selection"
 SAVE_SELECTION_TIP: Final = "Save the selected connector or cable of the harness to the library"
 CHOOSE_LIBRARY: Final = "Choose the library folder."
+# a library folder chosen in Devices or Connector library becomes that of the project (WALK-04)
+LIBRARY_FOLDER_MISSING_TITLE: Final = "No such library folder"
+LIBRARY_FOLDER_MISSING: Final = (
+    "There is no folder {folder}. A relative library.folder is relative to the config folder"
+    " {config}, not to the project. Choose… the library folder (written relative to the config"
+    " folder), or write the value anyway for a library that you make later."
+)
+LIBRARY_FOLDER_ANYWAY: Final = "Write anyway"
+USE_LIBRARY_TITLE: Final = "Use this library for the project?"
+USE_LIBRARY_TEXT: Final = (
+    "Use {folder} as the connector library of the project? This writes folder = {value} into"
+    " {file}, so the System tab, New harnesses… and every harness of the project find its"
+    " devices. Only in this window: the choice lasts until the window closes."
+)
+USE_LIBRARY_REPLACES: Final = "The project uses {old} now."
+USE_LIBRARY_YES: Final = "Use for the project"
+USE_LIBRARY_ONLY_HERE: Final = "Only in this window"
+USE_LIBRARY_WRITTEN: Final = "The project uses this library now: folder = {value} in {file}."
+USE_LIBRARY_NOT_WRITTEN: Final = (
+    "Only in this window: the project does not use this library (Config and parts, library.folder"
+    " sets it)."
+)
 CANNOT_READ_LIBRARY: Final = "Cannot read the library: {error}"
 N_ENTRIES: Final = "{n} entries."
 ONE_ENTRY: Final = "1 entry."
@@ -3160,6 +3192,16 @@ BLK_TOP: Final = "(top of the diagram)"
 BLK_LIBRARY: Final = "Library device"
 BLK_LIBRARY_TIP: Final = (
     "The device entry of the connector library: it gives the AIT engineer the box connectors"
+)
+BLK_LIBRARY_CHOOSE: Final = "Choose a device of the library"
+BLK_LIBRARY_NONE: Final = "No library yet: Insert > Devices…, Choose… the folder"
+BLK_LIBRARY_UNKNOWN: Final = (
+    "{name} is not in the connector library of the project: its ports stay empty until the"
+    " library has a device of that name."
+)
+BLK_LIBRARY_NO_LIBRARY: Final = (
+    "The project has no connector library yet, so {name} gives no ports: Insert > Devices…,"
+    " Choose… the library folder and use it for the project."
 )
 BLK_NOTES: Final = "Notes"
 BLK_REQS: Final = "Requirements"
