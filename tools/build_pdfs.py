@@ -338,6 +338,7 @@ def _install_markdown(docs: Sequence[Document], version: str) -> str:
     import build_installer as bi
 
     dist, deb = bi.DIST_NAME, bi.DEB_PACKAGE
+    settings = bi.SETTINGS_FOLDER
     wheel = f"{bi.WHEEL_STEM}-{version}-py3-none-any.whl"
     deb_file = f"{deb}_{version}_{bi.DEB_ARCH}.deb"
     unpack = "Unpack the archive. Then read `INSTALL.txt` in the folder (the text is below)."
@@ -466,12 +467,42 @@ It shows the version of the tool and of WireViz, for example
 `{dist} {version} (WireViz {wireviz})`. When you installed from the source or the wheel, also
 type `dot -V`: it shows the version of Graphviz.
 
+## Update the tool
+
+Install the new package over the old one, in the same way as the first install:
+
+- the `.deb`: type `sudo apt install ./<file>.deb` with the new file;
+- the `.tar.gz`: unpack the new archive and type `./install.sh` in the new folder;
+- the Windows setup: run the new setup for the same users as before (for you only, or for all
+  users). A setup with no option takes the earlier way by itself. When the program is installed
+  in the other way, the setup stops and changes nothing; remove that install first.
+
+Save your work and close the Workbench before you update. When the Windows setup or a sign-out
+closes a Workbench that has unsaved changes, the Workbench keeps them in an autosave copy and
+does not change your file. The start card then says "unsaved changes kept" on the row of the
+file, and opening the file offers the copy (*Restore*, *Delete the copy* or *Not now*).
+
+Do not mix two kinds of install. Before you change from `install.sh` to the `.deb`, type
+`~/.local/opt/{deb}/uninstall.sh`. Else the commands in `~/.local/bin` and the menu entry of
+the `install.sh` install come first, and you keep starting the old version.
+
+An update keeps the settings folder as it is (see below).
+
 ## Remove the tool
 
 {remove}
 
-The tool keeps no data outside the files that you save. Your harness files and config folders
-stay where they are.
+Your harness files and config folders stay where they are. The Workbench also has a settings
+folder: `~/.config/{settings}` on Linux, `%APPDATA%\\{settings}` on Windows. It holds:
+
+- `Workbench.ini`: the list of recent files and the place of the window;
+- `standards/`: the team standards that you saved in the default folder;
+- `unsaved/`: the autosave copies of harnesses that have no file name yet;
+- `workbench-errors.log`: the details of an unexpected error, when there was one.
+
+`./uninstall.sh` removes `Workbench.ini` only. The `.deb`, the Windows setup and `pip uninstall`
+remove nothing of it. Copy `standards/` before you move to a new computer, and delete the folder
+when you want nothing of the tool to stay on a computer.
 """
 
 
