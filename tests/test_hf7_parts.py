@@ -46,7 +46,9 @@ def _wire_parts(folder: Path) -> list[str | None]:
 def _unapproved(view_path: Path) -> list[tuple[str, str]]:
     report = run_drc(load_harness(view_path, None, view_path.parent / "config"))
     assert report.status("part-unapproved") != "not_checked", report.not_checked
-    return [(f.target, f.message) for f in report.findings if f.rule_id == "part-unapproved"]
+    # the typed numbers are part-number-unapproved since review entry 3 of 6.38.0
+    rules = ("part-unapproved", "part-number-unapproved")
+    return [(f.target, f.message) for f in report.findings if f.rule_id in rules]
 
 
 # ---- the replacement ---------------------------------------------------------------------------
@@ -70,7 +72,7 @@ def test_replacing_the_mpn_takes_away_the_own_number_and_the_part_id(flatsat: Pa
     assert _wire_parts(flatsat) == [None] * 5
     assert "FS-W075" not in (flatsat / "W201.meta.yaml").read_text(encoding="utf-8")
     # the replaced harness is no longer two parts; the typed number is in no record of
-    # parts.json, so part-unapproved names it (HF9-04, D2)
+    # parts.json, so part-number-unapproved names it (HF9-04, D2; entry 3 of 6.38.0)
     found = _unapproved(flatsat / "W201.yml")
     assert [t for t, _ in found] == ["EX-W075-NEW"]
     assert "two different parts" not in found[0][1] and "no record" in found[0][1]

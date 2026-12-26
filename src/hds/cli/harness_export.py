@@ -309,6 +309,9 @@ def _project_release(done: Sequence[Any]) -> bool:
             for b in rc.blockers:
                 _err(f"release check: {d.item.file}: {b.line()}")
             good = False
+        if rc is not None:
+            for w in rc.warnings:  # block nothing (review entry 1 of 6.38.0)
+                _err(f"release check: {d.item.file}: WARNING {w}")
     return good
 
 
@@ -323,6 +326,8 @@ def export_release(result: Any) -> bool:
         _err(f"release check: {len(rc.blockers)} blocker(s) (--release: code 1)")
         for b in rc.blockers:
             _err(f"  {b.line()}")
+    for w in rc.warnings:  # block nothing (review entry 1 of 6.38.0)
+        _err(f"release check: WARNING {w}")
     return bool(rc.ready)
 
 

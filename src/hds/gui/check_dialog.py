@@ -455,9 +455,10 @@ class CheckDialog(Dialog):
             self.release_line.setText("")
             self.release_line.setToolTip("")
             return
+        warned = list(getattr(rc, "warnings", []))  # block nothing (review entry 1, 6.38.0)
         if rc.ready:
             self.release_line.setText(S.RELEASE_NONE)
-            self.release_line.setToolTip(S.RELEASE_TIP)
+            self.release_line.setToolTip("\n".join([S.RELEASE_TIP, *warned]))
             return
         counts: dict[str, int] = {}
         for b in rc.blockers:
@@ -467,7 +468,9 @@ class CheckDialog(Dialog):
             S.RELEASE_KIND.format(kind=S.RELEASE_KINDS.get(k, k), n=n) for k, n in counts.items()
         )
         self.release_line.setText(S.RELEASE_NOT_READY.format(kinds=kinds))
-        self.release_line.setToolTip("\n".join([S.RELEASE_TIP, *(b.line() for b in rc.blockers)]))
+        self.release_line.setToolTip(
+            "\n".join([S.RELEASE_TIP, *(b.line() for b in rc.blockers), *warned])
+        )
 
     def _group(self, text: str, key: str) -> QTreeWidgetItem:
         item = QTreeWidgetItem(self.tree, [text])

@@ -433,6 +433,11 @@
       "status": "not_checked"
     },
     {
+      "rule_id": "part-number-unapproved",
+      "requirement": "ESCC3901-4.4",
+      "status": "pass"
+    },
+    {
       "rule_id": "depth-missing",
       "requirement": "",
       "status": "not_checked"

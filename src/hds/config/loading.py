@@ -18,6 +18,7 @@ from hds.config.base import (
     LIBRARY_FIELDS,
     OPTIONAL_FILES,
     RESULT_WORD_KINDS,
+    RULE_IDS,
     STRICT_FILES,
     Config,
     ConfigError,
@@ -31,6 +32,7 @@ from hds.config.base import (
     _rule_ids,
     _text,
     _unknown_rule_id,
+    _unknown_rule_ids,
 )
 from hds.config.labels import _label_format, _role_map, _signal_colours
 from hds.config.library_config import check_library
@@ -88,7 +90,7 @@ def _load_file(directory: Path, name: str, kind: str | None) -> ConfigFile:
         return ConfigFile(name)
     try:
         data = _json(path)
-        check_file(name, data)
+        check_file(name, data, reading=True)
     except ConfigError as exc:
         if kind is None:
             raise
@@ -142,6 +144,17 @@ def check_config(directory: Path) -> list[Path]:
     return out
 
 
+def config_warnings(directory: Path) -> list[str]:
+    """The warnings of the config folder `directory` that stop nothing (`check_config` raises
+    at a problem that does): each `plan.json` `release_blockers` entry that is no rule ID, of
+    the base files and of each kind folder, once."""
+    directory = Path(directory)
+    found = release_blocker_problems(load_config(directory))
+    for kind in kind_folders(directory):
+        found += release_blocker_problems(load_config(directory, kind))
+    return list(dict.fromkeys(found))
+
+
 def config_record(config: Config) -> dict[str, Any] | None:
     """Which config files a harness used: the kind and, for each file of `CONFIG_FILES`, the file
     in the config folder (`derating.json`, `kinds/FM/derating.json`), or None when there is no
@@ -181,10 +194,14 @@ def config_lines(record: dict[str, Any] | None) -> list[str]:
     return lines
 
 
-def check_file(name: str, data: object) -> None:
+def check_file(name: str, data: object, *, reading: bool = False) -> None:
     """Raise `ConfigError` when `data` cannot be the config file `name`: not one object, an
     unknown key, a `placeholder` that is not true or false, a value of a strict part that is not
-    correct (see the module). `library` is `library.json` (`check_library`)."""
+    correct (see the module). `library` is `library.json` (`check_library`). An entry of
+    `plan.json` `release_blockers` that is no rule ID is refused when a person sets it, but not
+    when the file is `reading` (opened by `drc`, `plan`, `export` or the Workbench): one typing
+    error does not stop the whole project; the rule report and the release check warn about it
+    (`release_blocker_problems`, review list entry 1 of 6.38.0)."""
     fname = f"{name}.json"
     if not isinstance(data, dict):
         raise ConfigError(f"{fname}: the file holds one JSON object.")
@@ -202,7 +219,7 @@ def check_file(name: str, data: object) -> None:
             c = CHECKS.get((name, key))
             if c is not None and value is not None and not c.check(value):
                 raise ConfigError(f"{fname}: {key}: give {c.what}.{c.wrong(value)}")
-    if name == "plan":
+    if name == "plan" and not reading:
         problem = _unknown_rule_id("release_blockers", data.get("release_blockers"))
         if problem:
             raise ConfigError(f"{fname}: {problem}")
@@ -337,7 +354,21 @@ def release_blockers(config: Config) -> tuple[str, ...]:
     when a person has reviewed the file, else none."""
     f = config.file("plan")
     v = f.values().get("release_blockers") if f.usable else None
-    return tuple(str(x) for x in v) if _rule_ids(v) and isinstance(v, list) else ()
+    if not (_rule_ids(v) and isinstance(v, list)):
+        return ()
+    return tuple(str(x) for x in v if x in RULE_IDS)  # a misspelt one blocks nothing
+
+
+def release_blocker_problems(config: Config) -> list[str]:
+    """Each entry of `plan.json` `release_blockers` that is no rule ID (a typing error such as
+    `part-generc`), as a warning that names the file, the entry and the closest rule ID: such an
+    entry blocks nothing until it is corrected. Empty when the file lists none, or when a
+    person has not reviewed it (the tool then uses none of its values)."""
+    f = config.file("plan")
+    if not f.usable:
+        return []
+    found = _unknown_rule_ids("release_blockers", f.values().get("release_blockers"))
+    return [f"{f.label}: {p} This entry blocks nothing until it is corrected." for p in found]
 
 
 def result_words(config: Config) -> ResultWords | None:

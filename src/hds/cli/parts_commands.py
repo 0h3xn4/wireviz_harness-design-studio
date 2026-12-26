@@ -19,8 +19,8 @@ def unlisted_note(new: str, harnesses: list[str]) -> str:
     """The note of a typed part number that is in no record of the parts list (HF9-04)."""
     return (
         f"note: {new} is in no record of the parts list (parts.json) of {', '.join(harnesses)}: "
-        "the rule Approved parts (part-unapproved) warns, and blocks a release, until the part "
-        "is added there with its approval and picked by its part ID"
+        "the rule Approved part numbers (part-number-unapproved) warns until the part is added "
+        "there with its approval and picked by its part ID"
     )
 
 

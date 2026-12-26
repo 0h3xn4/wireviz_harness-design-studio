@@ -28,8 +28,8 @@ of its cable) was `OLD`. Each change has its line.
 
 `plan_replace` reads the project and lists the changes per harness first; it writes nothing.
 It names the harnesses where a typed `NEW` is in no record of their `parts.json` (no part ID, no
-part number): `part-unapproved` warns for such an item until the part is added and picked
-(HF9-04).
+part number): `part-number-unapproved` warns for such an item until the part is added and
+picked (HF9-04; a warning that blocks no release, review entry 3 of 6.38.0).
 `write_replace` writes each harness of the plan once, through `HarnessDoc.save` (the `.yml` and
 its sidecar as one step, each old file kept as `.bak`). A file that cannot be written is not
 touched and is named with the reason; the others are still written. The Workbench changes the
@@ -391,7 +391,7 @@ class ReplacePlan:
     problems: list[tuple[Path, str]] = field(default_factory=list)
     new_is_part: list[str] = field(default_factory=list)
     # the harnesses that change where `new` is no part ID and no part number of a record of
-    # their parts.json: `part-unapproved` warns for it until it is added and picked (HF9-04)
+    # their parts.json: `part-number-unapproved` warns for it until it is added and picked
     new_unlisted: list[str] = field(default_factory=list)
 
     def summary(self) -> str:

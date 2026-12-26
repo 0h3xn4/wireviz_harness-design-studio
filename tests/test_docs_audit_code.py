@@ -19,7 +19,7 @@ from hds.adapter import load_harness
 from hds.block_harness import batch_rows, folder_kinds, next_harness_name, taken_names
 from hds.blocks import FILE_NAME
 from hds.config import RULE_IDS, ConfigError, check_file
-from hds.drc import RULES, run_drc
+from hds.drc import RULES, release_check, run_drc
 from hds.meta import MetaError, meta_from_text
 from hds.reqs import RequirementsError, load_requirements
 from hds.tool_import import merge_sidecar
@@ -151,9 +151,13 @@ def test_an_unknown_release_blocker_lists_the_rules() -> None:
     check_file("plan", {"placeholder": False, "release_blockers": ["part-generic"]})
 
 
-def test_config_refuses_an_unknown_release_blocker_on_read_and_on_set(
+def test_config_refuses_an_unknown_release_blocker_on_set_and_warns_on_read(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Review list entry 1 of 6.38.0 (Burki: "yes", a warning): a misspelt release blocker is
+    refused where it is typed, but a file that holds one still opens; the folder check, the
+    rule report and the release check warn about it, and it blocks nothing. Fails before: the
+    read stopped drc, plan and export of the whole project."""
     folder = tmp_path / "cfg"
     folder.mkdir()
     (folder / "plan.json").write_text('{"placeholder": false}', encoding="utf-8")
@@ -161,10 +165,45 @@ def test_config_refuses_an_unknown_release_blocker_on_read_and_on_set(
     assert code != 0
     assert "did you mean part-generic?" in capsys.readouterr().err
     (folder / "plan.json").write_text(
+        '{"placeholder": false, "release_blockers": ["part-generc", "wire-colour"]}',
+        encoding="utf-8",
+    )
+    cfg = config.load_config(folder)  # opens
+    assert config.release_blockers(cfg) == ("wire-colour",)  # the misspelt one blocks nothing
+    (warning,) = config.release_blocker_problems(cfg)
+    assert warning.startswith(
+        "config/plan.json: release_blockers[0]: there is no rule part-generc; did you mean "
+        "part-generic?"
+    )
+    assert warning.endswith("This entry blocks nothing until it is corrected.")
+    assert cli.main(["config", str(folder)]) == 0
+    assert f"warning: {warning}" in capsys.readouterr().out
+    # another key of the file can still be set
+    assert cli.main(["config", str(folder), "--set", "plan.pdf_min_text_mm", "2"]) == 0
+
+
+def test_a_misspelt_release_blocker_is_a_warning_of_drc_and_the_release_check(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shutil.copy(FIXTURES / "bench.yml", tmp_path / "bench.yml")
+    shutil.copy(FIXTURES / "bench.meta.yaml", tmp_path / "bench.meta.yaml")
+    folder = tmp_path / "config"
+    folder.mkdir()
+    (folder / "plan.json").write_text(
         '{"placeholder": false, "release_blockers": ["part-generc"]}', encoding="utf-8"
     )
-    with pytest.raises(ConfigError, match="there is no rule part-generc"):
-        config.load_config(folder)
+    view = load_harness(tmp_path / "bench.yml", config_dir=folder)
+    report = run_drc(view)
+    (line,) = [n for n in report.not_checked if n.rule_id == "release-blockers"]
+    assert "there is no rule part-generc" in line.reason
+    rc = release_check(view, report)
+    assert rc.warnings == [line.reason]
+    assert rc.to_dict()["warnings"] == [line.reason]
+    assert f"  WARNING {line.reason}" in rc.to_text()
+    assert all(b.rule_id != "part-generic" for b in rc.blockers)
+    cli.main(["drc", str(tmp_path / "bench.yml"), "--release"])
+    out = capsys.readouterr().out
+    assert "Warnings (they block nothing):" in out and "part-generc" in out
 
 
 def test_the_schema_of_release_blockers_lists_the_rules() -> None:
