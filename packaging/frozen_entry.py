@@ -10,7 +10,9 @@ goes first on the PATH, so WireViz uses it and no Graphviz must be installed, an
 package gets its full path (AUD-43): Windows looks for a program in the current folder before the
 PATH, so a `dot.exe` in a folder of received harness files would run instead. For the same reason
 NoDefaultCurrentDirectoryInExePath is set, and an empty PATH gives no empty entry (the current
-folder) after the Graphviz folder.
+folder) after the Graphviz folder. When the folder of the program has a letter that Graphviz
+cannot read on Windows (outside the ANSI code page, for example in the account name of a per-user
+setup), Graphviz goes by the short (8.3) name of the folder (`hds.dot_names`, R217).
 
 On Linux the Workbench needs a few libraries of the computer that the package does not hold (the
 OpenGL and X11 libraries that match its graphics drivers; the .deb depends on their packages).
@@ -94,6 +96,11 @@ def _use_bundled_graphviz(home: str | None = None) -> None:
     dot = bundled_dot(home)
     if dot is None:
         return
+    # Windows: Graphviz reads its own folder in the ANSI code page; a folder with a letter outside
+    # it (a per-user setup under an account name such as Łukasz) goes by its short name (R217)
+    from hds.dot_names import readable_dot
+
+    dot = readable_dot(dot)
     rest = os.environ.get("PATH", "")
     os.environ["PATH"] = os.path.dirname(dot) + (os.pathsep + rest if rest else "")
     # WireViz draws through the graphviz package, which starts DOT_BINARY: the full path, so that

@@ -167,6 +167,10 @@ def use_local_dot() -> Path | None:
         return current
     dot = find_dot()
     if dot is not None:
+        from hds.dot_names import readable_dot
+
+        # Windows: a Graphviz folder with a letter outside the code page by its short name (R217)
+        dot = Path(readable_dot(dot))
         dot_command.DOT_BINARY = dot
     return dot
 
@@ -221,8 +225,8 @@ def _written(path: Path) -> int | None:
 
 
 def _remove_strays(before: dict[Path, int | None]) -> None:
-    """Remove the files of `_stray_files` that a stopped drawing wrote (CHKH-04); a file that was
-    there before and did not change stays."""
+    """Remove the files of `_stray_files` that a stopped (CHKH-04) or failed (R217) drawing
+    wrote; a file that was there before and did not change stays."""
     for path, when in before.items():
         now = _written(path)
         if now is not None and now != when:
@@ -361,6 +365,7 @@ def render_files(
         _remove_strays(strays)  # no half-made Graphviz file stays in the folder (CHKH-04)
         raise RenderStopped(yml.name, exc) from exc
     except Exception as exc:  # WireViz and Graphviz raise plain exceptions
+        _remove_strays(strays)  # a failed dot leaves no Graphviz source either (R217)
         if type(exc).__module__.split(".")[0] == "yaml":
             raise HarnessError(yaml_error(yml, exc)) from exc
         if isinstance(exc, OSError) and is_disk_error(exc):

@@ -72,6 +72,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.odf_read",
             "hds.pin_face",  # the places of the pins on a picture of the face (R101)
             "hds.pdf_fonts",  # the widths of text in the standard fonts of a PDF (VIS6-07)
+            # names that Graphviz dot reads on Windows (R217): the time limit and the frozen start
+            "hds.dot_names",
         ),
     ),
     # the words that YAML reads as something else (R167): the adapter, the library and the
@@ -613,6 +615,11 @@ IO: dict[str, tuple[str, str]] = {
     "hds.dot_limit": (
         "A Graphviz `dot` call of WireViz (through the `graphviz` package)",
         "Its result within the time limit; else the `dot` process ended and `DotStopped`",
+    ),
+    "hds.dot_names": (
+        "A `dot` command and its folder; the path of the `dot` program",
+        "ASCII names for the files whose names Windows would change for `dot`, the outputs under "
+        "their real names; the short name of a Graphviz folder; why such a folder cannot draw",
     ),
     "hds.git_author": ("The `.git` files of a folder", "The author name of the last commit"),
     "hds.git_show": (
