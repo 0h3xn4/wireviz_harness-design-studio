@@ -48,6 +48,7 @@ from PySide6.QtGui import (
     QAccessible,
     QAccessibleAnnouncementEvent,
     QAccessibleEvent,
+    QFocusEvent,
     QKeyEvent,
     QKeySequence,
     QShortcut,
@@ -472,28 +473,41 @@ class _CurrentOnFocus(QObject):
     """Says the current row of a list when the list gets the focus (see `current_on_focus`)."""
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        if isinstance(watched, QAbstractItemView) and event.type() == QEvent.Type.FocusIn:
+        if (
+            isinstance(watched, QAbstractItemView)
+            and isinstance(event, QFocusEvent)
+            and event.type() == QEvent.Type.FocusIn
+            and event.reason() != Qt.FocusReason.MouseFocusReason  # the click sets the row
+        ):
             QTimer.singleShot(0, watched, partial(_tell_current, watched))  # after the list
         return False
 
 
 def _tell_current(view: QAbstractItemView) -> None:
-    picks, here = view.selectionModel(), view.currentIndex()
-    if view.hasFocus() and picks is not None and here.isValid():
-        keep = QItemSelectionModel.SelectionFlag.NoUpdate
-        picks.setCurrentIndex(QModelIndex(), keep)  # set again: Qt tells the reader the cell
-        picks.setCurrentIndex(here, keep)
+    here = view.currentIndex()
+    if view.hasFocus() and here.isValid():
+        # what Qt does when the current cell changes while the list has the focus: it tells
+        # the reader the cell (and shows it). The current row, the selection and the signals
+        # of the program stay as they were: a handler of a changed row (the pins of another
+        # device, a proposed folder) does not run again.
+        view.currentChanged(here, QModelIndex())
 
 
 _CURRENT_ON_FOCUS = _CurrentOnFocus()
 
 
-def current_on_focus(view: QAbstractItemView) -> None:
-    """Make a screen reader read the current row when Tab comes to `view`. Qt tells it the
-    current cell only when the current row changes while the list has the focus; on Tab Orca
-    read the first line of the list instead (a section line of Pins of a link: "expanded",
-    eight times "collapsed", "not selected") and never the row that Enter opens."""
-    view.installEventFilter(_CURRENT_ON_FOCUS)
+def current_on_focus(widget: QWidget) -> None:
+    """Make a screen reader read the current row when the keyboard focus comes to the list
+    `widget` (any other widget: nothing). Qt tells it the current cell only when the current
+    row changes while the list has the focus; on Tab into a tree with sections Orca read the
+    first line of the list instead and never the row that Enter opens: a section line of Pins
+    of a link ("expanded", eight times "collapsed", "not selected"; R206), the first group of
+    Check ECSS rules ("Findings (0) expanded") and the first part of the User manual contents
+    ("Part A: the Workbench collapsed") while another row was current (R-A11Y-112). Called by
+    the style for every widget it polishes, so each list of every window follows it; a list
+    that Orca read right already (a table, a flat list) is read once, as before."""
+    if isinstance(widget, QAbstractItemView):
+        widget.installEventFilter(_CURRENT_ON_FOCUS)  # Qt keeps one filter however often
 
 
 def has_focus_in(widget: QWidget) -> bool:

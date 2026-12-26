@@ -12,12 +12,13 @@ from __future__ import annotations
 import csv
 import re
 import shutil
+import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtCore import QModelIndex, Qt
+from PySide6.QtWidgets import QApplication, QTreeWidget, QWidget
 
 from hds.gui import a11y, dialogs, link_pins_window
 from hds.gui import strings as S
@@ -238,9 +239,64 @@ def test_the_window_follows_a_saved_harness(fs: Path, qtbot: Any) -> None:
         W103_WIRES, "- - PCDU_J4: [1]\n  - W1: [1]\n  - CAMERA_J1: [1]"
     )
     yml.write_text(text, encoding="utf-8")
-    assert win.follow()
-    assert [r.state for r in win.rows_shown()] == ["", MISSING]
+    assert not win.follow()  # the check runs in a worker (CHKH-11), the rows say they may be old
+    assert win.reading.text() == S.LINKPINS_READING and win.reading.isVisible()
+    qtbot.waitUntil(lambda: [r.state for r in win.rows_shown()] == ["", MISSING])
+    assert win.reading.text() == "" and not win.reading.isVisible()
     assert not win.follow()  # nothing changed since
+
+
+def test_the_check_after_a_saved_harness_runs_in_a_worker(
+    fs: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CHKH-11: with Pins of a link open, each saved harness checked the whole project again
+    in the window thread (about 1 s on 150 harnesses), and keys typed meanwhile landed late.
+    The first open (asked for) stays in the window thread; the check after a save does not."""
+    from hds import link_pins as lp
+
+    threads: list[bool] = []
+    real = lp.verify
+    monkeypatch.setattr(
+        lp, "verify", lambda *a: threads.append(threading.current_thread() is main) or real(*a)
+    )
+    main = threading.main_thread()
+    editor = _open(fs, qtbot)
+    win = editor.show_link_pins("IF-5")
+    assert win is not None and threads == [True]
+    yml = fs / "W103.yml"
+    yml.write_text(yml.read_text(encoding="utf-8") + "# saved again\n", encoding="utf-8")
+    assert not win.follow() and not win.follow()  # one check on its way, not two
+    qtbot.waitUntil(lambda: not win.reading.isVisible())
+    assert threads == [True, False]
+    assert len(win.rows_shown()) == 2  # the same rows, read from the new check
+    assert win.follow() is False and threads == [True, False]
+
+
+def test_a_check_that_stops_in_the_worker_is_made_again_in_the_window(
+    fs: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A check that raised in the worker is not started there again and again: the window reads
+    in its own thread once and shows what it gets, as before the worker."""
+    from hds import link_pins as lp
+
+    editor = _open(fs, qtbot)
+    win = editor.show_link_pins("IF-5")
+    assert win is not None
+    calls: list[bool] = []
+    real = lp.verify
+
+    def once_broken(*a: Any) -> Any:
+        calls.append(threading.current_thread() is threading.main_thread())
+        if len(calls) == 1:
+            raise ValueError("broken in the worker")
+        return real(*a)
+
+    monkeypatch.setattr(lp, "verify", once_broken)
+    yml = fs / "W103.yml"
+    yml.write_text(yml.read_text(encoding="utf-8") + "# saved again\n", encoding="utf-8")
+    assert not win.follow()
+    qtbot.waitUntil(lambda: not win.reading.isVisible())
+    assert calls == [False, True] and len(win.rows_shown()) == 2
 
 
 def test_a_harness_that_cannot_be_read_is_named_and_the_others_are_listed(
@@ -335,22 +391,35 @@ def test_the_hint_is_not_said_again_after_a_filter_that_matched_nothing(
     assert S.LINKPINS_HINT not in said
 
 
-def test_tab_into_the_list_tells_the_reader_the_current_row(fs: Path, qtbot: Any) -> None:
+def test_tab_into_the_list_tells_the_reader_the_current_row(
+    fs: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Orca check of R206: on Tab into the list Orca read the section line ("expanded", eight
     times "collapsed", "not selected") and never the row that Enter opens. Qt tells a reader the
-    current cell only when it changes while the list has the focus: the window sets it again
-    once the list has the focus, and the row and the selection stay as they were."""
+    current cell only when it changes while the list has the focus: once the list has the focus
+    the style gives Qt's cell report again (every list, R-A11Y-112), and the row, the selection
+    and the signals of the window stay as they were."""
+    told: list[QModelIndex] = []
+    real = QTreeWidget.currentChanged
+
+    def spy(view: QTreeWidget, current: QModelIndex, previous: QModelIndex) -> None:
+        told.append(QModelIndex(current))
+        real(view, current, previous)
+
+    monkeypatch.setattr(QTreeWidget, "currentChanged", spy)
     editor = _open(fs, qtbot)
     win = editor.show_link_pins("IF-8")
     assert win is not None
     win.step(1)
     row = win.current_row()
-    told: list[object] = []
-    win.list.currentItemChanged.connect(lambda item, _old: told.append(item))
+    changed: list[object] = []
+    win.list.currentItemChanged.connect(lambda item, _old: changed.append(item))
     win.activateWindow()
+    told.clear()
     win.list.setFocus(Qt.FocusReason.TabFocusReason)
     qtbot.waitUntil(lambda: win.list.hasFocus())
     qtbot.waitUntil(lambda: told != [])
-    assert told[-1] is win.list.currentItem() and win.current_row() == row
+    assert told[-1] == win.list.currentIndex() and win.current_row() == row
     assert [it.isSelected() for it in win.list.selectedItems()] == [True]
     assert win.list.currentItem() in win.list.selectedItems()
+    assert changed == []

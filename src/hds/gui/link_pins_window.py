@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.a11y import TypedCount, announce, current_on_focus, tab_readable, wrapped_tip
+from hds.gui.a11y import TypedCount, announce, tab_readable, wrapped_tip
 from hds.gui.dialogs import Dialog, NoteLabel, frameless_box, note_label
 from hds.link_pins import (
     EXPORT_SUFFIXES,
@@ -75,10 +75,18 @@ class LinkPinsWindow(Dialog):
     NAME = "link_pins"
     open_requested = Signal(str, list)
 
-    def __init__(self, reader: Reader, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        reader: Reader,
+        parent: QWidget | None = None,
+        ready: Callable[[str], bool] | None = None,
+    ) -> None:
         super().__init__(S.LINKPINS_WINDOW.format(iid=""), parent)
         self.setObjectName(self.NAME)
         self.reader = reader
+        # whether `reader` answers at once; False: it reads in a worker and calls `follow`
+        # again when it is done (CHKH-11). None: it always answers at once
+        self.ready = ready
         self.watch = QTimer(self)
         self.watch.setInterval(WATCH_MS)
         self.watch.timeout.connect(lambda: self.follow())
@@ -99,7 +107,6 @@ class LinkPinsWindow(Dialog):
         self.list.setObjectName("link_pins_list")
         self.list.setColumnCount(len(S.LINKPINS_COLUMNS))
         self.list.setRootIsDecorated(False)
-        current_on_focus(self.list)  # Tab reads the row that Enter opens
         self.list.setItemsExpandable(False)
         self.list.setAlternatingRowColors(True)
         header = self.list.header()
@@ -109,6 +116,10 @@ class LinkPinsWindow(Dialog):
         self.note = note_label()
         self.note.setObjectName("link_pins_note")
         self.box.addWidget(self.note)
+        # shown while a saved harness is read again in a worker: the rows may be old (CHKH-11)
+        self.reading = note_label()
+        self.reading.setObjectName("link_pins_reading")
+        self.box.addWidget(self.reading)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.open_button = QPushButton(S.DEVPINS_OPEN)
         self.open_button.setObjectName("link_pins_open")
@@ -153,6 +164,7 @@ class LinkPinsWindow(Dialog):
         """Read the pins again (a harness may have been saved since) and keep the selected
         row when it is still there."""
         keep = self.current_row()
+        self.reading.clear()  # read now: the rows are those of the harnesses as they are
         self.pins, head = self.reader(self.iid)
         self.head.setText(head)
         self._headings()
@@ -240,6 +252,10 @@ class LinkPinsWindow(Dialog):
         old pin must never stay on the screen (as CHK-02). Returns whether it read again."""
         if not self.iid or not self.isVisible():
             return False
+        if self.ready is not None and not self.ready(self.iid):
+            self.reading.setText(S.LINKPINS_READING)  # the worker calls follow when it is done
+            return False
+        self.reading.clear()
         pins, head = self.reader(self.iid)
         if pins == self.pins and head == self.head.text():
             return False  # the list, its selection and its scroll stay as they are
