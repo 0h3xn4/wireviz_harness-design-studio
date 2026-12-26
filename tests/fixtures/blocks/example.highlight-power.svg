@@ -24,25 +24,25 @@
 <rect x="329" y="510" width="150" height="70" rx="6" fill="#fde7c8" stroke="#9a5600" stroke-width="1.5"/>
 <text x="404" y="537" font-size="13" fill="#1d2330" text-anchor="middle" dominant-baseline="central" font-weight="bold">Bench power supply</text>
 <text x="404" y="556" font-size="10" fill="#4a5263" text-anchor="middle" dominant-baseline="central">EGSE</text>
-<rect x="288.3" y="135.5" width="98" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<rect x="286.9" y="135.5" width="100.8" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="337.3" y="143" font-size="10" fill="#5b8ad0" text-anchor="middle" dominant-baseline="central">RS422 data nominal</text>
-<rect x="415.7" y="149.5" width="110" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<rect x="414.6" y="149.5" width="112" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="470.7" y="157" font-size="10" fill="#5b8ad0" text-anchor="middle" dominant-baseline="central">RS422 data redundant</text>
-<rect x="633" y="337.5" width="57" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<rect x="631.3" y="337.5" width="60.3" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="661.5" y="345" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">28 V power</text>
-<rect x="118" y="337.5" width="57" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<rect x="116.3" y="337.5" width="60.3" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="146.5" y="345" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">28 V power</text>
-<rect x="370" y="437.5" width="68" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<rect x="369.9" y="437.5" width="68.2" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="404" y="445" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Bench power</text>
 <rect x="24" y="60" width="13" height="10" rx="2" fill="#4a5263" stroke="#1d2330" stroke-width="1.5"/>
 <rect x="41" y="60" width="13" height="10" rx="2" fill="#b7bac1" stroke="#a5a7ac" stroke-width="1.5"/>
 <text x="62" y="65" font-size="10" fill="#1d2330" text-anchor="start" dominant-baseline="central">Highlight: power, 3 of 5 links  ·  faint: not in the highlight (nothing is removed)</text>
 <rect x="24" y="627" width="22" height="14" rx="3" fill="#dbe8f7" stroke="#2f5d8a" stroke-width="1.5"/>
 <text x="52" y="634" font-size="10" fill="#1d2330" text-anchor="start" dominant-baseline="central">flight unit</text>
-<rect x="119" y="627" width="22" height="14" rx="3" fill="#fde7c8" stroke="#9a5600" stroke-width="1.5"/>
-<text x="147" y="634" font-size="10" fill="#1d2330" text-anchor="start" dominant-baseline="central">EGSE</text>
+<rect x="116.2" y="627" width="22" height="14" rx="3" fill="#fde7c8" stroke="#9a5600" stroke-width="1.5"/>
+<text x="144.2" y="634" font-size="10" fill="#1d2330" text-anchor="start" dominant-baseline="central">EGSE</text>
 <polyline points="24,656 60,656" fill="none" stroke="#1f5fbf" stroke-width="2"/>
 <text x="66" y="656" font-size="10" fill="#1d2330" text-anchor="start" dominant-baseline="central">data</text>
-<polyline points="105,656 141,656" fill="none" stroke="#c0392b" stroke-width="3.5"/>
-<text x="147" y="656" font-size="10" fill="#1d2330" text-anchor="start" dominant-baseline="central">power</text>
+<polyline points="106.7,656 142.7,656" fill="none" stroke="#c0392b" stroke-width="3.5"/>
+<text x="148.7" y="656" font-size="10" fill="#1d2330" text-anchor="start" dominant-baseline="central">power</text>
 </svg>

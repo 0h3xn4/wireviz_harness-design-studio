@@ -10,6 +10,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from functools import lru_cache
+from io import BytesIO
+from pathlib import Path
 
 from PIL import ImageFont
 
@@ -18,6 +20,11 @@ from hds.blocks import Block, Box, Diagram, Interface
 from hds.vocabulary import SHIPPED, SHIPPED_BLOCK_TYPES, SHIPPED_INTERFACE_TYPES, Types
 
 SEP = "  \u00b7  "  # between the parts of the title line (the PNG font has the middle dot)
+# The font of the pictures (PNG, the PDF of the block diagram, the connection overview PDF): Inter,
+# which the package ships for the Workbench too (hds/fonts, SIL Open Font License 1.1). It holds
+# Latin, Greek and Cyrillic letters, umlauts, ß, µ, – and ↔. The font of Pillow holds ASCII only
+# and drew every other letter as an empty box (R217, PATHS-03). The SVG names Inter first too.
+PICTURE_FONT = Path(__file__).resolve().parents[1] / "fonts" / "Inter-Regular.ttf"
 
 # ---- the look: colours and line styles by type (a line has a dash pattern as well as a colour,
 # so the types stay apart in greyscale and for colour-blind readers) ---------------------------
@@ -220,19 +227,25 @@ def item_key(kind: str, name: str) -> str:
     return f"{kind}:{name}"
 
 
+@lru_cache(maxsize=1)
+def _font_data() -> bytes:
+    return PICTURE_FONT.read_bytes()
+
+
 @lru_cache(maxsize=16)
-def _font(size: float) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    return ImageFont.load_default(size)
+def _font(size: float) -> ImageFont.FreeTypeFont:
+    """The picture font (`PICTURE_FONT`) at `size`."""
+    return ImageFont.truetype(BytesIO(_font_data()), size)
 
 
 def text_width(text: str, size: float) -> float:
-    """The width of `text` at `size` (canvas units), with the font that Pillow ships."""
+    """The width of `text` at `size` (canvas units), in the picture font (`PICTURE_FONT`)."""
     return float(_font(size).getlength(text))
 
 
 def cap_height(size: float) -> float:
-    """The height of a capital letter at `size` (canvas units), with the font that Pillow ships
-    (the class marks of the connection overview PDF, visual audit 5 VIS5-15)."""
+    """The height of a capital letter at `size` (canvas units), in the picture font
+    (`PICTURE_FONT`; the class marks of the connection overview PDF, visual audit 5 VIS5-15)."""
     _left, top, _right, bottom = _font(100.0).getbbox("H", anchor="ls")
     return (bottom - top) / 100.0 * size
 

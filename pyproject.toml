@@ -88,8 +88,10 @@ hds = [
     "examples/flatsat/inputs/tool-format/templates/*.yaml",
     # the user manual inside the program (hds.manual): copies of docs/, made by tools/components.py
     "help/*.md", "help/images/*.png",
+    # the fonts (SIL OFL 1.1): the Workbench and the pictures of hds.block_outputs draw with them
+    "fonts/*.ttf", "fonts/*.txt",
 ]
-"hds.gui" = ["resources/*.svg", "resources/*.ico", "resources/*.txt", "resources/fonts/*.ttf", "resources/fonts/*.txt"]
+"hds.gui" = ["resources/*.svg", "resources/*.ico", "resources/*.txt"]
 
 [tool.isort]
 profile = "black"

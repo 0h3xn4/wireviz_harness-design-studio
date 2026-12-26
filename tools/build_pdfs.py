@@ -57,9 +57,9 @@ FONT_FILES = (
     "JetBrainsMono-Regular.ttf",
     "JetBrainsMono-Medium.ttf",
 )
-# The fonts and the logo of the Workbench (package data of hds.gui)
+# The fonts (package data of hds) and the logo of the Workbench (package data of hds.gui)
 RESOURCES = ROOT / "src" / "hds" / "gui" / "resources"
-FONT_DIRS = (RESOURCES / "fonts",)
+FONT_DIRS = (ROOT / "src" / "hds" / "fonts",)
 LOGO = RESOURCES / "harness-design-studio.svg"
 STYLE = ASSETS / "style.css"  # a string.Template
 PRODUCT = "Harness Design Studio"

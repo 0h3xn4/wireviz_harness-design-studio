@@ -410,31 +410,33 @@ FONT_FILES = {
     "JetBrainsMono-Medium.ttf",
 }  # fmt: skip
 FONT_LICENCES = {"OFL-1.1-Inter.txt", "OFL-1.1-JetBrains-Mono.txt"}
+# the fonts are package data of hds, not of hds.gui: the pictures of hds.block_outputs draw with
+# Inter too (R217, PATHS-03), and the core reads nothing of the GUI
+FONTS = ROOT / "src" / "hds" / "fonts"
 
 
 def test_the_fonts_and_their_licences_are_in_the_source_tree() -> None:
-    names = {p.name for p in (RESOURCES / "fonts").iterdir()}
+    names = {p.name for p in FONTS.iterdir()}
     assert FONT_FILES | FONT_LICENCES == names
     for name in FONT_FILES:
-        assert (RESOURCES / "fonts" / name).read_bytes()[:4] == b"\x00\x01\x00\x00"  # TrueType
+        assert (FONTS / name).read_bytes()[:4] == b"\x00\x01\x00\x00"  # TrueType
     for name in FONT_LICENCES:
-        text = (RESOURCES / "fonts" / name).read_text(encoding="utf-8")
+        text = (FONTS / name).read_text(encoding="utf-8")
         assert "SIL OPEN FONT LICENSE Version 1.1" in text
     icons = (RESOURCES / "LICENSE-icons.txt").read_text(encoding="utf-8")
     assert "ISC License" in icons and "The MIT License" in icons
 
 
-def _package_data() -> list[str]:
+def _package_data(package: str = "hds.gui") -> list[str]:
     config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    return list(config["tool"]["setuptools"]["package-data"]["hds.gui"])
+    return list(config["tool"]["setuptools"]["package-data"][package])
 
 
 def test_the_wheel_package_data_holds_the_fonts_the_logo_and_the_licences() -> None:
     patterns = _package_data()
     base = GUI
     shipped = {p.relative_to(base).as_posix() for pat in patterns for p in base.glob(pat)}
-    wanted = {f"resources/fonts/{n}" for n in FONT_FILES | FONT_LICENCES}
-    wanted |= {
+    wanted = {
         "resources/harness-design-studio.svg",
         "resources/harness-design-studio.ico",
         "resources/LICENSE-icons.txt",
@@ -442,6 +444,9 @@ def test_the_wheel_package_data_holds_the_fonts_the_logo_and_the_licences() -> N
     assert wanted <= shipped, wanted - shipped
     every = {p.relative_to(base).as_posix() for p in RESOURCES.rglob("*") if p.is_file()}
     assert every == shipped, every ^ shipped  # nothing in resources/ is left out of the wheel
+    core = ROOT / "src" / "hds"
+    fonts = {p.relative_to(core).as_posix() for pat in _package_data("hds") for p in core.glob(pat)}
+    assert {f"fonts/{n}" for n in FONT_FILES | FONT_LICENCES} <= fonts
 
 
 def test_every_resource_has_a_reuse_statement() -> None:
@@ -451,7 +456,7 @@ def test_every_resource_has_a_reuse_statement() -> None:
         assert note["SPDX-License-Identifier"] and note["SPDX-FileCopyrightText"]
         for pattern in note["path"]:
             covered |= set(ROOT.glob(pattern))
-    for path in RESOURCES.rglob("*"):
+    for path in [*RESOURCES.rglob("*"), *FONTS.rglob("*")]:
         if not path.is_file():
             continue
         text = path.read_bytes()
