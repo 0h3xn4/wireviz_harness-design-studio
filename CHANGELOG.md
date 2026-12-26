@@ -4,6 +4,14 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.38.1
+
+For everyone who opens a big project. The window no longer freezes in the first seconds after a project opens; 6.38.0 stalled it while the System tab counted the values still to fill in.
+
+- **No freeze after a big project opens.** The System tab counts the values still to fill in of each harness beside the window, not in it. With 150 harnesses, 6.38.0 stalled the window about 140 times in the ten seconds after opening, and a block drag lagged by about a tenth of a second at each step; now a drag stays smooth while the count runs. The count and the "not counted" names are the same as before.
+- **Calmer progress line.** "counting (k of n)" on the System tab changes every 2 seconds instead of every half second, and it changes only that line, so the block diagram is not drawn again each time.
+- **Outputs.** As after every update, `export --check` calls the outputs exported with 6.38.0 stale because the tool version changed. Harness outputs, block drawings and file formats are otherwise the same.
+
 ## 6.38.0
 
 The biggest release since the block diagram: project-wide lists for the AIT lead and the systems engineer, and three check passes on top. New are a label list for label printers, the values still to fill in of a project, the free pins of each box connector, the pins of a device and of a link, a retest list for one harness and for the project, the changes of a project since a Git revision, a signal rename and a part search over every harness, the interfaces across a subsystem boundary, pictures of a highlight, and warnings for words that YAML reads as something else and for a link without the shield of its interface type. Accessories count in the mass budget, the team can name its own words for passed and failed results, and the Mate sheet lists the pins without a wire. Also the fixes of the ninth human factors audit, the seventh and eighth visual audits, a first-time user walk, an upgrade check of 6.37.0 projects, the docs audit, three accessibility audits (Orca and NVDA) and the newest check passes. Read the **Upgrade** bullet before you update: a few files that 6.37.0 opened are now refused, and files with the new keys need 6.38.0.
