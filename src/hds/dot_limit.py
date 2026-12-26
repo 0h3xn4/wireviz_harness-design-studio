@@ -15,6 +15,10 @@ process, and only it, and raises `DotStopped`. It never waits for the pipes agai
 another process holds open would hang that wait too (on Windows the time limit of
 `subprocess.run` waits for the pipes once more after it ended the process).
 
+On Windows, a source or output name that `dot` cannot read (a letter outside the code page, R217)
+goes to `dot` as a plain copy (`hds.dot_names`), and a failed `dot` in a folder whose name it
+cannot read says so.
+
 `src/wireviz` is not changed (rule 2): the limit is around the Graphviz call, not in WireViz. No
 new kind of process is started: it is the same `dot` call (`tests/test_offline.py`)."""
 
@@ -29,6 +33,8 @@ import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
+
+from hds import dot_names
 
 # The time limit grows with the size of the Graphviz source, because the render time does, and
 # faster than it (measured 2026-12-26 in the development container, one SVG of the harness of
@@ -133,12 +139,19 @@ def _run_check_of(execute: Any) -> Any:
         if input_lines is not None:  # `graph.pipe()` gives the source line by line
             lines = list(input_lines)
             kwargs["input"] = lines[0][:0].join(lines) if lines else ("" if encoding else b"")
-        try:
-            proc = _run(cmd, kwargs, limit(source_size(cmd, kwargs)))
-        except OSError as exc:
-            if exc.errno == errno.ENOENT:
-                raise execute.ExecutableNotFound(cmd) from exc
-            raise
+        size = source_size(cmd, kwargs)
+        # Windows: ASCII names for a source or an output whose name dot cannot read (R217)
+        with dot_names.plain_names(cmd, kwargs.get("cwd")) as names:
+            try:
+                proc = _run(names.cmd, kwargs, limit(size))
+            except OSError as exc:
+                if exc.errno == errno.ENOENT:
+                    raise execute.ExecutableNotFound(cmd) from exc
+                raise
+            names.done()
+        proc.args, proc.stderr = cmd, names.real(proc.stderr)
+        if proc.returncode:
+            proc.stderr = _with_folder_problem(cmd, proc.stderr)
         if not quiet and proc.stderr:
             text = proc.stderr
             if isinstance(text, bytes):
@@ -150,6 +163,17 @@ def _run_check_of(execute: Any) -> Any:
         return proc
 
     return run_check
+
+
+def _with_folder_problem(cmd: Sequence[Any], err: Any) -> Any:
+    """The text of a failed `dot` with the reason when Graphviz cannot read its own folder
+    (R217): the Graphviz text alone does not say it."""
+    note = dot_names.folder_problem(cmd[0] if cmd else None)
+    if note is None:
+        return err
+    if isinstance(err, bytes):
+        return (err or b"") + b"\n" + note.encode("utf-8")
+    return (err or "") + "\n" + note
 
 
 def run_limited(cmd: Sequence[str], seconds: float) -> Any:
