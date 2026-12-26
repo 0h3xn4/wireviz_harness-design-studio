@@ -553,6 +553,9 @@ CONFIG_NOT_IN_USE: Final = (
     "none in use; {folder} is next to the harness: Config and parts, Use folder"
 )
 NO_CONFIG_UNTITLED: Final = "no config folder (save the harness next to a config folder)"
+# the config folder `config` next to the harness, in the status line (R216 PATHS-07: the whole
+# path made the line too long to listen to)
+CONFIG_NEXT_TO: Final = "config next to the harness"
 KIND_NOT_SET: Final = "not set"
 NOT_SAVED_EDIT: Final = "Not saved: the value you typed was not taken. {error}"
 NOT_CLOSED_EDIT: Final = (
