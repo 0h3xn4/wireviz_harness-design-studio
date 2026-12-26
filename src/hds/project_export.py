@@ -217,7 +217,8 @@ class ItemDone:
     def label_lines(self) -> list[str]:
         """The warnings of the export on the label list, as the Export window shows them: the
         labels it left out (not filled in) and a list of an earlier export left in the folder
-        (HF9-02). Empty when there are none."""
+        (HF9-02); and the drawing, BOM and HTML of an earlier export that a stopped drawing left
+        (CHKH-04). Empty when there are none."""
         r = self.result
         if r is None:
             return []
@@ -228,6 +229,8 @@ class ItemDone:
                 out.append(note)
         if r.old_labels:
             out.append(r.old_labels)
+        if r.old_drawing:  # a stopped drawing left the files of the export before (CHKH-04)
+            out.append(r.old_drawing)
         return out
 
     def refused_lines(self) -> list[str]:

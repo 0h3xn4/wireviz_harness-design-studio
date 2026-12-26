@@ -597,6 +597,8 @@ class ExportDialog(Dialog):
             lines.append(result.old_labels)
         lines += result.pdf_notes
         lines += [S.EXPORT_NOT_DONE.format(step=f) for f in result.failed]
+        if result.old_drawing:  # the folder looks complete, but its drawing is old (CHKH-04)
+            lines.append(result.old_drawing)
         lines += [
             S.EXPORT_NOT_DONE.format(step=S.PLAN_CHECK.format(problem=p))
             for p in result.plan_problems
