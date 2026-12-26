@@ -17,6 +17,7 @@ Both are optional. A missing value is never replaced by a default. A rule that n
 - [Inline connectors](#inline-connectors)
 - [pins](#pins)
 - [wires](#wires)
+- [accessories](#accessories)
 - [waivers](#waivers)
 - [changes](#changes)
 - [layout](#layout)
@@ -30,6 +31,7 @@ Both are optional. A missing value is never replaced by a default. A rule that n
 - [plan.json](#planjson)
 - [naming.json](#namingjson)
 - [colours.json](#coloursjson)
+- [workmanship.json](#workmanshipjson)
 - [library.json](#libraryjson)
 - [requirements.csv](#requirementscsv)
 - [JSON Schemas](#json-schemas)
@@ -43,10 +45,10 @@ The schema is strict:
 - An unknown key is an error. The message gives the path of the key, for example `pins.J1.1.colour: unknown field 'colour'`.
 - A value of the wrong type is an error. The message gives the path of the value.
 - A key that is written two times in one mapping is an error. This applies to the `.yml` file too.
-- Each key must name an object of the `.yml` file: a connector ID under `connectors`, `pins` and `layout`, a pin of that connector, a cable ID under `wires`, and a wire of that cable (`s` is the shield). A key that names nothing is an error, also when you save. Remove the key, or add the object to the `.yml` file. Waivers are not checked this way: the rule report lists a waiver that matches no finding.
+- Each key must name an object of the `.yml` file: a connector ID under `connectors`, `pins` and `layout`, a pin of that connector, a cable ID under `wires`, and a wire of that cable (`s` is the shield), and a connector or cable ID under `accessories` with the row of one of its accessories. A key that names nothing is an error, also when you save. Remove the key, or add the object to the `.yml` file. Waivers are not checked this way: the rule report lists a waiver that matches no finding.
 - A number must be finite: `.nan` and `.inf` are errors. A depth and a strip length must be 0 or more.
 - Each field is optional. `null` is the same as a missing field.
-- Pin keys and wire keys are text. Pin `1` and pin `"1"` are the same pin.
+- Pin keys and wire keys are text. Pin `1` and pin `"1"` are the same pin. So `1` and `"1"` in one mapping (the pins of one connector under `pins`, or the wires of one cable under `wires`) are one key written twice, and that is an error too: no record is dropped without a word. Each command that reads the sidecar (`drc`, `plan`, `export` and the others) stops with code `1`, and the Workbench does not open the harness (*Cannot open ...*). The message gives the file and the path of the key, names the pin or wire and says that it is written twice; for pin keys it quotes both keys as the file writes them, with the line of the first (`pins.J1.1: the pin 1 is written twice in pins.J1 (as 01 on line 3 and as "1"; the keys are text, so both name the pin 1)`), so you find `01` and not a `1:` that the file does not have. Keep one of the two keys and move the fields of the other one into it. In the same way the pin keys `01` and `1` of one connector (YAML reads both as the number 1) are one pin written twice, and the message names both (`pins.J1.1: the pin 1 is written twice in pins.J1 (as 01 on line 3 and as 1; YAML reads both as 1)`). A pin key such as `010` is refused as well: YAML reads a number with a leading 0 as an octal number (`010` is pin 8); write `10`, or quote it as `'010'`. Only the pin keys of the sidecar are judged this way.
 
 Each error message gives the file, the line and the column, then the path of the key and the problem. The message does not quote the value of the file. For example:
 
@@ -54,7 +56,7 @@ Each error message gives the file, the line and the column, then the path of the
 bench.meta.yaml, line 3, column 5: pins.J1.7: connector J1 has no pin 7 in bench.yml. Remove the key from the sidecar, or add the object to the .yml.
 ```
 
-When Harness Design Studio writes the sidecar, it writes only the fields that hold a value, with the keys sorted. If no value is left, it removes the sidecar.
+When Harness Design Studio writes the sidecar, it writes only the fields that hold a value. The top keys come in the order of this page (`harness`, `connectors`, `pins`, `wires`, `accessories`, `waivers`, `changes`, `layout`), the connector and cable IDs sorted, the pins and wires in natural order (`2` before `10`), the fields of a record in the order of the tables below, and the waivers and the changes in the order of the file. If no value is left, it removes the sidecar.
 
 Harness Design Studio writes the `.yml` file and the sidecar safely:
 
@@ -73,6 +75,7 @@ The file has these top keys:
 | `connectors` | mapping: connector ID to a record | Data of a connector. |
 | `pins` | mapping: connector ID to a mapping of pin to a record | Data of a pin. |
 | `wires` | mapping: cable ID to a mapping of wire number to a record | Data of a wire. |
+| `accessories` | mapping: connector or cable ID to a mapping of row to a record | Data of an accessory (WireViz `additional_components`) of a connector or a cable. |
 | `waivers` | list of records | Warnings that a person accepted, each with a reason. |
 | `changes` | list of records | The change register of the harness: one record per version, the oldest first. |
 | `layout` | mapping: connector ID to a position | The position of each block in the Workbench. |
@@ -84,8 +87,8 @@ The file has these top keys:
 | Field | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `label` | text | any | The label printed on the harness. The sheet *Labels* of the harness plan shows it in its first row. When the sidecar has no label, the plan shows *to fill in*. The label format of [plan.json](#planjson) applies to connector labels only. |
-| `implements` | list of texts | interface ids of the block diagram, each once | The planned interfaces that this harness implements: ids of the block diagram `system.blocks.yaml` of its folder, for example `[IF-1, IF-3]`. See [Implements](#implements). |
 | `kind` | text | `FM`, `EM`, `QM`, `Flatsat`, `TVAC`, or a kind of the project | The kind of the harness. Shipped: `FM` (a flight model harness), `EM` (an EM, test or standalone harness), `QM` (a qualification model harness), `Flatsat` (a flatsat harness) and `TVAC` (a thermal vacuum test harness). A project adds its own kinds and models in `config/types.json` ([Your own types](BLOCKS_FORMAT.md#your-own-types)); each model is a kind too. A kind that the project does not know is an error when the config of the harness is read (a typing mistake shows). A command that reads a harness without a config folder (`blocks verify`, `wires --project`, `diff`) has no project to know the kinds from and takes the kind as it is. The models are also those of the blocks of the [block diagram](BLOCKS_FORMAT.md#harness-per-model). A kind is also a folder name, so it has none of `/ \ : * ? " < > |`. The sheet *Labels* of the harness plan shows it in its second row (*harness kind*); without a kind, the plan shows *to fill in*. The kind chooses the config files of the kind. See [Config files of a harness kind](#config-files-of-a-harness-kind). |
+| `implements` | list of texts | interface ids of the block diagram, each once | The planned interfaces that this harness implements: ids of the block diagram `system.blocks.yaml` of its folder, for example `[IF-1, IF-3]`. See [Implements](#implements). |
 | `reqs` | list of texts | requirement IDs: not empty, no spaces at the ends, no comma, no line break, each once | The requirements that the harness as a whole serves. See [Requirement IDs](#requirement-ids). |
 | `fields` | mapping | field name -> a text or a number | The own fields of the harness that the team keeps (serial number, cable maker, test house …), for example `{Serial number: SN-0042, Mass measured: 412.5}`. See [Own fields of a harness](#own-fields-of-a-harness). |
 
@@ -131,7 +134,7 @@ harness: {label: "W101 EXAMPLE", kind: FM, fields: {Serial number: SN-0042, Mass
 | `icd_link` | text | any | A link to the ICD, as text. Harness Design Studio does not open it. |
 | `icd_copied_from` | text | any | Where the `CON_...` sheet of the harness plan was copied from, for example another harness plan (as text). The sheet shows it as *CON sheet copied from*; without it the cell shows *to fill in*. Inspector: **CON sheet copied from**. |
 | `icd_updated` | day | `2026-12-31` | The day of the last update of the `CON_...` sheet of the connector. The sheet shows it as *This subsheet entry's last update*; without it the cell shows *to fill in*. Inspector: **CON sheet last update**. |
-| `icd_order` | list of pins | pin names of the connector, each once, for example `[8, 9, 11, 12, 28]` | The pins in the order of the pin table of the ICD. The `CON_...` sheet of the harness plan and the near block of the harness sheet list the pins in this order, and the pins it leaves out after it in the order of the harness; without it the sheet keeps the pin order of the harness (the near block: the rows of `rows`). Inspector: **ICD pin order** (typed `8, 9, 11`; a pin that the connector does not have is refused). |
+| `icd_order` | list of pins | pin names of the connector, each once, for example `[8, 9, 11, 12, 28]` | The pins in the order of the pin table of the ICD. The `CON_...` sheet of the harness plan and the near block of the harness sheet list the pins in this order, and the pins it leaves out after it in the order of the harness; without it the sheet keeps the pin order of the harness (the near block: the rows of `rows`). Inspector: **ICD pin order** (typed `8, 9, 11`; a pin that the connector does not have is refused). In the sidecar, a pin that the connector does not have is an error, as in `rows`: the message gives the file, the line and the column, the path `connectors.<ID>.icd_order` and the pin, and says to name only pins of the connector or to add the pin to the `.yml`. |
 | `icd_note` | text | any | A note of your team on the connector, for example why a default connector ID is used because the ICD names none. The `CON_...` sheet shows it beside the *Connector ID* (C2). Inspector: **CON sheet note**. |
 | `box_type` | text | any | The type of the connector of the device itself (the box side that this connector plugs into), in the words of your team, for example `D-sub 9` (EXAMPLE). A device of the connector library gives it. The `CON_...` sheet of the harness plan shows it as *Connector Type*; without it the cell shows *to fill in*. |
 | `box_gender` | text | any | The gender of the connector of the device itself, in the words of your team, for example `male`, `female`, `plug`, `socket` or `hermaphroditic` (there is no fixed list). A device of the connector library gives it. The `CON_...` sheet of the harness plan shows it as *Gender*; without it the cell shows *to fill in*. |
@@ -149,6 +152,7 @@ harness: {label: "W101 EXAMPLE", kind: FM, fields: {Serial number: SN-0042, Mass
 | `joint` | true or false | `true`, `false` | `true`: the connector is a joint. All its pins are one electrical node, as the one pin of a splice. See [Joints](#joints). Write `true` or `false` without quotes. |
 | `library` | text | an entry name, not empty, no spaces at the ends | The connector library entry that the connector came from: `NAME`, or `NAME:ITEM` for a file with more items (`OBC:J101`). *Add to harness*, `library add` and `library add-device` write it; the rule `library-drift` compares the connector with the entry. See [Library drift](#library-drift). |
 | `library_hash` | text | 16 hexadecimal characters, in quotes | A short hash of the library entry as it was when the connector was added or last updated from it. *Add to harness*, `library add`, `library add-device`, `library update` and a save of the connector under its own entry name write it; do not type it. With it, the rule `library-drift` says which side changed: the library, this harness, or both. See [Library drift](#library-drift). |
+| `library_sections` | mapping | section name → 8 hexadecimal characters, in quotes; the sections are `part`, `fields`, `pins` and `pin <name>` | The short hash of each section of the library entry as it was when the connector was added or last updated from it: the part (WireViz part attributes and sidecar part fields), the interface fields, the pin names in order, and each pin with a label or pin data. The same actions as `library_hash` write it; do not type it. With it, each line of a `library-drift` warning says which side changed it, and the update can take the library's lines and keep the harness's own. See [Library drift](#library-drift). |
 | `reqs` | list of texts | requirement IDs: not empty, no spaces at the ends, no comma, no line break, each once | The requirements that the connector serves, for example `[REQ-PWR-010]`. See [Requirement IDs](#requirement-ids). |
 | `pigtail` | text | a name of a pigtail colour code: `MIL-STD-681` or a code of `config/types.json` `colour_codes` | The connector has a factory pigtail whose leads follow this colour code by pin number. A wire put on pin *n* gets colour *n* of the code; the rule `pigtail-colour` warns about a wire in another colour. A field of the part: a save to the connector library keeps it, and an add from the library brings it. See [Pigtail colour codes](#pigtail-colour-codes). |
 | `pigtail_splice` | `true` or `false` | | The bench splices the factory leads of the pigtail to the harness wires (a solder splice between the lead and the wire). The harness wire then has the colour of your team: the rule `pigtail-colour` does not compare it at this end, `wire-colour` checks it, **Apply pigtail colours** changes no wire on the connector, and a new wire on its pin gets no colour from the code. The harness sheet of the plan prints the colour of each factory lead in the column *Pigtail lead* next to the wire colour, and so do *Production* and *Cut list*; the PDF for print (`export --pdf`) has a table of the spliced leads after the BOM, and the sheet *Workmanship* has a row `pigtail_splice` for these connectors. Needs `pigtail`. Not a field of the part: how this harness is built. Inspector: **Pigtail leads spliced**. See [Pigtail colour codes](#pigtail-colour-codes). |
@@ -215,7 +219,7 @@ connectors:
 ```
 
 - A pair **matches** when both harnesses are in the same folder, each connector names the other (`mates_harness` and `mates_connector`), and the two connectors have the same pin names. Pins are joined by pin name, as a WireViz mate joins them: pin 3 of `P5` is pin 3 of `J5`.
-- The project views follow a pin through any number of matched pairs to a box: `wires --project` (the sheets *Connections*, *Interfaces* and *Devices*, and the JSON), `wires --project --since`, `blocks verify` and the project report. The link above is one interface `OBC J2 - Payload J1` over the harnesses `W010.yml, W011.yml`; a far end reads `Payload : J1 : 3 via W011.yml`.
+- The project views follow a pin through any number of matched pairs to a box: `wires --project` (the sheets *Connections*, *Interfaces* and *Devices*, and the JSON), `wires --project --since`, `blocks verify` and the project report. The link above is one interface `OBC J2 - Payload J1` over the harnesses `W010.yml, W011.yml`. A far end reads `J1:3 (Payload J1) via W011.yml` in the connection list (the text and the sheet *Connections*), and `Payload : J1 : 3 via W011.yml` on the sheet *Devices*. The JSON gives the harnesses of the chain in the list `via` of the far end.
 - The rule `interface-tie` counts the devices that the harnesses of the chain mate together: `W010.yml` and `W011.yml` can both name `implements: [IF-1]`, and they are not a second claim on it.
 - A pair that does not match (no `mates_connector`, the other harness or connector is not there, it does not name this one back, or the pins differ) is the warning `inline-pair` of `drc --project`. It is not a release blocker, because the other harness may not be drawn yet. The link then stays `inline, not traced`.
 - With the label formats of [plan.json](#planjson), the harness name takes the place of the device: `W010:W011:J5`. The heading of the connector in the harness plan reads `mates: harness W011 / J5`.
@@ -333,17 +337,24 @@ The add also records a short hash of the entry as it was, in the sidecar field `
 
 - *the library entry changed since the add; the connector was not edited here*: an ICD update, for example. Take the library version.
 - *the connector was changed in this harness; the library entry is as it was at the add*: a fix made in the harness. To make it the library version, save the connector to the library under its entry name (*Save selection* in the library window, or `library save … --name ENTRY --replace`): that also records the new hash in the harness. Or waive the warning with a reason.
-- *the library entry changed since the add, and the connector was changed in this harness*: both. The list mixes the two changes (one hash cannot tell which line changed on which side): compare with the entry (*Show the library entry* in the question) before you take anything.
+- *the library entry changed since the add, and the connector was changed in this harness*: both. Each line of the list then says which side changed it (see below), so you can take the library's lines and keep your own.
+
+The add also records a short hash of each section of the entry in `library_sections` (since 6.38): the part (`part`: the WireViz part attributes and the sidecar part fields), the interface fields (`fields`), the pin names in order (`pins`), and each pin with a label or pin data (`pin 1`, `pin 2`, ...; a spare pin with neither adds nothing). Each line of the warning then ends with the side that changed its section: *(library changed)*, *(changed here)* or *(changed on both sides)*. **Take library changes only** in the question of the Workbench, or `library update … --merge`, takes the sections marked *library changed* and keeps the others, also the ones changed on both sides; it then records the entry as it is now, so a kept line reads as *changed here*. A sidecar with `library_hash` and no `library_sections` (a connector added before 6.38) works as before: the lines say no side, the question offers *Show the library entry* to compare, and the next update records the sections.
 
 Only what the entry gives counts as a change here: an own pin label or pin data of the harness where the entry gives none (a signal name on a spare pin, for example) is the harness's own and the update keeps it, so an ICD update then reads as a change of the library alone. A label that the library took away since the add, while the harness kept it, reads as a change here. A sidecar without `library_hash` (a harness made before 6.28) works as before: the warning says that it cannot tell which side changed, and the next update records the hash.
 
-To take the library version, type `harness-design-studio library update harness.yml J1 --config config` (several connectors, or `--all` for each connector that names an entry, in one go) (see [harness-design-studio library](CLI.md#harness-design-studio-library)), or select the connectors and click *Update from library* in the library window of the Workbench (one undo step for all of them). The update keeps the name, the wires, the mates, the label and the check record of the connector, and the pin labels and pin data that the entry does not give. A pin with a wire that the entry does not have stops the update: move or delete the wire first. When the connector was changed in this harness since the add, the update would undo that change, so it asks first: the command lists what it would overwrite, changes nothing and needs `--force`; the Workbench shows the list and asks *Take library version* or *Keep my edit* (the default). The update records the hash of the entry it took. To keep the harness's own version, waive the warning with a reason. A harness made before the field existed has no `library` field: write the entry name into the sidecar to link a connector to its entry. Example (EXAMPLE data):
+To take the library version, type `harness-design-studio library update harness.yml J1 --config config` (several connectors, or `--all` for each connector that names an entry, in one go) (see [harness-design-studio library](CLI.md#harness-design-studio-library)), or select the connectors and click *Update from library* in the library window of the Workbench (one undo step for all of them). The update keeps the name, the wires, the mates, the label and the check record of the connector, and the pin labels and pin data that the entry does not give. A pin with a wire that the entry does not have stops the update: move or delete the wire first. When the connector was changed in this harness since the add, the update would undo that change, so it asks first: the command lists what it would overwrite, changes nothing and needs `--force`; the Workbench shows the list and asks *Take library version* or *Keep my edit* (the default). The update records the hash of the entry it took (and of each section). To keep the harness's own version, waive the warning with a reason. A harness made before the field existed has no `library` field: write the entry name into the sidecar to link a connector to its entry. Example (EXAMPLE data):
 
 ```yaml
 connectors:
   J1:
     library: dsub9_female
     library_hash: '3f1c0a9b5d2e4f60'
+    library_sections:
+      part: 1a2b3c4d
+      fields: 5e6f7a8b
+      pins: 9c0d1e2f
+      pin 1: 3a4b5c6d
     part_id: EX-CONN-09
 ```
 
@@ -392,7 +403,28 @@ These edits move the sidecar records with the wires and the connectors:
 - **Group wires** (`HarnessDoc.group_wires`) puts single wires into one new cable, or into a WireViz bundle (`category: bundle`). Each wire keeps its ends, colour, signal and sidecar record; the record moves to the new cable and wire number, and a waiver of the wire follows it. WireViz holds one gauge and one length for each cable: the wires must have the same gauge and length, else the edit is refused. The part data of the old cables (WireViz `pn`, `manufacturer`, ...) is not copied. An old cable with no connection left is removed. Twisted groups are names: they keep their meaning.
 - A shielded cable that keeps wires keeps its shield. When all wires of a shielded cable go into a new cable of their own, the shield goes with them (also `wires.<cable>.s`). The edit is refused when the shield would cover wires of other cables or a bundle: set the shield to no first.
 - **Ungroup cable** (`HarnessDoc.ungroup_cable`) makes each wire a one-wire cable of its own, with its colour, signal, the gauge and length of the cable and its sidecar record. A shielded cable is refused: a shield cannot be split over single wires.
-- **Copy and paste** writes the selected connectors as plain text: the first line `# hds clipboard 1`, then YAML with the keys `connectors`, `cables`, `connections` (WireViz data) and `meta` (the sidecar keys `connectors`, `pins` and `wires`). It holds the wires whose ends are all on selected connectors, with their cables. It holds no positions and no waivers. A paste reads only such a text, at most 5 MB, safe YAML without aliases, with the same strict checks as the files; WireViz must read it. A name that is taken becomes the next free name with the same letters (`J3` to `J7`). A paste is all or nothing.
+- **Copy and paste** writes the selected connectors as plain text: the first line `# hds clipboard 1`, then YAML with the keys `connectors`, `cables`, `connections` (WireViz data) and `meta` (the sidecar keys `connectors`, `pins`, `wires` and `accessories`). It holds the wires whose ends are all on selected connectors, with their cables. It holds no positions and no waivers. A paste reads only such a text, at most 5 MB, safe YAML without aliases, with the same strict checks as the files; WireViz must read it. A name that is taken becomes the next free name with the same letters (`J3` to `J7`). A paste is all or nothing.
+
+### accessories
+
+`accessories.<connector or cable ID>.<row>` holds the sidecar data of one accessory of that connector or cable: one item of its WireViz `additional_components` (a backshell, sleeving, a tie, a label). The row is the place of the accessory in that list, from 1, as the table **Accessories** of the Inspector numbers it: `1` is the first item in the `.yml`. A row is a whole number of 1 or more; another key is an error.
+
+| Field | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `part_id` | text | any | The part ID of the accessory in `config/parts.json`. The Inspector shows it in the column **Part** of the table **Accessories** (the column **Part number** is the WireViz `pn`, a text of the `.yml`). The sheet *Budget* of the harness plan and `drc --project` count its mass. |
+
+```yaml
+# W001.meta.yaml (EXAMPLE)
+accessories:
+  J1:
+    "1": {part_id: BACKSHELL-EX}   # the first accessory of J1
+  W1:
+    "2": {part_id: SLEEVE-EX}      # the second accessory of W1
+```
+
+The mass of an accessory in the budget: it is a length when its multiplier is `length` or `total_length` (the length of the cable, or of all its wires) or its unit is `mm`, `cm` or `m`, and its mass is that length times the `mass_g_per_m` of its part. Else it is counted in pieces: its BOM quantity (`qty` times the value of its multiplier, as WireViz counts it in the BOM) times the `mass_g` of its part. An accessory without a `part_id`, or whose part has no such mass, reads `to fill in` and makes the total incomplete. The jacket of a cable is no accessory: give it in the `mass_g_per_m` of the cable part.
+
+The records follow their accessories: when you clear the type of an accessory in the Inspector, its record goes, and the records of the rows below move up one row with their accessories. A rename of a connector renames its key; a connector or cable that you remove takes its records along; copy and paste carry them. When you change the list in the `.yml` outside the Workbench (an editor), check the parts of the rows on the sheet *Budget*: each line names the row and the type of its accessory (`W1 accessory 2: Sleeving`). When the Workbench saves, it drops the record of a row that no longer exists.
 
 ### waivers
 
@@ -523,7 +555,7 @@ layout:
 
 ## The config folder
 
-The config folder holds the values that the rules need. No tool may invent them. To make the folder, type `harness-design-studio config config`. To use it, give `--config config` to `drc`, `plan` or `export`, or use **Design > Config and parts…** in the Workbench.
+The config folder holds the values that the rules need. No tool may invent them. To make the folder, type `harness-design-studio config config`. `drc`, `plan` and `export` use the folder `config/` next to the harness when it exists, and so does the Workbench (**Design > Config and parts…** shows it). Give `--config DIR` for another folder, and `--config none` for no config folder.
 
 The folder has these seven files, and the optional `workmanship.json`. Each file holds one JSON object.
 
@@ -559,7 +591,7 @@ To set or remove one key, type `harness-design-studio config config --set FILE.K
 
 A team can give other values for each kind of harness (sidecar `harness.kind`: `FM`, `EM`, `QM`, `Flatsat`, `TVAC` or a kind of `config/types.json`). Put them in the optional folder `kinds/<KIND>/` of the config folder, for example `config/kinds/FM/derating.json`.
 
-- A kind folder can hold only files with the names of the seven files above. A kind folder has the name of a kind of the project (`FM`, `EM`, `QM`, `Flatsat`, `TVAC` or a kind of `config/types.json`). Another file or folder is an error. `types rename` renames the kind folder with the kind. A name that starts with a dot (for example `.gitkeep`) is left out.
+- A kind folder can hold only files with the names of the config files above: the seven files and `workmanship.json`. A kind folder has the name of a kind of the project (`FM`, `EM`, `QM`, `Flatsat`, `TVAC` or a kind of `config/types.json`). Another file or folder is an error. `types rename` renames the kind folder with the kind. A name that starts with a dot (for example `.gitkeep`) is left out.
 - For a harness of a kind, a file of its kind folder replaces the base file of the same name. The tool does not merge the two files key by key: the file of the kind is used as it is, with its own `placeholder`.
 - A harness without a kind, a kind without a folder, and a file that the kind folder does not have: the base file is used.
 - Each file of a kind folder has the rules of all files (above).
@@ -640,14 +672,14 @@ Each part record can hold these keys:
 | `part_number` | text | The part number of the manufacturer. |
 | `description` | text | A short description. |
 | `specification` | text | The specification of the part. `wire-specification` reads it. |
-| `approval` | text | The approval status. Only `approved` (not case-sensitive) is approved. `part-unapproved` reads it. |
+| `approval` | text | The approval status. Only `approved` (not case-sensitive) is approved. `part-unapproved` and `part-number-unapproved` read it. |
 | `mates_with` | text | The part ID of the mating connector. `mate-mismatch` reads it. |
 | `link` | text | A link to the data sheet. The sheet *Review* of the harness plan lists it as a source. |
 | `crimp_tool` | text | The crimp tool of a contact part. It is not empty. The sheet *Pinout* of the harness plan shows it for the contact part of each pin. |
-| `mass_g` | number, 0 or more | The mass of one piece of the part, in grams. The sheet *Budget* of the harness plan and `drc --project` read it for a connector and a contact part. |
-| `mass_g_per_m` | number, 0 or more | The mass of one metre of a wire part (one wire, or the shield of a cable), in grams per metre. The sheet *Budget* reads it for the wires and shields of a cable, over the length of the cable. |
+| `mass_g` | number, 0 or more | The mass of one piece of the part, in grams. The sheet *Budget* of the harness plan and `drc --project` read it for a connector, a contact part and an accessory counted in pieces. |
+| `mass_g_per_m` | number, 0 or more | The mass of one metre of a wire part (one wire, or the shield of a cable), in grams per metre. The sheet *Budget* reads it for the wires and shields of a cable, over the length of the cable, and for an accessory that is a length (see [accessories](#accessories)). |
 | `plan_no` | whole number, 1 or more | The number of the part in the tables of the 5.3 harness sheet: the *Cable / Type* number of a wire part as your team numbers its cable types by hand (*used Cable Types*, the Cable / Type columns and the sums). Each number once in `parts.json`. The cable types of a harness without one take the next numbers that no part takes, in the order of their part IDs; without any `plan_no` the numbers follow the part IDs (1, 2, 3, ...), so a new part renumbers the rows after it. **Import parts…** reads it from a column `Plan No.`. |
-| `unverified` | `true` or `false` | `true` marks example data that nobody has verified. `part-unapproved` reports such a part. |
+| `unverified` | `true` or `false` | `true` marks example data that nobody has verified. `part-unapproved` and `part-number-unapproved` report such a part. |
 | `generic` | `true` or `false` | `true` marks a generic part: a default of the team's materials list (for example "Micro-D 9 socket" or "Wire AWG24 red" without a part number) that stands in until the actual part number is chosen. The part pickers of the Workbench list the generic parts first and mark them. Another value than `true` or `false` is an error. |
 | `ratings` | mapping of name to number | The ratings of the part: `contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated` (1 for yes, 0 for no), `conductive_finish` (1 for yes, 0 for no), `resistance_ohm_per_km` (the resistance of a wire conductor in ohms per kilometre, for `voltage-drop`). |
 
@@ -713,7 +745,8 @@ This example is fictitious (EXAMPLE). The values are not real ratings.
 | Key | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `label_format` | text | `sidecar`, `harness_device_connector`, `type_harness_device_connector`, `mpn_harness_device_connector`, or a pattern of your own | The text of a connector label on the harness plan and on the Harness tab. Leave it out for the default: the typed sidecar `label`, else `mpn_harness_device_connector`. |
-| `release_blockers` | list of rule IDs | rule IDs in lower case, for example `["part-generic"]` | The rules whose open warnings block a release too, besides `part-unapproved`, `wire-end-open` and `connector-check-stale` (`drc --release`, `export --release`, the release line of **Check**). A waiver with a written reason clears such a warning, as any warning. Set it with `config --set plan.release_blockers '["part-generic"]'`. |
+| `release_blockers` | list of rule IDs | rule IDs in lower case, for example `["part-generic"]` | The rules whose open warnings block a release too, besides `part-unapproved`, `wire-end-open` and `connector-check-stale` (`drc --release`, `export --release`, the release line of **Check**). A waiver with a written reason clears such a warning, as any warning. Set it with `config --set plan.release_blockers '["part-generic"]'`. Each entry must be the ID of a rule of [ECSS rules](ECSS_RULES.md). `config --set` refuses an ID that is no rule (a typing error such as `part-generc`): code `1`, nothing written. A file that holds one still opens, and the rest of the project keeps working, but that entry blocks nothing: `config DIR` prints a `warning:` line, the rule report lists it under *Not checked* (`release-blockers`), and the release check (`drc --release`, `export --release`, the release line of **Check**) under *Warnings (they block nothing)*. Each names the file, the entry and the closest rule ID. Correct the ID, or take it out. |
+| `result_words` | mapping of `passed` and `failed` to lists of words | both keys, each at least one word without spaces, no word twice (in any case), for example `{"passed": ["PASS", "OK"], "failed": ["FAIL", "NOK"]}` (your team's words; none is built in) | The words of your team for a passed and a failed test. A *Result* cell of the sheet *Test* of a plan counts as passed or failed when its first word, in any case and without a `.`, `,`, `;`, `:` or `!` at its end, is one of them (`PASS: 0.2 Ohm` passed); any other written text counts as other. The test results of `drc --project`, the System tab head and the project report then say `6 passed, 1 failed, 1 other ("TBD" 1), 2 not written of 10`. A test written in several rows counts with the result written lowest in the sheet. Without the key the tool lists each written text and judges none. |
 | `label_not_connected` | list of texts | signal-name patterns (`*`, `?`, `[...]`; case matters), for example `["SGND*"]` | The signals that a connector leaves open on purpose: the field `{no}` of a label pattern names each one that a pin of the connector has and that no wire reaches (`no SHIELD`). |
 | `label_not_connected_roles` | mapping of pin role to text | role -> short name, texts with no spaces at the ends, for example `{"signal_ground": "SGND"}`; `{}` for none | The pin roles whose open pins a label names by one short name: when a pin of the connector has the role (sidecar `pins.<connector>.<pin>.role`) and no wire reaches it, the field `{no}` (and the default label) says `no SGND` once, in place of the signal names of those pins. Without the key the default is `{"signal_ground": "SGND"}`; give other short names, more roles (`{"signal_ground": "SGND", "spare": "SPARE"}`) or `{}`. |
 | `pdf_min_text_mm` | number | above 0, for example `1.8` (your team's value; none is built in) | The smallest text height in mm that your team reads on a printed harness drawing. `export --pdf` shrinks the drawing down to it and no further: a drawing that would get smaller text is split over several sheets instead. Without the key the drawing is not shrunk below its natural size at all. When the drawing's own text is smaller than the limit (a `tweak` sets a small font), `export --pdf` warns, and the rule `pdf-text-size` gives the same warning on **Check** and on *Start here* for the default paper A3. Without the key it is not checked. |
