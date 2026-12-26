@@ -194,14 +194,16 @@ function Wizard($exe, $tag, [int[]]$watch) {
   Say "the setup wizard of $tag, page by page"
   $p = Start-Process -FilePath $exe -ArgumentList "/LOG=$env:RUNNER_TEMP\wizard-$tag.log" -PassThru
   $seen = ''
-  for ($i = 1; $i -le 30; $i++) {
+  $closing = 0; $acted = $false
+  for ($i = 1; $i -le 60; $i++) {
     Start-Sleep -Seconds 3
     $sp = SetupPids
     if (-not $sp -and $p.HasExited) { "setup ended, exit $($p.ExitCode)"; break }
     $ws = @(TopWindows ($sp + $watch))
     if (-not $ws) { continue }
     $text = ($ws | ForEach-Object { Dump $_ }) -join "`n"
-    if ($text -eq $seen) { $stuck++; if ($stuck -lt 3) { continue } } else { $stuck = 0 }
+    if ($text -eq $seen -and $text -like '*Closing applications*') { $closing++; if ($closing -ge 20 -and -not $acted) { $text += "`n(again)" } else { continue } }
+    elseif ($text -eq $seen) { $stuck++; if ($stuck -lt 3) { continue } } else { $stuck = 0 }
     $seen = $text
     Write-Host "--- step $i"
     Shot "wizard-$tag-$i"
@@ -209,6 +211,17 @@ function Wizard($exe, $tag, [int[]]$watch) {
     $setupWin = @($ws | Where-Object { $sp -contains $_.Current.ProcessId })
     if (-not $setupWin) { "  (no setup window: waiting)"; continue }
     $w = $setupWin[0]
+    if ($text -like '*Closing applications*') {
+      if ($closing -ge 20 -and -not $acted) {
+        $acted = $true
+        "  (setup shows 'Closing applications...' for about a minute: a person looks for the Workbench, finds its question and clicks Save)"
+        $q = @($watch | ForEach-Object { TopWindows @($_) } | ForEach-Object { $_.FindAll($TS::Descendants, $TrueCond) } | Where-Object { $_.Current.Name -eq 'Unsaved changes' })
+        if ($q) { $null = $Wsh.AppActivate([int]$q[0].Current.ProcessId); Start-Sleep 1; try { $q[0].SetFocus() } catch {}; Shot "wizard-$tag-question-in-front"; $Wsh.SendKeys('{ENTER}'); "  keys to the question: {ENTER} (Save is the default)" }
+        else { "  (no question window found)" }
+      }
+      continue
+    }
+    if ($text -like '*Extracting files*' -or $text -like '*Please wait while Setup*') { continue }
     if ($text -like '*I accept the agreement*') { Keys $w '%a'; Start-Sleep 1 }
     Keys $w '{ENTER}'
   }
@@ -302,6 +315,10 @@ switch ($Scenario) {
     $rc = Setup $SetupNew @() 'new'
     Start-Sleep 3
     if ($g.HasExited) { Write-Host "the $VOld Workbench was closed by the setup (exit $($g.ExitCode))" } else { Write-Host "the $VOld Workbench still runs" }
+    Start-Sleep 10
+    $again = @(Get-Process -Name 'harness-design-studio-gui' -ErrorAction SilentlyContinue)
+    if ($again) { $again | ForEach-Object { Write-Host "running after the setup: pid $($_.Id) $($_.Path) started $($_.StartTime)" } } else { Write-Host "no Workbench runs after the setup (the setup said it would restart the applications)" }
+    Shot 'running-after'
     State 'after the setup'
     if ($rc -ne 0) { Bad "the $VNew setup over a running $VOld Workbench ended with exit code $rc" }
     if (-not $g.HasExited) { Stop-Process -Id $g.Id -Force; Start-Sleep 2 }
@@ -347,6 +364,18 @@ switch ($Scenario) {
       $rc = Setup $SetupNew @() 'new'
       if ($rc -ne 0) { Write-Host "the silent setup ended with exit code $rc" }
       AfterDirty $proc $app 'silent'
+    }
+  }
+  'dirtyold' {
+    Setup $SetupOld @('/CURRENTUSER') 'old' | Out-Null
+    $app = (Entries)[0].Location.TrimEnd('\')
+    $proc = StartDirty $app
+    if ($proc) {
+      Write-Host "wait 80 s: the Workbench writes its autosave copy one minute after the edit"
+      Start-Sleep 80
+      Write-Host "autosave copy before the setup: $(Test-Path (Join-Path $Work 'power_lead.yml.autosave'))"
+      $rc = Setup $SetupNew @() 'new'
+      AfterDirty $proc $app 'silent, edit older than a minute'
     }
   }
   'dirtywizard' {

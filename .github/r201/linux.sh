@@ -15,7 +15,13 @@ bad() { echo "R201-FINDING: $*"; echo "::warning::$*"; fails=$((fails + 1)); }
 as_user() { sudo -u "$U" env -i HOME="$H" USER="$U" LOGNAME="$U" SHELL=/bin/bash LANG=C.UTF-8 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin XDG_RUNTIME_DIR=/tmp/xdg-$U QT_QPA_PLATFORM=offscreen bash -lc "$*"; }
 ini=$H/.config/harness-design-studio/Workbench.ini
 
-sudo useradd -m -s /bin/bash "$U"
+# a user as Ubuntu makes one: the stock .profile and .bashrc of base-files (the runner's /etc/skel
+# holds tool folders of the runner image)
+sudo mkdir -p /tmp/skel-empty
+sudo useradd -m -k /tmp/skel-empty -s /bin/bash "$U"
+sudo cp /usr/share/base-files/dot.profile "$H/.profile"
+sudo cp /usr/share/base-files/dot.bashrc "$H/.bashrc"
+sudo chown "$U:$U" "$H/.profile" "$H/.bashrc"
 sudo chmod 755 "$H"
 sudo install -d -o "$U" -m 700 /tmp/xdg-$U
 sudo -u "$U" mkdir -p "$H/work"
@@ -51,6 +57,23 @@ after() { # after GUI CLI: the user data is there and 6.38.0 reads it
   if grep -q signal_pair "$ini" && grep -q power_lead "$ini"; then ok "$V_NEW kept the recent file of $V_OLD and added its own"; else bad "recent files after $V_NEW: the $V_OLD entry is gone"; fi
 }
 
+start_old_gui() { # start_old_gui PROGRAM: the old Workbench, left running (offscreen)
+  as_user "nohup '$1' '$H/work/power_lead.yml' > /tmp/old-gui.log 2>&1 < /dev/null & echo started"
+  sleep 12
+  oldpid=$(pgrep -u "$U" -f "$1" | head -1); echo "old Workbench pid: ${oldpid:-none}"
+  sleep 10
+  if [ -n "${oldpid:-}" ] && kill -0 "$oldpid" 2>/dev/null; then echo "control: the old Workbench still runs 22 s after its start"; else echo "control: the old Workbench ended by itself"; cat /tmp/old-gui.log; fi
+}
+check_old_gui() { # check_old_gui WHAT
+  sleep 5
+  if [ -n "${oldpid:-}" ] && kill -0 "$oldpid" 2>/dev/null; then ok "the running $V_OLD Workbench kept running during $1"
+  else
+    echo "--- its output:"; cat /tmp/old-gui.log | grep -v propagateSizeHints | tail -30
+    bad "the running $V_OLD Workbench ended during $1"
+  fi
+  sudo pkill -u "$U" -f harness-design-studio || true; sleep 2
+}
+
 frozen_check() { # frozen_check HDS WIREVIZ NAME
   say "release_check --frozen on the updated install ($3)"
   if QT_QPA_PLATFORM=offscreen python3 tools/release_check.py --frozen --version "$V_NEW" --work "$RUNNER_TEMP/w-$3" --hds "$1" --wireviz "$2" > "$RUNNER_TEMP/rc-$3.log" 2>&1; then
@@ -67,10 +90,13 @@ deb)
   dpkg -s harness-design-studio | grep -E '^(Status|Version)'
   seed /usr/bin/harness-design-studio-gui /usr/bin/harness-design-studio
   sudo find /opt/harness-design-studio | sort > /tmp/tree-old.txt
+  say "start the $V_OLD Workbench, leave it running"
+  start_old_gui /usr/bin/harness-design-studio-gui
   say "apt install ./$V_NEW.deb over it (the documented way)"
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$new/harness-design-studio_${V_NEW}_amd64.deb" 2>&1 | tee /tmp/apt-new.log | grep -Ei "upgrad|unpack|setting up|warn|error|E:" || true
   dpkg -s harness-design-studio | grep -E '^(Status|Version)'
   dpkg -s harness-design-studio | grep -q "^Version: $V_NEW" && ok "dpkg says $V_NEW" || bad "dpkg does not say $V_NEW after the update"
+  check_old_gui "the .deb update"
   grep -q "Unpacking harness-design-studio ($V_NEW) over ($V_OLD)" /tmp/apt-new.log && ok "apt shows it as an update over $V_OLD" || bad "apt did not show 'over ($V_OLD)'"
   say "files of the program that no package owns (left from $V_OLD)"
   sudo find /opt/harness-design-studio | sort > /tmp/tree-new.txt
@@ -104,13 +130,9 @@ tar)
   as_user "sh /tmp/t-old/harness-design-studio-$V_OLD/install.sh"
   seed "$H/.local/bin/harness-design-studio-gui" "$H/.local/bin/harness-design-studio"
   say "install.sh of $V_NEW while the $V_OLD Workbench runs"
-  as_user "nohup '$H/.local/bin/harness-design-studio-gui' > /tmp/old-gui.log 2>&1 < /dev/null & echo started"
-  sleep 12
-  pid=$(pgrep -u "$U" -f '\.local/bin/harness-design-studio-gui' | head -1); echo "old Workbench pid: ${pid:-none}"
+  start_old_gui "$H/.local/bin/harness-design-studio-gui"
   as_user "sh /tmp/t-new/harness-design-studio-$V_NEW/install.sh"; echo "install.sh exit $?"
-  sleep 3
-  if [ -n "${pid:-}" ] && kill -0 "$pid" 2>/dev/null; then ok "the running $V_OLD Workbench kept running during install.sh"; else echo "old Workbench state: gone"; tail -20 /tmp/old-gui.log; fi
-  sudo pkill -u "$U" -f harness-design-studio || true; sleep 2
+  check_old_gui "install.sh"
   say "the install folder is exactly the $V_NEW folder"
   (cd "$H/.local/opt/harness-design-studio" && sudo find . | sort) > /tmp/inst.txt
   (cd "/tmp/t-new/harness-design-studio-$V_NEW" && find . | sort) > /tmp/pkg.txt
@@ -121,7 +143,7 @@ tar)
   frozen_check "$H/.local/bin/harness-design-studio" "$H/.local/bin/wireviz" tar
   say "uninstall.sh of the updated install"
   as_user "sh '$H/.local/opt/harness-design-studio/uninstall.sh'"
-  echo "left in the home folder (outside work/):"; sudo find "$H" -path "$H/work" -prune -o \( -type f -o -type l \) -print | grep -v -E '/\.(bash|profile|sudo)' | sort
+  echo "left in the home folder (outside work/):"; sudo find "$H" -path "$H/work" -prune -o \( -type f -o -type l \) -print | grep -v -E '/\.(bash|profile|sudo|cache)' | sort
   ;;
 mixed)
   mkdir -p /tmp/t-old && tar xzf "$old/harness-design-studio-$V_OLD-linux-x86_64.tar.gz" -C /tmp/t-old && sudo chown -R "$U:$U" /tmp/t-old
