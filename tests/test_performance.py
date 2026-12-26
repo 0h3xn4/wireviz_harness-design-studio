@@ -1091,3 +1091,103 @@ def test_the_view_cache_reads_again_only_the_changed_harnesses(small_project: Pa
     (small_project / "H002.yml").write_text("connectors: [", encoding="utf-8")
     with pytest.raises(ProjectError, match="H002.yml"):
         cache.load(small_project)
+
+
+# ---- the Preview of a harness with pictures (LAG-06) -----------------------------------------
+# WireViz embeds each picture of a connector or cable once per use, so 12 uses of a 4.9 MB photo
+# give an SVG of about 80 MB. Qt read it for the picture in the window thread: about 2 s with the
+# window held after each change. It is now read beside the window. "hold" is the longest time the
+# window did not answer from a change to the new picture. The baseline is a local time (a
+# container, Python 3.13) until the first CI run of the job `performance` with it; the limit is
+# at least 1 s, as above (2 s before LAG-06 fails it).
+PICTURE_BASELINE = {"hold": 0.12}
+PICTURE_LIMITS = {"hold": 1.0}
+PICTURE_TITLE = "LAG-06: the Preview of a harness with 12 uses of a 4.9 MB photo"
+
+
+def test_the_picture_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(PICTURE_LIMITS) == set(PICTURE_BASELINE)
+    for step, limit in PICTURE_LIMITS.items():
+        assert PICTURE_BASELINE[step] < limit <= max(2.2 * PICTURE_BASELINE[step], 1.0), step
+
+
+def _photo_harness(folder: Path) -> Path:
+    """12 connectors with the same EXAMPLE photo (1500 x 1100 noise, about 4.9 MB as PNG), joined
+    in pairs by 6 cables: a pure WireViz harness."""
+    import random
+
+    from PIL import Image
+
+    noise = random.Random(1).randbytes(1500 * 1100 * 3)
+    Image.frombytes("RGB", (1500, 1100), noise).save(folder / "photo.png")
+    data: dict[str, Any] = {"connectors": {}, "cables": {}, "connections": []}
+    for k in range(1, 13):
+        data["connectors"][f"X{k}"] = {"pinlabels": ["A", "B"], "image": {"src": "photo.png"}}
+    for k in range(1, 7):
+        data["cables"][f"W{k}"] = {"wirecount": 2, "colors": ["RD", "BK"]}
+        data["connections"].append(
+            [{f"X{2 * k - 1}": [1, 2]}, {f"W{k}": [1, 2]}, {f"X{2 * k}": [1, 2]}]
+        )
+    path = folder / "photos.yml"
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    return path
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_the_preview_of_a_harness_with_pictures_keeps_the_window_answering(
+    window: Any, qapp: Any, tmp_path: Path
+) -> None:
+    """R-PERF-52: after a change of a harness whose SVG holds 12 uses of a 4.9 MB photo, the
+    window keeps answering until the new picture shows (it was held for about 2 s): the longest
+    time between two ticks of a 5 ms timer of the window is held against the limit."""
+    from PySide6.QtCore import QTimer
+
+    path = _photo_harness(tmp_path)
+    assert window.open_file(path)
+    pane = window.preview
+    window.tabs.setCurrentIndex(window.tabs.indexOf(pane))
+
+    def settle(until: Callable[[], bool]) -> None:
+        """Run the window until `until()`: each drawing and reading comes back as an event."""
+        from PySide6.QtCore import QEventLoop
+
+        while not until():
+            qapp.processEvents(QEventLoop.ProcessEventsFlag.WaitForMoreEvents)
+
+    settle(lambda: bool(pane.last_svg) and not pane.busy)
+    assert len(pane.last_svg) > 50_000_000  # the photo is in the SVG once per use
+    gaps: list[float] = []
+    last = [time.perf_counter()]
+
+    def beat() -> None:
+        now = time.perf_counter()
+        gaps.append(now - last[0])
+        last[0] = now
+
+    timer = QTimer()
+    timer.timeout.connect(beat)
+    holds = []
+    for colour in ("VT", "RD", "BU"):  # the shortest of three counts, as the steps above
+        before = pane.last_svg
+        last[0] = time.perf_counter()
+        gaps.clear()
+        timer.start(5)
+        window.store.apply("colour", lambda d, c=colour: d.set_wire("W1", 1, colour=c))
+        settle(lambda b=before: pane.last_svg is not b and not pane.busy)  # type: ignore[misc]
+        timer.stop()
+        assert pane.last_svg is not before and pane.svg_widget.renderer().isValid()
+        holds.append(max(gaps))
+    hold = min(holds)
+    speed = runner()
+    allowed = PICTURE_LIMITS["hold"] * speed.allowance
+    runs = ", ".join(f"{h:.2f}" for h in holds)
+    print(
+        f"LAG-06 hold (change to new picture): {hold:.2f} s (runs {runs}) (limit {allowed:.1f} s)"
+    )
+    _summary(
+        f"| hold (change to new picture) | {hold:.2f} (runs {runs}) | {allowed:.1f} |",
+        PICTURE_TITLE,
+    )
+    assert hold < allowed, f"the window was held {hold:.2f} s (runs {runs}); limit {allowed:.1f} s"
