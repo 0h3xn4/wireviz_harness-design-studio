@@ -465,6 +465,12 @@ class EditorBase(QWidget):
         self.diagram = diagram
         errors = self._errors()
         self._compare(errors)
+        self._draw(selected)
+
+    def _draw(self, selected: list[str] | None) -> None:
+        """Draw the diagram with the status of `_compare` as it is (`_show` without comparing
+        the harnesses again: the halo of the open harness, LAG-02)."""
+        diagram = self.diagram
         self.change_marks = None
         self.lit_items = self._lit()
         keys = None if self.lit_items is None else self.lit_items.keys

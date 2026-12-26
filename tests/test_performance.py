@@ -579,6 +579,9 @@ def test_the_workbench_opens_edits_and_redraws_20000_wires(
 # the first measurement were fixed in R55: `drc --project` parsed every sidecar of the folder once
 # per harness (31 s -> 14 s in a container), the System tab read all harnesses again after one was
 # saved, and the test results parsed the whole plan for its Test sheet (20 s -> 3 s, 150 plans).
+# LAG-02 (speed audit R220) added opening a harness of the project: it redrew the whole System
+# tab twice (5.6 s in a container, 6.7-10.5 s on Windows); its baseline is the local time in a
+# container, about that of the usual runner, until the first CI job `performance` with it.
 PROJECT_BASELINE = {
     "drc --project": 17.0,
     "test results": 3.1,
@@ -588,6 +591,7 @@ PROJECT_BASELINE = {
     "System tab": 13.2,
     "System tab again": 2.6,
     "find": 0.01,
+    "open a harness": 0.6,
 }
 PROJECT_LIMITS = {
     "drc --project": 34.0,
@@ -598,6 +602,7 @@ PROJECT_LIMITS = {
     "System tab": 27.0,
     "System tab again": 5.2,
     "find": 1.0,
+    "open a harness": 1.3,
 }
 PROJECT_TITLE = "R55: a project of 80 blocks and 150 harnesses"
 
@@ -742,7 +747,8 @@ def test_the_project_commands_of_150_harnesses(big_project: Path) -> None:
 @pytest.mark.timeout(SLOW_TIMEOUT)
 def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: Any) -> None:
     """R-PERF-07: the System tab shows the status of all links of the big project, shows it
-    again after one harness was saved, and finds links by a part of a name."""
+    again after one harness was saved, and finds links by a part of a name. R-PERF-43: a
+    harness of the project opens without a redraw of the System tab (LAG-02)."""
 
     def run(step: Callable[[], T]) -> Callable[[], T]:
         def go() -> T:
@@ -767,6 +773,11 @@ def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: A
     assert len(found) == 75
     found = timed_project("find", run(lambda: window.find_in_diagram("H120")), "a harness")
     assert [f.item for f in found] == ["interface:IF-110"]
+    # LAG-02: only the halo of the opened harness changes on the System tab, no redraw
+    assert timed_project(
+        "open a harness", run(lambda: window.open_file(big_project / "H120.yml")), "H120"
+    )
+    assert editor.open_harness == "H120.yml" and editor.status["IF-110"].highlight
 
 
 # ---- the project steps since 6.37.0 (roadmap R190) -------------------------------------------
@@ -1091,6 +1102,124 @@ def test_the_view_cache_reads_again_only_the_changed_harnesses(small_project: Pa
     (small_project / "H002.yml").write_text("connectors: [", encoding="utf-8")
     with pytest.raises(ProjectError, match="H002.yml"):
         cache.load(small_project)
+
+
+# ---- the library of a project on each change (LAG-05) ----------------------------------------
+# The check of the box connectors (`port-not-on-device`) runs in the comparison of every change on
+# the System tab. Before LAG-05 it read `library.json` and listed the library folder once for each
+# box connector of each harness (30 times in the example project: +100 ms on each change with a
+# library of 312 devices, more with a company library). The baseline is a local time (a container,
+# Python 3.13) until the first CI run of the job `performance` with it; the limit is at least 1 s,
+# as above.
+LIBRARY_BASELINE = {"box connectors": 0.01}
+LIBRARY_LIMITS = {"box connectors": 1.0}
+LIBRARY_TITLE = "LAG-05: the example project with a library of 312 devices"
+LIBRARY_DEVICES = 300  # added to the 12 of the example
+
+
+@pytest.fixture
+def big_library_project(tmp_path: Path) -> Path:
+    """The example project with `LIBRARY_DEVICES` more devices in its library (copies of one of
+    its devices under EXAMPLE names)."""
+    folder = tmp_path / "flatsat"
+    shutil.copytree(ROOT / "src" / "hds" / "examples" / "flatsat", folder)
+    library = folder / "library"
+    first = sorted(library.glob("*.yml"))[0]
+    for k in range(LIBRARY_DEVICES):
+        shutil.copy(first, library / f"EXAMPLE-DEV{k:03d}.yml")
+    return folder
+
+
+def test_the_library_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(LIBRARY_LIMITS) == set(LIBRARY_BASELINE)
+    for step, limit in LIBRARY_LIMITS.items():
+        assert LIBRARY_BASELINE[step] < limit <= max(2.2 * LIBRARY_BASELINE[step], 1.0), step
+
+
+def test_the_box_connector_check_lists_the_library_folder_once(
+    big_library_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-50: the check of the box connectors of all harnesses of a folder lists the library
+    folder once and looks each device up once, however many box connectors name it; it finds
+    what a lookup for each box connector finds; a device added afterwards is seen by the next
+    check."""
+    from hds.block_verify import port_not_on_device
+    from hds.blocks import load_blocks
+    from hds.config import library_config
+    from hds.connection_list import load_views
+    from hds.drc import diagram_rules
+
+    folder = big_library_project
+    library = (folder / "library").resolve()
+    side = folder / "W101.meta.yaml"  # J2 of the PCDU -> J9, a connector the PCDU does not have
+    side.write_text(
+        side.read_text(encoding="utf-8").replace("mates_connector: J2", "mates_connector: J9"),
+        encoding="utf-8",
+    )
+    diagram = load_blocks(folder / "system.blocks.yaml")
+    views = load_views(folder)
+    listed: list[Path] = []
+    real_scandir = library_config.os.scandir
+
+    def counting(path: Any) -> Any:
+        if Path(path).resolve() == library:
+            listed.append(Path(path))
+        return real_scandir(path)
+
+    looked: list[str] = []
+    real_lookup = diagram_rules.device_connectors
+
+    def lookup(config: Path | None, device: str) -> Any:
+        looked.append(device)
+        return real_lookup(config, device)
+
+    monkeypatch.setattr(library_config.os, "scandir", counting)
+    monkeypatch.setattr("hds.block_verify.device_connectors", lookup)
+    uses = [(d, b) for _, v in views for d, b, _c in diagram_rules.box_uses(v)]
+    found = port_not_on_device(diagram, views)
+    assert len(listed) == 1, listed
+    assert sorted(looked) == sorted({d for d, _ in uses if diagram.block(d) is not None})
+    assert len(uses) > len(looked) > 1  # several box connectors name the same device
+    assert [f.target for f in found] == ["PCDU J9"]
+    # a lookup for each box connector, outside a check, lists the folder each time and finds
+    # the same
+    listed.clear()
+    missing = set()
+    for device, b in uses:
+        block = diagram.block(device)
+        got = real_lookup(folder / "config", block.library or device) if block else None
+        if got and b not in got:
+            missing.add(f"{device} {b}")
+    assert missing == {"PCDU J9"} and len(listed) == len(uses)
+    # the PCDU gets a connector J9 in its library file: the next check sees it
+    pcdu = folder / "library" / "PCDU.yml"
+    pcdu.write_text(
+        pcdu.read_text(encoding="utf-8").replace("connectors:\n", "connectors:\n  J9: {}\n", 1),
+        encoding="utf-8",
+    )
+    assert port_not_on_device(diagram, views) == []
+
+
+@pytest.mark.slow
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_the_box_connector_check_of_a_library_of_312_devices(big_library_project: Path) -> None:
+    """R-PERF-50: the check of the box connectors of the example project, which runs on each
+    change on its System tab, with a library of 312 devices."""
+    from hds.block_verify import port_not_on_device
+    from hds.blocks import load_blocks
+    from hds.connection_list import load_views
+
+    diagram = load_blocks(big_library_project / "system.blocks.yaml")
+    views = load_views(big_library_project)
+    found = timed(
+        "box connectors",
+        lambda: port_not_on_device(diagram, views),
+        "312 devices",
+        LIBRARY_LIMITS,
+        LIBRARY_TITLE,
+        repeat=REPEAT,
+    )
+    assert found == []
 
 
 # ---- the Preview of a harness with pictures (LAG-06) -----------------------------------------

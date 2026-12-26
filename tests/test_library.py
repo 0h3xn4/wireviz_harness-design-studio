@@ -189,6 +189,27 @@ def test_the_library_folder_comes_from_library_json(tmp_path: Path) -> None:
     assert library_folder(cfg) is None
 
 
+def test_the_entry_files_of_a_library_folder_are_the_files_of_the_library(tmp_path: Path) -> None:
+    """R-PERF-50: `library_entry_files` lists the folder once (with the kind of each entry) and
+    gives the files that `hds.library.entry_files` gives, in the same order: `.yml` and `.yaml`
+    of any case, no sidecar, no hidden file, no folder; within `listing_once` a second call gives
+    the same list without listing again, a file added afterwards is seen by the next call."""
+    from hds.config import library_entry_files, listing_once
+    from hds.library import entry_files
+
+    for name in ("b.yml", "A.YAML", "a2.yml", "c.meta.yaml", ".hidden.yml", "notes.txt"):
+        (tmp_path / name).write_text("connectors: {}\n", encoding="utf-8")
+    (tmp_path / "folder.yml").mkdir()
+    got = library_entry_files(tmp_path)
+    assert [p.name for p in got] == ["A.YAML", "a2.yml", "b.yml"]
+    assert got == entry_files(tmp_path)
+    with listing_once():
+        first = library_entry_files(tmp_path)
+        (tmp_path / "d.yml").write_text("connectors: {}\n", encoding="utf-8")
+        assert library_entry_files(tmp_path) == first  # one listing within one check
+    assert [p.name for p in library_entry_files(tmp_path)][-1] == "d.yml"
+
+
 @pytest.mark.parametrize(
     ("data", "message"),
     [
