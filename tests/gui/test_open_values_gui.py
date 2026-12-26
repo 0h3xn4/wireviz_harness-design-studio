@@ -7,6 +7,7 @@ one harness at a time in idle time, each again only when it changed; a plain cou
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -42,7 +43,11 @@ def _show_all(editor: BlockEditor) -> None:
 
 
 def _counted(editor: BlockEditor, qtbot: object) -> str:
-    qtbot.waitUntil(lambda: "to fill in" in editor.counts.text(), timeout=20000)  # type: ignore[attr-defined]
+    """The head once the count is made (not while it says how far the count is, PERF-04)."""
+    qtbot.waitUntil(  # type: ignore[attr-defined]
+        lambda: "to fill in" in editor.counts.text() and "counting" not in editor.counts.text(),
+        timeout=20000,
+    )
     return editor.counts.text()
 
 
@@ -50,7 +55,8 @@ def test_the_head_counts_the_values_to_fill_in_as_the_command_does(
     folder: Path, qtbot: object
 ) -> None:
     editor = _open(folder, qtbot)
-    assert "to fill in" not in editor.counts.text()  # Show is the plan: no status, no count
+    # not counted yet: the plans are counted in idle time, and the head says so (PERF-04)
+    assert "(Project report)" not in editor.counts.text()
     _show_all(editor)
     assert editor.verification is not None
     n = read_open_values(folder).values
@@ -128,3 +134,25 @@ def test_a_harness_that_cannot_be_read_is_said_in_the_head(folder: Path, qtbot: 
     want = S.BLK_TO_FILL_UNREAD.format(name="W002.yml")
     assert want == "values to fill in: not counted (W002.yml cannot be read)"
     assert editor.counts.text().endswith(" · " + want)
+
+
+def test_the_head_says_how_far_the_count_is_while_it_counts(folder: Path, qtbot: object) -> None:
+    """R-PERF-25 (PERF-04): until every harness is counted, the head says that the values to
+    fill in are being counted and how far, so that the count not made yet does not look like
+    no value to fill in (the head shows no count for 0)."""
+    editor = _open(folder, qtbot)
+    _show_all(editor)
+    n = len(editor.views or [])
+    assert n == 3
+    first = editor.counts.text()
+    assert any(first.endswith(" · " + S.BLK_TO_FILL_COUNTING.format(k=k, n=n)) for k in range(n))
+    assert re.search(r" · values to fill in: counting \([0-2] of 3\)…$", first), first
+    seen = {first}
+
+    def more() -> bool:
+        seen.add(editor.counts.text())
+        return "(Project report)" in editor.counts.text()
+
+    qtbot.waitUntil(more, timeout=20000)  # type: ignore[attr-defined]
+    assert all("not counted" not in t for t in seen)
+    assert editor.counts.text().endswith(" · " + S.BLK_TO_FILL[1].format(n=359))

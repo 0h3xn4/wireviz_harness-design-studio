@@ -50,7 +50,7 @@ names, and the same project always gives the same bytes."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -60,10 +60,11 @@ from hds.block_outputs import field_sheets
 from hds.block_verify import Verification, link_lines, verify
 from hds.blocks import FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
 from hds.connection_list import ProjectError, load_views
+from hds.drc import DrcReport
 from hds.files import atomic_write_bytes
 from hds.free_pins import free_pins_summary
 from hds.interfaces import Interfaces, bench_sheets, free_sheet, interfaces_of, project_sheets
-from hds.mate_sheet import chain_summary, mate_summary, unknown_mates
+from hds.mate_sheet import MateRow, chain_summary, mate_summary, unknown_mates
 from hds.ods import ProjectRetest, Sheet, read_project_retest, table_sheet, tables_ods
 from hds.open_values import OpenValues, read_open_values
 from hds.project_parts import ProjectParts, parts_of
@@ -339,14 +340,45 @@ def _verification(
     return verify(diagram, views), ""
 
 
-def read_report(folder: str | Path) -> ProjectReport:
+# The parts of the report in the order that `read_report` reads them, each said to its `step`:
+# the status table and the values to fill in harness by harness (k of n), the others at once (0
+# of 0). The project report of 150 harnesses takes most of a minute (PERF-01).
+STEPS = ("status", "diagram", "interfaces", "to fill in", "retest")
+Step = Callable[[str, int, int], None]
+
+
+def _no_step(part: str, k: int, n: int) -> None:
+    """A `Step` that says nothing."""
+
+
+def read_report(folder: str | Path, step: Step | None = None) -> ProjectReport:
     """The report of the `.yml` files of `folder` (see the module). Reads only. Raises
-    `ProjectError` for a folder that does not exist or holds no `.yml` file."""
+    `ProjectError` for a folder that does not exist or holds no `.yml` file. `step(part, k, n)`
+    is called as each part of `STEPS` is read (the window shows it). The rules of each harness
+    run once, for the status table and the values to fill in (PERF-01)."""
     root = Path(folder)
+    say = step or _no_step
+    reports: dict[str, DrcReport] = {}
     try:
-        status = read_status(root, link_lines=link_lines)
+        status = read_status(
+            root,
+            link_lines=link_lines,
+            reports=reports,
+            step=lambda k, n: say("status", k, n),
+        )
     except StatusError as exc:
         raise ProjectError(str(exc)) from exc
+
+    def open_values(
+        views: Sequence[tuple[str, HarnessView]] | None = None,
+        mate: Sequence[MateRow] | None = None,
+    ) -> OpenValues:
+        """The values to fill in, with the rule reports of the status table."""
+        return read_open_values(
+            root, None, views, mate, reports, lambda k, n: say("to fill in", k, n)
+        )
+
+    say("diagram", 0, 0)
     try:
         views = load_views(root)
     except ProjectError as exc:
@@ -354,11 +386,13 @@ def read_report(folder: str | Path) -> ProjectReport:
         parts = ["Interfaces", "Parts", "Requirements"]
         if blocks_path(root).is_file():
             parts.append("Block diagram")
+        found = open_values()
+        say("retest", 0, 0)
         return ProjectReport(
             root,
             status,
             missing=tuple((part, why) for part in parts),
-            open_values=read_open_values(root),
+            open_values=found,
             retest=_retest(root, status),
         )
     missing: list[tuple[str, str]] = []
@@ -372,7 +406,11 @@ def read_report(folder: str | Path) -> ProjectReport:
     unknown: tuple[str, ...] = ()
     if diagram is not None:
         unknown = tuple(unknown_mates(root, views, {b.name for b in diagram.blocks}))
+    say("interfaces", 0, 0)
     interfaces = interfaces_of(root, views)
+    used = parts_of(root, views)
+    found = open_values(views=views, mate=interfaces.mate)  # its Mate rows (CHK-01)
+    say("retest", 0, 0)
     return ProjectReport(
         root,
         status,
@@ -382,8 +420,8 @@ def read_report(folder: str | Path) -> ProjectReport:
         tuple(missing),
         diagram,
         unknown,
-        parts_of(root, views),
-        read_open_values(root, views=views, mate=interfaces.mate),  # its Mate rows (CHK-01)
+        used,
+        found,
         _retest(root, status),
     )
 
@@ -411,6 +449,8 @@ def write_report(report: ProjectReport, path: str | Path, force: bool = False) -
 __all__ = [
     "ProjectError",
     "ProjectReport",
+    "STEPS",
+    "Step",
     "default_name",
     "planned_rows",
     "read_report",

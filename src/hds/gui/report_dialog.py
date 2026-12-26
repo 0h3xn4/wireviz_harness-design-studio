@@ -22,13 +22,14 @@ from PySide6.QtWidgets import (
 from hds.gui import strings as S
 from hds.gui.a11y import field_help, name_controls, status_hushed
 from hds.gui.commands import DocStore
-from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label
+from hds.gui.dialogs import Dialog, MessageBox, NoteLabel, _button_row, _FolderRow, note_label
 from hds.gui.theme import mark
 
 
 # ---- File > Project report… ---------------------------------------------------------------------
 class _ReportRelay(QObject):
     done = Signal(object)  # the Path written, or the exception that stopped the report
+    step = Signal(str, int, int)  # the part read now, harness k of n (PERF-01)
 
 
 class _ReportJob(QRunnable):
@@ -45,8 +46,10 @@ class _ReportJob(QRunnable):
     def run(self) -> None:
         from hds.project_report import read_report, write_report
 
+        step = self.relay.step.emit
         try:
-            report = read_report(self.folder)
+            report = read_report(self.folder, step)
+            step("write", 0, 0)
             result: object = (write_report(report, self.path, self.force), report.lines())
         except Exception as exc:  # shown in the window, as the export does
             result = exc
@@ -82,6 +85,7 @@ class ProjectReportDialog(Dialog):
         self._pool.setMaxThreadCount(1)
         self._relay = _ReportRelay(self)
         self._relay.done.connect(self._done, Qt.ConnectionType.QueuedConnection)
+        self._relay.step.connect(self._step, Qt.ConnectionType.QueuedConnection)
         self.box.addWidget(note_label(S.REPORT_TEXT))
         self.folder = _FolderRow(S.REPORT_FOLDER)
         field_help(self.folder.edit, S.REPORT_FOLDER_HELP)  # the intro is short (A11YWIN-08)
@@ -92,6 +96,11 @@ class ProjectReportDialog(Dialog):
         self.folder.edit.returnPressed.connect(lambda: self.write())  # Enter writes (UX-FILES-01)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
+        # what the running report reads now (PERF-01): a line of its own that is not said
+        # aloud, so that a screen reader does not read every harness of a big project
+        self.progress = NoteLabel()
+        self.progress.say = False
+        self.box.addWidget(self.progress)
         # the summary of the written report, one line per part: it scrolls at a large text size
         self.summary = QPlainTextEdit()
         self.summary.setReadOnly(True)
@@ -246,8 +255,18 @@ class ProjectReportDialog(Dialog):
             if focus is None or focus.window() is self:
                 self.write_button.setFocus()
 
+    def _step(self, part: str, k: int, n: int) -> None:
+        """What the running report reads now, under the line of the report: harness k of n
+        (PERF-01). Not said aloud nor to the status bar: a screen reader would read every
+        harness."""
+        if self.busy:
+            self.progress.setText(S.REPORT_STEPS[part].format(k=k, n=n))
+            if k <= 1:  # a new part: its line may wrap otherwise
+                self.adjustSize()
+
     def _done(self, result: object) -> None:
         self._busy(False)
+        self.progress.setText("")
         if not isinstance(result, tuple):
             line = S.REPORT_STOPPED.format(error=result)
             self._show(line)

@@ -93,23 +93,22 @@ def tool_format_text(name: str, aliases: Sequence[str], line: int, keys: Sequenc
 def tool_format_error(path: Path, text: str, data: object = None) -> ToolFormatError | None:
     """A `ToolFormatError` when the harness text `text` (and its data `data`, when YAML read it)
     is of the tool format: aliases whose anchors are not in the text, or connectors with the
-    keys `TOOL_PIN_KEYS`. None otherwise, and for text that YAML cannot even tokenise."""
+    keys `TOOL_PIN_KEYS`. None otherwise, and for text that YAML cannot even tokenise. When
+    YAML read the text (`data` given), every alias has its anchor, since YAML refuses an alias
+    without one: only the connectors of `data` are looked at, and the text is not read a second
+    time (a second YAML pass over each harness of a big project, PERF-01)."""
     defined: set[str] = set()
     used: dict[str, int] = {}
     keys: set[str] = set()
     try:
-        for event in yaml.parse(text, Loader=yaml.SafeLoader):
+        for event in yaml.parse(text, Loader=yaml.SafeLoader) if data is None else ():
             anchor = getattr(event, "anchor", None)
             if isinstance(event, yaml.AliasEvent) and anchor is not None:
                 line = event.start_mark.line + 1 if event.start_mark else 0
                 used.setdefault(str(anchor), line)
             elif anchor is not None:
                 defined.add(str(anchor))
-            if (
-                data is None
-                and isinstance(event, yaml.ScalarEvent)
-                and event.value in TOOL_PIN_KEYS
-            ):
+            if isinstance(event, yaml.ScalarEvent) and event.value in TOOL_PIN_KEYS:
                 keys.add(event.value)
     except (yaml.YAMLError, RecursionError):
         return None

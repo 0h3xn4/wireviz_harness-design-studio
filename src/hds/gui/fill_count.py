@@ -6,7 +6,9 @@ System tab (`359 values to fill in (Project report)`, roadmap R157).
 Each harness is counted as `drc --project DIR --to-fill-in` counts it (`hds.open_values`: the
 cells of its plan that read `to fill in`, with the config folder of the project for its kind),
 one harness at a time while the window is idle, so that the System tab of a big project opens as
-fast as before; the count shows once every harness is counted. A harness is counted again only
+fast as before; the count shows once every harness is counted, and until then the head says how
+far the count is (`counting (12 of 150)`, PERF-04: an empty place read as "nothing to fill in").
+A harness is counted again only
 when its view (a new read of its file, roadmap R55) or the config folder changed. A harness whose
 plan cannot be built is not counted as 0: it is named (`failed`), and the head says so (CHK-07)."""
 
@@ -26,12 +28,19 @@ ConfigKey = tuple[Any, ...]
 
 class FillCount(QObject):
     """The count of the values to fill in of the views of a folder. `done` is called when the
-    last harness was counted (the head shows it then); `config_of` gives the config of a harness
-    kind (None: the view as read)."""
+    last harness was counted (the head shows it then), `progress` after each other one (the
+    head shows how far the count is, PERF-04); `config_of` gives the config of a harness kind
+    (None: the view as read)."""
 
-    def __init__(self, done: Callable[[], None], parent: QObject | None = None) -> None:
+    def __init__(
+        self,
+        done: Callable[[], None],
+        parent: QObject | None = None,
+        progress: Callable[[], None] | None = None,
+    ) -> None:
         super().__init__(parent)
         self._done = done
+        self._progress = progress
         self._counts: dict[str, tuple[HarnessView, ConfigKey, int | None]] = {}
         self._todo: list[tuple[str, HarnessView]] = []
         self._key: ConfigKey = ()
@@ -62,6 +71,11 @@ class FillCount(QObject):
                 self._timer.start()
             return None
         return sum(self._counts[n][2] or 0 for n, _ in views)
+
+    def counted(self, views: Sequence[tuple[str, HarnessView]]) -> int:
+        """How many harnesses of `views` are counted already (the rest is counted in idle
+        time)."""
+        return sum(1 for n, v in views if self._current(n, v))
 
     def failed(self, views: Sequence[tuple[str, HarnessView]]) -> list[str]:
         """The harnesses of `views` whose plan could not be built, so they are not counted."""
@@ -98,5 +112,7 @@ class FillCount(QObject):
         self._count_one()
         if self._todo:
             self._timer.start()
+            if self._progress is not None:
+                self._progress()
         else:
             self._done()

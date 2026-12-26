@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -211,7 +212,7 @@ def plan_values(view: HarnessView) -> list[tuple[str, str, str, str]]:
     (the cells of the sheets of the 5.3 layout, then of the work sheets), as (sheet, cell,
     heading, item); the item is empty on the sheets of the 5.3 layout. The plan is built in
     memory without its rule report, and nothing is written (roadmap R157)."""
-    front, middle, own = _work_sheets(snapshot(view))
+    front, middle, own = _work_sheets(snapshot(view), layout=False)
     out = [(*v, "") for _, opened in front for v in opened]
     return out + open_items([m for m in middle if m[0].name in own])
 
@@ -393,15 +394,20 @@ _Opened = tuple[str, str, str]  # an open value of a sheet of the 5.3 layout: (s
 
 
 def _work_sheets(
-    view: HarnessView, overview: str | None = None, carried: Carried | None = None
+    view: HarnessView,
+    overview: str | None = None,
+    carried: Carried | None = None,
+    layout: bool = True,
 ) -> tuple[Sequence[tuple[Sheet, Sequence[_Opened]]], _Sheets, tuple[str, ...]]:
     """The sheets of the plan of `view` (a snapshot) that hold values: the sheets of the 5.3
     layout with their open values, the work sheets with their column headings, and the names
     of the work sheets whose `to fill in` cells count on *Start here* (`overview`, `carried`:
-    see `plan_workbook`)."""
+    see `plan_workbook`). Without `layout`, the cells only (`_sheet`): the same values, without
+    the column widths, page breaks and row heights that only paper needs (PERF-03)."""
     from hds.ods.layout53 import front_sheets  # it uses this module
 
-    front = front_sheets(view, overview)
+    build_sheet = partial(_sheet, layout=layout)
+    front = front_sheets(view, overview, layout)
     head, bom_rows = bom_table(view)
     bom_widths = [BOM_WIDTHS.get(h, BOM_WIDTH) for h in head]
     bom_search = [head.index(h) for h in BOM_SEARCH if h in head]
@@ -417,50 +423,50 @@ def _work_sheets(
     labels_head = (*LABELS_HEAD, *emc)
     matrix, matrix_widths = matrix_head(view)
     middle: tuple[tuple[Sheet, Sequence[str]], ...] = (
-        (_sheet(
+        (build_sheet(
             view, PRODUCTION, production_head, production_widths,
             searched(production_head, PRODUCTION_SEARCHED), production_body(view), LENGTH_NOTE,
             breaks=True,
         ), production_head),
-        (_sheet(
+        (build_sheet(
             view, PIN_MATRIX, matrix, matrix_widths, MATRIX_SEARCH, pin_matrix_body(view),
             LENGTH_NOTE, breaks=True,
         ), matrix),
-        (_sheet(
+        (build_sheet(
             view, CUT_LIST, cut_head, cut_widths, searched(cut_head, CUT_SEARCHED),
             cut_list_body(view), CUT_NOTE,
         ), cut_head),
-        (_sheet(
+        (build_sheet(
             view, BOM, head, bom_widths, bom_search,
             [_cells(row) for row in bom_rows] + bom_extra(view, head),
         ), head),
-        (_sheet(
+        (build_sheet(
             view, BUDGET, BUDGET_HEAD, BUDGET_WIDTHS, BUDGET_SEARCH, budget_body(view),
             BUDGET_NOTE,
         ), BUDGET_HEAD),
-        (_sheet(
+        (build_sheet(
             view, PINOUT, pinout_head, (*PINOUT_WIDTHS, *pin_row_width), PINOUT_SEARCH,
             pinout_body(view), breaks=True,
         ), pinout_head),
-        (_sheet(
+        (build_sheet(
             view, LABELS, labels_head, (*LABELS_WIDTHS, *emc_width), LABELS_SEARCH,
             labels_body(view),
         ), labels_head),
-        (_sheet(
+        (build_sheet(
             view, TEST, TEST_HEAD, TEST_WIDTHS, TEST_SEARCH,
             with_results(continuity_body(view), carried),
         ), TEST_HEAD),
     )  # fmt: skip
     work = workmanship_body(view)
     if work:  # only with references: the plan of a harness without them keeps its sheets
-        sheet = _sheet(
+        sheet = build_sheet(
             view, WORKMANSHIP, WORKMANSHIP_HEAD, WORKMANSHIP_WIDTHS, WORKMANSHIP_SEARCH, work,
             WORKMANSHIP_NOTE, breaks=True,
         )  # fmt: skip
         middle = (*middle, (sheet, WORKMANSHIP_HEAD))
     reqs = requirements_body(view)
     if reqs:  # only then: the plan of a harness without requirement IDs keeps its sheets
-        sheet = _sheet(
+        sheet = build_sheet(
             view, REQUIREMENTS, REQUIREMENTS_HEAD, REQUIREMENTS_WIDTHS, REQUIREMENTS_SEARCH, reqs
         )
         middle = (*middle, (sheet, REQUIREMENTS_HEAD))

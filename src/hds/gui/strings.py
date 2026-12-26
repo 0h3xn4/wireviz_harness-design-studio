@@ -1495,6 +1495,16 @@ REPORT_WRITE_HELP: Final = (
 REPORT_WRITE: Final = "Write report…"
 REPORT_BUSY: Final = "Writing…"
 REPORT_RUNNING: Final = "Reading the harnesses of {folder}…"
+# what the report reads now, under REPORT_RUNNING, by part of `hds.project_report.STEPS`, and
+# its writing; a big project takes most of a minute (PERF-01)
+REPORT_STEPS: Final = {
+    "status": "Checking harness {k} of {n}…",
+    "diagram": "Checking the block diagram and the requirements…",
+    "interfaces": "Reading the interfaces, connections and parts…",
+    "to fill in": "Counting the values to fill in: harness {k} of {n}…",
+    "retest": "Reading the tests to repeat…",
+    "write": "Writing the .ods file…",
+}
 REPORT_SAVE_TITLE: Final = "Save the project report"
 REPORT_FILTER: Final = "OpenDocument spreadsheet (*.ods)"
 REPORT_NO_FOLDER: Final = "There is no folder {folder}."
@@ -2608,6 +2618,14 @@ PDIFF_NOT_IN_GIT: Final = (
 )
 PDIFF_NO_REV: Final = "Type or choose the tag, branch or commit to compare with."
 PDIFF_CANNOT: Final = "The changes cannot be listed: {error}"
+# while the list is made in the background (PERF-02): the line, then the part read now, by part of
+# `hds.project_diff.STEPS`
+PDIFF_BUSY: Final = "Listing the changes since {rev}…"
+PDIFF_STEPS: Final = {
+    "now": "Reading harness {k} of {n}…",
+    "then": "Reading {rev} from Git…",
+    "compare": "Comparing…",
+}
 PDIFF_NONE: Final = "Nothing changed in {folder} since {rev}."
 PDIFF_COUNTS: Final = "Since {rev}: {counts}."
 PDIFF_NO_ROW: Final = (
@@ -3267,6 +3285,8 @@ BLK_TO_FILL: Final = (
 BLK_TO_FILL_FAILED: Final = "({names} not counted)"  # a plan that cannot be built (CHK-07)
 BLK_TO_FILL_UNREAD: Final = "values to fill in: not counted ({name} cannot be read)"  # CHK-05
 BLK_TO_FILL_A_HARNESS: Final = "a harness"
+# while the harnesses are counted in idle time: not an empty place, which reads as 0 (PERF-04)
+BLK_TO_FILL_COUNTING: Final = "values to fill in: counting ({k} of {n})…"
 SYS_TO_FILL_TIP: Final = (
     "Values to fill in: the cells of the plans that read 'to fill in' (File > Project report…, "
     "sheet To fill in; drc --project DIR --to-fill-in). Not counted: the Expected values of the "
