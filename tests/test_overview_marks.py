@@ -102,7 +102,7 @@ def test_a_class_mark_touches_no_other_pin(name: str, paper: str) -> None:
             )
         # never over a pin number, never over another mark
         for n in numbers:
-            half_w, half_h = len(n.text) * n.size * 0.3, cap_height(n.size) / 2
+            half_w, half_h = text_width(n.text, n.size) / 2, cap_height(n.size) / 2
             assert not _meet(box, (n.x - half_w, n.y - half_h, 2 * half_w, 2 * half_h)), (
                 name, paper, text.text, n.text)  # fmt: skip
         assert sum(_meet(box, other) for other in frames) == 1, (name, paper, text.text)
