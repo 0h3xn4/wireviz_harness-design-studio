@@ -77,7 +77,7 @@ To rename a signal later in every harness of the project (an ICD revision rename
 
 ![The window Rename signal of the flatsat example with the old name +BAT taken from the selected pin of W202 and the new name +28V_BAT typed: List places lists the two pin labels of W202 and the two of W203 that change, then the four library entries that still give pin 1 the label +BAT and are not changed, and the line 4 labels in 2 harnesses above the buttons List places, Rename and Close](images/rename-signal.png)
 
-A plan that the bench filled in before the rename keeps its results: **File > Retest list…** counts a test whose only change is the signal name as *renamed* (the same pins), not as a test to repeat (see [Export](#export)).
+A plan that the bench filled in before the rename keeps its results: the list names each harness that changes and has one (*With a filled-in plan: W202. Their tests of this signal become renamed (same pins), not tests to repeat.*), and **File > Retest list…** counts a test whose only change is the signal name as *renamed*, not as a test to repeat (see [Export](#export)).
 
 ### Add the wires
 
