@@ -15,9 +15,10 @@ from hds.cli.base import FAIL, OK, UsageError, _err, _out
 
 
 def cmd_rename_signal(args: argparse.Namespace) -> int:
-    """`rename-signal OLD NEW --project DIR [--dry-run]`: the places per harness, the case twins
-    (not changed) and what else names the signal (config files, library entries, sidecar
-    functions: change it there too); then (without `--dry-run`) every harness that changes is
+    """`rename-signal OLD NEW --project DIR [--dry-run]`: the places per harness, the harnesses
+    where NEW is already a signal (they become one signal, CHKG-01), the case twins (not
+    changed) and what else names the signal (config files, library entries, sidecar functions,
+    templates: change it there too); then (without `--dry-run`) every harness that changes is
     written as one step, each with its `.bak`. Code 1 when nothing can be written (OLD is in no
     harness, NEW is taken in a harness that holds OLD, WireViz refuses the name, a file cannot
     be written: then no file changes) or a harness cannot be read (the others are renamed)."""
@@ -37,12 +38,28 @@ def cmd_rename_signal(args: argparse.Namespace) -> int:
     verb = "would change" if args.dry_run or why else "changes"
     for change in plan.changes:
         note = "" if change.writable else " (the file cannot be written)"
+        if change.writable and not change.in_place:
+            note = " (written again in the HDS layout: the words cannot be changed in place)"
         _out(f"{change.harness}: {verb}{note}:")
         for place in change.places:
             _out(f"  {place.change(plan.new)}")
-    if plan.twins:
-        _out("other case, not changed (rename each one by itself if it is the same signal):")
-        for place in plan.twins:
+    if plan.joined:
+        _out("already a signal of other harnesses (they become one signal with these places):")
+        for place in plan.joined:
+            _out(f"  {place.full()}")
+    if plan.twins_beside():
+        _out(
+            "other case beside the old name, not changed (it stays a signal of its own; to "
+            "join them, change that label in the Inspector):"
+        )
+        for place in plan.twins_beside():
+            _out(f"  {place.full()}")
+    if plan.twins_apart():
+        _out(
+            "other case in other harnesses, not changed (rename each one by itself if it is "
+            "the same signal):"
+        )
+        for place in plan.twins_apart():
             _out(f"  {place.full()}")
     if plan.also:
         _out("named elsewhere, not changed:")

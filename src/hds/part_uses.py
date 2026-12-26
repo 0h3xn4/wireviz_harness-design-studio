@@ -319,20 +319,44 @@ def part_near(rows: Sequence[PartUse], pattern: str) -> list[str]:
     return sorted(names, key=natural_key)
 
 
+def part_try(pattern: str, near: Sequence[str]) -> str:
+    """The pattern to try when no part number is `pattern` but the numbers `near` contain its
+    text (CHKG-11): the one number, else `*TEXT*` (or `TEXT*` when each number starts with
+    it), and "" when that is the pattern already. It matches each number of `near`."""
+    if len(near) == 1:
+        return near[0]
+    text = pattern.replace("*", "").replace("?", "").strip()
+    starts = all(n.casefold().startswith(text.casefold()) for n in near)
+    want = f"{text}*" if starts else f"*{text}*"
+    return "" if want.casefold() == pattern.strip().casefold() else want
+
+
 def part_summary(pattern: str, rows: Sequence[PartUse], near: Sequence[str] = ()) -> str:
     """`EX-DS09S-BS: 8 items in 5 harnesses (W101, ...).`, or that no item holds it, with the
-    numbers `near` that contain the text (`part_near`) and the pattern to try."""
+    numbers `near` that contain the text (`part_near`) and the pattern to try (`part_try`).
+    The line says that only part numbers are searched (CHKG-12)."""
     tail = " (case is ignored; * stands for any text, ? for one character)."
+    only = " Only part numbers are searched; Go to also finds descriptions."
+    sign = any(c in pattern for c in "*?")
     if not rows and near:
         shown = ", ".join(near[:4]) + (", …" if len(near) > 4 else "")
         n = len(near)
-        return (
-            f"{pattern}: no item holds exactly this part number; {n} number"
-            f"{'' if n == 1 else 's'} contain{'s' if n == 1 else ''} it ({shown}): try "
-            f"'{pattern.strip()}*'{tail}"
+        lead = (
+            "no part number matches this pattern"
+            if sign
+            else ("no item holds exactly this part number")
         )
+        found = f"{n} number{'' if n == 1 else 's'} contain{'s' if n == 1 else ''} it ({shown})"
+        hint = part_try(pattern, near)
+        tried = f": try '{hint}'" if hint else ""
+        return f"{pattern}: {lead}; {found}{tried}{tail}{only}"
     if not rows:
-        return f"{pattern}: no item of the harnesses of the folder holds this part number{tail}"
+        lead = (
+            "no part number of the harnesses of the folder matches this pattern"
+            if sign
+            else ("no item of the harnesses of the folder holds this part number")
+        )
+        return f"{pattern}: {lead}{tail}{only}"
     harnesses = sorted({r.harness.removesuffix(".yml") for r in rows}, key=natural_key)
     n, h = len(rows), len(harnesses)
     return (
@@ -372,6 +396,7 @@ __all__ = [
     "part_matches",
     "part_near",
     "part_summary",
+    "part_try",
     "part_text",
     "part_uses",
 ]

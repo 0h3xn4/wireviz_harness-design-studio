@@ -149,7 +149,8 @@ def test_a_new_name_taken_in_a_harness_of_the_old_one_stops_the_rename(project: 
         "H2: connector X3 pin 2: pin label GND",
         "H2: connector X4 pin 2: pin label GND",
     ]
-    assert "a rename would join two signals into one" in plan.blocked()
+    assert "a rename would join two signals of one harness into one" in plan.blocked()
+    assert "Rename that one first" not in plan.blocked()  # CHKG-05: not circular
     with pytest.raises(RenameError, match="join two signals"):
         write_rename(plan)
     assert _files(project) == before
@@ -207,8 +208,8 @@ def test_the_rename_writes_every_harness_with_its_bak_and_stays_pure_wireviz(
         assert "VBAT" not in text and "+28V_BAT" in text
         wireviz.parse(yaml.safe_load(text), return_types="harness")  # rule 3
     assert _labels(project / "H2.yml")[0] == {"X3": ["+28V_BAT", "GND"], "X4": ["+28V_BAT", "GND"]}
-    # the word that YAML reads as false is written as the file wrote it, in quotes (R167)
-    assert "'NO'" in (project / "H1.yml").read_text(encoding="utf-8")
+    # only the label words change in the text (CHKG-04): the rest stays as the file wrote it
+    assert (project / "H1.yml").read_text(encoding="utf-8") == ONE.replace("VBAT", "+28V_BAT")
     # back again: Vbat, the case twin that stayed, is now a clash (case ignored)
     back = plan_rename(project, "+28V_BAT", "VBAT")
     assert [p.full() for p in back.clashes] == ["H1: connector X1 pin 2: pin label Vbat"]
