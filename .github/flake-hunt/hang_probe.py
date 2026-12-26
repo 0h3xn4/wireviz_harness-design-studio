@@ -10,6 +10,8 @@ import threading
 
 import pytest
 
+_ERR = os.dup(2)  # taken before pytest captures fd 2, as its faulthandler plugin does
+
 PS = (
     "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'dot|wer|python|conhost|cmd' } | "
     "Select-Object ProcessId,ParentProcessId,Name,CreationDate,KernelModeTime,UserModeTime,"
@@ -29,7 +31,7 @@ def _dump(nodeid: str, after: int) -> None:
     except Exception as error:  # noqa: BLE001
         out = f"probe failed: {error!r}"
     text = f"\n+++ HANG PROBE {after} s: {nodeid} (worker pid {os.getpid()}) +++\n{out}\n+++ end +++\n"
-    os.write(2, text.encode("utf-8", "replace"))
+    os.write(_ERR, text.encode("utf-8", "replace"))
 
 
 @pytest.hookimpl(wrapper=True)
