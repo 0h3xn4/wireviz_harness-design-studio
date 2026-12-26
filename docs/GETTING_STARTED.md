@@ -259,6 +259,12 @@ Once you type a word, Go to also looks into the harnesses of the project, withou
 - **Signals.** `+28V` lists each wire that carries a signal of that name in every harness, with both ends (`Signal +28V_OBC · W101 (Flatsat) W1:1 · PCDU J2 1 → OBC J1 1`), so that one harness of a chain is not missed. Enter opens the harness with the wire selected, and the status bar says its ends. A word with `*` or `?` is a pattern of the whole name (`+28V*`), as for `wires --signal`.
 - **Parts.** A part number (an MPN, a part ID or a supplier number) lists each connector, cable, wire, accessory and harness part that holds it, harness by harness (`Part EX-DS09S-BS · W101 (Flatsat) OBC_J1 (connector) · also FS-DS09-F`), for a batch that failed incoming inspection or a part that is no longer made. `EX-DS09*` takes the whole series. Enter opens the harness with the item selected. See [Find where a part is used](#find-where-a-part-is-used).
 
+To find every wire of a signal, or every item of a part, in all harnesses of the project:
+
+1. Select **Edit > Go to…** (`Ctrl+P`) and type the signal (`+BAT`) or the part number (`EX-DS09S-BS`). A word with `*` or `?` is a pattern of the whole name (`+28V*`, `EX-DS09*`).
+2. Read the rows, harness by harness: a signal row names the harness, the wire and both ends (`Signal +BAT · W202 (Bench) W1:1 · BATSIM OUT 1 → BOB J1 1`), and the device pins of the signal follow; a part row names the harness and the item (`Part EX-DS09S-BS · W101 (Flatsat) OBC_J1 (connector)`). Every harness of the project counts, not only the open one.
+3. Press Down to a row and push Enter: its harness opens on the **Harness** tab with the wire or the item selected.
+
 ![Edit > Go to… on the flatsat project with +28V typed: five signal rows, each with the signal, its harness and kind, the wire and both ends such as PCDU J3 1 to ADCS J1 1, then the device pins whose signal holds the word, with the icon of Pins of device, each with its harness file in the column File](images/go-to-signal.png)
 
 ![Edit > Go to… on the flatsat project with the pattern EX-DS09* typed: eleven part rows, the D-sub plugs EX-DS09P-BS and the sockets EX-DS09S-BS, each with its harness and kind, the connector that holds it and its part ID FS-DS09-M or FS-DS09-F](images/go-to-part.png)
@@ -632,6 +638,16 @@ A test whose only change is its signal name (after **Edit > Rename signal…**) 
 When the folder holds a provenance file, the **Export** window tells you if the outputs are current. It compares them with the files that the export would read: the saved harness file, or the harness of the editor when it has unsaved changes. If you change the harness after the export, the window shows that the outputs are out of date. Then export again.
 
 The **Preview** tab shows the WireViz diagram. It needs Graphviz. While WireViz draws, the tab says *Drawing the diagram…*, and over an old diagram a line says that it is out of date. Zoom with Ctrl+wheel or the zoom entries of the **View** menu, and drag to move the diagram. What WireViz warns about while it draws (an unknown colour, an ignored unit) is shown under the diagram. The rule `wireviz-warning` of the rule report lists the same warnings.
+
+### Repeat the tests after a rework
+
+After a rework of a harness whose plan the bench filled in, give the bench the list of the tests to repeat:
+
+1. Make the change in the harness and save it. For a wire end that moved to another pin, type the new end in **From** or **To** on the **Wires** tab (for example `PCDU_J8:2`) and push Enter.
+2. Select **File > Retest list…**. It compares the harness with the plan of its last export (or with the copy `<stem>.results-<date>.ods` that an export kept; **Choose…** takes another plan), and the line above the list counts the tests: `Against W203.ods: 1 new, 2 changed, 1 gone, 1 unchanged tests.` The new and the changed tests are the ones to repeat.
+3. Click **Write retest list**. It writes `<stem>.retest-<date>.ods` next to the plan: the tests to repeat with *Result* and *Checked by* empty, then the unchanged and gone tests with the results written before. Give it to the bench.
+
+For every harness of the project at once, write the project report and read its sheet *Retest* (see [Write the project report](#write-the-project-report)). What the list holds is in [Export](#export).
 
 ### Work by keyboard and with a screen reader
 
@@ -1054,9 +1070,11 @@ The flatsat example shows each of them: the subsystem AOCS is folded, `Power [W]
 
 The interfaces that two teams agree (the platform and the payload, a unit supplier and the integrator) are the links that cross the edge of one subsystem: one block inside it and one outside. A link from a block deep inside it crosses it too, which a list made by hand easily misses.
 
-1. On the System tab, choose **Diagram > Highlight > Across the boundary of…** and pick the subsystem, for example `Payload` (or right-click its frame; with one frame selected it takes that one). The links across it and the blocks at their ends stay as they are, the rest is faint, and the frame of the subsystem is drawn with a thick line in the accent colour. The head counts them: *Highlight: across the boundary of Payload, 2 of 16 links*.
+1. On the System tab, choose **Diagram > Highlight > Across the boundary of…** and pick the subsystem in the list, for example `Payload`, then push Enter (or right-click its frame; with one frame selected it takes that one). The links across it and the blocks at their ends stay as they are, the rest is faint, and the frame of the subsystem is drawn with a thick line in the accent colour. The head counts them: *Highlight: across the boundary of Payload, 2 of 16 links*.
 2. **Diagram > Export picture…** offers the picture of just that part for the meeting with the other team.
-3. Give them the list: **Diagram > Export list…** (`.ods`) and **File > Project report…** add one sheet *Boundary Payload* per subsystem that a link crosses, with each link's interface type, the block inside and the block outside, the lines, the requirements and the harnesses that build it. On the command line:
+3. Give them the list: **Diagram > Export list…** (`.ods`) and **File > Project report…** add one sheet *Boundary Payload* per subsystem that a link crosses, with each link's interface type, the block inside and the block outside, the lines, the requirements and the harnesses that build it.
+
+On the command line:
 
 ```
 harness-design-studio blocks list harnesses --boundary Payload
@@ -1106,6 +1124,12 @@ harness-design-studio rename-signal +BAT +28V_BAT --project harnesses
 
 `--dry-run` lists each pin label and wire label that changes, harness by harness, the labels that differ only in case (left as they are), the labels of other harnesses that already carry the new name (the two become one signal: right for a chain, wrong for two feeds), and the config files and library entries that name the signal (change them there). Without it, every harness that changes is written as one step, each with its `.bak`, and only the label words change in each file. Nothing is renamed when the new name is already a signal of a harness that holds the old one. In the Workbench it is **Edit > Rename signal…** (see [Give the pins their signals](#give-the-pins-their-signals)). See [rename-signal](CLI.md#harness-design-studio-rename-signal).
 
+To rename it in the Workbench, also by keyboard:
+
+1. Choose **Edit > Rename signal…** (`Alt+E` opens **Edit**). A selected pin or wire fills in **Old name**; else type the old name there, for example `+BAT`, and press Tab.
+2. Type the new name in **New name**, for example `+28V_BAT`, and push Enter (**List places**). The list names each pin label and wire label that changes, harness by harness, and the line above it counts them (`+BAT -> +28V_BAT: 4 labels in 2 harnesses`); under *Named elsewhere, not changed* come the library entries and config files that still name the signal: change them there.
+3. Read the list, then Tab to **Rename** and press Space. Every harness that changes is written as one step, each with its `.bak`.
+
 ### See what changed since a baseline
 
 When the diagram is in Git and the baseline has a tag (for example `v2`), list what changed in the plan since then, for a change request or a review board:
@@ -1123,7 +1147,12 @@ To see the changes on the diagram itself and give them to the review board:
 
 On the command line it is `blocks export harnesses --pdf --mark-changes v2`. It writes `system.blocks.changes-since-v2.pdf` (without `--pdf`, `system.blocks.changes-since-v2.svg` and `.png`), so the plain picture `system.blocks.pdf` stays as it is. With **Changed since…** on, **Export picture…** offers the highlighted picture too: the changes outlined and the rest faint (`blocks export harnesses --pdf --highlight changed:v2`); the whole diagram carries no marks.
 
-For the whole project, the harnesses with the diagram, choose **File > Changes in the project since…**: pick the tag in **Since** (the newest comes first; a branch or a commit can be typed) and click **List changes**. The list has the harnesses added, removed, renamed and changed, with each field that changed, the changes of the block diagram, the change register rows added since the tag, and the line *Without a new change register row* that names the changed harnesses that have no new row, so that the change board sees them. A harness that cannot be read is named and the rest is still listed. **Export…** writes the list to `.ods`, `.csv` or `.txt` for a review board, a delivery note to the bench or a change note. The window only reads.
+To list the changes of the whole project, the harnesses with the diagram:
+
+1. Choose **File > Changes in the project since…** (`Alt+F` opens **File**). The project folder is that of the System tab, or of the open harness.
+2. Press Tab to **Since**: it holds the newest tag. Pick another with the arrow keys, or type a branch or a commit, and push Enter (**List changes**). The line above the list counts the harnesses added, removed, renamed, changed and unchanged, and names the changed harnesses that have no new change register row (*Without a new change register row: W202.yml, W203.yml*), so that the change board sees them.
+3. Read the list: the harnesses added, removed, renamed and changed, with each field that changed, the changes of the block diagram and the change register rows added since the tag. A harness that cannot be read is named and the rest is still listed.
+4. Tab to **Export…** and press Space to write the list to `.ods`, `.csv` or `.txt` for a review board, a delivery note to the bench or a change note. The window only reads.
 
 ![File > Changes in the project since… of a flatsat copy in Git with the tag REV-A: the project folder, Since REV-A, the line 0 added, 0 removed, 0 renamed, 3 changed, 11 unchanged and Without a new change register row: W202.yml, W203.yml, and the list, which starts with Since REV-A:, with the moved wire W1:3 of W201.yml from PCDU_J7:3 to PCDU_J7:4 and its new change register row SV003, then the renamed pin label of W202.yml, above the buttons Export…, List changes and Close](images/project-changes.png)
 
