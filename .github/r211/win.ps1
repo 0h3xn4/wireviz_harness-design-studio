@@ -73,7 +73,8 @@ function Wizard {
     Write-Host "--- page at $([int]((Get-Date) - $t0).TotalSeconds) s"
     Shot "wizard-$i"
     Write-Host $text
-    if ($text -like '*Extracting files*' -or $text -like '*Please wait while Setup*' -or $text -like '*Installing*' -and $text -notlike '*Finish*') { continue }
+    # the progress pages: wait (the heading line is exactly "Installing" or "Extracting files")
+    if (($text -match '(?m)\] (Installing|Extracting files)\s*$') -or ($text -like '*Please wait while Setup installs*')) { continue }
     if ($text -like '*I accept the agreement*') { Keys $ws[0] '%a'; Start-Sleep 1 }
     if ($text -like '*Finish*') { $finish = Get-Date }
     Keys $ws[0] '{ENTER}'
