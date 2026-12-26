@@ -238,8 +238,11 @@ def _font(size: float) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(BytesIO(_font_data()), size)
 
 
+@lru_cache(maxsize=65536)
 def text_width(text: str, size: float) -> float:
-    """The width of `text` at `size` (canvas units), in the picture font (`PICTURE_FONT`)."""
+    """The width of `text` at `size` (canvas units), in the picture font (`PICTURE_FONT`);
+    each text measured once (the labels of a big block diagram are measured again on each
+    change, LAG-01)."""
     return float(_font(size).getlength(text))
 
 
