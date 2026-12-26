@@ -30,7 +30,7 @@ from hds.gui.command_search import CommandSearch
 from hds.gui.commands import split_id
 from hds.gui.config_dialog import ConfigDialog
 from hds.gui.device_window import DeviceWindow
-from hds.gui.dialogs import Dialog, TextDialog, about_text, document_view
+from hds.gui.dialogs import Dialog, ReportDialog, TextDialog, about_text, document_view
 from hds.gui.edit_commands import EditCommands
 from hds.gui.edit_dialogs import FIND_DIAGRAM, FIND_HARNESS, FIND_NO_DIAGRAM, FindDialog
 from hds.gui.export_dialog import ExportDialog
@@ -49,7 +49,7 @@ from hds.yaml_writer import rename_reqs
 
 
 class DialogCommands(EditCommands):
-    def show_check(self) -> CheckDialog | TextDialog:
+    def show_check(self) -> CheckDialog | ReportDialog:
         """Check (Ctrl+R): the rules of the harness, or the check of the block diagram while the
         System tab shows it."""
         if (editor := self.diagram_editor()) is not None:

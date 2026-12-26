@@ -375,15 +375,7 @@ class Properties(QWidget):
                 tick.setChecked(m in block.models)
                 tick.setEnabled(has or m in block.models)
             self._parents(self.block_parent, block.subsystem, ())
-            self.library.clear()
-            self.library.addItem("", None)
-            known = self.editor.library_devices()
-            for dev in known:
-                self.library.addItem(dev, dev)
-            self.library.setEditText(block.library or "")
-            line = self.library.lineEdit()
-            if line is not None:  # an empty box says where a library comes from (WALK-04)
-                line.setPlaceholderText(S.BLK_LIBRARY_CHOOSE if known else S.BLK_LIBRARY_NONE)
+            self._fill_library(block.library)
             self.block_reqs.setText(reqs_text(block.reqs))
             self.block_fields.show(d.fields_of(block), block.fields, sel[0])
             self.block_notes.setText(block.notes or "")
@@ -608,6 +600,19 @@ class Properties(QWidget):
             self._note_unknown(block.reqs, reqs, block.name)
             if now is not None and library is not None and library != block.library:
                 self._note_device(library)
+
+    def _fill_library(self, device: str | None) -> None:
+        """The Library device box: the devices of the library and the device of the block; the
+        empty box says where a library comes from (WALK-04)."""
+        self.library.clear()
+        self.library.addItem("", None)
+        known = self.editor.library_devices()
+        for dev in known:
+            self.library.addItem(dev, dev)
+        self.library.setEditText(device or "")
+        line = self.library.lineEdit()
+        if line is not None:
+            line.setPlaceholderText(S.BLK_LIBRARY_CHOOSE if known else S.BLK_LIBRARY_NONE)
 
     def _note_device(self, device: str) -> None:
         """Say at once when a library device just typed is not in the library of the project
