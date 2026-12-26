@@ -147,8 +147,8 @@ WINDOW_TOPICS: dict[str, Topic] = {
     "SaveForm": (_GS, "save-and-apply-a-team-standard"),
 }
 
-#: The part of the manual for a window of a class that many windows share (`TextDialog`), by
-#: its title.
+#: The part of the manual for a window of a class that many windows share (`TextDialog`,
+#: `ReportDialog`), by its title.
 TITLE_TOPICS: dict[str, Topic] = {
     S.BLK_CHECK_TITLE: (_GS, "see-what-the-harnesses-implement"),  # Check of the System tab
     S.ABOUT_TITLE: (manual.FIRST, ""),
@@ -158,7 +158,16 @@ TITLE_TOPICS: dict[str, Topic] = {
 #: the message box (F1 there opens the part of the window it asks for, `HelpKey.topic_of`).
 #: A test holds every window class of `hds.gui` to `WINDOW_TOPICS` or this list (HF5-21).
 NO_TOPIC = frozenset(
-    {"Dialog", "ListSearch", "TextDialog", "ManualWindow", "PictureWindow", "_Ask", "MessageBox"}
+    {
+        "Dialog",
+        "ListSearch",
+        "TextDialog",
+        "ReportDialog",  # a part by its title, as TextDialog (A11Y-100: Check of the System tab)
+        "ManualWindow",
+        "PictureWindow",
+        "_Ask",
+        "MessageBox",
+    }
 )
 
 

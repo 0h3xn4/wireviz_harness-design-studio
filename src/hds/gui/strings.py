@@ -538,7 +538,13 @@ OPENED_EXAMPLE_PROJECT: Final = (
 )
 # the config folder of the harness (AUD-08): after Open, and at the top of Check and Export
 CONFIG_IN_USE: Final = "Config: {folder} (kind {kind})"
-NO_CONFIG_FOLDER: Final = "no config folder next to the harness"
+NO_CONFIG_FOLDER: Final = (
+    "no config folder in use (the rules read a folder config next to the harness when it opens)"
+)
+# a config folder next to the harness that the rules do not use (written after the open, WALK-05)
+CONFIG_NOT_IN_USE: Final = (
+    "none in use; {folder} is next to the harness: Config and parts, Use folder"
+)
 NO_CONFIG_UNTITLED: Final = "no config folder (save the harness next to a config folder)"
 KIND_NOT_SET: Final = "not set"
 NOT_SAVED_EDIT: Final = "Not saved: the value you typed was not taken. {error}"
@@ -854,8 +860,9 @@ QUOTE_TITLE: Final = "Words read as something else"
 QUOTE_TEXT: Final = (
     "{name} writes {words} without quotes that YAML reads as something else, so the "
     "harness shows another value than the file means:\n\n{lines}\n\n"
-    "Quote them writes the same files with these words in quotes and changes nothing else (the "
-    "files before stay as .bak; Edit > Undo takes it back). Not now leaves the files as they "
+    "Quote them writes each word as its line above says (in quotes, or a number without its "
+    "leading zeros) and changes nothing else (the files before stay as .bak; Edit > Undo takes "
+    "it back). Not now leaves the files as they "
     "are; Check lists the words as yaml-reads-as. A save writes them as the file writes them, "
     "in quotes, where the harness still has the value read."
 )
@@ -1803,6 +1810,10 @@ RULES_USE_FOLDER: Final = "The rules use the config folder {folder}."
 FOLDER_NOT_IN_USE: Final = (
     "The rules still use {folder}. Click Use folder to use the folder of this change."
 )
+FOLDER_NONE_IN_USE: Final = (
+    "The rules use no config folder yet (they read one next to the harness when it opens):"
+    " click Use folder to use this folder now."
+)
 CONFIRM_CONFIG_TITLE: Final = "Change the config files?"
 CONFIG_TYPED_TITLE: Final = "Set the typed value?"
 CONFIG_TYPED_TEXT: Final = (
@@ -2018,6 +2029,8 @@ PASTE_TOO_BIG: Final = (
 )
 NOT_CHANGED_NOTHING: Final = "Nothing changed: {error}"
 PASTED_CELLS: Final = "Pasted {n} cells."
+WIRE_CELL_DONE: Final = "{cable}:{wire}: {column} is now {value}."
+WIRE_CELL_CLEARED: Final = "{cable}:{wire}: {column} cleared."
 PASTE_NO_SUCH_PIN: Final = "Row {row}: {cid} has no pin {pin}."
 PASTE_PIN_TWICE: Final = "Row {row}: the pin {pin} is on row {first} of the paste already."
 PASTE_UNKNOWN_HEADING: Final = (
@@ -2098,6 +2111,28 @@ ADD_TO_HARNESS: Final = "Add to harness"
 SAVE_SELECTION: Final = "Save selection"
 SAVE_SELECTION_TIP: Final = "Save the selected connector or cable of the harness to the library"
 CHOOSE_LIBRARY: Final = "Choose the library folder."
+# a library folder chosen in Devices or Connector library becomes that of the project (WALK-04)
+LIBRARY_FOLDER_MISSING_TITLE: Final = "No such library folder"
+LIBRARY_FOLDER_MISSING: Final = (
+    "There is no folder {folder}. A relative library.folder is relative to the config folder"
+    " {config}, not to the project. Choose… the library folder (written relative to the config"
+    " folder), or write the value anyway for a library that you make later."
+)
+LIBRARY_FOLDER_ANYWAY: Final = "Write anyway"
+USE_LIBRARY_TITLE: Final = "Use this library for the project?"
+USE_LIBRARY_TEXT: Final = (
+    "Use {folder} as the connector library of the project? This writes folder = {value} into"
+    " {file}, so the System tab, New harnesses… and every harness of the project find its"
+    " devices. Only in this window: the choice lasts until the window closes."
+)
+USE_LIBRARY_REPLACES: Final = "The project uses {old} now."
+USE_LIBRARY_YES: Final = "Use for the project"
+USE_LIBRARY_ONLY_HERE: Final = "Only in this window"
+USE_LIBRARY_WRITTEN: Final = "The project uses this library now: folder = {value} in {file}."
+USE_LIBRARY_NOT_WRITTEN: Final = (
+    "Only in this window: the project does not use this library (Config and parts, library.folder"
+    " sets it)."
+)
 CANNOT_READ_LIBRARY: Final = "Cannot read the library: {error}"
 N_ENTRIES: Final = "{n} entries."
 ONE_ENTRY: Final = "1 entry."
@@ -3164,6 +3199,16 @@ BLK_LIBRARY: Final = "Library device"
 BLK_LIBRARY_TIP: Final = (
     "The device entry of the connector library: it gives the AIT engineer the box connectors"
 )
+BLK_LIBRARY_CHOOSE: Final = "Choose a device of the library"
+BLK_LIBRARY_NONE: Final = "No library yet: Insert > Devices…, Choose… the folder"
+BLK_LIBRARY_UNKNOWN: Final = (
+    "{name} is not in the connector library of the project: its ports stay empty until the"
+    " library has a device of that name."
+)
+BLK_LIBRARY_NO_LIBRARY: Final = (
+    "The project has no connector library yet, so {name} gives no ports: Insert > Devices…,"
+    " Choose… the library folder and use it for the project."
+)
 BLK_NOTES: Final = "Notes"
 BLK_REQS: Final = "Requirements"
 BLK_REQS_TIP: Final = (
@@ -3221,6 +3266,10 @@ MULTI_REQ_TIP: Final = (
     "The other IDs of each item stay."
 )
 MULTI_REQ_EMPTY: Final = "Type a requirement ID first."
+MULTI_REQ_ENTER: Final = (
+    "Not added yet: Add to all puts {ids} on the {n} selected items, Take from all takes it"
+    " away (Tab to the button, then Space)."
+)
 MULTI_UNDO: Final = "Change {n} items"
 MULTI_DONE: Final = "{what} on {n} {items}: {names}."
 MULTI_SKIPPED: Final = " Left as they are ({why}): {names}."
@@ -3385,6 +3434,10 @@ BLK_LINK_SELECTED_WHY: Final = (
     "Select exactly two blocks to link them, the first one first (Ctrl+click adds the second; by"
     " keyboard: Tab to the first, Ctrl+Space, Tab to the second); now {selected} selected."
 )
+BLK_TYPED_NOT_LINKED: Final = (
+    "Not linked, so what you typed was not taken as commands: select two blocks first"
+    " (Ctrl+Space on each), then Ctrl+Shift+L, then type the name."
+)
 BLK_UNDO_RESIZE: Final = "Resize {name}"
 BLK_UNDO_DELETE: Final = "Delete {n} items"
 BLK_UNDO_PASTE: Final = "Paste {n} items"
@@ -3406,6 +3459,7 @@ BLK_UNDO_LINES: Final[dict[str, str]] = {
     "right-angle": "Draw right-angle lines",
 }
 BLK_CHECK_TITLE: Final = "Check of the block diagram"
+REPORT_VIEW_NAME: Final = "{title}: report"
 BLK_CHECK_CLEAN: Final = "The block diagram has no problem."
 # the first line of the Check of the System tab (VIS3-08)
 BLK_CHECK_NOTHING: Final = "Nothing found: no error and no warning."
@@ -3597,6 +3651,15 @@ BLK_MANY_INTRO: Final = (
     "kind builds already starts unticked. No file is overwritten."
 )
 BLK_MANY_MODEL: Final = "For model"
+BLK_MANY_FIRST: Final = "First name"
+BLK_MANY_FIRST_HINT: Final = "such as W101: the others follow it"
+BLK_MANY_FIRST_TIP: Final = (
+    "The folder has no numbered harness yet: the first new harness gets this name and the others"
+    " the next numbers (W101, W102 …). Each name stays editable in its row."
+)
+BLK_MANY_FIRST_NO_NUMBER: Final = (
+    "{name} has no number at its end: give the first name with one, such as W101."
+)
 BLK_MANY_EACH: Final = "Each link: a model not built yet"
 BLK_MANY_COLUMNS: Final = ("Link", "Harness name", "Kind", "Built already")
 BLK_MANY_CREATE: Final = "Create {n}"

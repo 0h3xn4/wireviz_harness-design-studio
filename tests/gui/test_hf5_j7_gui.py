@@ -37,7 +37,7 @@ from hds.gui.block_fields import FieldForm
 from hds.gui.block_harness_commands import ManyHarnessDialog
 from hds.gui.check_dialog import WaiveDialog
 from hds.gui.commands import DocStore
-from hds.gui.dialogs import TextDialog
+from hds.gui.dialogs import ReportDialog
 from hds.gui.go_to import (
     BLOCK,
     CONNECTOR,
@@ -127,7 +127,7 @@ def test_f1_opens_the_part_about_the_window(name: str, anchor: str) -> None:
 
 
 def test_the_check_of_the_system_tab_opens_its_part(qtbot: object) -> None:
-    check = TextDialog(S.BLK_CHECK_TITLE, "")
+    check = ReportDialog(S.BLK_CHECK_TITLE, "")
     qtbot.addWidget(check)  # type: ignore[attr-defined]
     assert window_topic(check) == ("GETTING_STARTED.md", "see-what-the-harnesses-implement")
 

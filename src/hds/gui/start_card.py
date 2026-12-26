@@ -290,6 +290,17 @@ class RecentDelegate(QStyledItemDelegate):
         painter.restore()
 
 
+class WrapLabel(QLabel):
+    """A word-wrapped label of a fixed width whose height is that of its text at that width.
+    Put into the card with an alignment, a plain QLabel was asked for its height at the width
+    of the card, where the text fits on one line, and kept that height at its own narrower
+    width: the second line of the first-start instruction was cut off (WALK-01: 552 x 16 for a
+    text of 552 x 32)."""
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 (Qt name)
+        return super().heightForWidth(min(width, self.maximumWidth()))
+
+
 class RecentList(QListWidget):
     """The recent list: as tall as its rows (up to `ROWS_SHOWN`), and shorter, down to two rows,
     when the window is low (a laptop at 150 %): the start actions below it stay on the screen."""
@@ -351,7 +362,7 @@ class StartCard(QWidget):
         status.setContentsMargins(0, 0, 0, 0)
         sign = QLabel()
         sign.setPixmap(pixmap("warning", 16, theme.color("status.caution")))
-        self.status_label = QLabel(S.START_NO_DOT)
+        self.status_label = WrapLabel(S.START_NO_DOT)
         self.status_label.setWordWrap(True)
         self.status_label.setFixedWidth(width - theme.space(8) * 4)
         status.addStretch(1)
@@ -367,7 +378,7 @@ class StartCard(QWidget):
         self.kept_box.setObjectName("kept_work")
         kept = QVBoxLayout(self.kept_box)
         kept.setContentsMargins(0, 0, 0, 0)
-        self.kept_label = QLabel()
+        self.kept_label = WrapLabel()
         self.kept_label.setWordWrap(True)
         self.kept_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.kept_label.setFixedWidth(width)  # a fixed width: its height fits
@@ -383,7 +394,7 @@ class StartCard(QWidget):
         box.addWidget(self.kept_box)
 
         # first start: one instruction and an example that works at once (no empty list)
-        self.intro = QLabel(S.START_FIRST)
+        self.intro = WrapLabel(S.START_FIRST)
         self.intro.setObjectName("start_intro")
         self.intro.setWordWrap(True)
         self.intro.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -393,7 +404,7 @@ class StartCard(QWidget):
         self.sample_box.setObjectName("start_sample")
         sample = QVBoxLayout(self.sample_box)
         sample.setContentsMargins(0, 0, 0, 0)
-        self.sample_label = QLabel()
+        self.sample_label = WrapLabel()
         self.sample_label.setWordWrap(True)
         self.sample_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.sample_label.setFixedWidth(width)  # a fixed width: its height fits

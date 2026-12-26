@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QInputDialog,
     QLabel,
+    QLineEdit,
     QMenu,
     QScrollArea,
     QTableWidget,
@@ -41,10 +42,13 @@ from hds.block_harness import (
     batch_rows,
     check_names,
     default_ends,
+    folder_kinds,
     interfaces_of,
     kinds_of_harnesses,
     make_harnesses,
+    name_series,
     new_harness,
+    next_names,
     taken_names,
 )
 from hds.block_outputs import ChangeMarks, item_key
@@ -238,6 +242,16 @@ class ManyHarnessDialog(QDialog):
             self.model_box.addItem(k, k)
         self.model_box.setCurrentIndex(max(0, self.model_box.findData(model) if model else 0))
         form.addRow(S.BLK_MANY_MODEL, self.model_box)
+        # a folder with no numbered harness yet: the first name sets the series of all of them,
+        # not harness-1 … harness-N (WALK-10); the link of each stays beside its name
+        self.first = QLineEdit()
+        self.first.setPlaceholderText(S.BLK_MANY_FIRST_HINT)
+        self.first.setToolTip(S.BLK_MANY_FIRST_TIP)
+        self.first.setAccessibleName(S.BLK_MANY_FIRST)
+        self.new_series = name_series(list(folder_kinds(folder))) is None
+        if self.new_series:
+            form.addRow(S.BLK_MANY_FIRST, self.first)
+        self.first.editingFinished.connect(self.renumber)
         box.addLayout(form)
         self.table = QTableWidget(0, 4)
         self.table.setObjectName("block_new_harnesses_table")
@@ -305,7 +319,34 @@ class ManyHarnessDialog(QDialog):
             self.table.resizeRowsToContents()
         self.empty.setVisible(not self._rows)
         self.error.setVisible(False)
+        if self.new_series and self.first.text().strip():
+            self.renumber()  # the series typed holds for the rows of another model too
         self._count()
+
+    def renumber(self) -> None:
+        """The names of the rows from the first name typed: it and the next numbers of its
+        series, the ticked rows first (as the rows were numbered), no name of a file of the
+        folder."""
+        text = self.first.text().strip()
+        if not text or not self._rows:
+            return
+        if name_series([text]) is None:
+            self.error.setText(S.BLK_MANY_FIRST_NO_NUMBER.format(name=text))
+            self.error.setVisible(True)
+            return
+        self.error.setVisible(False)
+        rows = self.rows()
+        order = [n for n, r in enumerate(rows) if r.tick] + [
+            n for n, r in enumerate(rows) if not r.tick
+        ]
+        taken = taken_names(self._folder) | {text.lower()}
+        names = [text, *next_names([text], taken, len(order) - 1)]
+        self.table.blockSignals(True)
+        for n, name in zip(order, names, strict=True):
+            item = self.table.item(n, self.COL_NAME)
+            if item is not None:
+                item.setText(name)
+        self.table.blockSignals(False)
 
     def _kind_box(self, row: int) -> QComboBox:
         box = self.table.cellWidget(row, self.COL_KIND)

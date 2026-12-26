@@ -30,7 +30,7 @@ from hds.gui.command_search import CommandSearch
 from hds.gui.commands import split_id
 from hds.gui.config_dialog import ConfigDialog
 from hds.gui.device_window import DeviceWindow
-from hds.gui.dialogs import Dialog, TextDialog, about_text, document_view
+from hds.gui.dialogs import Dialog, ReportDialog, TextDialog, about_text, document_view
 from hds.gui.edit_commands import EditCommands
 from hds.gui.edit_dialogs import FIND_DIAGRAM, FIND_HARNESS, FIND_NO_DIAGRAM, FindDialog
 from hds.gui.export_dialog import ExportDialog
@@ -49,7 +49,7 @@ from hds.yaml_writer import rename_reqs
 
 
 class DialogCommands(EditCommands):
-    def show_check(self) -> CheckDialog | TextDialog:
+    def show_check(self) -> CheckDialog | ReportDialog:
         """Check (Ctrl+R): the rules of the harness, or the check of the block diagram while the
         System tab shows it."""
         if (editor := self.diagram_editor()) is not None:
@@ -544,6 +544,26 @@ class DialogCommands(EditCommands):
         self._library_read = (key, lib)
         return lib
 
+    def library_project(self) -> Path | None:
+        """The project whose library a library window can set (WALK-04): that of the open
+        harness, else the folder of the block diagram on the System tab."""
+        return self.project_folder() or self.system.folder
+
+    def _library_written(self, config: object) -> None:
+        """A library window made its folder the library of the project: `library.json` of the
+        config folder `config` names it. With no config folder in use, the rules take `config`
+        when it is that of the project (as they would at the next open); the System tab and the
+        start card read the library again."""
+        folder = Path(str(config))
+        project = self.library_project()
+        if self.config_dir is None and project is not None and folder == project / "config":
+            self.set_config_dir(folder)
+        self._config_written(folder)
+        editor = self.system.editor
+        if editor is not None:
+            editor.library_changed()
+            editor.properties.fill()
+
     def _library_folder_changed(self) -> None:
         dialog = self.dialogs.get("add_connector")
         if isinstance(dialog, AddConnectorDialog):
@@ -552,9 +572,10 @@ class DialogCommands(EditCommands):
     def show_library(self) -> LibraryWindow:
         def make() -> LibraryWindow:
             d = LibraryWindow(
-                self.store, lambda: self.config_dir, self, project_folder=self.project_folder
+                self.store, lambda: self.config_dir, self, project_folder=self.library_project
             )
             d.device_requested.connect(self.show_device)
+            d.library_written.connect(self._library_written)
             d.folder.edit.textChanged.connect(self._library_folder_changed)
             self._main_keys(d, ("save", "go_to"))  # Ctrl+F there goes to the library search
             return d
@@ -572,9 +593,14 @@ class DialogCommands(EditCommands):
         return dialog
 
     def show_devices(self) -> DeviceWindow:
-        dialog = self._dialog(
-            "devices", lambda: DeviceWindow(self.store, lambda: self.config_dir, self)
-        )
+        def make() -> DeviceWindow:
+            d = DeviceWindow(
+                self.store, lambda: self.config_dir, self, project_folder=self.library_project
+            )
+            d.library_written.connect(self._library_written)
+            return d
+
+        dialog = self._dialog("devices", make)
         assert isinstance(dialog, DeviceWindow)
         return dialog
 

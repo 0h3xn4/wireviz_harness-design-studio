@@ -18,7 +18,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QStyle,
@@ -498,6 +499,62 @@ class TextDialog(Dialog):
             self.resize(self.width(), min(need, room))
 
 
+class ReportView(QPlainTextEdit):
+    """A long report as a read-only text field: a Tab stop whose lines a screen reader reads one
+    by one with the arrows, not static text that it reads in full as the text of the window
+    (A11Y-100). `text` and `setText` as a label has them."""
+
+    def __init__(self, name: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setReadOnly(True)
+        self.setAccessibleName(name)
+        self.setFrameShape(QFrame.Shape.StyledPanel)
+        metrics = self.fontMetrics()
+        self.setMinimumWidth(metrics.averageCharWidth() * 80)
+        self.setMinimumHeight(metrics.lineSpacing() * 12)
+
+    def text(self) -> str:
+        return self.toPlainText()
+
+    def setText(self, text: str) -> None:  # noqa: N802 (Qt name)
+        self.setPlainText(text)
+
+
+class ReportDialog(Dialog):
+    """A report that grows with the project (the Check of the System tab): its first line, the
+    summary, as the one line of the window that a screen reader says when the window opens; the
+    whole report in a read-only text field after a frameless box, which NVDA leaves out of the
+    text of the window. As one label, NVDA read all of it (1,900 characters for the flatsat)
+    before the first button (A11Y-100)."""
+
+    def __init__(
+        self,
+        title: str,
+        text: str,
+        parent: QWidget | None = None,
+        buttons: Sequence[QPushButton] = (),
+    ) -> None:
+        super().__init__(title, parent)
+        self.summary = note_label()
+        self.box.addWidget(self.summary)
+        gap = QWidget()  # empty and frameless: what follows is not window text (A11Y-93)
+        gap.setObjectName("report_gap")
+        self.box.addWidget(gap)
+        self.text = ReportView(S.REPORT_VIEW_NAME.format(title=title))
+        self.box.addWidget(self.text, 1)
+        close = QPushButton(S.CLOSE)
+        close.clicked.connect(self.close)
+        self.box.addLayout(_button_row(*buttons, close))  # `buttons`: before Close
+        close.setDefault(True)
+        self.close_button = close
+        self.set_report(text)
+
+    def set_report(self, text: str) -> None:
+        """Show the report `text`: its first line as the summary, all of it in the field."""
+        self.summary.setText(text.split("\n", 1)[0])
+        self.text.setText(text)
+
+
 def about_text() -> str:
     import hds
     import wireviz
@@ -505,10 +562,17 @@ def about_text() -> str:
     return S.ABOUT.format(version=hds.__version__, wireviz=wireviz.__version__)
 
 
-def config_line(folder: Path | None, kind: str | None, saved: bool = True) -> str:
+def config_line(
+    folder: Path | None, kind: str | None, saved: bool = True, harness: Path | None = None
+) -> str:
     """One line on what the rules use: the config folder and the kind of the harness. An
-    unsaved harness has no folder yet, so it has no config folder "next to" it (UX-CHECK-09)."""
+    unsaved harness has no folder yet, so it has no config folder "next to" it (UX-CHECK-09). A
+    folder `config` next to the harness file `harness` that the rules do not use (written after
+    the open) is named, with the way to use it: "no config folder next to the harness" right
+    after Write profile into it contradicted the file manager (WALK-05)."""
     none = S.NO_CONFIG_FOLDER if saved else S.NO_CONFIG_UNTITLED
+    if folder is None and harness is not None and (harness.parent / "config").is_dir():
+        none = S.CONFIG_NOT_IN_USE.format(folder=harness.parent / "config")
     return S.CONFIG_IN_USE.format(
         folder=folder if folder is not None else none, kind=kind or S.KIND_NOT_SET
     )
@@ -674,6 +738,8 @@ def _check_size(dialog: QWidget) -> tuple[int, int]:
 class _FolderRow(QWidget):
     """A folder field with a "Choose…" button."""
 
+    chosen = Signal(Path)  # a folder chosen with the button (not typed)
+
     def __init__(self, title: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.title = title
@@ -695,6 +761,7 @@ class _FolderRow(QWidget):
         folder = QFileDialog.getExistingDirectory(self, self.title, self.edit.text())
         if folder:
             self.edit.setText(folder)
+            self.chosen.emit(Path(folder))
 
     def folder(self) -> Path | None:
         text = self.edit.text().strip()

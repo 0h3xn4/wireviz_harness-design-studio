@@ -44,6 +44,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import field_help, name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label, place_new
+from hds.gui.library_offer import ask_use_library, offer_library
 from hds.gui.library_users import ProjectUpdateDialog, open_docs, users_text
 from hds.gui.theme import mark
 from hds.library import (
@@ -127,6 +128,7 @@ class LibraryWindow(Dialog):
 
     added = Signal(str)  # the name of the new connector or cable
     device_requested = Signal(str, str)  # the library folder and the name of a device
+    library_written = Signal(Path)  # the config folder whose library.json names the library
 
     def __init__(
         self,
@@ -200,12 +202,30 @@ class LibraryWindow(Dialog):
         row.insertWidget(2, self.quantity)
         self.box.addLayout(row)
         self.folder.edit.textChanged.connect(self.refresh)
+        self.folder.chosen.connect(self.offer_library)
         self.search.textChanged.connect(self.fill)
         self.entries.currentItemChanged.connect(self._show_preview)
         # double-click or Enter on an entry adds it, as "Add to harness" (UX-FILES-08)
         self.entries.itemActivated.connect(lambda *_: self.add_selected())
         store.selection_changed.connect(self._update_buttons)
         self._update_buttons()
+
+    # ---- the library of the project (WALK-04) ------------------------------------------------
+    def offer_library(self, folder: Path) -> Path | None:
+        """A library folder chosen with Choose…: one question whether the project uses it, then
+        `library.folder` in its `library.json` (`hds.gui.library_offer`). Returns the config
+        folder written (None: nothing written)."""
+        text, written = offer_library(
+            self, folder, self.config_folder(), self.project_folder(), self.ask_use_library
+        )
+        if text:  # after the device count of the folder
+            self.outcome.setText(f"{self.outcome.text()} {text}".strip())
+        if written is not None:
+            self.library_written.emit(written)
+        return written
+
+    def ask_use_library(self, text: str) -> bool:
+        return ask_use_library(self, text)
 
     # ---- the library ------------------------------------------------------------------------
     def present(self) -> None:

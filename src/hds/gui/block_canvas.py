@@ -64,7 +64,7 @@ The canvas holds no diagram of its own: it shows the diagram that the window giv
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
 from PySide6.QtGui import (
     QContextMenuEvent,
     QFocusEvent,
@@ -78,6 +78,7 @@ from PySide6.QtWidgets import QGraphicsPathItem
 
 from hds import block_edit
 from hds.block_outputs import BLOCK_H, BLOCK_W
+from hds.gui import strings as S
 from hds.gui.block_canvas_items import BEND_SIZE, DRAG_START, _select, _target, kind_of, name_of
 from hds.gui.block_canvas_view import BlockCanvasView
 
@@ -299,8 +300,20 @@ class BlockCanvas(BlockCanvasView):
         self.nudge_ended.emit()  # the focus away (a field, a menu, another window): run over
         super().focusOutEvent(event)
 
+    def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.ShortcutOverride and isinstance(event, QKeyEvent):
+            if self.held_text(event):  # to keyPressEvent, not to a command such as B (WALK-03)
+                event.accept()
+                return True
+        return super().event(event)
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
         self._fit_on_show = False  # the person works on the view: its zoom stays
+        if self.held_text(event):
+            self.guard_typing()  # the rest of the name is held too
+            self.message.emit(S.BLK_TYPED_NOT_LINKED)
+            event.accept()
+            return
         if self._nudge_key(event):
             event.accept()
             return
