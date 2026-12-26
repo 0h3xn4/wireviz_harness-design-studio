@@ -776,36 +776,38 @@ def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: A
 # export --project and the count of the values to fill in in the head of the System tab. They run
 # on a copy of the big project in a local Git repository (`reworked_project`): tagged `v1` with
 # the plans of 20 harnesses filled in, then a commit that reworks 10 of them. The baselines are the
-# times of the first run of the CI job `performance` with these steps (ubuntu-24.04); the limits are
-# about twice these, with at least 1 s, as above.
+# times of the first run of the CI job `performance` with these steps (ubuntu-24.04, PR 825, on a
+# Xeon Platinum 8573C that took 1.21 times the fixed work of the usual runner), divided by 1.21, so
+# that they are times of the usual runner as the baselines above; the limits are about twice these,
+# with at least 1 s, as above.
 CHANGES_BASELINE = {
-    "drc --to-fill-in": 31.8,
-    "project report": 67.4,
-    "plan --retest --project": 5.3,
-    "diff --project": 21.6,
+    "drc --to-fill-in": 34.7,
+    "project report": 69.6,
+    "plan --retest --project": 5.2,
+    "diff --project": 11.0,
     "parts used": 6.7,
-    "blocks list --export": 7.4,
-    "rename-signal --dry-run": 4.6,
-    "rename-signal": 6.4,
-    "export --project": 177.4,
-    "head count": 17.5,
-    "head count tick": 0.4,
-    "go to (open)": 3.2,
+    "blocks list --export": 7.7,
+    "rename-signal --dry-run": 5.6,
+    "rename-signal": 6.9,
+    "export --project": 182.7,
+    "head count": 20.4,
+    "head count tick": 0.24,
+    "go to (open)": 3.7,
     "go to (type)": 0.12,
 }
 CHANGES_LIMITS = {
-    "drc --to-fill-in": 64.0,
-    "project report": 135.0,
-    "plan --retest --project": 11.0,
-    "diff --project": 43.0,
-    "parts used": 13.0,
-    "blocks list --export": 15.0,
-    "rename-signal --dry-run": 9.2,
-    "rename-signal": 13.0,
-    "export --project": 355.0,
-    "head count": 35.0,
+    "drc --to-fill-in": 69.0,
+    "project report": 139.0,
+    "plan --retest --project": 10.4,
+    "diff --project": 24.0,
+    "parts used": 13.4,
+    "blocks list --export": 15.4,
+    "rename-signal --dry-run": 11.2,
+    "rename-signal": 13.8,
+    "export --project": 365.0,
+    "head count": 41.0,
     "head count tick": 1.0,
-    "go to (open)": 6.4,
+    "go to (open)": 7.4,
     "go to (type)": 1.0,
 }
 # the steps of R190 together take longer than one test of REQ-PERF-01; with the allowance of the
