@@ -270,6 +270,7 @@ class DialogCommands(EditCommands):
             self.show_message(S.GO_TO_IS_OPEN.format(name=path.name))
         if items:
             return self.show_items(items)
+        self.store.select([])  # a row with no item: no item of a harness before (CHKG-13)
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.setFocus()
         return True

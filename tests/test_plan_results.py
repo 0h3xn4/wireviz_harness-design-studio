@@ -122,10 +122,9 @@ def test_a_plan_whose_tests_changed_is_not_counted(folder: Path) -> None:
     got = plan_results(load_harness(folder / "W001.yml"), folder)
     assert got.state == CHANGED
     # the counts of the retest list (R168): the signal of one net changed, so its continuity
-    # test and its isolation test are changed
-    assert (
-        got.text()
-        == "plan changed since export: 0 new, 2 changed, 0 gone tests; see the retest list"
+    # test and its isolation test are renamed, the same pins (CHKG-03)
+    assert got.text() == (
+        "plan changed since export: 0 new, 0 changed, 2 renamed, 0 gone tests; see the retest list"
     )
     assert (got.written, got.total) == (1, 4)
     assert "W001.ods" in got.note and "1 of 4 results written for the old tests" in got.note

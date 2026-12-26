@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.a11y import field_help
+from hds.gui.a11y import field_help, tab_readable
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
 from hds.gui.theme import mark
@@ -53,10 +53,17 @@ class ProjectDiffDialog(Dialog):
         self.written: Path | None = None
         self._filled_for: Path | None = None
         self._tags_for: Path | None = None
-        self.box.addWidget(note_label(S.PDIFF_TEXT))
-        form = QFormLayout()
+        self.box.addWidget(note_label(S.PDIFF_TEXT))  # one sentence; the rest is on List changes
+        # the fields in a box of their own (no frame): NVDA reads every line of a dialog that is
+        # no field label as its dialog text, again on some Tab moves, but leaves out a line right
+        # after such a box, so the outcome is not read again and again (A11Y-91, as A11YWIN-09);
+        # it is a Tab stop of its own instead
+        fields = QWidget()
+        form = QFormLayout(fields)
+        form.setContentsMargins(0, 0, 0, 0)
         self.folder = _FolderRow(S.PDIFF_FOLDER)
         self.folder.edit.editingFinished.connect(self.fill_tags)
+        self.folder.edit.textChanged.connect(lambda _text: self._target_changed())
         form.addRow(S.PDIFF_FOLDER, self.folder)
         self.rev = QComboBox()
         self.rev.setEditable(True)
@@ -67,13 +74,14 @@ class ProjectDiffDialog(Dialog):
         if line is not None:
             line.setPlaceholderText(S.PDIFF_REV_HELP)
             line.returnPressed.connect(lambda: self.list_changes())  # Enter lists
+        self.rev.editTextChanged.connect(lambda _text: self._target_changed())
         form.addRow(S.PDIFF_REV, self.rev)
-        self.box.addLayout(form)
+        self.box.addWidget(fields)
+        self.outcome = tab_readable(note_label())
+        self.box.addWidget(self.outcome)
         self.unsaved = note_label()
         self.unsaved.setVisible(False)
         self.box.addWidget(self.unsaved)
-        self.outcome = note_label()
-        self.box.addWidget(self.outcome)
         self.summary = QPlainTextEdit()
         self.summary.setReadOnly(True)
         self.summary.setAccessibleName(S.PDIFF_SUMMARY)
@@ -82,8 +90,14 @@ class ProjectDiffDialog(Dialog):
         self.summary.setMinimumWidth(metrics.averageCharWidth() * LIST_CHARS)
         self.summary.setFixedHeight(metrics.lineSpacing() * LIST_LINES)
         self.summary.setVisible(False)
+        # an empty frameless box right before the list: NVDA left the list out of the dialog
+        # text it reads again when Tab wraps to the folder only after such a box (A11Y-93)
+        gap = QWidget()
+        gap.setObjectName("pdiff_list_gap")
+        self.box.addWidget(gap)
         self.box.addWidget(self.summary)
         self.list_button = QPushButton(S.PDIFF_LIST)
+        field_help(self.list_button, S.PDIFF_LIST_HELP)
         mark(self.list_button, "primary")
         self.list_button.clicked.connect(lambda _checked=False: self.list_changes())
         self.export_button = QPushButton(S.PDIFF_EXPORT)
@@ -189,6 +203,20 @@ class ProjectDiffDialog(Dialog):
             line = S.PDIFF_NONE.format(folder=folder.resolve().name, rev=rev)
         self._show(line, found.text().splitlines()[1:])
         return found
+
+    def _target_changed(self) -> None:
+        """The folder or the revision typed differs from those of the list: the list is no
+        longer the one to export, so Export… is greyed until it is made again (CHKG-10)."""
+        found = self.found
+        if found is None:
+            return
+        folder = self.folder.folder()
+        same_folder = folder is not None and folder.resolve() == found.folder.resolve()
+        if same_folder and self.rev.currentText().strip() == found.rev:
+            return
+        self.found = None
+        self.written = None
+        self._show(S.PDIFF_RELIST, self.summary.toPlainText().splitlines())
 
     def ask_path(self) -> Path | None:
         """Where to export: a file dialog that starts with `<folder>-changes-since-<rev>.ods` in

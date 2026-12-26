@@ -18,7 +18,14 @@ or none, each with its `.bak`), then the open harness changes in the Workbench i
 Human factors: one harness of a chain missed, or a case twin (`Vbat`) taken by a
 search-and-replace, leaves a chain with two names, and the bench probes the wrong pin list. The
 list first, the twins shown and not changed, and a stop at a name clash keep one name per
-signal."""
+signal. A new name that is already a signal of another harness is named in the outcome and the
+list (CHKG-01). Ctrl+Z takes back only the open harness: the outcome and the undo step say so,
+and how to take the whole rename back (CHKG-02).
+
+Screen readers (A11Y-90, A11Y-92): the intro is one sentence, the rest is on the fields. The
+folder line, the outcome and the list each come right after a frameless box, so NVDA leaves
+them out of the dialog text it reads again on some Tab moves (P-W5); each is a Tab stop of its
+own, in the order of the screen."""
 
 from __future__ import annotations
 
@@ -31,6 +38,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -40,25 +48,49 @@ from hds.gui.a11y import field_help, tab_readable
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, _button_row, note_label
 from hds.gui.theme import mark
+from hds.ods import with_filled_plan
 from hds.signal_rename import RenameError, RenamePlan, apply_rename, plan_rename, write_rename
 
 PLACES_LINES = 14  # the height of the list, in lines; it scrolls past them
 PLACES_CHARS = 90  # its width, in characters
+NAMES_SHOWN = 4  # the other harnesses named in the undo step; then "…"
+
+
+def _box(*widgets: QWidget) -> QWidget:
+    """A frameless box around `widgets` (none: an empty gap): NVDA leaves out of the dialog
+    text the line right after such a box (P-W5, A11Y-90)."""
+    box = QWidget()
+    layout = QVBoxLayout(box)
+    layout.setContentsMargins(0, 0, 0, 0)
+    for w in widgets:
+        layout.addWidget(w)
+    return box
 
 
 def plan_lines(plan: RenamePlan) -> list[str]:
-    """The list of the window: per harness its places, then the case twins, what else names the
-    signal, and the harnesses that cannot be read."""
+    """The list of the window: per harness its places, then the case twins, the harnesses with a
+    filled-in plan (CHKG-03), what else names the signal, and the harnesses that cannot be
+    read."""
     lines: list[str] = []
     for change in plan.changes:
         head = S.SIGREN_HARNESS if change.writable else S.SIGREN_HARNESS_LEFT
+        if change.writable and not change.in_place:
+            head = S.SIGREN_HARNESS_LAYOUT
         lines.append(head.format(name=change.harness))
         lines += [f"    {p.change(plan.new)}" for p in change.places]
         if change.refused:
             lines.append(f"    {change.refused}")
-    if plan.twins:
-        lines.append(S.SIGREN_TWINS)
-        lines += [f"    {p.full()}" for p in plan.twins]
+    for title, places in (
+        (S.SIGREN_JOINED, plan.joined),
+        (S.SIGREN_TWINS_BESIDE, plan.twins_beside()),
+        (S.SIGREN_TWINS, plan.twins_apart()),
+    ):
+        if places:
+            lines.append(title)
+            lines += [f"    {p.full()}" for p in places]
+    planned = with_filled_plan(plan.folder, [c.path.stem for c in plan.changes])
+    if planned:  # their retest lists these tests as renamed, not to repeat (CHKG-03)
+        lines.append(S.SIGREN_PLANS.format(names=", ".join(planned)))
     if plan.also:
         lines.append(S.SIGREN_ALSO)
         lines += [f"    {line}" for line in plan.also]
@@ -85,10 +117,12 @@ class SignalRenameDialog(Dialog):
         self.folder = folder
         self.save = save or store.save
         self.plan: RenamePlan | None = None
-        self.box.addWidget(note_label(S.SIGREN_TEXT))
-        self.folder_label = tab_readable(note_label())
+        self.box.addWidget(_box(note_label(S.SIGREN_TEXT)))  # one sentence (A11Y-90)
+        self.folder_label = tab_readable(note_label())  # after a box: not read again (A11Y-90)
         self.box.addWidget(self.folder_label)
-        form = QFormLayout()
+        fields = QWidget()  # the outcome comes right after this box (A11Y-90)
+        form = QFormLayout(fields)
+        form.setContentsMargins(0, 0, 0, 0)
         self.old = QLineEdit()
         self.old.setAccessibleName(S.SIGREN_OLD)
         field_help(self.old, S.SIGREN_OLD_HELP)
@@ -101,9 +135,10 @@ class SignalRenameDialog(Dialog):
             edit.returnPressed.connect(self.list_places)
             edit.textEdited.connect(lambda _text: self._names_changed())
             form.addRow(label, edit)
-        self.box.addLayout(form)
+        self.box.addWidget(fields)
         self.outcome = tab_readable(note_label())
         self.box.addWidget(self.outcome)
+        self.box.addWidget(_box())  # the list comes right after a box (A11Y-90)
         self.places = QPlainTextEdit()
         self.places.setReadOnly(True)
         self.places.setAccessibleName(S.SIGREN_PLACES)
@@ -124,6 +159,7 @@ class SignalRenameDialog(Dialog):
         close.setAutoDefault(False)
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(self.list_button, self.rename_button, close))
+        self.setTabOrder(self.folder_label, self.old)  # the folder first, as on screen (A11Y-92)
         self._show(S.SIGREN_TYPE)
 
     # ---- the window -----------------------------------------------------------------------
@@ -188,7 +224,9 @@ class SignalRenameDialog(Dialog):
         line = (
             S.SIGREN_BLOCKED.format(summary=plan.summary(), why=why)
             if why
-            else S.SIGREN_READY.format(summary=plan.summary())
+            else S.SIGREN_READY.format(
+                summary=plan.summary(), folder=plan.folder.name or plan.folder
+            )
         )
         self._show(line, plan_lines(plan))
         return plan
@@ -223,14 +261,19 @@ class SignalRenameDialog(Dialog):
         messages: list[str] = []
         if name is not None and any(c.harness == name for c in plan.changes):
             was_saved = self.store.is_saved
-            text = S.SIGREN_UNDO.format(old=plan.old, new=plan.new)
+            others = sorted(done)
+            names = ", ".join(others[:NAMES_SHOWN]) + (", …" if len(others) > NAMES_SHOWN else "")
+            have = "has" if len(others) == 1 else "have"
+            words = {"name": name, "old": plan.old, "new": plan.new, "others": names, "have": have}
+            text = (S.SIGREN_UNDO_ONLY if others else S.SIGREN_UNDO).format(**words)
             if self.store.apply(text, lambda d: apply_rename(d, plan.old, plan.new)) is not None:
                 done.append(name)
                 if was_saved:
                     self.save()
-                    messages.append(S.SIGREN_OPEN_SAVED.format(name=name))
+                    said = S.SIGREN_OPEN_SAVED_ONLY if others else S.SIGREN_OPEN_SAVED
                 else:
-                    messages.append(S.SIGREN_OPEN_UNSAVED.format(name=name))
+                    said = S.SIGREN_OPEN_UNSAVED_ONLY if others else S.SIGREN_OPEN_UNSAVED
+                messages.append(said.format(**words))
         names = ", ".join(sorted(done))
         messages.insert(0, S.SIGREN_DONE.format(old=plan.old, new=plan.new, names=names))
         self.plan = None
