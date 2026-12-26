@@ -12,7 +12,7 @@ fails=0
 say() { printf '\n=== %s\n' "$*"; }
 ok() { echo "R201-OK: $*"; }
 bad() { echo "R201-FINDING: $*"; echo "::warning::$*"; fails=$((fails + 1)); }
-as_user() { sudo -u "$U" -H env XDG_RUNTIME_DIR=/tmp/xdg-$U QT_QPA_PLATFORM=offscreen bash -lc "$*"; }
+as_user() { sudo -u "$U" env -i HOME="$H" USER="$U" LOGNAME="$U" SHELL=/bin/bash LANG=C.UTF-8 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin XDG_RUNTIME_DIR=/tmp/xdg-$U QT_QPA_PLATFORM=offscreen bash -lc "$*"; }
 ini=$H/.config/harness-design-studio/Workbench.ini
 
 sudo useradd -m -s /bin/bash "$U"

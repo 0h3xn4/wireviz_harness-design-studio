@@ -70,6 +70,8 @@ jobs:
           - { os: windows-2022, scenario: mix }
           - { os: windows-2025, scenario: wizard }
           - { os: windows-2022, scenario: back }
+          - { os: windows-2022, scenario: dirty }
+          - { os: windows-2025, scenario: dirtywizard }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:

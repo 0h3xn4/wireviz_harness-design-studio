@@ -24,8 +24,8 @@ function Setup($exe, [string[]]$extra, $tag) {
   $t = Get-Date
   $p = Start-Process -FilePath $exe -ArgumentList $a -Wait -PassThru
   Write-Host ("setup {0} {1}: exit {2} in {3:n0} s" -f $tag, ($extra -join ' '), $p.ExitCode, ((Get-Date) - $t).TotalSeconds)
-  Select-String -Path $log -Pattern 'Install mode|Dest|Previous|InstallDelete|Deleting|Restart|close|Closing|in use|Error|Failed|elevat|admin|Using' |
-    Select-Object -First 40 | ForEach-Object { Write-Host ("  log: " + $_.Line) }
+  Select-String -Path $log -Pattern 'install mode:|Install mode root|RestartManager|Shutting|Restart|reboot|in use|Error|Failed|Will append|new uninstall log|Deleting dir|Uninstall' |
+    Select-Object -First 25 | ForEach-Object { Write-Host ("  log: " + $_.Line) }
   return $p.ExitCode
 }
 
@@ -173,44 +173,79 @@ function Shot($name) {
 $UIA = [System.Windows.Automation.AutomationElement]
 $TS = [System.Windows.Automation.TreeScope]
 $TrueCond = [System.Windows.Automation.Condition]::TrueCondition
-function SetupWindows {
-  $UIA::RootElement.FindAll($TS::Children, $TrueCond) | Where-Object { $_.Current.Name -match 'Setup|Install Mode|Harness Design Studio' -and $_.Current.ClassName -match '^T' }
+function TopWindows([int[]]$pids) {
+  $UIA::RootElement.FindAll($TS::Children, $TrueCond) | Where-Object { $pids -contains $_.Current.ProcessId }
 }
+function SetupPids { @(Get-Process | Where-Object { $_.ProcessName -like '*setup*' -or $_.ProcessName -like 'unins*' -or $_.ProcessName -like '_iu*' } | ForEach-Object { $_.Id }) }
 function Dump($w) {
-  "window: '$($w.Current.Name)' class $($w.Current.ClassName)"
+  "window: '$($w.Current.Name)' class $($w.Current.ClassName) pid $($w.Current.ProcessId)"
   $w.FindAll($TS::Descendants, $TrueCond) | ForEach-Object {
     $c = $_.Current
     if ($c.Name -and -not $c.IsOffscreen) { "  [$($c.ControlType.ProgrammaticName -replace 'ControlType.','')] $($c.Name)" }
   } | Select-Object -First 40
 }
-function Press($w, [string[]]$names) {
-  $all = $w.FindAll($TS::Descendants, $TrueCond)
-  foreach ($n in $names) {
-    foreach ($e in $all) {
-      $c = $e.Current
-      if ($c.Name -like $n -and $c.IsEnabled -and -not $c.IsOffscreen) {
-        $pat = $null
-        if ($e.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pat)) { $pat.Select(); "  selected: $($c.Name)"; continue }
-        if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pat)) { $pat.Invoke(); "  pressed: $($c.Name)"; return }
-      }
-    }
-  }
+$Wsh = New-Object -ComObject WScript.Shell
+function Keys($w, $keys) {
+  $null = $Wsh.AppActivate([int]$w.Current.ProcessId); Start-Sleep -Milliseconds 400
+  try { $w.SetFocus() } catch {}
+  $Wsh.SendKeys($keys); "  keys: $keys"
 }
-function Wizard($exe, $tag) {
+function Wizard($exe, $tag, [int[]]$watch) {
   Say "the setup wizard of $tag, page by page"
   $p = Start-Process -FilePath $exe -ArgumentList "/LOG=$env:RUNNER_TEMP\wizard-$tag.log" -PassThru
-  for ($i = 1; $i -le 16; $i++) {
-    Start-Sleep -Seconds 4
-    $ws = @(SetupWindows)
-    if (-not $ws) { if ($p.HasExited) { "setup ended, exit $($p.ExitCode)"; break } else { "no setup window yet"; continue } }
-    $w = $ws[0]
-    Write-Host "--- page $i"
+  $seen = ''
+  for ($i = 1; $i -le 30; $i++) {
+    Start-Sleep -Seconds 3
+    $sp = SetupPids
+    if (-not $sp -and $p.HasExited) { "setup ended, exit $($p.ExitCode)"; break }
+    $ws = @(TopWindows ($sp + $watch))
+    if (-not $ws) { continue }
+    $text = ($ws | ForEach-Object { Dump $_ }) -join "`n"
+    if ($text -eq $seen) { $stuck++; if ($stuck -lt 3) { continue } } else { $stuck = 0 }
+    $seen = $text
+    Write-Host "--- step $i"
     Shot "wizard-$tag-$i"
-    Dump $w
-    Press $w @('I accept the agreement', 'Install for me only*', 'Next', 'Install', 'Finish', 'OK', 'Yes')
+    Write-Host $text
+    $setupWin = @($ws | Where-Object { $sp -contains $_.Current.ProcessId })
+    if (-not $setupWin) { "  (no setup window: waiting)"; continue }
+    $w = $setupWin[0]
+    if ($text -like '*I accept the agreement*') { Keys $w '%a'; Start-Sleep 1 }
+    Keys $w '{ENTER}'
   }
-  if (-not $p.HasExited) { "setup still running after the walk: stopped"; Stop-Process -Id $p.Id -Force; Get-Process setup*, *.tmp -ErrorAction SilentlyContinue | Stop-Process -Force }
-  Select-String -Path "$env:RUNNER_TEMP\wizard-$tag.log" -Pattern 'Install mode|Dest|Previous|Restart|close|in use|Error|Failed|elevat|Using' | Select-Object -First 30 | ForEach-Object { "  log: " + $_.Line }
+  if (-not $p.HasExited) { "setup still running after the walk: stopped"; Stop-Process -Id $p.Id -Force; Get-Process | Where-Object { $_.ProcessName -like '*setup*' } | Stop-Process -Force }
+  Select-String -Path "$env:RUNNER_TEMP\wizard-$tag.log" -Pattern 'install mode:|RestartManager|Shutting|Restart|reboot|in use|Error|Failed|Will append' | Select-Object -First 30 | ForEach-Object { "  log: " + $_.Line }
+}
+
+function StartDirty($app) {
+  Say "a Workbench with an edit that is not saved, holding a file of the $VOld install"
+  $env:QT_QPA_PLATFORM = $null
+  python -m pip install --quiet -c (Join-Path $Src 'packaging\constraints.txt') -e "$Src[gui]" 2>&1 | Select-Object -Last 3
+  $dll = Join-Path $app 'graphviz\bin\cdt.dll'
+  $script:H0 = (Get-FileHash (Join-Path $Work 'power_lead.yml')).Hash
+  $marker = Join-Path $env:RUNNER_TEMP 'dirty.pid'; $plog = Join-Path $env:RUNNER_TEMP 'dirty.log'
+  Remove-Item $marker -ErrorAction SilentlyContinue
+  $env:Path = (Join-Path $app 'graphviz\bin') + ';' + $env:Path
+  $proc = Start-Process -FilePath python -ArgumentList "`"$Src\.github\r201\dirty_probe.py`"", "`"$Work\power_lead.yml`"", "`"$plog`"", "`"$marker`"", "`"$dll`"" -PassThru -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'dirty.err')
+  for ($i = 0; $i -lt 60 -and -not (Test-Path $marker); $i++) { Start-Sleep 2 }
+  if (-not (Test-Path $marker)) { Get-Content $plog -ErrorAction SilentlyContinue; Get-Content (Join-Path $env:RUNNER_TEMP 'dirty.err') | Select-Object -Last 30; Bad "the probe Workbench did not start"; return $null }
+  Start-Sleep 2
+  Get-Content $plog
+  Shot "dirty-before"
+  return $proc
+}
+function AfterDirty($proc, $app, $tag) {
+  Start-Sleep 10
+  Say "what happened to the Workbench with the edit that was not saved ($tag)"
+  Get-Content (Join-Path $env:RUNNER_TEMP 'dirty.log')
+  if ($proc.HasExited) { Write-Host "the Workbench process ended, exit $($proc.ExitCode)" } else { Write-Host "the Workbench process still runs"; Shot "dirty-after-$tag"; (TopWindows @($proc.Id)) | ForEach-Object { Dump $_ } }
+  $auto = Join-Path $Work 'power_lead.yml.autosave'
+  if (Test-Path $auto) { Write-Host "autosave copy next to the file: yes ($((Get-Item $auto).Length) bytes)" } else { Write-Host "autosave copy next to the file: no" }
+  if ((Get-FileHash (Join-Path $Work 'power_lead.yml')).Hash -ne $script:H0) { Write-Host "the harness file holds the edit (saved)" } else { Write-Host "the harness file does not hold the edit" }
+  $e = @(Entries); Write-Host "uninstall entry version: $(($e | ForEach-Object { $_.Version }) -join ', ')"
+  CheckFolder $app
+  $v = (& (Join-Path $app 'bin\harness-design-studio.cmd') --version 2>&1) | Select-Object -Last 1
+  Write-Host "installed command: $v"
+  if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
 }
 
 # ---- the scenarios ---------------------------------------------------------------------------------
@@ -242,8 +277,8 @@ switch ($Scenario) {
     State "$VNew over it (no mode given)"
     $e = @(Entries)
     if ($e.Count -ne 1) { Bad "$VOld for all users, then the $VNew setup with no mode: $($e.Count) installs ($(($e | ForEach-Object { "$($_.Hive) $($_.Version) $($_.Location)" }) -join '; '))" } else { Ok "one install, $($e[0].Hive) $($e[0].Version) at $($e[0].Location)" }
-    $new = ($e | Where-Object { $_.Version -eq $VNew } | Select-Object -First 1)
-    if ($new -and $new.Location.TrimEnd('\') -eq $app) { CheckFolder $app; After $app; Uninstall $app } else { After $app; $v = NewTerminal }
+    $ne = ($e | Where-Object { $_.Version -eq $VNew } | Select-Object -First 1)
+    if ($ne -and $ne.Location.TrimEnd('\') -eq $app) { CheckFolder $app; After $app; Uninstall $app } else { After $app; $v = NewTerminal }
   }
   'customdir' {
     $app = 'C:\Tools\HDS'
@@ -291,18 +326,37 @@ switch ($Scenario) {
     $app = (Entries)[0].Location.TrimEnd('\')
     $g = Start-Process -FilePath (Join-Path $app 'harness-design-studio-gui.exe') -ArgumentList "`"$(Join-Path $Work 'power_lead.yml')`"" -PassThru
     Start-Sleep 20
-    Wizard $SetupNew 'over-running'
+    Wizard $SetupNew 'over-running' @($g.Id)
     if ($g.HasExited) { Write-Host "the $VOld Workbench was closed (exit $($g.ExitCode))" } else { Write-Host "the $VOld Workbench still runs"; Stop-Process -Id $g.Id -Force }
     State 'after the wizard'
     Say 'the uninstall wizard'
     $u = Start-Process -FilePath (Join-Path $app 'unins000.exe') -PassThru
     for ($i = 1; $i -le 5; $i++) {
       Start-Sleep 4
-      $ws = @($UIA::RootElement.FindAll($TS::Children, $TrueCond) | Where-Object { $_.Current.Name -match 'Uninstall|Harness' })
+      $ws = @(TopWindows (SetupPids))
       if (-not $ws) { if ($u.HasExited) { break } else { continue } }
-      Shot "uninstall-$i"; Dump $ws[0]; Press $ws[0] @('Yes', 'OK')
+      Shot "uninstall-$i"; Dump $ws[0]; Keys $ws[0] '{ENTER}'
     }
     State 'after the uninstall wizard'
+  }
+  'dirty' {
+    Setup $SetupOld @('/CURRENTUSER') 'old' | Out-Null
+    $app = (Entries)[0].Location.TrimEnd('\')
+    $proc = StartDirty $app
+    if ($proc) {
+      $rc = Setup $SetupNew @() 'new'
+      if ($rc -ne 0) { Write-Host "the silent setup ended with exit code $rc" }
+      AfterDirty $proc $app 'silent'
+    }
+  }
+  'dirtywizard' {
+    Setup $SetupOld @('/CURRENTUSER') 'old' | Out-Null
+    $app = (Entries)[0].Location.TrimEnd('\')
+    $proc = StartDirty $app
+    if ($proc) {
+      Wizard $SetupNew 'dirty' @($proc.Id)
+      AfterDirty $proc $app 'wizard'
+    }
   }
   'back' {
     Setup $SetupNew @('/CURRENTUSER') 'new' | Out-Null
