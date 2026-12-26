@@ -146,7 +146,7 @@ def write_profile(directory: Path, name: str, reviewed: bool = False) -> list[Pa
         path = directory / f"{fname}.json"
         data = _read_json(path)
         if path.is_file():  # a file that cannot be read is not changed (nothing is lost)
-            check_file(fname, data)
+            check_file(fname, data, reading=True)
         added = False
         sources = dict(data.get(SOURCES_KEY) or {})
         for s in settings:
@@ -358,7 +358,7 @@ def plan_edits(directory: Path, changes: Sequence[tuple[str, str | None]]) -> Co
             empty: dict[str, Any] = {} if name == "library" else {"placeholder": True}
             current = _json(path) if path.is_file() else empty
             try:
-                check_file(name, current)
+                check_file(name, current, reading=True)
             except ConfigError as exc:
                 raise ConfigError(f"{exc} Correct the file first.") from None
             data[name] = copy.deepcopy(current)
@@ -367,7 +367,9 @@ def plan_edits(directory: Path, changes: Sequence[tuple[str, str | None]]) -> Co
             shown = "null" if new is None else show(new)
             raise ConfigError(f"{name}.{key}: give {check.what}, not {shown}.{check.wrong(new)}")
         old = _put(data[name], key, new)
-        check_file(name, data[name])
+        # a misspelt release blocker is refused where it is typed, and only there: another
+        # key of plan.json can still be set (the file warns about it, review entry 1 of 6.38.0)
+        check_file(name, data[name], reading=key != "release_blockers")
         edits.append(ConfigEdit(name, key, old, new))
     return ConfigPlan(directory, edits, data)
 

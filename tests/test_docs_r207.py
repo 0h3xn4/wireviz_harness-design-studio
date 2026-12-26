@@ -104,15 +104,17 @@ def test_rename_signal_quotes_the_lines_of_its_background_run() -> None:
 
 
 def test_the_workbench_stopped_part_says_what_a_session_end_does() -> None:
-    """R-DOC-101 (INST-02, INST-03): If the Workbench stopped says that a sign-out, a restart
-    or a setup closes the Workbench without a question, with the work in the autosave copy and
-    the file unchanged, and that only a copy that cannot be written makes it ask."""
+    """R-DOC-101 (INST-02, INST-03, review list entry 4 of 6.38.0): If the Workbench stopped
+    says that a sign-out, a restart or a setup first puts the work into the autosave copy and
+    then asks as at every close, and that without an answer the file is unchanged and the copy
+    is offered."""
     stopped = _section(_text(GETTING_STARTED), "If the Workbench stopped")
     assert "the setup of a new version closes it" in stopped
-    assert "the Workbench asks nothing then" in stopped
-    assert "it does not change your file" in stopped
+    assert "first puts the unsaved changes into the autosave copy" in stopped
+    assert "asks as at every close" in stopped
+    assert "**Cancel** calls the sign-out off" in stopped
+    assert "your file is not changed" in stopped
     assert "*unsaved changes kept*" in stopped
-    assert "Only when no copy can be written" in stopped
 
 
 def test_the_screen_reader_part_says_the_counts_wait_for_a_pause() -> None:

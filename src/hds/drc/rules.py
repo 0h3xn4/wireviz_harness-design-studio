@@ -288,8 +288,7 @@ def _bom_numbers(ctx: Ctx, parts: dict[str, Part]) -> dict[str, list[str]]:
 
 def _unapproved_parts(ctx: Ctx, out: Out) -> None:
     used = _part_uses(ctx)
-    numbers = _mpn_uses(ctx)
-    if not used and not numbers:
+    if not used:
         out.skip("No connector, contact or wire names a part (sidecar part_id, contact_part)")
         return
     parts = ctx.parts(out)
@@ -304,9 +303,39 @@ def _unapproved_parts(ctx: Ctx, out: Out) -> None:
         problem = _approval_problem(f"Part {pid}", part, where)
         if problem is not None:
             out.hit(pid, problem)
-    _unapproved_numbers(out, parts, numbers)
     _part_number_differs(ctx, out, parts)
+
+
+def _unapproved_typed_numbers(ctx: Ctx, out: Out) -> None:
+    """`part-number-unapproved` (review list entry 3 of 6.38.0): the typed part numbers (WireViz
+    `mpn`) that no approved record of parts.json holds: of an item with no part ID (HF9-04),
+    and the BOM number of an item whose part ID names another number (CHK-A02). A warning
+    that blocks no release, unless the team lists the rule in `plan.json` `release_blockers`;
+    `part-unapproved` judges the parts named by their part ID and blocks, as in 6.37.0.
+    Without parts.json, or with no typed number to judge, the rule says nothing."""
+    numbers = _mpn_uses(ctx)
+    if not numbers and not _typed_beside_id(ctx):
+        return
+    parts = ctx.parts(out)
+    if parts is None:
+        return
+    _unapproved_numbers(out, parts, numbers)
     _unapproved_numbers(out, parts, _bom_numbers(ctx, parts), bom=True)
+
+
+def _typed_beside_id(ctx: Ctx) -> bool:
+    """True when a connector or wire has a sidecar part ID and a WireViz `mpn` too: its BOM
+    number may name another part (`_bom_numbers`)."""
+    harness = ctx.view.harness
+    for c in ctx.connectors.values():
+        mpn = getattr(harness.connectors.get(c.id), "mpn", None)
+        if c.meta.part_id and isinstance(mpn, str) and mpn.strip():
+            return True
+    for w in ctx.conductors():
+        cable = harness.cables.get(w.cable)
+        if w.meta.part_id and cable is not None and _wire_mpn(cable, w.wire):
+            return True
+    return False
 
 
 def _number_of(rec: object) -> str:
@@ -805,4 +834,9 @@ RULES: tuple[Rule, ...] = (
          "Approve the part in parts.json, or choose an approved part. When the part ID and the "
          "part number name two parts, replace the part again (Design > Parts of the project…) "
          "or correct the part ID.", _unapproved_parts),
+    Rule("part-number-unapproved", "warning", "Approved part numbers", (ESCC,),
+         "A part number typed without a part ID names a part that nobody may have approved.",
+         "Add the part to parts.json with its approval and pick it by its part ID (Design > "
+         "Parts of the project…), or correct the part number. The rule blocks a release only "
+         "when plan.json lists it in release_blockers.", _unapproved_typed_numbers),
 )  # fmt: skip

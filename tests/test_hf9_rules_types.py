@@ -38,6 +38,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FLATSAT = ROOT / "src" / "hds" / "examples" / "flatsat"
 SHARED = "box-connector-shared"
 UNAPPROVED = "part-unapproved"
+TYPED = "part-number-unapproved"  # the typed numbers, review list entry 3 of 6.38.0
 
 
 @pytest.fixture
@@ -136,22 +137,32 @@ def test_the_untick_names_its_effect_in_the_change_list(flatsat: Path) -> None:
 
 
 # ---- HF9-04 (D2): a typed part number that is in no record ------------------------------------
-def test_a_typed_part_number_in_no_record_is_unapproved_and_blocks_the_release(
+def test_a_typed_part_number_in_no_record_is_unapproved_and_blocks_no_release(
     flatsat: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Review list entry 3 of 6.38.0 (Burki: "no blocking, warning at best"): the typed number
+    is a warning of the rule part-number-unapproved, which blocks no release, unless the team
+    lists it in plan.json release_blockers. Fails before: it was part-unapproved, a blocker."""
     args = ["parts", "replace", "EX-DS09S-BS", "INV-DS09S-X", "--project", str(flatsat)]
     assert main([*args, "--manufacturer", "INVENT-CO"]) == 0
     out = capsys.readouterr().out
     assert "INV-DS09S-X is in no record of the parts list" in out
-    assert UNAPPROVED in out
+    assert TYPED in out and "blocks" not in out
     path = flatsat / "W102.yml"
     view = load_harness(path, config_dir=flatsat / "config")
     report = run_drc(view)
-    hits = [f for f in report.findings if f.rule_id == UNAPPROVED]
-    assert [f.target for f in hits] == ["INV-DS09S-X"]
+    assert not [f for f in report.findings if f.rule_id == UNAPPROVED]
+    hits = [f for f in report.findings if f.rule_id == TYPED]
+    assert [(f.target, f.severity) for f in hits] == [("INV-DS09S-X", "warning")]
     assert "ADCS_J1" in hits[0].message and "RW1_J1" in hits[0].message
     assert "parts.json" in hits[0].message
-    assert UNAPPROVED in [b.rule_id for b in release_check(view, report).blockers]
+    assert TYPED not in [b.rule_id for b in release_check(view, report).blockers]
+    # the team can make it a blocker again
+    assert main(["config", str(flatsat / "config"), "--set", "plan.release_blockers",
+                 f'["{TYPED}"]']) == 0  # fmt: skip
+    view = load_harness(path, config_dir=flatsat / "config")
+    report = run_drc(view)
+    assert TYPED in [b.rule_id for b in release_check(view, report).blockers]
     assert main(["drc", str(path), "--release"]) == 1
 
 
@@ -161,7 +172,7 @@ def test_a_typed_part_number_of_an_approved_record_passes(flatsat: Path) -> None
     view = load_harness(flatsat / "W102.yml", config_dir=flatsat / "config")
     assert view.meta.connector("ADCS_J1").part_id is None  # the item names no part ID now
     report = run_drc(view)
-    assert not [f for f in report.findings if f.rule_id == UNAPPROVED]
+    assert not [f for f in report.findings if f.rule_id in (UNAPPROVED, TYPED)]
 
 
 def test_the_plan_names_the_harnesses_where_the_number_is_unlisted(flatsat: Path) -> None:
@@ -174,7 +185,8 @@ def test_the_plan_names_the_harnesses_where_the_number_is_unlisted(flatsat: Path
 def test_the_shipped_flatsat_gains_no_finding() -> None:
     for name, view in load_views(FLATSAT):
         cfg = load_harness(FLATSAT / name, config_dir=FLATSAT / "config")
-        assert not [f for f in run_drc(cfg).findings if f.rule_id == UNAPPROVED], (name, view)
+        found = [f for f in run_drc(cfg).findings if f.rule_id in (UNAPPROVED, TYPED)]
+        assert not found, (name, view)
 
 
 # ---- HF9-07: a merge of two kinds that differ in the tick -------------------------------------

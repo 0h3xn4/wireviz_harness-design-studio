@@ -70,10 +70,12 @@ def test_a_waiver_of_the_mismatch_does_not_waive_the_bom_part(
         + "waivers:\n  - {rule_id: part-unapproved, target: OBC_J1, reason: typed wrong}\n",
         encoding="utf-8",
     )
-    code, out = _drc(w101, capsys)
-    assert code == 1  # still a release blocker
+    _code, out = _drc(w101, capsys)
     open_part, waived = out.split("Waived (a person accepted these warnings):")
-    assert "WARNING part-unapproved EX-RIB28-W: Part number EX-RIB28-W in the BOM" in open_part
+    # a rule of its own that blocks no release (review list entry 3 of 6.38.0)
+    assert (
+        "WARNING part-number-unapproved EX-RIB28-W: Part number EX-RIB28-W in the BOM" in open_part
+    )
     assert "part-unapproved OBC_J1: OBC_J1 names the part FS-DS09-F" in waived
 
 

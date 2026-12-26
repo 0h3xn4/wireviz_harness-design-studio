@@ -43,12 +43,13 @@ opens the file again (never at start-up: the window always starts empty). Work o
 without a file name goes into a copy in the settings folder (`hds.gui.untitled`); the start card
 offers a copy that a Workbench left behind (Restore or Delete copy), and the window stays empty
 until the person chooses. When the session ends (a Windows sign-out or restart, or a setup that
-closes the program through the Restart Manager), nobody can answer a question: the window writes
-the autosave copy at once and closes without asking (`session_end`, INST-02 and INST-03); the
-file itself is not written. When the session goes on after all (the sign-out was called off),
+closes the program through the Restart Manager), the window writes the autosave copy at once, as
+a safety net, and then asks as at every close (`session_end`, review list entry 4 of 6.38.0);
+only a session manager that allows no question gets no question (INST-02 and INST-03): the file
+itself is not written then. When the session goes on after all (the sign-out was called off),
 the first key or mouse press of the person makes the close ask again (CHKH-06). Typed text of
 the other windows (the tables of Edit device, a waiver reason, a Config value) has no copy: the
-start card of the next Workbench names those windows.
+start card of the next Workbench names those windows after a session end without a question.
 
 The block diagram of the project is drawn, changed and used on the System tab
 (`hds.gui.system_tab`, `hds.gui.block_editor`), in this window: there is no second window and no
@@ -213,7 +214,8 @@ class MainWindow(WindowActions):
         self.autosave_timer.timeout.connect(self.autosave_now)
         self.untitled = untitled.UntitledAutosave()  # the copy of work without a file name
         # INST-02: the session ends (a sign-out, a restart, the Restart Manager of a setup) and
-        # the copy of the unsaved work is written: the close asks nothing
+        # the questions were answered, or nobody can answer and the copy of the unsaved work is
+        # written: the close asks nothing
         self._session_copy = False
         self._session_watch = _SessionGoesOn(self, self._session_resumed)
 
@@ -598,43 +600,88 @@ class MainWindow(WindowActions):
             if self.harness_page.currentWidget() is self.start_card:
                 QTimer.singleShot(0, self, self.start_card.focus_first)
 
-    def session_end(self, _manager: QSessionManager | None = None) -> bool:
-        """INST-02, INST-03: Windows (a sign-out, a restart, the Restart Manager of a setup, also
-        of the setup wizard) or the desktop session ends the Workbench, and nobody can answer a
-        question: a box behind the setup waited for minutes, and a silent setup ended the program
-        while it asked. So the unsaved work goes into its autosave copy at once, and the close
-        that follows asks nothing. The person's file is not written. The start card says
-        "unsaved changes kept" on the row of the file, and opening the file offers the copy, as
-        after a crash; a harness without a file name (or whose folder takes no copy) gets the copy
-        of the settings folder, which the start card offers. A value still being typed in the
-        Inspector or a table goes into the copy too (into the document, not into a file). The
-        block diagram has no copy: it is written at each change, and a value typed in its
-        Properties is taken at the close, as at every close. True when the work is kept (or
-        there was none); False when no copy could be written, and the close then asks as
-        before."""
+    def session_end(self, manager: QSessionManager | None = None) -> bool:
+        """INST-02, INST-03, review list entry 4 of 6.38.0: Windows (a sign-out, a restart, the
+        Restart Manager of a setup, also of the setup wizard) or the desktop session ends the
+        Workbench. First the unsaved work goes into its autosave copy, as a safety net: Windows
+        can still end a program whose question nobody answers (a silent setup does after a
+        while). Then the Workbench asks as at every close (Save / Discard / Cancel, and the
+        typed text of the other windows), in front of the other windows. Save writes the file,
+        Discard drops the copy, Cancel calls the session end off (`manager.cancel()`). After an
+        answer the close that follows asks nothing more.
+
+        When the session manager allows no question (`allowsInteraction()` false, a desktop
+        session at its last step), nobody can answer: the copy holds the work and the close
+        asks nothing. The person's file is not written; the start card says "unsaved changes
+        kept" on the row of the file, and opening the file offers the copy, as after a crash; a
+        harness without a file name (or whose folder takes no copy) gets the copy of the
+        settings folder, which the start card offers. A value still being typed in the
+        Inspector or a table goes into the copy too. The block diagram has no copy: it is
+        written at each change. True when the work is kept, saved or discarded (or there was
+        none); False when the person chose Cancel, or when no copy could be written and nobody
+        can answer (the close then asks as before)."""
         with contextlib.suppress(Exception):  # a refused value: the copy holds the rest
             self.commit_edits()
         self.autosave_timer.stop()
-        store = self.store
-        kept = False
-        if store.path is not None and not store.read_only and store.write_autosave():
-            self.untitled.drop()  # the copy next to the file stands for the work
-            kept = True
-        elif store.is_saved and (store.path is not None or not store.has_work):
-            store.drop_autosave()  # nothing to keep
-            self.untitled.drop()
-            kept = True
-        else:  # no file name, a read-only file, or a folder that takes no copy (a full disk)
-            with contextlib.suppress(OSError):
-                self.untitled.write(store.doc)
-                kept = True
+        kept = self._write_session_copy()
+        if manager is None or manager.allowsInteraction():
+            return self._ask_at_session_end(manager)
         self._session_copy = kept
         if kept:  # else the close asks as before, also about the typed text
             self._keep_dropped(self.typed_drafts())
-            app = QApplication.instance()
-            if app is not None:
-                app.installEventFilter(self._session_watch)
+            self._watch_session()
         return kept
+
+    def _write_session_copy(self) -> bool:
+        """The copy of the unsaved work at a session end (none needed: True); False when no
+        copy could be written."""
+        store = self.store
+        if store.path is not None and not store.read_only and store.write_autosave():
+            self.untitled.drop()  # the copy next to the file stands for the work
+            return True
+        if store.is_saved and (store.path is not None or not store.has_work):
+            store.drop_autosave()  # nothing to keep
+            self.untitled.drop()
+            return True
+        # no file name, a read-only file, or a folder that takes no copy (a full disk)
+        try:
+            self.untitled.write(store.doc)
+        except OSError:
+            return False
+        return True
+
+    def _ask_at_session_end(self, manager: QSessionManager | None) -> bool:
+        """The questions of the close at a session end (review list entry 4 of 6.38.0). The
+        window comes to the front first, so that a setup wizard does not hide the question. An
+        answer (Save or Discard) lets the close go on without a second question; Cancel calls
+        the session end off. The copy is kept until the answer, and dropped with it."""
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        go = self.confirm_close_project() and self.confirm_drafts() and self.confirm_discard()
+        if manager is not None:
+            if not go:
+                manager.cancel()
+            manager.release()
+        if not go:  # the person works on: the copy stays an autosave copy, the timer runs
+            self._session_copy = False
+            if not self.store.is_saved:
+                self.autosave_timer.start()
+            return False
+        self.store.drop_autosave()  # the work is saved, or the person discarded it
+        self.untitled.drop()
+        self._keep_dropped([])
+        self._session_copy = True  # answered: the close asks nothing more
+        self._watch_session()
+        return True
+
+    def _watch_session(self) -> None:
+        """After a session end that the close follows without a question: a key or mouse press
+        of a person means that the session goes on (CHKH-06)."""
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self._session_watch)
 
     def _session_resumed(self) -> None:
         """A change after the copy, or a key or mouse press of a person (CHKH-06): the session

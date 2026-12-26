@@ -17,6 +17,10 @@ A blocker is
   (`hds.config.OPTIONAL_FILES`: `workmanship.json`) that does not exist blocks nothing; a
   placeholder of it blocks as the others do.
 
+An entry of `release_blockers` that is no rule ID (a typing error) blocks nothing: it is a warning
+of the release check (`warnings`) and a not-checked line of the rule report, and the rest of the
+project keeps working (review list entry 1 of 6.38.0).
+
 A waiver with a written reason clears a blocking warning (as for any warning) and a config
 blocker: `{rule_id: config-placeholder, target: config/derating.json, reason: ...}` or
 `{rule_id: config-missing, target: config, reason: ...}` in the sidecar. The other warnings and
@@ -28,7 +32,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from hds.adapter import HarnessView
-from hds.config import OPTIONAL_FILES, OUTPUT_FILES, release_blockers
+from hds.config import OPTIONAL_FILES, OUTPUT_FILES, release_blocker_problems, release_blockers
 from hds.meta import Waiver
 
 from .report import DrcReport, Finding, IgnoredWaiver
@@ -73,12 +77,14 @@ class Blocker:
 @dataclass
 class ReleaseCheck:
     """`blockers` are open; `cleared` were waived with a written reason; `ignored_waivers` are
-    config waivers that had no effect."""
+    config waivers that had no effect; `warnings` block nothing (a `release_blockers` entry
+    that is no rule ID)."""
 
     harness: str = "harness"
     blockers: list[Blocker] = field(default_factory=list)
     cleared: list[Blocker] = field(default_factory=list)
     ignored_waivers: list[IgnoredWaiver] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
     @property
     def ready(self) -> bool:
@@ -97,6 +103,7 @@ class ReleaseCheck:
             "blockers": [b.to_dict() for b in self.blockers],
             "cleared": [b.to_dict() for b in self.cleared],
             "ignored_waivers": [w.to_dict() for w in self.ignored_waivers],
+            "warnings": list(self.warnings),
         }
 
     def to_text(self) -> str:
@@ -122,6 +129,9 @@ class ReleaseCheck:
                     f"  {w.waiver.rule_id} {w.waiver.target}: {w.why} (reason given: "
                     f"{w.waiver.reason})"
                 )
+        if self.warnings:
+            lines += ["", "Warnings (they block nothing):"]
+            lines += [f"  WARNING {w}" for w in self.warnings]
         return "\n".join(lines) + "\n"
 
 
@@ -172,7 +182,7 @@ def _config_blockers(view: HarnessView, report: DrcReport) -> list[Blocker]:
 
 def release_check(view: HarnessView, report: DrcReport) -> ReleaseCheck:
     """The release blockers of the harness `view`, whose rule report is `report`."""
-    rc = ReleaseCheck(harness=view.name)
+    rc = ReleaseCheck(harness=view.name, warnings=release_blocker_problems(view.config))
     more = release_blockers(view.config)  # the team's own blocking rules (R99)
     rc.blockers = [_of(f) for f in report.findings if _blocks(f, more)]
     rc.cleared = [_of(f) for f in report.waived if _blocks(f, more)]

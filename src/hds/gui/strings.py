@@ -4776,9 +4776,9 @@ BLK_HL_EVERY_MODEL: Final = "every model"
 
 # ---- HF9-04: Replace… by a typed part number that is in no record of the parts list (R-HFF-71) --
 PPARTS_UNLISTED: Final = (
-    "{new} is in no record of the parts list of {harnesses}: the rule Approved parts "
-    "(part-unapproved) will warn, and block a release, until the part is added to the parts "
-    "list with its approval and picked here by its part ID."
+    "{new} is in no record of the parts list of {harnesses}: the rule Approved part numbers "
+    "(part-number-unapproved) will warn until the part is added to the parts list with its "
+    "approval and picked here by its part ID."
 )
 
 # ---- R179: Edit > Rename signal… (R-SIGREN-01 to -08) -------------------------------------------

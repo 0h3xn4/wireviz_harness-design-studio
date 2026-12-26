@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Collection
 
 from hds.adapter import HarnessView
-from hds.config import RULE_IDS, config_record
+from hds.config import RULE_IDS, config_record, release_blocker_problems
 from hds.provenance import stamp
 
 from .build_rules import BUILD_RULES, connector_hash
@@ -86,6 +86,7 @@ ORDER = (
     "current-over-contact", "current-over-wire", "voltage-drop", "current-unbalanced",
     "shield-wrong-end", "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired",
     "category-mixed", "emc-mixed", "connector-lookalike", "part-unapproved",
+    "part-number-unapproved",
     "depth-missing", "termination-unknown", *(r.id for r in WORKMANSHIP_RULES),
     *(r.id for r in PRINT_RULES),
     "connector-check-stale", "library-drift",
@@ -96,6 +97,9 @@ ORDER = (
 RULES: tuple[Rule, ...] = tuple(_ALL[i] for i in ORDER)
 assert len(set(ORDER)) == len(ORDER) == len(_ALL), "each rule is in ORDER once"
 assert set(RULE_IDS) == set(_ALL), "hds.config.RULE_IDS (release_blockers) lists every rule"
+
+# The not-checked line of a `plan.json` `release_blockers` entry that is no rule ID.
+MISSPELT_BLOCKER = "release-blockers"
 
 # Checks that need something outside the tool: always listed as not checked (as the archive did).
 ANALYSES: tuple[NotChecked, ...] = (
@@ -161,6 +165,10 @@ def run_drc(view: HarnessView, paper: str | None = None, *, drawing: bool = True
     waivers = [w for w in view.meta.waivers if w.rule_id not in WAIVER_RULES]
     apply_waivers(report, waivers, found)
     report.not_checked += ANALYSES
+    # a release blocker of plan.json that is no rule ID blocks nothing (review entry 1, 6.38.0)
+    report.not_checked += [
+        NotChecked(MISSPELT_BLOCKER, "", p) for p in release_blocker_problems(view.config)
+    ]
     report.sort([r.id for r in RULES])
     open_rules = {f.rule_id for f in report.findings}
     skipped = {n.rule_id for n in report.not_checked}

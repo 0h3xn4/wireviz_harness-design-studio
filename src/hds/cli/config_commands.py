@@ -66,6 +66,8 @@ def cmd_config(args: argparse.Namespace) -> int:
         _out(
             f"checked {config.KINDS_DIR}/{kind}/{p.name}: replaces {p.name} for harness kind {kind}"
         )
+    for line in config.config_warnings(directory):  # stops nothing (review entry 1, 6.38.0)
+        _out(f"warning: {line}")
     if (directory / config.LIBRARY_FILE).is_file():
         config.library_kicad(directory)  # the whole file is strict: folder, exclude and kicad
         _out(f"checked {config.LIBRARY_FILE}")
