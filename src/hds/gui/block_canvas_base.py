@@ -6,6 +6,7 @@ marks, the words a screen reader hears, and the bend points of the selected link
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
@@ -32,13 +33,13 @@ from hds.block_outputs import (
     MUTED,
     PAPER,
     ChangeMarks,
+    Drawing,
     Icon,
     Line,
     LinkStatus,
     Rect,
     Text,
     bundles,
-    drawing,
     drawn_lines,
 )
 from hds.block_ports import Port, fitting
@@ -68,7 +69,15 @@ from hds.gui.block_canvas_items import (
     name_of,
     screen,
 )
+from hds.gui.block_drawing_job import DrawingJobs, DrawingRequest
 from hds.gui.theme import current_theme
+
+# a drawing that took longer than this makes the next ones in a worker, so that the window
+# answers meanwhile (a diagram of 300 to 400 links, or with right-angle lines: 1 to 10 s); the
+# canvas draws in the window thread again once the last DRAWINGS_SEEN drawings were quicker
+# (LAG-01, LAG-10)
+BACKGROUND_AFTER_S = 0.25
+DRAWINGS_SEEN = 3
 
 
 class BlockCanvasBase(QGraphicsView):
@@ -94,6 +103,7 @@ class BlockCanvasBase(QGraphicsView):
     nudge_ended = Signal()  # a run of arrow keys is over: another key, a click, the focus away
     properties_requested = Signal()  # Enter: the focus to the Properties (R86)
     message = Signal(str)
+    drawn = Signal()  # a drawing made in the worker is shown (`show_diagram`)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -150,6 +160,13 @@ class BlockCanvasBase(QGraphicsView):
         self._lifted: list[tuple[QGraphicsItem, QPointF]] = []
         self._items: dict[str, list[QGraphicsItem]] = {}
         self._drawn_lines: tuple[Diagram, dict[str, str | None]] | None = None
+        # the drawing that the canvas shows or waits for, and whether the last one took longer
+        # than BACKGROUND_AFTER_S: the next is then made in a worker (`DrawingJobs`)
+        self._request: DrawingRequest | None = None
+        self.slow = False
+        self._times: list[float] = []  # how long the last drawings took (`_took`)
+        self._drawing = DrawingJobs(self)
+        self._drawing.drawn.connect(self._drawn)
         self._press: QPoint | None = None  # where the left button went down (view)
         self._press_scene = QPointF()
         self._mode: str | None = None  # "move", "resize", "link", "band", "pan" while dragging
@@ -199,13 +216,50 @@ class BlockCanvasBase(QGraphicsView):
         self.lit = lit
         self.marks = marks
         self.ports = ports or {}
-        scene = self.scene()
         self._clear_drag()
+        request = DrawingRequest(diagram, status, marks, boundary)
+        self._request = request
+        keep = self.selected if selected is None else selected
+        if self.slow:  # a big diagram: drawn in a worker, the window answers (LAG-01, LAG-10)
+            self._drawing.ask(request)
+            self.select([k for k in keep if self.has(k)], emit=True)
+            return
+        start = time.perf_counter()
+        d = request.draw()
+        self._took(time.perf_counter() - start)
+        self._build(d)
+        self.select([k for k in keep if self.has(k)], emit=True)
+
+    def _drawn(self, request: DrawingRequest, d: Drawing, seconds: float) -> None:
+        """The drawing of `request` made in the worker: shown when it is the newest request,
+        with the selection of now. A diagram that draws quickly again is drawn here again."""
+        self._took(seconds)
+        if request is not self._request:  # drawn here meanwhile
+            return
+        self._build(d)
+        self.select([k for k in self.selected if self.has(k)], emit=False)
+        self.drawn.emit()
+
+    def _took(self, seconds: float) -> None:
+        """A drawing took `seconds`: the canvas is slow while one of the last DRAWINGS_SEEN
+        took longer than BACKGROUND_AFTER_S (the first drawing of a big diagram places every
+        label, the next only the labels around a change: a quick redraw is no sign that the
+        next change draws quickly)."""
+        self._times = [*self._times, seconds][-DRAWINGS_SEEN:]
+        self.slow = max(self._times) > BACKGROUND_AFTER_S
+
+    def finish_drawing(self) -> None:
+        """Wait for the drawing made in the worker and show it (a test, a picture of the canvas;
+        nothing to wait for while the diagram draws quickly)."""
+        self._drawing.finish()
+
+    def _build(self, d: Drawing) -> None:
+        """The items of the drawing `d` on the scene, in place of all items before."""
+        scene = self.scene()
         scene.clear()
         self.overlay = []
         self._lifted = []
         self._items = {}
-        d = drawing(diagram, status, marks=marks, boundary=boundary)
         dx, dy = d.origin
         for z, s in enumerate(d.shapes):
             item: QGraphicsItem
@@ -234,7 +288,7 @@ class BlockCanvasBase(QGraphicsView):
                 item.setData(KEY, s.key)
                 self._items.setdefault(s.key, []).append(item)
             scene.addItem(item)
-        for iid, members in bundles(diagram).items():  # what a bundle line draws (HF4-12)
+        for iid, members in bundles(self.diagram).items():  # what a bundle line draws (HF4-12)
             tip = S.BLK_BUNDLE_TIP.format(n=len(members), ids=", ".join(members))
             for drawn in self._items.get(f"interface:{iid}", []):
                 drawn.setToolTip(tip)
@@ -242,8 +296,6 @@ class BlockCanvasBase(QGraphicsView):
         self._fade()
         rect = scene.itemsBoundingRect().adjusted(-ROOM, -ROOM, ROOM, ROOM)
         scene.setSceneRect(rect.united(QRectF(-ROOM, -ROOM, 2 * ROOM, 2 * ROOM)))
-        keep = self.selected if selected is None else selected
-        self.select([k for k in keep if self.has(k)], emit=True)
 
     def _fade(self) -> None:
         """Draw faint what the highlight leaves out: the items of the diagram, and the ports of

@@ -128,15 +128,64 @@ def dump_blocks(diagram: Diagram) -> str:
     return text
 
 
-def _dump(diagram: Diagram) -> str:
+def _yaml(data: Any) -> str:
     text: str = yaml.dump(
-        _entries(diagram.to_dict()),
+        data,
         Dumper=_Dumper,
         sort_keys=False,
         allow_unicode=True,
         width=1000,
         default_flow_style=False,
     )
+    return text
+
+
+def _dump_whole(diagram: Diagram) -> str:
+    """The text of the file written in one go (what `_dump` gives, piece by piece)."""
+    return _yaml(_entries(diagram.to_dict()))
+
+
+# the text of each subsystem, block and interface line of the file, by its section, name and
+# value: a change writes the lines of the entries that changed again, not all (LAG-01: writing a
+# 400-link diagram took about 0.15 s on each change)
+_LINES: dict[tuple[str, str, str], str] = {}
+_LINES_KEEP = 20000
+
+
+def _dump(diagram: Diagram) -> str:
+    """The text of the block diagram file, as `_dump_whole` writes it: each top-level key
+    starts a line of its own at the left, and each entry of the subsystems, blocks and
+    interfaces is one line of its own (a flow mapping) whose text depends on the entry alone,
+    so the text is the text of each part on its own, one after the other."""
+    out: list[str] = []
+    for key, value in _entries(diagram.to_dict()).items():
+        if key in ("subsystems", "blocks") and isinstance(value, dict) and value:
+            out.append(f"{key}:\n")
+            out += (_line(key, name, {name: entry}) for name, entry in value.items())
+        elif key == "interfaces" and isinstance(value, list) and value:
+            out.append(f"{key}:\n")
+            out += (_line(key, "", [entry]) for entry in value)
+        else:
+            out.append(_yaml({key: value}))
+    return "".join(out)
+
+
+def _line(section: str, name: str, entry: Any) -> str:
+    """The line of one entry of `section` (a mapping of one name, or a list of one entry), as
+    the whole file writes it."""
+    key = (section, name, repr(entry))
+    with _DUMPED_LOCK:
+        known = _LINES.get(key)
+    if known is not None:
+        return known
+    text = _yaml({section: entry})
+    head = f"{section}:\n"
+    assert text.startswith(head)
+    text = text[len(head) :]
+    with _DUMPED_LOCK:
+        if len(_LINES) >= _LINES_KEEP:
+            _LINES.clear()
+        _LINES[key] = text
     return text
 
 

@@ -1,0 +1,137 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The drawing of a big block diagram in a worker (speed audit R220, LAG-01, LAG-10): a diagram
+whose drawing took longer than BACKGROUND_AFTER_S is drawn in a worker next time, so that the
+window answers meanwhile (300 to 400 links, or right-angle lines: 1 to 10 s per change). The
+canvas then shows the drawing of the newest change, the same items as a drawing in the window
+thread, with the selection of now; once a drawing is quick again, the canvas draws in the window
+thread again. The devices and values are EXAMPLE data."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+from PySide6.QtWidgets import QApplication, QGraphicsPathItem
+
+import hds.gui.block_canvas_base as canvas_base
+from hds.blocks import FILE_NAME
+from hds.gui.block_canvas_items import KEY, TextItem
+from hds.gui.block_editor import BlockEditor
+from hds.gui.main_window import MainWindow
+
+ROOT = Path(__file__).resolve().parents[2]
+PROJECT = ROOT / "tests" / "fixtures" / "project"
+PLAN = """\
+format: 1
+title: Background test (EXAMPLE)
+lines: right-angle
+blocks:
+  OBC: {type: flight, models: [FM], x: 40, y: 40, width: 160, height: 80}
+  PCDU: {type: flight, models: [FM], x: 400, y: 40, width: 160, height: 80}
+  Payload: {type: flight, models: [FM], x: 40, y: 300, width: 160, height: 80}
+  Radio: {type: flight, models: [FM], x: 400, y: 300, width: 160, height: 80}
+interfaces:
+- {id: IF-1, from: OBC, to: PCDU, name: 28 V power, type: power}
+- {id: IF-2, from: OBC, to: Payload, name: RS422 data, type: data}
+- {id: IF-3, from: Payload, to: PCDU, name: 28V power, type: power}
+- {id: IF-4, from: Radio, to: OBC, name: UART, type: data}
+"""
+
+
+def scene_state(editor: BlockEditor) -> list[tuple[Any, ...]]:
+    """Everything the System tab canvas shows, item by item in drawing order, to compare."""
+    out: list[tuple[Any, ...]] = []
+    for item in sorted(editor.canvas.scene().items(), key=lambda i: i.zValue()):
+        common = (item.zValue(), item.opacity(), item.toolTip(), item.data(KEY))
+        if isinstance(item, QGraphicsPathItem):
+            path = item.path()
+            points = tuple(
+                (round(path.elementAt(k).x, 3), round(path.elementAt(k).y, 3))
+                for k in range(path.elementCount())
+            )
+            pen = item.pen()
+            look = (pen.color().name(), pen.widthF(), tuple(pen.dashPattern()))
+            out.append(("path", points, look, item.brush().color().name(), *common))
+        elif isinstance(item, TextItem):
+            pos = (round(item.pos().x(), 3), round(item.pos().y(), 3))
+            out.append(("text", item.text, item.font.bold(), item.colour.name(), pos, *common))
+        else:
+            out.append((type(item).__name__, *common))
+    return out
+
+
+@pytest.fixture
+def system(window: MainWindow, tmp_path: Path) -> BlockEditor:
+    folder = tmp_path / "project"
+    shutil.copytree(PROJECT, folder)
+    (folder / FILE_NAME).write_text(PLAN, encoding="utf-8")
+    assert window.open_file(folder / "W001.yml")
+    blocks = window.show_block_diagram()
+    assert blocks is not None
+    QApplication.processEvents()
+    return blocks
+
+
+def _drawn_here(blocks: BlockEditor) -> list[tuple[Any, ...]]:
+    """The scene of the diagram of now drawn in the window thread (to compare)."""
+    blocks.canvas.slow = False
+    blocks._draw(list(blocks.canvas.selected))
+    assert not blocks.canvas._drawing.busy()
+    return scene_state(blocks)
+
+
+def test_a_slow_diagram_is_drawn_in_the_worker(system: BlockEditor) -> None:
+    """R-PERF-48: with the canvas slow, a moved block is drawn in the worker: the diagram and
+    the selection change at once, the items when the drawing comes, and they are the items of
+    a drawing in the window thread."""
+    canvas = system.canvas
+    canvas.select(["block:OBC"])
+    canvas.slow = True
+    before = scene_state(system)
+    canvas.move_selection(40, 20)
+    obc = system.diagram.block("OBC")
+    assert obc is not None and obc.box is not None and (obc.box.x, obc.box.y) == (80, 60)
+    assert canvas.selected == ["block:OBC"]
+    assert canvas._drawing.busy()
+    assert scene_state(system) == before  # the drawing of before until the new one comes
+    canvas.finish_drawing()
+    assert not canvas._drawing.busy()
+    background = scene_state(system)
+    assert background != before
+    assert canvas.selected == ["block:OBC"]
+    assert background == _drawn_here(system)
+
+
+def test_the_newest_change_is_drawn(system: BlockEditor) -> None:
+    """Changes that come while the worker draws replace each other: the canvas shows the
+    drawing of the last one."""
+    canvas = system.canvas
+    canvas.select(["block:PCDU"])
+    canvas.slow = True
+    for _ in range(3):
+        canvas.move_selection(20, 0)
+    canvas.finish_drawing()
+    pcdu = system.diagram.block("PCDU")
+    assert pcdu is not None and pcdu.box is not None and pcdu.box.x == 460
+    assert scene_state(system) == _drawn_here(system)
+
+
+def test_the_canvas_draws_in_the_window_again_once_quick(
+    system: BlockEditor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A drawing longer than BACKGROUND_AFTER_S makes the next ones in the worker; once the
+    last DRAWINGS_SEEN drawings were quicker, the canvas draws in the window thread again."""
+    canvas = system.canvas
+    monkeypatch.setattr(canvas_base, "BACKGROUND_AFTER_S", 0.0)
+    system._draw(None)
+    assert canvas.slow
+    monkeypatch.setattr(canvas_base, "BACKGROUND_AFTER_S", 60.0)
+    system._draw(None)
+    assert canvas._drawing.busy()
+    canvas.finish_drawing()
+    assert not canvas.slow
+    system._draw(None)
+    assert not canvas._drawing.busy()

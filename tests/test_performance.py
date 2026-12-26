@@ -793,7 +793,11 @@ def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: A
     box = editor.diagram.blocks[40].box
     editor.canvas.select([f"block:{name}"])
     qapp.processEvents()
-    timed_project("move a block", run(lambda: editor.canvas.move_selection(40, 20)), name)
+    def move() -> None:
+        editor.canvas.move_selection(40, 20)
+        editor.canvas.finish_drawing()  # a drawing made in the worker counts too
+
+    timed_project("move a block", run(move), name)
     moved = editor.diagram.block(name)
     assert box is not None and moved is not None and moved.box is not None
     assert (moved.box.x, moved.box.y) == (box.x + 40, box.y + 20)
@@ -802,6 +806,7 @@ def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: A
     def change_notes() -> None:
         notes.setText("checked in the big project")
         notes.editingFinished.emit()
+        editor.canvas.finish_drawing()
 
     timed_project("change a field", run(change_notes), name)
     changed = editor.diagram.block(name)
