@@ -149,7 +149,7 @@ class BlockEditor(EditorActions):
         self.tests_head = ""  # the same, short, for the head (VIS8-01)
         self._views_key = None
         self._view_cache = ViewCache()  # a harness is read again only when it changed (R55)
-        self._results = {}
+        self._plans = None
         self.verification = None
         self.status = None
         self._free = FreePinsCache()  # the free pins of the box connectors (R154)

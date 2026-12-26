@@ -73,7 +73,7 @@ from hds.block_verify import (
     verify,
 )
 from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, Diagram
-from hds.config import Config, ResultWords, load_config, result_words
+from hds.config import Config, load_config
 from hds.connection_list import ViewCache
 from hds.files import FileLock, disk_message
 from hds.gui import block_editor_head as head
@@ -93,12 +93,9 @@ from hds.gui.block_highlight import (
 from hds.gui.block_properties import Properties, type_text
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import MessageBox, ReportDialog
+from hds.gui.plan_reading import PlanReading
 from hds.library import Library, restore_checked
 from hds.ods import (
-    PlanResults,
-    outputs_folder,
-    plan_path,
-    plan_results,
     results_head,
     results_summary,
 )
@@ -358,10 +355,7 @@ class EditorBase(QWidget):
     tests_head: str  # the same, short, for the head: the failed count first (VIS8-01)
     _views_key: tuple[tuple[str, int, int], ...] | None
     _view_cache: ViewCache  # a harness is read again only when it changed (R55)
-    _results: dict[
-        str,
-        tuple[HarnessView, tuple[Path, tuple[int, int] | None, ResultWords | None], PlanResults],
-    ]
+    _plans: PlanReading | None  # the written results of the plans, read beside the window
     verification: Verification | None
     status: dict[str, LinkStatus] | None
     # Highlight (R57): what the person chose (None: nothing), the items it keeps as they are,
@@ -726,19 +720,44 @@ class EditorBase(QWidget):
         except (OSError, ValueError) as exc:
             self.views_error = str(exc)
             return
-        places: dict[str, None] = {}
-        results = []
-        configs: dict[str | None, Config | None] = {}
-        for _, view in self.views:
-            folder = outputs_folder(self.folder, view.name)
-            if folder != self.folder:
-                places[f"{folder.name}/"] = None
-            kind = view.meta.harness.kind
-            if kind not in configs:
-                configs[kind] = self._project_config(kind)
-            results.append(self._plan_results(view, folder, configs[kind]))
-        self.tests_line = results_summary(results, tuple(places))
+        self._read_plans()
+
+    def _read_plans(self) -> None:
+        """The written results of the plans of the harnesses read for the status (R49): at once
+        when they are few, else in the worker of `PlanReading` while the head says how far it
+        is (LAG-04); `_plans_read` shows them when the last one is read."""
+        if self._plans is None:
+            self._plans = PlanReading(self._plans_read, self, progress=self._plans_progress)
+        got = self._plans.results(self.views or [], self.folder, self._project_config)
+        if got is None:
+            k, n = self._plans.counted()
+            self.tests_line = S.SYS_TESTS_READING.format(k=k, n=n)
+            self.tests_head = S.SYS_TESTS_READING_HEAD
+            return
+        results, places = got
+        self.tests_line = results_summary(results, places)
         self.tests_head = results_head(results)
+
+    def _plans_read(self) -> None:
+        """The worker read the last plan: the head shows the test results (when the harnesses
+        did not change meanwhile; else the next reading shows them)."""
+        if self.views is None or self.views_error is not None:
+            return
+        self._read_plans()
+        self._update_head()
+
+    def _plans_progress(self) -> None:
+        """The head line follows how far the plans are read (`_read_plans` set the line); the
+        layer of the head (`DiagramFileCommands`) changes only the head line, not the commands."""
+        if self._plans is not None and self._plans.reading and self.views:
+            k, n = self._plans.counted()
+            self.tests_line = S.SYS_TESTS_READING.format(k=k, n=n)
+            self.tests_head = S.SYS_TESTS_READING_HEAD
+        self._head_line()
+
+    def _head_line(self) -> None:
+        """Show the head line again (the whole head here; the head layer does less)."""
+        self._update_head()
 
     def _project_config(self, kind: str | None) -> Config | None:
         """The config folder `config/` of the project for a harness of `kind`, for the team's
@@ -751,28 +770,6 @@ class EditorBase(QWidget):
 
     def _has_config(self) -> bool:
         return (self.folder / CONFIG_FOLDER).is_dir()
-
-    def _plan_results(
-        self, view: HarnessView, folder: Path | None = None, config: Config | None = None
-    ) -> PlanResults:
-        """The written results of the plan of `view` (R49) in `folder` (default: the folder of
-        the diagram), counted by the team's words of `config` (R143), read again only when the
-        harness, its plan or the words changed (time or size, as `_harness_key`), not for each
-        saved harness (R55)."""
-        folder = self.folder if folder is None else folder
-        path = plan_path(folder, view.name)
-        try:
-            st = path.stat()
-            stamp: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
-        except OSError:
-            stamp = None
-        words = result_words(config) if config is not None else None
-        hit = self._results.get(view.name)
-        if hit is not None and hit[0] is view and hit[1] == (path, stamp, words):
-            return hit[2]
-        result = plan_results(view, folder, config)
-        self._results[view.name] = (view, (path, stamp, words), result)
-        return result
 
     def _compare(self, errors: int) -> None:
         """Compare the harnesses with the diagram for the Show choice (nothing for the plan,
