@@ -73,6 +73,8 @@ Pick **New connector** at the top of the list to type the pins yourself again. W
 
 You can also double-click the space after a pin name on the canvas to set its signal.
 
+To rename a signal later in every harness of the project (an ICD revision renames `VBAT` to `+28V_BAT`), select a pin or wire that carries it and choose **Edit > Rename signal…**. Type the new name and press **List places** (or Enter): the window lists each pin label and wire label of that name per harness, the labels that differ only in case (they are not changed), and the config files and library entries that name the signal (change them there). **Rename** writes the harnesses as one step, each with its `.bak`; the open harness changes in one undo step. When the new name is a signal of such a harness already, nothing is renamed, so that two signals never become one. See [rename-signal](CLI.md#harness-design-studio-rename-signal).
+
 ### Add the wires
 
 To draw a wire:
@@ -1056,6 +1058,7 @@ The Workbench writes one `.ods` file on all harnesses of the folder, the same ta
 - *Report*: one line per part (how many harnesses have release blockers, how many interfaces, the requirement trace, the planned interfaces that are done or open) and what each sheet holds;
 - *Status*: the rules, release blockers, outputs, test results, mass and your own harness fields of each harness (`drc --project`);
 - *Test results*: each *Result* text written in the plans of the harnesses, with its count (the tool counts, it does not judge; with your team's words of `plan.json` `result_words`, the column *Counts as* says passed, failed or other for each text), when a plan holds a written result;
+- *Retest*: for every harness of the folder, the tests to repeat since the filled-in plan of its last export, as `plan --retest --project DIR` lists them: the new, changed, gone and unchanged tests and the plan read, `plan up to date` or `no plan with results`, so that a harness that mates a reworked box connector is not forgotten (nothing is carried over), when a plan holds a written result;
 - *Interfaces*, *Devices* and *Connections*: the interfaces between devices, the box pins and the connection list (`wires --project`);
 - *Mate* and *Chain test*: the safe-to-mate sheet of every box connector and the end-to-end tests of the nets through inline pairs (`wires --project`), with the cells for your values left empty;
 - *To fill in*: the values still to fill in of the harnesses, as `drc --project DIR --to-fill-in` lists them: the cells of the plans that read `to fill in`, one row per harness, sheet and column, with the items, what waits on them and where each is filled in, and the rules not checked for a missing value. It is a plain list: it suggests no value and blocks nothing. The head of the System tab counts the same values (`359 values to fill in (Project report)`) while it shows the status of the links;

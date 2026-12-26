@@ -28,7 +28,12 @@ from __future__ import annotations
 import copy
 
 from hds.yaml_writer.connectors import ConnectorEdits
-from hds.yaml_writer.document import grouped_part_data, rename_reqs, ungrouped_part_data
+from hds.yaml_writer.document import (
+    grouped_part_data,
+    rename_reqs,
+    same_data_text,
+    ungrouped_part_data,
+)
 from hds.yaml_writer.values import (
     ACCESSORY_COLUMN_KEYS,
     ACCESSORY_KEYS,
@@ -93,6 +98,7 @@ __all__ = [
     "normalise",
     "parse_length",
     "rename_reqs",
+    "same_data_text",
     "same_picture",
     "yaml_pin",
 ]

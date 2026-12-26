@@ -14,6 +14,11 @@ writes one by one, from the same modules, and adds nothing of its own:
   failed test (`plan.json` `result_words`, roadmap R143): then the column *Plan* gives the
   counts (`6 passed, 1 failed, 2 not written of 9`) and a column *Counts as* says what each text
   counts as;
+- *Retest*: per harness, the tests to repeat since the filled-in plan of its last export, as
+  `plan --retest --project DIR` lists them (`hds.ods.retest`, roadmap R180): the new, changed,
+  gone and unchanged tests and the plan read, one row for every harness (also those without a
+  plan with results and those whose plan is up to date), when a harness has a plan with a
+  written result; nothing is carried over;
 - *To fill in*: the values still to fill in of the harnesses (`drc --project DIR --to-fill-in`,
   `hds.open_values`, roadmap R157): the plan cells that read `to fill in`, grouped per harness,
   sheet and heading, and the rules not checked for a missing value; a plain list that blocks
@@ -59,7 +64,7 @@ from hds.files import atomic_write_bytes
 from hds.free_pins import free_pins_summary
 from hds.interfaces import Interfaces, bench_sheets, free_sheet, interfaces_of, project_sheets
 from hds.mate_sheet import chain_summary, mate_summary, unknown_mates
-from hds.ods import Sheet, table_sheet, tables_ods
+from hds.ods import ProjectRetest, Sheet, read_project_retest, table_sheet, tables_ods
 from hds.open_values import OpenValues, read_open_values
 from hds.project_parts import ProjectParts, parts_of
 from hds.project_status import ProjectError as StatusError
@@ -85,6 +90,11 @@ NO_MODEL = "no model in common"
 SHEETS = (
     ("Status", "the rules, release blockers, outputs and mass of each harness (drc --project)"),
     ("Test results", "each Result text written in the plans, with its count (not judged)"),
+    (
+        "Retest",
+        "per harness, the tests to repeat since its filled-in plan: new, changed, gone and "
+        "unchanged, with the plan read; every harness listed (plan --retest --project)",
+    ),
     (
         "To fill in",
         "the plan cells that read to fill in, per harness, sheet and heading, with where each is "
@@ -144,6 +154,7 @@ class ProjectReport:
     unknown_mates: tuple[str, ...] = ()  # mates_device that is no block: on no Mate (HF4-20)
     parts: ProjectParts | None = None  # the parts list of the project (R99)
     open_values: OpenValues | None = None  # the values still to fill in (R157)
+    retest: ProjectRetest | None = None  # the tests to repeat of each harness (R180)
 
     @property
     def title(self) -> str:
@@ -161,6 +172,11 @@ class ProjectReport:
             ("Config folder", config),
             ("Harnesses", st.summary()),
         ]
+        if self.retest is not None:
+            text = self.retest.summary()
+            if self.retest.any_plan:
+                text += "; see the sheet Retest"
+            out.append(("Retest", text))
         if self.open_values is not None:
             out.append(("To fill in", self.open_values.summary()))
         if self.interfaces is not None:
@@ -204,6 +220,8 @@ class ProjectReport:
             if len(results[0]) > len(columns):  # the team's words (R143)
                 columns, widths = (*columns, COUNTS_AS[0]), (*widths, COUNTS_AS[1])
             out.append(table_sheet(title, "Test results", columns, results, widths))
+        if self.retest is not None and self.retest.any_plan:
+            out.append(self.retest.sheet(title))
         if self.open_values is not None:
             out.append(self.open_values.sheet(title))
         if self.interfaces is not None:
@@ -341,6 +359,7 @@ def read_report(folder: str | Path) -> ProjectReport:
             status,
             missing=tuple((part, why) for part in parts),
             open_values=read_open_values(root),
+            retest=_retest(root, status),
         )
     missing: list[tuple[str, str]] = []
     diagram, diagram_why = _diagram(root)
@@ -365,7 +384,13 @@ def read_report(folder: str | Path) -> ProjectReport:
         unknown,
         parts_of(root, views),
         read_open_values(root, views=views, mate=interfaces.mate),  # its Mate rows (CHK-01)
+        _retest(root, status),
     )
+
+
+def _retest(root: Path, status: ProjectStatus) -> ProjectRetest:
+    """The retest of each harness, with the config folder of the status table (R180)."""
+    return read_project_retest(root, status.config, no_config=status.config is None)
 
 
 def write_report(report: ProjectReport, path: str | Path, force: bool = False) -> Path:

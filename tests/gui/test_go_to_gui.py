@@ -21,6 +21,7 @@ from hds.gui.go_to import (
     CONNECTOR,
     HARNESS,
     LINK,
+    PART,
     PIN,
     REQUIREMENT,
     SIGNAL,
@@ -112,7 +113,7 @@ def test_ctrl_p_opens_go_to_with_no_harness_open(window: MainWindow, project: Pa
     dialog = window.show_go_to()
     assert dialog.folder == project.resolve()
     # every row but the device pins, which come once a word is typed (R155)
-    typed = (PIN, SIGNAL)  # listed once a word is typed (R155, R169)
+    typed = (PIN, SIGNAL, PART)  # listed once a word is typed (R155, R169, R182)
     assert (
         dialog.results.topLevelItemCount()
         == len([t for t in dialog.all if t.kind not in typed])

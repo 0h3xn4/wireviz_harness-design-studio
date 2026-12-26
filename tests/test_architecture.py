@@ -34,6 +34,7 @@
    13 trace       hds.trace (the requirement trace matrix of a folder)
    14 interfaces  hds.interfaces (the interfaces between the devices of a folder)
    15 changes     hds.interface_changes (the interfaces of now against a Git revision)
+      project diff  hds.project_diff (what changed in a project since a Git revision, R181)
    16 diagram     hds.block_verify (the harnesses of a folder against the block diagram)
       tie         hds.block_tie (the ties by name of a folder written as ties by id)
    17 connect     hds.block_harness (a new harness from interfaces of the block diagram)
@@ -581,6 +582,7 @@ CLI_COMMANDS = (
     "hds.cli.wires_commands",
     "hds.cli.library_commands",
     "hds.cli.parts_commands",
+    "hds.cli.signal_commands",
     "hds.cli.import_commands",
     "hds.cli.blocks_commands",
     "hds.cli.types_commands",
@@ -598,6 +600,7 @@ DIALOG_MODULES = (
     "hds.gui.config_dialog",
     "hds.gui.project_export_dialog",
     "hds.gui.project_parts_dialog",
+    "hds.gui.signal_rename_dialog",
 )
 # The device windows (R137): hds.gui.device_window_base holds what they share and imports none
 # of them; the window of a whole device and the KiCad import are built on it and on no other
@@ -692,7 +695,8 @@ def test_the_command_line_keeps_its_commands_and_names() -> None:
         "parts": "parts",
         "import-tool": "import",
         "blocks": "blocks",
-        "rename-connector": "harness",
+        "rename-connector": "signal",
+        "rename-signal": "signal",
         "types": "types",
         "standard": "types",
         "gui": None,

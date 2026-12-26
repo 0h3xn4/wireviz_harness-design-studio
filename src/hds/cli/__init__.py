@@ -17,6 +17,7 @@
     harness-design-studio import-parts <file> --config <dir>
     harness-design-studio parts replace OLD NEW --project DIR [--manufacturer M] [--pn PN]
                                         [--dry-run]
+    harness-design-studio rename-signal OLD NEW --project DIR [--dry-run]
     harness-design-studio wires <file.yml> (--import FILE [--config DIR] | --export FILE)
     harness-design-studio wires --project DIR [--export FILE] [--format tsv|json]
     harness-design-studio wires --project DIR --since REV [--export FILE.ods|FILE.txt]
@@ -25,6 +26,8 @@
     harness-design-studio wires --project DIR --parts FILE [--model MODEL]
     harness-design-studio schema [--out DIR]
     harness-design-studio diff OLD NEW | --rev REV <file.yml> [--format text|json]
+    harness-design-studio diff --project DIR --rev REV [--format text|json]
+                               [--export FILE.ods|FILE.csv|FILE.txt]
     harness-design-studio verify <file.yml> --against ICD [--meta PATH] [--config DIR]
                                  [--format text|json]
     harness-design-studio changes <file.yml> [--json] | --suggest REV
@@ -77,7 +80,8 @@ when a harness has an open error (with `--release`: a release blocker) or cannot
 also when a harness of the folder cannot be read or a harness that implements an interface
 (`harness.implements`) has a problem with it (an open interface is work to do, not a fault).
 `blocks diff --since` gives 0 when no subsystem, block or interface changed, 1 for changes and 2
-as `diff`."""
+as `diff`. `diff --project` gives 0 when nothing in the project changed, 1 for changes and 2 as
+`diff` (also for a folder that is not in a Git repository)."""
 
 from __future__ import annotations
 
@@ -91,14 +95,11 @@ from hds.cli.base import BARE_LENGTHS, FAIL, OK, PROG, USAGE, UsageError, _err, 
 from hds.cli.blocks_commands import add_blocks_parser
 from hds.cli.changes_commands import add_changes_parser
 from hds.cli.config_commands import add_config_parsers
-from hds.cli.harness_commands import (
-    add_compare_parsers,
-    add_harness_parsers,
-    add_rename_connector_parser,
-)
+from hds.cli.harness_commands import add_compare_parsers, add_harness_parsers
 from hds.cli.import_commands import add_import_tool_parser
 from hds.cli.library_commands import add_library_parser
 from hds.cli.parts_commands import add_parts_parser
+from hds.cli.signal_commands import add_rename_connector_parser, add_rename_signal_parser
 from hds.cli.types_commands import add_standard_parser, add_types_parser
 from hds.cli.wires_commands import add_wires_parser
 from hds.export import DEFAULT_FORMATS, RENDER_FORMATS, render_files, use_local_dot, wireviz_problem
@@ -156,6 +157,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_import_tool_parser(sub)
     add_blocks_parser(sub)
     add_rename_connector_parser(sub)
+    add_rename_signal_parser(sub)
     add_types_parser(sub)
     add_standard_parser(sub)
 

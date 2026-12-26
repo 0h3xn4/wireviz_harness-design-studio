@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The commands on one harness file: render, drc, plan, export, schema, diff, verify and
-rename-connector (config and import-parts are in `config_commands`)."""
+"""The commands on one harness file: render, drc, plan, export, schema, diff and verify (config
+and import-parts are in `config_commands`, rename-connector in `signal_commands`)."""
 
 from __future__ import annotations
 
@@ -216,6 +216,12 @@ def _plan(view: HarnessView, out: Path) -> tuple[Path, list[str]]:
 def cmd_plan(args: argparse.Namespace) -> int:
     from hds.ods import copy_name, keep_old_plan, written_results
 
+    if args.project is not None:
+        return plan_retest_project(args)
+    if args.file is None:
+        raise UsageError("Give the harness file, or --retest --project DIR.")
+    if args.write:
+        raise UsageError("--write goes with --retest --project only.")
     if args.retest:
         return plan_retest(args)
     if args.plan is not None:
@@ -274,6 +280,32 @@ def plan_retest(args: argparse.Namespace) -> int:
         raise UsageError(str(exc)) from exc
     _out(f"wrote {out}")
     return OK
+
+
+def plan_retest_project(args: argparse.Namespace) -> int:
+    """`plan --retest --project DIR` (R180): the retest of every harness of the folder against
+    the filled-in plan of its last export, one line each; `--write` writes the retest list of
+    each harness that changed next to its plan. Code 1 when a harness or its plan cannot be
+    read."""
+    from hds.ods import read_project_retest
+
+    if not args.retest:
+        raise UsageError("--project goes with --retest: export --project writes the plans.")
+    if args.file is not None:
+        raise UsageError("Give a harness file or --project DIR, not both.")
+    for given, name in ((args.meta, "--meta"), (args.plan, "--plan"), (args.output, "--output")):
+        if given is not None:
+            raise UsageError(f"{name} does not go with --project.")
+    if args.force:
+        raise UsageError("--retest does not go with --force: it writes no plan.")
+    none = args.config is not None and args.config.lower() == "none"
+    found = read_project_retest(args.project, None if none else args.config, no_config=none)
+    for line in found.lines():
+        _out(line)
+    if args.write:
+        for path in found.write():
+            _out(f"wrote {path}")
+    return FAIL if found.of("cannot be read") else OK
 
 
 def _config_used(view: HarnessView) -> None:
@@ -551,9 +583,38 @@ def _diff_side(arg: str) -> tuple[HarnessView, str]:
     return load_revision(rev[0], rev[1], Path.cwd()), arg
 
 
+def _diff_project(args: argparse.Namespace) -> int:
+    """`diff --project DIR --rev REV` (R181): what changed in the project since the revision
+    (`hds.project_diff`). Code 0 when nothing changed, 1 for changes, 2 as `diff`."""
+    from hds.project_diff import SUFFIXES, read_project_diff, write_project_diff
+
+    if args.old is not None or args.new is not None:
+        raise UsageError("give --project DIR and --rev REV, without a file.")
+    if args.rev is None:
+        raise UsageError("--project needs --rev REV (a tag, a branch or a commit).")
+    if args.export and Path(args.export).suffix.lower() not in SUFFIXES:
+        raise UsageError(f"{Path(args.export).name}: diff writes an .ods, .csv or .txt file.")
+    try:
+        result = read_project_diff(Path(args.project), args.rev)
+        if args.export:  # on stderr with --format json, so that stdout stays JSON
+            wrote = f"wrote {write_project_diff(result, args.export)}"
+            (_err if args.format == "json" else _out)(wrote)
+    except (OSError, ValueError) as exc:  # GitError, ProjectDiffError: 1 means "changed"
+        _err(f"{PROG} diff: {exc}")
+        return USAGE
+    _out(result.json().rstrip("\n") if args.format == "json" else result.text().rstrip("\n"))
+    return FAIL if result.changed else OK
+
+
 def cmd_diff(args: argparse.Namespace) -> int:
     from hds.diff import diff_views, load_file, load_revision
 
+    if args.project is not None:
+        return _diff_project(args)
+    if args.export is not None:
+        raise UsageError("--export goes with --project DIR --rev REV.")
+    if args.old is None:
+        raise UsageError("give OLD and NEW, --rev REV and one file, or --project DIR --rev REV.")
     if args.rev is not None and args.new is not None:
         raise UsageError("give one file with --rev, or OLD and NEW without --rev.")
     if args.rev is None and args.new is None:
@@ -597,8 +658,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 # ---- the parser ---------------------------------------------------------------------------------
-def _harness_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("file", help="the WireViz .yml file")
+def _harness_args(p: argparse.ArgumentParser, optional: bool = False) -> None:
+    p.add_argument("file", nargs="?" if optional else None, help="the WireViz .yml file")
     p.add_argument("--meta", help="the sidecar (default: <file>.meta.yaml next to it)")
     p.add_argument(
         "--config",
@@ -671,7 +732,18 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p = sub.add_parser(
         "plan", help="write the harness plan (.ods) and verify it; or the tests to repeat"
     )
-    _harness_args(p)
+    _harness_args(p, optional=True)
+    p.add_argument(
+        "--project",
+        metavar="DIR",
+        help="with --retest: the tests to repeat of every harness of the folder, one line each",
+    )
+    p.add_argument(
+        "--write",
+        action="store_true",
+        help="with --retest --project: write the retest list of each harness that changed next "
+        "to its plan",
+    )
     p.add_argument(
         "-o",
         "--output",
@@ -783,9 +855,22 @@ def add_compare_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p.set_defaults(fn=cmd_schema)
 
     p = sub.add_parser("diff", help="list what changed between two harnesses and sidecars")
-    p.add_argument("old", help="the old .yml file, or REV:PATH (a file of a Git revision)")
+    p.add_argument(
+        "old", nargs="?", help="the old .yml file, or REV:PATH (a file of a Git revision)"
+    )
     p.add_argument("new", nargs="?", help="the new .yml file, or REV:PATH")
     p.add_argument("--rev", metavar="REV", help="compare the file with its version in Git REV")
+    p.add_argument(
+        "--project",
+        metavar="DIR",
+        help="with --rev: what changed in the whole project folder since REV (harnesses, "
+        "sidecars, the block diagram, the change register rows added)",
+    )
+    p.add_argument(
+        "--export",
+        metavar="FILE",
+        help="with --project: also write the list to FILE (.ods, .csv or .txt)",
+    )
     p.add_argument(
         "--format", choices=("text", "json"), default="text", help="text (default) or json"
     )
@@ -803,59 +888,3 @@ def add_compare_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     )
     p.add_argument("--format", choices=("text", "json"), default="text")
     p.set_defaults(fn=cmd_verify)
-
-
-def cmd_rename_connector(args: argparse.Namespace) -> int:
-    """`rename-connector HARNESS OLD NEW`: connector OLD of the harness gets the name NEW (in
-    its `.yml` and its sidecar), and each `mates_connector: OLD` of the other sidecars of the
-    folder that names this harness (`mates_harness`) with it (not with --only-here). The list
-    comes first; --dry-run writes nothing (roadmap R43)."""
-    from hds import project_rename
-    from hds.yaml_writer import HarnessDoc
-
-    path = Path(args.harness)
-    if not path.is_file():
-        raise FileNotFoundError(f"There is no harness {path}.")
-    doc = HarnessDoc.load(path)
-    old, new = args.old, args.new.strip()
-    if old not in doc.connectors:
-        raise UsageError(f"{path.name} has no connector {old}.")
-    doc.rename_connector(old, new)
-    if new == old:
-        _out("nothing to change")
-        return OK
-    _out(f"{path.name}: connector {old} -> {new}")
-    plan = (
-        project_rename.Plan()
-        if args.only_here
-        else project_rename.plan_connector(path.parent, path.stem, old, new)
-    )
-    for line in plan.lines:
-        _out(line)
-    if args.only_here:
-        _out("--only-here: the other sidecars are left as they are")
-    if args.dry_run:
-        _out("dry run: nothing written")
-        return OK
-    doc.save(path)
-    project_rename.apply(plan)
-    return OK
-
-
-def add_rename_connector_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """The command `rename-connector`."""
-    p = sub.add_parser(
-        "rename-connector",
-        help="rename a connector of a harness, and each mates_connector of the other sidecars "
-        "of the folder that names it (mates_harness; the list comes first)",
-    )
-    p.add_argument("harness", metavar="HARNESS", help="the harness .yml")
-    p.add_argument("old", metavar="OLD", help="the name of the connector now")
-    p.add_argument("new", metavar="NEW", help="its new name")
-    p.add_argument(
-        "--only-here",
-        action="store_true",
-        help="rename in this harness only; the other sidecars keep the old name",
-    )
-    p.add_argument("--dry-run", action="store_true", help="show what would change only")
-    p.set_defaults(fn=cmd_rename_connector)

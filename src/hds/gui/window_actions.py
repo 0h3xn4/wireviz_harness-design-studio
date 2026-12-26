@@ -65,6 +65,7 @@ ACTION_ICONS = {
     "find": "search",
     "find_command": "command",
     "go_to": "go-to",
+    "rename_signal": "rename-signal",  # Edit > Rename signal… (R179)
     "connect_signals": "connect",
     "connect_pins": "connect-pins",
     "zoom_in": "zoom-in",
@@ -90,6 +91,7 @@ ACTION_ICONS = {
     "block_diagram": "blocks",
     "project_report": "report",
     "retest": "retest",  # File > Retest list… (R168): the tests to repeat
+    "project_diff": "project-changes",  # File > Changes in the project since… (R181)
     # View > a tab (R35): the icon of the tab
     "tab_system": "blocks",
     "tab_harness": "harness",
@@ -196,6 +198,7 @@ class WindowActions(DialogCommands):
         a("export_project", self.show_export_project)
         a("project_report", self.show_project_report)
         a("retest", self.show_retest)
+        a("project_diff", self.show_project_diff)
         a("close", self.close_harness, sk.Close)
         a("quit", self.close, sk.Quit)
         a("undo", self.undo, sk.Undo)
@@ -240,6 +243,7 @@ class WindowActions(DialogCommands):
         a("find_command", self.show_command_search, "Ctrl+Shift+P")
         # Ctrl+P: the key of "go to a file" of many editors; it works with no harness open too
         a("go_to", self.show_go_to, "Ctrl+P")
+        a("rename_signal", self.show_rename_signal)
         a("delete", self.delete_selection, sk.Delete)
         a("select_all", self.select_all, sk.SelectAll)
         # the keyboard of the Harness tab (R109): Tab and Shift+Tab walk the connectors; they act
@@ -378,6 +382,7 @@ class WindowActions(DialogCommands):
                 "export_project",
                 "project_report",
                 "retest",
+                "project_diff",
                 None,
                 "quit",
             ],
@@ -395,6 +400,7 @@ class WindowActions(DialogCommands):
                 "select_all",
                 "find",
                 "go_to",
+                "rename_signal",
                 None,
                 "next_connector",
                 "previous_connector",

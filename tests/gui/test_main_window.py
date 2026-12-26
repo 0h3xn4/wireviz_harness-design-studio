@@ -79,6 +79,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Export project…",
             "Project report…",
             "Retest list…",
+            "Changes in the project since…",
             "Quit",
         ],
         "Edit": [
@@ -91,6 +92,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Select all",
             "Find…",
             "Go to…",
+            "Rename signal…",
             "Next connector",
             "Previous connector",
         ],
