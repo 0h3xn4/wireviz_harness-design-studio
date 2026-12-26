@@ -4852,4 +4852,15 @@ SIGREN_OPEN_UNSAVED_ONLY: Final = (
     "{name} is open: changed, not saved yet. Ctrl+Z takes back {name} only: the other harnesses "
     "are written, each with its .bak. To take the rename back, rename {new} to {old}."
 )
+# the harness open when Rename started, closed (or another one opened) while it ran (CHKH-01)
+SIGREN_CLOSED_RENAMED: Final = (
+    "{name} was closed while the rename ran: its file was renamed too, with its .bak."
+)
+SIGREN_CLOSED_LEFT: Final = (
+    "{name} was closed while the rename ran and keeps {old}: {why} Open it, then List places "
+    "and Rename again, so that the chain has one name."
+)
+SIGREN_CLOSED_AUTOSAVE: Final = (
+    "it has unsaved changes in an autosave copy, which come back when it opens."
+)
 SIGREN_FAILED: Final = "Nothing was renamed: {why}"
