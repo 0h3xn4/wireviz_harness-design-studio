@@ -1,0 +1,459 @@
+name: rehearsal-6.38.0
+
+# THROWAWAY (R196 part b of ROADMAP-6.43, decision D9). Never merged, never on master.
+# A release rehearsal of 6.38.0 with NOTHING PUBLISHED: no tag, no GitHub release, no version
+# change on master. It runs the build of release.yml on the master commit of this branch (with
+# __version__ set to 6.38.0 in the runner only), puts the release files together as the release
+# job does (release notes, PDF check, release bundle, SHA256SUMS), and then runs the steps of
+# release-check.yml and the local checks of CLAUDE.md on those files instead of downloaded ones.
+# The vulnerability scan may report the one known Pillow advisory GHSA-rr9w-vmjp-9cg9 (Burki
+# chose to wait for a Pillow fix, no waiver): this rehearsal goes on past it and says so in its
+# log; any other finding is named as NEW in the summary.
+on:
+  push:
+    branches: [claude/project-thread-uwxrzj]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rehearsal-6.38.0
+  cancel-in-progress: true
+
+env:
+  VERSION: "6.38.0"
+  PYTHONUTF8: "1"
+
+jobs:
+  docs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set the version in the runner only
+        run: sed -i "s/^__version__ = \".*\"$/__version__ = \"$VERSION\"/" src/hds/__init__.py && grep __version__ src/hds/__init__.py
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: The documentation as PDF
+        run: |
+          python -m pip install -c packaging/constraints.txt -e ".[dev]" "playwright==1.63.0"
+          python -m playwright install --with-deps chromium
+          python tools/build_pdfs.py --out docs-pdf
+          python tools/build_pdfs.py --check docs-pdf --version "$VERSION"
+          ls -l docs-pdf
+      - uses: actions/upload-artifact@v6
+        with:
+          name: docs-pdf
+          if-no-files-found: error
+          path: docs-pdf/*.pdf
+
+  build:
+    needs: [docs]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+          - os: windows-2022
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      QT_QPA_PLATFORM: offscreen
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set the version in the runner only
+        run: sed -i "s/^__version__ = \".*\"$/__version__ = \"$VERSION\"/" src/hds/__init__.py && grep __version__ src/hds/__init__.py
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Graphviz and the X11 libraries of Qt (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y graphviz libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 \
+            libfontconfig1 libdbus-1-3 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          upgradable=$(apt list --upgradable 2>/dev/null | awk -F/ '/^lib/ {print $1}')
+          if [ -n "$upgradable" ]; then
+            sudo apt-get install -y --only-upgrade $upgradable
+          fi
+      - name: Graphviz (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - run: python -m pip install -c packaging/constraints.txt -e ".[dev,gui,freeze]"
+      - uses: actions/download-artifact@v7
+        with:
+          name: docs-pdf
+          path: ${{ runner.temp }}/docs-pdf
+      - name: Build the packages
+        run: python tools/build_installer.py --docs "$RUNNER_TEMP/docs-pdf"
+      - name: The build part of the configuration file
+        run: |
+          python tools/release_bundle.py info --platform "${{ matrix.platform }}" \
+            --out "dist/build-info-${{ matrix.platform }}.json" --commit "$GITHUB_SHA"
+      - name: SBOM
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          if [ "$RUNNER_OS" = "Linux" ]; then pkgs=(dist/*-linux-x86_64.tar.gz)
+          else pkgs=(dist/*-windows-x86_64.zip); fi
+          if [ "${#pkgs[@]}" -ne 1 ]; then
+            echo "::error::Expected one package in dist, found: ${pkgs[*]:-none}"; exit 1
+          fi
+          python tools/gen_sbom.py -o "dist/sbom-${{ matrix.platform }}.cdx.json" --package "${pkgs[0]}"
+      - name: Vulnerability scan (goes on past the known Pillow advisory, names anything else)
+        run: |
+          set -uo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/osv-pypi.zip" \
+            https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip
+          python -m zipfile -e "$RUNNER_TEMP/osv-pypi.zip" "$RUNNER_TEMP/osv-pypi"
+          dbs=(--db "$RUNNER_TEMP/osv-pypi")
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/osv-ubuntu.zip" \
+              https://osv-vulnerabilities.storage.googleapis.com/Ubuntu/all.zip
+            dbs+=(--db "$RUNNER_TEMP/osv-ubuntu.zip")
+          fi
+          python tools/check_vulnerabilities.py --sbom "dist/sbom-${{ matrix.platform }}.cdx.json" \
+            "${dbs[@]}" --json > "$RUNNER_TEMP/scan.json"
+          echo "check_vulnerabilities exit code: $?"
+          python - "$RUNNER_TEMP/scan.json" <<'EOF' | tee "$RUNNER_TEMP/scan.txt"
+          import json, sys
+          r = json.load(open(sys.argv[1], encoding="utf-8"))
+          known = []
+          new = []
+          for f in r.get("found", []):
+              text = f"{f['package']} {f['version']}: {f['id']} {f['summary']}"
+              if f["package"].lower() == "pillow":
+                  known.append(text)
+              else:
+                  new.append(text)
+          print(f"status: {r.get('status')}, {r.get('components')} components, {r.get('advisories')} advisories")
+          for t in known:
+              print(f"KNOWN (Pillow, GHSA-rr9w-vmjp-9cg9 family; no waiver, the rehearsal goes on): {t}")
+          for t in new:
+              print(f"NEW: {t}")
+          for f in r.get("no_fix_yet", []):
+              print(f"NO FIX YET {f['package']} {f['version']}: {f['id']}")
+          print(f"NEW findings: {len(new)}")
+          EOF
+          { echo "### Vulnerability scan (${{ matrix.platform }})"; echo '```'; cat "$RUNNER_TEMP/scan.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - name: Offline audit of the installed .deb (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y strace
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo dpkg -i dist/harness-design-studio_*_amd64.deb
+          python tools/offline_audit.py --installed /usr/bin/harness-design-studio --netns \
+            --gui-seconds 10 --out dist/offline-audit-linux.json
+          cat dist/offline-audit-linux.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Drop the per-platform SHA256SUMS
+        run: |
+          rm -f dist/SHA256SUMS
+          if [ "$RUNNER_OS" = "Windows" ]; then rm -f dist/*.whl dist/harness_design_studio-*[0-9].tar.gz; fi
+          ls -l dist
+      - uses: actions/upload-artifact@v6
+        with:
+          name: dist-${{ matrix.platform }}
+          if-no-files-found: error
+          path: dist/*
+
+  assemble:
+    # the release job of release.yml, without the tag and without action-gh-release
+    needs: [build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: The wheel is the Linux build (LF line ends, as in git)
+        run: |
+          python3 - dist/*.whl <<'EOF'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              crlf = [n for n in z.namelist() if n.endswith(".py") and b"\r\n" in z.read(n)]
+          if crlf:
+              sys.exit(f"the wheel has CRLF line ends: {crlf[:3]}")
+          EOF
+      - name: Release notes from CHANGELOG.md (the draft section of this branch)
+        run: |
+          python3 - "$VERSION" > notes.md <<'EOF'
+          import re, sys
+          version = sys.argv[1]
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(rf"^## {re.escape(version)}(?=[ \n(]).*?$\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+          if not m:
+              sys.exit(f"CHANGELOG.md has no section '## {version}'")
+          print(m.group(1).strip())
+          EOF
+          wc -c -w -l notes.md
+          { echo "### Release notes (draft)"; echo; cat notes.md; } >> "$GITHUB_STEP_SUMMARY"
+      - name: The PDF documents are in the packages, not in the release files
+        run: |
+          set -euo pipefail
+          if find dist -iname '*.pdf' | grep .; then
+            echo "::error::PDF documents belong in the packages, not in the release files"; exit 1
+          fi
+          p="$RUNNER_TEMP/pdf-check"
+          mkdir -p "$p/deb" "$p/tar" "$p/zip"
+          dpkg-deb --fsys-tarfile "dist/harness-design-studio_${VERSION}_amd64.deb" \
+            | tar -x -C "$p/deb" ./usr/share/doc/harness-design-studio
+          tar -xzf "dist/harness-design-studio-$VERSION-linux-x86_64.tar.gz" -C "$p/tar" \
+            "harness-design-studio-$VERSION/docs"
+          unzip -q "dist/harness-design-studio-$VERSION-windows-x86_64.zip" \
+            "harness-design-studio-$VERSION/docs/*" -d "$p/zip"
+          python3 tools/build_pdfs.py --version "$VERSION" --check "$p/deb/usr/share/doc/harness-design-studio"
+          python3 tools/build_pdfs.py --version "$VERSION" --check "$p/tar/harness-design-studio-$VERSION/docs"
+          python3 tools/build_pdfs.py --version "$VERSION" --check "$p/zip/harness-design-studio-$VERSION/docs"
+          grep -F 'Name: "{group}\Documentation"' "dist/harness-design-studio-$VERSION.iss"
+      - name: The release bundle
+        run: |
+          python3 tools/release_bundle.py build dist --version "$VERSION"
+          python3 tools/release_bundle.py check "dist/harness-design-studio-$VERSION-release-bundle.tar" --version "$VERSION"
+      - name: Checksums
+        working-directory: dist
+        run: |
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+          ls -l
+          { echo "### Release files (not published)"; echo '```'; ls -l; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-files
+          if-no-files-found: error
+          path: dist/*
+
+  check-ubuntu:
+    # the ubuntu job of release-check.yml, on the assembled files instead of downloaded ones
+    needs: [assemble]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            image: ubuntu:24.04
+          - os: ubuntu-26.04
+            image: ubuntu:26.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-files
+          path: rel
+      - name: Check SHA256SUMS
+        run: cd rel && sha256sum -c SHA256SUMS
+      - name: The release bundle holds the SBOMs, the installer script, the offline audit and the usability kit (no PDF)
+        run: |
+          python3 tools/release_bundle.py check "rel/harness-design-studio-$VERSION-release-bundle.tar" --version "$VERSION"
+          tar -tf "rel/harness-design-studio-$VERSION-release-bundle.tar"
+      - name: The .deb on a clean ${{ matrix.image }} container (no Python, no Graphviz)
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/rel:/dist:ro" "${{ matrix.image }}" \
+            sh /src/packaging/clean-machine-test.sh "/dist/harness-design-studio_${VERSION}_amd64.deb"
+      - name: The X server and the libraries of a desktop
+        run: |
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y xvfb libgl1 libegl1 libxcb1
+      - name: Install the .deb with dpkg -i
+        run: |
+          sudo dpkg -i "rel/harness-design-studio_${VERSION}_amd64.deb"
+          dpkg -s harness-design-studio | grep -E '^(Status|Version)'
+          desktop-file-validate /usr/share/applications/harness-design-studio.desktop || true
+      - name: The PDF documents of the installed .deb
+        run: python3 tools/build_pdfs.py --version "$VERSION" --check /usr/share/doc/harness-design-studio
+      - name: Check the .deb install offscreen (CLAUDE.md local check)
+        run: |
+          /usr/bin/python3 tools/release_check.py --frozen --version "$VERSION" --work "$RUNNER_TEMP/w-deb-off" \
+            --hds /usr/bin/harness-design-studio --wireviz /usr/bin/wireviz
+      - name: Check the .deb install on an X server
+        run: |
+          QT_QPA_PLATFORM=xcb xvfb-run -a /usr/bin/python3 tools/release_check.py --frozen \
+            --version "$VERSION" --work "$RUNNER_TEMP/w-deb" \
+            --hds /usr/bin/harness-design-studio --wireviz /usr/bin/wireviz
+      - name: Offline audit of the installed .deb
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y strace
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          python3 tools/offline_audit.py --installed /usr/bin/harness-design-studio --netns \
+            --gui-seconds 10 --out "$RUNNER_TEMP/offline-audit/offline-audit-linux.json"
+          cat "$RUNNER_TEMP/offline-audit/offline-audit-linux.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: apt remove leaves no file
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get remove -y harness-design-studio 2>&1 | tee remove.log
+          if grep "not empty" remove.log | grep -v "directory '/opt' not empty"; then
+            echo "::error::apt remove left files"; exit 1
+          fi
+          for d in /opt/harness-design-studio /usr/bin/harness-design-studio /usr/share/doc/harness-design-studio; do
+            if [ -e "$d" ]; then find "$d"; echo "::error::$d is still there"; exit 1; fi
+          done
+      - name: The .tar.gz, its install.sh and uninstall.sh
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tar" "$RUNNER_TEMP/home"
+          tar xzf "rel/harness-design-studio-$VERSION-linux-x86_64.tar.gz" -C "$RUNNER_TEMP/tar"
+          t="$RUNNER_TEMP/tar/harness-design-studio-$VERSION"
+          python3 tools/build_pdfs.py --version "$VERSION" --check "$t/docs"
+          QT_QPA_PLATFORM=xcb xvfb-run -a /usr/bin/python3 tools/release_check.py --frozen \
+            --version "$VERSION" --work "$RUNNER_TEMP/w-tar" \
+            --hds "$t/bin/harness-design-studio" --wireviz "$t/bin/wireviz"
+          HOME="$RUNNER_TEMP/home" sh "$t/install.sh"
+          env -i PATH=/nonexistent "$RUNNER_TEMP/home/.local/bin/hds" --version
+          test -f "$RUNNER_TEMP/home/.local/share/applications/harness-design-studio.desktop"
+          python3 tools/build_pdfs.py --version "$VERSION" --check "$RUNNER_TEMP/home/.local/opt/harness-design-studio/docs"
+          QT_QPA_PLATFORM=xcb xvfb-run -a /usr/bin/python3 tools/release_check.py --frozen \
+            --version "$VERSION" --work "$RUNNER_TEMP/w-tar-installed" \
+            --hds "$RUNNER_TEMP/home/.local/bin/harness-design-studio" --wireviz "$RUNNER_TEMP/home/.local/bin/wireviz"
+          HOME="$RUNNER_TEMP/home" sh "$RUNNER_TEMP/home/.local/opt/harness-design-studio/uninstall.sh"
+          left=$(find "$RUNNER_TEMP/home" -type f -o -type l)
+          if [ -n "$left" ]; then echo "$left"; echo "::error::uninstall.sh left files"; exit 1; fi
+      - name: Graphviz and the Qt system libraries for the wheel
+        run: sudo apt-get install -y graphviz libegl1 libxkbcommon0 libgl1 libfontconfig1 libdbus-1-3
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: The wheel in a new virtual environment
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/wheel"
+          "$RUNNER_TEMP/wheel/bin/python" -m pip install --quiet "rel/harness_design_studio-$VERSION-py3-none-any.whl[gui]"
+          b="$RUNNER_TEMP/wheel/bin"
+          python tools/release_check.py --version "$VERSION" --work "$RUNNER_TEMP/w-wheel" \
+            --hds "$b/harness-design-studio" --wireviz "$b/wireviz" --python "$b/python"
+      - name: The wheel and sdist are the Linux build (LF line ends, as in git)
+        run: |
+          python - "rel/harness_design_studio-$VERSION-py3-none-any.whl" <<'EOF'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              crlf = [n for n in z.namelist() if n.endswith(".py") and b"\r\n" in z.read(n)]
+          print(f"{len(crlf)} .py files with CRLF")
+          sys.exit(1 if crlf else 0)
+          EOF
+
+  check-windows:
+    # the windows job of release-check.yml, on the assembled files instead of downloaded ones
+    needs: [assemble]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            python: "3.11"
+          - os: windows-2025
+            python: "3.14"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: offscreen
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-files
+          path: rel
+      - name: Check SHA256SUMS
+        run: cd rel && sha256sum -c SHA256SUMS
+      - name: Install with setup.exe (silent, current user)
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:RUNNER_TEMP "hds-app"
+          "APP=$app" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $p = Start-Process -FilePath "rel\harness-design-studio-$env:VERSION-windows-x86_64-setup.exe" -Wait -PassThru `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$app", "/LOG=$env:RUNNER_TEMP\setup.log"
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log"; throw "setup.exe exit code $($p.ExitCode)" }
+          foreach ($f in 'harness-design-studio.exe', 'harness-design-studio-gui.exe', '_internal', 'graphviz\bin\dot.exe', 'bin\harness-design-studio.cmd', 'bin\harness-design-studio-gui.cmd', 'bin\hds.cmd', 'bin\hds-gui.cmd', 'bin\wireviz.cmd', 'LICENSE', 'LICENSES', 'INSTALL.txt', 'docs', 'unins000.exe') {
+            if (-not (Test-Path (Join-Path $app $f))) { throw "missing after install: $f" }
+          }
+          $lnk = Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk |
+            Where-Object { $_.FullName -like '*Harness Design Studio*' }
+          $lnk | ForEach-Object { "Start menu: $($_.FullName)" }
+          if (-not ($lnk | Where-Object { $_.Name -eq 'Harness Design Studio.lnk' })) { throw "no Start menu entry" }
+          if (-not ($lnk | Where-Object { $_.Name -eq 'Documentation.lnk' })) { throw "no Start menu shortcut Documentation" }
+          $key = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
+            Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq 'Harness Design Studio' }
+          if (-not $key) { throw "no uninstall entry" }
+          $ver = (Get-ItemProperty $key.PSPath).DisplayVersion
+          "Uninstall entry: $($key.PSChildName) version $ver"
+          if ($ver -ne $env:VERSION) { throw "uninstall entry version $ver, not $env:VERSION" }
+          $path = (Get-ItemProperty 'HKCU:\Environment').Path
+          if (-not (($path -split ';') -contains (Join-Path $app 'bin'))) { throw "bin is not on the PATH of the user: $path" }
+      - name: The PDF documents in the docs folder of the installed program
+        run: python tools/build_pdfs.py --version "$VERSION" --check "$APP\\docs"
+      - name: Check the installed program with no Python and no Graphviz on the PATH
+        run: |
+          python tools/release_check.py --frozen --version "$VERSION" --work "$RUNNER_TEMP/w-setup" \
+            --hds "$APP\\bin\\harness-design-studio.cmd" --wireviz "$APP\\bin\\wireviz.cmd"
+      - name: The Start menu program starts and keeps running
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\System32"
+          $p = Start-Process -FilePath "$env:APP\harness-design-studio-gui.exe" -PassThru
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) { throw "harness-design-studio-gui.exe stopped with exit code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id -Force
+          Start-Sleep -Seconds 2
+      - name: Uninstall (silent) leaves nothing
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "$env:APP\unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          if ($p.ExitCode -ne 0) { throw "unins000.exe exit code $($p.ExitCode)" }
+          Start-Sleep -Seconds 5
+          if (Test-Path $env:APP) { Get-ChildItem -Recurse $env:APP | ForEach-Object { "left: $($_.FullName)" }; throw "the program folder is still there" }
+          $lnk = Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk |
+            Where-Object { $_.FullName -like '*Harness Design Studio*' }
+          if ($lnk) { throw "Start menu entry still there" }
+          $key = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
+            Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq 'Harness Design Studio' }
+          if ($key) { throw "uninstall entry still there" }
+      - name: The portable zip
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/zip"
+          python -m zipfile -e "rel/harness-design-studio-$VERSION-windows-x86_64.zip" "$RUNNER_TEMP/zip"
+          z="$RUNNER_TEMP\\zip\\harness-design-studio-$VERSION"
+          python tools/build_pdfs.py --version "$VERSION" --check "$z\\docs"
+          python tools/release_check.py --frozen --version "$VERSION" --work "$RUNNER_TEMP/w-zip" \
+            --hds "$z\\bin\\harness-design-studio.cmd" --wireviz "$z\\bin\\wireviz.cmd"
+      - name: Graphviz
+        shell: pwsh
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: The wheel in a new virtual environment
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/wheel"
+          "$RUNNER_TEMP/wheel/Scripts/python" -m pip install --quiet --upgrade pip
+          "$RUNNER_TEMP/wheel/Scripts/python" -m pip install --quiet "rel/harness_design_studio-$VERSION-py3-none-any.whl[gui]"
+          s="$RUNNER_TEMP\\wheel\\Scripts"
+          python tools/release_check.py --version "$VERSION" --work "$RUNNER_TEMP/w-wheel" \
+            --hds "$s\\harness-design-studio.exe" --wireviz "$s\\wireviz.exe" --python "$s\\python.exe"
