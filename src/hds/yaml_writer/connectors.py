@@ -28,6 +28,7 @@ from hds.yaml_writer.values import (
     _accessory_order,
     _accessory_value,
     _one_wire,
+    alone_set,
     check_new_name,
     yaml_pin,
 )
@@ -267,6 +268,8 @@ class ConnectorEdits(WireEdits):
             for i, item in enumerate(entry):
                 if isinstance(item, dict) and old in item:
                     entry[i] = {(new if k == old else k): v for k, v in item.items()}
+                elif item == old:  # a set that places the connector alone, `- [J1]` (UPG-01)
+                    entry[i] = new
         m = self.meta
         for table in (m.connectors, m.pins, m.layout, m.accessories):
             if old in table:
@@ -285,6 +288,9 @@ class ConnectorEdits(WireEdits):
             if cid in (w.from_connector, w.to_connector):
                 self.remove_wire(w.cable, w.wire)
         del self.connectors[cid]
+        self.data["connections"] = [  # and a set that places it alone, `- [J1]` (UPG-01)
+            e for e in self.data["connections"] if not alone_set(e, cid)
+        ]
         self.meta.connectors.pop(cid, None)
         self.meta.pins.pop(cid, None)
         self.meta.layout.pop(cid, None)

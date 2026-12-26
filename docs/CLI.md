@@ -901,6 +901,8 @@ Without `--export` the rows go to the standard output as TSV and the summary of 
 
 **Export…** in the window **Pins of OBC…** writes the rows shown in the same columns. With a filter only those rows are written, and the title line of the `.ods` and the line under the list say so: `Pins of OBC (flatsat): 4 of 66 rows, only those with "CAN" (the filter of the window)`; the file name suggested names the filter too (`OBC-CAN-pins.ods`). A filter that is the name of one connector of the device alone (`J1`) lists the pins of that connector only (`Pins of OBC (flatsat): 9 of 66 rows, only the connector J1`), and the line under the list says how many other rows name it, for example at a far end; `any J1` looks in every column. A filtered list is then never handed to the unit supplier as the whole pin-out.
 
+**Two box-pin lists, two column orders.** The sheet *Connections* of `wires --project DIR --export FILE` and this list both have one row per box pin, in a different order on purpose. The connection list is a list of the folder, sorted by device first: `Device`, `Box connector`, `Pin`, `Harness`, `Connector`, `Wire`, `Far end`, `Signal`, `Also claimed by`, and it holds only the pins that a wire reaches. The pins of a device are a list of one device, so the device is in the title line, not in a column: `Connector`, `Pin`, `Signal`, `Harness`, `Harness connector`, `Wire`, `Far end`, `State`, `Notes`, with the free and spare pins too. A script that reads both takes the columns by their headings, not by their places.
+
 ### Interface changes since a Git revision
 
 ```
