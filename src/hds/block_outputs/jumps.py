@@ -82,23 +82,71 @@ def _shared_at(
     return None
 
 
+_CELL = 64.0  # the side of a cell of the grid of `_segment_cells` and `_near_runs`
+_CELL_EPS = 1e-6  # how far a segment is taken to reach into the next cell (rounding)
+
+
+def _segment_cells(p: Point, q: Point, size: float = _CELL) -> list[tuple[int, int]]:
+    """The cells of a square grid (`size` wide) that the segment `p`-`q` passes through, and
+    the cells that it comes within `_CELL_EPS` of: every point of the segment lies in one of
+    them, so two segments that meet have a cell in common. Fewer than the cells of its bounds:
+    a long slanted line of a big block diagram lay in hundreds of cells (LAG-01)."""
+    (x0, y0), (x1, y1) = (p, q) if p[0] <= q[0] else (q, p)
+    out: list[tuple[int, int]] = []
+    first, last = math.floor((x0 - _CELL_EPS) / size), math.floor((x1 + _CELL_EPS) / size)
+    dx = x1 - x0
+    for cx in range(first, last + 1):
+        if dx > 0:
+            lo = max(x0, cx * size)
+            hi = min(x1, (cx + 1) * size)
+            ya = y0 + (y1 - y0) * ((lo - x0) / dx) if lo > x0 else y0
+            yb = y0 + (y1 - y0) * ((hi - x0) / dx) if hi < x1 else y1
+            ya, yb = min(ya, yb), max(ya, yb)
+        else:
+            ya, yb = min(y0, y1), max(y0, y1)
+        top, bottom = math.floor((ya - _CELL_EPS) / size), math.floor((yb + _CELL_EPS) / size)
+        out += [(cx, cy) for cy in range(top, bottom + 1)]
+    return out
+
+
+def _near_runs(runs: Sequence[Sequence[tuple[Point, Point]]]) -> list[tuple[int, int, int, int]]:
+    """The pairs of runs of two lines (line a, run m, line b, run n, a < b) that pass through a
+    common cell (`_segment_cells`), in the order of a, b, m, n: two runs that cross are among
+    them. The crossings of a big block diagram were looked for between every two runs
+    (LAG-01)."""
+    cells: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    for a, line in enumerate(runs):
+        for m, (p, q) in enumerate(line):
+            for cell in _segment_cells(p, q):
+                cells.setdefault(cell, []).append((a, m))
+    pairs: set[tuple[int, int, int, int]] = set()
+    for here in cells.values():
+        for one in range(len(here)):
+            a, m = here[one]
+            for two in range(one + 1, len(here)):
+                b, n = here[two]
+                if a < b:
+                    pairs.add((a, m, b, n))
+                elif b < a:
+                    pairs.add((b, n, a, m))
+    return sorted(pairs, key=lambda x: (x[0], x[2], x[1], x[3]))
+
+
 def _crossings(lines: Sequence[Sequence[Point]]) -> list[Crossing]:
     """Each crossing of two lines: for each of the two (line, run, distance along the run, room
     for a jump between the corners of the run), and the point."""
     out: list[Crossing] = []
     runs = [list(zip(pts, pts[1:], strict=False)) for pts in lines]
-    for a, b in ((i, k) for i in range(len(runs)) for k in range(i + 1, len(runs))):
-        for (m, (p, q)), (n, (r, s)) in (
-            (x, y) for x in enumerate(runs[a]) for y in enumerate(runs[b])
-        ):
-            hit = _crossing(p, q, r, s)
-            if hit is None:
-                continue
-            room_a = min(hit[0], math.dist(p, q) - hit[0]) - CROSS_EPS
-            room_b = min(hit[1], math.dist(r, s) - hit[1]) - CROSS_EPS
-            t = hit[0] / math.dist(p, q)
-            at = (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
-            out.append(((a, m, hit[0], room_a), (b, n, hit[1], room_b), at))
+    for a, m, b, n in _near_runs(runs):
+        (p, q), (r, s) = runs[a][m], runs[b][n]
+        hit = _crossing(p, q, r, s)
+        if hit is None:
+            continue
+        room_a = min(hit[0], math.dist(p, q) - hit[0]) - CROSS_EPS
+        room_b = min(hit[1], math.dist(r, s) - hit[1]) - CROSS_EPS
+        t = hit[0] / math.dist(p, q)
+        at = (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+        out.append(((a, m, hit[0], room_a), (b, n, hit[1], room_b), at))
     return out
 
 

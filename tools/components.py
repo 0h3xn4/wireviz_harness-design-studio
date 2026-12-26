@@ -795,6 +795,12 @@ IO: dict[str, tuple[str, str]] = {
         "The harnesses read for the status of the System tab, the config folder",
         "The count of the values to fill in for the head, counted in a worker thread (R157)",
     ),
+    "hds.gui.plan_reading": (
+        "The harnesses read for the status of the System tab, their plans (`.ods`), the config "
+        "folder",
+        "The written test results of the plans for the head, read in a worker thread when there "
+        "are many (LAG-04)",
+    ),
     "hds.gui.device_pins_window": (
         "The pins of a device (`hds.device_pins`), read again when it shows",
         "Pins of OBC…: a filtered list; Enter opens the harness with the wire selected",

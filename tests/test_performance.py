@@ -580,8 +580,12 @@ def test_the_workbench_opens_edits_and_redraws_20000_wires(
 # per harness (31 s -> 14 s in a container), the System tab read all harnesses again after one was
 # saved, and the test results parsed the whole plan for its Test sheet (20 s -> 3 s, 150 plans).
 # LAG-02 (speed audit R220) added opening a harness of the project: it redrew the whole System
-# tab twice (5.6 s in a container, 6.7-10.5 s on Windows); its baseline is the local time in a
-# container, about that of the usual runner, until the first CI job `performance` with it.
+# tab twice (5.6 s in a container, 6.7-10.5 s on Windows); its baseline is its time in the first
+# CI job `performance` with it (PR 857, 0.48 s on a runner that took 1.29 times the fixed work of
+# the usual runner), divided by 1.29. LAG-01 added moving a block and changing a field of a block
+# on the System tab: each drew the whole diagram in 3.7 s (in a container; 3.2-5.5 s on Windows),
+# now about 0.3 s; their baselines are the local times in a container, about those of the usual
+# runner, until the first CI job `performance` with them.
 PROJECT_BASELINE = {
     "drc --project": 17.0,
     "test results": 3.1,
@@ -591,7 +595,9 @@ PROJECT_BASELINE = {
     "System tab": 13.2,
     "System tab again": 2.6,
     "find": 0.01,
-    "open a harness": 0.6,
+    "open a harness": 0.37,
+    "move a block": 0.3,
+    "change a field": 0.3,
 }
 PROJECT_LIMITS = {
     "drc --project": 34.0,
@@ -602,7 +608,9 @@ PROJECT_LIMITS = {
     "System tab": 27.0,
     "System tab again": 5.2,
     "find": 1.0,
-    "open a harness": 1.3,
+    "open a harness": 1.0,
+    "move a block": 1.0,
+    "change a field": 1.0,
 }
 PROJECT_TITLE = "R55: a project of 80 blocks and 150 harnesses"
 
@@ -748,7 +756,8 @@ def test_the_project_commands_of_150_harnesses(big_project: Path) -> None:
 def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: Any) -> None:
     """R-PERF-07: the System tab shows the status of all links of the big project, shows it
     again after one harness was saved, and finds links by a part of a name. R-PERF-43: a
-    harness of the project opens without a redraw of the System tab (LAG-02)."""
+    harness of the project opens without a redraw of the System tab (LAG-02). R-PERF-44: a
+    block moves and a field of a block changes in well under a second (LAG-01)."""
 
     def run(step: Callable[[], T]) -> Callable[[], T]:
         def go() -> T:
@@ -778,6 +787,25 @@ def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: A
         "open a harness", run(lambda: window.open_file(big_project / "H120.yml")), "H120"
     )
     assert editor.open_harness == "H120.yml" and editor.status["IF-110"].highlight
+    # LAG-01: a change on the System tab draws the diagram again with the places kept around
+    # the blocks that did not move, and without verifying the harnesses again for a move
+    name = editor.diagram.blocks[40].name
+    box = editor.diagram.blocks[40].box
+    editor.canvas.select([f"block:{name}"])
+    qapp.processEvents()
+    timed_project("move a block", run(lambda: editor.canvas.move_selection(40, 20)), name)
+    moved = editor.diagram.block(name)
+    assert box is not None and moved is not None and moved.box is not None
+    assert (moved.box.x, moved.box.y) == (box.x + 40, box.y + 20)
+    notes = editor.properties.block_notes
+
+    def change_notes() -> None:
+        notes.setText("checked in the big project")
+        notes.editingFinished.emit()
+
+    timed_project("change a field", run(change_notes), name)
+    changed = editor.diagram.block(name)
+    assert changed is not None and changed.notes == "checked in the big project"
 
 
 # ---- the project steps since 6.37.0 (roadmap R190) -------------------------------------------
@@ -1102,3 +1130,279 @@ def test_the_view_cache_reads_again_only_the_changed_harnesses(small_project: Pa
     (small_project / "H002.yml").write_text("connectors: [", encoding="utf-8")
     with pytest.raises(ProjectError, match="H002.yml"):
         cache.load(small_project)
+
+
+# ---- the library of a project on each change (LAG-05) ----------------------------------------
+# The check of the box connectors (`port-not-on-device`) runs in the comparison of every change on
+# the System tab. Before LAG-05 it read `library.json` and listed the library folder once for each
+# box connector of each harness (30 times in the example project: +100 ms on each change with a
+# library of 312 devices, more with a company library). The baseline is a local time (a container,
+# Python 3.13) until the first CI run of the job `performance` with it; the limit is at least 1 s,
+# as above.
+LIBRARY_BASELINE = {"box connectors": 0.01}
+LIBRARY_LIMITS = {"box connectors": 1.0}
+LIBRARY_TITLE = "LAG-05: the example project with a library of 312 devices"
+LIBRARY_DEVICES = 300  # added to the 12 of the example
+
+
+@pytest.fixture
+def big_library_project(tmp_path: Path) -> Path:
+    """The example project with `LIBRARY_DEVICES` more devices in its library (copies of one of
+    its devices under EXAMPLE names)."""
+    folder = tmp_path / "flatsat"
+    shutil.copytree(ROOT / "src" / "hds" / "examples" / "flatsat", folder)
+    library = folder / "library"
+    first = sorted(library.glob("*.yml"))[0]
+    for k in range(LIBRARY_DEVICES):
+        shutil.copy(first, library / f"EXAMPLE-DEV{k:03d}.yml")
+    return folder
+
+
+def test_the_library_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(LIBRARY_LIMITS) == set(LIBRARY_BASELINE)
+    for step, limit in LIBRARY_LIMITS.items():
+        assert LIBRARY_BASELINE[step] < limit <= max(2.2 * LIBRARY_BASELINE[step], 1.0), step
+
+
+def test_the_box_connector_check_lists_the_library_folder_once(
+    big_library_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-50: the check of the box connectors of all harnesses of a folder lists the library
+    folder once and looks each device up once, however many box connectors name it; it finds
+    what a lookup for each box connector finds; a device added afterwards is seen by the next
+    check."""
+    from hds.block_verify import port_not_on_device
+    from hds.blocks import load_blocks
+    from hds.config import library_config
+    from hds.connection_list import load_views
+    from hds.drc import diagram_rules
+
+    folder = big_library_project
+    library = (folder / "library").resolve()
+    side = folder / "W101.meta.yaml"  # J2 of the PCDU -> J9, a connector the PCDU does not have
+    side.write_text(
+        side.read_text(encoding="utf-8").replace("mates_connector: J2", "mates_connector: J9"),
+        encoding="utf-8",
+    )
+    diagram = load_blocks(folder / "system.blocks.yaml")
+    views = load_views(folder)
+    listed: list[Path] = []
+    real_scandir = library_config.os.scandir
+
+    def counting(path: Any) -> Any:
+        if Path(path).resolve() == library:
+            listed.append(Path(path))
+        return real_scandir(path)
+
+    looked: list[str] = []
+    real_lookup = diagram_rules.device_connectors
+
+    def lookup(config: Path | None, device: str) -> Any:
+        looked.append(device)
+        return real_lookup(config, device)
+
+    monkeypatch.setattr(library_config.os, "scandir", counting)
+    monkeypatch.setattr("hds.block_verify.device_connectors", lookup)
+    uses = [(d, b) for _, v in views for d, b, _c in diagram_rules.box_uses(v)]
+    found = port_not_on_device(diagram, views)
+    assert len(listed) == 1, listed
+    assert sorted(looked) == sorted({d for d, _ in uses if diagram.block(d) is not None})
+    assert len(uses) > len(looked) > 1  # several box connectors name the same device
+    assert [f.target for f in found] == ["PCDU J9"]
+    # a lookup for each box connector, outside a check, lists the folder each time and finds
+    # the same
+    listed.clear()
+    missing = set()
+    for device, b in uses:
+        block = diagram.block(device)
+        got = real_lookup(folder / "config", block.library or device) if block else None
+        if got and b not in got:
+            missing.add(f"{device} {b}")
+    assert missing == {"PCDU J9"} and len(listed) == len(uses)
+    # the PCDU gets a connector J9 in its library file: the next check sees it
+    pcdu = folder / "library" / "PCDU.yml"
+    pcdu.write_text(
+        pcdu.read_text(encoding="utf-8").replace("connectors:\n", "connectors:\n  J9: {}\n", 1),
+        encoding="utf-8",
+    )
+    assert port_not_on_device(diagram, views) == []
+
+
+@pytest.mark.slow
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_the_box_connector_check_of_a_library_of_312_devices(big_library_project: Path) -> None:
+    """R-PERF-50: the check of the box connectors of the example project, which runs on each
+    change on its System tab, with a library of 312 devices."""
+    from hds.block_verify import port_not_on_device
+    from hds.blocks import load_blocks
+    from hds.connection_list import load_views
+
+    diagram = load_blocks(big_library_project / "system.blocks.yaml")
+    views = load_views(big_library_project)
+    found = timed(
+        "box connectors",
+        lambda: port_not_on_device(diagram, views),
+        "312 devices",
+        LIBRARY_LIMITS,
+        LIBRARY_TITLE,
+        repeat=REPEAT,
+    )
+    assert found == []
+
+
+# ---- opening a project beside its plans (LAG-04) ---------------------------------------------
+# Opening the big project read the plan of each harness in the window thread for the test results
+# of the head (about half of the 8-12 s the window was frozen). The plans are now read in a worker
+# while the System tab shows: "open" is the time the window is held, "plans" the time until the
+# head shows the results of all 150 plans. The baselines are local times (a container, Python
+# 3.13) until the first CI run of the job `performance` with them; the limits are about twice
+# these, as above.
+OPEN_BASELINE = {"open": 3.3, "plans": 8.4}
+OPEN_LIMITS = {"open": 7.0, "plans": 18.0}
+OPEN_TITLE = "LAG-04: opening a project of 150 harnesses with plans"
+
+
+def test_the_open_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(OPEN_LIMITS) == set(OPEN_BASELINE)
+    for step, limit in OPEN_LIMITS.items():
+        assert OPEN_BASELINE[step] < limit <= max(2.2 * OPEN_BASELINE[step], 1.0), step
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_the_system_tab_opens_beside_the_plans_of_150_harnesses(
+    big_project: Path, window: Any, qapp: Any, tmp_path: Path
+) -> None:
+    """R-PERF-51: the System tab of the big project shows before its plans are read (the head
+    says that they are read), and then shows the test results of all 150 plans, the same as
+    `plan_results` of each harness gives."""
+    from hds.connection_list import load_views
+    from hds.gui import strings as S
+    from hds.ods import plan_results, results_head
+
+    folder = tmp_path / "project"
+    shutil.copytree(big_project, folder)
+
+    def opened() -> Any:
+        window.open_project(folder)
+        qapp.processEvents()
+        return window.system.editor
+
+    editor = timed("open", opened, "the window held", OPEN_LIMITS, OPEN_TITLE)
+    assert editor is not None and editor.status is not None and len(editor.views) == 150
+    assert editor.tests_head == S.SYS_TESTS_READING_HEAD  # read beside the window
+
+    def plans_read() -> str:
+        """The head once it shows the results: the window waits for the worker (each plan read
+        comes back as an event) until then."""
+        from PySide6.QtCore import QEventLoop
+
+        while editor._plans.reading:
+            qapp.processEvents(QEventLoop.ProcessEventsFlag.WaitForMoreEvents)
+        return str(editor.tests_head)
+
+    head = timed("plans", plans_read, "until the head shows them", OPEN_LIMITS, OPEN_TITLE)
+    results = [plan_results(v, folder) for _, v in load_views(folder)]
+    assert head == results_head(results) and "in 150 of 150 plans" in head
+    assert head in editor.counts.text()
+
+
+# ---- the Preview of a harness with pictures (LAG-06) -----------------------------------------
+# WireViz embeds each picture of a connector or cable once per use, so 12 uses of a 4.9 MB photo
+# give an SVG of about 80 MB. Qt read it for the picture in the window thread: about 2 s with the
+# window held after each change. It is now read beside the window. "hold" is the longest time the
+# window did not answer from a change to the new picture. The baseline is a local time (a
+# container, Python 3.13) until the first CI run of the job `performance` with it; the limit is
+# at least 1 s, as above (2 s before LAG-06 fails it).
+PICTURE_BASELINE = {"hold": 0.12}
+PICTURE_LIMITS = {"hold": 1.0}
+PICTURE_TITLE = "LAG-06: the Preview of a harness with 12 uses of a 4.9 MB photo"
+
+
+def test_the_picture_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(PICTURE_LIMITS) == set(PICTURE_BASELINE)
+    for step, limit in PICTURE_LIMITS.items():
+        assert PICTURE_BASELINE[step] < limit <= max(2.2 * PICTURE_BASELINE[step], 1.0), step
+
+
+def _photo_harness(folder: Path) -> Path:
+    """12 connectors with the same EXAMPLE photo (1500 x 1100 noise, about 4.9 MB as PNG), joined
+    in pairs by 6 cables: a pure WireViz harness."""
+    import random
+
+    from PIL import Image
+
+    noise = random.Random(1).randbytes(1500 * 1100 * 3)
+    Image.frombytes("RGB", (1500, 1100), noise).save(folder / "photo.png")
+    data: dict[str, Any] = {"connectors": {}, "cables": {}, "connections": []}
+    for k in range(1, 13):
+        data["connectors"][f"X{k}"] = {"pinlabels": ["A", "B"], "image": {"src": "photo.png"}}
+    for k in range(1, 7):
+        data["cables"][f"W{k}"] = {"wirecount": 2, "colors": ["RD", "BK"]}
+        data["connections"].append(
+            [{f"X{2 * k - 1}": [1, 2]}, {f"W{k}": [1, 2]}, {f"X{2 * k}": [1, 2]}]
+        )
+    path = folder / "photos.yml"
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    return path
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_the_preview_of_a_harness_with_pictures_keeps_the_window_answering(
+    window: Any, qapp: Any, tmp_path: Path
+) -> None:
+    """R-PERF-52: after a change of a harness whose SVG holds 12 uses of a 4.9 MB photo, the
+    window keeps answering until the new picture shows (it was held for about 2 s): the longest
+    time between two ticks of a 5 ms timer of the window is held against the limit."""
+    from PySide6.QtCore import QTimer
+
+    path = _photo_harness(tmp_path)
+    assert window.open_file(path)
+    pane = window.preview
+    window.tabs.setCurrentIndex(window.tabs.indexOf(pane))
+
+    def settle(until: Callable[[], bool]) -> None:
+        """Run the window until `until()`: each drawing and reading comes back as an event."""
+        from PySide6.QtCore import QEventLoop
+
+        while not until():
+            qapp.processEvents(QEventLoop.ProcessEventsFlag.WaitForMoreEvents)
+
+    settle(lambda: bool(pane.last_svg) and not pane.busy)
+    assert len(pane.last_svg) > 50_000_000  # the photo is in the SVG once per use
+    gaps: list[float] = []
+    last = [time.perf_counter()]
+
+    def beat() -> None:
+        now = time.perf_counter()
+        gaps.append(now - last[0])
+        last[0] = now
+
+    timer = QTimer()
+    timer.timeout.connect(beat)
+    holds = []
+    for colour in ("VT", "RD", "BU"):  # the shortest of three counts, as the steps above
+        before = pane.last_svg
+        last[0] = time.perf_counter()
+        gaps.clear()
+        timer.start(5)
+        window.store.apply("colour", lambda d, c=colour: d.set_wire("W1", 1, colour=c))
+        settle(lambda b=before: pane.last_svg is not b and not pane.busy)  # type: ignore[misc]
+        timer.stop()
+        assert pane.last_svg is not before and pane.svg_widget.renderer().isValid()
+        holds.append(max(gaps))
+    hold = min(holds)
+    speed = runner()
+    allowed = PICTURE_LIMITS["hold"] * speed.allowance
+    runs = ", ".join(f"{h:.2f}" for h in holds)
+    print(
+        f"LAG-06 hold (change to new picture): {hold:.2f} s (runs {runs}) (limit {allowed:.1f} s)"
+    )
+    _summary(
+        f"| hold (change to new picture) | {hold:.2f} (runs {runs}) | {allowed:.1f} |",
+        PICTURE_TITLE,
+    )
+    assert hold < allowed, f"the window was held {hold:.2f} s (runs {runs}); limit {allowed:.1f} s"
