@@ -450,7 +450,8 @@ def test_the_pictures_of_r164_stand_in_the_part_of_their_feature() -> None:
         assert words in pins, words
     shown = {Path(t).name: a for a, t in IMAGE.findall(text)}
     for picture in ("block-diagram-status.png", "system-highlight.png"):
-        assert "values to fill in (Project report)" in shown[picture], picture
+        assert "values to fill in" in shown[picture], picture
+        assert "(Project report)" not in shown[picture], picture  # VIS8-01: the tooltip says it
 
 
 def test_the_readme_and_the_quick_start_name_the_features_of_r154_to_r157() -> None:
