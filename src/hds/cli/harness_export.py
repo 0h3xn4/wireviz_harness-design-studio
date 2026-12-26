@@ -245,8 +245,25 @@ def export_project(args: argparse.Namespace) -> int:
     if args.check:
         return _project_check(listing)
     _out(f"config folder: {listing.config}" if listing.config else "config folder: none")
+    done = _export_items(args, listing, export_item)
+    _out(listing.summary(done))
+    _refused_hints(done, listing.folder)
+    bad = any(d.failed for d in done)
+    if args.strict and any(d.open_errors for d in done):
+        _err("design rules: open errors (--strict: code 1)")
+        bad = True
+    if args.release and not _project_release(done):
+        bad = True
+    return FAIL if bad else OK
+
+
+def _export_items(args: argparse.Namespace, listing: Any, export_item: Any) -> list[Any]:
+    """Export each harness of `listing` (`export_item`), one line each with its warnings under
+    it; the line of a second try comes before the line of its harness (CHKH-12). After
+    `DOT_RETRY_HARNESSES` harnesses whose drawing was stopped on both tries, the rest are tried
+    once (CHKH-02)."""
     done = []
-    twice = 0  # harnesses whose drawing was stopped on both tries (CHKH-02)
+    twice = 0  # harnesses whose drawing was stopped on both tries
     for item in listing.items:
         retry = twice < DOT_RETRY_HARNESSES
         d = export_item(
@@ -264,26 +281,19 @@ def export_project(args: argparse.Namespace) -> int:
         )
         done.append(d)
         retried = d.result.dot_retried if d.result is not None else ""
-        if retried:  # the try comes before the line of the harness, as it happened (CHKH-12)
+        if retried:  # as it happened: the try, then the harness
             _err(retried)
         (_err if d.failed else _out)(d.line(listing.folder))
-        if d.result is not None:
-            for line in d.result.warnings:
-                if line != retried:
-                    _err(f"  {line}")
-            if retry and d.result.dot_stopped:
-                twice += 1
-                if twice == DOT_RETRY_HARNESSES and item is not listing.items[-1]:
-                    _err(DOT_ONCE_FROM_NOW.format(n=twice))
-    _out(listing.summary(done))
-    _refused_hints(done, listing.folder)
-    bad = any(d.failed for d in done)
-    if args.strict and any(d.open_errors for d in done):
-        _err("design rules: open errors (--strict: code 1)")
-        bad = True
-    if args.release and not _project_release(done):
-        bad = True
-    return FAIL if bad else OK
+        if d.result is None:
+            continue
+        for line in d.result.warnings:
+            if line != retried:
+                _err(f"  {line}")
+        if retry and d.result.dot_stopped:
+            twice += 1
+            if twice == DOT_RETRY_HARNESSES and item is not listing.items[-1]:
+                _err(DOT_ONCE_FROM_NOW.format(n=twice))
+    return done
 
 
 def _project_release(done: Sequence[Any]) -> bool:
