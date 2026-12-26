@@ -47,9 +47,24 @@ _switch_lock = threading.Lock()
 _switching = [0, 0.0]  # the workers that count now, and the interval of before the first one
 
 
+# One worker at a time does its Python work beside the window (the count here, the plans of
+# `hds.gui.plan_reading`): two at once took the lock from the window thread twice as often, and
+# the stalls of the window after a big project opened tripled, for no gain (one Python runs at a
+# time anyway).
+_one_worker = threading.Lock()
+
+
 @contextmanager
 def _window_first() -> Iterator[None]:
-    """The short interval of `SWITCH_S` while the worker counts, the one of before after it."""
+    """The short interval of `SWITCH_S` while the worker counts, the one of before after it; one
+    worker at a time (`_one_worker`)."""
+    with _one_worker:
+        with _switched():
+            yield
+
+
+@contextmanager
+def _switched() -> Iterator[None]:
     with _switch_lock:
         if not _switching[0]:
             _switching[1] = sys.getswitchinterval()
