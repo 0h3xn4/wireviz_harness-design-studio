@@ -1441,12 +1441,14 @@ The device table is a `.csv` file in UTF-8, or an `.ods` file (OpenDocument spre
 An example table (EXAMPLE data):
 
 ```
-connector,interface,type,pin,function,direction,level,description
-J101,UART1 (EXAMPLE),D-sub 9 female (EXAMPLE),1,UART1_TX,out,3V3,Transmit (EXAMPLE)
-J101,UART1 (EXAMPLE),D-sub 9 female (EXAMPLE),2,UART1_RX,in,3V3,Receive (EXAMPLE)
-J102,CAN (EXAMPLE),D-sub 9 male (EXAMPLE),2,CAN_L,bidir,,
-,,,7,CAN_H,bidir,,
+connector,interface,type,pin,signal,function,direction,level,description
+J101,UART1 (EXAMPLE),D-sub 9 female (EXAMPLE),1,UART1_TX,Transmit data,out,3V3,(EXAMPLE)
+J101,UART1 (EXAMPLE),D-sub 9 female (EXAMPLE),2,UART1_RX,Receive data,in,3V3,(EXAMPLE)
+J102,CAN (EXAMPLE),D-sub 9 male (EXAMPLE),2,CAN_L,CAN bus low,bidir,,
+,,,7,CAN_H,CAN bus high,bidir,,
 ```
+
+Put the signal names under `signal`: they become the pin labels, and the plan, Check, Rename signal and Pins of a link read the pin labels as the signals. `function` is a text about the pin, kept in the sidecar. A table with `function` and no `signal` column (a pin table of the old example) is read, and the command adds the note `note: no signal column: the pins get no signal names (pin labels); ...`.
 
 Examples:
 

@@ -274,33 +274,44 @@ def library_update_project(args: argparse.Namespace, lib: Library) -> int:
     return FAIL if result.left or plan.problems else OK
 
 
+def _import_device(args: argparse.Namespace, folder: Path) -> int:
+    """`library import-device`: the device table into the library, with what each direction word
+    became and a note for a table without signal names (WALKWIN-02)."""
+    from hds.config import load_config, pin_table_words
+    from hds.library import import_device
+
+    words, aliases = pin_table_words(load_config(_config_dir(args.config)))
+    report: list[str] = []
+    notes: list[str] = []
+    written = import_device(
+        _input(args.table),
+        folder,
+        args.name,
+        replace_device=args.replace,
+        words=words,
+        aliases=aliases,
+        connector=args.connector,
+        report=report,
+        notes=notes,
+    )
+    for line in report:  # what each direction word of the team became (R104 TPL-05)
+        _out(f"direction word {line}")
+    for line in notes:  # signal names under function (WALKWIN-02)
+        _err(f"note: {line}")
+    for p in written:
+        if p is not None:
+            _out(f"wrote {p}")
+    return OK
+
+
 def library_devices(args: argparse.Namespace, folder: Path) -> int:
     """`library devices`, `library add-device` and `library import-device`."""
     from hds.config import library_exclude
-    from hds.library import add_device, devices, find_device, import_device, load_library
+    from hds.library import add_device, devices, find_device, load_library
     from hds.yaml_writer import HarnessDoc
 
     if args.action == "import-device":
-        from hds.config import load_config, pin_table_words
-
-        words, aliases = pin_table_words(load_config(_config_dir(args.config)))
-        report: list[str] = []
-        written = import_device(
-            _input(args.table),
-            folder,
-            args.name,
-            replace_device=args.replace,
-            words=words,
-            aliases=aliases,
-            connector=args.connector,
-            report=report,
-        )
-        for line in report:  # what each direction word of the team became (R104 TPL-05)
-            _out(f"direction word {line}")
-        for p in written:
-            if p is not None:
-                _out(f"wrote {p}")
-        return OK
+        return _import_device(args, folder)
     exclude = library_exclude(_config_dir(args.config)) if args.config is not None else ()
     lib = load_library(folder)
     if args.action == "add-device":

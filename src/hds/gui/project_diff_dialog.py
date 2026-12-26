@@ -158,6 +158,11 @@ class ProjectDiffDialog(Dialog):
             self.found = None
             self.written = None
             self._show("")
+        elif self.found is None and not self.busy:
+            # the refusal of the last open ("Git is not installed", "not in a Git repository")
+            # is not kept under tags that Git offers now (WALKWIN-03): List changes says again
+            self._show("")
+        self._tags_for = None  # a Git installed or a tag made since: read the tags again
         self.fill_tags()
         self.check_unsaved()
         super().present()

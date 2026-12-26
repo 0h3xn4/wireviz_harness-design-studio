@@ -87,7 +87,7 @@ from __future__ import annotations
 import contextlib
 import sys
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePath
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QGuiApplication, QSessionManager, QShowEvent
@@ -136,11 +136,12 @@ TAB_ICONS = ("harness", "wires", "pin_matrix", "preview")
 _WATCHED = "hds_status_watch"  # a view whose zoom and keys the status bar follows
 
 
-def folder_text(path: Path) -> str:
-    """The last two folders of the folder of `path` (`projB/rev_B`), or its one folder."""
-    folder = path.resolve().parent if not path.is_absolute() else path.parent
+def folder_text(path: PurePath) -> str:
+    """The last two folders of the folder of `path` (`projB/rev_B`; on Windows `projB\\rev_B`, as
+    every other path of the Workbench: WALKWIN-05), or its one folder."""
+    folder = Path(path).resolve().parent if not path.is_absolute() else path.parent
     parts = [p for p in folder.parts[-2:] if p not in (folder.anchor, "")]
-    return "/".join(parts) if parts else str(folder)
+    return str(type(folder)(*parts)) if parts else str(folder)
 
 
 # the settings key of the windows whose typed text a session end could not keep (CHKH-06)
