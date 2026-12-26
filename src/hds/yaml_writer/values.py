@@ -575,6 +575,7 @@ def normalise(
             if conn.to_name is not None:
                 entry.append({rename.get(conn.to_name, conn.to_name): [yaml_pin(conn.to_pin)]})
             connections.append(entry)
+    placed = list(harness.connectors)  # WireViz placed these; `_keep_unused` adds the rest
     _keep_unused(raw, templates, harness, connectors, cables)
     data["connectors"] = dict(_source_order(connectors, src_conn))
     data["cables"] = dict(_source_order(cables, src_cab))
@@ -588,8 +589,42 @@ def normalise(
             pa = harness.connectors[mate.from_name].pins[0]
             pb = harness.connectors[mate.to_name].pins[0]
             connections.append([{a: [yaml_pin(pa)]}, mate.shape, {b: [yaml_pin(pb)]}])
+    connections.extend(_alone(placed, rename, connections))
     data["connections"] = connections
     return data
+
+
+def alone_set(entry: object, cid: str) -> bool:
+    """True when a connection set names only the connector `cid` (`- [J1]`, `- [{J1: [1]}]`):
+    it places the connector alone, with no wire."""
+    if not isinstance(entry, list) or not entry:
+        return False
+    return all(x == cid or (isinstance(x, dict) and list(x) == [cid]) for x in entry)
+
+
+def _alone(
+    placed: Iterable[str],
+    rename: Mapping[str, str],
+    connections: Sequence[Sequence[Any]],
+) -> list[list[str]]:
+    """A set `[J1]` for each connector that a connection set places alone (`- [J1]`: a library
+    device, a connector with no wire yet). WireViz draws it and lists it in the BOM; the sets
+    rebuilt from the cables and mates do not hold it, so without this set a save would take it
+    out of the drawing and the BOM (UPG-01). `placed` are the connectors that WireViz placed
+    from the connection sets, in its order (first use)."""
+    used = {
+        str(name)
+        for entry in connections
+        for part in entry
+        if isinstance(part, dict)
+        for name in part
+    }
+    out: list[list[str]] = []
+    for name in placed:
+        new = rename.get(name, name)
+        if new not in used:
+            out.append([new])
+    return out
 
 
 def connection_set(view_connections: Sequence[tuple[Any, ...]]) -> set[tuple[str, ...]]:

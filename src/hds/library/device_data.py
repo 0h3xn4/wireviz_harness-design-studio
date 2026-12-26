@@ -31,7 +31,7 @@ from hds.library.reading import (
     read_file,
 )
 from hds.meta import ICD_FIELDS, PART_FIELDS, ConnectorMeta, MetaError, PinMeta
-from hds.yaml_writer import DocError, HarnessDoc, check_colour, yaml_pin
+from hds.yaml_writer import DocError, HarnessDoc, alone_set, check_colour, yaml_pin
 
 # ---- devices: an entry file with the connectors of one device ------------------------------------
 # The WireViz attributes of a device connector that a device table, "New device…" and "Save as
@@ -570,10 +570,10 @@ def _load_device(library_dir: str | Path, name: str) -> tuple[HarnessDoc, Path]:
 
 def _write_device(doc: HarnessDoc, path: Path, name: str) -> None:
     """Check and write a device document: each connector with its own connection set `- [J1]`
-    (the normal form of a read drops them; upstream WireViz draws each connector with one)."""
+    (upstream WireViz draws a connector only with one; a new port has none yet)."""
     sets = doc.data.setdefault("connections", [])
     for cid in doc.connectors:
-        if not any(_only(e, cid) for e in sets):
+        if not any(alone_set(e, cid) for e in sets):
             sets.append([cid])
     try:
         doc.check()
@@ -590,13 +590,6 @@ def _set_interface(doc: HarnessDoc, cid: str, interface: str | None) -> None:
         doc.meta.connectors[cid] = rec
     else:
         doc.meta.connectors.pop(cid, None)
-
-
-def _only(entry: object, cid: str) -> bool:
-    """True when a connection set names only the connector `cid` (`- [J1]`)."""
-    if not isinstance(entry, list) or not entry:
-        return False
-    return all(x == cid or (isinstance(x, dict) and list(x) == [cid]) for x in entry)
 
 
 def add_device_port(
@@ -694,8 +687,7 @@ def remove_device_port(library_dir: str | Path, device: str, connector: str) -> 
     if connector not in doc.connectors:
         raise LibraryError(f"The device {device} has no connector {connector}.")
     last = is_last_port(doc, connector)
-    doc.remove_connector(connector)
-    doc.data["connections"] = [e for e in doc.data["connections"] if not _only(e, connector)]
+    doc.remove_connector(connector)  # with its set `- [J1]`
     _write_device(doc, path, device)
     return last
 
