@@ -48,6 +48,7 @@ from hds.gui.a11y import field_help, tab_readable
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, _button_row, note_label
 from hds.gui.theme import mark
+from hds.ods.retest import with_filled_plan
 from hds.signal_rename import RenameError, RenamePlan, apply_rename, plan_rename, write_rename
 
 PLACES_LINES = 14  # the height of the list, in lines; it scrolls past them
@@ -67,8 +68,9 @@ def _box(*widgets: QWidget) -> QWidget:
 
 
 def plan_lines(plan: RenamePlan) -> list[str]:
-    """The list of the window: per harness its places, then the case twins, what else names the
-    signal, and the harnesses that cannot be read."""
+    """The list of the window: per harness its places, then the case twins, the harnesses with a
+    filled-in plan (CHKG-03), what else names the signal, and the harnesses that cannot be
+    read."""
     lines: list[str] = []
     for change in plan.changes:
         head = S.SIGREN_HARNESS if change.writable else S.SIGREN_HARNESS_LEFT
@@ -86,6 +88,9 @@ def plan_lines(plan: RenamePlan) -> list[str]:
         if places:
             lines.append(title)
             lines += [f"    {p.full()}" for p in places]
+    planned = with_filled_plan(plan.folder, [c.path.stem for c in plan.changes])
+    if planned:  # their retest lists these tests as renamed, not to repeat (CHKG-03)
+        lines.append(S.SIGREN_PLANS.format(names=", ".join(planned)))
     if plan.also:
         lines.append(S.SIGREN_ALSO)
         lines += [f"    {line}" for line in plan.also]
