@@ -2,7 +2,8 @@ name: dot-stress
 # R215, throwaway (never merged): the full Windows suite in rounds with the dot diagnostics on
 # (tests/dot_diag.py), until the first stopped dot. Lane "coldfont" restarts the Windows font
 # cache service with an empty cache before each round (the first dot of a runner takes ~5 s
-# for its fonts). At most 16 rounds in all (ROADMAP-6.46 R215). Batch 1 (6 rounds): no stop.
+# for its fonts). At most 16 rounds in all (ROADMAP-6.46 R215). Batches 1 and 2 (12 rounds): no stop.
+# Batch 3 (last 4 rounds): lane busy runs 8 pytest workers instead of 4, for more load.
 on:
   push:
     branches: [claude/dot-stress-r215]
@@ -13,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [plain-a, plain-b, coldfont]
+        lane: [plain-a, busy]
     runs-on: windows-2022
     timeout-minutes: 70
     env:
@@ -49,7 +50,8 @@ jobs:
             }
             $start = Get-Date
             "=== round $r of ${{ matrix.lane }} at $start ==="
-            python -m pytest -n auto -q -p no:cacheprovider --ignore=tests/test_workflows.py 2>&1 | Tee-Object -FilePath "round$r.txt" | Select-String -Pattern '^(FAILED|ERROR)|passed|failed|dot did not finish' | ForEach-Object { $_.Line }
+            $n = if ('${{ matrix.lane }}' -eq 'busy') { '8' } else { 'auto' }
+            python -m pytest -n $n -q -p no:cacheprovider --ignore=tests/test_workflows.py 2>&1 | Tee-Object -FilePath "round$r.txt" | Select-String -Pattern '^(FAILED|ERROR)|passed|failed|dot did not finish' | ForEach-Object { $_.Line }
             "round $r took $(((Get-Date) - $start).TotalMinutes) min"
             if (Get-ChildItem $diag -Filter 'dot-stop-*.txt' -ErrorAction SilentlyContinue) { "STOPPED DOT in round $r"; break }
           }
