@@ -294,7 +294,7 @@ def part_targets(rows: Sequence[PartUse], folder: Path) -> list[Target]:
             _words(*r.words()),
             path=folder / r.harness,
             items=r.select,
-            said=S.GO_TO_PART_SAID.format(
+            said=(S.GO_TO_PART_SAID if r.item else S.GO_TO_PART_SAID_NONE).format(
                 part=r.part, item=r.item_text(), harness=r.harness.removesuffix(".yml")
             ),
         )
