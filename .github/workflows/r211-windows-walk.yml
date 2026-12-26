@@ -29,6 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
+        id: py
         with:
           python-version: "3.14"
       - name: Graphviz (build only) and Inno Setup 6, as the package job
@@ -59,7 +60,7 @@ jobs:
       - name: Walk (${{ matrix.platform }})
         shell: powershell
         run: |
-          & "$env:GITHUB_WORKSPACE\.github\r211\win.ps1" -Src "$env:GITHUB_WORKSPACE" -Dist "$env:GITHUB_WORKSPACE\dist" -Platform "${{ matrix.platform }}"
+          & "$env:GITHUB_WORKSPACE\.github\r211\win.ps1" -Src "$env:GITHUB_WORKSPACE" -Dist "$env:GITHUB_WORKSPACE\dist" -Platform "${{ matrix.platform }}" -Py "${{ steps.py.outputs.python-path }}"
       - name: Print the outputs
         if: always()
         shell: pwsh

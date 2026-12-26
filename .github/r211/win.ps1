@@ -3,7 +3,7 @@
 # Workbench (walk.py, in-process, the Graphviz of the install), close it by a session end (the
 # setup run again over it), and use the installed command line on the project. Findings only.
 # Windows PowerShell 5.1 (UI Automation). Usage: win.ps1 -Src DIR -Dist DIR -Platform windows|offscreen
-param([string]$Src, [string]$Dist, [string]$Platform)
+param([string]$Src, [string]$Dist, [string]$Platform, [string]$Py)
 $ErrorActionPreference = 'Continue'
 $Out = Join-Path $env:RUNNER_TEMP 'walk'
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -122,7 +122,8 @@ Write-Host "dot in the install: $((Get-ChildItem -Recurse $App -Filter dot.exe |
 # ---- 4. the walk: a new project from scratch in one Workbench (in-process, this commit's code) ----
 Say "4. the walk ($Platform), PATH = System32 + the bin and Graphviz folders of the install"
 $dotDir = (Get-ChildItem -Recurse $App -Filter dot.exe | Select-Object -First 1).DirectoryName
-$py = (Get-Command python).Source
+$py = $Py
+Write-Host "python: $py"; & $py -c "import PySide6, hds; print('PySide6', PySide6.__version__, 'hds', hds.__file__)"
 $env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$App\bin;$dotDir"
 $env:QT_QPA_PLATFORM = $Platform
 $env:WALK_OUT = $Out
