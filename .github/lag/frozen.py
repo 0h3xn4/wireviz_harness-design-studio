@@ -47,6 +47,13 @@ def title(hwnd: int) -> str:
 
 
 def tree_pids(root: int) -> set[int]:
+    try:
+        return _tree_pids(root)
+    except Exception:  # noqa: BLE001 (no wmic on windows-2025; one-folder PyInstaller = one process)
+        return {root}
+
+
+def _tree_pids(root: int) -> set[int]:
     out = subprocess.run(["wmic", "process", "get", "ProcessId,ParentProcessId"],
                          capture_output=True, text=True).stdout.split()
     pairs = [(int(out[i]), int(out[i + 1])) for i in range(2, len(out) - 1, 2)
