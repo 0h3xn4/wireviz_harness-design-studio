@@ -1445,3 +1445,80 @@ def test_an_edit_of_a_harness_of_the_big_project(window: Any, big_project: Path)
     print(f"harness edit: {best * 1000:.1f} ms (runs {shown}) (limit {allowed * 1000:.0f} ms)")
     _summary(f"| harness edit | {best:.3f} (runs {shown} ms) | {allowed:.3f} |", EDIT_TITLE)
     assert best < allowed, f"an edit took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"
+
+
+# LAG-07: the Preview of a big harness (1,200 wires, an SVG of some MB). Each paint of the
+# fitted picture drew the whole SVG in the window thread (100-200 ms): the item kept its drawing
+# only up to 1024 x 768, and the first paint of each new picture drew it too. Now the item keeps
+# its drawing while the whole picture fits, and the reader draws a new picture for the fitted view.
+BIG_PREVIEW_BASELINE = {"paint": 0.005}
+BIG_PREVIEW_LIMITS = {"paint": 0.05}
+BIG_PREVIEW_TITLE = "LAG-07: the Preview of a harness of 1,200 wires"
+
+
+def test_the_big_preview_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(BIG_PREVIEW_LIMITS) == set(BIG_PREVIEW_BASELINE)
+    for step, limit in BIG_PREVIEW_LIMITS.items():
+        baseline = BIG_PREVIEW_BASELINE[step]
+        assert baseline < limit <= max(2.2 * baseline, 1.0), step
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_the_preview_of_a_big_harness_paints_without_drawing_the_svg_again(
+    window: Any, qapp: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-53: the Preview of a harness of 1,200 wires in a window of 1600 x 1000: from a
+    change to the new picture, the longest paint of the picture (the "out of date" line shown
+    over it, the first paint of the new picture) takes the window thread a few ms, not the
+    100-200 ms of drawing the whole SVG again."""
+    from PySide6.QtCore import QEventLoop
+    from PySide6.QtWidgets import QGraphicsView
+
+    from hds.gui import preview_pane
+
+    paints: list[float] = []
+
+    def paint_event(view: Any, event: Any) -> None:
+        start = time.perf_counter()
+        QGraphicsView.paintEvent(view, event)
+        paints.append(time.perf_counter() - start)
+
+    monkeypatch.setattr(preview_pane.SvgView, "paintEvent", paint_event, raising=False)
+    gen = _project_generator()
+    path = tmp_path / "BIG.yml"
+    data = gen.harness_yaml("BIG", 1, 1200, "X1", "X2")
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    window.resize(1600, 1000)
+    assert window.open_file(path)
+    pane = window.preview
+    window.tabs.setCurrentIndex(window.tabs.indexOf(pane))
+
+    def settle(until: Callable[[], bool]) -> None:
+        while not until():
+            qapp.processEvents(QEventLoop.ProcessEventsFlag.WaitForMoreEvents)
+
+    def calm() -> None:
+        """Run the events that wait (the paints after the picture)."""
+        for _ in range(3):
+            qapp.processEvents()
+
+    settle(lambda: bool(pane.last_svg) and not pane.busy)
+    calm()
+    assert len(pane.last_svg) > 1_000_000 and paints  # the first picture was painted
+    longest = []
+    for colour in ("VT", "RD", "BU"):  # the shortest of three counts, as the steps above
+        before = pane.last_svg
+        paints.clear()
+        window.store.apply("colour", lambda d, c=colour: d.set_wire("W1", 1, colour=c))
+        settle(lambda b=before: pane.last_svg is not b and not pane.busy)  # type: ignore[misc]
+        calm()
+        assert paints, "the new picture was not painted"
+        longest.append(max(paints))
+    best = min(longest)
+    allowed = BIG_PREVIEW_LIMITS["paint"] * runner().allowance
+    shown = ", ".join(f"{s * 1000:.0f}" for s in longest)
+    print(f"LAG-07 paint: {best * 1000:.0f} ms (runs {shown}) (limit {allowed * 1000:.0f} ms)")
+    _summary(f"| longest paint | {best:.3f} (runs {shown} ms) | {allowed:.3f} |", BIG_PREVIEW_TITLE)
+    assert best < allowed, f"a paint took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"

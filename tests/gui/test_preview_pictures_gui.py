@@ -17,6 +17,7 @@ from PySide6.QtCore import QMetaObject, QObject, Qt, QTimer, Slot
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
+from shiboken6 import isValid
 
 import hds.gui.preview_pane as pp
 from hds.gui import graphviz_check
@@ -150,11 +151,91 @@ def test_the_picture_read_beside_the_window_is_the_one_read_in_it(
 def test_a_small_svg_is_read_at_once_as_before(
     qtbot: Any, store: DocStore, pane: PreviewPane
 ) -> None:
-    """R-PERF-52: an SVG of at most `SVG_IN_WINDOW` (a harness without pictures) is read in the
-    window thread when it comes, without the reader."""
-    assert pp.SVG_IN_WINDOW >= 1_000_000
+    """R-PERF-52: an SVG of at most `SVG_IN_WINDOW` (a usual harness) is read in the window
+    thread when it comes, without the reader."""
+    assert pp.SVG_IN_WINDOW >= 200_000
     _connectors(store, 1)
     with qtbot.waitSignal(pane.rendered, timeout=5000):
         pane.refresh()
     assert not pane._reader_connected and pane._reading == 0
     assert pane.svg_widget.renderer().defaultSize().width() == 40
+
+
+def _grab(pane: PreviewPane) -> QImage:
+    return pane.svg_widget.viewport().grab().toImage()
+
+
+def test_a_large_svg_is_drawn_beside_the_window_for_the_fitted_view(
+    qtbot: Any, store: DocStore, pane: PreviewPane, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-53: when the view shows a fitted picture, the reader also draws the new picture for
+    the view (LAG-07), and the view shows that drawing in place of the SVG item: the same pixels
+    as the item draws. A zoom gives the item back."""
+    monkeypatch.setattr(pp, "SVG_IN_WINDOW", 10)
+    _connectors(store, 2)
+    with qtbot.waitSignal(pane.rendered, timeout=5000):
+        pane.refresh()  # the first picture: the view was hidden, nothing to draw for
+    assert pane.svg_widget._drawing is None
+    _connectors(store, 3)
+    with qtbot.waitSignal(pane.rendered, timeout=5000):
+        pane.refresh()
+    view = pane.svg_widget
+    assert view._drawing is not None and not view._item.isVisible()
+    assert view.renderer().thread() is QApplication.instance().thread()
+    drawn = _grab(pane)
+    view._drop_drawing()
+    assert view._drawing is None and view._item.isVisible()
+    assert _grab(pane) == drawn  # the item paints what the drawing showed
+    view.zoom_in()
+    assert view._drawing is None
+
+
+def test_the_drawing_stays_while_the_next_picture_is_drawn(
+    qtbot: Any, store: DocStore, pane: PreviewPane, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-53: finding the fitted view of the next picture puts the view back at once, so the
+    drawing of the old picture stays shown (else the window drew the whole old SVG again); a
+    picture drawn for another size of the view is not shown."""
+    monkeypatch.setattr(pp, "SVG_IN_WINDOW", 10)
+    _connectors(store, 1)
+    with qtbot.waitSignal(pane.rendered, timeout=5000):
+        pane.refresh()
+    _connectors(store, 2)
+    with qtbot.waitSignal(pane.rendered, timeout=5000):
+        pane.refresh()
+    view = pane.svg_widget
+    old = view._drawing
+    assert old is not None
+    before = view.viewportTransform()
+    drawing = view.drawing_for(QSvgRenderer(pp._bytes(SVG.format(w=400))))
+    assert drawing is not None and view._drawing is old and view.viewportTransform() == before
+    assert drawing.transform != before
+    drawing.painter.end()
+    pane.resize(500, 300)
+    QApplication.processEvents()
+    assert view._drawing is None  # the view changed size: the item draws again
+    renderer = QSvgRenderer(pp._bytes(SVG.format(w=400)))
+    view.use(renderer, drawing)  # drawn for the size of before: not shown
+    assert view._drawing is None and view._item.isVisible()
+
+
+def test_a_pane_leaves_the_readings_of_another_pane_alone(
+    qtbot: Any, store: DocStore, pane: PreviewPane, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-52: the SVG reader is one for the program, so every pane hears of every reading;
+    a second pane (another window) must not delete the renderer of a reading it did not start
+    (it was deleted while the first pane showed it, and the next paint crashed)."""
+    monkeypatch.setattr(pp, "SVG_IN_WINDOW", 10)
+    other = PreviewPane(DocStore())
+    qtbot.addWidget(other)
+    other._show(SVG.format(w=80), "", [])  # connects the other pane to the reader
+    qtbot.waitUntil(lambda: not other.busy, timeout=5000)
+    _connectors(store, 2)
+    with qtbot.waitSignal(pane.rendered, timeout=5000):
+        pane.refresh()
+    for _ in range(5):
+        QApplication.processEvents()  # a deleteLater of the other pane would run here
+    renderer = pane.svg_widget.renderer()
+    assert isValid(renderer) and renderer.isValid()
+    assert renderer.defaultSize().width() == 80
+    assert pane._started == set() and other._started == set()
