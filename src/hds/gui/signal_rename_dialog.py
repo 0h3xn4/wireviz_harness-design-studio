@@ -22,6 +22,14 @@ signal. A new name that is already a signal of another harness is named in the o
 list (CHKG-01). Ctrl+Z takes back only the open harness: the outcome and the undo step say so,
 and how to take the whole rename back (CHKG-02).
 
+A big project (R-PERF-31 to R-PERF-33): the list and the rename read every harness, about 11 s
+on 150 harnesses of which 30 change. Both run in a worker thread, as the project diff does
+(PERF-02), with a progress line ("Reading harness 12 of 150…") that is not said aloud; the
+window stays responsive, and List places and Rename are greyed while one runs. The open harness
+changes in the window's thread, at the end. Human factors: a window that does not answer for
+seconds is taken for hung and closed, and the rename is half seen; a closed window still ends
+the rename, and the status bar says the outcome.
+
 Screen readers (A11Y-90, A11Y-92): the intro is one sentence, the rest is on the fields. The
 folder line, the outcome and the list each come right after a frameless box, so NVDA leaves
 them out of the dialog text it reads again on some Tab moves (P-W5); each is a Tab stop of its
@@ -29,11 +37,13 @@ own, in the order of the screen."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QCoreApplication, QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
+    QApplication,
     QFormLayout,
     QLineEdit,
     QPlainTextEdit,
@@ -44,16 +54,19 @@ from PySide6.QtWidgets import (
 
 from hds.files import PairError, files_message
 from hds.gui import strings as S
-from hds.gui.a11y import field_help, tab_readable
+from hds.gui.a11y import field_help, has_focus_in, tab_readable
 from hds.gui.commands import DocStore
-from hds.gui.dialogs import Dialog, _button_row, note_label
+from hds.gui.dialogs import Dialog, NoteLabel, _button_row, note_label
 from hds.gui.theme import mark
 from hds.ods import with_filled_plan
 from hds.signal_rename import RenameError, RenamePlan, apply_rename, plan_rename, write_rename
+from hds.yaml_writer import HarnessDoc
 
 PLACES_LINES = 14  # the height of the list, in lines; it scrolls past them
 PLACES_CHARS = 90  # its width, in characters
 NAMES_SHOWN = 4  # the other harnesses named in the undo step; then "…"
+# the parts of a run, the keys of S.SIGREN_STEPS: the harnesses read, the plans, the write
+STEP_READ, STEP_PLANS, STEP_WRITE = "read", "plans", "write"
 
 
 def _box(*widgets: QWidget) -> QWidget:
@@ -100,10 +113,75 @@ def plan_lines(plan: RenamePlan) -> list[str]:
     return lines
 
 
+@dataclass
+class _Outcome:
+    """What a worker made: the plan and its list, whether the files were written, and what
+    stopped it (`stage` "plan" or "write")."""
+
+    plan: RenamePlan | None = None
+    lines: list[str] | None = None
+    written: bool = False
+    error: Exception | None = None
+    stage: str = "plan"
+
+
+class _RenameRelay(QObject):
+    done = Signal(object)  # the _Outcome
+    step = Signal(str, int, int)  # the part read now (SIGREN_STEPS), harness k of n
+
+
+@dataclass
+class _Ask:
+    """One run of the worker: the names and the folder, the open harness as a copy (`docs`),
+    and for a rename the list shown and its folder (`shown` None: list only)."""
+
+    folder: Path
+    old: str
+    new: str
+    docs: Mapping[str, HarnessDoc]
+    writable: Mapping[str, bool]
+    shown: list[str] | None = None
+    listed: Path | None = None
+    skip: Collection[str] = ()
+
+
+class _RenameJob(QRunnable):
+    """`plan_rename` and its list, and for a rename `write_rename` when the list is still the
+    one shown, in a worker thread (R-PERF-31): the window answers while the harnesses are read."""
+
+    def __init__(self, relay: _RenameRelay, ask: _Ask) -> None:
+        super().__init__()
+        self.relay, self.ask = relay, ask
+
+    def run(self) -> None:
+        ask, out = self.ask, _Outcome()
+        try:
+            out.plan = plan_rename(
+                ask.folder,
+                ask.old,
+                ask.new,
+                ask.docs,
+                ask.writable,
+                lambda k, n: self.relay.step.emit(STEP_READ, k, n),
+            )
+            self.relay.step.emit(STEP_PLANS, 0, 0)
+            out.lines = plan_lines(out.plan)
+            plan = out.plan
+            same = out.lines == ask.shown and plan.folder == ask.listed
+            if ask.shown is not None and same and not plan.blocked():
+                out.stage = "write"
+                write_rename(plan, ask.skip, lambda k, n: self.relay.step.emit(STEP_WRITE, k, n))
+                out.written = True
+        except Exception as exc:  # shown in the window, as the project diff does
+            out.error = exc
+        self.relay.done.emit(out)
+
+
 class SignalRenameDialog(Dialog):
     """Edit > Rename signal…: the old and the new name, the list of places, and Rename."""
 
     renamed = Signal()  # harness files of the project were written
+    told = Signal(str)  # the outcome of a rename that ended after the window was closed
 
     def __init__(
         self,
@@ -117,6 +195,14 @@ class SignalRenameDialog(Dialog):
         self.folder = folder
         self.save = save or store.save
         self.plan: RenamePlan | None = None
+        self._result: object = None  # what the last run gave: the plan, or True when renamed
+        self._mode = ""  # "list" or "rename" while a worker runs
+        self._back: QWidget | None = None  # the greyed button the run was started from
+        self._pool = QThreadPool(self)
+        self._pool.setMaxThreadCount(1)
+        self._relay = _RenameRelay(self)
+        self._relay.done.connect(self._done, Qt.ConnectionType.QueuedConnection)
+        self._relay.step.connect(self._step, Qt.ConnectionType.QueuedConnection)
         self.box.addWidget(_box(note_label(S.SIGREN_TEXT)))  # one sentence (A11Y-90)
         self.folder_label = tab_readable(note_label())  # after a box: not read again (A11Y-90)
         self.box.addWidget(self.folder_label)
@@ -132,13 +218,18 @@ class SignalRenameDialog(Dialog):
         width = self.old.fontMetrics().averageCharWidth() * 40
         for edit, label in ((self.old, S.SIGREN_OLD), (self.new, S.SIGREN_NEW)):
             edit.setMinimumWidth(width)
-            edit.returnPressed.connect(self.list_places)
+            edit.returnPressed.connect(lambda: self.list_places(wait=False))
             edit.textEdited.connect(lambda _text: self._names_changed())
             form.addRow(label, edit)
         self.box.addWidget(fields)
         self.outcome = tab_readable(note_label())
         self.box.addWidget(self.outcome)
-        self.box.addWidget(_box())  # the list comes right after a box (A11Y-90)
+        # what the running list or rename reads now (R-PERF-32): not said aloud (PR 829's rule),
+        # in the box that the list comes right after (A11Y-90)
+        self.progress = NoteLabel()
+        self.progress.say = False
+        self.progress.setObjectName("sigren_progress")
+        self.box.addWidget(_box(self.progress))
         self.places = QPlainTextEdit()
         self.places.setReadOnly(True)
         self.places.setAccessibleName(S.SIGREN_PLACES)
@@ -150,11 +241,11 @@ class SignalRenameDialog(Dialog):
         self.box.addWidget(self.places)
         self.list_button = QPushButton(S.SIGREN_LIST)
         self.list_button.setAutoDefault(False)
-        self.list_button.clicked.connect(lambda _checked=False: self.list_places())
+        self.list_button.clicked.connect(lambda _checked=False: self.list_places(wait=False))
         self.rename_button = QPushButton(S.SIGREN_GO)
         self.rename_button.setAutoDefault(False)  # no default button that writes (A11Y-09)
         mark(self.rename_button, "primary")
-        self.rename_button.clicked.connect(lambda _checked=False: self.rename())
+        self.rename_button.clicked.connect(lambda _checked=False: self.rename(wait=False))
         close = QPushButton(S.CLOSE)
         close.setAutoDefault(False)
         close.clicked.connect(self.close)
@@ -197,7 +288,13 @@ class SignalRenameDialog(Dialog):
             return None
         return path.name.removesuffix(".yml")
 
-    def _plan(self) -> RenamePlan | None:
+    @property
+    def busy(self) -> bool:
+        """True while a list or a rename runs in the background."""
+        return bool(self._mode)
+
+    def _ask(self, shown: list[str] | None = None, listed: Path | None = None) -> _Ask | None:
+        """The run for the names typed now (None: no project folder, which is said)."""
         folder = self.folder()
         if folder is None:
             self._show(S.SIGREN_NO_FOLDER)
@@ -205,58 +302,119 @@ class SignalRenameDialog(Dialog):
         folder = Path(folder)
         old, new = self._names()
         name = self._open_name(folder)
-        docs = {name: self.store.doc} if name is not None else {}
+        # a copy: the worker reads it while the person may go on editing the open harness
+        docs = {name: self.store.doc.copy()} if name is not None else {}
         writable = {name: not self.store.read_only} if name is not None else {}
-        try:
-            return plan_rename(folder, old, new, docs, writable)
-        except RenameError as exc:
-            self.plan = None
-            self._show(str(exc))
-            return None
+        skip = {name} if name is not None else set()
+        return _Ask(folder, old, new, docs, writable, shown, listed, skip)
 
-    def list_places(self) -> RenamePlan | None:
-        """List places (or Enter): the plan of the names typed, shown; nothing is written."""
-        plan = self._plan()
-        if plan is None:
+    def list_places(self, wait: bool = True) -> RenamePlan | None:
+        """List places (or Enter): the plan of the names typed, shown; nothing is written. It is
+        made in the background; with `wait` (tests) this blocks until it is shown and returns
+        it, else None is returned and the list comes when it is made."""
+        if self.busy:
             return None
-        self.plan = plan
-        why = plan.blocked()
-        line = (
-            S.SIGREN_BLOCKED.format(summary=plan.summary(), why=why)
-            if why
-            else S.SIGREN_READY.format(
-                summary=plan.summary(), folder=plan.folder.name or plan.folder
-            )
-        )
-        self._show(line, plan_lines(plan))
-        return plan
+        ask = self._ask()
+        if ask is None:
+            return None
+        self._start("list", ask, S.SIGREN_LISTING.format(old=ask.old))
+        result = self._finish(wait)
+        return result if isinstance(result, RenamePlan) else None
 
-    def rename(self) -> bool:
+    def rename(self, wait: bool = True) -> bool:
         """Rename: the project read again; when the list would differ, the new list is shown and
         nothing is written. Else the other harnesses are written as one step, then the open
-        harness changes in one undo step. True when anything was renamed."""
-        if not self._current() or self.plan is None or self.plan.blocked():
+        harness changes in one undo step. Both in the background; with `wait` (tests) this
+        blocks until done and returns True when anything was renamed, else returns False and the
+        outcome comes when it is done."""
+        if self.busy or not self._current() or self.plan is None or self.plan.blocked():
             return False
-        shown = plan_lines(self.plan)
-        listed = self.plan.folder
-        plan = self._plan()
-        if plan is None:
+        ask = self._ask(plan_lines(self.plan), self.plan.folder)
+        if ask is None:
             return False
-        if plan_lines(plan) != shown or plan.blocked() or plan.folder != listed:
+        self._start("rename", ask, S.SIGREN_RENAMING.format(old=ask.old, new=ask.new))
+        return bool(self._finish(wait))
+
+    def wait(self) -> object:
+        """Block until the running list or rename is done and shown (tests, a person's keys in
+        a test). Returns what it gave: the plan of a list, True for a rename that wrote."""
+        self._pool.waitForDone()
+        QCoreApplication.sendPostedEvents(self._relay)
+        QCoreApplication.processEvents()
+        return self._result
+
+    def _start(self, mode: str, ask: _Ask, line: str) -> None:
+        self._mode = mode
+        self._result = None
+        focus = QApplication.focusWidget()
+        buttons = (self.list_button, self.rename_button)
+        self._back = focus if focus in buttons else None
+        self.list_button.setEnabled(False)
+        self.rename_button.setEnabled(False)
+        self.setCursor(Qt.CursorShape.BusyCursor)
+        self.outcome.setText(line)  # said once; the progress line is not
+        self._pool.start(_RenameJob(self._relay, ask))
+
+    def _finish(self, wait: bool) -> object:
+        return self.wait() if wait else None
+
+    def _step(self, part: str, k: int, n: int) -> None:
+        """The part read now (R-PERF-32); not said aloud nor to the status bar."""
+        if self.busy:
+            self.progress.setText(S.SIGREN_STEPS[part].format(k=k, n=n))
+
+    def _done(self, out: _Outcome) -> None:
+        mode, self._mode = self._mode, ""
+        self.unsetCursor()
+        self.progress.setText("")
+        self.list_button.setEnabled(True)
+        if mode == "list":
+            self._listed(out)
+        else:
+            self._renamed(out)
+        # Qt moved the focus off the greyed button: back on it (List places when Rename is
+        # greyed now), so that Space after the run does not land on Close (as A11Y3-08)
+        back, self._back = self._back, None
+        if back is not None and (QApplication.focusWidget() is None or has_focus_in(self)):
+            (back if back.isEnabled() else self.list_button).setFocus()
+
+    def _listed(self, out: _Outcome) -> None:
+        plan = out.plan
+        if out.error is not None or plan is None or out.lines is None:
+            self.plan = None
+            error = out.error
+            self._show(str(error) if isinstance(error, RenameError) else _failed(error))
+            return
+        self.plan = plan
+        self._result = plan
+        why = plan.blocked()
+        if (plan.old, plan.new) != self._names():  # typed over while it was made
+            line = S.SIGREN_RELIST
+        elif why:
+            line = S.SIGREN_BLOCKED.format(summary=plan.summary(), why=why)
+        else:
+            line = S.SIGREN_READY.format(
+                summary=plan.summary(), folder=plan.folder.name or plan.folder
+            )
+        self._show(line, out.lines)
+
+    def _renamed(self, out: _Outcome) -> None:
+        shown = self.places.toPlainText().splitlines()
+        plan = out.plan
+        if out.error is not None or plan is None or out.lines is None:
+            if out.stage == "plan" and isinstance(out.error, RenameError):
+                self.plan = None
+                self._show(str(out.error))
+            else:
+                self._show(_failed(out.error), shown)
+            return
+        if not out.written:  # the list would differ, or the rename is blocked now
             self.plan = plan
             why = plan.blocked()
             line = S.SIGREN_BLOCKED.format(summary=plan.summary(), why=why) if why else ""
-            self._show(f"{S.SIGREN_CHANGED} {line}".strip(), plan_lines(plan))
-            return False
+            self._show(f"{S.SIGREN_CHANGED} {line}".strip(), out.lines)
+            return
         name = self._open_name(plan.folder)
-        try:
-            write_rename(plan, skip={name} if name is not None else ())
-        except RenameError as exc:
-            self._show(S.SIGREN_FAILED.format(why=exc), shown)
-            return False
-        except PairError as exc:
-            self._show(S.SIGREN_FAILED.format(why=files_message(exc)), shown)
-            return False
         done = [c.harness for c in plan.changes if c.harness != name]
         messages: list[str] = []
         if name is not None and any(c.harness == name for c in plan.changes):
@@ -277,14 +435,26 @@ class SignalRenameDialog(Dialog):
         names = ", ".join(sorted(done))
         messages.insert(0, S.SIGREN_DONE.format(old=plan.old, new=plan.new, names=names))
         self.plan = None
-        self._show(" ".join(messages), shown)
+        self._result = True
+        self._show(" ".join(messages), out.lines)
+        if not self.isVisible():  # closed while it ran: the status bar says it (R-PERF-33)
+            self.told.emit(" ".join(messages))
         self.renamed.emit()
-        return True
 
     def _show(self, line: str, lines: list[str] | None = None) -> None:
-        ready = self._current() and self.plan is not None and not self.plan.blocked()
+        ready = (
+            not self.busy and self._current() and self.plan is not None and not self.plan.blocked()
+        )
         self.rename_button.setEnabled(ready)
         self.outcome.setText(line)
         self.places.setPlainText("\n".join(lines or []))
         self.places.setVisible(bool(lines))
         self.adjustSize()
+
+
+def _failed(error: Exception | None) -> str:
+    """ "Nothing was renamed: …" for what stopped a run (a disk error in the words of
+    `hds.files`)."""
+    if isinstance(error, PairError):
+        return S.SIGREN_FAILED.format(why=files_message(error))
+    return S.SIGREN_FAILED.format(why=" ".join(str(error).split()))

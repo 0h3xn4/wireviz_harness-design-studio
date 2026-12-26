@@ -82,8 +82,8 @@ def _tab_stops(start: QWidget, until: QWidget, most: int = 12) -> list[QWidget]:
 
 def test_rename_a_signal_by_keys_as_the_se_day_says(window: MainWindow, copy: Path) -> None:
     """se_rename: Alt+E, Rename signal…; with nothing selected the cursor is in Old name; Tab
-    goes to New name; Enter lists the places; Tab reaches Rename, and Space on it writes W202
-    and W203, each with its .bak."""
+    goes to New name; Enter lists the places (in the background since R-PERF-31); Tab reaches
+    Rename, and Space on it writes W202 and W203, each with its .bak."""
     _system(window, copy)
     assert "Rename signal…" in _menu_texts(window, S.MENU_EDIT)
     dialog = window.show_rename_signal()
@@ -94,10 +94,12 @@ def test_rename_a_signal_by_keys_as_the_se_day_says(window: MainWindow, copy: Pa
     assert len(_tab_stops(dialog.old, dialog.new)) == 1  # the next Tab stop
     QTest.keyClicks(dialog.new, "+28V_BAT")
     QTest.keyClick(dialog.new, Qt.Key.Key_Return)  # List places
+    dialog.wait()
     assert "+BAT -> +28V_BAT: 4 labels in 2 harnesses" in dialog.outcome.text()
     assert _tab_stops(dialog.new, dialog.rename_button)[-1] is dialog.rename_button
     assert dialog.rename_button.isEnabled()
     QTest.keyClick(dialog.rename_button, Qt.Key.Key_Space)
+    assert dialog.wait() is True
     for name in ("W202", "W203"):
         text = (copy / f"{name}.yml").read_text(encoding="utf-8")
         assert "+28V_BAT" in text and "+BAT," not in text, name

@@ -19,7 +19,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
-from hds.gui import link_pins_window
+from hds.gui import a11y, link_pins_window
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
 from hds.gui.go_to import LINK, LINK_PINS, go_to_matches
@@ -83,6 +83,7 @@ def _select(editor: BlockEditor, key: str) -> None:
 def _said(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     said: list[str] = []
     monkeypatch.setattr(link_pins_window, "announce", lambda _w, text: said.append(text))
+    monkeypatch.setattr(a11y, "announce", lambda _w, text: said.append(text))  # TypedCount
     return said
 
 
@@ -148,6 +149,7 @@ def test_the_filter_narrows_the_rows_and_says_how_many(
     win = editor.show_link_pins("IF-8")
     assert win is not None
     win.text.setText("tm_rx+")
+    win.count_said.flush()  # said once typing pauses (R-A11Y-96)
     shown = win.rows_shown()
     assert [r.line for r in shown] == ["RX+"]
     assert said[-1] == S.N_FOUND.format(n=1)

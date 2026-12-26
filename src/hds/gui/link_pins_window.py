@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.a11y import announce, wrapped_tip
+from hds.gui.a11y import TypedCount, announce, wrapped_tip
 from hds.gui.dialogs import Dialog, note_label
 from hds.link_pins import (
     EXPORT_SUFFIXES,
@@ -88,6 +88,7 @@ class LinkPinsWindow(Dialog):
         self.text.setObjectName("link_pins_filter")
         self.text.setPlaceholderText(S.LINKPINS_PLACEHOLDER)
         self.text.setClearButtonEnabled(True)
+        self.count_said = TypedCount(self.text)  # once typing pauses (R-A11Y-96)
         self.box.addWidget(self.text)
         self.list = QTreeWidget()
         self.list.setObjectName("link_pins_list")
@@ -209,10 +210,13 @@ class LinkPinsWindow(Dialog):
         return shown
 
     def typed(self) -> int:
-        """Filter again after a key and say how many rows match (as Go to…, A11Y2-05)."""
+        """Filter again after a key and say how many rows match (as Go to…, A11Y2-05), once
+        typing pauses (R-A11Y-96)."""
         n = self.search()
         if n:
-            announce(self.text, S.N_FOUND.format(n=n))
+            self.count_said.later(S.N_FOUND.format(n=n))
+        else:
+            self.count_said.cancel()
         return n
 
     def present(self) -> None:
@@ -267,6 +271,8 @@ class LinkPinsWindow(Dialog):
         if watched is self.text and isinstance(event, QKeyEvent):
             if event.type() == QEvent.Type.KeyPress:
                 key = event.key()
+                if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Down, Qt.Key.Key_Up):
+                    self.count_said.cancel()  # the row is said or opened instead
                 if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
                     self.open_current()
                     return True

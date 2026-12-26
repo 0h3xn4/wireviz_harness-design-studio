@@ -284,15 +284,17 @@ def test_find_says_only_the_count_per_letter(
     window: MainWindow, flatsat: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert window.open_file(flatsat / "W201.yml")
-    said = _said(monkeypatch, edit_dialogs, dialogs)
+    said = _said(monkeypatch, edit_dialogs, dialogs, a11y)
     finder = window.show_find()
     assert finder.accessibleDescription() == S.FIND_KEYS.strip()
     finder.text.setText("R")
     finder.text.setText("RT")
-    assert said and all(s.endswith(" found.") for s in said), said
+    finder.count_said.flush()  # once typing pauses (R-A11Y-96): the count of "RT" only
+    assert said == [S.N_FOUND.format(n=finder.results.count())], said
     assert not [s for s in said if S.FIND_KEYS.strip() in s]
     assert finder.note.text().startswith(S.N_FOUND.format(n=finder.results.count()))
     finder.text.setText("zzzz-nothing")
+    finder.count_said.flush()
     assert said[-1] == finder.note.text()  # why nothing: said once
     finder.close()
 
