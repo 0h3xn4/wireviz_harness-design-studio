@@ -89,8 +89,13 @@ class ProjectCommands(FileCommands):
         return True
 
     def ask_project_folder(self) -> Path | None:
-        """The project folder of the block diagram when no harness is open (None: cancelled)."""
-        name = QFileDialog.getExistingDirectory(self, S.BLK_FOLDER_TITLE, str(Path.cwd()))
+        """The project folder of the block diagram when no harness is open (None: cancelled).
+        The dialog starts where Open starts (the folder of the newest recent file, else
+        Documents), never in the working folder of the process: a program started from the menu
+        has the program folder there, and a project made in it is lost with an update
+        (WALK-08)."""
+        start = str(self.start_folder())
+        name = QFileDialog.getExistingDirectory(self, S.BLK_FOLDER_TITLE, start)
         return Path(name) if name else None
 
     def show_block_diagram(self, folder: str | Path | None = None) -> BlockEditor | None:

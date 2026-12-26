@@ -6,6 +6,8 @@ resize, bend points), the walk by keyboard and the menu of the selection."""
 
 from __future__ import annotations
 
+import time
+
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
@@ -39,6 +41,11 @@ from hds.gui.block_canvas_items import (
     kind_of,
     name_of,
 )
+
+# how long text typed after a refused Link selected blocks is held back from the canvas commands,
+# counted from the refusal and again from each held key (WALK-03)
+TYPING_GUARD_S = 3.0
+_MODIFIER_KEYS = (Qt.Key.Key_Shift, Qt.Key.Key_Control, Qt.Key.Key_Alt, Qt.Key.Key_Meta)
 
 
 class BlockCanvasView(BlockCanvasBase):
@@ -385,6 +392,29 @@ class BlockCanvasView(BlockCanvasBase):
         if QKeySequence(event.keyCombination()) != act.shortcut():
             return False
         self.message.emit(act.toolTip())
+        self.guard_typing()
+        return True
+
+    def guard_typing(self) -> None:
+        """After a refused Link selected blocks: the text typed at once after it (the name of
+        the link that was not made) is not taken as commands of the canvas until another key
+        (Tab, an arrow, Esc, Ctrl+Space) or `TYPING_GUARD_S` seconds without a letter. The B of
+        "Bench power" added a block, written at once (WALK-03)."""
+        self._typing_guard = time.monotonic() + TYPING_GUARD_S
+
+    def held_text(self, event: QKeyEvent) -> bool:
+        """Whether the key `event` is text typed while the guard of `guard_typing` holds (a key
+        that is not text ends the guard)."""
+        if time.monotonic() > getattr(self, "_typing_guard", 0.0):
+            return False
+        mods = event.modifiers() & ~(
+            Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.KeypadModifier
+        )
+        text = event.text()
+        if mods != Qt.KeyboardModifier.NoModifier or not text or not text.isprintable():
+            if event.key() not in _MODIFIER_KEYS:
+                self._typing_guard = 0.0
+            return False
         return True
 
     def _menu_of(self, key: str | None) -> list[QAction]:

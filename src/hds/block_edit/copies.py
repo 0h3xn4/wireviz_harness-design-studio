@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """Redundant copies of a block (roadmap R38: `copy_names`, `add_copies`, a free place next to it,
-`free_place`) and a subsystem inserted from another `system.blocks.yaml` (roadmap R39:
-`insertion`, `Insertion`, `pin_devices`, `insert_subsystem`)."""
+`free_place`), a new block on a free place (WALK-02: `add_block_beside`) and a subsystem inserted
+from another `system.blocks.yaml` (roadmap R39: `insertion`, `Insertion`, `pin_devices`,
+`insert_subsystem`)."""
 
 from __future__ import annotations
 
@@ -12,15 +13,18 @@ from dataclasses import dataclass, replace
 from hds.block_edit.base import (
     COPY_GAP,
     FIRST_COPY,
+    GRID,
     INSERT_GAP,
     MAX_COPIES,
     NEXT_COPY,
     _overlap,
     bounds,
     fit_frames,
+    frame_at,
     placed,
     snap,
 )
+from hds.block_outputs import BLOCK_H, BLOCK_W, block_size
 from hds.blocks import (
     Block,
     BlocksError,
@@ -99,23 +103,27 @@ _AROUND = sorted(
 )
 
 
-def _free_place(diagram: Diagram, anchor: Box, parent: str | None) -> Box:
+def _free_place(diagram: Diagram, anchor: Box, parent: str | None, first: Box | None = None) -> Box:
     """A place of the size of `anchor` next to it (below first) for a new block in the frame
     `parent`: on no block and in no other frame, and where the frames that grow round it run
     into nothing that they did not hold or touch before. Else the nearest place on no block and
-    in no other frame (its frames grow over what is next to them)."""
+    in no other frame (its frames grow over what is next to them). `first`: a place tried
+    before all others."""
     frames = [parent, *diagram.path(parent)] if parent is not None else []
     ancestors = {f for f in frames if f is not None}
     blocks = [b.box for b in diagram.blocks if b.box is not None]
     foreign = [s.box for s in diagram.subsystems if s.box is not None and s.name not in ancestors]
     fallback: Box | None = None
-    for i, j in _AROUND:
-        cand = Box(
+    around = [
+        Box(
             snap(anchor.x + i * (anchor.width + COPY_GAP)),
             snap(anchor.y + j * (anchor.height + COPY_GAP)),
             anchor.width,
             anchor.height,
         )
+        for i, j in _AROUND
+    ]
+    for cand in [first, *around] if first is not None else around:
         if any(_overlap(cand, b) for b in [*blocks, *foreign]):
             continue
         if fallback is None:
@@ -133,6 +141,32 @@ def free_place(diagram: Diagram, anchor: Box, parent: str | None) -> Box:
     """A free place of the size of `anchor` next to it for a new block in the frame `parent`
     (as a copy gets, `_free_place`); the import of a list places its new blocks so (R62)."""
     return _free_place(diagram, anchor, parent)
+
+
+def add_block_beside(
+    diagram: Diagram, kind: str, centre: tuple[float, float], beside: str | None = None
+) -> tuple[Diagram, str]:
+    """A new block of the type `kind` with a free name, as `add_block` makes it, on no block and
+    in no frame that does not hold it (WALK-02: blocks added one after another by keyboard
+    covered each other, and a frame drawn round them took in a block that it did not hold).
+    Next to the block `beside` (to its right first, in its frame), else centred on `centre`
+    when that place is free (in the frame under it), else at the nearest free place to it.
+    Returns the diagram and the name."""
+    name = diagram.free_name(diagram.types.block_type(kind).new_name)
+    w, h = block_size(Block(name, kind, ()), types=diagram.types)
+    w, h = max(w, BLOCK_W), max(h, BLOCK_H)
+    width = snap(w + GRID / 2)
+    anchor = diagram.block(beside) if beside is not None else None
+    if anchor is not None and anchor.box is not None:
+        a = anchor.box
+        parent = anchor.subsystem
+        first = Box(snap(a.x + a.width + COPY_GAP), a.y, width, h)
+        start = Box(a.x, a.y, width, h)
+    else:
+        parent = frame_at(diagram, centre)
+        first = start = Box(snap(centre[0] - w / 2), snap(centre[1] - h / 2), width, h)
+    box = _free_place(diagram, start, parent, first)
+    return fit_frames(diagram.add_block(Block(name, kind, (), parent, box=box))), name
 
 
 def _grows_into_nothing(before: Diagram, after: Diagram, frame: str) -> bool:

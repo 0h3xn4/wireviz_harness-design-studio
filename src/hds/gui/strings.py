@@ -3218,6 +3218,10 @@ MULTI_REQ_TIP: Final = (
     "The other IDs of each item stay."
 )
 MULTI_REQ_EMPTY: Final = "Type a requirement ID first."
+MULTI_REQ_ENTER: Final = (
+    "Not added yet: Add to all puts {ids} on the {n} selected items, Take from all takes it"
+    " away (Tab to the button, then Space)."
+)
 MULTI_UNDO: Final = "Change {n} items"
 MULTI_DONE: Final = "{what} on {n} {items}: {names}."
 MULTI_SKIPPED: Final = " Left as they are ({why}): {names}."
@@ -3383,6 +3387,10 @@ BLK_KEEP_NONE: Final = (
 BLK_LINK_SELECTED_WHY: Final = (
     "Select exactly two blocks to link them, the first one first (Ctrl+click adds the second; by"
     " keyboard: Tab to the first, Ctrl+Space, Tab to the second); now {selected} selected."
+)
+BLK_TYPED_NOT_LINKED: Final = (
+    "Not linked, so what you typed was not taken as commands: select two blocks first"
+    " (Ctrl+Space on each), then Ctrl+Shift+L, then type the name."
 )
 BLK_UNDO_RESIZE: Final = "Resize {name}"
 BLK_UNDO_DELETE: Final = "Delete {n} items"

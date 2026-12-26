@@ -163,7 +163,9 @@ class SeveralPage(QWidget):
         self.subsystem.activated.connect(self._subsystem)
         self.req_add.clicked.connect(lambda: self._req(True))
         self.req_remove.clicked.connect(lambda: self._req(False))
-        self.req_id.returnPressed.connect(lambda: self._req(True))
+        # Enter only says what the buttons do: a name typed into the field by mistake (focus
+        # moved by Tab) was added to every selected item at once (WALK-03)
+        self.req_id.returnPressed.connect(self._req_enter)
         self.notes.editingFinished.connect(self._notes)
 
     # ---- filling in ------------------------------------------------------------------------
@@ -342,6 +344,14 @@ class SeveralPage(QWidget):
                 name or self.subsystem.itemText(index),
                 after=lambda d: block_edit.unfold_into(d, name),
             )
+
+    def _req_enter(self) -> None:
+        text = self.req_id.text().strip()
+        if not text:
+            self.editor.show_message(S.MULTI_REQ_EMPTY)
+            return
+        n = len(self.editor.canvas.selected)
+        self.editor.show_message(S.MULTI_REQ_ENTER.format(ids=text, n=n))
 
     def _req(self, on: bool) -> None:
         if self._filling:

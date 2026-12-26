@@ -130,18 +130,23 @@ class CanvasCommands(EditorBase):
         return done
 
     def add_block(self, kind: str, at: tuple[float, float] | None = None) -> str | None:
-        where = at if at is not None else self.view_centre()
-        if at is None:  # side by side when the button is pressed again
-            taken = [b.box.centre for b in self.diagram.blocks if b.box is not None]
-            x, y = block_edit.snap(where[0]), block_edit.snap(where[1])
-            step = 4 * block_edit.GRID
-            while any(abs(cx - x) < step / 2 and abs(cy - y) < step / 2 for cx, cy in taken):
-                x, y = x + step, y + step
-            where = (x, y)
+        """A new block of the type `kind`, centred on `at` (a double-click). With no `at` (B,
+        the toolbar): on a free place next to the selected block when it is in view (to its
+        right first: B, B, B make a row), else in the middle of the view or the nearest free
+        place to it; never on another block (WALK-02)."""
         made: list[str] = []
+        beside = self.selected_block()
+        if beside is not None:
+            b = self.diagram.block(beside)
+            view = self.canvas.mapToScene(self.canvas.viewport().rect()).boundingRect()
+            if b is None or b.box is None or not view.contains(*b.box.centre):
+                beside = None
 
         def edit(d: Diagram) -> Diagram:
-            out, name = block_edit.add_block(d, kind, where)
+            if at is not None:
+                out, name = block_edit.add_block(d, kind, at)
+            else:
+                out, name = block_edit.add_block_beside(d, kind, self.view_centre(), beside)
             made.append(name)
             return out
 
@@ -203,6 +208,7 @@ class CanvasCommands(EditorBase):
         keys = self.canvas.selected
         if len(keys) != 2 or any(kind_of(k) != "block" for k in keys):
             self.show_message(self.link_selected_why())
+            self.canvas.guard_typing()  # the name typed next makes no block (WALK-03)
             return None
         return self.link(name_of(keys[0]), name_of(keys[1]))
 
