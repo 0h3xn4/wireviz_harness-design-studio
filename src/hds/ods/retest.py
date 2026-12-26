@@ -46,7 +46,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -730,11 +730,15 @@ def _holds_word(text: str, word: str) -> bool:
 
 
 def _harness_retest(
-    path: Path, config: Path | None, others: OtherPlans | None = None
+    path: Path,
+    config: Path | None,
+    others: OtherPlans | None = None,
+    read: HarnessView | None = None,
 ) -> HarnessRetest:
     """The retest of the harness file `path` against the filled-in plan of its last export. The
     harness is read only when it has a plan with a written result. `others`: the plans of the
-    folder, to name a plan of the harness under another name."""
+    folder, to name a plan of the harness under another name. `read`: the view of `path` with
+    `config`, read just before (not read again)."""
     from hds.adapter import load_harness
 
     plan, note = _default_plan(path.stem, path.parent)
@@ -746,7 +750,7 @@ def _harness_retest(
         why = f"no {plan.name}" if not plan.is_file() else f"{plan.name} holds no result"
         return HarnessRetest(path.name, NO_PLAN, plan=plan, note=why)
     try:
-        view = load_harness(path, None, config)
+        view = read if read is not None else load_harness(path, None, config)
     except (OSError, ValueError) as exc:
         return HarnessRetest(path.name, UNREADABLE, plan=plan, note=" ".join(str(exc).split()))
     try:
@@ -760,13 +764,18 @@ def _harness_retest(
 
 
 def read_project_retest(
-    folder: str | Path, config: str | Path | None = None, no_config: bool = False
+    folder: str | Path,
+    config: str | Path | None = None,
+    no_config: bool = False,
+    views: Mapping[str, HarnessView] | None = None,
 ) -> ProjectRetest:
     """The retest of each `.yml` file of `folder` (not of its subfolders) against the filled-in
     plan of its last export, as `read_retest` makes it for one harness (with the check that the
     plan is of that harness, CHKF-06). `config`: the config folder (default: `config/` in
     `folder` when it exists; `no_config`: none, as `--config none`). Reads only. Raises
-    FileNotFoundError for a folder that does not exist or holds no `.yml` file."""
+    FileNotFoundError for a folder that does not exist or holds no `.yml` file. `views`: the
+    views of the files of `folder` read just before with the same config folder, by file name
+    (the status table of the project report): they are not read again (R204)."""
     root = Path(folder)
     if not root.is_dir():
         raise FileNotFoundError(f"There is no folder {root}.")
@@ -784,7 +793,13 @@ def read_project_retest(
             f"There is no .yml file in {root}: give the folder of the harnesses."
         )
     others = OtherPlans(root)  # read only when a harness has no plan with results
-    return ProjectRetest(root, tuple(_harness_retest(p, conf, others) for p in paths))
+    known = views or {}
+
+    def read(path: Path) -> HarnessView | None:
+        view = known.get(path.name)
+        return view if view is not None and view.path == path else None
+
+    return ProjectRetest(root, tuple(_harness_retest(p, conf, others, read(p)) for p in paths))
 
 
 __all__ = [

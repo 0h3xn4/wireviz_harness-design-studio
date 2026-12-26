@@ -610,6 +610,7 @@ def read_status(
     link_lines: LinkLines | None = None,
     reports: MutableMapping[str, DrcReport] | None = None,
     step: Callable[[int, int], None] | None = None,
+    views: MutableMapping[str, HarnessView] | None = None,
 ) -> ProjectStatus:
     """The status table of the `.yml` files of `folder` (see the module). `config` is the config
     folder (default: `config/` in `folder` when it exists); `outputs` the folder of the provenance
@@ -617,7 +618,9 @@ def read_status(
     `hds.block_verify.link_lines`; None: not checked); `reports` gets the rule report of each
     harness that was read, by file name, for a caller that needs them again (the project report:
     the rules run once per harness, PERF-01); `step(k, n)` is called before harness k of n is
-    read (the progress of the project report). Reads only. A folder that does not
+    read (the progress of the project report); `views` gets the view of each harness that was
+    read, with the config folder, by file name (the project report reads each harness once,
+    R204). Reads only. A folder that does not
     exist or holds no `.yml` file, and a `config` or `outputs` folder that does not exist, is a
     `ProjectError`."""
     root = Path(folder)
@@ -640,11 +643,15 @@ def read_status(
         if step is not None:
             step(k, len(paths))
         read.append(_row(p, conf, None if outputs is None else out, reports))
-    views = [(p.name, view) for p, (_, view) in zip(paths, read, strict=True) if view is not None]
+    views_read = [
+        (p.name, view) for p, (_, view) in zip(paths, read, strict=True) if view is not None
+    ]
+    if views is not None:
+        views.update(views_read)
     unread = [p.name for p, (_, view) in zip(paths, read, strict=True) if view is None]
-    pairs = inline_pairs(views, unread)
-    lines = tuple(link_lines(root, conf, views)) if link_lines is not None else ()
-    defs = next((v.config.types.harness_fields for _, v in views), ())
+    pairs = inline_pairs(views_read, unread)
+    lines = tuple(link_lines(root, conf, views_read)) if link_lines is not None else ()
+    defs = next((v.config.types.harness_fields for _, v in views_read), ())
     rows = []
     for row, _ in read:
         mine = len(pairs.findings_of(row.file)) + sum(f.harness == row.file for f in lines)

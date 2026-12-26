@@ -18,12 +18,14 @@ row."""
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import html
 import re
 import zipfile
 import zlib
 from collections.abc import Iterator
+from contextvars import ContextVar
 from pathlib import Path
 from xml.etree.ElementTree import Element
 
@@ -228,12 +230,66 @@ def sheet_names(path: str | Path) -> list[str]:
     return ods_sheet_names(path)
 
 
+# The sheets read within `reading_once`, by the file (its full path, size and time) and the sheet
+# name: the rows and the error that ended the read (None: the sheet was read to its end).
+_Read = tuple[list[tuple[int, list[str]]], "OdsError | None"]
+_ONCE: ContextVar[dict[tuple[Path, str | None, int, int], _Read] | None] = ContextVar(
+    "hds_ods_rows_once", default=None
+)
+
+
+@contextlib.contextmanager
+def reading_once() -> Iterator[None]:
+    """Within it, `ods_rows` parses each sheet of a file once while the file stays the same (its
+    size and time) and gives the rows it read again to the next reader of that sheet, with the
+    same error at the same place. The project report reads the plan of each harness for the
+    status table, for the values to fill in and for the retest (R204). A nested use keeps the
+    rows of the outer one; the rows are dropped at its end. Only the thread that entered it
+    reads this way."""
+    token = _ONCE.set({}) if _ONCE.get() is None else None
+    try:
+        yield
+    finally:
+        if token is not None:
+            _ONCE.reset(token)
+
+
 def ods_rows(path: str | Path, sheet_name: str | None = None) -> Iterator[tuple[int, list[str]]]:
     """The rows of the first sheet of an `.ods` table, or of the sheet named `sheet_name`: (row
     number in the sheet, cells). Repeated cells and rows are expanded; empty cells at the end of a
     row and empty rows give no cells, so an empty row is not yielded (the row numbers still count
-    it). Raises `OdsError` (also when there is no sheet of that name)."""
+    it). Raises `OdsError` (also when there is no sheet of that name). Within `reading_once` a
+    sheet read before is not parsed again."""
     path = Path(path)
+    once = _ONCE.get()
+    key = None
+    if once is not None:
+        try:
+            st = path.stat()
+        except OSError:
+            pass
+        else:
+            key = (path.resolve(), sheet_name, st.st_size, st.st_mtime_ns)
+    if once is None or key is None:
+        yield from _ods_rows(path, sheet_name)
+        return
+    read = once.get(key)
+    if read is None:
+        rows: list[tuple[int, list[str]]] = []
+        error = None
+        try:
+            rows.extend(_ods_rows(path, sheet_name))
+        except OdsError as exc:
+            error = exc
+        read = once[key] = (rows, error)
+    for n, cells in read[0]:
+        yield n, list(cells)
+    if read[1] is not None:
+        raise OdsError(*read[1].args)
+
+
+def _ods_rows(path: Path, sheet_name: str | None) -> Iterator[tuple[int, list[str]]]:
+    """`ods_rows`, read from the file."""
     root = _content(path, sheet_name)
     tables = root.iter(_odf("table", "table"))
     if sheet_name is None:
