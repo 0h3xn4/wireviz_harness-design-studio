@@ -721,6 +721,7 @@ class DialogCommands(EditCommands):
         def make() -> Dialog:
             d = SignalRenameDialog(self.store, lambda: self.window_project() or chosen, self)
             d.renamed.connect(self._parts_replaced)
+            d.told.connect(self.show_message)  # a rename that ended after the window closed
             return d
 
         old = self.selected_signal()

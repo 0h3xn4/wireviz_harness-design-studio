@@ -42,7 +42,10 @@ an autosave copy next to the file once a minute; the window offers that copy whe
 opens the file again (never at start-up: the window always starts empty). Work on a harness
 without a file name goes into a copy in the settings folder (`hds.gui.untitled`); the start card
 offers a copy that a Workbench left behind (Restore or Delete copy), and the window stays empty
-until the person chooses.
+until the person chooses. When the session ends (a Windows sign-out or restart, or a setup that
+closes the program through the Restart Manager), nobody can answer a question: the window writes
+the autosave copy at once and closes without asking (`session_end`, INST-02 and INST-03); the
+file itself is not written.
 
 The block diagram of the project is drawn, changed and used on the System tab
 (`hds.gui.system_tab`, `hds.gui.block_editor`), in this window: there is no second window and no
@@ -78,11 +81,12 @@ windows of the menus (`hds.gui.dialog_commands`) and the actions, menus and tool
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
-from PySide6.QtGui import QCloseEvent, QShowEvent
+from PySide6.QtGui import QCloseEvent, QGuiApplication, QSessionManager, QShowEvent
 from PySide6.QtWidgets import QGraphicsView, QLabel, QSplitter, QStackedWidget, QWidget
 
 from hds.connection_list import ViewCache
@@ -165,6 +169,9 @@ class MainWindow(WindowActions):
         self.autosave_timer.setInterval(AUTOSAVE_MS)
         self.autosave_timer.timeout.connect(self.autosave_now)
         self.untitled = untitled.UntitledAutosave()  # the copy of work without a file name
+        # INST-02: the session ends (a sign-out, a restart, the Restart Manager of a setup) and
+        # the copy of the unsaved work is written: the close asks nothing
+        self._session_copy = False
 
         self.canvas = HarnessCanvas(self.store)
         self.overview = OverviewView(self.store, lambda: self.config_dir)
@@ -266,6 +273,10 @@ class MainWindow(WindowActions):
         self.recent.changed.connect(self._update_recent)
         self.store.changed.connect(self._update_state)
         self.store.changed.connect(self._start_autosave)
+        self.store.changed.connect(self._session_resumed)
+        app = QGuiApplication.instance()
+        if isinstance(app, QGuiApplication):
+            app.commitDataRequest.connect(self.session_end)
         # a step is on the stack only after `changed`: a title edit of a new harness counts
         # once it is (CHK-B13)
         self.store.undo_stack.indexChanged.connect(self._step_done)
@@ -542,7 +553,53 @@ class MainWindow(WindowActions):
             if self.harness_page.currentWidget() is self.start_card:
                 QTimer.singleShot(0, self, self.start_card.focus_first)
 
+    def session_end(self, _manager: QSessionManager | None = None) -> bool:
+        """INST-02, INST-03: Windows (a sign-out, a restart, the Restart Manager of a setup, also
+        of the setup wizard) or the desktop session ends the Workbench, and nobody can answer a
+        question: a box behind the setup waited for minutes, and a silent setup ended the program
+        while it asked. So the unsaved work goes into its autosave copy at once, and the close
+        that follows asks nothing. The person's file is not written. The start card says
+        "unsaved changes kept" on the row of the file, and opening the file offers the copy, as
+        after a crash; a harness without a file name (or whose folder takes no copy) gets the copy
+        of the settings folder, which the start card offers. A value still being typed in the
+        Inspector or a table goes into the copy too (into the document, not into a file). The
+        block diagram has no copy: it is written at each change, and a value typed in its
+        Properties is taken at the close, as at every close. True when the work is kept (or
+        there was none); False when no copy could be written, and the close then asks as
+        before."""
+        with contextlib.suppress(Exception):  # a refused value: the copy holds the rest
+            self.commit_edits()
+        self.autosave_timer.stop()
+        store = self.store
+        kept = False
+        if store.path is not None and not store.read_only and store.write_autosave():
+            self.untitled.drop()  # the copy next to the file stands for the work
+            kept = True
+        elif store.is_saved and (store.path is not None or not store.has_work):
+            store.drop_autosave()  # nothing to keep
+            self.untitled.drop()
+            kept = True
+        else:  # no file name, a read-only file, or a folder that takes no copy (a full disk)
+            with contextlib.suppress(OSError):
+                self.untitled.write(store.doc)
+                kept = True
+        self._session_copy = kept
+        return kept
+
+    def _session_resumed(self) -> None:
+        """A change after the copy (the session end was called off): close asks again."""
+        self._session_copy = False
+
     def closeEvent(self, event: QCloseEvent) -> None:
+        if self._session_copy:  # the session ends: the copy holds the work (INST-02)
+            for dialog in self.dialogs.values():
+                close = getattr(dialog, "close_now", dialog.close)
+                close()
+            self.system.close_project()
+            self.untitled.release()  # kept for the start card of the next Workbench
+            self._hold(None)
+            event.accept()
+            return
         if not self.confirm_close_project() or not self.confirm_drafts():
             event.ignore()
             return

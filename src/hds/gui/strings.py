@@ -4791,6 +4791,15 @@ SIGREN_PLACES: Final = "Places"
 SIGREN_NO_FOLDER: Final = "Rename signal needs a project folder: open a harness or a project."
 SIGREN_TYPE: Final = "Type the old and the new name, then List places (or Enter)."
 SIGREN_RELIST: Final = "The names changed since the list: List places again, then Rename."
+# the list and the rename run in the background (R-PERF-31): the outcome line says so once, the
+# progress line under it follows the harnesses and is not said aloud (as the project diff)
+SIGREN_LISTING: Final = "Listing the places of {old}…"
+SIGREN_RENAMING: Final = "Renaming {old} to {new}…"
+SIGREN_STEPS: Final = {
+    "read": "Reading harness {k} of {n}…",
+    "plans": "Reading the test plans…",
+    "write": "Reading harness {k} of {n} again before writing…",
+}
 # the folder is named in the outcome, said after List places (A11Y-92)
 SIGREN_READY: Final = (
     "{summary}. Rename writes these harnesses of {folder} as one step, each with its .bak."

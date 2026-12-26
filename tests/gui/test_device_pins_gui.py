@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QApplication
 
 from hds.blocks import FILE_NAME, load_blocks
 from hds.device_pins import read_project_pins
-from hds.gui import device_pins_window
+from hds.gui import a11y, device_pins_window
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
 from hds.gui.device_pins_window import DevicePinsWindow
@@ -63,6 +63,7 @@ def _select(editor: BlockEditor, key: str) -> None:
 def _said(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     said: list[str] = []
     monkeypatch.setattr(device_pins_window, "announce", lambda _w, text: said.append(text))
+    monkeypatch.setattr(a11y, "announce", lambda _w, text: said.append(text))  # TypedCount
     return said
 
 
@@ -112,6 +113,7 @@ def test_the_filter_narrows_the_rows_and_says_how_many(
     win = editor.show_device_pins("OBC")
     assert win is not None
     win.text.setText("strobe J4")  # the words in any order and case
+    win.count_said.flush()  # said once typing pauses (R-A11Y-96)
     shown = win.rows_shown()
     assert shown and all(r.box_connector == "J4" for r in shown)
     assert said[-1] == S.N_FOUND.format(n=len(shown))

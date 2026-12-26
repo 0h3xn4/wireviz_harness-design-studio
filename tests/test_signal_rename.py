@@ -332,3 +332,16 @@ def test_rename_signal_exit_codes(fs: Path, capsys: pytest.CaptureFixture[str]) 
     assert main(["rename-signal", "A", "A", "--project", str(fs)]) == 2
     assert main(["rename-signal", "A", "B", "--project", str(fs / "nope")]) == 2
     assert _files(fs) == before
+
+
+def test_the_list_and_the_write_say_how_far_they_are(project: Path) -> None:
+    """R-PERF-32: `step(k, n)` before each harness that the list reads (all of the folder) and
+    each harness that the write reads again (those that change, not the skipped open one): the
+    progress line of the Workbench."""
+    listed: list[tuple[int, int]] = []
+    plan = plan_rename(project, "VBAT", "+28V", step=lambda k, n: listed.append((k, n)))
+    assert listed == [(1, 3), (2, 3), (3, 3)]
+    written: list[tuple[int, int]] = []
+    write_rename(plan, skip={"H1"}, step=lambda k, n: written.append((k, n)))
+    assert written == [(1, 1)]  # H2 only: H3 does not hold the name, H1 is skipped
+    assert "+28V" in (project / "H2.yml").read_text(encoding="utf-8")

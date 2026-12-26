@@ -155,17 +155,21 @@ def test_go_to_and_find_command_say_how_many_rows_match(
 ) -> None:
     said: list[str] = []
     monkeypatch.setattr(command_search, "announce", lambda _w, text: said.append(text))
+    monkeypatch.setattr(a11y, "announce", lambda _w, text: said.append(text))  # TypedCount
     assert window.open_project(flatsat)
     go_to = window.show_go_to()
     go_to.text.setText("OBC")
+    go_to.count_said.flush()  # said once typing pauses (R-A11Y-96)
     n = go_to.results.topLevelItemCount()
     assert n and said[-1] == S.N_FOUND.format(n=go_to.search())
     go_to.close()
     finder = window.show_command_search()
     said.clear()
     finder.text.setText("zoom")
+    finder.count_said.flush()
     assert said and said[-1].endswith(" found.")
     finder.text.setText("zzzz-no-such-command")
+    assert finder.count_said.flush() == ""  # no count waits after "nothing found"
     assert finder.results.topLevelItemCount() == 0
     assert said[-1] != S.N_FOUND.format(n=0)  # nothing: the note says it, no "0 found."
     finder.close()

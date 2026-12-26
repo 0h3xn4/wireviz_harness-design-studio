@@ -56,7 +56,7 @@ from PySide6.QtWidgets import (
 from hds.drc.parts import wireviz_part
 from hds.example_copy import Example, ExampleError, copy_example, list_examples
 from hds.gui import strings as S
-from hds.gui.a11y import announce, field_help, status_hushed
+from hds.gui.a11y import TypedCount, announce, field_help, status_hushed
 from hds.gui.commands import DocStore, wire_id
 from hds.gui.dialogs import (
     Dialog,
@@ -192,11 +192,12 @@ class FindDialog(Dialog):
         self.text = QLineEdit()
         self.text.setAccessibleName(S.FIND)
         self.box.addWidget(self.text)
+        self.count_said = TypedCount(self.text)  # once typing pauses (R-A11Y-96)
         self.results = QListWidget()
         self.results.setAccessibleName(S.FOUND_ITEMS)
         self.box.addWidget(self.results, 1)
         self.note = NoteLabel()
-        # the count is said once per typed letter by `typed`, the keys once in the window's
+        # the count is said by `typed` once typing pauses, the keys once in the window's
         # description, as Go to says them: the note repeated a 20-word hint with each letter
         # (A11Y3-06)
         self.note.say = False
@@ -269,13 +270,15 @@ class FindDialog(Dialog):
         return len(found)
 
     def typed(self) -> str:
-        """Say what a typed letter found: "3 found." or why nothing (the note is not said by
-        itself, A11Y3-06). Returns what was said."""
+        """Say what the typed letters found: "3 found." or why nothing (the note is not said by
+        itself, A11Y3-06), once typing pauses (R-A11Y-96: after a burst of keys NVDA dropped
+        the last count). Returns what will be said."""
         if not self.text.text().strip():
-            return ""  # the field was emptied: nothing found, nothing to say
+            self.count_said.cancel()  # the field was emptied: nothing found, nothing to say
+            return ""
         n = self.results.count()
         text = S.N_FOUND.format(n=n) if n else self.note.text()
-        announce(self.text, text)
+        self.count_said.later(text)
         return text
 
     def _nothing_found(self) -> str:
@@ -294,6 +297,8 @@ class FindDialog(Dialog):
             if event.type() == QEvent.Type.KeyPress:
                 key = event.key()
                 back = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+                if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Down, Qt.Key.Key_Up):
+                    self.count_said.cancel()  # the row or the selection is said instead
                 if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
                     self.enter(back)
                     return True
