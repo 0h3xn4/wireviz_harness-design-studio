@@ -417,7 +417,13 @@ When the second try does not finish either, the step fails and names the harness
 harness-design-studio export: diagram and BOM: W101.yml: Graphviz dot did not finish in 60 s and was stopped. It was stopped on a second try too; see Troubleshooting in the user manual.
 ```
 
-With `--project`, the export goes on with the next harness. A script or a nightly export therefore always ends. The limit is about ten times the slowest picture of a harness of 20,000 wires on a slow computer, so a normal harness never comes near it. See [Graphviz dot did not finish](GETTING_STARTED.md#graphviz-dot-did-not-finish).
+The design rules and the plan of the same export do not draw the harness again: the rule `pdf-text-size` says `not checked: the drawing was stopped (Graphviz dot did not finish in 60 s)`, so the export waits at most twice. The files of an earlier export that are still in the folder (the drawing, the BOM, the HTML page) are named in a warning, because they do not show this harness:
+
+```
+W101.png, W101.svg, W101.html and W101.bom.tsv in out are from an earlier export (2026-12-26 07:26): they do not show this harness, because its drawing was not made. Export again, or delete them before the folder is sent.
+```
+
+With `--project`, the export goes on with the next harness, and the line `Trying W101.yml once more.` comes before the line of that harness. After two harnesses whose drawing was stopped on both tries, the drawing of each of the rest is tried once only, and a line says so. A script or a nightly export therefore always ends. The limit is about ten times the slowest picture of a harness of 20,000 wires on a slow computer, so a normal harness never comes near it. See [Graphviz dot did not finish](GETTING_STARTED.md#graphviz-dot-did-not-finish).
 
 ### The label list
 
@@ -937,15 +943,15 @@ harness-design-studio wires --project flatsat --link IF-5 --model FM --format js
 | --- | --- |
 | `Model` | The model of the section (the harness kind). |
 | `From block`, `From connector`, `From pin` | The block at the from end of the link, its box connector and pin (`not given` when the sidecar names no `mates_connector`). |
-| `Signal` | The signal on the pin; `TC_TX+ / TC_RX+` when the two ends name it differently. |
-| `Line` | The line of the interface type (`config/types.json` `lines`) that the wire carries, as the warning `link-line-missing` matches them; `no line` for a wire that carries none of them; empty when the type lists no lines (not checked). |
+| `Signal (OBC / TRX)` | The signal on the pin; `TC_TX+ / TC_RX+` when the two ends name it differently: the name at the from block first, as the heading names the blocks. |
+| `Line` | The line of the interface type (`config/types.json` `lines`) that the wire carries, as the warning `link-line-missing` matches them, at the from block; `other` for a wire that carries none of them (a supply wire); empty when the type lists no lines (not checked). |
 | `To block`, `To connector`, `To pin` | The same at the to end. |
 | `Harness` | The harness with its kind, `W103.yml (Flatsat)`; every harness of a chain of inline pairs, `W204.yml, W205.yml (Bench)`. |
 | `Wire` | The wires on the pin at the from end, and those at the to end when that is in another harness: `C1:1; W205.yml C1:1`. |
-| `State` | `wired`; `missing` for a line of the type that no wire of the harness carries; `no wire yet` for a harness that names the link but has no wire between the two blocks; `open` for a model that no harness builds yet. |
-| `Notes` | The splices and joints passed (`via S1`: a net with a splice gives one row for each pin at one end and each pin at the other), or why a row is missing or open. |
+| `State` | `wired`; `missing` for a line of the type that no wire of the harness carries; `no wire yet` for a harness that names the link but has no wire between the two blocks; `problem` for a harness that names the link but does not mate its blocks as the diagram names them; `open` for a model that no harness builds yet. |
+| `Notes` | The splices and joints passed (`via S1`: a net with a splice gives one row for each pin at one end and each pin at the other), the rules of a wire with a finding on the wire of the row (`Check: power-return-short, wire-signal-mismatch`; the summary counts those rows), or why a row is missing, a problem or open. |
 
-Without `--export` the rows go to the standard output as TSV (or JSON with `--format json`, format `hds-link-pins`) and the summary of the link to the standard error (`IF-5 (PCDU ↔ CAMERA, 28 V power camera), type power: Flatsat: 2 pin pairs, 2 wires in W103, every line of the type carried.`). `--export` writes `.ods` (one sheet *Pins of IF-5*, a title line such as `Pins of IF-5 (PCDU ↔ CAMERA, 28 V power camera) (flatsat): all 2 rows` above the heading row), `.csv` or `.tsv` (from the heading row). `--model FM` keeps the section of one model. An id in other case (`if-5`) is taken when one link has it, with a note. The command reads only; a folder without `system.blocks.yaml`, a diagram with errors (`blocks check`) or a harness that cannot be read gives code `1` and nothing is written.
+Without `--export` the rows go to the standard output as TSV (or JSON with `--format json`, format `hds-link-pins`) and the summary of the link to the standard error (`IF-5 (PCDU ↔ CAMERA, 28 V power camera), type power: Flatsat: 2 pin pairs, 2 wires in W103, every line of the type carried.`). `--export` writes `.ods` (one sheet *Pins of IF-5*, a title line such as `Pins of IF-5 (PCDU ↔ CAMERA, 28 V power camera) (flatsat): all 2 rows` above the heading row), `.csv` or `.tsv` (from the heading row). `--model FM` keeps the section of one model. An id in other case (`if-5`) is taken when one link has it, with a note. The command reads only; a folder without `system.blocks.yaml` or a diagram with errors (`blocks check`) gives code `1` and nothing is written. A harness that cannot be read is left out: the rows of the others are written, the summary and the title line of the `.ods` name it, and the code is `1`, as a pin that it carries is missing.
 
 **Export…** in the window **Pins of IF-5…** writes the rows shown in the same columns. With a filter only those rows are written, and the title line and the file name say so (`Pins of IF-5 (...) (flatsat): 1 of 2 rows, only those with "RTN" (the filter of the window)`, `IF-5-RTN-pins.ods`). How to use the window, step by step: [See the pins of one link](GETTING_STARTED.md#see-the-pins-of-one-link).
 

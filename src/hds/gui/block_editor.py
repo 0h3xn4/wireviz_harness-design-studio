@@ -98,6 +98,7 @@ from hds.gui.block_editor_actions import EditorActions
 from hds.gui.block_editor_base import STATE_CHARS, TITLE_CHARS, CutStore, ElidedLabel
 from hds.gui.block_fields import TypeBox
 from hds.gui.block_properties import Properties
+from hds.gui.link_check_job import LinkCheckJobs
 from hds.gui.lookup import Found, find_in_diagram
 from hds.gui.theme import current_theme, mark
 from hds.vocabulary import SHIPPED
@@ -155,7 +156,9 @@ class BlockEditor(EditorActions):
         self._pins = ProjectPinsCache()  # the pins of every device (R155)
         self.pins_window = None  # Pins of OBC… (R155): made the first time
         self.link_window = None  # Pins of IF-5… (R202): made the first time
-        self._link_read = None
+        self._link_check, self._link_rows = None, {}
+        self._link_jobs, self._link_failed = LinkCheckJobs(self), None  # CHKH-11
+        self._link_jobs.done.connect(self._link_checked)
         self.highlight = None  # Highlight (R57): a view only, never saved
         self.lit_items = None
         self.changes_base = None  # Changed since… (R73): (revision, the diagram as it was then)

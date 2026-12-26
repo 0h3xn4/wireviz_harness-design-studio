@@ -73,7 +73,10 @@ def test_the_canvas_has_the_focus_after_a_dialog_so_w_works(qtbot: Any, window: 
     assert window.focusWidget() is window.canvas
     if _try_active(window, qtbot):
         qtbot.keyClick(window.canvas, Qt.Key.Key_W)
-    else:  # xvfb without a window manager: no window shortcut can fire (as in _ctrl_z)
+    # xvfb without a window manager: no window shortcut can fire (as in _ctrl_z). On Windows
+    # the pytest workers share one desktop: another worker's window can take the foreground
+    # between the check and the key, and the window shortcut then misses W (CHKH-14)
+    if not window.canvas.wire_mode and not window.isActiveWindow():
         override = QKeyEvent(
             QEvent.Type.ShortcutOverride, Qt.Key.Key_W, Qt.KeyboardModifier(0), "w"
         )

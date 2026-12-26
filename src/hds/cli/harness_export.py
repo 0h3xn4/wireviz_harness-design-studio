@@ -25,6 +25,13 @@ from hds.cli.harness_base import _config_of, _config_used, _view
 
 # the papers of `export --pdf` (`hds.harness_pdf.SHEETS`)
 SHEET_NAMES = ("A0", "A1", "A2", "A3", "A4")
+# `export --project`: after this many harnesses whose drawing was stopped on both tries, the rest
+# are tried once only: a `dot` that never answers would cost two waits for each (CHKH-02)
+DOT_RETRY_HARNESSES = 2
+DOT_ONCE_FROM_NOW = (
+    "Graphviz dot was stopped on both tries for {n} harnesses: the drawing of each of the rest is "
+    "tried once only."
+)
 
 
 def export_check(args: argparse.Namespace) -> int:
@@ -238,8 +245,27 @@ def export_project(args: argparse.Namespace) -> int:
     if args.check:
         return _project_check(listing)
     _out(f"config folder: {listing.config}" if listing.config else "config folder: none")
+    done = _export_items(args, listing, export_item)
+    _out(listing.summary(done))
+    _refused_hints(done, listing.folder)
+    bad = any(d.failed for d in done)
+    if args.strict and any(d.open_errors for d in done):
+        _err("design rules: open errors (--strict: code 1)")
+        bad = True
+    if args.release and not _project_release(done):
+        bad = True
+    return FAIL if bad else OK
+
+
+def _export_items(args: argparse.Namespace, listing: Any, export_item: Any) -> list[Any]:
+    """Export each harness of `listing` (`export_item`), one line each with its warnings under
+    it; the line of a second try comes before the line of its harness (CHKH-12). After
+    `DOT_RETRY_HARNESSES` harnesses whose drawing was stopped on both tries, the rest are tried
+    once (CHKH-02)."""
     done = []
+    twice = 0  # harnesses whose drawing was stopped on both tries
     for item in listing.items:
+        retry = twice < DOT_RETRY_HARNESSES
         d = export_item(
             item,
             config=listing.config,
@@ -251,22 +277,23 @@ def export_project(args: argparse.Namespace) -> int:
             paper=_paper(args),
             overview_paper=_paper(args),
             labels=args.labels,
-            dot_retry=True,  # a stopped dot is tried once more (R200)
+            dot_retry=retry,  # a stopped dot is tried once more (R200)
         )
         done.append(d)
+        retried = d.result.dot_retried if d.result is not None else ""
+        if retried:  # as it happened: the try, then the harness
+            _err(retried)
         (_err if d.failed else _out)(d.line(listing.folder))
-        if d.result is not None:
-            for line in d.result.warnings:
+        if d.result is None:
+            continue
+        for line in d.result.warnings:
+            if line != retried:
                 _err(f"  {line}")
-    _out(listing.summary(done))
-    _refused_hints(done, listing.folder)
-    bad = any(d.failed for d in done)
-    if args.strict and any(d.open_errors for d in done):
-        _err("design rules: open errors (--strict: code 1)")
-        bad = True
-    if args.release and not _project_release(done):
-        bad = True
-    return FAIL if bad else OK
+        if retry and d.result.dot_stopped:
+            twice += 1
+            if twice == DOT_RETRY_HARNESSES and item is not listing.items[-1]:
+                _err(DOT_ONCE_FROM_NOW.format(n=twice))
+    return done
 
 
 def _project_release(done: Sequence[Any]) -> bool:

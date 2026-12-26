@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Tell whether Graphviz `dot` is installed. WireViz needs it to draw the diagram.
 
-This module and `hds.git_show` (the local `git show` of `diff`) are the only hds modules that
-start a process; `tests/test_offline.py` checks it."""
+`dot -V` runs as the drawings do (`hds.dot_limit.run_limited`): with a time limit and no second
+wait for its pipes (CHKH-13), so a `dot` that does not answer cannot hold the start of the
+Workbench. `hds.dot_limit` and `hds.git_show` (the local `git show` of `diff`) are the only hds
+modules that start a process; `tests/test_offline.py` checks it."""
 
 from __future__ import annotations
 
 import shutil
-import subprocess
-import sys
 
+from hds import dot_limit
 from hds.gui.strings import GRAPHVIZ_MISSING
 
 #: One line for the user when `dot` is missing.
@@ -21,15 +22,8 @@ def dot_available(timeout: float = 5.0) -> bool:
     exe = shutil.which("dot")
     if exe is None:
         return False
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
     try:
-        done = subprocess.run(  # noqa: S603 - a fixed local command, no shell
-            [exe, "-V"],
-            capture_output=True,
-            timeout=timeout,
-            check=False,
-            creationflags=flags,
-        )
-    except (OSError, subprocess.SubprocessError):
+        done = dot_limit.run_limited([exe, "-V"], timeout)
+    except (OSError, ValueError, dot_limit.DotStopped):
         return False
-    return done.returncode == 0
+    return bool(done.returncode == 0)

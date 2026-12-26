@@ -62,6 +62,10 @@ def test_the_export_window_names_the_harness_and_offers_try_again(
     window.open_file(tmp_path / "work" / "W001.yml")
     dialog = window.show_export()
     dialog.folder.edit.setText(str(tmp_path / "out"))
+    monkeypatch.setenv("HDS_DOT_STAND_IN", "dot")  # an export before, with its drawing
+    first = dialog.export(wait=True)
+    assert first is not None and first.ok
+    monkeypatch.setenv("HDS_DOT_STAND_IN", "hang")
     result = dialog.export(wait=True)
     assert result is not None and result.dot_stopped and not result.ok
     text = dialog.outcome.text() + "\n" + "\n".join(dialog._lines)
@@ -70,6 +74,9 @@ def test_the_export_window_names_the_harness_and_offers_try_again(
         "W001.yml: Graphviz dot did not finish in 3 s and was stopped. Try again; if it happens "
         "again, see Troubleshooting in the user manual." in shown
     ), shown
+    # the drawing of the export before is still in the folder: the window names it (CHKH-04)
+    assert result.old_drawing and " ".join(result.old_drawing.split()) in shown
+    assert "W001.svg, W001.png, W001.html and W001.bom.tsv in" in shown
     assert dialog.export_button.text() == S.EXPORT_TRY_AGAIN == "Try again"
     monkeypatch.setenv("HDS_DOT_STAND_IN", "dot")  # dot answers now
     again = dialog.export(wait=True)

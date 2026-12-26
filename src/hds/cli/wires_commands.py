@@ -255,9 +255,11 @@ def project_link(args: argparse.Namespace) -> int:
     (`.ods` with the title line above the heading row; `.csv` or `.tsv` start with the heading
     row, CHKF-10). `--model` keeps one model. An id in other case is taken when one link has
     it. Code 0; 2 for a link that the diagram does not hold; 1 for a folder without a diagram
-    (or with errors in it) or a harness that cannot be read."""
+    (or with errors in it), and 1 after the rows when a harness cannot be read: the rows of the
+    others are written, and the summary names it, as a pin that it carries is missing (CHKH-10).
+    """
     from hds.block_verify import verify
-    from hds.connection_list import load_views
+    from hds.connection_list import load_views, readable_views
     from hds.link_pins import (
         EXPORT_SUFFIXES,
         link_id,
@@ -282,18 +284,22 @@ def project_link(args: argparse.Namespace) -> int:
         )
     if iid != args.link:
         _err(f"note: {args.link} is taken as the link {iid} (the ids are exact).")
-    views = load_views(args.project)
-    pins = link_pins(diagram, verify(diagram, views), views, iid).of_model(args.model)
+    views, unread = readable_views(args.project)
+    if not views and not unread:
+        views = load_views(args.project)  # raises: no folder, or no .yml file in it
+    pins = link_pins(diagram, verify(diagram, views), views, iid, unread=unread)
+    pins = pins.of_model(args.model)
     rows = pins.rows
+    code = 1 if unread else OK
     if args.export:
         folder = Path(args.project).resolve().name
         title = link_pins_title(pins, folder, len(rows), len(rows))
         _out(f"wrote {write_link_pins(pins, rows, title, args.export)}")
         _out(pins.summary())
-        return OK
+        return code
     sys.stdout.write(pins.json() if args.format == "json" else link_pins_text(pins, rows))
     _err(pins.summary())
-    return OK
+    return code
 
 
 def project_parts(args: argparse.Namespace) -> int:

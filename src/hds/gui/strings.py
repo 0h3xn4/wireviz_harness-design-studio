@@ -118,6 +118,11 @@ DELETE_KEPT_TEXT: Final = (
     "Restore keeps it."
 )
 KEPT_UNREADABLE: Final = "Cannot read the kept copy {name}: {error}"
+# the windows whose typed text a session end could not keep (CHKH-06): on the next start card
+SESSION_DROPPED: Final = (
+    "When a sign-out, a restart or a setup ended the last Workbench, the text typed in these "
+    "windows was not kept: {names}. Type it again there."
+)
 NO_KEPT_COPY: Final = "No copy of unsaved work is kept."
 # an error that the Workbench did not expect (AUD-83)
 UNEXPECTED_TITLE: Final = "Unexpected error"
@@ -1414,6 +1419,8 @@ CHECK_STALE_SLOW: Final = (
     'click "Check again".'
 )
 CHECK_RUNNING: Final = "The harness changed. Checking again…"
+# the rule on the printed text size has Graphviz draw the harness first, in the background (CHKH-03)
+CHECK_DRAWING: Final = "Checking… Graphviz draws the harness for the rule on the printed text size."
 CHECK_CANNOT_RUN: Final = "The check cannot run: {error}"
 CHECK_SUMMARY: Final = (
     "{errors} errors, {warnings} warnings, {waived} waived, {not_checked} rules not checked."
@@ -4141,7 +4148,7 @@ LINKPINS_TABLE: Final = "Pins of {iid}, one row per pair of pins, by model"
 LINKPINS_COLUMNS: Final = (
     "{a} connector",
     "{a} pin",
-    "Signal",
+    "Signal ({a} / {b})",  # the name at each end when they differ (CHKH-08)
     "Line",
     "{b} connector",
     "{b} pin",
@@ -4159,14 +4166,14 @@ LINKPINS_NO_HARNESS: Final = (
     "link makes one."
 )
 LINKPINS_OPENING: Final = "Opening {harness} for {iid} ({model})."
-LINKPINS_UNREADABLE: Final = (
-    "The pins of {iid} cannot be listed: a harness of the folder cannot be read ({error}). A "
-    "list without it could leave out the pins that it carries."
-)
+# the wire to be selected is named in the line said first: "Selected W1:2." came 22 ms after
+# the window's own line and NVDA dropped it (A11Y-108)
+LINKPINS_OPENING_WIRE: Final = "Opening {harness} at {wires} for {iid} ({model})."
 LINKPINS_NOT_CHECKED: Final = (
     "The pins of {iid} cannot be listed while the block diagram has errors: Check lists them."
 )
 LINKPINS_SELECT_LINK: Final = "Select one link to see its pins."
+LINKPINS_READING: Final = "A harness changed: reading the pins again. The rows below may be old."
 LINKPINS_EXPORT_TITLE: Final = "Export the pins of {iid}"
 # the free pins of each box connector of the block's library device (R154)
 BLK_FREE_PINS: Final = "Free pins"

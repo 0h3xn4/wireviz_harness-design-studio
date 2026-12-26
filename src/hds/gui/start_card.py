@@ -392,6 +392,14 @@ class StartCard(QWidget):
         kept.addWidget(self.kept_label, 0, Qt.AlignmentFlag.AlignHCenter)
         kept.addLayout(buttons)
         box.addWidget(self.kept_box)
+        # the windows whose typed text the last session end could not keep (CHKH-06)
+        self.dropped_label = WrapLabel()
+        self.dropped_label.setObjectName("dropped_drafts")
+        self.dropped_label.setWordWrap(True)
+        self.dropped_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.dropped_label.setFixedWidth(width)
+        self.dropped_label.setVisible(False)
+        box.addWidget(self.dropped_label, 0, Qt.AlignmentFlag.AlignHCenter)
 
         # first start: one instruction and an example that works at once (no empty list)
         self.intro = WrapLabel(S.START_FIRST)
@@ -509,6 +517,15 @@ class StartCard(QWidget):
             label = self.kept_label  # a wrapped text: the height its lines need
             label.setMinimumHeight(label.heightForWidth(label.width()))
         self.kept_box.setVisible(bool(copies))
+
+    def set_dropped(self, names: list[str]) -> None:
+        """Name the windows whose typed text the last session end could not keep (CHKH-06;
+        hidden when none): the harness has its copy, these windows have none."""
+        label = self.dropped_label
+        label.setText(S.SESSION_DROPPED.format(names=", ".join(names)) if names else "")
+        if names:
+            label.setMinimumHeight(label.heightForWidth(label.width()))
+        label.setVisible(bool(names))
 
     def set_recent(self, files: list[Path], pinned: list[Path] | None = None) -> None:
         """Show the recent files, the pinned ones marked (the list hides when there are none:

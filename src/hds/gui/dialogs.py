@@ -212,6 +212,18 @@ def note_label(text: str = "") -> QLabel:
     return NoteLabel(text)
 
 
+def frameless_box(*widgets: QWidget) -> QWidget:
+    """A frameless box around `widgets` (none: an empty gap): NVDA leaves out of the dialog
+    text that it reads again on some Tab moves the line right after such a box (P-W5): the head
+    line and the note of Pins of a link and Pins of a device (A11Y-106), as in Rename signal."""
+    box = QWidget()
+    layout = QVBoxLayout(box)
+    layout.setContentsMargins(0, 0, 0, 0)
+    for w in widgets:
+        layout.addWidget(w)
+    return box
+
+
 FOLDER_CHARS = 40  # the width of a folder field, in characters
 PLACEHOLDER_CHARS = 60  # a field is not made wider than this for its placeholder
 
