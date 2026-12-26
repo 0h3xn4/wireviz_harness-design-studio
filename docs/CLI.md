@@ -1814,7 +1814,7 @@ wrote ./W009.yml (IF-3, kind EM)
 
 `new-harness` gives code `0` (also when every link is built: `nothing to make`), `1` while the diagram has an error, and `2` for both or neither of `IF ...` and `--not-built`, an id that the diagram does not have, or a model that the project does not have. In the Workbench: **Diagram > New harnesses…** (see [Connect the dots](BLOCKS_FORMAT.md#connect-the-dots-status-and-new-harnesses)).
 
-The drawing uses the places of the blocks and subsystems in the file when every block and subsystem has one. Otherwise the command places them: each subsystem is a frame around what it holds, in rows. Each block type has its colour, and each interface type its colour and line pattern; a legend below the drawing names them. Several interfaces between two blocks are drawn side by side, each with its name. The same file always gives the same SVG and PNG bytes. The command uses the font that ships with Pillow, so the drawing does not depend on the fonts of the computer.
+The drawing uses the places of the blocks and subsystems in the file when every block and subsystem has one. Otherwise the command places them: each subsystem is a frame around what it holds, in rows. Each block type has its colour, and each interface type its colour and line pattern; a legend below the drawing names them. Several interfaces between two blocks are drawn side by side, each with its name. The same file always gives the same SVG and PNG bytes. The command uses the Inter font that ships with the program, so the drawing does not depend on the fonts of the computer and draws umlauts, `µ`, Greek and Cyrillic letters as they are.
 
 ## harness-design-studio rename-connector
 

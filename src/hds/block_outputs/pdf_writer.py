@@ -280,12 +280,17 @@ def text_layer(image: Image.Image) -> bytes:
         # the separator of the title line, periodcentered, is as wide as a period in Helvetica
         natural = text_width_pt(t.text.replace("\u00b7", "."), size)
         stretch = 100 * t.width * pt / natural if natural > 0 else 100
-        out.append(
+        line = (
             f"/F1 {size:.2f} Tf {stretch:.1f} Tz 1 0 0 1 {t.x * pt:.2f} "
             f"{height - t.baseline * pt:.2f} Tm ".encode()
             + pdf_string(t.text)
             + b" Tj"
         )
+        if unprintable(t.text):
+            # Helvetica holds no Č or Ω (they are written as `?`): the line carries its whole text
+            # as ActualText, which search, copy and reading aloud take instead (R217, PATHS-03)
+            line = b"/Span << /ActualText " + _pdf_text(t.text) + b" >> BDC " + line + b" EMC"
+        out.append(line)
     out.append(b"ET")
     return b"\n".join(out)
 
