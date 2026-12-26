@@ -80,7 +80,7 @@ from hds.ods.retest import (
     with_filled_plan,
     write_retest,
 )
-from hds.ods.table import table_ods, table_sheet, tables_ods, titled_sheet
+from hds.ods.table import empty_noted, table_ods, table_sheet, tables_ods, titled_sheet
 from hds.ods.verify import verify_plan
 
 __all__ = [
@@ -137,6 +137,7 @@ __all__ = [
     "table_sheet",
     "tables_ods",
     "titled_sheet",
+    "empty_noted",
     "texts_note",
     "used_connectors",
     "verify_plan",
