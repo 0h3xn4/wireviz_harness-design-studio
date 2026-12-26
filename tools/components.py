@@ -439,7 +439,7 @@ IO: dict[str, tuple[str, str]] = {
     "hds.cli.base": ("The arguments of a command", "The exit codes, text out, checked files"),
     "hds.cli.harness_commands": (
         "A harness file, its sidecar, the config folder",
-        "render, drc, plan, export, schema, diff, verify, rename-connector: files, text",
+        "render, drc, plan, export, schema, diff, verify: files, text",
     ),
     "hds.cli.config_commands": (
         "A config folder, a profile name, a parts list",
@@ -455,8 +455,8 @@ IO: dict[str, tuple[str, str]] = {
         "parts list",
     ),
     "hds.cli.signal_commands": (
-        "A project folder, a signal name and its new name",
-        "rename-signal: the places per harness; the changed harnesses written as one step",
+        "A project folder, a signal name and its new name; a harness and a connector name",
+        "rename-signal, rename-connector: the places first; the changed files written",
     ),
     "hds.cli.parts_commands": (
         "A project folder, a part number and the one that replaces it",
