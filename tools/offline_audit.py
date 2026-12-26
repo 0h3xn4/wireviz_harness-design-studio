@@ -1180,7 +1180,7 @@ def static_scan(roots: list[Path] | None = None) -> list[str]:
                     if (
                         mod == "subprocess"
                         and root.name == "hds"
-                        and path.name not in ("graphviz_check.py", "git_show.py")
+                        and path.name not in ("graphviz_check.py", "git_show.py", "dot_limit.py")
                     ):
                         found.append(f"{rel}:{getattr(node, 'lineno', 0)}: imports subprocess")
     return sorted(set(found))

@@ -184,6 +184,7 @@ class ProjectExportDialog(Dialog):
         self._unsaved: str | None = None  # the open harness with unsaved changes, in the folder
         self._lines: list[str] = []
         self._summary = ""  # the summary line of the last export, shown above the list again
+        self._stopped: set[str] = set()  # their Graphviz dot was stopped in the last export (R200)
         self._made_pdf: frozenset[str] = frozenset()  # their last export wrote the PDF for print
         self._made_overview: frozenset[str] = frozenset()  # ... the connection overview
         self._made_labels: frozenset[str] = frozenset()  # ... the label list (R142)
@@ -262,6 +263,7 @@ class ProjectExportDialog(Dialog):
 
     def _folder_changed(self) -> None:
         self._lines, self._summary = [], ""  # the summary of the last export was of that folder
+        self._stopped = set()
         if not self.busy:
             # the list of the folder before is gone, and the line says at once that the new one
             # is read: an empty list with "Export 0 harnesses" looked like a folder without a
@@ -319,8 +321,9 @@ class ProjectExportDialog(Dialog):
         n = len(self.chosen())
         if self.listing is None:
             self.export_button.setText(S.PEXP_EXPORT_NO_LIST)
-        else:
-            self.export_button.setText(S.PEXP_EXPORT.format(n=n, es=_es(n)))
+        else:  # after a stopped dot the same button tries those harnesses again (R200)
+            text = S.PEXP_TRY_AGAIN if self._stopped else S.PEXP_EXPORT
+            self.export_button.setText(text.format(n=n, es=_es(n)))
         self.export_button.setEnabled(n > 0 and not self.busy)
 
     def _unsaved_in(self, folder: Path) -> str | None:
@@ -513,9 +516,22 @@ class ProjectExportDialog(Dialog):
         self._unticked = set()  # a new list: the auto ticks are made again
         self._unsaved = self._unsaved_in(result.folder)
         self._fill(result)
+        self._tick_stopped()
         self._show(self._state_line(result), self._lines)
         self.adjustSize()
         self._fit_rows()
+
+    def _tick_stopped(self) -> None:
+        """The harnesses whose Graphviz dot was stopped in the last export are ticked, and the
+        Export button says Try again (R200); the other ticks stay as the list made them."""
+        if not self._stopped:
+            return
+        for n in range(self.table.rowCount()):
+            cell = self.table.item(n, self.COL_FILE)
+            checkable = cell is not None and cell.flags() & Qt.ItemFlag.ItemIsUserCheckable
+            if checkable and cell is not None and cell.text() in self._stopped:
+                cell.setCheckState(Qt.CheckState.Checked)
+        self._count()
 
     def _state_line(self, listing: ProjectListing) -> str:
         """The line above the list: how many are ticked, or how many are current; the harnesses
@@ -700,6 +716,7 @@ class ProjectExportDialog(Dialog):
             self._show(line, self._lines)
             return None
         self.results = []
+        self._stopped = set()
         self._set_busy(True)
         opt, ovw = self.pdf_option, self.overview_option
         job = _ExportJob(
@@ -733,6 +750,9 @@ class ProjectExportDialog(Dialog):
             self.finished.emit(None)
             return
         self.results = result
+        self._stopped = {
+            d.item.file for d in result if d.result is not None and d.result.dot_stopped
+        }
         chosen = {d.item.file for d in result}
         unsaved = [self._unsaved] if self._unsaved is not None else []
         others = []  # the unticked harnesses: current (skipped), or cannot be read

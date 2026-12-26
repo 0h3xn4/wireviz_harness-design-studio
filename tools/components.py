@@ -78,6 +78,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # block diagram check name them from the YAML nodes of a file
     ("yaml words", ("hds.yaml_words",)),
     ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
+    # the time limit on each Graphviz dot call of WireViz (R200): the adapter, the export and the
+    # Preview put it in place before WireViz draws
+    ("dot limit", ("hds.dot_limit",)),
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
     # the pigtail colour codes by pin (R94): the rules, the plan, the wire list and the Workbench
@@ -606,6 +609,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.example_copy": (
         "The examples (package data), a folder",
         "The list of the examples; a copy of one with its sidecar and config folder",
+    ),
+    "hds.dot_limit": (
+        "A Graphviz `dot` call of WireViz (through the `graphviz` package)",
+        "Its result within the time limit; else the `dot` process ended and `DotStopped`",
     ),
     "hds.git_author": ("The `.git` files of a folder", "The author name of the last commit"),
     "hds.git_show": (

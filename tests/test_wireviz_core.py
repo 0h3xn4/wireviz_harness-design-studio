@@ -39,9 +39,9 @@ def test_the_adapter_imports_wireviz_directly() -> None:
 
 
 # The modules that may import the graphviz package; none of them draws a diagram: the preview,
-# the export (the full path of `dot` that WireViz starts, AUD-43) and the provenance (the
-# version of `dot`, AUD-44).
-GRAPHVIZ_USERS = {"preview_pane.py", "export.py", "provenance.py"}
+# the export (the full path of `dot` that WireViz starts, AUD-43), the provenance (the
+# version of `dot`, AUD-44) and the time limit on each `dot` call of WireViz (R200).
+GRAPHVIZ_USERS = {"preview_pane.py", "export.py", "provenance.py", "dot_limit.py"}
 
 
 # The modules that draw a picture themselves (Pillow): the two exceptions of CLAUDE.md rule 1.
