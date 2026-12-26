@@ -107,7 +107,7 @@ class DiagramFileCommands(PortCommands):
         """While the values to fill in are counted, only the head line follows how far the count
         is (PERF-04): the whole head (`_update_head`) also greys the commands that have nothing to
         act on, about 0.1 s on a 150-harness project, and the count says how far it is every
-        half second (the 6.38.0 lag)."""
+        half second (LAG-03)."""
         with contextlib.suppress(RuntimeError):  # the head that Qt is taking down
             parts = head.head_parts(self)
             self.counts.setText(" · ".join(text for text, _ in parts))

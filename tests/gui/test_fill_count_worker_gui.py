@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The count of the values to fill in of the System tab head runs in a worker thread (the 6.38.0
-lag: counted in the window thread, each harness of a 150-harness project held the window for
+"""The count of the values to fill in of the System tab head runs in a worker thread (LAG-03:
+6.38.0 counted in the window thread, each harness of a 150-harness project held the window for
 50-140 ms, about 10 s of stalls after the project opened). The window answers while a harness is
 counted, the count shown is the one the window thread made before, a harness read again while it
 is counted is counted again, and the head line alone follows how far the count is. All values

@@ -6,14 +6,15 @@ System tab (`359 values to fill in`, roadmap R157).
 Each harness is counted as `drc --project DIR --to-fill-in` counts it (`hds.open_values`: the
 cells of its plan that read `to fill in`, with the config folder of the project for its kind),
 one harness at a time in a worker thread, so that the System tab of a big project opens as fast
-as before and the window answers while the count runs (6.38.0: counted in the window thread, each
-harness held the window for 50-140 ms, about 10 s of stalls after a 150-harness project opened);
-the count shows once every harness is counted, and until then the head says how far the count is
-(`counting (12 of 150)`, PERF-04: an empty place read as "nothing to fill in"). The worker counts
-a read-only view (`count_values` builds the plan values of its own snapshot of the view and writes
-nothing); the config of each kind is read in the window thread. A harness is counted again only
-when its view (a new read of its file, roadmap R55) or the config folder changed. A harness whose
-plan cannot be built is not counted as 0: it is named (`failed`), and the head says so (CHK-07)."""
+as before and the window answers while the count runs (LAG-03: 6.38.0 counted in the window
+thread, each harness held the window for 50-140 ms, about 10 s of stalls after a 150-harness
+project opened); the count shows once every harness is counted, and until then the head says how
+far the count is (`counting (12 of 150)`, PERF-04: an empty place read as "nothing to fill in").
+The worker counts a read-only view (`count_values` builds the plan values of its own snapshot of
+the view and writes nothing); the config of each kind is read in the window thread. A harness is
+counted again only when its view (a new read of its file, roadmap R55) or the config folder
+changed. A harness whose plan cannot be built is not counted as 0: it is named (`failed`), and
+the head says so (CHK-07)."""
 
 from __future__ import annotations
 
