@@ -222,6 +222,9 @@ class BlockCanvasBase(QGraphicsView):
         keep = self.selected if selected is None else selected
         if self.slow:  # a big diagram: drawn in a worker, the window answers (LAG-01, LAG-10)
             self._drawing.ask(request)
+            # the pointer says that the drawing follows (the lines still go where they went): a
+            # drop that seems to have done nothing is not made twice
+            self.viewport().setCursor(Qt.CursorShape.BusyCursor)
             self.select([k for k in keep if self.has(k)], emit=True)
             return
         start = time.perf_counter()
@@ -236,6 +239,9 @@ class BlockCanvasBase(QGraphicsView):
         self._took(seconds)
         if request is not self._request:  # drawn here meanwhile
             return
+        self.viewport().setCursor(
+            Qt.CursorShape.CrossCursor if self.link_mode else Qt.CursorShape.ArrowCursor
+        )
         self._build(d)
         self.select([k for k in self.selected if self.has(k)], emit=False)
         self.drawn.emit()

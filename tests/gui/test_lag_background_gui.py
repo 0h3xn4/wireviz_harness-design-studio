@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QGraphicsPathItem
 
 import hds.gui.block_canvas_base as canvas_base
@@ -97,8 +98,10 @@ def test_a_slow_diagram_is_drawn_in_the_worker(system: BlockEditor) -> None:
     assert canvas.selected == ["block:OBC"]
     assert canvas._drawing.busy()
     assert scene_state(system) == before  # the drawing of before until the new one comes
+    assert canvas.viewport().cursor().shape() == Qt.CursorShape.BusyCursor  # it follows
     canvas.finish_drawing()
     assert not canvas._drawing.busy()
+    assert canvas.viewport().cursor().shape() == Qt.CursorShape.ArrowCursor
     background = scene_state(system)
     assert background != before
     assert canvas.selected == ["block:OBC"]
