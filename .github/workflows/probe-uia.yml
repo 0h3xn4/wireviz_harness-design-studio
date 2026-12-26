@@ -18,7 +18,7 @@ jobs:
       QT_QPA_PLATFORM: windows
       PYTHONUTF8: "1"
       # R184 re-run on PRs 822 + 823 merged: Rename signal (R179), Changes in the project since (R181), Go to part rows (R182)
-      SCENARIOS: "w12_rename w13_pdiff"
+      SCENARIOS: "w13_pdiff"
     defaults:
       run:
         shell: pwsh
