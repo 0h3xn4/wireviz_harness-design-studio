@@ -67,7 +67,7 @@ def test_inst01_the_setup_stops_over_an_install_in_the_other_mode(tmp_path: Path
     # an install for all users looks at the installs for one user of every signed-in account,
     # an install for one user at the install for all users
     assert "if IsAdminInstallMode() then" in other
-    assert "GetSubkeyNames(HKU, '', Users)" in other
+    assert "RegGetSubkeyNames(HKU, '', Users)" in other
     assert "InstallText(HKU, Users[I] + '\\' + UninstallKey(), 'for one user')" in other
     assert "InstallText(HKLM, UninstallKey(), 'for all users')" in other
     assert other.count("Setup changed nothing.") == 2

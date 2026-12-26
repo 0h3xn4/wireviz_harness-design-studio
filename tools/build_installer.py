@@ -847,7 +847,7 @@ begin
   Result := '';
   if IsAdminInstallMode() then
   begin
-    if GetSubkeyNames(HKU, '', Users) then
+    if RegGetSubkeyNames(HKU, '', Users) then
       for I := 0 to GetArrayLength(Users) - 1 do
         if (Result = '') and (Pos('_Classes', Users[I]) = 0) then
           Result := InstallText(HKU, Users[I] + '\\' + UninstallKey(), 'for one user');
