@@ -37,6 +37,7 @@ from hds.gui.block_harness_commands import HarnessCommands
 from hds.gui.carry_dialog import files_text
 from hds.gui.device_pins_window import DevicePinsWindow
 from hds.gui.dialogs import MessageBox
+from hds.gui.link_check_job import LinkCheckJobs
 from hds.gui.link_pins_window import LinkPinsWindow
 from hds.library import (
     LibraryError,
@@ -71,6 +72,10 @@ class PortCommands(HarnessCommands):
     # reads only its rows (CHKH-11); and the rows read of each link since
     _link_check: tuple[tuple[object, ...], LinkCheck] | None
     _link_rows: dict[str, tuple[LinkPins | None, str]]
+    # the check after a saved harness, made in a worker while the window is open (CHKH-11); the
+    # key of a check that stopped there, which link_pins_of then makes here and says why
+    _link_jobs: LinkCheckJobs
+    _link_failed: tuple[object, ...] | None
 
     def _selection(self) -> None:
         """Pins of device… acts on one selected block and names it (R155), Pins of link… on
@@ -121,6 +126,31 @@ class PortCommands(HarnessCommands):
             self._link_rows[iid] = (pins, head)
         return self._link_rows[iid]
 
+    def link_pins_ready(self, iid: str) -> bool:
+        """Whether `link_pins_of` answers at once. When a harness changed since the last check,
+        the check runs in a worker and the window of the link reads again when it is done: in
+        the window thread it held the Workbench for about 1 s on 150 harnesses after each save
+        (CHKH-11)."""
+        self.read_harnesses()
+        key = (self.diagram, self._views_key)
+        if self._link_check is not None and self._link_check[0] == key:
+            return True
+        if self._link_jobs.running(key):
+            return False
+        if key == self._link_failed or self._errors():
+            return True  # link_pins_of says why at once
+        self._link_jobs.start(key, self.diagram, self.folder, self.views_error, self.views or [])
+        return False
+
+    def _link_checked(self, key: object, check: object) -> None:
+        """The check from the worker: kept while the harnesses are still as it read them."""
+        if not isinstance(check, LinkCheck):
+            self._link_failed = key if isinstance(key, tuple) else None
+        elif key == (self.diagram, self._views_key):
+            self._link_check, self._link_rows = (key, check), {}
+        if self.link_window is not None:
+            self.link_window.follow()
+
     def show_link_pins(self, iid: str | None = None) -> LinkPinsWindow | None:
         """Pins of IF-5…: the window of the pins of the link `iid` (the selected link when
         None) as the harnesses build it (R202). None when no link is given or selected."""
@@ -129,7 +159,7 @@ class PortCommands(HarnessCommands):
             self.message.emit(S.LINKPINS_SELECT_LINK)
             return None
         if self.link_window is None:
-            self.link_window = LinkPinsWindow(self.link_pins_of, self)
+            self.link_window = LinkPinsWindow(self.link_pins_of, self, self.link_pins_ready)
             self.link_window.open_requested.connect(
                 lambda name, items: self.show_in_harness_requested.emit(self.folder / name, items)
             )

@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import re
 import shutil
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -238,9 +239,64 @@ def test_the_window_follows_a_saved_harness(fs: Path, qtbot: Any) -> None:
         W103_WIRES, "- - PCDU_J4: [1]\n  - W1: [1]\n  - CAMERA_J1: [1]"
     )
     yml.write_text(text, encoding="utf-8")
-    assert win.follow()
-    assert [r.state for r in win.rows_shown()] == ["", MISSING]
+    assert not win.follow()  # the check runs in a worker (CHKH-11), the rows say they may be old
+    assert win.reading.text() == S.LINKPINS_READING and win.reading.isVisible()
+    qtbot.waitUntil(lambda: [r.state for r in win.rows_shown()] == ["", MISSING])
+    assert win.reading.text() == "" and not win.reading.isVisible()
     assert not win.follow()  # nothing changed since
+
+
+def test_the_check_after_a_saved_harness_runs_in_a_worker(
+    fs: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CHKH-11: with Pins of a link open, each saved harness checked the whole project again
+    in the window thread (about 1 s on 150 harnesses), and keys typed meanwhile landed late.
+    The first open (asked for) stays in the window thread; the check after a save does not."""
+    from hds import link_pins as lp
+
+    threads: list[bool] = []
+    real = lp.verify
+    monkeypatch.setattr(
+        lp, "verify", lambda *a: threads.append(threading.current_thread() is main) or real(*a)
+    )
+    main = threading.main_thread()
+    editor = _open(fs, qtbot)
+    win = editor.show_link_pins("IF-5")
+    assert win is not None and threads == [True]
+    yml = fs / "W103.yml"
+    yml.write_text(yml.read_text(encoding="utf-8") + "# saved again\n", encoding="utf-8")
+    assert not win.follow() and not win.follow()  # one check on its way, not two
+    qtbot.waitUntil(lambda: not win.reading.isVisible())
+    assert threads == [True, False]
+    assert len(win.rows_shown()) == 2  # the same rows, read from the new check
+    assert win.follow() is False and threads == [True, False]
+
+
+def test_a_check_that_stops_in_the_worker_is_made_again_in_the_window(
+    fs: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A check that raised in the worker is not started there again and again: the window reads
+    in its own thread once and shows what it gets, as before the worker."""
+    from hds import link_pins as lp
+
+    editor = _open(fs, qtbot)
+    win = editor.show_link_pins("IF-5")
+    assert win is not None
+    calls: list[bool] = []
+    real = lp.verify
+
+    def once_broken(*a: Any) -> Any:
+        calls.append(threading.current_thread() is threading.main_thread())
+        if len(calls) == 1:
+            raise ValueError("broken in the worker")
+        return real(*a)
+
+    monkeypatch.setattr(lp, "verify", once_broken)
+    yml = fs / "W103.yml"
+    yml.write_text(yml.read_text(encoding="utf-8") + "# saved again\n", encoding="utf-8")
+    assert not win.follow()
+    qtbot.waitUntil(lambda: not win.reading.isVisible())
+    assert calls == [False, True] and len(win.rows_shown()) == 2
 
 
 def test_a_harness_that_cannot_be_read_is_named_and_the_others_are_listed(
