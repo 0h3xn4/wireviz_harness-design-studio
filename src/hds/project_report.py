@@ -65,6 +65,7 @@ from hds.files import atomic_write_bytes
 from hds.free_pins import free_pins_summary
 from hds.interfaces import Interfaces, bench_sheets, free_sheet, interfaces_of, project_sheets
 from hds.mate_sheet import MateRow, chain_summary, mate_summary, unknown_mates
+from hds.odf_read import reading_once
 from hds.ods import ProjectRetest, Sheet, read_project_retest, table_sheet, tables_ods
 from hds.open_values import OpenValues, read_open_values
 from hds.project_parts import ProjectParts, parts_of
@@ -355,16 +356,23 @@ def read_report(folder: str | Path, step: Step | None = None) -> ProjectReport:
     """The report of the `.yml` files of `folder` (see the module). Reads only. Raises
     `ProjectError` for a folder that does not exist or holds no `.yml` file. `step(part, k, n)`
     is called as each part of `STEPS` is read (the window shows it). The rules of each harness
-    run once, for the status table and the values to fill in (PERF-01)."""
-    root = Path(folder)
-    say = step or _no_step
+    run once, for the status table and the values to fill in (PERF-01); each harness is parsed
+    once and each sheet of a plan read once, for all parts (R204)."""
+    with reading_once():
+        return _read_report(Path(folder), step or _no_step)
+
+
+def _read_report(root: Path, say: Step) -> ProjectReport:
+    """`read_report` (within `reading_once`)."""
     reports: dict[str, DrcReport] = {}
+    read: dict[str, HarnessView] = {}  # with the config folder of the status table
     try:
         status = read_status(
             root,
             link_lines=link_lines,
             reports=reports,
             step=lambda k, n: say("status", k, n),
+            views=read,
         )
     except StatusError as exc:
         raise ProjectError(str(exc)) from exc
@@ -380,7 +388,7 @@ def read_report(folder: str | Path, step: Step | None = None) -> ProjectReport:
 
     say("diagram", 0, 0)
     try:
-        views = load_views(root)
+        views = load_views(root, read)
     except ProjectError as exc:
         why = f"a harness cannot be read ({exc})"
         parts = ["Interfaces", "Parts", "Requirements"]
@@ -393,7 +401,7 @@ def read_report(folder: str | Path, step: Step | None = None) -> ProjectReport:
             status,
             missing=tuple((part, why) for part in parts),
             open_values=found,
-            retest=_retest(root, status),
+            retest=_retest(root, status, read),
         )
     missing: list[tuple[str, str]] = []
     diagram, diagram_why = _diagram(root)
@@ -422,13 +430,14 @@ def read_report(folder: str | Path, step: Step | None = None) -> ProjectReport:
         unknown,
         used,
         found,
-        _retest(root, status),
+        _retest(root, status, read),
     )
 
 
-def _retest(root: Path, status: ProjectStatus) -> ProjectRetest:
-    """The retest of each harness, with the config folder of the status table (R180)."""
-    return read_project_retest(root, status.config, no_config=status.config is None)
+def _retest(root: Path, status: ProjectStatus, read: dict[str, HarnessView]) -> ProjectRetest:
+    """The retest of each harness, with the config folder of the status table (R180) and the
+    views that it read (`read`, R204)."""
+    return read_project_retest(root, status.config, no_config=status.config is None, views=read)
 
 
 def write_report(report: ProjectReport, path: str | Path, force: bool = False) -> Path:
