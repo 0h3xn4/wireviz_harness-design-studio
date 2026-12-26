@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 import yaml
+from test_plan_results import edit_test_sheet
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
@@ -175,6 +176,11 @@ def test_the_days_hold_the_tasks_of_the_audit_days() -> None:
         "ait_pdf",
         "ait_project",
         "ait_report",
+        "ait_retest",
+        "ait_retest_all",
+        "ait_signal",
+        "ait_part",
+        "ait_yaml",
     ]
     assert [t.id for t in k.SE_KIT.tasks] == [
         "se_unit",
@@ -184,6 +190,9 @@ def test_the_days_hold_the_tasks_of_the_audit_days() -> None:
         "se_highlight",
         "se_changed",
         "se_review",
+        "se_rename",
+        "se_project",
+        "se_boundary",
     ]
     ids = [t.id for x in k.KITS for t in x.tasks]
     assert len(ids) == len(set(ids))  # a table of answers names its set by its columns
@@ -255,7 +264,9 @@ def test_a_table_of_answers_is_scored_by_its_own_set(
     head = ",".join(k.columns(k.SE_KIT.tasks))
     answers = tmp_path / "se-day-answers.csv"
     answers.write_text(
-        head + "\nP01,4,2,4,2,4,2,4,2,4,2,1,0,1,1,1,1,1\nP02,3,3,3,3,3,3,3,3,3,3,1,0,1,1,1,0,\n",
+        head
+        + "\nP01,4,2,4,2,4,2,4,2,4,2,1,0,1,1,1,1,1,1,1,0"
+        + "\nP02,3,3,3,3,3,3,3,3,3,3,1,0,1,1,1,0,,,,\n",
         encoding="utf-8",
     )
     assert k.main(["score", str(answers), "--json"]) == 0
@@ -263,7 +274,8 @@ def test_a_table_of_answers_is_scored_by_its_own_set(
     assert s["kit"] == "se-day" and s["sus_mean"] == 62.5
     assert s["tasks"]["se_link"] == {"tried": 2, "success": 0, "rate": 0}
     assert s["tasks"]["se_review"] == {"tried": 1, "success": 1, "rate": 1}
-    assert s["success_rate"] == 10 / 13
+    assert s["tasks"]["se_boundary"] == {"tried": 1, "success": 0, "rate": 0}
+    assert s["success_rate"] == 12 / 16
     assert k.main(["score", str(answers)]) == 0
     assert capsys.readouterr().out.startswith("Tasks: se-day\nParticipants: 2\n")
     answers.write_text(head.replace("task_se_review", "task_se_pdf") + "\n", encoding="utf-8")
@@ -411,8 +423,12 @@ def test_change_a_wire_promises_what_find_and_the_inspector_do() -> None:
 
 
 def _se_table(*rows: str, sep: str = ",") -> str:
-    head = sep.join(kit().columns(kit().SE_KIT.tasks))
-    return head + "\r\n" + "".join(r.replace(",", sep) + "\r\n" for r in rows)
+    """A table of answers of the SE day; a row that stops after the first tasks gets blank cells
+    (not tried) for the tasks after them."""
+    columns = kit().columns(kit().SE_KIT.tasks)
+    head = sep.join(columns)
+    full = [r + "," * (len(columns) - 1 - r.count(",")) for r in rows]
+    return head + "\r\n" + "".join(r.replace(",", sep) + "\r\n" for r in full)
 
 
 def test_a_semicolon_table_is_scored(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -539,3 +555,179 @@ def test_sheets_without_the_guide_says_why(
     err = capsys.readouterr().err
     assert "is not here" in err and "written already" in err and "usability-kit" in err
     assert not (tmp_path / "out").exists()
+
+
+# ---- R195: tasks for the features since 6.37.0 ----------------------------------------------
+
+
+def _sheet(one: Any) -> str:
+    return kit().moderator_sheet((ROOT / "docs" / "GETTING_STARTED.md").read_text("utf-8"), one)
+
+
+def test_the_days_hold_the_tasks_of_the_features_since_6_37() -> None:
+    """R-USE-10: the AIT day gets the retest after a rework, the project retest, a signal in every
+    harness, where a part is used and a file with words that YAML reads otherwise; the SE day
+    (keyboard only) the rename of a signal, the changes of the whole project and the boundary of
+    a subsystem. Each copies its own list of steps of the guide: a section with two lists gives
+    each task only the list under its lead line."""
+    k = kit()
+    tasks = {t.id: t for x in k.KITS for t in x.tasks}
+    assert tasks["ait_retest"].heading == "Repeat the tests after a rework"
+    assert tasks["ait_retest_all"].heading == "Write the project report"
+    assert tasks["ait_signal"].lead == tasks["ait_part"].lead == k.GOTO_EVERY
+    assert tasks["ait_open"].lead == tasks["se_trace"].lead == k.GOTO_OPEN
+    assert tasks["se_changed"].lead == tasks["se_review"].lead == k.CHANGED_ON_DIAGRAM
+    assert tasks["se_project"].lead.startswith("To list the changes of the whole project")
+    assert tasks["se_rename"].lead == "To rename it in the Workbench, also by keyboard:"
+    open_steps = "\n".join(_steps_of(tasks["ait_open"]))
+    assert "+BAT" not in open_steps and "harness W105" in open_steps
+    signal = "\n".join(_steps_of(tasks["ait_signal"]))
+    assert "`Signal +BAT · W202 (Bench) W1:1 · BATSIM OUT 1 → BOB J1 1`" in signal
+    assert "`Part EX-DS09S-BS · W101 (Flatsat) OBC_J1 (connector)`" in signal
+    assert "Changes in the project since" not in "\n".join(_steps_of(tasks["se_changed"]))
+    project = "\n".join(_steps_of(tasks["se_project"]))
+    assert "Changes in the project since" in project and "Highlight" not in project
+    retest = "\n".join(_steps_of(tasks["ait_retest"]))
+    assert "`Against W203.ods: 1 new, 2 changed, 1 gone, 1 unchanged tests.`" in retest
+    assert "**From** or **To** on the **Wires** tab" in retest
+    ait, se = _sheet(k.AIT_KIT), _sheet(k.SE_KIT)
+    assert "## Task 13: Open a file written by hand (`task_ait_yaml`)" in ait
+    assert "## Task 10: Give the payload team its interfaces (`task_se_boundary`)" in se
+    assert "On the command line:" not in se  # no line that leads into no list
+
+
+def test_the_new_keyboard_steps_name_their_keys() -> None:
+    """R-USE-11: the reference steps of the new SE tasks say which keys do it (the menus by
+    Alt+E, Alt+F; Tab to a field or a button, Enter to list, Space to press a button), as the
+    keyboard probe of R195 did them in the Workbench."""
+    k = kit()
+    tasks = {t.id: t for t in k.SE_KIT.tasks}
+    rename = "\n".join(_steps_of(tasks["se_rename"]))
+    assert "`Alt+E` opens **Edit**" in rename and "press Tab" in rename
+    assert (
+        "push Enter (**List places**)" in rename and "Tab to **Rename** and press Space" in rename
+    )
+    project = "\n".join(_steps_of(tasks["se_project"]))
+    assert "`Alt+F` opens **File**" in project and "Press Tab to **Since**" in project
+    assert "push Enter (**List changes**)" in project
+    assert "Tab to **Export…** and press Space" in project
+    boundary = _steps_of(tasks["se_boundary"])
+    assert "Across the boundary of…" in boundary[0] and "push Enter" in boundary[0]
+
+
+def test_the_new_tasks_fit_the_flatsat_example() -> None:
+    """R-USE-12: what the new tasks and criteria name is in the flatsat example: +BAT on the
+    wires W1:1 of W202 and W203 only, the sockets EX-DS09S-BS on six connectors of W101 to
+    W103, the free pin 2 of PCDU_J8 in W203, the camera alone in the subsystem Payload with the
+    links IF-5 and IF-10 across its edge, and the rename of +BAT: 4 labels in 2 harnesses."""
+    from hds.signal_rename import plan_rename
+
+    k = kit()
+
+    def load(name: str) -> Any:
+        return yaml.safe_load((FLATSAT / name).read_text(encoding="utf-8"))
+
+    harnesses = {p.stem: load(p.name) for p in sorted(FLATSAT.glob("W*.yml"))}
+    with_bat = {
+        name: [c for c, d in h["connectors"].items() if "+BAT" in d.get("pinlabels", [])]
+        for name, h in harnesses.items()
+    }
+    assert {n: c for n, c in with_bat.items() if c} == {
+        "W202": ["BATSIM_OUT", "BOB_J1"],
+        "W203": ["BOB_J2", "PCDU_J8"],
+    }
+    w203 = harnesses["W203"]
+    assert w203["connectors"]["PCDU_J8"]["pinlabels"] == ["+BAT", "", "RTN_BAT"]  # pin 2 free
+    assert w203["connections"] == [
+        [{"BOB_J2": [1, 3]}, {"W1": [1, 2]}, {"PCDU_J8": [1, 3]}]
+    ]  # RTN_BAT is W1:2 to PCDU_J8:3 (ait_retest moves it to pin 2)
+    sockets = sorted(
+        (name, c)
+        for name, h in harnesses.items()
+        for c, d in h["connectors"].items()
+        if d.get("mpn") == "EX-DS09S-BS"
+    )
+    assert sockets == [
+        ("W101", "OBC_J1"),
+        ("W101", "TRX_J1"),
+        ("W102", "ADCS_J1"),
+        ("W102", "RW1_J1"),
+        ("W103", "CAMERA_J1"),
+        ("W103", "PCDU_J4"),
+    ]
+    part = next(t for t in k.AIT_KIT.tasks if t.id == "ait_part")
+    assert all(c in part.success for _, c in sockets) and "EX-DS09S-BS" in part.goal
+
+    blocks = load("system.blocks.yaml")
+    inside = {n for n, b in blocks["blocks"].items() if b.get("subsystem") == "Payload"}
+    assert inside == {"CAMERA"} and not any(
+        s.get("parent") == "Payload" for s in blocks["subsystems"].values() if s
+    )
+    across = [i["id"] for i in blocks["interfaces"] if (i["from"] in inside) != (i["to"] in inside)]
+    assert across == ["IF-5", "IF-10"]  # se_boundary: 2 of 17 links with the GPS link
+    assert "2 of 17 links" in next(t for t in k.SE_KIT.tasks if t.id == "se_boundary").watch
+    plan = plan_rename(FLATSAT, "+BAT", "+28V_BAT")
+    assert plan.summary() == "+BAT -> +28V_BAT: 4 labels in 2 harnesses"
+    assert [c.harness for c in plan.changes] == ["W202", "W203"]
+
+
+def test_the_rework_of_w203_gives_the_tests_that_the_task_names(tmp_path: Path) -> None:
+    """R-USE-13: the bench results go where the moderator sheet says (sheet Test, rows 4 to 7,
+    columns H and I of the plan of W203), and the rework of the task (W1:2 from PCDU_J8:3 to
+    PCDU_J8:2) gives the counts of its criterion: 1 new, 2 changed, 1 gone, 1 unchanged, so 3
+    tests to repeat."""
+    import shutil
+
+    from hds.adapter import load_harness
+    from hds.odf_read import ods_rows
+    from hds.ods import read_retest, write_plan
+
+    k = kit()
+    folder = tmp_path / "P01-flatsat"
+    shutil.copytree(FLATSAT, folder)
+    plan = folder / "out" / "W203.ods"
+    plan.parent.mkdir()
+    write_plan(load_harness(folder / "W203.yml"), plan)
+    rows = dict(ods_rows(plan, "Test"))
+    assert rows[3][7:9] == ["Result", "Checked by"]  # H and I
+    assert [rows[n][6] for n in (4, 5, 6, 7)] == ["continuity"] * 2 + ["isolation"] * 2
+    assert 8 not in rows or not any(rows[8])
+    setup = " ".join(k.AIT_SETUP)
+    assert "*Result* (H) of the four tests on the sheet *Test* (rows 4 to 7)" in setup
+    assert "*Checked by* (I)" in setup and "`out/W203.ods`" in setup
+    edit_test_sheet(plan, ["pass"] * 4)
+    text = (folder / "W203.yml").read_text(encoding="utf-8")
+    (folder / "W203.yml").write_text(
+        text.replace("  - PCDU_J8: [1, 3]", "  - PCDU_J8: [1, 2]"), encoding="utf-8"
+    )
+    found = read_retest(load_harness(folder / "W203.yml"), plan)
+    assert found.counts_text() == "1 new, 2 changed, 1 gone, 1 unchanged tests"
+    assert found.to_repeat == 3
+    task = next(t for t in k.AIT_KIT.tasks if t.id == "ait_retest")
+    assert "3 tests are to repeat (1 new, 2 changed" in task.success
+
+
+def test_the_supplier_file_holds_the_words_of_the_task() -> None:
+    """R-USE-14: the hand-written relay lead of the setup holds exactly the words of the task
+    (the pin label NO read as false, the pin 010 read as 8 in the pins and in the connection),
+    Quote them makes 'NO' and 10 of them, and both files parse with upstream WireViz."""
+    from hds.adapter import load_harness_text
+    from hds.yaml_words import harness_words, quote_conflicts, quoted
+
+    k = kit()
+    text = k.SUPPLIER_FILE
+    words = harness_words(text, "K1.yml")
+    assert sorted((w.written, w.read) for w in words) == [
+        ("010", "8"),
+        ("010", "8"),
+        ("NO", "false"),
+    ]
+    assert quote_conflicts(text, words) == ()
+    fixed = quoted(text, words)
+    assert "pinlabels: [COM, 'NO', NC]" in fixed and fixed.count("[1, 2, 10]") == 2
+    load_harness_text(text, label="K1.yml")
+    load_harness_text(fixed, label="K1.yml")
+    setup = "\n".join(k.AIT_SETUP)
+    assert all(f"   {line}" in setup for line in text.splitlines() if line)
+    yaml_task = next(t for t in k.AIT_KIT.tasks if t.id == "ait_yaml")
+    assert "'NO' in quotes and the pin 10" in yaml_task.success and "K1.yml" in yaml_task.goal

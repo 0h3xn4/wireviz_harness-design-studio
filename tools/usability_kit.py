@@ -12,10 +12,14 @@ The kit holds three sets of tasks (`KITS`):
 - `ait-day`: an AIT engineer's day "a change after delivery" on a copy of the flatsat example:
   open a delivered harness, change two wires, check, record the change, change a pigtail lead
   length, make the PDF for print, export the project with its connection overviews and hand it
-  over with the project report;
+  over with the project report; then, after a rework, give the bench the tests to repeat, check
+  the whole project for tests to repeat, follow a signal through every harness, find where a
+  rejected part is used and open a file written by hand with words that YAML reads otherwise;
 - `se-day`: a systems engineer's day on the block diagram of the flatsat example, by keyboard
   only: add a unit, link it, allocate a requirement, follow a requirement to its harness,
-  highlight the power links, see what changed since the review and make the review PDF.
+  highlight the power links, see what changed since the review and make the review PDF; then
+  rename a signal in every harness, list the changes of the whole project since the review and
+  give the payload team the interfaces across its boundary.
 
 `sheets` writes the task material of each set into OUT_DIR (all sets unless `--kit` names one).
 The `workbench` files have no prefix, those of a day start with its name (`ait-day-tasks.md`):
@@ -178,6 +182,16 @@ TASKS = (
     ),
 )
 
+# The lead lines of the guide whose list a task copies, where a section holds more than one list.
+GOTO_OPEN = (
+    "To open another harness of the project, or to find a block, a link or a requirement, "
+    "without a search through folders:"
+)
+GOTO_EVERY = (
+    "To find every wire of a signal, or every item of a part, in all harnesses of the project:"
+)
+CHANGED_ON_DIAGRAM = "To see the changes on the diagram itself and give them to the review board:"
+
 # An AIT engineer's day "a change after delivery" (roadmap R117, R124), on a copy of the flatsat
 # example (src/hds/examples/flatsat) that the moderator exported and tagged as delivered-1.
 AIT_DAY = (
@@ -191,6 +205,7 @@ AIT_DAY = (
         watch="Which way the participant takes (Go to, a double-click on the line of W201, "
         "File > Open…), and whether they look for the harness on the Harness tab first.",
         title="Open a delivered harness",
+        lead=GOTO_OPEN,
     ),
     Task(
         "ait_change",
@@ -294,6 +309,89 @@ AIT_DAY = (
         "participant reads; whether the waived warning of W201 is taken for a problem.",
         title="Hand over with the project report",
     ),
+    # the features since 6.37.0 (roadmap R195): a rework and its retest, a signal, a part, a file
+    # written by hand. The bench results of W202 and W203 come before task 9 (AIT_SETUP).
+    Task(
+        "ait_retest",
+        "Repeat the tests after a rework",
+        "The bench reworked W203 (the breakout box to the PCDU battery input): the return wire "
+        "RTN_BAT now lands on pin 2 of PCDU_J8, not on pin 3. The bench had tested W203 before "
+        "the rework. Put the change into W203, and give the bench the list of the tests that "
+        "they must repeat.",
+        "The Workbench shows the flatsat copy after task 8; the bench results are in "
+        "out/W202.ods and out/W203.ods (before task 9); W203.yml is not open.",
+        "W203 is saved with the wire W1:2 on PCDU_J8:2, a W203.retest-<date>.ods is written "
+        "next to out/W203.ods, and the participant says that 3 tests are to repeat (1 new, 2 "
+        "changed: the continuity of RTN_BAT and both isolation tests).",
+        watch="How the wire end is changed (the To cell of the Wires tab, a new wire drawn and "
+        "the old one deleted, the pin label moved too); Retest list… opened before the save "
+        "(it compares the harness in the editor, so it still works); the gone or the unchanged "
+        "test counted as a test to repeat; an export made first (it keeps the filled-in plan as "
+        "W203.results-<date>.ods, and the list compares with that copy).",
+        title="Give the bench the tests to repeat",
+    ),
+    Task(
+        "ait_retest_all",
+        "Write the project report",
+        "Before the bench starts again, check the whole flatsat without opening each harness: "
+        "which harnesses have tests to repeat since the bench filled in their plans, and which "
+        "have no results from the bench yet?",
+        "W203 is reworked and saved (task 9); the bench results are in the plans of W202 and "
+        "W203 only.",
+        "The participant writes the project report (or runs plan --retest --project) and says "
+        "from its sheet Retest that only W203 has tests to repeat (1 new, 2 changed), that "
+        "W202 is up to date, and that the other 12 harnesses have no plan with results.",
+        part="C",
+        watch="Whether the sheet Retest is found among the sheets of the report; no plan with "
+        "results read as nothing to repeat (the bench has not tested those harnesses yet); the "
+        "report of task 8 replaced without a look; the harnesses opened one by one instead.",
+        title="Check the whole project for tests to repeat",
+    ),
+    Task(
+        "ait_signal",
+        "Go to a harness, block or requirement",
+        "The bench reads the battery voltage at the battery simulator but not at the PCDU. "
+        "Before you go to the bench, find every wire that carries the signal +BAT, in every "
+        "harness, with both of its ends.",
+        "The Workbench shows the flatsat copy; any harness or the System tab is open.",
+        "The participant names both wires: W1:1 of W202 (BATSIM OUT 1 to BOB J1 1) and W1:1 "
+        "of W203 (BOB J2 1 to PCDU J8 1), the two harnesses of the chain through the breakout "
+        "box.",
+        watch="Edit > Find… used (it searches the open harness only) and one harness of the "
+        "chain missed; the harnesses opened one by one; a pin row taken for a wire; whether "
+        "Enter on a row is used to open the harness at the wire.",
+        title="Follow a signal through every harness",
+        lead=GOTO_EVERY,
+    ),
+    Task(
+        "ait_part",
+        "Go to a harness, block or requirement",
+        "Incoming inspection rejected a batch of the D-sub 9 sockets EX-DS09S-BS. Before "
+        "anything is built, tell which harnesses and which connectors use that part.",
+        "The Workbench shows the flatsat copy.",
+        "The participant names the six connectors in three harnesses: OBC_J1 and TRX_J1 of "
+        "W101, ADCS_J1 and RW1_J1 of W102, CAMERA_J1 and PCDU_J4 of W103.",
+        watch="The series typed (EX-DS09*), which adds the plugs EX-DS09P-BS, and the plugs "
+        "counted; Design > Parts of the project… used, which gives the harnesses and the count "
+        "but not the connectors; the search made in the open harness only (Find).",
+        title="Find where a rejected part is used",
+        lead=GOTO_EVERY,
+    ),
+    Task(
+        "ait_yaml",
+        "Words that YAML reads as something else",
+        "A supplier sent K1.yml, a relay lead that they wrote by hand; it is in the folder "
+        "P01-supplier. Open it in the Workbench, make sure that the file says what the supplier "
+        "meant, and keep it so.",
+        "The Workbench is open; K1.yml in P01-supplier is as the moderator saved it.",
+        "The participant says what was read wrongly (the pin label NO as false, the pin 010 as "
+        "8), and K1.yml holds 'NO' in quotes and the pin 10 in its pins and in its connection "
+        "(Quote them, or by hand), with K1.yml.bak beside it.",
+        watch="Not now chosen, or the note closed unread; the missing label NO on the canvas "
+        "not noticed; Not now and then Save (the save writes NO in quotes but the pin as 8); "
+        "010 expected to stay 010, or 8 taken as right.",
+        title="Open a file written by hand",
+    ),
 )
 
 # A systems engineer's day by keyboard only (roadmap R117, R124), on the block diagram of a copy
@@ -356,6 +454,7 @@ SE_DAY = (
         watch="Whether Go to is found (Ctrl+P, Help > Find command…); whether the link row or the "
         "harness row is taken; the way back to the System tab (Ctrl+1).",
         title="Follow a requirement to its harness",
+        lead=GOTO_OPEN,
     ),
     Task(
         "se_highlight",
@@ -387,6 +486,7 @@ SE_DAY = (
         "removed; the head line read (2 blocks and 1 link outlined); TRX missed and only what "
         "the participant remembers named.",
         title="See what changed since the review",
+        lead=CHANGED_ON_DIAGRAM,
     ),
     Task(
         "se_review",
@@ -402,8 +502,88 @@ SE_DAY = (
         watch="A plain Export picture… taken instead (it never carries marks); the file type left "
         "at SVG; the smallest text in the message read.",
         title="Make the review PDF",
+        lead=CHANGED_ON_DIAGRAM,
+    ),
+    # the features since 6.37.0 (roadmap R195): a signal, the project changes, a boundary
+    Task(
+        "se_rename",
+        "Rename a signal of the project",
+        "An ICD revision renames the battery signal +BAT to +28V_BAT. Rename it in every harness "
+        "of the flatsat.",
+        "The block diagram of the flatsat copy is on the System tab; no harness is open; the "
+        "mouse is out of reach.",
+        "No harness carries +BAT any more: the four pin labels of W202 and W203 read +28V_BAT "
+        "(Edit > Rename signal… wrote both harnesses, each with its .bak); keyboard only.",
+        part="C",
+        watch="Where the participant looks for the command (Edit, Help > Find command…, the "
+        "Harness tab first); the harnesses opened and changed one by one in the Inspector, and "
+        "one of the chain missed; whether the list is read before Rename; whether the library "
+        "entries under Named elsewhere, not changed (still +BAT) are read.",
+        title="Rename a signal everywhere",
+        lead="To rename it in the Workbench, also by keyboard:",
+    ),
+    Task(
+        "se_project",
+        "See what changed since a baseline",
+        "The change board wants everything that changed in the flatsat since review-1, the "
+        "harnesses as well as the diagram. Save the list for them as a spreadsheet, and tell "
+        "which changed harnesses have no new row in their change register.",
+        "The flatsat copy has the GPS, its link, the Notes of TRX and the renamed signal of "
+        "task 8 since review-1; the block diagram is on the System tab; the mouse is out of "
+        "reach.",
+        "A list (.ods) of File > Changes in the project since… review-1 is written, and the "
+        "participant names W202 and W203 as the changed harnesses without a new change "
+        "register row; keyboard only.",
+        part="C",
+        watch="Highlight > Changed since… or Export picture with changes marked… taken "
+        "instead (they show the diagram only); the revision left at another tag; whether the "
+        "count line is read or the list scrolled; the file type of Export… chosen.",
+        title="List the changes of the whole project",
+        lead="To list the changes of the whole project, the harnesses with the diagram:",
+    ),
+    Task(
+        "se_boundary",
+        "Agree the interfaces with another team",
+        "The payload team asks which interfaces they must agree with the rest of the flatsat. "
+        "Show those links on the diagram, tell how many there are, and save the list for the "
+        "payload team as a spreadsheet.",
+        "The block diagram of the flatsat copy is on the System tab with no highlight; the "
+        "mouse is out of reach.",
+        "Highlight > Across the boundary of… Payload is on, the participant names the 2 links "
+        "(IF-5, the 28 V power of the camera, and IF-10, the SpaceWire from the OBC), and an "
+        ".ods of Diagram > Export list… (or of the project report) with the sheet Boundary "
+        "Payload is written; keyboard only.",
+        part="C",
+        watch="Whether Across the boundary of… is found under Highlight; how the subsystem is "
+        "picked in the list (arrow keys, letters); Show or Highlight > Requirement ID… taken "
+        "instead; the count read in the head (2 of 17 links); whether the sheet Boundary "
+        "Payload is looked for in the file.",
+        title="Give the payload team its interfaces",
     ),
 )
+
+# The relay lead that a supplier wrote by hand (task ait_yaml): YAML reads the pin label NO as
+# false and the pin 010 as the octal number 8. EXAMPLE data.
+SUPPLIER_FILE = """\
+# EXAMPLE: a relay lead written by hand by a supplier. It is not a real design.
+connectors:
+  K1:
+    type: Relay socket
+    pins: [1, 2, 010]
+    pinlabels: [COM, NO, NC]
+  X1:
+    type: D-sub 9
+    subtype: female
+    pins: [1, 2, 3]
+cables:
+  W1:
+    wirecount: 3
+    colors: [BK, RD, BU]
+connections:
+- - K1: [1, 2, 010]
+  - W1: [1, 2, 3]
+  - X1: [1, 2, 3]
+"""
 
 # The moderator prepares a new copy for each participant, so that one session never starts from
 # the work of another.
@@ -428,6 +608,17 @@ AIT_SETUP = (
     "",
     "3. Start the Workbench, clear the list of recent files (right-click a row, **Clear list**), "
     "click **Block diagram…** and choose the folder: the System tab shows the flatsat.",
+    "4. Make a folder `P01-supplier` next to the copy (not in it) and save in it, with a text "
+    "editor, the file `K1.yml` with exactly these lines (task 13 opens it; keep `NO` and `010` "
+    "without quotes):",
+    "",
+    *(f"   {line}" if line else "" for line in ("```yaml", *SUPPLIER_FILE.splitlines(), "```")),
+    "",
+    "Before task 9, in a break of five minutes, give the copy the results of the bench: open "
+    "`out/W202.ods` of the copy in a spreadsheet program, type `pass` in the column *Result* "
+    "(H) of the four tests on the sheet *Test* (rows 4 to 7) and `EXAMPLE bench` in *Checked "
+    "by* (I), and save it in its own format (.ods). Do the same in `out/W203.ods`. Close the "
+    "spreadsheet program. The tasks 9 and 10 read these results.",
     "",
     "When a task fails, bring its start state about yourself before the next task.",
 )
