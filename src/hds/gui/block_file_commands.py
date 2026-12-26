@@ -75,23 +75,36 @@ class DiagramFileCommands(PortCommands):
     def head_text(self) -> str:
         """The head of `EditorBase`, and while it shows the status of the links, the values
         still to fill in of the harnesses of the folder once they are counted (R157): a plain
-        count that blocks nothing, with where the list is."""
+        count that blocks nothing, with where the list is; while they are counted, how far the
+        count is (PERF-04). It goes before the open harness, which stays the end of the line
+        that a narrow window shortens in the middle (VIS7-15)."""
         text = super().head_text()
+        fill = self._fill_text()
+        if not fill:
+            return text
+        last = " · " + S.BLK_OPEN_HARNESS.format(name=self.open_harness)
+        if self.open_harness and text.endswith(last):
+            return f"{text[: -len(last)]} · {fill}{last}"
+        return f"{text} · {fill}"
+
+    def _fill_text(self) -> str:
+        """The part of the head on the values to fill in (`head_text`); empty for none."""
         if self.views_error is not None and self.model() is not None:  # said, not hidden (CHK-05)
             name = self.views_error.split(":", 1)[0]
             name = name if name.endswith(".yml") else S.BLK_TO_FILL_A_HARNESS
-            return f"{text} · {S.BLK_TO_FILL_UNREAD.format(name=name)}"
+            return S.BLK_TO_FILL_UNREAD.format(name=name)
         n = self.fill_total() if self.verification is not None else None
-        if n is None and self.verification is not None and self._fill and self.views:
-            k = self._fill.counted(self.views)  # not counted yet is not 0 (PERF-04)
-            return f"{text} · {S.BLK_TO_FILL_COUNTING.format(k=k, n=len(self.views))}"
+        counter = getattr(self, "_fill", None)  # made by `fill_total` once there are views
+        if n is None and self.verification is not None and counter and self.views:
+            k = counter.counted(self.views)  # not counted yet is not 0 (PERF-04)
+            return S.BLK_TO_FILL_COUNTING.format(k=k, n=len(self.views))
         failed = self._fill.failed(self.views or []) if n is not None and self._fill else []
         if not n and not failed:
-            return text
+            return ""
         count = S.BLK_TO_FILL[0 if n == 1 else 1].format(n=n)
         if failed:  # a plan that cannot be built is not a 0 (CHK-07)
             count += " " + S.BLK_TO_FILL_FAILED.format(names=", ".join(failed))
-        return f"{text} · {count}"
+        return count
 
     def _update_head(self) -> None:
         """The head of `EditorBase`; while it shows the count, its tooltip says that the Expected

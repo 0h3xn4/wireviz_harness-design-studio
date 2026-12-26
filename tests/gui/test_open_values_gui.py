@@ -156,3 +156,16 @@ def test_the_head_says_how_far_the_count_is_while_it_counts(folder: Path, qtbot:
     qtbot.waitUntil(more, timeout=20000)  # type: ignore[attr-defined]
     assert all("not counted" not in t for t in seen)
     assert editor.counts.text().endswith(" · " + S.BLK_TO_FILL[1].format(n=359))
+
+
+def test_the_count_goes_before_the_open_harness(folder: Path, qtbot: object) -> None:
+    """R-PERF-30: the count, and how far it is while counting, go before the open harness, which
+    stays the end of the head that a narrow window shortens in the middle (VIS7-15)."""
+    editor = _open(folder, qtbot)
+    editor.set_open_harness("W001.yml")
+    _show_all(editor)
+    last = " · " + S.BLK_OPEN_HARNESS.format(name="W001.yml")
+    text = editor.counts.text()
+    assert re.search(r" · values to fill in: counting \([0-2] of 3\)…" + re.escape(last), text)
+    qtbot.waitUntil(lambda: "(Project report)" in editor.counts.text(), timeout=20000)  # type: ignore[attr-defined]
+    assert editor.counts.text().endswith(" · " + S.BLK_TO_FILL[1].format(n=359) + last)
