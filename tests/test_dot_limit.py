@@ -431,7 +431,7 @@ def test_dot_v_runs_with_the_limit_of_the_drawings(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(graphviz_check.shutil, "which", lambda _name: "/opt/dot")
     monkeypatch.setattr(dot_limit, "run_limited", stopped)
     assert graphviz_check.dot_available(2.0) is False
-    assert asked == [(["/opt/dot", "-V"], 2.0)]
+    assert asked == [(["/opt/dot", "-Tsvg"], 2.0)]  # a format: the plug-ins load (R217)
 
 
 def test_run_limited_does_not_wait_for_a_held_pipe() -> None:

@@ -1163,6 +1163,31 @@ def test_the_path_keeps_its_entries_after_the_bundled_graphviz(
     assert os.environ["PATH"].split(os.pathsep) == [str(dot.parent), "a", "b"]
 
 
+def test_a_program_folder_that_graphviz_cannot_read_goes_by_its_short_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R217 (R216 finding): installed in `C:\\Alati Č Ω\\HDS` (or a per-user setup under an
+    account name such as Łukasz), the bundled dot found no plug-ins. The frozen program starts
+    it by the short (8.3) name of its folder and points GVBINDIR there."""
+    from graphviz.backend import dot_command
+
+    from hds import dot_names
+
+    entry = _entry()
+    home, dot = _fake_install(tmp_path / "Alati Č Ω")
+    short = tmp_path / "ALATI~1" / "app" / "graphviz" / "bin" / dot.name
+    monkeypatch.setattr(dot_names, "codepage", lambda: "cp1252")
+    monkeypatch.setattr(dot_names, "short_name", lambda p: str(short) if p == str(dot) else None)
+    monkeypatch.setattr(dot_command, "DOT_BINARY", dot_command.DOT_BINARY)
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setenv("NoDefaultCurrentDirectoryInExePath", "")
+    monkeypatch.setenv("GVBINDIR", "")
+    entry._use_bundled_graphviz(str(home))
+    assert Path(dot_command.DOT_BINARY) == short
+    assert os.environ["PATH"] == str(short.parent)
+    assert os.environ["GVBINDIR"] == str(short.parent)
+
+
 def test_without_a_bundled_graphviz_nothing_changes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -47,6 +47,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import announce, name_controls, text_changed
 from hds.gui.commands import DocStore
 from hds.gui.icons import icon
+from hds.gui.recent import short_folder
 from hds.gui.theme import current_theme
 from hds.meta import Point
 from hds.yaml_writer import HarnessDoc
@@ -575,19 +576,27 @@ def about_text() -> str:
 
 
 def config_line(
-    folder: Path | None, kind: str | None, saved: bool = True, harness: Path | None = None
+    folder: Path | None,
+    kind: str | None,
+    saved: bool = True,
+    harness: Path | None = None,
+    short: bool = False,
 ) -> str:
     """One line on what the rules use: the config folder and the kind of the harness. An
     unsaved harness has no folder yet, so it has no config folder "next to" it (UX-CHECK-09). A
     folder `config` next to the harness file `harness` that the rules do not use (written after
     the open) is named, with the way to use it: "no config folder next to the harness" right
-    after Write profile into it contradicted the file manager (WALK-05)."""
+    after Write profile into it contradicted the file manager (WALK-05). `short`: for the status
+    line, the folder `config` next to the harness in words and any other by its last two
+    folders (R216 PATHS-07); the windows name the whole path."""
     none = S.NO_CONFIG_FOLDER if saved else S.NO_CONFIG_UNTITLED
-    if folder is None and harness is not None and (harness.parent / "config").is_dir():
-        none = S.CONFIG_NOT_IN_USE.format(folder=harness.parent / "config")
-    return S.CONFIG_IN_USE.format(
-        folder=folder if folder is not None else none, kind=kind or S.KIND_NOT_SET
-    )
+    beside = harness.parent / "config" if harness is not None else None
+    if folder is None and beside is not None and beside.is_dir():
+        none = S.CONFIG_NOT_IN_USE.format(folder=short_folder(beside) if short else beside)
+    shown: object = folder if folder is not None else none
+    if short and folder is not None:
+        shown = S.CONFIG_NEXT_TO if folder == beside else short_folder(folder)
+    return S.CONFIG_IN_USE.format(folder=shown, kind=kind or S.KIND_NOT_SET)
 
 
 # How long the Check and ICD windows wait after an edit before they check again, and the run

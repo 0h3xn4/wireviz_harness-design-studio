@@ -488,8 +488,10 @@ class StartCard(QWidget):
         self.set_kept([])
 
     # ---- what the card shows ------------------------------------------------------------------
-    def set_graphviz(self, available: bool) -> None:
-        """Say that Preview and Export cannot draw when Graphviz `dot` is missing."""
+    def set_graphviz(self, available: bool, why: str = "") -> None:
+        """Say that Preview and Export cannot draw when Graphviz `dot` is missing, or `why`
+        (a folder whose name Graphviz cannot read, R217)."""
+        self.status_label.setText(why or S.START_NO_DOT)
         self.status_box.setVisible(not available)
 
     def set_sample(self, about: str | None) -> None:

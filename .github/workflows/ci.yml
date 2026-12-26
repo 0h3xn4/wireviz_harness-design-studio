@@ -33,6 +33,9 @@ jobs:
     env:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
+      # R215: a Graphviz dot that the time limit stops is looked at first (tests/dot_diag.py);
+      # the last step prints what it did
+      HDS_CI_DOT_DIAG: ${{ startsWith(matrix.os, 'windows') && '1' || '' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -104,6 +107,10 @@ jobs:
       - name: Upstream WireViz example build
         working-directory: src/wireviz
         run: python build_examples.py
+      - name: What each stopped Graphviz dot did (R215) (Windows)
+        if: always() && runner.os == 'Windows'
+        shell: pwsh
+        run: python tests/dot_diag.py --print
       - name: Build the PDF documents (Ubuntu 24.04)
         if: matrix.os == 'ubuntu-24.04'
         run: python tools/build_pdfs.py --out dist/docs-pdf
@@ -169,6 +176,9 @@ jobs:
     env:
       QT_QPA_PLATFORM: ${{ matrix.qpa }}
       PYTHONUTF8: "1"
+      # R215: a Graphviz dot that the time limit stops is looked at first (tests/dot_diag.py);
+      # the last step prints what it did
+      HDS_CI_DOT_DIAG: ${{ startsWith(matrix.os, 'windows') && '1' || '' }}
     defaults:
       run:
         shell: bash
@@ -220,6 +230,10 @@ jobs:
           else
             python -m pytest -n auto tests/gui
           fi
+      - name: What each stopped Graphviz dot did (R215) (Windows)
+        if: always() && runner.os == 'Windows'
+        shell: pwsh
+        run: python tests/dot_diag.py --print
 
   # REQ-PERF-01: the timed test of a generated harness of 200 units, 2,000 interfaces and 20,000
   # wires (tools/make_large_harness.py): parse, rules, plan and its check, and the Workbench

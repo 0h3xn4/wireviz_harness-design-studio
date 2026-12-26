@@ -59,10 +59,11 @@ ALIASES = {
 }
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCES = ROOT / "src" / "hds" / "gui" / "resources"
+FONTS = ROOT / "src" / "hds" / "fonts"
 # Third-party works inside the hds package: (name, licence, licence text shipped beside it)
 BUNDLED: tuple[tuple[str, str, Path], ...] = (
-    ("Inter (font)", "OFL-1.1", RESOURCES / "fonts" / "OFL-1.1-Inter.txt"),
-    ("JetBrains Mono (font)", "OFL-1.1", RESOURCES / "fonts" / "OFL-1.1-JetBrains-Mono.txt"),
+    ("Inter (font)", "OFL-1.1", FONTS / "OFL-1.1-Inter.txt"),
+    ("JetBrains Mono (font)", "OFL-1.1", FONTS / "OFL-1.1-JetBrains-Mono.txt"),
     ("Lucide and Feather (icon geometry)", "ISC AND MIT", RESOURCES / "LICENSE-icons.txt"),
 )
 LICENCE_FILE = re.compile(r"(^|/)(licen[sc]e|copying|notice)[^/]*$", re.IGNORECASE)

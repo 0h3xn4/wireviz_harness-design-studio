@@ -27,6 +27,7 @@ from hds.gui.device_window import DeviceWindow
 from hds.gui.edit_dialogs import ExampleDialog
 from hds.gui.file_commands import FileCommands
 from hds.gui.inspector_fields import set_harness_meta
+from hds.gui.recent import kept_path, short_folder
 from hds.yaml_writer import HarnessDoc
 
 #: The example that the first start offers (a complete project).
@@ -142,7 +143,9 @@ class ProjectCommands(FileCommands):
             editor.canvas.fit()
             QTimer.singleShot(0, editor.canvas.fit)  # again once the tab has its size
         if not self.statusBar().currentMessage().startswith(S.SYS_ERRORS.split("{")[0]):
-            opened = S.SYS_OPENED.format(folder=key)
+            # the folder as the person opened it (a mapped drive keeps its letter, PATHS-06),
+            # by its last two folders, as the window title (PATHS-07)
+            opened = S.SYS_OPENED.format(folder=short_folder(kept_path(folder)))
             # a Cut of the project before, with links: they come back only there (HF5-03)
             clip = QGuiApplication.clipboard().text()
             waiting = cut_waiting(
