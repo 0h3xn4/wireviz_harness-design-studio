@@ -227,3 +227,54 @@ def test_without_the_c_parser_the_strict_reader_reads_as_before(
     monkeypatch.setattr(loading, "_FAST", None)
     for text in EDGES[:6]:
         assert _now(text) == _as_before(text)
+
+
+# valid texts of every kind that a harness, a sidecar or a config file may hold
+VALID = [
+    "base: &b {mpn: X-1, pins: [1, 2]}\nconnectors:\n  J1:\n    <<: *b\n    type: D-Sub\n"
+    "  J2: {<<: *b, pins: [3]}\n  J3: *b\n",
+    "cables:\n  W1:\n    notes: |\n      line one\n        indented\n\n      after blank\n"
+    "    text2: >-\n      folded\n      more\n\n      para\n    k: |+\n      keep\n\n"
+    "    s: |2\n        two\n",
+    "# head\na: 1 # trailing\n# middle\nb:   # empty\nc: [1, 2] # flow\nd: {x: 1}  # map\n",
+    "a: 'single ''quoted'' text'\nb: \"double \\\"q\\\" \\t \\u00e9 \\x41\"\nc: plain: colon\n"
+    "d: \"multi\n  line\n\n  dq\"\ne: 'multi\n  line sq'\nf: plain\n  continued\n",
+    "x: &anchor\n  - a\n  - b\ny: *anchor\nz: [*anchor, *anchor]\n",
+    "list:\n- a\n-   b\n- - nested\n  - seq\n-\n  k: v\n",
+    "ü: ä\n日本: 語\nkey with spaces: v\n'quoted key': v\n\"dq key\": v\n123: int\n1.5: float\n"
+    "null: n\ntrue: b\n",
+    "a: 0123\nb: 08\nc: 0x1F\nd: 1_000\ne: 1e3\nf: .inf\ng: .NaN\nh: yes\ni: 2026-12-26\n"
+    "j: 2026-12-26 10:00:00\nk: 12:30\nl: -0\nm: +1\nn: ~\no: ''\np: \"\"\n",
+]
+
+
+def _generated(rnd: random.Random) -> str:
+    """A valid text as a YAML writer makes it, in one of its styles."""
+    words = ["W101", "0123", "08", "1e3", "NO", "null", "", "a: b", "a #b", "- x", "x\ny\n"]
+    words += ["  lead", "ü ß", "日本", "😀", "'q'", '"dq"', "{", "&a", "*a", "|", "3.14", "C:\\p"]
+
+    def value(depth: int = 0) -> Any:
+        kind = rnd.randrange(10)
+        if depth > 3 or kind < 5:
+            return rnd.choice([rnd.randrange(-999, 999), 1.5, True, None, rnd.choice(words)])
+        if kind < 8:
+            return {rnd.choice(words): value(depth + 1) for _ in range(rnd.randrange(4))}
+        return [value(depth + 1) for _ in range(rnd.randrange(4))]
+
+    styles: list[dict[str, Any]] = [{}, {"default_flow_style": True}, {"default_style": '"'},
+              {"default_style": "'"}, {"default_style": "|"}, {"default_style": ">"},
+              {"allow_unicode": True}, {"width": 20}, {"explicit_start": True}]  # fmt: skip
+    return yaml.safe_dump({"root": value()}, **rnd.choice(styles))
+
+
+def test_the_strict_reader_reads_valid_texts_to_the_same_values() -> None:
+    """R-PERF-39: valid texts of every kind (quoting styles, block texts, anchors and merges,
+    text that is not ASCII, line ends CRLF and CR, comments; written by hand and by a YAML
+    writer) and every YAML file of the repository read to the same values, of the same types,
+    in the same order (`repr`) as with `StrictLoader`."""
+    rnd = random.Random(839)
+    texts = VALID + [_generated(rnd) for _ in range(400)]
+    texts += [p.read_text(encoding="utf-8") for p in YAML_FILES]
+    for text in texts:
+        for t in (text, text.replace("\n", "\r\n"), text.replace("\n", "\r")):
+            assert _now(t) == _as_before(t), t[:200]
