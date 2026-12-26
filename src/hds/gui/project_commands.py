@@ -191,6 +191,38 @@ class ProjectCommands(FileCommands):
         check = self.dialogs.get("check")
         return not isinstance(check, CheckDialog) or check.confirm_waiver()
 
+    def typed_drafts(self) -> list[str]:
+        """The titles of the windows that hold typed text which `confirm_drafts` would ask
+        about, without asking: a session end cannot ask, and the start card of the next
+        Workbench names them (CHKH-06)."""
+        names: list[str] = []
+        devices = self.dialogs.get("devices")
+        if isinstance(devices, DeviceWindow):
+            new = [devices.new_dialog] if devices.new_dialog is not None else []
+            names += [d.windowTitle() for d in [*devices.drafts, *new] if isValid(d) and d.unsaved]
+        config = self.dialogs.get("config")
+        if isinstance(config, ConfigDialog) and config.isVisible() and config.typed:
+            names.append(config.windowTitle())
+        editor = self.system.editor
+        seen: list[object] = []
+        for typed in (
+            getattr(editor, "types_dialog", None),
+            self.dialogs.get("types"),
+            self.dialogs.get("project_parts"),
+        ):
+            if typed is None or any(typed is w for w in seen) or not isValid(typed):
+                continue
+            seen.append(typed)
+            prefixes = getattr(typed, "typed_prefixes", None)
+            held = prefixes() if prefixes is not None else getattr(typed, "typed", False)
+            if held and typed.isVisible():
+                names.append(typed.windowTitle())
+        check = self.dialogs.get("check")
+        waive = check.waive_dialog if isinstance(check, CheckDialog) else None
+        if waive is not None and isValid(waive) and waive.isVisible() and waive.typed:
+            names.append(waive.windowTitle())
+        return names
+
     def _update_system(self) -> None:
         """The System tab follows the project of the open harness (it keeps the last project
         while no harness is open) and reads the saved harnesses again for the status."""

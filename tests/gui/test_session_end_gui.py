@@ -14,10 +14,12 @@ import shutil
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import SIGNAL
+from PySide6.QtCore import SIGNAL, QEvent, QPointF, Qt
+from PySide6.QtGui import QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QApplication
 
 from hds.files import autosave_paths, lock_path
+from hds.gui import strings as S
 from hds.gui import untitled, window_base
 from hds.gui.main_window import MainWindow
 from hds.gui.start_card import has_autosave, recent_item
@@ -141,3 +143,81 @@ def test_inst02_an_edit_after_a_called_off_session_end_asks_again(
     asked = _no_questions(window)
     assert not window.close()  # the person chose Cancel
     assert asked == ["unsaved"]
+
+
+def test_chkh06_a_key_after_a_called_off_session_end_makes_the_close_ask_again(
+    window: MainWindow, bench: Path, qtbot: object
+) -> None:
+    """CHKH-06: the sign-out was called off and the person works on without changing the
+    harness (a look, a menu, the X). The close asked nothing: the typed text of other windows
+    went without a word. A key or mouse press of a person means that the session goes on."""
+    assert window.open_file(bench)
+    window.store.apply("Rename", lambda d: d.rename_connector("J1", "J10"))
+    assert window.session_end()
+    press = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier)
+    QApplication.sendEvent(window.canvas, press)  # the person works on
+    asked = _no_questions(window)
+    assert not window.close()  # the person chose Cancel
+    assert asked == ["unsaved"]
+
+
+def test_chkh06_the_window_becoming_active_alone_does_not_make_the_close_ask(
+    window: MainWindow, bench: Path, qtbot: object
+) -> None:
+    """A setup that closes other programs can make the Workbench active while the session ends:
+    only a person's input counts, else the question blocks the setup again (INST-02)."""
+    assert window.open_file(bench)
+    window.store.apply("Rename", lambda d: d.rename_connector("J1", "J10"))
+    assert window.session_end()
+    QApplication.sendEvent(window, QEvent(QEvent.Type.WindowActivate))
+    asked = _no_questions(window)
+    assert window.close()
+    assert asked == []
+
+
+def test_chkh06_the_next_start_card_names_the_windows_whose_typed_text_was_dropped(
+    window: MainWindow, bench: Path, qtbot: object
+) -> None:
+    """The typed text of the windows (here a Config value not set) has no copy: the start card
+    of the next Workbench names the window, once, so that the person does not believe it was
+    kept as the harness was."""
+    assert window.open_file(bench)
+    config = window.show_config()
+    config.key.setCurrentText("emc.shield_end_a")
+    config.value.setText("pigtail")
+    assert window.typed_drafts() == [config.windowTitle()]
+    assert window.session_end()
+    assert window.close()
+    nxt = MainWindow()
+    label = nxt.start_card.dropped_label
+    assert not label.isHidden()
+    assert label.text() == S.SESSION_DROPPED.format(names=config.windowTitle())
+    nxt.close()
+    again = MainWindow()  # said once
+    assert again.start_card.dropped_label.isHidden()
+    again.close()
+
+
+def test_chkh06_a_called_off_session_end_names_no_window_next_time(
+    window: MainWindow, bench: Path, qtbot: object
+) -> None:
+    assert window.open_file(bench)
+    config = window.show_config()
+    config.key.setCurrentText("emc.shield_end_a")
+    config.value.setText("pigtail")
+    assert window.session_end()
+    press = QMouseEvent(
+        QEvent.Type.MouseButtonPress,
+        QPointF(5, 5),
+        QPointF(5, 5),
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(window.canvas.viewport(), press)
+    window.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    config.ask_typed = lambda _key: "discard"  # type: ignore[method-assign]
+    assert window.close()
+    nxt = MainWindow()
+    assert nxt.start_card.dropped_label.isHidden()
+    nxt.close()

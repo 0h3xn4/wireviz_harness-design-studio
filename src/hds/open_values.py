@@ -97,8 +97,9 @@ MATE = "Mate"
 MATE_EXPECTED = "Expected"
 MATE_WAITS = "the safe-to-mate check at the bench; not counted"
 MATE_WHERE = (
-    # no-break hyphens: a printed sheet broke the command after "--" (VIS8-07)
-    "written on the sheet Mate of the project report (wires \u2011\u2011project) from your "
+    # plain hyphens, so that the command copied from the sheet runs (REVIEW-6.38.0 entry 8);
+    # no-break hyphens (VIS8-07) kept the print from breaking after "--" but failed in a terminal
+    "written on the sheet Mate of the project report (wires --project) from your "
     "procedure: the tool stores no expected value"
 )
 

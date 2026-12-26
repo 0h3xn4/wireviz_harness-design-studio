@@ -20,7 +20,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QLineEdit
 
-from hds.gui import a11y, command_search, edit_dialogs
+from hds.gui import a11y, command_search, dialogs, edit_dialogs
+from hds.gui import go_to as go_to_module
 from hds.gui import strings as S
 from hds.gui.a11y import TYPED_PAUSE_MS, TypedCount
 from hds.gui.main_window import MainWindow
@@ -152,3 +153,29 @@ def test_find_command_says_no_count_after_nothing_found(
     assert finder.count_said.pending == "" and not finder.count_said.timer.isActive()
     assert not [s for s in said if s.endswith(" found.")]
     finder.close()
+
+
+def test_go_to_says_its_cut_note_with_the_count_once_typing_pauses(
+    window: MainWindow, fs: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A11Y-107: the note "The first 300 of 428 items are shown" followed each key and was said
+    at once: NVDA said it for the first key of a burst, and the list after the burst held 24
+    rows. Now the note is said with the count, after the pause, for the state after the burst."""
+    monkeypatch.setattr(go_to_module, "MAX_ROWS", 2)
+    assert window.open_project(fs)
+    said = _said(monkeypatch, command_search, dialogs)
+    go_to = window.show_go_to()
+    said.clear()
+    QTest.keyClicks(go_to.text, "W")
+    total = go_to.search()
+    assert total > 2
+    note = S.GO_TO_MORE.format(n=2, total=total)
+    assert go_to.note.text() == note and said == []  # shown at once, not said yet
+    qtbot.waitUntil(lambda: bool(said), timeout=3000)
+    assert said == [f"{S.N_FOUND.format(n=total)} {note}"]
+    said.clear()
+    QTest.keyClicks(go_to.text, "QQQ")  # nothing matches: the note alone, after the pause
+    assert go_to.note.text() == S.GO_TO_NONE and said == []
+    qtbot.waitUntil(lambda: bool(said), timeout=3000)
+    assert said == [S.GO_TO_NONE]
+    go_to.close()
