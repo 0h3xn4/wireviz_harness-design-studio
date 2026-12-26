@@ -15,12 +15,16 @@ draws (its warnings: an unknown colour, a unit it ignores) is shown under the di
 
 A large SVG (pictures of connectors and cables: WireViz embeds each one once per use) is read
 for the picture in a Qt thread of its own (`svg_reader`), so the window answers while it is read
+<<<<<<< HEAD
 (LAG-06); the old picture stays until the new one is there. The picture is the same. For a
 fitted view the same thread also draws the new picture for the view, which shows that drawing
 until the person zooms, moves or resizes it, and the view keeps what it drew while the whole
 picture fits; the line "out of date" sits beside the zoom buttons, so it does not change the
 size of the view (LAG-07: each change of a harness of 1,244 wires drew the whole SVG in the
 window thread two or three times, 100-200 ms each)."""
+=======
+(LAG-06); the old picture stays until the new one is there. The picture is the same."""
+>>>>>>> origin/master
 
 from __future__ import annotations
 
@@ -39,12 +43,16 @@ from PySide6.QtCore import (
     QCoreApplication,
     QMetaObject,
     QObject,
+<<<<<<< HEAD
     QPointF,
     QRect,
     QRectF,
     QRunnable,
     QSize,
     QSizeF,
+=======
+    QRunnable,
+>>>>>>> origin/master
     Qt,
     QThread,
     QThreadPool,
@@ -52,6 +60,7 @@ from PySide6.QtCore import (
     Signal,
     Slot,
 )
+<<<<<<< HEAD
 from PySide6.QtGui import (
     QImage,
     QKeySequence,
@@ -62,6 +71,9 @@ from PySide6.QtGui import (
     QTransform,
     QWheelEvent,
 )
+=======
+from PySide6.QtGui import QKeySequence, QPainter, QResizeEvent, QShowEvent, QWheelEvent
+>>>>>>> origin/master
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtSvgWidgets import QGraphicsSvgItem
 from PySide6.QtWidgets import (
@@ -87,9 +99,14 @@ DELAY_MS = 400
 # An SVG larger than this (bytes) is read for the picture beside the window (LAG-06): WireViz
 # embeds each picture of a connector or cable once per use, so 12 uses of a 4.9 MB photo gave a
 # 78.6 MB SVG that held the window for about 2 s each time it was read. A smaller one is read at
+<<<<<<< HEAD
 # once. A big harness without pictures gives an SVG of some MB too (1,244 wires: 3.2 MB, read in
 # 0.17 s; LAG-07), so the limit is low: about 30 ms of reading are left in the window.
 SVG_IN_WINDOW = 500_000
+=======
+# once, as before (a harness without pictures gives well under 1 MB).
+SVG_IN_WINDOW = 4_000_000
+>>>>>>> origin/master
 EMPTY_TEXT = S.PREVIEW_EMPTY
 ZOOM_STEP = 1.25
 ZOOM_RANGE = (0.05, 8.0)  # the smallest and largest zoom, as a factor of the SVG size
@@ -166,12 +183,18 @@ class _SvgReader(QObject):
     so with `ready` (the number of the reading, the renderer)."""
 
     ready = Signal(int, object)
+<<<<<<< HEAD
     drawn = Signal(int, object, object)  # the number, the renderer, the `Drawing`
+=======
+>>>>>>> origin/master
 
     def __init__(self) -> None:
         super().__init__()
         self._renderers: dict[int, QSvgRenderer] = {}
+<<<<<<< HEAD
         self._drawings: dict[int, tuple[QSvgRenderer, Drawing]] = {}
+=======
+>>>>>>> origin/master
 
     def read(self, number: int, svg: QByteArray, thread: QThread) -> None:
         """Start reading `svg` as reading `number` (called in the window thread)."""
@@ -194,6 +217,7 @@ class _SvgReader(QObject):
             renderer.moveToThread(app.thread())
         self.ready.emit(number, renderer)
 
+<<<<<<< HEAD
     def draw(self, number: int, renderer: QSvgRenderer, drawing: Drawing, thread: QThread) -> None:
         """Start drawing the SVG that `renderer` read into the picture of `drawing` (called in
         the window thread; LAG-07). As `read`: the C++ slot `render` is queued in the thread of
@@ -247,6 +271,8 @@ class Drawing:
         self.painter.setRenderHints(view.renderHints())
         self.painter.setTransform(transform)
 
+=======
+>>>>>>> origin/master
 
 def _bytes(svg: str) -> QByteArray:
     return QByteArray(svg.encode("utf-8"))
@@ -343,6 +369,7 @@ class SvgView(QGraphicsView):
 
     def load(self, svg: bytes | QByteArray) -> None:
         """Show `svg`; the zoom stays as the person set it, else the diagram is fitted."""
+<<<<<<< HEAD
         self._drop_drawing()
         self._renderer.load(svg if isinstance(svg, QByteArray) else QByteArray(svg))
         self._show_renderer()
@@ -352,11 +379,20 @@ class SvgView(QGraphicsView):
         the renderer of before goes. `drawing` (from `drawing_for`, drawn by the reader) is
         shown instead of the item while the view is as it was drawn for (LAG-07)."""
         self._drop_drawing()
+=======
+        self._renderer.load(svg if isinstance(svg, QByteArray) else QByteArray(svg))
+        self._show_renderer()
+
+    def use(self, renderer: QSvgRenderer) -> None:
+        """Show the SVG that `renderer` read already (`svg_reader`, LAG-06), as `load` shows it;
+        the renderer of before goes."""
+>>>>>>> origin/master
         old = self._renderer
         renderer.setParent(self)
         self._renderer = renderer
         self._show_renderer()
         old.deleteLater()
+<<<<<<< HEAD
         if (
             drawing is not None
             and self._item is not None
@@ -417,6 +453,8 @@ class SvgView(QGraphicsView):
         if not self._measuring:
             self._drop_drawing()
         super().scrollContentsBy(dx, dy)
+=======
+>>>>>>> origin/master
 
     def _show_renderer(self) -> None:
         self._renderer.setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
@@ -658,7 +696,10 @@ class PreviewPane(QWidget):
             thread, reader = svg_reader()
             if not self._reader_connected:
                 reader.ready.connect(self._svg_read, Qt.ConnectionType.QueuedConnection)
+<<<<<<< HEAD
                 reader.drawn.connect(self._svg_drawn, Qt.ConnectionType.QueuedConnection)
+=======
+>>>>>>> origin/master
                 self._reader_connected = True
             self._reading = next(_numbers)
             self._read_for = (svg, list(warnings))
@@ -668,6 +709,7 @@ class PreviewPane(QWidget):
         self._present(svg, problem, warnings, data=data)
 
     def _svg_read(self, number: int, renderer: QSvgRenderer) -> None:
+<<<<<<< HEAD
         """The reader read the SVG of reading `number`: unless a newer result came, it draws
         the picture for the fitted view too (LAG-07), else it shows at once."""
         if number != self._reading:
@@ -683,13 +725,20 @@ class PreviewPane(QWidget):
     def _svg_drawn(self, number: int, renderer: QSvgRenderer, drawing: Drawing | None) -> None:
         """Show the SVG of reading `number` (and its picture `drawing`), unless a newer result
         came."""
+=======
+        """The reader read the SVG of reading `number`: show it, unless a newer result came."""
+>>>>>>> origin/master
         if number != self._reading:
             renderer.deleteLater()
             return
         self._reading = 0
         svg, warnings = self._read_for
         self._read_for = ("", [])
+<<<<<<< HEAD
         self._present(svg, "", warnings, renderer, drawing=drawing)
+=======
+        self._present(svg, "", warnings, renderer)
+>>>>>>> origin/master
 
     def _present(
         self,
@@ -698,7 +747,10 @@ class PreviewPane(QWidget):
         warnings: list[str],
         renderer: QSvgRenderer | None = None,
         data: QByteArray | None = None,
+<<<<<<< HEAD
         drawing: Drawing | None = None,
+=======
+>>>>>>> origin/master
     ) -> None:
         """Show `svg` (read already by `renderer`, else read here) or the message `problem`."""
         self.last_svg = svg
@@ -706,7 +758,11 @@ class PreviewPane(QWidget):
         self.state_label.setVisible(self._dirty and bool(svg))
         if svg:
             if renderer is not None:
+<<<<<<< HEAD
                 self.svg_widget.use(renderer, drawing)
+=======
+                self.svg_widget.use(renderer)
+>>>>>>> origin/master
             else:
                 self.svg_widget.load(data if data is not None else _bytes(svg))
             self.svg_widget.show()

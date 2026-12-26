@@ -150,14 +150,21 @@ def test_the_picture_read_beside_the_window_is_the_one_read_in_it(
 def test_a_small_svg_is_read_at_once_as_before(
     qtbot: Any, store: DocStore, pane: PreviewPane
 ) -> None:
+<<<<<<< HEAD
     """R-PERF-52: an SVG of at most `SVG_IN_WINDOW` (a usual harness) is read in the window
     thread when it comes, without the reader."""
     assert pp.SVG_IN_WINDOW >= 200_000
+=======
+    """R-PERF-52: an SVG of at most `SVG_IN_WINDOW` (a harness without pictures) is read in the
+    window thread when it comes, without the reader."""
+    assert pp.SVG_IN_WINDOW >= 1_000_000
+>>>>>>> origin/master
     _connectors(store, 1)
     with qtbot.waitSignal(pane.rendered, timeout=5000):
         pane.refresh()
     assert not pane._reader_connected and pane._reading == 0
     assert pane.svg_widget.renderer().defaultSize().width() == 40
+<<<<<<< HEAD
 
 
 def _grab(pane: PreviewPane) -> QImage:
@@ -216,3 +223,5 @@ def test_the_drawing_stays_while_the_next_picture_is_drawn(
     renderer = QSvgRenderer(pp._bytes(SVG.format(w=400)))
     view.use(renderer, drawing)  # drawn for the size of before: not shown
     assert view._drawing is None and view._item.isVisible()
+=======
+>>>>>>> origin/master
