@@ -20,7 +20,7 @@ from PIL import Image
 from hds import export as ex
 from hds.adapter import load_harness
 from hds.cli import main
-from hds.cli.harness_commands import SHEET_NAMES
+from hds.cli.harness_export import SHEET_NAMES
 from hds.harness_pdf import (
     GRAPHVIZ_FONT_PT,
     SHEETS,

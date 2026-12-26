@@ -9,17 +9,22 @@ top of the one below it; a layer calls only itself and the layers below it:
                                                        selection, messages, the harnesses of the
                                                        folder against the plan, the undo steps
     CanvasCommands      hds.gui.block_canvas_commands  the edits of the diagram: add, link,
-                                                       copies, insert, rename, delete, align,
-                                                       copy, cut, paste, lines and bends
+                                                       delete, align, copy, cut, paste, lines
+                                                       and bends
     HarnessCommands     hds.gui.block_harness_commands the harnesses of the links: Show, open,
                                                        New harness…, Implement, a drag from a
                                                        port
     PortCommands        hds.gui.block_port_commands    the ports of a block: the connectors of
-                                                       its library device
+                                                       its library device; a rename and the
+                                                       sidecars that follow it; Add copies…,
+                                                       Insert subsystem…
     DiagramFileCommands hds.gui.block_file_commands    the file: lock, read, read again, write
-                                                       at once, close; the types of the project
+                                                       at once, close; the types of the
+                                                       project; the pictures (Export picture…,
+                                                       Copy as picture)
     EditorActions       hds.gui.block_editor_actions   the actions, the Diagram menu, the
-                                                       toolbar, Export and Check
+                                                       toolbar, Export list, Import list and
+                                                       Check
     BlockEditor         hds.gui.block_editor           the widgets and the signals of the editor
 
 `EditorBase` names the widgets and the state that `BlockEditor.__init__` makes, so that each

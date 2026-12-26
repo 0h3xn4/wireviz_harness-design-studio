@@ -23,7 +23,7 @@ from test_plan53 import cells_of, text
 
 from hds import config
 from hds.adapter import load_harness
-from hds.cli.harness_commands import SHEET_NAMES
+from hds.cli.harness_export import SHEET_NAMES
 from hds.config import ConfigError, label_open_roles, load_config, pdf_min_text_mm
 from hds.drc import run_drc
 from hds.harness_pdf import SHEETS, small_text_warning
