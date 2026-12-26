@@ -2579,10 +2579,13 @@ CHG_NOT_IN_GIT: Final = (
 # File > Changes in the project since… (`hds.project_diff`, roadmap R181)
 PDIFF_TITLE: Final = "Changes in the project since…"
 PDIFF_TEXT: Final = (
-    "One list of what changed in the project folder since a Git tag, branch or commit: the "
-    "harnesses added, removed, renamed or changed (sidecars included), the block diagram, the "
-    "change register rows added, and the harnesses changed without one. It reads the saved "
-    "files and Git on this computer, and writes nothing."
+    "One list of what changed in the project folder since a Git tag, branch or commit."
+)
+# the rest of the intro, said on List changes (A11Y-91: NVDA read the whole intro on Tab)
+PDIFF_LIST_HELP: Final = (
+    "Lists the harnesses added, removed, renamed or changed (sidecars included), the block "
+    "diagram, the change register rows added, and the harnesses changed without one. It reads "
+    "the saved files and Git on this computer, and writes nothing."
 )
 PDIFF_FOLDER: Final = "Project folder"
 PDIFF_REV: Final = "Since"
@@ -2604,7 +2607,10 @@ PDIFF_CANNOT: Final = "The changes cannot be listed: {error}"
 PDIFF_NONE: Final = "Nothing changed in {folder} since {rev}."
 PDIFF_COUNTS: Final = "Since {rev}: {counts}."
 PDIFF_NO_ROW: Final = (
-    "Changed without a new change register row: {names}. Check that the change board saw them."
+    "Without a new change register row: {names}. Check that the change board saw them."
+)
+PDIFF_RELIST: Final = (
+    "The folder or the revision changed since the list: List changes again, then Export."
 )
 PDIFF_UNSAVED: Final = (
     "{name} has unsaved changes: the list holds the saved file. Save it to list them."

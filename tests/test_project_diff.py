@@ -327,9 +327,13 @@ def test_wrong_use_and_a_folder_outside_git_give_2(
 
 
 def test_a_harness_that_cannot_be_read_now_names_the_file(project: Path) -> None:
+    """One row that says why; the other harnesses are still listed (CHKG-09)."""
     (project / "W002.yml").write_text("connectors: [\n", encoding="utf-8")
-    with pytest.raises(ProjectDiffError, match=r"W002\.yml: .*fix or move the file"):
-        read_project_diff(project, "v1")
+    result = read_project_diff(project, "v1")
+    (row,) = result.harnesses
+    assert (row.name, row.change) == ("W002.yml", "cannot be read")
+    assert row.note.startswith("now: ") and not result.complete and result.changed
+    assert result.unchanged == ("W001.yml",)
 
 
 def test_a_revision_before_the_folder_existed_has_every_harness_added(project: Path) -> None:
