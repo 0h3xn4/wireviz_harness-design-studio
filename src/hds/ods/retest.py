@@ -358,6 +358,13 @@ def _default_plan(stem: str, folder: str | Path) -> tuple[Path, str]:
     return plan, ""
 
 
+def with_filled_plan(folder: str | Path, stems: Sequence[str]) -> list[str]:
+    """The harnesses `stems` of the project `folder` whose plan of the last export (or the copy
+    an export kept) holds a written result: after a signal rename their tests are renamed, not
+    changed (CHKG-03), for the Rename signal window to name them."""
+    return [s for s in stems if written_results(_default_plan(s, folder)[0])]
+
+
 def read_retest(view: HarnessView, plan: str | Path, outputs: str | Path | None = None) -> Retest:
     """The tests of `view` against the filled-in plan `plan` (see the module). `outputs`: the
     folder of the export that wrote the plan, to say when the harness changed after it although
@@ -795,5 +802,6 @@ __all__ = [
     "read_retest",
     "repeat_counts",
     "retest_name",
+    "with_filled_plan",
     "write_retest",
 ]

@@ -173,3 +173,12 @@ def test_the_project_form_names_write_for_several_changed_harnesses(
     assert not list(tmp_path.glob("*.retest-*.ods"))
     assert main(["plan", "--retest", "--project", str(tmp_path), "--write"]) == 0
     assert "--write writes" not in capsys.readouterr().out
+
+
+def test_the_harnesses_with_a_filled_in_plan_are_named(tmp_path: Path) -> None:
+    from hds.ods.retest import with_filled_plan
+
+    _harness(tmp_path, "W001", plan=True, results=True)
+    _harness(tmp_path, "W002", plan=True, results=False)
+    _harness(tmp_path, "W003", plan=False, results=False)
+    assert with_filled_plan(tmp_path, ["W001", "W002", "W003"]) == ["W001"]
