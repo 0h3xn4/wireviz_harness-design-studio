@@ -195,7 +195,7 @@ function Wizard($exe, $tag, [int[]]$watch) {
   $p = Start-Process -FilePath $exe -ArgumentList "/LOG=$env:RUNNER_TEMP\wizard-$tag.log" -PassThru
   $seen = ''
   $closing = 0; $acted = $false
-  for ($i = 1; $i -le 60; $i++) {
+  for ($i = 1; $i -le 150; $i++) {
     Start-Sleep -Seconds 3
     $sp = SetupPids
     if (-not $sp -and $p.HasExited) { "setup ended, exit $($p.ExitCode)"; break }
@@ -216,7 +216,10 @@ function Wizard($exe, $tag, [int[]]$watch) {
         $acted = $true
         "  (setup shows 'Closing applications...' for about a minute: a person looks for the Workbench, finds its question and clicks Save)"
         $q = @($watch | ForEach-Object { TopWindows @($_) } | ForEach-Object { $_.FindAll($TS::Descendants, $TrueCond) } | Where-Object { $_.Current.Name -eq 'Unsaved changes' })
-        if ($q) { $null = $Wsh.AppActivate([int]$q[0].Current.ProcessId); Start-Sleep 1; try { $q[0].SetFocus() } catch {}; Shot "wizard-$tag-question-in-front"; $Wsh.SendKeys('{ENTER}'); "  keys to the question: {ENTER} (Save is the default)" }
+        if ($q) {
+          $save = @($q[0].FindAll($TS::Descendants, $TrueCond) | Where-Object { $_.Current.Name -eq 'Save' -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' })
+          if ($save) { $pat = $null; if ($save[0].TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pat)) { $pat.Invoke(); "  clicked Save in the question at $(Get-Date -Format HH:mm:ss)" } } else { "  (no Save button found)" }
+        }
         else { "  (no question window found)" }
       }
       continue

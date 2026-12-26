@@ -58,7 +58,8 @@ after() { # after GUI CLI: the user data is there and 6.38.0 reads it
 }
 
 start_old_gui() { # start_old_gui PROGRAM: the old Workbench, left running (offscreen)
-  as_user "nohup '$1' '$H/work/power_lead.yml' > /tmp/old-gui.log 2>&1 < /dev/null & echo started"
+  # setsid: its own session, so that the end of sudo does not end it
+  as_user "setsid nohup '$1' '$H/work/power_lead.yml' > /tmp/old-gui.log 2>&1 < /dev/null & echo started"
   sleep 12
   oldpid=$(pgrep -u "$U" -f "$1" | head -1); echo "old Workbench pid: ${oldpid:-none}"
   sleep 10

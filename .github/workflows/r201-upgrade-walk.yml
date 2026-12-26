@@ -27,10 +27,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # run 4: only the walks that run 3 left open
           - { os: ubuntu-24.04, scenario: deb }
-          - { os: ubuntu-26.04, scenario: deb }
           - { os: ubuntu-24.04, scenario: tar }
-          - { os: ubuntu-24.04, scenario: mixed }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -62,16 +61,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2022, scenario: user }
-          - { os: windows-2025, scenario: user }
-          - { os: windows-2022, scenario: machine }
-          - { os: windows-2022, scenario: customdir }
-          - { os: windows-2022, scenario: running }
-          - { os: windows-2022, scenario: mix }
-          - { os: windows-2025, scenario: wizard }
-          - { os: windows-2022, scenario: back }
-          - { os: windows-2022, scenario: dirty }
-          - { os: windows-2022, scenario: dirtyold }
           - { os: windows-2025, scenario: dirtywizard }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
