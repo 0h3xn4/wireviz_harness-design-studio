@@ -10,6 +10,9 @@ before its fix. The project is the flatsat example (EXAMPLE data).
 - VIS8-03: Pins of a device cut a far end after a splice ("via SP1, JTAG-…") while Notes had room.
 - VIS8-04: the scope note did not mark the words to type ("type any J1").
 - VIS8-05: a wrapped line of the retest list started at the left edge, under the state word.
+- VIS8-10: the YAML word note was a wall of wrapped lines, the file name on each, "22 word(s)".
+- VIS8-11: after another revision was typed, Changes in the project since… kept showing the old
+  list as it was, and nothing in it named its revision.
 - VIS8-12: in Go to, pin rows and connector rows had the same icon.
 - VIS8-13: the tooltips of Export… (Pins) and Make writable were single lines of 820 to 880 px."""
 
@@ -35,9 +38,13 @@ from hds.gui.block_highlight import BOUNDARY, NOT_BUILT, Highlight
 from hds.gui.device_pins_window import FAR_END
 from hds.gui.go_to import CONNECTOR, KIND_ICONS, PIN
 from hds.gui.icons import ICONS
+from hds.gui.main_window import MainWindow
+from hds.gui.project_diff_dialog import ProjectDiffDialog
 from hds.gui.retest_dialog import RetestDialog
 from hds.gui.theme import apply_theme
+from hds.gui.yaml_words_note import note_html, words_lines
 from hds.ods import write_plan
+from hds.yaml_words import harness_words
 
 FLATSAT = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "flatsat"
 TABLE = "urn:oasis:names:tc:opendocument:xmlns:table:1.0"
@@ -224,3 +231,46 @@ def test_a_wrapped_test_of_the_retest_list_hangs_under_its_text(qtbot: object) -
     # (toPlainText gives a no-break space as a space; the document keeps it, so no wrap there)
     assert "\u00a0" in dialog.summary.document().toRawText()
     assert dialog.summary.toPlainText().splitlines() == [x.replace("\u00a0", " ") for x in lines]
+
+
+# ---- VIS8-10 -----------------------------------------------------------------------------------
+WORDS = """\
+connectors:
+  X1: {type: Relay header, pinlabels: [NO, NC, COM, '010', 0100, YES]}
+"""
+
+
+def test_the_yaml_word_note_lists_short_items_in_a_table() -> None:
+    words = harness_words(WORDS, "relay.yml")
+    assert len(words) >= 3
+    lines = words_lines(words).splitlines()
+    assert all(not x.startswith("relay.yml") for x in lines), lines  # the sentence names it
+    assert lines[0].startswith("line 2, col "), lines[0]
+    text = S.QUOTE_TEXT.format(name="relay.yml", words=f"{len(words)} words", lines="\0")
+    shown = note_html(text, words_lines(words, short=True))
+    assert shown.count("<tr>") == len(lines)  # one row per word: the place, then the word
+    assert "is read as" in shown and "(in quotes)" not in shown  # Quote them writes them
+    assert "word(s)" not in S.QUOTE_TEXT + S.QUOTE_TEXT_READ_ONLY + S.QUOTED
+
+
+# ---- VIS8-11 -----------------------------------------------------------------------------------
+@pytest.mark.skipif(shutil.which("git") is None, reason="Git is not installed")
+def test_the_changes_list_names_its_revision_and_greys_when_retyped(
+    window: MainWindow, tmp_path: Path
+) -> None:
+    from test_project_diff_gui import _project
+
+    folder = _project(tmp_path)
+    dialog = window.show_project_diff()
+    assert isinstance(dialog, ProjectDiffDialog)
+    dialog.folder.edit.setText(str(folder))
+    dialog.fill_tags()
+    dialog.rev.setEditText("v1")
+    assert dialog.list_changes() is not None
+    assert dialog.summary.toPlainText().splitlines()[0] == "Since v1:"
+    assert dialog.summary.isEnabled()
+    dialog.rev.setEditText("v2")
+    assert not dialog.summary.isEnabled()  # greyed: not the list since v2
+    assert dialog.summary.toPlainText().splitlines()[0] == "Since v1:"
+    dialog.rev.setEditText("v1")
+    assert dialog.list_changes() is not None and dialog.summary.isEnabled()
