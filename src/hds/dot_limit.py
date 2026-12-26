@@ -20,12 +20,13 @@ new kind of process is started: it is the same `dot` call (`tests/test_offline.p
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import math
 import os
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +58,12 @@ DOT_SECOND = "It was stopped on a second try too; see Troubleshooting in the use
 
 _lock = threading.Lock()
 _installed = False
+
+# Called with the `dot` process, its limit and its arguments of `subprocess.Popen` just before a
+# stop ends that process (roadmap R215): the CI diagnostics of tests/conftest.py
+# (HDS_CI_DOT_DIAG=1) write there what the hung process does. The program never sets it. An error
+# in it never changes the stop.
+before_stop: Callable[[Any, float, dict[str, Any]], None] | None = None
 
 
 class DotStopped(RuntimeError):
@@ -171,6 +178,10 @@ def _run(cmd: Sequence[Any], kwargs: dict[str, Any], seconds: float) -> Any:
     try:
         out, err = proc.communicate(data, timeout=seconds)
     except subprocess.TimeoutExpired:
+        look = before_stop
+        if look is not None:
+            with contextlib.suppress(Exception):
+                look(proc, seconds, kwargs)
         proc.kill()  # this dot only
         try:
             proc.wait(_GRACE_S)  # the process, not its pipes: they may be held elsewhere
