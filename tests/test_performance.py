@@ -579,6 +579,9 @@ def test_the_workbench_opens_edits_and_redraws_20000_wires(
 # the first measurement were fixed in R55: `drc --project` parsed every sidecar of the folder once
 # per harness (31 s -> 14 s in a container), the System tab read all harnesses again after one was
 # saved, and the test results parsed the whole plan for its Test sheet (20 s -> 3 s, 150 plans).
+# LAG-02 (speed audit R220) added opening a harness of the project: it redrew the whole System
+# tab twice (5.6 s in a container, 6.7-10.5 s on Windows); its baseline is the local time in a
+# container, about that of the usual runner, until the first CI job `performance` with it.
 PROJECT_BASELINE = {
     "drc --project": 17.0,
     "test results": 3.1,
@@ -588,6 +591,7 @@ PROJECT_BASELINE = {
     "System tab": 13.2,
     "System tab again": 2.6,
     "find": 0.01,
+    "open a harness": 0.6,
 }
 PROJECT_LIMITS = {
     "drc --project": 34.0,
@@ -598,6 +602,7 @@ PROJECT_LIMITS = {
     "System tab": 27.0,
     "System tab again": 5.2,
     "find": 1.0,
+    "open a harness": 1.3,
 }
 PROJECT_TITLE = "R55: a project of 80 blocks and 150 harnesses"
 
@@ -742,7 +747,8 @@ def test_the_project_commands_of_150_harnesses(big_project: Path) -> None:
 @pytest.mark.timeout(SLOW_TIMEOUT)
 def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: Any) -> None:
     """R-PERF-07: the System tab shows the status of all links of the big project, shows it
-    again after one harness was saved, and finds links by a part of a name."""
+    again after one harness was saved, and finds links by a part of a name. R-PERF-43: a
+    harness of the project opens without a redraw of the System tab (LAG-02)."""
 
     def run(step: Callable[[], T]) -> Callable[[], T]:
         def go() -> T:
@@ -767,6 +773,11 @@ def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: A
     assert len(found) == 75
     found = timed_project("find", run(lambda: window.find_in_diagram("H120")), "a harness")
     assert [f.item for f in found] == ["interface:IF-110"]
+    # LAG-02: only the halo of the opened harness changes on the System tab, no redraw
+    assert timed_project(
+        "open a harness", run(lambda: window.open_file(big_project / "H120.yml")), "H120"
+    )
+    assert editor.open_harness == "H120.yml" and editor.status["IF-110"].highlight
 
 
 # ---- the project steps since 6.37.0 (roadmap R190) -------------------------------------------

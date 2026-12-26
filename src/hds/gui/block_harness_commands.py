@@ -53,7 +53,7 @@ from hds.block_harness import (
 )
 from hds.block_outputs import ChangeMarks, item_key
 from hds.block_ports import port_of
-from hds.block_verify import ANY, DONE, OPEN, short
+from hds.block_verify import ANY, DONE, OPEN, link_status, short
 from hds.blocks import Diagram
 from hds.git_show import git_tags
 from hds.gui import strings as S
@@ -553,15 +553,27 @@ class HarnessCommands(CanvasCommands):
         self._show(self.diagram, None)
 
     def set_open_harness(self, name: str | None) -> None:
-        """The file name of the harness open in the Workbench (its lines get a halo)."""
-        if name != self.open_harness:
-            self.open_harness = name
-            if self.model() is not None:
-                self._show(self.diagram, None)
+        """The file name of the harness open in the Workbench (its lines get a halo). Only the
+        halo changes: the harnesses are not compared with the diagram again (opening a harness
+        of a big project redrew the whole System tab twice, LAG-02)."""
+        if name == self.open_harness:
+            return
+        self.open_harness = name
+        if self.model() is None:
+            return
+        if self.verification is None:  # no status yet (or the diagram has errors)
+            self._show(self.diagram, None)
+            return
+        self.status = link_status(self.verification, self.model() or None, name)
+        self._draw(None)
 
     def harnesses_changed(self) -> None:
-        """A harness of the folder was saved: read the harnesses again."""
+        """A harness of the folder was opened or saved: read the harnesses again, and show the
+        status again only when a file of the folder changed (LAG-02)."""
+        before = self._views_key
         self.read_harnesses()
+        if self._views_key == before and self.views is not None:
+            return
         self._show(self.diagram, None)
 
     def activate(self, key: str) -> None:

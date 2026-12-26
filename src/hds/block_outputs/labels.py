@@ -6,6 +6,8 @@ ends of a built line (R30)."""
 from __future__ import annotations
 
 import math
+import threading
+from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
 
 from hds.block_outputs.base import (
@@ -341,14 +343,11 @@ def _label_shapes(
     label put off its line goes above it; `square`: right-angle lines, labels kept off bundles
     of parallel lines)."""
     out: list[Shape] = []
-    for n, (i, pts, where) in enumerate(lines):
+    texts = [_label(i, status.get(i.id)) for i, _, _ in lines]
+    places = _placed(lines, texts, taken, least, blocks, ceiling, square)
+    for (i, pts, _), label, (mx, my) in zip(lines, texts, places, strict=True):
         st = status.get(i.id)
-        label = _label(i, st)
         wide = text_width(label, SMALL_SIZE)
-        others = [line[1] for k, line in enumerate(lines) if k != n]
-        mx, my = _label_place(
-            pts, where, wide, taken, least, blocks, ceiling, others, bundles=square
-        )
         colour = _line_look(types, i.type)[0]
         if st is not None and st.state in (PROBLEM, OPEN):
             colour = str(STATE_STYLE[st.state][0])
@@ -365,6 +364,58 @@ def _label_shapes(
 
 
 LEADER_WIDTH = 0.8  # the thin line from a label put off a short line to that line (VIS7-11)
+
+_PLACED_KEEP = 8  # the label places of this many drawings are kept (`_placed`)
+_PLACED: OrderedDict[tuple[object, ...], tuple[tuple[Point, ...], tuple[Box, ...]]] = OrderedDict()
+_PLACED_LOCK = threading.Lock()
+
+
+def _placed(
+    lines: Lines,
+    texts: Sequence[str],
+    taken: list[Box],
+    least: bool,
+    blocks: int,
+    ceiling: float | None,
+    square: bool,
+) -> tuple[Point, ...]:
+    """The centre of the label of each line (`_label_place`, in the order of `lines`), with the
+    places added to `taken`. The places depend only on the points of the lines, the label texts
+    and what was taken before, not on the state colour or the halo of the open harness: the
+    places of a drawing with the same input are kept and given again, so that opening a harness
+    (only its halo changes) does not place every label of a big diagram again (LAG-02)."""
+    key = (
+        tuple(
+            (tuple((float(x), float(y)) for x, y in pts), where, text)
+            for (_, pts, where), text in zip(lines, texts, strict=True)
+        ),
+        tuple(taken),
+        least,
+        blocks,
+        ceiling,
+        square,
+    )
+    with _PLACED_LOCK:
+        hit = _PLACED.get(key)
+        if hit is not None:
+            _PLACED.move_to_end(key)
+    if hit is not None:
+        taken.extend(hit[1])
+        return hit[0]
+    first = len(taken)
+    places = []
+    for n, ((_, pts, where), text) in enumerate(zip(lines, texts, strict=True)):
+        others = [line[1] for k, line in enumerate(lines) if k != n]
+        wide = text_width(text, SMALL_SIZE)
+        places.append(
+            _label_place(pts, where, wide, taken, least, blocks, ceiling, others, bundles=square)
+        )
+    found = (tuple(places), tuple(taken[first:]))
+    with _PLACED_LOCK:
+        _PLACED[key] = found
+        while len(_PLACED) > _PLACED_KEEP:
+            _PLACED.popitem(last=False)
+    return found[0]
 
 
 def _length(points: Sequence[tuple[float, float]]) -> float:
