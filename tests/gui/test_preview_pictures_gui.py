@@ -17,6 +17,7 @@ from PySide6.QtCore import QMetaObject, QObject, Qt, QTimer, Slot
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
+from shiboken6 import isValid
 
 import hds.gui.preview_pane as pp
 from hds.gui import graphviz_check
@@ -216,3 +217,25 @@ def test_the_drawing_stays_while_the_next_picture_is_drawn(
     renderer = QSvgRenderer(pp._bytes(SVG.format(w=400)))
     view.use(renderer, drawing)  # drawn for the size of before: not shown
     assert view._drawing is None and view._item.isVisible()
+
+
+def test_a_pane_leaves_the_readings_of_another_pane_alone(
+    qtbot: Any, store: DocStore, pane: PreviewPane, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-52: the SVG reader is one for the program, so every pane hears of every reading;
+    a second pane (another window) must not delete the renderer of a reading it did not start
+    (it was deleted while the first pane showed it, and the next paint crashed)."""
+    monkeypatch.setattr(pp, "SVG_IN_WINDOW", 10)
+    other = PreviewPane(DocStore())
+    qtbot.addWidget(other)
+    other._show(SVG.format(w=80), "", [])  # connects the other pane to the reader
+    qtbot.waitUntil(lambda: not other.busy, timeout=5000)
+    _connectors(store, 2)
+    with qtbot.waitSignal(pane.rendered, timeout=5000):
+        pane.refresh()
+    for _ in range(5):
+        QApplication.processEvents()  # a deleteLater of the other pane would run here
+    renderer = pane.svg_widget.renderer()
+    assert isValid(renderer) and renderer.isValid()
+    assert renderer.defaultSize().width() == 80
+    assert pane._started == set() and other._started == set()

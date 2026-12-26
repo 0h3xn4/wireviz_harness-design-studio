@@ -504,6 +504,10 @@ class PreviewPane(QWidget):
         self._reading = 0
         self._read_for: tuple[str, list[str]] = ("", [])
         self._reader_connected = False
+        # the readings this pane started and not yet took back: the reader is one for the
+        # program, so each pane hears of every reading and must leave the others alone (a
+        # renderer another pane shows was deleted under it)
+        self._started: set[int] = set()
         self.message_label = QLabel(EMPTY_TEXT, self)
         self.message_label.setWordWrap(True)
         self.message_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -661,6 +665,7 @@ class PreviewPane(QWidget):
                 reader.drawn.connect(self._svg_drawn, Qt.ConnectionType.QueuedConnection)
                 self._reader_connected = True
             self._reading = next(_numbers)
+            self._started.add(self._reading)
             self._read_for = (svg, list(warnings))
             reader.read(self._reading, data if data is not None else _bytes(svg), thread)
             return
@@ -669,8 +674,12 @@ class PreviewPane(QWidget):
 
     def _svg_read(self, number: int, renderer: QSvgRenderer) -> None:
         """The reader read the SVG of reading `number`: unless a newer result came, it draws
-        the picture for the fitted view too (LAG-07), else it shows at once."""
+        the picture for the fitted view too (LAG-07), else it shows at once. A reading of
+        another pane is left alone."""
+        if number not in self._started:
+            return
         if number != self._reading:
+            self._started.discard(number)
             renderer.deleteLater()
             return
         drawing = self.svg_widget.drawing_for(renderer)
@@ -682,7 +691,10 @@ class PreviewPane(QWidget):
 
     def _svg_drawn(self, number: int, renderer: QSvgRenderer, drawing: Drawing | None) -> None:
         """Show the SVG of reading `number` (and its picture `drawing`), unless a newer result
-        came."""
+        came. A reading of another pane is left alone."""
+        if number not in self._started:
+            return
+        self._started.discard(number)
         if number != self._reading:
             renderer.deleteLater()
             return
