@@ -18,17 +18,35 @@ in."""
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from .context import Ctx, Out, Rule
+
+if TYPE_CHECKING:
+    from hds.adapter import HarnessView
 
 KEY = "pdf_min_text_mm"
 # the drawing was not made: Graphviz `dot` was stopped at its time limit (R200, CHKH-02)
 STOPPED = "the drawing was stopped (Graphviz dot did not finish in {seconds} s)"
+# `run_drc(drawing=False)`: the count of the open errors does not draw (CHKH-03)
+NOT_DRAWN = "the drawing was not made for this count of the open errors"
+
+
+def waits_for_drawing(view: HarnessView) -> bool:
+    """Whether the rules of `view` would have Graphviz draw the harness now: it has wires, the
+    team limit is set and the drawing is not kept yet. The Check window then draws it in a worker
+    first (CHKH-03), so the window thread does not wait for `dot`."""
+    from hds.print_sheet import drawing_kept
+
+    ctx = Ctx(view)
+    return bool(ctx.wires) and ctx.value("plan", KEY).ok and not drawing_kept(view)
 
 
 def _pdf_text_size(ctx: Ctx, out: Out) -> None:
     from hds.adapter import HarnessError, RenderStopped
     from hds.print_sheet import (
         DEFAULT_SHEET,
+        drawing_kept,
         drawing_size,
         small_text_warning,
         text_by_paper,
@@ -39,6 +57,9 @@ def _pdf_text_size(ctx: Ctx, out: Out) -> None:
         return  # nothing drawn that a cable maker reads
     limit = ctx.need(out, "plan", KEY)
     if limit is None:
+        return
+    if not ctx.drawing and not drawing_kept(ctx.view):  # no wait for dot (CHKH-03)
+        out.skip(NOT_DRAWN)
         return
     try:
         size, dpi, font = drawing_size(ctx.view)

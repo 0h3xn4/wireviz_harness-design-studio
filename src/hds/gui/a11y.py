@@ -179,6 +179,14 @@ def visible_name(widget: QWidget, labels: dict[int, str] | None = None) -> str:
     return _plain(text)
 
 
+def set_text(button: QAbstractButton, text: str) -> None:
+    """The text of `button` and its accessible name together: `name_controls` gives a button the
+    name of its text once, so a button whose text changes later (Export to Try again, Export 3
+    harnesses) kept its first name for a screen reader (A11Y-110)."""
+    button.setText(text)
+    button.setAccessibleName(_plain(text))
+
+
 def name_controls(root: QWidget) -> int:
     """Give each control of `root` without an accessible name its visible name. Returns how many
     controls got a name. The parts that a screen reader still reaches as a field of their own

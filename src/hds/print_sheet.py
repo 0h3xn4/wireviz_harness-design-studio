@@ -532,6 +532,14 @@ def _drawing_input(view: HarnessView) -> tuple[Any, Path, str]:
     return inp, folder, hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def drawing_kept(view: HarnessView) -> bool:
+    """Whether `drawing_size` of `view` answers at once: its drawing is kept in this process, or
+    its stop is remembered within `one_wait_per_drawing`."""
+    key = _drawing_input(view)[2]
+    memo = _STOPPED.get()
+    return key in _DRAWINGS or (memo is not None and key in memo)
+
+
 def drawing_size(view: HarnessView) -> tuple[tuple[int, int], Any, float]:
     """The drawing of `view` as `export --pdf` makes it (`wireviz.parse()` with the revision on
     the drawing, Graphviz `dot`, `hds.adapter.drawing_png`): its size in pixels, its resolution
@@ -570,6 +578,7 @@ __all__ = [
     "SheetLayout",
     "TitleFrame",
     "drawing_revision",
+    "drawing_kept",
     "drawing_size",
     "drawing_stopped",
     "last_revision",

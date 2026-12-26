@@ -53,7 +53,7 @@ from .library_rules import (
     section_sides,
     side_hash,
 )
-from .print_rules import PRINT_RULES
+from .print_rules import PRINT_RULES, waits_for_drawing
 from .release import WAIVER_RULES, Blocker, ReleaseCheck, release_check
 from .report import (
     FIRST_TARGETS,
@@ -124,14 +124,16 @@ def rule(rule_id: str) -> Rule:
     return next(r for r in RULES if r.id == rule_id)
 
 
-def run_drc(view: HarnessView, paper: str | None = None) -> DrcReport:
+def run_drc(view: HarnessView, paper: str | None = None, *, drawing: bool = True) -> DrcReport:
     """Run every rule on `view` and apply the sidecar's waivers. The same input gives the same
     report, in a stable order. The report carries the tool and WireViz versions and the SHA-256
     of each input file (`hds.provenance.stamp`). A waiver of the release check (a placeholder
     config file, `hds.drc.release`) is no rule waiver: the release check reads it. `paper` is
     the paper of the PDF for print that the same export writes (`export --pdf --paper`): the
-    rule pdf-text-size judges the text on it (HF6-04); None: on the default paper (A3)."""
-    ctx = Ctx(view, paper)
+    rule pdf-text-size judges the text on it (HF6-04); None: on the default paper (A3). Without
+    `drawing`, no rule has Graphviz draw the harness: pdf-text-size, a warning, is not checked
+    unless the drawing is kept already (the count of the open errors before an export, CHKH-03)."""
+    ctx = Ctx(view, paper, drawing)
     report = DrcReport(
         harness=view.name,
         provenance=stamp(view),
@@ -201,6 +203,7 @@ __all__ = [
     "release_check",
     "rule",
     "run_drc",
+    "waits_for_drawing",
     "sibling_ties",
     "signal_relation",
     "tie_problems",

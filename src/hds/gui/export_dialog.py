@@ -4,8 +4,10 @@
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import QCoreApplication, QObject, QRunnable, QSize, Qt, QThreadPool, Signal
 from PySide6.QtGui import QGuiApplication, QResizeEvent, QShowEvent
@@ -22,7 +24,7 @@ from PySide6.QtWidgets import (
 from hds.drc import run_drc
 from hds.export import STEPS, ExportResult, export_harness, keeps_plan, modified_outputs
 from hds.gui import strings as S
-from hds.gui.a11y import field_help, name_controls, status_hushed
+from hds.gui.a11y import field_help, name_controls, set_text, status_hushed
 from hds.gui.commands import EDIT_ERRORS, DocStore
 from hds.gui.dialogs import (
     Dialog,
@@ -238,6 +240,7 @@ class ExportDialog(Dialog):
         save: Callable[[], bool] | None = None,
     ) -> None:
         super().__init__(S.EXPORT_TITLE, parent)
+        self._running = False  # an export runs in the worker
         self.store = store
         self.config_dir = config_dir
         self.save = save or self._save
@@ -292,7 +295,7 @@ class ExportDialog(Dialog):
 
     @property
     def busy(self) -> bool:
-        return not self.export_button.isEnabled()
+        return self._running
 
     def present(self) -> None:
         # the folder of the last export of this harness (HF5-04), else its own folder; a folder
@@ -380,7 +383,10 @@ class ExportDialog(Dialog):
         from hds.config import ConfigError
 
         try:
-            return len(run_drc(document_view(self.store, self.config_dir())).errors)
+            # no drawing here, in the window thread: the rule that needs it is a warning, and a
+            # `dot` that does not answer would hold the window (CHKH-03, A11Y-110)
+            view = document_view(self.store, self.config_dir())
+            return len(run_drc(view, drawing=False).errors)
         except (HarnessError, ConfigError, OSError):
             return 0  # the export itself reports why the harness cannot be read
 
@@ -503,8 +509,12 @@ class ExportDialog(Dialog):
         QCoreApplication.processEvents()
 
     def _busy(self, on: bool) -> None:
-        self.export_button.setEnabled(not on)
-        self.export_button.setText(S.EXPORT_BUSY if on else S.EXPORT)
+        self._running = on
+        # a button with the focus stays on while it runs (a press does nothing, its text says
+        # Exporting…): greyed, it would hand the focus to Close, and a second Space or Enter
+        # would close the window (A11Y-110, A11Y3-08); else it is greyed
+        self.export_button.setEnabled(not on or self.export_button.hasFocus())
+        set_text(self.export_button, S.EXPORT_BUSY if on else S.EXPORT)
         self.folder.setEnabled(not on)
         self.pdf_option.setEnabled(not on)
         self.overview_option.setEnabled(not on)
@@ -530,7 +540,7 @@ class ExportDialog(Dialog):
         self._busy(False)
         if not isinstance(result, ExportResult):
             self._show([*self._lines, S.EXPORT_STOPPED.format(error=result)])
-            with status_hushed():
+            with self._hushed():
                 self.store.message.emit(S.EXPORT_STOPPED.format(error=result))
             self.finished.emit(None)
             return
@@ -605,8 +615,13 @@ class ExportDialog(Dialog):
         ]
         self._show(lines)
         if result.dot_stopped:  # the line says "Try again": the button that does it (R200)
-            self.export_button.setText(S.EXPORT_TRY_AGAIN)
+            set_text(self.export_button, S.EXPORT_TRY_AGAIN)  # and a screen reader (A11Y-110)
         self.check_folder()
-        with status_hushed():
+        with self._hushed():
             self.store.message.emit(lines[0] if result.ok else S.EXPORT_SOME_FAILED)
         self.finished.emit(result)
+
+    def _hushed(self) -> Any:
+        """`status_hushed` while the window shows the outcome; closed during the export, the
+        status bar line says it aloud, as nothing else does (A11Y-110, R-PERF-33)."""
+        return status_hushed() if self.isVisible() else contextlib.nullcontext()

@@ -1414,6 +1414,8 @@ CHECK_STALE_SLOW: Final = (
     'click "Check again".'
 )
 CHECK_RUNNING: Final = "The harness changed. Checking again…"
+# the rule on the printed text size has Graphviz draw the harness first, in the background (CHKH-03)
+CHECK_DRAWING: Final = "Checking… Graphviz draws the harness for the rule on the printed text size."
 CHECK_CANNOT_RUN: Final = "The check cannot run: {error}"
 CHECK_SUMMARY: Final = (
     "{errors} errors, {warnings} warnings, {waived} waived, {not_checked} rules not checked."
