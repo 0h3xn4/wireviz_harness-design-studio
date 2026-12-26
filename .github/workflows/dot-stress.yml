@@ -2,7 +2,7 @@ name: dot-stress
 # R215, throwaway (never merged): the full Windows suite in rounds with the dot diagnostics on
 # (tests/dot_diag.py), until the first stopped dot. Lane "coldfont" restarts the Windows font
 # cache service with an empty cache before each round (the first dot of a runner takes ~5 s
-# for its fonts). At most 16 rounds in all (ROADMAP-6.46 R215).
+# for its fonts). At most 16 rounds in all (ROADMAP-6.46 R215). Batch 1 (6 rounds): no stop.
 on:
   push:
     branches: [claude/dot-stress-r215]
