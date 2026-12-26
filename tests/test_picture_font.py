@@ -91,9 +91,11 @@ def test_pdftotext_finds_the_letters_beyond_helvetica(tmp_path: Path) -> None:
     diagram = replace(load_blocks(FLATSAT / FILE_NAME), title="Prüfgerät Kabel Č Ω")
     path = tmp_path / "blocks.pdf"
     path.write_bytes(pdf(diagram, heading="Project Prüfstand Kabelbäume Č Ω"))
-    text = subprocess.run(
-        ["pdftotext", str(path), "-"], capture_output=True, text=True, check=True
+    # UTF-8 by name: poppler on Windows writes Latin-1 by default
+    data = subprocess.run(
+        ["pdftotext", "-enc", "UTF-8", str(path), "-"], capture_output=True, check=True
     ).stdout
+    text = data.decode("utf-8")
     assert "Prüfgerät Kabel Č Ω" in text
     assert "Project Prüfstand Kabelbäume Č Ω" in text
 
