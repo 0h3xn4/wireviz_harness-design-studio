@@ -30,6 +30,7 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QAccessible, QFocusEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
+from shiboken6 import delete, isValid
 
 from hds.gui import a11y, main_window
 from hds.gui import strings as S
@@ -61,11 +62,17 @@ def flatsat(tmp_path: Path) -> Path:
 def _on(monkeypatch: pytest.MonkeyPatch, platform: str, focused: QWidget | None) -> list[str]:
     """`a11y` runs as on `platform` with the focus in `focused` (None: anywhere); returns what it
     asks a screen reader to say. The focus is given by a patch: parallel test processes take the
-    active window from one another, so a real focus is not reliable here."""
+    active window from one another, so a real focus is not reliable here. A `focused` that Qt
+    deleted holds no focus (R-BLD-57): on Windows a late activation of the window can open the
+    System tab again at the end of a test, and its new canvas asked about the deleted old one."""
+
+    def has_focus_in(widget: QWidget) -> bool:
+        if focused is None:
+            return True
+        return isValid(focused) and (widget is focused or widget.isAncestorOf(focused))
+
     monkeypatch.setattr(a11y, "sys", types.SimpleNamespace(platform=platform))
-    monkeypatch.setattr(
-        a11y, "has_focus_in", lambda w: focused is None or w is focused or w.isAncestorOf(focused)
-    )
+    monkeypatch.setattr(a11y, "has_focus_in", has_focus_in)
     said: list[str] = []
     monkeypatch.setattr(a11y, "announce", lambda _w, text: said.append(text))
     return said
@@ -90,6 +97,18 @@ def test_a_new_description_is_announced_on_windows_only_with_the_focus(
     said = _on(monkeypatch, "linux", widget)  # Orca reads the description: said once
     say_description(widget, "TRX (3 of 5) (EXAMPLE)")
     assert said == [] and widget.accessibleDescription() == "TRX (3 of 5) (EXAMPLE)"
+
+
+def test_a_deleted_focus_widget_holds_no_focus(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """R-BLD-57: the patched focus of `_on` outlives its widget without an error."""
+    widget, gone = QWidget(), QWidget()
+    qtbot.addWidget(widget)
+    _on(monkeypatch, "win32", gone)
+    delete(gone)  # as Qt deletes the old canvas when the System tab opens the diagram again
+    assert not a11y.has_focus_in(widget)
+    said = _on(monkeypatch, "win32", widget)
+    say_description(widget, "OBC (2 of 5) (EXAMPLE)")
+    assert said == ["OBC (2 of 5) (EXAMPLE)"]
 
 
 # ---- A11YWIN-01 (R-A11Y-70) ---------------------------------------------------------------------
