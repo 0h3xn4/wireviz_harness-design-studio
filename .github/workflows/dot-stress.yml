@@ -1,0 +1,68 @@
+name: dot-stress
+# R215, throwaway (never merged): learn the Windows runner (debugger, Graphviz layout, fonts,
+# crash reporting), then run the full suite in rounds with the dot diagnostics on.
+on:
+  push:
+    branches: [claude/dot-stress-r215]
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Graphviz (Windows)
+        shell: pwsh
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Look around
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = 'Continue'
+          "== Graphviz tree (not bin files)"
+          Get-ChildItem 'C:\Program Files\Graphviz' -Recurse -Directory | Select-Object -ExpandProperty FullName
+          Get-ChildItem 'C:\Program Files\Graphviz' -Recurse -File | Where-Object { $_.Extension -notin '.dll','.exe' } | Select-Object FullName,Length
+          "== DLLs of bin"
+          (Get-ChildItem 'C:\Program Files\Graphviz\bin' -Filter *.dll).Name -join ' '
+          "== cdb"
+          Get-ChildItem 'C:\Program Files (x86)\Windows Kits', 'C:\Program Files\Windows Kits' -Recurse -Filter cdb.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+          "== services"
+          Get-Service FontCache*, WerSvc, WinDefend -ErrorAction SilentlyContinue | Format-Table -AutoSize | Out-String -Width 200
+          "== WER settings"
+          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting' -ErrorAction SilentlyContinue | Format-List | Out-String -Width 200
+          Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting' -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
+          "== AeDebug"
+          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AeDebug' -ErrorAction SilentlyContinue | Format-List | Out-String -Width 200
+          "== Defender"
+          Get-MpComputerStatus -ErrorAction SilentlyContinue | Select-Object RealTimeProtectionEnabled,AntivirusEnabled | Format-List | Out-String
+          "== fontconfig before"
+          Get-ChildItem "$env:LOCALAPPDATA\fontconfig" -Recurse -ErrorAction SilentlyContinue | Select-Object FullName,Length,LastWriteTime
+          Set-Content -Path g.gv -Value 'digraph { a [label="Kabel Ä"]; a -> b }'
+          foreach ($fmt in 'svg','png','svg') {
+            "== dot -v -T$fmt"
+            $t = Measure-Command { dot -v "-T$fmt" g.gv -o "g.$fmt" 2>&1 | Out-File "v-$fmt.txt" }
+            "took $($t.TotalSeconds) s"
+            Get-Content "v-$fmt.txt" | Select-Object -First 60
+          }
+          "== fontconfig after"
+          Get-ChildItem "$env:LOCALAPPDATA\fontconfig" -Recurse -ErrorAction SilentlyContinue | Select-Object FullName,Length,LastWriteTime
+          "== plugins"
+          dot -P 2>$null | Select-Object -First 3
+          "== cdb on a waiting process"
+          $cdb = Get-ChildItem 'C:\Program Files (x86)\Windows Kits' -Recurse -Filter cdb.exe -ErrorAction SilentlyContinue | Where-Object FullName -match '\\x64\\' | Select-Object -First 1
+          if ($cdb) {
+            $p = Start-Process -FilePath dot -ArgumentList '-Tsvg' -PassThru -WindowStyle Hidden -RedirectStandardInput g.gv -RedirectStandardOutput o.svg
+            $p2 = Start-Process -FilePath dot -ArgumentList '-Tsvg' -PassThru -WindowStyle Hidden
+            Start-Sleep 2
+            $t = Measure-Command { & $cdb.FullName -pv -p $p2.Id -y 'C:\Program Files\Graphviz\bin' -c '~*kn 30; q' 2>&1 | Out-File cdb.txt }
+            "cdb took $($t.TotalSeconds) s"
+            Get-Content cdb.txt
+            Stop-Process -Id $p2.Id -Force -ErrorAction SilentlyContinue
+            (Get-Process -Id $p2.Id -ErrorAction SilentlyContinue) -eq $null
+          }
+          "== Application log, last day"
+          Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddDays(-1)} -MaxEvents 30 -ErrorAction SilentlyContinue | Select-Object TimeCreated,ProviderName,Id,Message | Format-List | Out-String -Width 300
