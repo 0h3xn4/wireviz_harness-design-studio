@@ -1344,10 +1344,10 @@ A standard holds the config files, `types.json`, `library.json`, the kind folder
 
 ### Graphviz dot did not finish
 
-Each picture of a harness (the Preview, the diagram of an export, the PDF for print) is drawn by Graphviz `dot`. When `dot` does not finish a picture in 600 seconds, Harness Design Studio stops that `dot` process (and no other program) and says so, with the name of the harness:
+Each picture of a harness (the Preview, the diagram of an export, the PDF for print) is drawn by Graphviz `dot`. When `dot` does not finish a picture in time, Harness Design Studio stops that `dot` process (and no other program) and says so, with the name of the harness. The time grows with the size of the harness: one minute for a usual harness, up to ten minutes for the largest supported one (20,000 wires), which draws in about half a minute:
 
-- **Export** and **Export project**: the line `W101.yml: Graphviz dot did not finish in 600 s and was stopped. Try again; ...` is in the result, the other outputs are made, and the button says **Try again**. In Export project the harness is ticked again. Click **Try again** to draw it once more.
-- **Preview**: the tab says `Picture not drawn: Graphviz dot did not finish in 600 s and was stopped.` The next change draws it again.
+- **Export** and **Export project**: the line `W101.yml: Graphviz dot did not finish in 60 s and was stopped. Try again; ...` is in the result, the other outputs are made, and the button says **Try again**. In Export project the harness is ticked again. Click **Try again** to draw it once more.
+- **Preview**: the tab says `Picture not drawn: Graphviz dot did not finish in 60 s and was stopped.` The next change draws it again.
 - **Command line** (`export`, `export --project`): the command tries the harness once more by itself. See [When Graphviz dot does not finish](CLI.md#when-graphviz-dot-does-not-finish).
 
 The limit is about ten times the slowest picture of a harness of 20,000 wires on a slow computer, so a normal harness never comes near it. A second try usually finishes. If the same harness stops again:

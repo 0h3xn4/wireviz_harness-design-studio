@@ -403,16 +403,16 @@ The command prints `wrote <path>` for each file and then, with a config folder, 
 
 ### When Graphviz dot does not finish
 
-Each picture comes from one call of Graphviz `dot`. When `dot` does not finish a picture in 600 seconds, the command stops that `dot` process and tries the harness once more. When the second try finishes, the export goes on and the warning says that it tried again:
+Each picture comes from one call of Graphviz `dot`. When `dot` does not finish a picture in time (60 seconds for a usual harness; more for a large one, up to 600 seconds for 20,000 wires), the command stops that `dot` process and tries the harness once more. When the second try finishes, the export goes on and the warning says that it tried again:
 
 ```
-Graphviz dot did not finish in 600 s and was stopped. Trying W101.yml once more.
+Graphviz dot did not finish in 60 s and was stopped. Trying W101.yml once more.
 ```
 
 When the second try does not finish either, the step fails and names the harness, the other outputs are made, and the command gives code `1`:
 
 ```
-harness-design-studio export: diagram and BOM: W101.yml: Graphviz dot did not finish in 600 s and was stopped. It was stopped on a second try too; see Troubleshooting in the user manual.
+harness-design-studio export: diagram and BOM: W101.yml: Graphviz dot did not finish in 60 s and was stopped. It was stopped on a second try too; see Troubleshooting in the user manual.
 ```
 
 With `--project`, the export goes on with the next harness. A script or a nightly export therefore always ends. The limit is about ten times the slowest picture of a harness of 20,000 wires on a slow computer, so a normal harness never comes near it. See [Graphviz dot did not finish](GETTING_STARTED.md#graphviz-dot-did-not-finish).

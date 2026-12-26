@@ -64,7 +64,7 @@ def stand_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
         return [sys.executable, str(script), *map(str, cmd[1:])]
 
     monkeypatch.setattr(dot_command, "command", command)
-    monkeypatch.setattr(dot_limit, "DOT_LIMIT_S", LIMIT)
+    monkeypatch.setattr(dot_limit, "limit", lambda _size=0: LIMIT)
     monkeypatch.setenv("HDS_DOT_STAND_IN", "dot")
     monkeypatch.setenv("HDS_DOT_STAND_IN_MARK", str(tmp_path / "stand_in_started"))
     yield tmp_path / "stand_in_started"
@@ -115,14 +115,23 @@ def test_dot_never_gets_the_standard_input_of_the_program() -> None:
     assert done.stdout.strip() == b"''"  # an empty input, not the terminal or the test runner
 
 
-def test_the_limit_of_a_thread_and_the_default() -> None:
-    assert dot_limit.limit() == dot_limit.DOT_LIMIT_S
-    with dot_limit.time_limit(5):
-        assert dot_limit.limit() == 5
-        with dot_limit.time_limit(2):
-            assert dot_limit.limit() == 2
-        assert dot_limit.limit() == 5
-    assert dot_limit.limit() == dot_limit.DOT_LIMIT_S
+def test_the_limit_grows_with_the_source_from_a_floor_of_one_minute() -> None:
+    """R-DOT-02: a usual harness waits at most a minute, the 20,000-wire harness ten."""
+    assert dot_limit.limit(0) == dot_limit.limit(7_000) == 60  # signal_pair: 4.5 kB of source
+    assert round(dot_limit.limit(1_680_064), 1) == 63.0  # 2,000 wires: rendered in 0.9 s
+    assert dot_limit.limit(16_000_000) == 600  # 20,000 wires: rendered in 28-30 s at most
+    assert dot_limit.limit(32_000_000) == 1200  # beyond the largest supported harness: more
+    sizes = [0, 10**5, 10**6, 4 * 10**6, 8 * 10**6, 16 * 10**6]
+    assert [dot_limit.limit(n) for n in sizes] == sorted(dot_limit.limit(n) for n in sizes)
+
+
+def test_the_size_of_the_source_of_a_render_and_of_a_pipe(tmp_path: Path) -> None:
+    (tmp_path / "W1.gv").write_text("digraph { a -> b }", encoding="utf-8")
+    render = ["dot", "-Kdot", "-Tsvg", "-O", "W1.gv"]
+    assert dot_limit.source_size(render, {"cwd": tmp_path}) == 18
+    assert dot_limit.source_size(render, {"cwd": tmp_path / "gone"}) == 0
+    assert dot_limit.source_size(["dot", "-Tpng"], {"input": b"digraph {}"}) == 10
+    assert dot_limit.source_size([], {}) == 0
 
 
 def test_install_puts_the_limit_on_the_graphviz_package_once() -> None:
@@ -161,10 +170,10 @@ def test_the_text_names_the_harness_and_what_to_do() -> None:
     )
 
 
-def test_the_default_limit_is_far_above_the_largest_render() -> None:
-    """R-DOT-02: one dot render of the 20,000-wire harness took at most 30 s here and on the
-    CI runners (see DOT_LIMIT_S); the limit is about ten times the slowest."""
-    assert 300 <= dot_limit.DOT_LIMIT_S <= 900
+def test_the_message_says_whole_seconds() -> None:
+    assert str(dot_limit.DotStopped(63.0024)) == (
+        "Graphviz dot did not finish in 64 s and was stopped."
+    )
 
 
 # ---- the drawing and the export -----------------------------------------------------------------

@@ -49,7 +49,7 @@ def stand_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         return [sys.executable, str(script), *map(str, cmd[1:])]
 
     monkeypatch.setattr(dot_command, "command", command)
-    monkeypatch.setattr(dot_limit, "DOT_LIMIT_S", LIMIT)  # also for the worker threads
+    monkeypatch.setattr(dot_limit, "limit", lambda _size=0: LIMIT)  # also in worker threads
     monkeypatch.setenv("HDS_DOT_STAND_IN", "hang")
     yield
 
