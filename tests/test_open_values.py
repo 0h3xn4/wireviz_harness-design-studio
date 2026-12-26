@@ -266,7 +266,7 @@ def test_the_list_always_says_that_the_mate_expected_values_are_not_counted() ->
     assert found.to_dict()["mate_expected"] == {"count": 266, "matings": 30, "counted": False}
     last = found.table()[-1]
     assert last[:4] == ("flatsat", "Mate", "Expected", "266")
-    assert "not counted" in last[6] and "wires \u2011\u2011project" in last[7]  # VIS8-07
+    assert "not counted" in last[6] and "wires --project" in last[7]  # entry 8
 
 
 def test_rules_that_apply_only_to_power_pins_are_counted_apart() -> None:

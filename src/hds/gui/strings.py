@@ -118,6 +118,11 @@ DELETE_KEPT_TEXT: Final = (
     "Restore keeps it."
 )
 KEPT_UNREADABLE: Final = "Cannot read the kept copy {name}: {error}"
+# the windows whose typed text a session end could not keep (CHKH-06): on the next start card
+SESSION_DROPPED: Final = (
+    "When a sign-out, a restart or a setup ended the last Workbench, the text typed in these "
+    "windows was not kept: {names}. Type it again there."
+)
 NO_KEPT_COPY: Final = "No copy of unsaved work is kept."
 # an error that the Workbench did not expect (AUD-83)
 UNEXPECTED_TITLE: Final = "Unexpected error"
