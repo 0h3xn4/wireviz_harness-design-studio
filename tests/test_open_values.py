@@ -266,7 +266,7 @@ def test_the_list_always_says_that_the_mate_expected_values_are_not_counted() ->
     assert found.to_dict()["mate_expected"] == {"count": 266, "matings": 30, "counted": False}
     last = found.table()[-1]
     assert last[:4] == ("flatsat", "Mate", "Expected", "266")
-    assert "not counted" in last[6] and "wires --project" in last[7]
+    assert "not counted" in last[6] and "wires \u2011\u2011project" in last[7]  # VIS8-07
 
 
 def test_rules_that_apply_only_to_power_pins_are_counted_apart() -> None:
@@ -293,4 +293,6 @@ def test_each_rule_names_the_field_that_lets_it_run() -> None:
     part = "Inspector: Part (sidecar part_id), its ratings in config/parts.json"
     assert by_rule["part-unapproved"].fill_in == part
     assert by_rule["wire-voltage"].fill_in == part
-    assert WIDTHS[COLUMNS.index("Missing")] >= 90
+    # wide enough for the reasons, and Fill in at and Waits on got room from it (VIS8-07)
+    assert WIDTHS[COLUMNS.index("Missing")] >= 60
+    assert WIDTHS[COLUMNS.index("Fill in at")] >= 100 and WIDTHS[COLUMNS.index("Waits on")] > 60

@@ -109,6 +109,17 @@ def titled_sheet(sheet: Sheet, line: str) -> Sheet:
     )
 
 
+def empty_noted(sheet: Sheet, line: str) -> Sheet:
+    """`sheet` (made with `table_sheet`); when it has no row under its heading, one row over all
+    the columns that says so in words (`line`): a bare heading row read as "could not be read"
+    (visual audit 8 VIS8-09)."""
+    if len(sheet.rows) > 1:
+        return sheet
+    n = len(sheet.widths)
+    note = Cell(line, _BODY, span=max(n, 1))
+    return replace(sheet, rows=(*sheet.rows, (note,)), heights=(*sheet.heights, 0.0))
+
+
 def table_ods(
     title: str,
     sheet: str,

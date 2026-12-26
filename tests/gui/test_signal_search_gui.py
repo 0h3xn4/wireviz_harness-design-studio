@@ -104,7 +104,8 @@ def test_export_writes_the_rows_shown_with_the_filter_in_the_title_line(
     win = editor.show_device_pins("OBC")
     assert win is not None and win.export_button.isEnabled()
     assert win.export_button.accessibleName() == "Export"
-    assert win.export_button.toolTip() == S.DEVPINS_EXPORT_TIP
+    assert win.export_button.toolTip() == f"<qt>{S.DEVPINS_EXPORT_TIP}</qt>"  # wraps (VIS8-13)
+    assert win.export_button.accessibleDescription() == S.DEVPINS_EXPORT_TIP
     win.text.setText("J4")
     shown = len(win.rows_shown())
     out = win.export(tmp_path / "obc.csv")

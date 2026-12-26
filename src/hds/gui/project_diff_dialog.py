@@ -201,7 +201,7 @@ class ProjectDiffDialog(Dialog):
                 line += " " + S.PDIFF_NO_ROW.format(names=", ".join(found.without_register_row))
         else:
             line = S.PDIFF_NONE.format(folder=folder.resolve().name, rev=rev)
-        self._show(line, found.text().splitlines()[1:])
+        self._show(line, [S.PDIFF_LIST_HEAD.format(rev=rev), *found.text().splitlines()[1:]])
         return found
 
     def _target_changed(self) -> None:
@@ -217,6 +217,7 @@ class ProjectDiffDialog(Dialog):
         self.found = None
         self.written = None
         self._show(S.PDIFF_RELIST, self.summary.toPlainText().splitlines())
+        self.summary.setEnabled(False)  # grey: not the list of the fields any more (VIS8-11)
 
     def ask_path(self) -> Path | None:
         """Where to export: a file dialog that starts with `<folder>-changes-since-<rev>.ods` in
@@ -269,4 +270,5 @@ class ProjectDiffDialog(Dialog):
         self.outcome.setText(line)
         self.summary.setPlainText("\n".join(lines or []))
         self.summary.setVisible(bool(lines))
+        self.summary.setEnabled(True)
         self.adjustSize()

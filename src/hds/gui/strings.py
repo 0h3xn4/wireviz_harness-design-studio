@@ -854,9 +854,11 @@ UNDO_RESTORE: Final = "Restore autosave copy"
 UNDO_QUOTE_WORDS: Final = "Quote the words that YAML reads as something else"
 
 # ---- words that YAML reads as something else (R167) --------------------------------------------
+# a long tooltip as rich text, which Qt wraps at about 80 letters (VIS8-13)
+RICH_TIP: Final = "<qt>{text}</qt>"
 QUOTE_TITLE: Final = "Words read as something else"
 QUOTE_TEXT: Final = (
-    "{name} writes {n} word(s) without quotes that YAML reads as something else, so the "
+    "{name} writes {words} without quotes that YAML reads as something else, so the "
     "harness shows another value than the file means:\n\n{lines}\n\n"
     "Quote them writes each word as its line above says (in quotes, or a number without its "
     "leading zeros) and changes nothing else (the files before stay as .bak; Edit > Undo takes "
@@ -865,14 +867,14 @@ QUOTE_TEXT: Final = (
     "in quotes, where the harness still has the value read."
 )
 QUOTE_TEXT_READ_ONLY: Final = (
-    "{name} writes {n} word(s) without quotes that YAML reads as something else, so the "
+    "{name} writes {words} without quotes that YAML reads as something else, so the "
     "harness shows another value than the file means:\n\n{lines}\n\n"
     "The file is read-only: write these words in quotes in the file, or ask its owner to. "
     "Check lists them as yaml-reads-as."
 )
 QUOTE_MORE: Final = "… and {n} more (Check lists them all)"
 QUOTE_THEM: Final = "&Quote them"
-QUOTED: Final = "Quoted {n} word(s) in {name}; the files before are kept as .bak."
+QUOTED: Final = "Quoted {words} in {name}; the files before are kept as .bak."
 QUOTE_FAILED: Final = "The words were not quoted: {error}"
 QUOTE_DISK_FAILED: Final = "{error} Nothing was quoted."
 QUOTE_CONFLICT: Final = "{why}. Nothing was changed."
@@ -2651,6 +2653,7 @@ PDIFF_NO_ROW: Final = (
 PDIFF_RELIST: Final = (
     "The folder or the revision changed since the list: List changes again, then Export."
 )
+PDIFF_LIST_HEAD: Final = "Since {rev}:"  # the first line of the list names its revision (VIS8-11)
 PDIFF_UNSAVED: Final = (
     "{name} has unsaved changes: the list holds the saved file. Save it to list them."
 )
@@ -3309,10 +3312,8 @@ BLK_WARNINGS_COUNT: Final = ("{n} warning", "{n} warnings")
 BLK_HARNESS_FINDINGS: Final = "{what} (Check)"
 # the values still to fill in of the harnesses of the folder (R157): a plain count, with where the
 # list is (File > Project report…, sheet To fill in; drc --project --to-fill-in)
-BLK_TO_FILL: Final = (
-    "{n} value to fill in (Project report)",
-    "{n} values to fill in (Project report)",
-)
+# short (VIS8-01): the tooltip says where the list is (SYS_TO_FILL_TIP)
+BLK_TO_FILL: Final = ("{n} value to fill in", "{n} values to fill in")
 BLK_TO_FILL_FAILED: Final = "({names} not counted)"  # a plan that cannot be built (CHK-07)
 BLK_TO_FILL_UNREAD: Final = "values to fill in: not counted ({name} cannot be read)"  # CHK-05
 BLK_TO_FILL_A_HARNESS: Final = "a harness"
@@ -4069,7 +4070,7 @@ DEVPINS_NONE: Final = "No pin holds all of the words. Clear the filter to see ev
 # R175 CHKF-14: a filter that is a connector name of the device lists that connector only
 DEVPINS_SCOPED: Final = (
     "Only the pins of {connector} ({n} rows). {m} more rows name {connector} elsewhere, for "
-    "example at the far end: type any {connector} to list them too."
+    "example at the far end: type \u201cany {connector}\u201d to list them too."
 )
 DEVPINS_ANY: Final = "any"  # the first word of a filter that looks in every column
 DEVPINS_NO_HARNESS: Final = (

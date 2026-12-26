@@ -77,7 +77,7 @@ def test_quote_them_writes_the_quotes_keeps_bak_and_is_one_undo_step(
     store = window.store
     assert store.doc.signals("X1")["2"] == "NO"
     assert store.is_saved and store.yaml_words == ()
-    assert "Quoted 4 word(s) in relay.yml" in window.statusBar().currentMessage()
+    assert "Quoted 4 words in relay.yml" in window.statusBar().currentMessage()  # VIS8-10
     assert store.undo_stack.count() == 1
     store.undo_stack.undo()  # the document as it was read before, not saved
     assert "2" not in store.doc.signals("X1") or store.doc.signals("X1")["2"] != "NO"
@@ -176,7 +176,8 @@ def test_the_note_lists_the_words_and_offers_quote_them(
     words = harness_words(RELAY, "relay.yml")
     assert ask_quote_words(window, "relay.yml", words, False)
     assert seen == [["&Quote them", "Not now"]]
-    assert "X1 pinlabels: NO is read as false; write 'NO' (in quotes)" in texts[0]
+    # short: Quote them writes the quotes (VIS8-10)
+    assert "X1 pinlabels: NO is read as false</td>" in texts[0]
     monkeypatch.setattr(MessageBox, "exec", _clicking("Not now", seen))
     assert not ask_quote_words(window, "relay.yml", words, False)
 

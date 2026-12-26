@@ -59,7 +59,6 @@ from hds.ods.results import (
     CHECKED_HEAD,
     COVER,
     EXPECTED,
-    RESULT_HEAD,
     TESTS,
     TOOL_HEAD,
     _harness_revision,
@@ -81,6 +80,7 @@ KINDS = (NEW, CHANGED, GONE, UNCHANGED)  # counted always; RENAMED is counted wh
 TO_REPEAT = (NEW, CHANGED)
 DIFFERENT = (NEW, CHANGED, RENAMED, GONE)  # the plan and the harness differ
 SAME_PINS = "same pins"  # the note of a renamed test
+NBSP = "\u00a0"  # between the + or - of a pin change and its pin (VIS8-05)
 # the places of the tool cells (TOOL_HEAD: Test, Net, Wires, From, To, Signal, Expected)
 NUMBER, NET, WIRES, FROM, TO, SIGNAL = (TOOL_HEAD.index(h) for h in TOOL_HEAD[:6])
 
@@ -95,8 +95,12 @@ STATE_HEAD = "State"
 RETEST_HEAD = (*TEST_HEAD, CHANGE_HEAD, BEFORE_HEAD)
 RETEST_WIDTHS = (*TEST_WIDTHS, 60, 36)
 # the gone and the unchanged tests as the plan has them, with the result written for them
-OTHER_HEAD = (*TOOL_HEAD, STATE_HEAD, RESULT_HEAD, CHECKED_HEAD)
-OTHER_WIDTHS = (*TEST_WIDTHS[: len(TOOL_HEAD)], 22, 36, 36)
+# before the change, under headings that say so: "Result" and "Checked by" are the fields to
+# fill in of the sheet Retest (VIS8-06); State is wide enough for "renamed, same pins: signal
+# GND to SIG_GND" on two lines
+CHECKED_BEFORE_HEAD = f"{CHECKED_HEAD} (before)"
+OTHER_HEAD = (*TOOL_HEAD, STATE_HEAD, BEFORE_HEAD, CHECKED_BEFORE_HEAD)
+OTHER_WIDTHS = (*TEST_WIDTHS[: len(TOOL_HEAD)], 45, 36, 30)
 NOTES_HEAD = ("Item", "Value")
 NOTES_WIDTHS = (50, 200)
 SUFFIX = ".retest"  # W101.retest-2026-12-25.ods
@@ -229,9 +233,10 @@ def _net_pins(tools: Sequence[tuple[str, ...]]) -> dict[str, frozenset[str]]:
 
 
 def _pins_change(before: frozenset[str], now: frozenset[str]) -> str:
-    """`+ J1.4, - J1.3`: the pins that came and went."""
-    came = [f"+ {p}" for p in sorted(now - before, key=natural_key)]
-    went = [f"- {p}" for p in sorted(before - now, key=natural_key)]
+    """`+ J1.4, - J1.3`: the pins that came and went; a no-break space after the sign keeps it
+    with its pin where a line wraps, in the sheet and in the window (VIS8-05)."""
+    came = [f"+{NBSP}{p}" for p in sorted(now - before, key=natural_key)]
+    went = [f"-{NBSP}{p}" for p in sorted(before - now, key=natural_key)]
     return ", ".join(came + went)
 
 

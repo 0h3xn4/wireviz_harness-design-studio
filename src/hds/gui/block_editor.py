@@ -92,7 +92,7 @@ from hds.connection_list import ViewCache
 from hds.device_pins import ProjectPinsCache
 from hds.free_pins import FreePinsCache
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls, tab_readable
+from hds.gui.a11y import name_controls, tab_readable, wrapped_tip
 from hds.gui.block_canvas import BlockCanvas
 from hds.gui.block_editor_actions import EditorActions
 from hds.gui.block_editor_base import STATE_CHARS, TITLE_CHARS, CutStore, ElidedLabel
@@ -145,6 +145,7 @@ class BlockEditor(EditorActions):
         self.views = None
         self.views_error = None
         self.tests_line = ""  # the written results of the plans of the folder (R49)
+        self.tests_head = ""  # the same, short, for the head (VIS8-01)
         self._views_key = None
         self._view_cache = ViewCache()  # a harness is read again only when it changed (R55)
         self._results = {}
@@ -238,7 +239,7 @@ class BlockEditor(EditorActions):
         lock_box.addWidget(self.lock_label, 1)
         self.edit_anyway_button = QPushButton(S.SYS_EDIT_ANYWAY)
         self.edit_anyway_button.setObjectName("system_edit_anyway")
-        self.edit_anyway_button.setToolTip(S.SYS_EDIT_ANYWAY_TIP)
+        wrapped_tip(self.edit_anyway_button, S.SYS_EDIT_ANYWAY_TIP)
         self.edit_anyway_button.clicked.connect(self.edit_anyway)
         lock_box.addWidget(self.edit_anyway_button)
         self.lock_row.setVisible(False)

@@ -9,13 +9,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QTextBlockFormat, QTextCursor
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLineEdit,
-    QPlainTextEdit,
     QPushButton,
+    QTextEdit,
     QWidget,
 )
 
@@ -28,6 +28,7 @@ from hds.gui.theme import mark
 
 SUMMARY_LINES = 12  # the height of the list, in lines; it scrolls past them
 SUMMARY_CHARS = 90  # its width, in characters
+HANG_CHARS = 4  # the indent of the wrapped lines of a test in the list (VIS8-05)
 
 
 def _summary(found: Any) -> list[str]:
@@ -75,10 +76,13 @@ class RetestDialog(Dialog):
         self.box.addWidget(plan_row)
         self.outcome = tab_readable(note_label())
         self.box.addWidget(self.outcome)
-        self.summary = QPlainTextEdit()
+        # a QTextEdit, not a plain one: a wrapped line of a test hangs under its text, not
+        # under its state word (VIS8-05)
+        self.summary = QTextEdit()
         self.summary.setReadOnly(True)
+        self.summary.setAcceptRichText(False)
         self.summary.setAccessibleName(S.RETEST_SUMMARY)
-        self.summary.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        self.summary.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
         metrics = self.summary.fontMetrics()
         self.summary.setMinimumWidth(metrics.averageCharWidth() * SUMMARY_CHARS)
         self.summary.setFixedHeight(metrics.lineSpacing() * SUMMARY_LINES)
@@ -187,5 +191,12 @@ class RetestDialog(Dialog):
         self.copy_button.setVisible(self.written is not None)
         self.outcome.setText(line)
         self.summary.setPlainText("\n".join(lines or []))
+        hang = self.summary.fontMetrics().averageCharWidth() * HANG_CHARS
+        hanging = QTextBlockFormat()
+        hanging.setLeftMargin(hang)
+        hanging.setTextIndent(-hang)
+        cursor = QTextCursor(self.summary.document())
+        cursor.select(QTextCursor.SelectionType.Document)
+        cursor.mergeBlockFormat(hanging)
         self.summary.setVisible(bool(lines))
         self.adjustSize()
