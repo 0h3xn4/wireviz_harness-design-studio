@@ -674,10 +674,8 @@ class Checker:
         for key in [k for k in env if k.upper().startswith("PYTHON") and k != "PYTHONPATH"]:
             del env[key]
         ods = project / "IF-1-pins.ods"
-        r = self.run(
-            self.hds, "wires", "--project", str(project), "--link", "IF-1", "--export", str(ods),
-            env=env,
-        )
+        args = ["wires", "--project", str(project), "--link", "IF-1", "--export", str(ods)]
+        r = self.run(self.hds, *args, env=env)
         self.check(
             "wires --link into a pipe without PYTHONUTF8 (a character outside code page 1252)",
             r.returncode == 0
