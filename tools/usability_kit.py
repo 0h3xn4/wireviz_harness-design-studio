@@ -537,7 +537,7 @@ SE_DAY = (
         part="C",
         watch="Highlight > Changed since… or Export picture with changes marked… taken "
         "instead (they show the diagram only); the revision left at another tag; whether the "
-        "line above the list is read or the list scrolled; the file type of Export… chosen.",
+        "count line is read or the list scrolled; the file type of Export… chosen.",
         title="List the changes of the whole project",
         lead="To list the changes of the whole project, the harnesses with the diagram:",
     ),

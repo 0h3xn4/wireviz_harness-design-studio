@@ -644,7 +644,7 @@ The **Preview** tab shows the WireViz diagram. It needs Graphviz. While WireViz 
 After a rework of a harness whose plan the bench filled in, give the bench the list of the tests to repeat:
 
 1. Make the change in the harness and save it. For a wire end that moved to another pin, type the new end in **From** or **To** on the **Wires** tab (for example `PCDU_J8:2`) and push Enter.
-2. Select **File > Retest list…**. It compares the harness with the plan of its last export (or with the copy `<stem>.results-<date>.ods` that an export kept; **Choose…** takes another plan), and the line above the list counts the tests: `Against W203.ods: 1 new, 2 changed, 1 gone, 1 unchanged tests.` The new and the changed tests are the ones to repeat.
+2. Select **File > Retest list…**. It compares the harness with the plan of its last export (or with the copy `<stem>.results-<date>.ods` that an export kept; **Choose…** takes another plan), and the window counts the tests: `Against W203.ods: 1 new, 2 changed, 1 gone, 1 unchanged tests.` The new and the changed tests are the ones to repeat.
 3. Click **Write retest list**. It writes `<stem>.retest-<date>.ods` next to the plan: the tests to repeat with *Result* and *Checked by* empty, then the unchanged and gone tests with the results written before. Give it to the bench.
 
 For every harness of the project at once, write the project report and read its sheet *Retest* (see [Write the project report](#write-the-project-report)). What the list holds is in [Export](#export).
@@ -1127,7 +1127,7 @@ harness-design-studio rename-signal +BAT +28V_BAT --project harnesses
 To rename it in the Workbench, also by keyboard:
 
 1. Choose **Edit > Rename signal…** (`Alt+E` opens **Edit**). A selected pin or wire fills in **Old name**; else type the old name there, for example `+BAT`, and press Tab.
-2. Type the new name in **New name**, for example `+28V_BAT`, and push Enter (**List places**). The list names each pin label and wire label that changes, harness by harness, and the line above it counts them (`+BAT -> +28V_BAT: 4 labels in 2 harnesses`); under *Named elsewhere, not changed* come the library entries and config files that still name the signal: change them there.
+2. Type the new name in **New name**, for example `+28V_BAT`, and push Enter (**List places**). The list names each pin label and wire label that changes, harness by harness, and the window counts them (`+BAT -> +28V_BAT: 4 labels in 2 harnesses`); under *Named elsewhere, not changed* come the library entries and config files that still name the signal: change them there.
 3. Read the list, then Tab to **Rename** and press Space. Every harness that changes is written as one step, each with its `.bak`.
 
 ### See what changed since a baseline
@@ -1150,7 +1150,7 @@ On the command line it is `blocks export harnesses --pdf --mark-changes v2`. It 
 To list the changes of the whole project, the harnesses with the diagram:
 
 1. Choose **File > Changes in the project since…** (`Alt+F` opens **File**). The project folder is that of the System tab, or of the open harness.
-2. Press Tab to **Since**: it holds the newest tag. Pick another with the arrow keys, or type a branch or a commit, and push Enter (**List changes**). The line above the list counts the harnesses added, removed, renamed, changed and unchanged, and names the changed harnesses that have no new change register row (*Without a new change register row: W202.yml, W203.yml*), so that the change board sees them.
+2. Press Tab to **Since**: it holds the newest tag. Pick another with the arrow keys, or type a branch or a commit, and push Enter (**List changes**). The window counts the harnesses added, removed, renamed, changed and unchanged, and the line *Without a new change register row* names the changed harnesses that have no new row (`W202.yml, W203.yml`), so that the change board sees them.
 3. Read the list: the harnesses added, removed, renamed and changed, with each field that changed, the changes of the block diagram and the change register rows added since the tag. A harness that cannot be read is named and the rest is still listed.
 4. Tab to **Export…** and press Space to write the list to `.ods`, `.csv` or `.txt` for a review board, a delivery note to the bench or a change note. The window only reads.
 
