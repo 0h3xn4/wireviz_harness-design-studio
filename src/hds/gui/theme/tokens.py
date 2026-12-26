@@ -195,7 +195,7 @@ FACE_APART_FROM: Final[tuple[str, ...]] = (
 
 # ---- type, space, shape -------------------------------------------------------------------------
 
-FONT_UI: Final[str] = "Inter"  # bundled (resources/fonts), registered by theme/fonts.py
+FONT_UI: Final[str] = "Inter"  # bundled (hds/fonts), registered by theme/fonts.py
 FONT_MONO: Final[str] = "JetBrains Mono"  # IDs, pin numbers, part numbers, paths
 # Sizes in px at 100 %: caption, small and table cells, body (the base), section title, page
 # title, display. Weights are 400, 500 and 600 only. Code asks the theme (`theme.font(name)`).

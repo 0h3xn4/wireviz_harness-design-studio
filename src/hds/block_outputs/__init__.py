@@ -10,7 +10,8 @@ The drawing uses the places on the canvas that the file gives (`Diagram.has_layo
 and subsystem has one); otherwise `auto_layout` places them: each subsystem is a frame around what
 it holds, in rows. `drawing` turns a diagram into a list of shapes (`Rect`, `Line`, `Text`) in
 canvas units; `svg` and `png` draw the same shapes, so the two files show the same picture. Text
-is measured with the font that Pillow ships, so nothing depends on the fonts of the computer.
+is measured with the font that the package ships (Inter, `PICTURE_FONT`), so nothing depends on
+the fonts of the computer.
 The same diagram always gives the same bytes.
 
     diagram = load_blocks(blocks_path(folder))
@@ -119,6 +120,7 @@ from hds.block_outputs.base import (
     PARTNER_INK,
     PARTNER_LEGEND,
     PARTNER_PALE,
+    PICTURE_FONT,
     PROBLEM,
     SEP,
     SMALL_SIZE,
@@ -342,6 +344,7 @@ __all__ = [
     "PARTNER_INK",
     "PARTNER_LEGEND",
     "PARTNER_PALE",
+    "PICTURE_FONT",
     "PDF_DPI",
     "PNG_SCALE",
     "PORT_PAD",

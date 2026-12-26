@@ -3,9 +3,9 @@
 """The bundled fonts: Inter for the interface and JetBrains Mono for IDs, pin numbers and paths.
 
 Both are under the SIL Open Font License 1.1; the font files and their licence texts are package
-data (`hds/gui/resources/fonts/`). They are read from the installed package and registered with
-`QFontDatabase`; nothing is fetched and no system font is needed. When the files are missing the
-interface falls back to the system font.
+data of `hds` (`hds/fonts/`; the pictures of `hds.block_outputs` draw with Inter too). They are
+read from the installed package and registered with `QFontDatabase`; nothing is fetched and no
+system font is needed. When the files are missing the interface falls back to the system font.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ _loaded: list[str] | None = None
 
 def fonts_folder() -> Traversable:
     """The folder of the bundled fonts inside the installed package."""
-    return resources.files("hds.gui").joinpath("resources").joinpath("fonts")
+    return resources.files("hds").joinpath("fonts")
 
 
 def load_fonts() -> list[str]:

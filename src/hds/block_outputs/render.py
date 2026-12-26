@@ -192,7 +192,7 @@ def raster(d: Drawing, scale: float) -> Image.Image:
                 left, top, right, bottom = draw.textbbox(xy((s.x, s.y)), s.text, font, anchor)
                 pad = 3 * scale
                 draw.rectangle((left - pad, top - pad, right + pad, bottom + pad), fill=s.back)
-            # Pillow's font has no bold face: a thin outline (1 pixel in the PNG)
+            # the picture font is the regular face only: bold is a thin outline (1 pixel in the PNG)
             stroke = max(1, round(scale / 2)) if s.bold else 0
             draw.text(
                 xy((s.x, s.y)),
