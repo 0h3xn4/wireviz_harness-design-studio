@@ -115,6 +115,7 @@ jobs:
       - name: Vulnerability scan (goes on past the known Pillow advisory, names anything else)
         run: |
           set -uo pipefail
+          set +e  # the shell runs with -e: a found advisory (exit 1) must not end this step
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/osv-pypi.zip" \
             https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip
           python -m zipfile -e "$RUNNER_TEMP/osv-pypi.zip" "$RUNNER_TEMP/osv-pypi"
@@ -126,7 +127,9 @@ jobs:
           fi
           python tools/check_vulnerabilities.py --sbom "dist/sbom-${{ matrix.platform }}.cdx.json" \
             "${dbs[@]}" --json > "$RUNNER_TEMP/scan.json"
-          echo "check_vulnerabilities exit code: $?"
+          rc=$?
+          echo "check_vulnerabilities exit code: $rc (1 = an advisory found, 2 = not checked)"
+          if [ "$rc" -gt 1 ]; then echo "::error::the scan did not run"; exit 1; fi
           python - "$RUNNER_TEMP/scan.json" <<'EOF' | tee "$RUNNER_TEMP/scan.txt"
           import json, sys
           r = json.load(open(sys.argv[1], encoding="utf-8"))
