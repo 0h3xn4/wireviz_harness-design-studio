@@ -143,9 +143,11 @@ def long_folder_case(app: Path) -> None:
         shutil.copytree(FLATSAT, proj)
         say(case, "INFO", f"folder {len(str(proj))} chars")
         cli = cli_of(app)
-        run(case, "export-one", cli, ["export", "W101.yml", "--force"], proj)
+        # the probe itself cannot start a program in that folder: full paths from its parent
+        run(case, "export-one", cli, ["export", str(proj / "W101.yml"), "-o", str(proj), "--force"], base)
         files_ok(case, proj, "W101", (".svg", ".png", ".html", ".bom.tsv"))
-        out = run(case, "export-project", cli, ["export", "--project", ".", "--all", "--force"], proj, want=None)
+        out = run(case, "export-project", cli, ["export", "--project", str(proj), "--all", "--force"], base,
+                  want=None)
         if "failed" in out.lower():
             bad.append(f"{case} export-project says failed")
             say(case, "FAIL", "export-project names a failure")
