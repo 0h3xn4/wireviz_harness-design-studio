@@ -290,6 +290,42 @@ class _Boxes:
         return count
 
 
+Edge = tuple[float, float, float] | None
+
+
+class _Lane:
+    """One lane of `_Router._grid` (`_Router._lane_costs`): its stretches behind a block,
+    through the name of a frame, along a line drawn before and on its track, and the runs along
+    it worked out so far, by their two ends (`edge`). The router keeps a lane for the next
+    lines while no new line comes near it (LAG-01)."""
+
+    __slots__ = ("hides", "heads", "along", "shared", "edges")
+
+    def __init__(
+        self, hides: Stretches, heads: Stretches, along: Stretches, shared: Stretches
+    ) -> None:
+        self.hides, self.heads, self.along, self.shared = hides, heads, along, shared
+        self.edges: dict[tuple[float, float], Edge] = {}
+
+    def edge(self, lo: float, hi: float) -> Edge:
+        """The run from `lo` to `hi` along the lane: None behind a block, else its length, what
+        it costs through a frame name and along lines drawn before, and what it costs on the
+        track of a line."""
+        key = (lo, hi)
+        if key in self.edges:
+            return self.edges[key]
+        found: Edge = None
+        if not _covers(self.hides, lo, hi):
+            found = (
+                hi - lo,
+                ROUTE_HEAD * _covers(self.heads, lo, hi)
+                + ROUTE_ALONG * _overlap(self.along, lo, hi),
+                ROUTE_SHARED * (_overlap(self.shared, lo, hi) > SHARED_GAP),
+            )
+        self.edges[key] = found
+        return found
+
+
 @dataclass
 class _Grid:
     """The lanes of `_Router._grid`: `lanes` (the x values, the y values), and for each lane
@@ -297,37 +333,13 @@ class _Grid:
     by y, `cols` by x; `_Router._lane_costs`)."""
 
     lanes: tuple[list[float], list[float]]
-    rows: list[tuple[Stretches, Stretches, Stretches, Stretches]]
-    cols: list[tuple[Stretches, Stretches, Stretches, Stretches]]
-    # the run between two neighbouring nodes, worked out once (LAG-01): None behind a block,
-    # else its length and its two costs beside the bend (`search`)
-    edges: dict[tuple[int, int, int], tuple[float, float, float] | None] = field(
-        default_factory=dict
-    )
+    rows: list[_Lane]
+    cols: list[_Lane]
+    # the run between two neighbouring nodes, by (turn, the lower node), found once (LAG-01)
+    edges: dict[tuple[int, int, int], Edge] = field(default_factory=dict)
 
     def node(self, p: Point) -> tuple[int, int]:
         return self.lanes[0].index(p[0]), self.lanes[1].index(p[1])
-
-    def _edge(
-        self, turn: int, ix: int, iy: int, jx: int, jy: int
-    ) -> tuple[float, float, float] | None:
-        """The run from node (ix, iy) to its neighbour (jx, jy): None behind a block, else its
-        length, what it costs through a frame name and along lines drawn before, and what it
-        costs on the track of a line (the same in both directions)."""
-        # (the lanes are sorted and the two nodes neighbours: the first is the lower)
-        if turn == 0:
-            lo, hi = self.lanes[0][min(ix, jx)], self.lanes[0][max(ix, jx)]
-            hides, heads, along, shared = self.rows[iy]
-        else:
-            lo, hi = self.lanes[1][min(iy, jy)], self.lanes[1][max(iy, jy)]
-            hides, heads, along, shared = self.cols[ix]
-        if _covers(hides, lo, hi):
-            return None
-        return (
-            hi - lo,
-            ROUTE_HEAD * _covers(heads, lo, hi) + ROUTE_ALONG * _overlap(along, lo, hi),
-            ROUTE_SHARED * (_overlap(shared, lo, hi) > SHARED_GAP),
-        )
 
     def search(
         self, starts: list[tuple[tuple[int, int], int]], goals: list[tuple[tuple[int, int], int]]
@@ -344,52 +356,61 @@ class _Grid:
             heapq.heappush(heap, (LEG, state))
         ends = {node: n for n, (node, _) in enumerate(goals)}
         best: tuple[float, GridState, int] | None = None
-        width, height, edges = len(self.lanes[0]), len(self.lanes[1]), self.edges
+        (xs, ys), rows, cols, edges = self.lanes, self.rows, self.cols, self.edges
+        width, height = len(xs), len(ys)
         while heap:
             c, state = heapq.heappop(heap)
             if c > cost[state] + 1e-9:
                 continue
             if best is not None and c >= best[0]:
                 break
-            n = ends.get(state[:2], -1)
+            ix, iy, way = state
+            n = ends.get((ix, iy), -1)
             if n >= 0:
-                total = c + LEG + (ROUTE_BEND if state[2] != goals[n][1] else 0.0)
+                total = c + LEG + (ROUTE_BEND if way != goals[n][1] else 0.0)
                 if best is None or total < best[0]:
                     best = (total, state, n)
-            # the next nodes, one lane on (`step` -1 or 1) along x (`turn` 0) or y (1), with
-            # what each run costs; none off the grid or behind a block
-            ix, iy, way = state
-            for step in (-1, 1):
-                for turn in (0, 1):
-                    if turn == 0:
-                        jx, jy = ix + step, iy
-                        if not 0 <= jx < width:
-                            continue
-                        key = (0, min(ix, jx), iy)
-                    else:
-                        jx, jy = ix, iy + step
-                        if not 0 <= jy < height:
-                            continue
-                        key = (1, ix, min(iy, jy))
-                    edge = edges.get(key, _UNKNOWN)
-                    if edge is _UNKNOWN:
-                        edge = edges[key] = self._edge(turn, ix, iy, jx, jy)
-                    if edge is None:
+            # the next nodes, one lane on along x (turn 0) or y (1), with what each run costs;
+            # none off the grid or behind a block
+            for jx, jy, turn, low in (
+                (ix - 1, iy, 0, ix - 1),
+                (ix, iy - 1, 1, iy - 1),
+                (ix + 1, iy, 0, ix),
+                (ix, iy + 1, 1, iy),
+            ):
+                if turn == 0:
+                    if not 0 <= jx < width:
                         continue
-                    length, heads_along, shared = edge
-                    more = length + (ROUTE_BEND if turn != way else 0.0)
-                    more += heads_along
-                    more += shared
-                    nxt = (jx, jy, turn)
-                    if c + more < cost.get(nxt, math.inf) - 1e-9:
-                        cost[nxt], came[nxt], origin[nxt] = c + more, state, origin[state]
-                        heapq.heappush(heap, (c + more, nxt))
+                    key = (0, low, iy)
+                else:
+                    if not 0 <= jy < height:
+                        continue
+                    key = (1, ix, low)
+                edge = edges.get(key, _UNKNOWN)
+                if edge is _UNKNOWN:
+                    # (the lanes are sorted and the two nodes neighbours)
+                    if turn == 0:
+                        edge = rows[iy].edge(xs[low], xs[low + 1])
+                    else:
+                        edge = cols[ix].edge(ys[low], ys[low + 1])
+                    edges[key] = edge
+                if edge is None:
+                    continue
+                length, heads_along, shared = edge
+                more = length + (ROUTE_BEND if turn != way else 0.0)
+                more += heads_along
+                more += shared
+                more = c + more
+                nxt = (jx, jy, turn)
+                if more < cost.get(nxt, math.inf) - 1e-9:
+                    cost[nxt], came[nxt], origin[nxt] = more, state, origin[state]
+                    heapq.heappush(heap, (more, nxt))
         if best is None:
             return None
         trail: list[Point] = []
         back: GridState | None = best[1]
         while back is not None:
-            trail.append((self.lanes[0][back[0]], self.lanes[1][back[1]]))
+            trail.append((xs[back[0]], ys[back[1]]))
             back = came[back]
         return trail[::-1], origin[best[1]], best[2]
 
@@ -424,7 +445,7 @@ class _Router:
         self.runs = self.tracks.runs
         self.border_tracks = _Tracks(self.borders)
         self.block_cells, self.head_cells = _Boxes(self.blocks), _Boxes(self.heads)
-        self.beside: dict[tuple[int, float], tuple[Stretches, Stretches]] = {}
+        self.lanes_kept: dict[tuple[int, float], _Lane] = {}
         self.used: dict[tuple[int, str], list[float]] = {}  # (id of box, side) -> line ends
 
     def _free(
@@ -601,9 +622,10 @@ class _Router:
             out.append((side, at, p, (p[0] + px * LEG, p[1] + py * LEG), way))
         return out
 
-    def _lane_costs(self, way: int, at: float) -> tuple[Stretches, Stretches, Stretches, Stretches]:
-        """On the lane `at` (way 0: y = at, along x; 1: x = at, along y): the stretches behind a
-        block, through the name of a frame, along a line drawn before, and on its track."""
+    def _lane_costs(self, way: int, at: float) -> _Lane:
+        """The lane `at` (way 0: y = at, along x; 1: x = at, along y): the stretches behind a
+        block, through the name of a frame, along a line drawn before, and on its track. The
+        same lane as before while no new run lies along it (the runs only grow)."""
 
         def across(boxes: Sequence[Box], keep: float) -> list[tuple[float, float]]:
             out = []
@@ -625,15 +647,17 @@ class _Router:
             if flat == lane and abs(c - at) < NEAR
         ]
         shared = [(lo, hi) for flat, c, lo, hi in runs if flat == lane and abs(c - at) < SHARED_GAP]
-        beside = self.beside.get((way, at))
-        if beside is None:
-            # a lane keeps `END_PAD` off the blocks: a line along the border of a block looks
-            # like a part of it
-            beside = self.beside[(way, at)] = (
-                across(self.blocks, END_PAD),
-                across(self.heads, -1.0),
-            )
-        return beside[0], beside[1], along, shared
+        kept = self.lanes_kept.get((way, at))
+        if kept is not None and len(kept.along) == len(along) and len(kept.shared) == len(shared):
+            return kept
+        # a lane keeps `END_PAD` off the blocks: a line along the border of a block looks like
+        # a part of it
+        if kept is None:
+            hides, heads = across(self.blocks, END_PAD), across(self.heads, -1.0)
+        else:
+            hides, heads = kept.hides, kept.heads
+        made = self.lanes_kept[(way, at)] = _Lane(hides, heads, along, shared)
+        return made
 
     def _grid(self, a: Box, b: Box, d: float) -> list[Any]:
         """The cheapest line on a grid of lanes beside the blocks, for a line that no simple
