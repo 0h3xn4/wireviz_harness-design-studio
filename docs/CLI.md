@@ -401,6 +401,22 @@ Outputs (`<stem>` is the name of the `.yml` file without its extension):
 
 The command prints `wrote <path>` for each file and then, with a config folder, the config files that it used. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`; the provenance file records it (see [Provenance](#provenance)).
 
+### When Graphviz dot does not finish
+
+Each picture comes from one call of Graphviz `dot`. When `dot` does not finish a picture in time (60 seconds for a usual harness; more for a large one, up to 600 seconds for 20,000 wires), the command stops that `dot` process and tries the harness once more. When the second try finishes, the export goes on and the warning says that it tried again:
+
+```
+Graphviz dot did not finish in 60 s and was stopped. Trying W101.yml once more.
+```
+
+When the second try does not finish either, the step fails and names the harness, the other outputs are made, and the command gives code `1`:
+
+```
+harness-design-studio export: diagram and BOM: W101.yml: Graphviz dot did not finish in 60 s and was stopped. It was stopped on a second try too; see Troubleshooting in the user manual.
+```
+
+With `--project`, the export goes on with the next harness. A script or a nightly export therefore always ends. The limit is about ten times the slowest picture of a harness of 20,000 wires on a slow computer, so a normal harness never comes near it. See [Graphviz dot did not finish](GETTING_STARTED.md#graphviz-dot-did-not-finish).
+
 ### The label list
 
 With `--labels`, the export writes `<stem>.labels.csv` for the software of a label printer that imports a list, so that nobody types the labels again from the *Labels* sheet of the plan (a `J2` typed as `J12` puts a wrong label on a connector). It holds one row per label to print, in the order of the *Labels* sheet and with exactly its text: the label of the harness, of each connector (in the label format of your team, `plan.json` `label_format`) and of each end of each wire.

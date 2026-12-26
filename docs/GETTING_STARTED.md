@@ -1340,3 +1340,21 @@ harness-design-studio standard apply "ACME flight" --config ../new-project/confi
 ```
 
 A standard holds the config files, `types.json`, `library.json`, the kind folders and an inner connector library, but not `requirements.csv`: the requirements belong to one project. The config folder records which standard it took in `standard.json`. Nothing goes over a network: a shared standards folder is a folder that your computer already reaches. See [harness-design-studio standard](CLI.md#harness-design-studio-standard).
+
+## Troubleshooting
+
+### Graphviz dot did not finish
+
+Each picture of a harness (the Preview, the diagram of an export, the PDF for print) is drawn by Graphviz `dot`. When `dot` does not finish a picture in time, Harness Design Studio stops that `dot` process (and no other program) and says so, with the name of the harness. The time grows with the size of the harness: one minute for a usual harness, up to ten minutes for the largest supported one (20,000 wires), which draws in about half a minute:
+
+- **Export** and **Export project**: the line `W101.yml: Graphviz dot did not finish in 60 s and was stopped. Try again; ...` is in the result, the other outputs are made, and the button says **Try again**. In Export project the harness is ticked again. Click **Try again** to draw it once more.
+- **Preview**: the tab says `Picture not drawn: Graphviz dot did not finish in 60 s and was stopped.` The next change draws it again.
+- **Command line** (`export`, `export --project`): the command tries the harness once more by itself. See [When Graphviz dot does not finish](CLI.md#when-graphviz-dot-does-not-finish).
+
+The limit is about ten times the slowest picture of a harness of 20,000 wires on a slow computer, so a normal harness never comes near it. A second try usually finishes. If the same harness stops again:
+
+1. Check in a terminal that `dot -V` prints the Graphviz version.
+2. Close programs that use much of the memory of the computer, and try again.
+3. Keep the harness file as it is (with its `.meta.yaml`), so that the people who look after your installation can try it on another computer.
+
+Outputs of an export that stopped are not current: Export project lists the harness again until an export finishes.

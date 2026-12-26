@@ -833,6 +833,11 @@ CABLE_FIELD_CLEARED: Final = "{field} of all {n} wires of {cable} cleared."
 # ---- the Preview tab ----------------------------------------------------------------------------
 PREVIEW_EMPTY: Final = "Add a connector to see the diagram."
 PREVIEW_FAILED: Final = "WireViz cannot draw this harness: {error}"
+# R200: Graphviz dot did not answer and was stopped; the next change draws it again
+PREVIEW_DOT_STOPPED: Final = (
+    "Picture not drawn: Graphviz dot did not finish in {seconds} s and was stopped. "
+    "The next change draws it again; if it happens again, see Troubleshooting in the user manual."
+)
 PREVIEW_VIEW: Final = "Diagram"
 PREVIEW_PANE: Final = "Preview"  # the name of the pane while it shows no diagram (HF7-25)
 PREVIEW_DRAWING: Final = "Drawing the diagram…"
@@ -1589,6 +1594,8 @@ PEXP_GUARDED_TIP: Final = (
     "plan holds written test results."
 )
 PEXP_EXPORT: Final = "Export {n} harness{es}"
+# R200: after Graphviz dot was stopped on a harness: the same button exports it again
+PEXP_TRY_AGAIN: Final = "Try again: export {n} harness{es}"
 PEXP_EXPORT_NO_LIST: Final = "Export"  # no count while the list is read (VIS5-17)
 PEXP_READING: Final = "Reading the harnesses of {folder}…"
 PEXP_NO_LIST: Final = "The harnesses cannot be listed: {error}"
@@ -1655,6 +1662,8 @@ EXPORT_PDF_DONE: Final = "PDF for print: {name}, {summary}. Print it at 100 % (a
 EXPORT_OVERVIEW_DONE: Final = "Connection overview: {name}, {paper}, {pages} page{s}."
 EXPORT: Final = "Export"
 EXPORT_BUSY: Final = "Exporting…"
+# R200: after Graphviz dot was stopped: the Export button exports again
+EXPORT_TRY_AGAIN: Final = "Try again"
 EXPORT_RUNNING: Final = "Exporting: {step}…"
 EXPORT_EMPTY: Final = "The harness is empty. Add a connector first."
 EXPORT_STOPPED: Final = "Export stopped: {error}"

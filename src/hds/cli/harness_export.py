@@ -81,6 +81,7 @@ def cmd_export(args: argparse.Namespace) -> int:
         paper=_paper(args),
         overview_paper=_paper(args),
         labels=args.labels,
+        dot_retry=True,  # a stopped dot is tried once more (R200)
     )
     if result.refused:
         from hds.ods import written_results
@@ -250,6 +251,7 @@ def export_project(args: argparse.Namespace) -> int:
             paper=_paper(args),
             overview_paper=_paper(args),
             labels=args.labels,
+            dot_retry=True,  # a stopped dot is tried once more (R200)
         )
         done.append(d)
         (_err if d.failed else _out)(d.line(listing.folder))
