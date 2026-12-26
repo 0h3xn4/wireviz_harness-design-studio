@@ -74,6 +74,7 @@ from hds.block_edit.base import (
     snap,
 )
 from hds.block_edit.copies import (
+    BESIDE_GAP,
     Insertion,
     add_block_beside,
     add_copies,
@@ -157,6 +158,7 @@ __all__ = [
     "SPREADS",
     "add_bend",
     "add_block",
+    "BESIDE_GAP",
     "add_block_beside",
     "add_copies",
     "add_link",

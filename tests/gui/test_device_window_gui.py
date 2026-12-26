@@ -25,7 +25,7 @@ from hds.gui.commands import conn_id
 from hds.gui.device_window import DeviceWindow
 from hds.gui.main_window import MainWindow
 from hds.gui.new_device_dialog import NewDeviceDialog
-from hds.library import import_device
+from hds.library import NO_SIGNAL_COLUMN, import_device
 from wireviz import wireviz
 
 TABLE = Path(__file__).resolve().parents[1] / "fixtures" / "devices" / "obc_example.csv"
@@ -228,7 +228,11 @@ def test_import_table(devices: DeviceWindow, lib: Path, tmp_path: Path) -> None:
     devices.import_name.setText("OBC2")
     path = devices.import_table(TABLE)
     assert path is not None and path.resolve() == (lib / "OBC2.yml").resolve()
-    assert devices.outcome.text() == S.IMPORTED_DEVICE.format(name="OBC2", file="OBC2.yml")
+    # the table gives its signals under function, as the example of 6.37.0: a note (WALKWIN-02)
+    note = S.IMPORT_TABLE_NOTE.format(note=NO_SIGNAL_COLUMN)
+    assert devices.outcome.text() == (
+        f"{S.IMPORTED_DEVICE.format(name='OBC2', file='OBC2.yml')} {note}"
+    )
     assert _rows(devices.device_list) == [["OBC", "3"], ["OBC2", "3"]]
     sel = devices.selected_device()
     assert sel is not None and sel.name == "OBC2" and devices.import_name.text() == ""

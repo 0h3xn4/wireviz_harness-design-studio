@@ -2067,6 +2067,7 @@ PASTE_UNKNOWN_HEADING: Final = (
 )
 PASTE_HEADING_TWICE: Final = "The pasted headings give the column {heading} twice."
 DIRECTION_WORDS_BECAME: Final = "Direction words: {words}."
+IMPORT_TABLE_NOTE: Final = "Note: {note}"  # a table with function and no signal (WALKWIN-02)
 PASTE_COLUMNS: Final = "Paste with columns…"
 PASTE_COLUMNS_TIP: Final = (
     "Paste a block of a spreadsheet and pick the column of each pasted column. A column Pin "
@@ -2637,8 +2638,12 @@ CHG_SUGGESTED: Final = (
 CHG_NO_DIFFERENCE: Final = "The harness is the same as at {rev}: nothing to suggest."
 CHG_NO_SELECTION: Final = "Select a row of the register first."
 CHG_NEEDS_SAVED: Final = "Save the harness in a folder that is in Git first."
+# after a "Git is not installed": a running program keeps the PATH it started with, so a Git
+# installed meanwhile is found only after a restart (WALKWIN-03); also PDIFF_ and BLK_NO_GIT
 CHG_NO_GIT: Final = (
-    "Git is not installed (or not on the PATH), so there is nothing to compare with."
+    "Git is not installed (or not on the PATH), so there is nothing to compare with. "
+    "If you installed Git just now, close the Workbench and start it again: a running program "
+    "keeps the PATH that it started with."
 )
 CHG_GIT_FAILED: Final = "Cannot compare with {rev}: {error}"
 CHG_NOT_IN_GIT: Final = (
@@ -2666,7 +2671,9 @@ PDIFF_EXPORT: Final = "Export…"
 PDIFF_SUMMARY: Final = "Changes in the project"
 PDIFF_FILTER: Final = "OpenDocument spreadsheet (*.ods);;CSV table (*.csv);;Text (*.txt)"
 PDIFF_NO_GIT: Final = (
-    "Git is not installed (or not on the PATH), so there is no revision to compare with."
+    "Git is not installed (or not on the PATH), so there is no revision to compare with. "
+    "If you installed Git just now, close the Workbench and start it again: a running program "
+    "keeps the PATH that it started with."
 )
 PDIFF_NOT_IN_GIT: Final = (
     "The folder {folder} is not in a Git repository, so there is no revision to compare with."
@@ -3615,7 +3622,8 @@ BLK_HL_CHANGED_NO_FILE: Final = (
 )
 BLK_NO_GIT: Final = (
     "Changed since… needs Git: Git is not installed (or not on the PATH), so a revision cannot "
-    "be read."
+    "be read. If you installed Git just now, close the Workbench and start it again: a running "
+    "program keeps the PATH that it started with."
 )
 BLK_CHANGES_FAILED: Final = "Cannot compare with {rev}: {error}"
 BLK_EXPORT_CHANGES_REV_TITLE: Final = "Mark the changes since a revision"

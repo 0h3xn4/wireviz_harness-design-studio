@@ -143,6 +143,11 @@ def free_place(diagram: Diagram, anchor: Box, parent: str | None) -> Box:
     return _free_place(diagram, anchor, parent)
 
 
+# The room between a block and a new block to its right (WALKWIN-09): wide enough that the
+# subsystem frames round the two (FRAME_PAD on each side) never touch, with a grid step between.
+BESIDE_GAP = 5 * GRID  # >= 2 * FRAME_PAD + GRID (46)
+
+
 def add_block_beside(
     diagram: Diagram, kind: str, centre: tuple[float, float], beside: str | None = None
 ) -> tuple[Diagram, str]:
@@ -160,7 +165,7 @@ def add_block_beside(
     if anchor is not None and anchor.box is not None:
         a = anchor.box
         parent = anchor.subsystem
-        first = Box(snap(a.x + a.width + COPY_GAP), a.y, width, h)
+        first = Box(snap(a.x + a.width + BESIDE_GAP), a.y, width, h)
         start = Box(a.x, a.y, width, h)
     else:
         parent = frame_at(diagram, centre)

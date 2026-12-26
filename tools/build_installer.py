@@ -934,7 +934,38 @@ ISS_OLD_53 = ("_internal", "cli", "harness-design-studio-gui.exe", "LICENSES",
               "THIRD_PARTY_NOTICES.txt", "README-windows.txt")  # fmt: skip
 
 
-def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str:
+def setup_info_text(version: str, docs: bool = False) -> str:
+    """The Information page of the Windows setup (WALKWIN-06): what is installed and where, and
+    how to start it after Finish. INSTALL.txt is the text of the .zip folder: it spoke of "this
+    folder" and of unpacking, before any folder was there."""
+    text = (
+        f"{APP_NAME} {version}\n\n"
+        "The setup installs the complete program: Python, the Python packages (wireviz, hds),\n"
+        "Qt and Graphviz. It needs nothing else on the computer: no Python, no Graphviz.\n\n"
+        "Where: the folder of the next pages. For you only, it is in your user folder\n"
+        f"(AppData\\Local\\Programs\\{INSTALL_DIR}); for all users, in Program Files. The setup\n"
+        "puts its bin\\ folder on the PATH, so the commands harness-design-studio and hds work\n"
+        "in a new terminal.\n\n"
+        f"After Finish: start the Workbench from the Start menu: {APP_NAME}. The setup\n"
+        "starts nothing itself. In the Workbench, F1 opens the user manual.\n"
+    )
+    if docs:
+        text += "The PDF documents are in the Start menu too: Documentation.\n"
+    return (
+        text
+        + "\nTo update: save your work and close the Workbench, then run the new setup in the\n"
+        "same way as the first one (for you only, or for all users). The setup stops when the\n"
+        "program is installed in the other way, and changes nothing. The settings, team\n"
+        "standards and copies of unsaved work stay.\n"
+        "\nLicence: GNU General Public License version 3 only.\n"
+    )
+
+
+def inno_script(
+    stage: Path, version: str, out_dir: Path, base_name: str, info: Path | None = None
+) -> str:
+    """The Inno Setup script. `info`: the text of the Information page (`setup_info_text`);
+    without it, INSTALL.txt of the folder."""
     # one Start menu entry (not one for the alias): the Workbench program, with its own icon;
     # and with the PDF documents a second one: Documentation, the docs folder
     gui = f"{{app}}\\{freeze.GUI}.exe"
@@ -955,7 +986,7 @@ def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str
         f"DefaultGroupName={APP_NAME}\n"
         "DisableProgramGroupPage=yes\n"
         f"LicenseFile={stage / 'LICENSE'}\n"
-        f"InfoBeforeFile={stage / 'INSTALL.txt'}\n"
+        f"InfoBeforeFile={info or stage / 'INSTALL.txt'}\n"
         f"OutputDir={out_dir}\n"
         f"OutputBaseFilename={base_name}\n"
         "Compression=lzma2\n"
@@ -971,6 +1002,10 @@ def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str
         "ChangesEnvironment=yes\n"
         "; the Workbench registers no restart: the Preparing page must not promise one (INST-06)\n"
         "RestartApplications=no\n"
+        "\n[Messages]\n"
+        "; the Finish page says where the program is (WALKWIN-06); the setup starts nothing\n"
+        "FinishedLabel=Setup has finished installing [name] on your computer. Start it from the "
+        f"Start menu: {APP_NAME}. In the Workbench, F1 opens the user manual.\n"
         "\n[Files]\n"
         f'Source: "{stage}\\*"; DestDir: "{{app}}"; '
         "Flags: ignoreversion recursesubdirs createallsubdirs\n"
@@ -1058,7 +1093,9 @@ def check_iss(text: str) -> list[str]:
 def build_windows(stage: Path, dist: Path, version: str, work: Path) -> list[Path]:
     base = release_file(version, "windows-x86_64-setup")
     iss = work / f"{DIST_NAME}.iss"
-    iss.write_text(inno_script(stage, version, dist, base), encoding="utf-8")
+    info = work / "setup-info.txt"
+    info.write_text(setup_info_text(version, (stage / DOCS_DIR).is_dir()), encoding="utf-8")
+    iss.write_text(inno_script(stage, version, dist, base, info), encoding="utf-8")
     problems = check_iss(iss.read_text(encoding="utf-8"))
     if problems:
         raise SystemExit(f"{iss}: " + "; ".join(problems))
@@ -1332,8 +1369,15 @@ def selftest() -> int:
             (probe / name).write_bytes(b"x")
         if len(freeze.network_files(probe.parent.parent)) != 2:
             failures.append("the package check accepts Qt6Network.dll or QtNetwork.pyd")
-        iss = inno_script(win, version, work / "out", release_file(version, "windows-x86_64-setup"))
+        setup_info = work / "setup-info.txt"
+        setup_info.write_text(setup_info_text(version, docs=True), encoding="utf-8")
+        setup = release_file(version, "windows-x86_64-setup")
+        iss = inno_script(win, version, work / "out", setup, setup_info)
         (work / "selftest.iss").write_text(iss, encoding="utf-8")
+        if f"InfoBeforeFile={setup_info}" not in iss or "Start menu" not in setup_info.read_text(
+            "utf-8"
+        ):
+            failures.append(".iss: the Information page is not the text of the setup")
         failures += [f".iss: {p}" for p in check_iss(iss)]
         if not check_iss(iss.replace("MinVersion=10.0", "MinVersion=6.1")):
             failures.append(".iss check accepts a wrong MinVersion")

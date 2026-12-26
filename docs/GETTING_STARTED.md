@@ -1181,6 +1181,8 @@ To list the changes of the whole project, the harnesses with the diagram:
 3. Read the list: the harnesses added, removed, renamed and changed, with each field that changed, the changes of the block diagram and the change register rows added since the tag. A harness that cannot be read is named and the rest is still listed.
 4. Tab to **Export…** and press Space to write the list to `.ods`, `.csv` or `.txt` for a review board, a delivery note to the bench or a change note. The window only reads.
 
+The window needs Git, which Windows does not have by default. Without it, the window says *Git is not installed* when you list. If you install Git (Git for Windows) while the Workbench runs, close the Workbench and start it again: a running program keeps the PATH that it started with. When you open the window again, it reads the tags again and shows no old message.
+
 ![File > Changes in the project since… of a flatsat copy in Git with the tag REV-A: the project folder, Since REV-A, the line 0 added, 0 removed, 0 renamed, 3 changed, 11 unchanged and Without a new change register row: W202.yml, W203.yml, and the list, which starts with Since REV-A:, with the moved wire W1:3 of W201.yml from PCDU_J7:3 to PCDU_J7:4 and its new change register row SV003, then the renamed pin label of W202.yml, above the buttons Export…, List changes and Close](images/project-changes.png)
 
 On the command line:

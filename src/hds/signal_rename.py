@@ -190,6 +190,7 @@ class RenamePlan:
     clashes: list[Place] = field(default_factory=list)  # NEW is taken there: nothing is renamed
     joined: list[Place] = field(default_factory=list)  # NEW of a harness without OLD: joined
     also: list[str] = field(default_factory=list)  # named elsewhere: change it there too
+    functions: list[Place] = field(default_factory=list)  # sidecar functions that hold OLD
     problems: list[tuple[Path, str]] = field(default_factory=list)  # cannot be read
     unused: int = 0  # the harnesses that do not hold the signal
 
@@ -198,8 +199,13 @@ class RenamePlan:
 
     def blocked(self) -> str:
         """Why nothing can be written ("" when the rename can go ahead)."""
-        if not self.changes:
-            return f"{self.old} is the label of no pin and no wire of {self._folder_name()}"
+        if not self.changes:  # the summary names the signal already (WALKWIN-08)
+            if self.functions:
+                return (
+                    f"it is only the sidecar function of {_count(len(self.functions), 'pin')}, "
+                    "and a function is no signal: a signal is a pin label or a wire label"
+                )
+            return "a signal is a pin label or a wire label"
         if self.clashes:
             where = "; ".join(p.full() for p in self.clashes)
             return (
@@ -338,6 +344,27 @@ def _library_lines(
                 f"the rule library-drift warns for {p.harness} {cid} until the entry has the "
                 "new name; change it there too"
             )
+    return out
+
+
+def _function_lines(doc: HarnessDoc, places: list[Place]) -> list[str]:
+    """What to do with each sidecar function that holds the old name. A function that a library
+    device gives (the connector came from the library) is changed in the device, not in the
+    sidecar, else the rule library-drift warns (WALKWIN-02)."""
+    out: list[str] = []
+    for p in places:
+        cid = p.item.split(" ", 1)[1]
+        source = doc.meta.connector(cid).library
+        if not source:
+            out.append(f"{p.full()}: change it there too")
+            continue
+        device, _, connector = source.partition(":")
+        out.append(
+            f"{p.full()}: it comes from the library device {device} (connector {connector}): "
+            "change it in the device (Insert > Devices…, Edit device…, or its device table) and "
+            "update the harness from the library, not in the sidecar. If it is the signal, give "
+            "the device pin a signal (pin label) there"
+        )
     return out
 
 
@@ -531,7 +558,9 @@ def plan_rename(
         found = list(labels(doc, stem))
         twins = [p for p in found if p.text != old and p.text.casefold() == old.casefold()]
         mine = [p for p in found if p.text == old]
-        plan.also += [f"{p.full()}: change it there too" for p in functions(doc, stem, old)]
+        held = functions(doc, stem, old)
+        plan.functions += held
+        plan.also += _function_lines(doc, held)
         if not mine:
             plan.twins += twins
             plan.joined += [p for p in found if p.text.casefold() == new.casefold()]

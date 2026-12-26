@@ -600,7 +600,8 @@ def read_diagram(folder: str | Path, config: str | Path | None = None) -> Diagra
     which): the check of the harnesses needs a diagram without errors."""
     path = blocks_path(folder)
     if not path.is_file():
-        raise ProjectError(f"{Path(folder).name} has no {FILE_NAME}: the links come from it.")
+        name = Path(folder).resolve().name or str(folder)  # `.` names the folder (WALKWIN-07)
+        raise ProjectError(f"{name} has no {FILE_NAME}: the links come from it.")
     types_dir = Path(config) if config is not None else Path(folder) / "config"
     try:
         diagram = load_blocks(path, project_types(types_dir))
