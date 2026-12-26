@@ -1,0 +1,63 @@
+name: r217-proof
+
+# THROWAWAY (R217 of ROADMAP-6.46), removed from the branch before the merge. Builds the Windows
+# setup of this commit, installs it for one user into a folder with letters outside code page
+# 1252 (as under the account name Łukasz), and draws harnesses whose names have such letters, with
+# the program also copied into such folders (with and without a short 8.3 name).
+on:
+  push:
+    branches: [claude/project-thread-zjftfh]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r217-proof
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        id: py
+        with:
+          python-version: "3.14"
+      - name: Graphviz (build only) and Inno Setup 6, as the package job
+        shell: pwsh
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Install (pinned) and build the setup .exe
+        shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[dev,gui,freeze]"
+          $env:Path = "C:\Program Files\Graphviz\bin;$env:Path"
+          python tools/build_installer.py --only iss
+          Get-ChildItem dist
+      - name: Remove the build Graphviz (a user has none)
+        shell: pwsh
+        run: |
+          choco uninstall graphviz -y --no-progress
+          "dot on PATH now: $((Get-Command dot -ErrorAction SilentlyContinue).Source)"
+      - name: Install the setup for this user into a folder with Ł and Ω
+        shell: pwsh
+        run: |
+          $dir = "C:\Users\Łukasz Ω\AppData\Local\Programs\Harness Design Studio"
+          $setup = (Get-ChildItem dist -Filter '*-windows-x86_64-setup.exe' | Select-Object -First 1).FullName
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=`"$dir`"", "/LOG=$env:RUNNER_TEMP\setup.log" -Wait -PassThru
+          "setup exit $($p.ExitCode)"
+          Get-ChildItem -LiteralPath $dir | Select-Object -First 12 | Format-Table Name
+          "HDS_APP=$dir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Proof
+        shell: pwsh
+        run: |
+          Remove-Item Env:PYTHONUTF8 -ErrorAction SilentlyContinue
+          $env:PYTHONIOENCODING = 'utf-8'
+          & "${{ steps.py.outputs.python-path }}" .github/r217/proof.py "$env:HDS_APP" "$env:GITHUB_WORKSPACE"
