@@ -184,3 +184,34 @@ def test_the_label_places_of_a_drawing_are_kept_for_the_same_input() -> None:
         assert drawing(diagram, lit) == halo
         assert calls == len(diagram.interfaces)
     assert halo != first  # the halo and the bold labels
+
+
+def test_the_line_list_is_made_once_per_drawing(
+    window: MainWindow, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-45: the head and the Tab order ask the canvas for each link whether it has a line
+    of its own; the lines of the drawing are listed once per diagram for that (LAG-12: once per
+    item, 80-140 ms per change on 150 links), and again once the diagram changed."""
+    import hds.gui.block_canvas_base as canvas_base
+
+    assert window.open_file(project / "W001.yml")
+    blocks = _system(window)
+    made: list[Any] = []
+    listed = canvas_base.drawn_lines
+
+    def counted(diagram: Any) -> Any:
+        made.append(diagram)
+        return listed(diagram)
+
+    monkeypatch.setattr(canvas_base, "drawn_lines", counted)
+    blocks._update_head()
+    blocks._update_head()
+    assert [blocks.canvas.has(f"interface:{i.id}") for i in blocks.diagram.interfaces] == [
+        True
+    ] * len(blocks.diagram.interfaces)
+    assert len(made) <= 1
+    blocks.canvas.select(["block:OBC"])
+    blocks.canvas.move_selection(40, 0)
+    QApplication.processEvents()
+    assert made[-1] is blocks.diagram
+    assert made.count(blocks.diagram) == 1
