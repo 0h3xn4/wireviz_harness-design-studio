@@ -6,14 +6,16 @@
 Windows changes each letter outside it. A stand-in `dot` does here what Windows does there: it
 passes each argument through code page 1252 (a lost letter becomes `?`) before the real `dot`
 gets it. With the code page of Windows set, the harness `W101 Č Ω.yml` is drawn with every
-output under its own name, nothing else is left in the folder, and a `dot` program in a folder
-with such a letter goes by its short name or says why it cannot draw. On the true Windows the
-roadmap proof runs it with the installed setup."""
+output under its own name (the source goes to `dot` on its standard input), nothing else is left
+in the folder, a folder too long to start a program in draws the same way, and a `dot` program
+in a folder with such a letter goes by its short name or says why it cannot draw. On the true
+Windows the roadmap proof runs it with the installed setup."""
 
 from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -28,14 +30,18 @@ needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz dot
 
 STEM = "W101 Č Ω"  # Č and Ω are not in code page 1252 (Czech, Greek)
 
-# The stand-in: the command line as `dot.exe` reads it on a Windows with code page 1252
+# The stand-in: the command line as `dot.exe` reads it on a Windows with code page 1252, and a
+# current folder that Windows refuses when it is too long (WinError 267)
 ANSI_DOT = """
 import os, subprocess, sys
 args = [a.encode("cp1252", "replace").decode("cp1252") for a in sys.argv[1:]]
 with open(os.environ["HDS_ANSI_DOT_LOG"], "a", encoding="utf-8") as log:
-    log.write(repr(args) + "\\n")
+    log.write(repr([args, os.getcwd()]) + "\\n")
+if len(os.getcwd()) > int(os.environ.get("HDS_ANSI_DOT_MAX_CWD", "100000")):
+    sys.stderr.write("[WinError 267] The directory name is invalid\\n")
+    sys.exit(1)
 if os.environ.get("HDS_ANSI_DOT_FAIL"):
-    sys.stderr.write("Error: " + args[-1] + ": syntax error in line 1\\n")
+    sys.stderr.write("Error: <stdin>: syntax error in line 1\\n")
     sys.exit(1)
 sys.exit(subprocess.run(["dot", *args]).returncode)
 """
@@ -89,9 +95,9 @@ def test_a_harness_name_outside_the_code_page_is_drawn_under_its_own_name(
     )
     assert "<svg" in (yml.parent / f"{STEM}.svg").read_text(encoding="utf-8")
     assert (yml.parent / f"{STEM}.png").read_bytes()[:4] == b"\x89PNG"
-    # dot got plain ASCII names only
+    # dot got no file name: the source came on its standard input
     got = windows_dot.read_text(encoding="utf-8")
-    assert "?" not in got and "hds-dot-" in got
+    assert "?" not in got and ".tmp" not in got and "-O" not in got
 
 
 @needs_dot
@@ -101,7 +107,7 @@ def test_names_the_code_page_holds_go_to_dot_as_they_are(windows_dot: Path, tmp_
     render_files(yml, yml.parent, ("svg",), warnings=[])
     assert (yml.parent / "W101 Stecker Ä.svg").is_file()
     got = windows_dot.read_text(encoding="utf-8")
-    assert "W101 Stecker Ä.tmp" in got and "hds-dot-" not in got
+    assert "W101 Stecker Ä.tmp" in got and "'-O'" in got
 
 
 @needs_dot
@@ -109,40 +115,67 @@ def test_a_failed_dot_leaves_neither_a_copy_nor_the_graphviz_source(
     windows_dot: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """R-PATH-02: the stray `W101 Č Ω.tmp` stayed after a failed drawing; dot's message names
-    the real file, not the plain copy."""
+    the file, not its standard input."""
     monkeypatch.setenv("HDS_ANSI_DOT_FAIL", "1")
     yml = _harness(tmp_path)
     with pytest.raises(HarnessError) as caught:
         render_files(yml, yml.parent, ("svg", "png"), warnings=[])
     assert sorted(p.name for p in yml.parent.iterdir()) == [f"{STEM}.meta.yaml", f"{STEM}.yml"]
-    assert f"{STEM}.tmp" in str(caught.value) or f"{STEM}" in str(caught.value)
-    assert "hds-dot-" not in str(caught.value)
+    err = caught.value.__cause__.stderr.decode("utf-8")  # type: ignore[union-attr]
+    assert err.startswith(f"Error: {STEM}.tmp: syntax error in line 1")
+    assert "<stdin>" not in str(caught.value)
 
 
-def test_an_output_named_with_o_gets_its_real_name(
+@needs_dot
+def test_a_folder_too_long_to_start_a_program_in_is_drawn(
+    windows_dot: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PATH-07 (PATHS-04): with long paths on, a harness folder past about 258 characters gave
+    `[WinError 267] The directory name is invalid` for every drawing: Windows starts no program
+    in such a current folder. dot now starts in its own folder and gets the source as input."""
+    deep = tmp_path / ("OneDrive - Firma GmbH" + "x" * 40) / ("Prüfstand Kabelbäume" + "y" * 40)
+    deep.mkdir(parents=True)
+    monkeypatch.setattr(dot_names, "MAX_CWD", len(str(deep)) - 1)
+    monkeypatch.setenv("HDS_ANSI_DOT_MAX_CWD", str(len(str(deep)) - 1))
+    yml = deep / "W101.yml"
+    shutil.copy(EXAMPLES / "signal_pair.yml", yml)
+    render_files(yml, deep, ("svg", "png"), warnings=[])
+    assert sorted(p.name for p in deep.iterdir()) == ["W101.png", "W101.svg", "W101.yml"]
+    # a folder within the limit: dot starts there with the file name, as before
+    monkeypatch.setattr(dot_names, "MAX_CWD", len(str(deep)) + 1)
+    monkeypatch.setenv("HDS_ANSI_DOT_MAX_CWD", str(len(str(deep)) + 1))
+    render_files(yml, deep, ("svg",), warnings=[])
+    assert "'-O', 'W101.tmp'" in windows_dot.read_text(encoding="utf-8").splitlines()[-1]
+
+
+def test_only_a_render_by_a_name_that_dot_cannot_read_is_piped(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(dot_names, "codepage", lambda: "cp1252")
-    (tmp_path / "Č.gv").write_text("digraph { a -> b }", encoding="utf-8")
-    cmd = ["dot", "-Tsvg", "-o", "Ω.svg", "Č.gv"]
-    with dot_names.plain_names(cmd, tmp_path) as names:
-        assert names.changed
-        plain_out, plain_in = names.cmd[3], names.cmd[4]
-        assert plain_out.isascii() and plain_in.isascii() and plain_out.endswith(".svg")
-        assert (tmp_path / plain_in).read_text(encoding="utf-8") == "digraph { a -> b }"
-        (tmp_path / plain_out).write_text("<svg/>", encoding="utf-8")  # what dot writes
-        assert names.real(f"Error: {plain_in}: bad".encode()) == "Error: Č.gv: bad".encode()
-        names.done()
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["Č.gv", "Ω.svg"]
-
-
-def test_outside_windows_dot_always_gets_the_command_as_it_is(tmp_path: Path) -> None:
-    (tmp_path / "Č.tmp").write_text("digraph {}", encoding="utf-8")
-    cmd = ["dot", "-Tsvg", "-O", "Č.tmp"]
-    with dot_names.plain_names(cmd, tmp_path) as names:
-        if sys.platform != "win32":
-            assert not names.changed and names.cmd == cmd
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["Č.tmp"]
+    (tmp_path / "Č.tmp").write_text("digraph { a -> b }", encoding="utf-8")
+    piped = dot_names.PipedRender(["/gv/dot", "-Kdot", "-Tpng", "-O", "Č.tmp"], tmp_path)
+    assert piped.piped and piped.cmd == ["/gv/dot", "-Kdot", "-Tpng"]
+    assert piped.input == b"digraph { a -> b }" and piped.cwd == "/gv"
+    assert piped.outfile == tmp_path / "Č.tmp.png"
+    done = subprocess.CompletedProcess([], 0, b"PNG", b"Warning: <stdin>: font")
+    piped.done(done)
+    assert (tmp_path / "Č.tmp.png").read_bytes() == b"PNG"
+    assert done.stderr == "Warning: Č.tmp: font".encode()
+    # a failed dot writes no file
+    (tmp_path / "Č.tmp.png").unlink()
+    piped.done(subprocess.CompletedProcess([], 1, b"", b""))
+    assert not (tmp_path / "Č.tmp.png").exists()
+    # a name the code page holds, a pipe (no file), a missing file: as they are
+    (tmp_path / "Ä.tmp").write_text("digraph {}", encoding="utf-8")
+    for cmd in (
+        ["dot", "-Tsvg", "-O", "Ä.tmp"],
+        ["dot", "-Tsvg"],
+        ["dot", "-Tsvg", "-O", "Ω.tmp"],
+    ):
+        assert not dot_names.PipedRender(cmd, tmp_path).piped
+    # outside Windows nothing is piped
+    monkeypatch.setattr(dot_names, "codepage", lambda: None)
+    assert not dot_names.PipedRender(["dot", "-Tsvg", "-O", "Č.tmp"], tmp_path).piped
 
 
 def test_the_lost_letters_of_a_name() -> None:
@@ -153,11 +186,13 @@ def test_the_lost_letters_of_a_name() -> None:
     assert dot_names.lost_letters("Ω", "utf-8") == []  # Windows with UTF-8 as code page
 
 
-def test_a_stopped_dot_leaves_no_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The copies go also when the time limit ends `dot` (R200)."""
+def test_a_stopped_piped_dot_writes_no_drawing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The time limit (R200) ends a piped `dot` as any other; no drawing file is written."""
     monkeypatch.setattr(dot_names, "codepage", lambda: "cp1252")
     (tmp_path / "Č.tmp").write_text("digraph {}", encoding="utf-8")
-    cmd = [sys.executable, "-c", "import time; time.sleep(60)", "-O", "Č.tmp"]
+    cmd = [sys.executable, "-c", "import time; time.sleep(60)", "-Tsvg", "-O", "Č.tmp"]
     from graphviz.backend import execute
 
     dot_limit.install()
@@ -168,13 +203,20 @@ def test_a_stopped_dot_leaves_no_copy(tmp_path: Path, monkeypatch: pytest.Monkey
 
 
 # ---- Harness Design Studio in a folder with such a letter ---------------------------------------
+def _no_gvbindir(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No GVBINDIR now, and none after the test: `readable_dot` sets it in `os.environ`, and a
+    GVBINDIR left behind would send the real `dot` of later tests to a folder without plug-ins."""
+    monkeypatch.setenv("GVBINDIR", "")  # remembered, so that the end of the test removes it
+    monkeypatch.delenv("GVBINDIR")
+
+
 def test_dot_in_such_a_folder_goes_by_its_short_name(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """R-PATH-03: in `C:\\Alati Č Ω\\HDS` dot found no plug-ins ("There is no layout engine
     support for dot"). Its short name has ASCII letters only, and GVBINDIR points dot there."""
     monkeypatch.setattr(dot_names, "codepage", lambda: "cp1252")
-    monkeypatch.delenv("GVBINDIR", raising=False)
+    _no_gvbindir(monkeypatch)
     long = str(tmp_path / "Alati Č Ω" / "HDS" / "graphviz" / "bin" / "dot.exe")
     short = str(tmp_path / "ALATI~1" / "HDS" / "graphviz" / "bin" / "dot.exe")
     monkeypatch.setattr(dot_names, "short_name", lambda path: short if path == long else None)
@@ -187,7 +229,7 @@ def test_a_plain_folder_keeps_its_name_and_graphviz_its_own_plugin_folder(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setattr(dot_names, "codepage", lambda: "cp1252")
-    monkeypatch.delenv("GVBINDIR", raising=False)
+    _no_gvbindir(monkeypatch)
     dot = str(tmp_path / "Werkzeuge Prüfstand" / "dot.exe")
     monkeypatch.setattr(dot_names, "short_name", lambda path: pytest.fail("not asked"))
     assert dot_names.readable_dot(dot) == dot
@@ -200,7 +242,7 @@ def test_without_a_short_name_the_failed_drawing_says_why(
     """A disk that keeps no 8.3 names: dot keeps the long name, and the message of a failed
     drawing says that the folder name is the cause and what to do."""
     monkeypatch.setattr(dot_names, "codepage", lambda: "cp1252")
-    monkeypatch.delenv("GVBINDIR", raising=False)
+    _no_gvbindir(monkeypatch)
     monkeypatch.setattr(dot_names, "short_name", lambda path: None)
     folder = tmp_path / "Alati Č Ω" / "graphviz" / "bin"
     folder.mkdir(parents=True)
@@ -246,3 +288,27 @@ def test_off_windows_no_short_name_is_asked() -> None:
     if sys.platform != "win32":
         assert dot_names.short_name("/tmp") is None
         assert dot_names.codepage() is None
+
+
+def test_the_workbench_check_draws_and_names_the_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """R-PATH-04: `dot -V` runs without the plug-ins, so the start check said that all was well
+    and the first Export failed; the check asks for a format now, and the Preview names the
+    folder when it is the cause."""
+    from hds.gui import graphviz_check
+
+    asked: list[list[str]] = []
+
+    def no_plugins(cmd: list[str], _seconds: float) -> subprocess.CompletedProcess[bytes]:
+        asked.append(cmd)
+        return subprocess.CompletedProcess(cmd, 1, b"", b'Format: "svg" not recognized.')
+
+    dot = str(tmp_path / "Alati Č Ω" / "dot.exe")
+    monkeypatch.setattr(dot_names, "codepage", lambda: "cp1252")
+    monkeypatch.setattr(graphviz_check.shutil, "which", lambda _name: dot)
+    monkeypatch.setattr(dot_limit, "run_limited", no_plugins)
+    assert graphviz_check.dot_available(2.0) is False and asked == [[dot, "-Tsvg"]]
+    assert graphviz_check.problem_text().startswith("Graphviz cannot read the name of its folder")
+    monkeypatch.setattr(graphviz_check.shutil, "which", lambda _name: str(tmp_path / "dot"))
+    assert graphviz_check.problem_text() == graphviz_check.INSTALL_HINT

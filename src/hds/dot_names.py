@@ -9,9 +9,11 @@ makes it `?`. Umlauts are in code page 1252 and pass. Two things broke:
 
 - A harness file name with such a letter (`W101 Č Ω.yml`): WireViz writes the Graphviz source as
   `W101 Č Ω.tmp` and `dot` gets that name on its command line, so it could not open it
-  (`dot: can't open W101 C O.tmp`). `plain_names()` gives `dot` a copy of the source under a
-  plain ASCII name in the same folder (so that the pictures of the harness are found as before)
-  and gives each output its real name afterwards. The output files keep the name the person gave.
+  (`dot: can't open W101 C O.tmp`). `PipedRender` gives `dot` the source on its standard input
+  and writes its drawing (its standard output) to the file name that `-O` gives. The pictures of a
+  harness reach Graphviz as full paths (WireViz finds them), so they do not need the folder. The
+  same serves a folder too long to be the current folder of a program (PATHS-04: with long paths
+  on, `[WinError 267] The directory name is invalid` past about 258 characters).
 - Harness Design Studio in a folder with such a letter (the per-user setup installs under the
   account name, for example `C:\\Users\\Łukasz\\`): `dot` could not find its plug-ins
   (`There is no layout engine support for "dot"`). `readable_dot()` gives the short (8.3) name of
@@ -24,19 +26,17 @@ gets the same command as before. `src/wireviz` is not changed (rule 2)."""
 
 from __future__ import annotations
 
-import contextlib
-import itertools
 import locale
 import os
-import shutil
 import sys
-from collections.abc import Iterator, Sequence
+import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-# the plain names of the copies for `dot`: ASCII only, one per call (process and counter)
-_PREFIX = "hds-dot-"
-_numbers = itertools.count(1)
+# Windows starts no program in a current folder longer than this (MAX_PATH, 260 characters with
+# the end and a backslash; seen: 262 characters refused, 230 worked, also with long paths on)
+MAX_CWD = 247
 
 FOLDER_PROBLEM = (
     "Graphviz cannot read the name of its folder {folder}: Windows hands it over without the "
@@ -72,104 +72,60 @@ def lost_letters(text: str, page: str | None = None) -> list[str]:
     return lost
 
 
-# ---- a harness file name with such a letter -----------------------------------------------------
-class PlainNames:
-    """The command of one `dot` call with ASCII names for its source and its output (`cmd`).
-    After a finished call, `done()` gives the outputs their real names; `close()` removes the
-    copies; `real()` puts the real names back into a text of `dot`."""
+# ---- a harness file name with such a letter, a folder too long --------------------------------
+class PipedRender:
+    """A render `dot ... -O FILE` (what `graph.render()` starts in the folder `cwd`) that `dot`
+    cannot do by the name of the file on Windows: the name has a letter that the code page lacks,
+    or the folder is too long to be the current folder of a program (MAX_CWD). Then `cmd` is the
+    same `dot` without `-O FILE`, `input` the Graphviz source to give on its standard input,
+    `cwd` a short folder to start it in, and `done()` writes what it drew (its standard output)
+    to the file that `-O` names (`FILE.svg`). Otherwise `cmd` and `cwd` are as given and
+    `input` is None."""
 
     def __init__(self, cmd: Sequence[Any], cwd: Any = None) -> None:
         self.cmd: list[Any] = list(cmd)
-        self.folder = Path(cwd) if cwd else Path()
-        self.tag = ""
-        self._source: Path | None = None  # the copy of the source
-        self._source_name = ""  # its real name
-        self._derived = False  # `-O`: dot names the outputs after the source
-        self._outputs: list[tuple[Path, Path]] = []  # (plain name, real name) of `-o`
+        self.cwd: Any = cwd
+        self.input: bytes | None = None
+        self.outfile: Path | None = None
+        self.name = ""
         page = codepage()
-        if page is None or len(self.cmd) < 2:
+        if page is None or len(self.cmd) < 3 or str(self.cmd[-2]) != "-O":
             return
-        self.tag = self._free_tag()
-        last = os.fspath(self.cmd[-1])
-        if lost_letters(last, page) and (self.folder / last).is_file():
-            self._source = self.folder / self.tag
-            self._source_name = Path(last).name
-            shutil.copyfile(self.folder / last, self._source)
-            self.cmd[-1] = self._source.name
-            self._derived = "-O" in (str(a) for a in self.cmd[1:-1])
-        for i in range(1, len(self.cmd) - 1):
-            out = os.fspath(self.cmd[i + 1])
-            if str(self.cmd[i]) == "-o" and lost_letters(out, page):
-                suffix = Path(out).suffix.encode("ascii", "ignore").decode()
-                plain = self.folder / f"{self.tag}.out{suffix}"
-                self._outputs.append((plain, self.folder / out))
-                self.cmd[i + 1] = plain.name
-        if self._source is None and not self._outputs:
-            self.tag = ""
+        folder = Path(cwd) if cwd else Path.cwd()
+        name = os.fspath(self.cmd[-1])
+        source = folder / name
+        too_long = len(str(folder.absolute())) > MAX_CWD
+        formats = [str(a)[2:] for a in self.cmd[1:-2] if str(a).startswith("-T")]
+        if not (lost_letters(name, page) or too_long) or len(formats) != 1:
+            return
+        try:
+            self.input = source.read_bytes()
+        except OSError:
+            return  # dot says that it cannot open the file, as before
+        self.name = source.name
+        self.outfile = source.with_name(f"{source.name}.{formats[0].split(':')[0]}")
+        self.cmd = self.cmd[:-2]
+        program = os.fspath(self.cmd[0])
+        self.cwd = os.path.dirname(program) if os.path.isabs(program) else tempfile.gettempdir()
 
     @property
-    def changed(self) -> bool:
-        """True when `dot` gets other names than the command had."""
-        return bool(self.tag)
+    def piped(self) -> bool:
+        """True when `dot` gets the source on its standard input."""
+        return self.input is not None
 
-    def _free_tag(self) -> str:
-        while True:
-            tag = f"{_PREFIX}{os.getpid()}-{next(_numbers)}"
-            if not any(self.folder.glob(f"{tag}*")):
-                return tag
-
-    def _plain_outputs(self) -> list[tuple[Path, Path]]:
-        """(plain name, real name) of each output that `dot` wrote."""
-        pairs = list(self._outputs)
-        if self._derived and self._source is not None:
-            for made in sorted(self.folder.glob(f"{self.tag}.*")):
-                rest = made.name[len(self.tag) :]
-                pairs.append((made, self.folder / f"{self._source_name}{rest}"))
-        return pairs
-
-    def done(self) -> None:
-        """Give each output of the finished `dot` call its real name."""
-        for plain, real in self._plain_outputs():
-            if plain.is_file():
-                shutil.move(plain, real)
-
-    def close(self) -> None:
-        """Remove the copy of the source and each output that did not get its real name (a
-        stopped or failed `dot`)."""
-        if not self.changed:
+    def done(self, proc: Any) -> None:
+        """After `dot` (its completed process `proc`): write the drawing to the file that `-O`
+        names when `dot` finished without an error, and name the file in its messages."""
+        if not self.piped:
             return
-        left = [plain for plain, _ in self._plain_outputs()]
-        if self._source is not None:
-            left.append(self._source)
-        for path in left:
-            with contextlib.suppress(OSError):
-                path.unlink()
-
-    def real(self, text: Any) -> Any:
-        """`text` (str or bytes, as `dot` wrote it) with the real names in place of the plain
-        ones."""
-        if not self.changed or not text:
-            return text
-        pairs = [(plain.name, real.name) for plain, real in self._outputs]
-        if self._source is not None:
-            pairs.append((self.tag, self._source_name))
-        for plain, real in pairs:
-            if isinstance(text, bytes):
-                text = text.replace(plain.encode("ascii"), real.encode("utf-8"))
-            else:
-                text = text.replace(plain, real)
-        return text
-
-
-@contextlib.contextmanager
-def plain_names(cmd: Sequence[Any], cwd: Any = None) -> Iterator[PlainNames]:
-    """`PlainNames` of the `dot` command `cmd` run in the folder `cwd`; the copies go when the
-    block ends. Call `done()` in the block after a finished `dot`."""
-    names = PlainNames(cmd, cwd)
-    try:
-        yield names
-    finally:
-        names.close()
+        if proc.returncode == 0 and self.outfile is not None:
+            self.outfile.write_bytes(proc.stdout or b"")
+            proc.stdout = b""
+        err = proc.stderr
+        if isinstance(err, bytes):
+            proc.stderr = err.replace(b"<stdin>", self.name.encode("utf-8"))
+        elif isinstance(err, str):
+            proc.stderr = err.replace("<stdin>", self.name)
 
 
 # ---- Harness Design Studio in a folder with such a letter ---------------------------------------
@@ -223,11 +179,11 @@ def _number(page: str | None) -> str:
 
 __all__ = [
     "FOLDER_PROBLEM",
-    "PlainNames",
+    "MAX_CWD",
+    "PipedRender",
     "codepage",
     "folder_problem",
     "lost_letters",
-    "plain_names",
     "readable_dot",
     "short_name",
 ]

@@ -15,8 +15,9 @@ process, and only it, and raises `DotStopped`. It never waits for the pipes agai
 another process holds open would hang that wait too (on Windows the time limit of
 `subprocess.run` waits for the pipes once more after it ended the process).
 
-On Windows, a source or output name that `dot` cannot read (a letter outside the code page, R217)
-goes to `dot` as a plain copy (`hds.dot_names`), and a failed `dot` in a folder whose name it
+On Windows, a render whose file name `dot` cannot read (a letter outside the code page) or whose
+folder is too long to start a program in gives `dot` the source on its standard input and writes
+its drawing to the file (`hds.dot_names`, R217), and a failed `dot` in a folder whose name it
 cannot read says so.
 
 `src/wireviz` is not changed (rule 2): the limit is around the Graphviz call, not in WireViz. No
@@ -140,16 +141,19 @@ def _run_check_of(execute: Any) -> Any:
             lines = list(input_lines)
             kwargs["input"] = lines[0][:0].join(lines) if lines else ("" if encoding else b"")
         size = source_size(cmd, kwargs)
-        # Windows: ASCII names for a source or an output whose name dot cannot read (R217)
-        with dot_names.plain_names(cmd, kwargs.get("cwd")) as names:
-            try:
-                proc = _run(names.cmd, kwargs, limit(size))
-            except OSError as exc:
-                if exc.errno == errno.ENOENT:
-                    raise execute.ExecutableNotFound(cmd) from exc
-                raise
-            names.done()
-        proc.args, proc.stderr = cmd, names.real(proc.stderr)
+        # Windows: a file name that dot cannot read or a folder too long to start dot in: the
+        # source on its standard input, the drawing from its standard output (R217)
+        piped = dot_names.PipedRender(cmd if encoding is None else [], kwargs.get("cwd"))
+        if piped.piped:
+            kwargs["input"], kwargs["cwd"] = piped.input, piped.cwd
+        try:
+            proc = _run(piped.cmd if piped.piped else cmd, kwargs, limit(size))
+        except OSError as exc:
+            if exc.errno == errno.ENOENT:
+                raise execute.ExecutableNotFound(cmd) from exc
+            raise
+        piped.done(proc)
+        proc.args = cmd
         if proc.returncode:
             proc.stderr = _with_folder_problem(cmd, proc.stderr)
         if not quiet and proc.stderr:
@@ -177,7 +181,7 @@ def _with_folder_problem(cmd: Sequence[Any], err: Any) -> Any:
 
 
 def run_limited(cmd: Sequence[str], seconds: float) -> Any:
-    """Run a Graphviz command that is not a drawing (`dot -V` of `hds.gui.graphviz_check`) the
+    """Run a Graphviz command that is not a drawing (the check of `hds.gui.graphviz_check`) the
     way the drawings run: its output captured, the hidden console window on Windows, at most
     `seconds`, and no second wait for its pipes (CHKH-13: the time limit of `subprocess.run`
     waits for them again on Windows). Returns its completed process; raises `DotStopped` at the
