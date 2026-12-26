@@ -1,0 +1,108 @@
+name: r216-paths
+
+# THROWAWAY (R216 of ROADMAP-6.46). Never merged, no pull request; the branch goes on Burki's
+# delete list. Probes real-world project folders (umlauts, a character outside code page 1252,
+# special characters, long paths with Windows long paths off and on, an SMB share by UNC path and
+# by a mapped drive, a CIFS mount on Linux) with the installed package of this commit (the setup
+# .exe, the .deb) and with pip. Findings only; outputs are R216 lines in the log.
+on:
+  push:
+    branches: [claude/project-thread-kg2vea]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r216-paths
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        id: py
+        with:
+          python-version: "3.14"
+      - name: Graphviz and Inno Setup 6, as the package job
+        shell: pwsh
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Install (pinned, as the package job)
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[dev,gui,freeze]"
+      - name: Build the setup .exe
+        shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python tools/build_installer.py --only iss
+          Get-ChildItem dist
+      - name: Install the setup silently for this user
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist -Filter '*-windows-x86_64-setup.exe' | Select-Object -First 1).FullName
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/LOG=$env:RUNNER_TEMP\setup.log" -Wait -PassThru
+          "setup exit $($p.ExitCode)"
+          $app = $null
+          foreach ($k in 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall') {
+            foreach ($s in (Get-ChildItem $k -ErrorAction SilentlyContinue)) {
+              $q = Get-ItemProperty $s.PSPath
+              if ($q.DisplayName -like '*Harness Design Studio*') { $app = $q.InstallLocation.TrimEnd('\') }
+            }
+          }
+          "installed at $app"
+          "HDS_APP=$app" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Probe
+        shell: pwsh
+        run: |
+          Remove-Item Env:PYTHONUTF8 -ErrorAction SilentlyContinue
+          $env:PYTHONIOENCODING = 'utf-8'
+          python .github/r216/cases.py win "$env:HDS_APP" "${{ steps.py.outputs.python-path }}"
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        id: py
+        with:
+          python-version: "3.14"
+      - name: Graphviz, Qt libraries, Samba and CIFS
+        run: |
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y graphviz xvfb libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 \
+            libfontconfig1 libdbus-1-3 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 \
+            samba cifs-utils
+      - name: A local Samba share mounted with CIFS
+        run: |
+          sudo mkdir -p /srv/r216 /mnt/r216 && sudo chmod 777 /srv/r216
+          printf '[r216]\n  path = /srv/r216\n  guest ok = yes\n  read only = no\n  force user = %s\n' "$USER" | sudo tee -a /etc/samba/smb.conf
+          sudo systemctl restart smbd || sudo service smbd restart
+          sudo mount -t cifs //127.0.0.1/r216 /mnt/r216 -o guest,uid=$(id -u),gid=$(id -g),iocharset=utf8,vers=3.0 || echo "CIFS mount failed"
+          mount | grep r216 || true
+      - name: Install (pinned) and build the .deb
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[dev,gui,freeze]"
+          python tools/build_installer.py --only deb
+          ls -l dist
+          sudo apt-get install -y ./dist/*_amd64.deb
+          which harness-design-studio harness-design-studio-gui
+      - name: Probe
+        run: |
+          unset PYTHONUTF8
+          export PYTHONIOENCODING=utf-8
+          python .github/r216/cases.py linux "$(which harness-design-studio)" "${{ steps.py.outputs.python-path }}"
