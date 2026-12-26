@@ -17,7 +17,14 @@ from typing import Any
 
 import pytest
 from PySide6.QtCore import QModelIndex, Qt
-from PySide6.QtWidgets import QLineEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QLineEdit,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 from hds.gui.check_dialog import CheckDialog
 from hds.gui.commands import DocStore
@@ -87,10 +94,14 @@ def test_a_click_into_the_tree_is_left_to_qt(qtbot: Any, told: Told) -> None:
     _form_, field, tree, _row = _form(qtbot)
     told.clear()
     tree.setFocus(Qt.FocusReason.MouseFocusReason)
-    qtbot.wait(50)
+    qtbot.waitUntil(tree.hasFocus)
+    QApplication.processEvents()  # a report would come on the next turn of the event loop
+    QApplication.processEvents()
     assert told == []
     field.setFocus(Qt.FocusReason.TabFocusReason)
-    qtbot.wait(50)
+    qtbot.waitUntil(field.hasFocus)
+    QApplication.processEvents()
+    QApplication.processEvents()
     assert told == []  # nor when the focus leaves
 
 
