@@ -240,7 +240,8 @@ def test_parts_used_names_what_was_near_when_nothing_matches(
     out, err = capsys.readouterr()
     assert code == 1 and out == ""  # no heading row without a row
     assert "4 numbers contain it (EX-DS09P-BS, EX-DS09S-BS, FS-DS09-F, FS-DS09-M)" in err
-    assert "try 'DS09*'" in err
+    assert "try '*DS09*'" in err  # it matches each of them (CHKG-11)
+    assert "Only part numbers are searched; Go to also finds descriptions." in err  # CHKG-12
     code = cli.main(["parts", "used", "NOPE", "--project", str(flatsat)])
     _out, err = capsys.readouterr()
     assert code == 1 and "no item of the harnesses of the folder holds" in err

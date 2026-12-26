@@ -177,12 +177,15 @@ class InterfaceChanges:
 
 
 # ---- reading the revision -----------------------------------------------------------------------
-def revision_views(folder: str | Path, rev: str) -> list[tuple[str, HarnessView]]:
+def revision_views(
+    folder: str | Path, rev: str, unreadable: dict[str, str] | None = None
+) -> list[tuple[str, HarnessView]]:
     """Each `.yml` file of `folder` (not of its subfolders) as it was at Git revision `rev`, by
     file name, with its sidecar of that revision; empty when the folder or its `.yml` files did
-    not exist then. A harness of the revision that cannot be read is a `ProjectError`; a folder
-    outside a repository, a missing Git or a wrong revision is a `GitError` (from
-    `hds.git_show`)."""
+    not exist then. A harness of the revision that cannot be read is a `ProjectError`, or, when
+    `unreadable` is given, goes into it (file name -> why) and the others are read (the project
+    diff, CHKG-09); a folder outside a repository, a missing Git or a wrong revision is a
+    `GitError` (from `hds.git_show`)."""
     from hds.diff import load_revision  # the reader of `diff --rev`
 
     root = Path(folder)
@@ -197,6 +200,9 @@ def revision_views(folder: str | Path, rev: str) -> list[tuple[str, HarnessView]
         try:
             view = snapshot(load_revision(rev, f"./{name}", root, root))
         except (OSError, ValueError) as exc:
+            if unreadable is not None:
+                unreadable[PurePosixPath(name).name] = " ".join(str(exc).split())
+                continue
             raise ProjectError(
                 f"{rev}:{name}: {exc} No changes were listed: the revision cannot be compared."
             ) from exc

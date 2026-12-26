@@ -14,6 +14,7 @@ from hds.block_outputs.base import (
     BLOCK_H,
     BLOCK_STYLE,
     BLOCK_W,
+    BOUNDARY_STROKE,
     DONE,
     FAINT_PALE,
     FOLD_LEGEND,
@@ -160,6 +161,7 @@ def drawing(
     subsystem: str | None = None,
     marks: ChangeMarks | None = None,
     faint: Faint | None = None,
+    boundary: str = "",
 ) -> Drawing:
     """The shapes of the drawing of the diagram, in canvas units, in drawing order: the title, the
     frames (outer first), the lines, the blocks, the line labels, the box connectors at the ends
@@ -169,7 +171,9 @@ def drawing(
     mark (R73), with a legend line under the title; None (the default) marks nothing. `faint`: a
     highlight (R140): the items whose key it does not hold are drawn faint, and a legend row
     under the title names it and says what faint means; None (the default) draws every item as
-    it is."""
+    it is. `boundary` (or the `boundary` of `faint`): the subsystem whose frame is drawn as the
+    boundary that a highlight shows (R170, CHKF-18); "" draws every frame alike."""
+    boundary = boundary or (faint.boundary if faint is not None else "")
     marked = _marked(diagram, marks)
     partners: Mapping[str, str] = {}
     if subsystem is not None:
@@ -195,7 +199,7 @@ def drawing(
     shapes: list[Shape] = []
     if diagram.title:
         shapes.append(Text(MARGIN, MARGIN + TITLE_SIZE / 2, diagram.title, TITLE_SIZE, bold=True))
-    frames, heads = _frame_shapes(diagram, boxes, dx, dy, over_lines=subsystem is not None)
+    frames, heads = _frame_shapes(diagram, boxes, dx, dy, subsystem is not None, boundary)
     shapes += frames
     shapes += _frame_marks(frames, marked)
     shapes += _line_shapes(lines, status or {}, dx, dy, diagram.types, marked)
@@ -490,11 +494,17 @@ def _moved(s: Shape, dx: float) -> Shape:
 
 
 def _frame_shapes(
-    diagram: Diagram, boxes: Mapping[str, Box], dx: float, dy: float, over_lines: bool
+    diagram: Diagram,
+    boxes: Mapping[str, Box],
+    dx: float,
+    dy: float,
+    over_lines: bool,
+    boundary: str = "",
 ) -> tuple[list[Shape], list[Shape]]:
     """The subsystem frames (outer first) with their names, and the names to draw after the
     lines: with `over_lines` (a subsystem view) each name gets the fill of its frame as its back
-    and goes over the lines that enter the frame; else it is drawn with its frame."""
+    and goes over the lines that enter the frame; else it is drawn with its frame. The frame of
+    `boundary` gets `BOUNDARY_STROKE` and its name that colour (CHKF-18)."""
     frames: list[Shape] = []
     heads: list[Shape] = []
     for depth, item in diagram.walk():
@@ -503,12 +513,15 @@ def _frame_shapes(
             x0, y0 = b.x + dx, b.y + dy
             key = item_key("subsystem", item.name)
             fill = FRAME_FILLS[depth % 2]
-            frames.append(Rect(x0, y0, b.width, b.height, fill, FRAME_STROKE, 1.0, 8.0, key))
+            stroke, width, ink = FRAME_STROKE, 1.0, MUTED
+            if item.name == boundary:
+                (stroke, width), ink = BOUNDARY_STROKE, BOUNDARY_STROKE[0]
+            frames.append(Rect(x0, y0, b.width, b.height, fill, stroke, width, 8.0, key))
             x, y = x0 + FRAME_PAD / 1.5, y0 + FRAME_HEAD / 2
             if over_lines:
-                heads.append(Text(x, y, item.name, FRAME_SIZE, MUTED, True, back=fill, key=key))
+                heads.append(Text(x, y, item.name, FRAME_SIZE, ink, True, back=fill, key=key))
             else:
-                frames.append(Text(x, y, item.name, FRAME_SIZE, MUTED, True, key=key))
+                frames.append(Text(x, y, item.name, FRAME_SIZE, ink, True, key=key))
     return frames, heads
 
 

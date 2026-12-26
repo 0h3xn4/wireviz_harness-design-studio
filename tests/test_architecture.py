@@ -695,7 +695,7 @@ def test_the_command_line_keeps_its_commands_and_names() -> None:
         "parts": "parts",
         "import-tool": "import",
         "blocks": "blocks",
-        "rename-connector": "blocks",
+        "rename-connector": "signal",
         "rename-signal": "signal",
         "types": "types",
         "standard": "types",

@@ -92,14 +92,14 @@ from collections.abc import Sequence
 
 import hds
 from hds.cli.base import BARE_LENGTHS, FAIL, OK, PROG, USAGE, UsageError, _err, _input
-from hds.cli.blocks_commands import add_blocks_parser, add_rename_connector_parser
+from hds.cli.blocks_commands import add_blocks_parser
 from hds.cli.changes_commands import add_changes_parser
 from hds.cli.config_commands import add_config_parsers
 from hds.cli.harness_commands import add_compare_parsers, add_harness_parsers
 from hds.cli.import_commands import add_import_tool_parser
 from hds.cli.library_commands import add_library_parser
 from hds.cli.parts_commands import add_parts_parser
-from hds.cli.signal_commands import add_rename_signal_parser
+from hds.cli.signal_commands import add_rename_connector_parser, add_rename_signal_parser
 from hds.cli.types_commands import add_standard_parser, add_types_parser
 from hds.cli.wires_commands import add_wires_parser
 from hds.export import DEFAULT_FORMATS, RENDER_FORMATS, render_files, use_local_dot, wireviz_problem

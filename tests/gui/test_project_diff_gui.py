@@ -77,7 +77,7 @@ def test_the_window_lists_the_changes_and_exports_them(window: MainWindow, tmp_p
     assert _plain(dialog.outcome.text()).startswith(
         "Since v1: 0 added, 0 removed, 0 renamed, 1 changed, 1 unchanged."
     )
-    assert "Changed without a new change register row: W001.yml" in _plain(dialog.outcome.text())
+    assert "Without a new change register row: W001.yml" in _plain(dialog.outcome.text())
     listed = dialog.summary.toPlainText()
     assert dialog.summary.isVisible() and "changed: W001.yml" in listed
     assert "subtype: male -> female" in listed

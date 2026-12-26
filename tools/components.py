@@ -157,6 +157,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("project diff", ("hds.project_diff",)),
     # the harnesses of a project against its planned block diagram: reads the interfaces
     ("diagram", ("hds.block_verify",)),
+    # the links across the boundary of a subsystem (R170): the diagram and, for Built by, the
+    # check of the harnesses above; the highlight and the report read it
+    ("boundary", ("hds.block_boundary",)),
     # the items that a highlight keeps as they are (R57): the System tab and the picture of a
     # highlight (R140); the links not built yet come from the check of the harnesses above
     ("highlight", ("hds.block_highlight",)),
@@ -324,6 +327,11 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram, the harnesses of its project folder (`HarnessView`)",
         "Per planned interface and model: done, open or problem; findings (text, JSON)",
     ),
+    "hds.block_boundary": (
+        "The block diagram, a subsystem, the harnesses of its folder checked against the diagram",
+        "The links with one block inside the subsystem and one outside, with who builds them "
+        "(the ICD between the teams, R170): text, `.csv`, `.ods`, JSON",
+    ),
     "hds.block_highlight": (
         "The block diagram, a highlight (`blocks export --highlight WHAT` or the Highlight "
         "menu), the harnesses checked against the diagram",
@@ -447,8 +455,8 @@ IO: dict[str, tuple[str, str]] = {
         "parts list",
     ),
     "hds.cli.signal_commands": (
-        "A project folder, a signal name and its new name",
-        "rename-signal: the places per harness; the changed harnesses written as one step",
+        "A project folder, a signal name and its new name; a harness and a connector name",
+        "rename-signal, rename-connector: the places first; the changed files written",
     ),
     "hds.cli.parts_commands": (
         "A project folder, a part number and the one that replaces it",
@@ -464,8 +472,7 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.cli.blocks_commands": (
         "The block diagram of a project folder, its harnesses",
-        "blocks check, list, export, verify, diff, rename, import-list, new-harness; "
-        "rename-connector",
+        "blocks check, list, export, verify, diff, rename, import-list, new-harness",
     ),
     "hds.cli.types_commands": (
         "config/types.json, the standards folder",
