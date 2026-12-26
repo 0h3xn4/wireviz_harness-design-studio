@@ -1,4 +1,4 @@
-# W12 (R184): Edit > Rename signal… (R179): fields, Enter lists, Tab walk, Rename, what is said.
+# W12 (R184, re-run for PR 822): Edit > Rename signal… (R179): fields, Enter lists, Tab walk, Rename, what is said.
 from common_win import *
 proj = scratch("w12")
 app, w = window()
@@ -15,6 +15,8 @@ def script():
     w.activateWindow(); key("ctrl+2"); yield 800
     QTimer.singleShot(0, act(w, "Rename signal…").trigger); yield 2500; focus("rename open")
     yield ck("w12-00-open")
+    key("shift+Tab"); yield 900; focus("open shift+Tab (folder line?)")
+    key("Tab"); yield 900; focus("back to Old")
     typ("GND"); yield 1200; key("Tab"); yield 1000; focus("Tab to new")
     typ("SIG_GND"); yield 1200
     key("Return"); yield 4000; focus("after Enter (List places)")
