@@ -180,24 +180,49 @@ def test_finish_takes_the_plan_that_the_worker_reads(
 def test_one_worker_at_a_time_does_its_python_work(
     folder: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """R-PERF-51: while the worker reads a plan, the count of the values to fill in waits for it
-    (two workers at once took Python from the window thread twice as often); both end."""
+    """R-PERF-51: the reading of a plan and the count of the values to fill in never run at the
+    same time in their workers (two workers at once took Python from the window thread twice as
+    often): while a plan is held in its worker, no count goes on; both end."""
     monkeypatch.setattr(pr, "IN_WINDOW", 0)
     held = Held(monkeypatch)
-    counted: list[str] = []
-    real_count = fc.count_values
+    running: list[str] = []
+    overlaps: list[list[str]] = []
+    real_plan, real_count = held.real, fc.count_values
+
+    def plan(view: Any, folder: Any, config: Any = None) -> Any:
+        running.append("plan")
+        overlaps.append(list(running))
+        try:
+            held.calls.append((view.name, threading.current_thread()))
+            held.started.set()
+            held.gate.wait(GATE_S)
+            return real_plan(view, folder, config)
+        finally:
+            running.remove("plan")
 
     def count(view: Any) -> int:
-        counted.append(view.name)
-        return int(real_count(view))
+        running.append("count")
+        overlaps.append(list(running))
+        try:
+            return int(real_count(view))
+        finally:
+            running.remove("count")
 
+    monkeypatch.setattr(pr, "plan_results", plan)
     monkeypatch.setattr(fc, "count_values", count)
     editor = _open(folder, qtbot)
     assert held.started.wait(5)
     for _ in range(20):
         QApplication.processEvents()
         threading.Event().wait(0.01)
-    assert counted == []  # the count waits for the plan in the worker
+    assert running == ["plan"]  # the count waits for the plan in the worker
     held.gate.set()
     _read(editor, qtbot)
-    qtbot.waitUntil(lambda: len(counted) == 3, timeout=20000)
+    qtbot.waitUntil(
+        lambda: (
+            "values to fill in" in editor.counts.text() and "counting" not in editor.counts.text()
+        ),
+        timeout=20000,
+    )
+    assert all(len(now) == 1 for now in overlaps), overlaps
+    assert overlaps.count(["plan"]) == 3 and overlaps.count(["count"]) == 3
