@@ -580,8 +580,12 @@ def test_the_workbench_opens_edits_and_redraws_20000_wires(
 # per harness (31 s -> 14 s in a container), the System tab read all harnesses again after one was
 # saved, and the test results parsed the whole plan for its Test sheet (20 s -> 3 s, 150 plans).
 # LAG-02 (speed audit R220) added opening a harness of the project: it redrew the whole System
-# tab twice (5.6 s in a container, 6.7-10.5 s on Windows); its baseline is the local time in a
-# container, about that of the usual runner, until the first CI job `performance` with it.
+# tab twice (5.6 s in a container, 6.7-10.5 s on Windows); its baseline is its time in the first
+# CI job `performance` with it (PR 857, 0.48 s on a runner that took 1.29 times the fixed work of
+# the usual runner), divided by 1.29. LAG-01 added moving a block and changing a field of a block
+# on the System tab: each drew the whole diagram in 3.7 s (in a container; 3.2-5.5 s on Windows),
+# now about 0.3 s; their baselines are the local times in a container, about those of the usual
+# runner, until the first CI job `performance` with them.
 PROJECT_BASELINE = {
     "drc --project": 17.0,
     "test results": 3.1,
@@ -591,7 +595,9 @@ PROJECT_BASELINE = {
     "System tab": 13.2,
     "System tab again": 2.6,
     "find": 0.01,
-    "open a harness": 0.6,
+    "open a harness": 0.37,
+    "move a block": 0.3,
+    "change a field": 0.3,
 }
 PROJECT_LIMITS = {
     "drc --project": 34.0,
@@ -602,7 +608,9 @@ PROJECT_LIMITS = {
     "System tab": 27.0,
     "System tab again": 5.2,
     "find": 1.0,
-    "open a harness": 1.3,
+    "open a harness": 1.0,
+    "move a block": 1.0,
+    "change a field": 1.0,
 }
 PROJECT_TITLE = "R55: a project of 80 blocks and 150 harnesses"
 
@@ -748,7 +756,8 @@ def test_the_project_commands_of_150_harnesses(big_project: Path) -> None:
 def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: Any) -> None:
     """R-PERF-07: the System tab shows the status of all links of the big project, shows it
     again after one harness was saved, and finds links by a part of a name. R-PERF-43: a
-    harness of the project opens without a redraw of the System tab (LAG-02)."""
+    harness of the project opens without a redraw of the System tab (LAG-02). R-PERF-44: a
+    block moves and a field of a block changes in well under a second (LAG-01)."""
 
     def run(step: Callable[[], T]) -> Callable[[], T]:
         def go() -> T:
@@ -778,6 +787,25 @@ def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: A
         "open a harness", run(lambda: window.open_file(big_project / "H120.yml")), "H120"
     )
     assert editor.open_harness == "H120.yml" and editor.status["IF-110"].highlight
+    # LAG-01: a change on the System tab draws the diagram again with the places kept around
+    # the blocks that did not move, and without verifying the harnesses again for a move
+    name = editor.diagram.blocks[40].name
+    box = editor.diagram.blocks[40].box
+    editor.canvas.select([f"block:{name}"])
+    qapp.processEvents()
+    timed_project("move a block", run(lambda: editor.canvas.move_selection(40, 20)), name)
+    moved = editor.diagram.block(name)
+    assert box is not None and moved is not None and moved.box is not None
+    assert (moved.box.x, moved.box.y) == (box.x + 40, box.y + 20)
+    notes = editor.properties.block_notes
+
+    def change_notes() -> None:
+        notes.setText("checked in the big project")
+        notes.editingFinished.emit()
+
+    timed_project("change a field", run(change_notes), name)
+    changed = editor.diagram.block(name)
+    assert changed is not None and changed.notes == "checked in the big project"
 
 
 # ---- the project steps since 6.37.0 (roadmap R190) -------------------------------------------
@@ -1378,6 +1406,45 @@ def test_the_preview_of_a_harness_with_pictures_keeps_the_window_answering(
         PICTURE_TITLE,
     )
     assert hold < allowed, f"the window was held {hold:.2f} s (runs {runs}); limit {allowed:.1f} s"
+
+
+# ---- an edit of a harness of a big project --------------------------------------------------
+# The inspector shows the interfaces the harness implements after each edit; it read and parsed
+# the block diagram of the project twice each time (80 blocks: 25-35 ms of each edit, more with
+# an antivirus that looks at each opened file). Now the diagram is read again only when it changed.
+EDIT_BASELINE = {"harness edit": 0.0015}
+EDIT_LIMITS = {"harness edit": 0.01}
+EDIT_TITLE = "An edit of a harness of the big project (80 blocks)"
+
+
+def test_the_edit_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(EDIT_LIMITS) == set(EDIT_BASELINE)
+    for step, limit in EDIT_LIMITS.items():
+        assert EDIT_BASELINE[step] < limit <= max(2.2 * EDIT_BASELINE[step], 1.0), step
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_an_edit_of_a_harness_of_the_big_project(window: Any, big_project: Path) -> None:
+    """R-PERF-54: an edit of a harness of the big project (a wire colour) takes the window
+    thread a few ms: the block diagram is not read again for the inspector."""
+    path = sorted(big_project.glob("*.yml"))[0]
+    assert window.open_file(path)
+    window.store.select([])
+    cable = next(iter(window.store.doc.data["cables"]))
+    times = []
+    for colour in ("VT", "RD", "BU", "GN"):
+        start = time.perf_counter()
+        window.store.apply("colour", lambda d, c=colour: d.set_wire(cable, 1, colour=c))
+        times.append(time.perf_counter() - start)
+    window.store.undo_stack.setClean()
+    best = min(times[1:])  # the first edit reads the diagram once
+    allowed = EDIT_LIMITS["harness edit"] * runner().allowance
+    shown = ", ".join(f"{t * 1000:.0f}" for t in times)
+    print(f"harness edit: {best * 1000:.1f} ms (runs {shown}) (limit {allowed * 1000:.0f} ms)")
+    _summary(f"| harness edit | {best:.3f} (runs {shown} ms) | {allowed:.3f} |", EDIT_TITLE)
+    assert best < allowed, f"an edit took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"
 
 
 # LAG-07: the Preview of a big harness (1,200 wires, an SVG of some MB). Each paint of the

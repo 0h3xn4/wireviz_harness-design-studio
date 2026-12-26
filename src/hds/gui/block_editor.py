@@ -87,6 +87,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.block_outputs import item_key
+from hds.block_verify import VerifyCache
 from hds.blocks import Diagram, blocks_path
 from hds.connection_list import ViewCache
 from hds.device_pins import ProjectPinsCache
@@ -151,6 +152,7 @@ class BlockEditor(EditorActions):
         self._view_cache = ViewCache()  # a harness is read again only when it changed (R55)
         self._plans = None
         self.verification = None
+        self._verify = VerifyCache()  # compared again only when more than places changed
         self.status = None
         self._free = FreePinsCache()  # the free pins of the box connectors (R154)
         self._pins = ProjectPinsCache()  # the pins of every device (R155)

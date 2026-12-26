@@ -187,6 +187,47 @@ def test_the_inspector_shows_and_edits_implements(window: MainWindow, project: P
     assert blocks.canvas.selected == ["interface:IF-3"]  # IF-9 is not in the diagram
 
 
+def test_an_edit_of_the_harness_reads_the_block_diagram_only_when_it_changed(
+    window: MainWindow, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-54: the inspector shows the interfaces of `harness.implements` on each edit of
+    the harness; the block diagram file is read again only when it changed (each edit read and
+    parsed it twice: 25-35 ms for a diagram of 80 blocks, more with an antivirus)."""
+    import os
+
+    from hds.gui import project_commands
+
+    reads: list[Path] = []
+    real = project_commands.load_blocks
+
+    def counted(path: Path, *args: object, **kwargs: object) -> object:
+        reads.append(Path(path))
+        return real(path, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(project_commands, "load_blocks", counted)
+    assert window.open_file(project / "W003.yml")
+    window.store.select([])
+    QApplication.processEvents()
+    ins = window.inspector
+    assert ins.implements_lines().startswith("IF-3: OBC ↔ Payload")
+    reads.clear()
+    for text in ("IF-3", "IF-3, IF-4", "IF-4"):
+        assert ins.set_value("harness_implements", text)
+        QApplication.processEvents()
+    assert reads == []  # the file did not change
+    assert ins.implements_lines() == "IF-4: Payload ↔ PCDU, 28V power"
+    path = project / FILE_NAME
+    text = path.read_text(encoding="utf-8")
+    assert "28V power" in text
+    path.write_text(text.replace("28V power", "28V main power"), encoding="utf-8")
+    later = path.stat().st_mtime_ns + 1_000_000_000  # a new time, also on a coarse file system
+    os.utime(path, ns=(later, later))
+    assert ins.implements_lines() == "IF-4: Payload ↔ PCDU, 28V main power"
+    assert len(reads) == 1
+    path.unlink()
+    assert "has no block diagram" in ins.implements_lines()
+
+
 def test_the_inspector_without_a_diagram(window: MainWindow, project: Path) -> None:
     (project / FILE_NAME).unlink()
     assert window.open_file(project / "W003.yml")
