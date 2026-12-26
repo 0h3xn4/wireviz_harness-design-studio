@@ -228,3 +228,30 @@ def test_the_project_export_button_is_read_with_its_count(window: MainWindow) ->
     dialog = window.show_export_project()
     dialog._timer.stop()
     assert dialog.export_button.accessibleName() == a11y._plain(dialog.export_button.text())
+
+
+def test_a_closed_export_names_the_step_it_did_not_do(
+    window: MainWindow, w101: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """NVDA re-check of A11Y-110 (Windows): closed while it ran, an export whose drawing was
+    stopped said only "Export: some steps failed."; the person had to open the window again to
+    learn that Graphviz was stopped and Try again helps. The line names the first step."""
+    step = "diagram and BOM: W101.yml: Graphviz dot did not finish in 8 s and was stopped."
+    gate = threading.Event()
+
+    def failed(yml: Path, folder: Path, **_kwargs: object) -> ExportResult:
+        assert gate.wait(20)
+        return ExportResult(folder, yml.stem, failed=[step, "harness plan: W101.ods"])
+
+    monkeypatch.setattr(export_dialog, "export_harness", failed)
+    monkeypatch.setattr(export_dialog.ExportDialog, "_open_errors", lambda _self: 0)
+    said: list[str] = []
+    window.store.message.connect(said.append)
+    assert window.open_file(w101)
+    dialog = window.show_export()
+    dialog.folder.edit.setText(str(tmp_path / "out"))
+    assert dialog.export() is None
+    dialog.close()
+    gate.set()
+    dialog.wait()
+    assert said[-1] == f"{S.EXPORT_SOME_FAILED} {S.EXPORT_NOT_DONE.format(step=step)}", said
