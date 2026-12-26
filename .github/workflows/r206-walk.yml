@@ -1,0 +1,87 @@
+name: r206-walk
+
+# THROWAWAY (R206, PR 838): builds the Windows setup of this branch (as 6.38.0, in the runner
+# only) and repeats the R201 walks over the published 6.37.0 that the fixes are about. Removed
+# again by the next commit; never on master. Nothing is published.
+on:
+  push:
+    branches: [claude/project-thread-v363xf]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r206-walk
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Graphviz and Inno Setup 6
+        shell: pwsh
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[dev,gui,freeze]"
+      - name: Build the setup as 6.38.0 (in the runner only)
+        shell: bash
+        run: |
+          sed -i 's/^__version__ = ".*"/__version__ = "6.38.0"/' src/hds/__init__.py
+          grep __version__ src/hds/__init__.py
+          python tools/build_installer.py
+          ls -l dist
+      - uses: actions/upload-artifact@v6
+        with:
+          name: new-setup
+          path: dist/*-windows-x86_64-setup.exe
+          retention-days: 1
+
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, scenario: mix }
+          - { os: windows-2022, scenario: mixrev }
+          - { os: windows-2022, scenario: machine }
+          - { os: windows-2022, scenario: user }
+          - { os: windows-2022, scenario: dirty }
+          - { os: windows-2025, scenario: dirtywizard }
+          - { os: windows-2025, scenario: wizardnew }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: The published 6.37.0 setup
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v6.37.0 --repo "$GITHUB_REPOSITORY" -D old \
+            -p 'harness-design-studio-6.37.0-windows-x86_64-setup.exe' -p SHA256SUMS
+          cd old && grep -E 'setup.exe' SHA256SUMS | sha256sum -c
+      - uses: actions/download-artifact@v7
+        with:
+          name: new-setup
+          path: new
+      - name: Walk ${{ matrix.scenario }}
+        shell: powershell
+        run: .\.github\r201\win.ps1 -Scenario ${{ matrix.scenario }} -Old "$PWD\old" -New "$PWD\new" -Src "$PWD"
