@@ -153,9 +153,10 @@ def test_only_a_render_by_a_name_that_dot_cannot_read_is_piped(
 ) -> None:
     monkeypatch.setattr(dot_names, "codepage", lambda: "cp1252")
     (tmp_path / "Č.tmp").write_text("digraph { a -> b }", encoding="utf-8")
-    piped = dot_names.PipedRender(["/gv/dot", "-Kdot", "-Tpng", "-O", "Č.tmp"], tmp_path)
-    assert piped.piped and piped.cmd == ["/gv/dot", "-Kdot", "-Tpng"]
-    assert piped.input == b"digraph { a -> b }" and piped.cwd == "/gv"
+    dot = str(tmp_path / "gv" / "dot")  # a full path on every system
+    piped = dot_names.PipedRender([dot, "-Kdot", "-Tpng", "-O", "Č.tmp"], tmp_path)
+    assert piped.piped and piped.cmd == [dot, "-Kdot", "-Tpng"]
+    assert piped.input == b"digraph { a -> b }" and piped.cwd == str(tmp_path / "gv")
     assert piped.outfile == tmp_path / "Č.tmp.png"
     done = subprocess.CompletedProcess([], 0, b"PNG", b"Warning: <stdin>: font")
     piped.done(done)
