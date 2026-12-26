@@ -106,10 +106,11 @@ def test_rename_a_signal_by_keys_as_the_se_day_says(window: MainWindow, copy: Pa
 
 
 def test_list_the_project_changes_by_keys_as_the_se_day_says(
-    window: MainWindow, copy: Path, tmp_path: Path
+    window: MainWindow, copy: Path, tmp_path: Path, qtbot: object
 ) -> None:
     """se_project: Alt+F, Changes in the project since…; Tab to Since, which holds the newest
-    tag; Enter lists; the outcome names the changed harnesses without a new change register row;
+    tag; Enter lists (in the background since PERF-02: the window says so, then the list comes);
+    the outcome names the changed harnesses without a new change register row;
     Tab reaches Export…, which writes the list."""
     for name in ("W202", "W203"):
         path = copy / f"{name}.yml"
@@ -128,6 +129,7 @@ def test_list_the_project_changes_by_keys_as_the_se_day_says(
     line = dialog.rev.lineEdit()
     assert line is not None
     QTest.keyClick(line, Qt.Key.Key_Return)  # List changes
+    qtbot.waitUntil(lambda: not dialog.busy, timeout=30000)  # type: ignore[attr-defined]
     outcome = dialog.outcome.text().replace("\u200b", "")
     assert "2 changed, 12 unchanged" in outcome
     assert "Without a new change register row: W202.yml, W203.yml" in outcome
