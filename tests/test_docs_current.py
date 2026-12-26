@@ -29,6 +29,22 @@ the Quick start name the free pins, Pins of a device, the harness kind highlight
 still to fill in, Part B has `--to-fill-in`, and the status table says what its `outputs:` line
 names.
 
+The docs pass of R167 to R171 (roadmap R176, R-DOC-80 to R-DOC-85): four new pictures (the note on
+words that YAML reads as something else, the Retest list, Go to with a signal, the boundary
+highlight) and the Pins of OBC window with its Export… button stand in the part of their feature;
+the README and the Quick start name the features by the words of the Workbench; Part B has the
+retest list of one harness, the signal search and the pins of a device; Part C agrees the
+interfaces across a subsystem boundary; the block diagram format names Export… of the Pins window,
+the boundary sheets and the signal and part rows of Go to; the command line reference names the
+column order of the two box-pin lists as the code writes them.
+
+The docs pass of R179 to R182 (roadmap R186, R-DOC-86 to R-DOC-91): three new pictures (Rename
+signal, Changes in the project since…, Go to with part rows) stand in the part of their feature;
+the README and the Quick start name signal rename, project retest, project changes and part search;
+Part A names the part rows of Go to, Find where a part is used and the renamed tests; Part B has
+the project retest and `parts used`; Part C has `rename-signal` and `diff --project`; and the
+menu entries named are those of the Workbench.
+
 The Windows text size (roadmap R123, R-A11Y-21): Qt 6.12 does not pass it on, so Getting started
 sends a Windows user who wants larger text to the display scaling."""
 
@@ -478,3 +494,194 @@ def test_the_block_diagram_format_names_the_free_pins_and_the_pins_of_a_device()
     pins = next(x for x in rows if x.startswith("| See where every pin of a unit goes"))
     assert f"**{S.BLK_DEVICE_PINS_BUTTON.format(device='OBC')}**" in pins
     assert f"**Diagram > Port > {S.BLK_ACTIONS['device_pins'][0]}**" in pins
+
+
+def _part(text: str, start: str, end: str | None) -> str:
+    """The text of Getting started from the heading `start` up to the heading `end` (by index:
+    `_section` stops at a `# comment` line inside a YAML block of Part B)."""
+    rest = text[text.index(start) :]
+    return rest[: rest.index(end)] if end else rest
+
+
+def _menu(menu: str, key: str) -> str:
+    return f"**{menu} > {S.ACTIONS[key][0]}**"
+
+
+def test_the_pictures_of_r176_stand_in_the_part_of_their_feature() -> None:
+    text = _text(GETTING_STARTED)
+    part_a = _part(text, "## Part A: the Workbench", "## Part B: the command line")
+    part_c = _part(text, "## Part C: the block diagram, for systems engineers", "## Part D:")
+    want = {
+        ("Words that YAML reads as something else", "yaml-words.png"): (
+            S.QUOTE_THEM.replace("&", ""),
+            S.NOT_NOW,
+            "NO",
+        ),
+        ("Export", "retest-list.png"): (S.RETEST_WRITE, "new", "changed", "gone"),
+        ("Go to a harness, block or requirement", "go-to-signal.png"): ("+28V", "signal rows"),
+    }
+    for (heading, picture), words in want.items():
+        alts = {Path(t).name: a for a, t in IMAGE.findall(_section(part_a, heading))}
+        assert picture in alts, (heading, picture)
+        for word in words:
+            assert word in alts[picture], (picture, word)
+    alts = {
+        Path(t).name: a
+        for a, t in IMAGE.findall(_section(part_c, "Agree the interfaces with another team"))
+    }
+    assert "Across the boundary of Payload" in alts["system-boundary.png"]
+    assert "2 of 16 links" in alts["system-boundary.png"]
+    pins = {Path(t).name: a for a, t in IMAGE.findall(text)}["device-pins.png"]
+    assert "Export…" in pins
+
+
+def test_the_readme_and_the_quick_start_name_the_features_of_r167_to_r171() -> None:
+    section = _section(_text(ROOT / "README.md"), "What you can do")
+    for words in (
+        "**Quote them**",
+        "`yaml-reads-as`",
+        _menu("File", "retest"),
+        "`plan --retest`",
+        "`wires --project --signal '+28V*'`",
+        "**Highlight > Across the boundary of…**",
+        "`blocks list --boundary Payload`",
+        "`wires --project --device OBC --export OBC-pins.ods`",
+    ):
+        assert words in section, words
+    for anchor in (
+        "GETTING_STARTED.md#words-that-yaml-reads-as-something-else",
+        "CLI.md#the-tests-to-repeat-after-a-change",
+        "CLI.md#a-signal-in-every-harness",
+        "BLOCKS_FORMAT.md#interfaces-across-a-subsystem-boundary",
+    ):
+        assert anchor in section, anchor
+    text = _text(DOCS / "QUICK_START.md")
+    assert "**Highlight > Across the boundary of…**" in _section(text, "Plan the system")
+    assert _menu("File", "retest") in _section(text, "Build a harness")
+
+
+def test_getting_started_has_the_command_lines_of_r168_to_r171() -> None:
+    text = _text(GETTING_STARTED)
+    part_b = _part(text, "## Part B: the command line", "## Part C:")
+    retest = _part(part_b, "### List the tests to repeat after a change", "\n### ")
+    assert "plan demo.yml --retest" in retest
+    assert "CLI.md#the-tests-to-repeat-after-a-change" in retest
+    signal = _part(part_b, "### Find a signal in every harness", "\n### ")
+    assert "--signal '+28V*'" in signal and "CLI.md#a-signal-in-every-harness" in signal
+    device = _part(part_b, "### List the pins of a device", "\n### ")
+    assert "--device PCDU --export PCDU-pins.ods" in device and "**Export…**" in device
+    part_c = _part(text, "## Part C:", "## Part D:")
+    boundary = _section(part_c, "Agree the interfaces with another team")
+    for words in (
+        "**Diagram > Highlight > Across the boundary of…**",
+        "blocks list harnesses --boundary Payload --export payload-icd.ods",
+        "*Boundary Payload*",
+    ):
+        assert words in boundary, words
+
+
+def test_the_block_diagram_format_names_the_pins_export_boundary_sheets_and_go_to_rows() -> None:
+    text = _text(DOCS / "BLOCKS_FORMAT.md")
+    rows = text.splitlines()
+    pins = next(x for x in rows if x.startswith("| See where every pin of a unit goes"))
+    assert "**Export…**" in pins and "--device OBC --export" in pins
+    share = next(x for x in rows if x.startswith("| Share |"))
+    assert "*Boundary NAME*" in share
+    go_to = next(x for x in rows if x.startswith("**Edit > Go to…** (`Ctrl+P`) finds across"))
+    assert "`+28V`" in go_to and "`EX-DS09S-BS`" in go_to
+
+
+def test_the_cli_names_the_column_order_of_the_two_box_pin_lists() -> None:
+    from hds.connection_list import COLUMNS
+    from hds.device_pins import EXPORT_COLUMNS
+
+    section = _section(_text(DOCS / "CLI.md"), "The pins of a device")
+    para = next(x for x in section.splitlines() if x.startswith("**Two box-pin lists"))
+    assert ", ".join(f"`{c}`" for c in COLUMNS) in para
+    assert ", ".join(f"`{c}`" for c in EXPORT_COLUMNS) in para
+
+
+def test_the_pictures_of_r186_stand_in_the_part_of_their_feature() -> None:
+    text = _text(GETTING_STARTED)
+    part_a = _part(text, "## Part A: the Workbench", "## Part B: the command line")
+    part_c = _part(text, "## Part C: the block diagram, for systems engineers", "## Part D:")
+    want = [
+        (
+            part_a,
+            "Give the pins their signals",
+            "rename-signal.png",
+            (S.ACTIONS["rename_signal"][0].rstrip("…"), S.SIGREN_LIST, S.SIGREN_GO, "+28V_BAT"),
+        ),
+        (
+            part_a,
+            "Go to a harness, block or requirement",
+            "go-to-part.png",
+            ("EX-DS09*", "part rows"),
+        ),
+        (
+            part_c,
+            "See what changed since a baseline",
+            "project-changes.png",
+            (S.ACTIONS["project_diff"][0], S.PDIFF_LIST, S.PDIFF_EXPORT, "change register"),
+        ),
+    ]
+    for part, heading, picture, words in want:
+        alts = {Path(t).name: a for a, t in IMAGE.findall(_section(part, heading))}
+        assert picture in alts, (heading, picture)
+        for word in words:
+            assert word in alts[picture], (picture, word)
+
+
+def test_the_readme_and_the_quick_start_name_the_features_of_r179_to_r182() -> None:
+    section = _section(_text(ROOT / "README.md"), "What you can do")
+    for words in (
+        _menu("Edit", "rename_signal"),
+        "`rename-signal`",
+        "`plan --retest --project`",
+        "*Retest*",
+        _menu("File", "project_diff"),
+        "`diff --project --rev`",
+        "`parts used`",
+    ):
+        assert words in section, words
+    for anchor in (
+        "CLI.md#harness-design-studio-rename-signal",
+        "CLI.md#the-tests-to-repeat-in-the-whole-project",
+        "CLI.md#what-changed-in-the-project-since-a-revision",
+        "CLI.md#where-a-part-is-used",
+    ):
+        assert anchor in section, anchor
+    text = _text(DOCS / "QUICK_START.md")
+    plan = _section(text, "Plan the system")
+    assert _menu("Edit", "rename_signal") in plan and _menu("File", "project_diff") in plan
+    assert "`EX-DS09S-BS`" in _section(text, "Build a harness")
+
+
+def test_part_a_names_the_part_rows_and_the_renamed_tests() -> None:
+    text = _text(GETTING_STARTED)
+    part_a = _part(text, "## Part A: the Workbench", "## Part B: the command line")
+    go_to = _section(part_a, "Go to a harness, block or requirement")
+    assert "**Parts.**" in go_to and "**Signals.**" in go_to
+    assert "#find-where-a-part-is-used" in go_to
+    part = _section(part_a, "Find where a part is used")
+    assert "parts used EX-DS09S-BS --project harnesses" in part
+    assert "#list-the-items-that-use-a-part" in part
+    export = _section(part_a, "Export")
+    assert "*renamed*" in export and "#list-the-tests-to-repeat-in-the-project" in export
+
+
+def test_getting_started_has_the_command_lines_of_r179_to_r182() -> None:
+    text = _text(GETTING_STARTED)
+    part_b = _part(text, "## Part B: the command line", "## Part C:")
+    project = _part(part_b, "### List the tests to repeat in the project", "\n### ")
+    assert "plan --retest --project harnesses --write" in project
+    parts = _part(part_b, "### List the items that use a part", "\n### ")
+    assert "parts used EX-DS09S-BS --project harnesses" in parts
+    part_c = _part(text, "## Part C:", "## Part D:")
+    rename = _section(part_c, "Rename a signal of the project")
+    assert "rename-signal +BAT +28V_BAT --project harnesses --dry-run" in rename
+    assert _menu("Edit", "rename_signal") in rename
+    changes = _section(part_c, "See what changed since a baseline")
+    assert "diff --project harnesses --rev v2 --export changes-since-v2.ods" in changes
+    assert _menu("File", "project_diff") in changes
+    assert "*Without a new change register row*" in changes

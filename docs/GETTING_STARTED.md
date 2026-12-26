@@ -35,7 +35,7 @@ The window has these parts:
 - The toolbar: the file name, **Undo** and **Redo** (icons only), **Check**, **Export**, **Add connector**, **Add splice**, **Solder joint**, **Wire**, **Connect pins** and **Block diagram**. On the **System** tab it keeps only **Undo**, **Redo** and **Check**, which act on the block diagram there; the diagram has its own toolbar under the tabs. Hold the pointer on the file name to see its full path. The window title names the file and its last two folders, for example *bench.yml (projB/rev_B)*, so that two files of the same name do not look the same. In a narrow window, the toolbar drops the texts of the less used buttons first and keeps their icons.
 - Five tabs: **System** (the block diagram of the project, see [Part C](#part-c-the-block-diagram-for-systems-engineers)), **Harness** (the canvas), **Wires** (one row for each wire), **Pin matrix** (the review table of the pins) and **Preview** (the WireViz diagram). The Workbench starts on the Harness tab.
 - The **Inspector** on the right. It shows the values of the selected item. When nothing is selected, it shows the fields **Harness label**, **Harness kind**, **Implements** (the interfaces of the block diagram that the harness builds, with **Show in block diagram**) and **Harness requirements**, and the WireViz metadata of the harness. On the System tab, the **Properties** of the block diagram take its place.
-- The menus **File**, **Edit**, **Insert**, **View**, **Design**, **Diagram** and **Help**. **Diagram** is there only while the System tab holds a project (before its diagram exists, with **Create diagram**), so the start card of an empty window has six menus. **Edit** changes what is there (Undo, Cut, Copy, Paste, Delete, Find, Go to). **Undo** and **Redo** select again what they change, for example the parts that come back after a delete, and scroll to them when they are out of view. **Redo** is `Ctrl+Shift+Z` or `Ctrl+Y`, on Linux and on Windows. `Ctrl+Z` and `Ctrl+Shift+Z` (`Ctrl+Y`) also work in the windows that add to the harness: **Devices**, **Library**, **Add connector**, **Connect pins**, **Connect**, **Solder joint** and **Change register**. **Insert** adds parts and wires (connectors, splices, solder joints, the library, the devices, wires, grouping into cables). **View** shows each tab (**System** `Ctrl+1`, **Harness** `Ctrl+2`, **Wires** `Ctrl+3`, **Pin matrix** `Ctrl+4`, **Preview** `Ctrl+5`, with the keyboard focus in it, so the next key acts there) and zooms. **File** also shows the block diagram of the project (**Block diagram…**), exports every harness of the project that is not current (**Export project…**) and writes the project report (**Project report…**). **File > New…** while the System tab shows a project makes the new harness in that project: its config and library, and Save starts in its folder. **Design** holds the rule check, the check against an ICD, the config folder, the types of the project, the team standards, the requirements, the parts of the project and the change register of the harness (**Change register…**, see [Record what changed](#record-what-changed)). **Diagram** holds the actions of the block diagram on the System tab (see [Part C](#draw-the-diagram)). **Edit > Go to…** (`Ctrl+P`) jumps to a harness, block, link, subsystem, connector of a harness (by its name or what it plugs into: `PCDU J2`) or requirement ID of the project by a part of its name: type `W104`, `OBC`, `IF-6` or `REQ-PWR`, or two words from a review comment such as `W104 IF-6`, then press Enter. A harness opens (Go to asks about unsaved work first, as **Open** does), with the connector or wire of a requirement selected; a block, link or subsystem is selected on the System tab; a requirement that nothing names opens **Design > Requirements…**. The window names the project folder and each row its file in that folder, so a harness of the same name in an old copy of the project is never offered. Go to, **Export project…** and **Project report…** take one project: the one of the System tab while it shows, else the folder of the open harness; when Go to shows a link of another project, the status bar says that the System tab now shows it. On the System tab, of the rows that match equally well, the links, blocks and subsystems come before the harnesses, so Enter on the first row stays on the tab. A row whose name is the text you typed still comes first: `W201` lists the harness W201 first. A harness whose sidecar cannot be read says so on its row, and a requirement is then *not traced in the files that can be read*. Once you type a word, Go to also lists the wires that carry a signal in every harness of the project (`+28V` lists `+28V_OBC · W101 (Flatsat) W1:1 · PCDU J2 1 → OBC J1 1` and the other supplies), and Enter opens the harness with that wire selected. A wire without a signal name is found with **Edit > Find…** in the open harness. **Help > Find command…** (`Ctrl+Shift+P`) finds any menu command by a part of its name: type `zoom` or `connector`, then press Enter to run it. **Help > User manual** (`F1`) shows this manual inside the Workbench, with a contents list and a search box: `F1` opens it at the part about the tab or window you are in (the **Wires** tab at [Add the wires](#add-the-wires), the **Types** window at [Add your own types](#add-your-own-types)). It opens no web page: a click on a web address copies it to the clipboard. Its first chapter is the [Quick start](QUICK_START.md).
+- The menus **File**, **Edit**, **Insert**, **View**, **Design**, **Diagram** and **Help**. **Diagram** is there only while the System tab holds a project (before its diagram exists, with **Create diagram**), so the start card of an empty window has six menus. **Edit** changes what is there (Undo, Cut, Copy, Paste, Delete, Find, Go to). **Undo** and **Redo** select again what they change, for example the parts that come back after a delete, and scroll to them when they are out of view. **Redo** is `Ctrl+Shift+Z` or `Ctrl+Y`, on Linux and on Windows. `Ctrl+Z` and `Ctrl+Shift+Z` (`Ctrl+Y`) also work in the windows that add to the harness: **Devices**, **Library**, **Add connector**, **Connect pins**, **Connect**, **Solder joint** and **Change register**. **Insert** adds parts and wires (connectors, splices, solder joints, the library, the devices, wires, grouping into cables). **View** shows each tab (**System** `Ctrl+1`, **Harness** `Ctrl+2`, **Wires** `Ctrl+3`, **Pin matrix** `Ctrl+4`, **Preview** `Ctrl+5`, with the keyboard focus in it, so the next key acts there) and zooms. **File** also shows the block diagram of the project (**Block diagram…**), exports every harness of the project that is not current (**Export project…**) and writes the project report (**Project report…**). **File > New…** while the System tab shows a project makes the new harness in that project: its config and library, and Save starts in its folder. **Design** holds the rule check, the check against an ICD, the config folder, the types of the project, the team standards, the requirements, the parts of the project and the change register of the harness (**Change register…**, see [Record what changed](#record-what-changed)). **Diagram** holds the actions of the block diagram on the System tab (see [Part C](#draw-the-diagram)). **Edit > Go to…** (`Ctrl+P`) jumps to a harness, block, link, subsystem, connector of a harness (by its name or what it plugs into: `PCDU J2`) or requirement ID of the project by a part of its name: type `W104`, `OBC`, `IF-6` or `REQ-PWR`, or two words from a review comment such as `W104 IF-6`, then press Enter. A harness opens (Go to asks about unsaved work first, as **Open** does), with the connector or wire of a requirement selected; a block, link or subsystem is selected on the System tab; a requirement that nothing names opens **Design > Requirements…**. The window names the project folder and each row its file in that folder, so a harness of the same name in an old copy of the project is never offered. Go to, **Export project…** and **Project report…** take one project: the one of the System tab while it shows, else the folder of the open harness; when Go to shows a link of another project, the status bar says that the System tab now shows it. On the System tab, of the rows that match equally well, the links, blocks and subsystems come before the harnesses, so Enter on the first row stays on the tab. A row whose name is the text you typed still comes first: `W201` lists the harness W201 first. A harness whose sidecar cannot be read says so on its row, and a requirement is then *not traced in the files that can be read*. Once you type a word, Go to also lists the wires that carry a signal in every harness of the project (`+28V` lists `+28V_OBC · W101 (Flatsat) W1:1 · PCDU J2 1 → OBC J1 1` and the other supplies), and Enter opens the harness with that wire selected. A wire without a signal name is found with **Edit > Find…** in the open harness. A part number lists every item of the project that holds it (`EX-DS09S-BS` lists the six D-sub sockets of the flatsat, `Part EX-DS09S-BS · W101 (Flatsat) OBC_J1 (connector) · also FS-DS09-F`; `EX-DS09*` takes the whole series), and Enter opens the harness with that item selected. **Help > Find command…** (`Ctrl+Shift+P`) finds any menu command by a part of its name: type `zoom` or `connector`, then press Enter to run it. **Help > User manual** (`F1`) shows this manual inside the Workbench, with a contents list and a search box: `F1` opens it at the part about the tab or window you are in (the **Wires** tab at [Add the wires](#add-the-wires), the **Types** window at [Add your own types](#add-your-own-types)). It opens no web page: a click on a web address copies it to the clipboard. Its first chapter is the [Quick start](QUICK_START.md).
 - The status bar. It shows messages. At its right it always shows the mode while one is on (*Wire mode*, *Link mode*), what is selected (for example *2 connectors, 3 wires selected*) and the zoom (*100 %*). When the folder of the file is in a Git repository, it also shows the author of the last commit, for example *Last commit: EXAMPLE Author*. The Workbench reads the files of `.git` for this. It does not start Git, and it does not use the network. It shows the name only, not the e-mail address.
 
 To start a new harness, select **File > New…** (or click **New harness…** on the start card). The dialog has one field, **Harness kind**: `not set`, the shipped kinds `FM`, `EM`, `QM`, `Flatsat` and `TVAC`, and the models and harness kinds of your project (`config/types.json`, see [Part D](#add-your-own-types)). Click **Create**. The kind goes into the sidecar (`harness.kind`) and chooses the config files of the kind. The Workbench never shows this dialog by itself: at start, the harness is empty and has no kind.
@@ -74,6 +74,10 @@ Pick **New connector** at the top of the list to type the pins yourself again. W
 You can also double-click the space after a pin name on the canvas to set its signal.
 
 To rename a signal later in every harness of the project (an ICD revision renames `VBAT` to `+28V_BAT`), select a pin or wire that carries it and choose **Edit > Rename signal…**. Type the new name and press **List places** (or Enter): the window lists each pin label and wire label of that name per harness, the labels that differ only in case (they are not changed), and the config files and library entries that name the signal (change them there). Where the new name is already a signal of another harness, the list names those places: the two become one signal, which is right for a chain and wrong for two feeds. **Rename** writes the harnesses as one step, each with its `.bak`, and changes only the label words in each file; the open harness changes in one undo step, and Ctrl+Z takes back that harness only (rename back to take the whole rename back). When the new name is a signal of a harness that holds the old one, nothing is renamed, so that two signals of one harness never become one. See [rename-signal](CLI.md#harness-design-studio-rename-signal).
+
+![The window Rename signal of the flatsat example with the old name +BAT taken from the selected pin of W202 and the new name +28V_BAT typed: List places lists the two pin labels of W202 and the two of W203 that change, then the four library entries that still give pin 1 the label +BAT and are not changed, and the line 4 labels in 2 harnesses above the buttons List places, Rename and Close](images/rename-signal.png)
+
+A plan that the bench filled in before the rename keeps its results: the list names each harness that changes and has one (*With a filled-in plan: W202. Their tests of this signal become renamed (same pins), not tests to repeat.*), and **File > Retest list…** counts a test whose only change is the signal name as *renamed*, not as a test to repeat (see [Export](#export)).
 
 ### Add the wires
 
@@ -214,6 +218,8 @@ When the Workbench opens such a file, it shows one note that lists each word wit
 
 A read-only file gets the note with **OK** only. When such a word makes WireViz refuse the file (`ON` among the pin labels is the pin 1 to WireViz: *X1:1 is defined both in pinlabels and pins*), the message names the word and how to write it. `harness-design-studio library list` and the library window name such words in the entry files, and `harness-design-studio blocks check FOLDER` names them in the texts of the `system.blocks.yaml` of the project folder.
 
+![The note that the Workbench shows when it opens W301.yml, a relay lead whose pin labels NO and ON are written without quotes: each word with its line and column, what YAML reads it as (false, true) and how to write it in quotes, what Quote them and Not now do, and the buttons Quote them and Not now](images/yaml-words.png)
+
 ### If the Workbench stopped
 
 The Workbench always starts with an empty harness. It does not restore anything at the start. To get your work back:
@@ -247,6 +253,15 @@ To open another harness of the project, or to find a block, a link or a requirem
 3. Push Enter to take the first row, or press Down to another row first (a click on a row takes it too). When a link and a harness both fit, for example the requirement `REQ-FS-030`, the **System** tab lists the link first: press Down to the row of the harness (`harness W105`), then Enter, to open it. A harness opens on the **Harness** tab (Go to asks about unsaved work first, as **Open** does); a block, a link or a subsystem is selected on the **System** tab, and the focus goes back to the canvas.
 
 Go to takes one project: the one of the System tab while it shows, else the folder of the open harness. On the System tab, a double-click on a solid line opens its harness too.
+
+Once you type a word, Go to also looks into the harnesses of the project, without opening them:
+
+- **Signals.** `+28V` lists each wire that carries a signal of that name in every harness, with both ends (`Signal +28V_OBC · W101 (Flatsat) W1:1 · PCDU J2 1 → OBC J1 1`), so that one harness of a chain is not missed. Enter opens the harness with the wire selected, and the status bar says its ends. A word with `*` or `?` is a pattern of the whole name (`+28V*`), as for `wires --signal`.
+- **Parts.** A part number (an MPN, a part ID or a supplier number) lists each connector, cable, wire, accessory and harness part that holds it, harness by harness (`Part EX-DS09S-BS · W101 (Flatsat) OBC_J1 (connector) · also FS-DS09-F`), for a batch that failed incoming inspection or a part that is no longer made. `EX-DS09*` takes the whole series. Enter opens the harness with the item selected. See [Find where a part is used](#find-where-a-part-is-used).
+
+![Edit > Go to… on the flatsat project with +28V typed: five signal rows, each with the signal, its harness and kind, the wire and both ends such as PCDU J3 1 to ADCS J1 1, then the device pins whose signal holds the word, each with its harness file in the column File](images/go-to-signal.png)
+
+![Edit > Go to… on the flatsat project with the pattern EX-DS09* typed: eleven part rows, the D-sub plugs EX-DS09P-BS and the sockets EX-DS09S-BS, each with its harness and kind, the connector that holds it and its part ID FS-DS09-M or FS-DS09-F](images/go-to-part.png)
 
 ### Change a wire
 
@@ -494,6 +509,10 @@ Swapping 40 generic connectors by hand in 12 files misses some, and a typed part
 
 The rule `part-generic` (a warning) names each generic part that a harness still uses. It does not block a release, unless your team lists it in `plan.json` `release_blockers` (Config window: the key `plan.release_blockers`, the value `["part-generic"]`). On the command line, `parts replace OLD NEW --project DIR --dry-run` lists the same changes, and without `--dry-run` writes them; `wires --project DIR --parts parts.ods` writes the parts list (see [CLI.md](CLI.md#the-parts-list-of-a-project)). The project report has it as the sheet **Parts**.
 
+#### Find where a part is used
+
+When a batch of a connector fails incoming inspection, or a part is no longer made, find every item that holds it before anything is built: choose **Edit > Go to…** (`Ctrl+P`) and type its part number (`EX-DS09S-BS`, or `EX-DS09*` for the series). Each row names the harness with its kind and the item (`W101 (Flatsat) OBC_J1 (connector)`); Enter opens the harness with the item selected. The part numbers of the WireViz BOM of each harness count (the MPN, the part ID and the supplier number) and the part IDs of the sidecars, so a part typed in as a bare MPN is found as surely as one picked from the list. Go to also finds a part by a word of its description (`heat-shrink`). A part that holds no item gives no row. On the command line, `parts used EX-DS09S-BS --project harnesses` writes the same rows (see [List the items that use a part](#list-the-items-that-use-a-part)). Replace it with **Design > Parts of the project…** as above.
+
 ### Read-only files
 
 If the Workbench cannot write a file (a read-only file or folder), it opens the file read-only. The title shows *(read-only)*, and the status bar says so. **File > Save** then asks for a new name, as **Save as…** does. The Workbench writes no lock file and no autosave copy next to a read-only file. It never replaces a write-protected file: a save or a rename that would change one stops before it writes anything and names the file, so you can make it writable (its file properties, or `chmod u+w`) or choose another file. A sidecar (`.meta.yaml`) whose data did not change is not written again, so its comments, layout and date stay.
@@ -605,6 +624,10 @@ Before it writes anything, the Workbench asks when:
 - a harness that has no file yet (File > New, never saved) is written into the folder as `harness.yml`, and the folder holds a different harness file of that name (*Replace the harness file?*).
 
 When the tests of a filled-in plan changed (a wire, a pin or a signal), the question gives their counts (`1 new, 3 changed, 1 gone, 2 unchanged tests`). **File > Retest list…** says which tests to repeat, before or after the export: it compares the harness in the editor with the plan of the last export (or, once the export replaced it, with the copy `<stem>.results-<date>.ods` that it kept; **Choose…** takes another plan), lists the new, changed, gone and unchanged tests, and **Write retest list** writes `<stem>.retest-<date>.ods` next to the plan: the tests to repeat with *Result* and *Checked by* empty, then the unchanged and gone tests with the results written before. Nothing is carried over: whether the rework disturbed the unchanged tests is for the team to decide. The command line does the same with `plan FILE --retest` (see [CLI](CLI.md#the-tests-to-repeat-after-a-change)).
+
+![File > Retest list… of the flatsat W201.yml after its return wire moved from PCDU_J7 pin 3 to pin 4: the filled-in plan W201.ods with Choose…, the line Against W201.ods: 2 new, 1 changed, 2 gone, 3 unchanged tests, the list of each new, changed and gone test with its row, net, ends and the result written before, the two notes, and the buttons Write retest list and Close](images/retest-list.png)
+
+A test whose only change is its signal name (after **Edit > Rename signal…**) is listed as *renamed*: the same pins, measured against the same value, so it is not a test to repeat and the retest list puts it under the unchanged ones. For every harness of the project at once, **File > Project report…** has the sheet *Retest*, and the command line `plan --retest --project DIR` (see [List the tests to repeat in the project](#list-the-tests-to-repeat-in-the-project)).
 
 When the folder holds a provenance file, the **Export** window tells you if the outputs are current. It compares them with the files that the export would read: the saved harness file, or the harness of the editor when it has unsaved changes. If you change the harness after the export, the window shows that the outputs are out of date. Then export again.
 
@@ -770,6 +793,16 @@ harness-design-studio export demo.yml --config config -o out --check
 
 The command writes nothing. It lists each stale, modified or missing output and gives code `1`. When all outputs are current, it gives code `0`.
 
+### List the tests to repeat after a change
+
+Once the bench has written its results into the sheet *Test* of `out/demo.ods`, a later change of a wire or a pin makes some of those tests old. Before the bench measures again, list which:
+
+```
+harness-design-studio plan demo.yml --retest
+```
+
+The command compares the tests of the harness now with the test rows of the filled-in plan of the last export (`out/demo.ods`, or the copy `demo.results-<date>.ods` that `export --force` kept), prints the new, changed, renamed and gone tests (`retest: 1 new, 3 changed, 1 gone, 2 unchanged tests`) and writes `out/demo.retest-<date>.ods` next to the plan: the tests to repeat with *Result* empty, then the unchanged and gone tests with the results written before. It never writes the plan, and nothing is carried over. `--plan FILE` names another plan. A plan of another harness is refused. See [The tests to repeat after a change](CLI.md#the-tests-to-repeat-after-a-change).
+
 ### Compare with a baseline
 
 Keep the harness in Git. Then you can see what changed since a commit or a tag. To try it, commit the files of the `demo` folder and give the commit the tag `v1` (the next part uses it):
@@ -831,6 +864,26 @@ A box connector is a connector whose sidecar gives `mates_device` and `mates_con
 
 The `.ods` export also has the sheets *Interfaces* (which device connects to which, by which interface and harness) and *Devices* (what each device exposes on each pin). See [The interfaces between devices](CLI.md#the-interfaces-between-devices).
 
+### Find a signal in every harness
+
+A signal is named in each harness on its own. To see every wire that carries it, in every harness of the folder:
+
+```
+harness-design-studio wires --project harnesses --signal '+28V*'
+```
+
+The command prints one row per wire: the signal, the harness and its kind, the wire (`W1:1`) and both ends (`PCDU J2 1`, `OBC J1 1`; an end on an inline pair is followed into the next harness). Case does not count, `*` stands for any text and `?` for one character; without them the whole name must match, and when none does the summary names the signals that contain the text. `--format json` writes JSON. The code is `1` when no wire carries the signal. In the Workbench, **Edit > Go to…** lists the same rows. See [A signal in every harness](CLI.md#a-signal-in-every-harness). To rename the signal in every harness, see [Rename a signal of the project](#rename-a-signal-of-the-project).
+
+### List the pins of a device
+
+The unit team or the bench asks for the pin-out of one unit with what each pin is wired to:
+
+```
+harness-design-studio wires --project harnesses --device PCDU --export PCDU-pins.ods
+```
+
+The file has one row per pin of each box connector of the device and harness connector on it: connector, pin, signal, harness, harness connector, wire, far end, state (`wired`, `free`, `spare`, …) and notes. Without `--export` the rows go to the screen. The window **Pins of PCDU…** of the System tab shows the same rows, and its **Export…** writes the rows it shows. See [The pins of a device](CLI.md#the-pins-of-a-device).
+
 ### Check a connector before you mate it
 
 Before you mate a harness to a flight unit for the first time, print the safe-to-mate sheet of the unit:
@@ -862,6 +915,17 @@ harness-design-studio drc --project harnesses --to-fill-in to-fill-in.ods
 
 The tool never makes up a value, so the open values of a young project are spread over the plans and the rule reports. `--to-fill-in` lists them in one place, harness by harness: each cell of a plan that reads `to fill in` with its sheet and row, what waits on it and where it is filled in (*W104.yml: 1 value to fill in, 0 rules not checked for a missing value* and the line *Workmanship: Location, 1 (ADCS_J2); waits: Workmanship of the plan, for manufacture. Fill in at: by hand on the printed plan*), and each rule that is *not checked* because a value is missing. The last line counts them over the folder and names what it leaves out, such as the *Expected* values of the Mate sheet that you write from your procedure. With a file name it writes the list to `.ods`, `.csv` or `.tsv`; the project report has the same list as its sheet *To fill in*. See [The values still to fill in](CLI.md#the-values-still-to-fill-in).
 
+### List the tests to repeat in the project
+
+A rework at a unit connector touches several harnesses. Before the bench day, list the tests to repeat in each of them:
+
+```
+harness-design-studio plan --retest --project harnesses
+harness-design-studio plan --retest --project harnesses --write
+```
+
+The command prints one line for every harness, also for those that need nothing, so that the list is complete: its counts (`1 new, 3 changed, 1 gone, 22 unchanged tests`), `plan up to date`, `signals renamed, same pins`, `no plan with results` or `cannot be read`, with a note that names the plan compared. The last line counts the harnesses and the tests to repeat. With `--write` it also writes the retest list of each changed harness next to its plan. Nothing is carried over. The project report has the same list as its sheet *Retest*. See [The tests to repeat in the whole project](CLI.md#the-tests-to-repeat-in-the-whole-project).
+
 ### Export every harness of a folder
 
 ```
@@ -870,6 +934,17 @@ harness-design-studio export --project harnesses --pdf --overview-pdf
 ```
 
 With `--check` the command writes nothing: it names each harness whose outputs are not current and why. Without it, it exports those harnesses, each as `export FILE` does and into the folder of its last export, and skips the current ones. `--pdf` and `--overview-pdf` add the PDF for print and the connection overview; the line of each harness names the PDFs it wrote with their paper and pages. A plan with written test results is not replaced without `--force`, as for one file. A harness whose plan holds written test results and did not change keeps that plan as it is, so an export that only adds the overview says that the plan does not name it. The Workbench has **File > Export project…**. See [Export every harness of a folder](CLI.md#export-every-harness-of-a-folder).
+
+### List the items that use a part
+
+For a nonconformance on a connector batch, a shortage or an obsolete part, list every item of the folder that holds it:
+
+```
+harness-design-studio parts used EX-DS09S-BS --project harnesses
+harness-design-studio parts used 'EX-DS09*' --project harnesses --format json
+```
+
+The command prints one row per harness and item, from the WireViz BOM of each harness and the part IDs of the sidecars: the part, the harness and its kind, the item (`OBC_J1`, `W1`, `W1:2`), what it is (`connector`, `cable`, `wires of the bundle`, `accessory`, …), the MPN, P/N, SPN, part ID, manufacturer and description. Case does not count, and `*` and `?` make a pattern. Only part numbers are searched; when none matches, the summary names the numbers that contain the text and a pattern to try. The code is `1` when no item holds the part. See [Where a part is used](CLI.md#where-a-part-is-used).
 
 ### Reuse a connector
 
@@ -963,7 +1038,7 @@ A diagram of a whole spacecraft with its test setup holds dozens of blocks and l
 - **Diagram > Fold** draws a subsystem as one box with its block count; its links to the outside of one type become one line, `power (2 links)`. Double-click the box, or **Unfold**, to open it again.
 - **Diagram > Align** lines up the selected blocks and frames (left, right, top, bottom, the centres), spreads three or more evenly, or gives them the same size.
 - Select several blocks or several links to change them together in the **Properties**: a field that reads *several values* changes nothing until you type a value; **Add to all** and **Take from all** add or remove one requirement ID; a right-click on a field offers **Clear on all selected**.
-- **Edit > Go to…** (`Ctrl+P`) finds a block, link, subsystem, harness, device pin, signal or requirement ID of the project by any words of its name (`OBC IF-6`, `OBC J4 3`, `+28V`; a word with `*` or `?` is a pattern of a whole name, `+28V*`, as for `wires --signal`) and selects or opens it. A device pin opens **Pins of OBC…** with that pin chosen; a signal row names each wire that carries it in every harness, with both ends, and opens its harness with the wire selected.
+- **Edit > Go to…** (`Ctrl+P`) finds a block, link, subsystem, harness, device pin, signal or requirement ID of the project by any words of its name (`OBC IF-6`, `OBC J4 3`, `+28V`; a word with `*` or `?` is a pattern of a whole name, `+28V*`, as for `wires --signal`) and selects or opens it. A device pin opens **Pins of OBC…** with that pin chosen; a signal row names each wire that carries it in every harness, with both ends, and opens its harness with the wire selected; a part number (`EX-DS09S-BS`) lists each item that holds it and opens its harness with the item selected.
 
 ![The System tab with the flatsat example, Highlight set to the interface type power: the power links from the PCDU to the OBC, the transceiver, the camera and the folded AOCS subsystem, from the solar array simulator, and the battery lines through the breakout box stay as they are, the data, RF, JTAG and umbilical links and the EGSE they reach are faint; the head says Highlight: power, 8 of 16 links and 3 values to fill in (Project report), and the Properties of the selected PCDU show its type, models, subsystem, library device, requirement, part number, supplier, power and notes](images/system-highlight.png)
 
@@ -974,6 +1049,23 @@ To see one kind of link, for example the power tree:
 3. Choose **Diagram > Highlight > Nothing**, or press Esc on the canvas with nothing selected, to see the whole diagram again.
 
 The flatsat example shows each of them: the subsystem AOCS is folded, `Power [W]` is an own field of its units and of its power links, the battery line and the solar array input to the PCDU are a redundant pair, and its interface types list the lines they must carry. See [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab).
+
+### Agree the interfaces with another team
+
+The interfaces that two teams agree (the platform and the payload, a unit supplier and the integrator) are the links that cross the edge of one subsystem: one block inside it and one outside. A link from a block deep inside it crosses it too, which a list made by hand easily misses.
+
+1. On the System tab, choose **Diagram > Highlight > Across the boundary of…** and pick the subsystem, for example `Payload` (or right-click its frame; with one frame selected it takes that one). The links across it and the blocks at their ends stay as they are, the rest is faint, and the frame of the subsystem is drawn with a thick line in the accent colour. The head counts them: *Highlight: across the boundary of Payload, 2 of 16 links*.
+2. **Diagram > Export picture…** offers the picture of just that part for the meeting with the other team.
+3. Give them the list: **Diagram > Export list…** (`.ods`) and **File > Project report…** add one sheet *Boundary Payload* per subsystem that a link crosses, with each link's interface type, the block inside and the block outside, the lines, the requirements and the harnesses that build it. On the command line:
+
+```
+harness-design-studio blocks list harnesses --boundary Payload
+harness-design-studio blocks list harnesses --boundary Payload --export payload-icd.ods
+```
+
+![The System tab with the flatsat example and Highlight set to Across the boundary of Payload: the frame Payload has a thick blue outline, the 28 V power link from the PCDU and the SpaceWire link from the OBC to the camera inside it stay as they are, every other link and block is faint, and the head and the status bar say Highlight: across the boundary of Payload, 2 of 16 links](images/system-boundary.png)
+
+See [Interfaces across a subsystem boundary](BLOCKS_FORMAT.md#interfaces-across-a-subsystem-boundary).
 
 ### Redundant pairs, lines and link sums
 
@@ -987,7 +1079,7 @@ Three checks of the plan come from what your team writes, never from values buil
 
 ![The System tab with the flatsat example and Highlight set to the harness kind Bench: the head says Highlight: harness kind Bench, 6 of 16 links; the bench links from the solar array simulator, the breakout box, the RF tester, the SCOE and the JTAG probe stay as they are and the flight links are faint; the OBC is selected, and its side panel shows Interfaces, Link sums, the row Free pins with one line per connector, such as J1 · 7 of 9 pins free: 2, 4 to 9 and J4 · 0 of 9 pins free, and the button Pins of OBC… under it](images/system-free-pins.png)
 
-![The window Pins of OBC of the flatsat example: the line OBC: 6 connectors, 66 pins: 33 wired, 33 free, the filter box, and the list with the columns Connector, Pin, Signal, Harness, Wire, Far end and Notes, where pin 1 of DBG carries JTAG_TCK in W206.yml OBC_DBG (Bench) on wire W1:1 to JTAG-PROBE_J1:4, pin 8 goes via the splice SP1, the unused pins read free, and the buttons Open harness and Close](images/device-pins.png)
+![The window Pins of OBC of the flatsat example: the line OBC: 6 connectors, 66 pins: 33 wired, 33 free, the filter box, and the list with the columns Connector, Pin, Signal, Harness, Wire, Far end and Notes, where pin 1 of DBG carries JTAG_TCK in W206.yml OBC_DBG (Bench) on wire W1:1 to JTAG-PROBE_J1:4, pin 8 goes via the splice SP1, the unused pins read free, and the buttons Open harness, Export… and Close](images/device-pins.png)
 
 ### Bring back a list changed in a spreadsheet
 
@@ -1002,6 +1094,17 @@ harness-design-studio blocks verify harnesses
 ```
 
 For each planned interface, you see per model which harness implements it, with the box connectors at both ends, or that it is still open: `IF-1  OBC - Payload: RS422 data nominal (data): FM: W101.yml (OBC J2 - Payload J1); EM: open`. A harness implements an interface when it names the interface id in its sidecar (`harness.implements`, see below), or else when its end connectors mate the two devices and name the interface (`interface` in the connector sidecar); its kind (`harness.kind`) is the model. A harness link that the diagram does not plan, or a device that is not in the diagram, is a warning. See [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram).
+
+### Rename a signal of the project
+
+When an ICD revision renames a signal (`+BAT` becomes `+28V_BAT`), rename it in every harness of the project in one step, so that no harness of a chain keeps the old name:
+
+```
+harness-design-studio rename-signal +BAT +28V_BAT --project harnesses --dry-run
+harness-design-studio rename-signal +BAT +28V_BAT --project harnesses
+```
+
+`--dry-run` lists each pin label and wire label that changes, harness by harness, the labels that differ only in case (left as they are), the labels of other harnesses that already carry the new name (the two become one signal: right for a chain, wrong for two feeds), and the config files and library entries that name the signal (change them there). Without it, every harness that changes is written as one step, each with its `.bak`, and only the label words change in each file. Nothing is renamed when the new name is already a signal of a harness that holds the old one. In the Workbench it is **Edit > Rename signal…** (see [Give the pins their signals](#give-the-pins-their-signals)). See [rename-signal](CLI.md#harness-design-studio-rename-signal).
 
 ### See what changed since a baseline
 
@@ -1019,6 +1122,19 @@ To see the changes on the diagram itself and give them to the review board:
 2. Choose **Diagram > Export picture with changes marked…**. Choose *PDF for a review, A3 landscape* (or A4), keep the name it offers (`system.blocks.changes-since-v2.pdf`) and save. The PDF has the changes outlined and a legend line under the title; the message says how high its smallest text prints.
 
 On the command line it is `blocks export harnesses --pdf --mark-changes v2`. It writes `system.blocks.changes-since-v2.pdf` (without `--pdf`, `system.blocks.changes-since-v2.svg` and `.png`), so the plain picture `system.blocks.pdf` stays as it is. With **Changed since…** on, **Export picture…** offers the highlighted picture too: the changes outlined and the rest faint (`blocks export harnesses --pdf --highlight changed:v2`); the whole diagram carries no marks.
+
+For the whole project, the harnesses with the diagram, choose **File > Changes in the project since…**: pick the tag in **Since** (the newest comes first; a branch or a commit can be typed) and click **List changes**. The list has the harnesses added, removed, renamed and changed, with each field that changed, the changes of the block diagram, the change register rows added since the tag, and the line *Without a new change register row* that names the changed harnesses that have no new row, so that the change board sees them. A harness that cannot be read is named and the rest is still listed. **Export…** writes the list to `.ods`, `.csv` or `.txt` for a review board, a delivery note to the bench or a change note. The window only reads.
+
+![File > Changes in the project since… of a flatsat copy in Git with the tag REV-A: the project folder, Since REV-A, the line 0 added, 0 removed, 0 renamed, 3 changed, 11 unchanged and Without a new change register row: W202.yml, W203.yml, and the list with the moved wire W1:3 of W201.yml from PCDU_J7:3 to PCDU_J7:4 and its new change register row SV003, then the renamed pin label of W202.yml, above the buttons Export…, List changes and Close](images/project-changes.png)
+
+On the command line:
+
+```
+harness-design-studio diff --project harnesses --rev v2
+harness-design-studio diff --project harnesses --rev v2 --export changes-since-v2.ods
+```
+
+See [What changed in the project since a revision](CLI.md#what-changed-in-the-project-since-a-revision).
 
 ### Build the harnesses from the diagram (AIT)
 

@@ -38,7 +38,9 @@ When the folder has all three, the card says so in one line. The card reads thes
 9. **Check** (`Ctrl+R`) lists the problems of the diagram and compares the harnesses of the folder with it: each link is *done*, *open* (no harness yet) or has a problem.
 10. By keyboard: Tab walks the blocks, then the links; **Ctrl+Space** keeps the walked one selected, so that the next Tab adds to it (two blocks to link), and the `Menu` key or `Shift+F10` opens its menu.
 11. In a big diagram, **Highlight** on the toolbar keeps one interface type (or the links not built yet, or what one harness kind such as the bench builds) as it is and draws the rest faint (**Diagram > Export picture…** then offers a picture of just that part for the review board), and **Edit > Go to…** (`Ctrl+P`) finds any block, link or harness by its name.
-12. Before you promise one more signal on a unit, select its block: the row **Free pins** of the side panel counts the free pins of each of its connectors over all harnesses. **Pins of OBC…** in the menu of the block lists where every pin goes.
+12. To agree the interfaces with another team, choose **Highlight > Across the boundary of…** and the subsystem (for example `Payload`): the links that cross its edge stay, the rest goes faint, and **Diagram > Export list…** has a sheet *Boundary Payload* with them.
+13. Before you promise one more signal on a unit, select its block: the row **Free pins** of the side panel counts the free pins of each of its connectors over all harnesses. **Pins of OBC…** in the menu of the block lists where every pin goes.
+14. When the ICD renames a signal, choose **Edit > Rename signal…**: it lists every place in every harness first, then renames them in one step. **File > Changes in the project since…** lists what changed in the harnesses and the diagram since a Git tag, for the review board.
 
 Next: [Part C of Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers) and the [Block diagram format](BLOCKS_FORMAT.md).
 
@@ -55,6 +57,7 @@ Next: [Part C of Getting started](GETTING_STARTED.md#part-c-the-block-diagram-fo
 9. **Export** writes the drawing, the BOM, the harness plan (`.ods`) and the rule report. Tick **PDF for print** for the drawing of the cable maker, **Connection overview (PDF)** for the overview and **Label list (.csv)** for the software of a label printer.
 10. Before a delivery of the whole project, **File > Export project…** exports every harness whose outputs are not current. Tick the same two PDFs under its list: a harness whose last export did not write a PDF you tick is ticked too.
 11. To see what still waits on a value, look at the head of the **System** tab (*3 values to fill in (Project report)*) or type `harness-design-studio drc --project . --to-fill-in` in the project folder: one list of every cell that reads *to fill in* and every rule not checked for a missing value, with where to fill it in.
+12. After a rework, **File > Retest list…** says which tests of the plan the bench filled in to repeat (the new, changed and gone ones) and writes them to a new `.ods` file; the unchanged ones keep their results. **Edit > Go to…** with a part number (`EX-DS09S-BS`) lists each harness and item that holds the part.
 
 No block diagram in the project? Click **New harness…** (`Ctrl+N`) on the start card, add the connectors with **Add connector**, and save into the project folder.
 
