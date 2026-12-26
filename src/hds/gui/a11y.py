@@ -43,7 +43,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import partial
 
-from PySide6.QtCore import QEvent, QItemSelectionModel, QObject, Qt, QTimer
+from PySide6.QtCore import QEvent, QItemSelectionModel, QModelIndex, QObject, Qt, QTimer
 from PySide6.QtGui import (
     QAccessible,
     QAccessibleAnnouncementEvent,
@@ -458,6 +458,34 @@ def text_changed(widget: QWidget, description: bool = False) -> None:
     `widget` changed."""
     kind = QAccessible.Event.DescriptionChanged if description else QAccessible.Event.NameChanged
     QAccessible.updateAccessibility(QAccessibleEvent(widget, kind))
+
+
+class _CurrentOnFocus(QObject):
+    """Says the current row of a list when the list gets the focus (see `current_on_focus`)."""
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if isinstance(watched, QAbstractItemView) and event.type() == QEvent.Type.FocusIn:
+            QTimer.singleShot(0, watched, partial(_tell_current, watched))  # after the list
+        return False
+
+
+def _tell_current(view: QAbstractItemView) -> None:
+    picks, here = view.selectionModel(), view.currentIndex()
+    if view.hasFocus() and picks is not None and here.isValid():
+        keep = QItemSelectionModel.SelectionFlag.NoUpdate
+        picks.setCurrentIndex(QModelIndex(), keep)  # set again: Qt tells the reader the cell
+        picks.setCurrentIndex(here, keep)
+
+
+_CURRENT_ON_FOCUS = _CurrentOnFocus()
+
+
+def current_on_focus(view: QAbstractItemView) -> None:
+    """Make a screen reader read the current row when Tab comes to `view`. Qt tells it the
+    current cell only when the current row changes while the list has the focus; on Tab Orca
+    read the first line of the list instead (a section line of Pins of a link: "expanded",
+    eight times "collapsed", "not selected") and never the row that Enter opens."""
+    view.installEventFilter(_CURRENT_ON_FOCUS)
 
 
 def has_focus_in(widget: QWidget) -> bool:
