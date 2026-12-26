@@ -12,12 +12,16 @@ export`; this module says which tests. A test is a row of the sheet *Test* whose
 are places in the list and change when a net is added before it, so a test is known by its ends:
 
 - a **continuity** test by its two pins (*From* and *To*, in either order). It is **changed**
-  when it runs through other wires (*Wires*) or has another *Signal*.
+  when it runs through other wires (*Wires*).
 - an **isolation** test by the first pin of its net (*From*). It is measured between the pins of
   its net and the pins of all other nets, so it is **changed** when the pins of its net changed,
-  when the pins of the other nets changed (a wire moved to a pin that was free, a net added or
-  gone), or when its *Signal* changed. The pins of each net are read from the rows of the sheet
-  (the *From* and *To* of its continuity rows and the *From* of its isolation row).
+  or when the pins of the other nets changed (a wire moved to a pin that was free, a net added or
+  gone). The pins of each net are read from the rows of the sheet (the *From* and *To* of its
+  continuity rows and the *From* of its isolation row).
+
+A test whose only change is its *Signal* (a signal renamed, roadmap R179) is **renamed, same
+pins** (CHKG-03): the bench measures the same pins against the same value, so it is listed with
+the old and the new name and counted apart, not as a test to repeat.
 
 A test of the harness that the plan does not have is **new**; a test of the plan that the harness
 no longer has is **gone** (with the result written for it); the others are **unchanged**, with
@@ -33,8 +37,10 @@ For a whole project (roadmap R180), `read_project_retest(folder)` makes the comp
 harness of the folder that has a filled-in plan, against the plan of its last export, and lists
 every harness, also those without a plan with results and those whose plan is up to date, so
 that the list is visibly complete: a harness that mates a reworked box connector is not
-forgotten. `plan --retest --project DIR` prints it, and the project report has it as the sheet
-*Retest*."""
+forgotten. A harness whose filled-in plan is kept under another name (`W104-filled.ods`: its
+*Provenance* names the harness) is named with that plan and counted apart, never as a harness
+without a plan (CHKG-06); it is not compared, as the team says which plan holds its results.
+`plan --retest --project DIR` prints it, and the project report has it as the sheet *Retest*."""
 
 from __future__ import annotations
 
@@ -70,8 +76,11 @@ from hds.ods.table import table_sheet, tables_ods
 from hds.pin_rows import natural_key
 
 NEW, CHANGED, GONE, UNCHANGED = "new", "changed", "gone", "unchanged"
-KINDS = (NEW, CHANGED, GONE, UNCHANGED)
+RENAMED = "renamed"  # only the signal name changed: the same pins, not to repeat (CHKG-03)
+KINDS = (NEW, CHANGED, GONE, UNCHANGED)  # counted always; RENAMED is counted when there is one
 TO_REPEAT = (NEW, CHANGED)
+DIFFERENT = (NEW, CHANGED, RENAMED, GONE)  # the plan and the harness differ
+SAME_PINS = "same pins"  # the note of a renamed test
 # the places of the tool cells (TOOL_HEAD: Test, Net, Wires, From, To, Signal, Expected)
 NUMBER, NET, WIRES, FROM, TO, SIGNAL = (TOOL_HEAD.index(h) for h in TOOL_HEAD[:6])
 
@@ -104,9 +113,10 @@ ISOLATION_NOTE = (
 
 @dataclass(frozen=True)
 class RetestRow:
-    """One test: `change` (NEW, CHANGED, GONE or UNCHANGED); `tool` its tool cells (*Test* to
-    *Expected*) as the harness has them now, as the plan has them for GONE; `why` what changed
-    (CHANGED); `result` and `checked` what the plan holds for it (written before the change)."""
+    """One test: `change` (NEW, CHANGED, RENAMED, GONE or UNCHANGED); `tool` its tool cells
+    (*Test* to *Expected*) as the harness has them now, as the plan has them for GONE; `why` what
+    changed (CHANGED, RENAMED); `result` and `checked` what the plan holds for it (written
+    before the change)."""
 
     change: str
     tool: tuple[str, ...]
@@ -125,7 +135,9 @@ class RetestRow:
         line = f"{self.change:<9} {t[NUMBER]:>3}  {t[NET]:<4} {t[FROM]}{far}  {t[EXPECTED]}"
         if self.why:
             line += f": {self.why}"
-        if self.result and self.change in (GONE, UNCHANGED):
+        if self.change == RENAMED:
+            line += f" ({SAME_PINS}, not to repeat)"
+        if self.result and self.change in (GONE, UNCHANGED, RENAMED):
             line += f' (result before: "{" ".join(self.result.split())}")'
         return line
 
@@ -150,14 +162,21 @@ class Retest:
         """The new and the changed tests."""
         return len(self.of(*TO_REPEAT))
 
+    @property
+    def different(self) -> bool:
+        """True when a test is new, changed, renamed or gone."""
+        return bool(self.of(*DIFFERENT))
+
     def counts_text(self) -> str:
-        """`3 new, 2 changed, 1 gone, 12 unchanged tests`."""
-        return ", ".join(f"{self.count(k)} {k}" for k in KINDS) + " tests"
+        """`3 new, 2 changed, 1 gone, 12 unchanged tests`; `0 new, 0 changed, 4 renamed, 0 gone,
+        8 unchanged tests` when a test is renamed (CHKG-03)."""
+        kinds = (NEW, CHANGED, RENAMED, GONE, UNCHANGED) if self.count(RENAMED) else KINDS
+        return ", ".join(f"{self.count(k)} {k}" for k in kinds) + " tests"
 
     def lines(self) -> list[str]:
-        """The counts, then one line per new, changed and gone test, then the notes."""
+        """The counts, then one line per new, changed, renamed and gone test, then the notes."""
         out = [f"retest: {self.counts_text()}"]
-        out += [f"  {r.text()}" for r in self.of(NEW, CHANGED, GONE)]
+        out += [f"  {r.text()}" for r in self.of(NEW, CHANGED, RENAMED, GONE)]
         out += [f"note: {n}" for n in self.notes]
         return out
 
@@ -169,7 +188,8 @@ class Retest:
             for r in self.of(*TO_REPEAT)
         ]
         other = [
-            (*r.tool, r.change, r.result, r.checked) for r in [*self.of(GONE), *self.of(UNCHANGED)]
+            (*r.tool, _state(r), r.result, r.checked)
+            for r in [*self.of(RENAMED), *self.of(GONE), *self.of(UNCHANGED)]
         ]
         notes = [
             ("Harness", self.harness),
@@ -182,6 +202,12 @@ class Retest:
             table_sheet(title, OTHER_SHEET, OTHER_HEAD, other, OTHER_WIDTHS),
             table_sheet(title, NOTES_SHEET, NOTES_HEAD, notes, NOTES_WIDTHS),
         )
+
+
+def _state(row: RetestRow) -> str:
+    """The *State* cell of the sheet *Unchanged and gone*: `renamed, same pins: signal GND to
+    SIG_GND` for a renamed test, else its change."""
+    return f"{RENAMED}, {SAME_PINS}: {row.why}" if row.change == RENAMED else row.change
 
 
 def _key(tool: tuple[str, ...]) -> tuple[str, ...]:
@@ -237,8 +263,8 @@ def _why(old: tuple[str, ...], new: tuple[str, ...], before: _Side, now: _Side) 
             out.append(f"pins of the other nets {others}")
     elif old[WIRES] != new[WIRES]:
         out.append(f"wires {old[WIRES] or '-'} to {new[WIRES] or '-'}")
-    if old[SIGNAL] != new[SIGNAL]:
-        out.append(f"signal {old[SIGNAL] or '-'} to {new[SIGNAL] or '-'}")
+    if signal := _signal_change(old, new):
+        out.append(signal)
     return "; ".join(out)
 
 
@@ -268,7 +294,13 @@ def compare(plan_rows: Sequence[_Row], now: Sequence[tuple[str, ...]]) -> tuple[
             continue
         got = written.get(key, old)
         why = _why(old.tool, tool, before, current)
-        out.append(RetestRow(CHANGED if why else UNCHANGED, tool, why, got.result, got.checked))
+        if not why:
+            change = UNCHANGED
+        elif why == _signal_change(old.tool, tool):  # the same pins, only another name
+            change = RENAMED
+        else:
+            change = CHANGED
+        out.append(RetestRow(change, tool, why, got.result, got.checked))
     for key, old in planned.items():
         if key not in seen:
             got = written.get(key, old)
@@ -276,11 +308,18 @@ def compare(plan_rows: Sequence[_Row], now: Sequence[tuple[str, ...]]) -> tuple[
     return tuple(out)
 
 
-def repeat_counts(plan_rows: Sequence[_Row], view: HarnessView) -> tuple[int, int, int]:
-    """The new, changed and gone tests of the harness against the rows of its plan, for the
-    status of a changed plan (`hds.ods.results`)."""
+def _signal_change(old: tuple[str, ...], new: tuple[str, ...]) -> str:
+    """`signal GND to SIG_GND` when the signal of the two rows differs, else empty."""
+    if old[SIGNAL] == new[SIGNAL]:
+        return ""
+    return f"signal {old[SIGNAL] or '-'} to {new[SIGNAL] or '-'}"
+
+
+def repeat_counts(plan_rows: Sequence[_Row], view: HarnessView) -> tuple[int, int, int, int]:
+    """The new, changed, gone and renamed tests of the harness against the rows of its plan, for
+    the status of a changed plan (`hds.ods.results`)."""
     rows = compare(plan_rows, expected_rows(view))
-    return tuple(sum(r.change == k for r in rows) for k in (NEW, CHANGED, GONE))  # type: ignore[return-value]
+    return tuple(sum(r.change == k for r in rows) for k in (NEW, CHANGED, GONE, RENAMED))  # type: ignore[return-value]
 
 
 def kept_copies(folder: str | Path, stem: str) -> list[Path]:
@@ -297,8 +336,13 @@ def default_plan(view: HarnessView, folder: str | Path) -> tuple[Path, str]:
     """The filled-in plan to compare the harness with, and a note when it is not the plan of the
     outputs folder: the plan `<stem>.ods` of the folder of the last export of the project
     `folder` (`outputs_folder`) when it holds a written result; else, when an export replaced
-    it and kept the old one, the newest kept copy (`<stem>.results-<date>.ods`); else the plan."""
-    return _default_plan(view.name, folder)
+    it and kept the old one, the newest kept copy (`<stem>.results-<date>.ods`); else the plan,
+    with a note that names a filled-in plan of the harness under another name (CHKG-06)."""
+    plan, note = _default_plan(view.name, folder)
+    if not note and not written_results(plan):
+        harness = view.path.name if view.path is not None else f"{view.name}.yml"
+        note = OtherPlans(folder).note(harness, plan)
+    return plan, note
 
 
 def _default_plan(stem: str, folder: str | Path) -> tuple[Path, str]:
@@ -337,7 +381,7 @@ def read_retest(view: HarnessView, plan: str | Path, outputs: str | Path | None 
             f"the harness is now {f'revision {now}' if now else 'without a revision'}"
         )
     folder = Path(outputs) if outputs is not None else path.parent
-    same = not any(r.change in (NEW, CHANGED, GONE) for r in rows)
+    same = not any(r.change in DIFFERENT for r in rows)
     if same and path == plan_path(folder, view.name) and harness_changed_since(view, folder):
         notes.append(
             "the tests are the same, but the harness changed after the export that wrote the "
@@ -392,7 +436,7 @@ def _other_harness(path: Path, name: str) -> str | None:
     if stem is not None:
         return None if stem.casefold() == name.casefold() else stem
     other = _cover_harness(path)
-    if other is None or re.search(rf"(?<![^\W_]){re.escape(name)}(?![^\W_])", other, re.I):
+    if other is None or _holds_word(other, name):
         return None
     return other
 
@@ -425,12 +469,16 @@ def write_retest(found: Retest, path: str | Path) -> Path:
 # ---- the whole project (roadmap R180) -----------------------------------------------------------
 CONFIG_FOLDER = "config"  # the config folder of a project: next to its harnesses
 COMPARED, NO_PLAN, UNREADABLE = "compared", "no plan with results", "cannot be read"
+OTHER_NAME = "plan with results under another name"  # CHKG-06: named, not compared
 UP_TO_DATE = "plan up to date"
+RENAMED_ONLY = "signals renamed, same pins"  # CHKG-03: nothing to repeat
 PROJECT_SHEET = "Retest"
 PROJECT_HEAD = (
-    "Harness", "State", "To repeat", "New", "Changed", "Gone", "Unchanged", "Plan read", "Note",
+    "Harness", "State", "To repeat", "New", "Changed", "Renamed", "Gone", "Unchanged",
+    "Plan read", "Note",
 )  # fmt: skip
-PROJECT_WIDTHS = (34.0, 70.0, 18.0, 14.0, 18.0, 14.0, 20.0, 60.0, 150.0)
+PROJECT_WIDTHS = (34.0, 70.0, 18.0, 14.0, 18.0, 18.0, 14.0, 20.0, 60.0, 150.0)
+_PROJECT_KINDS = (NEW, CHANGED, RENAMED, GONE, UNCHANGED)  # the count columns of the sheet
 # the notes of every list, said once for the project and not on each row
 _GENERAL = (ISOLATION_NOTE, NOTHING_CARRIED)
 
@@ -439,8 +487,10 @@ _GENERAL = (ISOLATION_NOTE, NOTHING_CARRIED)
 class HarnessRetest:
     """The retest of one harness of a project: `state` COMPARED (`found` holds the tests), NO_PLAN
     (no plan, or a plan without a written result: there is nothing to repeat, the plan is still
-    to be tested) or UNREADABLE (the harness or its plan; `note` says why). `plan`: the plan that
-    was read or looked for; `note`: which plan was compared, or why there is none."""
+    to be tested), OTHER_NAME (no plan of the last export with results, but a plan of the
+    harness with results under another name: `note` names it, CHKG-06) or UNREADABLE (the
+    harness or its plan; `note` says why). `plan`: the plan that was read or looked for; `note`:
+    which plan was compared, or why there is none."""
 
     file: str
     state: str
@@ -454,17 +504,28 @@ class HarnessRetest:
 
     @property
     def changed(self) -> bool:
-        """True when the plan and the harness differ: a test is new, changed or gone."""
+        """True when the plan and the harness differ in a test to repeat or gone: a test is new,
+        changed or gone."""
         return self.found is not None and bool(self.found.of(NEW, CHANGED, GONE))
+
+    @property
+    def renamed_only(self) -> bool:
+        """True when only signal names changed: the tests are the same pins (CHKG-03)."""
+        return self.found is not None and not self.changed and bool(self.found.of(RENAMED))
 
     def state_text(self) -> str:
         """`1 new, 3 changed, 1 gone, 22 unchanged tests`, `plan up to date (22 unchanged
-        tests)`, `no plan with results` or `cannot be read`."""
+        tests)`, `signals renamed, same pins (4 renamed, 18 unchanged tests)`, `no plan with
+        results`, `plan with results under another name` or `cannot be read`."""
         if self.found is None:
             return self.state
         if self.changed:
             return self.found.counts_text()
-        return f"{UP_TO_DATE} ({self.found.count(UNCHANGED)} unchanged tests)"
+        unchanged = self.found.count(UNCHANGED)
+        if self.renamed_only:
+            renamed = self.found.count(RENAMED)
+            return f"{RENAMED_ONLY} ({renamed} renamed, {unchanged} unchanged tests)"
+        return f"{UP_TO_DATE} ({unchanged} unchanged tests)"
 
     def notes(self) -> list[str]:
         """What the row needs said: which plan, why none, and the notes of its list (the plan of
@@ -481,9 +542,12 @@ class HarnessRetest:
     def row(self) -> tuple[str, ...]:
         f = self.found
         counts = (
-            (str(f.to_repeat), *(str(f.count(k)) for k in KINDS)) if f is not None else ("",) * 5
+            (str(f.to_repeat), *(str(f.count(k)) for k in _PROJECT_KINDS))
+            if f is not None
+            else ("",) * (1 + len(_PROJECT_KINDS))
         )
-        plan = self.plan.name if self.plan is not None and self.state != NO_PLAN else ""
+        compared = self.state not in (NO_PLAN, OTHER_NAME)
+        plan = self.plan.name if self.plan is not None and compared else ""
         return (self.file, self.state_text(), *counts, plan, "; ".join(self.notes()))
 
 
@@ -502,10 +566,16 @@ class ProjectRetest:
         """True when a harness has a plan with results (compared or not readable)."""
         return any(r.state != NO_PLAN for r in self.rows)
 
+    @property
+    def changed(self) -> list[HarnessRetest]:
+        """The harnesses with a new, changed or gone test: those whose list `write` writes."""
+        return [r for r in self.rows if r.changed]
+
     def summary(self) -> str:
         """`2 of 14 harnesses changed since the filled-in plan (9 tests to repeat); 1 plan up to
-        date; 11 without a plan with results`: every harness is counted, so the list is visibly
-        complete."""
+        date; 1 with signals renamed only (4 tests, not to repeat); 1 plan with results under
+        another name; 9 without a plan with results`: every harness is counted, so the list is
+        visibly complete."""
         repeat = [r for r in self.rows if r.changed]
         tests = sum(r.to_repeat for r in repeat)
         n = len(self.rows)
@@ -513,9 +583,18 @@ class ProjectRetest:
             f"{len(repeat)} of {n} harness{'' if n == 1 else 'es'} changed since the filled-in "
             f"plan ({tests} test{'' if tests == 1 else 's'} to repeat)"
         ]
-        same = sum(1 for r in self.of(COMPARED) if not r.changed)
+        same = sum(1 for r in self.of(COMPARED) if not r.changed and not r.renamed_only)
         if same:
             out.append(f"{same} plan{'' if same == 1 else 's'} up to date")
+        renamed = [r for r in self.rows if r.renamed_only]
+        if renamed:
+            k = sum(r.found.count(RENAMED) for r in renamed if r.found is not None)
+            out.append(
+                f"{len(renamed)} with signals renamed only ({k} test{'' if k == 1 else 's'}, "
+                "same pins, not to repeat)"
+            )
+        if other := len(self.of(OTHER_NAME)):
+            out.append(f"{other} plan{'' if other == 1 else 's'} with results under another name")
         if none := len(self.of(NO_PLAN)):
             out.append(f"{none} without a plan with results")
         if bad := len(self.of(UNREADABLE)):
@@ -537,6 +616,17 @@ class ProjectRetest:
         rows = [r.row() for r in self.rows]
         return table_sheet(title, PROJECT_SHEET, PROJECT_HEAD, rows, PROJECT_WIDTHS)
 
+    def write_hint(self) -> str:
+        """The line that says `--write` writes the lists, when a harness has tests to repeat
+        or gone (CHKG-07: the single form writes its list without being asked); else empty."""
+        n = len(self.changed)
+        if not n:
+            return ""
+        return (
+            f"--write writes the retest list{'' if n == 1 else 's'} of the {n} changed "
+            f"harness{'' if n == 1 else 'es'} next to {'its plan' if n == 1 else 'their plans'}."
+        )
+
     def write(self, day: _dt.date | None = None) -> list[Path]:
         """Write the retest list of each harness with a new, changed or gone test next to its
         plan (`retest_name`); a plan up to date gets none. Returns the files written."""
@@ -547,17 +637,102 @@ class ProjectRetest:
         return out
 
 
-def _harness_retest(path: Path, config: Path | None) -> HarnessRetest:
+class OtherPlans:
+    """The `.ods` files of a project folder and of its direct subfolders (not hidden, not
+    `config/`), each read once, to find the filled-in plan of a harness kept under another name
+    (CHKG-06: `W104-filled.ods`, `W104 signed.ods`). A file is a plan of the harness when its
+    *Provenance* names the harness file, or, for a plan without it, when its *Cover* line holds
+    the harness name as a word (as `plan_harness`). Retest lists are left out."""
+
+    def __init__(self, folder: str | Path) -> None:
+        self.folder = Path(folder)
+        self._files: list[tuple[Path, str | None, str | None]] | None = None
+
+    def _read(self) -> list[tuple[Path, str | None, str | None]]:
+        if self._files is not None:
+            return self._files
+        places = [self.folder]
+        try:
+            places += sorted(
+                p
+                for p in self.folder.iterdir()
+                if p.is_dir() and not p.name.startswith(".") and p.name != CONFIG_FOLDER
+            )
+        except OSError:
+            pass
+        files: list[tuple[Path, str | None, str | None]] = []
+        for place in places:
+            try:
+                found = sorted(place.glob("*.ods"), key=lambda p: p.name)
+            except OSError:
+                continue
+            for p in found:
+                if p.name.startswith(".") or f"{SUFFIX}-" in p.name or not p.is_file():
+                    continue
+                stem = _provenance_harness(p)
+                files.append((p, stem, None if stem else _cover_harness(p)))
+        self._files = files
+        return files
+
+    def of(self, stem: str, skip: Path | None = None) -> list[tuple[Path, int]]:
+        """The plans of the harness `stem` with written results, and how many each holds,
+        without `skip` (the plan of its last export)."""
+        out = []
+        for path, named, cover in self._read():
+            if skip is not None and path == skip:
+                continue
+            if named is not None:
+                mine = named.casefold() == stem.casefold()
+            else:
+                mine = cover is not None and _holds_word(cover, stem)
+            if mine and (n := written_results(path)):
+                out.append((path, n))
+        return out
+
+    def note(self, harness: str, plan: Path) -> str:
+        """The note of a harness whose plan of the last export `plan` holds no result, when a
+        plan of it with results is kept under another name; else empty."""
+        found = self.of(Path(harness).stem, plan)
+        if not found:
+            return ""
+        path, n = max(found, key=lambda pn: (pn[1], pn[0].name))
+        name = self._rel(path)
+        more = len(found) - 1
+        also = f" ({more} more plan{'' if more == 1 else 's'} of it with results)" if more else ""
+        return (
+            f"{name} holds {n} result{'' if n == 1 else 's'} of {Path(harness).stem} but is not "
+            f"{self._rel(plan)}{also}: compare with plan --retest {harness} --plan {name}, or "
+            "rename it"
+        )
+
+    def _rel(self, path: Path) -> str:
+        try:
+            return path.relative_to(self.folder).as_posix()
+        except ValueError:
+            return str(path)
+
+
+def _holds_word(text: str, word: str) -> bool:
+    """True when `text` holds `word` as a word, case ignored (`FS-EGSE-W204` holds `W204`)."""
+    return re.search(rf"(?<![^\W_]){re.escape(word)}(?![^\W_])", text, re.I) is not None
+
+
+def _harness_retest(
+    path: Path, config: Path | None, others: OtherPlans | None = None
+) -> HarnessRetest:
     """The retest of the harness file `path` against the filled-in plan of its last export. The
-    harness is read only when it has a plan with a written result."""
+    harness is read only when it has a plan with a written result. `others`: the plans of the
+    folder, to name a plan of the harness under another name."""
     from hds.adapter import load_harness
 
     plan, note = _default_plan(path.stem, path.parent)
     written = written_results(plan)
-    if not plan.is_file():
-        return HarnessRetest(path.name, NO_PLAN, plan=plan, note="not exported")
-    if written == 0:
-        return HarnessRetest(path.name, NO_PLAN, plan=plan, note=f"{plan.name} holds no result")
+    if not plan.is_file() or written == 0:
+        other = (others or OtherPlans(path.parent)).note(path.name, plan)
+        if other:
+            return HarnessRetest(path.name, OTHER_NAME, plan=plan, note=other)
+        why = f"no {plan.name}" if not plan.is_file() else f"{plan.name} holds no result"
+        return HarnessRetest(path.name, NO_PLAN, plan=plan, note=why)
     try:
         view = load_harness(path, None, config)
     except (OSError, ValueError) as exc:
@@ -596,7 +771,8 @@ def read_project_retest(
         raise FileNotFoundError(
             f"There is no .yml file in {root}: give the folder of the harnesses."
         )
-    return ProjectRetest(root, tuple(_harness_retest(p, conf) for p in paths))
+    others = OtherPlans(root)  # read only when a harness has no plan with results
+    return ProjectRetest(root, tuple(_harness_retest(p, conf, others) for p in paths))
 
 
 __all__ = [
@@ -604,8 +780,10 @@ __all__ = [
     "GONE",
     "KINDS",
     "HarnessRetest",
+    "OtherPlans",
     "ProjectRetest",
     "NEW",
+    "RENAMED",
     "UNCHANGED",
     "Retest",
     "RetestRow",

@@ -76,7 +76,7 @@ def test_every_harness_is_listed_with_its_state(project: Path) -> None:
     assert w1.to_repeat == 4 and w1.changed
     assert w2.state_text() == "plan up to date (6 unchanged tests)"
     assert not w2.changed and w2.to_repeat == 0
-    assert w3.state_text() == "no plan with results" and w3.notes() == ["not exported"]
+    assert w3.state_text() == "no plan with results" and w3.notes() == ["no W003.ods"]
     assert w4.notes() == ["W004.ods holds no result"]
     assert found.summary() == (
         "1 of 4 harnesses changed since the filled-in plan (4 tests to repeat); "
@@ -108,9 +108,11 @@ def test_plan_retest_project_prints_one_line_per_harness_and_writes_nothing(
     assert "  note: compared with W001.ods" in out
     assert "W002.yml: plan up to date (6 unchanged tests)" in out
     assert "W003.yml: no plan with results" in out
-    assert "  note: not exported" in out
+    assert "  note: no W003.ods" in out
     assert any(line.startswith("retest: 1 of 4 harnesses changed") for line in out)
-    assert out[-1].startswith("note: Nothing is carried over.")
+    assert out[-2].startswith("note: Nothing is carried over.")
+    # CHKG-07: the project form writes only with --write, and says so
+    assert out[-1] == "--write writes the retest list of the 1 changed harness next to its plan."
     assert sorted(p.name for p in project.iterdir()) == before
 
 
@@ -182,7 +184,9 @@ def test_the_project_report_has_the_sheet_retest(project: Path, tmp_path: Path) 
     head = next(i for i, c in enumerate(rows) if c[: len(PROJECT_HEAD)] == list(PROJECT_HEAD))
     body = [cells for cells in rows[head + 1 :] if cells and cells[0]]
     assert [cells[0] for cells in body] == ["W001.yml", "W002.yml", "W003.yml", "W004.yml"]
-    assert body[0][1:7] == ["1 new, 3 changed, 1 gone, 2 unchanged tests", "4", "1", "3", "1", "2"]
+    assert body[0][1:8] == [
+        "1 new, 3 changed, 1 gone, 2 unchanged tests", "4", "1", "3", "0", "1", "2",
+    ]  # fmt: skip
     report_rows = [cells for _, cells in ods_rows(path, "Report")]
     assert any(cells[:1] == ["Sheet Retest"] for cells in report_rows)
 

@@ -402,14 +402,14 @@ class ExportDialog(Dialog):
 
     def _retest_counts(self, plan: Path) -> str:
         """`1 new, 3 changed, 1 gone, 2 unchanged tests` of the harness in the editor against
-        the filled plan, when a test is new, changed or gone (R168); else empty."""
+        the filled plan, when a test is new, changed, renamed or gone (R168); else empty."""
         from hds.ods import read_retest
 
         try:
             found = read_retest(document_view(self.store, self.config_dir()), plan)
         except Exception:  # the question asks without the counts; the export reports why
             return ""
-        return found.counts_text() if found.to_repeat or found.count("gone") else ""
+        return found.counts_text() if found.different else ""
 
     def export(self, wait: bool = False) -> ExportResult | None:
         """Ask, save or copy the harness, and start the export. With `wait`, block until it is

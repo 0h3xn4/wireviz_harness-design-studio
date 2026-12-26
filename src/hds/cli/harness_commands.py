@@ -267,8 +267,8 @@ def plan_retest(args: argparse.Namespace) -> int:
         plan, note = default_plan(view, yml.parent)
     try:
         found = read_retest(view, plan, outputs_folder(yml.parent, view.name))
-    except (OSError, OdsError) as exc:
-        _err(f"{PROG} plan: {' '.join(str(exc).split())}")
+    except (OSError, OdsError) as exc:  # the note names a plan under another name (CHKG-06)
+        _err(f"{PROG} plan: {' '.join(str(exc).split())}" + (f" ({note})" if note else ""))
         return FAIL
     _out(f"compared {yml.name} with {plan}" + (f" ({note})" if note else ""))
     for line in found.lines():
@@ -302,9 +302,9 @@ def plan_retest_project(args: argparse.Namespace) -> int:
     found = read_project_retest(args.project, None if none else args.config, no_config=none)
     for line in found.lines():
         _out(line)
-    if args.write:
-        for path in found.write():
-            _out(f"wrote {path}")
+    for line in [f"wrote {p}" for p in found.write()] if args.write else [found.write_hint()]:
+        if line:  # CHKG-07: say that --write writes the lists
+            _out(line)
     return FAIL if found.of("cannot be read") else OK
 
 
