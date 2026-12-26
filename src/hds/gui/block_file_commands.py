@@ -4,8 +4,9 @@
 again after a change on disk, every change written at once (the first write keeps the file as
 opened in `system.blocks.yaml.bak`), close; the types of the project (`config/types.json`)
 with Types…; and the count of the values still to fill in of the harnesses in the head (R157,
-`hds.gui.fill_count`) (a layer of `hds.gui.block_editor.BlockEditor`, see
-`hds.gui.block_editor_base`)."""
+`hds.gui.fill_count`); the pictures: Export picture…, Export subsystem picture…, Export
+picture with changes marked… and Copy as picture (moved from EditorActions by R183) (a layer of
+`hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`)."""
 
 from __future__ import annotations
 
@@ -16,10 +17,23 @@ import stat
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QDialog
+from PySide6.QtGui import QAction, QGuiApplication, QImage
+from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox
 
 from hds import block_edit
+from hds.block_highlight import changes_slug, highlight_slug
+from hds.block_outputs import (
+    DEFAULT_PAPER,
+    DRAWING_SUFFIXES,
+    ChangeMarks,
+    Faint,
+    LinkStatus,
+    page_heading,
+    png,
+    subsystem_stem,
+    write_drawing,
+    write_pdf,
+)
 from hds.blocks import (
     NEW_LINES,
     BlocksError,
@@ -31,10 +45,28 @@ from hds.blocks import (
 )
 from hds.files import FileLock, atomic_write, disk_message, write_protected
 from hds.gui import strings as S
-from hds.gui.block_editor_base import ALL, file_stamp
+from hds.gui.a11y import name_controls
+from hds.gui.block_editor_base import ALL, STEM, file_stamp
+from hds.gui.block_highlight import CHANGED, NOT_BUILT
 from hds.gui.block_port_commands import PortCommands
 from hds.gui.block_properties import type_icon
+from hds.gui.dialogs import MessageBox
 from hds.gui.fill_count import FillCount
+
+#: the suffix of each file type of the picture export dialog (HF7-13)
+FILTER_SUFFIXES = {
+    S.BLK_EXPORT_SVG: ".svg",
+    S.BLK_EXPORT_PNG: ".png",
+    S.BLK_EXPORT_PDF_A3: ".pdf",
+    S.BLK_EXPORT_PDF_A4: ".pdf",
+}
+
+
+def picture_filter(name: str) -> str:
+    """The file type of the picture export dialog that fits the suffix of `name`: SVG, PNG or
+    the A3 PDF (`S.BLK_EXPORT_FILTER`); SVG for any other name."""
+    suffix = Path(name).suffix.lower()
+    return {".png": S.BLK_EXPORT_PNG, ".pdf": S.BLK_EXPORT_PDF_A3}.get(suffix, S.BLK_EXPORT_SVG)
 
 
 class DiagramFileCommands(PortCommands):
@@ -398,3 +430,239 @@ class DiagramFileCommands(PortCommands):
 
     def harnesses_on_disk_changed(self) -> bool:
         return self._harness_key() != self._views_key
+
+    # ---- the pictures: Export picture…, Copy as picture (moved from EditorActions by R183) -------
+    def export_picture(
+        self,
+        path: str | Path | None = None,
+        paper: str = DEFAULT_PAPER,
+        highlighted: bool | None = None,
+    ) -> Path | None:
+        """Write the drawing: SVG, PNG or a PDF page (`paper` A3 or A4, the filter chosen in the
+        file dialog) with the title line of the project. With a highlight on, the person chooses
+        first: the highlighted picture (the rest faint, the highlight named under the title and
+        in the file name offered) or the whole diagram (R140); `highlighted` gives the choice
+        (None: ask, when no `path` is given; a given `path` alone writes the whole diagram, as
+        before)."""
+        if (n := self._errors()) > 0:
+            self.show_message(S.BLK_EXPORT_ERRORS.format(n=n))
+            return None
+        faint = self.highlight_faint()
+        if faint is not None and highlighted is None and path is None:
+            highlighted = self.ask_highlighted_picture(faint.name, empty=not faint.keys)
+            if highlighted is None:
+                return None
+        if not highlighted:
+            faint = None
+        marks = self._highlight_marks(faint)
+        if path is None:
+            title, start = S.BLK_EXPORT_TITLE, f"{STEM}.svg"
+            if faint is not None:
+                title = S.BLK_EXPORT_HIGHLIGHT_TITLE.format(what=faint.name)
+                start = f"{STEM}.{self.highlight_file_part()}.svg"
+            chosen = self._picture_file(title, start)
+            if chosen is None:
+                return None
+            path, paper = chosen
+        return self._write_picture(Path(path), None, paper, marks, faint)
+
+    def highlight_file_part(self) -> str:
+        """The part of the file name offered for a picture of the highlight on:
+        `highlight-power`, `highlight-not-built-FM` (as `blocks export --highlight`)."""
+        hl = self.highlight
+        if hl is None:
+            return ""
+        return highlight_slug(hl, (self.model() or None) if hl.kind == NOT_BUILT else None)
+
+    def ask_highlighted_picture(self, what: str, empty: bool = False) -> bool | None:
+        """Export picture… with a highlight on (R140): True for the highlighted picture (the
+        default button, as the canvas shows it), False for the whole diagram, None for
+        Cancel. `empty`: the highlight holds nothing (not built yet with every link built): the
+        question says so and the whole diagram is the default, so that Enter does not write a
+        faint picture of nothing (A11Y3-16)."""
+        box = MessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.BLK_EXPORT_WHICH_TITLE)
+        box.setText((S.BLK_EXPORT_WHICH_EMPTY if empty else S.BLK_EXPORT_WHICH).format(what=what))
+        lit_one = box.addButton(S.BLK_EXPORT_HIGHLIGHTED, QMessageBox.ButtonRole.AcceptRole)
+        whole = box.addButton(S.BLK_EXPORT_WHOLE, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(whole if empty else lit_one)
+        name_controls(box)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is lit_one:
+            return True
+        if clicked is whole:
+            return False
+        return None
+
+    def export_subsystem_picture(
+        self,
+        name: str | None = None,
+        path: str | Path | None = None,
+        paper: str = DEFAULT_PAPER,
+        highlighted: bool | None = None,
+    ) -> Path | None:
+        """Write the picture of one subsystem with its partners (`blocks export --subsystem`):
+        the subsystem `name`, else the selected frame, else the one the user picks. With a
+        highlight on it asks first, as Export picture… does (HF9-22): the highlighted picture,
+        whose row counts what is on the page (HF9-08), or the plain one; `highlighted` gives
+        the choice (None: ask, when no `path` is given)."""
+        if (n := self._errors()) > 0:
+            self.show_message(S.BLK_EXPORT_ERRORS.format(n=n))
+            return None
+        names = [s.name for s in self.diagram.subsystems]
+        if not names:
+            self.show_message(S.BLK_NO_SUBSYSTEM)
+            return None
+        if name is None:
+            name = self.selected_subsystem()
+        if name is None:
+            picked, ok = QInputDialog.getItem(
+                self, S.BLK_PICK_SUBSYSTEM_TITLE, S.BLK_PICK_SUBSYSTEM, names, 0, False
+            )
+            if not ok or not picked:
+                return None
+            name = picked
+        if self.diagram.subsystem(name) is None:
+            return None
+        faint = self.highlight_faint(name)
+        if faint is not None and highlighted is None and path is None:
+            highlighted = self.ask_highlighted_picture(faint.name, empty=not faint.keys)
+            if highlighted is None:
+                return None
+        if not highlighted:
+            faint = None
+        marks = self._highlight_marks(faint)
+        if path is None:
+            title = S.BLK_EXPORT_SUBSYSTEM_TITLE.format(name=name)
+            start = subsystem_stem(name)
+            if faint is not None:
+                title = S.BLK_EXPORT_HIGHLIGHT_TITLE.format(what=faint.name)
+                start += "." + self.highlight_file_part()
+            chosen = self._picture_file(title, f"{start}.svg")
+            if chosen is None:
+                return None
+            path, paper = chosen
+        return self._write_picture(Path(path), name, paper, marks, faint)
+
+    def export_changes_picture(
+        self, rev: str | None = None, path: str | Path | None = None, paper: str = DEFAULT_PAPER
+    ) -> Path | None:
+        """Write the drawing with the changes since a Git revision marked, for a review board
+        (`blocks export --mark-changes`, roadmap R73): the revision `rev`, else that of the
+        Changed since… highlight on, else the one the person chooses. Export picture… marks
+        the changes only in the highlighted picture of Changed since…"""
+        if (n := self._errors()) > 0:
+            self.show_message(S.BLK_EXPORT_ERRORS.format(n=n))
+            return None
+        hl = self.highlight
+        if rev is None and hl is not None and hl.kind == CHANGED:
+            rev = hl.rev
+        if rev is None:
+            rev = self.ask_revision(S.BLK_EXPORT_CHANGES_REV_TITLE)
+            if rev is None:
+                return None
+        marks = self.marks_since(rev)
+        if marks is None:
+            return None
+        if path is None:
+            title = S.BLK_EXPORT_CHANGES_TITLE.format(rev=rev)
+            chosen = self._picture_file(title, f"{STEM}.{changes_slug(rev)}.pdf")
+            if chosen is None:
+                return None
+            path, paper = chosen
+        return self._write_picture(Path(path), None, paper, marks)
+
+    def _picture_file(self, title: str, start: str) -> tuple[str, str] | None:
+        """The file the user names for a picture, and the sheet of a PDF (the filter chosen:
+        A4 only when the A4 filter was chosen). The file type shown at first is the one of the
+        suffix of `start` (VIS3-06: a proposed .pdf with the SVG type let a dialog rewrite it).
+        A name typed without a known suffix gets the one of the file type chosen (HF7-13: the
+        A4 PDF filter and `review_board` wrote an SVG). The dialog asked about the name as
+        typed; when the name with its suffix exists, the System tab asks itself (HF8-19, D1:
+        `review1` again replaced the review PDF with no word). None: nothing chosen."""
+        name, picked = QFileDialog.getSaveFileName(
+            self, title, str(self.folder / start), S.BLK_EXPORT_FILTER, picture_filter(start)
+        )
+        if not name:
+            return None
+        if Path(name).suffix.lower() not in DRAWING_SUFFIXES:
+            name += FILTER_SUFFIXES.get(picked, ".svg")
+            if Path(name).exists() and not self.ask_replace_picture(Path(name)):
+                self.show_message(S.BLK_PICTURE_NOT_REPLACED.format(name=Path(name).name))
+                return None
+        sheets = {S.BLK_EXPORT_PDF_A3: "A3", S.BLK_EXPORT_PDF_A4: "A4"}
+        return name, sheets.get(picked, DEFAULT_PAPER)
+
+    def ask_replace_picture(self, path: Path) -> bool:
+        """HF8-19 (D1): True when the person replaces the picture `path` that no file dialog
+        asked about (its suffix was added after the dialog). The default is Cancel."""
+        box = MessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.BLK_PICTURE_REPLACE_TITLE)
+        box.setText(S.BLK_PICTURE_REPLACE_TEXT.format(name=path.name, folder=path.parent))
+        go = box.addButton(S.REPLACE, QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def picture_status(self) -> dict[str, LinkStatus] | None:
+        """The status for an exported or copied picture: as on the canvas, but without the halo
+        of the harness that happens to be open in the Workbench. Reviewers read a yellow line as
+        flagged, and the picture must not depend on which harness was open (VIS2-05; as
+        `blocks export`)."""
+        if self.status is None:
+            return None
+        return {k: replace(v, highlight=False) for k, v in self.status.items()}
+
+    def _write_picture(
+        self,
+        target: Path,
+        subsystem: str | None,
+        paper: str,
+        marks: ChangeMarks | None = None,
+        faint: Faint | None = None,
+    ) -> Path | None:
+        """Write the drawing (of `subsystem`, None for the whole) to `target`; a name with no
+        known suffix becomes an SVG. A PDF gets the title line of the project folder. `marks`:
+        the changes to mark (Export picture with changes marked…); None marks nothing. `faint`:
+        the highlight to draw (R140); None draws every item as it is."""
+        if target.suffix.lower() not in DRAWING_SUFFIXES:
+            target = target.with_suffix(".svg")
+        try:
+            if target.suffix.lower() == ".pdf":
+                reads = faint is not None and faint.harnesses  # HF9-05
+                heading = page_heading(self.folder, subsystem, harnesses=reads)
+                status = self.picture_status()
+                page = write_pdf(
+                    self.diagram, target, status, subsystem, paper, heading, marks, faint
+                )
+                self.show_message(
+                    S.BLK_WROTE_PDF.format(path=page.path, paper=paper, mm=page.text_mm)
+                )
+                return page.path
+            out = write_drawing(
+                self.diagram,
+                target,
+                self.picture_status(),
+                subsystem=subsystem,
+                marks=marks,
+                faint=faint,
+            )
+        except OSError as exc:
+            self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
+            return None
+        self.show_message(S.BLK_WROTE.format(path=out))
+        return out
+
+    def copy_picture(self) -> bool:
+        image = QImage.fromData(png(self.diagram, status=self.picture_status()))
+        if image.isNull():
+            return False
+        QGuiApplication.clipboard().setImage(image)
+        self.show_message(S.BLK_COPIED_PICTURE)
+        return True
