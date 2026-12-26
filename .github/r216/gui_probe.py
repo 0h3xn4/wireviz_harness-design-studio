@@ -56,6 +56,24 @@ def step(name, fn):
         say("FAIL", name, f"{time.time()-t:.1f}s {type(exc).__name__}: {exc} | " + traceback.format_exc().replace(chr(10), ' / ')[-600:])
 
 
+from PySide6.QtWidgets import QDialog, QMessageBox
+
+
+def _close_boxes():
+    """an offscreen run cannot answer a modal box: log its text and close it"""
+    for top in QApplication.topLevelWidgets():
+        if isinstance(top, QMessageBox) and top.isVisible():
+            say("BOX", "modal", f"{top.windowTitle()!r}: {top.text()!r} {top.informativeText()!r}")
+            top.done(0)
+        elif isinstance(top, QDialog) and top.isModal() and top.isVisible() and type(top).__name__ in ("QDialog", "QFileDialog"):
+            say("BOX", "dialog", f"{type(top).__name__} {top.windowTitle()!r}")
+            top.reject()
+
+
+_boxes = QTimer()
+_boxes.timeout.connect(_close_boxes)
+_boxes.start(500)
+
 w = MainWindow()
 w.resize(1280, 800)
 w.show()

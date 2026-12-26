@@ -258,6 +258,83 @@ def main_win():
     os.environ.clear(); os.environ.update(saved_env)
 
 
+def short(path: Path) -> str:
+    buf = ctypes.create_unicode_buffer(1024)
+    n = ctypes.windll.kernel32.GetShortPathNameW(str(path), buf, 1024)  # type: ignore[attr-defined]
+    return buf.value if n else f"(no short name: error {ctypes.GetLastError()})"
+
+
+def main_win2():
+    """run 2: the cases that run 1 could not reach (probe limits), and fix evidence"""
+    appd = Path(app)
+    cli_exe = next(appd.rglob("harness-design-studio.exe"))
+    gui_exe = next(appd.rglob("harness-design-studio-gui.exe"))
+    dot = next(appd.rglob("dot.exe"))
+    pip_hds = str(Path(py).parent / "Scripts" / "hds.exe")
+    sysroot = os.environ.get("SystemRoot", r"C:\Windows")
+    frozen_path = f"{sysroot}\\System32;{sysroot};{cli_exe.parent};{dot.parent}"
+    gitp = ";".join(p for p in os.environ["PATH"].split(";") if "Git" in p)
+    share = Path(r"C:\r216share"); share.mkdir(exist_ok=True)
+    c, o = sh(["powershell", "-NoProfile", "-Command",
+               f"New-SmbShare -Name r216 -Path '{share}' -FullAccess Everyone | Out-Null; net use P: \\\\localhost\\r216 /persistent:no"])
+    say("ALL", "INFO", f"share: {c} {o[-200:]!r}")
+    unc, mapped = Path(r"\\localhost\r216"), Path("P:\\")
+    set_long_paths(False)
+    # the pip command line in the folders of run 1
+    for label, base, rel, stem in [("umlaut", DOCS, "Prüfstand Kabelbäume", STEM), ("noncp", DOCS, "Kabel Č Ω", "W101 Č Ω"),
+                                   ("special", DOCS, "Team's [A] & B #2 50%; x,y", "W101 Jürgen's [Rev B] & Co #1"),
+                                   ("unc", unc, "UNC Prüfstand Kabelbäume", STEM), ("mapped", mapped, "P Prüfstand Kabelbäume", STEM)]:
+        cli(f"pip-{label}", base, rel, stem, [pip_hds])
+    # long paths OFF: folders that a person can make (every file of the project fits in 259)
+    for L, skip in ((228, "inputs"), (236, "inputs,library")):
+        f = long_folder(HOME, L)
+        os.environ["PROBE_EXCLUDE"] = skip
+        say(f"long{L}", "INFO", f"folder {len(str(f))}: yml path {len(str(f / (STEM + '.yml')))}, "
+            f"overview {len(str(f / (STEM + '.overview.pdf')))}, provenance {len(str(f / (STEM + '.provenance.json')))}, "
+            f"meta autosave {len(str(f / (STEM + '.meta.yaml.autosave')))}")
+        saved = os.environ["PATH"]
+        os.environ["PATH"] = frozen_path + ";" + gitp
+        cli(f"frozen-long{L}-off", f.parent, f.name, STEM, [str(cli_exe)])
+        os.environ["PATH"] = saved
+        cli(f"pip-long{L}-off", f.parent, f.name, STEM, [pip_hds])
+        gui(f"pip-long{L}-off", f, STEM)
+        frozen_gui_open(f"frozen-long{L}-off", str(gui_exe), f / f"{STEM}.yml", frozen_path)
+    os.environ["PROBE_EXCLUDE"] = "inputs"
+    # long paths ON, a folder past 248 characters
+    set_long_paths(True)
+    f = long_folder(HOME, 262)
+    saved = os.environ["PATH"]
+    os.environ["PATH"] = frozen_path + ";" + gitp
+    cli("frozen-long262-on", f.parent, f.name, STEM, [str(cli_exe)])
+    os.environ["PATH"] = saved
+    cli("pip-long262-on", f.parent, f.name, STEM, [pip_hds])
+    gui("pip-long262-on", f, STEM)
+    set_long_paths(False)
+    # evidence for the fixes: dot of a program folder with Č, run by its short name or with GVBINDIR
+    where = Path(r"C:\Alati Č Ω\HDS")
+    if not where.exists():
+        shutil.copytree(appd, where)
+    d2 = next(where.rglob("dot.exe"))
+    gv = DOCS / "probe.gv"
+    gv.parent.mkdir(parents=True, exist_ok=True)
+    gv.write_text("digraph { a -> b }", encoding="utf-8")
+    for label, exe, extra in (("long name", str(d2), {}), ("short name", short(d2), {}),
+                              ("GVBINDIR short", str(d2), {"GVBINDIR": short(d2.parent)}),
+                              ("short name + GVBINDIR", short(d2), {"GVBINDIR": short(d2.parent)})):
+        cc, oo = sh([exe, "-Tsvg", str(gv)], env=env_clean(**extra), cwd=str(gv.parent))
+        say("dotfix", "OK" if cc == 0 else "FAIL", f"{label}: exe={exe!r} env={extra!r} code={cc} :: {oo[-200:]!r}")
+    # the file name: by its short name, or the source on standard input
+    named = DOCS / "Kabel ASCII dotname" / "W101 Č Ω.gv"
+    named.parent.mkdir(parents=True, exist_ok=True)
+    named.write_text("digraph { a -> b }", encoding="utf-8")
+    for label, args, inp in (("argv name", [str(dot), "-Tsvg", "-O", named.name], None),
+                             ("argv short name", [str(dot), "-Tsvg", "-O", Path(short(named)).name], None),
+                             ("stdin", [str(dot), "-Tsvg"], named.read_bytes())):
+        pr = subprocess.run(args, cwd=str(named.parent), input=inp, capture_output=True)
+        say("dotname", "OK" if pr.returncode == 0 else "FAIL", f"{label}: code={pr.returncode} out={len(pr.stdout)} bytes err={pr.stderr[-150:]!r} files={sorted(p.name for p in named.parent.iterdir())!r}")
+    say("dotname", "INFO", f"8.3 names on C: {short(named)!r}; fsutil: {sh(['fsutil', '8dot3name', 'query', 'C:'])[1][-200:]!r}")
+
+
 def main_linux():
     say("ALL", "INFO", f"LANG={os.environ.get('LANG')} fs={sys.getfilesystemencoding()}")
     mnt = Path("/mnt/r216")
@@ -293,4 +370,4 @@ def main_linux():
 
 
 if __name__ == "__main__":
-    main_win() if plat == "win" else main_linux()
+    {"win": main_win, "win2": main_win2}.get(plat, main_linux)()

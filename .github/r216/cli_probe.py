@@ -37,9 +37,13 @@ def main():
     proj = base / rel
     try:
         if proj.exists():
-            shutil.rmtree(proj)
+            def _rw(fn, path, _exc):
+                os.chmod(path, 0o700)
+                fn(path)
+            shutil.rmtree(proj, onerror=_rw)
         proj.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(SRC, proj)
+        skip = [s for s in os.environ.get("PROBE_EXCLUDE", "").split(",") if s]
+        shutil.copytree(SRC, proj, ignore=shutil.ignore_patterns(*skip) if skip else None)
     except OSError as exc:
         print(f"R216 {case} SETUP-FAIL copy into {str(proj)!r} (len {len(str(proj))}): {exc}", flush=True)
         return
@@ -48,7 +52,11 @@ def main():
     print(f"R216 {case} INFO folder={str(proj)!r} len={len(str(proj / (stem + '.overview.pdf')))}", flush=True)
     h = f"{stem}.yml"
     # git for diff --rev
-    g = lambda *a: subprocess.run(["git", *a], cwd=proj, capture_output=True)
+    def g(*a):
+        try:
+            return subprocess.run(["git", *a], cwd=proj, capture_output=True)
+        except OSError as exc:
+            return subprocess.CompletedProcess(a, 99, b"", f"{type(exc).__name__}: {exc}".encode())
     for a in (("init", "-q"), ("add", "-A"), ("-c", "user.name=p", "-c", "user.email=p@x", "commit", "-qm", "base"), ("tag", "base")):
         r = g(*a)
         if r.returncode:
@@ -86,7 +94,10 @@ def main():
     code = ("import sys;from hds.project_report import read_report, write_report, default_name;"
             "r=read_report(sys.argv[1]);p=write_report(r, sys.argv[1]+'/'+default_name(sys.argv[1]), force=True);print(p)")
     t = time.time()
-    p = subprocess.run([os.environ.get("PROBE_PY", sys.executable), "-c", code, str(proj)], capture_output=True)
+    try:
+        p = subprocess.run([os.environ.get("PROBE_PY", sys.executable), "-c", code, str(proj)], capture_output=True)
+    except OSError as exc:
+        p = subprocess.CompletedProcess([], 99, b"", str(exc).encode())
     out = dec(p.stdout + p.stderr).strip().splitlines()[-4:]
     print(f"R216 {case} {'OK' if p.returncode == 0 else 'FAIL'} project-report code={p.returncode} {time.time()-t:.1f}s :: {' | '.join(out)[:900]}", flush=True)
     try:

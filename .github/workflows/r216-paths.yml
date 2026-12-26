@@ -65,9 +65,10 @@ jobs:
         run: |
           Remove-Item Env:PYTHONUTF8 -ErrorAction SilentlyContinue
           $env:PYTHONIOENCODING = 'utf-8'
-          python .github/r216/cases.py win "$env:HDS_APP" "${{ steps.py.outputs.python-path }}"
+          python .github/r216/cases.py win2 "$env:HDS_APP" "${{ steps.py.outputs.python-path }}"
 
   linux:
+    if: false  # done in run 51945791711
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
