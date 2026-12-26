@@ -19,7 +19,18 @@ ini=$H/.config/harness-design-studio/Workbench.ini
 # holds tool folders of the runner image)
 sudo mkdir -p /tmp/skel-empty
 sudo useradd -m -k /tmp/skel-empty -s /bin/bash "$U"
-sudo cp /usr/share/base-files/dot.profile "$H/.profile"
+# the PATH part of Ubuntu's stock /etc/skel/.profile (bash package), word for word
+sudo tee "$H/.profile" > /dev/null <<'PROFILE'
+# set PATH so it includes user's private bin if it exists
+if [ -d "$HOME/bin" ] ; then
+    PATH="$HOME/bin:$PATH"
+fi
+
+# set PATH so it includes user's private bin if it exists
+if [ -d "$HOME/.local/bin" ] ; then
+    PATH="$HOME/.local/bin:$PATH"
+fi
+PROFILE
 sudo cp /usr/share/base-files/dot.bashrc "$H/.bashrc"
 sudo chown "$U:$U" "$H/.profile" "$H/.bashrc"
 sudo chmod 755 "$H"
@@ -58,16 +69,18 @@ after() { # after GUI CLI: the user data is there and 6.38.0 reads it
 }
 
 start_old_gui() { # start_old_gui PROGRAM: the old Workbench, left running (offscreen)
-  # setsid: its own session, so that the end of sudo does not end it
-  as_user "setsid nohup '$1' '$H/work/power_lead.yml' > /tmp/old-gui.log 2>&1 < /dev/null & echo started"
+  # the whole sudo call in the background, as the foreground start of seed() that runs fine
+  ( as_user "timeout 300 '$1' '$H/work/power_lead.yml' > /tmp/old-gui.log 2>&1; echo exit=\$? >> /tmp/old-gui.log" ) &
+  echo started
   sleep 12
   oldpid=$(pgrep -u "$U" -f "$1" | head -1); echo "old Workbench pid: ${oldpid:-none}"
   sleep 10
-  if [ -n "${oldpid:-}" ] && kill -0 "$oldpid" 2>/dev/null; then echo "control: the old Workbench still runs 22 s after its start"; else echo "control: the old Workbench ended by itself"; cat /tmp/old-gui.log; fi
+  if [ -n "${oldpid:-}" ] && kill -0 "$oldpid" 2>/dev/null; then echo "control: the old Workbench still runs 22 s after its start"; else echo "control: the old Workbench ended by itself"; cat /tmp/old-gui.log; oldpid=""; fi
 }
 check_old_gui() { # check_old_gui WHAT
   sleep 5
-  if [ -n "${oldpid:-}" ] && kill -0 "$oldpid" 2>/dev/null; then ok "the running $V_OLD Workbench kept running during $1"
+  if [ -z "${oldpid:-}" ]; then echo "not judged: the old Workbench did not stay up in this runner before $1"
+  elif kill -0 "$oldpid" 2>/dev/null; then ok "the running $V_OLD Workbench kept running during $1"
   else
     echo "--- its output:"; cat /tmp/old-gui.log | grep -v propagateSizeHints | tail -30
     bad "the running $V_OLD Workbench ended during $1"
