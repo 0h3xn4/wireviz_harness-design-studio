@@ -14,6 +14,7 @@ plan cannot be built is not counted as 0: it is named (`failed`), and the head s
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from typing import Any
@@ -24,13 +25,16 @@ from hds.adapter import HarnessView
 from hds.open_values import count_values
 
 ConfigKey = tuple[Any, ...]
+# the head says how far the count is at most this often: a new head for each harness took as long
+# as the count of a harness itself on a big project
+PROGRESS_EVERY_S = 0.5
 
 
 class FillCount(QObject):
     """The count of the values to fill in of the views of a folder. `done` is called when the
-    last harness was counted (the head shows it then), `progress` after each other one (the
-    head shows how far the count is, PERF-04); `config_of` gives the config of a harness kind
-    (None: the view as read)."""
+    last harness was counted (the head shows it then), `progress` after another one, at most
+    every `PROGRESS_EVERY_S` (the head shows how far the count is, PERF-04); `config_of` gives
+    the config of a harness kind (None: the view as read)."""
 
     def __init__(
         self,
@@ -41,6 +45,7 @@ class FillCount(QObject):
         super().__init__(parent)
         self._done = done
         self._progress = progress
+        self._said = time.monotonic()  # when `progress` was called last
         self._counts: dict[str, tuple[HarnessView, ConfigKey, int | None]] = {}
         self._todo: list[tuple[str, HarnessView]] = []
         self._key: ConfigKey = ()
@@ -112,7 +117,9 @@ class FillCount(QObject):
         self._count_one()
         if self._todo:
             self._timer.start()
-            if self._progress is not None:
+            now = time.monotonic()
+            if self._progress is not None and now - self._said >= PROGRESS_EVERY_S:
+                self._said = now
                 self._progress()
         else:
             self._done()

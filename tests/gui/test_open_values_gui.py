@@ -137,7 +137,7 @@ def test_a_harness_that_cannot_be_read_is_said_in_the_head(folder: Path, qtbot: 
 
 
 def test_the_head_says_how_far_the_count_is_while_it_counts(folder: Path, qtbot: object) -> None:
-    """R-PERF-25 (PERF-04): until every harness is counted, the head says that the values to
+    """R-PERF-30 (PERF-04): until every harness is counted, the head says that the values to
     fill in are being counted and how far, so that the count not made yet does not look like
     no value to fill in (the head shows no count for 0)."""
     editor = _open(folder, qtbot)

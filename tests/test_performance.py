@@ -779,33 +779,36 @@ def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: A
 # times of the first run of the CI job `performance` with these steps (ubuntu-24.04, PR 825, on a
 # Xeon Platinum 8573C that took 1.21 times the fixed work of the usual runner), divided by 1.21, so
 # that they are times of the usual runner as the baselines above; the limits are about twice these,
-# with at least 1 s, as above.
+# with at least 1 s, as above. The speed fixes of R194 (PERF-01 to PERF-04) lowered the baselines
+# of the values to fill in, the project report, the project diff and the head count to their times
+# after the fixes (a container whose fixed work is that of the usual runner), and the limits with
+# them.
 CHANGES_BASELINE = {
-    "drc --to-fill-in": 34.7,
-    "project report": 69.6,
+    "drc --to-fill-in": 16.7,
+    "project report": 43.3,
     "plan --retest --project": 5.2,
-    "diff --project": 11.0,
+    "diff --project": 5.1,
     "parts used": 6.7,
     "blocks list --export": 7.7,
     "rename-signal --dry-run": 5.6,
     "rename-signal": 6.9,
     "export --project": 182.7,
-    "head count": 20.4,
-    "head count tick": 0.24,
+    "head count": 5.7,
+    "head count tick": 0.05,
     "go to (open)": 3.7,
     "go to (type)": 0.12,
 }
 CHANGES_LIMITS = {
-    "drc --to-fill-in": 69.0,
-    "project report": 139.0,
+    "drc --to-fill-in": 35.0,
+    "project report": 90.0,
     "plan --retest --project": 10.4,
-    "diff --project": 24.0,
+    "diff --project": 11.0,
     "parts used": 13.4,
     "blocks list --export": 15.4,
     "rename-signal --dry-run": 11.2,
     "rename-signal": 13.8,
     "export --project": 365.0,
-    "head count": 41.0,
+    "head count": 12.0,
     "head count tick": 1.0,
     "go to (open)": 7.4,
     "go to (type)": 1.0,
@@ -909,8 +912,8 @@ def test_the_head_count_and_go_to_of_150_harnesses(
 
     def settle() -> str:
         """The head once it shows the count: the window idles (each event round counts one
-        harness) until then."""
-        while "to fill in" not in editor.counts.text():
+        harness and the head says how far it is, PERF-04) until then."""
+        while not re.search(r"\d+ values? to fill in \(", editor.counts.text()):
             qapp.processEvents()
         return str(editor.counts.text())
 
