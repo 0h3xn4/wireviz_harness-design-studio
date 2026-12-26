@@ -694,7 +694,7 @@ class FileCommands(WindowBase):
         if self.store.path is None or self.store.read_only:
             return self.save_as()
         path, store = self.store.path, self.store
-        if store.is_saved and not store.carry and not store.disk_changed():  # UPG-02, HF8-01
+        if store.is_saved and store.as_read and not store.carry and not store.disk_changed():
             held = self.inspector.held_refusals()
             self.show_message(nothing_to_save(path, store, self.wires.waiting_rows(), held))
             return True
@@ -972,11 +972,12 @@ class FileCommands(WindowBase):
 
 def nothing_to_save(path: Path, store: DocStore, waiting: int, held: Sequence[str]) -> str:
     """The status line of a Save that writes nothing: no change since the file was read or
-    written. Such a save wrote the file again in the layout of the Workbench (its sets, block
-    style, no inline comments), so Git showed a file that nobody changed (UPG-02); right after
-    a Save as over another harness, it wrote the backup of the replaced file over (HF8-01). The
-    line names what a Save names too: pasted wire rows that wait in the Wires tab and a refused
-    Inspector value (HF9-13)."""
+    written, and the files on disk are those (not after Keep mine: `DocStore.as_read`). Such a
+    save wrote the file again in the layout of the Workbench (its sets, block style, no inline
+    comments), so Git showed a file that nobody changed (UPG-02); right after a Save as over
+    another harness, it wrote the backup of the replaced file over (HF8-01). The line names
+    what a Save names too: pasted wire rows that wait in the Wires tab and a refused Inspector
+    value (HF9-13)."""
     if store.replaced == path:
         bak = path.with_name(path.name + ".bak").name
         text = S.NOTHING_TO_SAVE_BAK.format(name=path.name, bak=bak)

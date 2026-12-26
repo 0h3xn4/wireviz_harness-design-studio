@@ -94,6 +94,28 @@ def test_a_file_changed_on_disk_is_not_passed_over(
         return False
 
     monkeypatch.setattr(window, "ask_overwrite", ask)
+    # the window asks to reload when it is activated (Windows does at once): keep this one
+    monkeypatch.setattr(window, "ask_reload", lambda _path: False)
     window.save()
     assert asked == [hand]
     assert hand.read_text(encoding="utf-8") == other
+
+
+def test_keep_mine_then_save_writes_mine(window: MainWindow, hand: Path) -> None:
+    """Keep mine takes the disk as seen but the document is not what it holds: Save writes."""
+    assert window.open_file(hand)
+    hand.write_text(HAND.replace("J2: {pincount: 2}", "J2: {pincount: 3}"), encoding="utf-8")
+    window.ask_reload = lambda _path: False  # type: ignore[method-assign]
+    assert not window.check_disk()
+    assert window.save()
+    assert "pincount: 3" not in hand.read_text(encoding="utf-8")
+    assert window.statusBar().currentMessage().startswith("Saved hand.yml")
+
+
+def test_a_file_gone_from_the_disk_is_written_again(window: MainWindow, hand: Path) -> None:
+    assert window.open_file(hand)
+    hand.unlink()
+    assert not window.check_disk()  # says it is no longer on disk
+    assert window.save()
+    assert hand.is_file()
+    assert window.statusBar().currentMessage().startswith("Saved hand.yml")
