@@ -68,9 +68,9 @@ from hds.block_verify import (
     OPEN,
     STARTED,
     Verification,
+    VerifyCache,
     link_status,
     short,
-    verify,
 )
 from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, Diagram
 from hds.config import Config, ResultWords, load_config, result_words
@@ -363,6 +363,7 @@ class EditorBase(QWidget):
         tuple[HarnessView, tuple[Path, tuple[int, int] | None, ResultWords | None], PlanResults],
     ]
     verification: Verification | None
+    _verify: VerifyCache  # the comparison, again only when more than places changed (LAG-01)
     status: dict[str, LinkStatus] | None
     # Highlight (R57): what the person chose (None: nothing), the items it keeps as they are,
     # the toolbar button that says it is on and its menu (a view only: never saved)
@@ -785,7 +786,7 @@ class EditorBase(QWidget):
             self.read_harnesses()
         if self.views_error is not None:
             return
-        self.verification = verify(self.diagram, self.views or [])
+        self.verification = self._verify.verify(self.diagram, self.views or [])
         self.status = link_status(self.verification, model or None, self.open_harness)
 
     def harness_verification(self) -> Verification | None:
@@ -799,7 +800,7 @@ class EditorBase(QWidget):
             self.read_harnesses()
         if self.views_error is not None:
             return None
-        return verify(self.diagram, self.views or [])
+        return self._verify.verify(self.diagram, self.views or [])
 
     def state_text(self, iid: str, ends: bool = False) -> str:
         """The state of an interface in one line, for the model shown ("" without status);

@@ -840,12 +840,82 @@ def line_finding(i: Interface, c: LineCheck) -> Finding:
     )
 
 
-def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verification:
-    """The harnesses `views` (file name, view) of a project against its block diagram."""
+def without_places(diagram: Diagram) -> Diagram:
+    """The diagram without the places of its blocks and subsystem frames on the canvas, which
+    `verify` does not read (the routes of the links stay: `Planned.interface` keeps them)."""
+    return replace(
+        diagram,
+        blocks=tuple(replace(b, box=None) for b in diagram.blocks),
+        subsystems=tuple(replace(s, box=None) for s in diagram.subsystems),
+    )
+
+
+class VerifyCache:
+    """`verify` of the last diagram and harness views, given again while only the places of the
+    blocks or frames changed and the views are the same objects: a block dragged on the System
+    tab of a project of 150 harnesses compared every harness with the diagram again (0.6 s,
+    LAG-01). Another change of the diagram reuses what the harnesses alone give
+    (`view_parts`, most of the time)."""
+
+    def __init__(self) -> None:
+        self._last: tuple[Diagram, list[tuple[str, HarnessView]], Verification] | None = None
+        self._parts: tuple[list[tuple[str, HarnessView]], ViewParts] | None = None
+
+    def verify(self, diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verification:
+        key, now = without_places(diagram), list(views)
+        last = self._last
+        # the types are not compared with the diagram (`compare=False`): the same object
+        if (
+            last is not None
+            and last[0].types is diagram.types
+            and _same_views(last[1], now)
+            and last[0] == key
+        ):
+            return last[2]
+        known = self._parts
+        if known is None or not _same_views(known[0], now):
+            known = self._parts = (now, view_parts(now))
+        result = verify(diagram, now, known[1])
+        self._last = (key, now, result)
+        return result
+
+
+def _same_views(a: Sequence[tuple[str, HarnessView]], b: Sequence[tuple[str, HarnessView]]) -> bool:
+    """The same file names with the same view objects (a view is read again when its files
+    change, `connection_list.ViewCache`)."""
+    return len(a) == len(b) and all(
+        x[0] == y[0] and x[1] is y[1] for x, y in zip(a, b, strict=True)
+    )
+
+
+@dataclass(frozen=True)
+class ViewParts:
+    """What `verify` works out from the harnesses alone (most of its time): the pins of each
+    device, the rows between two devices and the rows of each harness (`view_parts`)."""
+
+    pins: tuple[DevicePin, ...]
+    rows: tuple[InterfaceRow, ...]
+    rows_of: dict[str, list[InterfaceRow]]
+
+
+def view_parts(views: Sequence[tuple[str, HarnessView]]) -> ViewParts:
+    pins = tuple(device_pins(views))
+    rows = [r for r in interface_rows(pins) if r.device_b is not None and r.device_a != r.device_b]
+    return ViewParts(pins, tuple(rows), _per_harness(pins))
+
+
+def verify(
+    diagram: Diagram,
+    views: Sequence[tuple[str, HarnessView]],
+    parts: ViewParts | None = None,
+) -> Verification:
+    """The harnesses `views` (file name, view) of a project against its block diagram.
+    `parts`: `view_parts` of `views`, when known (worked out here when None)."""
     kinds = {name: view.meta.harness.kind for name, view in views}
     explicit = {name for name, view in views if view.meta.harness.implements}
-    pins = device_pins(views)
-    rows = [r for r in interface_rows(pins) if r.device_b is not None and r.device_a != r.device_b]
+    parts = view_parts(views) if parts is None else parts
+    pins = parts.pins
+    rows = list(parts.rows)
     blocks = {b.name for b in diagram.blocks}
     found: Found = {i.id: [] for i in diagram.interfaces}
     problems, findings, unwired = _explicit(diagram, views, rows, blocks, found)
@@ -866,7 +936,7 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
             findings.append(_match_unnamed(pair, unnamed, plans, found))
     planned: list[Planned] = []
     no_kind: dict[str, None] = {}
-    rows_of = _per_harness(pins)
+    rows_of = parts.rows_of
     views_of = dict(views)
     for i in diagram.interfaces:
         p, more, kindless = _planned(

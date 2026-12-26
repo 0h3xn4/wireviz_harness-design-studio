@@ -8,7 +8,7 @@ from __future__ import annotations
 import heapq
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from hds.block_outputs.base import (
@@ -209,6 +209,11 @@ class _Grid:
     lanes: tuple[list[float], list[float]]
     rows: list[tuple[Stretches, Stretches, Stretches, Stretches]]
     cols: list[tuple[Stretches, Stretches, Stretches, Stretches]]
+    # the run between two neighbouring nodes, worked out once (LAG-01): None behind a block,
+    # else its length and its two costs beside the bend (`_step`)
+    edges: dict[tuple[int, int, int], tuple[float, float, float] | None] = field(
+        default_factory=dict
+    )
 
     def node(self, p: Point) -> tuple[int, int]:
         return self.lanes[0].index(p[0]), self.lanes[1].index(p[1])
@@ -220,6 +225,25 @@ class _Grid:
         jx, jy = (ix + step, iy) if turn == 0 else (ix, iy + step)
         if not (0 <= jx < len(self.lanes[0]) and 0 <= jy < len(self.lanes[1])):
             return None
+        key = (turn, min(ix, jx), iy) if turn == 0 else (turn, ix, min(iy, jy))
+        if key in self.edges:
+            edge = self.edges[key]
+        else:
+            edge = self.edges[key] = self._edge(turn, ix, iy, jx, jy)
+        if edge is None:
+            return None
+        length, heads_along, shared = edge
+        cost = length + (ROUTE_BEND if turn != way else 0.0)
+        cost += heads_along
+        cost += shared
+        return (jx, jy, turn), cost
+
+    def _edge(
+        self, turn: int, ix: int, iy: int, jx: int, jy: int
+    ) -> tuple[float, float, float] | None:
+        """The run from node (ix, iy) to its neighbour (jx, jy): None behind a block, else its
+        length, what it costs through a frame name and along lines drawn before, and what it
+        costs on the track of a line (the same in both directions)."""
         if turn == 0:
             lo, hi = sorted((self.lanes[0][ix], self.lanes[0][jx]))
             hides, heads, along, shared = self.rows[iy]
@@ -228,10 +252,11 @@ class _Grid:
             hides, heads, along, shared = self.cols[ix]
         if _overlap(hides, lo, hi) > 0:
             return None
-        cost = (hi - lo) + (ROUTE_BEND if turn != way else 0.0)
-        cost += ROUTE_HEAD * (_overlap(heads, lo, hi) > 0) + ROUTE_ALONG * _overlap(along, lo, hi)
-        cost += ROUTE_SHARED * (_overlap(shared, lo, hi) > SHARED_GAP)
-        return (jx, jy, turn), cost
+        return (
+            hi - lo,
+            ROUTE_HEAD * (_overlap(heads, lo, hi) > 0) + ROUTE_ALONG * _overlap(along, lo, hi),
+            ROUTE_SHARED * (_overlap(shared, lo, hi) > SHARED_GAP),
+        )
 
     def search(
         self, starts: list[tuple[tuple[int, int], int]], goals: list[tuple[tuple[int, int], int]]
