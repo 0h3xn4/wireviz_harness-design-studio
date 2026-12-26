@@ -479,9 +479,12 @@ Install the new package over the old one, in the same way as the first install:
 
 Save your work and close the Workbench before you update. When the Windows setup or a sign-out
 closes a Workbench that has unsaved changes, the Workbench keeps them in an autosave copy first
-and then asks whether to save them. When nobody answers and the Workbench is ended, your file is
-not changed: the start card then says "unsaved changes kept" on the row of the file, and opening
-the file offers the copy (*Restore*, *Delete the copy* or *Not now*).
+and then asks whether to save them; the setup waits on *Closing applications* until you answer. A
+setup that runs without its windows (`/VERYSILENT`) does not wait: it stops with exit code 5 and
+changes nothing, and the Workbench keeps asking; run the setup again after the answer. When
+nobody answers and the Workbench is ended, your file is not changed: the start card then says
+"unsaved changes kept" on the row of the file, and opening the file offers the copy (*Restore*,
+*Delete the copy* or *Not now*).
 
 Do not mix two kinds of install. Before you change from `install.sh` to the `.deb`, type
 `~/.local/opt/{deb}/uninstall.sh`. Else the commands in `~/.local/bin` and the menu entry of
