@@ -32,6 +32,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import textwrap
 import zipfile
 from collections.abc import Callable
@@ -710,20 +711,35 @@ class Checker:
         if program is None:
             self.check("frozen: the program folder holds graphviz", False, self.hds[0])
             return
-        copy = self.work / "Alati Č Ω" / program.name
-        if copy.exists():
-            shutil.rmtree(copy)
+        # the temporary folder of the user: on the system disk, which keeps short (8.3) names
+        # by default (the work folder of a CI runner is on a disk that keeps none)
+        top = Path(tempfile.gettempdir()) / "Alati Č Ω"
+        copy = top / program.name
+        if top.exists():
+            shutil.rmtree(top)
         shutil.copytree(program, copy)
-        hds = [str(copy / Path(self.hds[0]).resolve().relative_to(program)), *self.hds[1:]]
-        plain = self.copy_bench("program in Č")
-        r = self.run(hds, "export", str(plain), "-o", str(plain.parent), env=self.bare_env())
-        self.check(
-            "frozen: the program in a folder with Č Ω draws (Graphviz by its short name)",
-            r.returncode in (0, 1)
-            and _svg_ok(plain.with_suffix(".svg"))
-            and _png_ok(plain.with_suffix(".png")),
-            f"rc={r.returncode} err={r.stderr[-400:]}",
-        )
+        try:
+            hds = [str(copy / Path(self.hds[0]).resolve().relative_to(program)), *self.hds[1:]]
+            plain = self.copy_bench("program in Č")
+            r = self.run(hds, "export", str(plain), "-o", str(plain.parent), env=self.bare_env())
+            if _short_name(copy).isascii():
+                self.check(
+                    "frozen: the program in a folder with Č Ω draws (Graphviz by its short name)",
+                    r.returncode in (0, 1)
+                    and _svg_ok(plain.with_suffix(".svg"))
+                    and _png_ok(plain.with_suffix(".png")),
+                    f"rc={r.returncode} err={r.stderr[-400:]}",
+                )
+            else:  # a disk without short names: the export says why it cannot draw
+                self.check(
+                    "frozen: the program in a folder with Č Ω on a disk without short names "
+                    "says that the folder name is the cause",
+                    r.returncode != 0
+                    and "Graphviz cannot read the name of its folder" in r.stdout + r.stderr,
+                    f"rc={r.returncode} err={r.stderr[-400:]}",
+                )
+        finally:
+            shutil.rmtree(top, ignore_errors=True)
 
     def gui_frozen(self) -> None:
         """The Workbench starts with the bench harness and keeps running for 15 s (it shows a
@@ -930,6 +946,16 @@ def _split(cmd: str) -> list[str]:
         parts = shlex.split(cmd)
     found = shutil.which(parts[0]) if parts else None
     return [found, *parts[1:]] if found else parts
+
+
+def _short_name(path: Path) -> str:
+    """The short (8.3) name that Windows keeps for `path`, or the path itself when it keeps
+    none (a disk with short names switched off)."""
+    import ctypes
+
+    buf = ctypes.create_unicode_buffer(32768)
+    got = ctypes.windll.kernel32.GetShortPathNameW(str(path), buf, 32768)  # type: ignore[attr-defined,unused-ignore]
+    return buf.value if 0 < got < 32768 else str(path)
 
 
 def _sha(p: Path) -> str:
