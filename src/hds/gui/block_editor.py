@@ -71,7 +71,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QResizeEvent, QShortcut, QUndoStack
 from PySide6.QtWidgets import (
     QComboBox,
@@ -102,6 +102,36 @@ from hds.gui.link_check_job import LinkCheckJobs
 from hds.gui.lookup import Found, find_in_diagram
 from hds.gui.theme import current_theme, mark
 from hds.vocabulary import SHIPPED
+
+
+class HeadBar(QWidget):
+    """The head of the System tab, in a box that keeps a new state text to itself (LAG-11):
+    each new text (`counting (12 of 150)`, Saved, the open harness) asks for a new layout of the
+    head, and a layout that reaches the tab page made Qt lay out and paint the whole page again
+    (the toolbar, the side panel, on Windows the drawing too: 40-150 ms on a 150-link project).
+    The head row (`inner`) is laid out in this box, which has no layout of its own, so the new
+    layout stops here; the box is as high as the row asks, as before."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.inner = QWidget(self)
+
+    def sizeHint(self) -> QSize:
+        return self.inner.sizeHint()
+
+    def minimumSizeHint(self) -> QSize:
+        return self.inner.minimumSizeHint()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self.inner.setGeometry(self.rect())
+
+    def event(self, event: QEvent) -> bool:
+        # a new font or style may make the row higher (or lower): the box asks its layout again
+        if event.type() == QEvent.Type.LayoutRequest:
+            if self.inner.sizeHint().height() != self.height():
+                self.updateGeometry()
+        return super().event(event)
 
 
 class BlockEditor(EditorActions):
@@ -206,7 +236,8 @@ class BlockEditor(EditorActions):
 
         # the head: the title of the diagram and its folder, then the state (saved, problems,
         # status counts, what Undo takes back)
-        head = QWidget()
+        bar = HeadBar()
+        head = bar.inner
         head.setObjectName("system_bar")
         row = QHBoxLayout(head)
         row.setContentsMargins(theme.space(8), theme.space(4), theme.space(12), theme.space(4))
@@ -254,7 +285,7 @@ class BlockEditor(EditorActions):
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(0)
-        box.addWidget(head)
+        box.addWidget(bar)
         box.addWidget(self.lock_row)
         box.addWidget(self.toolbar)
         box.addWidget(split, 1)
