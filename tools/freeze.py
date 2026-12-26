@@ -268,6 +268,13 @@ def version_info_text(version: str, program: str) -> str:
     )
 
 
+# Python UTF-8 mode for the frozen programs (WALKWIN-01): text written to a file or a pipe is
+# UTF-8, as on Linux and in every CI job (PYTHONUTF8=1, which a frozen program ignores). Without
+# it a Windows console redirected to a file uses code page 1252, and a `↔` ended the command with
+# exit 1. A PyInstaller run-time option of the EXE.
+UTF8_MODE = [("X utf8_mode=1", None, "OPTION")]
+
+
 def spec_text(windows: bool, versions: dict[str, Path] | None = None) -> str:
     """The PyInstaller spec: one Analysis, one program (Linux) or two (Windows: console and
     window), one folder. `versions`: the version file of each Windows program (INST-06)."""
@@ -277,7 +284,8 @@ def spec_text(windows: bool, versions: dict[str, Path] | None = None) -> str:
         return f", version={str(versions[program])!r}" if windows and program in versions else ""
 
     gui_exe = (
-        f"gui = EXE(pyz, a.scripts, [], exclude_binaries=True, name={GUI!r}, console=False,\n"
+        f"gui = EXE(pyz, a.scripts, {UTF8_MODE!r}, exclude_binaries=True, name={GUI!r}, "
+        "console=False,\n"
         f"          icon={str(ICON_ICO)!r}, strip=False, upx=False{version_arg(GUI)})\n"
         if windows
         else ""
@@ -304,7 +312,8 @@ def spec_text(windows: bool, versions: dict[str, Path] | None = None) -> str:
         + "a.datas = [d for d in a.datas\n"
         "           if not refused.search(d[0].replace('\\\\', '/').lower())]\n"
         "pyz = PYZ(a.pure)\n"
-        f"cli = EXE(pyz, a.scripts, [], exclude_binaries=True, name={APP!r}, console=True,\n"
+        f"cli = EXE(pyz, a.scripts, {UTF8_MODE!r}, exclude_binaries=True, name={APP!r}, "
+        "console=True,\n"
         f"          strip=False, upx=False{icon})\n"
         + gui_exe
         + f"coll = COLLECT(cli, {'gui, ' if windows else ''}a.binaries, a.datas, strip=False, "

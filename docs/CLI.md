@@ -50,6 +50,8 @@ harness-design-studio drc: bench.yml, line 3, column 7: not valid YAML: mapping 
 
 These problems give such a message: a YAML syntax error, a key written two times, a file that is not UTF-8 text, a sidecar value of the wrong type, a sidecar key that names no object of the `.yml` file, and a JSON error in a config file. For an error of WireViz, the message gives the line of the connector or cable that WireViz names. The text after the position is the reason of WireViz. See [Sidecar and config format](META_FORMAT.md).
 
+Text written to a file or a pipe (`> list.txt`, a script, a CI job) is UTF-8 in every installed package, also on Windows, where a console redirected to a file would use the code page of Windows (1252). A program installed with pip writes in the encoding of its output; a character that this encoding cannot hold, such as the `↔` of a link name in code page 1252, is written as `?`, and the command still gives its exit code. Before 6.38 such a character ended the command with code `1` after its files were written.
+
 ## Options that many commands share
 
 The commands `drc`, `plan` and `export` read a harness through the sidecar and the config folder. They have these arguments:

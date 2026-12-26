@@ -86,6 +86,7 @@ as `diff`. `diff --project` gives 0 when nothing in the project changed, 1 for c
 from __future__ import annotations
 
 import argparse
+import codecs
 import importlib
 import sys
 from collections.abc import Sequence
@@ -187,7 +188,28 @@ def _import_hint(exc: BaseException) -> str:
     return f"\nTo import it: {PROG} import-tool {exc.path}{templates} -o {out}"
 
 
+def _replace_unwritable_output() -> None:
+    """A character that the encoding of the standard output cannot hold is written as `?`
+    instead of ending the command with exit 1 after its files were written (WALKWIN-01): a
+    Windows console redirected to a file or a pipe uses code page 1252, which has no `↔`. The
+    frozen programs run in UTF-8 mode (tools/freeze.py) and meet this only with
+    PYTHONIOENCODING; a pip install on Windows meets it at every `> file`. The error stream
+    already writes such a character as `\\u2194`."""
+    out = sys.stdout
+    reconfigure = getattr(out, "reconfigure", None)
+    encoding = getattr(out, "encoding", None) or ""
+    if reconfigure is None or getattr(out, "errors", "strict") != "strict":
+        return
+    try:
+        if codecs.lookup(encoding).name == "utf-8":
+            return
+    except LookupError:
+        pass
+    reconfigure(errors="replace")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    _replace_unwritable_output()
     parser = build_parser()
     try:
         args, extra = parser.parse_known_args(list(argv) if argv is not None else None)
