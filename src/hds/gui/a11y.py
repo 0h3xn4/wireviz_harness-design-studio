@@ -395,7 +395,7 @@ def wrapped_tip(widget: QWidget, text: str) -> None:
     """Give `widget` the tooltip `text` as rich text, which Qt wraps at about 80 letters (a plain
     tooltip is one line: 880 px at 100 %, VIS8-13), and the same words plain as its description
     for a screen reader."""
-    widget.setToolTip(f"<qt>{html.escape(text)}</qt>")
+    widget.setToolTip(S.RICH_TIP.format(text=html.escape(text)))
     widget.setAccessibleDescription(text)
 
 

@@ -60,7 +60,7 @@ def test_a_connector_name_lists_that_connector_only(
     assert rows and {r.box_connector for r in rows} == {"J1"}
     note = win.note.text()
     assert note.startswith(f"Only the pins of J1 ({len(rows)} rows). ")
-    assert "type any J1 to list them too" in note
+    assert "type \u201cany J1\u201d to list them too" in note  # quoted (VIS8-04)
     win.text.setText("any J1")
     wider = win.rows_shown()
     assert len(wider) > len(rows) and {r.box_connector for r in wider} > {"J1"}

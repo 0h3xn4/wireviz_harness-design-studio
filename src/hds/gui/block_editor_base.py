@@ -398,7 +398,7 @@ class EditorBase(QWidget):
     properties: Properties
     splitter: QSplitter
     title: ElidedLabel
-    counts: QLabel
+    counts: ElidedLabel
     lock_row: QWidget
     lock_label: QLabel
     edit_anyway_button: QPushButton

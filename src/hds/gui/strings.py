@@ -848,6 +848,8 @@ UNDO_RESTORE: Final = "Restore autosave copy"
 UNDO_QUOTE_WORDS: Final = "Quote the words that YAML reads as something else"
 
 # ---- words that YAML reads as something else (R167) --------------------------------------------
+# a long tooltip as rich text, which Qt wraps at about 80 letters (VIS8-13)
+RICH_TIP: Final = "<qt>{text}</qt>"
 QUOTE_TITLE: Final = "Words read as something else"
 QUOTE_TEXT: Final = (
     "{name} writes {words} without quotes that YAML reads as something else, so the "
