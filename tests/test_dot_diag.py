@@ -129,8 +129,11 @@ def test_the_stand_ins_of_the_tests_get_no_report(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the Windows tools of the report")
-def test_the_windows_report_runs_its_tools(tmp_path: Path) -> None:
-    """The PowerShell part runs and names the threads of the process (CI windows jobs)."""
+def test_the_windows_report_runs_its_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The PowerShell part runs and names the threads of the process, and cdb attaches (CI
+    windows jobs). Under the full parallel suite PowerShell can take more than the 40 s of a
+    real report to start, so the test gives the tools 90 s: it checks what they say."""
+    monkeypatch.setattr(dot_diag, "TOOL_S", 90.0)
     proc = subprocess.Popen(SLEEPER)
     try:
         path = dot_diag.report(proc, 60.0, {}, folder=tmp_path, force=True)
@@ -140,8 +143,9 @@ def test_the_windows_report_runs_its_tools(tmp_path: Path) -> None:
     assert path is not None
     text = path.read_text(encoding="utf-8")
     dot_diag.written.remove(path)
+    # the quick part of PowerShell comes first, also when a busy runner ends it early
     assert "== its threads" in text and "WaitReason" in text, text
-    assert "== native stacks (cdb)" in text
+    assert "ntdll!" in text.split("== native stacks (cdb)")[1], text  # cdb attached
 
 
 def test_the_reports_are_printed_with_a_warning(

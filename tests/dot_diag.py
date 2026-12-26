@@ -44,7 +44,7 @@ ENV_DIR = "HDS_CI_DOT_DIAG_DIR"
 # How long each outside tool may take; they run side by side, so the whole report takes about
 # TOOL_S + CPU_SAMPLE_S. With the 60 s floor it stays below faulthandler_timeout (110 s) and the
 # pytest timeout (120 s), so the report is written before pytest ends the worker.
-TOOL_S = 35.0
+TOOL_S = 40.0
 CPU_SAMPLE_S = 2.0
 
 # the files written in this process, for the report section of the current test
@@ -139,30 +139,45 @@ def _cdb() -> str | None:
     return shutil.which("cdb")
 
 
-def _start(cmd: list[str]) -> subprocess.Popen[str] | str:
+class _Job:
+    """An outside tool whose output goes to a file, so that a tool that runs out of time still
+    gives what it wrote so far (PowerShell on a busy runner)."""
+
+    def __init__(self, cmd: list[str]) -> None:
+        self.out = tempfile.TemporaryFile()  # noqa: SIM115 - closed in finish()
+        self.proc = subprocess.Popen(  # noqa: S603 - CI diagnostics, local tools only
+            cmd, stdin=subprocess.DEVNULL, stdout=self.out, stderr=subprocess.STDOUT
+        )
+        self.start = time.monotonic()
+
+    def finish(self, until: float) -> str:
+        note = ""
+        try:
+            self.proc.wait(timeout=max(1.0, until - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+            note = "\n(no end in time; ended here)"
+        self.out.seek(0)
+        text = self.out.read().decode("utf-8", "replace")
+        self.out.close()
+        return f"{text.rstrip()}{note}\n(took {time.monotonic() - self.start:.1f} s)"
+
+
+def _start(cmd: list[str]) -> _Job | str:
     try:
-        return subprocess.Popen(  # noqa: S603 - CI diagnostics, local tools only
-            cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace",
-        )  # fmt: skip
+        return _Job(cmd)
     except OSError as error:
         return f"cannot start {cmd[0]}: {error}"
 
 
-def _finish(job: subprocess.Popen[str] | str, until: float) -> str:
-    if isinstance(job, str):
-        return job
-    try:
-        out, _ = job.communicate(timeout=max(1.0, until - time.monotonic()))
-        return out
-    except subprocess.TimeoutExpired:
-        job.kill()
-        return "(no answer in time; ended)"
+def _finish(job: _Job | str, until: float) -> str:
+    return job if isinstance(job, str) else job.finish(until)
 
 
-def _tool_jobs(pid: int, alive: bool, dot: str) -> dict[str, subprocess.Popen[str] | str]:
+def _tool_jobs(pid: int, alive: bool, dot: str) -> dict[str, _Job | str]:
     """The outside tools, started side by side."""
-    jobs: dict[str, subprocess.Popen[str] | str] = {}
+    jobs: dict[str, _Job | str] = {}
     if sys.platform == "win32":
         jobs["Windows (PowerShell)"] = _start(
             ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
