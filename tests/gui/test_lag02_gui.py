@@ -17,7 +17,7 @@ import pytest
 from PySide6.QtWidgets import QApplication, QGraphicsPathItem
 
 import hds.block_outputs.labels as labels
-import hds.gui.block_editor_base as editor_base
+import hds.block_verify as block_verify
 from hds.blocks import FILE_NAME
 from hds.gui.block_canvas_items import KEY, TextItem
 from hds.gui.block_editor import BlockEditor
@@ -90,7 +90,7 @@ def _system(window: MainWindow) -> BlockEditor:
 def _counted(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
     """Count the label places worked out and the comparisons of the harnesses with the diagram."""
     calls = {"place": 0, "verify": 0}
-    place, verify = labels._label_place, editor_base.verify
+    place, verify = labels._label_place, block_verify.verify
 
     def counted_place(*args: Any, **kwargs: Any) -> Any:
         calls["place"] += 1
@@ -101,7 +101,7 @@ def _counted(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
         return verify(*args, **kwargs)
 
     monkeypatch.setattr(labels, "_label_place", counted_place)
-    monkeypatch.setattr(editor_base, "verify", counted_verify)
+    monkeypatch.setattr(block_verify, "verify", counted_verify)
     return calls
 
 
@@ -126,6 +126,8 @@ def test_opening_a_harness_changes_only_the_halo(
     assert "Open harness: W003.yml" in blocks.counts.text()
     halo = scene_state(blocks)
     labels._PLACED.clear()  # the places worked out from the start
+    labels._SPOTS.clear()
+    blocks._verify = block_verify.VerifyCache()
     blocks._show(blocks.diagram, None)
     assert calls["verify"] == 1 and calls["place"] == len(blocks.diagram.interfaces)
     assert scene_state(blocks) == halo
@@ -178,6 +180,38 @@ def test_the_label_places_of_a_drawing_are_kept_for_the_same_input() -> None:
         halo = drawing(diagram, lit)
         assert calls == 0
         labels._PLACED.clear()
+        labels._SPOTS.clear()
         assert drawing(diagram, lit) == halo
         assert calls == len(diagram.interfaces)
     assert halo != first  # the halo and the bold labels
+
+
+def test_the_line_list_is_made_once_per_drawing(
+    window: MainWindow, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-45: the head and the Tab order ask the canvas for each link whether it has a line
+    of its own; the lines of the drawing are listed once per diagram for that (LAG-12: once per
+    item, 80-140 ms per change on 150 links), and again once the diagram changed."""
+    import hds.gui.block_canvas_base as canvas_base
+
+    assert window.open_file(project / "W001.yml")
+    blocks = _system(window)
+    made: list[Any] = []
+    listed = canvas_base.drawn_lines
+
+    def counted(diagram: Any) -> Any:
+        made.append(diagram)
+        return listed(diagram)
+
+    monkeypatch.setattr(canvas_base, "drawn_lines", counted)
+    blocks._update_head()
+    blocks._update_head()
+    assert [blocks.canvas.has(f"interface:{i.id}") for i in blocks.diagram.interfaces] == [
+        True
+    ] * len(blocks.diagram.interfaces)
+    assert len(made) <= 1
+    blocks.canvas.select(["block:OBC"])
+    blocks.canvas.move_selection(40, 0)
+    QApplication.processEvents()
+    assert made[-1] is blocks.diagram
+    assert made.count(blocks.diagram) == 1

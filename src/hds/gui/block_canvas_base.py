@@ -149,6 +149,7 @@ class BlockCanvasBase(QGraphicsView):
         # the line labels moved off the bend handles of the selected link, and where they were
         self._lifted: list[tuple[QGraphicsItem, QPointF]] = []
         self._items: dict[str, list[QGraphicsItem]] = {}
+        self._drawn_lines: tuple[Diagram, dict[str, str | None]] | None = None
         self._press: QPoint | None = None  # where the left button went down (view)
         self._press_scene = QPointF()
         self._mode: str | None = None  # "move", "resize", "link", "band", "pan" while dragging
@@ -482,7 +483,15 @@ class BlockCanvasBase(QGraphicsView):
             return False
         # a link of a bundle line to a folded box other than its first has no line of its own
         # (HF4-12): the bundle line draws it
-        return drawn_lines(self.diagram).get(name) == name
+        return self.drawn_lines().get(name) == name
+
+    def drawn_lines(self) -> dict[str, str | None]:
+        """`drawn_lines` of the diagram, worked out once for each diagram: the Tab order and
+        the head asked it for each link, so a head refresh took items x links (LAG-12)."""
+        known = self._drawn_lines
+        if known is None or known[0] is not self.diagram:
+            known = self._drawn_lines = (self.diagram, drawn_lines(self.diagram))
+        return known[1]
 
     def line_keys(self, key: str) -> list[str]:
         """The keys that a click on the item `key` selects: a bundle line to a folded box

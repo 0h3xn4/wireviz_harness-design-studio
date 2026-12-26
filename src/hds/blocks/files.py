@@ -7,6 +7,7 @@ writing it (`dump_blocks`, `save_blocks`: the same diagram always gives the same
 
 from __future__ import annotations
 
+import threading
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -109,8 +110,25 @@ def _entries(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+_DUMPED: list[tuple[Diagram, str]] = []  # the last diagram written as text, with its text
+_DUMPED_LOCK = threading.Lock()
+
+
 def dump_blocks(diagram: Diagram) -> str:
-    """The text of the block diagram file: the same diagram always gives the same text."""
+    """The text of the block diagram file: the same diagram always gives the same text. The
+    text of the last diagram is kept: each change on the System tab asked for it three times
+    (is it written already, the text to write, the text written; LAG-01)."""
+    with _DUMPED_LOCK:
+        last = _DUMPED[0] if _DUMPED else None
+    if last is not None and (last[0] is diagram or last[0] == diagram):
+        return last[1]
+    text = _dump(diagram)
+    with _DUMPED_LOCK:
+        _DUMPED[:] = [(diagram, text)]
+    return text
+
+
+def _dump(diagram: Diagram) -> str:
     text: str = yaml.dump(
         _entries(diagram.to_dict()),
         Dumper=_Dumper,
