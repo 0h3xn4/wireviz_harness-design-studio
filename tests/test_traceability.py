@@ -50,7 +50,8 @@ def test_each_requirement_once_with_its_parts() -> None:
     ids = [r["id"] for r in rows]
     assert len(ids) == len(set(ids))
     for r in rows:
-        assert re.fullmatch(r"R-[A-Z][A-Z0-9]*-\d{2}", r["id"]), r["id"]  # R-A11Y-04 too
+        # R-A11Y-04 too; three digits once a block passed 99 (R-A11Y-100)
+        assert re.fullmatch(r"R-[A-Z][A-Z0-9]*-\d{2,3}", r["id"]), r["id"]
         for col in ("requirement", "source", "code", "tests"):
             assert r[col].strip(), f"{r['id']}: no {col}"
 
