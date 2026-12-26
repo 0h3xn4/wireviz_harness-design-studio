@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.a11y import TypedCount, announce, current_on_focus, tab_readable, wrapped_tip
+from hds.gui.a11y import TypedCount, announce, tab_readable, wrapped_tip
 from hds.gui.dialogs import Dialog, NoteLabel, frameless_box, note_label
 from hds.link_pins import (
     EXPORT_SUFFIXES,
@@ -99,7 +99,6 @@ class LinkPinsWindow(Dialog):
         self.list.setObjectName("link_pins_list")
         self.list.setColumnCount(len(S.LINKPINS_COLUMNS))
         self.list.setRootIsDecorated(False)
-        current_on_focus(self.list)  # Tab reads the row that Enter opens
         self.list.setItemsExpandable(False)
         self.list.setAlternatingRowColors(True)
         header = self.list.header()

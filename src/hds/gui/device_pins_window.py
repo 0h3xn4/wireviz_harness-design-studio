@@ -54,7 +54,7 @@ from hds.device_pins import (
     write_device_pins,
 )
 from hds.gui import strings as S
-from hds.gui.a11y import TypedCount, announce, current_on_focus, tab_readable, wrapped_tip
+from hds.gui.a11y import TypedCount, announce, tab_readable, wrapped_tip
 from hds.gui.dialogs import Dialog, frameless_box, note_label
 
 
@@ -142,7 +142,6 @@ class DevicePinsWindow(Dialog):
         self.list.setColumnCount(len(S.DEVPINS_COLUMNS))
         self.list.setHeaderLabels(list(S.DEVPINS_COLUMNS))
         self.list.setRootIsDecorated(False)
-        current_on_focus(self.list)  # Tab reads the row that Enter opens
         # a long far end (three ends via a splice) wraps onto a second line instead of ending
         # in "…" (VIS8-03): the rows are as tall as their text
         self.list.setWordWrap(True)
