@@ -4338,6 +4338,11 @@ SYS_OPENED: Final = "The System tab shows the block diagram of {folder}."
 SYS_STATE_SAVED: Final = "Saved"
 SYS_STATE_NOT_SAVED: Final = "NOT SAVED"
 SYS_STATE_READ_ONLY: Final = "Read-only"
+# while the plans of a big project are read beside the window (LAG-04): not an empty place; the
+# head keeps one text (each new text of the head repaints the whole tab page, LAG-11), the
+# tooltip says how far it is
+SYS_TESTS_READING: Final = "Test results: reading the plans ({k} of {n})"
+SYS_TESTS_READING_HEAD: Final = "Tests: reading the plans"
 SYS_TESTS_TIP: Final = (
     "Test results: a filled-in Result is counted, not judged, unless your team gives its words "
     "for passed and failed (Design > Config and parts…, plan.json result_words); then a Result "

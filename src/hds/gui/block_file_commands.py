@@ -116,6 +116,10 @@ class DiagramFileCommands(PortCommands):
             tip = self.counts.text() + "\n" + more
             self.counts.setToolTip(tip + ("\n" + S.SYS_TO_FILL_TIP if self.fill_text() else ""))
 
+    def _head_line(self) -> None:
+        """While the plans are read (LAG-04), only the head line follows, as for the count."""
+        self._fill_progress()
+
     def fill_total(self) -> int | None:
         """The values to fill in of the harnesses read for the status, or None while some are
         still counted in idle time (the head shows the count when the last one is done)."""

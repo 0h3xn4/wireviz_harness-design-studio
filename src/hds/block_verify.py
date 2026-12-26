@@ -95,6 +95,7 @@ from hds.blocks import (
     load_blocks,
     project_types,
 )
+from hds.config import listing_once
 from hds.drc import (
     TieProblem,
     box_message,
@@ -1117,18 +1118,26 @@ def port_not_on_device(diagram: Diagram, views: Sequence[tuple[str, HarnessView]
     device of that name."""
     takers: dict[tuple[str, str], list[str]] = {}
     known: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {}
-    for name, view in views:
-        for device, box, _ in box_uses(view):
-            block = diagram.block(device)
-            if block is None:
-                continue  # not-in-diagram
-            lib_name = block.library or device
-            connectors = device_connectors(_config_of(view), lib_name)
-            if not connectors or box in connectors:
-                continue
-            known[(device, box)] = (lib_name, connectors)
-            got = takers.setdefault((device, box), [])
-            got += [short(name)] if short(name) not in got else []
+    # each device of each config folder is looked up once per call: every box connector of
+    # every harness asked again, each time reading `library.json` and listing the library
+    # folder (LAG-05: +100 ms on every change of a project with 312 devices)
+    found: dict[tuple[Path | None, str], tuple[str, ...] | None] = {}
+    with listing_once():  # and the library folder is listed once for all its devices
+        for name, view in views:
+            for device, box, _ in box_uses(view):
+                block = diagram.block(device)
+                if block is None:
+                    continue  # not-in-diagram
+                lib_name = block.library or device
+                key = (_config_of(view), lib_name)
+                if key not in found:
+                    found[key] = device_connectors(*key)
+                connectors = found[key]
+                if not connectors or box in connectors:
+                    continue
+                known[(device, box)] = (lib_name, connectors)
+                got = takers.setdefault((device, box), [])
+                got += [short(name)] if short(name) not in got else []
     return [
         Finding(
             "port-not-on-device",
