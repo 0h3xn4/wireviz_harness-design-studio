@@ -4146,7 +4146,7 @@ LINKPINS_TABLE: Final = "Pins of {iid}, one row per pair of pins, by model"
 LINKPINS_COLUMNS: Final = (
     "{a} connector",
     "{a} pin",
-    "Signal",
+    "Signal ({a} / {b})",  # the name at each end when they differ (CHKH-08)
     "Line",
     "{b} connector",
     "{b} pin",
@@ -4164,10 +4164,9 @@ LINKPINS_NO_HARNESS: Final = (
     "link makes one."
 )
 LINKPINS_OPENING: Final = "Opening {harness} for {iid} ({model})."
-LINKPINS_UNREADABLE: Final = (
-    "The pins of {iid} cannot be listed: a harness of the folder cannot be read ({error}). A "
-    "list without it could leave out the pins that it carries."
-)
+# the wire to be selected is named in the line said first: "Selected W1:2." came 22 ms after
+# the window's own line and NVDA dropped it (A11Y-108)
+LINKPINS_OPENING_WIRE: Final = "Opening {harness} at {wires} for {iid} ({model})."
 LINKPINS_NOT_CHECKED: Final = (
     "The pins of {iid} cannot be listed while the block diagram has errors: Check lists them."
 )

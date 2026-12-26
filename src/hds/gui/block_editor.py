@@ -155,7 +155,7 @@ class BlockEditor(EditorActions):
         self._pins = ProjectPinsCache()  # the pins of every device (R155)
         self.pins_window = None  # Pins of OBC… (R155): made the first time
         self.link_window = None  # Pins of IF-5… (R202): made the first time
-        self._link_read = None
+        self._link_check, self._link_rows = None, {}
         self.highlight = None  # Highlight (R57): a view only, never saved
         self.lit_items = None
         self.changes_base = None  # Changed since… (R73): (revision, the diagram as it was then)

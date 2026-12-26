@@ -24,6 +24,7 @@ from hds.link_pins import (
     EXPORT_COLUMNS,
     MISSING,
     NO_LINE,
+    link_export_columns,
     link_id,
     link_pins,
     link_pins_file_name,
@@ -184,7 +185,8 @@ def test_an_unknown_link_and_a_folder_without_a_diagram_are_refused(tmp_path: Pa
 def test_the_csv_starts_with_the_heading_row_and_names_both_blocks_in_each_row() -> None:
     pins = read_link_pins(FLATSAT, "IF-5")
     rows = list(csv.reader(io.StringIO(link_pins_text(pins, pins.rows, ","))))
-    assert tuple(rows[0]) == EXPORT_COLUMNS
+    assert tuple(rows[0]) == link_export_columns(pins.interface)
+    assert rows[0][4] == "Signal (PCDU / CAMERA)"  # whose name is whose (CHKH-08)
     assert rows[1] == [
         "Flatsat", "PCDU", "J4", "1", "+28V_CAM", NO_LINE, "CAMERA", "J1", "1",
         "W103.yml (Flatsat)", "W1:1", "wired", "",
@@ -199,7 +201,9 @@ def test_the_ods_has_the_title_above_the_heading_and_the_same_bytes_each_time() 
     assert data == link_pins_ods(pins, pins.rows, title)
     name, rows = ods_rows(data)
     assert name == "Pins of IF-5"
-    assert rows[0][0] == title and tuple(rows[1][: len(EXPORT_COLUMNS)]) == EXPORT_COLUMNS
+    assert rows[0][0] == title and tuple(rows[1][: len(EXPORT_COLUMNS)]) == link_export_columns(
+        pins.interface
+    )
     assert rows[2][:4] == ["Flatsat", "PCDU", "J4", "1"]
 
 
@@ -221,7 +225,9 @@ def test_wires_link_prints_tsv_and_the_summary(capsys: pytest.CaptureFixture[str
     code = cli.main(["wires", "--project", str(FLATSAT), "--link", "if-5"])
     out, err = capsys.readouterr()
     assert code == 0
-    assert out.splitlines()[0].split("\t") == list(EXPORT_COLUMNS)
+    assert out.splitlines()[0].split("\t") == list(
+        link_export_columns(read_link_pins(FLATSAT, "IF-5").interface)
+    )
     assert len(out.splitlines()) == 3
     assert "is taken as the link IF-5" in err and "2 pin pairs" in err
 
@@ -271,3 +277,72 @@ def test_wires_link_without_project_is_refused(capsys: pytest.CaptureFixture[str
     code = cli.main(["wires", str(FLATSAT / "W103.yml"), "--link", "IF-5"])
     assert code == 2
     assert "--link goes with --project only" in capsys.readouterr().err
+
+
+# ---- R206 J4: the findings of R205 --------------------------------------------------------------
+def test_a_crossed_power_and_return_pair_names_the_rule_findings(flatsat: Path) -> None:
+    """CHKH-05: the CAMERA end of the two wires of IF-5 swapped read as two clean rows, "every
+    line of the type carried", like the normal TX/RX name pair of a data link. Each row now
+    names the rules with a finding on its wire, and the line of the model counts them."""
+    yml = flatsat / "W103.yml"
+    text = yml.read_text(encoding="utf-8")
+    yml.write_text(text.replace("  - CAMERA_J1: [1, 3]", "  - CAMERA_J1: [3, 1]"), "utf-8")
+    pins = read_link_pins(flatsat, "IF-5")
+    first, second = pins.rows
+    assert "power-return-short" in first.findings and "power-return-short" in second.findings
+    assert any(n.startswith("Check: power-return-short") for n in first.notes)
+    assert "Check: " in first.notes_text() and "Check: " in first.export_cells(pins.interface)[12]
+    # the line at the from block: the +28V wire is no return because its far end names RTN
+    assert (first.signal, first.line) == ("+28V_CAM / RTN_CAM", NO_LINE)
+    assert (second.signal, second.line) == ("RTN_CAM / +28V_CAM", "RTN")
+    summary = pins.summary()
+    assert "2 rows with rule findings (see Check)" in summary, summary
+    assert "power-return-short" in first.sentence(pins.interface)
+
+
+def test_a_clean_link_names_no_finding(flatsat: Path) -> None:
+    for iid in ("IF-5", "IF-8", "IF-12"):
+        pins = read_link_pins(flatsat, iid)
+        assert all(not r.findings for r in pins.rows), iid
+        assert "rule findings" not in pins.summary()
+
+
+def test_the_supply_wire_reads_other_not_no_line(flatsat: Path) -> None:
+    """CHKH-07: `no line` on the 28 V wire of every power link read as "the wire is missing"."""
+    pins = read_link_pins(flatsat, "IF-5")
+    assert NO_LINE == "other" and pins.rows[0].line == "other"
+    assert "+28V_CAM, not a line of the type:" in pins.rows[0].sentence(pins.interface)
+
+
+def test_a_harness_that_mates_a_block_in_another_case_is_a_problem_row(flatsat: Path) -> None:
+    """CHKH-09: `mates_device: camera` said "open: no harness builds it yet" and "in  (" with
+    an empty list: the person started a second harness for the link."""
+    meta = flatsat / "W103.meta.yaml"
+    text = meta.read_text(encoding="utf-8")
+    meta.write_text(text.replace("mates_device: CAMERA", "mates_device: camera"), "utf-8")
+    pins = read_link_pins(flatsat, "IF-5")
+    (row,) = pins.rows
+    assert row.state == "problem" and row.harness == "W103.yml"
+    notes = "; ".join(row.notes)
+    assert "W103.yml implements IF-5" in notes and "did you mean CAMERA?" in notes
+    summary = pins.summary()
+    assert "in  (" not in summary and "0 wires (problem: see Check)" in summary
+    assert "no harness builds it yet" not in summary
+
+
+def test_an_unreadable_harness_is_named_and_the_others_listed(
+    flatsat: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """CHKH-10: one unreadable harness anywhere emptied Pins of every link (code 1, no rows)."""
+    with (flatsat / "W103.yml").open("a", encoding="utf-8") as f:
+        f.write("connections:\n- - [\n")
+    pins = read_link_pins(flatsat, "IF-1")  # W101's link: its rows are there
+    assert len(pins.rows) == 2 and pins.unread and pins.unread[0].startswith("W103.yml")
+    assert "Not counted, it cannot be read: W103.yml" in pins.summary()
+    assert "W103.yml: W103.yml" not in pins.summary()  # the name once
+    assert link_pins_title(pins, "fs", 2, 2).endswith("; not counted, cannot be read: W103.yml")
+    own = read_link_pins(flatsat, "IF-5")  # W103's own link: it may build it
+    assert "W103.yml cannot be" in own.rows[0].notes[0]
+    code = cli.main(["wires", "--project", str(flatsat), "--link", "IF-1"])
+    out, err = capsys.readouterr()
+    assert code == 1 and len(out.splitlines()) == 3 and "Not counted" in err
