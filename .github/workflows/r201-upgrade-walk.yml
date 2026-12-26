@@ -1,0 +1,96 @@
+name: r201-upgrade-walk
+
+# THROWAWAY (R201 of ROADMAP-6.44). Never merged, never on master, no pull request.
+# Installs the PUBLISHED 6.37.0 packages, uses them (a harness opened in the Workbench, a team
+# standard saved, an unsaved copy), then installs the 6.38.0 packages of the release rehearsal
+# (run 51893344746, artifact release-files; nothing published) over them and records what the
+# user is left with. Findings only: lines R201-FINDING in the logs. Scripts in .github/r201/.
+on:
+  push:
+    branches: [claude/project-thread-heyfyc]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: r201-upgrade-walk
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  REHEARSAL_RUN: "51893344746"
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, scenario: deb }
+          - { os: ubuntu-26.04, scenario: deb }
+          - { os: ubuntu-24.04, scenario: tar }
+          - { os: ubuntu-24.04, scenario: mixed }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - name: The published 6.37.0 files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v6.37.0 --repo "$GITHUB_REPOSITORY" -D old \
+            -p 'harness-design-studio_6.37.0_amd64.deb' -p 'harness-design-studio-6.37.0-linux-x86_64.tar.gz' -p SHA256SUMS
+          cd old && grep -E 'amd64.deb|linux-x86_64.tar.gz' SHA256SUMS | sha256sum -c
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-files
+          path: new
+          run-id: ${{ env.REHEARSAL_RUN }}
+          github-token: ${{ github.token }}
+      - name: Libraries of a desktop (for the .tar.gz; the .deb names its own)
+        run: |
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 libdbus-1-3 xvfb
+          cd new && grep -E 'amd64.deb|linux-x86_64.tar.gz' SHA256SUMS | sha256sum -c
+      - name: Walk ${{ matrix.scenario }}
+        run: bash .github/r201/linux.sh "${{ matrix.scenario }}" old new
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, scenario: user }
+          - { os: windows-2025, scenario: user }
+          - { os: windows-2022, scenario: machine }
+          - { os: windows-2022, scenario: customdir }
+          - { os: windows-2022, scenario: running }
+          - { os: windows-2022, scenario: mix }
+          - { os: windows-2025, scenario: wizard }
+          - { os: windows-2022, scenario: back }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: The published 6.37.0 files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v6.37.0 --repo "$GITHUB_REPOSITORY" -D old \
+            -p 'harness-design-studio-6.37.0-windows-x86_64-setup.exe' -p SHA256SUMS
+          cd old && grep -E 'setup.exe' SHA256SUMS | sha256sum -c
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-files
+          path: new
+          run-id: ${{ env.REHEARSAL_RUN }}
+          github-token: ${{ github.token }}
+      - name: Walk ${{ matrix.scenario }}
+        shell: powershell
+        run: .\.github\r201\win.ps1 -Scenario ${{ matrix.scenario }} -Old "$PWD\old" -New "$PWD\new" -Src "$PWD"

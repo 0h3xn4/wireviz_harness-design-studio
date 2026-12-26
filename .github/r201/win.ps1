@@ -1,0 +1,317 @@
+# THROWAWAY (R201 of ROADMAP-6.44): install the published 6.37.0 setup, use it, then run the
+# 6.38.0 rehearsal setup over it, and look at what the user is left with. Findings only, nothing
+# is published. Windows PowerShell 5.1 (for UI Automation). Usage:
+#   win.ps1 -Scenario user|machine|customdir|running|mix|wizard|back -Old DIR -New DIR -Src DIR
+param([string]$Scenario, [string]$Old, [string]$New, [string]$Src)
+$ErrorActionPreference = 'Continue'
+$VOld = '6.37.0'; $VNew = '6.38.0'
+$SetupOld = Join-Path $Old "harness-design-studio-$VOld-windows-x86_64-setup.exe"
+$SetupNew = Join-Path $New "harness-design-studio-$VNew-windows-x86_64-setup.exe"
+$Work = Join-Path $env:RUNNER_TEMP 'work'
+$Settings = Join-Path $env:APPDATA 'harness-design-studio'
+$Ini = Join-Path $Settings 'Workbench.ini'
+$script:Fails = 0
+New-Item -ItemType Directory -Force $Work | Out-Null
+Copy-Item -Recurse -Force (Join-Path $Src 'src\hds\examples\*') $Work
+
+function Say($t) { Write-Host ""; Write-Host "=== $t" }
+function Ok($t) { Write-Host "R201-OK: $t" }
+function Bad($t) { Write-Host "R201-FINDING: $t"; Write-Host "::warning::$t"; $script:Fails++ }
+
+function Setup($exe, [string[]]$extra, $tag) {
+  $log = Join-Path $env:RUNNER_TEMP "setup-$tag.log"
+  $a = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log") + $extra
+  $t = Get-Date
+  $p = Start-Process -FilePath $exe -ArgumentList $a -Wait -PassThru
+  Write-Host ("setup {0} {1}: exit {2} in {3:n0} s" -f $tag, ($extra -join ' '), $p.ExitCode, ((Get-Date) - $t).TotalSeconds)
+  Select-String -Path $log -Pattern 'Install mode|Dest|Previous|InstallDelete|Deleting|Restart|close|Closing|in use|Error|Failed|elevat|admin|Using' |
+    Select-Object -First 40 | ForEach-Object { Write-Host ("  log: " + $_.Line) }
+  return $p.ExitCode
+}
+
+function Entries {
+  $out = @()
+  foreach ($hive in 'HKCU:', 'HKLM:') {
+    foreach ($k in "$hive\Software\Microsoft\Windows\CurrentVersion\Uninstall", "$hive\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall") {
+      if (Test-Path $k) {
+        Get-ChildItem $k | ForEach-Object {
+          $p = Get-ItemProperty $_.PSPath
+          if ($p.DisplayName -like '*Harness Design Studio*') {
+            $out += [pscustomobject]@{ Hive = $hive; Key = $_.PSChildName; Version = $p.DisplayVersion; Location = $p.InstallLocation; Mode = $p.'Inno Setup: Setup Admin Mode' }
+          }
+        }
+      }
+    }
+  }
+  return $out
+}
+
+function PathEntries {
+  $u = [Environment]::GetEnvironmentVariable('Path', 'User'); $m = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+  ($m -split ';' | Where-Object { $_ -like '*arness*' } | ForEach-Object { "machine PATH: $_" })
+  ($u -split ';' | Where-Object { $_ -like '*arness*' } | ForEach-Object { "user PATH: $_" })
+}
+
+function Shortcuts {
+  $sh = New-Object -ComObject WScript.Shell
+  foreach ($root in "$env:APPDATA\Microsoft\Windows\Start Menu\Programs", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs") {
+    Get-ChildItem -Recurse $root -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like '*Harness Design Studio*' } |
+      ForEach-Object { "shortcut: $($_.FullName) -> $($sh.CreateShortcut($_.FullName).TargetPath)" }
+  }
+}
+
+function State($t) {
+  Say "state: $t"
+  Entries | ForEach-Object { "uninstall entry: $($_.Hive) $($_.Key) version $($_.Version) at $($_.Location) adminmode=$($_.Mode)" }
+  PathEntries
+  Shortcuts
+}
+
+function NewTerminal {
+  # a new terminal: the PATH of the machine, then the PATH of the user, from the registry
+  $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+  $w = (cmd /c "where hds 2>nul") ; $w | ForEach-Object { Write-Host "where hds: $_" }
+  $v = (cmd /c "hds --version 2>&1") | Select-Object -Last 1
+  Write-Host "hds --version in a new terminal: $v"
+  return "$v"
+}
+
+function TreeOf($dir) {
+  if (-not (Test-Path $dir)) { return @() }
+  $base = (Resolve-Path $dir).Path.TrimEnd('\') + '\'
+  Get-ChildItem -Recurse -Force $dir | ForEach-Object { $_.FullName.Substring($base.Length) } | Sort-Object
+}
+
+function ZipTree {
+  $zip = Join-Path $New "harness-design-studio-$VNew-windows-x86_64.zip"
+  $py = "import zipfile,sys`nz=zipfile.ZipFile(sys.argv[1])`ns=set()`nfor n in z.namelist():`n  p=n.split('/',1)[1].rstrip('/') if '/' in n else ''`n  parts=p.split('/')`n  for i in range(1,len(parts)+1):`n    q='\\'.join(parts[:i])`n    q and s.add(q)`nprint('\n'.join(sorted(s)))"
+  $f = Join-Path $env:RUNNER_TEMP 'ziptree.py'; Set-Content -Path $f -Value $py -Encoding ascii
+  python $f $zip
+}
+
+function CheckFolder($app) {
+  Say "the program folder $app after the update"
+  $have = TreeOf $app
+  $want = ZipTree
+  $extra = Compare-Object -ReferenceObject $want -DifferenceObject $have | Where-Object { $_.SideIndicator -eq '=>' } | ForEach-Object { $_.InputObject } | Where-Object { $_ -notlike 'unins000.*' }
+  $missing = Compare-Object -ReferenceObject $want -DifferenceObject $have | Where-Object { $_.SideIndicator -eq '<=' } | ForEach-Object { $_.InputObject }
+  Write-Host "entries: $($have.Count) (the $VNew zip: $($want.Count))"
+  if ($extra) { $extra | Select-Object -First 30 | ForEach-Object { "  not in $VNew : $_" }; Bad "$($extra.Count) files or folders in $app that $VNew does not have (left from $VOld)" } else { Ok "nothing of $VOld left in $app" }
+  if ($missing) { $missing | Select-Object -First 30 | ForEach-Object { "  missing: $_" }; Bad "$($missing.Count) files of $VNew missing in $app after the update" } else { Ok "every file of $VNew is in $app" }
+}
+
+function Gui($exe, $file, $secs) {
+  $p = Start-Process -FilePath $exe -ArgumentList "`"$file`"" -PassThru
+  Start-Sleep -Seconds $secs
+  if ($p.HasExited) { Write-Host "the Workbench stopped by itself, exit $($p.ExitCode)" } else { $p.CloseMainWindow() | Out-Null; Start-Sleep 3; if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force } }
+}
+
+function Seed($app) {
+  Say "seed with ${VOld}: open a harness in the Workbench, save a team standard, an unsaved copy"
+  Gui (Join-Path $app 'harness-design-studio-gui.exe') (Join-Path $Work 'power_lead.yml') 25
+  if (Test-Path $Ini) { Ok "settings file written by $VOld"; Get-Content $Ini } else { Bad "$VOld wrote no settings file $Ini" }
+  & (Join-Path $app 'bin\harness-design-studio.cmd') standard save TEAM --config (Join-Path $Work 'project\config') --version 1 --description 'R201 walk'
+  New-Item -ItemType Directory -Force (Join-Path $Settings 'unsaved') | Out-Null
+  Copy-Item (Join-Path $Work 'signal_pair.yml') (Join-Path $Settings 'unsaved\untitled-20261226-040000-1.yml.autosave')
+  $script:Before = Get-ChildItem -Recurse -File $Settings | ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash)" }
+}
+
+function After($app) {
+  Say "user data after the update"
+  $now = Get-ChildItem -Recurse -File $Settings | ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash)" }
+  if (Compare-Object $script:Before $now) { Compare-Object $script:Before $now; Bad "the settings folder changed during the update" } else { Ok "settings folder byte-equal after the update" }
+  $v = (& (Join-Path $app 'bin\harness-design-studio.cmd') --version 2>&1) | Select-Object -Last 1
+  if ("$v" -like "*$VNew*") { Ok "the installed command says $VNew" } else { Bad "the installed command says '$v', not $VNew" }
+  $l = (& (Join-Path $app 'bin\harness-design-studio.cmd') standard list 2>&1) -join "`n"; Write-Host $l
+  if ($l -like '*TEAM*') { Ok "$VNew lists the team standard saved by $VOld" } else { Bad "$VNew does not list the team standard TEAM of $VOld" }
+  Gui (Join-Path $app 'harness-design-studio-gui.exe') (Join-Path $Work 'signal_pair.yml') 25
+  Get-Content $Ini
+  $t = Get-Content -Raw $Ini
+  if ($t -like '*signal_pair*' -and $t -like '*power_lead*') { Ok "$VNew kept the recent file of $VOld and added its own" } else { Bad "recent files after ${VNew}: the $VOld entry is gone" }
+  $v = NewTerminal
+  if ($v -like "*$VNew*") { Ok "hds in a new terminal is $VNew" } else { Bad "hds in a new terminal runs '$v', not $VNew" }
+}
+
+function FrozenCheck($app, $tag) {
+  Say "release_check --frozen on the updated install ($tag)"
+  $env:QT_QPA_PLATFORM = 'offscreen'
+  $log = Join-Path $env:RUNNER_TEMP "rc-$tag.log"
+  python (Join-Path $Src 'tools\release_check.py') --frozen --version $VNew --work (Join-Path $env:RUNNER_TEMP "w-$tag") --hds (Join-Path $app 'bin\harness-design-studio.cmd') --wireviz (Join-Path $app 'bin\wireviz.cmd') *> $log
+  $rc = $LASTEXITCODE
+  Remove-Item Env:QT_QPA_PLATFORM
+  if ($rc -eq 0) { Ok "release_check ${tag}: $((Get-Content $log)[-1])" } else { Get-Content $log | Select-Object -Last 30; Bad "release_check --frozen fails on the updated install ($tag)" }
+}
+
+function Uninstall($app) {
+  Say "uninstall of the updated install"
+  $p = Start-Process -FilePath (Join-Path $app 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+  Start-Sleep 5
+  Write-Host "uninstall exit $($p.ExitCode)"
+  if (Test-Path $app) { TreeOf $app | Select-Object -First 20 | ForEach-Object { "  left: $_" }; Bad "$app is still there after uninstalling an updated install" } else { Ok "the program folder is gone" }
+  State 'after uninstall'
+  if (Entries) { Bad "an uninstall entry is left after uninstalling an updated install" }
+  if (PathEntries) { Bad "a PATH entry is left after uninstalling an updated install" }
+  if (Shortcuts) { Bad "a Start menu shortcut is left after uninstalling an updated install" }
+  Write-Host "the settings folder after uninstall:"; Get-ChildItem -Recurse $Settings -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.FullName)" }
+}
+
+# ---- screenshots and the wizard (UI Automation) -------------------------------------------------
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+function Shot($name) {
+  try {
+    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $f = Join-Path $env:RUNNER_TEMP "$name.png"; $bmp.Save($f, [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $bmp.Dispose()
+    $s = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f))
+    Write-Host "R201-PNG-BEGIN $name $($b.Width)x$($b.Height)"
+    for ($i = 0; $i -lt $s.Length; $i += 4000) { Write-Host ("R201-PNG " + $s.Substring($i, [Math]::Min(4000, $s.Length - $i))) }
+    Write-Host "R201-PNG-END $name"
+  } catch { Write-Host "screenshot $name failed: $_" }
+}
+
+$UIA = [System.Windows.Automation.AutomationElement]
+$TS = [System.Windows.Automation.TreeScope]
+$TrueCond = [System.Windows.Automation.Condition]::TrueCondition
+function SetupWindows {
+  $UIA::RootElement.FindAll($TS::Children, $TrueCond) | Where-Object { $_.Current.Name -match 'Setup|Install Mode|Harness Design Studio' -and $_.Current.ClassName -match '^T' }
+}
+function Dump($w) {
+  "window: '$($w.Current.Name)' class $($w.Current.ClassName)"
+  $w.FindAll($TS::Descendants, $TrueCond) | ForEach-Object {
+    $c = $_.Current
+    if ($c.Name -and -not $c.IsOffscreen) { "  [$($c.ControlType.ProgrammaticName -replace 'ControlType.','')] $($c.Name)" }
+  } | Select-Object -First 40
+}
+function Press($w, [string[]]$names) {
+  $all = $w.FindAll($TS::Descendants, $TrueCond)
+  foreach ($n in $names) {
+    foreach ($e in $all) {
+      $c = $e.Current
+      if ($c.Name -like $n -and $c.IsEnabled -and -not $c.IsOffscreen) {
+        $pat = $null
+        if ($e.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pat)) { $pat.Select(); "  selected: $($c.Name)"; continue }
+        if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pat)) { $pat.Invoke(); "  pressed: $($c.Name)"; return }
+      }
+    }
+  }
+}
+function Wizard($exe, $tag) {
+  Say "the setup wizard of $tag, page by page"
+  $p = Start-Process -FilePath $exe -ArgumentList "/LOG=$env:RUNNER_TEMP\wizard-$tag.log" -PassThru
+  for ($i = 1; $i -le 16; $i++) {
+    Start-Sleep -Seconds 4
+    $ws = @(SetupWindows)
+    if (-not $ws) { if ($p.HasExited) { "setup ended, exit $($p.ExitCode)"; break } else { "no setup window yet"; continue } }
+    $w = $ws[0]
+    Write-Host "--- page $i"
+    Shot "wizard-$tag-$i"
+    Dump $w
+    Press $w @('I accept the agreement', 'Install for me only*', 'Next', 'Install', 'Finish', 'OK', 'Yes')
+  }
+  if (-not $p.HasExited) { "setup still running after the walk: stopped"; Stop-Process -Id $p.Id -Force; Get-Process setup*, *.tmp -ErrorAction SilentlyContinue | Stop-Process -Force }
+  Select-String -Path "$env:RUNNER_TEMP\wizard-$tag.log" -Pattern 'Install mode|Dest|Previous|Restart|close|in use|Error|Failed|elevat|Using' | Select-Object -First 30 | ForEach-Object { "  log: " + $_.Line }
+}
+
+# ---- the scenarios ---------------------------------------------------------------------------------
+$UserApp = Join-Path $env:LOCALAPPDATA 'Programs\Harness Design Studio'
+switch ($Scenario) {
+  'user' {
+    Setup $SetupOld @('/CURRENTUSER') 'old' | Out-Null
+    State "$VOld for this user"
+    $app = (Entries)[0].Location.TrimEnd('\'); Write-Host "installed at $app"
+    Seed $app
+    Shot 'user-before'
+    Setup $SetupNew @() 'new' | Out-Null
+    State "$VNew over it (no mode, no folder given)"
+    $e = @(Entries)
+    if ($e.Count -ne 1) { Bad "$($e.Count) uninstall entries after the update (one expected)" } elseif ($e[0].Version -ne $VNew) { Bad "the uninstall entry says $($e[0].Version)" } else { Ok "one uninstall entry, version $VNew" }
+    if ($e -and $e[0].Location.TrimEnd('\') -ne $app) { Bad "$VNew went to $($e[0].Location), not to the folder of $VOld ($app)" }
+    $pe = @(PathEntries); if ($pe.Count -ne 1) { Bad "$($pe.Count) PATH entries after the update (one expected)" } else { Ok "one PATH entry" }
+    CheckFolder $app
+    After $app
+    FrozenCheck $app 'user'
+    Uninstall $app
+  }
+  'machine' {
+    Setup $SetupOld @('/ALLUSERS') 'old' | Out-Null
+    State "$VOld for all users"
+    $app = (Entries)[0].Location.TrimEnd('\')
+    Seed $app
+    Setup $SetupNew @() 'new' | Out-Null
+    State "$VNew over it (no mode given)"
+    $e = @(Entries)
+    if ($e.Count -ne 1) { Bad "$VOld for all users, then the $VNew setup with no mode: $($e.Count) installs ($(($e | ForEach-Object { "$($_.Hive) $($_.Version) $($_.Location)" }) -join '; '))" } else { Ok "one install, $($e[0].Hive) $($e[0].Version) at $($e[0].Location)" }
+    $new = ($e | Where-Object { $_.Version -eq $VNew } | Select-Object -First 1)
+    if ($new -and $new.Location.TrimEnd('\') -eq $app) { CheckFolder $app; After $app; Uninstall $app } else { After $app; $v = NewTerminal }
+  }
+  'customdir' {
+    $app = 'C:\Tools\HDS'
+    Setup $SetupOld @('/CURRENTUSER', "/DIR=$app") 'old' | Out-Null
+    Seed $app
+    Setup $SetupNew @() 'new' | Out-Null
+    State "$VNew over a $VOld in $app (no folder given)"
+    $e = @(Entries)
+    if ($e.Count -eq 1 -and $e[0].Location.TrimEnd('\') -eq $app -and $e[0].Version -eq $VNew) { Ok "the update went to $app" } else { Bad "the update of a $VOld in $app went elsewhere: $(($e | ForEach-Object { "$($_.Version) $($_.Location)" }) -join '; ')" }
+    CheckFolder $app
+    After $app
+    Uninstall $app
+  }
+  'running' {
+    Setup $SetupOld @('/CURRENTUSER') 'old' | Out-Null
+    $app = (Entries)[0].Location.TrimEnd('\')
+    Say "start the $VOld Workbench with a harness open, then run the $VNew setup silently"
+    $g = Start-Process -FilePath (Join-Path $app 'harness-design-studio-gui.exe') -ArgumentList "`"$(Join-Path $Work 'power_lead.yml')`"" -PassThru
+    Start-Sleep 20
+    Shot 'running-before'
+    $rc = Setup $SetupNew @() 'new'
+    Start-Sleep 3
+    if ($g.HasExited) { Write-Host "the $VOld Workbench was closed by the setup (exit $($g.ExitCode))" } else { Write-Host "the $VOld Workbench still runs" }
+    State 'after the setup'
+    if ($rc -ne 0) { Bad "the $VNew setup over a running $VOld Workbench ended with exit code $rc" }
+    if (-not $g.HasExited) { Stop-Process -Id $g.Id -Force; Start-Sleep 2 }
+    CheckFolder $app
+    $v = (& (Join-Path $app 'bin\harness-design-studio.cmd') --version 2>&1) | Select-Object -Last 1
+    if ("$v" -like "*$VNew*") { Ok "after the update over a running Workbench the command says $VNew" } else { Bad "after the update over a running Workbench the command says '$v'" }
+    FrozenCheck $app 'running'
+  }
+  'mix' {
+    Setup $SetupOld @('/CURRENTUSER') 'old' | Out-Null
+    Setup $SetupNew @('/ALLUSERS') 'new' | Out-Null
+    State "$VOld for this user, then $VNew for all users"
+    $e = @(Entries)
+    if ($e.Count -gt 1) { Bad "a $VOld install for this user and a $VNew setup for all users give $($e.Count) installs side by side: $(($e | ForEach-Object { "$($_.Hive) $($_.Version) $($_.Location)" }) -join '; ')" }
+    $v = NewTerminal
+    if ($v -notlike "*$VNew*") { Bad "after the $VNew setup for all users, hds in a new terminal still runs '$v'" }
+    $lnk = @(Shortcuts | Where-Object { $_ -like '*\Harness Design Studio.lnk ->*' })
+    if ($lnk.Count -gt 1) { Bad "$($lnk.Count) Start menu entries named Harness Design Studio: $($lnk -join ' | ')" }
+  }
+  'wizard' {
+    Setup $SetupOld @('/CURRENTUSER') 'old' | Out-Null
+    $app = (Entries)[0].Location.TrimEnd('\')
+    $g = Start-Process -FilePath (Join-Path $app 'harness-design-studio-gui.exe') -ArgumentList "`"$(Join-Path $Work 'power_lead.yml')`"" -PassThru
+    Start-Sleep 20
+    Wizard $SetupNew 'over-running'
+    if ($g.HasExited) { Write-Host "the $VOld Workbench was closed (exit $($g.ExitCode))" } else { Write-Host "the $VOld Workbench still runs"; Stop-Process -Id $g.Id -Force }
+    State 'after the wizard'
+    Say 'the uninstall wizard'
+    $u = Start-Process -FilePath (Join-Path $app 'unins000.exe') -PassThru
+    for ($i = 1; $i -le 5; $i++) {
+      Start-Sleep 4
+      $ws = @($UIA::RootElement.FindAll($TS::Children, $TrueCond) | Where-Object { $_.Current.Name -match 'Uninstall|Harness' })
+      if (-not $ws) { if ($u.HasExited) { break } else { continue } }
+      Shot "uninstall-$i"; Dump $ws[0]; Press $ws[0] @('Yes', 'OK')
+    }
+    State 'after the uninstall wizard'
+  }
+  'back' {
+    Setup $SetupNew @('/CURRENTUSER') 'new' | Out-Null
+    $app = (Entries)[0].Location.TrimEnd('\')
+    Setup $SetupOld @('/CURRENTUSER') 'old' | Out-Null
+    State "$VOld setup over $VNew (a step back)"
+    $v = (& (Join-Path $app 'bin\harness-design-studio.cmd') --version 2>&1) | Select-Object -Last 1
+    Write-Host "the command now says: $v"
+  }
+}
+Say "R201 ${Scenario}: $script:Fails finding(s)"
+exit 0
