@@ -38,11 +38,19 @@ from __future__ import annotations
 import csv
 import io
 from collections import deque
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from hds.adapter import ConnectorView, HarnessView, load_harness, snapshot
+from hds.adapter import (
+    ConnectorView,
+    HarnessView,
+    config_for,
+    file_words,
+    load_harness,
+    snapshot,
+)
+from hds.config import Config
 from hds.files import atomic_write, atomic_write_bytes
 from hds.inline import InlinePairs, inline_pairs
 from hds.meta import meta_path_for
@@ -457,12 +465,46 @@ def _read_view(path: Path) -> HarnessView:
         ) from exc
 
 
-def load_views(folder: str | Path) -> list[tuple[str, HarnessView]]:
+def load_views(
+    folder: str | Path, read: Mapping[str, HarnessView] | None = None
+) -> list[tuple[str, HarnessView]]:
     """Each `.yml` file of `folder` (not of its subfolders), by file name, with its view (read
     through the adapter with its sidecar). A folder without a `.yml` file, or a harness that
     cannot be read, is a `ProjectError`: a project view without one harness could miss a link.
-    The project views (`read_project`, `hds.interfaces`) all read a folder with this."""
-    return [(path.name, _read_view(path)) for path in _harness_paths(folder)]
+    The project views (`read_project`, `hds.interfaces`) all read a folder with this. `read`:
+    the views of the files of `folder` read just before with a config folder, by file name (the
+    status table of the project report): such a file is not parsed again; its view is the same
+    without the config (`_without_config`, R204)."""
+    known = read or {}
+    out = []
+    for path in _harness_paths(folder):
+        view = known.get(path.name)
+        if view is not None and view.path == path:
+            out.append((path.name, _without_config(view)))
+        else:
+            out.append((path.name, _read_view(path)))
+    return out
+
+
+def _without_config(view: HarnessView) -> HarnessView:
+    """The view that `load_harness` gives for the files of `view` without a config folder: the
+    same harness, YAML and sidecar, the config of no folder for its kind (`config_for`). The
+    misread words depend on the config only by the own fields of the kind number, which are not
+    judged in the sidecar (`hds.adapter.file_words`): when those differ, the words of the
+    sidecar are found again (the harness is not parsed again)."""
+    config = config_for(None, view.meta)
+    words = view.yaml_words
+    if _number_fields(config) != _number_fields(view.config) and view.path is not None:
+        mine = tuple(w for w in words if w.file == view.path.name)  # of the .yml, as they were
+        # the words of the sidecar alone: an empty harness text has none
+        words = mine + file_words(view.path, "", view.meta_path, config.types)
+    return snapshot(replace(view, config=config, yaml_words=words))
+
+
+def _number_fields(config: Config) -> set[str]:
+    """The own fields of a harness of the kind number (`hds.adapter.file_words`)."""
+    types = config.types
+    return {f.name for f in (types.harness_fields if types else ()) if f.number}
 
 
 def readable_views(folder: str | Path) -> tuple[list[tuple[str, HarnessView]], list[str]]:
