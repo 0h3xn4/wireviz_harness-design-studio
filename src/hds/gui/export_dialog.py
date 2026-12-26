@@ -618,10 +618,19 @@ class ExportDialog(Dialog):
             set_text(self.export_button, S.EXPORT_TRY_AGAIN)  # and a screen reader (A11Y-110)
         self.check_folder()
         with self._hushed():
-            self.store.message.emit(lines[0] if result.ok else S.EXPORT_SOME_FAILED)
+            self.store.message.emit(lines[0] if result.ok else _failed_status(lines))
         self.finished.emit(result)
 
     def _hushed(self) -> Any:
         """`status_hushed` while the window shows the outcome; closed during the export, the
         status bar line says it aloud, as nothing else does (A11Y-110, R-PERF-33)."""
         return status_hushed() if self.isVisible() else contextlib.nullcontext()
+
+
+def _failed_status(lines: list[str]) -> str:
+    """The status bar line of an export with a step not done: it names the first one. With the
+    window closed while it ran, that line is all a person hears (NVDA re-check of A11Y-110: only
+    "Export: some steps failed." was said, not that Graphviz was stopped and Try again helps)."""
+    prefix = S.EXPORT_NOT_DONE.format(step="")
+    first = next((line for line in lines if line.startswith(prefix)), None)
+    return S.EXPORT_SOME_FAILED if first is None else f"{S.EXPORT_SOME_FAILED} {first}"
