@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The count of the values still to fill in in the head of the System tab (roadmap R157):
-`359 values to fill in (Project report)` while the head shows the status of the links, counted
+`359 values to fill in` while the head shows the status of the links, counted
 one harness at a time in idle time, each again only when it changed; a plain count, the same as
 `drc --project --to-fill-in`. All values are EXAMPLE data."""
 
@@ -56,7 +56,7 @@ def test_the_head_counts_the_values_to_fill_in_as_the_command_does(
     n = read_open_values(folder).values
     want = S.BLK_TO_FILL[1].format(n=n)
     assert _counted(editor, qtbot).endswith(" · " + want)
-    assert want == "359 values to fill in (Project report)"
+    assert want == "359 values to fill in"  # where the list is: the tooltip (VIS8-01)
 
 
 def test_the_count_follows_a_value_given_and_counts_only_the_changed_harness(

@@ -174,20 +174,28 @@ def highlight_marks(e: EditorBase, faint: Faint | None) -> ChangeMarks | None:
     return None
 
 
-def head_text(e: EditorBase) -> str:
-    """The state at the right of the head: saved, the problems, the status counts, the open
-    harness and what Undo takes back."""
+#: the parts of the state line that give way first when it does not fit (VIS8-01), by rank:
+#: the highlight (its button and the status bar say it too), the values to fill in, the open
+#: harness. The state, the problems, the status counts and the tests always stay.
+HIGHLIGHT_PART, FILL_PART, OPEN_PART = 1, 2, 3
+
+
+def head_parts(e: EditorBase) -> list[tuple[str, int]]:
+    """The parts of the state at the right of the head, each with its rank (0: it always stays,
+    else the order in which it gives way when the line is short, VIS8-01): saved, the
+    highlight, the problems, the status counts, the tests (the failed count first), the values
+    to fill in and the open harness."""
     problems = e.diagram.check()
     errors = sum(p.severity == "error" for p in problems)
-    parts = []
+    parts: list[tuple[str, int]] = []
     if e.read_only:
-        parts.append(S.SYS_STATE_READ_ONLY)
+        parts.append((S.SYS_STATE_READ_ONLY, 0))
     elif e.save_error is not None:
-        parts.append(S.SYS_STATE_NOT_SAVED)
+        parts.append((S.SYS_STATE_NOT_SAVED, 0))
     else:
-        parts.append(S.SYS_STATE_SAVED)
+        parts.append((S.SYS_STATE_SAVED, 0))
     if e.highlight is not None:
-        parts.append(e.highlight_text())
+        parts.append((e.highlight_text(), HIGHLIGHT_PART))
     found = e.verification.findings if e.verification is not None else ()
     warnings = len(problems) - errors
     counts = {
@@ -196,24 +204,44 @@ def head_text(e: EditorBase) -> str:
     }
     if found:
         # the findings of the harnesses count too, not only those of the diagram (HF5-13)
-        parts.append(S.BLK_PROBLEMS_DIAGRAM.format(**counts))
-        parts.append(harness_findings_text(found))
+        parts.append((S.BLK_PROBLEMS_DIAGRAM.format(**counts), 0))
+        parts.append((harness_findings_text(found), 0))
     else:
-        parts.append(S.BLK_PROBLEMS.format(**counts))
+        parts.append((S.BLK_PROBLEMS.format(**counts), 0))
     if e.verification is not None:
         model = e.model()
         done, opened = e.verification.counts(model or None)
         started = e.verification.started(model or None)
         bad = e.verification.problems(model or None)
-        parts.append(
+        status = (
             S.BLK_STATUS_COUNTS_STARTED.format(
                 done=done, started=started, open=opened, problems=bad
             )
             if started  # harnesses with no wire yet are not done (HF5-02)
             else S.BLK_STATUS_COUNTS.format(done=done, open=opened, problems=bad)
         )
-        if e.tests_line:
-            parts.append(e.tests_line)
-        if e.open_harness:
-            parts.append(S.BLK_OPEN_HARNESS.format(name=e.open_harness))
-    return " · ".join(parts)
+        parts.append((status, 0))
+        if e.tests_head:  # the plans that are not counted are in the tooltip (VIS8-01)
+            parts.append((e.tests_head, 0))
+    fill = e.fill_text()
+    if fill:
+        parts.append((fill, FILL_PART))
+    if e.verification is not None and e.open_harness:
+        parts.append((S.BLK_OPEN_HARNESS.format(name=e.open_harness), OPEN_PART))
+    return parts
+
+
+def head_text(e: EditorBase) -> str:
+    """The state at the right of the head: saved, the problems, the status counts, the tests,
+    the values to fill in, the open harness and what Undo takes back."""
+    return " · ".join(text for text, _ in head_parts(e))
+
+
+def head_shorter(parts: Sequence[tuple[str, int]]) -> tuple[str, ...]:
+    """The state line `parts` shorter and shorter: each drops the next part that gives way
+    (VIS8-01), so that a short head cuts the highlight before a failed test."""
+    out = []
+    for rank in sorted({r for _, r in parts if r}):
+        parts = [(t, r) for t, r in parts if r != rank]
+        out.append(" · ".join(t for t, _ in parts))
+    return tuple(out)

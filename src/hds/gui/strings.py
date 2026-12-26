@@ -3260,10 +3260,8 @@ BLK_WARNINGS_COUNT: Final = ("{n} warning", "{n} warnings")
 BLK_HARNESS_FINDINGS: Final = "{what} (Check)"
 # the values still to fill in of the harnesses of the folder (R157): a plain count, with where the
 # list is (File > Project report…, sheet To fill in; drc --project --to-fill-in)
-BLK_TO_FILL: Final = (
-    "{n} value to fill in (Project report)",
-    "{n} values to fill in (Project report)",
-)
+# short (VIS8-01): the tooltip says where the list is (SYS_TO_FILL_TIP)
+BLK_TO_FILL: Final = ("{n} value to fill in", "{n} values to fill in")
 BLK_TO_FILL_FAILED: Final = "({names} not counted)"  # a plan that cannot be built (CHK-07)
 BLK_TO_FILL_UNREAD: Final = "values to fill in: not counted ({name} cannot be read)"  # CHK-05
 BLK_TO_FILL_A_HARNESS: Final = "a harness"
