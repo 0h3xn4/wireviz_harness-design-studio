@@ -140,13 +140,86 @@ def _text_twice(
     )
 
 
+# The C parser of PyYAML when it is there (`yaml.CSafeLoader`, libyaml): the same nodes as the
+# Python parser of `StrictLoader`, many times faster (a harness of a big project was read with the
+# Python parser for most of its load).
+_FAST: Any = getattr(yaml, "CSafeLoader", None)
+_SLOW = object()  # `_fast_load` could not say: read with `StrictLoader`
+# The C parser reads a few texts that the Python parser refuses: a tab between the items of a flow
+# list (`[1,<tab>2]`), a `?` inside a plain word of a flow mapping (`{role: grou?nd}`), a byte
+# order mark after the start and a comment right after the head of a block text (`notes: |#`);
+# and it reads a tag on an empty value (`!`) as an empty text where the Python parser reads null.
+# A text with one of these is read by `StrictLoader`, which reads and refuses as it did before.
+_PYTHON_ONLY = re.compile(r"[\t?\ufeff]|[|>][-+0-9]*#|(?:^|[\s,\[\]{}])!", re.MULTILINE)
+# The Python reader of `StrictLoader` composes and builds nested nodes by recursion and stops at a
+# depth that depends on the stack ("nested too deep"); the C parser does not stop. A text nested
+# deeper than this is read by `StrictLoader`, as before (a harness or a sidecar is about 6 deep).
+_FAST_DEPTH = 50
+
+
 def load_yaml(text: str) -> Any:
     """`text` read with `StrictLoader`. Raises `yaml.YAMLError` (also for a file that is nested
-    too deep to read)."""
+    too deep to read). A text that the C parser reads without a key written twice is built from
+    its nodes (`_fast_load`), with the same result; every other text is read by `StrictLoader`,
+    which gives its own error with its line and column."""
+    data = _fast_load(text)
+    if data is not _SLOW:
+        return data
     try:
         return yaml.load(text, Loader=StrictLoader)  # noqa: S506 (a SafeLoader)
     except RecursionError:
         raise yaml.YAMLError("the file is nested too deep") from None
+
+
+def _fast_load(text: str) -> Any:
+    """`text` built by the safe constructor from the nodes of the C parser, or `_SLOW` when there
+    is no C parser, when the text cannot be read so (a YAML error, a too deep nesting, anything
+    else: `StrictLoader` then says why in its own words), or when a mapping writes a key twice
+    (`_twice`, which `StrictLoader` refuses with the lines of both)."""
+    if _FAST is None or _PYTHON_ONLY.search(text):
+        return _SLOW
+    loader = None
+    try:
+        loader = _FAST(text)
+        node = loader.get_single_node()
+        if node is None:
+            return None
+        if _twice(node):
+            return _SLOW
+        return loader.construct_document(node)
+    except Exception:  # noqa: BLE001 (StrictLoader reads it again and raises its own error)
+        return _SLOW
+    finally:
+        if loader is not None:
+            loader.dispose()
+
+
+def _twice(root: Node) -> bool:
+    """Whether a mapping under `root` writes a key twice as `StrictLoader.compose_mapping_node`
+    judges it (a scalar key of the same tag and text; merge keys `<<` not counted), or the nodes
+    are nested deeper than `_FAST_DEPTH`: then `StrictLoader` reads the text. Each node is looked
+    at once, also when aliases share it or lead back to it."""
+    seen_nodes: set[int] = set()
+    todo: list[tuple[Node, int]] = [(root, 0)]
+    while todo:
+        node, depth = todo.pop()
+        if depth > _FAST_DEPTH:
+            return True
+        if id(node) in seen_nodes:
+            continue
+        seen_nodes.add(id(node))
+        if isinstance(node, MappingNode):
+            keys: set[tuple[str, str]] = set()
+            for key, value in node.value:
+                todo += ((key, depth + 1), (value, depth + 1))
+                if not isinstance(key, ScalarNode) or key.tag == "tag:yaml.org,2002:merge":
+                    continue
+                if (key.tag, key.value) in keys:
+                    return True
+                keys.add((key.tag, key.value))
+        elif isinstance(node, SequenceNode):
+            todo += ((item, depth + 1) for item in node.value)
+    return False
 
 
 def _line_column(text: str, index: int) -> tuple[int, int]:
