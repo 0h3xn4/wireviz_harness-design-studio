@@ -6,9 +6,9 @@ name: rehearsal-6.38.0
 # __version__ set to 6.38.0 in the runner only), puts the release files together as the release
 # job does (release notes, PDF check, release bundle, SHA256SUMS), and then runs the steps of
 # release-check.yml and the local checks of CLAUDE.md on those files instead of downloaded ones.
-# The vulnerability scan may report the one known Pillow advisory GHSA-rr9w-vmjp-9cg9 (Burki
-# chose to wait for a Pillow fix, no waiver): this rehearsal goes on past it and says so in its
-# log; any other finding is named as NEW in the summary.
+# The vulnerability scan runs exactly as in release.yml: since PR 853 the tool accepts
+# GHSA-rr9w-vmjp-9cg9 for Pillow 13.0.0 only (Burki's choice 2026-12-26), so any finding stops
+# the rehearsal as it would stop the release.
 on:
   push:
     branches: [claude/project-thread-uwxrzj]
@@ -112,10 +112,9 @@ jobs:
             echo "::error::Expected one package in dist, found: ${pkgs[*]:-none}"; exit 1
           fi
           python tools/gen_sbom.py -o "dist/sbom-${{ matrix.platform }}.cdx.json" --package "${pkgs[0]}"
-      - name: Vulnerability scan (goes on past the known Pillow advisory, names anything else)
+      - name: Vulnerability scan, as release.yml runs it (exit 1 or 2 stops the rehearsal)
         run: |
-          set -uo pipefail
-          set +e  # the shell runs with -e: a found advisory (exit 1) must not end this step
+          set -euo pipefail
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/osv-pypi.zip" \
             https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip
           python -m zipfile -e "$RUNNER_TEMP/osv-pypi.zip" "$RUNNER_TEMP/osv-pypi"
@@ -126,32 +125,8 @@ jobs:
             dbs+=(--db "$RUNNER_TEMP/osv-ubuntu.zip")
           fi
           python tools/check_vulnerabilities.py --sbom "dist/sbom-${{ matrix.platform }}.cdx.json" \
-            "${dbs[@]}" --json > "$RUNNER_TEMP/scan.json"
-          rc=$?
-          echo "check_vulnerabilities exit code: $rc (1 = an advisory found, 2 = not checked)"
-          if [ "$rc" -gt 1 ]; then echo "::error::the scan did not run"; exit 1; fi
-          python - "$RUNNER_TEMP/scan.json" <<'EOF' | tee "$RUNNER_TEMP/scan.txt"
-          import json, sys
-          r = json.load(open(sys.argv[1], encoding="utf-8"))
-          known = []
-          new = []
-          for f in r.get("found", []):
-              text = f"{f['package']} {f['version']}: {f['id']} {f['summary']}"
-              if f["package"].lower() == "pillow":
-                  known.append(text)
-              else:
-                  new.append(text)
-          print(f"status: {r.get('status')}, {r.get('components')} components, {r.get('advisories')} advisories")
-          for t in known:
-              print(f"KNOWN (Pillow, GHSA-rr9w-vmjp-9cg9 family; no waiver, the rehearsal goes on): {t}")
-          for t in new:
-              print(f"NEW: {t}")
-          for f in r.get("no_fix_yet", []):
-              print(f"NO FIX YET {f['package']} {f['version']}: {f['id']}")
-          print(f"NEW findings: {len(new)}")
-          EOF
+            "${dbs[@]}" | tee "$RUNNER_TEMP/scan.txt"
           { echo "### Vulnerability scan (${{ matrix.platform }})"; echo '```'; cat "$RUNNER_TEMP/scan.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          exit 0
       - name: Offline audit of the installed .deb (Linux)
         if: runner.os == 'Linux'
         run: |
