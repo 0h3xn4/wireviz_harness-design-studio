@@ -660,6 +660,33 @@ class Checker:
             f"rc={r.returncode} out={r.stdout.strip()!r} err={r.stderr[-300:]}",
         )
 
+    def redirected_output(self) -> None:
+        """A command whose output holds a character outside the ANSI code page (the `↔` of a link
+        title) ends with exit 0 when its output goes to a pipe, as in a script, a CI job or with
+        `> file`, and with no PYTHONUTF8 or PYTHONIOENCODING set (WALKWIN-01). A Windows console
+        redirected to a pipe uses code page 1252; the frozen programs run in UTF-8 mode, so their
+        output holds the `↔` itself."""
+        project = self.work / "redirected"
+        if project.exists():
+            shutil.rmtree(project)
+        shutil.copytree(ROOT / "src" / "hds" / "examples" / "project", project)
+        env = self.bare_env() if self.frozen else dict(self.env)
+        for key in [k for k in env if k.upper().startswith("PYTHON") and k != "PYTHONPATH"]:
+            del env[key]
+        ods = project / "IF-1-pins.ods"
+        r = self.run(
+            self.hds, "wires", "--project", str(project), "--link", "IF-1", "--export", str(ods),
+            env=env,
+        )
+        self.check(
+            "wires --link into a pipe without PYTHONUTF8 (a character outside code page 1252)",
+            r.returncode == 0
+            and _ods_ok(ods)
+            and "IF-1 (" in r.stdout
+            and (not self.frozen or "\u2194" in r.stdout),
+            f"rc={r.returncode} out={r.stdout[-300:]!r} err={r.stderr[-300:]}",
+        )
+
     def gui_frozen(self) -> None:
         """The Workbench starts with the bench harness and keeps running for 15 s (it shows a
         window and waits); a missing Qt library or plug-in ends it at once."""
@@ -687,6 +714,7 @@ class Checker:
             ("export", self.export_bench),
             ("drc and plan", self.drc_and_plan),
             ("wires", self.wires_round_trip),
+            ("redirected output", self.redirected_output),
             ("parts", self.parts),
             ("errors", self.errors),
             ("offline", self.offline),
