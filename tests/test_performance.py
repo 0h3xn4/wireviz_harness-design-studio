@@ -1220,3 +1220,61 @@ def test_the_box_connector_check_of_a_library_of_312_devices(big_library_project
         repeat=REPEAT,
     )
     assert found == []
+
+
+# ---- opening a project beside its plans (LAG-04) ---------------------------------------------
+# Opening the big project read the plan of each harness in the window thread for the test results
+# of the head (about half of the 8-12 s the window was frozen). The plans are now read in a worker
+# while the System tab shows: "open" is the time the window is held, "plans" the time until the
+# head shows the results of all 150 plans. The baselines are local times (a container, Python
+# 3.13) until the first CI run of the job `performance` with them; the limits are about twice
+# these, as above.
+OPEN_BASELINE = {"open": 3.3, "plans": 8.4}
+OPEN_LIMITS = {"open": 7.0, "plans": 18.0}
+OPEN_TITLE = "LAG-04: opening a project of 150 harnesses with plans"
+
+
+def test_the_open_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(OPEN_LIMITS) == set(OPEN_BASELINE)
+    for step, limit in OPEN_LIMITS.items():
+        assert OPEN_BASELINE[step] < limit <= max(2.2 * OPEN_BASELINE[step], 1.0), step
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_the_system_tab_opens_beside_the_plans_of_150_harnesses(
+    big_project: Path, window: Any, qapp: Any, tmp_path: Path
+) -> None:
+    """R-PERF-51: the System tab of the big project shows before its plans are read (the head
+    says that they are read), and then shows the test results of all 150 plans, the same as
+    `plan_results` of each harness gives."""
+    from hds.connection_list import load_views
+    from hds.gui import strings as S
+    from hds.ods import plan_results, results_head
+
+    folder = tmp_path / "project"
+    shutil.copytree(big_project, folder)
+
+    def opened() -> Any:
+        window.open_project(folder)
+        qapp.processEvents()
+        return window.system.editor
+
+    editor = timed("open", opened, "the window held", OPEN_LIMITS, OPEN_TITLE)
+    assert editor is not None and editor.status is not None and len(editor.views) == 150
+    assert editor.tests_head == S.SYS_TESTS_READING_HEAD  # read beside the window
+
+    def plans_read() -> str:
+        """The head once it shows the results: the window waits for the worker (each plan read
+        comes back as an event) until then."""
+        from PySide6.QtCore import QEventLoop
+
+        while editor._plans.reading:
+            qapp.processEvents(QEventLoop.ProcessEventsFlag.WaitForMoreEvents)
+        return str(editor.tests_head)
+
+    head = timed("plans", plans_read, "until the head shows them", OPEN_LIMITS, OPEN_TITLE)
+    results = [plan_results(v, folder) for _, v in load_views(folder)]
+    assert head == results_head(results) and "in 150 of 150 plans" in head
+    assert head in editor.counts.text()

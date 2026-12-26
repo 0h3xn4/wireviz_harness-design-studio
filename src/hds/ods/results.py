@@ -43,6 +43,7 @@ each time."""
 from __future__ import annotations
 
 import datetime as _dt
+import os
 import shutil
 from collections import Counter
 from collections.abc import Sequence
@@ -224,23 +225,37 @@ def plan_path(folder: str | Path, stem: str) -> Path:
     return Path(folder) / f"{stem}.ods"
 
 
-def outputs_folder(folder: str | Path, stem: str) -> Path:
+def output_places(folder: str | Path) -> list[Path] | None:
+    """Where the outputs of the harnesses of the project `folder` can be (HF3-19): `folder`
+    itself, then its direct subfolders that are not hidden and not `config/`, by name; None when
+    the folder cannot be listed. The kind of each entry comes with the listing (`os.scandir`), so
+    a folder of a few hundred files is not asked for each one again (LAG-04)."""
+    root = Path(folder)
+    try:
+        with os.scandir(root) as entries:
+            subs = [
+                e.name
+                for e in entries
+                if not e.name.startswith(".") and e.name != "config" and e.is_dir()
+            ]
+    except OSError:
+        return None
+    return [root, *sorted(root / n for n in subs)]
+
+
+def outputs_folder(folder: str | Path, stem: str, places: Sequence[Path] | None = None) -> Path:
     """The outputs folder of the last export of the harness `stem` of the project `folder`
     (HF3-19): `folder` itself or one of its direct subfolders (`out/`, `outputs/`; not hidden,
     not `config/`) that holds `<stem>.provenance.json`, the newest when several do; else the one
-    that holds the plan `<stem>.ods` (`folder` first); else `folder`."""
+    that holds the plan `<stem>.ods` (`folder` first); else `folder`. `places`: the
+    `output_places` of `folder` when the caller has them (one listing for all harnesses)."""
     from hds.provenance import provenance_path
 
     root = Path(folder)
-    places = [root]
-    try:
-        places += sorted(
-            p
-            for p in root.iterdir()
-            if p.is_dir() and not p.name.startswith(".") and p.name != "config"
-        )
-    except OSError:
+    found = output_places(root) if places is None else list(places)
+    if found is None:
         return root
+    places = found
     stamped: list[tuple[int, int, Path]] = []
     for k, place in enumerate(places):
         try:
