@@ -129,7 +129,8 @@ class _Job(QRunnable):
 
     def run(self) -> None:
         if not graphviz_check.dot_available():
-            self.relay.done.emit(self.generation, "", graphviz_check.INSTALL_HINT, [])
+            # not installed, or in a folder whose name Graphviz cannot read (R217)
+            self.relay.done.emit(self.generation, "", graphviz_check.problem_text(), [])
             return
         try:
             svg, warnings = render_with_warnings(self.data, self.base)

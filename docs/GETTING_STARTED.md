@@ -1389,6 +1389,16 @@ The limit is about ten times the slowest picture of a harness of 20,000 wires on
 
 Outputs of an export that stopped are not current: Export project lists the harness again until an export finishes.
 
+### Graphviz cannot read the name of its folder
+
+On Windows, Graphviz `dot` reads file and folder names in the code page of Windows (1252 on a German or English Windows), not in Unicode. Letters that this code page does not hold, such as Č, Ł, Ş, Ω or Cyrillic letters, reach it changed. Umlauts are in it. Harness Design Studio works around this:
+
+- A harness file name with such a letter (`W101 Č Ω.yml`) is drawn as usual: `dot` gets the Graphviz source directly instead of its file name, and every output keeps the name of the harness (`W101 Č Ω.svg`, `W101 Č Ω.pdf`). Nothing else stays in the folder, also when the drawing fails.
+- The same happens in a folder too long for Windows to start a program in (with long paths switched on, a folder of more than about 250 characters, as deep OneDrive or SharePoint folders can be): the drawing is made, where before every export said *The directory name is invalid*.
+- When Harness Design Studio is in a folder with such a letter (for example a setup for one user under the account name `Łukasz`, or the `.zip` unpacked into `C:\Alati Č Ω`), it starts `dot` by the short name that Windows keeps for that folder.
+
+Only on a disk that keeps no short names (Windows can switch them off; `fsutil 8dot3name query C:` says so) does every drawing fail. The home screen of the Workbench and the Preview then say *Graphviz cannot read the name of its folder …*, and so does an export, after the text of Graphviz (*There is no layout engine support for "dot"*). Install Harness Design Studio in a folder whose name has none of these letters, for example `C:\HDS` (the setup lets you choose the folder), or for all users in `C:\Program Files`.
+
 ### Windows: cannot save in a deep folder
 
 Windows takes paths of at most 259 characters unless long paths are turned on (the setting *Enable Win32 long paths*, often set by the IT department). In a folder deeper than that, the Workbench says `Windows refused the path of W101.yml: it has 262 characters, and Windows takes at most 259 while long paths are off.` and saves nothing; the file on the disk stays as it was. Move the project to a shorter folder (or give it a shorter name), or ask for long paths to be turned on. A save needs a few characters more than the file itself (its temporary file is 14 characters long), so a file name that just fits can still be refused.

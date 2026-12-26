@@ -32,6 +32,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import textwrap
 import zipfile
 from collections.abc import Callable
@@ -685,6 +686,61 @@ class Checker:
             f"rc={r.returncode} out={r.stdout[-300:]!r} err={r.stderr[-300:]}",
         )
 
+    def names_outside_code_page(self) -> None:
+        """A harness whose file name has letters outside the ANSI code page of Windows
+        (`W101 Č Ω.yml`) is drawn under its own name, and nothing else stays in the folder
+        (PATHS-01). The frozen program on Windows also draws from a copy in a folder with such
+        letters (PATHS-02: it starts its Graphviz by the short name of the folder)."""
+        yml = self.copy_bench("Kabel Č Ω")
+        named = yml.with_name("W101 Č Ω.yml")
+        yml.rename(named)
+        yml.with_name("bench.meta.yaml").rename(yml.with_name("W101 Č Ω.meta.yaml"))
+        r = self.run(self.hds, "render", named.name, cwd=named.parent)
+        names = sorted(p.name for p in named.parent.iterdir())
+        want = sorted(f"W101 Č Ω{s}" for s in (*RENDER_SUFFIXES, ".yml", ".meta.yaml"))
+        self.check(
+            "render W101 Č Ω.yml: the drawing, BOM and HTML under its own name, nothing else",
+            r.returncode == 0 and names == want and _svg_ok(named.with_suffix(".svg")),
+            f"rc={r.returncode} files={names} err={r.stderr[-400:]}",
+        )
+        if not (self.frozen and os.name == "nt"):
+            return
+        program = next(
+            (p for p in Path(self.hds[0]).resolve().parents if (p / "graphviz").is_dir()), None
+        )
+        if program is None:
+            self.check("frozen: the program folder holds graphviz", False, self.hds[0])
+            return
+        # the temporary folder of the user: on the system disk, which keeps short (8.3) names
+        # by default (the work folder of a CI runner is on a disk that keeps none)
+        top = Path(tempfile.gettempdir()) / "Alati Č Ω"
+        copy = top / program.name
+        if top.exists():
+            shutil.rmtree(top)
+        shutil.copytree(program, copy)
+        try:
+            hds = [str(copy / Path(self.hds[0]).resolve().relative_to(program)), *self.hds[1:]]
+            plain = self.copy_bench("program in Č")
+            r = self.run(hds, "export", str(plain), "-o", str(plain.parent), env=self.bare_env())
+            if _short_name(copy).isascii():
+                self.check(
+                    "frozen: the program in a folder with Č Ω draws (Graphviz by its short name)",
+                    r.returncode in (0, 1)
+                    and _svg_ok(plain.with_suffix(".svg"))
+                    and _png_ok(plain.with_suffix(".png")),
+                    f"rc={r.returncode} err={r.stderr[-400:]}",
+                )
+            else:  # a disk without short names: the export says why it cannot draw
+                self.check(
+                    "frozen: the program in a folder with Č Ω on a disk without short names "
+                    "says that the folder name is the cause",
+                    r.returncode != 0
+                    and "Graphviz cannot read the name of its folder" in r.stdout + r.stderr,
+                    f"rc={r.returncode} err={r.stderr[-400:]}",
+                )
+        finally:
+            shutil.rmtree(top, ignore_errors=True)
+
     def gui_frozen(self) -> None:
         """The Workbench starts with the bench harness and keeps running for 15 s (it shows a
         window and waits); a missing Qt library or plug-in ends it at once."""
@@ -713,6 +769,7 @@ class Checker:
             ("drc and plan", self.drc_and_plan),
             ("wires", self.wires_round_trip),
             ("redirected output", self.redirected_output),
+            ("names outside the code page", self.names_outside_code_page),
             ("parts", self.parts),
             ("errors", self.errors),
             ("offline", self.offline),
@@ -889,6 +946,16 @@ def _split(cmd: str) -> list[str]:
         parts = shlex.split(cmd)
     found = shutil.which(parts[0]) if parts else None
     return [found, *parts[1:]] if found else parts
+
+
+def _short_name(path: Path) -> str:
+    """The short (8.3) name that Windows keeps for `path`, or the path itself when it keeps
+    none (a disk with short names switched off)."""
+    import ctypes
+
+    buf = ctypes.create_unicode_buffer(32768)
+    got = ctypes.windll.kernel32.GetShortPathNameW(str(path), buf, 32768)  # type: ignore[attr-defined,unused-ignore]
+    return buf.value if 0 < got < 32768 else str(path)
 
 
 def _sha(p: Path) -> str:

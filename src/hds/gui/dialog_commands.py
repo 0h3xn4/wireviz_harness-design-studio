@@ -325,7 +325,8 @@ class DialogCommands(EditCommands):
         """Ask whether Graphviz `dot` runs; the start card says so when it does not (Preview and
         Export cannot draw)."""
         ok = graphviz_check.dot_available(timeout=2.0)
-        self.start_card.set_graphviz(ok)
+        # a folder whose name Graphviz cannot read is named on the card (R217)
+        self.start_card.set_graphviz(ok, "" if ok else graphviz_check.folder_text())
         return ok
 
     def show_project_report(self) -> ProjectReportDialog:
