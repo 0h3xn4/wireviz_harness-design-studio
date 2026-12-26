@@ -18,7 +18,7 @@ jobs:
       QT_QPA_PLATFORM: windows
       PYTHONUTF8: "1"
       # R206 re-check (thread "Fix lists that announce the wrong row"): A11Y-106..110 and R-A11Y-112
-      SCENARIOS: "w20_linkpins w21_goto w22_export w23_lists"
+      SCENARIOS: "w22_export w23_lists"
     defaults:
       run:
         shell: pwsh

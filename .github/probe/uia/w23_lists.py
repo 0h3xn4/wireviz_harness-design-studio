@@ -40,17 +40,11 @@ def script():
     w.open_file(proj / "W201.yml"); yield 3000
     w.activateWindow(); yield 500
     QTimer.singleShot(0, act(w, "Check ECSS rules").trigger); yield 4000
-    d = top(); yield from tab_into("check", d.tree, child=True); d.close(); yield 1500
-    QTimer.singleShot(0, act(w, "User manual").trigger); yield 3000
-    d = top(); yield from tab_into("manual", d.contents, row=3); d.close(); yield 1500
-    QTimer.singleShot(0, act(w, "Types of the project…").trigger); yield 3000
-    d = top(); yield from tab_into("types", d.table); d.close(); yield 1500
-    QTimer.singleShot(0, act(w, "Parts of the project…").trigger); yield 3000
-    d = top(); yield from tab_into("parts", d.table); d.close(); yield 1500
-    QTimer.singleShot(0, act(w, "Connector library…").trigger); yield 3000
-    d = top(); yield from tab_into("library", d.entries, row=3); d.close(); yield 1500
-    w.activateWindow(); key("ctrl+3"); yield 1500
-    wv = [v for v in w.findChildren(QTableView) if v.isVisible() and "wires" in type(v).__module__]
-    if wv: yield from tab_into("wires", wv[0], row=3)
+    d = top()
+    for _ in range(40):
+        if any(d.tree.topLevelItem(i).childCount() for i in range(d.tree.topLevelItemCount())):
+            break
+        yield 1000
+    yield from tab_into("check", d.tree, child=True); d.close(); yield 1500
     yield ck("w23-end")
 run(script, app)

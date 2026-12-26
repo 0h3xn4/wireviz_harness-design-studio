@@ -17,34 +17,35 @@ from PySide6.QtWidgets import QApplication
 def state(tag, e):
     aw = QApplication.activeWindow()
     say(f"  {tag}: active={aw.windowTitle() if aw else None!r} export visible={e.isVisible()} button={e.export_button.text()!r} name={e.export_button.accessibleName()!r}")
-def busy_wait(e):
-    for _ in range(90):
+def busy_wait(e, limit=40):
+    for _ in range(limit):
         yield 1000
-        if e.export_button.isEnabled() and e.export_button.text().replace('&','') != "Export":
+        if not e.export_button.text().replace("&", "").startswith("Exporting"):
             return
 def script():
     yield 1500
     w.open_file(proj / "W101.yml"); yield 3000
     w.activateWindow(); key("ctrl+2"); yield 800
-    for case in ("one Space", "Space, then Space again after 2 s"):
+    for case in ("Space, then Space again after 2 s", "Space, then Esc after 2 s (window closed while it runs)"):
         say(f"CASE {case}")
         w.activateWindow(); key("ctrl+e"); yield 2500
         e = next(t for t in tops() if t is not w and hasattr(t, "export_button"))
-        e.export_button.setText("Export"); e.export_button.setFocus(); yield 800; focus("export button")
-        key("space")
-        if "again" in case:
-            # the window does not answer (_open_errors in the window thread): a second Space
-            # waits in the queue of Windows
-            def again():
-                time.sleep(2.0); say("  second Space (while frozen)"); key("space")
-            threading.Thread(target=again, daemon=True).start()
-        yield from busy_wait(e)
-        yield 1500; state("after the export", e); focus("after export")
-        if e.isVisible():
-            e.activateWindow(); e.raise_(); yield 800
-            e.export_button.setFocus(); yield 1000; focus("Try again button")
+        e.export_button.setFocus(); yield 800; focus("export button")
+        key("space"); yield 2000
+        state("running", e); focus("running")
+        if "Esc" in case:
+            say("  Esc while it runs"); key("escape"); yield 1000
+            say("  export visible:", e.isVisible())
+            for _ in range(20):
+                yield 1000
+                if not e.export_button.text().replace("&", "").startswith("Exporting"):
+                    break
+            yield 3000; say("  status:", w.statusBar().currentMessage()[:300]); focus("after the closed export")
+        else:
+            say("  second Space (while it runs)"); key("space")
+            yield from busy_wait(e)
+            yield 1500; state("after the export", e); focus("after export")
             key("shift+tab"); yield 800; focus("shift+Tab"); key("tab"); yield 800; focus("Tab")
-        yield ck("w22-" + ("a" if "again" not in case else "b"))
-        if e.isVisible():
-            e.close(); yield 1000
+            yield ck("w22-a")
+            e.close(); yield 1500
 run(script, app)
