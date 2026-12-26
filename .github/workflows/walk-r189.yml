@@ -1,0 +1,190 @@
+name: walk-r189
+
+# R189 (temporary, the branch goes on Burki's delete list): the Windows leg of the first-use walk.
+# Job frozen: build the .zip as the package job does, unzip it, and walk it as a first-time user
+#   with an empty PATH, with NVDA running (what it says on the frozen program).
+# Job a11y93: the NVDA scenarios w12 and w13 of R184 again on master b9aa6b5 (A11Y-93 after PR 823).
+on:
+  push:
+    branches: [claude/project-thread-x0bxr4]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frozen:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Graphviz (build only)
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Install (pinned, as the package job)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[dev,gui,freeze]"
+          python -m pip install comtypes pillow
+      - name: Build the .zip (timed)
+        run: |
+          $t = Get-Date
+          python tools/build_installer.py --only zip
+          "build took $((Get-Date) - $t)"
+          Get-ChildItem dist
+      - name: Unzip as a user does
+        run: |
+          $zip = Get-ChildItem dist -Filter *-windows-x86_64.zip | Select-Object -First 1
+          $t = Get-Date
+          Expand-Archive $zip.FullName -DestinationPath "$env:USERPROFILE\Desktop\hds"
+          "unzip took $((Get-Date) - $t)"
+          Get-ChildItem "$env:USERPROFILE\Desktop\hds"
+          $top = Get-ChildItem "$env:USERPROFILE\Desktop\hds" -Directory | Select-Object -First 1
+          "PROG=$($top.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Get-Content "$($top.FullName)\INSTALL.txt"
+          Get-ChildItem "$($top.FullName)\bin"
+      - name: Command line with an empty PATH (Part B on the flatsat copy)
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:PROG\bin"
+          $w = "$env:RUNNER_TEMP\cli"; New-Item -ItemType Directory -Force $w | Out-Null
+          Copy-Item -Recurse src\hds\examples\flatsat "$w\harnesses"
+          Set-Location $w
+          foreach ($c in @(
+            @("--version"),
+            @("drc", "--project", "harnesses"),
+            @("blocks", "verify", "harnesses"),
+            @("drc", "--project", "harnesses", "--to-fill-in"),
+            @("export", "--project", "harnesses", "--check"),
+            @("export", "--project", "harnesses", "--pdf", "--overview-pdf"),
+            @("parts", "used", "EX-DS09S-BS", "--project", "harnesses"),
+            @("rename-signal", "+BAT", "+28V_BAT", "--project", "harnesses", "--dry-run")
+          )) {
+            $t = Get-Date
+            "=== harness-design-studio $($c -join ' ')"
+            & harness-design-studio.cmd @c 2>&1 | Select-Object -First 40
+            "--- exit $LASTEXITCODE, $([int]((Get-Date) - $t).TotalMilliseconds) ms"
+          }
+          exit 0
+      - name: Install NVDA 2026.1
+        run: |
+          $exe = "$env:RUNNER_TEMP\nvda_2026.1.exe"
+          Invoke-WebRequest "https://download.nvaccess.org/releases/2026.1/nvda_2026.1.exe" -OutFile $exe
+          $h = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne "8ddb7dabce62640b465ed2b7bfa63d9ac21f9901ec816bbc1a1f3678bf92be28") { throw "checksum" }
+          $p = Start-Process $exe -ArgumentList "--install-silent" -PassThru -Wait
+          "installer exit $($p.ExitCode)"
+      - name: Walk the frozen Workbench with NVDA
+        run: |
+          $out = "$env:RUNNER_TEMP\walk"; New-Item -ItemType Directory -Force $out | Out-Null
+          $nvda = @("C:\Program Files\NVDA\nvda.exe", "C:\Program Files (x86)\NVDA\nvda.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          $cfg = "$env:RUNNER_TEMP\nvdacfg"; New-Item -ItemType Directory -Force $cfg | Out-Null
+          @"
+          [general]
+          	showWelcomeDialogAtStartup = False
+          [update]
+          	autoCheck = False
+          	startupNotification = False
+          	askedAllowUsageStats = True
+          	allowUsageStats = False
+          [speech]
+          	synth = silence
+          "@ | Set-Content "$cfg\nvda.ini" -Encoding utf8
+          $log = "$out\frozen-nvda.log"
+          Start-Process $nvda -ArgumentList "-m", "--log-level=12", "--log-file=$log", "-c", $cfg
+          Start-Sleep 12
+          python .github/probe/walk/frozen_walk.py "$env:PROG" "$out"
+          "walk exit $LASTEXITCODE"
+          Start-Process $nvda -ArgumentList "-q" -Wait
+          Start-Sleep 4
+          "@@@@ NVDA frozen"
+          Select-String -Path $log -Pattern "^Speaking|^ERROR|^CRITICAL" | ForEach-Object { $_.Line }
+          "@@@@ FILES"
+          Get-ChildItem "$env:USERPROFILE\Documents" -Recurse -Depth 2 | Select-Object FullName | Format-Table -AutoSize | Out-String -Width 300
+          exit 0
+
+  a11y93:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: windows
+      PYTHONUTF8: "1"
+      SCENARIOS: "w12_rename w13_pdiff"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -c packaging/constraints.txt -e ".[gui]"
+          python -m pip install comtypes
+      - name: Graphviz
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Install NVDA 2026.1
+        run: |
+          $exe = "$env:RUNNER_TEMP\nvda_2026.1.exe"
+          Invoke-WebRequest "https://download.nvaccess.org/releases/2026.1/nvda_2026.1.exe" -OutFile $exe
+          $h = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne "8ddb7dabce62640b465ed2b7bfa63d9ac21f9901ec816bbc1a1f3678bf92be28") { throw "checksum" }
+          $p = Start-Process $exe -ArgumentList "--install-silent" -PassThru -Wait
+          "installer exit $($p.ExitCode)"
+      - name: Probe with NVDA
+        run: |
+          $out = "$env:RUNNER_TEMP\nvda"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $nvda = @("C:\Program Files\NVDA\nvda.exe", "C:\Program Files (x86)\NVDA\nvda.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          $cfg = "$env:RUNNER_TEMP\nvdacfg"
+          New-Item -ItemType Directory -Force $cfg | Out-Null
+          @"
+          [general]
+          	showWelcomeDialogAtStartup = False
+          [update]
+          	autoCheck = False
+          	startupNotification = False
+          	askedAllowUsageStats = True
+          	allowUsageStats = False
+          [speech]
+          	synth = silence
+          "@ | Set-Content "$cfg\nvda.ini" -Encoding utf8
+          foreach ($s in $env:SCENARIOS.Split(" ")) {
+            "=== $s"
+            $log = "$out\$s-nvda.log"
+            Start-Process $nvda -ArgumentList "-m", "--log-level=12", "--log-file=$log", "-c", $cfg
+            Start-Sleep 12
+            python .github/probe/uia/reader.py ".github/probe/uia/$s.py" "$out\$s"
+            "reader exit $LASTEXITCODE"
+            Start-Process $nvda -ArgumentList "-q" -Wait
+            Start-Sleep 4
+            Get-Process nvda* -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+          exit 0
+      - name: Print the results
+        if: always()
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP\nvda" -Recurse -Include events.log, app.out | Sort-Object FullName | ForEach-Object {
+            "@@@@ FILE $($_.FullName.Substring($env:RUNNER_TEMP.Length))"
+            Get-Content $_.FullName -Encoding utf8
+          }
+          Get-ChildItem "$env:RUNNER_TEMP\nvda" -Filter *-nvda.log | Sort-Object Name | ForEach-Object {
+            "@@@@ NVDA $($_.Name)"
+            Select-String -Path $_.FullName -Pattern "^Speaking|^ERROR|^WARNING|^CRITICAL" -Context 1,0 | ForEach-Object {
+              "@@ " + $_.Context.PreContext[0]; $_.Line
+            }
+          }
