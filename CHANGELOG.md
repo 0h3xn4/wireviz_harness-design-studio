@@ -4,6 +4,20 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.38.2
+
+For everyone who works on a big project. The System tab, the opening of a project and of a harness, and the Preview of a big harness no longer hold the window for seconds. The times below were measured in a Linux container on a test project of 80 blocks, 150 links and 150 harnesses (the 400-link and Preview figures on their own test files); a slower PC or Windows takes longer, but the same work is gone.
+
+- **Changes on the System tab in a fraction of a second.** Moving a block, Enter in a field and undo drew the whole block diagram again and checked each label and each right-angle line against every other one: about 3.7 s per change on 150 links. Now a change takes about 0.2 to 0.35 s. Labels, line crossings and right-angle lines look only at their neighbourhood, unchanged places are kept, the comparison with the harnesses is kept while blocks only move, and the side panel is filled once per change. The drawings and exported SVGs are byte for byte those of 6.38.1 (checked against hashes made before the change).
+- **Very big diagrams draw beside the window.** When a diagram takes longer than a quarter of a second to draw, the next change is drawn in the background: the window answers at once (about 0.13 s on 400 links, where it held 2 s with straight and about 10 s with right-angle lines), the side panel and the selection change at once, and the drawing follows with a busy pointer over the canvas meanwhile. Only the newest change is drawn.
+- **Opening a harness of a project.** It changes only the halo of the harness on the System tab instead of drawing and checking the whole diagram twice: 6 s to about 0.3 s. Each edit of a harness no longer reads the block diagram file twice for the Inspector (22 ms to about 1 ms per edit); it is read again only when it changed.
+- **Opening a big project.** The plans of more than 20 harnesses are read in the background, and the System tab head says `Tests: reading the plans` until the results are there (exactly the results of before). Together with the faster drawing the window is held about 2 s instead of 8 s on 150 harnesses. The project folder is listed once for all harnesses, and the connector library folder once per check of the box connectors instead of once per box connector.
+- **Calmer head on the System tab.** A new text in the head (Saved, the open harness, the count of the values to fill in) lays out only the head instead of the whole tab page with its toolbar.
+- **Preview of a big harness or of a harness with large pictures.** A drawing over 500 kB is read and drawn for the view in the background, so a 1,200-wire harness no longer hitches after each change and a harness that shows a large photo many times (an 80 MB drawing) no longer holds the window for 2 s. The picture is the same. The **out of date** mark now sits beside the zoom buttons, so it no longer makes the picture smaller and larger again.
+- **Saving the block diagram** writes only the lines that changed (33 ms to about 1 ms on 150 links); the file text is the same as before.
+- **Pillow advisory still accepted.** The packages still hold Pillow 13.0.0 under the waiver of 6.38.0 for GHSA-rr9w-vmjp-9cg9 (moderate, Pillow's `ImageMath`, which neither HDS nor WireViz uses), because no Pillow with a fix is published yet. The release scan accepts that one advisory for Pillow 13.0.0 only; any other finding still stops a release.
+- **Outputs.** As after every update, `export --check` calls the outputs exported with 6.38.1 stale because the tool version changed. Harness outputs, block drawings and file formats are otherwise the same.
+
 ## 6.38.1
 
 For everyone who opens a big project. The window no longer freezes in the first seconds after a project opens; 6.38.0 stalled it while the System tab counted the values still to fill in.
