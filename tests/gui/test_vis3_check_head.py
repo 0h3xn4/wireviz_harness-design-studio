@@ -7,7 +7,8 @@ of the proposed name. The names are EXAMPLE data."""
 from __future__ import annotations
 
 from hds.gui import strings as S
-from hds.gui.block_editor_actions import check_head, picture_filter
+from hds.gui.block_editor_actions import check_head
+from hds.gui.block_file_commands import picture_filter
 
 
 def test_nothing_found_says_so() -> None:

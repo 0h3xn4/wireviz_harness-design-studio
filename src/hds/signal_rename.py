@@ -17,6 +17,10 @@ and the signal search (R169), the mate sheets and the bench see two signals.
 - the **clashes**: a label that already names `NEW` (case ignored, as the signal search finds
   it) in a harness that holds `OLD`. Then nothing is renamed, so that two signals never become
   one without a word;
+- the places where `NEW` is already a signal of a harness that does not hold `OLD` (`joined`,
+  CHKG-01): the rename goes ahead, since joining a chain under one name is its main use (W101
+  `VBAT`, W102 `+28V_BAT`), but the list and the summary name them, so that two feeds never
+  become one signal without a word;
 - what else names the signal and is not changed (`also`): the config files of the project
   (`emc.json` `shielded_signals`, `naming.json` `signal_map`, and the patterns of
   `colours.json` `signal_colours`, `naming.json` `role_map` and `plan.json`
@@ -26,10 +30,14 @@ and the signal search (R169), the mate sheets and the bench see two signals.
 
 `write_rename(plan)` writes every harness that changes as one step (`hds.files.write_files`:
 all files or none, the old ones kept as `.bak`). Only the `.yml` changes; its sidecar stays as it
-is. Each harness is read again first: when one changed since the list, nothing is written. The
-words of a file that YAML reads as something else stay as the file wrote them (R167). The
-Workbench changes the open harness through its store instead, in one undo step
-(`apply_rename`).
+is. Each harness is read again first: when one changed since the list, nothing is written. Only
+the label words change in the file text (`text_rename`, CHKG-04): anchors, connection ranges,
+flow style and comments stay, and a label written once in an anchored template changes for each
+connector that takes it. Where that is not possible, the file is written again in the HDS layout,
+and the list says so (`HarnessChange.in_place`); the words of a file that YAML reads as something
+else then stay as the file wrote them (R167). A label of a template that no connector or cable of
+the harness takes is named under `also`, not changed. The Workbench changes the open harness
+through its store instead, in one undo step (`apply_rename`).
 
 Whole names only: no pattern rename (`VBAT*`), and no wire or pin is added, moved or removed.
 
@@ -39,10 +47,14 @@ Whole names only: no pattern rename (`VBAT*`), and no wire or pin is added, move
 
 from __future__ import annotations
 
+import json
 from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
+
+import yaml
+from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from hds.adapter import HarnessError
 from hds.config import ConfigError, library_folder, load_config
@@ -56,6 +68,9 @@ from hds.yaml_writer import DocError, HarnessDoc, same_data_text
 PIN_LABEL = "pin label"
 WIRE_LABEL = "wire label"
 FUNCTION = "sidecar function"
+#: the keys of the label lists, per section of a harness
+LABEL_KEYS = (("connectors", "pinlabels", PIN_LABEL), ("cables", "wirelabels", WIRE_LABEL))
+MERGE_TAG = "tag:yaml.org,2002:merge"
 
 #: (config file, key, how the key names signals): `names` a list of names compared without case
 #: (as the rule signal-unshielded reads it), `map` a mapping of names (team name -> project name),
@@ -160,6 +175,7 @@ class HarnessChange:
     places: list[Place]
     writable: bool = True
     refused: str = ""
+    in_place: bool = True  # only the label words change in the file text (else written again)
 
 
 @dataclass
@@ -172,6 +188,7 @@ class RenamePlan:
     changes: list[HarnessChange] = field(default_factory=list)
     twins: list[Place] = field(default_factory=list)  # other case: listed, not changed
     clashes: list[Place] = field(default_factory=list)  # NEW is taken there: nothing is renamed
+    joined: list[Place] = field(default_factory=list)  # NEW of a harness without OLD: joined
     also: list[str] = field(default_factory=list)  # named elsewhere: change it there too
     problems: list[tuple[Path, str]] = field(default_factory=list)  # cannot be read
     unused: int = 0  # the harnesses that do not hold the signal
@@ -187,8 +204,8 @@ class RenamePlan:
             where = "; ".join(p.full() for p in self.clashes)
             return (
                 f"{self.new} is already a signal of a harness that holds {self.old} ({where}): "
-                "a rename would join two signals into one. Rename that one first, or choose "
-                "another name"
+                "a rename would join two signals of one harness into one. If they are one "
+                "signal, change those labels in the Inspector; else choose another name"
             )
         refused = [f"{c.harness}: {c.refused}" for c in self.changes if c.refused]
         if refused:
@@ -209,11 +226,27 @@ class RenamePlan:
         else:
             count = _count(self.count(), "label")
             text = f"{self.old} -> {self.new}: {count} in {_count(n, 'harness')}"
+        if self.joined:
+            text += f"; {self.new} is already a signal of {', '.join(self.joined_harnesses())}"
         if self.twins:
             text += f"; {_count(len(self.twins), 'case twin')} not changed"
         if self.problems:
             text += f"; {_count(len(self.problems), 'harness')} cannot be read"
         return text
+
+    def joined_harnesses(self) -> list[str]:
+        """The harnesses without `old` where `new` is a signal already (CHKG-01)."""
+        return list(dict.fromkeys(p.harness for p in self.joined))
+
+    def twins_beside(self) -> list[Place]:
+        """The case twins in a harness that is renamed: they stay a signal of their own there."""
+        renamed = {c.harness for c in self.changes}
+        return [p for p in self.twins if p.harness in renamed]
+
+    def twins_apart(self) -> list[Place]:
+        """The case twins in the other harnesses: each can be renamed by itself."""
+        renamed = {c.harness for c in self.changes}
+        return [p for p in self.twins if p.harness not in renamed]
 
     def _folder_name(self) -> str:
         return self.folder.name or str(self.folder)
@@ -308,6 +341,156 @@ def _library_lines(
     return out
 
 
+def _value(node: Node, key: str) -> Node | None:
+    """The value of `key` in the mapping `node`, also when it comes by a merge (`<<: *dsub9`)."""
+    if not isinstance(node, MappingNode):
+        return None
+    merged: list[Node] = []
+    for k, v in node.value:
+        if isinstance(k, ScalarNode) and k.tag == MERGE_TAG:
+            merged += v.value if isinstance(v, SequenceNode) else [v]
+        elif isinstance(k, ScalarNode) and k.value == key:
+            return v if isinstance(v, Node) else None
+    for m in merged:
+        found = _value(m, key)
+        if found is not None:
+            return found
+    return None
+
+
+def _label_nodes(root: Node, old: str) -> dict[int, ScalarNode]:
+    """The label words `old` that a connector or cable of the harness takes (by id: a word of an
+    anchored template is one word for each connector that takes it)."""
+    nodes: dict[int, ScalarNode] = {}
+    for section, key, _what in LABEL_KEYS:
+        items = _value(root, section)
+        if not isinstance(items, MappingNode):
+            continue
+        for _name, item in items.value:
+            seq = _value(item, key)
+            if isinstance(seq, SequenceNode):
+                for s in seq.value:
+                    if isinstance(s, ScalarNode) and s.value == old:
+                        nodes[id(s)] = s
+    return nodes
+
+
+def _elsewhere(root: Node, old: str, taken: Collection[int]) -> Iterator[tuple[str, ScalarNode]]:
+    """The label words `old` outside the connectors and cables (a `templates:` entry) that are
+    not in `taken`: (the top key, the word)."""
+    if not isinstance(root, MappingNode):
+        return
+    keys = {key: what for _s, key, what in LABEL_KEYS}
+    skip = {s for s, _k, _w in LABEL_KEYS}
+    stack: list[tuple[str, Node]] = [
+        (str(k.value), v) for k, v in root.value if str(k.value) not in skip
+    ]
+    seen: set[int] = set()
+    while stack:
+        top, node = stack.pop()
+        if id(node) in seen:
+            continue
+        seen.add(id(node))
+        if isinstance(node, MappingNode):
+            for k, v in node.value:
+                if isinstance(v, SequenceNode) and str(k.value) in keys:
+                    yield from (
+                        (f"{top} {keys[str(k.value)]}", s)
+                        for s in v.value
+                        if isinstance(s, ScalarNode) and s.value == old and id(s) not in taken
+                    )
+                else:
+                    stack.append((top, v))
+        elif isinstance(node, SequenceNode):
+            stack += [(top, v) for v in node.value]
+
+
+def _plain(new: str) -> bool:
+    """Whether `new` can be written without quotes in a flow list, a block list and a mapping,
+    read back by standard YAML as the same text."""
+    tests = ((f"[{new}]", [new]), (f"- {new}", [new]), (f"k: {new}", {"k": new}))
+    try:
+        return all(yaml.safe_load(t) == want for t, want in tests)
+    except yaml.YAMLError:
+        return False
+
+
+def _scalar(new: str, style: str | None) -> str | None:
+    """`new` written as a YAML word in the quote style of the word it replaces (None: a block
+    text, not edited in place)."""
+    if style == "'":
+        return "'" + new.replace("'", "''") + "'"
+    if style == '"' or (not style and not _plain(new)):
+        return json.dumps(new, ensure_ascii=False)
+    return new if not style else None
+
+
+def text_rename(text: str, doc: HarnessDoc, old: str, new: str, base: Path) -> str | None:
+    """`text` (the file of `doc`) with each label word `old` replaced in place by `new`
+    (CHKG-04), or None when that is not possible: then the file is written again in the HDS
+    layout. The text is read back and must give the document of `apply_rename`."""
+    try:
+        root = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return None
+    if not isinstance(root, MappingNode):
+        return None
+    nodes = _label_nodes(root, old)
+    if not nodes:
+        return None
+    out = text
+    for node in sorted(nodes.values(), key=lambda n: n.start_mark.index, reverse=True):
+        word = _scalar(new, node.style)
+        if word is None:
+            return None
+        out = out[: node.start_mark.index] + word + out[node.end_mark.index :]
+    want = doc.copy()
+    apply_rename(want, old, new)
+    try:
+        got = HarnessDoc.from_yaml(out, base)
+    except (DocError, HarnessError, ValueError, yaml.YAMLError):
+        return None
+    # a template that holds the word for the connectors changes with them
+    held = {str(k.value) for k, v in root.value if _holds(v, nodes)} - {s for s, *_ in LABEL_KEYS}
+    same = all(got.data.get(k) == want.data.get(k) for k in {*got.data, *want.data} - held)
+    return out if same else None
+
+
+def _holds(node: Node, nodes: Mapping[int, Node]) -> bool:
+    """Whether one of `nodes` is in the tree of `node`."""
+    stack, seen = [node], set()
+    while stack:
+        n = stack.pop()
+        if id(n) in nodes:
+            return True
+        if id(n) in seen:
+            continue
+        seen.add(id(n))
+        if isinstance(n, MappingNode):
+            stack += [v for _k, v in n.value]
+        elif isinstance(n, SequenceNode):
+            stack += n.value
+    return False
+
+
+def _template_lines(text: str, harness: str, old: str, in_place: bool) -> list[str]:
+    """The label words `old` of a template (outside the connectors and cables) that the rename
+    does not change: no connector or cable takes them, or the file is written again."""
+    if old not in text:
+        return []
+    try:
+        root = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return []
+    if root is None:
+        return []
+    taken = _label_nodes(root, old) if in_place else {}
+    return [
+        f"{harness}: {where} {old} (line {node.start_mark.line + 1}): change it there too"
+        for where, node in _elsewhere(root, old, taken)
+    ]
+
+
 def plan_rename(
     folder: str | Path,
     old: str,
@@ -329,8 +512,13 @@ def plan_rename(
     kinds: dict[str | None, None] = {None: None}
     for path in harness_files(root):
         stem = path.name.removesuffix(".yml")
+        text = ""
         try:
-            doc = docs[stem].copy() if stem in docs else HarnessDoc.load(path)
+            if stem in docs:
+                doc = docs[stem].copy()
+            else:
+                text = read_utf8(path, DocError)
+                doc = HarnessDoc.load(path)
         except READ_ERRORS as exc:
             plan.problems.append((path, " ".join(str(exc).split())))
             continue
@@ -341,8 +529,12 @@ def plan_rename(
         plan.also += [f"{p.full()}: change it there too" for p in functions(doc, stem, old)]
         if not mine:
             plan.twins += twins
+            plan.joined += [p for p in found if p.text.casefold() == new.casefold()]
+            plan.also += _template_lines(text, stem, old, True)
             plan.unused += 1
             continue
+        in_place = bool(text) and text_rename(text, doc, old, new, path.parent) is not None
+        plan.also += _template_lines(text, stem, old, in_place)
         clashes = [p for p in found if p.text != old and p.text.casefold() == new.casefold()]
         plan.clashes += clashes
         plan.twins += [p for p in twins if p not in clashes]
@@ -356,7 +548,7 @@ def plan_rename(
         except (DocError, HarnessError, ValueError) as exc:
             refused = " ".join(str(exc).split())
         ok = writable.get(stem, can_write(path, meta_path_for(path)))
-        plan.changes.append(HarnessChange(stem, path, mine, ok, refused))
+        plan.changes.append(HarnessChange(stem, path, mine, ok, refused, in_place or not text))
     plan.also = _config_lines(root, kinds, old, new) + plan.also
     return plan
 
@@ -380,6 +572,7 @@ def write_rename(plan: RenamePlan, skip: Collection[str] = ()) -> list[Path]:
             doc = HarnessDoc.load(path)
         except READ_ERRORS as exc:
             raise RenameError(f"{path.name} cannot be read: {exc} Nothing was renamed.") from exc
+        edited = text_rename(text, doc, plan.old, plan.new, path.parent)
         done = apply_rename(doc, plan.old, plan.new)
         if [p.line() for p in done] != [p.line() for p in change.places]:
             raise RenameError(
@@ -387,6 +580,9 @@ def write_rename(plan: RenamePlan, skip: Collection[str] = ()) -> list[Path]:
                 "was renamed."
             )
         doc.check()
+        if edited is not None:  # only the label words change (CHKG-04)
+            writes[path] = edited
+            continue
         yml = written_again(doc.to_yaml(), harness_words(text, path.name))
         writes[path] = same_data_text(path, yml)
     return write_files(writes)
@@ -404,5 +600,6 @@ __all__ = [
     "check_names",
     "labels",
     "plan_rename",
+    "text_rename",
     "write_rename",
 ]

@@ -467,6 +467,10 @@ GO_TO_SIGNAL_SAID: Final = "{signal}: wire {wire} of {harness}, {start} to {end}
 GO_TO_PART: Final = "Part {row}"  # an item that holds a part (R182)
 # said and shown after Enter on a part row, in place of the Opened line (as a signal row)
 GO_TO_PART_SAID: Final = "{part}: {item} in {harness}"
+# a part row that names no item of the drawing: nothing is selected (CHKG-13)
+GO_TO_PART_SAID_NONE: Final = (
+    "{part} in {harness}: a harness part with no item in the drawing (see its BOM row)"
+)
 GO_TO_GONE: Final = "{where} is not in the project folder any more."
 GO_TO_IS_OPEN: Final = "{name} is the open harness."
 GO_TO_SWITCHED: Final = "{shown} The System tab now shows {now} (was {was})."
@@ -2579,10 +2583,13 @@ CHG_NOT_IN_GIT: Final = (
 # File > Changes in the project since… (`hds.project_diff`, roadmap R181)
 PDIFF_TITLE: Final = "Changes in the project since…"
 PDIFF_TEXT: Final = (
-    "One list of what changed in the project folder since a Git tag, branch or commit: the "
-    "harnesses added, removed, renamed or changed (sidecars included), the block diagram, the "
-    "change register rows added, and the harnesses changed without one. It reads the saved "
-    "files and Git on this computer, and writes nothing."
+    "One list of what changed in the project folder since a Git tag, branch or commit."
+)
+# the rest of the intro, said on List changes (A11Y-91: NVDA read the whole intro on Tab)
+PDIFF_LIST_HELP: Final = (
+    "Lists the harnesses added, removed, renamed or changed (sidecars included), the block "
+    "diagram, the change register rows added, and the harnesses changed without one. It reads "
+    "the saved files and Git on this computer, and writes nothing."
 )
 PDIFF_FOLDER: Final = "Project folder"
 PDIFF_REV: Final = "Since"
@@ -2604,7 +2611,10 @@ PDIFF_CANNOT: Final = "The changes cannot be listed: {error}"
 PDIFF_NONE: Final = "Nothing changed in {folder} since {rev}."
 PDIFF_COUNTS: Final = "Since {rev}: {counts}."
 PDIFF_NO_ROW: Final = (
-    "Changed without a new change register row: {names}. Check that the change board saw them."
+    "Without a new change register row: {names}. Check that the change board saw them."
+)
+PDIFF_RELIST: Final = (
+    "The folder or the revision changed since the list: List changes again, then Export."
 )
 PDIFF_UNSAVED: Final = (
     "{name} has unsaved changes: the list holds the saved file. Save it to list them."
@@ -4612,20 +4622,22 @@ PPARTS_UNLISTED: Final = (
 
 # ---- R179: Edit > Rename signal… (R-SIGREN-01 to -08) -------------------------------------------
 SIGREN_TITLE: Final = "Rename signal"
+# one sentence: NVDA reads the intro again on some Tab moves; the rest is on the fields (A11Y-90)
 SIGREN_TEXT: Final = (
-    "Renames a signal in every harness of the project folder: each pin label and wire label "
-    "that is the old name, case and all. The places are listed first."
+    "Renames a signal in every harness of the project folder, with the list of places first."
 )
 SIGREN_FOLDER: Final = "Project folder: {folder}"
 SIGREN_OLD: Final = "Old name"
 SIGREN_NEW: Final = "New name"
 SIGREN_OLD_HELP: Final = (
-    "The signal as the pin labels and wire labels write it, the whole name with its case. A "
-    "selected pin or wire fills it in."
+    "The signal as the pin labels and wire labels write it, the whole name with its case: each "
+    "label that is this name changes, and List places shows them first. A selected pin or wire "
+    "fills it in."
 )
 SIGREN_NEW_HELP: Final = (
-    "The new name. It must be free in each harness that holds the old one, so that two signals "
-    "never become one. Enter lists the places."
+    "The new name. It must be free in each harness that holds the old one. Where it is already "
+    "a signal of another harness, the list names it: the two become one signal. Enter lists the "
+    "places."
 )
 SIGREN_LIST: Final = "List places"
 SIGREN_GO: Final = "Rename"
@@ -4633,20 +4645,56 @@ SIGREN_PLACES: Final = "Places"
 SIGREN_NO_FOLDER: Final = "Rename signal needs a project folder: open a harness or a project."
 SIGREN_TYPE: Final = "Type the old and the new name, then List places (or Enter)."
 SIGREN_RELIST: Final = "The names changed since the list: List places again, then Rename."
-SIGREN_READY: Final = "{summary}. Rename writes these harnesses as one step, each with its .bak."
+# the folder is named in the outcome, said after List places (A11Y-92)
+SIGREN_READY: Final = (
+    "{summary}. Rename writes these harnesses of {folder} as one step, each with its .bak."
+)
 SIGREN_BLOCKED: Final = "{summary}. Nothing can be renamed: {why}."
 SIGREN_CHANGED: Final = (
     "The project changed since the list. The list is new now: check it, then Rename again."
 )
 SIGREN_HARNESS: Final = "{name}:"
 SIGREN_HARNESS_LEFT: Final = "{name} (the file cannot be written):"
+SIGREN_HARNESS_LAYOUT: Final = (
+    "{name} (written again in the HDS layout: the words cannot be changed in place):"
+)
+SIGREN_JOINED: Final = (
+    "Already a signal of other harnesses (they become one signal with these places):"
+)
+SIGREN_TWINS_BESIDE: Final = (
+    "Other case beside the old name, not changed (it stays a signal of its own; to join them, "
+    "change that label in the Inspector):"
+)
 SIGREN_TWINS: Final = (
-    "Other case, not changed (rename each one by itself if it is the same signal):"
+    "Other case in other harnesses, not changed (rename each one by itself if it is the same "
+    "signal):"
+)
+# the renamed harnesses whose plan holds results (CHKG-03): their retest says renamed, not changed
+SIGREN_PLANS: Final = (
+    "With a filled-in plan: {names}. Their tests of this signal become renamed (same pins), not "
+    "tests to repeat."
 )
 SIGREN_ALSO: Final = "Named elsewhere, not changed:"
 SIGREN_UNREAD: Final = "Cannot be read, so not renamed (check it by hand):"
 SIGREN_UNDO: Final = "Rename signal {old} to {new}"
+# the undo step of the open harness when other harnesses were written too (CHKG-02): Undo says it
+SIGREN_UNDO_ONLY: Final = (
+    "Rename signal {old} to {new} in {name} only ({others} still {have} {new})"
+)
+# the close question of an open harness with such a step not saved (CHKG-02)
+SIGREN_UNSAVED_NOTE: Final = (
+    "Not saved: {step}. Discard leaves the old name in this harness while the others have the "
+    "new one."
+)
 SIGREN_DONE: Final = "Renamed {old} to {new} in {names}."
 SIGREN_OPEN_SAVED: Final = "{name} is open: changed and saved (Ctrl+Z takes it back)."
 SIGREN_OPEN_UNSAVED: Final = "{name} is open: changed, not saved yet (Ctrl+Z takes it back)."
+SIGREN_OPEN_SAVED_ONLY: Final = (
+    "{name} is open: changed and saved. Ctrl+Z takes back {name} only: the other harnesses are "
+    "written, each with its .bak. To take the rename back, rename {new} to {old}."
+)
+SIGREN_OPEN_UNSAVED_ONLY: Final = (
+    "{name} is open: changed, not saved yet. Ctrl+Z takes back {name} only: the other harnesses "
+    "are written, each with its .bak. To take the rename back, rename {new} to {old}."
+)
 SIGREN_FAILED: Final = "Nothing was renamed: {why}"

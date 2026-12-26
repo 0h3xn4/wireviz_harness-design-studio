@@ -76,6 +76,7 @@ from hds.ods.retest import (
     read_project_retest,
     read_retest,
     retest_name,
+    with_filled_plan,
     write_retest,
 )
 from hds.ods.table import table_ods, table_sheet, tables_ods, titled_sheet
@@ -92,6 +93,7 @@ __all__ = [
     "read_project_retest",
     "read_retest",
     "retest_name",
+    "with_filled_plan",
     "write_retest",
     "lead_rows",
     "MANUFACTURE",

@@ -81,14 +81,17 @@ def test_rename_writes_the_others_and_the_open_harness_in_one_undo_step(
     dialog.new.setText("+28V_BAT")
     assert dialog.list_places() is not None
     assert dialog.rename() is True
-    assert dialog.outcome.text() == (
-        "Renamed +BAT to +28V_BAT in W202, W203. " + S.SIGREN_OPEN_SAVED.format(name="W202")
+    words = {"name": "W202", "old": "+BAT", "new": "+28V_BAT"}
+    assert dialog.outcome.text() == (  # Ctrl+Z takes back W202 only (CHKG-02)
+        "Renamed +BAT to +28V_BAT in W202, W203. " + S.SIGREN_OPEN_SAVED_ONLY.format(**words)
     )
     assert "+BAT" not in (fs / "W203.yml").read_text(encoding="utf-8")
     assert (fs / "W203.yml.bak").is_file()
     assert window.store.doc.signals("BATSIM_OUT")["1"] == "+28V_BAT"
     assert "+28V_BAT" in (fs / "W202.yml").read_text(encoding="utf-8")  # it was saved: saved
-    assert window.store.undo_stack.undoText() == "Rename signal +BAT to +28V_BAT"
+    assert window.store.undo_stack.undoText() == (
+        "Rename signal +BAT to +28V_BAT in W202 only (W203 still has +28V_BAT)"
+    )
     window.store.undo_stack.undo()
     assert window.store.doc.signals("BATSIM_OUT")["1"] == "+BAT"
     assert not dialog.rename_button.isEnabled()  # done: list again for the next one

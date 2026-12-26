@@ -112,9 +112,9 @@ class PlanResults:
     words: ResultWords | None = None
     passed: int | None = None
     failed: int | None = None
-    # CHANGED: the new, changed and gone tests of the harness against the plan (R168,
-    # `hds.ods.retest`); None for the other states
-    retest: tuple[int, int, int] | None = None
+    # CHANGED: the new, changed, gone and renamed tests of the harness against the plan (R168,
+    # `hds.ods.retest`; renamed: only the signal name changed, CHKG-03); None for the other states
+    retest: tuple[int, int, int, int] | None = None
 
     @property
     def judged(self) -> bool:
@@ -147,11 +147,13 @@ class PlanResults:
         return f"{text} ({HARNESS_CHANGED})" if self.harness_changed else text
 
     def retest_text(self) -> str:
-        """`3 new, 2 changed, 1 gone tests` for CHANGED (R168); else empty."""
+        """`3 new, 2 changed, 1 gone tests` for CHANGED (R168), with `4 renamed` before `gone`
+        when a test is renamed (CHKG-03); else empty."""
         if self.retest is None:
             return ""
-        new, changed, gone = self.retest
-        return f"{new} new, {changed} changed, {gone} gone tests"
+        new, changed, gone, renamed = self.retest
+        more = f"{renamed} renamed, " if renamed else ""
+        return f"{new} new, {changed} changed, {more}{gone} gone tests"
 
     def counts_text(self) -> str:
         """`6 passed, 1 failed, 1 other ("TBD" 1), 2 not written of 10` by the team's words
@@ -197,7 +199,10 @@ class PlanResults:
         if self.harness_changed:
             out["harness_changed"] = True
         if self.retest is not None:
-            out["retest"] = dict(zip(("new", "changed", "gone"), self.retest, strict=True))
+            new, changed, gone, renamed = self.retest
+            out["retest"] = {"new": new, "changed": changed, "gone": gone}
+            if renamed:
+                out["retest"]["renamed"] = renamed
         if self.note:
             out["note"] = self.note
         return out
