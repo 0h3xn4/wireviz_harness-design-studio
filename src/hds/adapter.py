@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
+from hds import dot_limit
 from hds.config import Config, load_config
 from hds.meta import (
     AccessoryMeta,
@@ -47,6 +48,15 @@ if TYPE_CHECKING:
 
 class HarnessError(ValueError):
     """WireViz refused the file. The message is WireViz's own reason."""
+
+
+class RenderStopped(HarnessError):
+    """Graphviz `dot` did not finish a picture of `name` within its time limit and was stopped
+    (`hds.dot_limit`, R200); `tries`: how many times it was tried."""
+
+    def __init__(self, name: str, stopped: dot_limit.DotStopped, tries: int = 1) -> None:
+        self.name, self.stopped, self.tries = name, stopped, tries
+        super().__init__(dot_limit.stopped_text(name, stopped, tries))
 
 
 # The pin keys of a connector in the harness files of a team's own WireViz tool (`hds.tool_import`).
@@ -93,23 +103,22 @@ def tool_format_text(name: str, aliases: Sequence[str], line: int, keys: Sequenc
 def tool_format_error(path: Path, text: str, data: object = None) -> ToolFormatError | None:
     """A `ToolFormatError` when the harness text `text` (and its data `data`, when YAML read it)
     is of the tool format: aliases whose anchors are not in the text, or connectors with the
-    keys `TOOL_PIN_KEYS`. None otherwise, and for text that YAML cannot even tokenise."""
+    keys `TOOL_PIN_KEYS`. None otherwise, and for text that YAML cannot even tokenise. When
+    YAML read the text (`data` given), every alias has its anchor, since YAML refuses an alias
+    without one: only the connectors of `data` are looked at, and the text is not read a second
+    time (a second YAML pass over each harness of a big project, PERF-01)."""
     defined: set[str] = set()
     used: dict[str, int] = {}
     keys: set[str] = set()
     try:
-        for event in yaml.parse(text, Loader=yaml.SafeLoader):
+        for event in yaml.parse(text, Loader=yaml.SafeLoader) if data is None else ():
             anchor = getattr(event, "anchor", None)
             if isinstance(event, yaml.AliasEvent) and anchor is not None:
                 line = event.start_mark.line + 1 if event.start_mark else 0
                 used.setdefault(str(anchor), line)
             elif anchor is not None:
                 defined.add(str(anchor))
-            if (
-                data is None
-                and isinstance(event, yaml.ScalarEvent)
-                and event.value in TOOL_PIN_KEYS
-            ):
+            if isinstance(event, yaml.ScalarEvent) and event.value in TOOL_PIN_KEYS:
                 keys.add(event.value)
     except (yaml.YAMLError, RecursionError):
         return None
@@ -147,6 +156,13 @@ def parse_harness_warnings(
     colour code, which WireViz finds only when it draws (`wireviz_colour_warnings`) (AUD-23)."""
     if isinstance(data, dict):
         check_expanded_size(data)
+    return _parse_warnings(data, base_dir)
+
+
+def _parse_warnings(
+    data: dict[str, Any] | str | Path, base_dir: Path | None = None
+) -> tuple[Harness, tuple[str, ...]]:
+    """`parse_harness_warnings` of `data` whose size is checked already."""
     inp = copy.deepcopy(data) if isinstance(data, dict) else data
     images: list[Any] = [base_dir] if base_dir is not None else []  # a new list: parse() appends
     text = io.StringIO()
@@ -164,13 +180,17 @@ def drawing_png(data: dict[str, Any], base_dir: Path) -> tuple[bytes, str]:
     """The drawing of the WireViz `data` as WireViz makes it (`wireviz.parse()`, Graphviz
     `dot`; no file is written): the PNG and the Graphviz source of the graph. `base_dir` resolves
     the image paths. What WireViz prints is dropped (the export reports it). For the size of the
-    printed drawing (`hds.print_sheet.drawing_size`, R104 TPL-17). Raises HarnessError."""
+    printed drawing (`hds.print_sheet.drawing_size`, R104 TPL-17). Raises HarnessError
+    (`RenderStopped` when `dot` did not finish in its time limit)."""
     check_expanded_size(data)
+    dot_limit.install()  # a dot that never answers is stopped (R200)
     try:
         with redirect_stdout(io.StringIO()):
             png, harness = wireviz.parse(
                 copy.deepcopy(data), return_types=("png", "harness"), image_paths=[base_dir]
             )
+    except dot_limit.DotStopped as exc:
+        raise RenderStopped("the harness", exc) from exc
     except Exception as exc:  # WireViz and Graphviz raise plain exceptions
         raise HarnessError(f"WireViz cannot draw the harness: {exc or type(exc).__name__}") from exc
     return png, harness.graph.source
@@ -820,7 +840,15 @@ def load_harness(
         raise tool
     check_expanded_size(data, path.name)
     try:
-        harness, warnings = parse_harness_warnings(path)
+        # WireViz gets a copy of the data that was read, not the file to read again (it would
+        # read the same text with yaml.safe_load: a third of each load), with the folder that it
+        # adds for a file: the images resolve the same (`_image_folder`)
+        try:
+            folder = _image_folder(path)
+        except OSError:  # the file went away since it was read: WireViz says what it says
+            harness, warnings = _parse_warnings(path)
+        else:
+            harness, warnings = _parse_warnings(data, folder)
     except HarnessError as exc:
         raise HarnessError(locate_harness_error(path.name, text, str(exc))) from exc
     try:
@@ -841,6 +869,12 @@ def load_harness(
         wireviz_warnings=warnings,
         yaml_words=file_words(path, text, mp, config.types),
     )
+
+
+def _image_folder(path: Path) -> Path:
+    """The folder that `wireviz.parse(path)` adds to the image paths for the harness file
+    `path`: the folder of the file with its links resolved."""
+    return path.expanduser().resolve(strict=True).parent.resolve()
 
 
 def file_words(

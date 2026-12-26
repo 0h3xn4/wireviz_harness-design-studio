@@ -459,16 +459,19 @@ def _pigtail_table(
 # ---- the front sheets ----------------------------------------------------------------------------
 
 
-def front_sheets(view: HarnessView, overview: str | None = None) -> list[tuple[Sheet, list[Open]]]:
+def front_sheets(
+    view: HarnessView, overview: str | None = None, layout: bool = True
+) -> list[tuple[Sheet, list[Open]]]:
     """The sheets of the 5.3 layout, each with its `to fill in` cells (sheet, cell, what): Cover,
     Change_Register, the harness sheet, Notes and the `CON_...` sheets (natural order).
     `overview`: the file name of the connection overview PDF written with the plan (R102); the
-    harness sheet names it in H7."""
+    harness sheet names it in H7. Without `layout`, the harness sheet has no page breaks and no
+    row heights (the values only, PERF-03)."""
     name = harness_sheet_name(view)
     found = boxes(view)
     firsts = {b.sheet: b for b in found.values()}
     cons = {s: con_sheet(view, b) for s, b in firsts.items()}
-    harness = _HarnessSheet(view, name, cons, overview).build()
+    harness = _HarnessSheet(view, name, cons, overview).build(layout)
     return [
         cover(view),
         change_register(view, name),

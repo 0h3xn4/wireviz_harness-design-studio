@@ -24,6 +24,7 @@ from conftest import make_active  # the conftest of tests/gui (its folder is on 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMainWindow, QMenu, QMenuBar, QToolTip
+from shiboken6 import delete
 
 from hds.gui import menu_search
 from hds.gui import strings as S
@@ -222,3 +223,18 @@ def test_after_the_pause_a_new_search_starts(
     _keys(menu, "d")
     assert menu.activeAction() is menu.actions()[1]
     _close(menu, qtbot)
+
+
+def test_a_menu_polished_after_the_search_went_gets_no_type_ahead(
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-BLD-58: at the exit of Python the C++ side of the search goes before Qt stops polishing
+    menus; a menu polished then gets no type-ahead and no error (seen on Windows CI)."""
+    gone = menu_search.MenuSearch()
+    delete(gone)
+    monkeypatch.setattr(menu_search, "_SEARCH", gone)
+    menu = QMenu()
+    qtbot.addWidget(menu)
+    menu_search.type_ahead(
+        menu
+    )  # an error here was "Internal C++ object (MenuSearch) already deleted"

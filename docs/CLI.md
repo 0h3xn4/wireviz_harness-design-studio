@@ -401,6 +401,22 @@ Outputs (`<stem>` is the name of the `.yml` file without its extension):
 
 The command prints `wrote <path>` for each file and then, with a config folder, the config files that it used. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`; the provenance file records it (see [Provenance](#provenance)).
 
+### When Graphviz dot does not finish
+
+Each picture comes from one call of Graphviz `dot`. When `dot` does not finish a picture in time (60 seconds for a usual harness; more for a large one, up to 600 seconds for 20,000 wires), the command stops that `dot` process and tries the harness once more. When the second try finishes, the export goes on and the warning says that it tried again:
+
+```
+Graphviz dot did not finish in 60 s and was stopped. Trying W101.yml once more.
+```
+
+When the second try does not finish either, the step fails and names the harness, the other outputs are made, and the command gives code `1`:
+
+```
+harness-design-studio export: diagram and BOM: W101.yml: Graphviz dot did not finish in 60 s and was stopped. It was stopped on a second try too; see Troubleshooting in the user manual.
+```
+
+With `--project`, the export goes on with the next harness. A script or a nightly export therefore always ends. The limit is about ten times the slowest picture of a harness of 20,000 wires on a slow computer, so a normal harness never comes near it. See [Graphviz dot did not finish](GETTING_STARTED.md#graphviz-dot-did-not-finish).
+
 ### The label list
 
 With `--labels`, the export writes `<stem>.labels.csv` for the software of a label printer that imports a list, so that nobody types the labels again from the *Labels* sheet of the plan (a `J2` typed as `J12` puts a wrong label on a connector). It holds one row per label to print, in the order of the *Labels* sheet and with exactly its text: the label of the harness, of each connector (in the label format of your team, `plan.json` `label_format`) and of each end of each wire.
@@ -658,9 +674,10 @@ harness-design-studio wires --project DIR --mate DEVICE [--model MODEL] [--expor
 harness-design-studio wires --project DIR --parts FILE [--model MODEL]
 harness-design-studio wires --project DIR --signal NAME [--format {tsv,json}]
 harness-design-studio wires --project DIR --device DEVICE [--export FILE]
+harness-design-studio wires --project DIR --link ID [--model MODEL] [--export FILE | --format {tsv,json}]
 ```
 
-Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision). With `--trace FILE`, it writes the requirement trace matrix of the folder: see [Requirement trace matrix](#requirement-trace-matrix). With `--mate DEVICE`, it writes the safe-to-mate sheet of one unit: see [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets). With `--parts FILE`, it writes the parts list of the folder: see [The parts list of a project](#the-parts-list-of-a-project). With `--signal NAME`, it lists every wire of every harness that carries a signal: see [A signal in every harness](#a-signal-in-every-harness). With `--device DEVICE`, it lists every pin of a device and where it goes: see [The pins of a device](#the-pins-of-a-device).
+Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision). With `--trace FILE`, it writes the requirement trace matrix of the folder: see [Requirement trace matrix](#requirement-trace-matrix). With `--mate DEVICE`, it writes the safe-to-mate sheet of one unit: see [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets). With `--parts FILE`, it writes the parts list of the folder: see [The parts list of a project](#the-parts-list-of-a-project). With `--signal NAME`, it lists every wire of every harness that carries a signal: see [A signal in every harness](#a-signal-in-every-harness). With `--device DEVICE`, it lists every pin of a device and where it goes: see [The pins of a device](#the-pins-of-a-device). With `--link ID`, it lists the pins of one link of the block diagram as its harnesses build it: see [The pins of a link](#the-pins-of-a-link).
 
 | Option | Meaning |
 | --- | --- |
@@ -673,8 +690,9 @@ Imports or exports the wire list of a harness. You must give one of `--import` a
 | `--mate DEVICE` | With `--project` only. Write the safe-to-mate sheet of the device `DEVICE` (the exact name of the sidecar `mates_device`): to the standard output as TSV, or with `--export` to `.ods` (the one sheet *Mate*), `.tsv` or `.csv`. Not with `--format`, `--since` or `--trace` (code `2`). |
 | `--signal NAME` | With `--project` only. List every wire of every harness of the folder that carries the signal `NAME` (case ignored; `*` stands for any text, `?` for one character): TSV on the standard output, or JSON with `--format json`. Code `0` when a wire carries it, `1` when none does. Not with `--export` or the other options of `--project` (code `2`). See [A signal in every harness](#a-signal-in-every-harness). |
 | `--device DEVICE` | With `--project` only. List every pin of each box connector of the device `DEVICE` (the exact name of a block or of a sidecar `mates_device`) and where it goes: TSV on the standard output, or with `--export` to `.ods`, `.csv` or `.tsv`. A device that the folder does not know gives code `2` and the list of the devices. See [The pins of a device](#the-pins-of-a-device). |
+| `--link ID` | With `--project` only. List the pins of the link `ID` of the block diagram of the folder (`IF-5`) as its harnesses build it, per model: TSV on the standard output, JSON with `--format json`, or with `--export` to `.ods`, `.csv` or `.tsv`. A link that the diagram does not hold gives code `2` and the list of the links. See [The pins of a link](#the-pins-of-a-link). |
 | `--parts FILE` | With `--project` only. Write the parts list of the folder to `.ods` (one sheet *Parts*), `.csv` or `.json`. See [The parts list of a project](#the-parts-list-of-a-project). |
-| `--model MODEL` | With `--mate` or `--parts` only. Only the harnesses of that kind (`FM`, `EM`, `Flatsat`, ...) and those without a kind, for the bench or the order of one unit; with `--mate`, the `claimed:` lines and the code count only that kind. Default: all kinds (with `--mate` grouped by kind). |
+| `--model MODEL` | With `--mate`, `--parts` or `--link` only. Only the harnesses of that kind (`FM`, `EM`, `Flatsat`, ...) and those without a kind, for the bench or the order of one unit; with `--mate`, the `claimed:` lines and the code count only that kind; with `--link`, the section of that model (and `any`). Default: all kinds (with `--mate` grouped by kind). |
 | `--format {tsv,json}` | With `--project` only (else the code is `2`). Without `--export`: `tsv` (the default) writes the connection list to the standard output, `json` writes the interfaces (both levels) as JSON. With `--export`, the suffix of the file chooses the format; a `--format` that does not match it (`json` with a file that is not `.json`, `tsv` with a file that is not `.tsv`) gives code `2`. |
 
 ### Reading an .ods table
@@ -902,6 +920,32 @@ Without `--export` the rows go to the standard output as TSV and the summary of 
 **Export…** in the window **Pins of OBC…** writes the rows shown in the same columns. With a filter only those rows are written, and the title line of the `.ods` and the line under the list say so: `Pins of OBC (flatsat): 4 of 66 rows, only those with "CAN" (the filter of the window)`; the file name suggested names the filter too (`OBC-CAN-pins.ods`). A filter that is the name of one connector of the device alone (`J1`) lists the pins of that connector only (`Pins of OBC (flatsat): 9 of 66 rows, only the connector J1`), and the line under the list says how many other rows name it, for example at a far end; `any J1` looks in every column. A filtered list is then never handed to the unit supplier as the whole pin-out.
 
 **Two box-pin lists, two column orders.** The sheet *Connections* of `wires --project DIR --export FILE` and this list both have one row per box pin, in a different order on purpose. The connection list is a list of the folder, sorted by device first: `Device`, `Box connector`, `Pin`, `Harness`, `Connector`, `Wire`, `Far end`, `Signal`, `Also claimed by`, and it holds only the pins that a wire reaches. The pins of a device are a list of one device, so the device is in the title line, not in a column: `Connector`, `Pin`, `Signal`, `Harness`, `Harness connector`, `Wire`, `Far end`, `State`, `Notes`, with the free and spare pins too. A script that reads both takes the columns by their headings, not by their places.
+
+### The pins of a link
+
+```
+harness-design-studio wires --project flatsat --link IF-5
+harness-design-studio wires --project flatsat --link IF-8 --export IF-8-pins.ods
+harness-design-studio wires --project flatsat --link IF-5 --model FM --format json
+```
+
+`--link ID` gives the rows of the window **Pins of IF-5…** of the System tab: the as-built pin table of one interface, the ICD that a systems engineer hands to the unit supplier and that the bench checks a mate against. It lists, for each model that the link needs (`Flatsat`, `EM`, `FM`, or `any` for a link to an EGSE, GSE or facility block), every pair of box pins that a wire of a harness of that model joins between the two blocks, through matched inline pairs too. The pins are those that **blocks verify** reads for the link: the connectors whose sidecar `interface` is the name of the link, else the connectors that carry no other planned link between the same two blocks. The first line is the heading row:
+
+| Column | Meaning |
+| --- | --- |
+| `Model` | The model of the section (the harness kind). |
+| `From block`, `From connector`, `From pin` | The block at the from end of the link, its box connector and pin (`not given` when the sidecar names no `mates_connector`). |
+| `Signal` | The signal on the pin; `TC_TX+ / TC_RX+` when the two ends name it differently. |
+| `Line` | The line of the interface type (`config/types.json` `lines`) that the wire carries, as the warning `link-line-missing` matches them; `no line` for a wire that carries none of them; empty when the type lists no lines (not checked). |
+| `To block`, `To connector`, `To pin` | The same at the to end. |
+| `Harness` | The harness with its kind, `W103.yml (Flatsat)`; every harness of a chain of inline pairs, `W204.yml, W205.yml (Bench)`. |
+| `Wire` | The wires on the pin at the from end, and those at the to end when that is in another harness: `C1:1; W205.yml C1:1`. |
+| `State` | `wired`; `missing` for a line of the type that no wire of the harness carries; `no wire yet` for a harness that names the link but has no wire between the two blocks; `open` for a model that no harness builds yet. |
+| `Notes` | The splices and joints passed (`via S1`: a net with a splice gives one row for each pin at one end and each pin at the other), or why a row is missing or open. |
+
+Without `--export` the rows go to the standard output as TSV (or JSON with `--format json`, format `hds-link-pins`) and the summary of the link to the standard error (`IF-5 (PCDU ↔ CAMERA, 28 V power camera), type power: Flatsat: 2 pin pairs, 2 wires in W103, every line of the type carried.`). `--export` writes `.ods` (one sheet *Pins of IF-5*, a title line such as `Pins of IF-5 (PCDU ↔ CAMERA, 28 V power camera) (flatsat): all 2 rows` above the heading row), `.csv` or `.tsv` (from the heading row). `--model FM` keeps the section of one model. An id in other case (`if-5`) is taken when one link has it, with a note. The command reads only; a folder without `system.blocks.yaml`, a diagram with errors (`blocks check`) or a harness that cannot be read gives code `1` and nothing is written.
+
+**Export…** in the window **Pins of IF-5…** writes the rows shown in the same columns. With a filter only those rows are written, and the title line and the file name say so (`Pins of IF-5 (...) (flatsat): 1 of 2 rows, only those with "RTN" (the filter of the window)`, `IF-5-RTN-pins.ods`).
 
 ### Interface changes since a Git revision
 
@@ -1521,7 +1565,7 @@ For a nonconformance on a connector batch, a shortage or an obsolete part: every
 
 The rows come from WireViz's BOM of each harness (the rows of its BOM, never made a second way), one per item that a BOM row names: a connector, a cable, the wires of a bundle (the row names the bundle; its colours of one part are one row), an accessory of a connector or a cable, or a harness part (`additional_bom_items`). A BOM row that names no item (a connector drawn without its name) is listed with the harness alone, as `(not named in the drawing)`. The sidecar parts count too: a connector's `part_id` (a joint's sleeve part) is a number of its row, and a wire or an accessory whose sidecar `part_id` its BOM row does not name is a row of its own (`C1:2 (wire)`). So a part typed into a harness as a bare `mpn`, not picked from the library, is found as surely as one picked by its part ID.
 
-The columns are *Part* (the `mpn`, else the `pn`, else the `part_id`, else the description), *Harness*, *Kind* (`harness.kind`), *Item* (`OBC_J1`, `C1`, `C1:2`), *What* (`connector`, `cable`, `wires of the bundle`, `wire`, `accessory`, `harness part`, `not named in the drawing`), *MPN*, *PN*, *SPN*, *Part ID*, *Manufacturer* and *Description*. The summary on the standard error stream counts the items and names the harnesses (`EX-DS09S-BS: 6 items in 3 harnesses (W101, W102, W103).`). When no item holds the part, it names the part numbers of the folder that contain the text, with a pattern to try that matches each of them (the one number, `TEXT*` when each starts with the text, else `*TEXT*`: `DS09: no item holds exactly this part number; 4 numbers contain it (EX-DS09P-BS, EX-DS09S-BS, FS-DS09-F, FS-DS09-M): try '*DS09*' ...`), and the standard output stays empty. For a pattern it says `no part number matches this pattern`. Only part numbers are searched, never the description or the manufacturer, and the line says so: **Edit > Go to…** also finds a part by its description (`heat-shrink`). The command only lists parts: it does not judge them (no approved or obsolete verdict); the rule Approved parts does that. It reads only.
+The columns are *Part* (the `mpn`, else the `pn`, else the `part_id`, else the description), *Harness*, *Kind* (`harness.kind`), *Item* (`OBC_J1`, `C1`, `C1:2`), *What* (`connector`, `cable`, `wires of the bundle`, `wire`, `accessory`, `harness part`, `not named in the drawing`), *MPN*, *PN*, *SPN*, *Part ID*, *Manufacturer* and *Description*. There is no quantity column (a decision of R182): a row is one item, so a recall counts items, not pieces; the quantities are in the parts list (`wires --project DIR --parts`, column *Qty*). The summary on the standard error stream counts the items and names the harnesses (`EX-DS09S-BS: 6 items in 3 harnesses (W101, W102, W103).`). When no item holds the part, it names the part numbers of the folder that contain the text, with a pattern to try that matches each of them (the one number, `TEXT*` when each starts with the text, else `*TEXT*`: `DS09: no item holds exactly this part number; 4 numbers contain it (EX-DS09P-BS, EX-DS09S-BS, FS-DS09-F, FS-DS09-M): try '*DS09*' ...`), and the standard output stays empty. For a pattern it says `no part number matches this pattern`. Only part numbers are searched, never the description or the manufacturer, and the line says so: **Edit > Go to…** also finds a part by its description (`heat-shrink`). The command only lists parts: it does not judge them (no approved or obsolete verdict); the rule Approved parts does that. It reads only.
 
 The code is `0` when an item holds the part, `1` when none does or a harness cannot be read, and `2` for wrong use (a folder that does not exist, an empty part number).
 

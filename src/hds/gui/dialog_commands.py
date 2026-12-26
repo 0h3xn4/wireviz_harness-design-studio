@@ -243,9 +243,14 @@ class DialogCommands(EditCommands):
         """Go to the row `target` of Go to… in the project folder `folder`: open its harness
         (with its items selected), show its items on the System tab, or open Design >
         Requirements… for a requirement that no item names; a device pin opens Pins of OBC…
-        (R155)."""
+        (R155), a row Pins of IF-5 the window of that link (R202)."""
         if len(target.pin) == 3 and self._go_to_pin(folder, target):
             return True  # else (no block diagram) the harness of the pin, as a connector row
+        if target.link:  # Pins of IF-5… (R202): the link selected, then its window
+            if not self._go_to_diagram(folder, list(target.keys)):
+                return False
+            editor = self.system.editor
+            return editor is not None and editor.show_link_pins(target.link) is not None
         if target.path is not None and target.said:  # a signal or part row: say what it is,
             with status_hushed():  # not the long Opened line (A11Y-85)
                 gone = self._go_to_harness(target.path, list(target.items))
@@ -716,6 +721,7 @@ class DialogCommands(EditCommands):
         def make() -> Dialog:
             d = SignalRenameDialog(self.store, lambda: self.window_project() or chosen, self)
             d.renamed.connect(self._parts_replaced)
+            d.told.connect(self.show_message)  # a rename that ended after the window closed
             return d
 
         old = self.selected_signal()

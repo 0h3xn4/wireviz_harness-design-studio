@@ -6,6 +6,8 @@ far end, the connector blocks and the whole sheet (`_HarnessSheet.build`), on th
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from hds.adapter import ConnectorView, WireView
 from hds.ods.layout53.base import (
     BOLD,
@@ -85,7 +87,7 @@ from hds.ods.layout53.connector_sheets import (
     shielding,
 )
 from hds.ods.layout53.sheet_frame import _end_text, _HarnessFrame, _part_link
-from hds.ods.odf import Condition, Page, Sheet, Style, column
+from hds.ods.odf import Cell, Condition, Page, Sheet, Style, column
 from hds.ods.plan import (
     DOT,
     TO_FILL,
@@ -161,7 +163,9 @@ class _HarnessSheet(_HarnessFrame):
                     break
         return [w for w in self.wires if w.id not in on_row]
 
-    def build(self) -> tuple[Sheet, list[Open]]:
+    def build(self, layout: bool = True) -> tuple[Sheet, list[Open]]:
+        """The sheet and its open values; without `layout`, no page breaks and no row heights
+        (`front_sheets`)."""
         g, view = self.g, self.view
         title = _meta_text(view, "title")
         g.given(5, COL_H, title, "Title (WireViz metadata: title)", BOLD)
@@ -226,10 +230,16 @@ class _HarnessSheet(_HarnessFrame):
             print_range=f"H6:{_addr(last, self.last_col)}",
             conditions=tuple(conditions),
             repeat_rows=HARNESS_HEADING,
-            breaks=page_breaks(row_heights(cells, widths), HARNESS_HEADING, self.blocks, scale),
-            heights=fitted_heights(cells, widths, HARNESS_HEADING[1] + 1),
+            breaks=self.breaks(cells, widths, scale) if layout else (),
+            heights=fitted_heights(cells, widths, HARNESS_HEADING[1] + 1) if layout else (),
         )
         return sheet, g.open_values()
+
+    def breaks(
+        self, cells: Sequence[Sequence[Cell | None]], widths: Sequence[float], scale: int
+    ) -> tuple[int, ...]:
+        """The page breaks of the sheet: before a connector block that does not fit."""
+        return page_breaks(row_heights(cells, widths), HARNESS_HEADING, self.blocks, scale)
 
     def block(self, row: int, c: ConnectorView, rows: list[_Row], first: bool) -> int:
         """One near connector: its heading rows, then one row per pin; the next free row."""

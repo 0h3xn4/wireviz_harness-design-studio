@@ -109,7 +109,14 @@ from hds.drc import (
 )
 from hds.drc import same_name as same_name  # the name compare of the links, used here too
 from hds.inline import inline_pairs
-from hds.interfaces import NOT_GIVEN, DevicePin, InterfaceRow, device_pins, interface_rows
+from hds.interfaces import (
+    NOT_GIVEN,
+    DevicePin,
+    FarEnd,
+    InterfaceRow,
+    device_pins,
+    interface_rows,
+)
 from hds.project_status import LineFinding, ProjectStatus
 from hds.signal_names import BUILT_IN, Naming, assign_lines, naming_of
 
@@ -213,6 +220,8 @@ class LineCheck:
     # (line, signal name) of the lines found in a name that holds another line of the type too
     # (`+28V_RTN` for `RTN`, HF4-04): the side panel names them, so that the person can judge
     shared: tuple[tuple[str, str], ...] = ()
+    # (line, signal name) of every line found: the wire that carries each (Pins of a link, R202)
+    given: tuple[tuple[str, str], ...] = ()
 
     @property
     def found(self) -> tuple[str, ...]:
@@ -706,26 +715,39 @@ def _naming(view: HarnessView | None) -> Naming:
     return naming_of(f.values()) if f.usable else BUILT_IN
 
 
-def _link_pins(
+def link_pairs(
     diagram: Diagram, i: Interface, harness: str, pins: Sequence[DevicePin]
-) -> list[DevicePin]:
+) -> list[tuple[DevicePin, FarEnd]]:
     """The pins of the two blocks of `i` that a wire of `harness` (or of its chain of inline
-    pairs) joins to the other block: those of the connectors with the name of `i`, else those of
-    the connectors that carry no other planned interface of the pair (as `_ends`)."""
+    pairs) joins to the other block, each with the far end it reaches there: those of the
+    connectors with the name of `i`, else those of the connectors that carry no other planned
+    interface of the pair (as `_ends`). Each joined pair of pins comes twice, once from each
+    end. `pins`: `hds.interfaces.device_pins` of the folder. Pins of a link (R202) lists them."""
     a, b = i.ends
-    joined: list[tuple[DevicePin, str | None]] = []
+    joined: list[tuple[DevicePin, FarEnd]] = []
     for p in pins:
         if p.device not in (a, b):
             continue
         other = b if p.device == a else a
         for f in p.far_ends:
             if f.device == other and (p.harness == harness or harness in f.via):
-                joined.append((p, f.interface))
+                joined.append((p, f))
     same_pair = [o for o in diagram.interfaces if o.id != i.id and _pair(*o.ends) == _pair(*i.ends)]
-    mine = [p for p, far in joined if same_name(i.name, p.interface) or same_name(i.name, far)]
+    mine = [
+        (p, f)
+        for p, f in joined
+        if same_name(i.name, p.interface) or same_name(i.name, f.interface)
+    ]
     if not mine:
-        mine = [p for p, far in joined if not _carries([p.interface, far], same_pair)]
-    return list(dict.fromkeys(mine))
+        mine = [(p, f) for p, f in joined if not _carries([p.interface, f.interface], same_pair)]
+    return mine
+
+
+def _link_pins(
+    diagram: Diagram, i: Interface, harness: str, pins: Sequence[DevicePin]
+) -> list[DevicePin]:
+    """The pins of `link_pairs`, each once."""
+    return list(dict.fromkeys(p for p, _f in link_pairs(diagram, i, harness, pins)))
 
 
 def _line_checks(
@@ -750,7 +772,8 @@ def _line_checks(
         given = {w.line: w for w in assign_lines(lines, seen, naming)}  # one wire, one line
         missing = tuple(x for x in lines if x not in given)
         shared = tuple((w.line, w.signal) for w in given.values() if w.how == "shared")
-        out.append(LineCheck(h, lines, missing, seen, shared))
+        carried = tuple((w.line, w.signal) for w in given.values())
+        out.append(LineCheck(h, lines, missing, seen, shared, carried))
     return tuple(out)
 
 

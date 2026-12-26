@@ -34,9 +34,12 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import contextlib  # noqa: E402
 import importlib  # noqa: E402
+import io  # noqa: E402
 import re  # noqa: E402
 import shutil  # noqa: E402
+import subprocess  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
 from collections.abc import Callable, Iterator  # noqa: E402
@@ -51,6 +54,7 @@ import yaml  # noqa: E402
 
 from hds.adapter import HarnessView, load_harness  # noqa: E402
 from hds.drc import run_drc  # noqa: E402
+from hds.odf_read import ods_sheet_names  # noqa: E402
 from hds.ods import verify_plan, write_plan  # noqa: E402
 from wireviz import wireviz  # noqa: E402
 
@@ -664,12 +668,26 @@ def test_the_default_project_is_the_size_of_the_roadmap() -> None:
     assert min(wires) == 20 and max(wires) == 200
     inline = [n for n in files if n.endswith(".meta.yaml") and "mates_harness" in str(files[n])]
     assert len(inline) == 20  # 10 pairs
+    # R190: one signal in 30 harnesses, a part number on each connector and bundle
+    shared = [n for n in harnesses if gen.SHARED in str(files[n]["connectors"])]
+    assert len(shared) == SHARED_IN
+    items = [i for n in harnesses for k in ("connectors", "cables") for i in files[n][k].values()]
+    assert all(i["mpn"].startswith(("EX-CIRC-", "EX-BUNDLE-")) for i in items)
 
 
 def test_the_project_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
     assert set(PROJECT_LIMITS) == set(PROJECT_BASELINE)
     for step, limit in PROJECT_LIMITS.items():
         assert PROJECT_BASELINE[step] < limit <= max(2.2 * PROJECT_BASELINE[step], 1.0), step
+
+
+def test_the_limits_of_the_steps_since_6_37_catch_a_step_that_becomes_twice_as_slow() -> None:
+    """R-PERF-13: the same rule for the steps of R190."""
+    assert set(CHANGES_LIMITS) == set(CHANGES_BASELINE)
+    for step, limit in CHANGES_LIMITS.items():
+        assert CHANGES_BASELINE[step] < limit <= max(2.2 * CHANGES_BASELINE[step], 1.0), step
+    whole = sum(CHANGES_LIMITS[s] for s in CHANGES_LIMITS if not s.startswith(("go to", "head")))
+    assert CHANGES_TIMEOUT > MAX_ALLOWANCE * whole + 300
 
 
 @pytest.fixture(scope="module")
@@ -749,6 +767,258 @@ def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: A
     assert len(found) == 75
     found = timed_project("find", run(lambda: window.find_in_diagram("H120")), "a harness")
     assert [f.item for f in found] == ["interface:IF-110"]
+
+
+# ---- the project steps since 6.37.0 (roadmap R190) -------------------------------------------
+# The project-wide commands and windows that came after R55 (6.38.0): the values to fill in, the
+# project report, Go to with the pins, signals and parts, the project retest, the project changes
+# since a revision, a signal rename, a part's uses, the block list with its boundary sheets,
+# export --project and the count of the values to fill in in the head of the System tab. They run
+# on a copy of the big project in a local Git repository (`reworked_project`): tagged `v1` with
+# the plans of 20 harnesses filled in, then a commit that reworks 10 of them. The baselines are the
+# times of the first run of the CI job `performance` with these steps (ubuntu-24.04, PR 825, on a
+# Xeon Platinum 8573C that took 1.21 times the fixed work of the usual runner), divided by 1.21, so
+# that they are times of the usual runner as the baselines above; the limits are about twice these,
+# with at least 1 s, as above. The speed fixes of R194 (PERF-01 to PERF-04) lowered the baselines
+# of the values to fill in, the project report, the project diff and the head count to their times
+# in the first CI job `performance` after the fixes (PR 829, on an EPYC 9V74 that took 1.54 times
+# the fixed work of the usual runner), divided by 1.54, and the limits with them. R204 lowered the
+# project report again to its time in the first CI job `performance` after it (PR 833, on an EPYC
+# 9V45 that took 1.05 times the fixed work of the usual runner: 29.7 s), divided by 1.05.
+CHANGES_BASELINE = {
+    "drc --to-fill-in": 19.9,
+    "project report": 28.3,
+    "plan --retest --project": 5.2,
+    "diff --project": 5.2,
+    "parts used": 6.7,
+    "blocks list --export": 7.7,
+    "rename-signal --dry-run": 5.6,
+    "rename-signal": 6.9,
+    "export --project": 182.7,
+    "head count": 7.0,
+    "head count tick": 0.07,
+    "go to (open)": 3.7,
+    "go to (type)": 0.12,
+}
+CHANGES_LIMITS = {
+    "drc --to-fill-in": 35.0,
+    "project report": 57.0,
+    "plan --retest --project": 10.4,
+    "diff --project": 11.0,
+    "parts used": 13.4,
+    "blocks list --export": 15.4,
+    "rename-signal --dry-run": 11.2,
+    "rename-signal": 13.8,
+    "export --project": 365.0,
+    "head count": 12.0,
+    "head count tick": 1.0,
+    "go to (open)": 7.4,
+    "go to (type)": 1.0,
+}
+# the steps of R190 together take longer than one test of REQ-PERF-01; with the allowance of the
+# slowest runner too, and the making of the big project when the test runs alone
+CHANGES_TIMEOUT = 1800
+CHANGES_TITLE = "R190: the project steps since 6.37.0 on 150 harnesses"
+FILLED = 20  # the harnesses whose plans hold test results
+REWORKED = 10  # the first of them change after the tag
+SHARED_IN = 30  # the harnesses whose pin 1 carries the shared signal of the generator
+
+
+def timed_changes(name: str, step: Callable[[], T], what: str = "", repeat: int = 1) -> T:
+    """`timed` for a step since 6.37.0 on the big project (`CHANGES_LIMITS`)."""
+    return timed(name, step, what, CHANGES_LIMITS, CHANGES_TITLE, repeat)
+
+
+def command(*args: str) -> tuple[int, str]:
+    """Run `harness-design-studio ARGS` in this process; its exit code and its output (standard
+    output and errors), which is not printed."""
+    from hds.cli import main
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = main(list(args))
+    return code, out.getvalue()
+
+
+def git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=EXAMPLE", "-c", "user.email=example@example.invalid", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _rework(yml: Path) -> None:
+    """A rework of the harness `yml` as the generator wrote it: wires 1 and 2 of its first bundle
+    swap their far-end pins, and its first connector gets another part number."""
+    gen = _project_generator()
+    data = yaml.safe_load(yml.read_text(encoding="utf-8"))
+    first = data["connections"][0]
+    far = first[2]
+    end = next(iter(far))
+    far[end][0], far[end][1] = far[end][1], far[end][0]
+    connector = next(iter(data["connectors"].values()))
+    connector["mpn"] += "-B"
+    text = yaml.safe_dump(data, **gen.DUMP)
+    yml.write_text(f"# {gen.NOTE}\n{text}", encoding="utf-8", newline="\n")
+
+
+@pytest.fixture(scope="module")
+def reworked_project(big_project: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A copy of the big project with its plans in `repo/harnesses`, a Git repository: the plans of
+    the first `FILLED` harnesses hold a result in each test, the folder is committed and tagged
+    `v1`, then the first `REWORKED` harnesses are reworked (`_rework`) and committed (not timed)."""
+    from test_plan_results import edit_test_sheet
+
+    from hds.ods import plan_results
+
+    if shutil.which("git") is None:
+        pytest.skip("Git is not installed")
+    repo = tmp_path_factory.mktemp("repo")
+    folder = repo / "harnesses"
+    shutil.copytree(big_project, folder)
+    ymls = sorted(folder.glob("*.yml"))
+    for yml in ymls[:FILLED]:
+        total = plan_results(load_harness(yml), folder).total
+        edit_test_sheet(yml.with_suffix(".ods"), ["PASS"] * total)
+    git(repo, "init", "-q")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "v1 (EXAMPLE)")
+    git(repo, "tag", "v1")
+    for yml in ymls[:REWORKED]:
+        _rework(yml)
+    git(repo, "commit", "-q", "-a", "-m", "rework (EXAMPLE)")
+    return folder
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_the_head_count_and_go_to_of_150_harnesses(
+    reworked_project: Path, window: Any, qapp: Any
+) -> None:
+    """R-PERF-22 to R-PERF-24: the System tab of the big project counts the values to fill in of
+    its 150 harnesses in idle time until the head shows the count; Go to… then lists every
+    harness, link, connector, device pin, signal wire and part use, and filters them while a word
+    is typed key by key. Before the test that writes into the project."""
+    from PySide6.QtTest import QTest
+
+    from hds.gui.go_to import go_to_matches
+    from hds.open_values import count_values
+
+    assert window.open_project(reworked_project)
+    qapp.processEvents()
+    editor = window.system.editor
+    assert editor is not None and editor.verification is not None
+
+    def settle() -> str:
+        """The head once it shows the count: the window idles (each event round counts one
+        harness and the head says how far it is, PERF-04) until then."""
+        while not re.search(r"\d+ values? to fill in", editor.counts.text()):
+            qapp.processEvents()
+        return str(editor.counts.text())
+
+    head = timed_changes("head count", settle, "until the head shows it")
+    assert re.search(r"\d+ values to fill in", head), head
+    # the window answers between two harnesses: one event round counts the biggest one
+    biggest = max(editor.views, key=lambda v: len(v[1].wires()))[0]
+    view = load_harness(reworked_project / biggest, config_dir=reworked_project / "config")
+    n = timed_changes(
+        "head count tick", lambda: count_values(view), f"{biggest}, the biggest", repeat=REPEAT
+    )
+    assert n > 0
+
+    def open_go_to() -> Any:
+        dialog = window.show_go_to()
+        qapp.processEvents()
+        return dialog
+
+    dialog = timed_changes("go to (open)", open_go_to, "pins, signals and parts")
+    kinds = {t.kind for t in dialog.all}
+    assert {"pin", "signal", "part"} <= kinds, kinds
+
+    def type_word() -> int:
+        dialog.text.clear()
+        QTest.keyClicks(dialog.text, "S12_5")
+        qapp.processEvents()
+        return len(go_to_matches(dialog.all, dialog.text.text()))
+
+    found = timed_changes("go to (type)", type_word, "S12_5, key by key", repeat=REPEAT)
+    assert found > 0
+    dialog.close()
+
+
+@pytest.mark.slow
+@pytest.mark.timeout(CHANGES_TIMEOUT)
+def test_the_project_steps_since_6_37_of_150_harnesses(reworked_project: Path) -> None:
+    """R-PERF-13 to R-PERF-21: the commands since 6.37.0 on the big project, the reading ones
+    first, then those that write (a signal rename in 30 harnesses, export --project)."""
+    from hds.project_report import read_report, write_report
+
+    folder = reworked_project
+    out = folder.parent / "out"
+    gen = _project_generator()
+
+    code, text = timed_changes(
+        "drc --to-fill-in", lambda: command("drc", "--project", str(folder), "--to-fill-in")
+    )
+    assert code == 0, text
+    assert re.search(r"\d+ values? to fill in", text), text
+
+    def report() -> Path:
+        return write_report(read_report(folder), out / "report.ods")
+
+    assert timed_changes("project report", report).is_file()
+
+    code, text = timed_changes(
+        "plan --retest --project", lambda: command("plan", "--retest", "--project", str(folder))
+    )
+    assert code == 0, text
+    assert f"retest: {REWORKED} of 150 harnesses changed since the filled-in plan" in text, text
+
+    code, text = timed_changes(
+        "diff --project",
+        lambda: command(
+            "diff", "--project", str(folder), "--rev", "v1", "--export", str(out / "diff.ods")
+        ),
+    )
+    assert code == 1, text  # changes
+    assert f"{REWORKED} changed, {150 - REWORKED} unchanged" in text, text
+    assert (out / "diff.ods").is_file()
+
+    code, text = timed_changes(
+        "parts used", lambda: command("parts", "used", "EX-BUNDLE-20", "--project", str(folder))
+    )
+    assert code == 0, text
+    assert text.count("EX-BUNDLE-20") > 100, text
+
+    code, text = timed_changes(
+        "blocks list --export",
+        lambda: command("blocks", "list", str(folder), "--export", str(out / "blocks.ods")),
+    )
+    assert code == 0, text
+    assert "Boundary" in "".join(ods_sheet_names(out / "blocks.ods"))
+
+    new = "BUS_28V_MAIN_A"
+    code, text = timed_changes(
+        "rename-signal --dry-run",
+        lambda: command("rename-signal", gen.SHARED, new, "--project", str(folder), "--dry-run"),
+    )
+    assert code == 0 and f"in {SHARED_IN} harnesses" in text, text
+    code, text = timed_changes(
+        "rename-signal", lambda: command("rename-signal", gen.SHARED, new, "--project", str(folder))
+    )
+    assert code == 0, text
+    changed = [p for p in folder.glob("*.yml") if new in p.read_text(encoding="utf-8")]
+    assert len(changed) == SHARED_IN
+
+    code, text = timed_changes(
+        "export --project", lambda: command("export", "--project", str(folder))
+    )
+    assert code == 1, text  # the filled-in plans are not replaced
+    assert text.count("nothing written") == FILLED, text
+    assert text.count("wrote 7 files") == 150 - FILLED, text
 
 
 # ---- the fixes of R55 (in the default run) ------------------------------------------------------

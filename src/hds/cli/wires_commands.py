@@ -30,6 +30,8 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
         raise UsageError("Give a harness file or --project DIR, not both.")
     if args.signal is not None or args.device is not None:
         return project_signal(args) if args.signal is not None else project_device(args)
+    if args.link is not None:
+        return project_link(args)
     if args.parts is not None:
         return project_parts(args)
     if args.model is not None and args.mate is None:
@@ -157,11 +159,12 @@ def project_mate(args: argparse.Namespace) -> int:
 
 
 def _alone(args: argparse.Namespace, what: str, allowed: tuple[str, ...]) -> None:
-    """Refuse the options that do not go with `what` (`--signal`, `--device`)."""
+    """Refuse the options that do not go with `what` (`--signal`, `--device`, `--link`)."""
     given = (
         ("--import", args.import_), ("--since", args.since), ("--trace", args.trace),
         ("--mate", args.mate), ("--parts", args.parts), ("--model", args.model),
         ("--config", args.config), ("--signal", args.signal), ("--device", args.device),
+        ("--link", args.link),
         ("--export", args.export), ("--format", args.format),
         ("--force", args.force or None),
     )  # fmt: skip
@@ -240,6 +243,56 @@ def project_device(args: argparse.Namespace) -> int:
     else:
         sys.stdout.write(device_pins_text(rows))
         _err(device_pins_summary(args.device, rows))
+    return OK
+
+
+def project_link(args: argparse.Namespace) -> int:
+    """`wires --project DIR --link IF-5`: the pins of one link of the block diagram as the
+    harnesses build it (`hds.link_pins`, the rows of the window Pins of IF-5…, roadmap R202):
+    per model, the box connector and pin at both blocks, the signal, the line of the interface
+    type, the harness and the wires, and the lines that no wire carries. TSV on the standard
+    output (from the heading row), JSON with `--format json`, or written with `--export FILE`
+    (`.ods` with the title line above the heading row; `.csv` or `.tsv` start with the heading
+    row, CHKF-10). `--model` keeps one model. An id in other case is taken when one link has
+    it. Code 0; 2 for a link that the diagram does not hold; 1 for a folder without a diagram
+    (or with errors in it) or a harness that cannot be read."""
+    from hds.block_verify import verify
+    from hds.connection_list import load_views
+    from hds.link_pins import (
+        EXPORT_SUFFIXES,
+        link_id,
+        link_pins,
+        link_pins_text,
+        link_pins_title,
+        read_diagram,
+        write_link_pins,
+    )
+
+    _alone(args, "--link", ("--export", "--format", "--model"))
+    if args.export and Path(args.export).suffix.lower() not in EXPORT_SUFFIXES:
+        raise UsageError(f"{Path(args.export).name}: --link writes an .ods, .csv or .tsv file.")
+    if args.export and args.format is not None:
+        raise UsageError("--format goes with no --export (the suffix of the file chooses).")
+    diagram = read_diagram(args.project)
+    iid = link_id(diagram, args.link)
+    if iid is None:
+        known = ", ".join(i.id for i in diagram.interfaces) or "none"
+        raise UsageError(
+            f"The block diagram has no link {args.link!r} (the ids are exact). The links: {known}."
+        )
+    if iid != args.link:
+        _err(f"note: {args.link} is taken as the link {iid} (the ids are exact).")
+    views = load_views(args.project)
+    pins = link_pins(diagram, verify(diagram, views), views, iid).of_model(args.model)
+    rows = pins.rows
+    if args.export:
+        folder = Path(args.project).resolve().name
+        title = link_pins_title(pins, folder, len(rows), len(rows))
+        _out(f"wrote {write_link_pins(pins, rows, title, args.export)}")
+        _out(pins.summary())
+        return OK
+    sys.stdout.write(pins.json() if args.format == "json" else link_pins_text(pins, rows))
+    _err(pins.summary())
     return OK
 
 
@@ -331,6 +384,8 @@ def cmd_wires(args: argparse.Namespace) -> int:
         raise UsageError("--signal goes with --project only (a signal in every harness).")
     if args.device is not None:
         raise UsageError("--device goes with --project only (the pins of a device).")
+    if args.link is not None:
+        raise UsageError("--link goes with --project only (the pins of a link of the diagram).")
     if args.parts is not None:
         raise UsageError("--parts goes with --project only (the parts list of a folder).")
     if not (args.import_ or args.export):
@@ -422,6 +477,13 @@ def add_wires_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
         "DEVICE…) as TSV, or written with --export to .ods, .csv or .tsv",
     )
     p.add_argument(
+        "--link",
+        metavar="ID",
+        help="with --project: the pins of one link of the block diagram as the harnesses build "
+        "it (the rows of Pins of ID…) as TSV, JSON with --format json, or written with --export "
+        "to .ods, .csv or .tsv",
+    )
+    p.add_argument(
         "--parts",
         metavar="FILE",
         help="with --project: write the parts list (the WireViz BOM rows of all harnesses "
@@ -430,8 +492,8 @@ def add_wires_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
     p.add_argument(
         "--model",
         metavar="MODEL",
-        help="with --mate or --parts: only the harnesses of this kind (FM, EM, Flatsat, ...) "
-        "and those without a kind (default: all)",
+        help="with --mate, --parts or --link: only the harnesses of this kind (FM, EM, "
+        "Flatsat, ...) and those without a kind (default: all)",
     )
     p.add_argument(
         "--force",

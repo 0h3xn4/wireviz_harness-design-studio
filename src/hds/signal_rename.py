@@ -48,7 +48,7 @@ Whole names only: no pattern rename (`VBAT*`), and no wire or pin is added, move
 from __future__ import annotations
 
 import json
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -497,11 +497,13 @@ def plan_rename(
     new: str,
     docs: Mapping[str, HarnessDoc] | None = None,
     writable: Mapping[str, bool] | None = None,
+    step: Callable[[int, int], object] | None = None,
 ) -> RenamePlan:
     """What the rename of `old` to `new` changes in each harness of `folder`; nothing is written.
     `docs` gives the document to read in place of the file (the open harness, by name without
-    `.yml`), `writable` whether it can be written (default: its files). Raises `RenameError`
-    for names that cannot be used (`check_names`)."""
+    `.yml`), `writable` whether it can be written (default: its files). `step(k, n)` is called
+    before harness k of n is read (the progress line of the Workbench, R-PERF-32). Raises
+    `RenameError` for names that cannot be used (`check_names`)."""
     old, new = check_names(old, new)
     root = Path(folder)
     plan = RenamePlan(root, old, new)
@@ -510,7 +512,10 @@ def plan_rename(
     lib: Library | None = None
     lib_read = False
     kinds: dict[str | None, None] = {None: None}
-    for path in harness_files(root):
+    paths = harness_files(root)
+    for k, path in enumerate(paths, 1):
+        if step is not None:
+            step(k, len(paths))
         stem = path.name.removesuffix(".yml")
         text = ""
         try:
@@ -553,19 +558,25 @@ def plan_rename(
     return plan
 
 
-def write_rename(plan: RenamePlan, skip: Collection[str] = ()) -> list[Path]:
+def write_rename(
+    plan: RenamePlan,
+    skip: Collection[str] = (),
+    step: Callable[[int, int], object] | None = None,
+) -> list[Path]:
     """Write the harnesses of `plan` (not those of `skip`: the open harness, changed through
     the store) as one step: all files or none, each old file kept as `.bak`. Each harness is
-    read again first; when it changed since the plan, nothing is written. Raises `RenameError`
+    read again first; when it changed since the plan, nothing is written. `step(k, n)` is
+    called before harness k of the n to write is read again (R-PERF-32). Raises `RenameError`
     (blocked, or a harness changed or cannot be read) or `hds.files.PairError` (a disk error:
     nothing was changed, `hds.files.files_message` words it). Returns the files written."""
     why = plan.blocked()
     if why:
         raise RenameError(why + ".")
     writes: dict[Path, str] = {}
-    for change in plan.changes:
-        if change.harness in skip:
-            continue
+    changes = [c for c in plan.changes if c.harness not in skip]
+    for k, change in enumerate(changes, 1):
+        if step is not None:
+            step(k, len(changes))
         path = change.path
         try:
             text = read_utf8(path, DocError)

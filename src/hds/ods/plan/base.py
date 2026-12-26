@@ -548,16 +548,20 @@ def _sheet(
     note: str = "",
     breaks: bool = False,
     fit: bool = True,
+    layout: bool = True,
 ) -> Sheet:
     """A sheet with the heading rows (the title, the note when given, the search boxes, the
     column headings), the body and the print set-up; with `breaks`, a page break before a block
     that does not fit on what is left of a page; with `fit`, the height of each row below the
     title whose wrapped cells take more than one line (`fitted_heights`): the note and each band
-    row span the columns of the table and wrap, so they end on the page (CHK-C02)."""
+    row span the columns of the table and wrap, so they end on the page (CHK-C02). Without
+    `layout`, the cells only: the fixed column widths, no page break and no row height, for a
+    caller that reads the values and writes nothing (`plan_values`, PERF-03)."""
     title = f"{view.name}{DOT}{name}"
     span = max(len(head), 1)
     body = [_spread(row, span) for row in body]
-    widths = fit_columns([tuple(Cell(h, HEAD) for h in head), *body], widths)
+    if layout:
+        widths = fit_columns([tuple(Cell(h, HEAD) for h in head), *body], widths)
     top: list[tuple[Cell | None, ...]] = [(Cell(title, TITLE),)]
     if note:
         top.append((Cell(note, NOTE, span=span),))
@@ -580,7 +584,7 @@ def _sheet(
     scale = print_scale(widths)
     heading = (0, first - 1)
     cuts: tuple[int, ...] = ()
-    if breaks:
+    if breaks and layout:
         cuts = page_breaks(row_heights(rows, widths), heading, _blocks(rows, first), scale)
     return Sheet(
         name=name,
@@ -591,7 +595,7 @@ def _sheet(
         conditions=conditions,
         repeat_rows=heading,
         breaks=cuts,
-        heights=fitted_heights(rows, widths, 1) if fit else (),
+        heights=fitted_heights(rows, widths, 1) if fit and layout else (),
     )
 
 

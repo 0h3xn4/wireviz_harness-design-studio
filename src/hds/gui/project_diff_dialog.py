@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The window File > Changes in the project since… (roadmap R181): one list of what changed in
-the project folder since a Git tag, branch or commit (`hds.project_diff`), and Export… for the
-review board or the delivery note."""
+the project folder since a Git tag, branch or commit (`hds.project_diff`), made in a worker
+thread (PERF-02), and Export… for the review board or the delivery note."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QApplication,
@@ -26,11 +26,35 @@ from PySide6.QtWidgets import (
 from hds.gui import strings as S
 from hds.gui.a11y import field_help, tab_readable
 from hds.gui.commands import DocStore
-from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
+from hds.gui.dialogs import Dialog, NoteLabel, _button_row, _FolderRow, note_label
 from hds.gui.theme import mark
 
 LIST_LINES = 18  # the height of the list, in lines; it scrolls past them
 LIST_CHARS = 100  # its width, in characters
+
+
+class _DiffRelay(QObject):
+    done = Signal(object)  # the ProjectDiff, or the exception that stopped it
+    step = Signal(str, int, int)  # the part read now, harness k of n
+
+
+class _DiffJob(QRunnable):
+    """`read_project_diff` in a worker thread: on a big project Git and the harnesses take
+    seconds, and the Workbench stays responsive (Windows marks a window that does not answer
+    for 5 s "Not responding", PERF-02)."""
+
+    def __init__(self, relay: _DiffRelay, folder: Path, rev: str) -> None:
+        super().__init__()
+        self.relay, self.folder, self.rev = relay, folder, rev
+
+    def run(self) -> None:
+        from hds.project_diff import read_project_diff
+
+        try:
+            result: object = read_project_diff(self.folder, self.rev, self.relay.step.emit)
+        except Exception as exc:  # shown in the window, as the project report does
+            result = exc
+        self.relay.done.emit(result)
 
 
 class ProjectDiffDialog(Dialog):
@@ -53,6 +77,11 @@ class ProjectDiffDialog(Dialog):
         self.written: Path | None = None
         self._filled_for: Path | None = None
         self._tags_for: Path | None = None
+        self._pool = QThreadPool(self)
+        self._pool.setMaxThreadCount(1)
+        self._relay = _DiffRelay(self)
+        self._relay.done.connect(self._done, Qt.ConnectionType.QueuedConnection)
+        self._relay.step.connect(self._step, Qt.ConnectionType.QueuedConnection)
         self.box.addWidget(note_label(S.PDIFF_TEXT))  # one sentence; the rest is on List changes
         # the fields in a box of their own (no frame): NVDA reads every line of a dialog that is
         # no field label as its dialog text, again on some Tab moves, but leaves out a line right
@@ -73,12 +102,16 @@ class ProjectDiffDialog(Dialog):
         line = self.rev.lineEdit()
         if line is not None:
             line.setPlaceholderText(S.PDIFF_REV_HELP)
-            line.returnPressed.connect(lambda: self.list_changes())  # Enter lists
+            line.returnPressed.connect(lambda: self.list_changes(wait=False))  # Enter lists
         self.rev.editTextChanged.connect(lambda _text: self._target_changed())
         form.addRow(S.PDIFF_REV, self.rev)
         self.box.addWidget(fields)
         self.outcome = tab_readable(note_label())
         self.box.addWidget(self.outcome)
+        # what the running list reads now (PERF-02): not said aloud, as in the project report
+        self.progress = NoteLabel()
+        self.progress.say = False
+        self.box.addWidget(self.progress)
         self.unsaved = note_label()
         self.unsaved.setVisible(False)
         self.box.addWidget(self.unsaved)
@@ -99,7 +132,7 @@ class ProjectDiffDialog(Dialog):
         self.list_button = QPushButton(S.PDIFF_LIST)
         field_help(self.list_button, S.PDIFF_LIST_HELP)
         mark(self.list_button, "primary")
-        self.list_button.clicked.connect(lambda _checked=False: self.list_changes())
+        self.list_button.clicked.connect(lambda _checked=False: self.list_changes(wait=False))
         self.export_button = QPushButton(S.PDIFF_EXPORT)
         self.export_button.setEnabled(False)
         self.export_button.clicked.connect(lambda _checked=False: self.export())
@@ -162,12 +195,19 @@ class ProjectDiffDialog(Dialog):
         self.unsaved.setVisible(bool(text))
         return text
 
-    def list_changes(self) -> object:
-        """List what changed in the folder since the revision of the field. Returns the
-        `ProjectDiff`, or None when it cannot be made (the reason is shown)."""
-        from hds.git_show import git_work_tree
-        from hds.project_diff import read_project_diff
+    @property
+    def busy(self) -> bool:
+        return not self.list_button.isEnabled()
 
+    def list_changes(self, wait: bool = True) -> object:
+        """List what changed in the folder since the revision of the field, in a worker thread.
+        With `wait` (Export…, tests), block until it is made and return the `ProjectDiff`, or
+        None when it cannot be made (the reason is shown); else the list comes when it is made
+        (List changes, Enter) and None is returned."""
+        from hds.git_show import git_work_tree
+
+        if self.busy:
+            return None
         self.found = None
         self.written = None
         self.check_unsaved()
@@ -186,14 +226,45 @@ class ProjectDiffDialog(Dialog):
         if not rev:
             self._show(S.PDIFF_NO_REV)
             return None
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            found = read_project_diff(folder, rev)
-        except (OSError, ValueError) as exc:  # GitError, ProjectDiffError
-            self._show(S.PDIFF_CANNOT.format(error=" ".join(str(exc).split())))
+        self._busy(True, rev)
+        self._pool.start(_DiffJob(self._relay, folder, rev))
+        if not wait:
             return None
-        finally:
-            QApplication.restoreOverrideCursor()
+        self._pool.waitForDone()
+        QCoreApplication.sendPostedEvents(self._relay)
+        QCoreApplication.processEvents()
+        return self.found
+
+    def _busy(self, on: bool, rev: str = "") -> None:
+        """Grey out the fields and List changes while the list is made."""
+        self.list_button.setEnabled(not on)
+        self.folder.setEnabled(not on)
+        self.rev.setEnabled(not on)
+        if on:
+            self.setCursor(Qt.CursorShape.BusyCursor)
+            self._show(S.PDIFF_BUSY.format(rev=rev))
+            return
+        self.unsetCursor()
+        self.progress.setText("")
+        # Qt moved the focus off the greyed button: back on it, so that Space or Enter after
+        # the list does not close the window (as the project report, A11Y3-08)
+        focus = QApplication.focusWidget()
+        if focus is None or focus.window() is self:
+            self.list_button.setFocus()
+
+    def _step(self, part: str, k: int, n: int) -> None:
+        """The part of the list read now (PERF-02); not said aloud nor to the status bar."""
+        if self.busy:
+            what = S.PDIFF_STEPS[part].format(k=k, n=n, rev=self.rev.currentText().strip())
+            self.progress.setText(what)
+
+    def _done(self, result: object) -> None:
+        self._busy(False)
+        if isinstance(result, Exception):  # GitError, ProjectDiffError, an unreadable file
+            self._show(S.PDIFF_CANNOT.format(error=" ".join(str(result).split())))
+            return
+        found: Any = result
+        folder, rev = found.folder, found.rev
         self.found = found
         if found.changed:
             line = S.PDIFF_COUNTS.format(rev=rev, counts=found.counts_text())
@@ -202,7 +273,6 @@ class ProjectDiffDialog(Dialog):
         else:
             line = S.PDIFF_NONE.format(folder=folder.resolve().name, rev=rev)
         self._show(line, [S.PDIFF_LIST_HEAD.format(rev=rev), *found.text().splitlines()[1:]])
-        return found
 
     def _target_changed(self) -> None:
         """The folder or the revision typed differs from those of the list: the list is no

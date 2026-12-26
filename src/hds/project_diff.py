@@ -33,7 +33,7 @@ from __future__ import annotations
 import csv
 import io
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -496,10 +496,15 @@ def _added_rows(old: HarnessView | None, new: HarnessView) -> tuple[Change, ...]
 
 
 # ---- reading ------------------------------------------------------------------------------------
-def _now_views(folder: Path, bad: dict[str, str]) -> dict[str, HarnessView]:
-    """The harnesses of the folder now; one that cannot be read goes into `bad` with why."""
+def _now_views(
+    folder: Path, bad: dict[str, str], step: Callable[[int, int], None]
+) -> dict[str, HarnessView]:
+    """The harnesses of the folder now; one that cannot be read goes into `bad` with why.
+    `step(k, n)` before harness k of n is read."""
     out: dict[str, HarnessView] = {}
-    for path in sorted((p for p in folder.glob("*.yml") if p.is_file()), key=lambda p: p.name):
+    paths = sorted((p for p in folder.glob("*.yml") if p.is_file()), key=lambda p: p.name)
+    for k, path in enumerate(paths, 1):
+        step(k, len(paths))
         try:
             out[path.name] = snapshot(load_harness(path))
         except (OSError, ValueError) as exc:
@@ -551,12 +556,15 @@ def compare_views(
 ) -> ProjectDiff:
     """The changes from the harnesses `old` (the folder at `rev`, by file name) to `new` (the
     folder now), with the block diagram changes `blocks`. `unreadable`: the rows of the
-    harnesses that cannot be read on one side; they are left out of `old` and `new`."""
+    harnesses that cannot be read on one side; they are left out of `old` and `new`. A harness
+    that is the same view object in `old` and `new` (its files hold the same text then and now:
+    `revision_views`) is unchanged without a comparison (PERF-02)."""
     skip = {h.name for h in unreadable}
     old = {n: v for n, v in old.items() if n not in skip}
     new = {n: v for n, v in new.items() if n not in skip}
-    flat_old = {n: flatten(v) for n, v in old.items()}
-    flat_new = {n: flatten(v) for n, v in new.items()}
+    same = {n for n, v in new.items() if old.get(n) is v}
+    flat_old = {n: flatten(v) for n, v in old.items() if n not in same}
+    flat_new = {n: flatten(v) for n, v in new.items() if n not in same}
     gone = {n: f for n, f in flat_old.items() if n not in flat_new}
     came = {n: f for n, f in flat_new.items() if n not in flat_old}
     renamed = _renames(gone, came)
@@ -567,7 +575,10 @@ def compare_views(
     maybe_now = {o: (n, s) for n, (o, s) in maybe.items()}
     found: list[HarnessChange] = []
     unchanged: list[str] = []
-    for name in sorted(flat_new, key=natural_key):
+    for name in sorted(new, key=natural_key):
+        if name in same:
+            unchanged.append(name)
+            continue
         before = name if name in flat_old else renamed.get(name)
         if before is None:
             diff = compare({}, flat_new[name], f"{rev}:-", name)
@@ -599,12 +610,26 @@ def compare_views(
     )
 
 
-def read_project_diff(folder: str | Path, rev: str) -> ProjectDiff:
+# The parts of the project diff in the order that `read_project_diff` reads them, each said to its
+# `step`: the harnesses now one by one (k of n), the revision and the comparison at once (0 of 0)
+STEPS = ("now", "then", "compare")
+
+
+def read_project_diff(
+    folder: str | Path, rev: str, step: Callable[[str, int, int], None] | None = None
+) -> ProjectDiff:
     """The changes of the project in `folder` since Git revision `rev` (see the module). Reads
     only. A harness or the block diagram that cannot be read on one side is named, and the rest
     is listed (CHKG-09). `ProjectDiffError` when the folder is missing or in no Git repository,
     or holds nothing to compare; `GitError` (from `hds.git_show`) when Git cannot give the
-    revision."""
+    revision. `step(part, k, n)` is called as each part of `STEPS` is read (the window shows
+    it). Git is called a fixed few times for any number of harnesses, and a harness with the same
+    files then and now is not read twice (PERF-02)."""
+
+    def say(part: str, k: int, n: int) -> None:
+        if step is not None:
+            step(part, k, n)
+
     root = Path(folder)
     if not root.is_dir():
         raise ProjectDiffError(f"There is no folder {root}.")
@@ -615,9 +640,10 @@ def read_project_diff(folder: str | Path, rev: str) -> ProjectDiff:
         )
     bad_now: dict[str, str] = {}
     bad_then: dict[str, str] = {}
-    new = _now_views(root, bad_now)
+    new = _now_views(root, bad_now, lambda k, n: say("now", k, n))
+    say("then", 0, 0)
     try:
-        old = dict(revision_views(root, rev, bad_then))
+        old = dict(revision_views(root, rev, bad_then, now=new))
     except ProjectError as exc:
         raise ProjectDiffError(str(exc)) from exc
     blocks, blocks_error = _blocks(root, rev)
@@ -630,6 +656,7 @@ def read_project_diff(folder: str | Path, rev: str) -> ProjectDiff:
     notes = []
     if not old and not bad_then:
         notes.append(f"{rev} has no .yml file in this folder: every harness is added.")
+    say("compare", 0, 0)
     return compare_views(root, rev, old, new, blocks, notes, unreadable, blocks_error)
 
 
@@ -665,6 +692,7 @@ __all__ = [
     "REMOVED",
     "RENAMED",
     "SHEETS",
+    "STEPS",
     "UNREADABLE",
     "HarnessChange",
     "ProjectDiff",
