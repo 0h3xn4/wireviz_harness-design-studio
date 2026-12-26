@@ -5,29 +5,107 @@ System tab (`359 values to fill in`, roadmap R157).
 
 Each harness is counted as `drc --project DIR --to-fill-in` counts it (`hds.open_values`: the
 cells of its plan that read `to fill in`, with the config folder of the project for its kind),
-one harness at a time while the window is idle, so that the System tab of a big project opens as
-fast as before; the count shows once every harness is counted, and until then the head says how
+one harness at a time in a worker thread, so that the System tab of a big project opens as fast
+as before and the window answers while the count runs (LAG-03: 6.38.0 counted in the window
+thread, each harness held the window for 50-140 ms, about 10 s of stalls after a 150-harness
+project opened); the count shows once every harness is counted, and until then the head says how
 far the count is (`counting (12 of 150)`, PERF-04: an empty place read as "nothing to fill in").
-A harness is counted again only
-when its view (a new read of its file, roadmap R55) or the config folder changed. A harness whose
-plan cannot be built is not counted as 0: it is named (`failed`), and the head says so (CHK-07)."""
+The worker counts a read-only view (`count_values` builds the plan values of its own snapshot of
+the view and writes nothing); the config of each kind is read in the window thread. A harness is
+counted again only when its view (a new read of its file, roadmap R55) or the config folder
+changed. A harness whose plan cannot be built is not counted as 0: it is named (`failed`), and
+the head says so (CHK-07)."""
 
 from __future__ import annotations
 
+import sys
+import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from typing import Any
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 
 from hds.adapter import HarnessView
 from hds.open_values import count_values
 
 ConfigKey = tuple[Any, ...]
-# the head says how far the count is at most this often: a new head for each harness took as long
-# as the count of a harness itself on a big project
-PROGRESS_EVERY_S = 0.5
+# the head says how far the count is at most this often: each new text of the head line makes the
+# System tab draw its whole page again (QTabWidget lays out and repaints its page on any change of
+# a size hint below it), the block diagram included, 40-140 ms on a 150-harness project; twice a
+# second that was a stall every half second while the count ran
+PROGRESS_EVERY_S = 2.0
+# While the worker counts, Python hands its lock to the window thread after this long instead of
+# the usual 5 ms (`sys.setswitchinterval`): the window thread gives the lock up at each call into
+# Qt and waited up to 5 ms to get it back each time, so a drag on the System tab of a 150-harness
+# project still took about 25 ms a step beside the worker (98 steps over 33 ms in 20 s); at 1 ms
+# it takes about 11 ms (12 steps over 33 ms), and the count takes about a tenth longer.
+SWITCH_S = 0.001
+_switch_lock = threading.Lock()
+_switching = [0, 0.0]  # the workers that count now, and the interval of before the first one
+
+
+@contextmanager
+def _window_first() -> Iterator[None]:
+    """The short interval of `SWITCH_S` while the worker counts, the one of before after it."""
+    with _switch_lock:
+        if not _switching[0]:
+            _switching[1] = sys.getswitchinterval()
+            sys.setswitchinterval(min(SWITCH_S, _switching[1]))
+        _switching[0] += 1
+    try:
+        yield
+    finally:
+        with _switch_lock:
+            _switching[0] -= 1
+            if not _switching[0]:
+                sys.setswitchinterval(_switching[1])
+
+
+def _count(view: HarnessView, config: Any) -> int | None:
+    """The values to fill in of `view` with `config` (None: the view as read), or None when its
+    plan cannot be built (the rules of the harness say why; named, not 0, CHK-07)."""
+    try:
+        return count_values(replace(view, config=config) if config is not None else view)
+    except (OSError, ValueError):
+        return None
+
+
+class _Relay(QObject):
+    done = Signal(int)  # the number of the job that was counted
+
+
+class _Job(QRunnable):
+    """The count of one harness in the worker: it puts `(n, error)` under its number into
+    `results` and says the number through `relay`; the window thread takes it from there."""
+
+    def __init__(
+        self,
+        relay: _Relay,
+        results: dict[int, tuple[int | None, BaseException | None]],
+        number: int,
+        view: HarnessView,
+        config: Any,
+    ) -> None:
+        super().__init__()
+        self.relay, self.results, self.number = relay, results, number
+        self.view, self.config = view, config
+
+    def run(self) -> None:
+        n: int | None = None
+        error: BaseException | None = None
+        try:
+            with _window_first():
+                n = _count(self.view, self.config)
+        except Exception as exc:  # raised again in the window thread, as before the worker
+            error = exc
+        self.results[self.number] = (n, error)
+        try:
+            self.relay.done.emit(self.number)
+        except RuntimeError:  # the System tab was closed meanwhile: nobody waits for it
+            pass
 
 
 class FillCount(QObject):
@@ -55,6 +133,14 @@ class FillCount(QObject):
         self._timer.setSingleShot(True)
         self._timer.setInterval(0)
         self._timer.timeout.connect(self._step)
+        self._pool = QThreadPool(self)
+        self._pool.setMaxThreadCount(1)
+        self._relay = _Relay(self)
+        self._relay.done.connect(self._counted, Qt.ConnectionType.QueuedConnection)
+        # the harness counted in the worker now: (job number, name, view, config key)
+        self._job: tuple[int, str, HarnessView, ConfigKey] | None = None
+        self._jobs = 0  # the number of the last job
+        self._results: dict[int, tuple[int | None, BaseException | None]] = {}
 
     def total(
         self,
@@ -63,7 +149,7 @@ class FillCount(QObject):
         key: ConfigKey,
     ) -> int | None:
         """The values to fill in of `views`, or None while a harness is still to be counted (it
-        is then counted in idle time). `key` changes when the config folder changed."""
+        is then counted in the worker). `key` changes when the config folder changed."""
         if key != self._key:
             self._key, self._configs = key, {}
         self._config_of = config_of
@@ -72,14 +158,14 @@ class FillCount(QObject):
             del self._counts[name]
         self._todo = [(n, v) for n, v in views if not self._current(n, v)]
         if self._todo:
-            if not self._timer.isActive():
+            if self._job is None and not self._timer.isActive():
                 self._timer.start()
             return None
         return sum(self._counts[n][2] or 0 for n, _ in views)
 
     def counted(self, views: Sequence[tuple[str, HarnessView]]) -> int:
-        """How many harnesses of `views` are counted already (the rest is counted in idle
-        time)."""
+        """How many harnesses of `views` are counted already (the rest is counted in the
+        worker)."""
         return sum(1 for n, v in views if self._current(n, v))
 
     def failed(self, views: Sequence[tuple[str, HarnessView]]) -> list[str]:
@@ -89,37 +175,79 @@ class FillCount(QObject):
     def finish(self) -> None:
         """Count every harness that is left now (for a test or a shut-down)."""
         self._timer.stop()
+        self.wait()
+        if self._job is not None:
+            self._take()
         while self._todo:
             self._count_one()
+
+    def wait(self) -> None:
+        """Wait for the harness counted in the worker (its count comes in the window thread)."""
+        self._pool.waitForDone()
 
     def _current(self, name: str, view: HarnessView) -> bool:
         hit = self._counts.get(name)
         return hit is not None and hit[0] is view and hit[1] == self._key
 
-    def _count_one(self) -> None:
-        name, view = self._todo.pop(0)
-        if self._current(name, view):
-            return
+    def _config(self, view: HarnessView) -> Any:
+        """The config of the kind of `view`, read once per kind in the window thread."""
         kind = view.meta.harness.kind
         if kind not in self._configs:
             self._configs[kind] = self._config_of(kind)
-        config = self._configs[kind]
-        n: int | None
-        try:
-            n = count_values(replace(view, config=config) if config is not None else view)
-        except (OSError, ValueError):  # the rules of the harness say why; named, not 0 (CHK-07)
-            n = None
-        self._counts[name] = (view, self._key, n)
+        return self._configs[kind]
+
+    def _next(self) -> tuple[str, HarnessView] | None:
+        """The next harness of the list that is not counted yet."""
+        while self._todo:
+            name, view = self._todo.pop(0)
+            if not self._current(name, view):
+                return name, view
+        return None
+
+    def _count_one(self) -> None:
+        """Count the next harness here, in the window thread (`finish`, the tests)."""
+        hit = self._next()
+        if hit is not None:
+            name, view = hit
+            self._counts[name] = (view, self._key, _count(view, self._config(view)))
 
     def _step(self) -> None:
-        if not self._todo:
+        """Give the next harness to the worker, one at a time."""
+        if self._job is not None:
             return
-        self._count_one()
-        if self._todo:
+        hit = self._next()
+        if hit is None:
+            return
+        name, view = hit
+        self._jobs += 1
+        self._job = (self._jobs, name, view, self._key)
+        self._pool.start(_Job(self._relay, self._results, self._jobs, view, self._config(view)))
+
+    def _counted(self, number: int) -> None:
+        """The worker counted job `number`: keep the count, then the next harness or the head
+        (a job that `finish` took already is not taken again)."""
+        if self._job is not None and self._job[0] == number:
+            self._take()
+            self._go_on()
+
+    def _take(self) -> None:
+        assert self._job is not None
+        number, name, view, key = self._job
+        self._job = None
+        n, error = self._results.pop(number)
+        if error is not None:
+            raise error
+        # kept with the view and config it was made for: a harness read again meanwhile, or a
+        # changed config folder, is counted again (`_current`)
+        self._counts[name] = (view, key, n)
+
+    def _go_on(self) -> None:
+        if any(not self._current(n, v) for n, v in self._todo):
             self._timer.start()
             now = time.monotonic()
             if self._progress is not None and now - self._said >= PROGRESS_EVERY_S:
                 self._said = now
                 self._progress()
         else:
+            self._todo = []
             self._done()

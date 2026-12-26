@@ -902,6 +902,7 @@ def test_the_head_count_and_go_to_of_150_harnesses(
     its 150 harnesses in idle time until the head shows the count; Go to… then lists every
     harness, link, connector, device pin, signal wire and part use, and filters them while a word
     is typed key by key. Before the test that writes into the project."""
+    from PySide6.QtCore import QEventLoop
     from PySide6.QtTest import QTest
 
     from hds.gui.go_to import go_to_matches
@@ -913,15 +914,15 @@ def test_the_head_count_and_go_to_of_150_harnesses(
     assert editor is not None and editor.verification is not None
 
     def settle() -> str:
-        """The head once it shows the count: the window idles (each event round counts one
-        harness and the head says how far it is, PERF-04) until then."""
+        """The head once it shows the count: the window waits for the worker (each harness
+        counted comes back as an event and the head says how far it is, PERF-04) until then."""
         while not re.search(r"\d+ values? to fill in", editor.counts.text()):
-            qapp.processEvents()
+            qapp.processEvents(QEventLoop.ProcessEventsFlag.WaitForMoreEvents)
         return str(editor.counts.text())
 
     head = timed_changes("head count", settle, "until the head shows it")
     assert re.search(r"\d+ values to fill in", head), head
-    # the window answers between two harnesses: one event round counts the biggest one
+    # one job of the worker counts the biggest harness
     biggest = max(editor.views, key=lambda v: len(v[1].wires()))[0]
     view = load_harness(reworked_project / biggest, config_dir=reworked_project / "config")
     n = timed_changes(

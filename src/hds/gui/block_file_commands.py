@@ -44,6 +44,7 @@ from hds.blocks import (
     project_types,
 )
 from hds.files import FileLock, atomic_write, disk_message, write_protected
+from hds.gui import block_editor_head as head
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls, wrapped_tip
 from hds.gui.block_editor_base import ALL, STEM, file_stamp
@@ -102,13 +103,26 @@ class DiagramFileCommands(PortCommands):
             if self.fill_text():  # the count is shown
                 self.counts.setToolTip(self.counts.toolTip() + "\n" + S.SYS_TO_FILL_TIP)
 
+    def _fill_progress(self) -> None:
+        """While the values to fill in are counted, only the head line follows how far the count
+        is (PERF-04): the whole head (`_update_head`) also greys the commands that have nothing to
+        act on, about 0.1 s on a 150-harness project, and the count says how far it is every
+        half second (LAG-03)."""
+        with contextlib.suppress(RuntimeError):  # the head that Qt is taking down
+            parts = head.head_parts(self)
+            self.counts.setText(" · ".join(text for text, _ in parts))
+            self.counts.shorter = head.head_shorter(parts)
+            more = self.counts.accessibleDescription()  # the rest of the tooltip, as it was
+            tip = self.counts.text() + "\n" + more
+            self.counts.setToolTip(tip + ("\n" + S.SYS_TO_FILL_TIP if self.fill_text() else ""))
+
     def fill_total(self) -> int | None:
         """The values to fill in of the harnesses read for the status, or None while some are
         still counted in idle time (the head shows the count when the last one is done)."""
         if self.views_error is not None or not self.views:
             return None
         if getattr(self, "_fill", None) is None:
-            self._fill = FillCount(self._update_head, self, progress=self._update_head)
+            self._fill = FillCount(self._update_head, self, progress=self._fill_progress)
         assert self._fill is not None
         key = tuple(k for k in self._views_key or () if k[0].startswith("config/"))
         return self._fill.total(self.views, self._project_config, key)
