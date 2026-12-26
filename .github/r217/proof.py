@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-APP, SRC = Path(sys.argv[1]), Path(sys.argv[2])
+APP, SRC, PY = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 FLATSAT = SRC / "src" / "hds" / "examples" / "flatsat"
 DOCS = Path.home() / "Documents" / "R217"
 bad: list[str] = []
@@ -120,6 +120,54 @@ def program_folder_case(app: Path, case: str, where: Path, expect_ok: bool) -> N
         files_ok(case, proj, "W101", ())
 
 
+def set_long_paths(on: bool) -> None:
+    import winreg
+
+    k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\FileSystem", 0,
+                       winreg.KEY_SET_VALUE)
+    winreg.SetValueEx(k, "LongPathsEnabled", 0, winreg.REG_DWORD, 1 if on else 0)
+    winreg.CloseKey(k)
+
+
+def long_folder_case(app: Path) -> None:
+    """PATHS-04: long paths on, a harness folder of 262 characters (Windows starts no program there)."""
+    case = "long262-on"
+    set_long_paths(True)
+    try:
+        base = Path.home() / "OneDrive - Firma GmbH" / "Projekte Raumfahrt Prüfstand Kabelbäume Satellit"
+        name = "x" * (262 - len(str(base)) - 1)
+        proj = base / name
+        if proj.exists():
+            shutil.rmtree(proj)
+        proj.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(FLATSAT, proj)
+        say(case, "INFO", f"folder {len(str(proj))} chars")
+        cli = cli_of(app)
+        run(case, "export-one", cli, ["export", "W101.yml", "--force"], proj)
+        files_ok(case, proj, "W101", (".svg", ".png", ".html", ".bom.tsv"))
+        out = run(case, "export-project", cli, ["export", "--project", ".", "--all", "--force"], proj, want=None)
+        if "failed" in out.lower():
+            bad.append(f"{case} export-project says failed")
+            say(case, "FAIL", "export-project names a failure")
+    finally:
+        set_long_paths(False)
+
+
+def start_check_case(py: str, where: Path, case: str, expect: str) -> None:
+    """PATHS-02: the Workbench start check (pip hds) with the dot of `where` first on the PATH."""
+    dot = next(where.rglob("dot.exe"))
+    env = env_only(dot)
+    env["PYTHONIOENCODING"] = "utf-8"
+    code = ("from hds.gui import graphviz_check as g; ok = g.dot_available(10.0); "
+            "print('available', ok); print('text', '' if ok else g.problem_text())")
+    p = subprocess.run([py, "-c", code], env=env, capture_output=True, timeout=120)
+    out = dec(p.stdout + p.stderr).strip()
+    ok = expect in out
+    say(case, "OK" if ok else "FAIL", f"start check :: {out[-500:]}")
+    if not ok:
+        bad.append(f"{case} start check")
+
+
 def main() -> int:
     say("INFO", f"install {APP}; dot short {short(next(APP.rglob('dot.exe')))!r}")
     say("INFO", subprocess.run(["fsutil", "8dot3name", "query", "C:"], capture_output=True, text=True).stdout.strip()[-300:])
@@ -128,11 +176,15 @@ def main() -> int:
     harness_name_case(APP, "name-umlaut", "W101 Stecker Ä", "Prüfstand Kabelbäume")
     program_folder_case(APP, "app-in-noncp", Path(r"C:\Alati Č Ω\HDS"), True)
     program_folder_case(APP, "app-in-umlaut", Path(r"C:\Werkzeuge Prüfstand\HDS"), True)
+    long_folder_case(APP)
+    start_check_case(PY, APP, "start-check-installed", "available True")
     # a disk that keeps no short names: new folders get none (fsutil 8dot3name set C: 1)
     for args in (["set", "C:", "1"], ["set", "1"]):
         say("INFO", subprocess.run(["fsutil", "8dot3name", *args], capture_output=True, text=True).stdout.strip()[-200:])
     try:
         program_folder_case(APP, "app-in-noncp-no-8dot3", Path(r"C:\Bez Ł Ω\HDS"), False)
+        start_check_case(PY, Path(r"C:\Bez Ł Ω\HDS"), "start-check-no-8dot3",
+                         "text Graphviz cannot read the name of its folder")
     finally:
         subprocess.run(["fsutil", "8dot3name", "set", "2"], check=False)
         subprocess.run(["fsutil", "8dot3name", "set", "C:", "0"], check=False)

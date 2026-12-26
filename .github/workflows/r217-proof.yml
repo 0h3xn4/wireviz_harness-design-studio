@@ -60,4 +60,4 @@ jobs:
         run: |
           Remove-Item Env:PYTHONUTF8 -ErrorAction SilentlyContinue
           $env:PYTHONIOENCODING = 'utf-8'
-          & "${{ steps.py.outputs.python-path }}" .github/r217/proof.py "$env:HDS_APP" "$env:GITHUB_WORKSPACE"
+          & "${{ steps.py.outputs.python-path }}" .github/r217/proof.py "$env:HDS_APP" "$env:GITHUB_WORKSPACE" "${{ steps.py.outputs.python-path }}"
