@@ -270,10 +270,15 @@ def install_text(version: str, windows: bool, docs: bool = False) -> str:
     """INSTALL.txt of the portable folder; docs: the folder holds the PDF documents in docs/."""
     if windows:
         how = (
-            "The setup puts bin\\ on the PATH of your user. From the .zip: unpack it, then\n"
-            "start harness-design-studio-gui.exe, or add its bin\\ folder to the PATH.\n"
+            "The setup puts bin\\ on the PATH: of your user, or of the computer for an install\n"
+            "for all users. From the .zip: unpack it, then start harness-design-studio-gui.exe,\n"
+            "or add its bin\\ folder to the PATH.\n"
             "Commands (bin\\): harness-design-studio, harness-design-studio-gui, hds, hds-gui,\n"
             "wireviz.\n"
+            "\nTo update: save your work and close the Workbench, then run the new setup in the\n"
+            "same way as the first one (for you only, or for all users). The setup stops when\n"
+            "the program is installed in the other way, and changes nothing. The settings, team\n"
+            "standards and copies of unsaved work stay.\n"
         )
     else:
         how = (
@@ -282,6 +287,10 @@ def install_text(version: str, windows: bool, docs: bool = False) -> str:
             "commands in ~/.local/bin, a menu entry and the logo): ./install.sh. To remove it\n"
             "again, with the settings of the Workbench: ./uninstall.sh. Or install the .deb:\n"
             "sudo apt install ./<file>.deb.\n"
+            "\nTo update: install the new version in the same way (./install.sh of the new\n"
+            "folder, or the new .deb). Before you change from ./install.sh to the .deb, type\n"
+            "~/.local/opt/harness-design-studio/uninstall.sh: else its commands in ~/.local/bin\n"
+            "and its menu entry stay first, and you keep starting the old version.\n"
         )
     if docs and windows:
         how += (
@@ -337,6 +346,12 @@ sed "s|^Exec=.*|Exec=$dest/{freeze.GUI} %f|" "$dest/share/{DEB_PACKAGE}.desktop"
 cp "$dest/share/{DEB_PACKAGE}.svg" "$share/icons/hicolor/scalable/apps/{DEB_PACKAGE}.svg"
 echo "Installed in $dest. The commands are in $bindir (add it to the PATH if needed)."
 if [ -d "$dest/{DOCS_DIR}" ]; then echo "The documentation (PDF) is in $dest/{DOCS_DIR}."; fi
+# INST-04: two installs side by side: this one comes first (~/.local/bin, the user's menu entry)
+if [ -e "/usr/bin/{DIST_NAME}" ] || [ -d "{INSTALL_DIR_LINUX}" ]; then
+  echo "Note: the .deb of {APP_NAME} is installed too ({INSTALL_DIR_LINUX})." >&2
+  echo "The commands and the menu entry of this install come first for your user." >&2
+  echo "To use the .deb only, type $dest/uninstall.sh" >&2
+fi
 """
 
 #: The settings of the Workbench (QSettings, INI format, user scope): the folder and the file
@@ -661,11 +676,15 @@ def build_deb(root: Path, out: Path) -> Path | None:
 
 
 # ---- 3. Windows installer ------------------------------------------------------------------------
-# [Code] of the installer: it puts bin\ on the PATH of this user (HKCU\Environment) so that
-# `harness-design-studio` is found in a new terminal, and takes it off again on uninstall, as the
-# 5.3.0 installer did with its folders. An update of 5.3.0 also takes off the two folders that
-# 5.3.0 put there. This code edits the registry value only: it starts no program and downloads
-# nothing (check_iss refuses Exec, ShellExec and downloads). The helpers are those of 5.3.0.
+# [Code] of the installer: it puts bin\ on the PATH so that `harness-design-studio` is found in a
+# new terminal, and takes it off again on uninstall, as the 5.3.0 installer did with its folders:
+# the PATH of this user (HKCU\Environment) for an install for this user, the PATH of the computer
+# for an install for all users (INST-05: every account finds the commands). An update of 5.3.0
+# also takes off the two folders that 5.3.0 put there. Before anything is changed, the setup
+# stops when this program is installed in the other install mode (INST-01): it never changes or
+# removes that install, it names it. This code reads and edits registry values only: it starts
+# no program and downloads nothing (check_iss refuses Exec, ShellExec and downloads). The PATH
+# helpers are those of 5.3.0.
 ISS_CODE = (
     "// PATH of this user: add {app}\\bin; take off the folders of 5.3.0\n"
     + """function SamePath(const A, B: string): Boolean;
@@ -750,22 +769,110 @@ begin
   if RegQueryStringValue(HKCU, 'Environment', 'Path', Paths) and HasPathEntry(Paths, Entry) then
     RegWriteExpandStringValue(HKCU, 'Environment', 'Path', WithoutPathEntry(Paths, Entry));
 end;
+
+// INST-05: an install for all users puts bin\\ on the PATH of the computer, for every account.
+// A PATH that could not be read is never written: it holds the folders of Windows.
+const
+  MachineEnvironment = 'SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment';
+
+procedure AddToMachinePath(const Entry: string);
+var
+  Paths: string;
+begin
+  if not RegQueryStringValue(HKLM, MachineEnvironment, 'Path', Paths) then
+    Exit;
+  if (Paths = '') or HasPathEntry(Paths, Entry) then
+    Exit;
+  if Copy(Paths, Length(Paths), 1) <> ';' then
+    Paths := Paths + ';';
+  RegWriteExpandStringValue(HKLM, MachineEnvironment, 'Path', Paths + Entry);
+end;
+
+procedure RemoveFromMachinePath(const Entry: string);
+var
+  Paths: string;
+begin
+  if RegQueryStringValue(HKLM, MachineEnvironment, 'Path', Paths) and HasPathEntry(Paths, Entry)
+  then
+    RegWriteExpandStringValue(HKLM, MachineEnvironment, 'Path', WithoutPathEntry(Paths, Entry));
+end;
 """
     + """
 // AUD-71: the [InstallDelete] entries run only over an earlier install of this program: the
 // uninstall entry of this AppId names the folder, or the folder holds the program (5.3.0 and 6.x)
-function PreviousInstallLocation(): string;
-var
-  Key: string;
+function UninstallKey(): string;
 begin
-  Key := 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\"""
+  Result := 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\"""
     + "{"
     + APP_ID.upper()
     + "}"
     + """_is1';
+end;
+
+function PreviousInstallLocation(): string;
+var
+  Key: string;
+begin
+  Key := UninstallKey();
   if not RegQueryStringValue(HKCU, Key, 'InstallLocation', Result) then
     if not RegQueryStringValue(HKLM, Key, 'InstallLocation', Result) then
       Result := '';
+end;
+
+// INST-01: an install of this program in the other install mode would stay beside the new one,
+// first on the PATH and with a second, equal Start menu entry. The setup does not change or
+// remove it: it stops on the Preparing to Install page (exit code 7 for a silent setup, the text
+// in the log) before it closes a program or copies a file, and says what to do. An install for
+// all users looks at the installs for one user of every account that is signed in (HKU).
+function InstallText(const Root: Integer; const Key, Mode: string): string;
+var
+  Folder, Version: string;
+begin
+  Result := '';
+  if not RegQueryStringValue(Root, Key, 'InstallLocation', Folder) then
+    Exit;
+  if not RegQueryStringValue(Root, Key, 'DisplayVersion', Version) then
+    Version := '(version not known)';
+  Result := '"""
+    + APP_NAME
+    + """ ' + Version + ' is installed ' + Mode + ' in '
+    + RemoveBackslash(Folder) + '.';
+end;
+
+function OtherInstall(): string;
+var
+  Users: TArrayOfString;
+  I: Integer;
+begin
+  Result := '';
+  if IsAdminInstallMode() then
+  begin
+    if GetSubkeyNames(HKU, '', Users) then
+      for I := 0 to GetArrayLength(Users) - 1 do
+        if (Result = '') and (Pos('_Classes', Users[I]) = 0) then
+          Result := InstallText(HKU, Users[I] + '\\' + UninstallKey(), 'for one user');
+    if Result <> '' then
+      Result := Result + ' This setup installs for all users. Two installs side by side would'
+        + ' keep the old one first on the PATH and in the Start menu. Setup changed nothing.'
+        + ' Remove the install for one user first (signed in as that user, in Settings > Apps),'
+        + ' then run this setup again.';
+  end
+  else
+  begin
+    Result := InstallText(HKLM, UninstallKey(), 'for all users');
+    if Result <> '' then
+      Result := Result + ' This setup installs for you only. Two installs side by side would'
+        + ' show two equal entries in the Start menu. Setup changed nothing. Run this setup'
+        + ' for all users (as an administrator) to update that install, or ask your'
+        + ' administrator to remove it first.';
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): string;
+begin
+  Result := OtherInstall();
+  if Result <> '' then
+    Log('Stopped: ' + Result);
 end;
 
 // The answer is taken once, before any file is copied (the [UninstallDelete] check runs later,
@@ -800,14 +907,25 @@ begin
   begin
     RemoveFromUserPath(ExpandConstant('{app}\\cli'));
     RemoveFromUserPath(ExpandConstant('{app}'));
-    AddToUserPath(ExpandConstant('{app}\\bin'));
+    if IsAdminInstallMode() then
+    begin
+      // 6.37.0 and earlier put it on the PATH of the installing user only (INST-05)
+      RemoveFromUserPath(ExpandConstant('{app}\\bin'));
+      AddToMachinePath(ExpandConstant('{app}\\bin'));
+    end
+    else
+      AddToUserPath(ExpandConstant('{app}\\bin'));
   end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
+  begin
     RemoveFromUserPath(ExpandConstant('{app}\\bin'));
+    if IsAdminInstallMode() then
+      RemoveFromMachinePath(ExpandConstant('{app}\\bin'));
+  end;
 end;
 """
 )
@@ -851,6 +969,8 @@ def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str
         f"UninstallDisplayIcon={gui}\n"
         f"SetupIconFile={ROOT / 'src' / APP_ICON_ICO}\n"
         "ChangesEnvironment=yes\n"
+        "; the Workbench registers no restart: the Preparing page must not promise one (INST-06)\n"
+        "RestartApplications=no\n"
         "\n[Files]\n"
         f'Source: "{stage}\\*"; DestDir: "{{app}}"; '
         "Flags: ignoreversion recursesubdirs createallsubdirs\n"
