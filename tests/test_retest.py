@@ -102,11 +102,14 @@ def test_an_isolation_test_changes_with_the_pins_of_its_net_or_of_the_other_nets
     assert all(r.expected == "isolation" for r in found.of("changed"))
 
 
-def test_a_signal_change_changes_the_tests_of_its_net_only(folder: Path) -> None:
+def test_a_signal_change_renames_the_tests_of_its_net_only(folder: Path) -> None:
+    """Only the signal name changed: the same pins, so the tests of its net are renamed, not to
+    repeat (CHKG-03)."""
     _change(folder, THREE.replace("SIG,", "DATA,"))  # the label of J1 pin 3 only
     found = read_retest(load_harness(folder / "W001.yml"), folder / "W001.ods")
-    assert found.counts_text() == "0 new, 2 changed, 0 gone, 4 unchanged tests"
-    assert {r.why for r in found.of("changed")} == {"signal SIG to DATA"}
+    assert found.counts_text() == "0 new, 0 changed, 2 renamed, 0 gone, 4 unchanged tests"
+    assert {r.why for r in found.of("renamed")} == {"signal SIG to DATA"}
+    assert found.to_repeat == 0
 
 
 def test_the_same_pins_through_another_wire_is_a_changed_continuity_test(folder: Path) -> None:
@@ -210,7 +213,7 @@ def test_the_status_counts_the_tests_to_repeat(folder: Path) -> None:
     _change(folder, MOVED)
     view = load_harness(folder / "W001.yml")
     got = plan_results(view, folder)
-    assert got.state == CHANGED and got.retest == (1, 3, 1)
+    assert got.state == CHANGED and got.retest == (1, 3, 1, 0)
     assert got.text() == (
         "plan changed since export: 1 new, 3 changed, 1 gone tests; see the retest list"
     )

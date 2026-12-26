@@ -12,14 +12,18 @@ commit), through the local `git show` of `hds.git_show` (the same path as `diff 
   removed, renamed or changed. A harness is the same when it has the same file name. A harness
   that went away and a new one are one *renamed* harness when they hold mostly the same objects
   (at least half of the objects of `hds.diff` of both are the same, places on the canvas not
-  counted) and neither has another such twin: nothing is guessed (rule 5). Each changed or
+  counted) and neither has another such twin: nothing is guessed (rule 5). A removed and an
+  added harness that hold less in common but are each other's closest match stay removed and
+  added, and both are named as *possibly renamed* with their share (CHKG-08). Each changed or
   renamed harness carries the diff of the `diff` command (`hds.diff`): its connectors, pins,
-  cables, wires, connections, mates and sidecar records;
+  cables, wires, connections, mates and sidecar records. A harness that cannot be read at the
+  revision or now is one row that says why, and the others are still listed (CHKG-09);
 - **the block diagram** (`system.blocks.yaml`) changes of `hds.block_changes`: blocks,
   subsystems, interfaces and their renames;
 - **the change register rows added** since the revision (sidecar `changes`, roadmap R110), which
   a change board checks against the changes, and **the harnesses changed without a new change
-  register row** (a change of places on the canvas only, or of the register only, needs none).
+  register row** (a change of places on the canvas only, or of the register only, needs none),
+  with the removed harnesses and the added ones that are possibly renamed (CHKG-08).
 
 Everything here reads; nothing is written next to the harnesses, no baseline is kept and nothing
 is signed off (rule 7). Git is only asked for the files of the revision (rule 6)."""
@@ -52,7 +56,9 @@ FORMAT = "hds-project-diff"  # the `format` of the JSON (version 1)
 VERSION = 1
 SUFFIXES = (".ods", ".csv", ".txt")
 ADDED, REMOVED, RENAMED, CHANGED = "added", "removed", "renamed", "changed"
+UNREADABLE = "cannot be read"  # at the revision or now: named, the others listed (CHKG-09)
 HARNESS_CHANGES = (ADDED, REMOVED, RENAMED, CHANGED)  # in the order of the output
+_ORDER = (*HARNESS_CHANGES, UNREADABLE)
 SAME_SHARE = 0.5  # a renamed harness: at least this share of the objects of both is the same
 _NOT_COMPARED_FOR_RENAME = frozenset({"layout"})  # places on the canvas tell nothing of a rename
 
@@ -64,8 +70,9 @@ HARNESS_COLUMNS = (
     "Objects removed",
     "Objects changed",
     "Change register rows added",
+    "Note",
 )
-HARNESS_WIDTHS: tuple[float, ...] = (40.0, 22.0, 40.0, 26.0, 26.0, 26.0, 60.0)  # mm
+HARNESS_WIDTHS: tuple[float, ...] = (40.0, 22.0, 40.0, 26.0, 26.0, 26.0, 60.0, 90.0)  # mm
 DETAIL_COLUMNS = ("Harness", "Change", "Kind", "ID", "Field", "Before", "After")
 DETAIL_WIDTHS: tuple[float, ...] = (34.0, 20.0, 30.0, 40.0, 34.0, 60.0, 60.0)
 REGISTER_COLUMNS = ("Harness", "Version", "Date", "By", "Text", "Revision", "Sheets")
@@ -84,24 +91,50 @@ class ProjectDiffError(ValueError):
 
 @dataclass(frozen=True)
 class HarnessChange:
-    """One harness that is new, removed, renamed or changed. `name` is the file name now (the
-    file name at the revision for a removed one); `was` the file name at the revision of a
-    renamed one. `diff` is the diff of the `diff` command (every object as added for a new
-    harness, as removed for a removed one); `register` the change register rows added."""
+    """One harness that is new, removed, renamed, changed or cannot be read. `name` is the file
+    name now (the file name at the revision for a removed one); `was` the file name at the
+    revision of a renamed one. `diff` is the diff of the `diff` command (every object as added
+    for a new harness, as removed for a removed one; empty for one that cannot be read);
+    `register` the change register rows added. `maybe` names the closest removed harness of an
+    added one, or the closest added harness of a removed one, when the two are possibly one
+    renamed harness (CHKG-08): `share` is the share of their objects that are the same and
+    `maybe_diff` the diff between them. `note` says why a harness cannot be read."""
 
     change: str
     name: str
     diff: HarnessDiff
     was: str = ""
     register: tuple[Change, ...] = ()
+    maybe: str = ""
+    share: float = 0.0
+    maybe_diff: HarnessDiff | None = None
+    note: str = ""
 
     @property
     def needs_register_row(self) -> bool:
         """A changed or renamed harness with a change other than places on the canvas or the
-        register itself, and no change register row added."""
-        if self.change not in (CHANGED, RENAMED) or self.register:
+        register itself, and no change register row added; a removed harness (its register went
+        with it); an added harness that is possibly a renamed one, without a register row
+        (CHKG-08). An added harness with no counterpart is never flagged."""
+        if self.register:
+            return False
+        if self.change == REMOVED:
+            return True
+        if self.change == ADDED:
+            return bool(self.maybe)
+        if self.change not in (CHANGED, RENAMED):
             return False
         return any(c.kind not in NOT_SUGGESTED for c in self.diff.changes)
+
+    def maybe_text(self) -> str:
+        """`possibly W207.yml renamed, 40 % the same` (an added harness) or `possibly renamed
+        to W209.yml, 40 % the same` (a removed one); empty when there is no counterpart."""
+        if not self.maybe:
+            return ""
+        share = f"{round(self.share * 100)} % the same"
+        if self.change == ADDED:
+            return f"possibly {self.maybe} renamed, {share}"
+        return f"possibly renamed to {self.maybe}, {share}"
 
     def head(self) -> str:
         n = self.diff.counts()
@@ -111,7 +144,22 @@ class HarnessChange:
             return f"{RENAMED}: {self.was} -> {self.name}{more}"
         if self.change == CHANGED:
             return f"{CHANGED}: {self.name}: {counts}"
+        if self.change == UNREADABLE:
+            return f"{UNREADABLE}: {self.name}: {self.note}"
+        if self.maybe:
+            return f"{self.change}: {self.name} ({self.maybe_text()})"
         return f"{self.change}: {self.name}"
+
+    def register_name(self) -> str:
+        """The harness in the line of those without a register row: `W207.yml (removed)`."""
+        if self.change == REMOVED:
+            return f"{self.name} (removed)"
+        if self.change == ADDED:
+            return f"{self.name} (new, possibly {self.maybe} renamed)"
+        return self.name
+
+    def cell_note(self) -> str:
+        return self.note or self.maybe_text()
 
     def cells(self) -> tuple[str, ...]:
         n = self.diff.counts()
@@ -124,6 +172,7 @@ class HarnessChange:
             str(n["removed"]),
             str(n["changed"]),
             rows,
+            self.cell_note(),
         )
 
     def details(self) -> list[tuple[str, ...]]:
@@ -143,6 +192,10 @@ class HarnessChange:
             [c.to_dict() for c in self.diff.changes] if self.change in (CHANGED, RENAMED) else []
         )
         data["register"] = [_register_dict(c) for c in self.register]
+        data["possibly"] = (
+            {"name": self.maybe, "share": round(self.share, 3)} if self.maybe else None
+        )
+        data["note"] = self.note or None
         return data
 
 
@@ -156,10 +209,19 @@ class ProjectDiff:
     unchanged: tuple[str, ...]
     blocks: BlockChanges | None  # None: no block diagram now nor at the revision
     notes: tuple[str, ...] = field(default=())
+    blocks_error: str = ""  # why the block diagram cannot be read (CHKG-09)
 
     @property
     def changed(self) -> bool:
-        return bool(self.harnesses) or (self.blocks is not None and self.blocks.changed)
+        """True when anything changed, or a harness or the block diagram cannot be read (then
+        it is not known that nothing changed)."""
+        blocks = self.blocks is not None and self.blocks.changed
+        return bool(self.harnesses) or blocks or bool(self.blocks_error)
+
+    @property
+    def complete(self) -> bool:
+        """True when every harness and the block diagram could be read on both sides."""
+        return not self.of(UNREADABLE) and not self.blocks_error
 
     def of(self, change: str) -> tuple[HarnessChange, ...]:
         return tuple(h for h in self.harnesses if h.change == change)
@@ -171,7 +233,13 @@ class ProjectDiff:
 
     @property
     def without_register_row(self) -> tuple[str, ...]:
-        return tuple(h.name for h in self.harnesses if h.needs_register_row)
+        """The harnesses that a change board should see and that hold no new register row: the
+        changed and renamed ones, then the removed ones and the added ones that are possibly
+        renamed (CHKG-08)."""
+        return tuple(h.name for h in self._flagged())
+
+    def _flagged(self) -> list[HarnessChange]:
+        return [h for h in self.harnesses if h.needs_register_row]
 
     @property
     def title_line(self) -> str:
@@ -179,7 +247,10 @@ class ProjectDiff:
 
     def counts_text(self) -> str:
         counts = ", ".join(f"{len(self.of(c))} {c}" for c in HARNESS_CHANGES)
-        return f"{counts}, {len(self.unchanged)} unchanged"
+        text = f"{counts}, {len(self.unchanged)} unchanged"
+        if bad := len(self.of(UNREADABLE)):
+            text += f", {bad} cannot be read"
+        return text
 
     def summary(self) -> list[str]:
         """The short form: the harness counts, the block diagram counts, the register lines."""
@@ -190,6 +261,8 @@ class ProjectDiff:
         return lines
 
     def _blocks_line(self) -> str:
+        if self.blocks_error:
+            return f"Block diagram: cannot be read: {self.blocks_error}"
         if self.blocks is None:
             return f"Block diagram: there is no {FILE_NAME} in the folder, now or then."
         if not self.blocks.changed:
@@ -203,10 +276,17 @@ class ProjectDiff:
         rows = self.register
         lines = [f"Change register rows added since {self.rev}: {len(rows)}"]
         lines += [f"  {name}  {_register_line(c)}" for name, c in rows]
-        missing = self.without_register_row
-        if missing:
+        flagged = self._flagged()
+        changed = [h.name for h in flagged if h.change in (CHANGED, RENAMED)]
+        other = [h.register_name() for h in flagged if h.change not in (CHANGED, RENAMED)]
+        if changed:
             lines.append(
-                f"Changed without a new change register row: {', '.join(missing)} "
+                f"Changed without a new change register row: {', '.join(changed)} "
+                "(check that the change board saw them)"
+            )
+        if other:
+            lines.append(
+                f"Removed or new without a change register row: {', '.join(other)} "
                 "(check that the change board saw them)"
             )
         return lines
@@ -221,6 +301,10 @@ class ProjectDiff:
             if h.change in (CHANGED, RENAMED):
                 detail = h.diff.to_text().splitlines()[2:]  # past the head and the counts
                 lines += [f"    {line}" if line else "" for line in detail]
+            elif h.change == ADDED and h.maybe_diff is not None:
+                lines.append(f"    if {h.maybe} was renamed to {h.name}, this changed:")
+                detail = h.maybe_diff.to_text().splitlines()[2:]
+                lines += [f"      {line}" if line else "" for line in detail]
         lines.append(self._blocks_line())
         if self.blocks is not None and self.blocks.changed:
             lines += [f"  {line}" for line in self.blocks.text().splitlines()[2:]]
@@ -234,6 +318,8 @@ class ProjectDiff:
                 "note": self.blocks.note,
                 "changes": [_item_dict(c) for c in self.blocks.items],
             }
+        elif self.blocks_error:
+            blocks = {"note": f"cannot be read: {self.blocks_error}", "changes": []}
         return {
             "format": FORMAT,
             "version": VERSION,
@@ -241,6 +327,7 @@ class ProjectDiff:
             "rev": self.rev,
             "changed": self.changed,
             "notes": list(self.notes),
+            "complete": self.complete,
             "harnesses": [h.to_dict() for h in self.harnesses],
             "unchanged": list(self.unchanged),
             "block_diagram": blocks,
@@ -260,7 +347,7 @@ class ProjectDiff:
         """The `.ods` bytes: the sheets *Harnesses*, *Harness changes*, *Block diagram changes*
         and *Change register*. The same changes always give the same bytes."""
         harness_rows = [h.cells() for h in self.harnesses]
-        harness_rows += [(name, "unchanged", "", "0", "0", "0", "") for name in self.unchanged]
+        harness_rows += [(name, "unchanged", "", "0", "0", "0", "", "") for name in self.unchanged]
         details = [r for h in self.harnesses for r in h.details()]
         register = [(name, *_register_cells(c)) for name, c in self.register]
         sheets = (
@@ -280,7 +367,8 @@ class ProjectDiff:
         w = csv.writer(buf, lineterminator="\n")
         w.writerow(CSV_COLUMNS)
         for h in self.harnesses:
-            w.writerow(("harness", h.name, h.change, "", h.was, "", "", ""))
+            note = h.cell_note()
+            w.writerow(("harness", h.name, h.change, "", h.was, "note" if note else "", "", note))
             w.writerows(("harness change", *r) for r in h.details())
         for change, kind, name, about, what, before, after in self._block_rows():
             w.writerow(("block diagram", "", change, kind, name or about, what, before, after))
@@ -334,6 +422,29 @@ def _same_share(a: set[str], b: set[str]) -> float:
     return len(a & b) / len(union) if union else 0.0
 
 
+def _maybe_renames(old: dict[str, Flat], new: dict[str, Flat]) -> dict[str, tuple[str, float]]:
+    """The removed harnesses `old` and the added ones `new` that are not renamed but are each
+    other's closest match (some objects the same, and no other harness as close on either
+    side): new name -> (old name, share). Named as *possibly renamed*, never taken as renamed
+    (CHKG-08)."""
+    words = {("old", n): _objects(f) for n, f in old.items()}
+    words |= {("new", n): _objects(f) for n, f in new.items()}
+    share = {(o, n): _same_share(words[("old", o)], words[("new", n)]) for o in old for n in new}
+
+    def best(pairs: list[tuple[tuple[str, str], float]]) -> tuple[str, str] | None:
+        top = max((s for _, s in pairs), default=0.0)
+        hits = [p for p, s in pairs if s == top]
+        return hits[0] if top > 0 and len(hits) == 1 else None
+
+    out: dict[str, tuple[str, float]] = {}
+    for (o, n), s in share.items():
+        if best([(p, v) for p, v in share.items() if p[0] == o]) == (o, n) and best(
+            [(p, v) for p, v in share.items() if p[1] == n]
+        ) == (o, n):
+            out[n] = (o, s)
+    return out
+
+
 def _renames(old: dict[str, Flat], new: dict[str, Flat]) -> dict[str, str]:
     """The harnesses that went away (`old`) paired with new ones (`new`), new name -> old name:
     a pair holds at least `SAME_SHARE` of the same objects, and neither has another such twin."""
@@ -358,25 +469,47 @@ def _added_rows(old: HarnessView | None, new: HarnessView) -> tuple[Change, ...]
 
 
 # ---- reading ------------------------------------------------------------------------------------
-def _now_views(folder: Path) -> dict[str, HarnessView]:
+def _now_views(folder: Path, bad: dict[str, str]) -> dict[str, HarnessView]:
+    """The harnesses of the folder now; one that cannot be read goes into `bad` with why."""
     out: dict[str, HarnessView] = {}
     for path in sorted((p for p in folder.glob("*.yml") if p.is_file()), key=lambda p: p.name):
         try:
             out[path.name] = snapshot(load_harness(path))
         except (OSError, ValueError) as exc:
-            raise ProjectDiffError(
-                f"{path.name}: {exc} No changes were listed: fix or move the file."
-            ) from exc
+            bad[path.name] = _why(str(exc), path.name)
     return out
 
 
-def _blocks(folder: Path, rev: str) -> BlockChanges | None:
+def _why(text: str, name: str, rev: str = "") -> str:
+    """The reason of a read error, without the file name (and revision) it starts with."""
+    text = " ".join(text.split())
+    heads = [f"{name}: ", f"./{name}: "]
+    heads = [f"{rev}:{h}" for h in heads] + heads if rev else heads
+    for head in heads:
+        if text.startswith(head):
+            return text[len(head) :]
+    return text
+
+
+def _blocks(folder: Path, rev: str) -> tuple[BlockChanges | None, str]:
+    """The block diagram changes, or why the block diagram cannot be read (CHKG-09)."""
     try:
-        return read_block_changes(folder, rev)
+        return read_block_changes(folder, rev), ""
     except BlockChangesError:  # no block diagram now nor then: nothing to list
-        return None
+        return None, ""
     except BlocksError as exc:
-        raise ProjectDiffError(f"{exc} No changes were listed.") from exc
+        return None, " ".join(str(exc).split())
+
+
+def _unreadable(rev: str, then: dict[str, str], now: dict[str, str]) -> list[HarnessChange]:
+    """One row for each harness that cannot be read at the revision or now (CHKG-09)."""
+    out = []
+    for name in sorted(then.keys() | now.keys(), key=natural_key):
+        why = [f"at {rev}: {then[name]}"] if name in then else []
+        why += [f"now: {now[name]}"] if name in now else []
+        empty = compare({}, {}, f"{rev}:{name}", name)
+        out.append(HarnessChange(UNREADABLE, name, empty, note="; ".join(why)))
+    return out
 
 
 def compare_views(
@@ -386,21 +519,38 @@ def compare_views(
     new: dict[str, HarnessView],
     blocks: BlockChanges | None = None,
     notes: Sequence[str] = (),
+    unreadable: Sequence[HarnessChange] = (),
+    blocks_error: str = "",
 ) -> ProjectDiff:
     """The changes from the harnesses `old` (the folder at `rev`, by file name) to `new` (the
-    folder now), with the block diagram changes `blocks`."""
+    folder now), with the block diagram changes `blocks`. `unreadable`: the rows of the
+    harnesses that cannot be read on one side; they are left out of `old` and `new`."""
+    skip = {h.name for h in unreadable}
+    old = {n: v for n, v in old.items() if n not in skip}
+    new = {n: v for n, v in new.items() if n not in skip}
     flat_old = {n: flatten(v) for n, v in old.items()}
     flat_new = {n: flatten(v) for n, v in new.items()}
     gone = {n: f for n, f in flat_old.items() if n not in flat_new}
     came = {n: f for n, f in flat_new.items() if n not in flat_old}
     renamed = _renames(gone, came)
+    maybe = _maybe_renames(
+        {n: f for n, f in gone.items() if n not in renamed.values()},
+        {n: f for n, f in came.items() if n not in renamed},
+    )
+    maybe_now = {o: (n, s) for n, (o, s) in maybe.items()}
     found: list[HarnessChange] = []
     unchanged: list[str] = []
     for name in sorted(flat_new, key=natural_key):
         before = name if name in flat_old else renamed.get(name)
         if before is None:
             diff = compare({}, flat_new[name], f"{rev}:-", name)
-            found.append(HarnessChange(ADDED, name, diff, register=_added_rows(None, new[name])))
+            rows = _added_rows(None, new[name])
+            if name in maybe:
+                was, share = maybe[name]
+                between = compare(flat_old[was], flat_new[name], f"{rev}:{was}", name)
+                found.append(HarnessChange(ADDED, name, diff, "", rows, was, share, between))
+            else:
+                found.append(HarnessChange(ADDED, name, diff, register=rows))
             continue
         diff = compare(flat_old[before], flat_new[name], f"{rev}:{before}", name)
         rows = _added_rows(old[before], new[name])
@@ -413,15 +563,20 @@ def compare_views(
     for name in sorted(gone, key=natural_key):
         if name not in renamed.values():
             diff = compare(flat_old[name], {}, f"{rev}:{name}", "-")
-            found.append(HarnessChange(REMOVED, name, diff))
-    found.sort(key=lambda h: HARNESS_CHANGES.index(h.change))  # stable: by name in each
-    return ProjectDiff(Path(folder), rev, tuple(found), tuple(unchanged), blocks, tuple(notes))
+            now_name, share = maybe_now.get(name, ("", 0.0))
+            found.append(HarnessChange(REMOVED, name, diff, maybe=now_name, share=share))
+    found += unreadable
+    found.sort(key=lambda h: _ORDER.index(h.change))  # stable: by name in each
+    return ProjectDiff(
+        Path(folder), rev, tuple(found), tuple(unchanged), blocks, tuple(notes), blocks_error
+    )
 
 
 def read_project_diff(folder: str | Path, rev: str) -> ProjectDiff:
     """The changes of the project in `folder` since Git revision `rev` (see the module). Reads
-    only. `ProjectDiffError` when the folder is missing or in no Git repository, holds nothing to
-    compare, or a side cannot be read; `GitError` (from `hds.git_show`) when Git cannot give the
+    only. A harness or the block diagram that cannot be read on one side is named, and the rest
+    is listed (CHKG-09). `ProjectDiffError` when the folder is missing or in no Git repository,
+    or holds nothing to compare; `GitError` (from `hds.git_show`) when Git cannot give the
     revision."""
     root = Path(folder)
     if not root.is_dir():
@@ -431,20 +586,24 @@ def read_project_diff(folder: str | Path, rev: str) -> ProjectDiff:
             f"The folder {root} is not in a Git repository (or Git is not installed), so there "
             "is no revision to compare with."
         )
-    new = _now_views(root)
+    bad_now: dict[str, str] = {}
+    bad_then: dict[str, str] = {}
+    new = _now_views(root, bad_now)
     try:
-        old = dict(revision_views(root, rev))
+        old = dict(revision_views(root, rev, bad_then))
     except ProjectError as exc:
         raise ProjectDiffError(str(exc)) from exc
-    blocks = _blocks(root, rev)
-    if not new and not old and blocks is None:
+    blocks, blocks_error = _blocks(root, rev)
+    bad_then = {n: _why(why, n, rev) for n, why in bad_then.items()}
+    unreadable = _unreadable(rev, bad_then, bad_now)
+    if not new and not old and blocks is None and not unreadable and not blocks_error:
         raise ProjectDiffError(
             f"There is no harness (.yml) and no {FILE_NAME} in {root}, neither now nor at {rev}."
         )
     notes = []
-    if not old:
+    if not old and not bad_then:
         notes.append(f"{rev} has no .yml file in this folder: every harness is added.")
-    return compare_views(root, rev, old, new, blocks, notes)
+    return compare_views(root, rev, old, new, blocks, notes, unreadable, blocks_error)
 
 
 def write_project_diff(result: ProjectDiff, path: str | Path) -> Path:
@@ -479,6 +638,7 @@ __all__ = [
     "REMOVED",
     "RENAMED",
     "SHEETS",
+    "UNREADABLE",
     "HarnessChange",
     "ProjectDiff",
     "ProjectDiffError",
