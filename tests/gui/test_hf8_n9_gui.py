@@ -163,7 +163,9 @@ def test_the_diagram_menu_holds_straighten_and_the_port_entries(small: Path, qtb
     window.fill_menu(menu)
     links = window.link_menu
     assert links.menuAction() in menu.actions()
-    assert _texts(links) == [A[k][0] for k in ("straighten", "redundant_pair", "unpair")]
+    assert _texts(links) == [
+        A[k][0] for k in ("link_pins", "straighten", "redundant_pair", "unpair")
+    ]  # Pins of link… (R202)
     ports = window.port_menu
     assert ports.menuAction() in menu.actions()
     assert _texts(ports) == [

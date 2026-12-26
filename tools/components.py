@@ -785,6 +785,10 @@ IO: dict[str, tuple[str, str]] = {
         "The pins of a device (`hds.device_pins`), read again when it shows",
         "Pins of OBC…: a filtered list; Enter opens the harness with the wire selected",
     ),
+    "hds.gui.link_pins_window": (
+        "The pins of a link (`hds.link_pins`), read again when it shows",
+        "Pins of IF-5…: per model, a filtered list; Enter opens the harness with the wire selected",
+    ),
     "hds.gui.device_window": (
         "A connector library folder, `config/library.json`, a device table (CSV, `.ods`), a KiCad "
         "netlist, the document",

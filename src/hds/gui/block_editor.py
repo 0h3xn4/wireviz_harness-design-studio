@@ -154,6 +154,8 @@ class BlockEditor(EditorActions):
         self._free = FreePinsCache()  # the free pins of the box connectors (R154)
         self._pins = ProjectPinsCache()  # the pins of every device (R155)
         self.pins_window = None  # Pins of OBC… (R155): made the first time
+        self.link_window = None  # Pins of IF-5… (R202): made the first time
+        self._link_read = None
         self.highlight = None  # Highlight (R57): a view only, never saved
         self.lit_items = None
         self.changes_base = None  # Changed since… (R73): (revision, the diagram as it was then)
@@ -297,7 +299,8 @@ class BlockEditor(EditorActions):
         ]
         self.canvas.port_actions = [self.actions_[k] for k in ("edit_port", "remove_port")]
         self.canvas.link_actions = [
-            self.actions_[k] for k in ("add_bend", "straighten", "redundant_pair", "unpair")
+            self.actions_[k]
+            for k in ("link_pins", "add_bend", "straighten", "redundant_pair", "unpair")
         ]
         self.canvas.bend_actions = [self.actions_[k] for k in ("remove_bend", "straighten")]
         self.canvas.port_edit_requested.connect(lambda b, c: self.edit_port(b, c))
