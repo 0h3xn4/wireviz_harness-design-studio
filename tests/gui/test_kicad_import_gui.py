@@ -125,7 +125,9 @@ def test_an_ods_table_goes_to_import_device(
     ods.write_bytes(write_ods(Workbook("Device table (EXAMPLE)", (sheet,))))
     path = devices.import_table(ods)
     assert path is not None and path.resolve() == (lib / "PSU.yml").resolve()
-    assert devices.outcome.text() == S.IMPORTED_DEVICE.format(name="PSU", file="PSU.yml")
+    assert devices.outcome.text().startswith(  # and the note of WALKWIN-02 after it
+        S.IMPORTED_DEVICE.format(name="PSU", file="PSU.yml")
+    )
     sel = devices.selected_device()
     assert sel is not None and sel.name == "PSU" and devices.kicad_dialog is None
     assert set(_upstream(path)) == {"J1", "J101", "J102"}

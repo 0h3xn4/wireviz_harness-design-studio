@@ -34,6 +34,8 @@ from pathlib import Path
 
 mode = os.environ["HDS_DOT_STAND_IN"]
 marker = Path(os.environ["HDS_DOT_STAND_IN_MARK"])
+with open(marker.with_name("stand_in_calls"), "a", encoding="utf-8") as calls:
+    calls.write(" ".join(sys.argv[1:]) + "\\n")  # each start of `dot`, for the count (CHKH-02)
 if mode == "hold":
     # exit at once, but leave a process that holds the output pipes open
     subprocess.Popen(
@@ -68,6 +70,21 @@ def stand_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     monkeypatch.setenv("HDS_DOT_STAND_IN", "dot")
     monkeypatch.setenv("HDS_DOT_STAND_IN_MARK", str(tmp_path / "stand_in_started"))
     yield tmp_path / "stand_in_started"
+
+
+def dot_calls(stand_in: Path) -> int:
+    """How many times the stand-in was started."""
+    calls = stand_in.with_name("stand_in_calls")
+    return len(calls.read_text(encoding="utf-8").splitlines()) if calls.is_file() else 0
+
+
+@pytest.fixture
+def flatsat(tmp_path: Path) -> Path:
+    """W101 of a copy of the flatsat example: its config has `pdf_min_text_mm`, so the rule
+    `pdf-text-size` draws the harness too (CHKH-02)."""
+    folder = tmp_path / "flatsat"
+    shutil.copytree(EXAMPLES / "flatsat", folder)
+    return folder / "W101.yml"
 
 
 @pytest.fixture
@@ -280,13 +297,151 @@ def test_a_project_export_goes_on_with_the_next_harness(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     folder = harness.parent
-    for name in ("power_lead.yml", "power_lead.meta.yaml"):
+    for name in ("power_lead.yml", "power_lead.meta.yaml", "waived_lead.yml",
+                 "waived_lead.meta.yaml"):  # fmt: skip
         shutil.copy(EXAMPLES / name, folder / name)
     monkeypatch.setenv("HDS_DOT_STAND_IN", "hang")
     assert main(["export", "--project", str(folder)]) == 1
     captured = capsys.readouterr()
-    lines = (captured.out + captured.err).splitlines()
-    for name in ("power_lead.yml", "signal_pair.yml"):  # both tried, each named
-        assert any(
-            line.startswith(f"{name}: ") and "stopped on a second try too" in line for line in lines
-        ), lines
+    lines = captured.err.splitlines()
+    for name in ("power_lead.yml", "signal_pair.yml"):  # both tried twice, each named
+        at = next(
+            n for n, line in enumerate(lines)
+            if line.startswith(f"{name}: ") and "stopped on a second try too" in line
+        )  # fmt: skip
+        # the try before the line of the harness, not after it (CHKH-12)
+        assert lines[at - 1] == (
+            f"Graphviz dot did not finish in 3 s and was stopped. Trying {name} once more."
+        )
+        assert not any("Trying" in line for line in lines[at + 1 : at + 4] if line[:2] == "  ")
+    # after two harnesses stopped twice, the rest are tried once (CHKH-02)
+    assert (
+        "Graphviz dot was stopped on both tries for 2 harnesses: the drawing of each of the rest "
+        "is tried once only." in lines
+    )
+    assert any(
+        line.startswith("waived_lead.yml: ") and "Try again; if it happens again" in line
+        for line in lines
+    ), lines
+    assert dot_calls(stand_in) == 5
+
+
+# ---- one wait per try of an export (CHKH-02) ----------------------------------------------------
+@needs_dot
+def test_the_command_line_waits_twice_for_a_drawing_that_never_comes(
+    stand_in: Path,
+    flatsat: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The try and the second try; the plan and the rules do not draw it again (they did three
+    more times before CHKH-02), and `pdf-text-size` says why it is not checked."""
+    monkeypatch.setenv("HDS_DOT_STAND_IN", "hang")
+    out = flatsat.parent / "out"
+    assert main(["export", str(flatsat), "-o", str(out)]) == 1
+    assert dot_calls(stand_in) == 2
+    capsys.readouterr()
+    report = (out / "W101.drc.txt").read_text(encoding="utf-8")
+    assert "the drawing was stopped (Graphviz dot did not finish in 3 s)" in report
+
+
+@needs_dot
+def test_the_workbench_export_waits_once(
+    stand_in: Path, flatsat: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from hds.adapter import load_harness
+    from hds.drc import run_drc
+    from hds.export import export_harness
+
+    monkeypatch.setenv("HDS_DOT_STAND_IN", "hang")
+    config = flatsat.parent / "config"
+    result = export_harness(flatsat, flatsat.parent / "out", config_dir=config)
+    assert result.dot_stopped and dot_calls(stand_in) == 1
+    # outside an export each call is a new try: the next Check draws again
+    report = run_drc(load_harness(flatsat, None, config))
+    assert dot_calls(stand_in) == 2
+    skipped = [n.reason for n in report.not_checked if n.rule_id == "pdf-text-size"]
+    assert skipped == ["the drawing was stopped (Graphviz dot did not finish in 3 s)"]
+
+
+# ---- the files of the export before a stopped drawing (CHKH-04) ---------------------------------
+@needs_dot
+def test_a_stopped_drawing_names_the_old_files_and_leaves_no_stray_file(
+    stand_in: Path, harness: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    from hds.export import export_harness
+
+    out = harness.parent / "out"
+    assert export_harness(harness, out).ok  # the stand-in draws as dot
+    old = ["signal_pair.svg", "signal_pair.png", "signal_pair.html", "signal_pair.bom.tsv"]
+    when = time.mktime((2026, 12, 1, 9, 30, 0, 0, 0, -1))
+    for name in old:
+        os.utime(out / name, (when, when))
+    monkeypatch.setenv("HDS_DOT_STAND_IN", "hang")
+    result = export_harness(harness, out)
+    assert result.dot_stopped
+    assert result.old_drawing == (
+        "signal_pair.svg, signal_pair.png, signal_pair.html and signal_pair.bom.tsv in "
+        f"{out} are from an earlier export (2026-12-01 09:30): they do not show this harness, "
+        "because its drawing was not made. Export again, or delete them before the folder is "
+        "sent."
+    )
+    assert result.old_drawing in result.warnings
+    assert not (out / "signal_pair.tmp").exists()  # the Graphviz source of the stopped dot
+    assert not (out / "signal_pair").exists()
+    for name in old:
+        assert (out / name).is_file()  # named, not removed
+
+
+@needs_dot
+def test_a_stopped_first_drawing_names_no_old_file(
+    stand_in: Path, harness: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from hds.export import export_harness
+
+    monkeypatch.setenv("HDS_DOT_STAND_IN", "hang")
+    out = harness.parent / "out"
+    result = export_harness(harness, out)
+    assert result.dot_stopped and result.old_drawing == ""
+    assert sorted(p.name for p in out.iterdir() if p.name.startswith("signal_pair.tmp")) == []
+
+
+def test_a_file_that_was_there_before_and_did_not_change_is_not_a_stray(tmp_path: Path) -> None:
+    from hds import export
+
+    (tmp_path / "W1").write_text("a file of the person", encoding="utf-8")
+    before = export._stray_files(tmp_path, "W1")
+    (tmp_path / "W1.tmp").write_text("digraph {}", encoding="utf-8")
+    export._remove_strays(before)
+    assert (tmp_path / "W1").is_file() and not (tmp_path / "W1.tmp").exists()
+
+
+# ---- `dot -V` of the Workbench (CHKH-13) --------------------------------------------------------
+def test_dot_v_runs_with_the_limit_of_the_drawings(monkeypatch: pytest.MonkeyPatch) -> None:
+    from hds.gui import graphviz_check
+
+    asked: list[tuple[list[str], float]] = []
+
+    def stopped(cmd: list[str], seconds: float) -> object:
+        asked.append((cmd, seconds))
+        raise dot_limit.DotStopped(seconds)
+
+    monkeypatch.setattr(graphviz_check.shutil, "which", lambda _name: "/opt/dot")
+    monkeypatch.setattr(dot_limit, "run_limited", stopped)
+    assert graphviz_check.dot_available(2.0) is False
+    assert asked == [(["/opt/dot", "-V"], 2.0)]
+
+
+def test_run_limited_does_not_wait_for_a_held_pipe() -> None:
+    script = (
+        "import subprocess, sys; subprocess.Popen([sys.executable, '-c', "
+        "'import time; time.sleep(30)'], stdin=subprocess.DEVNULL, stdout=1, stderr=2)"
+    )
+    start = time.monotonic()
+    with pytest.raises(dot_limit.DotStopped):
+        dot_limit.run_limited([sys.executable, "-c", script], 2.0)
+    assert time.monotonic() - start < 2.0 + 10
+    done = dot_limit.run_limited([sys.executable, "-V"], 30.0)
+    assert done.returncode == 0 and b"Python" in done.stdout + done.stderr

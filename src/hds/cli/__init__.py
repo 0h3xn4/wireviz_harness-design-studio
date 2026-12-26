@@ -86,6 +86,7 @@ as `diff`. `diff --project` gives 0 when nothing in the project changed, 1 for c
 from __future__ import annotations
 
 import argparse
+import codecs
 import importlib
 import sys
 from collections.abc import Sequence
@@ -187,7 +188,35 @@ def _import_hint(exc: BaseException) -> str:
     return f"\nTo import it: {PROG} import-tool {exc.path}{templates} -o {out}"
 
 
+def _replace_unwritable_output() -> None:
+    """Text that goes to a file or a pipe never ends the command with exit 1 because its
+    encoding lacks a character (WALKWIN-01): a Windows console redirected to a file or a pipe
+    uses code page 1252, which has no `↔`.
+
+    The frozen programs (the packages) write UTF-8 there, as on Linux and in CI: the UTF-8 mode
+    of the bootloader (tools/freeze.py) alone left the redirected output of the Windows package
+    in code page 1252 (with `surrogateescape`), so the streams are set to UTF-8 here too. A pip
+    install writes in the encoding of its output and a character that the encoding cannot hold
+    as `?` (the error stream already writes it as `\\u2194`)."""
+    frozen = bool(getattr(sys, "frozen", False))
+    for name in ("stdout", "stderr") if frozen else ("stdout",):
+        stream = getattr(sys, name, None)
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            if codecs.lookup(getattr(stream, "encoding", None) or "").name == "utf-8":
+                continue
+        except LookupError:
+            pass
+        if frozen:
+            reconfigure(encoding="utf-8")
+        elif name == "stdout":
+            reconfigure(errors="replace")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    _replace_unwritable_output()
     parser = build_parser()
     try:
         args, extra = parser.parse_known_args(list(argv) if argv is not None else None)

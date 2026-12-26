@@ -156,8 +156,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     use_local_dot()  # WireViz starts this `dot`, never one of the current folder (AUD-43)
     app = application()
     install_error_handler()
-    window = create_window(args[0] if args else None)
+    window = create_window()
+    # The window shows first, then the file opens: a question of the file (the autosave copy
+    # after a session end, the YAML words) then has its window and taskbar button (WALKWIN-04).
     window.show()
+    if args:
+        window.open_file(args[0])
     return int(app.exec())
 
 

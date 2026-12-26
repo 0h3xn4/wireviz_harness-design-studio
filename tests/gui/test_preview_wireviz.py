@@ -216,16 +216,18 @@ def test_dot_not_on_path(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_dot_that_hangs_or_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    from hds import dot_limit
+
     monkeypatch.setattr(graphviz_check.shutil, "which", lambda _name: "/x/dot")
 
-    def hang(*_a: Any, **kw: Any) -> Any:
-        raise subprocess.TimeoutExpired("dot", kw["timeout"])
+    def hang(_cmd: Any, seconds: float) -> Any:  # the wait of the drawings (CHKH-13)
+        raise dot_limit.DotStopped(seconds)
 
-    monkeypatch.setattr(graphviz_check.subprocess, "run", hang)
+    monkeypatch.setattr(dot_limit, "run_limited", hang)
     assert graphviz_check.dot_available(timeout=0.1) is False
 
     def broken(*_a: Any, **_kw: Any) -> Any:
         return subprocess.CompletedProcess(["dot", "-V"], 1, b"", b"error")
 
-    monkeypatch.setattr(graphviz_check.subprocess, "run", broken)
+    monkeypatch.setattr(dot_limit, "run_limited", broken)
     assert graphviz_check.dot_available() is False

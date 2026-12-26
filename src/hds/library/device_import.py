@@ -208,6 +208,16 @@ class _DeviceRows:
         return out
 
 
+# A table that gives signal names under `function` (as the example of 6.37.0 did) gives its pins
+# no pin labels: the plan lists their signals as to fill in, Rename signal finds no such signal,
+# and Pins of a link shows the function (WALKWIN-02). A note, nothing refused.
+NO_SIGNAL_COLUMN = (
+    "no signal column: the pins get no signal names (pin labels), so the plan, Rename signal "
+    "and Pins of a link find no signal on them. Put the signal names under signal; function is "
+    "a text about the pin."
+)
+
+
 def read_device_table(
     path: str | Path,
     *,
@@ -215,6 +225,7 @@ def read_device_table(
     aliases: Mapping[str, str] | None = None,
     connector: str | None = None,
     report: list[str] | None = None,
+    notes: list[str] | None = None,
 ) -> list[DeviceConnector]:
     """The connectors of a device table: a CSV file in UTF-8, or the first sheet of an `.ods`
     file, with a header row of the columns `DEVICE_COLUMNS` (`connector` and `pin` are needed;
@@ -234,7 +245,8 @@ def read_device_table(
     (`hds.pin_words.direction_words`: `PWR-IN` is direction `in` and role `power`, `-` is none;
     the word is kept in the pin notes). A table without the column `connector` (one sheet per
     connector) gives its pins to `connector`. `report` (when given) gets one line per direction
-    word that is not a plain direction: what it became and on how many pins."""
+    word that is not a plain direction: what it became and on how many pins. `notes` (when
+    given) gets `NO_SIGNAL_COLUMN` for a table with a `function` and no `signal` column."""
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix not in TABLE_SUFFIXES:
@@ -261,6 +273,8 @@ def read_device_table(
         raise DeviceTableError(f"{path.name}: the file has no pin rows.")
     if report is not None:
         report += table.report()
+    if notes is not None and "function" in head and "signal" not in head:
+        notes.append(NO_SIGNAL_COLUMN)
     return table.connectors()
 
 
@@ -274,12 +288,13 @@ def import_device(
     aliases: Mapping[str, str] | None = None,
     connector: str | None = None,
     report: list[str] | None = None,
+    notes: list[str] | None = None,
 ) -> tuple[Path, Path | None]:
-    """Read the device table `table` (`read_device_table`, with `words`, `aliases`, `connector`
-    and `report`) and write the device `name` into the library folder (`save_device`). Nothing
-    is written when a row has a problem."""
+    """Read the device table `table` (`read_device_table`, with `words`, `aliases`, `connector`,
+    `report` and `notes`) and write the device `name` into the library folder (`save_device`).
+    Nothing is written when a row has a problem."""
     found = read_device_table(
-        table, words=words, aliases=aliases, connector=connector, report=report
+        table, words=words, aliases=aliases, connector=connector, report=report, notes=notes
     )
     return save_device(library_dir, name, found, replace_device=replace_device)
 

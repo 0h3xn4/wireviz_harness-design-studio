@@ -5,12 +5,13 @@
 from __future__ import annotations
 
 import getpass
+import time
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QCoreApplication, QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QFormLayout,
@@ -23,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from hds.drc import FIRST_TARGETS, finding_groups, release_check, run_drc
+from hds.drc import FIRST_TARGETS, finding_groups, release_check, run_drc, waits_for_drawing
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore
@@ -220,6 +221,35 @@ _G_FINDINGS, _G_WAIVED, _G_IGNORED, _G_CONFIG, _G_NOT_CHECKED = (
 )
 
 
+class _DrawRelay(QObject):
+    done = Signal(object, object)  # the view, and the DotStopped of its drawing or None
+
+
+class _DrawJob(QRunnable):
+    """The drawing that the rule `pdf-text-size` needs (`hds.print_sheet.drawing_size`, Graphviz
+    `dot`), in a worker thread: on a large harness, or with a `dot` that does not answer, it
+    takes up to the time limit of `dot`, and Windows marks a window that does not answer for 5 s
+    "Not responding" (CHKH-03). The drawing is kept in the process, so the rules that run after
+    it in the window thread do not wait."""
+
+    def __init__(self, relay: _DrawRelay, view: Any) -> None:
+        super().__init__()
+        self.relay, self.view = relay, view
+
+    def run(self) -> None:
+        from hds.adapter import RenderStopped
+        from hds.print_sheet import drawing_size
+
+        stopped = None
+        try:
+            drawing_size(self.view)
+        except RenderStopped as exc:
+            stopped = exc.stopped
+        except Exception:  # noqa: S110 - the rule says why when it runs in the window thread
+            pass
+        self.relay.done.emit(self.view, stopped)
+
+
 class CheckDialog(Dialog):
     """Runs the ECSS rules (`hds.drc.run_drc`) on the document and lists the findings, the
     waived findings with their reason, the config files that block a release and the rules that
@@ -243,6 +273,15 @@ class CheckDialog(Dialog):
         self.stale = False  # the harness changed after the check: the list is old
         self.checked = False  # the window has checked once (an edit then checks again)
         self.recheck = _Recheck(self, self.run)
+        # the drawing for the rule on the printed text size, in a worker (CHKH-03)
+        self._pool = QThreadPool(self)
+        self._pool.setMaxThreadCount(1)
+        self._relay = _DrawRelay(self)
+        self._relay.done.connect(self._drawn, Qt.ConnectionType.QueuedConnection)
+        self.drawing = False  # the worker draws; the rules run when it is done
+        self._again = False  # a check was asked for while it drew
+        self._started = 0.0
+        self._restore: Callable[[], None] = lambda: None
         self.config_line = note_label()
         self.box.addWidget(self.config_line)
         self.summary = note_label()
@@ -314,12 +353,63 @@ class CheckDialog(Dialog):
             self.summary.setText(S.CHECK_RUNNING if soon else self.recheck.stale_text())
 
     def run(self) -> Any:
-        """Run the rules. Returns the report, or None when the check cannot run. The selected
-        item and the scroll position stay."""
-        restore = _keep_place(self.tree)
+        """Run the rules. Returns the report, or None when the check cannot run or goes on in the
+        background: when the rule on the printed text size needs a drawing that is not made
+        yet, a worker draws it first and the list comes when it is done (CHKH-03; `wait` blocks
+        until then). The selected item and the scroll position stay."""
+        if self.drawing:  # once the drawing is done, the check runs again on the harness now
+            self._again = True
+            return None
+        self._restore = _keep_place(self.tree)
         report = self.recheck.timed(self._run)
-        restore()
+        if not self.drawing:
+            self._restore()
         return report
+
+    def wait(self) -> None:
+        """Block until a drawing of the worker is done and the list is shown (tests)."""
+        while True:
+            self._pool.waitForDone()
+            QCoreApplication.sendPostedEvents(self._relay)
+            QCoreApplication.processEvents()
+            if not self.drawing:
+                return
+
+    def _draw(self, view: Any) -> None:
+        """Draw the harness for the rule on the printed text size in the worker (CHKH-03)."""
+        self.drawing = True
+        self._again = False
+        self._started = time.perf_counter()
+        # Check again stays on: greyed, it would hand the focus to Close, and a second Space
+        # would close the window (A11Y3-08); pressed now, it checks again after the drawing
+        self.summary.setText(S.CHECK_DRAWING)
+        self._pool.start(_DrawJob(self._relay, view))
+
+    def _drawn(self, view: Any, stopped: Any) -> None:
+        """The drawing is done (or `stopped`): run the rules in the window thread, which now
+        draw nothing, unless the harness changed meanwhile."""
+        from hds.adapter import HarnessError
+        from hds.config import ConfigError
+        from hds.print_sheet import drawing_stopped, one_wait_per_drawing
+
+        self.drawing = False
+        if self._again:  # asked again while it drew: check the harness as it is now
+            self._again = False
+            self.run()
+            return
+        if self.stale:  # changed and not checked again by itself (a slow check): stays old
+            return
+        try:
+            with one_wait_per_drawing():  # a stopped drawing is not waited for again
+                if stopped is not None:
+                    drawing_stopped(view, stopped)
+                report = run_drc(view)
+        except (HarnessError, ConfigError, OSError) as exc:
+            self.summary.setText(S.CHECK_CANNOT_RUN.format(error=exc))
+            return
+        self.recheck.seconds = time.perf_counter() - self._started
+        self._show_report(view, report)
+        self._restore()
 
     def _run(self) -> Any:
         from hds.adapter import HarnessError
@@ -341,10 +431,17 @@ class CheckDialog(Dialog):
         self.config_line.setText(line)
         try:
             view = document_view(self.store, self.config_dir())
+            if waits_for_drawing(view):  # Graphviz in the worker, not here (CHKH-03)
+                self._draw(view)
+                return None
             report = run_drc(view)
         except (HarnessError, ConfigError, OSError) as exc:
             self.summary.setText(S.CHECK_CANNOT_RUN.format(error=exc))
             return None
+        return self._show_report(view, report)
+
+    def _show_report(self, view: Any, report: Any) -> Any:
+        """Show the `report` of `view` and its release check."""
         self.report = report
         rc = release_check(view, report)
         self._fill(report, rc)

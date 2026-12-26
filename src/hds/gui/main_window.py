@@ -45,7 +45,10 @@ offers a copy that a Workbench left behind (Restore or Delete copy), and the win
 until the person chooses. When the session ends (a Windows sign-out or restart, or a setup that
 closes the program through the Restart Manager), nobody can answer a question: the window writes
 the autosave copy at once and closes without asking (`session_end`, INST-02 and INST-03); the
-file itself is not written.
+file itself is not written. When the session goes on after all (the sign-out was called off),
+the first key or mouse press of the person makes the close ask again (CHKH-06). Typed text of
+the other windows (the tables of Edit device, a waiver reason, a Config value) has no copy: the
+start card of the next Workbench names those windows.
 
 The block diagram of the project is drawn, changed and used on the System tab
 (`hds.gui.system_tab`, `hds.gui.block_editor`), in this window: there is no second window and no
@@ -83,17 +86,25 @@ from __future__ import annotations
 
 import contextlib
 import sys
-from pathlib import Path
+from collections.abc import Callable
+from pathlib import Path, PurePath
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QGuiApplication, QSessionManager, QShowEvent
-from PySide6.QtWidgets import QGraphicsView, QLabel, QSplitter, QStackedWidget, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QGraphicsView,
+    QLabel,
+    QSplitter,
+    QStackedWidget,
+    QWidget,
+)
 
 from hds.connection_list import ViewCache
 from hds.device_pins import ProjectPinsCache
 from hds.git_author import last_author
+from hds.gui import recent, untitled, window_base
 from hds.gui import strings as S
-from hds.gui import untitled, window_base
 from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon
 from hds.gui.commands import DocStore
@@ -125,11 +136,43 @@ TAB_ICONS = ("harness", "wires", "pin_matrix", "preview")
 _WATCHED = "hds_status_watch"  # a view whose zoom and keys the status bar follows
 
 
-def folder_text(path: Path) -> str:
-    """The last two folders of the folder of `path` (`projB/rev_B`), or its one folder."""
-    folder = path.resolve().parent if not path.is_absolute() else path.parent
+def folder_text(path: PurePath) -> str:
+    """The last two folders of the folder of `path` (`projB/rev_B`; on Windows `projB\\rev_B`, as
+    every other path of the Workbench: WALKWIN-05), or its one folder."""
+    folder = Path(path).resolve().parent if not path.is_absolute() else path.parent
     parts = [p for p in folder.parts[-2:] if p not in (folder.anchor, "")]
-    return "/".join(parts) if parts else str(folder)
+    return str(type(folder)(*parts)) if parts else str(folder)
+
+
+# the settings key of the windows whose typed text a session end could not keep (CHKH-06)
+DROPPED_KEY = "session/dropped_drafts"
+# a person's input: after a session end, the session goes on (CHKH-06)
+PERSON_INPUT = frozenset(
+    {
+        QEvent.Type.KeyPress,
+        QEvent.Type.MouseButtonPress,
+        QEvent.Type.NonClientAreaMouseButtonPress,  # the title bar, its X (Windows)
+        QEvent.Type.TouchBegin,
+        QEvent.Type.Wheel,
+    }
+)
+
+
+class _SessionGoesOn(QObject):
+    """Watches the whole application after a session end (CHKH-06): a key or mouse press means
+    that a person works on, so the sign-out was called off, and the close must ask again. Only
+    a person's input counts, not the window becoming active: a setup that closes other programs
+    can make the Workbench active while the session ends, and a question then blocked the
+    setup (INST-02)."""
+
+    def __init__(self, parent: QObject, resumed: Callable[[], None]) -> None:
+        super().__init__(parent)
+        self.resumed = resumed
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt name)
+        if event.type() in PERSON_INPUT:
+            self.resumed()
+        return False
 
 
 class MainWindow(WindowActions):
@@ -172,6 +215,7 @@ class MainWindow(WindowActions):
         # INST-02: the session ends (a sign-out, a restart, the Restart Manager of a setup) and
         # the copy of the unsaved work is written: the close asks nothing
         self._session_copy = False
+        self._session_watch = _SessionGoesOn(self, self._session_resumed)
 
         self.canvas = HarnessCanvas(self.store)
         self.overview = OverviewView(self.store, lambda: self.config_dir)
@@ -314,6 +358,7 @@ class MainWindow(WindowActions):
         ]
         self._update_recent()
         self._update_kept()
+        self._show_dropped()
         sample = self.sample_example()
         card.set_sample(sample.about if sample is not None else None)
         # Graphviz can stop the work (Preview, Export): asked once the window shows
@@ -584,11 +629,49 @@ class MainWindow(WindowActions):
                 self.untitled.write(store.doc)
                 kept = True
         self._session_copy = kept
+        if kept:  # else the close asks as before, also about the typed text
+            self._keep_dropped(self.typed_drafts())
+            app = QApplication.instance()
+            if app is not None:
+                app.installEventFilter(self._session_watch)
         return kept
 
     def _session_resumed(self) -> None:
-        """A change after the copy (the session end was called off): close asks again."""
+        """A change after the copy, or a key or mouse press of a person (CHKH-06): the session
+        end was called off, so the close asks again, and the start card of the next Workbench
+        names no dropped window."""
+        if not self._session_copy:
+            return
         self._session_copy = False
+        app = QApplication.instance()
+        if app is not None:
+            app.removeEventFilter(self._session_watch)
+        self._keep_dropped([])
+
+    @staticmethod
+    def _keep_dropped(names: list[str]) -> None:
+        """Note the windows whose typed text the session end drops (none: forget the note)."""
+        with contextlib.suppress(Exception):  # the note is a help, not the work
+            store = recent.settings()
+            if names:
+                store.setValue(DROPPED_KEY, names)
+            else:
+                store.remove(DROPPED_KEY)
+            store.sync()
+
+    def _show_dropped(self) -> None:
+        """The start card names the windows whose typed text the last session end dropped,
+        once (CHKH-06)."""
+        store = recent.settings()
+        value = store.value(DROPPED_KEY, [])
+        if isinstance(value, str):  # QSettings gives one text for a list of one
+            names = [value]
+        else:
+            names = [str(v) for v in value] if isinstance(value, list) else []
+        if names:
+            store.remove(DROPPED_KEY)
+            store.sync()
+        self.start_card.set_dropped(names)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self._session_copy:  # the session ends: the copy holds the work (INST-02)

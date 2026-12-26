@@ -107,7 +107,8 @@ WINDOW_TOPICS: dict[str, Topic] = {
     "ConnectPinsDialog": (_GS, "add-the-wires"),
     "DeviceWindow": (_GS, "add-the-connectors-of-a-device"),
     "DevicePinsWindow": (_GS, "redundant-pairs-lines-and-link-sums"),  # Pins of OBC… (R155)
-    "LinkPinsWindow": (_GS, "redundant-pairs-lines-and-link-sums"),  # Pins of IF-5… (R202)
+    # Pins of IF-5… (R202): its user page is the subsection See the pins of one link (R207)
+    "LinkPinsWindow": (_GS, "see-what-the-harnesses-implement"),
     "ExampleDialog": ("EXAMPLES.md", "use-an-example"),
     "ExportDialog": (_GS, "export"),
     "FieldsDialog": (_BF, "your-own-fields"),

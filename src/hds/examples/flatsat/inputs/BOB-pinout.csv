@@ -1,5 +1,5 @@
-connector,interface,type,pin,function,direction,level
-J1,Battery line,D-sub 3W3 male,1,+BAT,bidir,33V
-,,,3,RTN_BAT,bidir,0V
-J2,Battery line,D-sub 3W3 female,1,+BAT,bidir,33V
-,,,3,RTN_BAT,bidir,0V
+connector,interface,type,pin,signal,function,direction,level
+J1,Battery line,D-sub 3W3 male,1,+BAT,"Battery line, simulator side",bidir,33V
+,,,3,RTN_BAT,"Battery return, simulator side",bidir,0V
+J2,Battery line,D-sub 3W3 female,1,+BAT,"Battery line, PCDU side",bidir,33V
+,,,3,RTN_BAT,"Battery return, PCDU side",bidir,0V

@@ -10,20 +10,43 @@
 
 The limit is the team's; without it the rule is not checked and draws nothing. With it, the rule
 has WireViz draw the harness as the export does (`hds.print_sheet.drawing_size`, Graphviz `dot`), so
-it takes a moment on a large harness. The finding gives the text on each larger paper and
-suggests grouping the wires of one end pair into one cable or bundle. No height is built in."""
+it takes a moment on a large harness; when `dot` was stopped at its time limit (`hds.dot_limit`),
+the rule is not checked, and within one export it does not wait for that drawing again
+(`hds.print_sheet.one_wait_per_drawing`, CHKH-02). The finding gives the text on each larger
+paper and suggests grouping the wires of one end pair into one cable or bundle. No height is built
+in."""
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from .context import Ctx, Out, Rule
 
+if TYPE_CHECKING:
+    from hds.adapter import HarnessView
+
 KEY = "pdf_min_text_mm"
+# the drawing was not made: Graphviz `dot` was stopped at its time limit (R200, CHKH-02)
+STOPPED = "the drawing was stopped (Graphviz dot did not finish in {seconds} s)"
+# `run_drc(drawing=False)`: the count of the open errors does not draw (CHKH-03)
+NOT_DRAWN = "the drawing was not made for this count of the open errors"
+
+
+def waits_for_drawing(view: HarnessView) -> bool:
+    """Whether the rules of `view` would have Graphviz draw the harness now: it has wires, the
+    team limit is set and the drawing is not kept yet. The Check window then draws it in a worker
+    first (CHKH-03), so the window thread does not wait for `dot`."""
+    from hds.print_sheet import drawing_kept
+
+    ctx = Ctx(view)
+    return bool(ctx.wires) and ctx.value("plan", KEY).ok and not drawing_kept(view)
 
 
 def _pdf_text_size(ctx: Ctx, out: Out) -> None:
-    from hds.adapter import HarnessError
+    from hds.adapter import HarnessError, RenderStopped
     from hds.print_sheet import (
         DEFAULT_SHEET,
+        drawing_kept,
         drawing_size,
         small_text_warning,
         text_by_paper,
@@ -35,8 +58,14 @@ def _pdf_text_size(ctx: Ctx, out: Out) -> None:
     limit = ctx.need(out, "plan", KEY)
     if limit is None:
         return
+    if not ctx.drawing and not drawing_kept(ctx.view):  # no wait for dot (CHKH-03)
+        out.skip(NOT_DRAWN)
+        return
     try:
         size, dpi, font = drawing_size(ctx.view)
+    except RenderStopped as stopped:  # no second wait in the same export (CHKH-02)
+        out.skip(STOPPED.format(seconds=stopped.stopped.seconds))
+        return
     except HarnessError as exc:
         out.skip(f"the drawing cannot be made: {exc}")
         return

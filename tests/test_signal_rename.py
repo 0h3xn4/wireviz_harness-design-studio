@@ -124,7 +124,8 @@ def test_a_case_twin_is_listed_and_not_changed(project: Path) -> None:
 def test_a_name_that_no_harness_holds_is_said_and_blocks(project: Path) -> None:
     plan = plan_rename(project, "VBATT", "+28V_BAT")
     assert not plan.changes
-    assert plan.blocked() == "VBATT is the label of no pin and no wire of proj"
+    assert plan.summary() == "VBATT is the label of no pin and no wire of proj"
+    assert plan.blocked() == "a signal is a pin label or a wire label"  # not twice (WALKWIN-08)
     with pytest.raises(RenameError):
         write_rename(plan)
 

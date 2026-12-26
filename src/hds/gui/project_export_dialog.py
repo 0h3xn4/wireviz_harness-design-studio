@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.a11y import field_help, name_controls, refill_rows, status_hushed
+from hds.gui.a11y import field_help, name_controls, refill_rows, set_text, status_hushed
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, MessageBox, _button_row, _FolderRow, note_label
 from hds.gui.icons import icon
@@ -319,11 +319,12 @@ class ProjectExportDialog(Dialog):
         """The count of the ticked harnesses on the Export button; no count while there is no
         list yet (it is read: VIS5-17)."""
         n = len(self.chosen())
+        # the text and the accessible name together: the count and Try again are read (A11Y-110)
         if self.listing is None:
-            self.export_button.setText(S.PEXP_EXPORT_NO_LIST)
+            set_text(self.export_button, S.PEXP_EXPORT_NO_LIST)
         else:  # after a stopped dot the same button tries those harnesses again (R200)
             text = S.PEXP_TRY_AGAIN if self._stopped else S.PEXP_EXPORT
-            self.export_button.setText(text.format(n=n, es=_es(n)))
+            set_text(self.export_button, text.format(n=n, es=_es(n)))
         self.export_button.setEnabled(n > 0 and not self.busy)
 
     def _unsaved_in(self, folder: Path) -> str | None:

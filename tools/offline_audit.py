@@ -1158,8 +1158,9 @@ def _git_repository(case: Path, yml: Path) -> bool:
 
 def static_scan(roots: list[Path] | None = None) -> list[str]:
     """Imports of network modules and URL-opening calls in src/hds and src/wireviz; `subprocess`
-    in hds outside graphviz_check.py (`dot -V`) and git_show.py (the local `git show` of
-    `harness-design-studio diff`, with every Git transport off)."""
+    in hds outside dot_limit.py (Graphviz `dot` with a time limit: the drawings and `dot -V`) and
+    git_show.py (the local `git show` of `harness-design-studio diff`, with every Git transport
+    off)."""
     roots = roots or [ROOT / "src" / "hds", ROOT / "src" / "wireviz"]
     found = []
     for root in roots:
@@ -1180,7 +1181,7 @@ def static_scan(roots: list[Path] | None = None) -> list[str]:
                     if (
                         mod == "subprocess"
                         and root.name == "hds"
-                        and path.name not in ("graphviz_check.py", "git_show.py", "dot_limit.py")
+                        and path.name not in ("git_show.py", "dot_limit.py")
                     ):
                         found.append(f"{rel}:{getattr(node, 'lineno', 0)}: imports subprocess")
     return sorted(set(found))

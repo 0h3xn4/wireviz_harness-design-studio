@@ -406,11 +406,12 @@ class DeviceWindow(Dialog):
         from hds.config import ConfigError, load_config, pin_table_words
 
         report: list[str] = []
+        notes: list[str] = []
         try:  # the team's headings and direction words (naming.json, R104 TPL-05)
             words, aliases = pin_table_words(load_config(self.config_folder()))
             written, _ = import_device(
                 table, folder, name, replace_device=replace, words=words, aliases=aliases,
-                report=report,
+                report=report, notes=notes,
             )  # fmt: skip
         except (LibraryError, ConfigError, OSError) as exc:  # DeviceTableError names the row
             self.outcome.setText(S.CANNOT_IMPORT.format(error=exc))
@@ -420,6 +421,8 @@ class DeviceWindow(Dialog):
             self.outcome.setText(
                 f"{self.outcome.text()} {S.DIRECTION_WORDS_BECAME.format(words='; '.join(report))}"
             )
+        for note in notes:  # signal names under function (WALKWIN-02)
+            self.outcome.setText(f"{self.outcome.text()} {S.IMPORT_TABLE_NOTE.format(note=note)}")
         return written
 
     def import_netlist(self, path: str | Path) -> KicadImportDialog | None:

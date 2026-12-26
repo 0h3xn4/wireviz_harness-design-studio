@@ -2067,15 +2067,20 @@ def write_block_list() -> None:
 
 def write_device_table() -> None:
     """inputs/BOB-pinout.csv: the pin table of the breakout box, as Library > Import device…
-    reads it (one row per pin)."""
+    reads it (one row per pin). The signal names go under `signal` (the WireViz pin label, which
+    Rename signal, the plan and Pins of a link read), the function text under `function`
+    (WALKWIN-02: the names under `function` were no signals)."""
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
-    w.writerow(["connector", "interface", "type", "pin", "function", "direction", "level"])
+    w.writerow(
+        ["connector", "interface", "type", "pin", "signal", "function", "direction", "level"]
+    )
     for cid, b in DEVICES["BOB"]["connectors"].items():
         btype, bgender = box_side(b["ctype"])
         for n, (pin, s) in enumerate(sorted(b["signals"].items())):
             first = [cid, b["interface"], f"{btype} {bgender}"] if n == 0 else ["", "", ""]
-            w.writerow([*first, pin, s["label"], s["direction"] or "", s["level"]])
+            row = [pin, s["label"], s["function"] or "", s["direction"] or "", s["level"]]
+            w.writerow([*first, *row])
     write(INPUTS / "BOB-pinout.csv", buf.getvalue())
 
 

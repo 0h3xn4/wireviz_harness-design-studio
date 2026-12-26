@@ -286,6 +286,7 @@ lists each command with its Workbench entry, or the reason why it has none.
 | Draw, change and use the diagram on the **System** tab of the Workbench (no second window, every change saved at once): the state of each link, a double-click opens or starts its harness | [Draw and edit on the System tab](docs/BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab), [From a link to its harness](docs/BLOCKS_FORMAT.md#from-a-link-to-its-harness) |
 | See the connectors of each block as ports on its edge, and drag a link from port to port: it snaps to the port that fits | [Ports: the connectors of a block](docs/BLOCKS_FORMAT.md#ports-the-connectors-of-a-block) |
 | See where every pin of a unit goes: its harness, wire and far end through splices and inline pairs, or *free* (**Pins of OBC…** from the menu of a block, **Diagram > Port > Pins of device…**; **Edit > Go to…** finds `OBC J4 3`), and export it for the unit team (**Export…**, `wires --project --device OBC --export OBC-pins.ods`) | [Draw and edit on the System tab](docs/BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab) |
+| See the as-built pin table of one interface, the ICD for the unit supplier: every pair of box pins that the harnesses of the link join, per model, with the line of the interface type each wire carries and the lines that no wire carries (`missing`) (**Diagram > Link > Pins of link…**, **Pins of IF-8…** in the Properties of a link), and export it (**Export…**, `wires --project --link IF-8 --export IF-8-pins.ods`) | [See the pins of one link](docs/GETTING_STARTED.md#see-the-pins-of-one-link), [The pins of a link](docs/CLI.md#the-pins-of-a-link) |
 
 ### Settings and data
 
@@ -309,6 +310,7 @@ lists each command with its Workbench entry, or the reason why it has none.
 |---|---|
 | Choose your way in (plan the system, build a harness) | [Quick start](docs/QUICK_START.md) (also **Help > User manual**, `F1`, in the Workbench: the manual opens at the part about the tab or window you are in, with a search box, and works offline) |
 | Learn the app | [Getting started](docs/GETTING_STARTED.md) |
+| Find out why a picture was not drawn (Graphviz `dot` stopped) | [Troubleshooting](docs/GETTING_STARTED.md#troubleshooting) |
 | Use the command line | [Command line reference](docs/CLI.md) |
 | Write a sidecar or a config file | [Sidecar and config format](docs/META_FORMAT.md) |
 | Write or read a block diagram | [Block diagram format](docs/BLOCKS_FORMAT.md) |

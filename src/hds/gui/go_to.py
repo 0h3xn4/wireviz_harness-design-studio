@@ -67,7 +67,7 @@ from hds.device_pins import DevicePin, ProjectPins
 from hds.drc import items_with_reqs
 from hds.gui import strings as S
 from hds.gui.command_search import ListSearch
-from hds.gui.dialogs import note_label
+from hds.gui.dialogs import NoteLabel, note_label
 from hds.gui.icons import icon
 from hds.meta import Meta, MetaError, load_meta, load_yaml, meta_path_for
 from hds.part_uses import PartUse
@@ -522,6 +522,11 @@ class GoToDialog(ListSearch):
         self.diagram_first = diagram_first  # the System tab shows: its items first (HF5-24)
         self.folder: Path | None = None
         self.all: list[Target] = []
+        # the note follows each key on screen and is said with the count, once typing pauses
+        # (A11Y-107): said at once, the "first 300 of …" of the first key of a burst was heard
+        # and the state after the burst was not
+        if isinstance(self.note, NoteLabel):
+            self.note.say = False
         self.folder_label = note_label()  # the path can be selected and copied
         self.folder_label.setObjectName("go_to_folder")
         self.box.insertWidget(0, self.folder_label)
@@ -565,6 +570,22 @@ class GoToDialog(ListSearch):
         """Close and run File > Open… or File > Block diagram… (no project yet)."""
         self.close()
         QTimer.singleShot(0, act.trigger)
+
+    def typed(self) -> int:
+        """Filter again after a key; once typing pauses, say the count, with the note when the
+        list is cut, or the note alone when nothing matches: one text that waits, so that only
+        the state after a burst of keys is said (A11Y-107, as R-A11Y-96 for the count)."""
+        n = self.search()
+        note = self.note.text()
+        if self.folder is None or not note:
+            self.count_said.cancel()
+        elif not n:
+            self.count_said.later(note)
+        elif n > MAX_ROWS:
+            self.count_said.later(f"{S.N_FOUND.format(n=n)} {note}")
+        else:
+            self.count_said.later(S.N_FOUND.format(n=n))
+        return n
 
     def search(self) -> int:
         """List the rows that match the filter. Returns how many match (also those cut)."""

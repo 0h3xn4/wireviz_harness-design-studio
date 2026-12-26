@@ -796,6 +796,10 @@ IO: dict[str, tuple[str, str]] = {
         "The pins of a link (`hds.link_pins`), read again when it shows",
         "Pins of IF-5…: per model, a filtered list; Enter opens the harness with the wire selected",
     ),
+    "hds.gui.link_check_job": (
+        "The block diagram and the read-only harness views of the folder",
+        "The check behind Pins of a link, made in a worker thread after a saved harness (CHKH-11)",
+    ),
     "hds.gui.device_window": (
         "A connector library folder, `config/library.json`, a device table (CSV, `.ods`), a KiCad "
         "netlist, the document",

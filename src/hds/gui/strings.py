@@ -118,6 +118,11 @@ DELETE_KEPT_TEXT: Final = (
     "Restore keeps it."
 )
 KEPT_UNREADABLE: Final = "Cannot read the kept copy {name}: {error}"
+# the windows whose typed text a session end could not keep (CHKH-06): on the next start card
+SESSION_DROPPED: Final = (
+    "When a sign-out, a restart or a setup ended the last Workbench, the text typed in these "
+    "windows was not kept: {names}. Type it again there."
+)
 NO_KEPT_COPY: Final = "No copy of unsaved work is kept."
 # an error that the Workbench did not expect (AUD-83)
 UNEXPECTED_TITLE: Final = "Unexpected error"
@@ -1414,6 +1419,8 @@ CHECK_STALE_SLOW: Final = (
     'click "Check again".'
 )
 CHECK_RUNNING: Final = "The harness changed. Checking again…"
+# the rule on the printed text size has Graphviz draw the harness first, in the background (CHKH-03)
+CHECK_DRAWING: Final = "Checking… Graphviz draws the harness for the rule on the printed text size."
 CHECK_CANNOT_RUN: Final = "The check cannot run: {error}"
 CHECK_SUMMARY: Final = (
     "{errors} errors, {warnings} warnings, {waived} waived, {not_checked} rules not checked."
@@ -2060,6 +2067,7 @@ PASTE_UNKNOWN_HEADING: Final = (
 )
 PASTE_HEADING_TWICE: Final = "The pasted headings give the column {heading} twice."
 DIRECTION_WORDS_BECAME: Final = "Direction words: {words}."
+IMPORT_TABLE_NOTE: Final = "Note: {note}"  # a table with function and no signal (WALKWIN-02)
 PASTE_COLUMNS: Final = "Paste with columns…"
 PASTE_COLUMNS_TIP: Final = (
     "Paste a block of a spreadsheet and pick the column of each pasted column. A column Pin "
@@ -2630,8 +2638,12 @@ CHG_SUGGESTED: Final = (
 CHG_NO_DIFFERENCE: Final = "The harness is the same as at {rev}: nothing to suggest."
 CHG_NO_SELECTION: Final = "Select a row of the register first."
 CHG_NEEDS_SAVED: Final = "Save the harness in a folder that is in Git first."
+# after a "Git is not installed": a running program keeps the PATH it started with, so a Git
+# installed meanwhile is found only after a restart (WALKWIN-03); also PDIFF_ and BLK_NO_GIT
 CHG_NO_GIT: Final = (
-    "Git is not installed (or not on the PATH), so there is nothing to compare with."
+    "Git is not installed (or not on the PATH), so there is nothing to compare with. "
+    "If you installed Git just now, close the Workbench and start it again: a running program "
+    "keeps the PATH that it started with."
 )
 CHG_GIT_FAILED: Final = "Cannot compare with {rev}: {error}"
 CHG_NOT_IN_GIT: Final = (
@@ -2659,7 +2671,9 @@ PDIFF_EXPORT: Final = "Export…"
 PDIFF_SUMMARY: Final = "Changes in the project"
 PDIFF_FILTER: Final = "OpenDocument spreadsheet (*.ods);;CSV table (*.csv);;Text (*.txt)"
 PDIFF_NO_GIT: Final = (
-    "Git is not installed (or not on the PATH), so there is no revision to compare with."
+    "Git is not installed (or not on the PATH), so there is no revision to compare with. "
+    "If you installed Git just now, close the Workbench and start it again: a running program "
+    "keeps the PATH that it started with."
 )
 PDIFF_NOT_IN_GIT: Final = (
     "The folder {folder} is not in a Git repository, so there is no revision to compare with."
@@ -3608,7 +3622,8 @@ BLK_HL_CHANGED_NO_FILE: Final = (
 )
 BLK_NO_GIT: Final = (
     "Changed since… needs Git: Git is not installed (or not on the PATH), so a revision cannot "
-    "be read."
+    "be read. If you installed Git just now, close the Workbench and start it again: a running "
+    "program keeps the PATH that it started with."
 )
 BLK_CHANGES_FAILED: Final = "Cannot compare with {rev}: {error}"
 BLK_EXPORT_CHANGES_REV_TITLE: Final = "Mark the changes since a revision"
@@ -4141,7 +4156,7 @@ LINKPINS_TABLE: Final = "Pins of {iid}, one row per pair of pins, by model"
 LINKPINS_COLUMNS: Final = (
     "{a} connector",
     "{a} pin",
-    "Signal",
+    "Signal ({a} / {b})",  # the name at each end when they differ (CHKH-08)
     "Line",
     "{b} connector",
     "{b} pin",
@@ -4159,14 +4174,14 @@ LINKPINS_NO_HARNESS: Final = (
     "link makes one."
 )
 LINKPINS_OPENING: Final = "Opening {harness} for {iid} ({model})."
-LINKPINS_UNREADABLE: Final = (
-    "The pins of {iid} cannot be listed: a harness of the folder cannot be read ({error}). A "
-    "list without it could leave out the pins that it carries."
-)
+# the wire to be selected is named in the line said first: "Selected W1:2." came 22 ms after
+# the window's own line and NVDA dropped it (A11Y-108)
+LINKPINS_OPENING_WIRE: Final = "Opening {harness} at {wires} for {iid} ({model})."
 LINKPINS_NOT_CHECKED: Final = (
     "The pins of {iid} cannot be listed while the block diagram has errors: Check lists them."
 )
 LINKPINS_SELECT_LINK: Final = "Select one link to see its pins."
+LINKPINS_READING: Final = "A harness changed: reading the pins again. The rows below may be old."
 LINKPINS_EXPORT_TITLE: Final = "Export the pins of {iid}"
 # the free pins of each box connector of the block's library device (R154)
 BLK_FREE_PINS: Final = "Free pins"
@@ -4851,5 +4866,16 @@ SIGREN_OPEN_SAVED_ONLY: Final = (
 SIGREN_OPEN_UNSAVED_ONLY: Final = (
     "{name} is open: changed, not saved yet. Ctrl+Z takes back {name} only: the other harnesses "
     "are written, each with its .bak. To take the rename back, rename {new} to {old}."
+)
+# the harness open when Rename started, closed (or another one opened) while it ran (CHKH-01)
+SIGREN_CLOSED_RENAMED: Final = (
+    "{name} was closed while the rename ran: its file was renamed too, with its .bak."
+)
+SIGREN_CLOSED_LEFT: Final = (
+    "{name} was closed while the rename ran and keeps {old}: {why} Open it, then List places "
+    "and Rename again, so that the chain has one name."
+)
+SIGREN_CLOSED_AUTOSAVE: Final = (
+    "it has unsaved changes in an autosave copy, which come back when it opens."
 )
 SIGREN_FAILED: Final = "Nothing was renamed: {why}"
