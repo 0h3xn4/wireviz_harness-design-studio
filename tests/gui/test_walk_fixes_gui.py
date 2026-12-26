@@ -319,3 +319,32 @@ def test_a_config_folder_written_after_the_open_is_named_with_the_way_to_use_it(
     dialog.use_folder()
     assert window.config_dir == config
     assert str(config) in window.config_text() and line not in window.config_text()
+
+
+# ---- R-A11Y-100: the Check of the System tab says a summary, the report is a field ------------
+def test_the_check_of_the_system_tab_shows_a_summary_and_the_report_in_a_field(
+    tmp_path: Path, qtbot: object
+) -> None:
+    from PySide6.QtWidgets import QLabel, QPlainTextEdit
+
+    folder = _project(tmp_path)
+    window = _open(folder, qtbot)
+    dialog = window.show_check()
+    text = window.check_text()
+    first = text.split("\n", 1)[0]
+    assert dialog.summary.text() == first
+    report = dialog.text
+    assert isinstance(report, QPlainTextEdit) and report.isReadOnly()
+    assert report.toPlainText() == text and report.focusPolicy() != Qt.FocusPolicy.NoFocus
+    # no label of the window holds the report: it is not read as the text of the window
+    labels = [w.text() for w in dialog.findChildren(QLabel) if w.isVisibleTo(dialog)]
+    assert all(len(t) <= len(first) for t in labels), labels
+    # an empty frameless box comes right before the field (A11Y-93 pattern)
+    box = dialog.box
+    index = box.indexOf(report)
+    gap = box.itemAt(index - 1).widget()
+    assert gap is not None and gap.objectName() == "report_gap"
+    # checked again after a change: both parts follow
+    window.canvas.select(["block:PCDU"])
+    window.show_check()
+    assert dialog.summary.text() == window.check_text().split("\n", 1)[0]

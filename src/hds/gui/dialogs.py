@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QStyle,
@@ -496,6 +497,62 @@ class TextDialog(Dialog):
                 screen.availableGeometry().height() - self.frameGeometry().height() + self.height()
             )
             self.resize(self.width(), min(need, room))
+
+
+class ReportView(QPlainTextEdit):
+    """A long report as a read-only text field: a Tab stop whose lines a screen reader reads one
+    by one with the arrows, not static text that it reads in full as the text of the window
+    (A11Y-100). `text` and `setText` as a label has them."""
+
+    def __init__(self, name: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setReadOnly(True)
+        self.setAccessibleName(name)
+        self.setFrameShape(QFrame.Shape.StyledPanel)
+        metrics = self.fontMetrics()
+        self.setMinimumWidth(metrics.averageCharWidth() * 80)
+        self.setMinimumHeight(metrics.lineSpacing() * 12)
+
+    def text(self) -> str:
+        return self.toPlainText()
+
+    def setText(self, text: str) -> None:  # noqa: N802 (Qt name)
+        self.setPlainText(text)
+
+
+class ReportDialog(Dialog):
+    """A report that grows with the project (the Check of the System tab): its first line, the
+    summary, as the one line of the window that a screen reader says when the window opens; the
+    whole report in a read-only text field after a frameless box, which NVDA leaves out of the
+    text of the window. As one label, NVDA read all of it (1,900 characters for the flatsat)
+    before the first button (A11Y-100)."""
+
+    def __init__(
+        self,
+        title: str,
+        text: str,
+        parent: QWidget | None = None,
+        buttons: Sequence[QPushButton] = (),
+    ) -> None:
+        super().__init__(title, parent)
+        self.summary = note_label()
+        self.box.addWidget(self.summary)
+        gap = QWidget()  # empty and frameless: what follows is not window text (A11Y-93)
+        gap.setObjectName("report_gap")
+        self.box.addWidget(gap)
+        self.text = ReportView(S.REPORT_VIEW_NAME.format(title=title))
+        self.box.addWidget(self.text, 1)
+        close = QPushButton(S.CLOSE)
+        close.clicked.connect(self.close)
+        self.box.addLayout(_button_row(*buttons, close))  # `buttons`: before Close
+        close.setDefault(True)
+        self.close_button = close
+        self.set_report(text)
+
+    def set_report(self, text: str) -> None:
+        """Show the report `text`: its first line as the summary, all of it in the field."""
+        self.summary.setText(text.split("\n", 1)[0])
+        self.text.setText(text)
 
 
 def about_text() -> str:

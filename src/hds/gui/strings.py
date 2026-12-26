@@ -3455,6 +3455,7 @@ BLK_UNDO_LINES: Final[dict[str, str]] = {
     "right-angle": "Draw right-angle lines",
 }
 BLK_CHECK_TITLE: Final = "Check of the block diagram"
+REPORT_VIEW_NAME: Final = "{title}: report"
 BLK_CHECK_CLEAN: Final = "The block diagram has no problem."
 # the first line of the Check of the System tab (VIS3-08)
 BLK_CHECK_NOTHING: Final = "Nothing found: no error and no warning."

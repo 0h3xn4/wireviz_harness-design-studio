@@ -92,7 +92,7 @@ from hds.gui.block_highlight import (
 )
 from hds.gui.block_properties import Properties, type_text
 from hds.gui.carry_dialog import ask_carry, files_text
-from hds.gui.dialogs import MessageBox, TextDialog
+from hds.gui.dialogs import MessageBox, ReportDialog
 from hds.library import Library, restore_checked
 from hds.ods import PlanResults, outputs_folder, plan_path, plan_results, results_summary
 from hds.project_status import CONFIG_FOLDER
@@ -329,7 +329,7 @@ class EditorBase(QWidget):
     undo_stack: QUndoStack
     actions_: dict[str, QAction]
     link_type: QComboBox
-    check_dialog: TextDialog | None
+    check_dialog: ReportDialog | None
     tie_button: QPushButton | None  # Tie by id… of the Check window (R54)
     ties: TieOffer | None  # what Tie by id… writes (filled by the check)
     _library: list[str] | None
