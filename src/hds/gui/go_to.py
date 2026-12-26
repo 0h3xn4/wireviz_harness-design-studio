@@ -97,7 +97,7 @@ KIND_ICONS = {
     BLOCK: "blocks",
     SUBSYSTEM: "frame",
     CONNECTOR: "connector",
-    PIN: "connector",
+    PIN: "device-pins",  # a pin of a device, as Pins of device… (VIS8-12)
     SIGNAL: "wire",
     PART: "parts",
     REQUIREMENT: "requirements",

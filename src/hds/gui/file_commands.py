@@ -40,7 +40,7 @@ from hds.config import (
 from hds.files import DeviceNameError, FileLock, LockInfo, check_new_file, disk_message
 from hds.gui import strings as S
 from hds.gui import tool_import_gui, untitled, window_base
-from hds.gui.a11y import name_controls, status_hushed
+from hds.gui.a11y import name_controls, plural, status_hushed
 from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import MessageBox
@@ -481,7 +481,7 @@ class FileCommands(WindowBase):
         except OPEN_ERRORS as exc:
             self.show_error(S.QUOTE_FAILED.format(error=exc))
             return False
-        self.show_message(S.QUOTED.format(n=n, name=path.name))
+        self.show_message(S.QUOTED.format(words=plural(n, "word"), name=path.name))
         return True
 
     # ---- lock, change on disk, autosave -----------------------------------------------------

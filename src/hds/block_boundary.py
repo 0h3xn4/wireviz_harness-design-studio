@@ -53,8 +53,10 @@ BOUNDARY_COLUMNS = (
     "Built by",
     "Notes",
 )
-BOUNDARY_WIDTHS = (18.0, 45.0, 22.0, 30.0, 40.0, 30.0, 40.0, 22.0, 35.0, 35.0, 50.0, 50.0)
-FIELD_WIDTH = 30.0  # mm, a column of an own field of the interfaces (R48)
+# mm, in .ods: narrow enough that a sheet with a field column or two prints at 80 % or more on
+# A4 (the sheets printed at 57 %, about 5 pt, VIS8-08); a column is widened to its longest word
+BOUNDARY_WIDTHS = (15.0, 32.0, 22.0, 24.0, 30.0, 24.0, 30.0, 20.0, 24.0, 26.0, 30.0, 36.0)
+FIELD_WIDTH = 24.0  # mm, a column of an own field of the interfaces (R48)
 TOP = "top level"  # "Outside at" of a block in no subsystem
 BOUNDARY_SUFFIXES = (".txt", ".csv", ".ods", ".json")
 
@@ -188,9 +190,16 @@ class Boundary:
         name = name or sheet_name(self.subsystem)
         if name != SHEET_PREFIX + self.subsystem:
             title = f"{title}: boundary of {self.subsystem}"
-        cols = self.columns()
+        cols, rows = self.columns(), self.rows()
+        # an own field that no link of this sheet has says nothing here: no column (VIS8-08;
+        # the CSV and the JSON keep every field)
+        keep = [
+            k for k in range(len(cols)) if k < len(BOUNDARY_COLUMNS) or any(row[k] for row in rows)
+        ]
+        cols = tuple(cols[k] for k in keep)
+        rows = [tuple(row[k] for k in keep) for row in rows]
         widths = (*BOUNDARY_WIDTHS, *(FIELD_WIDTH,) * (len(cols) - len(BOUNDARY_COLUMNS)))
-        return table_sheet(title, name, cols, self.rows(), widths)
+        return table_sheet(title, name, cols, rows, widths)
 
     def ods(self) -> bytes:
         title = f"{list_title(self.diagram)}: boundary of {self.subsystem}"

@@ -229,12 +229,15 @@ def test_the_head_shows_the_tests_written_of_the_plans(window: MainWindow, proje
     assert window.open_file(project / "W003.yml")
     blocks = _diagram(window)
     harnesses = sorted(p.name for p in project.glob("*.yml"))
-    assert f"Test results: none counted ({len(harnesses)} not exported)" in blocks.counts.text()
+    # the head says it short, the tooltip whole with the plans not counted (VIS8-01)
+    assert "Tests: none counted" in blocks.counts.text()
+    assert f"Test results: none counted ({len(harnesses)} not exported)" in blocks.counts.toolTip()
     write_plan(load_harness(project / "W003.yml"), project / "W003.ods")
     assert blocks.harnesses_on_disk_changed()  # a plan saved outside counts as a change
     window.system.refresh()
-    text = blocks.counts.text()
+    text = blocks.counts.toolTip()
     assert "Test results: 0 of " in text and f"({len(harnesses) - 1} not exported)" in text
+    assert "Tests: 0 of " in blocks.counts.text() and "not exported" not in blocks.counts.text()
     assert "counted, not judged" in blocks.counts.toolTip()  # HF3-06
 
 
@@ -252,7 +255,7 @@ def test_the_head_counts_by_the_team_words_and_follows_plan_json(
     blocks = _diagram(window)
     write_plan(load_harness(project / "W003.yml"), project / "W003.ods")
     window.system.refresh()
-    assert "Test results: 0 of " in blocks.counts.text()
+    assert "Test results: 0 of " in blocks.counts.toolTip()
     config = project / "config"
     config.mkdir()
     words = {"passed": ["PASS"], "failed": ["FAIL"]}
@@ -260,12 +263,13 @@ def test_the_head_counts_by_the_team_words_and_follows_plan_json(
     plan.write_text(json.dumps({"placeholder": False, "result_words": words}), "utf-8")
     assert blocks.harnesses_on_disk_changed()
     window.system.refresh()
-    text = blocks.counts.text()
+    text = blocks.counts.toolTip()
     assert "Test results: 0 passed, 0 failed, " in text and " not written of " in text
+    assert "Tests: 0 failed, 0 passed, " in blocks.counts.text()  # failed first (VIS8-01)
     assert "result_words" in blocks.counts.toolTip()
     plan.write_text(json.dumps({"placeholder": False}), "utf-8")
     window.system.refresh()
-    assert "Test results: 0 of " in blocks.counts.text()  # without the words: nothing judged
+    assert "Test results: 0 of " in blocks.counts.toolTip()  # without the words: nothing judged
 
 
 def test_the_head_counts_the_plans_in_the_folder_of_the_last_export(
@@ -279,7 +283,7 @@ def test_the_head_counts_the_plans_in_the_folder_of_the_last_export(
     blocks = _diagram(window)
     export_harness(project / "W003.yml", project / "out", view=load_harness(project / "W003.yml"))
     window.system.refresh()
-    text = blocks.counts.text()
+    text = blocks.counts.toolTip()
     assert "Test results: 0 of " in text and "in 1 of " in text and "plans in out/" in text
 
 

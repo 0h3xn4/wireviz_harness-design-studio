@@ -504,7 +504,27 @@ def results_summary(results: list[PlanResults], places: Sequence[str] = ()) -> s
     return line
 
 
-def judged_counts(results: Sequence[PlanResults]) -> str:
+def results_head(results: list[PlanResults]) -> str:
+    """The total of several harnesses for a short line, such as the head of the System tab
+    (VIS8-01): what decides the work first, the failed count, then the plans counted, with no
+    note of the plans that are not (`results_summary` has them): `Tests: 1 failed, 12 passed,
+    27 not written of 40, in 2 of 14 plans`, `Tests: 12 of 40 rows filled in, in 2 of 14 plans`
+    (a filled-in row is not a passed test, HF3-06), `Tests: none counted`; empty without any
+    harness."""
+    if not results:
+        return ""
+    counted = [r for r in results if r.counted]
+    plans = f"in {len(counted)} of {len(results)} plans"
+    if counted and all(r.judged for r in counted):  # by the team's words (R143)
+        return f"Tests: {judged_counts(counted, failed_first=True)}, {plans}"
+    if counted:
+        written = sum(r.written for r in counted)
+        total = sum(r.total for r in counted)
+        return f"Tests: {written} of {total} rows filled in, {plans}"
+    return "Tests: none counted"
+
+
+def judged_counts(results: Sequence[PlanResults], failed_first: bool = False) -> str:
     """The counts of several plans by the team's words (R143): `12 passed, 1 failed, 2 other,
     25 not written of 40` (other and not written when there are some)."""
     passed = sum(r.passed or 0 for r in results)
@@ -512,6 +532,8 @@ def judged_counts(results: Sequence[PlanResults]) -> str:
     other = sum(r.other for r in results)
     missing = sum(r.total - r.written for r in results)
     parts = [f"{passed} passed", f"{failed} failed"]
+    if failed_first:  # a failed test is not read past (VIS8-01)
+        parts.reverse()
     if other:
         parts.append(f"{other} other")
     if missing:
@@ -611,6 +633,7 @@ __all__ = [
     "outputs_folder",
     "plan_path",
     "plan_results",
+    "results_head",
     "results_summary",
     "test_carry",
     "texts_note",

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The count of the values still to fill in of the harnesses of a folder for the head of the
-System tab (`359 values to fill in (Project report)`, roadmap R157).
+System tab (`359 values to fill in`, roadmap R157).
 
 Each harness is counted as `drc --project DIR --to-fill-in` counts it (`hds.open_values`: the
 cells of its plan that read `to fill in`, with the config folder of the project for its kind),
