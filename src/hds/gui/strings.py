@@ -2984,6 +2984,11 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Requirement ID…",
         "Highlight the blocks and links that name a requirement ID",
     ),
+    "highlight_boundary": (
+        "Across the boundary of…",
+        "Highlight the links with one block inside a subsystem (at any depth) and one outside "
+        "it, the interfaces between its team and the others; the rest is drawn faint",
+    ),
     "highlight_changed": (
         "Changed since…",
         "Highlight the blocks and links added or changed since a Git revision (a tag, a branch "
@@ -3427,6 +3432,14 @@ BLK_HL_KIND_TIP: Final = (
     "ties them) and their blocks; the rest is drawn faint"
 )
 BLK_HL_NO_KINDS: Final = "No harness kinds in the project"
+# Highlight > Across the boundary of… (roadmap R170): the links that cross a subsystem's edge
+BLK_HL_BOUNDARY_TITLE: Final = "Highlight across the boundary of a subsystem"
+BLK_HL_BOUNDARY_LABEL: Final = (
+    "Light up the links with one block inside this subsystem and one outside it:"
+)
+BLK_HL_NO_SUBSYSTEM: Final = (
+    "The diagram has no subsystem: add one with Add > Subsystem, then highlight its boundary."
+)
 # Highlight > Changed since… and Export picture with changes marked… (roadmap R73)
 BLK_HL_CHANGED_SHORT: Final = "changed since {rev}"
 BLK_HL_STATE_CHANGED: Final = "Highlight: {what}, {blocks} block{bs} and {links} link{ls} outlined"

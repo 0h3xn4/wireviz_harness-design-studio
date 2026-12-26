@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The command `blocks` (the block diagram of a project folder) and `rename-connector`."""
+"""The command `blocks` (the block diagram of a project folder); `rename-connector` is in
+`harness_commands`."""
 
 from __future__ import annotations
 
@@ -92,11 +93,6 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     diagram `system.blocks.yaml` of a project. Nothing is written into a harness `.yml`; only a
     rename changes the `mates_device` values of the sidecars that name the block, and
     new-harness writes new harness files (never over a file)."""
-    from hds.block_outputs import (
-        list_json,
-        list_text,
-        write_list,
-    )
     from hds.blocks import FILE_NAME, Problem
     from hds.yaml_words import RULE_ID, blocks_words
 
@@ -109,20 +105,10 @@ def cmd_blocks(args: argparse.Namespace) -> int:
         "rename": _blocks_rename,
         "import-list": _blocks_import_list,
         "new-harness": _blocks_new_harness,
+        "list": _blocks_list,
     }.get(args.action)
     if handler is not None:
         return handler(folder, diagram, args)
-    if args.action == "list":
-        if args.export:
-            if args.json:
-                raise UsageError(
-                    "--json writes to the standard output; the suffix of --export "
-                    "chooses the format of the file."
-                )
-            _out(f"wrote {write_list(diagram, args.export)}")
-        else:
-            sys.stdout.write(list_json(diagram) if args.json else list_text(diagram))
-        return OK
     library: list[str] | None = None
     why = "no block names a library device"
     if diagram.library_links():
@@ -174,6 +160,50 @@ def cmd_blocks(args: argparse.Namespace) -> int:
         _err(f"{FILE_NAME} is not drawn: fix the errors above (blocks check).")
         return FAIL
     return _blocks_drawings(folder, diagram, args)
+
+
+def _blocks_list(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
+    """`blocks list`: the list as text or JSON, or written with `--export` (a `.ods` with the
+    sheets Boundary NAME, R170); `--boundary NAME` lists one boundary."""
+    from hds.block_boundary import folder_sheets
+    from hds.block_outputs import list_json, list_text, write_list
+
+    if args.export and args.json:
+        raise UsageError(
+            "--json writes to the standard output; the suffix of --export "
+            "chooses the format of the file."
+        )
+    if args.boundary is not None:
+        return _blocks_boundary(folder, diagram, args)
+    if args.export:
+        more: list[Any] = []  # a .ods adds the sheets Boundary NAME, with Built by (R170)
+        why = ""
+        if Path(args.export).suffix.lower() == ".ods":
+            more, why = folder_sheets(folder, diagram)
+        if why and more:
+            _out(f"notice: Built by of the sheets Boundary may say not known: {why}.")
+        _out(f"wrote {write_list(diagram, args.export, more)}")
+    else:
+        sys.stdout.write(list_json(diagram) if args.json else list_text(diagram))
+    return OK
+
+
+def _blocks_boundary(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
+    """`blocks list --boundary NAME` (roadmap R170): the links across the boundary of the
+    subsystem NAME, with who builds them; a name that is no subsystem gives code 2."""
+    from hds.block_boundary import boundary, folder_verification
+
+    verification, why, unread = folder_verification(folder, diagram)
+    try:
+        found = boundary(diagram, args.boundary, verification, why, unread)
+    except ValueError as exc:
+        raise UsageError(f"--boundary {exc}") from exc
+    if args.export:
+        _out(f"wrote {found.write(args.export)}")
+        _out(found.summary())
+    else:
+        sys.stdout.write(found.json() if args.json else found.text())
+    return OK
 
 
 def _output_is_a_folder(output: str | None) -> None:
@@ -239,7 +269,9 @@ def _highlight_faint(folder: Path, diagram: Any, args: argparse.Namespace) -> tu
         verification = _verification(folder, diagram)
     kinds = kinds_used(verification) if verification is not None else ()
     try:
-        hl = parse_highlight(args.highlight, diagram.types, kinds)
+        hl = parse_highlight(
+            args.highlight, diagram.types, kinds, [s.name for s in diagram.subsystems]
+        )
     except ValueError as exc:
         raise UsageError(f"--highlight {exc}") from exc
     if hl.kind == CHANGED and args.mark_changes is not None:
@@ -544,43 +576,6 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
     return NOT_ALL_READ if result.notes or result.held else OK
 
 
-def cmd_rename_connector(args: argparse.Namespace) -> int:
-    """`rename-connector HARNESS OLD NEW`: connector OLD of the harness gets the name NEW (in
-    its `.yml` and its sidecar), and each `mates_connector: OLD` of the other sidecars of the
-    folder that names this harness (`mates_harness`) with it (not with --only-here). The list
-    comes first; --dry-run writes nothing (roadmap R43)."""
-    from hds import project_rename
-    from hds.yaml_writer import HarnessDoc
-
-    path = Path(args.harness)
-    if not path.is_file():
-        raise FileNotFoundError(f"There is no harness {path}.")
-    doc = HarnessDoc.load(path)
-    old, new = args.old, args.new.strip()
-    if old not in doc.connectors:
-        raise UsageError(f"{path.name} has no connector {old}.")
-    doc.rename_connector(old, new)
-    if new == old:
-        _out("nothing to change")
-        return OK
-    _out(f"{path.name}: connector {old} -> {new}")
-    plan = (
-        project_rename.Plan()
-        if args.only_here
-        else project_rename.plan_connector(path.parent, path.stem, old, new)
-    )
-    for line in plan.lines:
-        _out(line)
-    if args.only_here:
-        _out("--only-here: the other sidecars are left as they are")
-    if args.dry_run:
-        _out("dry run: nothing written")
-        return OK
-    doc.save(path)
-    project_rename.apply(plan)
-    return OK
-
-
 def _ids_and_folder(items: list[str]) -> tuple[list[str], str]:
     """`blocks new-harness [IF ...] [DIR]`: the last word is the project folder when it is a
     folder, else the folder is this one."""
@@ -728,6 +723,12 @@ def add_blocks_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         "--export", metavar="FILE", help="write the list to a .txt, .csv, .ods or .json file"
     )
     q.add_argument("--json", action="store_true", help="the list as JSON on the standard output")
+    q.add_argument(
+        "--boundary",
+        metavar="NAME",
+        help="list only the links across the boundary of the subsystem NAME (one block inside it, "
+        "at any depth, one outside), with their lines, requirements and harnesses: the ICD",
+    )
     q = acts.add_parser("export", help="draw the block diagram as SVG and PNG (or PDF)")
     q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=folder_help)
     q.add_argument("--svg", action="store_true", help="write system.blocks.svg")
@@ -770,8 +771,9 @@ def add_blocks_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         "and name the highlight under the title, in the PDF title line and in the file names "
         "(system.blocks.highlight-power.svg). WHAT: an interface type of the project (power; "
         "several with commas: power,data; type:KEY for a type whose key is one of the words), "
-        "not-built, field-empty, redundant, req:ID, changed:REV or kind:KIND (the links that "
-        "the harnesses of a harness kind build: kind:Bench; off by default)",
+        "not-built, field-empty, redundant, req:ID, changed:REV, kind:KIND (the links that "
+        "the harnesses of a harness kind build: kind:Bench) or boundary:NAME (the links across "
+        "the boundary of a subsystem; off by default)",
     )
     q.add_argument(
         "--model",
@@ -875,22 +877,3 @@ def add_blocks_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     q.add_argument("--config", metavar="DIR", help="the config folder (default: DIR/config)")
     q.add_argument("--dry-run", action="store_true", help="show what would be written only")
     p.set_defaults(fn=cmd_blocks)
-
-
-def add_rename_connector_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """The command `rename-connector`."""
-    p = sub.add_parser(
-        "rename-connector",
-        help="rename a connector of a harness, and each mates_connector of the other sidecars "
-        "of the folder that names it (mates_harness; the list comes first)",
-    )
-    p.add_argument("harness", metavar="HARNESS", help="the harness .yml")
-    p.add_argument("old", metavar="OLD", help="the name of the connector now")
-    p.add_argument("new", metavar="NEW", help="its new name")
-    p.add_argument(
-        "--only-here",
-        action="store_true",
-        help="rename in this harness only; the other sidecars keep the old name",
-    )
-    p.add_argument("--dry-run", action="store_true", help="show what would change only")
-    p.set_defaults(fn=cmd_rename_connector)
