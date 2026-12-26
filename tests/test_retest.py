@@ -95,9 +95,9 @@ def test_an_isolation_test_changes_with_the_pins_of_its_net_or_of_the_other_nets
     found = read_retest(load_harness(folder / "W001.yml"), folder / "W001.ods")
     why = {r.tool[3]: r.why for r in found.of("changed")}
     assert why == {
-        "J1.1": "pins of the other nets + J2.4, - J2.3",
-        "J1.2": "pins of the other nets + J2.4, - J2.3",
-        "J1.3": "pins of the net + J2.4, - J2.3",
+        "J1.1": "pins of the other nets +\u00a0J2.4, -\u00a0J2.3",
+        "J1.2": "pins of the other nets +\u00a0J2.4, -\u00a0J2.3",
+        "J1.3": "pins of the net +\u00a0J2.4, -\u00a0J2.3",
     }
     assert all(r.expected == "isolation" for r in found.of("changed"))
 

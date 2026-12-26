@@ -9,6 +9,7 @@ before its fix. The project is the flatsat example (EXAMPLE data).
   of the light paper, 2.9:1 against the frame fill.
 - VIS8-03: Pins of a device cut a far end after a splice ("via SP1, JTAG-…") while Notes had room.
 - VIS8-04: the scope note did not mark the words to type ("type any J1").
+- VIS8-05: a wrapped line of the retest list started at the left edge, under the state word.
 - VIS8-12: in Go to, pin rows and connector rows had the same icon.
 - VIS8-13: the tooltips of Export… (Pins) and Make writable were single lines of 820 to 880 px."""
 
@@ -34,6 +35,7 @@ from hds.gui.block_highlight import BOUNDARY, NOT_BUILT, Highlight
 from hds.gui.device_pins_window import FAR_END
 from hds.gui.go_to import CONNECTOR, KIND_ICONS, PIN
 from hds.gui.icons import ICONS
+from hds.gui.retest_dialog import RetestDialog
 from hds.gui.theme import apply_theme
 from hds.ods import write_plan
 
@@ -202,3 +204,23 @@ def test_the_long_new_tooltips_wrap(fs: Path, qtbot: object) -> None:
             assert button.accessibleDescription() == words  # plain for a screen reader
     finally:
         (fs / "system.blocks.yaml").chmod(0o644)
+
+
+# ---- VIS8-05 -----------------------------------------------------------------------------------
+def test_a_wrapped_test_of_the_retest_list_hangs_under_its_text(qtbot: object) -> None:
+    dialog = RetestDialog(None, lambda: None)  # type: ignore[arg-type]
+    qtbot.addWidget(dialog)  # type: ignore[attr-defined]
+    lines = [
+        "changed 4  N1  J1.1 to every other net  isolation: pins of the net +\u00a0PCDU_J6.3, "
+        "-\u00a0PCDU_J6.2; pins of the other nets +\u00a0PCDU_J6.4",
+        "new 5  N2  J1.3 to J2.4  continuity",
+    ]
+    dialog._show("Against W001.ods", lines)
+    block = dialog.summary.document().firstBlock()
+    while block.isValid():
+        fmt = block.blockFormat()
+        assert fmt.leftMargin() > 0 and fmt.textIndent() == -fmt.leftMargin(), block.text()
+        block = block.next()
+    # (toPlainText gives a no-break space as a space; the document keeps it, so no wrap there)
+    assert "\u00a0" in dialog.summary.document().toRawText()
+    assert dialog.summary.toPlainText().splitlines() == [x.replace("\u00a0", " ") for x in lines]
