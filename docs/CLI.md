@@ -945,7 +945,7 @@ harness-design-studio wires --project flatsat --link IF-5 --model FM --format js
 
 Without `--export` the rows go to the standard output as TSV (or JSON with `--format json`, format `hds-link-pins`) and the summary of the link to the standard error (`IF-5 (PCDU ↔ CAMERA, 28 V power camera), type power: Flatsat: 2 pin pairs, 2 wires in W103, every line of the type carried.`). `--export` writes `.ods` (one sheet *Pins of IF-5*, a title line such as `Pins of IF-5 (PCDU ↔ CAMERA, 28 V power camera) (flatsat): all 2 rows` above the heading row), `.csv` or `.tsv` (from the heading row). `--model FM` keeps the section of one model. An id in other case (`if-5`) is taken when one link has it, with a note. The command reads only; a folder without `system.blocks.yaml`, a diagram with errors (`blocks check`) or a harness that cannot be read gives code `1` and nothing is written.
 
-**Export…** in the window **Pins of IF-5…** writes the rows shown in the same columns. With a filter only those rows are written, and the title line and the file name say so (`Pins of IF-5 (...) (flatsat): 1 of 2 rows, only those with "RTN" (the filter of the window)`, `IF-5-RTN-pins.ods`).
+**Export…** in the window **Pins of IF-5…** writes the rows shown in the same columns. With a filter only those rows are written, and the title line and the file name say so (`Pins of IF-5 (...) (flatsat): 1 of 2 rows, only those with "RTN" (the filter of the window)`, `IF-5-RTN-pins.ods`). How to use the window, step by step: [See the pins of one link](GETTING_STARTED.md#see-the-pins-of-one-link).
 
 ### Interface changes since a Git revision
 
