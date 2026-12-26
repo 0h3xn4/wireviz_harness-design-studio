@@ -65,6 +65,8 @@ from hds.yaml_writer import HarnessDoc
 PLACES_LINES = 14  # the height of the list, in lines; it scrolls past them
 PLACES_CHARS = 90  # its width, in characters
 NAMES_SHOWN = 4  # the other harnesses named in the undo step; then "…"
+# the parts of a run, the keys of S.SIGREN_STEPS: the harnesses read, the plans, the write
+STEP_READ, STEP_PLANS, STEP_WRITE = "read", "plans", "write"
 
 
 def _box(*widgets: QWidget) -> QWidget:
@@ -160,15 +162,15 @@ class _RenameJob(QRunnable):
                 ask.new,
                 ask.docs,
                 ask.writable,
-                lambda k, n: self.relay.step.emit("read", k, n),
+                lambda k, n: self.relay.step.emit(STEP_READ, k, n),
             )
-            self.relay.step.emit("plans", 0, 0)
+            self.relay.step.emit(STEP_PLANS, 0, 0)
             out.lines = plan_lines(out.plan)
             plan = out.plan
             same = out.lines == ask.shown and plan.folder == ask.listed
             if ask.shown is not None and same and not plan.blocked():
                 out.stage = "write"
-                write_rename(plan, ask.skip, lambda k, n: self.relay.step.emit("write", k, n))
+                write_rename(plan, ask.skip, lambda k, n: self.relay.step.emit(STEP_WRITE, k, n))
                 out.written = True
         except Exception as exc:  # shown in the window, as the project diff does
             out.error = exc

@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLineEdit
+from PySide6.QtWidgets import QLineEdit
 
 from hds.gui import a11y, command_search, edit_dialogs
 from hds.gui import strings as S
@@ -55,7 +55,7 @@ def test_a_burst_of_texts_is_said_once_after_the_pause(
         count.later(S.N_FOUND.format(n=n))
     assert said == [] and count.pending == "3 found."
     qtbot.waitUntil(lambda: bool(said), timeout=3000)
-    QTest.qWait(TYPED_PAUSE_MS * 2)
+    assert not count.timer.isActive()  # one shot: nothing more comes
     assert said == ["3 found."]  # only the count that holds
     assert count.pending == ""
 
@@ -73,8 +73,7 @@ def test_cancel_flush_and_an_empty_text(qtbot: Any, monkeypatch: pytest.MonkeyPa
     assert count.pending == "" and count.flush() == ""
     count.later("1 found.")
     assert count.flush() == "1 found." and said == ["1 found."]
-    QTest.qWait(TYPED_PAUSE_MS * 2)
-    assert said == ["1 found."]  # said once, not again when the pause ends
+    assert not count.timer.isActive()  # said once, not again when the pause would end
 
 
 def test_find_shows_each_key_and_says_the_count_once_typing_pauses(
@@ -138,9 +137,7 @@ def test_a_row_chosen_with_down_drops_the_count_that_waits(
     QTest.keyClick(go_to.text, Qt.Key.Key_Down)
     assert go_to.count_said.pending == ""
     assert len(said) == 1 and said[0].endswith(f" of {go_to.results.topLevelItemCount()})")
-    QTest.qWait(TYPED_PAUSE_MS * 2)
-    QApplication.processEvents()
-    assert len(said) == 1
+    assert not go_to.count_said.timer.isActive()  # no count comes after the row
     go_to.close()
 
 
@@ -152,8 +149,6 @@ def test_find_command_says_no_count_after_nothing_found(
     said.clear()
     finder.text.setText("zoom")
     finder.text.setText("zoom-no-such-command")  # before the pause: nothing found
-    assert finder.count_said.pending == ""
-    QTest.qWait(TYPED_PAUSE_MS * 2)
-    QApplication.processEvents()
+    assert finder.count_said.pending == "" and not finder.count_said.timer.isActive()
     assert not [s for s in said if s.endswith(" found.")]
     finder.close()
