@@ -64,6 +64,17 @@ def _item(dialog: ProposeDialog, goal: str):  # type: ignore[no-untyped-def]
     raise AssertionError(goal)
 
 
+def _tab_after(dialog: ProposeDialog, widget: QWidget) -> QWidget | None:
+    """The next control Tab reaches after `widget` (its own inner parts skipped)."""
+    w = widget.nextInFocusChain()
+    while w is not widget:
+        inner = widget.isAncestorOf(w) and not isinstance(w, QComboBox)
+        if not inner and w.focusPolicy() & Qt.FocusPolicy.TabFocus and w.isVisibleTo(dialog):
+            return w
+        w = w.nextInFocusChain()
+    return None
+
+
 def _choose(qtbot: object, dialog: ProposeDialog, link: str, conn: str) -> None:
     for n in range(dialog.asks.rowCount()):
         box = dialog.asks.cellWidget(n, 2)
@@ -229,10 +240,8 @@ def test_enter_creates_nothing_and_keys_move_the_goals(qtbot: object, plan: Path
     assert dialog.ticked_goals() == ["apart", "fewest"]
     _settled(qtbot, dialog)
     first = dialog.asks.cellWidget(0, 2)
-    dialog.activateWindow()
-    dialog.asks.setFocus()
-    QTest.keyClick(dialog.asks, Qt.Key.Key_Tab)
-    assert QApplication.focusWidget() is first
+    assert _tab_after(dialog, dialog.asks) is first  # not after Cancel (the chain, so that it
+    # does not hang on which window the desktop makes active)
     # a combo names what each connector is for (PRW-05)
     assert isinstance(first, QComboBox) and first.itemText(1).startswith("J2: 28 V power out A")
 
