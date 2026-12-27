@@ -28,6 +28,7 @@ from hds.block_outputs.base import (
     _line_look,
     _models_line,
     item_key,
+    stop_point,
     text_width,
 )
 from hds.block_outputs.jumps import _crossing, _segment_cells
@@ -180,6 +181,8 @@ class _Index:
         ]
         self.run_cells: dict[_Cell, list[int]] = {}
         for k, (_, r, s) in enumerate(self.runs):
+            if not k % 64:
+                stop_point()  # (a drawing in the Workbench worker that a newer change replaced)
             for cell in _segment_cells(r, s, _CELL):
                 self.run_cells.setdefault(cell, []).append(k)
         self.reading = False
@@ -190,6 +193,8 @@ class _Index:
     def sync(self) -> None:
         edges, cells = self.edges, self.cells
         for k in range(len(edges), len(self.taken)):
+            if not k % 1024:
+                stop_point()
             b = self.taken[k]
             e = (b.x, b.y, b.x + b.width, b.y + b.height)
             edges.append(e)
@@ -606,6 +611,7 @@ def _placed(
     index = _Index(taken, [line[1] for line in lines])
     places = []
     for n, ((_, pts, where), text) in enumerate(zip(lines, texts, strict=True)):
+        stop_point()  # a drawing in the Workbench worker that a newer change replaced
         wide = text_width(text, SMALL_SIZE)
         label = (key[0][n][0], where, wide, least, ceiling, square)
         index.sync()

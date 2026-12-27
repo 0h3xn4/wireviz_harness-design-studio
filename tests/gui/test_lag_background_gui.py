@@ -18,7 +18,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QGraphicsPathItem
 
 import hds.gui.block_canvas_base as canvas_base
-from hds.blocks import FILE_NAME
+from hds.blocks import FILE_NAME, Diagram
 from hds.gui.block_canvas_items import KEY, TextItem
 from hds.gui.block_editor import BlockEditor
 from hds.gui.main_window import MainWindow
@@ -80,7 +80,7 @@ def _drawn_here(blocks: BlockEditor) -> list[tuple[Any, ...]]:
     """The scene of the diagram of now drawn in the window thread (to compare)."""
     blocks.canvas.slow = False
     blocks._draw(list(blocks.canvas.selected))
-    assert not blocks.canvas._drawing.busy()
+    assert not blocks.canvas.drawing_follows()
     return scene_state(blocks)
 
 
@@ -96,11 +96,14 @@ def test_a_slow_diagram_is_drawn_in_the_worker(system: BlockEditor) -> None:
     obc = system.diagram.block("OBC")
     assert obc is not None and obc.box is not None and (obc.box.x, obc.box.y) == (80, 60)
     assert canvas.selected == ["block:OBC"]
-    assert canvas._drawing.busy()
-    assert scene_state(system) == before  # the drawing of before until the new one comes
+    assert canvas.drawing_follows()
+    # the lines of before until the new drawing comes; the block is at its new place at once
+    lines = [t for t in scene_state(system) if str(t[-1]).startswith("interface:")]
+    assert lines == [t for t in before if str(t[-1]).startswith("interface:")]
+    assert scene_state(system) != before
     assert canvas.viewport().cursor().shape() == Qt.CursorShape.BusyCursor  # it follows
     canvas.finish_drawing()
-    assert not canvas._drawing.busy()
+    assert not canvas.drawing_follows()
     assert canvas.viewport().cursor().shape() == Qt.CursorShape.ArrowCursor
     background = scene_state(system)
     assert background != before
@@ -133,8 +136,39 @@ def test_the_canvas_draws_in_the_window_again_once_quick(
     assert canvas.slow
     monkeypatch.setattr(canvas_base, "BACKGROUND_AFTER_S", 60.0)
     system._draw(None)
-    assert canvas._drawing.busy()
+    assert canvas.drawing_follows()
     canvas.finish_drawing()
     assert not canvas.slow
     system._draw(None)
-    assert not canvas._drawing.busy()
+    assert not canvas.drawing_follows()
+
+
+def test_a_drawing_of_an_older_state_stops(qapp: QApplication) -> None:
+    """R-PERF-58: the drawing that is being made stops at its next line or label when a newer
+    change comes (it took the time of the window for nothing); nothing is shown for it, and the
+    newest request is drawn after it."""
+    import threading
+
+    from hds.block_outputs import Drawing, stop_point
+    from hds.gui.block_drawing_job import DrawingJobs, DrawingRequest
+
+    running = threading.Event()
+
+    class Endless(DrawingRequest):
+        def draw(self) -> Drawing:  # a drawing that only ends when it is stopped
+            running.set()
+            while True:
+                stop_point()
+
+    jobs = DrawingJobs()
+    shown: list[object] = []
+    jobs.drawn.connect(lambda request, d, seconds: shown.append(request))
+    old = Endless(Diagram(), None, None, "")
+    jobs.ask(old)
+    assert running.wait(10)
+    new = DrawingRequest(Diagram(), None, None, "")
+    jobs.stop()
+    jobs.ask(new)
+    jobs.finish()
+    assert shown == [new]
+    assert not jobs.busy()

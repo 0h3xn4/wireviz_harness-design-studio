@@ -33,6 +33,8 @@ layer knows them. The Properties at the right are `hds.gui.block_properties`."""
 from __future__ import annotations
 
 import contextlib
+import fnmatch
+import os
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -124,6 +126,57 @@ def selected_words(keys: Sequence[str]) -> str:
     return S.BLK_SELECTED_OF.format(
         blocks=count(S.BLK_N_BLOCKS, blocks), items=count(S.BLK_N_ITEMS, len(keys))
     )
+
+
+# the files whose change makes the System tab read the harnesses again: the harnesses and their
+# sidecars, the plans, for the written test results, also in the folder of the last export
+# (HF3-19), and the config files (the team's words for a test result, plan.json, R143); by
+# (folder, name pattern), "*" for each folder in the project folder
+KEY_FILES = (
+    ("", "*.yml"),
+    ("", "*.meta.yaml"),
+    ("", "*.ods"),
+    ("*", "*.ods"),
+    ("*", "*.provenance.json"),
+    ("config", "*.json"),
+)
+
+
+def _listing(folder: Path) -> list[os.DirEntry[str]]:
+    try:
+        with os.scandir(folder) as found:
+            return list(found)
+    except OSError:
+        return []
+
+
+def folder_key(folder: Path) -> tuple[tuple[str, int, int], ...]:
+    """The path (from `folder`), time and size of each file of KEY_FILES, by pattern and then
+    path. Each folder is listed once and the time and size come with the listing: on Windows
+    without opening each file (a glob per pattern and a stat per file held the window 0.3 s on
+    Linux and 1 to 2 s on Windows after each change of a project of 400 harnesses, LAG-01)."""
+    top = _listing(folder)
+    folders: dict[str, list[os.DirEntry[str]]] = {}
+    for entry in top:
+        with contextlib.suppress(OSError):
+            if entry.is_dir():
+                folders[entry.name] = _listing(Path(entry.path))
+    out = []
+    for where, pattern in KEY_FILES:
+        found: list[tuple[tuple[str, ...], os.DirEntry[str]]] = []
+        if where == "":
+            found = [((e.name,), e) for e in top if fnmatch.fnmatch(e.name, pattern)]
+        else:
+            norm = os.path.normcase(where)
+            for name in [n for n in folders if where == "*" or os.path.normcase(n) == norm]:
+                found += [
+                    ((name, e.name), e) for e in folders[name] if fnmatch.fnmatch(e.name, pattern)
+                ]
+        for parts, entry in sorted(found, key=lambda f: [os.path.normcase(p) for p in f[0]]):
+            with contextlib.suppress(OSError):
+                st = entry.stat()
+                out.append(("/".join(parts), st.st_mtime_ns, st.st_size))
+    return tuple(out)
 
 
 class DiagramStep(QUndoCommand):
@@ -699,15 +752,7 @@ class EditorBase(QWidget):
         return None if data is None else str(data)
 
     def _harness_key(self) -> tuple[tuple[str, int, int], ...]:
-        out = []
-        # the plans, for the written test results, also in the folder of the last export (HF3-19),
-        # and the config files (the team's words for a test result, plan.json, R143)
-        names = ("*.yml", "*.meta.yaml", "*.ods", "*/*.ods", "*/*.provenance.json", "config/*.json")
-        for path in [p for n in names for p in sorted(self.folder.glob(n))]:
-            with contextlib.suppress(OSError):
-                st = path.stat()
-                out.append((path.relative_to(self.folder).as_posix(), st.st_mtime_ns, st.st_size))
-        return tuple(out)
+        return folder_key(self.folder)
 
     def read_harnesses(self, force: bool = False) -> None:
         """Read the harnesses of the folder for the status (again only when a file changed, or

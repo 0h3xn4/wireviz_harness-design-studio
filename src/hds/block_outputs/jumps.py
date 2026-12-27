@@ -11,7 +11,7 @@ from collections import OrderedDict
 from collections.abc import Sequence
 from typing import Any
 
-from hds.block_outputs.base import Point, Points
+from hds.block_outputs.base import Point, Points, stop_point
 from hds.block_outputs.placement import layout
 from hds.block_outputs.router import SHARED_GAP, _lines, _runs
 from hds.blocks import Diagram
@@ -124,6 +124,7 @@ def _near_runs(runs: Sequence[Sequence[tuple[Point, Point]]]) -> list[tuple[int,
                 cells.setdefault(cell, []).append((a, m))
     pairs: set[tuple[int, int, int, int]] = set()
     for here in cells.values():
+        stop_point()  # (a drawing in the Workbench worker that a newer change replaced)
         for one in range(len(here)):
             a, m = here[one]
             for two in range(one + 1, len(here)):
@@ -159,7 +160,9 @@ def _crossings(lines: Sequence[Sequence[Point]]) -> list[Crossing]:
 def _crossed(lines: Sequence[Sequence[Point]]) -> list[Crossing]:
     out: list[Crossing] = []
     runs = [list(zip(pts, pts[1:], strict=False)) for pts in lines]
-    for a, m, b, n in _near_runs(runs):
+    for k, (a, m, b, n) in enumerate(_near_runs(runs)):
+        if not k % 1024:
+            stop_point()
         (p, q), (r, s) = runs[a][m], runs[b][n]
         hit = _crossing(p, q, r, s)
         if hit is None:
@@ -182,7 +185,9 @@ def _find_jumps(lines: Sequence[Sequence[Point]], dashed: Sequence[bool] = ()) -
     def gaps(line: int) -> bool:
         return line < len(dashed) and dashed[line]
 
-    for one, two, _ in _crossings(lines):
+    for k, (one, two, _) in enumerate(_crossings(lines)):
+        if not k % 1024:
+            stop_point()
         mine = [one, two]
         (a, m, _, _), (b, n, _, _) = one, two
         first, second = lines[a][m : m + 2], lines[b][n : n + 2]
@@ -257,6 +262,7 @@ def _jumped(lines: Sequence[Sequence[Point]], dashed: Sequence[bool]) -> list[Po
     jumps = _find_jumps(lines, dashed)
     out: list[Points] = []
     for a, pts in enumerate(lines):
+        stop_point()
         new: Points = [pts[0]] if pts else []
         for m, (p, q) in enumerate(zip(pts, pts[1:], strict=False)):
             if (a, m) in jumps:
