@@ -56,6 +56,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from hds import OUTPUT_NOTICE
 from hds.block_outputs import PdfSheet, pdf_document, pdf_string, unprintable
 from hds.files import atomic_write_bytes
 from hds.pdf_fonts import text_width_pt
@@ -319,6 +320,8 @@ def _draw_frame(
         page.text(cx + pad, cy + _pt(CELL_MM) - pad - LABEL_PT, name, LABEL_PT, colour=GREY)
         text, size = _fit(value, width - 2 * pad, VALUE_PT, LABEL_PT)
         page.text(cx + pad, cy + pad, text, size)
+    # the disclaimer under the frame, in the margin of the paper (DISCLAIMER.md, R-CREDIT-06)
+    page.text(inner.x, (inner.y - LABEL_PT) / 2, OUTPUT_NOTICE, LABEL_PT, colour=GREY)
 
 
 def print_words(scale: float, text_mm: float) -> str:

@@ -238,3 +238,16 @@ def test_png_is_unchanged_by_the_shared_painting() -> None:
 
     image = Image.open(io.BytesIO(png(_example())))
     assert image.tobytes() == raster(drawing(_example()), 2).tobytes()
+
+
+def test_each_page_carries_the_disclaimer_line_under_the_drawing() -> None:
+    """R-CREDIT-06: the short disclaimer of DISCLAIMER.md at the foot of every PDF page, in the
+    text layer too (a reader finds and copies it)."""
+    from hds import OUTPUT_NOTICE
+    from hds.block_outputs import TEXT_LAYER
+
+    page, _ = pdf_page(_example(), heading="Project P")
+    texts = page.info[TEXT_LAYER]
+    notice = [t for t in texts if t.text == OUTPUT_NOTICE]
+    assert len(notice) == 1 and notice[0].baseline > page.height * 0.95  # in the bottom margin
+    assert "no warranty" in OUTPUT_NOTICE and OUTPUT_NOTICE.isascii()

@@ -195,7 +195,8 @@ def test_the_command_writes_the_schemas_and_a_vscode_fragment(
     out = tmp_path / "editor" / "schemas"
     names = sorted(p.name for p in out.iterdir())
     want = [schema.META_FILE, schema.SETTINGS_FILE]
-    want += [schema.config_file(n) for n in (*config.CONFIG_FILES, schema.LIBRARY, schema.TYPES)]
+    names_ = (*config.CONFIG_FILES, schema.LIBRARY, schema.TYPES, schema.PROPOSAL)
+    want += [schema.config_file(n) for n in names_]
     want.append(schema.BLOCKS_FILE)
     want += [schema.INTERFACES_FILE]  # the JSON of wires --project (roadmap R16)
     assert names == sorted(want)

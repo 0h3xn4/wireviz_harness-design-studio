@@ -10,7 +10,8 @@
 **[Download](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/latest)** ·
 **[Quick start](docs/QUICK_START.md)** · **[Getting started](docs/GETTING_STARTED.md)** ·
 **[All documents](docs/INDEX.md)** · **[Words used in the manual](docs/QUICK_START.md#words-used-in-this-manual)** ·
-**[Contributing](CONTRIBUTING.md)**
+**[Contributing](CONTRIBUTING.md)** · **[Credits and sources](CREDITS.md)** ·
+**[Disclaimer](DISCLAIMER.md)**
 
 Harness Design Studio is an offline desktop app to plan, design and check the wiring harnesses
 of a spacecraft and its test setup. It is made for three kinds of users:
@@ -34,7 +35,7 @@ of a spacecraft and its test setup. It is made for three kinds of users:
   (**Design > Team standards…** or `standard save`) and start each new project from it, so the
   tool fits your team or company.
 
-[WireViz](https://github.com/wireviz/WireViz) is the engine: Harness Design Studio calls
+[WireViz](https://github.com/wireviz/WireViz), by Daniel Rojas and the WireViz contributors, is the engine: Harness Design Studio calls
 `wireviz.parse()` for each harness, diagram, BOM and HTML page. This repository is a fork of
 WireViz. The app is in [`src/hds/`](src/hds). WireViz is not changed: its README is
 [below](#original-wireviz-readme). Your harness stays a pure WireViz `.yml` file, and standard
@@ -56,7 +57,7 @@ WireViz. The app is in [`src/hds/`](src/hds). WireViz is not changed: its README
 - [What you can do](#what-you-can-do): every task, with the page that tells how
 - [Where to go next](#where-to-go-next): the documents by question
 - [What is where in this repository](#what-is-where-in-this-repository): the folders, and which of them are WireViz
-- [Status and licence](#status-and-licence)
+- [Status and licence](#status-and-licence): the licence, the credits of every source and the disclaimer
 
 ## Install
 
@@ -364,9 +365,11 @@ How the app uses WireViz is in
 - **Platforms.** Ubuntu 24.04 or later and Windows 10 or 11, 64-bit. CI runs the tests on Ubuntu 24.04 and 26.04 and on Windows 10 and 11 (Windows Server 2022 and 2025), and the release workflow builds, installs and checks each package; the `.deb` is built once, on 24.04, and installed on a clean 24.04 and 26.04. macOS is not supported.
 - **Builds.** The packages are built from pinned versions (`packaging/constraints.txt`). Two builds of the same commit give the same `.tar.gz`, `.zip` and `.deb`. Before each release, the release workflow scans the SBOM for known vulnerabilities; a known vulnerability, or a scan that cannot run, stops the release.
 - **Licence.** This repository is licensed under the GNU General Public Licence, version 3 only (GPL-3.0-only). The full text is in [`LICENSE`](LICENSE).
-- **WireViz.** Harness Design Studio uses WireViz (GPL-3.0) as its engine and does not change it. This project is not affiliated with the WireViz project.
+- **WireViz.** Harness Design Studio uses WireViz (GPL-3.0), by Daniel Rojas and the WireViz contributors, as its engine and does not change it. This project is not affiliated with the WireViz project.
+- **Credits.** Harness Design Studio is built on the work of others: WireViz, Graphviz, Python, Qt and Qt for Python, the Python packages click, PyYAML, Pillow, graphviz, openpyxl, et-xmlfile and defusedxml, the fonts Inter and JetBrains Mono and the icons of Lucide and Feather. [Credits and sources](CREDITS.md) names each work with its authors and its licence, the libraries of the release packages, and the standards that the rules and the manuals refer to.
 - **No warranty.** The software is provided as is, without warranty of any kind. See sections 15 and 16 of the GPL-3.0. Check all results before you use them.
 - **Intended use.** Harness Design Studio supports harness design work. It makes no claim of compliance with a standard. Qualified engineers must check each design under their own processes.
+- **Disclaimer.** Harness Design Studio is not certified or qualified for any use. Its outputs can be wrong: check every result. None of the authors of the works that it uses, and none of the bodies that publish the standards that it names, made, checked or endorsed it. The names of products, companies, agencies and standards belong to their owners. The example data is made up. The [Disclaimer](DISCLAIMER.md) gives the full text.
 - **Status.** This is a free, non-commercial project. There is no support, no service level and no promise of updates.
 - **How it was made.** An AI coding assistant generated most of the Harness Design Studio code, tests and documents. The owner of the repository set the requirements and reviewed the work.
 - **Privacy.** Harness Design Studio works offline. It collects no personal data and sends nothing over a network.

@@ -628,3 +628,16 @@ def test_a_short_bom_goes_under_the_last_sheet_of_a_split_drawing() -> None:
     pdf = Pdf(sheet_pdf(grey_png(size), rows, _frame(), "A4")[0])
     assert len(pdf.pages) == placement.sheets
     assert all(f"EXAMPLE part {n}" in pdf.texts(len(pdf.pages) - 1) for n in range(4))
+
+
+def test_each_page_carries_the_disclaimer_line_under_the_title_frame() -> None:
+    """R-CREDIT-06: every page of the print sheet, also a page of the BOM only, has the short
+    disclaimer of DISCLAIMER.md in the margin under the frame."""
+    from hds import OUTPUT_NOTICE
+
+    rows = [["Id", "Description", "Qty"]] + [[str(n), f"EXAMPLE part {n}", "1"] for n in range(300)]
+    pdf = Pdf(sheet_pdf(grey_png((400, 200)), rows, _frame(), "A4")[0])
+    assert len(pdf.pages) > 1
+    contents = [n for n, b in pdf.objects.items() if b.startswith(b"<<") and b"stream\n" in b]
+    found = sum(pdf.stream(n).count(b"(" + OUTPUT_NOTICE.encode() + b")") for n in contents)
+    assert found == len(pdf.pages)

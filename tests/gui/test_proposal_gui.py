@@ -345,9 +345,10 @@ def test_the_window_starts_from_the_team_goals_and_saves_them(qtbot: object, pla
     _settled(qtbot, dialog)
     assert dialog.ticked_goals() == ["apart", "one-type", "plugs", "fewest"]
     assert dialog.max_plugs.value() == 4
-    assert dialog.team_note.text().startswith("The goals of the team (config/proposal.json):")
+    assert dialog.team_note.text() == "These are the goals of the team (config/proposal.json)."
     dialog.set_goals(("fewest",))
     _settled(qtbot, dialog)
+    dialog.confirm_team = lambda _text: True  # type: ignore[method-assign]
     assert dialog.save_for_team()
     saved = json.loads((plan / "config" / "proposal.json").read_text(encoding="utf-8"))
     assert saved == {"goals": ["fewest"], "max_plugs": 4}

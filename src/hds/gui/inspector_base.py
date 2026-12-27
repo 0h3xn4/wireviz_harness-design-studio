@@ -46,13 +46,14 @@ from hds.gui.inspector_fields import (
     _text,
     implements_text,
     label_of,
+    split_name_note,
     without_path,
 )
 from hds.gui.inspector_widgets import _CLEAR_KEYS
 from hds.gui.lookup import auto_direction, auto_role
 from hds.gui.pin_face_view import FacePanel
 from hds.gui.theme import current_theme
-from hds.meta import FieldValue, MetaError, field_value, with_field_value
+from hds.meta import FieldValue, MetaError, field_value, interface_value, with_field_value
 from hds.vocabulary import SHIPPED, Types
 from hds.yaml_writer import ACCESSORY_KEYS, DocError, HarnessDoc
 
@@ -691,6 +692,7 @@ class InspectorBase(QWidget):
             return True
 
         cables = sorted({t[1] for t in targets}) if kind == "wire" else []
+        names_before = self._names_before(kind, key)
         renaming = kind == "conn" and key == "id"
         self._renaming = renaming
         # the pin table follows the new name at once: it shows the same rows, and the fields of
@@ -724,7 +726,23 @@ class InspectorBase(QWidget):
         if ok and self._focused_key() != focus_key:
             self._restore_focus(focus_key)
         self._report_rename(ok, kind, key, targets, text)
+        if ok:
+            self._say_split(names_before, text)
         return ok
+
+    def _names_before(self, kind: str, key: str) -> list[Any]:
+        """The interface names of the connectors before an edit of their Interface field."""
+        if kind == "conn" and key == "interface":
+            return [v.get("interface") for v in self._values()]
+        return []
+
+    def _say_split(self, names_before: list[Any], text: str) -> None:
+        """A name with a comma that the text typed splits into several names (decision D4):
+        the status line says so (PRW-15)."""
+        typed = interface_value(text)
+        split = next((n for n in (split_name_note(b, typed) for b in names_before) if n), "")
+        if split:
+            self.store.message.emit(split)
 
     def _apply_value(
         self, key: str, text: str, what: str, edit: Callable[[HarnessDoc], object]
