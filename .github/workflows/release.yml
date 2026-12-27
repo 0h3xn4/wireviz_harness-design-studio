@@ -277,6 +277,23 @@ jobs:
       # libraries, programs, socket calls), in a network namespace, with canaries in the design
       # data. The JSON report and its Markdown summary go into the release bundle
       # (offline-audit/). A finding stops the release. strace is a CI tool only.
+      # The source code of the bundled parts in the exact versions of the package (LGPL, EPL):
+      # one release file per platform, harness-design-studio-<version>-source-<platform>.tar.
+      # tools/source_archives.py checks each download (the hash that the project publishes or
+      # that packaging/sources-windows.json pins; apt-get checks the signed Ubuntu archive) and
+      # stops the release with a clear message when a source is missing or wrong.
+      - name: Source code of the bundled parts
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            # apt-get source needs the deb-src entries of the runner's Ubuntu archive
+            sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+            sudo apt-get update -o Acquire::Retries=3
+            pkgs=(dist/*-linux-x86_64.tar.gz)
+          else pkgs=(dist/*-windows-x86_64.zip); fi
+          python tools/source_archives.py fetch --package "${pkgs[0]}" --out dist \
+            --work "$RUNNER_TEMP/sources"
       - name: Offline audit of the installed .deb (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -362,6 +379,10 @@ jobs:
                 "audit of the installed .deb (offline-audit/: JSON report and summary) and "
                 "the usability kit (usability-kit/: task sheets, moderator sheets, tables "
                 "of answers and the script that scores them). "
+                "harness-design-studio-" + version + "-source-linux.tar and -source-windows.tar "
+                "hold the source code of the bundled parts (Qt, Qt for Python, Graphviz and "
+                "the libraries of the packages) in the exact versions of the packages; "
+                "MANIFEST.tsv in each names every file with its SHA-256 and origin. "
                 "The Windows setup and programs are not signed: Windows SmartScreen may warn "
                 "before the setup starts. Check the file with SHA256SUMS first; SECURITY.md "
                 "(\"The Windows programs are not signed\") says how IT can allow it.")

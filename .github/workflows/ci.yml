@@ -375,6 +375,13 @@ jobs:
           sudo apt-get install -y graphviz xvfb libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 \
             libfontconfig1 libdbus-1-3 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          # As the release build: Ubuntu's updates of the libraries that the package bundles, so
+          # that the archive still holds the source package of each version (source step below)
+          upgradable=$(apt list --upgradable 2>/dev/null | awk -F/ '/^lib/ {print $1}')
+          if [ -n "$upgradable" ]; then
+            # shellcheck disable=SC2086
+            sudo apt-get install -y --only-upgrade $upgradable
+          fi
       - name: Graphviz and Inno Setup 6 (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -429,6 +436,23 @@ jobs:
           fi
           pkg="${pkgs[0]}"
           python tools/gen_sbom.py -o "dist/sbom.cdx.json" --package "$pkg"
+      # The source step of the release build (release.yml), here too, so that a release PR and a
+      # PR with the label `package` download and check every source archive before the tag is
+      # made. The archive is not kept.
+      - name: Source code of the bundled parts
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+            sudo apt-get update -o Acquire::Retries=3
+            pkgs=(dist/*-linux-x86_64.tar.gz)
+          else pkgs=(dist/*-windows-x86_64.zip); fi
+          python tools/source_archives.py fetch --package "${pkgs[0]}" --out "$RUNNER_TEMP/source" \
+            --work "$RUNNER_TEMP/sources"
+          ls -l "$RUNNER_TEMP/source"
+          rm -rf "$RUNNER_TEMP/source" "$RUNNER_TEMP/sources"
       - name: The .deb on a clean Ubuntu 24.04 and 26.04 (no Python, no Graphviz)
         if: runner.os == 'Linux'
         run: |

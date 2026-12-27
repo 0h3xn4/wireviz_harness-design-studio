@@ -87,6 +87,11 @@ different Graphviz can draw the diagrams in a different way.
   and the SHA-256 of each release file. Its folder `usability-kit` holds the material of a
   usability test of the Workbench: the task sheets, the moderator sheets and the tables of
   answers, and the script that scores them (Python 3.11 or later).
+- **The source code of the bundled parts** (Qt, Qt for Python, Graphviz and the libraries of
+  the packages) is on the release page too, in the exact versions of the packages:
+  `harness-design-studio-<version>-source-linux.tar` and
+  `harness-design-studio-<version>-source-windows.tar`. Each holds a `MANIFEST.tsv` with the
+  SHA-256 and the origin of every file. You do not need them to use the program.
 - **On Windows, the setup and the programs are not signed.** Windows SmartScreen can show
   "Windows protected your PC" when the setup starts, and a managed computer can block the
   program. Check the file against `SHA256SUMS` first (`Get-FileHash` in PowerShell), then choose
