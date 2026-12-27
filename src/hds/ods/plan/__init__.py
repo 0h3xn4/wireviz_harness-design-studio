@@ -366,6 +366,7 @@ from hds.ods.plan.wire_rows import (
     splice_termination,
 )
 from hds.ods.plan.workbook import (
+    cells_count,
     harness_revisions,
     not_checked_groups,
     open_items,
@@ -380,12 +381,15 @@ from hds.ods.plan.workbook import (
     searched,
     sources,
     start_body,
+    value_groups,
     with_cells,
     with_lead,
     write_plan,
 )
 
 __all__ = [
+    "cells_count",
+    "value_groups",
     "BAND",
     "BOM",
     "BOM_OPTIONAL_FROM",
