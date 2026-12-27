@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.blocks import BlocksError, Diagram, blocks_path
+from hds.gui import gc_quiet
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
 from hds.gui.block_editor_base import ALL, CutStore
@@ -163,6 +164,7 @@ class SystemTab(QWidget):
             return
         editor.properties.commit_pending()  # what is typed is not lost without a word (HF4-07)
         self.editor = None
+        gc_quiet.thaw()  # the objects of the project are collected as before (LAG2-05)
         editor.close_editor()
         self.pages.removeWidget(editor)
         editor.hide()

@@ -3679,6 +3679,9 @@ BLK_STATUS_OFF: Final = "Choose All models or a model under Show to see the harn
 BLK_STATUS_ERRORS: Final = "The status is shown when the diagram has no error (Check)."
 BLK_STATUS_NONE: Final = "The folder has no harness yet."
 BLK_STATUS_UNREADABLE: Final = "The harnesses of the folder cannot be read: {error}"
+# the harnesses of a big project are read beside the window when it opens (R225): the status
+# of the lines follows
+BLK_STATUS_READING: Final = "Status: reading the harnesses"
 BLK_STATUS_COUNTS: Final = "{done} done, {open} open, {problems} with a problem"
 # harnesses that name a link but have no wire between its blocks yet are not done (HF5-02)
 BLK_STATUS_COUNTS_STARTED: Final = (

@@ -750,6 +750,17 @@ def test_the_project_commands_of_150_harnesses(big_project: Path) -> None:
     assert plan.files and not plan.empty
 
 
+def _status_shown(window: Any, qapp: Any) -> None:
+    """Wait until the System tab shows the status of its lines: a big project reads and compares
+    its harnesses in a worker (LAG2-01), each step comes back as an event."""
+    from PySide6.QtCore import QEventLoop
+
+    editor = window.system.editor
+    while editor is not None and editor.reading_harnesses():
+        qapp.processEvents(QEventLoop.ProcessEventsFlag.WaitForMoreEvents)
+    qapp.processEvents()
+
+
 @pytest.mark.slow
 @pytest.mark.gui
 @pytest.mark.timeout(SLOW_TIMEOUT)
@@ -767,7 +778,12 @@ def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: A
 
         return go
 
-    assert timed_project("System tab", run(lambda: window.open_project(big_project)))
+    def opened() -> bool:  # until the lines show their status (read in a worker, LAG2-01)
+        done = window.open_project(big_project)
+        _status_shown(window, qapp)
+        return done
+
+    assert timed_project("System tab", opened)
     editor = window.system.editor
     assert editor is not None and editor.status is not None
     assert len(editor.views) == 150
@@ -954,7 +970,7 @@ def test_the_head_count_and_go_to_of_150_harnesses(
     from hds.open_values import count_values
 
     assert window.open_project(reworked_project)
-    qapp.processEvents()
+    _status_shown(window, qapp)
     editor = window.system.editor
     assert editor is not None and editor.verification is not None
 
@@ -1296,6 +1312,7 @@ def test_the_system_tab_opens_beside_the_plans_of_150_harnesses(
         return window.system.editor
 
     editor = timed("open", opened, "the window held", OPEN_LIMITS, OPEN_TITLE)
+    _status_shown(window, qapp)  # the harnesses are read and compared beside it (LAG2-01)
     assert editor is not None and editor.status is not None and len(editor.views) == 150
     assert editor.tests_head == S.SYS_TESTS_READING_HEAD  # read beside the window
 

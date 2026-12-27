@@ -413,7 +413,11 @@ class Diagram(_Structure):
         """What the values of the diagram mean together, errors first. `library`: the device names
         of the connector library, to check the `library` of each block (None: not checked).
         `requirements`: the known requirement IDs of `config/requirements.csv`, to check the
-        `reqs` of each block and interface (None: not checked)."""
+        `reqs` of each block and interface (None: not checked). The check without a library and
+        requirements is worked out once per diagram (each edit makes a new one, LAG2-04)."""
+        plain = library is None and requirements is None
+        if plain and self._checked:
+            return list(self._checked[0])
         out = [
             *_subsystem_problems(self),
             *_block_problems(self),
@@ -426,4 +430,6 @@ class Diagram(_Structure):
             *_field_problems(self),
         ]
         out.sort(key=lambda p: SEVERITIES.index(p.severity))
+        if plain:
+            self._checked.append(tuple(out))
         return out

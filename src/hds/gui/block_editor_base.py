@@ -95,6 +95,7 @@ from hds.gui.block_highlight import (
 from hds.gui.block_properties import Properties, type_text
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import MessageBox, ReportDialog
+from hds.gui.harness_reading import HarnessReading, many_harnesses
 from hds.gui.plan_reading import PlanReading
 from hds.library import Library, restore_checked
 from hds.ods import (
@@ -409,6 +410,7 @@ class EditorBase(QWidget):
     _views_key: tuple[tuple[str, int, int], ...] | None
     _view_cache: ViewCache  # a harness is read again only when it changed (R55)
     _plans: PlanReading | None  # the written results of the plans, read beside the window
+    _reading: HarnessReading | None  # the first reading of many harnesses, beside the window
     verification: Verification | None
     _verify: VerifyCache  # the comparison, again only when more than places changed (LAG-01)
     status: dict[str, LinkStatus] | None
@@ -756,7 +758,8 @@ class EditorBase(QWidget):
 
     def read_harnesses(self, force: bool = False) -> None:
         """Read the harnesses of the folder for the status (again only when a file changed, or
-        with `force`)."""
+        with `force`). The harnesses that the worker reads are waited for first (R225)."""
+        self._take_read()
         key = self._harness_key()
         if not force and key == self._views_key and self.views is not None:
             return
@@ -770,6 +773,59 @@ class EditorBase(QWidget):
             self.views_error = str(exc)
             return
         self._read_plans()
+
+    def read_beside(self, diagram: Diagram) -> None:
+        """Read the harnesses of a folder of many in the worker of `HarnessReading` and compare
+        them there with `diagram`, the diagram that is shown next (R225): the System tab of a
+        big project shows at once, without the status, and `_harnesses_read` shows the status
+        when they are read. A folder of few harnesses is read when the status is shown."""
+        key = self._harness_key()
+        if not many_harnesses([name for name, _, _ in key]):
+            return
+        if self._reading is None:
+            self._reading = HarnessReading(self._harnesses_read, self)
+        elif self._reading.reading:
+            self._take_read()
+        if diagram.types is not self.types:  # as `_show` shows it
+            diagram = replace(diagram, types=self.types)
+        self.views, self.views_error, self._views_key = None, None, None
+        self.tests_line, self.tests_head = "", ""
+        self._reading.start(key, self.folder, self._view_cache, self._verify, diagram)
+
+    def reading_harnesses(self) -> bool:
+        """True while the worker reads the harnesses (the status follows)."""
+        return self._reading is not None and self._reading.reading
+
+    def _take_read(self) -> None:
+        """Take what the worker read (after waiting for it), as `read_harnesses` would have
+        read it when the worker started; a worker that read nothing leaves the reading to
+        `read_harnesses` (it raises there as it did before the worker)."""
+        read = None if self._reading is None else self._reading.take()
+        if read is None or (read.views is None and read.error is None):
+            return
+        self._views_key = read.key
+        self.views, self.views_error = read.views or [], read.error
+        self.tests_line, self.tests_head = "", ""
+        if read.error is None:
+            self._read_plans()
+
+    def _harnesses_read(self) -> None:
+        """The worker read the harnesses: the lines show their status (with the comparison of
+        the worker when the diagram is still the one it compared). A command that took them
+        before may have shown it already: then only a harness saved meanwhile shows it again."""
+        if self.reading_harnesses():
+            self._take_read()
+        elif self.verification is not None:
+            before = self._views_key
+            self.read_harnesses()
+            if self._views_key == before:
+                return
+        self.read_harnesses()  # also a harness saved while the worker read (one by one, R55)
+        # nobody waits for this drawing: the worker of the canvas makes it (the first drawing
+        # with the status places every label again, 0.2-0.3 s for 150 links)
+        self.canvas.slow = True
+        self._show(self.diagram, None)
+        self._update_head()
 
     def _read_plans(self) -> None:
         """The written results of the plans of the harnesses read for the status (R49): at once
@@ -828,6 +884,8 @@ class EditorBase(QWidget):
         if model is None or errors:
             return
         if self.views is None:
+            if self.reading_harnesses():
+                return  # the status follows when the worker has read them (R225)
             self.read_harnesses()
         if self.views_error is not None:
             return
