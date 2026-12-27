@@ -130,7 +130,9 @@ def _panel(inspector: Inspector) -> list[object]:
     assert host is not None
     face = inspector.face_panel
     pins = inspector.pin_panel
-    focus = QApplication.focusWidget()
+    # the focus of the panel's own window, as the Inspector reads it (`_focused_key`): the
+    # application's focus widget is None on Windows while another window is active
+    focus = inspector.window().focusWidget()
     held = next((k for k, e in inspector.editors.items() if e is focus), None)
     return [
         inspector.title.text(),
