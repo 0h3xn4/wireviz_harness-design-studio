@@ -1812,9 +1812,11 @@ def test_a_switch_to_the_harness_tab_of_a_big_harness(
 # routed its 1,200 wires again and made the pin table of the Inspector again (570-630 ms here,
 # 0.3-0.4 s on Windows after R-PERF-80); the block and the table now take the new name. The
 # opening of the harness measured every Wires table cell of 1,000 rows by Qt and read the
-# harness with WireViz three times (2.0-2.1 s here, 1.2-1.8 s on Windows).
-BIG_CONNECTOR_BASELINE = {"rename": 0.2, "open": 0.7}
-BIG_CONNECTOR_LIMITS = {"rename": 0.4, "open": 1.5}
+# harness with WireViz three times (2.0-2.1 s here, 1.2-1.8 s on Windows). LAG3-03: the label
+# of the block names the connector, so the block was made again all the same, and the Inspector
+# made its fields again (0.21 s here, 0.46 s on Windows); the block and the fields stay (0.09 s).
+BIG_CONNECTOR_BASELINE = {"rename": 0.09, "open": 0.7}
+BIG_CONNECTOR_LIMITS = {"rename": 0.2, "open": 1.5}
 BIG_CONNECTOR_TITLE = "R232: a harness of 1,200 wires, its connector of 1,200 pins"
 
 
@@ -1829,9 +1831,10 @@ def test_the_big_connector_limits_catch_a_step_that_becomes_twice_as_slow() -> N
 @pytest.mark.gui
 @pytest.mark.timeout(SLOW_TIMEOUT)
 def test_a_big_connector_opens_and_takes_a_new_name(window: Any, qapp: Any, tmp_path: Path) -> None:
-    """R-PERF-86: the opening of a harness of 1,200 wires, and Enter in the Name field of its
-    connector of 1,200 pins in the Inspector, each well under the time they took: the canvas
-    block and the pin table take the new name, the Wires table measures its widest texts."""
+    """R-PERF-86, R-PERF-92: the opening of a harness of 1,200 wires, and Enter in the Name field
+    of its connector of 1,200 pins in the Inspector, each well under the time they took: the
+    canvas block (also of another width) and the fields of the Inspector take the new name, the
+    Wires table measures its widest texts."""
     from PySide6.QtWidgets import QLineEdit
 
     from hds.gui.commands import conn_id

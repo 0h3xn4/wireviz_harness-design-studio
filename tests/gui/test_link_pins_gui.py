@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QApplication, QTreeWidget, QWidget
 
 from hds.gui import a11y, dialogs, link_pins_window
 from hds.gui import strings as S
+from hds.gui.a11y import plural
 from hds.gui.block_editor import BlockEditor
 from hds.gui.go_to import LINK, LINK_PINS, go_to_matches
 from hds.gui.link_pins_window import LinkPinsWindow
@@ -440,6 +441,8 @@ def test_export_waits_while_the_pins_are_read_again(
     win.ready = lambda _iid: not reading[0]
     win.follow()
     win.follow()  # the timer looks again while it reads: said once only
+    qtbot.waitUntil(lambda: said != [])  # once the reading takes long (LAG3-09)
+    win.follow()
     assert said.count(S.LINKPINS_READING) == 1
     target = tmp_path / "pins.csv"
     assert win.export(target) is None
@@ -448,3 +451,34 @@ def test_export_waits_while_the_pins_are_read_again(
     reading[0] = False
     win.follow()  # the worker is done
     assert win.export(target) == target and target.exists()
+
+
+def test_a_reading_is_said_once_only_when_it_takes_long(
+    fs: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-A11Y-122 (LAG3-09): NVDA said "reading the pins again" twice (the line said itself and
+    the window said it), also of a reading of 22 ms, and nothing when the rows were new. A quick
+    reading now says nothing; a long one says the line once, and its end with the row count."""
+    said: list[str] = []
+    monkeypatch.setattr(link_pins_window, "announce", lambda _w, text: said.append(text))
+    monkeypatch.setattr(dialogs, "announce", lambda _w, text: said.append(text))
+    editor = _open(fs, qtbot)
+    win = editor.show_link_pins("IF-8")
+    assert win is not None
+    reading = [True]
+    win.ready = lambda _iid: not reading[0]
+    said.clear()
+    win.follow()  # a quick reading: done before the notice is due
+    assert win._reading_notice.isActive() and said == []
+    reading[0] = False
+    win.follow()
+    assert not win._reading_notice.isActive()  # the notice will not come
+    assert said == [] and not win._reading_said
+    reading[0] = True
+    win.follow()
+    qtbot.waitUntil(lambda: said != [])
+    assert said == [S.LINKPINS_READING]
+    reading[0] = False
+    win.follow()
+    rows = plural(len(win.rows_shown()), "row")
+    assert said == [S.LINKPINS_READING, S.LINKPINS_READ_DONE.format(rows=rows)]

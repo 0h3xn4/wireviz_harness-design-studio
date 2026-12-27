@@ -758,6 +758,10 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram (`Diagram`), its ports, the highlight, the change marks",
         "The state of the canvas; the diagram drawn, the selection and what it says",
     ),
+    "hds.gui.block_canvas_words": (
+        "What the canvas of the block diagram shows in words; whether a drawing follows",
+        "The accessible description of the canvas, and when a screen reader says it",
+    ),
     "hds.gui.block_canvas_view": (
         "The canvas, a point of it, the keys",
         "What lies under a point, zoom and fit, the edits a drag asks for, the walk, the menus",

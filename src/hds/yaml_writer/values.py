@@ -532,6 +532,13 @@ def normalise(
     the result parses to the same connectors, cables and connections. `base_dir` is the folder
     of the file, for the image paths of WireViz; `parsed` is what WireViz reads in place of
     `raw` (`HarnessDoc.wireviz_data`: the same data with the paths of picture files)."""
+    return normalise_parsed(raw, base_dir, parsed)[0]
+
+
+def normalise_parsed(
+    raw: dict[str, Any], base_dir: Path | None = None, parsed: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], Any]:
+    """`normalise`, and the WireViz `Harness` that it read of `raw` (or `parsed`)."""
     harness = parse_harness(raw if parsed is None else parsed, base_dir)
     data = {
         k: copy.deepcopy(v)
@@ -590,7 +597,7 @@ def normalise(
             connections.append([{a: [yaml_pin(pa)]}, mate.shape, {b: [yaml_pin(pb)]}])
     connections.extend(_alone(placed, rename, connections))
     data["connections"] = connections
-    return data
+    return data, harness
 
 
 def alone_set(entry: object, cid: str) -> bool:

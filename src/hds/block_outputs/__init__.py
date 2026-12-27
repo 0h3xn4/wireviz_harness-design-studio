@@ -242,7 +242,7 @@ from hds.block_outputs.pdf_writer import (
     write_drawing,
     write_pdf,
 )
-from hds.block_outputs.picture import drawing, mark_legend_text
+from hds.block_outputs.picture import drawing, drawing_inputs, mark_legend_text
 from hds.block_outputs.placement import (
     FOLDED,
     MAX_TRIES,
@@ -390,6 +390,7 @@ __all__ = [
     "cap_height",
     "contrast",
     "drawing",
+    "drawing_inputs",
     "drawing_page",
     "drawn_lines",
     "field_cells",

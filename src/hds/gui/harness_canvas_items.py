@@ -348,8 +348,9 @@ class BlockItem(QGraphicsRectItem):
             pin_w = max(fm.horizontalAdvance(p) for p in pins) + 14 if pins else 20.0
             sig_w = max([fm.horizontalAdvance(s) for s in signals.values()] + [40.0]) + 14
             self._body_w = max(130.0, pin_w + sig_w + 16)
-        if label:  # the block grows to show its label, up to LABEL_WIDTH
-            self._body_w = max(self._body_w, min(fm.horizontalAdvance(label) + 20, LABEL_WIDTH))
+        self._pin_w = pin_w
+        self._bare_w = self._body_w  # the width without the title and the label
+        self._body_w = self._labelled_w(label, fm)
         width = max(self._body_w, title_w)
         # The label is a second line of the title, in the same size as the pin names, so it
         # stays as readable as the title at a small zoom; the block grows for it up to
@@ -409,20 +410,41 @@ class BlockItem(QGraphicsRectItem):
     def _title(self, cid: str) -> str:
         return cid if self._type is None else f"{cid}  {self._type}"
 
-    def rename(self, cid: str) -> bool:
-        """Show the block as the block of `cid`, the new name of its connector, when it keeps
-        its width: the same items as a block made for `cid` (R232: a rename of a connector of
-        1,244 pins made its block and routed its wires again, 0.3 s of each Enter). False, with
-        nothing changed, when the new title needs another width."""
-        title = self._title(cid)
-        if max(
-            self._body_w, QFontMetricsF(self.head_item.font()).horizontalAdvance(title) + 20
-        ) != (self.rect().width()):
+    def _labelled_w(self, label: str, fm: QFontMetricsF) -> float:
+        """The width without the title: the block grows to show its label, up to LABEL_WIDTH."""
+        if not label:
+            return self._bare_w
+        return max(self._bare_w, min(fm.horizontalAdvance(label) + 20, LABEL_WIDTH))
+
+    def rename(self, cid: str, label: str | None = None) -> bool:
+        """Show the block as the block of `cid`, the new name of its connector, with its label
+        `label` (None: the label stays), when it keeps its width: the same items as a block made
+        for `cid` (R232: a rename of a connector of 1,244 pins made its block and routed its
+        wires again, 0.3 s of each Enter; LAG3-03: also when its label names it). False, with
+        nothing changed, when the label line comes or goes (another height). Another width
+        moves the right dots and widens the signal fields and the "+ pin" row, as a block made
+        for `cid` has them; its wires are routed again (`CanvasSync._rename_block`)."""
+        label = self.label if label is None else label
+        if bool(label) != bool(self.label):  # the label line comes or goes: another height
             return False
+        title = self._title(cid)
+        label_item = self.label_item
+        body_w = self._body_w
+        if label_item is not None:
+            body_w = self._labelled_w(label, QFontMetricsF(label_item.font()))
+        width = max(body_w, QFontMetricsF(self.head_item.font()).horizontalAdvance(title) + 20)
+        if width != self.rect().width():
+            self._set_width(width)
         self.cid = cid
         self.head_item.setText(title)
         if self._splice_type:
             self.setToolTip(f"{cid}: {self._splice_type}")
+        if label_item is not None:
+            fm = QFontMetricsF(label_item.font())
+            label_item.setText(fm.elidedText(label, Qt.TextElideMode.ElideMiddle, width - 20))
+            self.setToolTip(S.BLOCK_LABEL_TIP.format(label=label))
+        self._body_w, self.label = body_w, label
+        self.key = (*self.key[:5], label)
         for dot in self.dots.values():
             dot.cid = cid
             dot.setToolTip(f"{cid}:{dot.pin}")
@@ -434,6 +456,21 @@ class BlockItem(QGraphicsRectItem):
         if self.add_pin is not None:
             self.add_pin.cid = cid
         return True
+
+    def _set_width(self, width: float) -> None:
+        """The block `width` wide, its items placed as `__init__` places them."""
+        rect = self.rect()
+        self.setRect(QRectF(0, 0, width, rect.height()))
+        for fields in self.fields.values():
+            signal = fields[1]
+            r = signal.rect()
+            signal.setRect(QRectF(r.left(), r.top(), width - 16 - self._pin_w, r.height()))
+        for (_pin, side), dot in self.dots.items():
+            if side == 1:
+                dot.setPos(QPointF(width, dot.pos().y()))
+        if self.add_pin is not None:
+            r = self.add_pin.rect()
+            self.add_pin.setRect(QRectF(r.left(), r.top(), width - 16, r.height()))
 
     def dot(self, pin: str, side: int) -> PinDot:
         return self.dots[(pin, side)]

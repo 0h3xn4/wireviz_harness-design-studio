@@ -64,12 +64,53 @@ _quiet_until = [0.0]  # time.monotonic() until which the readers wait
 
 def window_in_use(seconds: float = QUIET_S) -> None:
     """The person works in the window: the readers in the background wait `seconds`."""
-    _quiet_until[0] = max(_quiet_until[0], time.monotonic() + seconds)
+    now = time.monotonic()
+    _quiet_until[0] = max(_quiet_until[0], now + seconds)
+    _used_at[0] = now
 
 
 def window_waits() -> None:
     """The window waits for a reader (a test, a shut-down): the readers wait no more."""
     _quiet_until[0] = 0.0
+    _used_at[0] = 0.0
+
+
+# The drawing in the worker of the System tab canvas (`hds.gui.block_drawing_job`) waits, between
+# two lines or labels, while the main window handles an event (its paint: Qt paints every widget
+# of the window in one event of the window, the items of the canvas in Python), for at most
+# BUSY_CAP_S of one event (a box that the event opens, a wait of the window for the worker), and
+# for YIELD_S after each use of the window (`window_in_use`: a tab, a click, a drag). Beside the
+# drawing the window thread waited for the lock of Python at each of the many Python calls of one
+# paint: soon after a 400-harness project opened the window stopped for 0.7-1.1 s (LAG3-01).
+YIELD_S = 0.05
+BUSY_CAP_S = 0.3
+_used_at = [0.0]  # time.monotonic() of the last `window_in_use`
+_busy = [0, 0.0]  # the events of the main window in hand now (nested), the start of the first
+
+
+def window_busy() -> None:
+    """The main window starts to handle an event (`window_free` when it is done)."""
+    if not _busy[0]:
+        _busy[1] = time.monotonic()
+    _busy[0] += 1
+
+
+def window_free() -> None:
+    """The main window has handled an event (`window_busy`)."""
+    _busy[0] = max(_busy[0] - 1, 0)
+
+
+def after_window(stopped: Callable[[], bool]) -> bool:
+    """For a drawing in the worker, between two lines or labels: wait while the window paints
+    or was used a moment ago (see YIELD_S), then whether the drawing is wanted no more
+    (`stopped`, which ends the wait at once)."""
+    while not stopped():
+        now = time.monotonic()
+        depth, since = _busy
+        if not (depth and now - since < BUSY_CAP_S) and now - _used_at[0] >= YIELD_S:
+            return False
+        time.sleep(0.002)  # the window thread takes the lock of Python meanwhile
+    return True
 
 
 def _wait_quiet() -> None:
