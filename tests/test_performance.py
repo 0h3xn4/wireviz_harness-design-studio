@@ -1470,6 +1470,64 @@ def test_an_edit_of_a_harness_of_the_big_project(window: Any, big_project: Path)
     assert best < allowed, f"an edit took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"
 
 
+# LAG2-03: Enter in the Name field of the Inspector (a connector rename). The rename parsed the
+# sidecar of every harness of the folder to find the partners that name the connector, and the
+# Inspector was built twice (for the change and for the new selection): 0.17-0.26 s on each
+# Enter in a harness of the big project here, 0.3-1.5 s on Windows. Now only the sidecars whose
+# text can name the harness are parsed, and the panel is built once (0.04 s).
+RENAME_BASELINE = {"rename": 0.04}
+RENAME_LIMITS = {"rename": 0.1}
+RENAME_TITLE = "LAG2-03: Enter in the Name field of a connector of the big project"
+
+
+def test_the_rename_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(RENAME_LIMITS) == set(RENAME_BASELINE)
+    for step, limit in RENAME_LIMITS.items():
+        assert RENAME_BASELINE[step] < limit <= max(2.2 * RENAME_BASELINE[step], 1.0), step
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_enter_in_the_name_of_a_connector_of_the_big_project(
+    window: Any, big_project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-80: Enter in the Name field of the Inspector renames the connector (with the
+    check of the 150 sidecars of the folder for partners that name it) in the window thread in
+    a fraction of the time it took."""
+    from PySide6.QtWidgets import QLineEdit
+
+    from hds.gui.commands import conn_id
+
+    folder = tmp_path / "project"
+    shutil.copytree(big_project, folder)
+    asked: list[str] = []
+    monkeypatch.setattr(window, "ask_carry", lambda plan, *a, **k: asked.append(a[0]) or False)
+    path = sorted(folder.glob("*.yml"))[0]
+    assert window.open_file(path)
+    old = next(iter(window.store.doc.connectors))
+    times = []
+    for n in range(4):
+        new = f"{old}_N{n}"
+        window.store.select([conn_id(old)])
+        editor = window.inspector.editors["id"]
+        assert isinstance(editor, QLineEdit)
+        editor.setText(new)
+        editor.setModified(True)
+        start = time.perf_counter()
+        editor.editingFinished.emit()
+        times.append(time.perf_counter() - start)
+        assert new in window.store.doc.connectors and window.store.selection == [conn_id(new)]
+        old = new
+    window.store.undo_stack.setClean()
+    best = min(times)
+    allowed = RENAME_LIMITS["rename"] * runner().allowance
+    shown = ", ".join(f"{t * 1000:.0f}" for t in times)
+    print(f"rename: {best * 1000:.0f} ms (runs {shown}) (limit {allowed * 1000:.0f} ms)")
+    _summary(f"| rename | {best:.3f} (runs {shown} ms) | {allowed:.3f} |", RENAME_TITLE)
+    assert best < allowed, f"a rename took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"
+
+
 # LAG-07: the Preview of a big harness (1,200 wires, an SVG of some MB). Each paint of the
 # fitted picture drew the whole SVG in the window thread (100-200 ms): the item kept its drawing
 # only up to 1024 x 768, and the first paint of each new picture drew it too. Now the item keeps
