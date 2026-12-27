@@ -93,6 +93,7 @@ class _ExportJob(QRunnable):
                 paper=self.paper,
                 overview_paper=self.overview_paper,  # the paper beside the overview tick
                 labels=self.labels,  # the tick Label list (.csv), R142
+                dot_retry=True,  # a stopped dot is tried once more, as `export` does (R226)
             )
         except Exception as exc:  # shown in the window; the export of the CLI raises the same
             result = exc

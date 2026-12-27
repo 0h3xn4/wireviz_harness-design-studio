@@ -46,6 +46,7 @@ from hds.gui.pdf_option import LabelsOption, OverviewOption, PdfOption, line_up
 from hds.gui.theme import mark
 from hds.project_export import (
     CURRENT,
+    DOT_RETRY_HARNESSES,
     ItemDone,
     ProjectItem,
     ProjectListing,
@@ -135,9 +136,11 @@ class _ExportJob(QRunnable):
 
     def run(self) -> None:
         done: list[ItemDone] = []
+        twice = 0  # harnesses whose drawing was stopped on both tries (R226, as `export`)
         try:
             for k, item in enumerate(self.items, start=1):
                 self.relay.step.emit(item.file, k, len(self.items))
+                retry = twice < DOT_RETRY_HARNESSES
                 done.append(
                     export_item(
                         item,
@@ -150,8 +153,12 @@ class _ExportJob(QRunnable):
                         overview_pdf=self.overview_pdf,  # the tick Connection overview (R121)
                         overview_paper=self.overview_paper,
                         labels=self.labels,  # the tick Label list (.csv), R142
+                        dot_retry=retry,  # a stopped dot is tried once more (R226)
                     )
                 )
+                last = done[-1].result
+                if retry and last is not None and last.dot_stopped:
+                    twice += 1
             result: object = done
         except Exception as exc:  # pragma: no cover - export_item does not raise
             result = exc

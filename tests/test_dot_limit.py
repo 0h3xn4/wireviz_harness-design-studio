@@ -132,9 +132,11 @@ def test_dot_never_gets_the_standard_input_of_the_program() -> None:
     assert done.stdout.strip() == b"''"  # an empty input, not the terminal or the test runner
 
 
-def test_the_limit_grows_with_the_source_from_a_floor_of_one_minute() -> None:
-    """R-DOT-02: a usual harness waits at most a minute, the 20,000-wire harness ten."""
-    assert dot_limit.limit(0) == dot_limit.limit(7_000) == 60  # signal_pair: 4.5 kB of source
+def test_the_limit_grows_with_the_source_from_a_floor_of_half_a_minute() -> None:
+    """R-DOT-02, R-DOT-11: a usual harness waits at most half a minute per try (60 s before
+    R226), the 20,000-wire harness ten minutes."""
+    assert dot_limit.FLOOR_S == 30
+    assert dot_limit.limit(0) == dot_limit.limit(7_000) == 30  # signal_pair: 4.5 kB of source
     assert round(dot_limit.limit(1_680_064), 1) == 63.0  # 2,000 wires: rendered in 0.9 s
     assert dot_limit.limit(16_000_000) == 600  # 20,000 wires: rendered in 28-30 s at most
     assert dot_limit.limit(32_000_000) == 1200  # beyond the largest supported harness: more
@@ -263,14 +265,14 @@ def test_the_command_line_fails_the_render_after_the_second_try(
 
 
 @needs_dot
-def test_the_workbench_export_tries_once_and_says_so(
+def test_an_export_without_a_retry_tries_once_and_says_so(
     stand_in: Path, harness: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from hds.export import export_harness
 
     monkeypatch.setenv("HDS_DOT_STAND_IN", "hang")
     out = harness.parent / "out"
-    result = export_harness(harness, out)  # no dot_retry: the windows have Try again instead
+    result = export_harness(harness, out)  # no dot_retry: the library call tries once
     assert result.dot_stopped and not result.ok
     assert result.failed == [
         "diagram and BOM: signal_pair.yml: Graphviz dot did not finish in 3 s and was stopped. "
@@ -346,7 +348,7 @@ def test_the_command_line_waits_twice_for_a_drawing_that_never_comes(
 
 
 @needs_dot
-def test_the_workbench_export_waits_once(
+def test_an_export_without_a_retry_waits_once(
     stand_in: Path, flatsat: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from hds.adapter import load_harness

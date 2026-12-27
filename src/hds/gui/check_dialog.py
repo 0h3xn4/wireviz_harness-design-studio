@@ -242,7 +242,10 @@ class _DrawJob(QRunnable):
 
         stopped = None
         try:
-            drawing_size(self.view)
+            try:
+                drawing_size(self.view)
+            except RenderStopped:  # once more by itself, as the command line does (R226)
+                drawing_size(self.view)
         except RenderStopped as exc:
             stopped = exc.stopped
         except Exception:  # noqa: S110 - the rule says why when it runs in the window thread
