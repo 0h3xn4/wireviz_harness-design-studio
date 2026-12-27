@@ -45,6 +45,9 @@ GOAL_TIPS: dict[str, str] = {
     SUBSYSTEM: "A harness does not cross a subsystem boundary unless one of its links does",
 }
 FILL_IN = ""  # the port of an end that the person wants as a connector to fill in
+# the kind of a link to a block without models while the project names no kind for it: the
+# person chooses (never a shipped kind such as FM by default, PRW-02)
+KIND_TO_CHOOSE = ""
 
 # how HDS knows the box connector of an end
 BY_NAME = "name"  # the one connector of the device with the name of the link
@@ -113,6 +116,8 @@ class End:
     how: str
     choices: tuple[str, ...] = ()
     roles: frozenset[str] = frozenset()
+    # the other link at this block that the chosen connector is named for in the library
+    named_for: str | None = None
 
     @property
     def plug(self) -> tuple[str, str] | None:
@@ -138,6 +143,15 @@ class Ask:
     choices: tuple[str, ...]
     named: tuple[str, ...] = ()
     chosen: str | None = None  # the person's answer (`FILL_IN`: a connector to fill in)
+    # per choice, the connector with what the library says it is for (`J2: 28 V power out A`,
+    # `J4: 28 V power camera (named for IF-5)`), in the order of `choices`
+    texts: tuple[str, ...] = ()
+
+    def choice_text(self, connector: str) -> str:
+        for c, t in zip(self.choices, self.texts, strict=False):
+            if c == connector:
+                return t
+        return connector
 
     @property
     def open(self) -> bool:
@@ -163,6 +177,7 @@ class Link:
     ends: tuple[End, End]
     categories: frozenset[str] = frozenset()
     subsystems: frozenset[str | None] = frozenset()
+    free: bool = False  # a link to a block without models: its kind can be chosen
 
     @property
     def id(self) -> str:
@@ -232,11 +247,15 @@ def _built_for(result: Verification | None, iid: str, kind: str | None) -> tuple
 
 
 def any_kind(
-    names: Mapping[str, str | None], result: Verification | None, kinds: Sequence[str]
+    names: Mapping[str, str | None],
+    result: Verification | None,
+    kinds: Sequence[str],
+    own: Sequence[str] = (),
 ) -> str | None:
     """The kind a link to a block without models gets when the person names none: the kind
     of most harnesses of the folder that build such links (the bench harnesses of a flatsat),
-    else the first kind the project offers."""
+    else the first harness kind of the project's own types that is no model (`own`, such as
+    Bench), else None: the person chooses (PRW-02)."""
     count: dict[str, int] = {}
     for p in () if result is None else result.planned:
         for st in p.states:
@@ -247,13 +266,18 @@ def any_kind(
                         count[k] = count.get(k, 0) + 1
     if count:
         return max(sorted(count), key=lambda k: count[k])
-    return kinds[0] if kinds else None
+    return own[0] if own else None
 
 
 def _end(
-    i: Interface, block: str, device: Device | None, settings: Settings
+    i: Interface,
+    block: str,
+    device: Device | None,
+    settings: Settings,
+    others_here: Sequence[Interface] = (),
 ) -> tuple[End, Ask | None]:
-    """The end of the link `i` at `block`, and the question to ask when HDS cannot tell."""
+    """The end of the link `i` at `block`, and the question to ask when HDS cannot tell.
+    `others_here`: the other links at `block`, to say which link a connector is named for."""
     if device is None:
         return End(block, None, None, NO_DEVICE), None
     named = tuple(
@@ -266,17 +290,39 @@ def _end(
     chosen = settings.ports.get((i.id, block))
     if chosen is not None and chosen != FILL_IN and chosen not in device.connectors:
         chosen = None  # a connector the device no longer has: asked again
+    for_link = _named_for(device, others_here)
     ask = None
     if len(named) != 1 or chosen is not None:
         several = named if len(named) > 1 else ()
-        ask = Ask(i.id, link_label(i), block, device.name, choices, several, chosen)
+        texts = tuple(_choice_text(device, c, for_link.get(c)) for c in choices)
+        ask = Ask(i.id, link_label(i), block, device.name, choices, several, chosen, texts)
     if chosen == FILL_IN:
         return End(block, device.name, None, TO_FILL_IN, choices), ask
     if chosen is not None:
-        return End(block, device.name, chosen, CHOSEN, choices, _roles(device, chosen)), ask
+        other = for_link.get(chosen) if chosen not in named else None
+        roles = _roles(device, chosen)
+        return End(block, device.name, chosen, CHOSEN, choices, roles, other), ask
     if len(named) == 1:
         return End(block, device.name, named[0], BY_NAME, choices, _roles(device, named[0])), ask
     return End(block, device.name, None, ASK, choices), ask
+
+
+def _named_for(device: Device, links: Sequence[Interface]) -> dict[str, str]:
+    """Connector -> the link of `links` whose name it has in the library."""
+    out: dict[str, str] = {}
+    for e in device.entries:
+        for x in links:
+            if x.name and same_name(e.connector_meta.interface, x.name):
+                out.setdefault(e.connector, x.id)
+    return out
+
+
+def _choice_text(device: Device, connector: str, for_link: str | None) -> str:
+    """`J2: 28 V power out A`, `J4: 28 V power camera (named for IF-5)`, or `J7`."""
+    entry = next((e for e in device.entries if e.connector == connector), None)
+    what = "" if entry is None else (entry.connector_meta.interface or "").strip()
+    text = f"{connector}: {what}" if what else connector
+    return f"{text} (named for {for_link})" if for_link else text
 
 
 def _roles(device: Device, connector: str) -> frozenset[str]:
@@ -308,7 +354,7 @@ def _kinds(
         if done:
             return (), [Built(i.id, link_label(i), None, done)], None
         kind = settings.kinds.get(i.id) or settings.model or default_any
-        return ((kind,) if kind else ()), built, None
+        return (kind or KIND_TO_CHOOSE,), built, None
     if settings.model is not None and not one_model:
         return (), built, None  # a kind that is no model (TVAC): only links to test equipment
     if not need:
@@ -347,7 +393,12 @@ def gather(
     category pairs kept apart (`pairs`; None: not checked, `pairs_why`)."""
     types = diagram.types
     kind_order = tuple(types.offered_kinds(k for k in harness_kinds.values() if k))
-    default_any = any_kind(harness_kinds, result, kind_order)
+    own = [
+        k.key
+        for k in types.harness_kinds
+        if not k.hidden and not k.shipped and types.model(k.key) is None
+    ]
+    default_any = any_kind(harness_kinds, result, kind_order, own)
     kept = frozenset(x.strip().casefold() for pair in pairs or () for x in pair)
     links: list[Link] = []
     built: list[Built] = []
@@ -365,13 +416,15 @@ def gather(
             continue
         ends = []
         for block in i.ends:
-            end, ask = _end(i, block, devices.get(block), settings)
+            here = [x for x in diagram.interfaces if x.id != i.id and block in x.ends]
+            end, ask = _end(i, block, devices.get(block), settings, here)
             ends.append(end)
             if ask is not None:
                 asks.append(ask)
         cats = frozenset(r for e in ends for r in e.roles if r in kept)
         subs = frozenset(_subsystem(diagram, b) for b in i.ends)
-        links.append(Link(i, kinds, (ends[0], ends[1]), cats, subs))
+        free = diagram.needed_models(i) is None
+        links.append(Link(i, kinds, (ends[0], ends[1]), cats, subs, free))
     taken: dict[tuple[str, str, str], str] = {}
     for name, kind, box in uses:
         if kind is None:
@@ -398,3 +451,68 @@ def gather(
 
 def link_order(iid: str) -> tuple[object, ...]:
     return tuple(natural_key(iid))
+
+
+def wrong_choices(diagram: Diagram, library: Library | None, settings: Settings) -> list[str]:
+    """What is wrong in the person's own choices of `settings` (a box connector the device does
+    not have, a kind for a link that has models, links that cannot share a harness, a model no
+    block is planned for), each as one sentence; empty: all can be taken. The Workbench offers
+    only choices that can be taken; the command line refuses the others (PRW-10)."""
+    out: list[str] = []
+    types = diagram.types
+    used = {m for b in diagram.blocks for m in b.models}
+    if settings.model is not None and types.model(settings.model) is not None:
+        if settings.model not in used:
+            have = ", ".join(types.offered_models(used)) or "none"
+            out.append(f"No block of the diagram is planned for {settings.model} (models: {have}).")
+    for (link, block), conn in settings.ports.items():
+        i = diagram.interface(link)
+        if i is None:
+            out.append(f"The block diagram has no interface {link}.")
+            continue
+        if block not in i.ends:
+            out.append(f"{link} does not go to {block}: it joins {i.from_block} and {i.to_block}.")
+            continue
+        device = device_of(diagram, block, library)
+        if conn == FILL_IN:
+            continue
+        if device is None:
+            out.append(f"{block} names no library device, so it has no connector {conn}.")
+        elif conn not in device.connectors:
+            out.append(
+                f"{block} ({device.name}) has no connector {conn}: give one of "
+                f"{', '.join(device.connectors)}."
+            )
+    kinds = types.offered_kinds()
+    for link, kind in settings.kinds.items():
+        i = diagram.interface(link)
+        if i is None:
+            out.append(f"The block diagram has no interface {link}.")
+        elif diagram.needed_models(i) is not None:
+            out.append(
+                f"{link} joins blocks with models: its harnesses take the kinds of their "
+                "models, so --kind does not apply."
+            )
+        elif kind not in kinds:
+            out.append(f"{kind} is no harness kind of the project: give one of {', '.join(kinds)}.")
+    for a, b in settings.together:
+        ia, ib = diagram.interface(a), diagram.interface(b)
+        if ia is None or ib is None:
+            out.append(f"The block diagram has no interface {a if ia is None else b}.")
+            continue
+        ka, kb = _kinds_of(diagram, ia, settings), _kinds_of(diagram, ib, settings)
+        if ka is not None and kb is not None and not set(ka) & set(kb):
+            out.append(
+                f"{a} and {b} cannot share a harness: they need harnesses of different kinds "
+                f"({', '.join(ka) or 'none'}; {', '.join(kb) or 'none'})."
+            )
+    return out
+
+
+def _kinds_of(diagram: Diagram, i: Interface, settings: Settings) -> tuple[str, ...] | None:
+    """The kinds a harness of `i` can have (None: not known yet, the person chooses)."""
+    need = diagram.needed_models(i)
+    if need is not None:
+        return tuple(need)
+    kind = settings.kinds.get(i.id) or settings.model
+    return (kind,) if kind else None

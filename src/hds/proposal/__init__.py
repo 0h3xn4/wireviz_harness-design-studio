@@ -34,6 +34,8 @@ from hds.proposal.links import (
     GOAL_NAMES,
     GOAL_TIPS,
     GOALS,
+    KIND_TO_CHOOSE,
+    NO_DEVICE,
     ONE_TYPE,
     PLUGS,
     SUBSYSTEM,
@@ -47,6 +49,7 @@ from hds.proposal.links import (
     gather,
     goal_name,
     link_order,
+    wrong_choices,
 )
 from hds.proposal.project import ProjectFacts, category_pairs, read_facts
 from hds.proposal.search import Node, Search, crosses, plug_count
@@ -80,6 +83,7 @@ __all__ = [
     "propose",
     "propose_for",
     "read_facts",
+    "wrong_choices",
 ]
 
 
@@ -99,6 +103,8 @@ class Row:
     problems: tuple[str, ...]
     tick: bool
     ends: tuple[EndChoice, ...]
+    # its links go to blocks without models (test equipment): the person may choose its kind
+    free_kind: bool = False
 
     @property
     def key(self) -> tuple[str | None, tuple[str, ...]]:
@@ -125,13 +131,17 @@ class GoalResult:
     value: int
     text: str
     cost: str = ""
+    # why the goal could not be judged (no segregation file, no pin roles): then it is neither
+    # met nor not met (PRW-01)
+    unchecked: str = ""
 
     @property
     def met(self) -> bool:
-        return self.goal == FEWEST or self.value == 0
+        return not self.unchecked and (self.goal == FEWEST or self.value == 0)
 
     def to_dict(self) -> dict[str, Any]:
-        out: dict[str, Any] = {"goal": self.goal, "value": self.value, "text": self.text}
+        value = None if self.unchecked else self.value
+        out: dict[str, Any] = {"goal": self.goal, "value": value, "text": self.text}
         if self.cost:
             out["cost"] = self.cost
         return out
@@ -157,6 +167,11 @@ class Proposal:
 
     def summary(self) -> str:
         """One line: `7 harnesses; At most 4 plugs per harness: met; ...`."""
+        if not self.rows:
+            if self.built and not self.skipped:
+                n = len(self.built)
+                return f"Nothing to propose: every link is built ({n}, see Built already)."
+            return "Nothing to propose: no link needs a harness here."
         parts = [f"{self.count} harness" + ("" if self.count == 1 else "es")]
         parts += [r.text for r in self.results if r.goal != FEWEST]
         return "; ".join(parts)
@@ -175,6 +190,7 @@ class Proposal:
                     "block": a.block,
                     "device": a.device,
                     "choices": list(a.choices),
+                    "named": list(a.named),
                     "chosen": a.chosen,
                 }
                 for a in self.asks
@@ -201,7 +217,10 @@ class Proposal:
                 "To choose (--port LINK:BLOCK=CONNECTOR; nothing after = for a connector to "
                 "fill in):"
             )
-            out += [f"    {a.text()}: {', '.join(a.choices)}" for a in self.asks if a.open]
+            for a in self.asks:
+                if a.open:
+                    out.append(f"    {a.text()}:")
+                    out += [f"        {a.choice_text(c)}" for c in a.choices]
         for a in self.asks:
             if not a.open:
                 what = a.chosen or "a connector to fill in"
@@ -248,9 +267,10 @@ def _domains(inputs: Inputs, settings: Settings) -> list[tuple[str | None, list[
 
 def _kind_order(inputs: Inputs) -> list[str]:
     found = [k for x in inputs.links for k in x.kinds]
-    return [k for k in inputs.kind_order if k in found] + sorted(
-        {k for k in found if k not in inputs.kind_order}
+    out = [k for k in inputs.kind_order if k in found] + sorted(
+        {k for k in found if k not in inputs.kind_order and k != KIND_TO_CHOOSE}
     )
+    return out + ([KIND_TO_CHOOSE] if KIND_TO_CHOOSE in found else [])
 
 
 def _pieces(part: Sequence[Link]) -> list[list[Link]]:
@@ -278,9 +298,14 @@ def _plugs(part: Sequence[Link]) -> tuple[str, ...]:
     seen: dict[str, None] = {}
     for x in part:
         for e in x.ends:
-            seen.setdefault(e.plug_text() if e.plug is not None else f"{e.block} (to fill in)")
-    known = [p for p in seen if not p.endswith("(to fill in)")]
-    return tuple(known + [p for p in seen if p.endswith("(to fill in)")])
+            seen.setdefault(e.plug_text() if e.plug is not None else _open_plug(e.block, x.id))
+    known = [p for p in seen if not p.endswith(")")]
+    return tuple(known + [p for p in seen if p.endswith(")")])
+
+
+def _open_plug(block: str, link: str) -> str:
+    """A plug not known yet: one connector to fill in per link (`PCDU (to fill in, IF-6)`)."""
+    return f"{block} (to fill in, {link})"
 
 
 def _ends(part: Sequence[Link]) -> tuple[EndChoice, ...]:
@@ -294,11 +319,8 @@ def _ends(part: Sequence[Link]) -> tuple[EndChoice, ...]:
     for block, ends in blocks.items():
         device = next((e.device for _i, e in ends if e.device), None)
         conns = tuple(dict.fromkeys(e.connector for _i, e in ends if e.connector is not None))
-        fill = tuple(i for i, e in ends if e.connector is None)
-        if device is None or not conns:
-            out.append(EndChoice(block, device))
-        else:
-            out.append(EndChoice(block, device, conns, fill_in=fill))
+        fill = tuple(dict.fromkeys(i for i, e in ends if e.connector is None))
+        out.append(EndChoice(block, device, conns if device else (), fill_in=fill))
     return tuple(out)
 
 
@@ -359,7 +381,21 @@ class _Judge:
             )
         for x in part:
             for e in x.ends:
-                hit = None if e.plug is None or kind is None else self._taken(e.plug, kind)
+                if e.named_for is not None:
+                    out.append(
+                        f"{e.block} {e.connector} of {x.id} is named for {e.named_for} in the "
+                        "library: check the choice"
+                    )
+        if kind == KIND_TO_CHOOSE:
+            which = ", ".join(x.id for x in part)
+            out.append(
+                f"choose the kind of this harness: {which} go to test equipment (a block without "
+                "models) and the project names no kind for such harnesses"
+            )
+            tick = False
+        for x in part:
+            for e in x.ends:
+                hit = None if e.plug is None or not kind else self._taken(e.plug, kind)
                 if hit is not None:
                     out.append(
                         f"{e.block} {e.connector} is plugged by {hit} ({kind}) already: add "
@@ -427,13 +463,14 @@ def _rows(inputs: Inputs, settings: Settings) -> list[Row]:
         if kind not in judge_nodes:
             judge_nodes[kind] = _Judge(inputs, settings, (), {})
         problems, tick = judge_nodes[kind].problems(piece, kind)
-        name = next_harness_name(names, kind, taken)
+        real = kind if kind != KIND_TO_CHOOSE else None
+        name = next_harness_name(names, real, taken)
         taken.add(name.lower())
-        names[name] = kind
+        names[name] = real
         out.append(
             Row(
                 name,
-                kind,
+                real,
                 tuple(x.id for x in piece),
                 tuple(x.label for x in piece),
                 _plugs(piece),
@@ -441,6 +478,7 @@ def _rows(inputs: Inputs, settings: Settings) -> list[Row]:
                 tuple(problems),
                 tick,
                 _ends(piece),
+                any(x.free for x in piece),
             )
         )
     return out
@@ -489,13 +527,48 @@ def _result_text(goal: str, value: int, settings: Settings) -> str:
     return f"{name}: not met ({value} harness{'' if value == 1 else 'es'} {what})"
 
 
+def _unchecked(goal: str, inputs: Inputs) -> str:
+    """Why `goal` cannot be judged here ("": it can)."""
+    if goal != APART:
+        return ""
+    if inputs.pairs is None:
+        return inputs.pairs_why or "no reviewed config/segregation.json"
+    if not any(x.categories for x in inputs.links):
+        return (
+            "no known box connector of these links has pins with a role that "
+            "config/segregation.json keeps apart"
+        )
+    return ""
+
+
+def _not_known(rows: Sequence[Row], inputs: Inputs) -> int:
+    """The links of `rows` with an end whose box connector is not known (so its pin roles are
+    not known either)."""
+    links = {x.id: x for x in inputs.links}
+    return sum(
+        any(e.plug is None for e in links[i].ends) for r in rows for i in r.links if i in links
+    )
+
+
 def _plain(inputs: Inputs, settings: Settings) -> tuple[list[Row], list[GoalResult]]:
     rows = _rows(inputs, settings)
-    results = [
-        GoalResult(g, v, _result_text(g, v, settings))
-        for g in settings.used_goals()
-        for v in [_value(rows, g, inputs, settings)]
-    ]
+    results = []
+    for g in settings.used_goals():
+        why = _unchecked(g, inputs)
+        if why:
+            name = goal_name(g, settings.max_plugs)
+            results.append(GoalResult(g, 0, f"{name}: not checked ({why})", unchecked=why))
+            continue
+        v = _value(rows, g, inputs, settings)
+        text = _result_text(g, v, settings)
+        open_ = _not_known(rows, inputs) if g == APART and v == 0 else 0
+        if open_:
+            text = (
+                f"{goal_name(g)}: met as far as known ({open_} link"
+                + (" has" if open_ == 1 else "s have")
+                + " a box connector to choose or to fill in)"
+            )
+        results.append(GoalResult(g, v, text))
     return rows, results
 
 
@@ -506,7 +579,7 @@ def _costs(inputs: Inputs, settings: Settings, results: list[GoalResult]) -> lis
     out = []
     count = next((r.value for r in results if r.goal == FEWEST), None)
     for r in results:
-        if r.met:
+        if r.met or r.unchecked:
             out.append(r)
             continue
         name = goal_name(r.goal, settings.max_plugs)
@@ -558,12 +631,25 @@ def propose(
     notes = []
     if PLUGS in settings.goals and settings.max_plugs is None:
         notes.append(f"{GOAL_NAMES[PLUGS]} is not used: type the most plugs a harness may have.")
-    if APART in settings.used_goals() and inputs.pairs is None:
-        notes.append(f"{GOAL_NAMES[APART]} is not checked: {inputs.pairs_why}.")
-    elif APART in settings.used_goals() and not any(x.categories for x in inputs.links):
+    if settings.max_plugs is not None and PLUGS not in settings.goals:
         notes.append(
-            f"{GOAL_NAMES[APART]}: no box connector of these links has pins with a role that "
-            "config/segregation.json keeps apart, so it judges nothing."
+            f"The most plugs ({settings.max_plugs}) is not used: tick {GOAL_NAMES[PLUGS]}."
+        )
+    bare = sorted(
+        {
+            e.block
+            for r in rows
+            for x in inputs.links
+            if x.id in r.links
+            for e in x.ends
+            if e.how == NO_DEVICE
+        }
+    )
+    if bare:
+        notes.append(
+            f"{', '.join(bare)} name no library device, so HDS cannot know their connectors: "
+            "each harness gets a connector to fill in per link there. Choose the Library "
+            "device of a block in its Properties to let HDS find them."
         )
     return Proposal(
         settings,
