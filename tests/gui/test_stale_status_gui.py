@@ -72,7 +72,16 @@ def _pins_window(editor: BlockEditor) -> None:
     editor.project_pins()
 
 
-@pytest.mark.parametrize("reader", [_side_panel, _go_to, _pins_window])
+def _pins_window_timer(editor: BlockEditor) -> None:
+    """An open Pins window looks again on its timer (no click at all)."""
+    block = next(b for b in editor.diagram.blocks if b.library)
+    window = editor.show_device_pins(block.name)
+    assert window is not None
+    window.watch.timeout.emit()
+    window.close()
+
+
+@pytest.mark.parametrize("reader", [_side_panel, _go_to, _pins_window, _pins_window_timer])
 def test_the_status_follows_a_sidecar_changed_outside_after_a_side_reader(
     flatsat: tuple[BlockEditor, Path], window: MainWindow, reader: Callable[[BlockEditor], Any]
 ) -> None:
