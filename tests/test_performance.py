@@ -1806,3 +1806,77 @@ def test_a_switch_to_the_harness_tab_of_a_big_harness(
     row = f"| Harness tab switch | {best:.3f} (runs {shown} ms) | {allowed:.3f} |"
     _summary(row, HARNESS_TAB_TITLE)
     assert best < allowed, f"a switch took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"
+
+
+# R232: a connector of 1,200 pins. Enter in its Name field made its block on the canvas again,
+# routed its 1,200 wires again and made the pin table of the Inspector again (570-630 ms here,
+# 0.3-0.4 s on Windows after R-PERF-80); the block and the table now take the new name. The
+# opening of the harness measured every Wires table cell of 1,000 rows by Qt and read the
+# harness with WireViz three times (2.0-2.1 s here, 1.2-1.8 s on Windows).
+BIG_CONNECTOR_BASELINE = {"rename": 0.2, "open": 0.7}
+BIG_CONNECTOR_LIMITS = {"rename": 0.4, "open": 1.5}
+BIG_CONNECTOR_TITLE = "R232: a harness of 1,200 wires, its connector of 1,200 pins"
+
+
+def test_the_big_connector_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(BIG_CONNECTOR_LIMITS) == set(BIG_CONNECTOR_BASELINE)
+    for step, limit in BIG_CONNECTOR_LIMITS.items():
+        baseline = BIG_CONNECTOR_BASELINE[step]
+        assert baseline < limit <= max(2.2 * baseline, 1.0), step
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_a_big_connector_opens_and_takes_a_new_name(window: Any, qapp: Any, tmp_path: Path) -> None:
+    """R-PERF-86: the opening of a harness of 1,200 wires, and Enter in the Name field of its
+    connector of 1,200 pins in the Inspector, each well under the time they took: the canvas
+    block and the pin table take the new name, the Wires table measures its widest texts."""
+    from PySide6.QtWidgets import QLineEdit
+
+    from hds.gui.commands import conn_id
+
+    gen = _project_generator()
+    paths = [tmp_path / f"BIG{n}.yml" for n in (1, 2)]
+    for path in paths:
+        path.write_text(
+            yaml.safe_dump(gen.harness_yaml(path.stem, 1, 1200, "X1", "X2"), sort_keys=False),
+            encoding="utf-8",
+        )
+    window.resize(1600, 1000)
+    window.tabs.setCurrentIndex(window.tabs.indexOf(window.harness_page))
+    opened = []
+    for n in range(4):
+        start = time.perf_counter()
+        assert window.open_file(paths[n % 2])
+        qapp.processEvents()
+        opened.append(time.perf_counter() - start)
+    assert len(window.store.wires()) == 1200
+    renamed = []
+    old = "X1"
+    for n in range(4):
+        new = f"X1_N{n}"
+        window.store.select([conn_id(old)])
+        qapp.processEvents()
+        editor = window.inspector.editors["id"]
+        assert isinstance(editor, QLineEdit)
+        editor.setText(new)
+        editor.setModified(True)
+        start = time.perf_counter()
+        editor.editingFinished.emit()
+        qapp.processEvents()
+        renamed.append(time.perf_counter() - start)
+        assert window.store.selection == [conn_id(new)]
+        assert window.inspector.pin_panel is not None
+        assert window.inspector.pin_panel.model.rowCount() == 1200
+        old = new
+    window.store.undo_stack.setClean()
+    for step, times in (("open", opened), ("rename", renamed)):
+        best = min(times)
+        allowed = BIG_CONNECTOR_LIMITS[step] * runner().allowance
+        shown = ", ".join(f"{t * 1000:.0f}" for t in times)
+        print(f"big connector {step}: {best * 1000:.0f} ms (runs {shown}) (limit {allowed:.3f})")
+        _summary(f"| {step} | {best:.3f} (runs {shown} ms) | {allowed:.3f} |", BIG_CONNECTOR_TITLE)
+        assert best < allowed, (
+            f"{step} took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"
+        )

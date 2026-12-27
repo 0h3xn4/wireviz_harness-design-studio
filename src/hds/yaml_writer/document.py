@@ -174,11 +174,17 @@ class DocBase:
     # ---- reading ----------------------------------------------------------------------------
     @classmethod
     def load(
-        cls, yaml_path: str | Path, meta_path: str | Path | None = None, name: str | None = None
+        cls,
+        yaml_path: str | Path,
+        meta_path: str | Path | None = None,
+        name: str | None = None,
+        checked: bool = False,
     ) -> Self:
         """Read a `.yml` and its sidecar. Every key of the sidecar must name a connector, pin,
         cable or wire of the `.yml`. `name` is the file name in messages (default: the name of
-        `yaml_path`). Raises DocError, HarnessError or MetaError with the line and column."""
+        `yaml_path`). Raises DocError, HarnessError or MetaError with the line and column.
+        `checked`: also `check` the document, with the harness WireViz read here (R232: WireViz
+        read a harness of 1,244 wires once more for it, 0.2 s of the opening)."""
         path = Path(yaml_path)
         name = name or path.name
         text = read_utf8(path, DocError)
@@ -199,7 +205,10 @@ class DocBase:
         except HarnessError as exc:
             raise HarnessError(locate_harness_error(name, text, str(exc))) from exc
         doc = cls(data, meta, base=path.parent)
-        check_sidecar(doc.parse(), meta, data, mp, name)
+        harness = doc.parse()
+        check_sidecar(harness, meta, data, mp, name)
+        if checked:
+            doc.check(harness)
         doc.header_yml = leading_comments(text)
         if mp.is_file():
             doc.header_meta = leading_comments(read_utf8(mp, DocError))
@@ -323,13 +332,14 @@ class DocBase:
             plan.append((source, target))
         return plan, found
 
-    def check(self) -> None:
+    def check(self, harness: Any = None) -> None:
         """Raise `hds.adapter.HarnessError` when WireViz refuses the document, and
         `hds.meta.MetaError` when a sidecar key names no object of the document. First the
         sidecar records of accessories that are gone (with their connector or cable, or by an
-        edit of the list outside the accessories table) are dropped: they belong to nothing."""
+        edit of the list outside the accessories table) are dropped: they belong to nothing.
+        `harness`: what `parse` gives for the document as it is now, when the caller has it."""
         self._tidy_accessories()
-        check_sidecar(self.parse(), self.meta, self.data)
+        check_sidecar(self.parse() if harness is None else harness, self.meta, self.data)
 
     def _tidy_accessories(self) -> None:
         counts = {}
