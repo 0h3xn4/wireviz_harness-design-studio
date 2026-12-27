@@ -18,6 +18,8 @@ Start with the page that fits what you want to do.
 | Write the harness file itself (connectors, cables, wires) | [WireViz syntax](syntax.md) |
 | Find out why a picture was not drawn | [Troubleshooting](GETTING_STARTED.md#troubleshooting) |
 | Change the code | [Contributing](../CONTRIBUTING.md) |
+| Know whose work the tool uses, and under which licence | [Credits and sources](../CREDITS.md) |
+| Know what the tool does not promise | [Disclaimer](../DISCLAIMER.md) |
 | See every document | [Documentation index](INDEX.md) |
 
 In the Workbench, **Help > User manual** (`F1`) shows the same pages offline, at the part about

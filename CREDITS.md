@@ -1,0 +1,93 @@
+# Credits and sources
+
+Harness Design Studio is built on the work of other people. This page names each work that the program, its packages and its documents use or refer to, with its authors and its licence. The licence texts ship with the program (see [Where the licence texts are](#where-the-licence-texts-are)). Read the [Disclaimer](DISCLAIMER.md) too: none of the people or bodies on this page made, checked or endorsed Harness Design Studio.
+
+## Contents
+
+- [The engine: WireViz](#the-engine-wireviz)
+- [Programs and libraries that the program uses](#programs-and-libraries-that-the-program-uses)
+- [Fonts and icons in the program](#fonts-and-icons-in-the-program)
+- [What the release packages also hold](#what-the-release-packages-also-hold)
+- [Tools that build and test the program](#tools-that-build-and-test-the-program)
+- [Standards and documents that the program refers to](#standards-and-documents-that-the-program-refers-to)
+- [The example data](#the-example-data)
+- [How the program was made](#how-the-program-was-made)
+- [Where the licence texts are](#where-the-licence-texts-are)
+
+## The engine: WireViz
+
+| Work | Authors | Licence | Where it is |
+| --- | --- | --- | --- |
+| [WireViz](https://github.com/wireviz/WireViz) 0.4.1 | Daniel Rojas and the WireViz contributors | GPL-3.0 | `src/wireviz/`, `examples/`, `tutorial/`, `docs/upstream/` and the other upstream pages of `docs/` |
+
+This repository is a fork of WireViz. Harness Design Studio calls WireViz for each harness drawing, BOM and HTML page, and does not change the WireViz code. The original WireViz README is at the end of the [README](README.md#original-wireviz-readme). How the program uses WireViz is in [WireViz in this repository](docs/WIREVIZ_IN_THIS_REPOSITORY.md). This project is not affiliated with the WireViz project.
+
+## Programs and libraries that the program uses
+
+| Work | Authors (as the work states them) | Licence | What it does here |
+| --- | --- | --- | --- |
+| [Graphviz](https://graphviz.org) | AT&T Corp. and the Graphviz authors | EPL-1.0 | The program `dot` lays out and draws each WireViz diagram |
+| [Python](https://www.python.org) | Python Software Foundation | PSF-2.0 | The language and run time of the program |
+| [Qt](https://www.qt.io) and [Qt for Python](https://pyside.org) (PySide6, shiboken6) | The Qt Company and the Qt for Python Team | LGPL-3.0-only (or GPL-2.0-only or GPL-3.0-only) | The Workbench windows |
+| [click](https://github.com/pallets/click) | Pallets | BSD-3-Clause | The command line |
+| [PyYAML](https://pyyaml.org) | Kirill Simonov, Ingy döt Net | MIT | Reads and writes the YAML files |
+| [Pillow](https://python-pillow.org) | Secret Labs AB, Fredrik Lundh, Jeffrey A. Clark and contributors | MIT-CMU | Draws the pages of the PDF outputs and the PNG pictures; WireViz reads image sizes with it |
+| [graphviz (Python package)](https://github.com/xflr6/graphviz) | Sebastian Bank | MIT | Runs `dot` for WireViz |
+| [openpyxl](https://openpyxl.readthedocs.io) and et-xmlfile | The openpyxl authors | MIT | Reads `.xlsx` parts lists and wire lists |
+| [defusedxml](https://github.com/tiran/defusedxml) | Christian Heimes | PSF-2.0 | Reads the XML of `.ods` files safely |
+| colorama (Windows only, used by click) | Jonathan Hartley | BSD-3-Clause | Colours on the Windows console |
+
+The exact version of each Python package of a release is in its SBOM (`sbom-*.cdx.json` in the release bundle). `tools/collect_licences.py` reads the licence of each package from the package itself and stops the build when a licence cannot be combined with GPL-3.0-only.
+
+## Fonts and icons in the program
+
+| Work | Authors | Licence | Where it is |
+| --- | --- | --- | --- |
+| [Inter](https://github.com/rsms/inter) (font) | The Inter Project Authors | SIL Open Font License 1.1 | `src/hds/fonts/` |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) (font) | The JetBrains Mono Project Authors | SIL Open Font License 1.1 | `src/hds/fonts/` |
+| [Lucide](https://lucide.dev) (icon shapes), with parts from [Feather](https://feathericons.com) | Lucide Contributors; Cole Bemis | ISC and MIT | `src/hds/gui/icons.py`, `src/hds/gui/resources/` |
+
+The program icon, the banner and the pictures of the documents are made for Harness Design Studio (GPL-3.0-only).
+
+## What the release packages also hold
+
+The `.deb`, `.tar.gz`, Windows setup and `.zip` packages hold a complete program: Python, the packages above, Qt and Graphviz.
+
+- **Linux.** Graphviz and the libraries that it needs come from the Ubuntu 24.04 packages. The Debian copyright file of each Ubuntu package is in `LICENSES/ubuntu/`.
+- **Windows.** Graphviz comes from its Windows release. It brings the libraries GTS, cairo, pixman, Pango, GLib, libffi, gettext (libintl), GNU libiconv, PCRE2, HarfBuzz, GNU FriBidi, FreeType, Fontconfig, Expat, libpng, zlib, bzip2 and Brotli, and the Microsoft Visual C++ run time. `LICENSES/graphviz-windows/README.txt` names the project and the licence of each file.
+- **Both.** The packages are made with [PyInstaller](https://pyinstaller.org) (GPL-2.0-or-later with the PyInstaller bootloader exception). The Windows setup is made with [Inno Setup](https://jrsoftware.org/isinfo.php) by Jordan Russell, with portions by Martijn Laan (the Inno Setup License).
+- **Source code.** `LICENSES/SOURCES.txt` in each package names the version of each part and where its source code is.
+
+## Tools that build and test the program
+
+These tools are not in the program or its packages. The project uses them to test the program and to make its documents: pytest and its plug-ins (pytest-qt, pytest-xdist, pytest-timeout, pytest-cov), mypy, Ruff, jsonschema, markdown-it-py, pypdf, Playwright with Chromium (the PDF documents), the CycloneDX tools (the SBOMs) and GitHub Actions.
+
+## Standards and documents that the program refers to
+
+The rules, the plans and the manuals name these documents. Harness Design Studio does not hold the documents. It names their clauses, and some config files of the examples and the opt-in profile hold values that a person copied from them. Get each document from its publisher and check each value against it.
+
+| Document | Publisher | Where the program uses it |
+| --- | --- | --- |
+| ECSS-Q-ST-30-11C, Derating of EEE components | European Cooperation for Space Standardization (ECSS) | The requirement IDs of the rules, the family-group codes, the opt-in derating profile |
+| ECSS-E-ST-20-07C, Electromagnetic compatibility | ECSS | The requirement IDs of the rules |
+| ESCC 3901, wires and cables | European Space Components Coordination (ESCC) | One requirement ID of the rules |
+| NASA-STD-8739.4A with Change 2, Workmanship Standard for Crimping, Interconnecting Cables, Harnesses, and Wiring | NASA | The workmanship references of `workmanship.json` |
+| MIL-STD-681, the colour code by pin number | U.S. Department of Defense | The shipped pigtail colour code, as Glenair prints it in "MIL-STD-681 Color Code Chart for Micro-D Connectors" |
+| MIL-DTL-83513, micro-D connectors | U.S. Department of Defense | A name of a connector family in the examples |
+| IEC 60757, DIN 47100 and the other colour codes of WireViz | IEC, DIN and the other publishers | The colour names and codes of WireViz (`docs/syntax.md`) |
+
+## The example data
+
+The examples in `src/hds/examples/`, `examples/` and `tutorial/` are made up to show the program. Their parts, makers (`EXAMPLE`), part numbers, values and requirement IDs are examples. They are not real data and are not approved for any use. A part in the examples that has `unverified: true` is marked as such in the program.
+
+## How the program was made
+
+An AI coding assistant generated most of the Harness Design Studio code, tests and documents. The owner of the repository set the requirements and reviewed the work.
+
+## Where the licence texts are
+
+- **This program and WireViz:** GPL-3.0-only, in [`LICENSE`](LICENSE).
+- **The fonts and the icons:** beside them in `src/hds/fonts/` and `src/hds/gui/resources/`; [`REUSE.toml`](REUSE.toml) names their authors and licences.
+- **The release packages:** the folder `LICENSES/` of the installed program holds the licence text of Python, of each Python package, of Qt, of Graphviz and of each library, and `SOURCES.txt`.
+
+When a work on this page is missing or named wrongly, please tell us in an [issue](https://github.com/0h3xn4/wireviz_harness-design-studio/issues).
