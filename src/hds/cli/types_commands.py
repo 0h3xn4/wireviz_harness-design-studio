@@ -50,7 +50,7 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
             ],
             "interface_types": [
                 {"key": i.key, "name": i.name, "fields": [f.to_dict() for f in i.fields],
-                 "lines": list(i.lines), "shield": i.shield,
+                 "lines": list(i.lines), "shield": i.shield, "category": i.category,
                  "shipped": i.shipped, "hidden": i.hidden}
                 for i in t.interface_types
             ],
@@ -102,7 +102,8 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
     lines += [
         f"  {i.key}: {i.name}{fields(i.fields)}"
         f"{'; lines ' + ', '.join(i.lines) if i.lines else ''}"
-        f"{'; shield ' + i.shield if i.shield else ''}{mark(i.shipped, i.hidden)}"
+        f"{'; shield ' + i.shield if i.shield else ''}"
+        f"{'; category ' + i.category if i.category else ''}{mark(i.shipped, i.hidden)}"
         for i in t.interface_types
     ]
     lines.append("Harness kinds:")
@@ -218,6 +219,24 @@ def _types_shield(config_dir: Path, args: argparse.Namespace) -> Any:
     return types_edit.plan_change(config_dir, changed)
 
 
+def _types_category(config_dir: Path, args: argparse.Namespace) -> Any:
+    """The plan of `types category KEY NAME|none`: the category of the links of the interface
+    type (decision D5: a name of config/segregation.json; Propose harnesses keeps the categories
+    apart by it)."""
+    from hds import types_edit
+    from hds.vocabulary import InterfaceType, TypesError, item, load_types, with_category
+
+    types = load_types(config_dir if config_dir.is_dir() else None)
+    if not isinstance(item(types, "interface_types", args.key), InterfaceType):
+        raise UsageError(f"{args.key}: no interface type of that name (types list shows them).")
+    try:
+        name = None if args.category == "none" else args.category
+        changed = with_category(types, args.key, name)
+    except TypesError as exc:
+        raise UsageError(str(exc)) from None
+    return types_edit.plan_change(config_dir, changed)
+
+
 def _types_code(config_dir: Path, args: argparse.Namespace) -> Any:
     """The plan of `types code`: the colours (and source) of a pigtail colour code, added when it
     is new (R94)."""
@@ -328,13 +347,14 @@ def _types_new(types: Any, args: argparse.Namespace, pictures: dict[str, bytes])
 
 
 def cmd_types(args: argparse.Namespace) -> int:
-    """`types list|add|rename|remove|picture|lines|shield|code|joint-prefix|kind-alone|field|
-    field-rename|field-remove`: the block types, models, interface types, harness kinds and pin
-    terminations of a project (`config/types.json`), the lines that a link of an interface type
-    must carry (R71) and the shield it must have (R145), the joint name prefix (R104 TPL-21),
-    whether the harnesses of a kind take a box connector alone (R141) and the own fields of the
-    block and interface types (R48). A rename or a removal goes through the block diagram, the
-    sidecars and the kind folders of the project folder."""
+    """`types list|add|rename|remove|picture|lines|shield|category|code|joint-prefix|kind-alone|
+    field|field-rename|field-remove`: the block types, models, interface types, harness kinds and
+    pin terminations of a project (`config/types.json`), the lines that a link of an interface
+    type must carry (R71), the shield it must have (R145) and the category of its links (D5),
+    the joint name prefix (R104 TPL-21), whether the harnesses of a kind take a box connector
+    alone (R141) and the own fields of the block and interface types (R48). A rename or a
+    removal goes through the block diagram, the sidecars and the kind folders of the project
+    folder."""
     from dataclasses import replace
 
     from hds import types_edit
@@ -366,6 +386,8 @@ def cmd_types(args: argparse.Namespace) -> int:
         plan = _types_lines(config_dir, args)
     elif args.action == "shield":
         plan = _types_shield(config_dir, args)
+    elif args.action == "category":
+        plan = _types_category(config_dir, args)
     elif args.action == "code":
         plan = _types_code(config_dir, args)
     elif args.action in ("joint-prefix", "splice-prefix"):
@@ -567,6 +589,15 @@ def add_types_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
         help="overall: each cable of the wires of the link has a shield; pairs: each twisted "
         "group of the link runs in a shielded cable; none: not checked",
     )
+    writing(q)
+    q = acts.add_parser(
+        "category",
+        help="set the category of the links of an interface type, as config/segregation.json "
+        "names it (power, signal): Propose harnesses keeps the categories apart by it; none: "
+        "not said (the pin roles of the box connectors decide)",
+    )
+    q.add_argument("key", help="the interface type (its name in the files)")
+    q.add_argument("category", help="the category, such as power or signal; none: not said")
     writing(q)
     q = acts.add_parser(
         "code",

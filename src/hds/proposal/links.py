@@ -40,7 +40,8 @@ GOAL_NAMES: dict[str, str] = {
 GOAL_TIPS: dict[str, str] = {
     FEWEST: "As few harnesses as possible: fewer assemblies to build, test, store and integrate",
     APART: "No harness holds two categories that config/segregation.json keeps apart "
-    "(category_pairs_to_separate), judged by the pin roles of the box connectors",
+    "(category_pairs_to_separate), judged by the category of the link type (config/types.json), "
+    "else by the pin roles of the box connectors",
     PLUGS: "No harness plugs into more box connectors than the number you type (no default)",
     ONE_TYPE: "Power with power, CAN with CAN: each harness holds links of one interface type",
     SUBSYSTEM: "A harness does not cross a subsystem boundary unless one of its links does",
@@ -170,8 +171,9 @@ class Ask:
 @dataclass(frozen=True)
 class Link:
     """A link to plan: the interface, the kinds it still needs a harness of (`kinds`), its two
-    ends, the categories of its box connectors that the project keeps apart, and the
-    subsystems of its two blocks (None: a block outside any subsystem)."""
+    ends, the categories of the link that the project keeps apart (those of its interface type,
+    else of the pin roles of its box connectors: `typed` says which), and the subsystems of its
+    two blocks (None: a block outside any subsystem)."""
 
     interface: Interface
     kinds: tuple[str, ...]
@@ -179,6 +181,7 @@ class Link:
     categories: frozenset[str] = frozenset()
     subsystems: frozenset[str | None] = frozenset()
     free: bool = False  # a link to a block without models: its kind can be chosen
+    typed: bool = False  # the categories come from the category of the interface type (D5)
 
     @property
     def id(self) -> str:
@@ -328,6 +331,17 @@ def _choice_text(device: Device, connector: str, for_link: str | None) -> str:
     return f"{text} (named for {for_link})" if for_link else text
 
 
+def _categories(
+    category: str | None, ends: Sequence[End], kept: frozenset[str]
+) -> tuple[frozenset[str], bool]:
+    """The categories of a link that the project keeps apart, and whether they come from the
+    category of its interface type (decision D5): the type's category when it has one, else the
+    pin roles of the box connectors at its ends."""
+    if category:
+        return frozenset({category.casefold()} & kept), True
+    return frozenset(r for e in ends for r in e.roles if r in kept), False
+
+
 def _roles(device: Device, connector: str) -> frozenset[str]:
     entry = next((e for e in device.entries if e.connector == connector), None)
     if entry is None:
@@ -418,10 +432,10 @@ def gather(
         if not kinds:
             continue
         ends = _ends_of(diagram, i, devices, settings, asks)
-        cats = frozenset(r for e in ends for r in e.roles if r in kept)
+        cats, typed = _categories(types.interface_category(i.type), ends, kept)
         subs = frozenset(_subsystem(diagram, b) for b in i.ends)
         free = diagram.needed_models(i) is None
-        links.append(Link(i, kinds, (ends[0], ends[1]), cats, subs, free))
+        links.append(Link(i, kinds, (ends[0], ends[1]), cats, subs, free, typed))
     taken: dict[tuple[str, str, str], str] = {}
     for name, kind, box in uses:
         if kind is None:

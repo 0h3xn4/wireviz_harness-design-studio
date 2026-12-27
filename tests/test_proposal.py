@@ -70,6 +70,7 @@ def plan(tmp_path: Path) -> Path:
     folder.mkdir()
     shutil.copy(FLATSAT / "system.blocks.yaml", folder)
     shutil.copytree(FLATSAT / "config", folder / "config")
+    (folder / "config" / "proposal.json").unlink()  # the team's goals: tested on their own (D7)
     shutil.copytree(FLATSAT / "library", folder / "library")
     return folder
 
@@ -427,11 +428,42 @@ def test_the_box_connector_choices_say_what_they_are_for(plan: Path) -> None:
     assert "PCDU J4 of IF-1 is named for IF-5 in the library: check the choice" in row.problems
 
 
+def _no_type_categories(folder: Path) -> None:
+    """The types of `folder` without the categories of the flatsat (decision D5): the pin roles
+    of the box connectors decide."""
+    types = folder / "config" / "types.json"
+    text = types.read_text(encoding="utf-8")
+    for name in ("signal", "power"):
+        text = text.replace(f', "category": "{name}"', "")
+    assert '"category"' not in text
+    types.write_text(text, encoding="utf-8")
+
+
 def test_apart_with_box_connectors_to_choose_is_met_only_as_far_as_known(plan: Path) -> None:
+    _no_type_categories(plan)
     p = _propose(plan, goals=("apart", "fewest"), ports={})
     apart = next(r for r in p.results if r.goal == "apart")
     assert apart.text.startswith("Power and signals apart: met as far as known (")
     assert "a box connector to choose or to fill in" in apart.text
+
+
+def test_the_category_of_a_link_type_keeps_power_and_signals_apart(plan: Path) -> None:
+    """D5: the flatsat types say power and signal, so *apart* is judged before any box
+    connector is known, and even without a library."""
+    shutil.rmtree(plan / "library")
+    (plan / "config" / "library.json").unlink(missing_ok=True)
+    p = _propose(plan, goals=("apart", "fewest"), ports={})
+    apart = next(r for r in p.results if r.goal == "apart")
+    assert apart.text == "Power and signals apart: met" and not apart.unchecked
+    power = {f"IF-{n}" for n in (1, 2, 3, 4, 5, 12, 13, 14)}
+    signal = {f"IF-{n}" for n in range(6, 11)}  # CAN bus, data, SpaceWire
+    groups = [set(r.links) for r in p.rows]
+    assert not any(g & power and g & signal for g in groups)
+    assert any(len(g & power) > 1 for g in groups)  # fewest still puts power with power
+    # without the categories of the types and without a library, it cannot be judged
+    _no_type_categories(plan)
+    q = _propose(plan, goals=("apart", "fewest"), ports={})
+    assert next(r for r in q.results if r.goal == "apart").unchecked
 
 
 def test_nothing_to_propose_says_so_and_judges_no_goal() -> None:

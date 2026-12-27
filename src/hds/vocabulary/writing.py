@@ -11,6 +11,7 @@ from typing import Any
 from hds.block_icons import FILE_PATTERN, SHIPPED_PICTURES
 from hds.vocabulary.base import (
     ALONE_ON_BOX,
+    CATEGORY,
     COLOUR_PATTERN,
     FIELD_KINDS,
     HARNESS_FIELDS,
@@ -153,6 +154,14 @@ def types_json_schema() -> dict[str, Any]:
                             "overall (each cable of its wires has a shield) or pairs (each "
                             "twisted group of its wires runs in a shielded cable); the rule "
                             "interface-shield-missing. None is built in.",
+                        },
+                        CATEGORY: {
+                            "type": "string",
+                            "pattern": NAME_PATTERN,
+                            "description": "The category of the links of the type, as "
+                            "config/segregation.json category_pairs_to_separate names it (power, "
+                            "signal): Propose harnesses keeps the categories apart by it. None "
+                            "is built in.",
                         },
                         "hidden": hidden,
                     },

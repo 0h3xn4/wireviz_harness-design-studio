@@ -64,12 +64,14 @@ from hds.proposal import (
     Proposal,
     Row,
     Settings,
+    TeamGoals,
     alternatives,
     batch_rows,
     first_names,
     gather,
     goals_sentence,
     propose,
+    write_team_goals,
 )
 
 MAX_PLUGS_TOP = 99  # the spin box of the most plugs; 0 shows "not set"
@@ -242,6 +244,9 @@ class ProposeDialog(QDialog):
         self.sentence = note_label("")
         self.sentence.setObjectName("propose_sentence")
         box.addWidget(self.sentence)
+        self.team_note = note_label("")
+        self.team_note.setObjectName("propose_team_note")
+        box.addWidget(self.team_note)
         box.addWidget(self._asks_area())
         self.table = QTableWidget(0, 5)
         self.table.setObjectName("propose_table")
@@ -277,7 +282,7 @@ class ProposeDialog(QDialog):
         self._size()
         self._tab_order()
         name_controls(self)
-        self.set_goals(())  # no goal ticked, as on the command line; also the first proposal
+        self._start_goals()  # the team's goals, else none ticked; also the first proposal
         self.goals.setFocus()
 
     # ---- the parts of the window ------------------------------------------------------------
@@ -315,6 +320,14 @@ class ProposeDialog(QDialog):
         self.down.clicked.connect(lambda: self.move_goal(1))
         side.addWidget(self.up)
         side.addWidget(self.down)
+        # the goals of the team (D7): config/proposal.json, where this window starts from
+        self.save_team = QPushButton(S.PROP_SAVE_TEAM)
+        self.save_team.setObjectName("propose_save_team")
+        self.save_team.setAccessibleName(S.PROP_SAVE_TEAM_NAME)
+        self.save_team.setToolTip(S.PROP_SAVE_TEAM_TIP)
+        self.save_team.clicked.connect(self.save_for_team)
+        self.save_team.setAutoDefault(False)
+        side.addWidget(self.save_team)
         side.addStretch(1)
         row.addLayout(side)
         row.addWidget(self.goals, 1)
@@ -395,6 +408,7 @@ class ProposeDialog(QDialog):
             self.goals,
             self.up,
             self.down,
+            self.save_team,
             self.max_plugs,
             self.same,
         ]
@@ -488,6 +502,44 @@ class ProposeDialog(QDialog):
         row = list(order).index(current) if current is not None and current in order else 0
         self.goals.setCurrentRow(row)
         self.goals.blockSignals(False)
+
+    def _start_goals(self) -> None:
+        """The goals of the team (config/proposal.json, D7) ticked in their order, with their
+        most plugs; without the file no goal is ticked, as on the command line (PRW-11)."""
+        team, problem = self.facts.team, self.facts.team_problem
+        if problem:
+            self.team_note.setText(S.PROP_TEAM_PROBLEM.format(problem=problem))
+        if team is None:
+            self.set_goals(())
+            return
+        if team.max_plugs is not None:
+            self.max_plugs.blockSignals(True)
+            self.max_plugs.setValue(min(team.max_plugs, MAX_PLUGS_TOP))
+            self.max_plugs.blockSignals(False)
+        self.team_note.setText(S.PROP_TEAM_FROM.format(goals=self._goal_words(team)))
+        self.set_goals(team.goals)
+
+    @staticmethod
+    def _goal_words(team: TeamGoals) -> str:
+        names = [GOAL_NAMES[g] for g in team.goals]
+        return ", ".join(names) if names else S.PROP_TEAM_NONE
+
+    def save_for_team(self) -> bool:
+        """Save the goals that count now, in their order, and the most plugs in
+        config/proposal.json (D7)."""
+        settings = self.settings()
+        team = TeamGoals(tuple(settings.used_goals()), settings.max_plugs)
+        config = self.facts.config_dir or self.folder / "config"
+        try:
+            path = write_team_goals(config, team)
+        except (OSError, ValueError) as exc:
+            self.team_note.setText(S.PROP_TEAM_FAILED.format(problem=exc))
+            return False
+        shown = path.relative_to(self.folder) if path.is_relative_to(self.folder) else path
+        self.team_note.setText(
+            S.PROP_TEAM_SAVED.format(path=shown.as_posix(), goals=self._goal_words(team))
+        )
+        return True
 
     def set_goals(self, goals: Sequence[str]) -> None:
         """Tick `goals` in this order, first; the others follow unticked."""

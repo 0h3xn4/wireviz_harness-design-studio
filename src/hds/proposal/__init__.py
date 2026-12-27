@@ -51,7 +51,16 @@ from hds.proposal.links import (
     link_order,
     wrong_choices,
 )
-from hds.proposal.project import ProjectFacts, category_pairs, read_facts
+from hds.proposal.project import (
+    TEAM_GOALS_FILE,
+    ProjectFacts,
+    TeamGoals,
+    category_pairs,
+    check_team_goals,
+    read_facts,
+    read_team_goals,
+    write_team_goals,
+)
 from hds.proposal.search import Node, Search, crosses, plug_count
 
 __all__ = [
@@ -78,6 +87,11 @@ __all__ = [
     "batch_rows",
     "first_names",
     "category_pairs",
+    "check_team_goals",
+    "read_team_goals",
+    "write_team_goals",
+    "TEAM_GOALS_FILE",
+    "TeamGoals",
     "gather",
     "goal_name",
     "goals_sentence",
@@ -542,18 +556,21 @@ def _unchecked(goal: str, inputs: Inputs) -> str:
         return inputs.pairs_why or "no reviewed config/segregation.json"
     if not any(x.categories for x in inputs.links):
         return (
-            "no known box connector of these links has pins with a role that "
-            "config/segregation.json keeps apart"
+            "no link type has a category that config/segregation.json keeps apart, and no "
+            "known box connector of these links has pins with such a role"
         )
     return ""
 
 
 def _not_known(rows: Sequence[Row], inputs: Inputs) -> int:
     """The links of `rows` with an end whose box connector is not known (so its pin roles are
-    not known either)."""
+    not known either), apart from those whose interface type gives the category (D5)."""
     links = {x.id: x for x in inputs.links}
     return sum(
-        any(e.plug is None for e in links[i].ends) for r in rows for i in r.links if i in links
+        not links[i].typed and any(e.plug is None for e in links[i].ends)
+        for r in rows
+        for i in r.links
+        if i in links
     )
 
 

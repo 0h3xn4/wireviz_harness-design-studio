@@ -63,8 +63,9 @@ def test_the_types_window_shows_and_writes_the_shield(folder: Path, qtbot: objec
     dialog.section.setCurrentIndex(dialog.section.findData("interface_types"))
     assert dialog.table.horizontalHeaderItem(2).text() == S.TYPES_LINES_COLUMN
     rows = {dialog.table.item(r, 0).text(): r for r in range(dialog.table.rowCount())}
-    assert dialog.table.item(rows["can"], 2).text() == "CAN_H, CAN_L, GND; overall shield"
-    assert dialog.table.item(rows["spacewire"], 2).text() == ""
+    can = "CAN_H, CAN_L, GND; overall shield; category signal"  # the category: D5
+    assert dialog.table.item(rows["can"], 2).text() == can
+    assert dialog.table.item(rows["spacewire"], 2).text() == "category signal"
     dialog.select("spacewire")
     old = item(dialog.types, "interface_types", "spacewire")
     assert isinstance(old, InterfaceType)
@@ -74,7 +75,7 @@ def test_the_types_window_shows_and_writes_the_shield(folder: Path, qtbot: objec
     data = json.loads((folder / "config" / "types.json").read_text(encoding="utf-8"))
     assert data["interface_types"]["spacewire"]["shield"] == "overall"
     rows = {dialog.table.item(r, 0).text(): r for r in range(dialog.table.rowCount())}
-    assert dialog.table.item(rows["spacewire"], 2).text() == "overall shield"
+    assert dialog.table.item(rows["spacewire"], 2).text() == "overall shield; category signal"
 
 
 def test_the_side_panel_of_a_link_shows_the_shield(folder: Path, qtbot: object) -> None:

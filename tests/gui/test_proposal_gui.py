@@ -7,6 +7,7 @@ writes the ticked rows as New harnesses… writes them. EXAMPLE data."""
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -32,6 +33,7 @@ def plan(tmp_path: Path) -> Path:
     folder.mkdir()
     shutil.copy(FLATSAT / "system.blocks.yaml", folder)
     shutil.copytree(FLATSAT / "config", folder / "config")
+    (folder / "config" / "proposal.json").unlink()  # the team's goals: tested on their own (D7)
     shutil.copytree(FLATSAT / "library", folder / "library")
     return folder
 
@@ -333,3 +335,27 @@ def test_the_first_name_numbers_the_rows(qtbot: object, plan: Path, tmp_path: Pa
     shutil.copytree(FLATSAT, full)
     _b2, other = _dialog(qtbot, full)
     assert not other.new_series and other.first.isHidden()
+
+
+def test_the_window_starts_from_the_team_goals_and_saves_them(qtbot: object, plan: Path) -> None:
+    """D7: config/proposal.json ticks its goals in its order at the start; Save for team writes
+    the goals that count now."""
+    shutil.copy(FLATSAT / "config" / "proposal.json", plan / "config")
+    _blocks, dialog = _dialog(qtbot, plan)
+    _settled(qtbot, dialog)
+    assert dialog.ticked_goals() == ["apart", "one-type", "plugs", "fewest"]
+    assert dialog.max_plugs.value() == 4
+    assert dialog.team_note.text().startswith("The goals of the team (config/proposal.json):")
+    dialog.set_goals(("fewest",))
+    _settled(qtbot, dialog)
+    assert dialog.save_for_team()
+    saved = json.loads((plan / "config" / "proposal.json").read_text(encoding="utf-8"))
+    assert saved == {"goals": ["fewest"], "max_plugs": 4}
+    assert "Saved for the team in config/proposal.json: Fewest harnesses." == (
+        dialog.team_note.text()
+    )
+    (plan / "config" / "proposal.json").write_text("{", encoding="utf-8")
+    _blocks, broken = _dialog(qtbot, plan)
+    _settled(qtbot, broken)
+    assert broken.ticked_goals() == []
+    assert broken.team_note.text().startswith("The goals of the team are not used:")
