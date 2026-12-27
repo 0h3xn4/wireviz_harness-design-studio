@@ -35,6 +35,7 @@ from __future__ import annotations
 import contextlib
 import fnmatch
 import os
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -433,6 +434,7 @@ class EditorBase(QWidget):
     _view_cache: ViewCache  # a harness is read again only when it changed (R55)
     _plans: PlanReading | None  # the written results of the plans, read beside the window
     _reading: HarnessReading | None  # the first reading of many harnesses, beside the window
+    _reading_since: float | None = None  # when that reading started (`head.say_status_in`)
     verification: Verification | None
     _verify: VerifyCache  # the comparison, again only when more than places changed (LAG-01)
     status: dict[str, LinkStatus] | None
@@ -636,9 +638,7 @@ class EditorBase(QWidget):
             title = self.diagram.title or self.folder.resolve().name or str(self.folder)
             self.title.setText(S.SYS_TITLE.format(title=title, folder=self.folder))
             self.title.setToolTip(str(self.folder))
-            parts = head.head_parts(self)
-            self.counts.setText(" · ".join(text for text, _ in parts))
-            self.counts.shorter = head.head_shorter(parts)  # what gives way first (VIS8-01)
+            head.set_head_line(self, head.head_parts(self))
             self._mark_highlight()
             more = S.SYS_STATE_TIP.format(path=self.path)
             if self.tests_line:  # whole, with the plans that are not counted (VIS8-01)
@@ -812,6 +812,7 @@ class EditorBase(QWidget):
             diagram = replace(diagram, types=self.types)
         self.views, self.views_error, self._views_key, self._shown_key = None, None, None, None
         self.tests_line, self.tests_head = "", ""
+        self._reading_since = time.monotonic()
         self._reading.start(key, self.folder, self._view_cache, self._verify, diagram)
 
     def reading_harnesses(self) -> bool:
@@ -835,6 +836,7 @@ class EditorBase(QWidget):
         """The worker read the harnesses: the lines show their status (with the comparison of
         the worker when the diagram is still the one it compared). A command that took them
         before may have shown it already: then only a harness saved meanwhile shows it again."""
+        since, self._reading_since = self._reading_since, None
         if self.reading_harnesses():
             self._take_read()
         elif self.verification is not None:
@@ -847,6 +849,7 @@ class EditorBase(QWidget):
         self.canvas.slow = True
         self._show(self.diagram, None)
         self._update_head()
+        head.say_status_in(self, since)  # once, when it came late (LAG3-08)
 
     def _read_plans(self) -> None:
         """The written results of the plans of the harnesses read for the status (R49): at once

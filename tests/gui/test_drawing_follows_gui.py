@@ -9,14 +9,18 @@ screen reader. All values are EXAMPLE data."""
 from __future__ import annotations
 
 import shutil
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtWidgets import QApplication
 
 from hds.blocks import FILE_NAME
+from hds.gui import a11y, block_editor_head
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
+from hds.gui.block_editor_head import head_spoken
 from hds.gui.main_window import MainWindow
 
 PROJECT = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "project"
@@ -59,7 +63,57 @@ def test_the_head_says_that_the_drawing_follows(system: BlockEditor) -> None:
     canvas.move_selection(40, 20)
     assert canvas.drawing_follows()
     assert S.BLK_DRAWING_FOLLOWS in system.counts.text()
-    assert not system.counts.accessibleName()  # a screen reader reads the text of the label
+    # a screen reader reads the text of the label, without how far a count is (LAG3-07)
+    assert system.counts.accessibleName() == head_spoken(system.counts.text())
+    assert S.BLK_DRAWING_FOLLOWS in system.counts.accessibleName()
     canvas.finish_drawing()
     assert not canvas.drawing_follows()
     assert S.BLK_DRAWING_FOLLOWS not in system.counts.text()
+
+
+def test_the_drawing_description_says_that_the_drawing_follows_without_a_notice(
+    system: BlockEditor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-A11Y-121 (LAG3-08): while a drawing follows from the worker, the description of the
+    drawing ends in "Drawing: the lines and colours follow.", so NVDA+Tab on it says so; that
+    end is never announced (one notice per change would be chatty), and it goes once the
+    drawing is shown."""
+    said: list[str] = []
+    monkeypatch.setattr(a11y, "announce", lambda widget, text: said.append(text))
+    monkeypatch.setattr(a11y, "sys", SimpleNamespace(platform="win32"))  # NVDA's platform
+    monkeypatch.setattr(a11y, "has_focus_in", lambda widget: True)
+    canvas = system.canvas
+    canvas.select(["block:OBC"])
+    selected = canvas.accessibleDescription()
+    assert S.SYS_CANVAS_DRAWING_FOLLOWS not in selected
+    said.clear()
+    canvas.slow = True
+    canvas.move_selection(40, 20)
+    assert canvas.drawing_follows()
+    assert canvas.accessibleDescription() == f"{selected} {S.SYS_CANVAS_DRAWING_FOLLOWS}"
+    assert not any(S.SYS_CANVAS_DRAWING_FOLLOWS in text for text in said)
+    canvas.finish_drawing()
+    QApplication.processEvents()
+    assert canvas.accessibleDescription() == selected == canvas.describe()
+    canvas.select(["block:PCDU"])  # a new selection is said, without the drawing
+    assert said[-1] == canvas.describe()
+
+
+def test_the_status_of_a_big_project_is_said_once_when_it_comes_late(
+    system: BlockEditor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-A11Y-121 (LAG3-08): the status of the links read beside the window is said once when
+    it comes more than 2 s after the opening (a screen reader user heard nothing of it); a
+    quick reading says nothing."""
+    said: list[str] = []
+    monkeypatch.setattr(block_editor_head, "announce", lambda widget, text: said.append(text))
+    assert system.verification is not None
+    block_editor_head.say_status_in(system, time.monotonic())  # a quick reading
+    block_editor_head.say_status_in(system, None)  # no reading after an opening
+    assert said == []
+    block_editor_head.say_status_in(system, time.monotonic() - 3.0)
+    status = block_editor_head.status_text(system)
+    assert status is not None and said == [S.SYS_STATUS_IN.format(status=status)]
+    system._reading_since = time.monotonic() - 3.0
+    system._harnesses_read()
+    assert system._reading_since is None  # said at most once for an opening

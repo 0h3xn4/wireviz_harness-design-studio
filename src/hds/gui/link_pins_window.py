@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
-from hds.gui.a11y import TypedCount, announce, tab_readable, wrapped_tip
+from hds.gui.a11y import TypedCount, announce, plural, tab_readable, wrapped_tip
 from hds.gui.dialogs import Dialog, NoteLabel, frameless_box, note_label
 from hds.link_pins import (
     EXPORT_SUFFIXES,
@@ -57,6 +57,8 @@ from hds.link_pins import (
 Reader = Callable[[str], tuple[LinkPins | None, str]]
 _ROW = Qt.ItemDataRole.UserRole
 WATCH_MS = 2000  # how often an open window looks whether a harness changed (as Pins of OBC…)
+# a reading of the pins again is said when it still runs after this long (LAG3-09, as TypedCount)
+READING_SAID_AFTER_MS = 500
 COLUMN_CHARS = 28  # every column is fitted to its contents up to this many letters
 #: the file type picked in the save dialog -> the suffix added to a name typed without one
 FILTER_SUFFIXES = dict(zip(S.DEVPINS_EXPORT_FILTER.split(";;"), EXPORT_SUFFIXES, strict=True))
@@ -117,9 +119,17 @@ class LinkPinsWindow(Dialog):
         self.note.setObjectName("link_pins_note")
         self.box.addWidget(self.note)
         # shown while a saved harness is read again in a worker: the rows may be old (CHKH-11)
-        self.reading = note_label()
+        self.reading = NoteLabel()
         self.reading.setObjectName("link_pins_reading")
+        # said by the window, once a reading takes long (`_say_reading`): the label said it too,
+        # so NVDA spoke it twice, also of a reading of 20 ms (LAG3-09)
+        self.reading.say = False
         self.box.addWidget(self.reading)
+        self._reading_said = False  # the reading line was said: its end is said too
+        self._reading_notice = QTimer(self)
+        self._reading_notice.setSingleShot(True)
+        self._reading_notice.setInterval(READING_SAID_AFTER_MS)
+        self._reading_notice.timeout.connect(self._say_reading)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self.open_button = QPushButton(S.DEVPINS_OPEN)
         self.open_button.setObjectName("link_pins_open")
@@ -255,14 +265,34 @@ class LinkPinsWindow(Dialog):
         if self.ready is not None and not self.ready(self.iid):
             if self.reading.text() != S.LINKPINS_READING:  # said once, not at each look (CHKI-03)
                 self.reading.setText(S.LINKPINS_READING)  # the worker calls follow when done
-                announce(self.list if self.list.hasFocus() else self.text, S.LINKPINS_READING)
+                self._reading_notice.start()  # said when the reading takes long (LAG3-09)
             return False
         self.reading.clear()
         pins, head = self.reader(self.iid)
         if pins == self.pins and head == self.head.text():
+            self._reading_done()
             return False  # the list, its selection and its scroll stay as they are
         self.read_again()
+        self._reading_done()
         return True
+
+    def _spoken_here(self) -> QWidget:
+        return self.list if self.list.hasFocus() else self.text
+
+    def _say_reading(self) -> None:
+        """Say the reading line when the reading still runs `READING_SAID_AFTER_MS` after it
+        began: a quick one ends before anyone could act on old rows (LAG3-09)."""
+        if self.reading.text() == S.LINKPINS_READING and self.isVisible():
+            announce(self._spoken_here(), S.LINKPINS_READING)
+            self._reading_said = True
+
+    def _reading_done(self) -> None:
+        """The pins are read again: a reading that was said says that the rows are new."""
+        self._reading_notice.stop()
+        if self._reading_said:
+            self._reading_said = False
+            rows = plural(len(self.rows_shown()), "row")
+            announce(self._spoken_here(), S.LINKPINS_READ_DONE.format(rows=rows))
 
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)

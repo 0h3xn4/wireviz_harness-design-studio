@@ -38,6 +38,12 @@ def _open(folder: Path, qtbot: object) -> BlockEditor:
     return editor
 
 
+def _drawn(editor: BlockEditor, qtbot: object) -> None:
+    """Wait for the drawing of the last change: a drawing that took longer than
+    `BACKGROUND_AFTER_S` (a busy test runner) makes the next one in the worker (LAG-01)."""
+    qtbot.waitUntil(lambda: not editor.canvas.drawing_follows())  # type: ignore[attr-defined]
+
+
 def _folded(folder: Path) -> list[str]:
     return [s.name for s in load_blocks(folder / FILE_NAME).subsystems if s.folded]
 
@@ -48,6 +54,7 @@ def test_fold_and_unfold_are_one_undo_step_each_and_saved(folder: Path, qtbot: o
     assert editor.actions_["fold"].isEnabled() and not editor.actions_["unfold"].isEnabled()
     editor.actions_["fold"].trigger()
     assert _folded(folder) == ["Avionics"]  # saved at once
+    _drawn(editor, qtbot)
     assert editor.undo_stack.undoText() == S.BLK_UNDO_FOLD.format(names="Avionics")
     assert editor.canvas.selected == ["subsystem:Avionics"]  # the box stays selected
     assert not editor.actions_["fold"].isEnabled() and editor.actions_["unfold"].isEnabled()
@@ -57,6 +64,7 @@ def test_fold_and_unfold_are_one_undo_step_each_and_saved(folder: Path, qtbot: o
     assert editor.canvas.items_of("subsystem:Avionics")
     editor.actions_["unfold"].trigger()
     assert _folded(folder) == []
+    _drawn(editor, qtbot)
     assert editor.canvas.items_of("block:OBC")
     editor.undo_stack.undo()
     assert _folded(folder) == ["Avionics"]

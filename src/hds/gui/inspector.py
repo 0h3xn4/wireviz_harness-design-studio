@@ -67,12 +67,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtWidgets import QFormLayout, QWidget
+from PySide6.QtWidgets import QFormLayout, QLineEdit, QWidget
 
 from hds.blocks import Diagram
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.commands import DocStore
+from hds.gui.commands import DocStore, conn_id
 from hds.gui.dialogs import breakable, parts_for
 from hds.gui.inspector_fields import (
     CABLE_FIELDS,
@@ -170,6 +170,55 @@ class Inspector(InspectorSections):
         for editor in self.editors.values():
             editor.installEventFilter(self._keys)
         self._restore_focus(focus_key)
+
+    def _renamed_in_place(self, cid: str) -> bool:
+        """After Enter in the name of one connector: select it under its new name `cid` and keep
+        the fields, the pin face, the pin table and the accessories; only what names it is
+        changed, and the values are read again. The panel is the one that `rebuild` makes for
+        it (the test compares them), without making some fifty widgets again, which took most
+        of the time of each Enter on a big connector (LAG3-03). False when the new name needs
+        other fields (then the panel is built again)."""
+        from hds.gui.pin_table import built_in_words  # it imports this module: not at the top
+
+        targets, focus_key = self._targets, self._focused_key()
+        if self._kind != "conn" or len(targets) != 1 or cid not in self.store.doc.connectors:
+            return False
+        self._targets = [("conn", cid)]
+        words = self.words or built_in_words
+        self._spare_pins = self.pin_panel
+        same = (
+            [f.key for f in self._title_and_fields()] == list(self._fields)
+            and (self.face_panel is not None) == (not self._splice_like())
+            and bool(self.joint_buttons) == (self.store.doc.joint_sides(cid) is not None)
+            and self.accessories is not None
+            and self.pin_panel is not None
+            and self._spare_pins_of(cid, words) is self.pin_panel
+        )
+        self._spare_pins = None
+        if not same:
+            self._targets = targets
+            return False
+        new_id = conn_id(cid)
+        if self.store.selection != [new_id]:
+            self._renaming = True  # the fields stay: no rebuild for the new selection
+            try:
+                self.store.select([new_id])
+            finally:
+                self._renaming = False
+        self._keep_refusals()
+        self.scroll_area.setAccessibleDescription(self.title.text())
+        self.title.setText(breakable(self.title.text()))
+        if self.face_panel is not None:
+            self.face_panel.rename(cid)
+        self._accessory_target = ("connector", cid)
+        if self.accessories is not None:
+            self.accessories.setAccessibleName(S.ACCESSORIES_NAME.format(name=cid))
+        self.updateGeometry()
+        self.refresh()
+        editor = self.editors.get(focus_key or "")
+        if isinstance(editor, QLineEdit) and editor.hasFocus():
+            editor.selectAll()  # as a new field that takes the focus shows its text
+        return True
 
     def _title_and_fields(self) -> list[Field]:
         """Set the title for the selection; return the fields that the panel shows for it."""
