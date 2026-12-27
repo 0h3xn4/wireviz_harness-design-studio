@@ -52,6 +52,7 @@ from hds.free_pins import (
     SPARE,
     FreePins,
     block_names,
+    blocks_stamp,
     free_pins,
     free_pins_of,
     library_stamp,
@@ -438,8 +439,8 @@ def read_project_pins(folder: str | Path) -> ProjectPins:
 
 class ProjectPinsCache:
     """The pins of a project folder, made again only when the harnesses (`views_key`: what the
-    caller read them from), the blocks or the files of the library changed: the window of the
-    System tab and Go to… ask each time they show."""
+    caller read them from), the block diagram file or the files of the library changed: the
+    window of the System tab and Go to… ask each time they show."""
 
     def __init__(self) -> None:
         self._last: tuple[object, ProjectPins] | None = None
@@ -451,7 +452,8 @@ class ProjectPinsCache:
         blocks: Sequence[str] | None,
         views_key: object,
     ) -> ProjectPins:
-        key = (views_key, tuple(blocks or ()), library_stamp(folder), Path(folder))
+        stamps = library_stamp(folder), blocks_stamp(folder)  # the Library devices too (CHKI-05)
+        key = (views_key, tuple(blocks or ()), *stamps, Path(folder))
         if self._last is None or self._last[0] != key:
             self._last = (key, project_pins(folder, views, blocks))
         return self._last[1]

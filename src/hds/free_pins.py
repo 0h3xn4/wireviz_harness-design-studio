@@ -41,6 +41,7 @@ block diagram never writes pins (rule 1)."""
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -406,10 +407,23 @@ def library_stamp(folder: str | Path) -> tuple[tuple[str, int, int], ...]:
     return tuple(out)
 
 
+def blocks_stamp(folder: str | Path) -> bytes:
+    """A digest of the block diagram file of the project folder (`system.blocks.yaml`; empty
+    without one): the pin lists of the box connectors follow the Library device of each block
+    in it (`mate_sheet.box_pin_lists`), so a cache of them is made again when it changed
+    (CHKI-05: the free pins kept the old device after the Library device of a block changed)."""
+    from hds.blocks import blocks_path
+
+    try:
+        return hashlib.blake2b(blocks_path(folder).read_bytes(), digest_size=16).digest()
+    except OSError:
+        return b""
+
+
 class FreePinsCache:
     """The free pins of a project folder, made again only when the harnesses (`views_key`: what
-    the caller read them from), the blocks or the files of the library changed: the side panel
-    of the System tab asks at each selected block (R154)."""
+    the caller read them from), the block diagram file or the files of the library changed: the
+    side panel of the System tab asks at each selected block (R154)."""
 
     def __init__(self) -> None:
         self._last: tuple[object, list[FreePins]] | None = None
@@ -428,7 +442,7 @@ class FreePinsCache:
         """The box connectors of `device` (see `free_pins`)."""
         from hds.mate_sheet import box_pin_lists
 
-        key = (views_key, tuple(blocks), library_stamp(folder), Path(folder))
+        key = (views_key, tuple(blocks), library_stamp(folder), blocks_stamp(folder), Path(folder))
         if self._last is None or self._last[0] != key:
             project = self._nets.project(views)  # no harness yet: every pin of the blocks is free
             connections = joined_list(folder, views, self._rows.of(project))
@@ -486,12 +500,14 @@ __all__ = [
     "SPARE",
     "FreePins",
     "FreePinsCache",
+    "blocks_stamp",
     "block_names",
     "case_only",
     "free_pins",
     "free_pins_of",
     "free_pins_sheet",
     "free_pins_summary",
+    "blocks_stamp",
     "library_stamp",
     "near_name",
     "pin_runs",
