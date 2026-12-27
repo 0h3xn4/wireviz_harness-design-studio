@@ -469,10 +469,11 @@ def test_a_reading_is_said_once_only_when_it_takes_long(
     win.ready = lambda _iid: not reading[0]
     said.clear()
     win.follow()  # a quick reading: done before the notice is due
+    assert win._reading_notice.isActive() and said == []
     reading[0] = False
     win.follow()
-    qtbot.wait(link_pins_window.READING_SAID_AFTER_MS + 200)
-    assert said == []
+    assert not win._reading_notice.isActive()  # the notice will not come
+    assert said == [] and not win._reading_said
     reading[0] = True
     win.follow()
     qtbot.waitUntil(lambda: said != [])

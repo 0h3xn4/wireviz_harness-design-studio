@@ -6,11 +6,13 @@ R156), the line of a picture of the highlight (R140) and the state at the right 
 
 Functions of the editor (`EditorBase`), moved out of the class by roadmap R172 so that the base
 layer of the editor has room; `EditorBase` keeps a method of each name that calls them, so the
-layers above and the Workbench call them as before. They read the editor and change nothing."""
+layers above and the Workbench call them as before. They read the editor and change nothing,
+but for the state line that `set_head_line` sets and the status that `say_status_in` says."""
 
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
@@ -26,6 +28,7 @@ from hds.block_highlight import (
 from hds.block_outputs import ChangeMarks, Faint
 from hds.block_verify import Finding
 from hds.gui import strings as S
+from hds.gui.a11y import announce
 from hds.gui.block_highlight import (
     BOUNDARY,
     CHANGED,
@@ -274,3 +277,28 @@ def head_spoken(text: str) -> str:
     the whole line (about 25 words) at each step of the count, every 2 s (LAG3-07); the numbers
     stay in the line and in its tooltip."""
     return _COUNTING.sub(S.BLK_TO_FILL_COUNTING_SPOKEN, text)
+
+
+def set_head_line(e: EditorBase, parts: list[tuple[str, int]]) -> None:
+    """Show the state line `parts`, its shorter forms (VIS8-01) and its name for a screen
+    reader (`head_spoken`), which changes only when it says something new (LAG3-07)."""
+    e.counts.setText(" · ".join(text for text, _ in parts))
+    e.counts.shorter = head_shorter(parts)  # what gives way first (VIS8-01)
+    spoken = head_spoken(e.counts.text())
+    if e.counts.accessibleName() != spoken:
+        e.counts.setAccessibleName(spoken)
+
+
+# the status of the links read longer than this after an opening is said when it comes (LAG3-08)
+STATUS_SAID_AFTER_S = 2.0
+
+
+def say_status_in(e: EditorBase, since: float | None) -> None:
+    """Say the status of the links once when it comes in more than `STATUS_SAID_AFTER_S` after
+    `since` (`time.monotonic`, the start of the reading after an opening): a screen reader user
+    with the focus on the drawing heard nothing of it and read a link's status before it was in
+    (LAG3-08). A quick reading says nothing: the status is there before anyone reads it."""
+    status = status_text(e)
+    if since is None or status is None or time.monotonic() - since < STATUS_SAID_AFTER_S:
+        return
+    announce(e.window(), S.SYS_STATUS_IN.format(status=status))

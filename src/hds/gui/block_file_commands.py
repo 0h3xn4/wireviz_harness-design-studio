@@ -120,7 +120,7 @@ class DiagramFileCommands(PortCommands):
         act on, about 0.1 s on a 150-harness project, and the count says how far it is every
         half second (LAG-03)."""
         with contextlib.suppress(RuntimeError):  # the head that Qt is taking down
-            self._set_head_line(head.head_parts(self))
+            head.set_head_line(self, head.head_parts(self))
             more = self.counts.accessibleDescription()  # the rest of the tooltip, as it was
             tip = self.counts.text() + "\n" + more
             self.counts.setToolTip(tip + ("\n" + S.SYS_TO_FILL_TIP if self.fill_text() else ""))

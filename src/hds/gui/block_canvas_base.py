@@ -45,7 +45,7 @@ from hds.block_outputs import (
 from hds.block_ports import Port, fitting
 from hds.blocks import Box, Diagram
 from hds.gui import strings as S
-from hds.gui.a11y import plural, say_description
+from hds.gui.a11y import plural
 from hds.gui.block_canvas_items import (
     BEND,
     BEND_SIZE,
@@ -69,6 +69,7 @@ from hds.gui.block_canvas_items import (
     screen,
     shape_item,
 )
+from hds.gui.block_canvas_words import CanvasWords
 from hds.gui.block_drawing_job import DrawingJobs, DrawingRequest
 from hds.gui.theme import current_theme
 
@@ -158,7 +159,7 @@ class BlockCanvasBase(QGraphicsView):
         self.overlay: list[QGraphicsItem] = []
         # the line labels moved off the bend handles of the selected link, and where they were
         self._lifted: list[tuple[QGraphicsItem, QPointF]] = []
-        self._described: str | None = None  # the description, without the drawing (`_announce`)
+        self._words = CanvasWords(self)  # the description and when it is said (`_announce`)
         self._items: dict[str, list[QGraphicsItem]] = {}
         # the items of the last drawing by shape, with the theme, font and origin they were made
         # in: kept for the next drawing (`_build`)
@@ -260,7 +261,7 @@ class BlockCanvasBase(QGraphicsView):
         )
         self._build(d)
         self.select([k for k in self.selected if self.has(k)], emit=False)
-        self._describe_drawing()  # no longer follows
+        self._words.follow_drawing()  # no longer follows
         self.drawn.emit()
 
     def _move_ahead(self, before: Diagram) -> None:
@@ -806,26 +807,8 @@ class BlockCanvasBase(QGraphicsView):
         return S.CANVAS_SELECTED.format(what=words.format(name=name))
 
     def _announce(self) -> None:
-        """Set the description and tell a screen reader that it changed (on Windows also
-        announced while the canvas has the focus: A11YWIN-01). While a drawing follows from the
-        worker the description ends in `S.SYS_CANVAS_DRAWING_FOLLOWS`, which is not announced:
-        NVDA+Tab on the canvas says it (LAG3-08); one notice per change would be chatty."""
-        text = self.describe()
-        if text != self._described:
-            self._described = text
-            say_description(self, self._with_drawing(text), spoken=text)
-        else:
-            self._describe_drawing()
-
-    def _with_drawing(self, text: str) -> str:
-        return f"{text} {S.SYS_CANVAS_DRAWING_FOLLOWS}" if self.drawing_follows() else text
-
-    def _describe_drawing(self) -> None:
-        """Add or take away the end of the description that says that the drawing follows,
-        with no announcement (`_announce`)."""
-        text = self._with_drawing(self._described if self._described is not None else "")
-        if self._described is not None and text != self.accessibleDescription():
-            self.setAccessibleDescription(text)
+        """Set the description and say it when it changed (`hds.gui.block_canvas_words`)."""
+        self._words.announce()
 
     def _lift_labels(self) -> None:
         """Move the label of the selected link up off its bend handles while it is selected

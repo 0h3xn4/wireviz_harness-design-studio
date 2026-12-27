@@ -17,7 +17,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from hds.blocks import FILE_NAME
-from hds.gui import a11y, block_editor_base, block_editor_head
+from hds.gui import a11y, block_editor_head
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
 from hds.gui.block_editor_head import head_spoken
@@ -106,14 +106,14 @@ def test_the_status_of_a_big_project_is_said_once_when_it_comes_late(
     it comes more than 2 s after the opening (a screen reader user heard nothing of it); a
     quick reading says nothing."""
     said: list[str] = []
-    monkeypatch.setattr(block_editor_base, "announce", lambda widget, text: said.append(text))
+    monkeypatch.setattr(block_editor_head, "announce", lambda widget, text: said.append(text))
     assert system.verification is not None
-    system._reading_since = time.monotonic()  # a quick reading
-    system._say_status_in()
+    block_editor_head.say_status_in(system, time.monotonic())  # a quick reading
+    block_editor_head.say_status_in(system, None)  # no reading after an opening
     assert said == []
-    system._reading_since = time.monotonic() - 3.0
-    system._say_status_in()
+    block_editor_head.say_status_in(system, time.monotonic() - 3.0)
     status = block_editor_head.status_text(system)
     assert status is not None and said == [S.SYS_STATUS_IN.format(status=status)]
-    system._say_status_in()  # once
-    assert len(said) == 1
+    system._reading_since = time.monotonic() - 3.0
+    system._harnesses_read()
+    assert system._reading_since is None  # said at most once for an opening
