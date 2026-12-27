@@ -19,8 +19,8 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QObject, QPoint, QRunnable, Qt, QThreadPool, Signal
-from PySide6.QtGui import QAction
+from PySide6.QtCore import QEvent, QObject, QPoint, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtGui import QAction, QGuiApplication, QKeyEvent, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMenu,
+    QMessageBox,
     QPushButton,
     QSpinBox,
     QTableWidget,
@@ -45,10 +46,9 @@ from PySide6.QtWidgets import (
 from hds.block_harness import NewHarnessError, check_names
 from hds.blocks import Diagram
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls, refill_rows
+from hds.gui.a11y import announce, name_controls, refill_rows
 from hds.gui.dialogs import note_label
 from hds.proposal import (
-    FEWEST,
     FILL_IN,
     GOAL_NAMES,
     GOAL_TIPS,
@@ -139,7 +139,9 @@ class CompareDialog(QDialog):
         self.table.setObjectName("propose_compare_table")
         self.table.setAccessibleName(S.PROP_COMPARE_TITLE)
         self.table.setVerticalHeaderLabels(heads)
-        self.table.setHorizontalHeaderLabels([str(n + 1) for n in range(len(proposals))])
+        self.table.setHorizontalHeaderLabels(
+            [S.PROP_COMPARE_YOURS, *(str(n + 1) for n in range(1, len(proposals)))]
+        )
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setWordWrap(True)
         for col, p in enumerate(proposals):
@@ -154,6 +156,8 @@ class CompareDialog(QDialog):
         box.addWidget(self.table, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         for n, p in enumerate(proposals):
+            if n == 0:
+                continue  # the order of the window now
             b = buttons.addButton(
                 S.PROP_COMPARE_USE.format(n=n + 1), QDialogButtonBox.ButtonRole.ActionRole
             )
@@ -194,6 +198,8 @@ class ProposeDialog(QDialog):
         self.ports: dict[tuple[str, str], str] = {}
         self.together: list[tuple[str, str]] = []
         self.alone: set[str] = set()
+        self.kinds: dict[str, str] = {}  # a link to test equipment -> the kind chosen for it
+        self.kind_choices = list(kinds)
         self.names: dict[tuple[str | None, tuple[str, ...]], str] = {}
         self.ticks: dict[tuple[str | None, tuple[str, ...]], bool] = {}
         self.jobs = ProposalJobs(self)
@@ -229,6 +235,7 @@ class ProposeDialog(QDialog):
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setStretchLastSection(True)
+        self.table.setMinimumHeight(self.table.verticalHeader().defaultSectionSize() * 5)
         box.addWidget(self.table, 1)
         self.working = note_label("")
         self.working.setObjectName("propose_working")
@@ -246,9 +253,11 @@ class ProposeDialog(QDialog):
         self.model_box.currentIndexChanged.connect(lambda _i: self.refresh())
         self.table.itemChanged.connect(self._edited)
         self.table.currentCellChanged.connect(lambda *_a: self._row_shown())
-        self.resize(980, 680)
+        self._size()
+        self._tab_order()
         name_controls(self)
-        self.set_goals((FEWEST,))  # a start the person changes; it also asks the first proposal
+        self.set_goals(())  # no goal ticked, as on the command line; also the first proposal
+        self.goals.setFocus()
 
     # ---- the parts of the window ------------------------------------------------------------
     def _goals_area(self) -> QHBoxLayout:
@@ -269,8 +278,10 @@ class ProposeDialog(QDialog):
             item.setCheckState(Qt.CheckState.Unchecked)
             self.goals.addItem(item)
         self.goals.setCurrentRow(0)
-        self.goals.setMaximumHeight(self.goals.sizeHintForRow(0) * (len(GOALS) + 1))
-        self.goals.itemChanged.connect(lambda _i: self.refresh())
+        frame = 2 * self.goals.frameWidth() + 2
+        self.goals.setFixedHeight(self.goals.sizeHintForRow(0) * len(GOALS) + frame)
+        self.goals.itemChanged.connect(self._ticked)
+        self.goals.installEventFilter(self)
         side = QVBoxLayout()
         side.addWidget(QLabel(S.PROP_GOALS))
         self.up = QPushButton(S.PROP_UP)
@@ -286,6 +297,8 @@ class ProposeDialog(QDialog):
         side.addStretch(1)
         row.addLayout(side)
         row.addWidget(self.goals, 1)
+        self.up.setAutoDefault(False)
+        self.down.setAutoDefault(False)
         more = QFormLayout()
         self.max_plugs = QSpinBox()
         self.max_plugs.setObjectName("propose_max_plugs")
@@ -317,7 +330,8 @@ class ProposeDialog(QDialog):
         self.asks.verticalHeader().setVisible(False)
         self.asks.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.asks.horizontalHeader().setStretchLastSection(True)
-        self.asks.setMaximumHeight(150)
+        row = self.asks.verticalHeader().defaultSectionSize()
+        self.asks.setMaximumHeight(row * 3 + self.asks.horizontalHeader().sizeHint().height() + 4)
         lay.addWidget(self.asks)
         self.asks_box.setVisible(False)
         return self.asks_box
@@ -337,7 +351,50 @@ class ProposeDialog(QDialog):
         self.compare.clicked.connect(self.ask_compare)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        for b in buttons.buttons():
+            if isinstance(b, QPushButton):
+                b.setAutoDefault(False)  # Enter in a combo or the goal list creates nothing
+                b.setDefault(False)
         return buttons
+
+    def _size(self) -> None:
+        """Wide enough for the table, and most of the screen high, so that rows show."""
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        free = screen.availableGeometry() if screen is not None else None
+        height = 680 if free is None else max(480, int(free.height() * 0.9))
+        width = 1000 if free is None else min(1100, int(free.width() * 0.9))
+        self.resize(width, height)
+
+    def _tab_order(self) -> None:
+        """For model, the goals, Up, Down, the most plugs, Same, the questions (each combo
+        after the table, see `_fill_asks`), the proposal, the buttons."""
+        chain = [self.model_box, self.goals, self.up, self.down, self.max_plugs, self.same]
+        chain += [self.asks, self.table]
+        for a, b in zip(chain, chain[1:], strict=False):
+            QWidget.setTabOrder(a, b)
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt)
+        super().showEvent(event)
+        self.ok.setDefault(False)  # the button box makes its first accept button the default
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt)
+        """Enter does not create (Create is a click or Alt+its letter, PRW-04)."""
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt)
+        """Ctrl+Up and Ctrl+Down (or Alt) in the goal list move the current goal."""
+        if watched is self.goals and event.type() == QEvent.Type.KeyPress:
+            assert isinstance(event, QKeyEvent)
+            mods = event.modifiers() & (
+                Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
+            )
+            if mods and event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+                self.move_goal(-1 if event.key() == Qt.Key.Key_Up else 1)
+                return True
+        return super().eventFilter(watched, event)
 
     def exec(self) -> int:
         """Modal to the main window only, as New harnesses… (HF5-16)."""
@@ -357,13 +414,39 @@ class ProposeDialog(QDialog):
                 out.append(str(item.data(Qt.ItemDataRole.UserRole)))
         return out
 
-    def set_goals(self, goals: Sequence[str]) -> None:
-        """Tick `goals` in this order, first; the others follow unticked."""
+    def _ticked(self, item: QListWidgetItem) -> None:
+        """A goal ticked goes below the goals ticked before it; one unticked goes below the
+        ticked ones (PRW-07)."""
+        goal = str(item.data(Qt.ItemDataRole.UserRole))
+        ticked = [g for g in self.ticked_goals() if g != goal]
+        if item.checkState() == Qt.CheckState.Checked:
+            ticked.append(goal)
+        order = self.order()
+        rest = [g for g in order if g not in ticked]
+        self._place([*ticked, *rest], ticked, goal)
+        self.refresh()
+
+    def order(self) -> list[str]:
+        """The goals in the order of the list."""
+        return [
+            str(self.goals.item(n).data(Qt.ItemDataRole.UserRole))
+            for n in range(self.goals.count())
+        ]
+
+    def _place(self, order: Sequence[str], ticked: Sequence[str], current: str | None) -> None:
+        """Show the goals in `order`, `ticked` ticked with their rank (`1. Fewest harnesses`)."""
+        unchecked = (
+            {} if self.proposal is None else {r.goal for r in self.proposal.results if r.unchecked}
+        )
         self.goals.blockSignals(True)
-        order = [*goals, *(g for g in GOALS if g not in goals)]
         self.goals.clear()
         for g in order:
-            item = QListWidgetItem(GOAL_NAMES[g])
+            name = GOAL_NAMES[g]
+            if g in ticked:
+                name = f"{list(ticked).index(g) + 1}. {name}"
+                if g in unchecked:
+                    name = S.PROP_GOAL_NOT_CHECKED.format(goal=name)
+            item = QListWidgetItem(name)
             item.setData(Qt.ItemDataRole.UserRole, g)
             item.setToolTip(GOAL_TIPS[g])
             item.setFlags(
@@ -371,11 +454,16 @@ class ProposeDialog(QDialog):
                 | Qt.ItemFlag.ItemIsSelectable
                 | Qt.ItemFlag.ItemIsUserCheckable
             )
-            ticked = Qt.CheckState.Checked if g in goals else Qt.CheckState.Unchecked
-            item.setCheckState(ticked)
+            item.setCheckState(Qt.CheckState.Checked if g in ticked else Qt.CheckState.Unchecked)
             self.goals.addItem(item)
-        self.goals.setCurrentRow(0)
+        row = list(order).index(current) if current is not None and current in order else 0
+        self.goals.setCurrentRow(row)
         self.goals.blockSignals(False)
+
+    def set_goals(self, goals: Sequence[str]) -> None:
+        """Tick `goals` in this order, first; the others follow unticked."""
+        order = [*goals, *(g for g in GOALS if g not in goals)]
+        self._place(order, list(goals), order[0] if order else None)
         self.refresh()
 
     def move_goal(self, step: int) -> None:
@@ -384,11 +472,11 @@ class ProposeDialog(QDialog):
         m = n + step
         if n < 0 or not 0 <= m < self.goals.count():
             return
-        self.goals.blockSignals(True)
-        item = self.goals.takeItem(n)
-        self.goals.insertItem(m, item)
-        self.goals.setCurrentRow(m)
-        self.goals.blockSignals(False)
+        order = self.order()
+        goal = order[n]
+        order[n], order[m] = order[m], order[n]
+        ticked = [g for g in order if g in self.ticked_goals()]
+        self._place(order, ticked, goal)
         self.refresh()
 
     def settings(self) -> Settings:
@@ -402,6 +490,7 @@ class ProposeDialog(QDialog):
             dict(self.ports),
             tuple(self.together),
             frozenset(self.alone),
+            dict(self.kinds),
         )
 
     # ---- working out -------------------------------------------------------------------------
@@ -426,7 +515,11 @@ class ProposeDialog(QDialog):
         """Ask for a new proposal for the settings of now (the newest request wins)."""
         settings = self.settings()
         self.sentence.setText(goals_sentence(settings))
+        two = len(settings.used_goals()) >= 2
+        self.compare.setEnabled(two)
+        self.compare.setToolTip(S.PROP_COMPARE_TIP if two else S.PROP_COMPARE_ONE)
         self.working.setText(S.PROP_WORKING)
+        self.working.setVisible(True)
         self.ok.setEnabled(False)
         self._asked = self.jobs.start(self.work(settings))
 
@@ -437,13 +530,24 @@ class ProposeDialog(QDialog):
         if number != self._asked:
             return  # an older proposal: a newer one is on its way
         self.working.setText("")
+        self.working.setVisible(False)
         if isinstance(result, Exception):
-            self.error.setText(S.PROP_FAILED.format(error=result))
+            self._error(S.PROP_FAILED.format(error=result))
             return
         assert isinstance(result, Proposal)
-        self.error.setText("")
+        self._error("")
         self.proposal = result
         self.fill(result)
+        current = self.goals.currentItem()
+        goal = None if current is None else str(current.data(Qt.ItemDataRole.UserRole))
+        self._place(self.order(), self.ticked_goals(), goal)  # "(not checked)" marks
+        announce(self.score, result.summary())
+
+    def _error(self, text: str) -> None:
+        self.error.setText(text)
+        self.error.setVisible(bool(text))
+        if text:
+            announce(self.error, text)
 
     # ---- showing -------------------------------------------------------------------------------
     def fill(self, p: Proposal) -> None:
@@ -471,6 +575,10 @@ class ProposeDialog(QDialog):
                 item = QTableWidgetItem(text)
                 item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
                 self.table.setItem(n, col, item)
+            if r.free_kind:
+                self.table.setCellWidget(n, self.COL_KIND, self._kind_box(r))
+            else:
+                self.table.removeCellWidget(n, self.COL_KIND)
         self.table.blockSignals(False)
         self.table.resizeRowsToContents()
         lines = [p.summary(), *(r.cost for r in p.results if r.cost), *p.notes]
@@ -486,11 +594,40 @@ class ProposeDialog(QDialog):
                 S.PROP_SKIPPED.format(links="; ".join(f"{x.link}: {x.why}" for x in p.skipped))
             )
         self.others.setText("\n".join(others))
+        self.others.setVisible(bool(others))
         self._count()
+
+    def _kind_box(self, row: Row) -> QComboBox:
+        """The kind of a harness to test equipment, which the person may choose (PRW-02)."""
+        box = QComboBox()
+        box.setAccessibleName(S.PROP_KIND_NAME.format(name=row.name))
+        if row.kind is None:
+            box.addItem(S.PROP_KIND_CHOOSE, None)
+        for k in self.kind_choices:
+            box.addItem(k, k)
+        if row.kind is not None:
+            box.setCurrentIndex(max(0, box.findData(row.kind)))
+        free = [x for x in row.links if self._free(x)]
+        box.currentIndexChanged.connect(lambda _i, b=box, ids=free: self._kind_chosen(ids, b))
+        return box
+
+    def _free(self, link: str) -> bool:
+        i = self.diagram.interface(link)
+        return i is not None and self.diagram.needed_models(i) is None
+
+    def _kind_chosen(self, links: list[str], box: QComboBox) -> None:
+        data = box.currentData()
+        for x in links:
+            if data is None:
+                self.kinds.pop(x, None)
+            else:
+                self.kinds[x] = str(data)
+        self.refresh()
 
     def _fill_asks(self, p: Proposal) -> None:
         self.asks.blockSignals(True)
         refill_rows(self.asks, len(p.asks))
+        combos: list[QComboBox] = []
         for n, a in enumerate(p.asks):
             for col, text in enumerate((a.label, f"{a.block} ({a.device})")):
                 item = QTableWidgetItem(text)
@@ -500,7 +637,8 @@ class ProposeDialog(QDialog):
             combo.setAccessibleName(f"{S.PROP_ASK_COLUMNS[2]}: {a.link} {a.block}")
             combo.addItem(S.PROP_ASK_CHOOSE, None)
             for c in a.choices:
-                combo.addItem(c, c)
+                combo.addItem(a.choice_text(c), c)
+            combo.setToolTip(a.text())
             combo.addItem(S.PROP_ASK_FILL_IN, FILL_IN)
             if a.chosen is not None:
                 combo.setCurrentIndex(max(0, combo.findData(a.chosen)))
@@ -508,6 +646,10 @@ class ProposeDialog(QDialog):
                 lambda _i, box=combo, key=(a.link, a.block): self._port_chosen(key, box)
             )
             self.asks.setCellWidget(n, 2, combo)
+            combos.append(combo)
+        chain: list[QWidget] = [self.asks, *combos, self.table]
+        for x, y in zip(chain, chain[1:], strict=False):
+            QWidget.setTabOrder(x, y)
         self.asks.blockSignals(False)
         self.asks.resizeColumnsToContents()
         self.asks_box.setVisible(bool(p.asks))
@@ -571,7 +713,7 @@ class ProposeDialog(QDialog):
         row = self.current_row()
         p = self.proposal
         if row is None or p is None:
-            self.error.setText(S.PROP_NO_ROW)
+            self._error(S.PROP_NO_ROW)
             return None
         menu = QMenu(self)
         # only harnesses that share a block: a harness is one piece, so a link moved to a
@@ -592,7 +734,7 @@ class ProposeDialog(QDialog):
         merge.setEnabled(not merge.isEmpty())
         menu.addSeparator()
         forget = _act(menu, S.PROP_FORGET, self.forget)
-        forget.setEnabled(bool(self.together or self.alone))
+        forget.setEnabled(bool(self.together or self.alone or self.kinds))
         return menu
 
     def _touch(self, a: Sequence[str], b: Sequence[str]) -> bool:
@@ -627,13 +769,14 @@ class ProposeDialog(QDialog):
     def forget(self) -> None:
         self.together.clear()
         self.alone.clear()
+        self.kinds.clear()
         self.refresh()
 
     # ---- Compare… ----------------------------------------------------------------------------
     def ask_compare(self) -> None:
         settings = self.settings()
         if len(settings.used_goals()) < 2:
-            self.error.setText(S.PROP_COMPARE_ONE)
+            self._error(S.PROP_COMPARE_ONE)
             return
         diagram, f = self.diagram, self.facts
 
@@ -657,7 +800,7 @@ class ProposeDialog(QDialog):
         self.working.setText("")
         self._count()
         if isinstance(result, Exception):
-            self.error.setText(S.PROP_FAILED.format(error=result))
+            self._error(S.PROP_FAILED.format(error=result))
             return
         assert isinstance(result, list)
         order = self.choose_order(result)
@@ -680,6 +823,19 @@ class ProposeDialog(QDialog):
         try:
             check_names(self.folder, self.batch())
         except NewHarnessError as exc:
-            self.error.setText(str(exc))
+            self._error(str(exc))
             return
+        rows = [r for r in self.rows() if r.tick]
+        links = {i for r in rows for i in r.links}
+        still = [a for a in self.proposal.asks if a.open and a.link in links]
+        if still:
+            text = S.PROP_CONFIRM_OPEN if len(still) > 1 else S.PROP_CONFIRM_OPEN_ONE
+            ask = text.format(n=len(still), count=len(rows), folder=self.folder.name)
+            if not self.confirm(ask):
+                return
         super().accept()
+
+    def confirm(self, text: str) -> bool:
+        """Ask before Create while box connectors are still to choose (a test seam)."""
+        answer = QMessageBox.question(self, S.PROP_CONFIRM_TITLE, text)
+        return answer == QMessageBox.StandardButton.Yes

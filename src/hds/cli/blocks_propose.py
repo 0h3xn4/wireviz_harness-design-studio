@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """`blocks propose` (roadmap R222): which links of the block diagram go together into one
-harness, for the goals given in their order; with --create, the ticked harnesses are written as
+harness, for the goals given in their order; with --create, the proposed harnesses are written as
 `blocks new-harness` writes them (end connectors and sidecar fields, no wire, never over a
 file)."""
 
@@ -94,7 +94,7 @@ def _blocks_propose(folder: Path, diagram: Any, args: argparse.Namespace) -> int
     from hds.block_harness import NewHarnessError, make_harnesses
     from hds.blocks import FILE_NAME
     from hds.connection_list import load_views
-    from hds.proposal import batch_rows, propose_for, read_facts
+    from hds.proposal import batch_rows, propose_for, read_facts, wrong_choices
 
     errors = [p for p in diagram.check() if p.severity == "error"]
     if errors:
@@ -106,6 +106,9 @@ def _blocks_propose(folder: Path, diagram: Any, args: argparse.Namespace) -> int
     views = load_views(folder) if any(folder.glob("*.yml")) else []
     config = Path(args.config) if args.config is not None else None
     facts = read_facts(folder, diagram, views, config)
+    wrong = wrong_choices(diagram, facts.library, settings)
+    if wrong:
+        raise UsageError(" ".join(wrong))
     proposal = propose_for(diagram, facts, settings)
     if args.json:
         _out(json.dumps(proposal.to_dict(), indent=2, ensure_ascii=False))
@@ -148,8 +151,9 @@ def add_propose_action(acts: argparse._SubParsersAction[argparse.ArgumentParser]
     q.add_argument(
         "--model",
         metavar="MODEL",
-        help="only the links of this model (or of this kind of test harness, such as TVAC); "
-        "default: every model not built yet",
+        help="only the links of this model, or only the links to test equipment with a harness "
+        "kind that is no model (such as a bench cable kind of the project); default: every "
+        "model not built yet",
     )
     q.add_argument(
         "--per-model",
@@ -184,5 +188,6 @@ def add_propose_action(acts: argparse._SubParsersAction[argparse.ArgumentParser]
     q.add_argument(
         "--create",
         action="store_true",
-        help="write the ticked harnesses as blocks new-harness writes them (never over a file)",
+        help="write the proposed harnesses (but those marked not ticked) as blocks new-harness "
+        "writes them (never over a file)",
     )
