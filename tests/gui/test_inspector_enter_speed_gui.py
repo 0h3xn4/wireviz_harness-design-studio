@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """R-PERF-80 (LAG2-03): Enter in the Name field of the Inspector. A connector rename builds the
-panel once (it was built twice: once for the change, once for the new selection), and the pin
+panel no more than once (it was built twice: once for the change, once for the new selection;
+since LAG3-03 it keeps its fields, `test_inspector_rename_in_place_gui`), and the pin
 table of a big connector sizes its columns from its widest texts only, to the same widths as Qt.
 EXAMPLE data only."""
 
@@ -34,7 +35,7 @@ def _enter(inspector: Inspector, key: str, text: str) -> None:
 
 
 @pytest.mark.parametrize("selected", [False, True])
-def test_a_connector_rename_builds_the_inspector_once(
+def test_a_connector_rename_builds_the_inspector_no_more(
     store: DocStore, monkeypatch: pytest.MonkeyPatch, selected: bool
 ) -> None:
     ins = Inspector(store)
@@ -52,7 +53,7 @@ def test_a_connector_rename_builds_the_inspector_once(
         store._selection = [conn_id("P7")]
     _enter(ins, "id", "P7")
     assert set(store.doc.connectors) == {"P7", "J2"}
-    assert built == [[conn_id("P7")]]
+    assert built == []  # once since LAG2-03; the fields stay since LAG3-03 (R-PERF-90)
     assert ins.title.text().endswith("P7")
     editor = ins.editors["id"]
     assert isinstance(editor, QLineEdit) and editor.text() == "P7"
