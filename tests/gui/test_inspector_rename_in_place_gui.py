@@ -159,18 +159,31 @@ def _panel(inspector: Inspector) -> list[object]:
     ]
 
 
+def _same_once_drawn(qtbot: Any, inspector: Inspector, kept: list[object]) -> None:
+    """The panel is `kept` once its new fields are drawn: a filled field takes its description
+    when it is drawn (`hds.gui.a11y.placeholder_hints`), which xcb does a moment later."""
+    try:
+        qtbot.waitUntil(lambda: _panel(inspector) == kept, timeout=3000)
+    except qtbot.TimeoutError:
+        pass
+    assert _panel(inspector) == kept
+
+
 @pytest.mark.parametrize("cid", ["J1", "J2", "S1", "SJ1"])
-def test_a_rename_shows_the_panel_that_a_new_build_makes(inspector: Inspector, cid: str) -> None:
+def test_a_rename_shows_the_panel_that_a_new_build_makes(
+    inspector: Inspector, qtbot: Any, cid: str
+) -> None:
     store = inspector.store
     store.select([conn_id(cid)])
     fields = dict(inspector.editors)
     _enter(inspector, "id", f"{cid}X")
     assert f"{cid}X" in store.doc.connectors and store.selection == [conn_id(f"{cid}X")]
     assert inspector.editors == fields  # the same fields: none was made again
+    QApplication.processEvents()
     kept = _panel(inspector)
     inspector.rebuild()
     assert inspector.editors["id"] is not fields["id"]
-    assert _panel(inspector) == kept
+    _same_once_drawn(qtbot, inspector, kept)
 
 
 def test_the_kept_fields_act_on_the_new_name(
@@ -211,7 +224,7 @@ def test_the_joint_buttons_add_pins_to_the_new_name(inspector: Inspector) -> Non
     assert len(store.doc.pins("SJ9")) == len(before) + 1
 
 
-def test_a_rename_into_other_fields_builds_the_panel(inspector: Inspector) -> None:
+def test_a_rename_into_other_fields_builds_the_panel(inspector: Inspector, qtbot: Any) -> None:
     """Undo of a rename selects the old name: the panel is built for it, as before."""
     store = inspector.store
     store.select([conn_id("J1")])
@@ -219,6 +232,7 @@ def test_a_rename_into_other_fields_builds_the_panel(inspector: Inspector) -> No
     store.undo_stack.undo()
     assert "J1" in store.doc.connectors
     assert inspector.title.text().endswith("J1")
+    qtbot.waitUntil(lambda: inspector.editors["id"].accessibleDescription() != "")
     kept = _panel(inspector)
     inspector.rebuild()
-    assert _panel(inspector) == kept
+    _same_once_drawn(qtbot, inspector, kept)
