@@ -183,8 +183,8 @@ HIGHLIGHT_PART, FILL_PART, OPEN_PART = 1, 2, 3
 def head_parts(e: EditorBase) -> list[tuple[str, int]]:
     """The parts of the state at the right of the head, each with its rank (0: it always stays,
     else the order in which it gives way when the line is short, VIS8-01): saved, the
-    highlight, the problems, the status counts, the tests (the failed count first), the values
-    to fill in and the open harness."""
+    highlight, the problems, the status counts, the tests (the failed count first), that the
+    drawing follows, the values to fill in and the open harness."""
     problems = e.diagram.check()
     errors = sum(p.severity == "error" for p in problems)
     parts: list[tuple[str, int]] = []
@@ -225,6 +225,8 @@ def head_parts(e: EditorBase) -> list[tuple[str, int]]:
         parts.append((status, 0))
         if e.tests_head:  # the plans that are not counted are in the tooltip (VIS8-01)
             parts.append((e.tests_head, 0))
+    if e.canvas.drawing_follows():  # the canvas still shows the lines of before (CHKI-06)
+        parts.append((S.BLK_DRAWING_FOLLOWS, 0))
     fill = e.fill_text()
     if fill:
         parts.append((fill, FILL_PART))
