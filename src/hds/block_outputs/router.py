@@ -335,8 +335,8 @@ class _Grid:
     lanes: tuple[list[float], list[float]]
     rows: list[_Lane]
     cols: list[_Lane]
-    # the run between two neighbouring nodes, by (turn, the lower node), found once (LAG-01)
-    edges: dict[tuple[int, int, int], _Edge] = field(default_factory=dict)
+    # the run between two neighbouring nodes, by the lower node and the turn, found once (LAG-01)
+    edges: dict[int, _Edge] = field(default_factory=dict)
 
     def node(self, p: Point) -> tuple[int, int]:
         return self.lanes[0].index(p[0]), self.lanes[1].index(p[1])
@@ -346,53 +346,54 @@ class _Grid:
     ) -> tuple[list[Point], int, int] | None:
         """The cheapest way from one of the `starts` (node, way out) to one of the `goals`
         (node, way in): its lane points, the start and the goal taken; None: no way."""
-        cost: dict[GridState, float] = {}
-        came: dict[GridState, GridState | None] = {}
-        origin: dict[GridState, int] = {}
-        heap: list[tuple[float, GridState]] = []
-        for n, ((ix, iy), way) in enumerate(starts):
-            state = (ix, iy, way)
-            cost[state], came[state], origin[state] = LEG, None, n
-            heapq.heappush(heap, (LEG, state))
-        ends = {node: n for n, (node, _) in enumerate(goals)}
-        best: tuple[float, GridState, int] | None = None
+        # a state (ix, iy, way) is the number ((ix * height) + iy) * 2 + way, in the order of
+        # the tuple: the costs, the order of the heap and the way found are the same (LAG-01)
         (xs, ys), rows, cols, edges = self.lanes, self.rows, self.cols, self.edges
         width, height = len(xs), len(ys)
+        cost = [math.inf] * (width * height * 2)
+        came = [-1] * len(cost)  # -1: a start
+        origin = [0] * len(cost)
+        heap: list[tuple[float, int]] = []
+        for n, ((ix, iy), way) in enumerate(starts):
+            state = (ix * height + iy) * 2 + way
+            cost[state], came[state], origin[state] = LEG, -1, n
+            heapq.heappush(heap, (LEG, state))
+        ends = {ix * height + iy: n for n, ((ix, iy), _) in enumerate(goals)}
+        best: tuple[float, int, int] | None = None
+        pop, push = heapq.heappop, heapq.heappush
         while heap:
-            c, state = heapq.heappop(heap)
+            c, state = pop(heap)
             if c > cost[state] + 1e-9:
                 continue
             if best is not None and c >= best[0]:
                 break
-            ix, iy, way = state
-            n = ends.get((ix, iy), -1)
+            node, way = divmod(state, 2)
+            ix, iy = divmod(node, height)
+            n = ends.get(node, -1)
             if n >= 0:
                 total = c + LEG + (ROUTE_BEND if way != goals[n][1] else 0.0)
                 if best is None or total < best[0]:
                     best = (total, state, n)
             # the next nodes, one lane on along x (turn 0) or y (1), with what each run costs;
-            # none off the grid or behind a block
-            for jx, jy, turn, low in (
-                (ix - 1, iy, 0, ix - 1),
-                (ix, iy - 1, 1, iy - 1),
-                (ix + 1, iy, 0, ix),
-                (ix, iy + 1, 1, iy),
+            # none off the grid or behind a block; an edge by the lower of its two nodes
+            for turn, low, nxt in (
+                (0, node - height, node - height) if ix > 0 else (0, -1, -1),
+                (1, node - 1, node - 1) if iy > 0 else (1, -1, -1),
+                (0, node, node + height) if ix + 1 < width else (0, -1, -1),
+                (1, node, node + 1) if iy + 1 < height else (1, -1, -1),
             ):
-                if turn == 0:
-                    if not 0 <= jx < width:
-                        continue
-                    key = (0, low, iy)
-                else:
-                    if not 0 <= jy < height:
-                        continue
-                    key = (1, ix, low)
+                if low < 0:
+                    continue
+                key = low * 2 + turn
                 edge = edges.get(key, _UNKNOWN)
                 if edge is _UNKNOWN:
                     # (the lanes are sorted and the two nodes neighbours)
                     if turn == 0:
-                        edge = rows[iy].edge(xs[low], xs[low + 1])
+                        lx = low // height
+                        edge = rows[iy].edge(xs[lx], xs[lx + 1])
                     else:
-                        edge = cols[ix].edge(ys[low], ys[low + 1])
+                        ly = low % height
+                        edge = cols[ix].edge(ys[ly], ys[ly + 1])
                     edges[key] = edge
                 if edge is None:
                     continue
@@ -401,16 +402,17 @@ class _Grid:
                 more += heads_along
                 more += shared
                 more = c + more
-                nxt = (jx, jy, turn)
-                if more < cost.get(nxt, math.inf) - 1e-9:
+                nxt = nxt * 2 + turn
+                if more < cost[nxt] - 1e-9:
                     cost[nxt], came[nxt], origin[nxt] = more, state, origin[state]
-                    heapq.heappush(heap, (more, nxt))
+                    push(heap, (more, nxt))
         if best is None:
             return None
         trail: list[Point] = []
-        back: GridState | None = best[1]
-        while back is not None:
-            trail.append((xs[back[0]], ys[back[1]]))
+        back = best[1]
+        while back >= 0:
+            node = back // 2
+            trail.append((xs[node // height], ys[node % height]))
             back = came[back]
         return trail[::-1], origin[best[1]], best[2]
 
