@@ -12,6 +12,7 @@ import re
 from collections.abc import Sequence
 from decimal import Decimal
 from fractions import Fraction
+from functools import lru_cache
 from typing import Any
 
 from hds.adapter import ConnectorView, HarnessView, WireView
@@ -256,7 +257,10 @@ def _or_blank(v: object) -> Value:
     return "" if v is None or v == "" else _or_fill(v)
 
 
+@lru_cache(maxsize=8192, typed=True)
 def _cell(v: Value) -> Cell:
+    """The cell of a value (kept: a cell is immutable, and a plan makes the same few hundred
+    thousands of times, R231)."""
     return Cell(v, FILL if v == TO_FILL else CELL)
 
 

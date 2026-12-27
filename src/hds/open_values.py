@@ -56,7 +56,15 @@ from hds.connection_list import ProjectNets, connection_list
 from hds.drc import ANALYSES, DrcReport, run_drc
 from hds.files import atomic_write, atomic_write_bytes
 from hds.mate_sheet import PINS_NOT_KNOWN, MateRow, box_pin_lists, mate_rows
-from hds.ods import MANUFACTURE, MANUFACTURE_53, Sheet, plan_values, table_sheet, tables_ods
+from hds.ods import (
+    MANUFACTURE,
+    MANUFACTURE_53,
+    Sheet,
+    plan_value_count,
+    plan_values,
+    table_sheet,
+    tables_ods,
+)
 from hds.pin_rows import natural_key
 
 FORMAT = "hds-to-fill-in"
@@ -373,8 +381,9 @@ def harness_values(
 
 def count_values(view: HarnessView) -> int:
     """The cells to fill in of the plan of `view` (no rule is run): the count of the head of the
-    System tab and of each harness of the list."""
-    return len(plan_values(view))
+    System tab and of each harness of the list; the number of `plan_values`, counted without
+    making the whole plan (R231)."""
+    return plan_value_count(view)
 
 
 @dataclass(frozen=True)
