@@ -144,34 +144,31 @@ def test_the_canvas_draws_in_the_window_again_once_quick(
 
 
 def test_a_drawing_of_an_older_state_stops(qapp: QApplication) -> None:
-    """R-PERF-52: the drawing that is being made stops at its next line or label when a newer
+    """R-PERF-58: the drawing that is being made stops at its next line or label when a newer
     change comes (it took the time of the window for nothing); nothing is shown for it, and the
     newest request is drawn after it."""
-    import time
+    import threading
 
     from hds.block_outputs import Drawing, stop_point
     from hds.gui.block_drawing_job import DrawingJobs, DrawingRequest
 
+    running = threading.Event()
+
     class Endless(DrawingRequest):
         def draw(self) -> Drawing:  # a drawing that only ends when it is stopped
-            started.append(self)
+            running.set()
             while True:
                 stop_point()
-                time.sleep(0.001)
 
-    started: list[DrawingRequest] = []
     jobs = DrawingJobs()
     shown: list[object] = []
     jobs.drawn.connect(lambda request, d, seconds: shown.append(request))
     old = Endless(Diagram(), None, None, "")
     jobs.ask(old)
-    deadline = time.monotonic() + 10
-    while not started and time.monotonic() < deadline:
-        time.sleep(0.01)
+    assert running.wait(10)
     new = DrawingRequest(Diagram(), None, None, "")
     jobs.stop()
     jobs.ask(new)
     jobs.finish()
-    assert started == [old]
     assert shown == [new]
     assert not jobs.busy()

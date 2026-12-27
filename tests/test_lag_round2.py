@@ -103,7 +103,7 @@ def test_a_stopped_drawing_leaves_the_next_one_as_it_is(lines: str) -> None:
 
 
 def test_the_readers_wait_while_the_person_works() -> None:
-    """R-PERF-53: a reader in the background (the count, the plans) starts its next harness only
+    """R-PERF-59: a reader in the background (the count, the plans) starts its next harness only
     once the person has not worked in the window for a moment; a drawing starts at once."""
     import time
 
