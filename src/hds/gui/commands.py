@@ -436,8 +436,7 @@ class DocStore(QObject):
     def open(self, path: str | Path) -> None:
         """Load a `.yml` (and its `.meta.yaml`). Raises DocError, HarnessError or MetaError."""
         p = Path(path)
-        doc = HarnessDoc.load(p)
-        doc.check()
+        doc = HarnessDoc.load(p, checked=True)
         self.finish_pending()
         self.drop_autosave()
         self._path = p

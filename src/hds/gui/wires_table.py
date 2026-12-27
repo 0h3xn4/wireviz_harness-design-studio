@@ -70,6 +70,7 @@ from hds.clipboard import CLIPBOARD_MARK
 from hds.config import ConfigError, signal_map
 from hds.gui import strings as S
 from hds.gui.a11y import mark_sheet
+from hds.gui.cell_table import MANY_ROWS, measured_rows, widest_hint
 from hds.gui.commands import (
     DocStore,
     cable_field_message,
@@ -345,13 +346,11 @@ class WiresModel(QAbstractTableModel):
         if not index.isValid():
             return None
         row, col = index.row(), COLUMNS[index.column()]
+        if role == Qt.ItemDataRole.DisplayRole:
+            return self.shown(row, index.column())
         text = getattr(self.row_of(row), _ATTR[col]) or ""
         kind = self.kind(row)
         problem = self.problem(row)
-        if role == Qt.ItemDataRole.DisplayRole:
-            if kind == "new" and not text and col == "From" and not self._draft_has_text():
-                return S.NEW_WIRE_HINT.format(pin=self._first_pin())
-            return _shown_length(text) if col == "Length" else text
         if role == Qt.ItemDataRole.EditRole:
             return text
         if role == Qt.ItemDataRole.ToolTipRole:
@@ -367,6 +366,26 @@ class WiresModel(QAbstractTableModel):
                 return QBrush(current_theme().color(HINT))
             return None
         return None
+
+    def shown(self, row: int, column: int) -> str:
+        """The text that cell (`row`, `column`) shows."""
+        col = COLUMNS[column]
+        text = getattr(self.row_of(row), _ATTR[col]) or ""
+        if not text and col == "From" and self.kind(row) == "new" and not self._draft_has_text():
+            return S.NEW_WIRE_HINT.format(pin=self._first_pin())
+        return _shown_length(text) if col == "Length" else text
+
+    def shown_column(self, column: int, rows: range) -> list[str]:
+        """`shown(row, column)` of each of `rows` (a range with step 1), the wires in one pass."""
+        col = COLUMNS[column]
+        attr = _ATTR[col]
+        wires = range(rows.start, min(rows.stop, len(self.rows)))
+        texts = [getattr(self.rows[r], attr) or "" for r in wires]
+        if col == "Length":
+            texts = [_shown_length(t) for t in texts]
+        return texts + [
+            self.shown(r, column) for r in range(max(rows.start, len(self.rows)), rows.stop)
+        ]
 
     def _draft_has_text(self) -> bool:
         return any(self.draft.cells())
@@ -410,6 +429,24 @@ class _View(QTableView):
     def __init__(self, table: WiresTable) -> None:
         super().__init__(table)
         self.table = table
+
+    def sizeHintForColumn(self, column: int) -> int:
+        """As Qt's, but in a table of `MANY_ROWS` or more only the cells of the widest texts of
+        the rows that Qt measures are measured as Qt measures a cell (`widest_hint`): the same
+        width (R232: Qt asked the model for every role of 1,000 rows of each column, 0.6 s of
+        the opening of a harness of 1,244 wires)."""
+        model = self.table.model
+        count = model.rowCount()
+        if (
+            count < MANY_ROWS
+            or not 0 <= column < model.columnCount()
+            or self.horizontalHeader().resizeContentsPrecision() == 0
+        ):
+            return int(super().sizeHintForColumn(column))
+        rows = measured_rows(self, count)
+        return widest_hint(
+            self, column, rows, model.shown, column_texts=model.shown_column(column, rows)
+        )
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.matches(QKeySequence.StandardKey.Paste):
