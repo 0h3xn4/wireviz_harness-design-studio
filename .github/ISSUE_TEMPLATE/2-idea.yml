@@ -1,0 +1,50 @@
+name: Idea or change request
+description: Propose a new feature, or a change to the app or its documents.
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the idea. Free, non-commercial personal project: ideas are read at the owner's discretion and may be declined.
+
+        **This repository is public.** Do not paste design data that you may not share. A small made-up example is best.
+  - type: dropdown
+    id: role
+    attributes:
+      label: Who does this task
+      options:
+        - Systems engineer
+        - Harness designer
+        - AIT engineer
+        - Other (say who below)
+    validations:
+      required: true
+  - type: textarea
+    id: task
+    attributes:
+      label: What you want to do
+      description: The task, not the solution.
+      placeholder: List every harness that uses one connector part.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How you do it today
+      description: The steps you take now, and what is slow or easy to get wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: help
+    attributes:
+      label: What would help
+      description: |
+        Your idea of a solution, if you have one. The app never invents engineering values (derating, strip lengths, approved parts): if your idea needs such a value, say where the user gives it.
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before you send
+      options:
+        - label: What I wrote and attached holds no design data or names that I may not share.
+          required: true
