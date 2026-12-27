@@ -79,6 +79,7 @@ from hds.gui import graphviz_check
 from hds.gui import strings as S
 from hds.gui.a11y import say_description
 from hds.gui.commands import DocStore
+from hds.gui.fill_count import _switched, drawing_waited_for
 from hds.gui.icons import icon
 from hds.gui.theme import current_theme, mark
 from wireviz import wireviz  # the core engine draws the diagram
@@ -318,13 +319,18 @@ class _Job(QRunnable):
         self.wanted = wanted
 
     def run(self) -> None:
+        with drawing_waited_for():
+            self._run()
+
+    def _run(self) -> None:
         if not graphviz_check.dot_available():
             # not installed, or in a folder whose name Graphviz cannot read (R217)
             self.relay.done.emit(self.generation, "", graphviz_check.problem_text(), [])
             return
         try:
             try:
-                svg, warnings = render_with_warnings(self.data, self.base)
+                with _switched():
+                    svg, warnings = render_with_warnings(self.data, self.base)
             except dot_limit.DotStopped:
                 if not self.wanted():
                     raise
@@ -361,6 +367,7 @@ class SvgView(QGraphicsView):
         # a drawing for another size of the view, shown scaled while `redraw` brings the
         # drawing for this size (LAG2-07)
         self._placeholder: Drawing | None = None
+        self._held = False  # the item stays hidden until the first drawing comes (`hold`)
         self._measuring = False  # `drawing_for` fits and puts the view back: keep the drawing
         self.setRenderHints(
             QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform
@@ -422,9 +429,10 @@ class SvgView(QGraphicsView):
 
     def _drop_drawing(self) -> None:
         """The view changes: the item draws the picture again."""
-        if self._drawing is not None or self._placeholder is not None:
+        if self._drawing is not None or self._placeholder is not None or self._held:
             self._drawing = None
             self._placeholder = None
+            self._held = False
             if self._item is not None:
                 self._item.setVisible(True)
             self.viewport().update()
@@ -441,8 +449,18 @@ class SvgView(QGraphicsView):
 
     def drop_placeholder(self) -> None:
         """No drawing for this size comes: the item draws the picture."""
-        if self._placeholder is not None:
+        if self._placeholder is not None or self._held:
             self._drop_drawing()
+
+    def hold(self) -> None:
+        """The first picture of a large SVG, with no drawing for the view yet: the view stays
+        empty until `redraw` brings one (a moment later), instead of the item drawing the
+        whole SVG in the window thread at its first paint (LAG2-06: 120-190 ms for 1,244
+        wires, during which the window did not answer)."""
+        if self._item is not None and self._drawing is None and self._placeholder is None:
+            self._held = True
+            self._item.setVisible(False)
+            self.viewport().update()
 
     @property
     def wants_drawing(self) -> bool:
@@ -456,8 +474,9 @@ class SvgView(QGraphicsView):
 
     @property
     def waiting(self) -> bool:
-        """True while the view shows an older drawing scaled and waits for `redraw`."""
-        return self._placeholder is not None
+        """True while the view shows an older drawing scaled, or nothing (`hold`), and waits
+        for `redraw`."""
+        return self._placeholder is not None or self._held
 
     def paintEvent(self, event: QPaintEvent) -> None:
         super().paintEvent(event)
@@ -471,7 +490,7 @@ class SvgView(QGraphicsView):
                 self._draw_scaled(painter, self._placeholder)
             return
         if drawing.transform != self.viewportTransform() or drawing.size != self.viewport().size():
-            QTimer.singleShot(0, self._drop_drawing)  # changed in a way not caught below
+            QTimer.singleShot(0, self, self._drop_drawing)  # changed in a way not caught below
             return
         painter.save()
         painter.resetTransform()
@@ -568,6 +587,9 @@ class SvgView(QGraphicsView):
         finally:
             self._measuring = False
         item = self._item
+        if old is None and self._held and self._fitted and item is not None:
+            self.redraw.emit()  # still empty: the drawing comes for the size of now
+            return
         if old is None or not self._fitted or item is None or old.bounds != item.boundingRect():
             self._drop_drawing()
             if self._fitted and item is not None:
@@ -714,7 +736,15 @@ class PreviewPane(QWidget):
         of now shows as it is (LAG2-07: each switch to the tab drew the whole diagram again,
         and its WireViz parse beside the window slowed the switch). `quiet` as `refresh`."""
         if not self.last_svg:
-            self.refresh(quiet=quiet)
+            if self.store.is_empty or self._busy:
+                self.refresh(quiet=quiet)
+                return
+            # the first picture: the tab with its message first, then WireViz (LAG2-06: the
+            # paint of the tab beside the WireViz worker took 0.1-0.25 s for 1,244 wires)
+            self._say(S.PREVIEW_DRAWING, quiet=quiet)
+            self._dirty = True
+            self._quiet_start = quiet
+            self._after_paint.start()
         elif self._dirty:  # the old picture first: a paint beside the WireViz worker waits
             self._quiet_start = quiet  # for Python at each of its calls into Python
             self._after_paint.start()
@@ -914,7 +944,9 @@ class PreviewPane(QWidget):
             self.message_label.hide()
             if len(svg) > SVG_IN_WINDOW and not self.svg_widget.has_drawing:
                 # shown before the view had its size (the first picture): a drawing for it
-                # beside the window, so that a repaint does not draw the whole SVG (LAG2-07)
+                # beside the window, so that a repaint does not draw the whole SVG (LAG2-07);
+                # the view stays empty until it comes (LAG2-06)
+                self.svg_widget.hold()
                 QTimer.singleShot(0, self, self._redraw)
         else:
             self.svg_widget.hide()

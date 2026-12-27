@@ -73,8 +73,28 @@ def window_waits() -> None:
 
 
 def _wait_quiet() -> None:
-    while (left := _quiet_until[0] - time.monotonic()) > 0:
-        time.sleep(min(left, 0.05))
+    while (left := _quiet_until[0] - time.monotonic()) > 0 or _drawings[0]:
+        time.sleep(min(left, 0.05) if left > 0 else 0.05)
+
+
+_drawings = [0]  # the drawings that the person waits for, made now (`drawing_waited_for`)
+_drawings_lock = threading.Lock()
+
+
+@contextmanager
+def drawing_waited_for() -> Iterator[None]:
+    """A worker makes a drawing that the person waits for (the Preview of a harness): the
+    readers in the background start no new harness until it is done and shown. Beside a count
+    of the values to fill in, the window stalled up to 0.2 s while the Preview drew a harness of
+    1,244 wires (two Python workers took the interpreter from the window thread in turn)."""
+    with _drawings_lock:
+        _drawings[0] += 1
+    try:
+        yield
+    finally:
+        with _drawings_lock:
+            _drawings[0] -= 1
+        window_in_use()  # the window shows it next
 
 
 @contextmanager

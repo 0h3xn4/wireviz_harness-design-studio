@@ -329,6 +329,8 @@ def test_a_switch_to_the_preview_shows_the_picture_without_drawing_it_again(
     pane._start = lambda: (starts.append(1), real())[1]  # type: ignore[method-assign]
     _connectors(store, 2)
     pane.bring_up()
+    assert starts == [] and pane._after_paint.isActive()  # the first picture: the tab paints
+    assert pane.message_label.text() == pp.S.PREVIEW_DRAWING  # first, with its message (LAG2-06)
     qtbot.waitUntil(lambda: bool(pane.last_svg) and not pane.busy, timeout=5000)
     assert starts == [1]
     pane.bring_up()
@@ -356,3 +358,64 @@ def test_a_widget_of_qtbot_is_held_until_the_test_ends(qtbot: Any, store: DocSto
     del pane
     gc.collect()
     assert held() is not None and isValid(held())
+
+
+def test_the_first_large_picture_waits_for_its_drawing(
+    qtbot: Any, store: DocStore, pane: PreviewPane, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-83 (LAG2-06): the first picture of a large SVG comes before the view has its size,
+    so it has no drawing yet: the view stays empty until the reader drew it (a moment later),
+    instead of the SVG item drawing the whole SVG in the window thread at its first paint (120 to
+    190 ms for 1,244 wires, the window held). Then the drawing shows the picture of the item."""
+    monkeypatch.setattr(pp, "SVG_IN_WINDOW", 10)
+    view = pane.svg_widget
+    shown: list[tuple[bool, bool, bool]] = []
+    pane.rendered.connect(
+        lambda: shown.append((view.waiting, view.has_drawing, view._item.isVisible()))
+    )
+    _connectors(store, 2)
+    with qtbot.waitSignal(pane.rendered, timeout=5000):
+        pane.refresh()
+    assert shown == [(True, False, False)]  # shown empty: the item does not draw
+    qtbot.waitUntil(lambda: view.has_drawing and not pane._redrawing, timeout=5000)
+    assert not view.waiting and not view._item.isVisible() and view.fits(view._drawing)
+    drawn = _grab(pane)
+    view._drop_drawing()
+    assert view._item.isVisible() and _grab(pane) == drawn
+
+
+def test_the_counts_in_the_background_wait_while_the_preview_draws(
+    qtbot: Any, store: DocStore, pane: PreviewPane, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-83 (LAG2-06): while the Preview draws a harness, the readers in the background
+    (the count of the values to fill in, the plans) start no new harness: beside such a count
+    the window stalled up to 0.2 s while a harness of 1,244 wires was drawn (two Python workers
+    took the interpreter from the window thread in turn). They read on once it is shown."""
+    from hds.gui import fill_count
+
+    seen: list[int] = []
+    drawing = threading.Event()
+    go = threading.Event()
+
+    def parse(inp: dict[str, Any], **_kw: Any) -> str:
+        seen.append(fill_count._drawings[0])
+        drawing.set()
+        go.wait(GATE_S)
+        return SVG.format(w=40 * len(inp.get("connectors", {})))
+
+    monkeypatch.setattr(wireviz, "parse", parse)
+    fill_count.window_waits()
+    _connectors(store, 2)
+    pane.refresh()
+    assert drawing.wait(5)
+    waited = threading.Event()
+    reader = threading.Thread(target=lambda: (fill_count._wait_quiet(), waited.set()))
+    reader.start()
+    assert not waited.wait(0.3)  # a reader waits while the Preview draws
+    go.set()
+    qtbot.waitUntil(lambda: bool(pane.last_svg) and not pane.busy, timeout=5000)
+    assert seen == [1] and fill_count._drawings[0] == 0
+    assert fill_count._quiet_until[0] > 0  # and a moment more: the window shows the picture
+    fill_count.window_waits()
+    assert waited.wait(5)
+    reader.join(5)
