@@ -1,0 +1,82 @@
+name: r240-upgrade-walk
+
+# THROWAWAY (R240 of ROADMAP-6.49). Never merged, never on master, no pull request.
+# Installs the PUBLISHED 6.40.1 packages, uses them (a harness opened in the Workbench, a team
+# standard saved, an unsaved copy), then installs the PUBLISHED 6.41.0 packages over them and
+# records what the user is left with. Findings only: lines R240-FINDING in the logs.
+on:
+  push:
+    branches: [claude/project-thread-688xy4]
+    paths: ['.github/r240/**', '.github/workflows/r240-upgrade-walk.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r240-upgrade-walk
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, scenario: user }
+          - { os: windows-2025, scenario: user }
+          - { os: windows-2022, scenario: machine }
+          - { os: windows-2022, scenario: customdir }
+          - { os: windows-2022, scenario: running }
+          - { os: windows-2022, scenario: mix }
+          - { os: windows-2022, scenario: mixrev }
+          - { os: windows-2022, scenario: dirty }
+          - { os: windows-2022, scenario: zip }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: The published 6.40.1 and 6.41.0 files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v6.40.1 --repo "$GITHUB_REPOSITORY" -D old -p '*windows-x86_64*' -p '*.whl' -p SHA256SUMS
+          gh release download v6.41.0 --repo "$GITHUB_REPOSITORY" -D new -p '*windows-x86_64*' -p SHA256SUMS
+          (cd old && grep -E 'windows-x86_64|\.whl' SHA256SUMS | sha256sum -c)
+          (cd new && grep -E 'windows-x86_64' SHA256SUMS | sha256sum -c)
+      - name: Walk ${{ matrix.scenario }}
+        shell: powershell
+        run: .\.github\r240\win.ps1 -Scenario ${{ matrix.scenario }} -Old (Resolve-Path old).Path -New (Resolve-Path new).Path -Src (Get-Location).Path
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-26.04, scenario: deb }
+          - { os: ubuntu-26.04, scenario: tar }
+          - { os: ubuntu-24.04, scenario: mixed }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - name: The published 6.40.1 and 6.41.0 files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for v in 6.40.1 6.41.0; do d=$([ $v = 6.40.1 ] && echo old || echo new)
+            gh release download v$v --repo "$GITHUB_REPOSITORY" -D $d -p "harness-design-studio_${v}_amd64.deb" -p "harness-design-studio-$v-linux-x86_64.tar.gz" -p SHA256SUMS
+            (cd $d && grep -E 'amd64.deb|linux-x86_64.tar.gz' SHA256SUMS | sha256sum -c); done
+      - name: Libraries of a desktop (for the .tar.gz; the .deb names its own)
+        run: |
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 libdbus-1-3 xvfb
+      - name: Walk ${{ matrix.scenario }}
+        run: bash .github/r240/linux.sh "${{ matrix.scenario }}" old new
