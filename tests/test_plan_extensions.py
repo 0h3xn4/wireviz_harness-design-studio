@@ -454,9 +454,10 @@ def test_the_review_sheet(bench: Path) -> None:
     assert kinds.count("not checked") == len(report.not_checked)
     assert kinds.count("waived") == len(report.waived)
     assert kinds.count("error") + kinds.count("warning") == len(report.findings)
-    fill = [r for r in data if r[0] == "value to fill in"]
-    assert len(fill) == to_fill_count(plan)
-    assert fill[0][1:] == ["Cover F2", "", "", "Doc.-No."]  # the sheets of the 5.3 layout first
+    # the cells to fill in, one row per sheet and column heading (LAG-08)
+    fill = [r for r in data if r[0] == "values to fill in"]
+    assert sum(int(str(r[4]).rsplit(": ", 1)[1].split()[0]) for r in fill) == to_fill_count(plan)
+    assert fill[0][1:] == ["Cover F2", "", "", "Doc.-No.: 1 cell"]  # the 5.3 layout first
     fill = [r for r in fill if str(r[1]).startswith("Production ")]
     production = sheets["Production"]
     r, c = next(
@@ -465,8 +466,10 @@ def test_the_review_sheet(bench: Path) -> None:
         for c, v in enumerate(production[r])
         if v == TO_FILL
     )
-    assert fill[0][1] == f"Production {'ABCDEFGHIJKLMNOP'[c]}{r + 1}"
-    assert fill[0][4] == production[3][c]  # the heading of its column
+    col = "ABCDEFGHIJKLMNOP"[c]
+    assert str(fill[0][1]).startswith(f"Production {col}{r + 1}")
+    rows = [k for k in range(4, len(production)) if production[k][c : c + 1] == [TO_FILL]]
+    assert str(fill[0][4]) == f"{production[3][c]}: {len(rows)} cell{'s' * (len(rows) > 1)}"
     sources = [r for r in data if r[0] == "source"]
     assert ["source", "J1", "", "", "ICD: ICD-0001 version 1, link: ICD-0001.pdf"] in [
         [*r[:2], "", "", r[4]] for r in sources
@@ -592,7 +595,7 @@ def test_a_moved_or_removed_page_break_is_found(tmp_path: Path) -> None:
             "Cut list K",
         ),
         (sub(r">Ends not decided<", ">Ends decided<"), "Start here A4"),
-        (sub(r">value to fill in<", ">value given<"), "Review A"),
+        (sub(r">values to fill in<", ">values given<"), "Review A"),
         (sub(r">part link: C-EX-01.pdf<", ">part link: other.pdf<"), "Review E"),
         (sub(r">Strip \(here\) \[mm\]<", ">Strip [mm]<"), "Production O4"),
         (sub(r">Done<", ">OK<"), "Production P4"),

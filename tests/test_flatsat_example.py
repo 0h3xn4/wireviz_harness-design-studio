@@ -323,7 +323,7 @@ def test_a_plan_has_no_value_to_fill_in(path: Path) -> None:
     nodes = sum(c.is_splice for c in view.connectors())
     # and the place of the splices of pigtail leads to harness wires (HF6-01)
     nodes += any(c.meta.pigtail and c.meta.pigtail_splice for c in view.connectors())
-    review = [("Review", "value to fill in")] * nodes
+    review = [("Review", "values to fill in")] * bool(nodes)  # one row: the column Location
     assert left == [("Workmanship", TO_FILL)] * nodes + review
     if nodes:  # each one in the column Location
         sheet = next(sh for sh in book.sheets if sh.name == "Workmanship")

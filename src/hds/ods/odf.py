@@ -32,6 +32,7 @@ import io
 import math
 import re
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import cache, lru_cache
@@ -220,6 +221,34 @@ def column(c: int) -> str:
 
 
 _ADDR = re.compile(r"([A-Z]{1,3})([1-9][0-9]{0,6})")
+
+
+def cell_runs(cells: Sequence[str]) -> str:
+    """`E6:E10, E12` for the cells `cells` (addresses such as `E6`, in their order): the cells
+    of each column in the order the columns first come, a run of rows that follow each other as
+    one range. A text that is not an address is kept as it is (the list *To fill in*, R157, and
+    the rows of values to fill in of the sheet *Review* of a plan, LAG-08)."""
+    by_col: dict[str, list[int]] = {}
+    for cell in cells:
+        m = re.fullmatch(r"([A-Z]+)(\d+)", cell)
+        if m is None:
+            by_col.setdefault(cell, [])
+            continue
+        by_col.setdefault(m.group(1), []).append(int(m.group(2)))
+    out: list[str] = []
+    for col, rows in by_col.items():
+        if not rows:
+            out.append(col)
+            continue
+        start = prev = rows[0]
+        for r in [*rows[1:], None]:
+            if r is not None and r == prev + 1:
+                prev = r
+                continue
+            out.append(f"{col}{start}" if start == prev else f"{col}{start}:{col}{prev}")
+            if r is not None:
+                start = prev = r
+    return ", ".join(out)
 
 
 def parse_address(a: str) -> tuple[int, int]:

@@ -60,6 +60,7 @@ from hds.ods import (
     MANUFACTURE,
     MANUFACTURE_53,
     Sheet,
+    cell_runs,
     plan_value_count,
     plan_values,
     table_sheet,
@@ -198,31 +199,6 @@ def rule_fill_in(reason: str) -> str:
     if "WireViz" in reason:
         return "the harness in the Workbench (WireViz .yml)"
     return "as the reason says"
-
-
-def cell_runs(cells: Sequence[str]) -> str:
-    """`E6:E10, E12` for the cells of one column of one sheet; each column on its own."""
-    by_col: dict[str, list[int]] = {}
-    for cell in cells:
-        m = re.fullmatch(r"([A-Z]+)(\d+)", cell)
-        if m is None:
-            by_col.setdefault(cell, [])
-            continue
-        by_col.setdefault(m.group(1), []).append(int(m.group(2)))
-    out: list[str] = []
-    for col, rows in by_col.items():
-        if not rows:
-            out.append(col)
-            continue
-        start = prev = rows[0]
-        for r in [*rows[1:], None]:
-            if r is not None and r == prev + 1:
-                prev = r
-                continue
-            out.append(f"{col}{start}" if start == prev else f"{col}{start}:{col}{prev}")
-            if r is not None:
-                start = prev = r
-    return ", ".join(out)
 
 
 @dataclass(frozen=True)
