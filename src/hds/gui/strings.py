@@ -4318,6 +4318,8 @@ LINKPINS_NOT_CHECKED: Final = (
 )
 LINKPINS_SELECT_LINK: Final = "Select one link to see its pins."
 LINKPINS_READING: Final = "A harness changed: reading the pins again. The rows below may be old."
+#: said when a reading that was said ends (LAG3-09)
+LINKPINS_READ_DONE: Final = "The pins are read again: {rows}."
 LINKPINS_EXPORT_WAIT: Final = (
     "Not exported: the pins are being read again after a change. Export once the rows are new."
 )
