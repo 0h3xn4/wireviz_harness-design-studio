@@ -1,0 +1,112 @@
+name: lag-probe
+# THROWAWAY (thread "Fix the lag in big projects", 2026-12-27): the R220 probe again, 6.38.0 against
+# 6.38.2 on Windows, pip installs (Qt platform "windows") and the frozen release zips. Never merged.
+on:
+  push:
+    branches: [claude/project-thread-b40hv7]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      QT_QPA_PLATFORM: windows
+      PYTHONUTF8: "1"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Graphviz
+        shell: pwsh
+        run: |
+          $gv = (Select-String -Path packaging/graphviz.txt -Pattern '^windows\s+(\S+)').Matches[0].Groups[1].Value
+          choco install graphviz --version $gv -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Machine
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
+          Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AntivirusEnabled | Format-List
+          python -c "import sys; print(sys.version)"
+      - name: Install 6.38.0 and 6.38.2
+        shell: pwsh
+        run: |
+          foreach ($v in "38", "382") {
+            $tag = if ($v -eq "38") { "v6.38.0" } else { "v6.38.2" }
+            git worktree add "C:\wt$v" $tag
+            python -m venv "C:\v$v"
+            & "C:\v$v\Scripts\python" -m pip install -q -e "C:\wt$v[gui]"
+          }
+      - name: Projects
+        shell: pwsh
+        run: C:\v382\Scripts\python .github/lag/make_projects.py C:\wt382 C:\p ex s030 m150 l400
+      - name: Frozen release zips
+        shell: pwsh
+        run: |
+          foreach ($v in "6.38.0", "6.38.2") {
+            gh api "repos/${{ github.repository }}/releases/tags/v$v" --jq '.assets[] | select(.name | endswith("windows-x86_64.zip")) | .url' | ForEach-Object {
+              gh api $_ -H "Accept: application/octet-stream" > "C:\hds-$v.zip"
+            }
+            Expand-Archive "C:\hds-$v.zip" "C:\frozen-$v"
+          }
+          Get-ChildItem C:\frozen-6.38.0 -Recurse -Filter *.exe | Select-Object FullName
+      - name: Frozen start and open (outside timing)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory C:\out -Force | Out-Null
+          foreach ($v in "6.38.0", "6.38.2") {
+            foreach ($i in 1, 2, 3) { python .github/lag/frozen.py "C:\frozen-$v" "C:\out\frozen-start-$v-$i.json" - 8 }
+            foreach ($p in "ex", "s030", "m150") {
+              $big = Get-ChildItem "C:\p\$p\*.yml" | Sort-Object Length -Descending | Select-Object -First 1
+              python .github/lag/frozen.py "C:\frozen-$v" "C:\out\frozen-open-$p-$v.json" $big.FullName 40
+            }
+          }
+      - name: Start (pip install)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          foreach ($v in "38", "382") { foreach ($i in 1, 2, 3) { & "C:\v$v\Scripts\python" .github/lag/lag.py --start "C:\out\start-$v-$i.json" } }
+      - name: Six actions (pip install, Qt windows platform)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          foreach ($p in "ex", "s030", "m150") {
+            foreach ($v in "38", "382") {
+              Write-Host "=== $p $v"
+              & "C:\v$v\Scripts\python" .github/lag/lag.py "C:\p\$p" "C:\out\$p-$v.json"
+            }
+          }
+      - name: Six actions, 400 links (6.38.2 only; 6.38.0 took 81 s per change)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          for ($i = 1; $i -le 2; $i++) { & "C:\v382\Scripts\python" .github/lag/lag.py "C:\p\l400" "C:\out\l400-382-$i.json" }
+      - name: After opening (main-thread stalls, mouse moves)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          foreach ($v in "38", "382") { & "C:\v$v\Scripts\python" .github/lag/bg.py C:\p\m150 "C:\out\bg-m150-$v.json" 40 }
+      - name: Profiles (6.38.2, 150 harnesses)
+        shell: pwsh
+        continue-on-error: true
+        run: C:\v382\Scripts\python .github/lag/lag.py C:\p\m150 C:\out\m150-382-profile.json --profile --profile-open
+      - name: Results
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem C:\out\*.json | ForEach-Object {
+            Write-Host "@@@RESULT $($_.Name)"
+            $j = Get-Content $_.FullName -Raw | ConvertFrom-Json
+            if ($j.PSObject.Properties.Name -contains 'profiles') { $j.profiles.PSObject.Properties | ForEach-Object { $_.Value.PSObject.Properties.Remove('own_top') } }
+            ($j | ConvertTo-Json -Depth 8 -Compress)
+          }
