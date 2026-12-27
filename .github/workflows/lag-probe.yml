@@ -4,6 +4,7 @@ name: lag-probe
 # program) for start and start with a file; py-spy --native on the pause after Enter. Never merged.
 # Second run: only the pause after Enter, with a log of the garbage collections.
 # Third run: only the paint of the Harness tab of the 1,244-wire harness, current master.
+# Fourth run: the Harness tab with a connector selected, windows-2025 only.
 on:
   push:
     branches: [claude/project-thread-0nksy9]
@@ -14,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
+        os: [windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     env:
@@ -47,13 +48,13 @@ jobs:
       - name: Projects
         shell: pwsh
         run: C:\vm\Scripts\python .github/lag/make_projects.py . C:\p w2000
-      - name: Paint of the Harness tab, 1,244-wire harness (master)
+      - name: Harness tab in the tab cycle with a connector selected (master)
         shell: pwsh
         continue-on-error: true
         run: |
           New-Item -ItemType Directory C:\out -Force | Out-Null
           Copy-Item -Recurse "C:\p\w2000" "C:\run"
-          C:\vm\Scripts\python .github/lag/paintprobe.py C:\run C:\out\paint-w2000.json
+          C:\vm\Scripts\python .github/lag/cycleprof.py C:\run C:\out\cycle-w2000-select.json --select
       - name: Results
         if: always()
         shell: pwsh
