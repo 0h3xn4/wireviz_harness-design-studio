@@ -26,6 +26,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import datetime
+import functools
 import os
 import shutil
 import subprocess
@@ -222,16 +223,20 @@ def report(
     folder: Path | None = None,
     force: bool = False,
     sample: Callable[[float], None] = time.sleep,
+    early: bool = False,
 ) -> Path | None:
     """Write what the hung `dot` process `proc` does into a new file; return its path. Only for a
-    real `dot` (or with `force`, for the tests of this module)."""
+    real `dot` (or with `force`, for the tests of this module). `early`: the `dot` wrote its whole
+    drawing and did not end, and `hds.dot_limit` ends it early and uses the drawing
+    (DOTSTOP-01)."""
     cmd = list(proc.args) if isinstance(proc.args, (list, tuple)) else [proc.args]
     if not force and not is_real_dot(cmd):
         return None
     target = folder or out_dir()
     target.mkdir(parents=True, exist_ok=True)
     stamp = datetime.datetime.now(datetime.UTC)
-    path = target / f"dot-stop-{stamp:%Y%m%dT%H%M%S}-{proc.pid}.txt"
+    kind = "early" if early else "stop"
+    path = target / f"dot-{kind}-{stamp:%Y%m%dT%H%M%S}-{proc.pid}.txt"
     lines: list[str] = []
 
     def add(title: str, body: str) -> None:
@@ -240,7 +245,7 @@ def report(
 
     alive = proc.poll() is None
     add(
-        "dot stop",
+        "dot early end (its whole drawing is written, it did not end)" if early else "dot stop",
         f"time {stamp:%Y-%m-%d %H:%M:%S} UTC; limit {seconds:g} s\n"
         f"test {os.environ.get('PYTEST_CURRENT_TEST', '?')}\n"
         f"worker {os.environ.get('PYTEST_XDIST_WORKER', '-')} pid {os.getpid()}; "
@@ -276,18 +281,27 @@ def install() -> bool:
     from hds import dot_limit
 
     dot_limit.before_stop = report
+    dot_limit.before_early_end = functools.partial(report, early=True)
     return True
 
 
 def print_reports(folder: Path | None = None) -> int:
     """Print every report of the folder (the last step of a Windows CI job); a stop also gets a
     warning on the run's summary page, since a stopped drawing does not always fail a test."""
-    files = sorted((folder or out_dir()).glob("dot-stop-*.txt"))
-    if not files:
+    folder = folder or out_dir()
+    files = sorted(folder.glob("dot-stop-*.txt"))
+    early = sorted(folder.glob("dot-early-*.txt"))
+    if not files and not early:
         print("No Graphviz dot was stopped.")
         return 0
-    print(f"::warning::Graphviz dot was stopped {len(files)} time(s); see this step (R215)")
-    for path in files:
+    if files:
+        print(f"::warning::Graphviz dot was stopped {len(files)} time(s); see this step (R215)")
+    if early:
+        print(
+            f"::warning::Graphviz dot wrote its whole drawing and did not end {len(early)} "
+            "time(s); it was ended and its drawing used; see this step (DOTSTOP-01)"
+        )
+    for path in files + early:
         print(f"\n######## {path.name}\n{path.read_text(encoding='utf-8', errors='replace')}")
     return 0
 

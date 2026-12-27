@@ -129,6 +129,37 @@ def test_dot_missing_shows_how_to_install_graphviz(
     assert pane.message_label.isVisibleTo(pane) and not pane.svg_widget.isVisibleTo(pane)
 
 
+def test_the_preview_checks_graphviz_once_not_before_each_drawing(
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch, store: DocStore, pane: PreviewPane
+) -> None:
+    """R-DOT-14 (DOTSTOP-04): each check is one more `dot` that can hang while it exits, so the
+    Preview checks once per `dot` of the PATH; a missing one is checked again at each drawing
+    (a Graphviz installed while the Workbench runs is found), another one on the PATH anew."""
+    spy = Spy()
+    monkeypatch.setattr(wireviz, "parse", spy)
+    asked: list[float] = []
+    answer = [False]
+
+    def available(timeout: float = 5.0) -> bool:
+        asked.append(timeout)
+        return answer[0]
+
+    path = ["/opt/a/dot"]
+    monkeypatch.setattr(graphviz_check, "dot_available", available)
+    monkeypatch.setattr(graphviz_check.shutil, "which", lambda _name: path[0])
+    for n, (ready, checks, drawn) in enumerate([(False, 1, 0), (True, 2, 1), (True, 2, 2)]):
+        answer[0] = ready
+        one_connector(store, f"J{n + 1}")
+        with qtbot.waitSignal(pane.rendered, timeout=5000):
+            pane.refresh()
+        assert (len(asked), len(spy.calls)) == (checks, drawn), n
+    path[0] = "/opt/b/dot"  # another Graphviz on the PATH
+    one_connector(store, "J9")
+    with qtbot.waitSignal(pane.rendered, timeout=5000):
+        pane.refresh()
+    assert (len(asked), len(spy.calls)) == (3, 3)
+
+
 def test_wireviz_error_is_one_line_and_no_crash(
     qtbot: Any, monkeypatch: pytest.MonkeyPatch, store: DocStore, pane: PreviewPane
 ) -> None:
@@ -224,7 +255,9 @@ def test_dot_that_hangs_or_fails(monkeypatch: pytest.MonkeyPatch) -> None:
         raise dot_limit.DotStopped(seconds)
 
     monkeypatch.setattr(dot_limit, "run_limited", hang)
-    assert graphviz_check.dot_available(timeout=0.1) is False
+    # stopped twice: not "missing" (DOTSTOP-04); the drawings try it with their own limit
+    assert graphviz_check.state(timeout=0.1) == graphviz_check.NO_ANSWER
+    assert graphviz_check.dot_available(timeout=0.1) is True
 
     def broken(*_a: Any, **_kw: Any) -> Any:
         return subprocess.CompletedProcess(["dot", "-V"], 1, b"", b"error")
