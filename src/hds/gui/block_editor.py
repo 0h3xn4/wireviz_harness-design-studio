@@ -179,6 +179,7 @@ class BlockEditor(EditorActions):
         self.tests_line = ""  # the written results of the plans of the folder (R49)
         self.tests_head = ""  # the same, short, for the head (VIS8-01)
         self._views_key = None
+        self._shown_key = None  # the `_views_key` of the status shown (CHKI-01)
         self._view_cache = ViewCache()  # a harness is read again only when it changed (R55)
         self._plans = None
         self._reading = None
