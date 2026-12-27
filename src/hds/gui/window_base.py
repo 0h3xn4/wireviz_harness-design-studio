@@ -384,7 +384,7 @@ class WindowBase(QMainWindow):
     def show_message(self, text: str) -> None:
         self.statusBar().showMessage(" ".join(text.split()))
         self._message_fresh = True
-        QTimer.singleShot(0, self._message_aged)
+        QTimer.singleShot(0, self, self._message_aged)  # dropped with the window
 
     def _message_aged(self) -> None:
         self._message_fresh = False

@@ -142,7 +142,7 @@ class BlockCanvasView(BlockCanvasBase):
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         if self._fit_on_show:  # once the layout gave the viewport its size
-            QTimer.singleShot(0, self._fit_when_shown)
+            QTimer.singleShot(0, self, self._fit_when_shown)  # dropped with the view
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
