@@ -120,3 +120,46 @@ def test_the_readers_wait_while_the_person_works() -> None:
     start = time.monotonic()
     with fill_count._window_first():
         assert time.monotonic() - start < 0.2
+
+
+def test_a_reader_that_waited_for_a_drawing_waits_for_the_window_to_show_it() -> None:
+    """R-PERF-61: a reader that waited for the worker while a drawing was made starts only once
+    the window had a moment to show the drawing (the reader slowed the window down meanwhile)."""
+    import threading
+    import time
+
+    from hds.gui import fill_count
+
+    fill_count.window_waits()
+    entered = threading.Event()
+
+    def reader() -> None:
+        with fill_count._window_first():
+            entered.set()
+
+    worker = threading.Thread(target=reader)
+    with fill_count._window_first(waits=False):  # the drawing
+        worker.start()
+        assert not entered.wait(0.1)  # the reader waits for the worker
+        fill_count.window_in_use(0.3)  # the drawing is done: the window shows it next
+        done = time.monotonic()
+    assert entered.wait(10)
+    assert time.monotonic() - done >= 0.25
+    worker.join()
+
+
+def test_an_interface_is_found_by_its_id_as_before() -> None:
+    """R-PERF-61: the interface of an id is looked up in an index: the first one of an id given
+    twice, None for an unknown id, and the new one after an edit."""
+    from dataclasses import replace
+
+    from hds.blocks import Diagram
+    from hds.blocks.items import Interface
+
+    a = Interface(id="IF-1", from_block="A", to_block="B")
+    b = Interface(id="IF-1", from_block="B", to_block="C")
+    d = Diagram(interfaces=(a, b))
+    assert d.interface("IF-1") is a
+    assert d.interface("IF-2") is None
+    c = Interface(id="IF-2", from_block="A", to_block="C")
+    assert replace(d, interfaces=(*d.interfaces, c)).interface("IF-2") is c

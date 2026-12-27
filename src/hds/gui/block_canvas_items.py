@@ -205,3 +205,26 @@ def shape_item(s: Shape, dx: float, dy: float) -> QGraphicsItem:
     if isinstance(s, Icon):
         return _icon_item(s, dx, dy)
     return TextItem(s, dx, dy)
+
+
+def port_tab(
+    pt: QPointF, side: str, colour: QColor, fill: QColor, free: bool, tip: str
+) -> QGraphicsPathItem:
+    """The tab of a port at the point `pt` of the edge `side` of its block: outside the edge,
+    so it covers no text of the block; dashed when the port is free."""
+    across = side in ("top", "bottom")
+    w, h = (PORT_W, PORT_H) if across else (PORT_H, PORT_W)
+    out = PORT_H / 2 - 1.5
+    nx, ny = {"top": (0, -out), "bottom": (0, out), "left": (-out, 0)}.get(side, (out, 0))
+    cx, cy = pt.x() + nx, pt.y() + ny
+    path = QPainterPath()
+    path.addRoundedRect(QRectF(cx - w / 2, cy - h / 2, w, h), 2.5, 2.5)
+    item = QGraphicsPathItem(path)
+    pen = QPen(colour, 1.6)
+    if free:
+        pen.setStyle(Qt.PenStyle.DashLine)
+    item.setPen(pen)
+    item.setBrush(QBrush(fill))
+    item.setToolTip(tip)
+    item.setCursor(Qt.CursorShape.CrossCursor)
+    return item

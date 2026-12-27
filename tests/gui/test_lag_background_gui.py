@@ -143,6 +143,26 @@ def test_the_canvas_draws_in_the_window_again_once_quick(
     assert not canvas.drawing_follows()
 
 
+def test_a_canvas_stays_slow_until_the_drawings_are_clearly_quick(system: BlockEditor) -> None:
+    """R-PERF-61: a drawing a little under BACKGROUND_AFTER_S keeps a slow canvas drawing in the
+    worker (on Windows the Enter of a 400-link diagram went back to the window thread and held
+    it 0.4 s); once the last DRAWINGS_SEEN drawings took less than QUICK_AGAIN of it, the canvas
+    draws in the window thread again."""
+    canvas = system.canvas
+    limit = canvas_base.BACKGROUND_AFTER_S
+    for seconds in (limit * 0.9, limit * 0.9, limit * 0.9):
+        canvas._took(seconds)
+    assert not canvas.slow  # quick drawings: the window thread
+    canvas._took(limit * 1.1)
+    assert canvas.slow
+    for seconds in (limit * 0.9, limit * 0.9, limit * 0.9):
+        canvas._took(seconds)
+        assert canvas.slow  # a little under the limit: still in the worker
+    for _ in range(canvas_base.DRAWINGS_SEEN):
+        canvas._took(limit * canvas_base.QUICK_AGAIN * 0.9)
+    assert not canvas.slow
+
+
 def test_a_drawing_of_an_older_state_stops(qapp: QApplication) -> None:
     """R-PERF-58: the drawing that is being made stops at its next line or label when a newer
     change comes (it took the time of the window for nothing); nothing is shown for it, and the
