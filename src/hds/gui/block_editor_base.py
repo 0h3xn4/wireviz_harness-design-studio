@@ -75,7 +75,7 @@ from hds.block_verify import (
     short,
 )
 from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, Diagram
-from hds.config import Config, load_config
+from hds.config import KINDS_DIR, Config, load_config
 from hds.connection_list import ViewCache
 from hds.files import FileLock, disk_message
 from hds.gui import block_editor_head as head
@@ -132,7 +132,8 @@ def selected_words(keys: Sequence[str]) -> str:
 # the files whose change makes the System tab read the harnesses again: the harnesses and their
 # sidecars, the plans, for the written test results, also in the folder of the last export
 # (HF3-19), and the config files (the team's words for a test result, plan.json, R143); by
-# (folder, name pattern), "*" for each folder in the project folder
+# (folder, name pattern), "*" for each folder in the project folder. The config files of each
+# kind of harness, config/kinds/<KIND>/*.json, count too (`folder_key`, CHKI-04)
 KEY_FILES = (
     ("", "*.yml"),
     ("", "*.meta.yaml"),
@@ -177,7 +178,27 @@ def folder_key(folder: Path) -> tuple[tuple[str, int, int], ...]:
             with contextlib.suppress(OSError):
                 st = entry.stat()
                 out.append(("/".join(parts), st.st_mtime_ns, st.st_size))
+    out += _kinds_key(folder)
     return tuple(out)
+
+
+def _kinds_key(folder: Path) -> list[tuple[str, int, int]]:
+    """The config files of each kind of harness (`config/kinds/<KIND>/*.json`, read for the
+    harnesses of that kind: the plan, the team's words for a test result): a change of the team
+    standard of a kind changes the values to fill in and the test results of the head (CHKI-04:
+    the head kept the old count). Only when the folder `config/kinds` is there."""
+    kinds = folder / "config" / KINDS_DIR
+    out: list[tuple[str, int, int]] = []
+    if not kinds.is_dir():
+        return out
+    for kind in sorted(_listing(kinds), key=lambda e: os.path.normcase(e.name)):
+        found = [e for e in _listing(Path(kind.path)) if fnmatch.fnmatch(e.name, "*.json")]
+        for entry in sorted(found, key=lambda e: os.path.normcase(e.name)):
+            with contextlib.suppress(OSError):
+                st = entry.stat()
+                name = f"config/{KINDS_DIR}/{kind.name}/{entry.name}"
+                out.append((name, st.st_mtime_ns, st.st_size))
+    return out
 
 
 class DiagramStep(QUndoCommand):
@@ -408,6 +429,7 @@ class EditorBase(QWidget):
     tests_line: str  # the written results of the plans of the folder (R49)
     tests_head: str  # the same, short, for the head: the failed count first (VIS8-01)
     _views_key: tuple[tuple[str, int, int], ...] | None
+    _shown_key: tuple[tuple[str, int, int], ...] | None  # the `_views_key` of the status shown
     _view_cache: ViewCache  # a harness is read again only when it changed (R55)
     _plans: PlanReading | None  # the written results of the plans, read beside the window
     _reading: HarnessReading | None  # the first reading of many harnesses, beside the window
@@ -788,7 +810,7 @@ class EditorBase(QWidget):
             self._take_read()
         if diagram.types is not self.types:  # as `_show` shows it
             diagram = replace(diagram, types=self.types)
-        self.views, self.views_error, self._views_key = None, None, None
+        self.views, self.views_error, self._views_key, self._shown_key = None, None, None, None
         self.tests_line, self.tests_head = "", ""
         self._reading.start(key, self.folder, self._view_cache, self._verify, diagram)
 
@@ -816,9 +838,8 @@ class EditorBase(QWidget):
         if self.reading_harnesses():
             self._take_read()
         elif self.verification is not None:
-            before = self._views_key
             self.read_harnesses()
-            if self._views_key == before:
+            if self._views_key == self._shown_key:
                 return
         self.read_harnesses()  # also a harness saved while the worker read (one by one, R55)
         # nobody waits for this drawing: the worker of the canvas makes it (the first drawing
@@ -881,14 +902,13 @@ class EditorBase(QWidget):
         or while the diagram has errors)."""
         self.verification, self.status = None, None
         model = self.model()
-        if model is None or errors:
-            return
-        if self.views is None:
-            if self.reading_harnesses():
-                return  # the status follows when the worker has read them (R225)
+        if model is not None and not errors and self.views is None and not self.reading_harnesses():
             self.read_harnesses()
-        if self.views_error is not None:
-            return
+        # what the status is made of: a side reader (free pins, Go to…, a Pins window) that reads
+        # the harnesses again leaves the status old until it is made again (CHKI-01)
+        self._shown_key = self._views_key
+        if model is None or errors or self.views is None or self.views_error is not None:
+            return  # no status, or it follows when the worker has read them (R225)
         self.verification = self._verify.verify(self.diagram, self.views or [])
         self.status = link_status(self.verification, model or None, self.open_harness)
 

@@ -34,7 +34,7 @@ import re
 import zipfile
 from dataclasses import dataclass
 from decimal import Decimal
-from functools import lru_cache
+from functools import cache, lru_cache
 
 from hds import __version__
 
@@ -207,8 +207,10 @@ def number(v: int | float) -> str:
     return "0" if s == "-0" else s
 
 
+@cache
 def column(c: int) -> str:
-    """Column letters of a 0-based column index: 0 A, 25 Z, 26 AA."""
+    """Column letters of a 0-based column index: 0 A, 25 Z, 26 AA (kept: a plan names the same
+    few columns hundreds of thousands of times)."""
     name = ""
     c += 1
     while c:
@@ -239,9 +241,13 @@ def parse_range(r: str) -> tuple[tuple[int, int], tuple[int, int]]:
     return a, b
 
 
+_PLAIN_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+@lru_cache(maxsize=1024)
 def sheet_ref(name: str) -> str:
     """A sheet name as ODF addresses write it: quoted unless a plain name."""
-    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+    if _PLAIN_NAME.fullmatch(name):
         return name
     return "'" + name.replace("'", "''") + "'"
 

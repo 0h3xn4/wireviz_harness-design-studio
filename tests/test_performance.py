@@ -1744,3 +1744,65 @@ def test_a_switch_to_the_pin_matrix_of_a_big_harness(
     row = f"| Pin matrix switch | {best:.3f} (runs {shown} ms) | {allowed:.3f} |"
     _summary(row, PIN_MATRIX_TITLE)
     assert best < allowed, f"a switch took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"
+
+
+# LAG2-06: the Harness tab of a harness of 1,200 wires with a connector selected. Each switch to
+# the tab laid out the Inspector, whose pin table measured every pin row of the connector for its
+# width (72,648 calls of `CellTable.data`, 286-595 ms on Windows, 180-360 ms here before). The
+# table measures its widest texts only since R-PERF-80; the canvas paint itself takes 13 ms.
+HARNESS_TAB_BASELINE = {"switch": 0.045}
+HARNESS_TAB_LIMITS = {"switch": 0.1}
+HARNESS_TAB_TITLE = "LAG2-06: the Harness tab of a harness of 1,200 wires, a connector selected"
+
+
+def test_the_harness_tab_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(HARNESS_TAB_LIMITS) == set(HARNESS_TAB_BASELINE)
+    for step, limit in HARNESS_TAB_LIMITS.items():
+        baseline = HARNESS_TAB_BASELINE[step]
+        assert baseline < limit <= max(2.2 * baseline, 1.0), step
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_a_switch_to_the_harness_tab_of_a_big_harness(
+    window: Any, qapp: Any, tmp_path: Path
+) -> None:
+    """R-PERF-84: a switch from the System tab to the Harness tab of a harness of 1,200 wires,
+    with a connector of 1,200 pins selected in the Inspector, holds the window thread well under
+    0.1 s: the pin table of the Inspector is not measured row by row."""
+    gen = _project_generator()
+    path = tmp_path / "BIG.yml"
+    path.write_text(
+        yaml.safe_dump(gen.harness_yaml("BIG", 1, 1200, "X1", "X2"), sort_keys=False),
+        encoding="utf-8",
+    )
+    window.resize(1600, 1000)
+    assert window.open_file(path)
+    harness = window.tabs.indexOf(window.harness_page)
+    window.tabs.setCurrentIndex(harness)
+    window.store.select(["conn:X1"])
+    qapp.processEvents()
+    from hds.gui.cell_table import CellTable
+
+    tables = [t for t in window.inspector.findChildren(CellTable) if t.isVisible()]
+    assert max(t.model().rowCount() for t in tables) == 1200  # the pin table of X1
+    times = []
+    for _ in range(4):
+        window.tabs.setCurrentIndex(0)  # the System tab
+        for _ in range(3):
+            qapp.processEvents()
+        start = time.perf_counter()
+        window.tabs.setCurrentIndex(harness)
+        qapp.processEvents()
+        times.append(time.perf_counter() - start)
+    assert window.store.selection == ["conn:X1"]
+    best = min(times)
+    allowed = HARNESS_TAB_LIMITS["switch"] * runner().allowance
+    shown = ", ".join(f"{t * 1000:.0f}" for t in times)
+    print(
+        f"Harness tab switch: {best * 1000:.0f} ms (runs {shown}) (limit {allowed * 1000:.0f} ms)"
+    )
+    row = f"| Harness tab switch | {best:.3f} (runs {shown} ms) | {allowed:.3f} |"
+    _summary(row, HARNESS_TAB_TITLE)
+    assert best < allowed, f"a switch took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"

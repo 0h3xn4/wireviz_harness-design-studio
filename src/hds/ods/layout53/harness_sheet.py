@@ -166,6 +166,19 @@ class _HarnessSheet(_HarnessFrame):
     def build(self, layout: bool = True) -> tuple[Sheet, list[Open]]:
         """The sheet and its open values; without `layout`, no page breaks and no row heights
         (`front_sheets`)."""
+        self.fill()
+        return self.sheet(layout), self.g.open_values()
+
+    def open_count(self) -> int:
+        """The number of open values of the sheet, without making the sheet: its conditions,
+        wrapped texts, column widths and cells only serve the plan file (R231)."""
+        self.fill()
+        if self.leads:
+            self.insert_leads([], [16.0] * (self.last_col + 1))
+        return len(self.g.open)
+
+    def fill(self) -> None:
+        """The cells and open values of the sheet, before its leads (`build`)."""
         g, view = self.g, self.view
         title = _meta_text(view, "title")
         g.given(5, COL_H, title, "Title (WireViz metadata: title)", BOLD)
@@ -192,6 +205,12 @@ class _HarnessSheet(_HarnessFrame):
         last = self.sums(sums)
         for far in self.far:
             last = max(last, self.reference(sums, far))
+        self._last = last
+
+    def sheet(self, layout: bool) -> Sheet:
+        """The sheet of the cells of `fill`, with its leads, conditions and widths."""
+        g, view, last = self.g, self.view, self._last
+        blocks = [(c, ()) for c in self.sides.near]
         conditions = []
         for first, end in self.block_rows:
             a, b = _here(first, COL_J), _here(first, COL_W)
@@ -233,7 +252,7 @@ class _HarnessSheet(_HarnessFrame):
             breaks=self.breaks(cells, widths, scale) if layout else (),
             heights=fitted_heights(cells, widths, HARNESS_HEADING[1] + 1) if layout else (),
         )
-        return sheet, g.open_values()
+        return sheet
 
     def breaks(
         self, cells: Sequence[Sequence[Cell | None]], widths: Sequence[float], scale: int

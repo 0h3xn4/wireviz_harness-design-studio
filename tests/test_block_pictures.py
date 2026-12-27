@@ -364,3 +364,19 @@ def test_each_block_of_the_flatsat_shows_a_picture(tmp_path: Path) -> None:
     unfolded = block_edit.unfold(d, [s.name for s in d.subsystems])
     assert {f"block:{b.name}" for b in d.blocks} <= set(_icons(drawing(unfolded)))
     assert d.types.block_type("breakout").icon == "breakout.svg"  # a picture of the team
+
+
+def test_a_fixed_team_picture_leaves_the_check_of_the_same_diagram(project: Path) -> None:
+    """R-CHKI-07: the check of a diagram is kept per diagram object (LAG2-04), but the warning
+    picture-unusable reads the team's file: once the file is fixed (or broken) the same diagram
+    checks without (with) the warning, as it tells the person to fix the file."""
+    icon = project / "config" / "icons" / "pcdu.svg"
+    good = icon.read_text(encoding="utf-8")
+    icon.write_text(SVG.format('<image href="https://example.invalid/pcdu.png"/>'))
+    d = load_blocks(project / FILE_NAME)
+    assert [p for p in d.check() if p.code == "picture-unusable"]
+    icon.write_text(good, encoding="utf-8")  # the person fixes the file
+    os.utime(icon, ns=(icon.stat().st_atime_ns, icon.stat().st_mtime_ns + 10**9))
+    assert not [p for p in d.check() if p.code == "picture-unusable"]
+    icon.unlink()  # and the other way
+    assert [p for p in d.check() if p.code == "picture-unusable"]

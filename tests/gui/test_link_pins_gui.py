@@ -423,3 +423,28 @@ def test_tab_into_the_list_tells_the_reader_the_current_row(
     assert [it.isSelected() for it in win.list.selectedItems()] == [True]
     assert win.list.currentItem() in win.list.selectedItems()
     assert changed == []
+
+
+def test_export_waits_while_the_pins_are_read_again(
+    fs: Path, qtbot: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-CHKI-03: while a harness changed and the pins of the link are read again, Export writes
+    nothing (the rows shown may be old) and says why; the reading line is said once. Once they
+    are read, Export writes the rows."""
+    said: list[str] = []
+    monkeypatch.setattr(link_pins_window, "announce", lambda _w, text: said.append(text))
+    editor = _open(fs, qtbot)
+    win = editor.show_link_pins("IF-8")
+    assert win is not None
+    reading = [True]
+    win.ready = lambda _iid: not reading[0]
+    win.follow()
+    win.follow()  # the timer looks again while it reads: said once only
+    assert said.count(S.LINKPINS_READING) == 1
+    target = tmp_path / "pins.csv"
+    assert win.export(target) is None
+    assert not target.exists()
+    assert win.note.text() == S.LINKPINS_EXPORT_WAIT
+    reading[0] = False
+    win.follow()  # the worker is done
+    assert win.export(target) == target and target.exists()

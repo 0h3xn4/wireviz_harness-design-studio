@@ -1,0 +1,47 @@
+name: Question or unclear document
+description: Ask how to do something, or tell us that a page of the manual is unclear, wrong or missing.
+title: "[Question] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Many answers are in the [documents](https://github.com/0h3xn4/wireviz_harness-design-studio/blob/master/docs/README.md), and in the Workbench under Help > User manual (F1). Questions are answered when there is time, or not at all.
+
+        **This repository is public.** Do not paste design data that you may not share.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of question
+      options:
+        - How do I do something?
+        - A document is unclear
+        - A document is wrong (it does not match the app)
+        - A document is missing
+    validations:
+      required: true
+  - type: input
+    id: page
+    attributes:
+      label: Page or window (optional)
+      description: The document and its section, or the window of the Workbench.
+      placeholder: Getting started, "Check against the ICD"
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you want to do or know, and what you tried.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version (optional)
+      description: Help > About, or `harness-design-studio --version`.
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before you send
+      options:
+        - label: What I wrote holds no design data or names that I may not share.
+          required: true

@@ -253,7 +253,9 @@ class LinkPinsWindow(Dialog):
         if not self.iid or not self.isVisible():
             return False
         if self.ready is not None and not self.ready(self.iid):
-            self.reading.setText(S.LINKPINS_READING)  # the worker calls follow when it is done
+            if self.reading.text() != S.LINKPINS_READING:  # said once, not at each look (CHKI-03)
+                self.reading.setText(S.LINKPINS_READING)  # the worker calls follow when done
+                announce(self.list if self.list.hasFocus() else self.text, S.LINKPINS_READING)
             return False
         self.reading.clear()
         pins, head = self.reader(self.iid)
@@ -381,8 +383,12 @@ class LinkPinsWindow(Dialog):
     def export(self, path: str | Path | None = None) -> Path | None:
         """Write the rows shown to `path` (None: ask) with the title line; say what was
         written, or why not. Returns the path written, or None."""
+        self.follow()  # a harness changed since the last look: the rows of now (CHKI-03)
         rows = list(self.rows_shown())
         if not rows or self.pins is None:
+            return None
+        if self.reading.text():  # the rows shown may be old: not on a bench sheet (CHKI-03)
+            self._say(S.LINKPINS_EXPORT_WAIT)
             return None
         target = Path(path) if path is not None else self.ask_export_path()
         if target is None:
