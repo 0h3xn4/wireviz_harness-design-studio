@@ -131,6 +131,8 @@ PUBLIC = {
     # the sidecar and the canvas edits of the block diagram, split by R160
     "hds.meta": {"hds.meta"},
     "hds.block_edit": {"hds.block_edit"},
+    # Propose harnesses… (R222)
+    "hds.proposal": {"hds.proposal"},
 }
 CORE_FORBIDDEN = ("PySide6", "argparse", "hds.gui", "hds.cli")
 CORE = sorted(n for n in MODULES if C.layer(n) < C.layer("hds.cli"))
@@ -605,7 +607,12 @@ CLI_COMMANDS = (
 # then the commands moved out of it (blocks: `export`, the actions that change the project;
 # harness: `export`). Each part imports only hds.cli.base and the parts before it; only its
 # command module imports it.
-BLOCKS_PARTS = ("hds.cli.blocks_base", "hds.cli.blocks_drawing", "hds.cli.blocks_edits")
+BLOCKS_PARTS = (
+    "hds.cli.blocks_base",
+    "hds.cli.blocks_drawing",
+    "hds.cli.blocks_edits",
+    "hds.cli.blocks_propose",  # R222
+)
 HARNESS_PARTS = ("hds.cli.harness_base", "hds.cli.harness_export")
 COMMAND_PARTS = {"hds.cli.blocks_commands": BLOCKS_PARTS, "hds.cli.harness_commands": HARNESS_PARTS}
 ALL_PARTS = (*BLOCKS_PARTS, *HARNESS_PARTS)

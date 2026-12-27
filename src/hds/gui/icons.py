@@ -278,6 +278,18 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M5.5 9v4a2 2 0 0 0 2 2h1.5",
         "M18.5 9v4a2 2 0 0 1 -2 2h-1.5",
     ),
+    # Propose harnesses… (R222): the goals in their order (three lines, the first the longest)
+    # beside two harness ends joined into one harness
+    "propose-harnesses": (
+        "M3 5h7",
+        "M3 10h5",
+        "M3 15h3",
+        "M16 3h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-3a1.5 1.5 0 0 1 -1.5 -1.5v-3"
+        "a1.5 1.5 0 0 1 1.5 -1.5z",
+        "M16 15h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-3a1.5 1.5 0 0 1 -1.5 -1.5v-3"
+        "a1.5 1.5 0 0 1 1.5 -1.5z",
+        "M17.5 9v6",
+    ),
     # network: the block diagram of the project (three blocks and their links)
     "blocks": (
         "M10 2h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z",

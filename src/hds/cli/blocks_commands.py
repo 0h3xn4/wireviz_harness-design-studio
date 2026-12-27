@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The command `blocks` (the block diagram of a project folder): its parser, `check`, `list`,
 `verify` and `diff`; `export` is in `blocks_drawing`, `rename`, `import-list` and
-`new-harness` are in `blocks_edits`, and what they share is in `blocks_base` (roadmap R183)."""
+`new-harness` are in `blocks_edits`, `propose` is in `blocks_propose` (R222), and what they share
+is in `blocks_base` (roadmap R183)."""
 
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from hds.cli.blocks_edits import (
     _blocks_rename,
     add_edit_actions,
 )
+from hds.cli.blocks_propose import _blocks_propose, add_propose_action
 
 
 # ---- the block diagram of a project -----------------------------------------------------------
@@ -73,10 +75,10 @@ def _known_requirements(folder: Path, config_arg: str | None) -> tuple[tuple[str
 
 
 def cmd_blocks(args: argparse.Namespace) -> int:
-    """`blocks check|list|export|verify|diff|rename|import-list|new-harness [DIR]`: the block
-    diagram `system.blocks.yaml` of a project. Nothing is written into a harness `.yml`; only a
-    rename changes the `mates_device` values of the sidecars that name the block, and
-    new-harness writes new harness files (never over a file)."""
+    """`blocks check|list|export|verify|diff|rename|import-list|new-harness|propose [DIR]`: the
+    block diagram `system.blocks.yaml` of a project. Nothing is written into a harness `.yml`;
+    only a rename changes the `mates_device` values of the sidecars that name the block, and
+    new-harness and propose --create write new harness files (never over a file)."""
     from hds.blocks import FILE_NAME, Problem
     from hds.yaml_words import RULE_ID, blocks_words
 
@@ -89,6 +91,7 @@ def cmd_blocks(args: argparse.Namespace) -> int:
         "rename": _blocks_rename,
         "import-list": _blocks_import_list,
         "new-harness": _blocks_new_harness,
+        "propose": _blocks_propose,
         "list": _blocks_list,
     }.get(args.action)
     if handler is not None:
@@ -316,4 +319,5 @@ def add_blocks_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     )
     q.add_argument("--export", metavar="FILE", help="also write the changes to a .ods or .txt file")
     add_edit_actions(acts)
+    add_propose_action(acts)
     p.set_defaults(fn=cmd_blocks)
