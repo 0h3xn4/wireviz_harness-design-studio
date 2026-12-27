@@ -211,18 +211,8 @@ def head_parts(e: EditorBase) -> list[tuple[str, int]]:
         parts.append((S.BLK_PROBLEMS.format(**counts), 0))
     if e.verification is None and e.model() is not None and e.reading_harnesses():
         parts.append((S.BLK_STATUS_READING, 0))  # the status follows (R225)
-    if e.verification is not None:
-        model = e.model()
-        done, opened = e.verification.counts(model or None)
-        started = e.verification.started(model or None)
-        bad = e.verification.problems(model or None)
-        status = (
-            S.BLK_STATUS_COUNTS_STARTED.format(
-                done=done, started=started, open=opened, problems=bad
-            )
-            if started  # harnesses with no wire yet are not done (HF5-02)
-            else S.BLK_STATUS_COUNTS.format(done=done, open=opened, problems=bad)
-        )
+    status = status_text(e)
+    if status is not None:
         parts.append((status, 0))
         if e.tests_head:  # the plans that are not counted are in the tooltip (VIS8-01)
             parts.append((e.tests_head, 0))
@@ -234,6 +224,22 @@ def head_parts(e: EditorBase) -> list[tuple[str, int]]:
     if e.verification is not None and e.open_harness:
         parts.append((S.BLK_OPEN_HARNESS.format(name=e.open_harness), OPEN_PART))
     return parts
+
+
+def status_text(e: EditorBase) -> str | None:
+    """The status counts of the links of the head ("380 done, 20 open, 0 with a problem"), None
+    while there is no status."""
+    if e.verification is None:
+        return None
+    model = e.model()
+    done, opened = e.verification.counts(model or None)
+    started = e.verification.started(model or None)
+    bad = e.verification.problems(model or None)
+    if started:  # harnesses with no wire yet are not done (HF5-02)
+        return S.BLK_STATUS_COUNTS_STARTED.format(
+            done=done, started=started, open=opened, problems=bad
+        )
+    return S.BLK_STATUS_COUNTS.format(done=done, open=opened, problems=bad)
 
 
 def head_text(e: EditorBase) -> str:

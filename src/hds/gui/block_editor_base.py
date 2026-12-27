@@ -35,6 +35,7 @@ from __future__ import annotations
 import contextlib
 import fnmatch
 import os
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -80,7 +81,7 @@ from hds.connection_list import ViewCache
 from hds.files import FileLock, disk_message
 from hds.gui import block_editor_head as head
 from hds.gui import strings as S
-from hds.gui.a11y import name_controls
+from hds.gui.a11y import announce, name_controls
 from hds.gui.block_canvas import BlockCanvas
 from hds.gui.block_canvas_items import kind_of, name_of
 from hds.gui.block_highlight import (
@@ -110,6 +111,8 @@ STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, 
 ALL = ""  # the Show choice "All models" (None is the plan)
 TITLE_CHARS = 24  # the title of the diagram keeps about this many letters (VIS2-04)
 STATE_CHARS = 8  # the state line beside it may shrink to this many, ending in "…"
+# the status of the links read longer than this after an opening is said when it comes (LAG3-08)
+STATUS_SAID_AFTER_S = 2.0
 
 
 def selected_words(keys: Sequence[str]) -> str:
@@ -433,6 +436,7 @@ class EditorBase(QWidget):
     _view_cache: ViewCache  # a harness is read again only when it changed (R55)
     _plans: PlanReading | None  # the written results of the plans, read beside the window
     _reading: HarnessReading | None  # the first reading of many harnesses, beside the window
+    _reading_since: float | None = None  # when that reading started (`_say_status_in`)
     verification: Verification | None
     _verify: VerifyCache  # the comparison, again only when more than places changed (LAG-01)
     status: dict[str, LinkStatus] | None
@@ -819,6 +823,7 @@ class EditorBase(QWidget):
             diagram = replace(diagram, types=self.types)
         self.views, self.views_error, self._views_key, self._shown_key = None, None, None, None
         self.tests_line, self.tests_head = "", ""
+        self._reading_since = time.monotonic()
         self._reading.start(key, self.folder, self._view_cache, self._verify, diagram)
 
     def reading_harnesses(self) -> bool:
@@ -854,6 +859,18 @@ class EditorBase(QWidget):
         self.canvas.slow = True
         self._show(self.diagram, None)
         self._update_head()
+        self._say_status_in()
+
+    def _say_status_in(self) -> None:
+        """Say the status of the links once when it comes in more than `STATUS_SAID_AFTER_S`
+        after the opening: a screen reader user with the focus on the drawing heard nothing of
+        it and read a link's status before it was in (LAG3-08). A quick reading says nothing:
+        the status is there before anyone reads it."""
+        since, self._reading_since = self._reading_since, None
+        status = head.status_text(self)
+        if since is None or status is None or time.monotonic() - since < STATUS_SAID_AFTER_S:
+            return
+        announce(self.window(), S.SYS_STATUS_IN.format(status=status))
 
     def _read_plans(self) -> None:
         """The written results of the plans of the harnesses read for the status (R49): at once
