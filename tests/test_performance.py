@@ -1622,6 +1622,21 @@ def test_the_preview_switch_limits_catch_a_step_that_becomes_twice_as_slow() -> 
         assert baseline < limit <= max(2.2 * baseline, 1.0), step
 
 
+# LAG2-06: the Pin matrix tab of a harness of 1,200 wires. Each switch to the tab after a change
+# parsed the harness in the window thread (0.15-0.25 s here, 163-223 ms on Windows), and the first
+# one sized each column over 1,000 rows (1.1-1.4 s in all). Now a big harness is read in a worker
+# after the tab is painted, and a column is sized from its widest texts (the same widths).
+PIN_MATRIX_BASELINE = {"switch": 0.04}
+PIN_MATRIX_LIMITS = {"switch": 0.1}
+PIN_MATRIX_TITLE = "LAG2-06: the Pin matrix tab of a harness of 1,200 wires"
+
+
+def test_the_pin_matrix_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(PIN_MATRIX_LIMITS) == set(PIN_MATRIX_BASELINE)
+    for step, limit in PIN_MATRIX_LIMITS.items():
+        assert PIN_MATRIX_BASELINE[step] < limit <= max(2.2 * PIN_MATRIX_BASELINE[step], 1.0), step
+
+
 @pytest.mark.slow
 @pytest.mark.gui
 @pytest.mark.timeout(SLOW_TIMEOUT)
@@ -1682,4 +1697,50 @@ def test_a_switch_to_the_preview_of_a_big_harness(
     print(f"Preview switch: {best * 1000:.0f} ms (runs {shown}) (limit {allowed * 1000:.0f} ms)")
     row = f"| Preview switch | {best:.3f} (runs {shown} ms) | {allowed:.3f} |"
     _summary(row, PREVIEW_SWITCH_TITLE)
+    assert best < allowed, f"a switch took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_a_switch_to_the_pin_matrix_of_a_big_harness(
+    window: Any, qapp: Any, tmp_path: Path
+) -> None:
+    """R-PERF-81: a switch to the Pin matrix tab of a harness of 1,200 wires after a change
+    holds the window thread a few tens of ms (the tab, its paint); the rows of the change come
+    from the worker and are the same as `pin_matrix` gives."""
+    from hds.adapter import view_of
+    from hds.gui.pin_matrix_tab import without_pictures
+    from hds.pin_matrix import pin_matrix
+
+    gen = _project_generator()
+    path = tmp_path / "BIG.yml"
+    path.write_text(
+        yaml.safe_dump(gen.harness_yaml("BIG", 1, 1200, "X1", "X2"), sort_keys=False),
+        encoding="utf-8",
+    )
+    window.resize(1600, 1000)
+    assert window.open_file(path)
+    tab = window.pin_matrix
+    home = 0  # the System tab
+    times = []
+    for colour in ("VT", "RD", "BU", "GN"):
+        window.tabs.setCurrentIndex(home)
+        qapp.processEvents()
+        window.store.apply("colour", lambda d, c=colour: d.set_wire("W1", 1, colour=c))
+        qapp.processEvents()
+        start = time.perf_counter()
+        window.tabs.setCurrentIndex(window.tabs.indexOf(tab))
+        qapp.processEvents()
+        times.append(time.perf_counter() - start)
+        tab.wait()
+        doc = window.store.doc
+        assert tab.model.matrix == pin_matrix(view_of(without_pictures(doc.data), doc.meta))
+    window.store.undo_stack.setClean()
+    best = min(times[1:])  # the first switch also sizes the columns
+    allowed = PIN_MATRIX_LIMITS["switch"] * runner().allowance
+    shown = ", ".join(f"{t * 1000:.0f}" for t in times)
+    print(f"Pin matrix switch: {best * 1000:.0f} ms (runs {shown}) (limit {allowed * 1000:.0f} ms)")
+    row = f"| Pin matrix switch | {best:.3f} (runs {shown} ms) | {allowed:.3f} |"
+    _summary(row, PIN_MATRIX_TITLE)
     assert best < allowed, f"a switch took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"
