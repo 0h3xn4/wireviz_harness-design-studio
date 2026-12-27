@@ -1699,15 +1699,16 @@ harness-design-studio blocks rename OLD NEW [DIR] [--config DIR] [--only-here] [
 harness-design-studio blocks import-list FILE [DIR] [--config DIR] [--remove] [--carry-renames] [--dry-run]
 harness-design-studio blocks new-harness IF ... [DIR] [--model MODEL] [--config DIR] [--dry-run]
 harness-design-studio blocks new-harness --not-built [DIR] [--model MODEL] [--config DIR] [--dry-run]
+harness-design-studio blocks propose [DIR] [--goals G,...] [--max-plugs N] [--model MODEL] [--per-model] [--port LINK:BLOCK=CONNECTOR] [--together A,B] [--alone LINK] [--kind LINK=KIND] [--config DIR] [--json] [--create]
 ```
 
 Checks, lists, draws, verifies and compares the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness `.yml`; only `rename`, `verify --tie` and `import-list --carry-renames` change sidecars, after their list, and `new-harness` writes new harness files, never over a file. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
 
-The `action` is `check`, `list`, `export`, `verify`, `diff`, `rename`, `import-list` or `new-harness`. The systems engineer draws the diagram on the System tab of the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
+The `action` is `check`, `list`, `export`, `verify`, `diff`, `rename`, `import-list`, `new-harness` or `propose`. The systems engineer draws the diagram on the System tab of the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG (or a PDF page). `verify`: compare the harnesses of the folder with the planned interfaces. `diff`: list what changed in the diagram since a Git revision. `rename`: give a block or a subsystem a new name, in the diagram and in the sidecars that name it. `import-list`: read back a list of `list --export` that was changed in a spreadsheet. `new-harness`: make a new harness file for each of several interfaces. |
+| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG (or a PDF page). `verify`: compare the harnesses of the folder with the planned interfaces. `diff`: list what changed in the diagram since a Git revision. `rename`: give a block or a subsystem a new name, in the diagram and in the sidecars that name it. `import-list`: read back a list of `list --export` that was changed in a spreadsheet. `new-harness`: make a new harness file for each of several interfaces. `propose`: propose which links go together into one harness, for the goals you rank (see [Propose harnesses](#propose-harnesses)). |
 | `IF ...` | `new-harness` only: the interface ids (`IF-1 IF-2`). The last word is the project folder `DIR` when it is a folder. Not with `--not-built`. |
 | `--not-built` | `new-harness` only: every interface that no harness of its kind builds yet (with `--model`, every interface that the model needs). |
 | `old`, `new` | `rename` only (`OLD`, `NEW`): the name of the block or subsystem now, and its new name. |
@@ -1728,6 +1729,14 @@ The `action` is `check`, `list`, `export`, `verify`, `diff`, `rename`, `import-l
 | `--highlight WHAT` | `export` only, for a review board: draw what the **Highlight** menu of the System tab would leave out faint, as the canvas draws it, so that the picture shows one part of the system (the power tree, the data links, what is not built yet). `WHAT` is an interface type of the project (its key or its name: `power`; several with commas: `power,data`; `type:KEY` for a team type whose key is one of the words below), `not-built` (the links with no harness yet, every model or `--model`), `field-empty` (blocks and links with an own field left empty), `redundant` (the links of the redundant pairs), `req:ID` (the blocks and links that name the requirement ID), `changed:REV` (what was added or changed since the Git revision REV, outlined, as **Highlight > Changed since…**; the removed items are named in the row of the marks, and faint reads `unchanged since REV`; not with `--mark-changes`) or `kind:KIND` (the links that the harnesses of a harness kind build, tied by `harness.implements` or by name as `blocks verify` ties them, and the blocks at their ends, as **Highlight > Harness kind**: `kind:Bench` shows the bench set-up alone; `KIND` is a kind of the project, its key or its name, or the kind of a harness of the folder; a kind that builds no link says so in the row: `harness kind TVAC, 0 of 16 links (no harness of this kind builds a link)`) or `boundary:NAME` (the links across the boundary of the subsystem `NAME`, the blocks at their ends and its frame, as **Highlight > Across the boundary of…** and `list --boundary NAME`: `boundary:Payload` writes `system.blocks.highlight-boundary-Payload.svg`; a subsystem that no link crosses says so in the row: `across the boundary of Payload, 0 of 16 links (no link crosses it)`; a name that is no subsystem gives code `2` with the subsystems). A row under the title names the highlight with its counts and says what faint means (`Highlight: power, 8 of 16 links · faint: not in the highlight (nothing is removed)`); the title line of a PDF ends with `highlight: power`; the file names say which highlight they show (`system.blocks.highlight-power.svg`, `system.blocks.highlight-not-built-FM.pdf`, `system.blocks.highlight-kind-Bench.svg`, `system.blocks.Avionics.highlight-data.png` with `--subsystem`), so the plain picture is not replaced. With `--subsystem` the row counts what is on the page, then the whole diagram (`power, 2 of 4 links on this page (8 of 16 in the diagram)`); a lit link inside a folded subsystem is named (`1 inside folded AOCS (on its subsystem picture)`). The PDF title line of `not-built` and `kind:KIND` adds `+ changes not committed` when a harness file of the folder differs from the Git revision. The command prints the same line first; when nothing is in the highlight it says so (every item is faint) and still writes the picture. A `WHAT` that the project does not have gives code `2` with the choices; for `not-built` and `kind:KIND`, a harness that cannot be read writes nothing and gives code `1`. Off by default; nothing is stored in `system.blocks.yaml`. It goes with `--mark-changes`. See [A picture of a highlight](BLOCKS_FORMAT.md#a-picture-of-a-highlight). |
 | `--only-here` | `rename` only: rename in `system.blocks.yaml` only; the sidecars keep the old name (their harnesses then show as `not-in-diagram` in `verify`). |
 | `--dry-run` | `rename`, `verify --tie`, `import-list` and `new-harness`: print what would change and write nothing. |
+| `--goals G,...` | `propose` only: the goals, the first counting most, with commas between them: `fewest` (fewest harnesses), `apart` (power and signals apart, by `config/segregation.json`), `plugs` (at most `--max-plugs` plugs per harness), `one-type` (one link type per harness), `subsystem` (inside one subsystem). Default: none (one harness per link, and per box connector that links share). |
+| `--max-plugs N` | `propose` only: the most box connectors a harness may plug into, for the goal `plugs`. There is no default: the goal `plugs` without it gives code `2`. |
+| `--per-model` | `propose` only: group the links of each model on their own. Default: the same harnesses for every model. |
+| `--port LINK:BLOCK=CONNECTOR` | `propose` only: the box connector of a link at a block where HDS cannot tell it (`--port IF-1:PCDU=J2`); nothing after `=` for a connector to fill in. May be repeated. |
+| `--together A,B` | `propose` only: keep the links `A` and `B` in one harness. May be repeated. |
+| `--alone LINK` | `propose` only: keep a link in a harness of its own. May be repeated. |
+| `--kind LINK=KIND` | `propose` only: the kind of the harness of a link to a block without models (an EGSE link, `--kind IF-11=TVAC`). May be repeated. |
+| `--create` | `propose` only: write the proposed harnesses, each as `new-harness` writes one (never over a file). Without it, `propose` writes nothing. |
 | `FILE` | `import-list` only: the `.ods` or `.csv` list, in the layout of `list --export`. |
 | `--remove` | `import-list` only: remove the blocks and interfaces that the file does not list. Without it, they stay: an old copy of the list takes nothing away. |
 | `--carry-renames` | `import-list` only: a block that the list renames and harness sidecars name (`mates_device`) is renamed, and those sidecars get the new name too, as `rename` does; the list names each sidecar value that changes, and the old sidecars are kept as `.bak` (the command line has no Undo). Without it, the list says `rename offered`, the old block stays and the code is `3`. |
@@ -1813,6 +1822,37 @@ wrote ./W009.yml (IF-3, kind EM)
 ```
 
 `new-harness` gives code `0` (also when every link is built: `nothing to make`), `1` while the diagram has an error, and `2` for both or neither of `IF ...` and `--not-built`, an id that the diagram does not have, or a model that the project does not have. In the Workbench: **Diagram > New harnesses…** (see [Connect the dots](BLOCKS_FORMAT.md#connect-the-dots-status-and-new-harnesses)).
+
+### Propose harnesses
+
+`propose` proposes which of the links not built yet go together into one harness. You tick the goals that matter for your project and put them in order with `--goals`: an earlier goal counts more than all later goals together, so `--goals apart,fewest` never mixes power and signals to save a harness, and `--goals fewest,apart` does. There are no weights to tune. The goals are:
+
+| Goal | Means |
+|---|---|
+| `fewest` | Fewest harnesses. |
+| `apart` | Power and signals apart: no harness holds links of two categories that `config/segregation.json` keeps apart. Without a reviewed file the goal is `not checked` and the proposal says so. |
+| `plugs` | At most `--max-plugs N` plugs (box connectors) per harness. HDS has no default for `N`. |
+| `one-type` | One link type per harness (all CAN, all RS422). |
+| `subsystem` | Inside one subsystem: no harness has links of two subsystems. |
+
+Some rules hold whatever the goals are, and the proposal says when one of them puts links together: links that pass the same box connector of a device go into one harness (one plug per box connector, for the link types that `alone_on_box` of the types does not let share one); a harness is for one kind (model); the two links of a redundant pair never share a harness; a harness is one piece (its links share blocks); links that a harness builds already are left as they are and listed as built.
+
+HDS knows the box connector of a link at a block when exactly one connector of the library device of the block has the name of the link in its `interface`. Otherwise it does not guess: the link is listed under *To choose* with the connectors of the device, and until you choose one with `--port`, its end is a connector to fill in. A connector that several links share (PCDU J2 that feeds the OBC and the TRX) is chosen per link.
+
+```
+harness-design-studio blocks propose flatsat --goals fewest,apart --model Flatsat
+Fewest harnesses first, then power and signals apart (the same harnesses for every model).
+harness-1  Flatsat  IF-1, IF-2, IF-3, IF-4, IF-5, IF-6, IF-7, IF-8, IF-9, IF-10
+    plugs (15): OBC J1, TRX J1, ADCS J1, RW1 J1, PCDU J4, CAMERA J1, ...
+    note: mixes power (IF-1, IF-2, IF-3) and signal (IF-6, IF-7, IF-8)
+...
+Score: 1 harness; Power and signals apart: not met (1 harness mixes categories that the project keeps apart)
+    Power and signals apart: meeting it costs 1 more harness, and Fewest harnesses comes first.
+```
+
+The score says for each goal after the first whether it is met, and when it is not, what meeting it would cost (the proposal worked out with that goal first) or why it cannot be met (a box connector that three devices share cannot have 2 plugs). With the box connectors of the PCDU chosen and `--goals apart,one-type,plugs,fewest --max-plugs 4`, the flatsat example gets its seven harnesses W101 to W107.
+
+`--create` writes each proposed harness the way `new-harness` writes one: its end connectors (a connector to fill in where the box connector is not known), `harness.kind` and `harness.implements`, and no wire (CLAUDE.md rule 1). The names are the next free names of the series of the kind; no file is overwritten. `--json` gives the proposal as JSON (`goals`, `max_plugs`, `same_for_models`, `model`, `harnesses`, `to_choose`, `built`, `left_out`, `score`, `notes`). `propose` gives code `0`, `1` while the diagram has an error, and `2` for an unknown goal, `plugs` without `--max-plugs`, an unknown model or link, or a wrong `--port`, `--together` or `--kind`. In the Workbench: **Diagram > Propose harnesses…** (see [Propose harnesses](BLOCKS_FORMAT.md#propose-harnesses)).
 
 The drawing uses the places of the blocks and subsystems in the file when every block and subsystem has one. Otherwise the command places them: each subsystem is a frame around what it holds, in rows. Each block type has its colour, and each interface type its colour and line pattern; a legend below the drawing names them. Several interfaces between two blocks are drawn side by side, each with its name. The same file always gives the same SVG and PNG bytes. The command uses the Inter font that ships with the program, so the drawing does not depend on the fonts of the computer and draws umlauts, `µ`, Greek and Cyrillic letters as they are.
 

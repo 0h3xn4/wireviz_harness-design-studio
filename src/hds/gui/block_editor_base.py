@@ -669,7 +669,7 @@ class EditorBase(QWidget):
         has = bool(d.blocks or d.subsystems)
         self.actions_["select_all"].setEnabled(has)
         self.actions_["unfold_all"].setEnabled(editing and any(s.folded for s in d.subsystems))
-        for key in ("export", "copy_picture", "new_harnesses"):
+        for key in ("export", "copy_picture", "new_harnesses", "propose_harnesses"):
             self.actions_[key].setEnabled(bool(d.blocks))
         self.actions_["export_subsystem"].setEnabled(bool(d.subsystems))
         self.highlight_menu.setEnabled(bool(d.blocks))

@@ -70,6 +70,9 @@ from hds.gui.block_highlight import (
     toggled,
 )
 from hds.gui.dialogs import note_label
+from hds.gui.proposal_dialog import ProposeDialog
+from hds.proposal import ProjectFacts, Row, read_facts
+from hds.proposal import batch_rows as proposal_rows
 from hds.vocabulary import Types
 
 
@@ -811,6 +814,63 @@ class HarnessCommands(CanvasCommands):
             return []
         names = ", ".join(m.path.stem for m in made)
         text = S.BLK_MANY_DONE if len(made) > 1 else S.BLK_MANY_DONE_ONE
+        self.show_message(text.format(n=len(made), folder=self.folder.name, names=names))
+        self.harnesses_changed()
+        return [m.path for m in made]
+
+    def proposal_facts(self) -> ProjectFacts | None:
+        """What Propose harnesses… reads of the folder (None while the diagram has errors or a
+        harness cannot be read)."""
+        result = self.harness_verification()
+        if result is None:
+            return None
+        return read_facts(
+            self.folder,
+            self.diagram,
+            self.views or [],
+            self.config_folder(),
+            self.library(),
+            result,
+        )
+
+    def ask_proposal(self, facts: ProjectFacts) -> list[Row] | None:
+        """Show Propose harnesses…; the rows as the person left them (None: cancelled)."""
+        shown = self.model()
+        dialog = ProposeDialog(
+            self.folder,
+            self.diagram,
+            facts,
+            list(self.types.offered_kinds()),
+            shown if shown else None,
+            lambda ids: self.canvas.select([item_key("interface", i) for i in ids]),
+            self,
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return dialog.rows()
+
+    def propose_harnesses(self, rows: list[Row] | None = None) -> list[Path]:
+        """Propose harnesses… (R222): which links not built yet go together into one harness,
+        for the goals the person ranks; the ticked rows are written as New harnesses… writes
+        them (never over a file). `rows` skips the window. Returns the files written."""
+        facts = self.proposal_facts()
+        if facts is None:
+            self.show_message(S.PROP_ERRORS)
+            return []
+        if rows is None:
+            rows = self.ask_proposal(facts)
+            if rows is None:
+                return []
+        if not any(r.tick for r in rows):
+            self.show_message(S.PROP_NOTHING)
+            return []
+        try:
+            made = make_harnesses(self.diagram, self.folder, proposal_rows(rows), facts.library)
+        except NewHarnessError as exc:
+            self.show_message(S.BLK_NEW_FAILED.format(error=exc))
+            return []
+        names = ", ".join(m.path.stem for m in made)
+        text = S.PROP_DONE if len(made) > 1 else S.PROP_DONE_ONE
         self.show_message(text.format(n=len(made), folder=self.folder.name, names=names))
         self.harnesses_changed()
         return [m.path for m in made]
