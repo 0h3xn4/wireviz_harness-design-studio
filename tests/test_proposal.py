@@ -40,16 +40,27 @@ from hds.yaml_writer import HarnessDoc
 
 ROOT = Path(__file__).resolve().parents[1]
 FLATSAT = ROOT / "src" / "hds" / "examples" / "flatsat"
-# the box connectors at the PCDU that the flatsat harnesses W101 to W104 plug into, which the
-# names of the links do not tell (PCDU J2 is "28 V power out A" and feeds the OBC and the TRX)
+# the box connectors at the PCDU that the flatsat harness W104 plugs into, which the names of
+# the links do not tell (two PCDU connectors are named CAN bus). The power links find theirs by
+# name: the library names PCDU J2 for both IF-1 and IF-2 (decision D4).
 PCDU_PORTS = {
-    ("IF-1", "PCDU"): "J2",
-    ("IF-2", "PCDU"): "J2",
-    ("IF-3", "PCDU"): "J3",
-    ("IF-4", "PCDU"): "J3",
     ("IF-6", "PCDU"): "J5",
     ("IF-7", "PCDU"): "J6",
 }
+
+
+def _one_name_each(folder: Path) -> None:
+    """The PCDU of `folder` as before decision D4: one interface name per connector, so that J2
+    and J3 have the name of no link."""
+    pcdu = folder / "library" / "PCDU.meta.yaml"
+    text = pcdu.read_text(encoding="utf-8")
+    for names, one in (
+        ("    - 28 V power OBC\n    - 28 V power TRX\n", " 28 V power out A\n"),
+        ("    - 28 V power ADCS\n    - 28 V power wheel\n", " 28 V power out B\n"),
+    ):
+        assert f"interface:\n{names}" in text
+        text = text.replace(f"interface:\n{names}", f"interface:{one}")
+    pcdu.write_text(text, encoding="utf-8")
 
 
 @pytest.fixture
@@ -59,6 +70,7 @@ def plan(tmp_path: Path) -> Path:
     folder.mkdir()
     shutil.copy(FLATSAT / "system.blocks.yaml", folder)
     shutil.copytree(FLATSAT / "config", folder / "config")
+    (folder / "config" / "proposal.json").unlink()  # the team's goals: tested on their own (D7)
     shutil.copytree(FLATSAT / "library", folder / "library")
     return folder
 
@@ -194,11 +206,14 @@ def test_compare_gives_the_swapped_orders(plan: Path) -> None:
 
 # ---- R-PROP-03: rules every proposal keeps ----
 def test_a_box_connector_is_asked_never_guessed(plan: Path) -> None:
+    _one_name_each(plan)
     p = _propose(plan, goals=("fewest",), ports={})
     asked = {(a.link, a.block): a for a in p.asks}
     assert set(asked) == {(f"IF-{n}", "PCDU") for n in (1, 2, 3, 4, 6, 7)}
     can = asked[("IF-6", "PCDU")]
     assert can.named == ("J5", "J6") and can.choices[:2] == ("J5", "J6") and can.open
+    # both are named for this link: neither choice says "named for" the other CAN link
+    assert can.choice_text("J5") == "J5: CAN bus" and can.choice_text("J6") == "J6: CAN bus"
     assert "no connector of PCDU has its name" in asked[("IF-1", "PCDU")].text()
     # until chosen, the end is a connector to fill in, and the row says what to choose
     row = p.rows[0]
@@ -403,6 +418,7 @@ def test_an_end_not_known_counts_one_plug_per_link(plan: Path) -> None:
 def test_the_box_connector_choices_say_what_they_are_for(plan: Path) -> None:
     """PRW-05: each choice says what the library names it for; a connector named for another
     link is kept but the row says to check it."""
+    _one_name_each(plan)
     p = _propose(plan, goals=(), ports={})
     ask = next(a for a in p.asks if a.link == "IF-1")
     assert ask.choice_text("J2") == "J2: 28 V power out A"
@@ -412,11 +428,42 @@ def test_the_box_connector_choices_say_what_they_are_for(plan: Path) -> None:
     assert "PCDU J4 of IF-1 is named for IF-5 in the library: check the choice" in row.problems
 
 
+def _no_type_categories(folder: Path) -> None:
+    """The types of `folder` without the categories of the flatsat (decision D5): the pin roles
+    of the box connectors decide."""
+    types = folder / "config" / "types.json"
+    text = types.read_text(encoding="utf-8")
+    for name in ("signal", "power"):
+        text = text.replace(f', "category": "{name}"', "")
+    assert '"category"' not in text
+    types.write_text(text, encoding="utf-8")
+
+
 def test_apart_with_box_connectors_to_choose_is_met_only_as_far_as_known(plan: Path) -> None:
+    _no_type_categories(plan)
     p = _propose(plan, goals=("apart", "fewest"), ports={})
     apart = next(r for r in p.results if r.goal == "apart")
     assert apart.text.startswith("Power and signals apart: met as far as known (")
     assert "a box connector to choose or to fill in" in apart.text
+
+
+def test_the_category_of_a_link_type_keeps_power_and_signals_apart(plan: Path) -> None:
+    """D5: the flatsat types say power and signal, so *apart* is judged before any box
+    connector is known, and even without a library."""
+    shutil.rmtree(plan / "library")
+    (plan / "config" / "library.json").unlink(missing_ok=True)
+    p = _propose(plan, goals=("apart", "fewest"), ports={})
+    apart = next(r for r in p.results if r.goal == "apart")
+    assert apart.text == "Power and signals apart: met" and not apart.unchecked
+    power = {f"IF-{n}" for n in (1, 2, 3, 4, 5, 12, 13, 14)}
+    signal = {f"IF-{n}" for n in range(6, 11)}  # CAN bus, data, SpaceWire
+    groups = [set(r.links) for r in p.rows]
+    assert not any(g & power and g & signal for g in groups)
+    assert any(len(g & power) > 1 for g in groups)  # fewest still puts power with power
+    # without the categories of the types and without a library, it cannot be judged
+    _no_type_categories(plan)
+    q = _propose(plan, goals=("apart", "fewest"), ports={})
+    assert next(r for r in q.results if r.goal == "apart").unchecked
 
 
 def test_nothing_to_propose_says_so_and_judges_no_goal() -> None:
@@ -557,4 +604,4 @@ def test_cli_propose_first_name(plan: Path, capsys: pytest.CaptureFixture[str]) 
     args = ["blocks", "propose", str(plan), "--model", "Flatsat", "--first-name", "W101"]
     assert main([*args, "--create"]) == 0
     assert "W101  Flatsat  IF-1" in capsys.readouterr().out
-    assert sorted(p.stem for p in plan.glob("*.yml")) == [f"W1{n:02d}" for n in range(1, 11)]
+    assert sorted(p.stem for p in plan.glob("*.yml")) == [f"W1{n:02d}" for n in range(1, 9)]

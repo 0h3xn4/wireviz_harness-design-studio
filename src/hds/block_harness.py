@@ -33,7 +33,7 @@ from hds.block_verify import Verification, same_name
 from hds.blocks import Diagram, Interface, no_common_model_text
 from hds.file_names import device_name_message, windows_device
 from hds.library import Device, Library, LibraryError, add_device, find_device
-from hds.meta import ConnectorMeta, HarnessMeta, MetaError, load_meta, meta_path_for
+from hds.meta import ConnectorMeta, HarnessMeta, MetaError, interface_text, load_meta, meta_path_for
 from hds.yaml_writer import DocError, HarnessDoc
 
 PLACEHOLDER_PINS = "1"  # the one pin of a connector to fill in (WireViz needs one)
@@ -109,11 +109,15 @@ def default_ends(
             out.append(EndChoice(block))
             continue
         names = [i.name for i in chosen if block in i.ends and i.name]
-        options = tuple((e.connector, e.connector_meta.interface) for e in device.entries)
+        options = tuple(
+            (e.connector, interface_text(e.connector_meta.interface)) for e in device.entries
+        )
         picked: list[str] = []
         choose: list[str] = []
         for n in names:
-            having = [c for c, iface in options if same_name(iface, n)]
+            having = [
+                e.connector for e in device.entries if same_name(e.connector_meta.interface, n)
+            ]
             (picked if len(having) == 1 else choose).extend(having)
         picked = [c for c in dict.fromkeys(picked) if c not in choose]
         out.append(

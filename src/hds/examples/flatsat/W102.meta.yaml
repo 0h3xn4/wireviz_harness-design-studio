@@ -10,16 +10,18 @@ connectors:
     mates_device: PCDU
     mates_connector: J3
     library: PCDU:J3
-    library_hash: afa3361c91b34662
+    library_hash: 75c31d141cb3a8b5
     library_sections:
       part: 5a8eec29
-      fields: a29bc75b
+      fields: c00cd70f
       pins: 332bc3b2
       pin 1: db94d097
       pin 3: 55f4ca3a
       pin 5: 9b88798d
       pin 7: 982f3e9d
-    interface: 28 V power out B
+    interface:
+    - 28 V power ADCS
+    - 28 V power wheel
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)

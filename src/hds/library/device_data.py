@@ -152,7 +152,7 @@ class DeviceConnector:
     `base` the folder that a relative picture is in."""
 
     id: str
-    interface: str | None = None
+    interface: str | tuple[str, ...] | None = None  # several names: a tuple (decision D4)
     type: str | None = None
     pins: tuple[DevicePin, ...] = field(default_factory=tuple)
     pn: str | None = None
@@ -220,7 +220,9 @@ def _device_connector_record(con: DeviceConnector, cid: str, pins: list[str]) ->
         for k, v in con.fields.items()
         if _given(v)
     }
-    if _given(con.interface):
+    if isinstance(con.interface, tuple):
+        raw["interface"] = list(con.interface)
+    elif _given(con.interface):
         raw["interface"] = str(con.interface).strip()
     try:
         rec: ConnectorMeta = ConnectorMeta.read(f"connectors.{cid}", raw)
@@ -334,11 +336,12 @@ def _device_connector(
             )
         )
     side = connector_meta.to_dict()
-    interface = side.pop("interface", None)
+    side.pop("interface", None)
+    interface = connector_meta.interface
     given = {k: (str(v) if _given(v) else None) for k, v in attrs.items() if k in DEVICE_ATTRS}
     return DeviceConnector(
         cid,
-        interface=None if interface is None else str(interface),
+        interface=interface,
         pins=tuple(device_pins),
         fields={k: v for k, v in side.items() if keep is None or k in keep},
         attrs={

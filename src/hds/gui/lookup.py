@@ -39,6 +39,7 @@ from hds.drc import name_direction, signal_relation
 from hds.gui import strings as S
 from hds.gui.a11y import plural
 from hds.gui.commands import cable_id, conn_id, pin_id, wire_id
+from hds.meta import interface_text
 from hds.signal_names import Naming, partner_named, partner_relation
 from hds.signal_names import partner_rest as partner_rest
 from hds.yaml_writer import HarnessDoc
@@ -122,7 +123,7 @@ def find_items(doc: HarnessDoc, text: str) -> list[Found]:
                 (S.FIND_FIELD_NAMES["manufacturer"], c.get("manufacturer") or rec.manufacturer),
                 (S.FIND_FIELD_NAMES["mpn"], c.get("mpn")),
                 (S.FIND_FIELD_NAMES["part_id"], rec.part_id),
-                (S.FIND_FIELD_NAMES["interface"], rec.interface),
+                (S.FIND_FIELD_NAMES["interface"], interface_text(rec.interface)),
                 (S.FIND_FIELD_NAMES["icd_doc"], rec.icd_doc),
                 (S.FIND_FIELD_NAMES["notes"], c.get("notes")),
             ],

@@ -41,7 +41,7 @@ TOP_KEYS = (*SECTIONS, HARNESS_FIELDS, JOINT_PREFIX, SPLICE_PREFIX)
 HARNESS_FIELD_KEYS = ("name", "unit", "kind", "kinds")  # one own field of the harnesses (R74)
 BLOCK_TYPE_KEYS = ("name", "models", "fill", "stroke", "icon", "fields", "hidden")
 INTERFACE_TYPE_KEYS = (
-    "name", "colour", "width", "dashes", "fields", "lines", "shield", "hidden",
+    "name", "colour", "width", "dashes", "fields", "lines", "shield", "category", "hidden",
 )  # fmt: skip
 # The shield that every link of an interface type must have (roadmap R145, `shield`): an overall
 # shield on the cables of its wires, or a shield on each of its twisted groups. None is shipped:
@@ -49,6 +49,11 @@ INTERFACE_TYPE_KEYS = (
 SHIELD = "shield"
 OVERALL, PAIRS = "overall", "pairs"
 SHIELDS = (OVERALL, PAIRS)
+# The category of the links of an interface type (decision D5 of the harness proposer,
+# `category`): a name as `config/segregation.json` `category_pairs_to_separate` names it, such
+# as power or signal. Propose harnesses judges *Power and signals apart* by it, before any
+# library device exists; without it, by the pin roles of the box connectors. None is shipped.
+CATEGORY = "category"
 FIELD_KEYS = ("name", "unit", "kind", "sum")  # one own field of a block or interface type (R48)
 TEXT, NUMBER = "text", "number"
 FIELD_KINDS = (TEXT, NUMBER)
@@ -158,6 +163,8 @@ class InterfaceType:
     lines: tuple[str, ...] = ()
     # the shield that a link of the type must have (R145): `overall`, `pairs`; None = not checked
     shield: str | None = None
+    # the category of its links (D5): a name of config/segregation.json; None = not said
+    category: str | None = None
 
 
 @dataclass(frozen=True)
@@ -358,6 +365,11 @@ class Types:
         `pairs`; None: not checked)."""
         return self.interface_type(key).shield
 
+    def interface_category(self, key: str) -> str | None:
+        """The category of the links of the interface type `key` (D5: a name of
+        config/segregation.json, such as power; None: not said)."""
+        return self.interface_type(key).category
+
     @property
     def harness_kinds(self) -> tuple[Named, ...]:
         """Every harness kind: the kinds with their own text (shipped and `harness_kinds`), then
@@ -530,6 +542,8 @@ def _own_line(t: InterfaceType, base: InterfaceType | None) -> dict[str, Any] | 
         e["lines"] = list(t.lines)
     if t.shield != ref.shield and t.shield is not None:
         e[SHIELD] = t.shield
+    if t.category != ref.category and t.category is not None:
+        e[CATEGORY] = t.category
     if t.hidden:
         e["hidden"] = True
     return e if e or base is None else None

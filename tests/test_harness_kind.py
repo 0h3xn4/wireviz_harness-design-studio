@@ -84,7 +84,8 @@ def test_the_new_sidecar_fields_are_strict() -> None:
         ({"harness": {"kind": 3}}, "harness.kind: give a name as a text"),
         ({"pins": {"J1": {"1": {"shared": 1}}}}, "pins.J1.1.shared: give true or false"),
         ({"pins": {"J1": {"1": {"shared": "true"}}}}, "pins.J1.1.shared: give true or false"),
-        ({"connectors": {"J1": {"interface": ["A"]}}}, "connectors.J1.interface: give a text"),
+        # a list of names is allowed (decision D4), each of them a text
+        ({"connectors": {"J1": {"interface": [["A"]]}}}, r"connectors.J1.interface\[0\]: give"),
     ):
         with pytest.raises(MetaError, match=message):
             Meta.from_dict(bad)

@@ -1,7 +1,9 @@
 # EXAMPLE data only. It is not a real design.
 connectors:
   J2:
-    interface: 28 V power out A
+    interface:
+    - 28 V power OBC
+    - 28 V power TRX
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
@@ -14,7 +16,9 @@ connectors:
     max_mating_cycles: 500
     rows: '1:8 / 9:15'
   J3:
-    interface: 28 V power out B
+    interface:
+    - 28 V power ADCS
+    - 28 V power wheel
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)

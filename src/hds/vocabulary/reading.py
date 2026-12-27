@@ -19,6 +19,7 @@ from hds.colours import COLOUR_HEX
 from hds.vocabulary.base import (
     ALONE_ON_BOX,
     BLOCK_TYPE_KEYS,
+    CATEGORY,
     COLOUR_CODE_KEYS,
     COLOUR_PATTERN,
     FIELD_KEYS,
@@ -282,6 +283,20 @@ def read_shield(path: str, v: object) -> str | None:
     return v.strip()
 
 
+def read_category(path: str, v: object) -> str | None:
+    """The `category` of an interface type (D5): a name as config/segregation.json names it
+    (power, signal); None (JSON null) or an empty text is none. Raises `TypesError` with
+    `path`."""
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    if not isinstance(v, str) or not re.fullmatch(NAME_PATTERN, v.strip()):
+        raise TypesError(
+            f"{path}: give the name of a category as config/segregation.json names it, such as "
+            "power or signal (no comma)."
+        )
+    return v.strip()
+
+
 def _interface_type(
     key: object, entry: object, shipped: Mapping[str, InterfaceType]
 ) -> InterfaceType:
@@ -298,6 +313,9 @@ def _interface_type(
         fields=_fields(f"{path}.fields", e["fields"]) if "fields" in e else base.fields,
         lines=read_lines(f"{path}.lines", e["lines"]) if "lines" in e else base.lines,
         shield=read_shield(f"{path}.{SHIELD}", e[SHIELD]) if SHIELD in e else base.shield,
+        category=(
+            read_category(f"{path}.{CATEGORY}", e[CATEGORY]) if CATEGORY in e else base.category
+        ),
         hidden=_bool(f"{path}.hidden", e["hidden"]) if "hidden" in e else base.hidden,
         known=True,
     )

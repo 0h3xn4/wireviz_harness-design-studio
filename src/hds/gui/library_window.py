@@ -68,6 +68,7 @@ from hds.library import (
     update_entry,
 )
 from hds.library_users import library_users
+from hds.meta import interface_text
 from hds.yaml_writer import HarnessDoc
 
 ENTRY_COLUMNS = S.ENTRY_COLUMNS
@@ -344,7 +345,8 @@ class LibraryWindow(Dialog):
         elif isinstance(thing, Device):
             headers = S.DEVICE_PREVIEW_COLUMNS
             rows = [
-                [e.connector, e.connector_meta.interface or "", e.type or ""] for e in thing.entries
+                [e.connector, interface_text(e.connector_meta.interface) or "", e.type or ""]
+                for e in thing.entries
             ]
         self.preview.setHeaderLabels(list(headers))
         self._show_users(thing.name if isinstance(thing, LibraryEntry) else None)

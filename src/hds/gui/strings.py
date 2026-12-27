@@ -3799,6 +3799,19 @@ PROP_MERGE: Final = "Merge with"
 PROP_FORGET: Final = "Forget my changes"
 PROP_NO_ROW: Final = "Choose a harness in the table first."
 PROP_COMPARE: Final = "Compare…"
+# the goals of the team (decision D7): config/proposal.json
+PROP_SAVE_TEAM: Final = "Save for &team"
+PROP_SAVE_TEAM_NAME: Final = "Save the goals for the team"
+PROP_SAVE_TEAM_TIP: Final = (
+    "Save the ticked goals in their order and the most plugs in config/proposal.json: this "
+    "window and blocks propose start from them, for everyone who uses this config folder or a "
+    "team standard made from it"
+)
+PROP_TEAM_FROM: Final = "The goals of the team (config/proposal.json): {goals}."
+PROP_TEAM_SAVED: Final = "Saved for the team in {path}: {goals}."
+PROP_TEAM_NONE: Final = "no goal"
+PROP_TEAM_PROBLEM: Final = "The goals of the team are not used: {problem}"
+PROP_TEAM_FAILED: Final = "The goals were not saved: {problem}"
 PROP_COMPARE_TIP: Final = (
     "The proposal with the first goals swapped, beside this one, to choose an order"
 )
@@ -3993,8 +4006,19 @@ TYPES_LINES_TIP: Final = (
     "Check warns when the harness that builds a link has no wire with such a signal name "
     "between the two blocks (TC_TX+ and TX_P count for TX+). Nothing is drawn into a harness."
 )
-# the column of an interface type shows its lines and the shield it must have (R145)
-TYPES_LINES_COLUMN: Final = "Lines and shield"
+# the column of an interface type shows its lines, the shield it must have (R145) and the
+# category of its links (D5)
+TYPES_LINES_COLUMN: Final = "Lines, shield, category"
+# the category of the links of an interface type (decision D5 of the harness proposer)
+TYPES_CATEGORY: Final = "Category"
+TYPES_CATEGORY_PLACEHOLDER: Final = "such as power or signal; empty: not said"
+TYPES_CATEGORY_CELL: Final = "category {name}"
+TYPES_CATEGORY_TIP: Final = (
+    "The category of the links of this type, as config/segregation.json names it (power, "
+    "signal). Propose harnesses keeps the categories that the file keeps apart in separate "
+    "harnesses, already before any library device exists. Empty: the pin roles of the box "
+    "connectors decide."
+)
 # the shield that every link of an interface type must have (roadmap R145)
 TYPES_SHIELD: Final = "Shield it must have"
 TYPES_SHIELD_NONE: Final = "Not checked"
