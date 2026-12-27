@@ -135,8 +135,12 @@ def test_export_and_the_preview_point_at_troubleshooting() -> None:
     part_a = _part(text, "Part A: the Workbench")
     export = _section(part_a, "Export")
     assert f"**{S.EXPORT_TRY_AGAIN}**" in export
-    preview = S.PREVIEW_DOT_STOPPED.format(seconds=60).split(". The next")[0] + "."
+    preview = (
+        S.PREVIEW_DOT_STOPPED.format(seconds=int(dot_limit.FLOOR_S)).split(". The next")[0] + "."
+    )
     assert f"*{preview}*" in export
     assert export.count("(#graphviz-dot-did-not-finish)") == 2
-    assert dot_limit.DOT_STOPPED.format(seconds=60) in _section(text, "Graphviz dot did not finish")
+    assert dot_limit.DOT_STOPPED.format(seconds=int(dot_limit.FLOOR_S)) in _section(
+        text, "Graphviz dot did not finish"
+    )
     assert "(docs/GETTING_STARTED.md#troubleshooting)" in _text(ROOT / "README.md")

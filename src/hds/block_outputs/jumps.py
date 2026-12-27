@@ -12,8 +12,9 @@ from collections.abc import Sequence
 from typing import Any
 
 from hds.block_outputs.base import Point, Points, stop_point
+from hds.block_outputs.lanes import SHARED_GAP
 from hds.block_outputs.placement import layout
-from hds.block_outputs.router import SHARED_GAP, _lines, _runs
+from hds.block_outputs.router import _lines, _runs
 from hds.blocks import Diagram
 
 # ---- line jumps: where two lines cross, one jumps over the other, so that a crossing is never

@@ -163,6 +163,22 @@ from hds.block_outputs.jumps import (
     shared_tracks,
 )
 from hds.block_outputs.labels import AIR, BLOCK_COVER, LEADER_WIDTH, PARALLEL_SIN, PORT_PAD, Place
+from hds.block_outputs.lanes import (
+    END_PAD,
+    LEG,
+    NEAR,
+    OUTWARD,
+    ROUTE_ALONG,
+    ROUTE_BEND,
+    ROUTE_CROSS,
+    ROUTE_HEAD,
+    ROUTE_HIDDEN,
+    ROUTE_SHARED,
+    SHARED_GAP,
+    STRAIGHT_PAD,
+    GridState,
+    Stretches,
+)
 from hds.block_outputs.lists import (
     ANY_MODEL,
     BLOCK_FIELD_HEAD,
@@ -243,22 +259,6 @@ from hds.block_outputs.placement import (
     subsystem_view,
 )
 from hds.block_outputs.render import DRAWING_SUFFIXES, PNG_SCALE, png, raster, svg
-from hds.block_outputs.router import (
-    END_PAD,
-    LEG,
-    NEAR,
-    OUTWARD,
-    ROUTE_ALONG,
-    ROUTE_BEND,
-    ROUTE_CROSS,
-    ROUTE_HEAD,
-    ROUTE_HIDDEN,
-    ROUTE_SHARED,
-    SHARED_GAP,
-    STRAIGHT_PAD,
-    GridState,
-    Stretches,
-)
 
 __all__ = [
     "AIR",

@@ -30,6 +30,7 @@ import io
 import itertools
 import sys
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -286,14 +287,24 @@ class _Relay(QObject):
 
 
 class _Job(QRunnable):
+    """Draws the document in a worker thread. A drawing whose Graphviz `dot` was stopped at its
+    time limit is tried once more by itself, as the command line does (R226), unless a newer
+    document waits by then (`wanted` says False): that one is drawn next anyway."""
+
     def __init__(
-        self, relay: _Relay, generation: int, data: dict[str, Any], base: Path | None
+        self,
+        relay: _Relay,
+        generation: int,
+        data: dict[str, Any],
+        base: Path | None,
+        wanted: Callable[[], bool] = lambda: True,
     ) -> None:
         super().__init__()
         self.relay = relay
         self.generation = generation
         self.data = data
         self.base = base
+        self.wanted = wanted
 
     def run(self) -> None:
         if not graphviz_check.dot_available():
@@ -301,7 +312,12 @@ class _Job(QRunnable):
             self.relay.done.emit(self.generation, "", graphviz_check.problem_text(), [])
             return
         try:
-            svg, warnings = render_with_warnings(self.data, self.base)
+            try:
+                svg, warnings = render_with_warnings(self.data, self.base)
+            except dot_limit.DotStopped:
+                if not self.wanted():
+                    raise
+                svg, warnings = render_with_warnings(self.data, self.base)  # once more (R226)
         except dot_limit.DotStopped as exc:  # not quiet: say it was stopped (R200)
             text = S.PREVIEW_DOT_STOPPED.format(seconds=f"{exc.seconds:g}")
             self.relay.done.emit(self.generation, "", text, [])
@@ -625,11 +641,14 @@ class PreviewPane(QWidget):
         self._busy = True
         self._again = False
         doc = self.store.doc
+        generation = self._generation
         job = _Job(
             self._relay,
-            self._generation,
+            generation,
             doc.wireviz_data(),  # never changed in place; `render_svg` copies it
             doc.base,
+            # read from the worker: plain attributes, set in the window thread
+            wanted=lambda: not self._again and self._generation == generation,
         )
         self._pool.start(job)
 
