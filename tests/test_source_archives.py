@@ -355,8 +355,9 @@ def test_the_mirrors_are_official_places_of_the_same_file_and_need_a_pinned_hash
 
 def test_every_windows_part_with_a_second_place_has_a_pinned_hash() -> None:
     table = S.windows_table()
-    cairo = next(p for p in table["parts"] if p["part"] == "cairo")
-    assert re.fullmatch(r"[0-9a-f]{64}", cairo["source"]["sha256"])
+    for name in ("cairo", "Pango"):  # pinned from the checksum files their projects publish
+        part = next(p for p in table["parts"] if p["part"] == name)
+        assert re.fullmatch(r"[0-9a-f]{64}", part["source"]["sha256"]), name
     for p in table["parts"]:
         src = p["source"]
         if S.mirrors_of(src["url"], src["file"], p["version"]):

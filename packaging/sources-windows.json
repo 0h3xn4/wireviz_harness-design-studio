@@ -73,6 +73,7 @@
       "source": {
         "url": "https://download.gnome.org/sources/pango/1.50/pango-1.50.14.tar.xz",
         "file": "pango-1.50.14.tar.xz",
+        "sha256": "1d67f205bfc318c27a29cfdfb6828568df566795df0cb51d2189cde7f2d581e8",
         "sha256_from": "https://download.gnome.org/sources/pango/1.50/pango-1.50.14.sha256sum"
       },
       "port": {
