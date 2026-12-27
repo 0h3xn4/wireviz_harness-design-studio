@@ -32,6 +32,8 @@ This page lists the documents of this repository. The repository holds WireViz (
 | [Changelog](../CHANGELOG.md) | The changes of Harness Design Studio |
 | [Contributing](../CONTRIBUTING.md) | How to propose a change, the rules and the tests |
 | [Support](../.github/SUPPORT.md), [Security](../.github/SECURITY.md) | What to expect, and how to report a vulnerability |
+| [Credits and sources](../CREDITS.md) | Each work that Harness Design Studio uses or refers to (WireViz, Graphviz, Qt, the Python packages, the fonts and icons, the libraries of the packages, the standards), with its authors and its licence |
+| [Disclaimer](../DISCLAIMER.md) | No warranty, not certified, no claim of compliance, not endorsed by the sources, names and trademarks of their owners, made-up example data |
 
 The release packages (the `.deb`, the `.tar.gz`, the `.zip` and the Windows setup) also hold these documents as a set of PDF documents, made by `tools/build_pdfs.py`. The `.deb` puts them into `/usr/share/doc/harness-design-studio/`; the other packages have them in the `docs` folder of the program. They are not separate files of the release. The wheel and the source do not hold them.
 

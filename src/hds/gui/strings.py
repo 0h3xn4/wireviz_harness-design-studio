@@ -1295,13 +1295,33 @@ MANUAL_MISSING: Final = (
     "installer packages hold the same text."
 )
 ABOUT_TITLE: Final = "About Harness Design Studio"
+# The About window: the version, the credits of every source (the short form of CREDITS.md) and
+# the disclaimer (the short form of DISCLAIMER.md). Names only, no address (rule 6).
+# tests/test_credits.py checks that each work named here is on CREDITS.md.
 ABOUT: Final = (
     "Harness Design Studio {version}\n"
     "WireViz {wireviz}\n\n"
     "Harness Design Studio edits WireViz harness files.\n"
     "WireViz makes the diagram and the BOM.\n"
-    "Licence: GNU General Public License version 3 (GPL-3.0). "
-    "This program comes with no warranty."
+    "Licence: GNU General Public License version 3 only (GPL-3.0-only).\n\n"
+    "Built on the work of others:\n"
+    "- WireViz, by Daniel Rojas and the WireViz contributors (GPL-3.0)\n"
+    "- Graphviz, by AT&T Corp. and the Graphviz authors (EPL-1.0)\n"
+    "- Python (PSF licence); Qt and Qt for Python, PySide6 (LGPL-3.0)\n"
+    "- click, PyYAML, Pillow, graphviz, openpyxl, et-xmlfile, defusedxml\n"
+    "- The fonts Inter and JetBrains Mono (SIL Open Font License 1.1)\n"
+    "- Icons from Lucide and Feather (ISC, MIT)\n"
+    "The rules and manuals refer to the standards\n"
+    "ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C, ESCC 3901, NASA-STD-8739.4A, MIL-STD-681.\n\n"
+    "The full list, with the authors and licences: CREDITS.md in the repository and in "
+    "the User Manual PDF. The licence texts: the folder LICENSES of a release package.\n\n"
+    "Disclaimer:\n"
+    "This program comes with no warranty. It is not certified or qualified for any use and "
+    "makes no claim of compliance with a standard. Its outputs can be wrong: qualified "
+    "engineers must check each design before it is built. None of the authors or publishers "
+    "named above made, checked or endorsed this program. Names of products, companies and "
+    "standards belong to their owners. The example data is made up. The full text: "
+    "DISCLAIMER.md."
 )
 NO_BLOCKING: Final = "hds dialogs do not block; call present()."
 

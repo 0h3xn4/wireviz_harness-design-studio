@@ -175,6 +175,8 @@ def test_list_and_check_on_the_command_line(
 def test_notices_come_from_the_readme() -> None:
     notices = _bp().notices()
     assert "GPL-3.0-only" in notices and "No warranty" in notices
+    # every PDF names the sources and carries the disclaimer (R-CREDIT-05)
+    assert "Credits." in notices and "Daniel Rojas" in notices and "Disclaimer." in notices
     assert "<details" not in notices and "Original WireViz README" not in notices
 
 

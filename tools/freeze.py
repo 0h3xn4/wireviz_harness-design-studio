@@ -10,6 +10,7 @@ The folder (PyInstaller, one folder, as the 5.3.0 packages):
   _internal/                        Python, the packages and Qt
   graphviz/                         Graphviz `dot` with its plug-ins and libraries
   LICENSE, README.md, LICENSES/     the licence of this program and of each bundled part
+  CREDITS.md, DISCLAIMER.md         the authors of each part; what the program does not promise
 
 The start script (packaging/frozen_entry.py) selects the command by the name it is started with,
 puts graphviz/bin first on the PATH and gives the graphviz package the full path of the bundled
@@ -734,6 +735,143 @@ def write_components(app: Path, windows: bool) -> Path:
     return out
 
 
+# ---- where the source code of each part is (LICENSES/SOURCES.txt) ------------------------------
+PROJECT_URL = "https://github.com/0h3xn4/wireviz_harness-design-studio"
+# The upstream home of the source code of each part of the Windows Graphviz bundle, by its part
+# name in WINDOWS_GV_LICENCES, as the Debian copyright file of the same project names it (the
+# licence texts in packaging/licences/windows/ come from those files). The Graphviz project builds
+# these files for its Windows release; the exact build is not recorded in the files, so the
+# version is the file version of the DLL.
+WINDOWS_SOURCES: dict[str, str] = {
+    "Graphviz": "https://gitlab.com/graphviz/graphviz (the release tag of the version)",
+    "GTS": "http://gts.sourceforge.net/tarballs/",
+    "cairo": "https://cairographics.org/snapshots/",
+    "pixman": "https://xorg.freedesktop.org/releases/individual/lib/",
+    "Pango": "https://download.gnome.org/sources/pango/",
+    "GLib": "https://download.gnome.org/sources/glib/",
+    "libffi": "https://github.com/libffi/libffi/releases",
+    "gettext (libintl)": "https://www.gnu.org/software/gettext/",
+    "GNU libiconv": "https://www.gnu.org/software/libiconv/",
+    "PCRE2": "https://github.com/PCRE2Project/pcre2/releases",
+    "HarfBuzz": "https://www.freedesktop.org/wiki/Software/HarfBuzz",
+    "GNU FriBidi": "http://www.fribidi.org",
+    "FreeType": "https://freetype.org/download.html",
+    "Fontconfig": "http://www.fontconfig.org/",
+    "Expat": "https://github.com/libexpat/libexpat",
+    "libpng": "http://www.libpng.org/pub/png/",
+    "zlib": "http://zlib.net/",
+    "bzip2": "http://www.bzip.org/",
+    "Brotli": "https://github.com/google/brotli",
+    "OpenSSL": "https://github.com/openssl/openssl (the tag openssl-<version>)",
+    "Microsoft Visual C++ run time": "no source code (Microsoft redistributable files)",
+}
+# The Qt for Python wheels hold the Qt libraries of their own version.
+QT_DISTS = frozenset({"pyside6-essentials", "pyside6", "shiboken6"})
+
+
+def _qt_sources(version: str) -> list[str]:
+    major_minor = ".".join(version.split(".")[:2])
+    base = "https://download.qt.io/official_releases"
+    return [
+        f"- Qt {version}: {base}/qt/{major_minor}/{version}/single/ (qt-everywhere-src-{version})",
+        f"- Qt for Python {version} (PySide6, shiboken6): "
+        f"{base}/QtForPython/pyside6/PySide6-{version}-src/ "
+        f"(pyside-setup-everywhere-src-{version})",
+    ]
+
+
+def sources_text(
+    version: str,
+    python_version: str,
+    packages: list[tuple[str, str]],
+    components: dict[str, object],
+    pyinstaller_version: str = "",
+) -> str:
+    """The text of LICENSES/SOURCES.txt: the version of each part of the folder and where its
+    source code is. `packages`: (name, version) of each Python distribution of the folder;
+    `components`: the data of components.json (`native_components`)."""
+    lines = [
+        "Where the source code of each part of this folder is.",
+        "",
+        "Each line names a part, the version that this folder holds and where its source code",
+        "is published by its project. The licence of each part is in this folder (README.txt).",
+        "",
+        "This program",
+        f"- Harness Design Studio {version} and WireViz (src/wireviz): {PROJECT_URL}",
+        f"  (the tag v{version})",
+        "",
+        "Python and the Python packages",
+        f"- Python {python_version}: https://www.python.org/ftp/python/{python_version}/",
+    ]
+    qt_version = ""
+    for name, ver in sorted(packages, key=lambda p: p[0].lower()):
+        key = re.sub(r"[-_.]+", "-", name).lower()
+        if key == "harness-design-studio":
+            continue
+        if key in QT_DISTS:
+            qt_version = qt_version or ver
+            continue
+        lines.append(f"- {name} {ver}: https://pypi.org/project/{key}/{ver}/#files")
+    if qt_version:
+        lines += _qt_sources(qt_version)
+    if pyinstaller_version:
+        lines.append(
+            f"- PyInstaller {pyinstaller_version} (its bootloader starts the program): "
+            f"https://pypi.org/project/pyinstaller/{pyinstaller_version}/#files"
+        )
+    comps = components.get("components", [])
+    assert isinstance(comps, list)
+    if components.get("platform") == "windows":
+        lines += ["", "Graphviz and the libraries of its Windows release (graphviz/bin)"]
+        for comp in comps:
+            name = str(comp.get("name", ""))
+            if name == "CPython":
+                continue
+            home = WINDOWS_SOURCES.get(name, "")
+            if not home:
+                raise SystemExit(f"{name} has no source entry (tools/freeze.py WINDOWS_SOURCES)")
+            ver = str(comp.get("version") or "version not recorded in the file")
+            lines.append(f"- {name} {ver}: {home}")
+    else:
+        lines += [
+            "",
+            f"Graphviz and the libraries from Ubuntu ({components.get('distro', 'ubuntu')})",
+            "Each Ubuntu package names its source package; `apt-get source <source>=<version>`",
+            "gets the same source code.",
+        ]
+        for comp in comps:
+            if comp.get("kind") != "deb":
+                continue
+            src, src_ver = comp.get("source") or comp.get("name"), comp.get("source_version")
+            lines.append(
+                f"- {comp.get('name')} {comp.get('version')} (source {src} {src_ver}): "
+                f"https://launchpad.net/ubuntu/+source/{src}/{src_ver}"
+            )
+    return "\n".join(lines) + "\n"
+
+
+def write_sources(app: Path, windows: bool) -> Path:
+    """LICENSES/SOURCES.txt from components.json and the Python distributions of this build."""
+    import platform
+    from importlib import metadata
+
+    from runtime_deps import runtime_closure
+
+    import hds
+
+    closure = runtime_closure()
+    packages = [(d.metadata["Name"], d.version) for d in closure.dists.values()]
+    try:
+        pyinstaller = metadata.version("pyinstaller")
+    except metadata.PackageNotFoundError:
+        pyinstaller = ""
+    data = json.loads((app / "LICENSES" / "components.json").read_text(encoding="utf-8"))
+    out = app / "LICENSES" / "SOURCES.txt"
+    text = sources_text(hds.__version__, platform.python_version(), packages, data, pyinstaller)
+    out.write_text(text, encoding="utf-8")
+    return out
+
+
 def _python_licence() -> Path | None:
     base = Path(sys.base_prefix)
     ver = f"python{sys.version_info.major}.{sys.version_info.minor}"
@@ -749,6 +887,9 @@ def collect_licences(app: Path, windows: bool) -> None:
     lic.mkdir()
     shutil.copyfile(ROOT / "LICENSE", app / "LICENSE")
     shutil.copyfile(ROOT / "README.md", app / "README.md")
+    # whose work the program uses, and what it does not promise
+    for page in ("CREDITS.md", "DISCLAIMER.md"):
+        shutil.copyfile(ROOT / page, app / page)
     # Qt for Python (PySide6, shiboken6) and Qt: LGPL-3.0; Graphviz: EPL-1.0
     for text in sorted(LICENCE_TEXTS.glob("*.txt")):
         shutil.copyfile(text, lic / text.name)
@@ -778,6 +919,9 @@ def collect_licences(app: Path, windows: bool) -> None:
             else "- The libraries from Ubuntu: ubuntu/<package>.copyright (Debian copyright).\n"
         )
         + "- components.json: the native parts of this folder with their versions (for the SBOM).\n"
+        + "- SOURCES.txt: the version of each part and where its source code is.\n"
+        + "- ../CREDITS.md: the authors of each part; ../DISCLAIMER.md: what the program does not\n"
+        + "  promise.\n"
         + "\nThe source code of this program: https://github.com/0h3xn4/wireviz_harness-design-studio\n",
         encoding="utf-8",
     )
@@ -797,6 +941,7 @@ def freeze(work: Path, windows: bool | None = None) -> Path:
     check_no_network_files(app)
     collect_licences(app, windows)
     write_components(app, windows)
+    write_sources(app, windows)
     return app
 
 
