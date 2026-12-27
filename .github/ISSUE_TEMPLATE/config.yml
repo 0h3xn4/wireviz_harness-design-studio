@@ -1,1 +1,12 @@
+---
 blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://github.com/0h3xn4/wireviz_harness-design-studio/blob/master/docs/README.md
+    about: Install, first steps, the user manual and every reference page. Many questions are answered there.
+  - name: Report a vulnerability privately
+    url: https://github.com/0h3xn4/wireviz_harness-design-studio/security/advisories/new
+    about: Do not open a public issue for a vulnerability. See SECURITY.md.
+  - name: A question about WireViz itself
+    url: https://github.com/wireviz/WireViz/issues
+    about: The WireViz engine and its harness file syntax belong to the WireViz project.

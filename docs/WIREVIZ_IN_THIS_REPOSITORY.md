@@ -14,14 +14,14 @@ This page tells how this repository relates to [WireViz](https://github.com/wire
 | | WireViz (upstream) | Harness Design Studio |
 | --- | --- | --- |
 | Code | `src/wireviz` | `src/hds` |
-| Documents | `docs/README.md`, `docs/syntax.md`, `docs/advanced_image_usage.md`, `docs/buildscript.md`, `docs/CONTRIBUTING.md`, `docs/CHANGELOG.md`, `tutorial/`, `examples/` | The root `README.md` and the files that [the documentation index](INDEX.md#harness-design-studio) lists, for example `docs/GETTING_STARTED.md`, `docs/CLI.md`, `docs/META_FORMAT.md`, `docs/BLOCKS_FORMAT.md` and `docs/ECSS_RULES.md` |
+| Documents | `docs/upstream/README.upstream.md`, `docs/syntax.md`, `docs/advanced_image_usage.md`, `docs/buildscript.md`, `docs/CONTRIBUTING.md`, `docs/CHANGELOG.md`, `tutorial/`, `examples/` | The root `README.md` and the files that [the documentation index](INDEX.md#harness-design-studio) lists, for example `docs/GETTING_STARTED.md`, `docs/CLI.md`, `docs/META_FORMAT.md`, `docs/BLOCKS_FORMAT.md` and `docs/ECSS_RULES.md` |
 | Continuous integration | `.github/workflows/main.yml` (builds the examples) | `.github/workflows/ci.yml`, `offline-audit.yml`, `real-platform.yml`, `release.yml`, `release-check.yml` |
 
 The older standalone program (HDS 5.3) did not use WireViz code. It is on the branch `archive/standalone-hds-5.3`.
 
 ## Refresh the embedded README
 
-The root `README.md` holds the WireViz README below the line `# Original WireViz README`, between the comments `<!-- BEGIN UPSTREAM README -->` and `<!-- END UPSTREAM README -->`. Its headings are one level lower, and its relative links point to the correct place in this repository. An untouched copy is [`upstream/README.upstream.md`](upstream/README.upstream.md).
+The root `README.md` holds the WireViz README below the line `# Original WireViz README`, between the comments `<!-- BEGIN UPSTREAM README -->` and `<!-- END UPSTREAM README -->`. Its headings are one level lower, and its relative links point to the correct place in this repository. An untouched copy is [`upstream/README.upstream.md`](upstream/README.upstream.md). The `docs/README.md` of this repository is not the upstream file: it is the way into the documents of Harness Design Studio, which GitHub shows when you open the `docs` folder.
 
 To refresh it:
 
