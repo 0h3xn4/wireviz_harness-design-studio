@@ -305,6 +305,7 @@ class CellTable(QTableView):
             or self.horizontalHeader().resizeContentsPrecision() == 0
         ):
             return int(super().sizeHintForColumn(column))
+        self.ensurePolished()  # as Qt: the font of the style
         rows = self._measured_rows(count)
         key = (column, rows.start, rows.stop, len(rows))
         kept = self._widths.get(key)
