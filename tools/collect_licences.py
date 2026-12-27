@@ -67,6 +67,16 @@ BUNDLED: tuple[tuple[str, str, Path], ...] = (
     ("Lucide and Feather (icon geometry)", "ISC AND MIT", RESOURCES / "LICENSE-icons.txt"),
 )
 LICENCE_FILE = re.compile(r"(^|/)(licen[sc]e|copying|notice)[^/]*$", re.IGNORECASE)
+# The Windows wheels of Qt for Python ship the notice of the commercial Qt licence
+# (LicenseRef-Qt-Commercial.txt). This program uses Qt under the LGPL-3.0-only (one of the options
+# of the licence expression of the wheels) and holds no commercial Qt licence, so that notice is
+# not copied: it would read as if the program were under it. LGPL-3.0.txt is in LICENSES/.
+NOT_OURS = re.compile(r"(^|/)LicenseRef-Qt-Commercial[^/]*$", re.IGNORECASE)
+
+
+def shipped_licence_file(path: str) -> bool:
+    """Whether a file of a distribution is a licence file that the packages carry."""
+    return bool(LICENCE_FILE.search(path)) and not NOT_OURS.search(path)
 
 
 def _tokens(text: str) -> list[str]:
@@ -165,7 +175,7 @@ def copy_files(dest: Path, extras: tuple[str, ...] = DEFAULT_EXTRAS) -> None:
     for key in closure.names():
         dist = closure.dists[key]
         for f in dist.files or []:
-            if LICENCE_FILE.search(f.as_posix()):
+            if shipped_licence_file(f.as_posix()):
                 src = Path(str(dist.locate_file(f)))
                 if src.is_file():
                     target = dest / key / src.name
