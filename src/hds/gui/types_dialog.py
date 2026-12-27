@@ -43,6 +43,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QCompleter,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -137,21 +138,31 @@ def _shield_choice(line: InterfaceType | None) -> QComboBox:
     return box
 
 
-def _category_field(line: InterfaceType | None) -> QLineEdit:
+def _category_field(line: InterfaceType | None, kept: Sequence[str]) -> QLineEdit:
     """The category of the links of an interface type (D5), a name of config/segregation.json;
-    empty: not said."""
+    empty: not said. `kept`: the categories that the file keeps apart, offered as the person
+    types (PRW-14)."""
     field = QLineEdit((line.category if line is not None else None) or "")
     field.setPlaceholderText(S.TYPES_CATEGORY_PLACEHOLDER)
     field.setToolTip(S.TYPES_CATEGORY_TIP)
+    if kept:
+        completer = QCompleter(list(kept), field)
+        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion)
+        field.setCompleter(completer)
+        field.setPlaceholderText(S.TYPES_CATEGORY_KEPT.format(names=", ".join(kept)))
     return field
 
 
 def _line_cell(x: InterfaceType) -> str:
-    """The cell of an interface type in the column Lines, shield, category."""
-    more = [S.TYPES_SHIELD_CELL[x.shield]] if x.shield else []
-    if x.category:
-        more.append(S.TYPES_CATEGORY_CELL.format(name=x.category))
-    return "; ".join([", ".join(x.lines), *more] if x.lines else more)
+    """The cell of an interface type in the column Category, lines, shield: the category first,
+    so that a long list of lines cut at the end of the cell does not hide it (PRW-22)."""
+    parts = [S.TYPES_CATEGORY_CELL.format(name=x.category)] if x.category else []
+    if x.lines:
+        parts.append(", ".join(x.lines))
+    if x.shield:
+        parts.append(S.TYPES_SHIELD_CELL[x.shield])
+    return "; ".join(parts)
 
 
 def _plain(v: float) -> str:
@@ -258,7 +269,7 @@ class EntryDialog(QDialog):
         self.lines_field.setToolTip(S.TYPES_LINES_TIP)
         self.shield_field = _shield_choice(line)
         # the category of its links (D5), a name of config/segregation.json
-        self.category_field = _category_field(line)
+        self._category_row(line, config_dir)
         # the line as the diagram draws it, and a note when it would look like another type
         # for a colour blind reader (A11Y-18)
         self.preview = QLabel()
@@ -272,6 +283,8 @@ class EntryDialog(QDialog):
             form.addRow(S.TYPES_LINES, self.lines_field)
             form.addRow(S.TYPES_SHIELD, self.shield_field)
             form.addRow(S.TYPES_CATEGORY, self.category_field)
+            form.addRow("", self.category_note)
+            self._show_category_note(self.category_field.text())
             form.addRow(S.TYPES_PREVIEW, self.preview)
             form.addRow("", self.look_alike)
             for field in (self.colour, self.width_field, self.dashes_field):
@@ -321,6 +334,29 @@ class EntryDialog(QDialog):
             return colour, self.line_width(2.0), self.line_dashes()
         except TypesError:
             return None
+
+    def _category_row(self, line: InterfaceType | None, config_dir: Path | None) -> None:
+        """The Category field, which offers the categories that config/segregation.json keeps
+        apart, and the note under it (PRW-14)."""
+        from hds.proposal import kept_categories
+
+        kept, _why = kept_categories(config_dir)
+        self.category_field = _category_field(line, kept or ())
+        self.category_note = QLabel()
+        self.category_note.setWordWrap(True)
+        self.category_note.setObjectName("types_category_note")
+        self.category_field.textChanged.connect(self._show_category_note)
+
+    def _show_category_note(self, category: str) -> None:
+        """Under the Category field: why Propose harnesses may put the links of the type with any
+        link (a category that config/segregation.json does not keep apart, a typo such as
+        `sgnal`; PRW-14)."""
+        from hds.proposal import category_note
+
+        note = category_note(self.config_dir, category)
+        self.category_note.setText(note)
+        self.category_note.setVisible(bool(note))
+        self.category_field.setAccessibleDescription(note)
 
     def show_line(self) -> None:
         """Draw the typed line, and name the types that it would look like: the same dashes and

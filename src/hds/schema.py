@@ -39,6 +39,7 @@ NULL: dict[str, Any] = {"type": "null"}
 # The optional config/library.json (the connector library folder): not one of CONFIG_FILES.
 LIBRARY = config.LIBRARY_FILE.removesuffix(".json")
 TYPES = TYPES_FILE.removesuffix(".json")  # config/types.json (`hds.vocabulary`)
+PROPOSAL = "proposal"  # config/proposal.json, the goals of the team (`hds.proposal`, D7)
 
 
 def config_file(name: str) -> str:
@@ -388,6 +389,36 @@ def blocks_schema() -> dict[str, Any]:
     }
 
 
+# The goal ids of Propose harnesses (`hds.proposal.GOALS`, a higher layer than this module; a
+# test keeps the two the same).
+PROPOSAL_GOALS = ("fewest", "apart", "plugs", "one-type", "subsystem")
+
+
+def team_goals_schema() -> dict[str, Any]:
+    """The schema of `config/proposal.json`, the goals of the team (decision D7; PRW-17). The
+    goal `plugs` needs `max_plugs`: the reader says so, the small set of keywords cannot."""
+    return {
+        "$schema": config.SCHEMA_DIALECT,
+        "title": f"Harness Design Studio config/{PROPOSAL}.json (the goals of the team)",
+        "type": "object",
+        "properties": {
+            "goals": {
+                "type": "array",
+                "items": {"enum": list(PROPOSAL_GOALS)},
+                "uniqueItems": True,
+                "description": "The goals of Propose harnesses, the first counting most.",
+            },
+            "max_plugs": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The most plugs of a harness for the goal plugs (needed with it).",
+            },
+        },
+        "required": ["goals"],
+        "additionalProperties": False,
+    }
+
+
 def schemas() -> dict[str, dict[str, Any]]:
     """Each schema by its file name: the sidecar, the config files, the block diagram, then the
     JSON of the interfaces between the devices of a project."""
@@ -395,6 +426,7 @@ def schemas() -> dict[str, dict[str, Any]]:
     out.update({config_file(n): config_schema(n) for n in config.CONFIG_FILES})
     out[config_file(LIBRARY)] = config.library_json_schema()
     out[config_file(TYPES)] = types_json_schema()
+    out[config_file(PROPOSAL)] = team_goals_schema()
     out[BLOCKS_FILE] = blocks_schema()
     out[INTERFACES_FILE] = interfaces_schema()
     return out
@@ -417,7 +449,7 @@ def vscode_settings(out: Path, base: Path) -> dict[str, Any]:
     rel = _relative(out, base)
 
     def match(n: str) -> list[str]:
-        if n in (LIBRARY, TYPES):  # library.json and types.json are not files of a kind
+        if n in (LIBRARY, TYPES, PROPOSAL):  # not files of a kind
             return [f"**/config/{n}.json"]
         return [f"**/config/{n}.json", f"**/config/{config.KINDS_DIR}/*/{n}.json"]
 
@@ -428,7 +460,7 @@ def vscode_settings(out: Path, base: Path) -> dict[str, Any]:
         },
         "json.schemas": [
             {"fileMatch": match(n), "url": f"{rel}/{config_file(n)}"}
-            for n in (*config.CONFIG_FILES, LIBRARY, TYPES)
+            for n in (*config.CONFIG_FILES, LIBRARY, TYPES, PROPOSAL)
         ],
     }
 

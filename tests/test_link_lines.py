@@ -256,7 +256,8 @@ def test_types_lines_sets_lists_and_clears_the_lines(
     assert load_types(tmp_path / "config").interface_lines("data") == ("TX+", "TX-", "GND")
     capsys.readouterr()
     assert main(["types", "list", str(tmp_path)]) == 0
-    assert "  data: data; lines TX+, TX-, GND (shipped)" in capsys.readouterr().out
+    out = capsys.readouterr().out  # a shipped type with lines of the project (PRW-22)
+    assert "  data: data; lines TX+, TX-, GND (shipped, changed in config/types.json)" in out
     assert main(["types", "list", str(tmp_path), "--json"]) == 0
     listed = json.loads(capsys.readouterr().out)["interface_types"]
     assert next(i for i in listed if i["key"] == "data")["lines"] == ["TX+", "TX-", "GND"]

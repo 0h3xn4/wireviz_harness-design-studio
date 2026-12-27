@@ -182,6 +182,7 @@ class Link:
     subsystems: frozenset[str | None] = frozenset()
     free: bool = False  # a link to a block without models: its kind can be chosen
     typed: bool = False  # the categories come from the category of the interface type (D5)
+    category: str | None = None  # the category of the interface type, as config/types.json has it
 
     @property
     def id(self) -> str:
@@ -314,13 +315,14 @@ def _end(
 
 
 def _named_for(device: Device, links: Sequence[Interface]) -> dict[str, str]:
-    """Connector -> the link of `links` whose name it has in the library."""
-    out: dict[str, str] = {}
+    """Connector -> the links of `links` whose names it has in the library (`IF-1, IF-2`: a
+    connector may carry several links, decision D4; PRW-23)."""
+    out: dict[str, list[str]] = {}
     for e in device.entries:
         for x in links:
             if x.name and same_name(e.connector_meta.interface, x.name):
-                out.setdefault(e.connector, x.id)
-    return out
+                out.setdefault(e.connector, []).append(x.id)
+    return {c: ", ".join(ids) for c, ids in out.items()}
 
 
 def _choice_text(device: Device, connector: str, for_link: str | None) -> str:
@@ -432,10 +434,11 @@ def gather(
         if not kinds:
             continue
         ends = _ends_of(diagram, i, devices, settings, asks)
-        cats, typed = _categories(types.interface_category(i.type), ends, kept)
+        category = types.interface_category(i.type)
+        cats, typed = _categories(category, ends, kept)
         subs = frozenset(_subsystem(diagram, b) for b in i.ends)
         free = diagram.needed_models(i) is None
-        links.append(Link(i, kinds, (ends[0], ends[1]), cats, subs, free, typed))
+        links.append(Link(i, kinds, (ends[0], ends[1]), cats, subs, free, typed, category))
     taken: dict[tuple[str, str, str], str] = {}
     for name, kind, box in uses:
         if kind is None:

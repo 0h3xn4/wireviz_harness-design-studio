@@ -55,8 +55,10 @@ from hds.proposal.project import (
     TEAM_GOALS_FILE,
     ProjectFacts,
     TeamGoals,
+    category_note,
     category_pairs,
     check_team_goals,
+    kept_categories,
     read_facts,
     read_team_goals,
     write_team_goals,
@@ -86,7 +88,9 @@ __all__ = [
     "alternatives",
     "batch_rows",
     "first_names",
+    "category_note",
     "category_pairs",
+    "kept_categories",
     "check_team_goals",
     "read_team_goals",
     "write_team_goals",
@@ -562,16 +566,65 @@ def _unchecked(goal: str, inputs: Inputs) -> str:
     return ""
 
 
-def _not_known(rows: Sequence[Row], inputs: Inputs) -> int:
-    """The links of `rows` with an end whose box connector is not known (so its pin roles are
-    not known either), apart from those whose interface type gives the category (D5)."""
+def _unjudged(rows: Sequence[Row], inputs: Inputs) -> list[Link]:
+    """The links of `rows` that Power and signals apart cannot judge: a link type with a
+    category that config/segregation.json does not keep apart (a typo such as `sgnal`, PRW-14),
+    or a link type without a category whose link has a box connector that is not known, so its
+    pin roles are not known either (PRW-18)."""
     links = {x.id: x for x in inputs.links}
-    return sum(
-        not links[i].typed and any(e.plug is None for e in links[i].ends)
-        for r in rows
-        for i in r.links
-        if i in links
-    )
+    out: dict[str, Link] = {}
+    for r in rows:
+        for i in r.links:
+            x = links.get(i)
+            if x is None:
+                continue
+            if (x.typed and not x.categories) or (
+                not x.typed and any(e.plug is None for e in x.ends)
+            ):
+                out.setdefault(i, x)
+    return list(out.values())
+
+
+def _unjudged_text(x: Link) -> str:
+    if x.typed:
+        return f"{x.id} ({x.type}): category {x.category} is not in config/segregation.json"
+    return f"{x.id} ({x.type}): no category, and a box connector to choose or to fill in"
+
+
+def _unjudged_notes(unjudged: Sequence[Link]) -> list[str]:
+    """What to do about the links that Power and signals apart cannot judge, by link type."""
+    notes = []
+    unknown: dict[tuple[str, str], list[str]] = {}
+    none: dict[str, list[str]] = {}
+    for x in unjudged:
+        if x.typed:
+            unknown.setdefault((x.type, str(x.category)), []).append(x.id)
+        else:
+            none.setdefault(x.type, []).append(x.id)
+    for (kind, category), ids in unknown.items():
+        notes.append(
+            f"The category {category} of the link type {kind} ({', '.join(ids)}) is not one that "
+            "config/segregation.json keeps apart, so these links may share a harness with any "
+            f"link: correct it in Types (types category {kind} …) or add it to "
+            "config/segregation.json."
+        )
+    if none:
+        which = "; ".join(f"{k} ({', '.join(ids)})" for k, ids in none.items())
+        notes.append(
+            f"Power and signals apart cannot judge these links: their link type has no category "
+            f"and a box connector is not known: {which}. Give the type a category in Types "
+            "(types category TYPE power or signal), or choose the box connectors."
+        )
+    return notes
+
+
+def _as_far_as_known(goal: str, unjudged: Sequence[Link]) -> str:
+    """`Power and signals apart: met as far as known (not judged: IF-6 (discrete): …)`, with
+    at most three links named."""
+    texts = [_unjudged_text(x) for x in unjudged[:3]]
+    if len(unjudged) > 3:
+        texts.append(f"and {len(unjudged) - 3} more")
+    return f"{goal_name(goal)}: met as far as known (not judged: {'; '.join(texts)})"
 
 
 def _plain(inputs: Inputs, settings: Settings) -> tuple[list[Row], list[GoalResult]]:
@@ -585,13 +638,9 @@ def _plain(inputs: Inputs, settings: Settings) -> tuple[list[Row], list[GoalResu
             continue
         v = _value(rows, g, inputs, settings)
         text = _result_text(g, v, settings)
-        open_ = _not_known(rows, inputs) if g == APART and v == 0 else 0
-        if open_:
-            text = (
-                f"{goal_name(g)}: met as far as known ({open_} link"
-                + (" has" if open_ == 1 else "s have")
-                + " a box connector to choose or to fill in)"
-            )
+        unjudged = _unjudged(rows, inputs) if g == APART and v == 0 else []
+        if unjudged:
+            text = _as_far_as_known(g, unjudged)
         results.append(GoalResult(g, v, text))
     return rows, results
 
@@ -659,6 +708,8 @@ def propose(
         notes.append(
             f"The most plugs ({settings.max_plugs}) is not used: tick {GOAL_NAMES[PLUGS]}."
         )
+    if any(r.goal == APART and not r.unchecked for r in results):
+        notes += _unjudged_notes(_unjudged(rows, inputs))
     bare = sorted(
         {
             e.block
