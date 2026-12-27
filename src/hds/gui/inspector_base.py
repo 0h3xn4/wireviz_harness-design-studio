@@ -669,6 +669,11 @@ class InspectorBase(QWidget):
     def rebuild(self, *_: object) -> None:
         """Build the panel for the selection (`Inspector`)."""
 
+    def _renamed_in_place(self, cid: str) -> bool:
+        """Select the renamed connector `cid` and show it in the fields of its old name; False
+        when the panel must be built again for it (`Inspector`)."""
+        return False
+
     def set_value(self, key: str, text: str) -> bool:
         """Set field `key` of every selected item to `text` ("" = not given), in one undo
         step. Returns True when the document changed."""
@@ -711,7 +716,7 @@ class InspectorBase(QWidget):
                 pins.cid = targets[0][1]  # refused: the old name stays
                 pins.refresh()
         ok = result is not None  # refused: `_apply_value` said why and showed the values again
-        if ok and renaming:
+        if ok and renaming and not self._renamed_in_place(text.strip()):
             new_id = conn_id(text.strip())
             if self.store.selection == [new_id]:
                 self.rebuild()  # the selection did not change: show the new values

@@ -108,7 +108,7 @@ class InspectorSections(InspectorBase):
         if spec.key == "pigtail_splice" and self._kind == "conn":  # recolour its wires (R94)
             self._add_pigtail_button(form)
         if spec.key == "checked_sha256" and len(self._targets) == 1:  # the hash to record
-            self._add_check_hash(form, self._targets[0][1])
+            self._add_check_hash(form)
         if spec.key == "connector_notes" and len(self._targets) == 1:  # face, pins, accessories
             if not self._splice_like():
                 self._add_face(form, self._targets[0][1])
@@ -160,11 +160,12 @@ class InspectorSections(InspectorBase):
         mark(self.logo_note, "muted")
         form.addRow("", self.logo_note)
 
-    def _add_check_hash(self, form: QFormLayout, cid: str) -> None:
+    def _add_check_hash(self, form: QFormLayout) -> None:
         self.hash_button = ElidedButton(S.COPY_CHECK_HASH)  # cut, not clipped, when narrow
         self.hash_button.setObjectName("inspector_copy_check_hash")
         self.hash_button.setToolTip(S.COPY_CHECK_HASH_TIP)
-        self.hash_button.clicked.connect(lambda: self.copy_check_hash(cid))
+        # the connector shown: a rename keeps the fields (LAG3-03)
+        self.hash_button.clicked.connect(lambda: self.copy_check_hash(self._targets[0][1]))
         form.addRow("", self.hash_button)
 
     def _add_pigtail_button(self, form: QFormLayout) -> None:
@@ -239,7 +240,7 @@ class InspectorSections(InspectorBase):
         if only_rows and not panel.has_rows():
             panel.deleteLater()
             return
-        panel.pin_entered.connect(lambda pin: self.face_pin_entered(cid, pin))
+        panel.pin_entered.connect(lambda pin: self.face_pin_entered(panel.cid, pin))
         heading = QLabel(S.FACE_HEADING)
         heading.setFont(current_theme().font("base", weight=600))
         form.addRow(heading)
@@ -347,7 +348,8 @@ class InspectorSections(InspectorBase):
         self.pin_button = QPushButton(S.PIN_TABLE)
         self.pin_button.setObjectName("inspector_pin_table")
         self.pin_button.setToolTip(S.PIN_TABLE_TIP)
-        self.pin_button.clicked.connect(lambda: self.pin_table_requested.emit(cid))
+        # the connector shown: a rename keeps the fields (LAG3-03)
+        self.pin_button.clicked.connect(lambda: self.pin_table_requested.emit(self._targets[0][1]))
         _button_row(form, self.pin_button)
         if self.store.doc.joint_sides(cid) is not None:  # a solder joint: IN… and OUT… pins
             row = QWidget()
@@ -358,7 +360,9 @@ class InspectorSections(InspectorBase):
                 button.setObjectName(f"inspector_add_joint_{side}")
                 button.setToolTip(S.JOINT_PIN_TIPS[(side, True)])
                 button.clicked.connect(
-                    lambda _on=False, k=side: change_joint_pins(self.store, cid, k, True)
+                    lambda _on=False, k=side: change_joint_pins(
+                        self.store, self._targets[0][1], k, True
+                    )
                 )
                 box.addWidget(button)
                 self.joint_buttons[side] = button

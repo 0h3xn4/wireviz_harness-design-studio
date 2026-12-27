@@ -3415,6 +3415,8 @@ BLK_TO_FILL_UNREAD: Final = "values to fill in: not counted ({name} cannot be re
 BLK_TO_FILL_A_HARNESS: Final = "a harness"
 # while the harnesses are counted in idle time: not an empty place, which reads as 0 (PERF-04)
 BLK_TO_FILL_COUNTING: Final = "values to fill in: counting ({k} of {n})"
+#: the count as a screen reader hears it while it runs (LAG3-07: no "k of n" at each step)
+BLK_TO_FILL_COUNTING_SPOKEN: Final = "values to fill in: counting"
 SYS_TO_FILL_TIP: Final = (
     "Values to fill in: the cells of the plans that read 'to fill in' (File > Project report…, "
     "sheet To fill in; drc --project DIR --to-fill-in). Not counted: the Expected values of the "
@@ -3717,6 +3719,10 @@ BLK_STATUS_UNREADABLE: Final = "The harnesses of the folder cannot be read: {err
 BLK_STATUS_READING: Final = "Status: reading the harnesses"
 # a big diagram is drawn in a worker: the lines and colours on the canvas are of before (CHKI-06)
 BLK_DRAWING_FOLLOWS: Final = "Drawing: the lines and colours follow"
+#: said once when the status of the links of a big project comes in after its opening (LAG3-08)
+SYS_STATUS_IN: Final = "Status of the links: {status}."
+#: the end of the description of the System tab drawing while its drawing follows (LAG3-08)
+SYS_CANVAS_DRAWING_FOLLOWS: Final = "Drawing: the lines and colours follow."
 BLK_STATUS_COUNTS: Final = "{done} done, {open} open, {problems} with a problem"
 # harnesses that name a link but have no wire between its blocks yet are not done (HF5-02)
 BLK_STATUS_COUNTS_STARTED: Final = (
@@ -4359,6 +4365,8 @@ LINKPINS_NOT_CHECKED: Final = (
 )
 LINKPINS_SELECT_LINK: Final = "Select one link to see its pins."
 LINKPINS_READING: Final = "A harness changed: reading the pins again. The rows below may be old."
+#: said when a reading that was said ends (LAG3-09)
+LINKPINS_READ_DONE: Final = "The pins are read again: {rows}."
 LINKPINS_EXPORT_WAIT: Final = (
     "Not exported: the pins are being read again after a change. Export once the rows are new."
 )

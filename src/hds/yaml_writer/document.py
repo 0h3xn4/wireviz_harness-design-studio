@@ -54,6 +54,7 @@ from hds.yaml_writer.values import (
     dump_yaml,
     leading_comments,
     normalise,
+    normalise_parsed,
     picture_paths,
     same_picture,
     with_picture_files,
@@ -155,6 +156,16 @@ def rename_reqs(doc: DocBase, ids: Mapping[str, str]) -> bool:
     return before != (meta.harness, meta.connectors, meta.wires)
 
 
+def loaded_harness(doc: DocBase, raw: dict[str, Any], read: Any) -> Any:
+    """The WireViz `Harness` of the document `doc` that `HarnessDoc.load` made of the file data
+    `raw`, for which WireViz read `read`: that one when the file is in the normal form (as the
+    Workbench writes it) and has no picture, as WireViz read the same data with the same folder
+    (LAG3-03: 0.1 s of a harness of 1,244 wires); else `doc.parse()`."""
+    if doc.data == raw and not picture_paths(doc.data):
+        return read
+    return doc.parse()
+
+
 class DocBase:
     #: the comment lines at the top of the .yml and of the sidecar; a save writes them again
     header_yml = ""
@@ -210,11 +221,11 @@ class DocBase:
         mp = Path(meta_path) if meta_path else meta_path_for(path)
         meta = load_meta(mp)
         try:
-            data = normalise(raw, path.parent)
+            data, read = normalise_parsed(raw, path.parent)
         except HarnessError as exc:
             raise HarnessError(locate_harness_error(name, text, str(exc))) from exc
         doc = cls(data, meta, base=path.parent)
-        harness = doc.parse()
+        harness = loaded_harness(doc, raw, read)
         check_sidecar(harness, meta, data, mp, name)
         if checked:
             doc.check(harness)
