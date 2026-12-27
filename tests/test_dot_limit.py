@@ -47,6 +47,28 @@ if mode == "hang" or (mode == "once" and not marker.exists()):
     marker.write_text("started", encoding="utf-8")
     time.sleep(120)
     sys.exit(0)
+if mode in ("linger", "busy", "error", "cut"):
+    # DOTSTOP-01: draws as dot, then does not end (as dot hanging while its process exits)
+    marker.write_text("started", encoding="utf-8")
+    to_file = "-O" in sys.argv
+    done = subprocess.run(["dot", *sys.argv[1:]], stdout=None if to_file else subprocess.PIPE)
+    if mode == "cut":  # only the first half of the drawing
+        if to_file:
+            fmt = [a[2:] for a in sys.argv if a.startswith("-T")][0]
+            path = Path(sys.argv[-1] + "." + fmt)
+            path.write_bytes(path.read_bytes()[: path.stat().st_size // 2])
+        else:
+            sys.stdout.buffer.write(done.stdout[: len(done.stdout) // 2])
+    elif not to_file:
+        sys.stdout.buffer.write(done.stdout)
+    if mode == "error":
+        sys.stderr.write("Error: EXAMPLE of an error line\\n")
+    sys.stdout.flush()
+    sys.stderr.flush()
+    end = time.monotonic() + 120
+    while time.monotonic() < end:
+        if mode != "busy":
+            time.sleep(1)  # waits, as the hung dot
 sys.exit(subprocess.run(["dot", *sys.argv[1:]]).returncode)
 """
 
@@ -54,7 +76,8 @@ sys.exit(subprocess.run(["dot", *sys.argv[1:]]).returncode)
 @pytest.fixture
 def stand_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """The `graphviz` package starts the stand-in in place of `dot`; the time limit is `LIMIT`.
-    Set the mode with the environment variable HDS_DOT_STAND_IN (hang, hold, once, dot)."""
+    Set the mode with the environment variable HDS_DOT_STAND_IN (hang, hold, once, dot; for
+    DOTSTOP-01 linger, busy, error, cut: draws, then does not end)."""
     from graphviz.backend import dot_command
 
     script = tmp_path / "stand_in_dot.py"
@@ -422,6 +445,7 @@ def test_a_file_that_was_there_before_and_did_not_change_is_not_a_stray(tmp_path
 
 # ---- `dot -V` of the Workbench (CHKH-13) --------------------------------------------------------
 def test_dot_v_runs_with_the_limit_of_the_drawings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Also R-DOT-14 (DOTSTOP-04): a check stopped twice is "no answer", not "missing"."""
     from hds.gui import graphviz_check
 
     asked: list[tuple[list[str], float]] = []
@@ -432,8 +456,9 @@ def test_dot_v_runs_with_the_limit_of_the_drawings(monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr(graphviz_check.shutil, "which", lambda _name: "/opt/dot")
     monkeypatch.setattr(dot_limit, "run_limited", stopped)
-    assert graphviz_check.dot_available(2.0) is False
-    assert asked == [(["/opt/dot", "-Tsvg"], 2.0)]  # a format: the plug-ins load (R217)
+    assert graphviz_check.state(2.0) == graphviz_check.NO_ANSWER
+    assert asked == [(["/opt/dot", "-Tsvg"], 2.0)] * 2  # a format: the plug-ins load (R217)
+    assert graphviz_check.dot_available(2.0) is True  # the drawings try it with their own limit
 
 
 def test_run_limited_does_not_wait_for_a_held_pipe() -> None:
@@ -447,3 +472,102 @@ def test_run_limited_does_not_wait_for_a_held_pipe() -> None:
     assert time.monotonic() - start < 2.0 + 10
     done = dot_limit.run_limited([sys.executable, "-V"], 30.0)
     assert done.returncode == 0 and b"Python" in done.stdout + done.stderr
+
+
+# ---- DOTSTOP-01: a dot that drew its whole picture and then does not end ------------------------
+@pytest.fixture
+def lingering(stand_in: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The stand-in draws as dot and then does not end. A short quiet time and a long limit, so
+    that an early end and a stop at the limit are told apart on a busy runner too."""
+    from hds import dot_output
+
+    monkeypatch.setattr(dot_output, "QUIET_S", 0.5)
+    monkeypatch.setattr(dot_limit, "limit", lambda _size=0: 20.0)
+    monkeypatch.setenv("HDS_DOT_STAND_IN", "linger")
+    return stand_in
+
+
+def _drawings(folder: Path) -> dict[str, bytes]:
+    return {p.name: p.read_bytes() for p in sorted(folder.iterdir())}
+
+
+@needs_dot
+def test_a_whole_drawing_of_a_dot_that_does_not_end_is_used_as_it_is(
+    lingering: Path, harness: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """R-DOT-15: the SVG and the PNG (written by dot into files, `-O`) come after the quiet time,
+    with no stop and no second try, byte for byte as a dot that ends writes them."""
+    early: list[float] = []
+    monkeypatch.setattr(dot_limit, "before_early_end", lambda _p, seconds, _k: early.append(1))
+    start = time.monotonic()
+    written = render_files(harness, tmp_path / "early", ["svg", "png"])
+    took = time.monotonic() - start
+    assert [p.name for p in written] == ["signal_pair.svg", "signal_pair.png"]
+    assert len(early) == dot_calls(lingering) == 2 and took < 15  # not 2 x 20 s, not 4 calls
+    monkeypatch.setenv("HDS_DOT_STAND_IN", "dot")
+    render_files(harness, tmp_path / "normal", ["svg", "png"])
+    assert _drawings(tmp_path / "early") == _drawings(tmp_path / "normal")
+
+
+@needs_dot
+def test_a_whole_drawing_on_standard_output_is_used_as_it_is(
+    lingering: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-DOT-15: `graph.pipe()` (the Preview, and a name dot cannot read, R217)."""
+    import graphviz
+
+    dot_limit.install()
+    source = graphviz.Digraph(node_attr={"shape": "box"})
+    source.edge("OBC", "PCDU", label="W101")
+    got = {fmt: source.pipe(format=fmt) for fmt in ("svg", "png")}
+    assert dot_calls(lingering) == 2
+    monkeypatch.setenv("HDS_DOT_STAND_IN", "dot")
+    assert got == {fmt: source.pipe(format=fmt) for fmt in ("svg", "png")}
+    assert got["svg"].rstrip().endswith(b"</svg>") and got["png"].startswith(b"\x89PNG")
+
+
+@needs_dot
+@pytest.mark.parametrize("mode", ["cut", "busy", "error"])
+@pytest.mark.parametrize("to", ["file", "pipe"])
+def test_a_cut_drawing_a_working_dot_or_an_error_line_is_never_taken(
+    stand_in: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mode: str, to: str
+) -> None:
+    """R-DOT-15: half a drawing, a dot that still uses CPU time after a whole drawing, and an
+    error line of dot (its exit code would fail) are stopped at the limit, as before."""
+    import graphviz
+
+    from hds import dot_output
+
+    monkeypatch.setattr(dot_output, "QUIET_S", 0.5)
+    monkeypatch.setenv("HDS_DOT_STAND_IN", mode)
+    dot_limit.install()
+    source = graphviz.Digraph()
+    source.edge("OBC", "PCDU")
+    start = time.monotonic()
+    with pytest.raises(dot_limit.DotStopped):
+        if to == "file":
+            source.render(tmp_path / "g", format="svg")
+        else:
+            source.pipe(format="svg")
+    assert time.monotonic() - start >= LIMIT
+
+
+@needs_dot
+def test_a_drawing_of_an_earlier_run_is_never_taken(
+    stand_in: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """R-DOT-15: a whole SVG that was there before the call (an earlier export) is not the
+    drawing of a dot that writes nothing."""
+    import graphviz
+
+    from hds import dot_output
+
+    monkeypatch.setattr(dot_output, "QUIET_S", 0.5)
+    dot_limit.install()
+    source = graphviz.Digraph()
+    source.edge("OBC", "PCDU")
+    old = Path(source.render(tmp_path / "g", format="svg"))  # a real drawing, by the stand-in
+    assert dot_output.complete(old.read_bytes(), "svg")
+    monkeypatch.setenv("HDS_DOT_STAND_IN", "hang")
+    with pytest.raises(dot_limit.DotStopped):
+        source.render(tmp_path / "g", format="svg")

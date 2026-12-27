@@ -7,6 +7,7 @@ HDS_CI_DOT_DIAG=1 in the Windows jobs) write what the hung process does, and the
 from __future__ import annotations
 
 import ast
+import functools
 import subprocess
 import sys
 import time
@@ -66,7 +67,8 @@ def test_an_answer_in_time_never_calls_the_seam(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_the_program_never_sets_the_seam() -> None:
-    """Only the tests set `before_stop`: the program stops a hung dot as before."""
+    """Only the tests set `before_stop` and `before_early_end`: the program stops a hung dot as
+    before."""
     for path in sorted((ROOT / "src" / "hds").rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -77,7 +79,7 @@ def test_the_program_never_sets_the_seam() -> None:
                 targets = [node.target]
             for target in targets:
                 name = getattr(target, "attr", None) or getattr(target, "id", None)
-                if name == "before_stop":
+                if name in ("before_stop", "before_early_end"):
                     assert path.name == "dot_limit.py" and isinstance(node, ast.AnnAssign), path
                     assert isinstance(node.value, ast.Constant) and node.value.value is None
 
@@ -158,14 +160,24 @@ def test_the_reports_are_printed_with_a_warning(
     out = capsys.readouterr().out
     assert out.startswith("::warning::Graphviz dot was stopped 1 time(s)")
     assert "EXAMPLE" in out
+    # DOTSTOP-01: a dot ended early with its whole drawing is printed too, with its own warning
+    (tmp_path / "dot-early-20261227T100304-43.txt").write_text("== dot early\nLATE", "utf-8")
+    dot_diag.print_reports(tmp_path)
+    out = capsys.readouterr().out
+    assert "::warning::Graphviz dot wrote its whole drawing and did not end 1 time(s)" in out
+    assert "EXAMPLE" in out and "LATE" in out
 
 
 def test_the_diagnostics_are_on_only_with_the_variable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(dot_limit, "before_stop", None)
+    monkeypatch.setattr(dot_limit, "before_early_end", None)
     monkeypatch.delenv(dot_diag.ENV_ON, raising=False)
     assert dot_diag.install() is False and dot_limit.before_stop is None
+    assert dot_limit.before_early_end is None
     monkeypatch.setenv(dot_diag.ENV_ON, "1")
     assert dot_diag.install() is True and dot_limit.before_stop is dot_diag.report
+    early = dot_limit.before_early_end
+    assert isinstance(early, functools.partial) and early.keywords == {"early": True}
     monkeypatch.setenv("RUNNER_TEMP", str(Path("EXAMPLE")))
     monkeypatch.delenv(dot_diag.ENV_DIR, raising=False)
     assert dot_diag.out_dir() == Path("EXAMPLE") / "dot-diag"

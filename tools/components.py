@@ -74,6 +74,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.pdf_fonts",  # the widths of text in the standard fonts of a PDF (VIS6-07)
             # names that Graphviz dot reads on Windows (R217): the time limit and the frozen start
             "hds.dot_names",
+            # whether a dot that has not ended has finished its drawing (DOTSTOP-01): the limit
+            "hds.dot_output",
         ),
     ),
     # the words that YAML reads as something else (R167): the adapter, the library and the
@@ -658,6 +660,10 @@ IO: dict[str, tuple[str, str]] = {
         "A `dot` command and its folder; the path of the `dot` program",
         "ASCII names for the files whose names Windows would change for `dot`, the outputs under "
         "their real names; the short name of a Graphviz folder; why such a folder cannot draw",
+    ),
+    "hds.dot_output": (
+        "A running `dot` call: its command, what it wrote so far, its CPU time",
+        "Whether its drawing is whole and settled, so that `dot` may be ended and the drawing used",
     ),
     "hds.git_author": ("The `.git` files of a folder", "The author name of the last commit"),
     "hds.git_show": (

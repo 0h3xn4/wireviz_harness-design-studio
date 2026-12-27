@@ -99,6 +99,11 @@ START_NO_DOT: Final = (
     "Graphviz is not installed: Preview and Export cannot draw the harness. Install it "
     "(Ubuntu: sudo apt install graphviz; Windows: winget install graphviz), then start again."
 )
+# Graphviz dot started but did not answer the start check, also on a second try (DOTSTOP-04)
+START_DOT_NO_ANSWER: Final = (
+    "Graphviz did not answer within {seconds} s, also on a second try. Preview and Export try "
+    "again when they draw; if they cannot draw either, see Troubleshooting in the user manual."
+)
 # the work of an untitled harness that a Workbench kept and did not save (AUD-34, D16)
 KEPT_TEXT: Final = (
     "Work that was not saved, from {when}, was kept ({what}). Restore it to go on with it."

@@ -310,8 +310,10 @@ class _Job(QRunnable):
         data: dict[str, Any],
         base: Path | None,
         wanted: Callable[[], bool] = lambda: True,
+        checked: graphviz_check.Checked | None = None,
     ) -> None:
         super().__init__()
+        self.checked = checked or graphviz_check.Checked()
         self.relay = relay
         self.generation = generation
         self.data = data
@@ -323,8 +325,9 @@ class _Job(QRunnable):
             self._run()
 
     def _run(self) -> None:
-        if not graphviz_check.dot_available():
-            # not installed, or in a folder whose name Graphviz cannot read (R217)
+        if not self.checked.available():
+            # not installed, or in a folder whose name Graphviz cannot read (R217); checked once
+            # per `dot` of the PATH, not before each drawing (DOTSTOP-04)
             self.relay.done.emit(self.generation, "", graphviz_check.problem_text(), [])
             return
         try:
@@ -616,6 +619,7 @@ class PreviewPane(QWidget):
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(1)
         self._relay = _Relay(self)
+        self._checked = graphviz_check.Checked()  # Graphviz checked once per dot (DOTSTOP-04)
         self._relay.done.connect(self._done, Qt.ConnectionType.QueuedConnection)
         self._generation = 0
         self._busy = False
@@ -797,6 +801,7 @@ class PreviewPane(QWidget):
             doc.base,
             # read from the worker: plain attributes, set in the window thread
             wanted=lambda: not self._again and self._generation == generation,
+            checked=self._checked,
         )
         self._pool.start(job)
 
