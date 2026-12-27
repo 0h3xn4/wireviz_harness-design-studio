@@ -45,6 +45,7 @@ from hds.blocks import (
 )
 from hds.files import FileLock, atomic_write, disk_message, write_protected
 from hds.gui import block_editor_head as head
+from hds.gui import gc_quiet
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls, wrapped_tip
 from hds.gui.block_editor_base import ALL, STEM, file_stamp
@@ -102,6 +103,9 @@ class DiagramFileCommands(PortCommands):
         with contextlib.suppress(RuntimeError):  # the head that Qt is taking down
             if self.fill_text():  # the count is shown
                 self.counts.setToolTip(self.counts.toolTip() + "\n" + S.SYS_TO_FILL_TIP)
+        # the harnesses, plans or counts are in: the objects of a big project leave the passes
+        # of Python's cycle collector when the window is quiet (LAG2-05)
+        gc_quiet.freeze_soon(len(self.views or ()))
 
     def _fill_progress(self) -> None:
         """While the values to fill in are counted, only the head line follows how far the count
