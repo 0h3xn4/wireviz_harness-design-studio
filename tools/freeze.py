@@ -912,7 +912,10 @@ def collect_licences(app: Path, windows: bool) -> None:
         "- Python: the PSF licence (Python.txt).\n"
         "- The Python packages: python-packages/<name>/.\n"
         "- Qt and Qt for Python (PySide6, shiboken6): LGPL-3.0-only (LGPL-3.0.txt). The Qt\n"
-        "  libraries are separate files in _internal/ and can be replaced.\n"
+        "  libraries are separate files in _internal/ and can be replaced. Qt for Python is\n"
+        "  offered under the LGPL-3.0-only, the GPL-2.0-only, the GPL-3.0-only or a commercial\n"
+        "  licence of The Qt Company; this program uses it under the LGPL-3.0-only and holds no\n"
+        "  commercial Qt licence.\n"
         "- Graphviz: EPL-1.0 (EPL-1.0.txt).\n"
         + (
             "- Graphviz for Windows and the libraries that it loads (cairo, pango, GLib, ...):\n"

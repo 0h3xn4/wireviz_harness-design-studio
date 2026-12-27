@@ -168,3 +168,19 @@ def test_sources_txt_names_the_version_and_the_source_of_each_part() -> None:
     windows["components"].append({"kind": "generic", "name": "NewLib", "version": "1"})
     with pytest.raises(SystemExit, match="NewLib"):
         fz.sources_text("9.9.9", "3.13.1", _pkgs(), windows)
+
+
+def test_qt_is_used_under_the_lgpl_and_the_commercial_qt_notice_is_not_shipped() -> None:
+    cl = _tool("collect_licences")
+    ns = "pyside6_essentials-6.12.1.dist-info/licenses"
+    assert not cl.shipped_licence_file(f"{ns}/LicenseRef-Qt-Commercial.txt")
+    assert not cl.shipped_licence_file(
+        "shiboken6-6.12.1.dist-info/licenses/LicenseRef-Qt-Commercial.txt"
+    )
+    assert cl.shipped_licence_file(f"{ns}/LICENSE.LGPL3")
+    assert cl.shipped_licence_file("pillow-13.0.0.dist-info/licenses/LICENSE")
+    assert not cl.shipped_licence_file("PySide6/QtCore.pyi")
+    freeze = (ROOT / "tools" / "freeze.py").read_text(encoding="utf-8")
+    assert "uses it under the LGPL-3.0-only and holds no" in freeze
+    qt = _section(_credits(), "What the release packages also hold")
+    assert "use them under the LGPL-3.0-only" in qt and "hold no commercial Qt licence" in qt
