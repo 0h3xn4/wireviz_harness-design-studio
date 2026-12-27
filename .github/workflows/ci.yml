@@ -446,6 +446,7 @@ jobs:
           shopt -s nullglob
           if [ "$RUNNER_OS" = "Linux" ]; then
             sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+            sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
             sudo apt-get update -o Acquire::Retries=3
             pkgs=(dist/*-linux-x86_64.tar.gz)
           else pkgs=(dist/*-windows-x86_64.zip); fi
