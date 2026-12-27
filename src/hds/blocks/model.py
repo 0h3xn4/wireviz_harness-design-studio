@@ -414,22 +414,24 @@ class Diagram(_Structure):
         of the connector library, to check the `library` of each block (None: not checked).
         `requirements`: the known requirement IDs of `config/requirements.csv`, to check the
         `reqs` of each block and interface (None: not checked). The check without a library and
-        requirements is worked out once per diagram (each edit makes a new one, LAG2-04)."""
+        requirements is worked out once per diagram (each edit makes a new one, LAG2-04), but for
+        the team pictures, which are files: they are looked at each time (CHKI-07: the warning
+        stayed after the person fixed the file)."""
         plain = library is None and requirements is None
         if plain and self._checked:
-            return list(self._checked[0])
-        out = [
-            *_subsystem_problems(self),
-            *_block_problems(self),
-            *_interface_problems(self),
-            *_library_problems(self, library),
-            *_open_points(self),
-            *_unknown_names(self),
-            *_picture_problems(self),
-            *_requirement_problems(self, requirements),
-            *_field_problems(self),
-        ]
+            before, after = self._checked[0]
+        else:
+            before = (
+                *_subsystem_problems(self),
+                *_block_problems(self),
+                *_interface_problems(self),
+                *_library_problems(self, library),
+                *_open_points(self),
+                *_unknown_names(self),
+            )
+            after = (*_requirement_problems(self, requirements), *_field_problems(self))
+            if plain:
+                self._checked.append((before, after))
+        out = [*before, *_picture_problems(self), *after]
         out.sort(key=lambda p: SEVERITIES.index(p.severity))
-        if plain:
-            self._checked.append(tuple(out))
         return out

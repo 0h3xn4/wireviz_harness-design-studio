@@ -175,7 +175,7 @@ class PortCommands(HarnessCommands):
         if self.views_error is not None:
             return None
         names = [b.name for b in self.diagram.blocks]
-        return self._pins.of(self.folder, self.views or [], names, self._views_key)
+        return self._pins.of(self.folder, self.views or [], names, self._views_key, self._devices())
 
     def device_pins_of(self, device: str) -> tuple[list[DevicePin], str]:
         """The rows of Pins of `device` and the line above them."""
@@ -213,7 +213,14 @@ class PortCommands(HarnessCommands):
         if self.views_error is not None:
             return []
         names = [b.name for b in self.diagram.blocks]
-        return self._free.of(self.folder, self.views or [], names, self._views_key, block)
+        return self._free.of(
+            self.folder, self.views or [], names, self._views_key, block, self._devices()
+        )
+
+    def _devices(self) -> tuple[tuple[str, str], ...]:
+        """The (name, Library device) of each block of the diagram shown: the pin lists follow
+        it, also inside a change whose file is not written yet (CHKI-05)."""
+        return tuple((b.name, b.library or "") for b in self.diagram.blocks)
 
     def free_pins_problem(self) -> str | None:
         """Why no pin is counted: the harness of the folder that cannot be read (None: they

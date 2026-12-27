@@ -210,13 +210,17 @@ def _meta_text(m: PinMeta) -> str:
     return "; ".join(parts)
 
 
-def box_pin_lists(folder: str | Path) -> dict[tuple[str, str], BoxPins]:
+def box_pin_lists(
+    folder: str | Path, blocks: Sequence[tuple[str, str]] | None = None
+) -> dict[tuple[str, str], BoxPins]:
     """The pin lists of the box connectors that the library of the project folder knows, by
     (device, connector) as a sidecar names them (`mates_device`, `mates_connector`): for each
     block of `system.blocks.yaml` the connectors of its `library` device (else the device of
     its name), then each device of the library under its own name. The library is the folder
     of `config/library.json`. Empty when there is no library or it cannot be read; a block
-    diagram that cannot be read is left out (the device names still count)."""
+    diagram that cannot be read is left out (the device names still count). `blocks`: the
+    (name, Library device) of each block of the diagram in the window, in place of the file
+    (it may not be written yet, CHKI-05)."""
     from hds.blocks import BlocksError, blocks_path, load_blocks
     from hds.config import ConfigError, library_folder
     from hds.library import PORT_PINS, Device, LibraryError, devices, load_library
@@ -232,17 +236,20 @@ def box_pin_lists(folder: str | Path) -> dict[tuple[str, str], BoxPins]:
         return {}
     problems = {path.stem: why for path, why in lib.problems}
     names: dict[str, Device | str] = {}
-    path = blocks_path(folder)
-    if path.is_file():
-        try:
-            diagram = load_blocks(path)
-        except (BlocksError, OSError):
-            diagram = None
-        for b in diagram.blocks if diagram is not None else ():
-            for n in dict.fromkeys(x for x in (b.library, b.name) if x):
-                if n in known or n in problems:
-                    names[b.name] = known.get(n) or problems[n]
-                    break
+    if blocks is None:
+        path = blocks_path(folder)
+        diagram = None
+        if path.is_file():
+            try:
+                diagram = load_blocks(path)
+            except (BlocksError, OSError):
+                diagram = None
+        blocks = [(b.name, b.library or "") for b in diagram.blocks] if diagram is not None else []
+    for name, library in blocks:
+        for n in dict.fromkeys(x for x in (library, name) if x):
+            if n in known or n in problems:
+                names[name] = known.get(n) or problems[n]
+                break
     for name, device in known.items():
         names.setdefault(name, device)
     for name, why in problems.items():
