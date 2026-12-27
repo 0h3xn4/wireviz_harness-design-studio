@@ -851,19 +851,46 @@ def without_places(diagram: Diagram) -> Diagram:
     )
 
 
+def compared_part(diagram: Diagram) -> Diagram:
+    """What `verify` reads of `diagram`: without the places of the blocks and frames, the
+    notes, requirement IDs and own fields of the blocks, frames and links, and the title. The
+    links that `Planned.interface` keeps are those of the diagram (`with_links_of`)."""
+    return replace(
+        diagram,
+        title=None,
+        blocks=tuple(replace(b, box=None, notes=None, reqs=(), fields=()) for b in diagram.blocks),
+        subsystems=tuple(replace(s, box=None, notes=None) for s in diagram.subsystems),
+        interfaces=tuple(replace(i, notes=None, reqs=(), fields=()) for i in diagram.interfaces),
+    )
+
+
+def with_links_of(result: Verification, diagram: Diagram) -> Verification:
+    """`result` of a diagram that differs from `diagram` only in what `verify` does not read
+    (`compared_part`), with the links of `diagram` in its planned interfaces: what `verify` of
+    `diagram` gives."""
+    planned = []
+    for p in result.planned:
+        now = diagram.interface(p.interface.id)
+        planned.append(p if now is None or now is p.interface else replace(p, interface=now))
+    if all(a is b for a, b in zip(planned, result.planned, strict=True)):
+        return result  # the same object while the links are the same (a block moved)
+    return replace(result, planned=tuple(planned))
+
+
 class VerifyCache:
     """`verify` of the last diagram and harness views, given again while only the places of the
-    blocks or frames changed and the views are the same objects: a block dragged on the System
-    tab of a project of 150 harnesses compared every harness with the diagram again (0.6 s,
-    LAG-01). Another change of the diagram reuses what the harnesses alone give
-    (`view_parts`, most of the time)."""
+    blocks or frames, or notes, requirement IDs and own fields changed (`compared_part`) and the
+    views are the same objects: a block dragged on the System tab of a project of 150 harnesses
+    compared every harness with the diagram again (0.6 s, LAG-01), a note of a block of a
+    diagram of 400 links 0.3-0.5 s on Windows (LAG2-04). Another change of the diagram reuses
+    what the harnesses alone give (`view_parts`, most of the time)."""
 
     def __init__(self) -> None:
         self._last: tuple[Diagram, list[tuple[str, HarnessView]], Verification] | None = None
         self._parts: tuple[list[tuple[str, HarnessView]], ViewParts] | None = None
 
     def verify(self, diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verification:
-        key, now = without_places(diagram), list(views)
+        key, now = compared_part(diagram), list(views)
         last = self._last
         # the types are not compared with the diagram (`compare=False`): the same object
         if (
@@ -872,7 +899,7 @@ class VerifyCache:
             and _same_views(last[1], now)
             and last[0] == key
         ):
-            return last[2]
+            return with_links_of(last[2], diagram)  # a note of a link changed, or nothing
         known = self._parts
         if known is None or not _same_views(known[0], now):
             known = self._parts = (now, view_parts(now))
