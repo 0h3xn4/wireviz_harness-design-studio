@@ -32,7 +32,7 @@ from hds.block_outputs import (
     stopped_when,
 )
 from hds.blocks import Diagram
-from hds.gui.fill_count import _window_first
+from hds.gui.fill_count import _window_first, window_in_use
 
 
 @dataclass(frozen=True, eq=False)
@@ -71,6 +71,7 @@ class _Job(QRunnable):
         try:
             with _window_first(waits=False), stopped_when(self.stop.is_set):
                 result: object = self.request.draw()
+                window_in_use()  # the window shows it next: the readers wait until it has
         except DrawingStopped:
             result = STOPPED
         except Exception as exc:  # raised again in the window thread, as before the worker

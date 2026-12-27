@@ -82,12 +82,20 @@ def _window_first(waits: bool = True) -> Iterator[None]:
     """The short interval of `SWITCH_S` while the worker counts, the one of before after it; one
     worker at a time (`_one_worker`). With `waits` (a reader in the background), it starts only
     when the person has not worked in the window for a moment (`window_in_use`); a drawing that
-    the person waits for starts at once."""
-    if waits:
-        _wait_quiet()
-    with _one_worker:
+    the person waits for starts at once. A reader that waited for the worker while the window
+    was used (a drawing of the worker that is shown next) waits for the quiet again."""
+    while True:
+        if waits:
+            _wait_quiet()
+        _one_worker.acquire()
+        if not waits or _quiet_until[0] <= time.monotonic():
+            break
+        _one_worker.release()  # the window was used while this reader waited for the worker
+    try:
         with _switched():
             yield
+    finally:
+        _one_worker.release()
 
 
 @contextmanager

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Mapping
+from typing import cast
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
@@ -15,7 +16,6 @@ from PySide6.QtGui import (
     QBrush,
     QColor,
     QPainter,
-    QPainterPath,
     QPainterPathStroker,
     QPen,
 )
@@ -65,6 +65,7 @@ from hds.gui.block_canvas_items import (
     kind_of,
     line_colour,
     name_of,
+    port_tab,
     screen,
     shape_item,
 )
@@ -162,6 +163,7 @@ class BlockCanvasBase(QGraphicsView):
         # in: kept for the next drawing (`_build`)
         self._kept: dict[Shape, list[QGraphicsItem]] = {}
         self._kept_look: tuple[object, ...] = ()
+        self._kept_ports: dict[tuple[object, ...], list[QGraphicsItem]] = {}
         # the items moved to the new place of their block before the drawing came (`_move_ahead`)
         self._ahead: list[tuple[QGraphicsItem, QPointF]] = []
         self._drawn_lines: tuple[Diagram, dict[str, str | None]] | None = None
@@ -328,6 +330,7 @@ class BlockCanvasBase(QGraphicsView):
         self._ahead = []
         look = (current_theme().name, QApplication.font().key(), d.origin)
         kept = self._kept if self._kept_look == look else {}
+        ports = self._kept_ports if self._kept_look == look else {}
         self.overlay = []
         self._lifted = []
         self._items = {}
@@ -336,6 +339,7 @@ class BlockCanvasBase(QGraphicsView):
             same = kept.get(s)
             chosen.append(same.pop() if same else None)
         stays = {id(item) for item in chosen if item is not None}
+        stays |= {id(item) for items in ports.values() for item in items}
         for item in scene.items():  # the rest goes: the items of before, ports, marks
             if item.parentItem() is None and id(item) not in stays:
                 scene.removeItem(item)
@@ -360,7 +364,7 @@ class BlockCanvasBase(QGraphicsView):
             tip = S.BLK_BUNDLE_TIP.format(n=len(members), ids=", ".join(members))
             for drawn in self._items.get(f"interface:{iid}", []):
                 drawn.setToolTip(tip)
-        self._draw_ports(len(d.shapes))
+        self._draw_ports(len(d.shapes), ports)
         self._fade()
         rect = scene.itemsBoundingRect().adjusted(-ROOM, -ROOM, ROOM, ROOM)
         scene.setSceneRect(rect.united(QRectF(-ROOM, -ROOM, 2 * ROOM, 2 * ROOM)))
@@ -485,9 +489,29 @@ class BlockCanvasBase(QGraphicsView):
             out[port.connector] = (pt, "bottom")
         return out
 
-    def _draw_ports(self, z: int) -> None:
+    def _draw_ports(self, z: int, kept: dict[tuple[object, ...], list[QGraphicsItem]]) -> None:
+        """The tab and the name of each port; a tab or name of before that is the same again
+        (`kept`) stays on the scene. The tabs and names stack in the order they are made, so
+        an overlap looks as on a scene made from nothing."""
         self.port_items = {}
         scene = self.scene()
+        made: dict[tuple[object, ...], list[QGraphicsItem]] = {}
+        order: list[QGraphicsItem] = []
+
+        def kept_item(key: tuple[object, ...]) -> QGraphicsItem | None:
+            same = kept.get(key)
+            if not same:
+                return None
+            item = same.pop()
+            if item.opacity() != 1.0:
+                item.setOpacity(1.0)
+            return item
+
+        def new_item(key: tuple[object, ...], item: QGraphicsItem) -> QGraphicsItem:
+            item.setData(PORT, key[1:3])
+            scene.addItem(item)
+            return item
+
         for block, ports in self.ports.items():
             places = self.port_places(block)
             b = self.diagram.block(block)
@@ -497,31 +521,33 @@ class BlockCanvasBase(QGraphicsView):
                 if port.connector not in places:
                     continue
                 pt, side = places[port.connector]
-                across = side in ("top", "bottom")
-                w, h = (PORT_W, PORT_H) if across else (PORT_H, PORT_W)
-                # the tab sits outside the edge, so it covers no text of the block
-                out = PORT_H / 2 - 1.5
-                nx, ny = {"top": (0, -out), "bottom": (0, out), "left": (-out, 0)}.get(
-                    side, (out, 0)
-                )
-                cx, cy = pt.x() + nx, pt.y() + ny
-                path = QPainterPath()
-                path.addRoundedRect(QRectF(cx - w / 2, cy - h / 2, w, h), 2.5, 2.5)
-                item = QGraphicsPathItem(path)
                 colour = self._link_colour(port.links[0]) if port.links else screen(PORT_FREE)
-                pen = QPen(colour, 1.6)
-                if port.free:
-                    pen.setStyle(Qt.PenStyle.DashLine)
-                item.setPen(pen)
-                item.setBrush(QBrush(colour if port.built else screen(PAPER)))
-                item.setZValue(z + 1)
-                item.setData(PORT, (block, port.connector))
-                item.setToolTip(self.port_tip(port))
-                item.setCursor(Qt.CursorShape.CrossCursor)
-                scene.addItem(item)
-                self.port_items[(block, port.connector)] = (item, pt)
+                fill = colour if port.built else screen(PAPER)
+                tip = self.port_tip(port)
+                key: tuple[object, ...] = ("tab", block, port.connector, pt.x(), pt.y(), side)
+                key += (colour.rgba(), fill.rgba(), port.free, tip)
+                item = kept_item(key) or new_item(
+                    key, port_tab(pt, side, colour, fill, port.free, tip)
+                )
+                made.setdefault(key, []).append(item)
+                order.append(item)
+                self.port_items[(block, port.connector)] = (cast(QGraphicsPathItem, item), pt)
                 if not self._end_named(port):
-                    self._port_label(port, pt, side, z + 2)
+                    key = ("name", block, port.connector, pt.x(), pt.y(), side)
+                    item = kept_item(key) or new_item(key, self._port_label(port, pt, side))
+                    made.setdefault(key, []).append(item)
+                    order.append(item)
+        for items in kept.values():  # a tab or name of before that is not there again
+            for item in items:
+                scene.removeItem(item)
+        tabs = sum(1 for item in order if isinstance(item, QGraphicsPathItem))
+        n = {True: 0, False: 0}
+        for item in order:  # tabs over the drawing, names over the tabs, each in its order
+            is_tab = isinstance(item, QGraphicsPathItem)
+            share = n[is_tab] / ((tabs if is_tab else len(order) - tabs) + 1)
+            item.setZValue(z + (1 if is_tab else 2) + share)
+            n[is_tab] += 1
+        self._kept_ports = made
 
     def _end_named(self, port: Port) -> bool:
         """True when the status drawing already writes the name of the port at a line end."""
@@ -536,7 +562,7 @@ class BlockCanvasBase(QGraphicsView):
                 return True
         return False
 
-    def _port_label(self, port: Port, pt: QPointF, side: str, z: int) -> None:
+    def _port_label(self, port: Port, pt: QPointF, side: str) -> QGraphicsItem:
         """The name of a port, outside its block beside the tab (so it covers no text of the
         block and runs across its line, not along it)."""
         text = Text(0.0, 0.0, port.connector, size=PORT_TEXT, colour=MUTED, back=PAPER)
@@ -550,9 +576,7 @@ class BlockCanvasBase(QGraphicsView):
             x = x - label.width - 2.0 if side == "left" else x + 2.0
             y = y - gap - label.height
         label.setPos(x, y)
-        label.setZValue(z)
-        label.setData(PORT, (port.block, port.connector))
-        self.scene().addItem(label)
+        return label
 
     @staticmethod
     def port_tip(port: Port) -> str:

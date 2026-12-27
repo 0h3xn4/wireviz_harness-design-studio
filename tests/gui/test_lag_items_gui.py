@@ -55,6 +55,7 @@ def made_again(editor: BlockEditor) -> list[tuple[Any, ...]]:
     """The scene of now made from nothing (no item kept), with the same selection."""
     canvas = editor.canvas
     canvas._kept = {}
+    canvas._kept_ports = {}
     request = canvas._request
     assert request is not None
     canvas._build(request.draw())
@@ -97,6 +98,23 @@ def test_a_moved_block_keeps_the_items_of_the_rest(flatsat: BlockEditor) -> None
     assert request is not None and request.draw().origin == origin
     assert canvas.items_of(f"block:{far}")[0] is frame  # kept, not made again
     assert canvas.items_of(f"block:{name}")[0] is not moved  # made again where it went
+    _check(flatsat)
+
+
+def test_a_moved_block_keeps_the_port_tabs_of_the_rest(flatsat: BlockEditor) -> None:
+    """R-PERF-61: the tabs and names of the ports that are the same again stay on the scene."""
+    canvas = flatsat.canvas
+    blocks = [b for b in flatsat.diagram.blocks if canvas.ports.get(b.name)]
+    assert len(blocks) >= 2
+    name = blocks[len(blocks) // 2].name
+    tabs = {key: entry[0] for key, entry in canvas.port_items.items()}
+    canvas.select([f"block:{name}"])
+    canvas.move_selection(10, 10)
+    QApplication.processEvents()
+    kept = [key for key, entry in canvas.port_items.items() if entry[0] is tabs.get(key)]
+    assert kept and all(key[0] != name for key in kept)
+    assert any(key[0] != name for key in kept)
+    assert all(canvas.port_items[key][0] is not tabs[key] for key in tabs if key[0] == name)
     _check(flatsat)
 
 
