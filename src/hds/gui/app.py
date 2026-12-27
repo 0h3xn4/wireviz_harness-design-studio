@@ -151,6 +151,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if sys.stderr is not None:  # pythonw (the Start menu entry) has no stderr
             print(QT_MISSING.format(exc=exc), file=sys.stderr)
         return 2
+    from PySide6.QtCore import QTimer
+
     from hds.export import use_local_dot
 
     use_local_dot()  # WireViz starts this `dot`, never one of the current folder (AUD-43)
@@ -159,9 +161,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     window = create_window()
     # The window shows first, then the file opens: a question of the file (the autosave copy
     # after a session end, the YAML words) then has its window and taskbar button (WALKWIN-04).
+    # It opens once the program runs, so that the window is painted and answers while the
+    # project of the file is read (it stayed white for 3 to 10 s, LAG2-01).
     window.show()
     if args:
-        window.open_file(args[0])
+        QTimer.singleShot(0, lambda: window.open_file(args[0]))
     return int(app.exec())
 
 
