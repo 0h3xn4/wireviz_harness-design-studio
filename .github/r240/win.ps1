@@ -235,7 +235,8 @@ function Wizard($exe, $tag, [int[]]$watch) {
 function StartDirty($app) {
   Say "a Workbench with an edit that is not saved, holding a file of the $VOld install"
   $env:QT_QPA_PLATFORM = $null
-  python -m pip install --quiet -c (Join-Path $Src '.github\r240\constraints-6.40.1.txt') "$(Join-Path $Old "harness_design_studio-$VOld-py3-none-any.whl")[gui]" 2>&1 | Select-Object -Last 5 | ForEach-Object { Write-Host "pip: $_" }
+  if ($script:ProbeFromSource) { python -m pip install --quiet -c (Join-Path $Src 'packaging\constraints.txt') -e "$Src[gui]" 2>&1 | Select-Object -Last 5 | ForEach-Object { Write-Host "pip: $_" } }
+  else { python -m pip install --quiet -c (Join-Path $Src '.github\r240\constraints-6.40.1.txt') "$(Join-Path $Old "harness_design_studio-$VOld-py3-none-any.whl")[gui]" 2>&1 | Select-Object -Last 5 | ForEach-Object { Write-Host "pip: $_" } }
   python -m pip list 2>$null | Select-String -Pattern 'PySide6|harness' | ForEach-Object { Write-Host "probe package: $_" }
 
   $dll = Join-Path $app 'graphviz\bin\cdt.dll'
@@ -392,6 +393,39 @@ switch ($Scenario) {
       $rc = Setup $SetupNew @() 'new'
       if ($rc -ne 0) { Write-Host "the silent setup ended with exit code $rc" }
       AfterDirty $proc $app 'silent'
+    }
+  }
+  'dirtyfrozen' {
+    Setup $SetupOld @('/CURRENTUSER') 'old' | Out-Null
+    $app = (Entries)[0].Location.TrimEnd('\')
+    Say "the real $VOld Workbench (frozen) with an edit that is not saved (Ctrl+J adds a splice)"
+    $script:H0 = (Get-FileHash (Join-Path $Work 'power_lead.yml')).Hash
+    $g = Start-Process -FilePath (Join-Path $app 'harness-design-studio-gui.exe') -ArgumentList "`"$(Join-Path $Work 'power_lead.yml')`"" -PassThru
+    Start-Sleep 25
+    $w = @(TopWindows @($g.Id))
+    if ($w) { $w | ForEach-Object { "before: window '$($_.Current.Name)'" }; Keys $w[0] '^j'; Start-Sleep 3 }
+    $w = @(TopWindows @($g.Id)); $w | ForEach-Object { "after Ctrl+J: window '$($_.Current.Name)'" }
+    Shot 'dirtyfrozen-before'
+    if (-not ($w | Where-Object { $_.Current.Name -like '*`**' })) { Bad "the frozen Workbench shows no unsaved edit after Ctrl+J (walk not valid)" }
+    $rc = Setup $SetupNew @() 'new'
+    Write-Host "the silent setup ended with exit code $rc"
+    Start-Sleep 8
+    if ($g.HasExited) { Write-Host "the $VOld Workbench ended, exit $($g.ExitCode)" } else { Write-Host "the $VOld Workbench still runs"; Shot 'dirtyfrozen-after'; (TopWindows @($g.Id)) | ForEach-Object { Dump $_ } | Select-Object -First 8 }
+    $auto = Join-Path $Work 'power_lead.yml.autosave'
+    Write-Host "autosave copy next to the file: $(Test-Path $auto)"
+    if ((Get-FileHash (Join-Path $Work 'power_lead.yml')).Hash -ne $script:H0) { Write-Host "the harness file holds the edit (saved)" } else { Write-Host "the harness file does not hold the edit" }
+    Write-Host "uninstall entry version: $((@(Entries) | ForEach-Object { $_.Version }) -join ', ')"
+    if (-not $g.HasExited) { Stop-Process -Id $g.Id -Force }
+  }
+  'dirtysrc' {
+    Setup $SetupOld @('/CURRENTUSER') 'old' | Out-Null
+    $app = (Entries)[0].Location.TrimEnd('\')
+    $script:ProbeFromSource = $true
+    $proc = StartDirty $app
+    if ($proc) {
+      $rc = Setup $SetupNew @() 'new'
+      if ($rc -ne 0) { Write-Host "the silent setup ended with exit code $rc" }
+      AfterDirty $proc $app 'silent, probe from the source checkout (6.41.0), as R206 ran it'
     }
   }
   'dirtyold' {
