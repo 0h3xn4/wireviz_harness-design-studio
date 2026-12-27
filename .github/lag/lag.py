@@ -147,12 +147,14 @@ clock = QElapsedTimer()
 clock.start()
 _last = [clock.elapsed()]
 _stalls: list[float] = []
+_stall_at: list[float] = []
 
 
 def _beat() -> None:
     now = clock.elapsed()
     if now - _last[0] > 50:
         _stalls.append(now - _last[0])
+        _stall_at.append(now)
     _last[0] = now
 
 
@@ -169,7 +171,9 @@ def pump() -> None:
 def settle(seconds: float, until=None) -> dict:
     """Run the event loop for `seconds` (or until `until()` is true) and return the stalls."""
     _stalls.clear()
+    _stall_at.clear()
     _last[0] = clock.elapsed()
+    c0 = clock.elapsed()
     t0 = time.perf_counter()
     end = t0 + seconds
     done_at = None
@@ -180,6 +184,8 @@ def settle(seconds: float, until=None) -> dict:
             break
         time.sleep(0.001)
     return {"stalls_ms": [round(s) for s in _stalls], "blocked_s": round(sum(_stalls) / 1000, 3),
+            "longest_ms": round(max(_stalls, default=0)),
+            "last_stall_end_s": round((_stall_at[-1] - c0) / 1000, 2) if _stall_at else None,
             "done_after_s": done_at}
 
 
@@ -188,6 +194,32 @@ def timed(fn) -> float:
     fn()
     pump()
     return time.perf_counter() - t
+
+
+def follows() -> bool:
+    ed = win.system.editor
+    f = getattr(getattr(ed, "canvas", None), "drawing_follows", None)
+    return bool(f and f())
+
+
+def shown_after(seconds: float = 60.0) -> dict:
+    """Run the loop until no drawing follows from the worker (6.39), then 1.5 s more; the
+    stalls of the whole time."""
+    _stalls.clear()
+    _last[0] = clock.elapsed()
+    t0 = time.perf_counter()
+    done = None
+    while time.perf_counter() - t0 < seconds:
+        qapp.processEvents()
+        if done is None and not follows():
+            done = time.perf_counter() - t0
+            end = time.perf_counter() + 1.5
+        if done is not None and time.perf_counter() > end:
+            break
+        time.sleep(0.001)
+    return {"drawing_shown_after_s": round(done, 3) if done is not None else None,
+            "stalls_ms": [round(s) for s in _stalls], "longest_ms": round(max(_stalls, default=0)),
+            "blocked_s": round(sum(_stalls) / 1000, 3)}
 
 
 profiles: dict[str, dict] = {}
@@ -233,7 +265,11 @@ def open_project() -> dict:
     if "--profile-open" in ARGS:
         p.disable()
         profiles["open_project"] = split(p)
-    after = settle(3.0)
+    tab_now = [round(timed(lambda: win.tabs.setCurrentIndex(1)) * 1000, 1),
+               round(timed(lambda: win.tabs.setCurrentIndex(0)) * 1000, 1)]
+    after = settle(12.0)
+    after["tabs_right_after_open_ms"] = tab_now
+
     ed = win.system.editor
     return {"open_s": round(t, 3), "after": after,
             "blocks": len(ed.diagram.blocks) if ed else None,
@@ -278,7 +314,7 @@ def drag(steps: int = 40) -> dict:
     end = start + QPoint(3 * steps, 2 * steps)
     t_rel = timed(lambda: mouse(vp, QEvent.Type.MouseButtonRelease, end,
                                 Qt.MouseButton.NoButton))
-    after = settle(2.0)
+    after = shown_after()
     moved = canvas.box_of(f"block:{name}")
     return {"block": name, "press_ms": round(t_press * 1000, 1), "move": stats(moves),
             "release_ms": round(t_rel * 1000, 1), "after_release": after,
@@ -343,9 +379,19 @@ def type_system(text: str = "Reaction wheel ") -> dict:
     for ch in text:
         keys.append(timed(lambda ch=ch: QTest.keyClick(field, ch)))
     t_enter = timed(lambda: QTest.keyClick(field, Qt.Key.Key_Return))
-    after = settle(2.0)
+    after = shown_after()
+    # five more Enters (another value each time), each with its stalls (the 190 ms pause)
+    more = []
+    for k in range(5):
+        field.setFocus()
+        pump()
+        QTest.keyClick(field, chr(ord("a") + k))
+        pump()
+        t = timed(lambda: QTest.keyClick(field, Qt.Key.Key_Return))
+        a = shown_after()
+        more.append({"enter_ms": round(t * 1000, 1), **a})
     return {"keys": stats(keys), "enter_commit_ms": round(t_enter * 1000, 1),
-            "after_enter": after}
+            "after_enter": after, "more_enters": more}
 
 
 safe("type_system", type_system)
@@ -384,7 +430,7 @@ else:
 
 def open_harness() -> dict:
     t = timed(lambda: win.open_file(target))
-    after = settle(2.0)
+    after = shown_after()
     return {"file": target.name, "kb": round(target.stat().st_size / 1024, 1),
             "wires": len(win.store.wires()), "open_s": round(t, 3), "after": after}
 
@@ -411,9 +457,12 @@ def type_harness(text: str = "SIG_EXAMPLE") -> dict:
     pump()
     keys = [timed(lambda ch=ch: QTest.keyClick(field, ch)) for ch in text]
     t_enter = timed(lambda: QTest.keyClick(field, Qt.Key.Key_Return))
-    after = settle(2.0)
+    after = shown_after()
+    t_save = timed(lambda: win.save())
+    after_save = shown_after()
     return {"field": field.accessibleName() or field.objectName(), "keys": stats(keys),
-            "enter_commit_ms": round(t_enter * 1000, 1), "after_enter": after}
+            "enter_commit_ms": round(t_enter * 1000, 1), "after_enter": after,
+            "save_ms": round(t_save * 1000, 1), "after_save": after_save}
 
 
 safe("type_harness", type_harness)
@@ -428,6 +477,7 @@ if PROFILE:
             pump()
         QTest.keyClick(f, Qt.Key.Key_Return)
     profiled("type_harness_commit", _th)
+    profiled("save", lambda: win.save())
 
 
 # ---- 5b. switch tabs with a harness open --------------------------------------------------------

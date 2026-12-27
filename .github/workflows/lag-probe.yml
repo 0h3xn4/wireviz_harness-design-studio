@@ -1,6 +1,7 @@
 name: lag-probe
-# THROWAWAY (thread "Find why HDS is slow", 2026-12-26): times the six actions on Windows,
-# 6.37.0 against 6.38.0, pip installs (Qt platform "windows") and the frozen release zips. Never merged.
+# THROWAWAY (R223, thread "Find why HDS is slow", 2026-12-27): 6.39.0 against 6.38.0 on Windows,
+# pip installs (Qt platform "windows") for the inside timing and the release zips (the installed
+# program) for start and start with a file; py-spy --native on the pause after Enter. Never merged.
 on:
   push:
     branches: [claude/project-thread-0nksy9]
@@ -13,7 +14,7 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: 150
     env:
       QT_QPA_PLATFORM: windows
       PYTHONUTF8: "1"
@@ -36,64 +37,97 @@ jobs:
         run: |
           Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
           Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AntivirusEnabled | Format-List
-          python -c "import sys; print(sys.version)"
-      - name: Install 6.38.0 and 6.37.0
+      - name: Install 6.38.0 and 6.39.0
         shell: pwsh
         run: |
-          python -m venv C:\v38
-          C:\v38\Scripts\python -m pip install -q -e ".[gui]"
-          git worktree add C:\wt37 v6.37.0
-          python -m venv C:\v37
-          C:\v37\Scripts\python -m pip install -q -e "C:\wt37[gui]"
+          foreach ($v in "38", "39") {
+            git worktree add "C:\wt$v" "v6.$v.0"
+            python -m venv "C:\v$v"
+            & "C:\v$v\Scripts\python" -m pip install -q -e "C:\wt$v[gui]"
+          }
+          C:\v39\Scripts\python -m pip install -q py-spy
       - name: Projects
         shell: pwsh
-        run: C:\v38\Scripts\python .github/lag/make_projects.py . C:\p ex s030 m150 w2000
+        run: C:\v39\Scripts\python .github/lag/make_projects.py C:\wt39 C:\p ex s030 m150 w2000 l400
       - name: Frozen release zips
         shell: pwsh
         run: |
-          foreach ($v in "6.37.0", "6.38.0") {
+          foreach ($v in "6.38.0", "6.39.0") {
             gh api "repos/${{ github.repository }}/releases/tags/v$v" --jq '.assets[] | select(.name | endswith("windows-x86_64.zip")) | .url' | ForEach-Object {
               gh api $_ -H "Accept: application/octet-stream" > "C:\hds-$v.zip"
             }
             Expand-Archive "C:\hds-$v.zip" "C:\frozen-$v"
           }
-          Get-ChildItem C:\frozen-6.38.0 -Recurse -Filter *.exe | Select-Object FullName
-      - name: Frozen start and open (outside timing)
+      - name: Frozen start and start with a file
         shell: pwsh
         continue-on-error: true
         run: |
           New-Item -ItemType Directory C:\out -Force | Out-Null
-          foreach ($v in "6.37.0", "6.38.0") {
+          foreach ($v in "6.38.0", "6.39.0") {
             foreach ($i in 1, 2, 3) { python .github/lag/frozen.py "C:\frozen-$v" "C:\out\frozen-start-$v-$i.json" - 8 }
-            foreach ($p in "ex", "s030", "m150") {
-              $big = Get-ChildItem "C:\p\$p\*.yml" | Sort-Object Length -Descending | Select-Object -First 1
-              python .github/lag/frozen.py "C:\frozen-$v" "C:\out\frozen-open-$p-$v.json" $big.FullName 40
+            foreach ($p in "ex", "s030", "m150", "l400") {
+              if ($p -eq "l400" -and $v -eq "6.38.0") { continue }
+              Remove-Item -Recurse -Force "C:\run" -ErrorAction SilentlyContinue
+              Copy-Item -Recurse "C:\p\$p" "C:\run"
+              $big = Get-ChildItem "C:\run\*.yml" | Sort-Object Length -Descending | Select-Object -First 1
+              $watch = 40; if ($p -eq "l400") { $watch = 120 }
+              python .github/lag/frozen.py "C:\frozen-$v" "C:\out\frozen-open-$p-$v.json" $big.FullName $watch
             }
           }
       - name: Start (pip install)
         shell: pwsh
         continue-on-error: true
         run: |
-          foreach ($v in "37", "38") { foreach ($i in 1, 2, 3) { & "C:\v$v\Scripts\python" .github/lag/lag.py --start "C:\out\start-$v-$i.json" } }
+          foreach ($v in "38", "39") { foreach ($i in 1, 2, 3) { & "C:\v$v\Scripts\python" .github/lag/lag.py --start "C:\out\start-$v-$i.json" } }
       - name: Six actions (pip install, Qt windows platform)
         shell: pwsh
         continue-on-error: true
         run: |
-          foreach ($p in "ex", "s030", "w2000", "m150") {
-            foreach ($v in "37", "38") {
+          foreach ($p in "ex", "s030", "w2000", "m150", "l400") {
+            foreach ($v in "38", "39") {
+              if ($p -eq "l400" -and $v -eq "38") { continue }
               Write-Host "=== $p $v"
-              & "C:\v$v\Scripts\python" .github/lag/lag.py "C:\p\$p" "C:\out\$p-$v.json"
+              Remove-Item -Recurse -Force "C:\run" -ErrorAction SilentlyContinue
+              Copy-Item -Recurse "C:\p\$p" "C:\run"
+              & "C:\v$v\Scripts\python" .github/lag/lag.py C:\run "C:\out\$p-$v.json"
             }
           }
-      - name: After opening (main-thread stalls, mouse moves)
+      - name: After opening (stalls, mouse moves), 6.39.0
         shell: pwsh
         continue-on-error: true
         run: |
-          foreach ($v in "37", "38") { & "C:\v$v\Scripts\python" .github/lag/bg.py C:\p\m150 "C:\out\bg-m150-$v.json" 40 }
-      - name: Profiles (6.38.0, 150 harnesses)
+          foreach ($p in "m150", "l400") {
+            Remove-Item -Recurse -Force "C:\run" -ErrorAction SilentlyContinue
+            Copy-Item -Recurse "C:\p\$p" "C:\run"
+            C:\v39\Scripts\python .github/lag/bg.py C:\run "C:\out\bg-$p-39.json" 40
+          }
+      - name: Pause after Enter (400 links), py-spy native
         shell: pwsh
         continue-on-error: true
-        run: C:\v38\Scripts\python .github/lag/lag.py C:\p\m150 C:\out\m150-38-profile.json --profile --profile-open
+        run: |
+          Remove-Item -Recurse -Force "C:\run" -ErrorAction SilentlyContinue
+          Copy-Item -Recurse "C:\p\l400" "C:\run"
+          Remove-Item C:\ready, C:\go -ErrorAction SilentlyContinue
+          $proc = Start-Process -FilePath C:\v39\Scripts\python.exe -ArgumentList ".github/lag/pause.py", "C:\run", "C:\out\pause-l400.json", "C:\ready", "C:\go" -PassThru -NoNewWindow
+          $n = 0; while (-not (Test-Path C:\ready) -and $n -lt 600) { Start-Sleep 1; $n++ }
+          $spy = Start-Process -FilePath C:\v39\Scripts\py-spy.exe -ArgumentList "record", "--pid", $proc.Id, "--native", "--rate", "400", "--format", "raw", "--threads", "--duration", "40", "-o", "C:\out\pause-l400.raw" -PassThru -NoNewWindow
+          Start-Sleep 3
+          "go" | Out-File C:\go
+          $proc.WaitForExit()
+          $spy.WaitForExit()
+          Write-Host "@@@STACKS"
+          Get-Content C:\out\pause-l400.stacks.txt -ErrorAction SilentlyContinue
+          Write-Host "@@@PYSPY"
+          if (Test-Path C:\out\pause-l400.raw) {
+            Get-Content C:\out\pause-l400.raw | ForEach-Object { $i = $_.LastIndexOf(' '); [pscustomobject]@{ n = [int]$_.Substring($i + 1); s = $_.Substring(0, $i) } } | Sort-Object n -Descending | Select-Object -First 60 | ForEach-Object { "$($_.n) $($_.s)" }
+          }
+      - name: Profiles (6.39.0, 150 harnesses)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Remove-Item -Recurse -Force "C:\run" -ErrorAction SilentlyContinue
+          Copy-Item -Recurse "C:\p\m150" "C:\run"
+          C:\v39\Scripts\python .github/lag/lag.py C:\run C:\out\m150-39-profile.json --profile
       - name: Results
         if: always()
         shell: pwsh
