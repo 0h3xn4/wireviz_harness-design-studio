@@ -150,6 +150,10 @@ def test_a_canvas_stays_slow_until_the_drawings_are_clearly_quick(system: BlockE
     draws in the window thread again."""
     canvas = system.canvas
     limit = canvas_base.BACKGROUND_AFTER_S
+    # Start from a quick canvas: on a slow runner the fixture's first real drawing can take
+    # longer than the limit and leave the canvas slow before the test begins.
+    canvas.slow = False
+    canvas._times = []
     for seconds in (limit * 0.9, limit * 0.9, limit * 0.9):
         canvas._took(seconds)
     assert not canvas.slow  # quick drawings: the window thread
