@@ -55,7 +55,9 @@ from hds.connection_list import COLUMNS as CONNECTION_COLUMNS
 from hds.connection_list import SUFFIXES as CONNECTION_SUFFIXES
 from hds.connection_list import WIDTHS as CONNECTION_WIDTHS
 from hds.connection_list import (
+    ChainCache,
     ConnectionList,
+    NetsCache,
     ProjectError,
     ProjectNets,
     connection_list,
@@ -414,8 +416,14 @@ def device_pins(
     caller has them already."""
     if project is None:
         project = ProjectNets(views)
+    return _sorted_pins(views, [p for name, _ in views for p in _pins_of(project, name)])
+
+
+def _sorted_pins(
+    views: Sequence[tuple[str, HarnessView]], rows: list[DevicePin]
+) -> list[DevicePin]:
+    """`rows`, the pins of each harness of `views` in their order, sorted as `device_pins`."""
     order = {name: n for n, (name, _) in enumerate(views)}
-    rows = [p for name, _ in views for p in _pins_of(project, name)]
     rows.sort(
         key=lambda r: (
             natural_key(r.device),
@@ -426,6 +434,25 @@ def device_pins(
         )
     )
     return rows
+
+
+class DevicePinsCache:
+    """`device_pins` of the harnesses of a folder, worked out again only for the harnesses whose
+    pins can have changed (`ChainCache`; LAG2-02: saving one harness of a project of 150 worked
+    out the pins of all of them again, most of the 1.4-1.9 s that the window did not answer on
+    Windows). The same rows as `device_pins`."""
+
+    def __init__(self) -> None:
+        self._nets = NetsCache()
+        self._pins: ChainCache[list[DevicePin]] = ChainCache(lambda p, h: _pins_of(p, h))
+
+    def pins(
+        self, views: Sequence[tuple[str, HarnessView]]
+    ) -> tuple[list[DevicePin], dict[str, list[DevicePin]]]:
+        """All pins sorted as `device_pins` gives them, and the pins of each harness (each list
+        is the same object as long as the pins of its harness are kept)."""
+        of = self._pins.of(self._nets.project(views))
+        return _sorted_pins(views, [p for name, _ in views for p in of[name]]), of
 
 
 def box_links(pins: Sequence[DevicePin]) -> list[BoxLink]:
