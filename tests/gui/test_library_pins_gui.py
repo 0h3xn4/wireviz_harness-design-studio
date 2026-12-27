@@ -59,3 +59,23 @@ def test_the_pins_follow_the_library_device_of_a_block(
     editor.undo_stack.undo()
     assert editor.free_pins_of("CAMERA") == old_free
     assert editor.device_pins_of("CAMERA")[0] == old_pins
+
+
+def test_the_side_panel_follows_a_renamed_block(flatsat: tuple[BlockEditor, Path]) -> None:
+    """R-CHKI-05: with another block selected, TRX is renamed TRXR: the side panel fills again
+    inside the rename, before the diagram file is written, and the free pins come from the
+    diagram in the window (the file still named TRX: "no library device TRXR")."""
+    from hds.gui.block_properties import free_pins_text
+
+    editor, folder = flatsat
+    editor.canvas.select(["block:JTAG-PROBE"])
+    QApplication.processEvents()
+    editor.ask_carry = lambda *_a, **_k: True  # type: ignore[method-assign]
+    editor.rename("TRX", "TRXR")
+    QApplication.processEvents()
+    fresh = free_pins_of(read_free_pins(folder), "TRXR")
+    assert fresh and all(f.known for f in fresh)
+    assert editor.free_pins_of("TRXR") == fresh
+    editor.canvas.select(["block:TRXR"])
+    QApplication.processEvents()
+    assert editor.properties.block_free.text() == "\n".join(free_pins_text(f) for f in fresh)

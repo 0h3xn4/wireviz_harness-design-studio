@@ -438,15 +438,20 @@ class FreePinsCache:
         blocks: Sequence[str],
         views_key: object,
         device: str,
+        libraries: Sequence[tuple[str, str]] | None = None,
     ) -> list[FreePins]:
-        """The box connectors of `device` (see `free_pins`)."""
+        """The box connectors of `device` (see `free_pins`). `libraries`: the (name, Library
+        device) of each block of the diagram in the window (None: read from the file, whose
+        digest is then in the key; CHKI-05)."""
         from hds.mate_sheet import box_pin_lists
 
-        key = (views_key, tuple(blocks), library_stamp(folder), blocks_stamp(folder), Path(folder))
+        given = None if libraries is None else tuple(libraries)
+        stamp = blocks_stamp(folder) if given is None else given
+        key = (views_key, tuple(blocks), library_stamp(folder), stamp, Path(folder))
         if self._last is None or self._last[0] != key:
             project = self._nets.project(views)  # no harness yet: every pin of the blocks is free
             connections = joined_list(folder, views, self._rows.of(project))
-            rows = free_pins(connections, box_pin_lists(folder), blocks, project)
+            rows = free_pins(connections, box_pin_lists(folder, given), blocks, project)
             self._last = (key, rows)
         return free_pins_of(self._last[1], device)
 
