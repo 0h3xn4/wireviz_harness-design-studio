@@ -630,10 +630,16 @@ class ViewCache:
             meta = None
         return path.read_bytes(), meta
 
-    def load(self, folder: str | Path) -> list[tuple[str, HarnessView]]:
+    def load(
+        self, folder: str | Path, between: Callable[[], object] | None = None
+    ) -> list[tuple[str, HarnessView]]:
+        """The views of `folder`; `between` is called before each harness (a reader in the
+        background lets the window go first there, LAG3-01)."""
         out: list[tuple[str, HarnessView]] = []
         seen: dict[Path, tuple[tuple[bytes, bytes | None], HarnessView]] = {}
         for path in _harness_paths(folder):
+            if between is not None:
+                between()
             key = path.resolve()
             try:
                 texts = self._texts(path)

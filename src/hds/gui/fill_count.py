@@ -101,6 +101,16 @@ def window_free() -> None:
     _busy[0] = max(_busy[0] - 1, 0)
 
 
+def window_goes_first() -> None:
+    """For a reader in the background, between two harnesses: wait while the window paints or
+    was used a moment ago (`after_window`)."""
+    after_window(_never)
+
+
+def _never() -> bool:
+    return False
+
+
 def after_window(stopped: Callable[[], bool]) -> bool:
     """For a drawing in the worker, between two lines or labels: wait while the window paints
     or was used a moment ago (see YIELD_S), then whether the drawing is wanted no more

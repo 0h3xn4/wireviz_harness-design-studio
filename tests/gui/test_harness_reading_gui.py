@@ -190,3 +190,35 @@ def test_a_small_diagram_is_drawn_at_once_as_before(folder: Path, qtbot: Any) ->
     first: Interface = editor.diagram.interfaces[0]
     assert editor.canvas.has("interface:" + first.id)
     QApplication.processEvents()
+
+
+def test_the_reader_lets_the_window_go_first_before_each_harness(
+    folder: Path, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-101: before each harness the reader in the background waits while the window
+    paints or was used a moment ago (`fill_count.after_window`), as the drawing of the canvas
+    does between two lines: a switch back to the System tab soon after a 400-harness project
+    opened took 0.35-0.4 s beside the reading (LAG3-01), 26-42 ms with the wait."""
+    import hds.gui.fill_count as fc
+
+    monkeypatch.setattr(hr, "IN_WINDOW", 0)
+    reads: list[str] = []
+    real_read, real_after = cl._read_view, fc.after_window
+    waits: list[tuple[int, threading.Thread]] = []
+
+    def read(path: Path) -> Any:
+        reads.append(path.name)
+        return real_read(path)
+
+    def after(stopped: Any) -> bool:
+        waits.append((len(reads), threading.current_thread()))
+        return real_after(stopped)
+
+    monkeypatch.setattr(cl, "_read_view", read)
+    monkeypatch.setattr(fc, "after_window", after)
+    editor = _open(folder, qtbot)
+    qtbot.waitUntil(lambda: editor.status is not None, timeout=20000)
+    assert sorted(reads) == ["W001.yml", "W002.yml", "W003.yml"]
+    before_each = [count for count, thread in waits if thread is not threading.main_thread()]
+    assert before_each[:3] == [0, 1, 2]
+    assert editor.status == _expected(folder)
