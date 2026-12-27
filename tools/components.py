@@ -264,6 +264,10 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram (`Diagram`)",
         "The places of blocks and frames; the view of one subsystem; folded subsystems",
     ),
+    "hds.block_outputs.lanes": (
+        "The lanes beside the blocks and what a run along each costs",
+        "The cheapest way along the lanes for a right-angle line",
+    ),
     "hds.block_outputs.router": (
         "The block diagram and its places",
         "The points of each line (straight or right-angle)",
