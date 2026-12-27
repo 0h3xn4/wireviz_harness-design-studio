@@ -24,7 +24,7 @@ Harness Design Studio is not certified, qualified or validated for any use: not 
 
 ## You check every result
 
-The program can be wrong. A drawing, a BOM, a wire list, a harness plan, a report or a check result can be incomplete or wrong, also because of an error in the program, in WireViz, in Graphviz or in your input files. Qualified engineers must check each design and each output under the processes of their own organization before anything is ordered, built, tested or flown. Harness Design Studio holds no engineering values: the values in your config files are yours, and you are responsible for them.
+The program can be wrong. A drawing, a BOM, a wire list, a harness plan, a report or a check result can be incomplete or wrong, also because of an error in the program, in WireViz, in Graphviz or in your input files. Qualified engineers must check each design and each output under the processes of their own organization before anything is ordered, built, tested or flown. Each PDF that the program draws (the PDF for print, the connection overview and the block diagram) carries a short form of this disclaimer at the foot of each page, so that it stays with the document when it is passed on. Harness Design Studio holds no engineering values: the values in your config files are yours, and you are responsible for them.
 
 ## Not endorsed by the sources
 

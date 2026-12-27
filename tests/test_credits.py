@@ -85,6 +85,8 @@ def test_every_bundled_work_and_windows_library_is_credited() -> None:
     for _pattern, part, _spdx, _texts in fz.WINDOWS_GV_LICENCES:
         assert part.split(" (")[0] in windows, part
         assert part in fz.WINDOWS_SOURCES, part
+    # the FreeType licence asks for this sentence in the documentation of a binary package
+    assert "based in part on the work of the FreeType Team" in windows
 
 
 def test_the_standards_of_the_rules_are_credited() -> None:

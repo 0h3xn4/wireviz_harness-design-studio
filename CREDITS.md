@@ -53,8 +53,9 @@ The program icon, the banner and the pictures of the documents are made for Harn
 
 The `.deb`, `.tar.gz`, Windows setup and `.zip` packages hold a complete program: Python, the packages above, Qt and Graphviz.
 
-- **Linux.** Graphviz and the libraries that it needs come from the Ubuntu 24.04 packages. The Debian copyright file of each Ubuntu package is in `LICENSES/ubuntu/`.
+- **Linux.** Graphviz and the libraries that Graphviz and Qt need come from the Ubuntu 24.04 packages. The Debian copyright file of each Ubuntu package is in `LICENSES/ubuntu/`.
 - **Windows.** Graphviz comes from its Windows release. It brings the libraries GTS, cairo, pixman, Pango, GLib, libffi, gettext (libintl), GNU libiconv, PCRE2, HarfBuzz, GNU FriBidi, FreeType, Fontconfig, Expat, libpng, zlib, bzip2 and Brotli, and the Microsoft Visual C++ run time. `LICENSES/graphviz-windows/README.txt` names the project and the licence of each file.
+- **FreeType.** The packages hold FreeType (in the Windows Graphviz bundle, and on Linux from Ubuntu when Graphviz needs it). This software is based in part on the work of the FreeType Team ([freetype.org](https://freetype.org)). Portions of this software are copyright © The FreeType Project. All rights reserved.
 - **Both.** The packages are made with [PyInstaller](https://pyinstaller.org) (GPL-2.0-or-later with the PyInstaller bootloader exception). The Windows setup is made with [Inno Setup](https://jrsoftware.org/isinfo.php) by Jordan Russell, with portions by Martijn Laan (the Inno Setup License).
 - **Source code.** `LICENSES/SOURCES.txt` in each package names the version of each part and where its source code is.
 
