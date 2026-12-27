@@ -47,7 +47,15 @@ from pathlib import Path
 from typing import Any
 
 from hds.adapter import HarnessView
-from hds.connection_list import ConnectionList, ProjectNets
+from hds.connection_list import (
+    BoxPinRow,
+    ChainCache,
+    ConnectionList,
+    NetsCache,
+    ProjectNets,
+    box_rows,
+    joined_list,
+)
 from hds.library import NOT_CONNECTED
 from hds.mate_sheet import PINS_NOT_KNOWN, BoxPins, pins_not_known
 from hds.ods import Sheet, table_sheet
@@ -405,6 +413,9 @@ class FreePinsCache:
 
     def __init__(self) -> None:
         self._last: tuple[object, list[FreePins]] | None = None
+        # the nets and the rows of each harness that did not change are kept (LAG2-02)
+        self._nets = NetsCache()
+        self._rows: ChainCache[tuple[list[BoxPinRow], list[str]]] = ChainCache(box_rows)
 
     def of(
         self,
@@ -415,13 +426,12 @@ class FreePinsCache:
         device: str,
     ) -> list[FreePins]:
         """The box connectors of `device` (see `free_pins`)."""
-        from hds.connection_list import connection_list
         from hds.mate_sheet import box_pin_lists
 
         key = (views_key, tuple(blocks), library_stamp(folder), Path(folder))
         if self._last is None or self._last[0] != key:
-            project = ProjectNets(views)  # no harness yet: every pin of the blocks is free
-            connections = connection_list(folder, views, project)
+            project = self._nets.project(views)  # no harness yet: every pin of the blocks is free
+            connections = joined_list(folder, views, self._rows.of(project))
             rows = free_pins(connections, box_pin_lists(folder), blocks, project)
             self._last = (key, rows)
         return free_pins_of(self._last[1], device)

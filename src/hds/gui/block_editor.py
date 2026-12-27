@@ -181,6 +181,7 @@ class BlockEditor(EditorActions):
         self._views_key = None
         self._view_cache = ViewCache()  # a harness is read again only when it changed (R55)
         self._plans = None
+        self._reading = None
         self.verification = None
         self._verify = VerifyCache()  # compared again only when more than places changed
         self.status = None

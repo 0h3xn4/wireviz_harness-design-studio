@@ -220,10 +220,13 @@ def _plan(
     pick: Callable[[str, dict[str, str]], dict[str, str]],
     skip: tuple[str, ...] = (),
     only: Collection[str] | None = None,
+    needle: str = "",
 ) -> Plan:
     """The plan of the folder: `pick(connector, values) -> {key: new}` gives the values of one
     connector to change (`values`: key -> the text of the value). `only`: the harnesses (file
-    names without `.yml`) whose sidecars are read (None: all)."""
+    names without `.yml`) whose sidecars are read (None: all). `needle`: a value that `pick`
+    needs to find in a sidecar before it changes anything there; a sidecar whose text cannot
+    hold it is not parsed (LAG2-03: each rename parsed every sidecar of the folder)."""
     plan = Plan()
     for path in sidecars(Path(folder)):
         stem = path.name.removesuffix(SIDECAR_SUFFIX)
@@ -231,6 +234,8 @@ def _plan(
             continue
         try:
             text = path.read_text(encoding="utf-8")
+            if needle and not _may_hold(text, needle):
+                continue
             nodes = mates_nodes(text)
         except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
             plan.unreadable.append(f"{path.name}: {_reason(exc)}")
@@ -246,6 +251,14 @@ def _plan(
         plan.before[path] = text
         plan.writes[path] = _edited(text, edits)
     return plan
+
+
+def _may_hold(text: str, value: str) -> bool:
+    """False when no YAML scalar of `text` can be `value`: the value is not in the text as it
+    is, and nothing could spell it otherwise (an escape or a line join of a double-quoted
+    scalar needs a backslash, a quote in a single-quoted one is written twice, and a line
+    break in a scalar folds into a space)."""
+    return value in text or "\\" in text or "'" in value or " " in value or not value
 
 
 def _edited(text: str, edits: Sequence[tuple[yaml.ScalarNode, str]]) -> str:
@@ -314,7 +327,7 @@ def plan_harness(
             out[CONNECTOR] = moves[partner]
         return out
 
-    return _plan(folder, pick, skip=(old, new))
+    return _plan(folder, pick, skip=(old, new), needle=old)
 
 
 def plan_connector(folder: Path, harness: str, old: str, new: str) -> Plan:

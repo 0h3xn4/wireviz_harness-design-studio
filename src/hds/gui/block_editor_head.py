@@ -208,6 +208,8 @@ def head_parts(e: EditorBase) -> list[tuple[str, int]]:
         parts.append((harness_findings_text(found), 0))
     else:
         parts.append((S.BLK_PROBLEMS.format(**counts), 0))
+    if e.verification is None and e.model() is not None and e.reading_harnesses():
+        parts.append((S.BLK_STATUS_READING, 0))  # the status follows (R225)
     if e.verification is not None:
         model = e.model()
         done, opened = e.verification.counts(model or None)

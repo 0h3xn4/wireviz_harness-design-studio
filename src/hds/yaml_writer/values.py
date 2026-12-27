@@ -8,10 +8,8 @@ what it and its callers share."""
 from __future__ import annotations
 
 import copy
-import io
 import re
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from contextlib import redirect_stdout
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -24,6 +22,7 @@ from hds.colours import COLOUR_HEX
 from hds.files import PairError, atomic_write_bytes, disk_message
 from hds.files import leading_comments as leading_comments  # kept here for its importers
 from hds.meta import WireMeta
+from hds.thread_output import captured
 from wireviz.DataClasses import MatePin
 from wireviz.wv_helper import expand, is_arrow
 
@@ -513,7 +512,7 @@ def _keep_unused(
                 continue
             attrs = copy.deepcopy(attrs) if isinstance(attrs, dict) else {}
             try:
-                with redirect_stdout(io.StringIO()):
+                with captured():
                     add(name, **copy.deepcopy(attrs))
             except Exception as exc:  # WireViz raises plain Exception for every input problem
                 raise HarnessError(f"{name}: {exc}") from exc

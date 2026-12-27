@@ -17,6 +17,7 @@ import stat
 from dataclasses import replace
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QGuiApplication, QImage
 from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox
 
@@ -45,6 +46,7 @@ from hds.blocks import (
 )
 from hds.files import FileLock, atomic_write, disk_message, write_protected
 from hds.gui import block_editor_head as head
+from hds.gui import gc_quiet
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls, wrapped_tip
 from hds.gui.block_editor_base import ALL, STEM, file_stamp
@@ -68,6 +70,12 @@ def picture_filter(name: str) -> str:
     the A3 PDF (`S.BLK_EXPORT_FILTER`); SVG for any other name."""
     suffix = Path(name).suffix.lower()
     return {".png": S.BLK_EXPORT_PNG, ".pdf": S.BLK_EXPORT_PDF_A3}.get(suffix, S.BLK_EXPORT_SVG)
+
+
+# A diagram of more links than this is drawn in the worker of the canvas when its project opens
+# (the window answers): its first drawing places every label and line, 0.3 s for 150 links and
+# 1.5 s for 400 in a Linux container, two to three times that on Windows (LAG2-01).
+FIRST_BESIDE = 100
 
 
 class DiagramFileCommands(PortCommands):
@@ -102,6 +110,9 @@ class DiagramFileCommands(PortCommands):
         with contextlib.suppress(RuntimeError):  # the head that Qt is taking down
             if self.fill_text():  # the count is shown
                 self.counts.setToolTip(self.counts.toolTip() + "\n" + S.SYS_TO_FILL_TIP)
+        # the harnesses, plans or counts are in: the objects of a big project leave the passes
+        # of Python's cycle collector when the window is quiet (LAG2-05)
+        gc_quiet.freeze_soon(len(self.views or ()))
 
     def _fill_progress(self) -> None:
         """While the values to fill in are counted, only the head line follows how far the count
@@ -305,8 +316,16 @@ class DiagramFileCommands(PortCommands):
         )
         has_harnesses = any(self.folder.glob("*.yml"))
         self.show_model.setCurrentIndex(self.show_model.findData(ALL if has_harnesses else None))
-        self._reset(block_edit.placed(diagram))
-        self.canvas.fit()
+        diagram = block_edit.placed(diagram)
+        if has_harnesses:
+            self.read_beside(diagram)  # a big project shows at once, the status follows (R225)
+        if len(diagram.interfaces) > FIRST_BESIDE:
+            self.canvas.slow = True  # the first drawing of a big diagram: in the worker
+        self._reset(diagram)
+        if self.canvas.drawing_follows():  # the whole drawing, once it is shown
+            self.canvas.drawn.connect(self.canvas.fit, Qt.ConnectionType.SingleShotConnection)
+        else:
+            self.canvas.fit()
 
     def _reset(self, diagram: Diagram) -> None:
         """Show `diagram` as read from the file: no undo steps (they hold another file)."""
