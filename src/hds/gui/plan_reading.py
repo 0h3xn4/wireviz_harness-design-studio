@@ -29,7 +29,7 @@ from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 
 from hds.adapter import HarnessView
 from hds.config import Config, result_words
-from hds.gui.fill_count import PROGRESS_EVERY_S, _window_first
+from hds.gui.fill_count import PROGRESS_EVERY_S, _window_first, window_waits
 from hds.ods import PlanResults, output_places, outputs_folder, plan_path, plan_results
 
 # At most this many plans to read are read at once in the window thread (each takes 20-60 ms for
@@ -181,6 +181,7 @@ class PlanReading(QObject):
 
     def wait(self) -> None:
         """Wait for the plan read in the worker (its result comes in the window thread)."""
+        window_waits()
         self._pool.waitForDone()
 
     def _current(self, name: str, view: HarnessView, stamp: Stamp) -> bool:

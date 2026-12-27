@@ -109,6 +109,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon
 from hds.gui.commands import DocStore
+from hds.gui.fill_count import window_in_use
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.icons import icon
 from hds.gui.inspector import Inspector
@@ -263,6 +264,9 @@ class MainWindow(WindowActions):
         self.tabs.setTabToolTip(0, S.SYS_TAB_TIP)
         self.tabs.setCurrentWidget(self.harness_page)  # the window starts empty (rule 7)
         self.tabs.currentChanged.connect(self._tab_changed)
+        app = QApplication.instance()
+        if isinstance(app, QApplication):  # a click or Tab into a field: the readers wait
+            app.focusChanged.connect(lambda *_: window_in_use())
         self._make_filter()
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.setChildrenCollapsible(False)
@@ -556,6 +560,7 @@ class MainWindow(WindowActions):
             self.load_parts()
 
     def _tab_changed(self, index: int) -> None:
+        window_in_use()  # the readers in the background wait while the tab draws (LAG-10)
         if self.tabs.widget(index) is self.preview:
             self.preview.refresh(quiet=True)  # the focus coming in reads it (A11YWIN-07)
         if self.tabs.widget(index) is self.system:

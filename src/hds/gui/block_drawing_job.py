@@ -69,7 +69,7 @@ class _Job(QRunnable):
     def run(self) -> None:
         start = time.perf_counter()
         try:
-            with _window_first(), stopped_when(self.stop.is_set):
+            with _window_first(waits=False), stopped_when(self.stop.is_set):
                 result: object = self.request.draw()
         except DrawingStopped:
             result = STOPPED

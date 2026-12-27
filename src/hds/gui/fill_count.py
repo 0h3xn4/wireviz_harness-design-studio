@@ -54,10 +54,37 @@ _switching = [0, 0.0]  # the workers that count now, and the interval of before 
 _one_worker = threading.Lock()
 
 
+# While the person works in the window (a tab, a click, a drag, the focus moving), the readers in
+# the background (the count here, the plans) start no new harness for this long: beside them a
+# tab switch on Windows took 110-130 ms right after a 150-harness project opened, 20 ms alone
+# (LAG-10); they read on once the person stops.
+QUIET_S = 0.5
+_quiet_until = [0.0]  # time.monotonic() until which the readers wait
+
+
+def window_in_use(seconds: float = QUIET_S) -> None:
+    """The person works in the window: the readers in the background wait `seconds`."""
+    _quiet_until[0] = max(_quiet_until[0], time.monotonic() + seconds)
+
+
+def window_waits() -> None:
+    """The window waits for a reader (a test, a shut-down): the readers wait no more."""
+    _quiet_until[0] = 0.0
+
+
+def _wait_quiet() -> None:
+    while (left := _quiet_until[0] - time.monotonic()) > 0:
+        time.sleep(min(left, 0.05))
+
+
 @contextmanager
-def _window_first() -> Iterator[None]:
+def _window_first(waits: bool = True) -> Iterator[None]:
     """The short interval of `SWITCH_S` while the worker counts, the one of before after it; one
-    worker at a time (`_one_worker`)."""
+    worker at a time (`_one_worker`). With `waits` (a reader in the background), it starts only
+    when the person has not worked in the window for a moment (`window_in_use`); a drawing that
+    the person waits for starts at once."""
+    if waits:
+        _wait_quiet()
     with _one_worker:
         with _switched():
             yield
@@ -198,6 +225,7 @@ class FillCount(QObject):
 
     def wait(self) -> None:
         """Wait for the harness counted in the worker (its count comes in the window thread)."""
+        window_waits()
         self._pool.waitForDone()
 
     def _current(self, name: str, view: HarnessView) -> bool:

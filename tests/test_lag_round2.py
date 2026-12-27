@@ -100,3 +100,23 @@ def test_a_stopped_drawing_leaves_the_next_one_as_it_is(lines: str) -> None:
     assert calls[0] == 6  # it stopped at the first point after the check said so
     with stopped_when(lambda: False):
         assert drawing(diagram) == expected  # with the places kept from the stopped drawing
+
+
+def test_the_readers_wait_while_the_person_works() -> None:
+    """R-PERF-53: a reader in the background (the count, the plans) starts its next harness only
+    once the person has not worked in the window for a moment; a drawing starts at once."""
+    import time
+
+    from hds.gui import fill_count
+
+    fill_count.window_in_use(0.3)
+    start = time.monotonic()
+    with fill_count._window_first(waits=False):
+        assert time.monotonic() - start < 0.2
+    with fill_count._window_first():
+        assert time.monotonic() - start >= 0.28
+    fill_count.window_in_use(5.0)
+    fill_count.window_waits()  # the window waits for the reader: no quiet
+    start = time.monotonic()
+    with fill_count._window_first():
+        assert time.monotonic() - start < 0.2
