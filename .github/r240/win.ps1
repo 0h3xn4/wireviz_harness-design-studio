@@ -235,8 +235,9 @@ function Wizard($exe, $tag, [int[]]$watch) {
 function StartDirty($app) {
   Say "a Workbench with an edit that is not saved, holding a file of the $VOld install"
   $env:QT_QPA_PLATFORM = $null
-  python -m pip install --quiet "$(Join-Path $Old "harness_design_studio-$VOld-py3-none-any.whl")[gui]" 2>&1 | Select-Object -Last 3
-  python -c "import hds; print('probe Workbench code: hds', hds.__version__)"
+  python -m pip install --quiet -c (Join-Path $Src '.github\r240\constraints-6.40.1.txt') "$(Join-Path $Old "harness_design_studio-$VOld-py3-none-any.whl")[gui]" 2>&1 | Select-Object -Last 5 | ForEach-Object { Write-Host "pip: $_" }
+  python -m pip list 2>$null | Select-String -Pattern 'PySide6|harness' | ForEach-Object { Write-Host "probe package: $_" }
+
   $dll = Join-Path $app 'graphviz\bin\cdt.dll'
   $script:H0 = (Get-FileHash (Join-Path $Work 'power_lead.yml')).Hash
   $marker = Join-Path $env:RUNNER_TEMP 'dirty.pid'; $plog = Join-Path $env:RUNNER_TEMP 'dirty.log'

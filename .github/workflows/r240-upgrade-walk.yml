@@ -25,15 +25,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2022, scenario: user }
-          - { os: windows-2025, scenario: user }
-          - { os: windows-2022, scenario: machine }
-          - { os: windows-2022, scenario: customdir }
-          - { os: windows-2022, scenario: running }
-          - { os: windows-2022, scenario: mix }
-          - { os: windows-2022, scenario: mixrev }
+          # round 2: the unsaved-work walks, the probe on the Qt of 6.40.1
           - { os: windows-2022, scenario: dirty }
-          - { os: windows-2022, scenario: zip }
+          - { os: windows-2025, scenario: dirty }
+          - { os: windows-2022, scenario: dirtyold }
+          - { os: windows-2022, scenario: dirtywizard }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -55,6 +51,7 @@ jobs:
         run: .\.github\r240\win.ps1 -Scenario ${{ matrix.scenario }} -Old (Resolve-Path old).Path -New (Resolve-Path new).Path -Src (Get-Location).Path
 
   linux:
+    if: false  # round 2: done in round 1 (run 52189311306)
     strategy:
       fail-fast: false
       matrix:
