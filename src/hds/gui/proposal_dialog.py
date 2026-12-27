@@ -525,8 +525,10 @@ class ProposeDialog(QDialog):
         self.set_goals(team.goals)
 
     def _team_of(self, settings: Settings) -> TeamGoals:
-        """The goals that Save for team writes: those that count now, and the most plugs."""
-        return TeamGoals(tuple(settings.used_goals()), settings.max_plugs)
+        """The goals that Save for team writes: those that count now, the most plugs and the
+        `_sources` of the file."""
+        team = TeamGoals(tuple(settings.used_goals()), settings.max_plugs)
+        return team.keeping_sources(self.team)
 
     def _show_team(self, settings: Settings) -> None:
         """The line under the goals: the goals of the team, whether those ticked differ from
