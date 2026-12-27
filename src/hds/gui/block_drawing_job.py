@@ -19,7 +19,8 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
 
@@ -29,6 +30,7 @@ from hds.block_outputs import (
     DrawingStopped,
     LinkStatus,
     drawing,
+    drawing_inputs,
     stopped_when,
 )
 from hds.blocks import Diagram
@@ -45,8 +47,23 @@ class DrawingRequest:
     marks: ChangeMarks | None
     boundary: str
 
+    _inputs: list[tuple[Any, ...]] = field(default_factory=list, init=False, repr=False)
+
     def draw(self) -> Drawing:
         return drawing(self.diagram, self.status, marks=self.marks, boundary=self.boundary)
+
+    def inputs(self) -> tuple[Any, ...]:
+        """`drawing_inputs` of the diagram, worked out once."""
+        if not self._inputs:
+            self._inputs.append(drawing_inputs(self.diagram))
+        return self._inputs[0]
+
+    def same(self, other: DrawingRequest) -> bool:
+        """Whether `other` gives the same drawing: the same status, marks, boundary and
+        `drawing_inputs` (a change of the notes of a block draws nothing again, LAG3-04)."""
+        if self.boundary != other.boundary or self.marks != other.marks:
+            return False
+        return self.status == other.status and self.inputs() == other.inputs()
 
 
 class _Relay(QObject):

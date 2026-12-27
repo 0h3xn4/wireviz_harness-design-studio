@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import fields, replace
+from typing import Any
 
-from hds.block_icons import Picture
+from hds.block_icons import SHIPPED_PICTURES, Picture, icon_path
 from hds.block_outputs.base import (
     BLOCK_H,
     BLOCK_STYLE,
@@ -153,6 +154,41 @@ def _line_shapes(
             out.append(Line(points, HALO[0], width + HALO[1], (), key))
         out.append(Line(points, colour, width, dashes, key))
     return out
+
+
+def drawing_inputs(diagram: Diagram) -> tuple[Any, ...]:
+    """What `drawing` reads of `diagram`, to compare: every field of the diagram (its types too)
+    with its blocks, links and frames but for their notes, requirements and own fields, which no
+    shape shows (the lists and the JSON do), and the time and size of each team picture of its
+    block types (`load_picture` reads the file again when they change). Two diagrams with the
+    same inputs give the same drawing for the same status, marks and boundary: the System tab
+    draws a big diagram again only when they differ (LAG3-04: with right-angle lines 400 links
+    took 9 s to draw again after an edit of the notes of a block)."""
+    out: list[Any] = []
+    for f in fields(diagram):
+        if f.name.startswith("_"):
+            continue
+        value = getattr(diagram, f.name)
+        if f.name == "blocks":
+            value = tuple(replace(b, notes=None, reqs=(), fields=()) for b in value)
+        elif f.name == "interfaces":
+            value = tuple(replace(i, notes=None, reqs=(), fields=()) for i in value)
+        elif f.name == "subsystems":
+            value = tuple(replace(s, notes=None) for s in value)
+        out.append(value)
+    types = diagram.types
+    config = types.source.parent if types.source is not None else None
+    icons = {t.icon for t in types.block_types} | {
+        types.block_type(b.type).icon for b in diagram.blocks
+    }
+    for icon in sorted(i for i in icons if i and i not in SHIPPED_PICTURES):
+        path = icon_path(icon, config)
+        try:
+            st = path.stat() if path is not None else None
+        except OSError:
+            st = None
+        out.append((icon, None if st is None else (st.st_mtime_ns, st.st_size)))
+    return tuple(out)
 
 
 def drawing(
