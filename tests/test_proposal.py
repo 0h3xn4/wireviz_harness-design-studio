@@ -1,0 +1,426 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Propose harnesses… (roadmap R222): `hds.proposal` and `blocks propose`.
+
+The person ticks goals and puts them in order; HDS groups the links not built yet into
+harnesses: an earlier goal counts more than all later ones, the score says what a later goal
+lost and what meeting it costs. Rules every proposal keeps: one plug per box connector, one kind
+per harness, redundant links apart, built links left as they are, a harness is one piece. A box
+connector HDS cannot tell is asked, never guessed. Created harnesses hold end connectors and
+sidecar fields only (CLAUDE.md rule 1). The devices and values are EXAMPLE data."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import time
+from pathlib import Path
+
+import pytest
+import yaml
+
+from hds.block_harness import make_harnesses, project_library
+from hds.block_verify import verify
+from hds.blocks import blocks_path, load_blocks, project_types
+from hds.cli import main
+from hds.connection_list import load_views
+from hds.proposal import (
+    FILL_IN,
+    GOALS,
+    Proposal,
+    Settings,
+    batch_rows,
+    gather,
+    goals_sentence,
+    propose,
+    propose_for,
+    read_facts,
+)
+from hds.yaml_writer import HarnessDoc
+
+ROOT = Path(__file__).resolve().parents[1]
+FLATSAT = ROOT / "src" / "hds" / "examples" / "flatsat"
+# the box connectors at the PCDU that the flatsat harnesses W101 to W104 plug into, which the
+# names of the links do not tell (PCDU J2 is "28 V power out A" and feeds the OBC and the TRX)
+PCDU_PORTS = {
+    ("IF-1", "PCDU"): "J2",
+    ("IF-2", "PCDU"): "J2",
+    ("IF-3", "PCDU"): "J3",
+    ("IF-4", "PCDU"): "J3",
+    ("IF-6", "PCDU"): "J5",
+    ("IF-7", "PCDU"): "J6",
+}
+
+
+@pytest.fixture
+def plan(tmp_path: Path) -> Path:
+    """The flatsat block diagram, config and library, with no harness: every link to plan."""
+    folder = tmp_path / "flatsat"
+    folder.mkdir()
+    shutil.copy(FLATSAT / "system.blocks.yaml", folder)
+    shutil.copytree(FLATSAT / "config", folder / "config")
+    shutil.copytree(FLATSAT / "library", folder / "library")
+    return folder
+
+
+def _propose(folder: Path, **kw: object) -> Proposal:
+    d = load_blocks(blocks_path(folder), project_types(folder / "config"))
+    views = load_views(folder) if any(folder.glob("*.yml")) else []
+    settings = Settings(**{"model": "Flatsat", "ports": PCDU_PORTS, **kw})  # type: ignore[arg-type]
+    return propose_for(d, read_facts(folder, d, views), settings)
+
+
+def _groups(p: Proposal) -> list[tuple[str, ...]]:
+    return [r.links for r in p.rows]
+
+
+# ---- R-PROP-01: the goals and their order ----
+@pytest.mark.parametrize(
+    ("goals", "groups"),
+    [
+        # no goal: one harness per link, and per box connector that links share
+        (
+            (),
+            [
+                ("IF-1", "IF-2"),
+                ("IF-3", "IF-4"),
+                ("IF-5",),
+                ("IF-6",),
+                ("IF-7",),
+                ("IF-8",),
+                ("IF-9",),
+                ("IF-10",),
+            ],
+        ),
+        (("fewest",), [tuple(f"IF-{n}" for n in range(1, 11))]),
+        (
+            ("apart", "fewest"),
+            [("IF-1", "IF-2", "IF-3", "IF-4", "IF-5"), ("IF-6", "IF-7", "IF-8", "IF-9", "IF-10")],
+        ),
+        (
+            ("apart", "one-type", "fewest"),
+            [
+                ("IF-1", "IF-2", "IF-3", "IF-4", "IF-5"),
+                ("IF-6", "IF-7"),
+                ("IF-8",),
+                ("IF-9",),
+                ("IF-10",),
+            ],
+        ),
+        (
+            ("apart", "plugs", "fewest"),
+            [
+                ("IF-1", "IF-2"),
+                ("IF-3", "IF-4"),
+                ("IF-5",),
+                ("IF-6", "IF-7"),
+                ("IF-8", "IF-10"),
+                ("IF-9",),
+            ],
+        ),
+    ],
+)
+def test_each_goal_order_gives_its_grouping(
+    plan: Path, goals: tuple[str, ...], groups: list[tuple[str, ...]]
+) -> None:
+    p = _propose(plan, goals=goals, max_plugs=4)
+    assert _groups(p) == groups
+    assert {r.kind for r in p.rows} == {"Flatsat"}
+
+
+def test_the_goals_of_the_flatsat_give_its_seven_harnesses(plan: Path) -> None:
+    """Power and signals apart, one link type, at most 4 plugs, fewest: exactly W101 to W107."""
+    p = _propose(plan, goals=("apart", "one-type", "plugs", "fewest"), max_plugs=4)
+    real = []
+    for n in range(101, 108):
+        meta = yaml.safe_load((FLATSAT / f"W{n}.meta.yaml").read_text(encoding="utf-8"))
+        real.append(tuple(meta["harness"]["implements"]))
+    assert _groups(p) == real
+    assert all(r.met for r in p.results)
+    w101 = p.rows[0]
+    assert w101.plugs == ("PCDU J2", "OBC J1", "TRX J1")
+    assert any("IF-1 and IF-2 both pass PCDU J2" in w for w in w101.why)
+    assert p.summary().startswith("7 harnesses; Power and signals apart: met")
+
+
+def test_the_sentence_says_the_goals_in_their_order() -> None:
+    s = Settings(("apart", "plugs", "fewest"), max_plugs=4)
+    assert goals_sentence(s) == (
+        "Power and signals apart first, then at most 4 plugs per harness, then fewest harnesses "
+        "(the same harnesses for every model)."
+    )
+    assert goals_sentence(Settings()).startswith("No goal ticked")
+    # the plugs goal without its number is not used, and the proposal says so
+    assert Settings(("plugs", "fewest")).used_goals() == ("fewest",)
+
+
+# ---- R-PROP-02: goals that pull against each other ----
+def test_a_later_goal_says_what_it_lost_and_what_meeting_it_costs(plan: Path) -> None:
+    p = _propose(plan, goals=("fewest", "apart"))
+    assert p.count == 1
+    apart = next(r for r in p.results if r.goal == "apart")
+    assert not apart.met and "1 harness mixes" in apart.text
+    assert apart.cost == (
+        "Power and signals apart: meeting it costs 1 more harness, and Fewest harnesses comes "
+        "first."
+    )
+    assert "mixes power" in " ".join(p.rows[0].problems)
+
+
+def test_a_goal_that_a_box_connector_breaks_says_why(plan: Path) -> None:
+    """At most 2 plugs: PCDU J2 feeds the OBC and the TRX, so its harness has 3 plugs."""
+    p = _propose(plan, goals=("plugs", "fewest"), max_plugs=2)
+    first = p.rows[0]
+    assert first.links == ("IF-1", "IF-2") and "3 plugs: more than 2" in first.problems
+    plugs = next(r for r in p.results if r.goal == "plugs")
+    assert not plugs.met and "it cannot be met here" in plugs.cost
+
+
+def test_compare_gives_the_swapped_orders(plan: Path) -> None:
+    from hds.proposal import alternatives
+
+    d = load_blocks(blocks_path(plan), project_types(plan / "config"))
+    facts = read_facts(plan, d, [])
+    s = Settings(("fewest", "apart", "one-type"), model="Flatsat", ports=PCDU_PORTS)
+    inputs = gather(d, facts.result, facts.library, s, {}, (), facts.pairs, facts.pairs_why)
+    got = alternatives(inputs, s, d)
+    assert [p.settings.used_goals() for p in got] == [
+        ("fewest", "apart", "one-type"),
+        ("apart", "fewest", "one-type"),
+        ("fewest", "one-type", "apart"),
+    ]
+    assert [p.count for p in got] == [1, 2, 1]
+
+
+# ---- R-PROP-03: rules every proposal keeps ----
+def test_a_box_connector_is_asked_never_guessed(plan: Path) -> None:
+    p = _propose(plan, goals=("fewest",), ports={})
+    asked = {(a.link, a.block): a for a in p.asks}
+    assert set(asked) == {(f"IF-{n}", "PCDU") for n in (1, 2, 3, 4, 6, 7)}
+    can = asked[("IF-6", "PCDU")]
+    assert can.named == ("J5", "J6") and can.choices[:2] == ("J5", "J6") and can.open
+    assert "no connector of PCDU has its name" in asked[("IF-1", "PCDU")].text()
+    # until chosen, the end is a connector to fill in, and the row says what to choose
+    row = p.rows[0]
+    assert "PCDU (to fill in)" in row.plugs
+    assert any(n.startswith("choose the PCDU connector of IF-1") for n in row.problems)
+    # chosen: no longer open, and the answer is kept
+    p2 = _propose(plan, goals=("fewest",), ports={("IF-6", "PCDU"): "J5"})
+    chosen = next(a for a in p2.asks if a.link == "IF-6")
+    assert chosen.chosen == "J5" and not chosen.open
+
+
+def test_redundant_links_never_share_a_harness(plan: Path) -> None:
+    """IF-12 and IF-14 are a redundant pair at the PCDU (the bench links, kind Bench)."""
+    p = _propose(plan, goals=("fewest",), model="Bench")
+    for r in p.rows:
+        assert not {"IF-12", "IF-14"} <= set(r.links), r
+    assert all(r.kind == "Bench" for r in p.rows)
+    # put together by the person: allowed, and the row says so
+    pinned = _propose(plan, goals=("fewest",), model="Bench", together=(("IF-12", "IF-14"),))
+    row = next(r for r in pinned.rows if "IF-12" in r.links)
+    assert "IF-14" in row.links and any("redundant pair" in x for x in row.problems)
+
+
+def test_built_links_are_left_as_they_are() -> None:
+    p = _propose(FLATSAT, goals=("fewest",), model=None)
+    assert p.rows == ()
+    assert {b.link for b in p.built} == {f"IF-{n}" for n in range(1, 17)}
+    assert next(b for b in p.built if b.link == "IF-1").harnesses == ("W101",)
+
+
+def test_a_box_connector_that_a_built_harness_takes_unticks_the_row(plan: Path) -> None:
+    for suffix in (".yml", ".meta.yaml"):
+        shutil.copy(FLATSAT / f"W103{suffix}", plan)  # IF-5 on PCDU J4
+    text = blocks_path(plan).read_text(encoding="utf-8")
+    text += "- {id: IF-17, from: PCDU, to: CAMERA, name: 28 V power camera, type: power}\n"
+    blocks_path(plan).write_text(text, encoding="utf-8")
+    p = _propose(plan, goals=())
+    row = next(r for r in p.rows if "IF-17" in r.links)
+    assert not row.tick
+    assert "PCDU J4 is plugged by W103 (Flatsat) already: add IF-17 to W103 instead" in (
+        row.problems
+    )
+    assert "IF-5" in {b.link for b in p.built}
+
+
+def test_a_harness_is_one_piece_and_kinds_do_not_mix(tmp_path: Path) -> None:
+    folder = tmp_path / "p"
+    folder.mkdir()
+    blocks_path(folder).write_text(
+        "format: 1\ntitle: t\nblocks:\n"
+        "  A: {type: flight, models: [FM, EM]}\n"
+        "  B: {type: flight, models: [FM, EM]}\n"
+        "  C: {type: flight, models: [FM]}\n"
+        "  D: {type: flight, models: [FM, EM]}\n"
+        "  E: {type: flight, models: [FM, EM]}\n"
+        "interfaces:\n"
+        "- {id: IF-1, from: A, to: B, type: power}\n"
+        "- {id: IF-2, from: B, to: C, type: power}\n"
+        "- {id: IF-3, from: D, to: E, type: power}\n",
+        encoding="utf-8",
+    )
+    d = load_blocks(blocks_path(folder), project_types(None))
+    p = propose(d, None, None, Settings(("fewest",)), {})
+    got = [(r.kind, r.links) for r in p.rows]
+    # FM: A-B-C in one, D-E apart (they share no block); EM: C has no EM model
+    assert got == [
+        ("FM", ("IF-1", "IF-2")),
+        ("FM", ("IF-3",)),
+        ("EM", ("IF-1",)),
+        ("EM", ("IF-3",)),
+    ]
+    assert [r.name for r in p.rows] == ["harness-1", "harness-2", "harness-3", "harness-4"]
+    per_model = propose(d, None, None, Settings(("fewest",), same_for_models=False), {})
+    assert [(r.kind, r.links) for r in per_model.rows] == got
+
+
+def test_pins_keep_links_alone_or_together(plan: Path) -> None:
+    alone = _propose(plan, goals=("apart", "fewest"), alone=frozenset({"IF-5"}))
+    assert ("IF-5",) in _groups(alone)
+    assert ("IF-1", "IF-2", "IF-3", "IF-4") in _groups(alone)
+    together = _propose(plan, goals=(), together=(("IF-8", "IF-10"),))
+    row = next(r for r in together.rows if "IF-8" in r.links)
+    assert row.links == ("IF-8", "IF-10") and "you put IF-8 with IF-10" in row.why
+
+
+def test_the_same_settings_give_the_same_proposal(plan: Path) -> None:
+    a = _propose(plan, goals=("plugs", "fewest", "apart"), max_plugs=5)
+    b = _propose(plan, goals=("plugs", "fewest", "apart"), max_plugs=5)
+    assert a == b
+
+
+def test_apart_without_a_reviewed_segregation_file_is_not_checked(plan: Path) -> None:
+    (plan / "config" / "segregation.json").unlink()
+    p = _propose(plan, goals=("apart", "fewest"))
+    assert p.count == 1
+    assert any("config/segregation.json does not exist" in n for n in p.notes)
+
+
+# ---- R-PROP-04: the harnesses created from a proposal ----
+def test_the_created_harnesses_hold_their_ends_and_pass_the_rules(plan: Path) -> None:
+    d = load_blocks(blocks_path(plan), project_types(plan / "config"))
+    p = _propose(plan, goals=("apart", "one-type", "plugs", "fewest"), max_plugs=4)
+    made = make_harnesses(d, plan, batch_rows(p.rows), project_library(plan))
+    assert [m.path.name for m in made] == [f"harness-{n}.yml" for n in range(1, 8)]
+    doc = HarnessDoc.load(plan / "harness-4.yml")
+    assert doc.meta.harness.kind == "Flatsat" and doc.meta.harness.implements == ("IF-6", "IF-7")
+    ends = sorted((m.mates_device, m.mates_connector) for m in doc.meta.connectors.values())
+    assert ends == [("ADCS", "J2"), ("OBC", "J2"), ("PCDU", "J5"), ("PCDU", "J6")]
+    raw = yaml.safe_load((plan / "harness-4.yml").read_text(encoding="utf-8"))
+    assert set(raw) == {"connectors"}  # pure WireViz, no wire (rule 1, rule 3)
+    result = verify(d, load_views(plan))
+    codes = {f.code for f in result.findings}
+    assert not codes & {"box-connector-shared", "redundant-shared", "claimed-twice"}
+    # proposed again: everything is built now
+    again = _propose(plan, goals=("fewest",))
+    assert again.rows == () and len(again.built) == 10
+
+
+def test_an_end_to_fill_in_beside_box_connectors_of_the_same_device(plan: Path) -> None:
+    """IF-1 on PCDU J2, IF-2 at the PCDU as a connector to fill in: the one harness has both."""
+    d = load_blocks(blocks_path(plan), project_types(plan / "config"))
+    ports = {("IF-1", "PCDU"): "J2", ("IF-2", "PCDU"): FILL_IN}
+    p = _propose(plan, goals=(), ports=ports, together=(("IF-1", "IF-2"),))
+    row = next(r for r in p.rows if "IF-1" in r.links)
+    assert row.plugs == ("PCDU J2", "OBC J1", "TRX J1", "PCDU (to fill in)")
+    make_harnesses(d, plan, batch_rows([row]), project_library(plan))
+    doc = HarnessDoc.load(plan / f"{row.name}.yml")
+    pcdu = sorted(c for c, m in doc.meta.connectors.items() if m.mates_device == "PCDU")
+    assert pcdu == ["PCDU", "PCDU_J2"]
+    assert doc.meta.connectors["PCDU"].interface == "28 V power TRX"
+
+
+# ---- R-PROP-05: the command line ----
+def _ports_args() -> list[str]:
+    return [
+        a
+        for (link, block), conn in PCDU_PORTS.items()
+        for a in ("--port", f"{link}:{block}={conn}")
+    ]
+
+
+def test_cli_propose_prints_writes_nothing_and_creates(
+    plan: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["blocks", "propose", str(plan), "--goals", "apart,one-type,plugs,fewest"]
+    args += ["--max-plugs", "4", "--model", "Flatsat", *_ports_args()]
+    assert main(args) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("Power and signals apart first, then one link type per harness")
+    assert "harness-1  Flatsat  IF-1, IF-2" in out
+    assert "    plugs (3): PCDU J2, OBC J1, TRX J1" in out
+    assert "Score: 7 harnesses; Power and signals apart: met" in out
+    assert not list(plan.glob("*.yml"))  # nothing written without --create
+    assert main([*args, "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert [h["links"] for h in data["harnesses"]][0] == ["IF-1", "IF-2"]
+    assert data["goals"] == ["apart", "one-type", "plugs", "fewest"]
+    assert main([*args, "--create"]) == 0
+    out = capsys.readouterr().out
+    assert "wrote" in out and (plan / "harness-7.yml").is_file()
+    assert main(args) == 0
+    assert "Built already: IF-1 PCDU - OBC (28 V power OBC) (Flatsat: harness-1)" in (
+        capsys.readouterr().out
+    )
+
+
+def test_cli_propose_asks_for_box_connectors(
+    plan: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["blocks", "propose", str(plan), "--model", "Flatsat"]) == 0
+    out = capsys.readouterr().out
+    assert "To choose (--port LINK:BLOCK=CONNECTOR" in out
+    assert "IF-6 OBC - PCDU (CAN bus): PCDU has 2 connectors named for it (J5, J6)" in out
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--goals", "fastest"],
+        ["--goals", "plugs"],  # no --max-plugs
+        ["--max-plugs", "0"],
+        ["--port", "IF-1PCDU=J2"],
+        ["--together", "IF-1"],
+        ["--alone", "IF-99"],
+        ["--model", "XX"],
+        ["--kind", "IF-11"],
+    ],
+)
+def test_cli_propose_refuses_a_wrong_option(plan: Path, extra: list[str]) -> None:
+    assert main(["blocks", "propose", str(plan), *extra]) == 2
+    assert not list(plan.glob("*.yml"))
+
+
+def test_every_goal_has_words_and_a_tip() -> None:
+    from hds.proposal import GOAL_NAMES, GOAL_TIPS
+
+    assert set(GOAL_NAMES) == set(GOAL_TIPS) == set(GOALS)
+
+
+# ---- R-PROP-06: speed ----
+def test_a_dense_diagram_of_150_links_is_proposed_quickly(tmp_path: Path) -> None:
+    """150 links between 40 blocks (a hub with many links): every goal and its costs in well
+    under the time a person notices; the window runs it in a worker besides."""
+    lines = ["format: 1", "title: dense", "subsystems:"]
+    lines += [f"  S{i}: {{}}" for i in range(6)]
+    lines += ["blocks:"]
+    lines += [f"  U{b}: {{type: flight, models: [FM, EM], subsystem: S{b % 6}}}" for b in range(40)]
+    lines += ["interfaces:"]
+    for k in range(150):
+        a = 0 if k % 5 < 2 else (k * 7) % 40
+        c = (k * 13 + 1) % 40
+        c = c if c != a else (a + 1) % 40
+        t = ("power", "data", "can")[k % 3]
+        lines.append(f"- {{id: IF-{k + 1}, from: U{a}, to: U{c}, type: {t}}}")
+    folder = tmp_path / "dense"
+    folder.mkdir()
+    blocks_path(folder).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    d = load_blocks(blocks_path(folder), project_types(None))
+    start = time.perf_counter()
+    p = propose(
+        d, None, None, Settings(("fewest", "plugs", "one-type", "subsystem"), max_plugs=6), {}
+    )
+    took = time.perf_counter() - start
+    assert sum(len(r.links) for r in p.rows) == 300  # each link once per model
+    assert took < 10.0, took  # about 0.6 s on a laptop; CI runners are slower
