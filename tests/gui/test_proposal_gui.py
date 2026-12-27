@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QComboBox
+from PySide6.QtWidgets import QApplication, QComboBox, QWidget
 
 from hds.gui.a11y import unnamed
 from hds.gui.block_editor import BlockEditor
@@ -56,6 +56,25 @@ def _dialog(qtbot: object, folder: Path) -> tuple[BlockEditor, ProposeDialog]:
     return blocks, dialog
 
 
+def _item(dialog: ProposeDialog, goal: str):  # type: ignore[no-untyped-def]
+    for n in range(dialog.goals.count()):
+        item = dialog.goals.item(n)
+        if item.data(Qt.ItemDataRole.UserRole) == goal:
+            return item
+    raise AssertionError(goal)
+
+
+def _tab_after(dialog: ProposeDialog, widget: QWidget) -> QWidget | None:
+    """The next control Tab reaches after `widget` (its own inner parts skipped)."""
+    w = widget.nextInFocusChain()
+    while w is not widget:
+        inner = widget.isAncestorOf(w) and not isinstance(w, QComboBox)
+        if not inner and w.focusPolicy() & Qt.FocusPolicy.TabFocus and w.isVisibleTo(dialog):
+            return w
+        w = w.nextInFocusChain()
+    return None
+
+
 def _choose(qtbot: object, dialog: ProposeDialog, link: str, conn: str) -> None:
     for n in range(dialog.asks.rowCount()):
         box = dialog.asks.cellWidget(n, 2)
@@ -71,9 +90,11 @@ def test_the_window_proposes_in_a_worker_and_follows_the_goals(qtbot: object, pl
     _blocks, dialog = _dialog(qtbot, plan)
     assert not unnamed(dialog)
     p = _settled(qtbot, dialog)
-    # the start: Fewest harnesses ticked, one harness for the model
-    assert dialog.ticked_goals() == ["fewest"] and p.count == 1
-    assert dialog.ok.text() == "Create 1" and dialog.ok.isEnabled()
+    # the start: no goal ticked, as on the command line: one harness per link (PRW-11)
+    assert dialog.ticked_goals() == [] and p.count == 10
+    assert dialog.ok.text() == "Create 10" and dialog.ok.isEnabled()
+    assert dialog.focusWidget() is dialog.goals or not dialog.isVisible()
+    assert not dialog.compare.isEnabled()  # one goal or none: nothing to compare (PRW-09)
     # the box connectors HDS cannot tell are asked, with "a connector to fill in"
     assert dialog.asks_box.isVisibleTo(dialog) and dialog.asks.rowCount() == 6
     for link, conn in (("IF-1", "J2"), ("IF-2", "J2"), ("IF-3", "J3"), ("IF-4", "J3")):
@@ -82,8 +103,19 @@ def test_the_window_proposes_in_a_worker_and_follows_the_goals(qtbot: object, pl
     _choose(qtbot, dialog, "IF-7", "J6")
     assert not any(a.open for a in _settled(qtbot, dialog).asks)
     assert dialog.asks.rowCount() == 6  # an answered question stays, to be changed
-    # the goals of the flatsat in their order, and the most plugs
+    # a goal ticked goes below the goals ticked before it, with its rank (PRW-07)
     dialog.max_plugs.setValue(4)
+    for goal in ("apart", "plugs", "fewest"):
+        _item(dialog, goal).setCheckState(Qt.CheckState.Checked)
+        _settled(qtbot, dialog)
+    assert dialog.ticked_goals() == ["apart", "plugs", "fewest"]
+    assert _item(dialog, "apart").text() == "1. Power and signals apart"
+    assert _item(dialog, "fewest").text() == "3. Fewest harnesses"
+    assert _item(dialog, "one-type").text() == "One link type per harness"
+    assert dialog.compare.isEnabled()
+    _item(dialog, "plugs").setCheckState(Qt.CheckState.Unchecked)
+    assert dialog.ticked_goals() == ["apart", "fewest"]
+    # the goals of the flatsat in their order, and the most plugs
     dialog.set_goals(("fewest", "apart", "one-type", "plugs"))
     _settled(qtbot, dialog)
     assert "meeting it costs" in dialog.score.text()
@@ -180,3 +212,85 @@ def test_propose_harnesses_writes_the_ticked_rows(window: MainWindow, plan: Path
     assert blocks.harnesses_of("IF-5") == ["harness-1.yml"]
     # nothing ticked: nothing written
     assert blocks.propose_harnesses(rows=[]) == []
+
+
+# ---- the first-time walk (audit PRW, roadmap R222) ----
+def test_enter_creates_nothing_and_keys_move_the_goals(qtbot: object, plan: Path) -> None:
+    """PRW-04: Create is no default button; PRW-08: Ctrl+Up/Down move a goal, and the box
+    connector combos follow their table in the Tab order."""
+    from PySide6.QtTest import QTest
+
+    _blocks, dialog = _dialog(qtbot, plan)
+    dialog.show()
+    qtbot.waitExposed(dialog)  # type: ignore[attr-defined]
+    _settled(qtbot, dialog)
+    assert not dialog.ok.isDefault() and not dialog.ok.autoDefault()
+    for widget in (dialog.model_box, dialog.goals):
+        widget.setFocus()
+        QTest.keyClick(widget, Qt.Key.Key_Return)
+    assert dialog.isVisible() and dialog.result() != dialog.DialogCode.Accepted
+    assert not list(plan.glob("*.yml"))
+    dialog.set_goals(("apart", "fewest"))
+    _settled(qtbot, dialog)
+    dialog.goals.setCurrentRow(0)
+    QTest.keyClick(dialog.goals, Qt.Key.Key_Down, Qt.KeyboardModifier.ControlModifier)
+    assert dialog.ticked_goals() == ["fewest", "apart"]
+    assert dialog.goals.currentItem().data(Qt.ItemDataRole.UserRole) == "apart"
+    QTest.keyClick(dialog.goals, Qt.Key.Key_Up, Qt.KeyboardModifier.AltModifier)
+    assert dialog.ticked_goals() == ["apart", "fewest"]
+    _settled(qtbot, dialog)
+    first = dialog.asks.cellWidget(0, 2)
+    assert _tab_after(dialog, dialog.asks) is first  # not after Cancel (the chain, so that it
+    # does not hang on which window the desktop makes active)
+    # a combo names what each connector is for (PRW-05)
+    assert isinstance(first, QComboBox) and first.itemText(1).startswith("J2: 28 V power out A")
+
+
+def test_the_kind_of_a_bench_harness_is_chosen_in_its_row(qtbot: object, plan: Path) -> None:
+    """PRW-02: the Kind cell of a harness to test equipment is a combo."""
+    _blocks, dialog = _dialog(qtbot, plan)
+    dialog.model_box.setCurrentIndex(0)  # every model not built yet
+    p = _settled(qtbot, dialog)
+    n = next(k for k, r in enumerate(p.rows) if r.links == ("IF-11",))
+    assert p.rows[n].kind == "Bench"
+    box = dialog.table.cellWidget(n, dialog.COL_KIND)
+    assert isinstance(box, QComboBox) and box.currentData() == "Bench"
+    assert box.accessibleName() == f"Kind of {p.rows[n].name}"
+    assert dialog.table.cellWidget(0, dialog.COL_KIND) is None  # a Flatsat row: its model
+    box.setCurrentIndex(box.findData("Flatsat"))
+    p = _settled(qtbot, dialog)
+    assert next(r for r in p.rows if "IF-11" in r.links).kind == "Flatsat"
+
+
+def test_create_asks_while_box_connectors_are_open(qtbot: object, plan: Path) -> None:
+    """PRW-03: the plug counts are not final while connectors are to choose: ask once."""
+    _blocks, dialog = _dialog(qtbot, plan)
+    _settled(qtbot, dialog)
+    asked: list[str] = []
+
+    def no(text: str) -> bool:
+        asked.append(text)
+        return False
+
+    dialog.confirm = no  # type: ignore[method-assign]
+    dialog.accept()
+    assert dialog.result() != dialog.DialogCode.Accepted
+    assert asked and asked[0].startswith("6 box connectors are still to choose")
+    dialog.confirm = lambda _t: True  # type: ignore[method-assign]
+    dialog.accept()
+    assert dialog.result() == dialog.DialogCode.Accepted
+
+
+def test_compare_names_your_order(qtbot: object) -> None:
+    """PRW-12: the first column is the order of the window, with no Use button."""
+    from hds.gui.proposal_dialog import CompareDialog
+    from hds.proposal import Settings
+
+    def made(goals: tuple[str, ...]) -> Proposal:
+        return Proposal(Settings(goals), (), (), (), (), ())
+
+    dialog = CompareDialog([made(("fewest", "apart")), made(("apart", "fewest"))])
+    qtbot.addWidget(dialog)  # type: ignore[attr-defined]
+    assert dialog.table.horizontalHeaderItem(0).text() == "Your order"
+    assert dialog.findChild(QWidget, "propose_compare_use_1") is None
+    assert dialog.findChild(QWidget, "propose_compare_use_2") is not None

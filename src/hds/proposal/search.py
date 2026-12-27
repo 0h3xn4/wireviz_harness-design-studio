@@ -187,16 +187,17 @@ class Scorer:
 
 def plug_count(part: Sequence[Link]) -> int:
     """The plugs of a harness of the links `part`: its box connectors, and one connector to
-    fill in per block where an end has none (New harness… makes one such connector per block)."""
+    fill in per link and block where an end has none (the worst case, so that a limit met now
+    stays met once the connectors are chosen; Create writes one such connector each, PRW-03)."""
     known: set[tuple[str, str]] = set()
-    open_blocks: set[str] = set()
+    open_ends: set[tuple[str, str]] = set()
     for x in part:
         for e in x.ends:
             if e.plug is not None:
                 known.add(e.plug)
             else:
-                open_blocks.add(e.block)
-    return len(known) + len(open_blocks)
+                open_ends.add((e.block, x.id))
+    return len(known) + len(open_ends)
 
 
 def crosses(part: Sequence[Link]) -> bool:

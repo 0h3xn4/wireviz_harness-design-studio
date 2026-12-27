@@ -55,8 +55,8 @@ class EndChoice:
     # connectors that share the interface name with another one (redundant, daisy chain): not
     # ticked, the person chooses (HF2-23)
     choose: tuple[str, ...] = ()
-    # the interfaces whose end at this block is a connector to fill in although other links of
-    # the harness have box connectors of the device here (Propose harnesses…, R222)
+    # the interfaces whose end at this block is a connector to fill in, one connector each,
+    # beside the box connectors of the device here (Propose harnesses…, R222)
     fill_in: tuple[str, ...] = ()
 
 
@@ -166,8 +166,15 @@ def new_harness(
             if not end.fill_in:
                 continue
         mine = [i for i in chosen if end.block in i.ends]
-        if device is not None:
-            mine = [i for i in mine if i.id in end.fill_in]
+        if end.fill_in:  # one connector to fill in for each of these links (Propose harnesses…)
+            for i in mine:
+                if i.id in end.fill_in:
+                    cid = _free(doc, end.block)
+                    doc.add_connector(cid, PLACEHOLDER_PINS)
+                    doc.meta.connectors[cid] = ConnectorMeta(
+                        mates_device=end.block, interface=i.name or None
+                    )
+            continue
         names = list(dict.fromkeys(i.name for i in mine if i.name))
         cid = _free(doc, end.block)
         doc.add_connector(cid, PLACEHOLDER_PINS)

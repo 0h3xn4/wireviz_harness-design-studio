@@ -202,7 +202,7 @@ def test_a_box_connector_is_asked_never_guessed(plan: Path) -> None:
     assert "no connector of PCDU has its name" in asked[("IF-1", "PCDU")].text()
     # until chosen, the end is a connector to fill in, and the row says what to choose
     row = p.rows[0]
-    assert "PCDU (to fill in)" in row.plugs
+    assert "PCDU (to fill in, IF-1)" in row.plugs and "PCDU (to fill in, IF-2)" in row.plugs
     assert any(n.startswith("choose the PCDU connector of IF-1") for n in row.problems)
     # chosen: no longer open, and the answer is kept
     p2 = _propose(plan, goals=("fewest",), ports={("IF-6", "PCDU"): "J5"})
@@ -294,7 +294,13 @@ def test_apart_without_a_reviewed_segregation_file_is_not_checked(plan: Path) ->
     (plan / "config" / "segregation.json").unlink()
     p = _propose(plan, goals=("apart", "fewest"))
     assert p.count == 1
-    assert any("config/segregation.json does not exist" in n for n in p.notes)
+    apart = next(r for r in p.results if r.goal == "apart")
+    # neither met nor not met: the score says so, and the JSON value is null (PRW-01)
+    assert not apart.met and apart.unchecked and apart.cost == ""
+    assert apart.text.startswith("Power and signals apart: not checked (")
+    assert "config/segregation.json does not exist" in apart.text
+    assert apart.to_dict()["value"] is None
+    assert "Power and signals apart: met" not in p.summary()
 
 
 # ---- R-PROP-04: the harnesses created from a proposal ----
@@ -323,12 +329,106 @@ def test_an_end_to_fill_in_beside_box_connectors_of_the_same_device(plan: Path) 
     ports = {("IF-1", "PCDU"): "J2", ("IF-2", "PCDU"): FILL_IN}
     p = _propose(plan, goals=(), ports=ports, together=(("IF-1", "IF-2"),))
     row = next(r for r in p.rows if "IF-1" in r.links)
-    assert row.plugs == ("PCDU J2", "OBC J1", "TRX J1", "PCDU (to fill in)")
+    assert row.plugs == ("PCDU J2", "OBC J1", "TRX J1", "PCDU (to fill in, IF-2)")
     make_harnesses(d, plan, batch_rows([row]), project_library(plan))
     doc = HarnessDoc.load(plan / f"{row.name}.yml")
     pcdu = sorted(c for c, m in doc.meta.connectors.items() if m.mates_device == "PCDU")
     assert pcdu == ["PCDU", "PCDU_J2"]
     assert doc.meta.connectors["PCDU"].interface == "28 V power TRX"
+
+
+# ---- R-PROP-08: the first-time walk (audit PRW, roadmap R222) ----
+def test_links_to_test_equipment_take_the_bench_kind_of_the_project(plan: Path) -> None:
+    """PRW-02: never the shipped kind FM by default; the project's own kind for bench cables."""
+    p = _propose(plan, goals=("fewest",), model=None)
+    bench = [r for r in p.rows if r.free_kind]
+    assert bench and {r.kind for r in bench} == {"Bench"}
+    assert {i for r in bench for i in r.links} == {f"IF-{n}" for n in range(11, 17)}
+    assert not any(r.free_kind for r in p.rows if r.kind == "Flatsat")
+
+
+def _bare(tmp_path: Path) -> Path:
+    folder = tmp_path / "bare"
+    folder.mkdir()
+    blocks_path(folder).write_text(
+        "format: 1\ntitle: t\nblocks:\n"
+        "  PSU: {type: flight, models: [EM]}\n"
+        "  CPU: {type: flight, models: [EM]}\n"
+        "  TESTER: {type: egse}\n"
+        "interfaces:\n"
+        "- {id: IF-1, from: PSU, to: CPU, name: CPU power, type: power}\n"
+        "- {id: IF-2, from: PSU, to: CPU, name: CPU TM, type: data}\n"
+        "- {id: IF-3, from: TESTER, to: CPU, name: debug, type: data}\n",
+        encoding="utf-8",
+    )
+    return folder
+
+
+def test_a_kind_the_project_does_not_name_is_chosen_not_guessed(tmp_path: Path) -> None:
+    folder = _bare(tmp_path)
+    d = load_blocks(blocks_path(folder), project_types(None))
+    p = propose(d, None, None, Settings(("fewest",)), {})
+    row = next(r for r in p.rows if "IF-3" in r.links)
+    assert row.kind is None and not row.tick and row.free_kind
+    assert row.links == ("IF-3",)  # never with the EM flight links
+    assert any(x.startswith("choose the kind of this harness: IF-3") for x in row.problems)
+    chosen = propose(d, None, None, Settings(("fewest",), kinds={"IF-3": "TVAC"}), {})
+    row = next(r for r in chosen.rows if "IF-3" in r.links)
+    assert row.kind == "TVAC" and row.tick
+    # no library device: a connector to fill in per link, and a note says why (PRW-13)
+    em = next(r for r in p.rows if r.kind == "EM")
+    assert em.plugs == (
+        "PSU (to fill in, IF-1)",
+        "CPU (to fill in, IF-1)",
+        "PSU (to fill in, IF-2)",
+        "CPU (to fill in, IF-2)",
+    )
+    assert any(n.startswith("CPU, PSU, TESTER name no library device") for n in p.notes)
+
+
+def test_an_end_not_known_counts_one_plug_per_link(plan: Path) -> None:
+    """PRW-03: the worst case, so that a limit met now stays met once the connectors are
+    chosen; Create writes one connector to fill in per link."""
+    p = _propose(plan, goals=("one-type", "fewest"), ports={})
+    can = next(r for r in p.rows if r.links == ("IF-6", "IF-7"))
+    assert can.plugs == ("OBC J2", "ADCS J2", "PCDU (to fill in, IF-6)", "PCDU (to fill in, IF-7)")
+    d = load_blocks(blocks_path(plan), project_types(plan / "config"))
+    make_harnesses(d, plan, batch_rows([can]), project_library(plan))
+    doc = HarnessDoc.load(plan / f"{can.name}.yml")
+    pcdu = {c: m.interface for c, m in doc.meta.connectors.items() if m.mates_device == "PCDU"}
+    assert pcdu == {"PCDU": "CAN bus", "PCDU_2": "CAN bus"}
+    assert doc.connectors["PCDU"]["pins"] == [1]
+
+
+def test_the_box_connector_choices_say_what_they_are_for(plan: Path) -> None:
+    """PRW-05: each choice says what the library names it for; a connector named for another
+    link is kept but the row says to check it."""
+    p = _propose(plan, goals=(), ports={})
+    ask = next(a for a in p.asks if a.link == "IF-1")
+    assert ask.choice_text("J2") == "J2: 28 V power out A"
+    assert ask.choice_text("J4") == "J4: 28 V power camera (named for IF-5)"
+    wrong = _propose(plan, goals=(), ports={("IF-1", "PCDU"): "J4"})
+    row = next(r for r in wrong.rows if "IF-1" in r.links)
+    assert "PCDU J4 of IF-1 is named for IF-5 in the library: check the choice" in row.problems
+
+
+def test_apart_with_box_connectors_to_choose_is_met_only_as_far_as_known(plan: Path) -> None:
+    p = _propose(plan, goals=("apart", "fewest"), ports={})
+    apart = next(r for r in p.results if r.goal == "apart")
+    assert apart.text.startswith("Power and signals apart: met as far as known (")
+    assert "a box connector to choose or to fill in" in apart.text
+
+
+def test_nothing_to_propose_says_so_and_judges_no_goal() -> None:
+    p = _propose(FLATSAT, goals=("apart", "fewest"), model=None)
+    assert p.summary() == "Nothing to propose: every link is built (16, see Built already)."
+    assert "met" not in p.text().split("Score:", 1)[1]
+    assert "To choose" not in p.text()
+
+
+def test_the_most_plugs_without_its_goal_says_it_is_not_used(plan: Path) -> None:
+    p = _propose(plan, goals=("fewest",), max_plugs=4)
+    assert "The most plugs (4) is not used: tick At most N plugs per harness." in p.notes
 
 
 # ---- R-PROP-05: the command line ----
@@ -385,6 +485,13 @@ def test_cli_propose_asks_for_box_connectors(
         ["--alone", "IF-99"],
         ["--model", "XX"],
         ["--kind", "IF-11"],
+        # PRW-10: a choice that cannot be taken is refused, not dropped without a word
+        ["--port", "IF-1:PCDU=J9"],
+        ["--port", "IF-1:TRX=J1"],
+        ["--kind", "IF-11=XYZ"],
+        ["--kind", "IF-1=Bench"],
+        ["--together", "IF-1,IF-13", "--kind", "IF-13=Bench"],
+        ["--model", "EM"],
     ],
 )
 def test_cli_propose_refuses_a_wrong_option(plan: Path, extra: list[str]) -> None:

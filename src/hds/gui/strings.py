@@ -3745,9 +3745,11 @@ PROP_MODEL: Final = "For model"
 PROP_EACH: Final = "Every model not built yet"
 PROP_GOALS: Final = "Goals, the first counts most"
 PROP_GOALS_TIP: Final = (
-    "Tick the goals that matter and put them in order with Up and Down. An earlier goal wins "
-    "over all later ones; the score below says what a later goal lost."
+    "Tick the goals that matter, in the order they matter: a goal you tick goes below the "
+    "goals ticked before it. Up and Down (or Ctrl+Up and Ctrl+Down) change the order. An "
+    "earlier goal wins over all later ones; the score below says what a later goal lost."
 )
+PROP_GOAL_NOT_CHECKED: Final = "{goal} (not checked)"
 PROP_UP: Final = "Up"
 PROP_DOWN: Final = "Down"
 PROP_UP_NAME: Final = "Move the goal up"
@@ -3760,17 +3762,21 @@ PROP_MAX_PLUGS_TIP: Final = (
 )
 PROP_SAME: Final = "Same harnesses for every model"
 PROP_SAME_TIP: Final = (
-    "Group the FM, EM and QM links alike, so that every model has the same harness tree"
+    "Group the links of every model of the project the same way, so that the harnesses of "
+    "the models match"
 )
 PROP_ASKS: Final = "Box connectors to choose"
 PROP_ASKS_NOTE: Final = (
-    "HDS cannot tell these box connectors: no connector of the device has the name of the link, "
-    "or several have it. Choose one; until then the end is a connector to fill in."
+    "HDS cannot tell these box connectors: no connector of the library device has the name of "
+    "the link, or several have it. Each choice shows what the library says the connector is "
+    "for. Until you choose, the end is a connector to fill in and counts as one more plug."
 )
 PROP_ASK_COLUMNS: Final = ("Link", "Block", "Box connector")
 PROP_ASK_CHOOSE: Final = "(choose)"
 PROP_ASK_FILL_IN: Final = "a connector to fill in"
 PROP_COLUMNS: Final = ("Harness", "Kind", "Links", "Plugs", "Why and notes")
+PROP_KIND_CHOOSE: Final = "(choose)"
+PROP_KIND_NAME: Final = "Kind of {name}"
 PROP_TABLE: Final = "Proposed harnesses"
 PROP_CHANGE: Final = "Change…"
 PROP_CHANGE_TIP: Final = (
@@ -3789,8 +3795,18 @@ PROP_COMPARE_TIP: Final = (
 )
 PROP_COMPARE_TITLE: Final = "Compare goal orders"
 PROP_COMPARE_USE: Final = "Use order {n}"
+PROP_COMPARE_YOURS: Final = "Your order"
 PROP_COMPARE_ROWS: Final = ("Goals", "Harnesses")
 PROP_COMPARE_ONE: Final = "Tick two goals or more to compare their orders."
+PROP_CONFIRM_TITLE: Final = "Create harnesses"
+PROP_CONFIRM_OPEN: Final = (
+    "{n} box connectors are still to choose: those ends are written as connectors to fill in, "
+    "one per link. Create {count} harness files in {folder} anyway?"
+)
+PROP_CONFIRM_OPEN_ONE: Final = (
+    "1 box connector is still to choose: that end is written as a connector to fill in. "
+    "Create {count} harness files in {folder} anyway?"
+)
 PROP_CREATE: Final = "Create {n}"
 PROP_WORKING: Final = "Working out the proposal…"
 PROP_NONE: Final = "No link to propose: every link is built for this model, or none needs it."
