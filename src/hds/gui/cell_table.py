@@ -16,7 +16,7 @@ does not see it."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from PySide6.QtCore import (
@@ -27,7 +27,7 @@ from PySide6.QtCore import (
     QSize,
     Qt,
 )
-from PySide6.QtGui import QBrush, QFontMetricsF, QGuiApplication, QKeyEvent, QKeySequence
+from PySide6.QtGui import QBrush, QFont, QFontMetricsF, QGuiApplication, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemDelegate,
     QAbstractItemView,
@@ -242,6 +242,85 @@ MANY_ROWS = 200
 TOP_TEXTS = 8  # the widest texts of a column whose cells are measured as Qt measures them
 
 
+def measured_rows(view: QTableView, count: int) -> range:
+    """The rows of which `QTableView.sizeHintForColumn` measures the cells of a table of
+    `count` rows with no hidden row, up to the `resizeContentsPrecision` of its header (1,000
+    rows): from the top row in view down to the last row in view (of a hidden table: to the
+    last row), then one row below and one above in turn while there are rows on both sides."""
+    header = view.verticalHeader()
+    limit = view.horizontalHeader().resizeContentsPrecision()
+    top = max(0, header.visualIndexAt(0))
+    bottom = header.visualIndexAt(view.viewport().height())
+    last = count - 1
+    if not view.isVisible() or bottom == -1:
+        bottom = last
+    if limit > 0:
+        bottom = min(bottom, top + limit - 1)
+    done = bottom - top + 1
+    while done != limit and (top > 0 or bottom < last):
+        if (done % 2 and top > 0) or bottom == last:
+            top -= 1
+        else:
+            bottom += 1
+        done += 1
+    return range(top, bottom + 1)
+
+
+def widest_hint(
+    view: QTableView,
+    column: int,
+    rows: Iterable[int],
+    text: Callable[[int, int], str],
+    font: Callable[[int], QFont] | None = None,
+    spans: Mapping[int, int] | None = None,
+) -> int:
+    """`QTableView.sizeHintForColumn(column)` over `rows` (`measured_rows`), with the delegate
+    asked for the cells of the `TOP_TEXTS` widest texts only (`text(row, column)` in the font
+    `font(row)`, else the font of the view): the other cells are narrower. `spans`: row -> the
+    width of a span that starts at column 0 of that row; as Qt, such a cell asks for its width
+    less the widths of the columns after column 0 that it covers (LAG2-03, LAG2-06)."""
+    view.ensurePolished()  # as Qt: the font of the style
+    plain = view.font()
+    widths: dict[tuple[str, str], float] = {}  # (font, text) -> its width: texts repeat
+    metrics: dict[str, QFontMetricsF] = {}
+
+    def advance(row: int) -> float:
+        f = plain if font is None else font(row)
+        words = text(row, column)
+        key = (f.key(), words)
+        width = widths.get(key)
+        if width is None:
+            m = metrics.get(key[0])
+            if m is None:
+                m = metrics[key[0]] = QFontMetricsF(f)
+            width = widths[key] = m.horizontalAdvance(words)
+        return width
+
+    spanning = spans if spans is not None and column == 0 else {}
+    plain_rows = [r for r in rows if r not in spanning]
+    option = QStyleOptionViewItem()
+    view.initViewItemOption(option)
+    model = view.model()
+
+    def asked(row: int) -> int:
+        index = model.index(row, column)
+        return int(view.itemDelegateForIndex(index).sizeHint(option, index).width())
+
+    hint = 0
+    for row in sorted(plain_rows, key=advance, reverse=True)[:TOP_TEXTS]:
+        hint = max(hint, asked(row))
+    by_width: dict[int, list[int]] = {}
+    for row in rows:
+        if row in spanning:
+            by_width.setdefault(spanning[row], []).append(row)
+    for width, span_rows in by_width.items():
+        # Qt takes the widths of columns 1 to `width` (one past the span: 0 past the end)
+        covered = sum(view.columnWidth(c) for c in range(1, width + 1) if c < model.columnCount())
+        for row in sorted(span_rows, key=advance, reverse=True)[:TOP_TEXTS]:
+            hint = max(hint, asked(row) - covered)
+    return hint + 1 if view.showGrid() else hint
+
+
 class CellTable(QTableView):
     """A view of a `CellModel`: Ctrl+V pastes a block at the current cell. With `fit_rows`, the
     size it asks for is the width of all its columns and the height of up to `fit_rows` rows
@@ -294,9 +373,9 @@ class CellTable(QTableView):
 
     def sizeHintForColumn(self, column: int) -> int:
         """As Qt's, but in a table of `MANY_ROWS` or more only the cells of the `TOP_TEXTS`
-        widest texts (by the font) of the rows that Qt measures (`_measured_rows`) are measured
-        as Qt measures a cell, and the width is kept until the rows change. The width is the
-        same as Qt's."""
+        widest texts (by the font) of the rows that Qt measures (`measured_rows`) are measured
+        as Qt measures a cell (`widest_hint`), and the width is kept until the rows change. The
+        width is the same as Qt's."""
         model = self.cells
         count = model.rowCount()
         if (
@@ -305,45 +384,12 @@ class CellTable(QTableView):
             or self.horizontalHeader().resizeContentsPrecision() == 0
         ):
             return int(super().sizeHintForColumn(column))
-        rows = self._measured_rows(count)
+        rows = measured_rows(self, count)
         key = (column, rows.start, rows.stop, len(rows))
         kept = self._widths.get(key)
-        if kept is not None:
-            return kept
-        advance = QFontMetricsF(self.font()).horizontalAdvance
-        widest = sorted(rows, key=lambda r: advance(model.shown(r, column)), reverse=True)
-        option = QStyleOptionViewItem()
-        self.initViewItemOption(option)
-        hint = 0
-        for row in widest[:TOP_TEXTS]:
-            index = model.index(row, column)
-            hint = max(hint, self.itemDelegateForIndex(index).sizeHint(option, index).width())
-        width = hint + 1 if self.showGrid() else hint
-        self._widths[key] = width
-        return width
-
-    def _measured_rows(self, count: int) -> range:
-        """The rows of which `QTableView.sizeHintForColumn` measures the cells (no row of a
-        cell table is hidden), up to the `resizeContentsPrecision` of the header (1,000 rows):
-        from the top row in view down to the last row in view (of a hidden table: to the last
-        row), then one row below and one above in turn while there are rows on both sides."""
-        header = self.verticalHeader()
-        limit = self.horizontalHeader().resizeContentsPrecision()
-        top = max(0, header.visualIndexAt(0))
-        bottom = header.visualIndexAt(self.viewport().height())
-        last = count - 1
-        if not self.isVisible() or bottom == -1:
-            bottom = last
-        if limit > 0:
-            bottom = min(bottom, top + limit - 1)
-        done = bottom - top + 1
-        while done != limit and (top > 0 or bottom < last):
-            if (done % 2 and top > 0) or bottom == last:
-                top -= 1
-            else:
-                bottom += 1
-            done += 1
-        return range(top, bottom + 1)
+        if kept is None:
+            kept = self._widths[key] = widest_hint(self, column, rows, model.shown)
+        return kept
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):

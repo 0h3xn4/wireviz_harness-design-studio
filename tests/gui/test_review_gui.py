@@ -173,6 +173,7 @@ def test_the_pin_matrix_of_2000_wires_is_fast(window: MainWindow, tmp_path: Path
     start = time.perf_counter()
     window.store.apply("signal", lambda d: d.set_signal(next(iter(d.connectors)), "1", "EX_S"))
     QApplication.processEvents()
+    tab.wait()  # read in the worker (LAG2-06)
     seconds = time.perf_counter() - start
     print(f"Edit and Pin matrix of 2,000 wires: {seconds:.2f} s")
     assert sum(r.wire is not None for r in tab.model.matrix.rows) == 2000

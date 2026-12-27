@@ -2779,6 +2779,10 @@ PIN_MATRIX_TEXT: Final = (
     "the columns of that far connector. Read only; double-click a wire to show it on the canvas."
 )
 PIN_MATRIX_EMPTY: Final = "The harness has no wire yet."
+PIN_MATRIX_READING: Final = "Reading the harness…"
+PIN_MATRIX_READING_OLD: Final = (
+    "Reading the harness… The rows below show it as it was before the last change."
+)
 PIN_MATRIX_PROBLEM: Final = "The Pin matrix shows the last good state. The harness: {error}"
 NOTES_COLUMN: Final = "Notes"
 CONNECTOR_NOTES: Final = "Notes"
