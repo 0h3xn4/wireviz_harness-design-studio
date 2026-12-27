@@ -740,6 +740,15 @@ class FacePanel(QWidget):
         self.refresh()
         self.side_box.currentIndexChanged.connect(self._side_chosen)
 
+    def rename(self, cid: str) -> None:
+        """Show the connector under its new name `cid`, as a new panel of it does (the
+        Inspector keeps its fields when the connector is renamed, LAG3-03)."""
+        self.cid = cid
+        self.picture.setAccessibleName(S.FACE_NAME.format(cid=cid))
+        self.picture.current = None
+        self._unknown_side = "pin_face"
+        self.refresh()
+
     def layout_of(self) -> RowLayout | None:
         doc = self.store.doc
         if self.cid not in doc.connectors:

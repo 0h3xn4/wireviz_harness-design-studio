@@ -255,7 +255,7 @@ class CanvasSync(CanvasBase):
         `rebuild` does. Returns the connectors whose block is new, and those whose block is new
         or moved."""
         labels = self.labels(doc, wired)
-        self._renamed = self._rename_block(doc, pins, labels)
+        self._renamed, resized = self._rename_block(doc, pins, labels)
         stale = [
             cid
             for cid, block in self.blocks.items()
@@ -286,7 +286,7 @@ class CanvasSync(CanvasBase):
             # made by an import): the three columns of Arrange, not one row in which the wires
             # run over other blocks (R104 TPL-20)
             self._auto = self.arranged()
-        moved = set(made)
+        moved = made | resized  # a block of another width: its wires are routed again
         right = -GAP  # the right edge of the blocks placed so far
         placed = False
         self._placing = True
@@ -312,22 +312,26 @@ class CanvasSync(CanvasBase):
 
     def _rename_block(
         self, doc: HarnessDoc, pins: dict[str, list[str]], labels: dict[str, str]
-    ) -> dict[str, str]:
+    ) -> tuple[dict[str, str], set[str]]:
         """After a rename of one connector, keep its block and show the new name on it
         (`BlockItem.rename`) when the block shows the same otherwise. Returns old -> new name of
-        the block kept, else nothing."""
+        the block kept (else nothing), and the new name when the block got another width (its
+        wires are routed again, as for a new block)."""
         gone = [cid for cid in self.blocks if cid not in pins]
         fresh = [cid for cid in doc.connectors if cid not in self.blocks]
         if len(gone) != 1 or len(fresh) != 1:
-            return {}
+            return {}, set()
         old, new = gone[0], fresh[0]
         block = self.blocks[old]
-        if block.key != block_key(doc, new, pins[new], labels[new]) or not block.rename(new):
-            return {}
+        key = block_key(doc, new, pins[new], labels[new])
+        width = block.rect().width()
+        # the label may name the connector (`MPN [H:J1]`): it follows (LAG3-03)
+        if block.key[:-1] != key[:-1] or not block.rename(new, labels[new]):
+            return {}, set()
         self.blocks = {new if cid == old else cid: b for cid, b in self.blocks.items()}
-        if old in self._extents:  # the block covers the same area: no tag moves for it
+        if old in self._extents:  # the same area: no tag moves for it (else `_note_block`)
             self._extents[new] = self._extents.pop(old)
-        return {old: new}
+        return {old: new}, ({new} if block.rect().width() != width else set())
 
     def arrange(self) -> bool:
         """View > Arrange blocks: put every block in its column (`arranged`) and save the places

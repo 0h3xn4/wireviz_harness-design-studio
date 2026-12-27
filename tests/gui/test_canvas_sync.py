@@ -25,6 +25,7 @@ from PySide6.QtWidgets import QApplication
 
 from hds.adapter import view_of
 from hds.clipboard import copy_items, paste_items
+from hds.config import LABEL_DEFAULT
 from hds.gui import metadata
 from hds.gui.commands import (
     FULL_COLLECTION_AFTER,
@@ -36,7 +37,7 @@ from hds.gui.commands import (
     wire_id,
 )
 from hds.gui.harness_canvas import HarnessCanvas
-from hds.gui.harness_canvas_items import BlockItem, PinField, WireItem
+from hds.gui.harness_canvas_items import BlockItem, LabelRule, PinField, WireItem
 from hds.gui.inspector_fields import set_harness_meta
 from hds.gui.lookup import filter_options
 from hds.gui.pin_matrix_tab import PinMatrixTab
@@ -450,9 +451,48 @@ def test_a_rename_keeps_the_block_and_routes_no_wire(
     assert routed == []
     assert canvas_state(quick) == canvas_state(full)
     store.apply("n", lambda d: d.rename_connector("J8", "J8_" + "X" * 40))  # a wider title
-    assert quick.block("J8_" + "X" * 40) is not block
+    assert quick.block("J8_" + "X" * 40) is block  # wider: its wires are routed (LAG3-03)
     assert routed != []
     assert canvas_state(quick) == canvas_state(full)
+
+
+@pytest.mark.parametrize("cid", ["J1", "J2"])  # J1 placed by the canvas, J2 by hand
+def test_a_rename_keeps_the_block_when_its_label_names_it(
+    store: DocStore,
+    pair: tuple[HarnessCanvas, HarnessCanvas, WiresTable],
+    monkeypatch: pytest.MonkeyPatch,
+    cid: str,
+) -> None:
+    """LAG3-03: the label of a block names its connector when the connector mates no device
+    connector (`EX-1 [harness:J1]`), so each rename made the block of a connector of 1,244 pins
+    again (0.1-0.3 s). The block stays, also when the new name or label makes it wider or
+    narrower: the right dots move, the wires of the block alone are routed again, and the canvas
+    is the one of a full build."""
+    quick, full, _ = pair
+    store.apply("mpn", lambda d: d.set_connector(cid, mpn="EX-CIRC-6 (EXAMPLE)"))
+    for view in (quick, full):
+        view.set_label_rule(LabelRule(LABEL_DEFAULT, {}, ()))
+    block = quick.block(cid)
+    assert cid in block.label
+    routed: list[object] = []
+    route = quick._route
+    monkeypatch.setattr(quick, "_route", lambda key: (routed.append(key), route(key)))
+    old = cid
+    widths: list[float] = []
+    for new in (cid + "Q", cid + "_" + "W" * 30, cid + "_LONG", "K"):
+        routed.clear()
+        width = block.rect().width()
+        store.apply("n", lambda d, a=old, b=new: d.rename_connector(a, b))
+        assert quick.block(new) is block and new in block.label
+        assert canvas_state(quick) == canvas_state(full), new
+        if block.rect().width() == width:
+            assert routed == []
+        else:  # only the wires of the block
+            widths.append(block.rect().width())
+            assert routed
+            assert all(any(e is not None and e[0] == new for e in quick._ends[k]) for k in routed)
+        old = new
+    assert len(widths) >= 2  # wider and narrower
 
 
 def test_store_keeps_snapshots_that_give_back_the_document(store: DocStore) -> None:
