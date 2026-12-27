@@ -181,6 +181,9 @@ def test_the_linux_plan_holds_each_ubuntu_source_package_once_and_qtwayland(
         ("libpyside6.abi3.so.6.12", ""),
         ("Qt/lib/libQt6Quick.so.6", None),
         ("plugins/sqldrivers/qsqlite.dll", None),
+        ("Qt/translations/qtbase_de.qm", "qttranslations"),  # Linux; tools/freeze.py drops them
+        ("translations/qt_fr.qm", "qttranslations"),  # Windows
+        ("Qt/other/x.qm", None),
     ],
 )
 def test_each_qt_file_has_its_module(rel: str, module: str | None) -> None:

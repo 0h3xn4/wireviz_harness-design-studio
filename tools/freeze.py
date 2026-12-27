@@ -122,6 +122,13 @@ LINUX_DROPPED = re.compile(rf"^({LINUX_CXX_RUNTIME}|{LINUX_GTK})\.so")
 # Qt plug-ins that would load a second toolkit (GTK) from the bundle next to the one of the
 # computer; Qt uses its own dialogs (or the desktop portal) without them
 QT_PLUGIN_EXCLUDES = ("platformthemes/libqgtk3",)
+# Qt data files that PySide6's PyInstaller hook collects but that hds never uses: the translations
+# of Qt's own texts (qttranslations, *.qm). Qt reads them only through a QTranslator, and hds
+# installs none (its texts are English). Left out, so the source archives need no qttranslations.
+QT_DATA_EXCLUDES = ("PySide6/Qt/translations/", "PySide6/translations/")  # Linux, Windows
+# The top-level Python modules of the frozen program, one per line, written by the spec beside
+# itself; check_python_closure() maps them to their distributions.
+PYTHON_MODULES = "python-modules.txt"
 
 # ---- no network-capable native files (REQ-OFFLINE-04) --------------------------------------------
 # The program works offline (rule 6). The package must not hold a native file whose purpose is the
@@ -311,7 +318,11 @@ def spec_text(windows: bool, versions: dict[str, Path] | None = None) -> str:
             "a.binaries = [b for b in a.binaries if not dropped.match(b[0].split('/')[-1])]\n"
         )
         + "a.datas = [d for d in a.datas\n"
-        "           if not refused.search(d[0].replace('\\\\', '/').lower())]\n"
+        "           if not refused.search(d[0].replace('\\\\', '/').lower())\n"
+        f"           and not any(x in d[0].replace('\\\\', '/') for x in {QT_DATA_EXCLUDES!r})]\n"
+        "import os\n"
+        f"with open(os.path.join(SPECPATH, {PYTHON_MODULES!r}), 'w', encoding='utf-8') as f:\n"
+        "    f.write('\\n'.join(sorted({n.split('.')[0] for n, *_ in a.pure})) + '\\n')\n"
         "pyz = PYZ(a.pure)\n"
         f"cli = EXE(pyz, a.scripts, {UTF8_MODE!r}, exclude_binaries=True, name={APP!r}, "
         "console=True,\n"
@@ -338,6 +349,44 @@ def run_pyinstaller(work: Path, windows: bool) -> Path:
         check=True,
     )  # fmt: skip
     return work / "dist" / APP
+
+
+def python_distributions(modules: list[str]) -> dict[str, list[str]]:
+    """The installed distributions (normalised names) that the given top-level modules come from,
+    each with its modules. A module of no distribution (the standard library) is left out."""
+    from importlib import metadata
+
+    from runtime_deps import norm
+
+    owners = metadata.packages_distributions()
+    out: dict[str, list[str]] = {}
+    for module in modules:
+        for dist in owners.get(module, []):
+            out.setdefault(norm(dist), []).append(module)
+    return out
+
+
+def undeclared_distributions(modules: list[str]) -> dict[str, list[str]]:
+    """The distributions in the frozen program that the runtime closure (and so the licence
+    texts, the SBOM, SOURCES.txt and CREDITS.md) does not name."""
+    from runtime_deps import runtime_closure
+
+    known = set(runtime_closure().dists)
+    return {d: m for d, m in python_distributions(modules).items() if d not in known}
+
+
+def check_python_closure(work: Path) -> None:
+    """Stop the build when the frozen program holds a Python distribution without its licence
+    text and source entry (runtime_deps.IMPORTED_UNDECLARED names the known ones)."""
+    modules = (work / PYTHON_MODULES).read_text(encoding="utf-8").split()
+    extra = undeclared_distributions(modules)
+    if extra:
+        names = "; ".join(f"{d} ({', '.join(m)})" for d, m in sorted(extra.items()))
+        raise SystemExit(
+            f"::error::The frozen program holds Python distributions with no licence text, SBOM "
+            f"entry or SOURCES.txt line: {names}. Add each to IMPORTED_UNDECLARED in "
+            "tools/runtime_deps.py and to CREDITS.md, or keep it out of the freeze."
+        )
 
 
 # ---- Graphviz -----------------------------------------------------------------------------------
@@ -983,6 +1032,7 @@ def freeze(work: Path, windows: bool | None = None) -> Path:
     """The frozen folder in work/dist/harness-design-studio."""
     windows = sys.platform == "win32" if windows is None else windows
     app = run_pyinstaller(work, windows)
+    check_python_closure(work)
     if windows:
         bundle_graphviz_windows(app)
     else:

@@ -211,6 +211,42 @@ def test_the_package_refuses_network_capable_files(tmp_path: Path) -> None:
     ]
 
 
+def test_the_freeze_leaves_out_the_qt_translations_that_hds_never_loads() -> None:
+    """Qt reads its *.qm translations only through a QTranslator; hds installs none, so the
+    packages leave them out and the source archives need no qttranslations."""
+    fz = _tool("freeze")
+    spec = fz.spec_text(windows=False)
+    compile(spec, "spec", "exec")
+    for folder in ("PySide6/Qt/translations/", "PySide6/translations/"):  # Linux, Windows
+        assert folder in fz.QT_DATA_EXCLUDES and repr(folder) in spec
+    for path in (ROOT / "src").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        assert "QTranslator" not in text and "QLibraryInfo" not in text, path
+
+
+def test_the_freeze_stops_on_a_python_distribution_without_licence_and_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fz = _tool("freeze")
+    deps = _tool("runtime_deps")
+    spec = fz.spec_text(windows=True)
+    assert f"os.path.join(SPECPATH, {fz.PYTHON_MODULES!r})" in spec and "a.pure" in spec
+    # click imports typing_extensions without declaring it: the closure names it all the same
+    assert deps.IMPORTED_UNDECLARED["typing_extensions"][0] == "click"
+    assert "typing-extensions" in deps.runtime_closure().dists
+    owners = {"click": ["click"], "typing_extensions": ["typing_extensions"], "json": [],
+              "bs4": ["beautifulsoup4"], "numpy": ["numpy"]}  # fmt: skip
+    monkeypatch.setattr(
+        fz, "python_distributions",
+        lambda mods: {deps.norm(d): [m] for m in mods for d in owners.get(m, [])},
+    )  # fmt: skip
+    (tmp_path / fz.PYTHON_MODULES).write_text("click\njson\ntyping_extensions\n", "utf-8")
+    fz.check_python_closure(tmp_path)
+    (tmp_path / fz.PYTHON_MODULES).write_text("click\nbs4\nnumpy\n", "utf-8")
+    with pytest.raises(SystemExit, match=r"beautifulsoup4 \(bs4\); numpy \(numpy\)"):
+        fz.check_python_closure(tmp_path)
+
+
 def test_the_ssl_importers_of_the_standard_library_guard_the_import() -> None:
     """The evidence for leaving `ssl` out of the package: each module of the standard library
     that imports it does so in a `try` block, so it still loads without it."""

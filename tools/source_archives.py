@@ -198,11 +198,12 @@ class Package:
         return m.group(1)
 
     def qt_files(self) -> list[str]:
-        """The libraries and plug-ins of the Qt folder of the package (paths below PySide6/)."""
+        """The libraries, plug-ins and translations of the Qt folder of the package (paths below
+        PySide6/)."""
         out = set()
         for n in self.names:
             _head, sep, rel = n.partition("/PySide6/")
-            if sep and re.search(r"\.(dll|so(\.\d+)*)$", rel):
+            if sep and re.search(r"\.(dll|so(\.\d+)*|qm)$", rel):
                 out.add(rel.removeprefix("Qt/"))
         return sorted(out)
 
@@ -211,6 +212,8 @@ def qt_module(rel: str) -> str | None:
     """The Qt module of a file of the Qt folder of a package (its path below PySide6/, without
     Qt/): "" for a file that is no Qt module, None for an unknown file."""
     path = PurePosixPath(rel.lower())
+    if path.suffix == ".qm":  # translations of Qt's texts (tools/freeze.py leaves them out)
+        return "qttranslations" if "translations" in path.parts else None
     stem = re.sub(r"\.(dll|so(\.\d+)*)$", "", path.name).removeprefix("lib")
     if QT_NOT_MODULES.fullmatch(stem):
         return ""
