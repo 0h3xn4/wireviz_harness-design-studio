@@ -196,3 +196,35 @@ def test_a_drawing_of_an_older_state_stops(qapp: QApplication) -> None:
     jobs.finish()
     assert shown == [new]
     assert not jobs.busy()
+
+
+def test_a_window_deleted_before_its_drawing_starts_asks_for_nothing(
+    qtbot: Any, tmp_path: Path
+) -> None:
+    """The start of the worker waits for the next turn of the event loop; a window closed and
+    deleted in between (the canvas with its worker pool) drops that start: it ran on the
+    deleted pool ("Internal C++ object (QThreadPool) already deleted", a Windows runner after a
+    test with a slow canvas, PR 881)."""
+    from PySide6.QtCore import QEvent
+    from shiboken6 import isValid
+
+    folder = tmp_path / "project"
+    shutil.copytree(PROJECT, folder)
+    (folder / FILE_NAME).write_text(PLAN, encoding="utf-8")
+    win = MainWindow()
+    win.show()
+    assert win.open_file(folder / "W001.yml")
+    blocks = win.show_block_diagram()
+    assert blocks is not None
+    QApplication.processEvents()
+    canvas = blocks.canvas
+    canvas.select(["block:OBC"])
+    canvas.slow = True
+    canvas.move_selection(40, 20)
+    assert canvas._waiting is not None  # the worker starts in the next turn
+    win.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    win.close()
+    win.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert not isValid(canvas)
+    QApplication.processEvents()  # the start of the worker ran here
