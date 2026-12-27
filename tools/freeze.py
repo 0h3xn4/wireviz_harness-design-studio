@@ -885,6 +885,44 @@ def _python_licence() -> Path | None:
     return None
 
 
+QT_NOTICES = LICENCE_TEXTS / "qt"
+
+
+def qt_notice(app: Path, windows: bool, qt_version: str) -> str:
+    """The notices of the third-party code in the Qt libraries of this build
+    (packaging/licences/qt/qt-third-party-<platform>.txt, tools/qt_notices.py). Stops when the
+    text is for another Qt version, or when the ICU (Linux) or the LLVM
+    and Mesa of opengl32sw.dll (Windows) of the folder are other ones than the text names."""
+    platform = "windows" if windows else "linux"
+    path = QT_NOTICES / f"qt-third-party-{platform}.txt"
+    redo = f"type python tools/qt_notices.py --qt {qt_version}"
+    if not path.is_file():
+        raise SystemExit(f"{path.relative_to(ROOT)} is missing: {redo}")
+    text = path.read_text(encoding="utf-8")
+    if not text.startswith(f"Qt {qt_version}:"):
+        raise SystemExit(f"{path.name} is not for Qt {qt_version}: {redo}")
+    if windows:
+        for dll in app.rglob("opengl32sw.dll"):
+            data = dll.read_bytes()
+            for part, pattern in (("Mesa", rb"Mesa (\d+\.\d+\.\d+)"),
+                                  ("LLVM", rb"based on LLVM (\d+\.\d+\.\d+)")):  # fmt: skip
+                m = re.search(pattern, data)
+                if not m or not re.search(
+                    rf"^{part}, .*\(opengl32sw\.dll\) {re.escape(m.group(1).decode())}$", text, re.M
+                ):
+                    raise SystemExit(
+                        f"{dll.name}: its {part} is not the one of {path.name}: {redo}"
+                    )
+    else:
+        for lib in app.rglob("libicuuc.so.*"):
+            major = lib.name.removeprefix("libicuuc.so.").split(".")[0]
+            if not re.search(
+                rf"^ICU \(International Components for Unicode\) {major}\.", text, re.M
+            ):
+                raise SystemExit(f"{lib.name}: its ICU is not the one of {path.name}: {redo}")
+    return text
+
+
 def collect_licences(app: Path, windows: bool) -> None:
     lic = app / "LICENSES"
     lic.mkdir()
@@ -902,6 +940,11 @@ def collect_licences(app: Path, windows: bool) -> None:
     shutil.copyfile(py, lic / "Python.txt")
     subprocess.run([sys.executable, str(ROOT / "tools" / "collect_licences.py"),
                     "--dest", str(lic / "python-packages")], check=True)  # fmt: skip
+    # the third-party code inside the Qt libraries, as Qt names it for the version of this build
+    from importlib import metadata
+
+    qt_version = metadata.version("pyside6-essentials")
+    (lic / "qt-third-party.txt").write_text(qt_notice(app, windows, qt_version), encoding="utf-8")
     if windows:
         windows_licences(app, lic / "graphviz-windows")
     else:
@@ -916,6 +959,8 @@ def collect_licences(app: Path, windows: bool) -> None:
         "  offered under the LGPL-3.0-only, the GPL-2.0-only, the GPL-3.0-only or a commercial\n"
         "  licence of The Qt Company; this program uses it under the LGPL-3.0-only and holds no\n"
         "  commercial Qt licence.\n"
+        "- The third-party code inside the Qt libraries (and ICU or the LLVM of opengl32sw.dll):\n"
+        "  qt-third-party.txt, with the copyright lines and licence texts that Qt names.\n"
         "- Graphviz: EPL-1.0 (EPL-1.0.txt).\n"
         + (
             "- Graphviz for Windows and the libraries that it loads (cairo, pango, GLib, ...):\n"
