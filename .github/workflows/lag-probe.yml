@@ -3,6 +3,7 @@ name: lag-probe
 # pip installs (Qt platform "windows") for the inside timing and the release zips (the installed
 # program) for start and start with a file; py-spy --native on the pause after Enter. Never merged.
 # Second run: only the pause after Enter, with a log of the garbage collections.
+# Third run: only the paint of the Harness tab of the 1,244-wire harness, current master.
 on:
   push:
     branches: [claude/project-thread-0nksy9]
@@ -15,7 +16,7 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 150
+    timeout-minutes: 40
     env:
       QT_QPA_PLATFORM: windows
       PYTHONUTF8: "1"
@@ -38,29 +39,21 @@ jobs:
         run: |
           Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
           Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AntivirusEnabled | Format-List
-      - name: Install 6.38.0 and 6.39.0
+      - name: Install current master
         shell: pwsh
         run: |
-          foreach ($v in "39") {
-            git worktree add "C:\wt$v" "v6.$v.0"
-            python -m venv "C:\v$v"
-            & "C:\v$v\Scripts\python" -m pip install -q -e "C:\wt$v[gui]"
-          }
+          python -m venv C:\vm
+          C:\vm\Scripts\python -m pip install -q -e ".[gui]"
       - name: Projects
         shell: pwsh
-        run: C:\v39\Scripts\python .github/lag/make_projects.py C:\wt39 C:\p ex s030 m150 w2000 l400
-      - name: Pause after Enter with garbage collection log (6.39.0)
+        run: C:\vm\Scripts\python .github/lag/make_projects.py . C:\p w2000
+      - name: Paint of the Harness tab, 1,244-wire harness (master)
         shell: pwsh
         continue-on-error: true
         run: |
           New-Item -ItemType Directory C:\out -Force | Out-Null
-          foreach ($p in "l400", "m150") {
-            Remove-Item -Recurse -Force "C:\run" -ErrorAction SilentlyContinue
-            Copy-Item -Recurse "C:\p\$p" "C:\run"
-            C:\v39\Scripts\python .github/lag/pause.py C:\run "C:\out\pause-$p.json"
-            Write-Host "@@@STACKS $p"
-            Get-Content "C:\out\pause-$p.stacks.txt" -ErrorAction SilentlyContinue | Select-String -Pattern "stall above|File|Thread|=====" | ForEach-Object { $_.Line }
-          }
+          Copy-Item -Recurse "C:\p\w2000" "C:\run"
+          C:\vm\Scripts\python .github/lag/paintprobe.py C:\run C:\out\paint-w2000.json
       - name: Results
         if: always()
         shell: pwsh
