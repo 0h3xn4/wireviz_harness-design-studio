@@ -425,6 +425,10 @@ IO: dict[str, tuple[str, str]] = {
         "The text of a number field as a person types it or a cell of a list holds it",
         "The number, or why it is refused (a thousands-grouped text with its two readings)",
     ),
+    "hds.count_cache": (
+        "A harness view with its config; the cache file of the counts in the user's cache folder",
+        "The count of the values to fill in kept for that view, or none; the cache file",
+    ),
     "hds.standards": (
         "A config folder, the standards folder of the team",
         "A team standard (the config files and `standard.json`); a config folder from one",
