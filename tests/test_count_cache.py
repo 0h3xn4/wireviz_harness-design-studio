@@ -9,6 +9,7 @@ stays small. All values are EXAMPLE data."""
 from __future__ import annotations
 
 import json
+import os
 import random
 import shutil
 from pathlib import Path
@@ -212,8 +213,14 @@ def test_the_cache_holds_keys_and_counts_only_and_stays_small(
 
 def test_the_default_cache_is_in_the_users_cache_folder(monkeypatch: pytest.MonkeyPatch) -> None:
     """R-PERF-100: by default the file is in the cache folder of the user, never in a project."""
-    monkeypatch.setattr(count_cache.os, "name", "posix")
-    monkeypatch.setenv("XDG_CACHE_HOME", "/home/example/.cache")
-    assert count_cache.default_file() == Path(
-        "/home/example/.cache/harness-design-studio/to-fill-in-counts.json"
-    )
+    # the branch of the system that runs the test (changing os.name breaks pathlib on Windows)
+    if os.name == "nt":
+        monkeypatch.setenv("LOCALAPPDATA", r"C:\Users\example\AppData\Local")
+        assert count_cache.default_file() == Path(
+            r"C:\Users\example\AppData\Local\harness-design-studio\cache\to-fill-in-counts.json"
+        )
+    else:
+        monkeypatch.setenv("XDG_CACHE_HOME", "/home/example/.cache")
+        assert count_cache.default_file() == Path(
+            "/home/example/.cache/harness-design-studio/to-fill-in-counts.json"
+        )
