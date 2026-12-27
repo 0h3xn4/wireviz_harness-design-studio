@@ -8,6 +8,7 @@ a fresh drawing gives. All values are EXAMPLE data."""
 from __future__ import annotations
 
 import shutil
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -156,3 +157,32 @@ def test_a_new_theme_restyles_a_kept_drawing(system: BlockEditor) -> None:
     finally:
         theme.apply(app, start)
         QApplication.processEvents()
+
+
+def test_the_drawing_worker_lets_the_window_paint_first(
+    system: BlockEditor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-90: while the main window handles an event (its paint), the drawing of a slow
+    canvas waits between two lines or labels; it is shown once the window is free, and it is
+    the fresh drawing (LAG3-01)."""
+    from hds.gui import fill_count
+
+    canvas = system.canvas
+    canvas.slow = True
+    monkeypatch.setattr(fill_count, "BUSY_CAP_S", 60.0)
+    canvas.select(["block:Radio"], emit=True)
+    fill_count.window_waits()
+    fill_count.window_busy()
+    try:
+        canvas.move_selection(0, 40)
+        canvas._ask()  # the worker starts now (it waits for the rest of the change otherwise)
+        assert canvas.drawing_follows()
+        held = threading.Event()
+        assert not held.wait(0.3)
+        job = canvas._drawing._job
+        assert job is not None and not canvas._drawing._made  # it waits for the window
+    finally:
+        fill_count.window_free()
+    canvas.finish_drawing()
+    assert not canvas.drawing_follows()
+    assert scene_state(system) == _fresh(system)

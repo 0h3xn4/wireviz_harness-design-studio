@@ -65,6 +65,7 @@ from hds.block_outputs.base import (
     _plural,
     faint_text,
     item_key,
+    stop_point,
     text_width,
     type_picture,
 )
@@ -145,6 +146,7 @@ def _line_shapes(
     looks = [_line_style(i, status.get(i.id), types) for i, _, _ in lines]
     paths = jumped([pts for _, pts, _ in lines], [bool(look[2]) for look in looks])
     for (i, _, _), pts, (colour, width, dashes) in zip(lines, paths, looks, strict=True):
+        stop_point()  # (the window paints first, LAG3-01)
         st = status.get(i.id)
         key = item_key("interface", i.id)
         points = tuple((x + dx, y + dy) for x, y in pts)
@@ -460,6 +462,7 @@ def _block_shapes(
     """The blocks of the drawing (a partner pale, a folded subsystem as its box)."""
     shapes: list[Shape] = []
     for block in diagram.blocks:
+        stop_point()
         if block.name not in boxes:
             continue
         bx = boxes[block.name]

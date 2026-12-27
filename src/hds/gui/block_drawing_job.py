@@ -34,7 +34,7 @@ from hds.block_outputs import (
     stopped_when,
 )
 from hds.blocks import Diagram
-from hds.gui.fill_count import _window_first, window_in_use
+from hds.gui.fill_count import _window_first, after_window, window_in_use
 
 
 @dataclass(frozen=True, eq=False)
@@ -83,10 +83,14 @@ class _Job(QRunnable):
         self.relay, self.made, self.request = relay, made, request
         self.stop = threading.Event()
 
+    def _wanted_no_more(self) -> bool:
+        return after_window(self.stop.is_set)
+
     def run(self) -> None:
         start = time.perf_counter()
         try:
-            with _window_first(waits=False), stopped_when(self.stop.is_set):
+            # between two lines or labels the drawing lets the window paint first (LAG3-01)
+            with _window_first(waits=False), stopped_when(self._wanted_no_more):
                 result: object = self.request.draw()
                 window_in_use()  # the window shows it next: the readers wait until it has
         except DrawingStopped:
