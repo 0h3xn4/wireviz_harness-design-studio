@@ -1,6 +1,6 @@
 name: lag-probe
 # THROWAWAY (thread "Fix the lag in big projects", 2026-12-27): the R220 probe again, 6.38.2 against
-# the round-2 branch claude/lag-round2 on Windows, pip installs (Qt platform "windows"). Never merged.
+# master (6.38.2 + PR 868) against claude/lag-arrival on Windows, pip installs (Qt platform "windows"). Never merged.
 on:
   push:
     branches: [claude/project-thread-b40hv7]
@@ -37,12 +37,12 @@ jobs:
           Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
           Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AntivirusEnabled | Format-List
           python -c "import sys; print(sys.version)"
-      - name: Install 6.38.2 and the round-2 branch
+      - name: Install master and the arrival branch
         shell: pwsh
         run: |
-          git fetch origin claude/lag-round2
-          git worktree add "C:\wt382" v6.38.2
-          git worktree add "C:\wtr2" FETCH_HEAD
+          git fetch origin master claude/lag-arrival
+          git worktree add "C:\wt382" origin/master
+          git worktree add "C:\wtr2" origin/claude/lag-arrival
           foreach ($v in "382", "r2") {
             python -m venv "C:\v$v"
             & "C:\v$v\Scripts\python" -m pip install -q -e "C:\wt$v[gui]"
