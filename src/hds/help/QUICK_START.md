@@ -70,3 +70,33 @@ Press `F1` in any window or tab: this manual opens at the part about it. **Help 
 Every window works by keyboard alone and with a screen reader: see [Work by keyboard and with a screen reader](GETTING_STARTED.md#work-by-keyboard-and-with-a-screen-reader).
 
 The manual opens no web page. A link to one is copied when you click it; paste it into your web browser. The installer packages hold the same text as PDF documents: the `.deb` in `/usr/share/doc/harness-design-studio/`, the `.tar.gz`, the `.zip` and the Windows setup in the `docs` folder of the program.
+
+## Words used in this manual
+
+| Word | What it means here |
+| --- | --- |
+| *Workbench* | The window of the app (`harness-design-studio-gui`). The command line (`harness-design-studio`) does the same work in a script. |
+| *Start card* | The home screen of the **Harness** tab when no harness is open: the files you opened last and the two ways in. See [The start card](#the-start-card). |
+| *Harness* | One harness file, a pure WireViz `.yml` file: its connectors, cables and wires. Standard `wireviz` can read it. The syntax is in [WireViz syntax](syntax.md). |
+| *Sidecar* | The file `<harness>.meta.yaml` next to a harness. It holds what WireViz does not hold: the direction, level and function of the pins, the kind of the harness, the interfaces it implements, requirement IDs, waivers and the change register. See [Sidecar and config format](META_FORMAT.md). |
+| *Project* | A folder of harnesses with its config folder and its block diagram. |
+| *Config folder* | The folder `config/` of a project: the limits of the rules, the parts (`parts.json`), the types of the project (`types.json`), where the connector library is (`library.json`) and the settings of the harness plan (`plan.json`). Without it, many rules show *not checked*. |
+| *Block diagram* | The file `system.blocks.yaml` of a project, drawn on the **System** tab: blocks, subsystems and the interfaces between them. It has no connectors, pins or wires. See [Block diagram format](BLOCKS_FORMAT.md). |
+| *Block* | A box on the block diagram: a unit of the spacecraft, or test equipment (EGSE, GSE, facility), or a block type of your own. |
+| *Subsystem* | A frame round blocks on the block diagram, for example `Avionics`. |
+| *Interface*, *link* | A typed connection between two blocks (`data`, `power`, …), for example `RS422 data nominal`. A harness *implements* it; until then it is *not built yet*. |
+| *Model* | A build standard of a unit: `FM` (flight model), `EM` (engineering model), `QM` (qualification model), `Flatsat`, or the models of your project. A link needs a harness for each model that both its blocks have. |
+| *Harness kind* | What a harness is for: a model (a `Flatsat` harness) or a kind of test harness of your own, such as `Bench`. |
+| *EGSE*, *GSE*, *facility* | Test equipment: electrical ground support equipment, other ground support equipment, and the items of the test facility. They serve every model. |
+| *AIT* | Assembly, integration and test: the people who build and test the harnesses. |
+| *Connector library* | A folder of connectors and devices that every harness of the project can take its connectors from (**Add connector**, **From library**). |
+| *Device* | A unit in the connector library with all its connectors. The **Library device** of a block names it. |
+| *Box connector* | A connector on a unit (a device), as opposed to a connector on a harness. A harness connector *mates* a box connector. |
+| *Inline connector* | A connector pair in the middle of a run, such as a panel break, a bulkhead or a separation connector, where one harness meets the next. |
+| *Check*, *rule*, *finding* | **Check** (`Ctrl+R`, `drc` on the command line) runs the design rules. Each problem it finds is a finding: an error or a warning. See [ECSS rules](ECSS_RULES.md). |
+| *Waiver* | A reason you give to accept a warning. The waiver is kept in the sidecar, and the check lists the waived findings apart. |
+| *Not checked*, *to fill in* | The tool never makes up an engineering value. A rule that needs a value nobody gave says *not checked*; a cell of the harness plan without its value says *to fill in*. |
+| *Harness plan* | The `.ods` workbook that **Export** writes for production and test: open items, production, pin matrix, cut list, BOM, budget, pinout, labels, test, review and provenance. |
+| *ICD wire list* | The wire list of the interface control document. **Design > Check against ICD…** compares a harness with it. |
+| *Change register* | The list of the versions of a harness for the cable maker (`SV001`, `SV002`, …, each a Sub-Version), with the date, the name and what changed. |
+| *Team standard* | A config folder saved under a name, so that each new project of your team starts from it (**Design > Team standards…**). |
