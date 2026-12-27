@@ -27,6 +27,13 @@ the same place as the packages, in the exact versions that the packages hold:
   repository (its pinned `graphviz-windows-dependencies` commit and the `vcpkg.spdx.json` of each
   port there); a part of the package whose version differs from the file stops the fetch.
 
+A host that does not answer is tried again (curl `--retry 5 --retry-delay 10`, apt
+`Acquire::Retries=5`, the vcpkg `git fetch` four times), then the next official place of the same
+file (`mirrors_of`): the GNU mirror network for gettext and libiconv, SourceForge's download host
+for GTS, the Ubuntu archive for cairo (its orig tarball is the release file), and Qt's master
+server for the Qt archives and their `.sha256`. A mirror is used only for a file whose hash is
+pinned (or, for Qt, published by Qt's own servers), so its file is checked against the same hash.
+
 Each file is checked; a missing download, a wrong hash or a part without source stops `fetch`
 with a clear message (exit 1), so that the release stops. The archive is a plain tar (its members
 are compressed already) with a README.txt and MANIFEST.tsv (part, version, licence, file, SHA-256,
@@ -48,6 +55,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -56,6 +64,12 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS_TABLE = ROOT / "packaging" / "sources-windows.json"
 QT_BASE = "https://download.qt.io/official_releases"
+# Qt's own master server holds the same files and .sha256 files as download.qt.io (which sends a
+# download to a mirror): the second place of a Qt source archive and of its published SHA-256.
+QT_MASTER = "https://master.qt.io/official_releases"
+# The Ubuntu archive keeps the cairo release file unchanged as the orig tarball of its source
+# package (`apt-get source` checks it against the signed archive).
+UBUNTU_POOL = "http://archive.ubuntu.com/ubuntu/pool/main"
 VCPKG_GIT = "https://github.com/microsoft/vcpkg"
 GITLAB_API = "https://gitlab.com/api/v4/projects"
 # A licence whose terms ask for the source code of a binary that is passed on
@@ -103,6 +117,10 @@ class Item:
     sha512: str = ""
     sha256: str = ""
     sha256_from: str = ""  # a checksum file (`<hash>  <file>`) that the project publishes
+    # other official places of the same file, tried in turn when `url` fails (`mirrors_of`, Qt's
+    # master server); the file from any of them is checked against the same hash
+    mirrors: tuple[str, ...] = ()
+    sha256_mirrors: tuple[str, ...] = ()  # other places of the checksum file of `sha256_from`
     port: dict[str, Any] | None = None  # the vcpkg port: name, version, git_tree, files
 
 
@@ -226,13 +244,17 @@ def qt_items(version: str, files: list[str], platform: str) -> list[Item]:
     for module in sorted(modules):
         file = f"{module}-everywhere-src-{version}.tar.xz"
         url = f"{QT_BASE}/qt/{mm}/{version}/submodules/{file}"
-        items.append(Item(f"Qt {module}", version, "LGPL-3.0-only", url, file,
-                          sha256_from=url + ".sha256"))  # fmt: skip
+        items.append(_qt_item(f"Qt {module}", version, url, file))
     file = f"pyside-setup-everywhere-src-{version}.tar.xz"
     url = f"{QT_BASE}/QtForPython/pyside6/PySide6-{version}-src/{file}"
-    items.append(Item("Qt for Python (PySide6, shiboken6)", version, "LGPL-3.0-only", url, file,
-                      sha256_from=url + ".sha256"))  # fmt: skip
+    items.append(_qt_item("Qt for Python (PySide6, shiboken6)", version, url, file))
     return items
+
+
+def _qt_item(part: str, version: str, url: str, file: str) -> Item:
+    master = QT_MASTER + url.removeprefix(QT_BASE)
+    return Item(part, version, "LGPL-3.0-only", url, file, sha256_from=url + ".sha256",
+                mirrors=(master,), sha256_mirrors=(master + ".sha256",))  # fmt: skip
 
 
 # ---- Windows: packaging/sources-windows.json -----------------------------------------------------
@@ -240,6 +262,21 @@ def windows_table(path: Path = WINDOWS_TABLE) -> dict[str, Any]:
     data = json.loads(path.read_text(encoding="utf-8"))
     assert isinstance(data, dict)
     return data
+
+
+def mirrors_of(url: str, file: str, version: str) -> tuple[str, ...]:
+    """Other official places of the file at `url`, tried in turn when `url` fails. Only for a file
+    with a pinned hash, so a file from a mirror is checked against the same hash."""
+    gnu = re.fullmatch(r"https://ftp\.gnu\.org/(?:pub/)?gnu/(.+)", url)
+    if gnu:  # the GNU mirror network (ftpmirror.gnu.org sends to a nearby GNU mirror)
+        return (f"https://ftpmirror.gnu.org/{gnu.group(1)}",
+                f"https://mirrors.kernel.org/gnu/{gnu.group(1)}")  # fmt: skip
+    sf = re.fullmatch(r"https://sourceforge\.net/projects/([^/]+)/files/(.+)/download", url)
+    if sf:  # SourceForge's own download host
+        return (f"https://downloads.sourceforge.net/project/{sf.group(1)}/{sf.group(2)}",)
+    if url.startswith("https://cairographics.org/releases/") and file.startswith("cairo-"):
+        return (f"{UBUNTU_POOL}/c/cairo/cairo_{version}.orig.tar.xz",)
+    return ()
 
 
 def windows_items(components: dict[str, Any], table: dict[str, Any]) -> list[Item]:
@@ -273,9 +310,12 @@ def windows_items(components: dict[str, Any], table: dict[str, Any]) -> list[Ite
     items = []
     for p in table["parts"]:
         src = p["source"]
+        pinned = bool(src.get("sha512") or src.get("sha256"))
+        mirrors = mirrors_of(src["url"], src["file"], p["version"]) if pinned else ()
         items.append(Item(p["part"], p["version"], p["licence"], src["url"], src["file"],
                           sha512=src.get("sha512", ""), sha256=src.get("sha256", ""),
-                          sha256_from=src.get("sha256_from", ""), port=p.get("port")))  # fmt: skip
+                          sha256_from=src.get("sha256_from", ""), mirrors=mirrors,
+                          port=p.get("port")))  # fmt: skip
     return items
 
 
@@ -313,8 +353,21 @@ def _run(cmd: list[str], cwd: Path | None = None) -> str:
     return done.stdout
 
 
+def _retry(cmd: list[str], tries: int = 4, wait: float = 15) -> str:
+    """`_run`, tried again after a wait when it fails (a host that does not answer for a while)."""
+    for n in range(tries):
+        try:
+            return _run(cmd)
+        except SourceError:
+            if n == tries - 1:
+                raise
+            time.sleep(wait * (n + 1))
+    raise AssertionError("unreachable")
+
+
 def _curl(url: str, out: Path | None = None) -> str:
-    cmd = ["curl", "-fsSL", "--retry", "3", "--connect-timeout", "30"]
+    # a host that does not answer is tried again for about two minutes before a mirror is tried
+    cmd = ["curl", "-fsSL", "--retry", "5", "--retry-delay", "10", "--connect-timeout", "30"]
     if out is not None:
         _run([*cmd, "-o", str(out), url])
         return ""
@@ -362,8 +415,8 @@ def _vcpkg(work: Path) -> Path:
         _run(["git", "-C", str(repo), "remote", "add", "origin", VCPKG_GIT])
         _run(["git", "-C", str(repo), "config", "remote.origin.promisor", "true"])
         _run(["git", "-C", str(repo), "config", "remote.origin.partialclonefilter", "tree:0"])
-        _run(["git", "-C", str(repo), "fetch", "-q", "--depth=1", "--filter=tree:0", "origin",
-              "master"])  # fmt: skip
+        _retry(["git", "-C", str(repo), "fetch", "-q", "--depth=1", "--filter=tree:0",
+                "origin", "master"])  # fmt: skip
     return repo
 
 
@@ -399,6 +452,31 @@ class Row:
     checked: str
 
 
+def _first(part: str, urls: tuple[str, ...]) -> str:
+    """The text at the first of `urls` that answers."""
+    failed: list[str] = []
+    for url in urls:
+        try:
+            return _curl(url)
+        except SourceError as e:
+            failed.append(f"{url}: {e}")
+    raise SourceError(f"{part}: no checksum file could be read ({'; '.join(failed)})")
+
+
+def download(item: Item, target: Path) -> str:
+    """Download `item` into `target` from its URL, else from each of its mirrors in turn (same
+    file, pinned hash); the URL that served it. Raises SourceError when every place fails."""
+    failed: list[str] = []
+    for url in (item.url, *item.mirrors):
+        try:
+            _curl(url, target)
+            return url
+        except SourceError as e:
+            failed.append(f"{url}: {e}")
+    places = "; ".join(failed)
+    raise SourceError(f"{item.part} {item.version}: the download of {item.url} failed ({places})")
+
+
 def fetch(p: Plan, out: Path, work: Path) -> Path:
     """Download and check every source of the plan and write the archive into `out`."""
     root = work / p.name
@@ -410,17 +488,14 @@ def fetch(p: Plan, out: Path, work: Path) -> Path:
         folder = root / _slug(f"{item.part}-{item.version}")
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / item.file
-        try:
-            _curl(item.url, target)
-        except SourceError as e:
-            raise SourceError(
-                f"{item.part} {item.version}: the download of {item.url} failed ({e})"
-            ) from e
+        origin = download(item, target)
         published = ""
         if item.sha256_from and not item.sha256 and not item.sha512:
-            published = published_sha256(_curl(item.sha256_from), item.file)
+            published = published_sha256(
+                _first(item.part, (item.sha256_from, *item.sha256_mirrors)), item.file
+            )
         how = check_file(target, item, published)
-        rows.append(_row(item.part, item.version, item.licence, target, root, item.url, how))
+        rows.append(_row(item.part, item.version, item.licence, target, root, origin, how))
         if item.port:
             how = fetch_port(item.port, folder / f"vcpkg-port-{item.port['name']}", work)
             for f in sorted((folder / f"vcpkg-port-{item.port['name']}").rglob("*")):
@@ -432,7 +507,8 @@ def fetch(p: Plan, out: Path, work: Path) -> Path:
         folder.mkdir(parents=True, exist_ok=True)
         try:
             spec = f"{u.source}={u.version}"
-            _run(["apt-get", "source", "--download-only", "--only-source", spec], cwd=folder)
+            _run(["apt-get", "-o", "Acquire::Retries=5", "source", "--download-only",
+                  "--only-source", spec], cwd=folder)  # fmt: skip
         except SourceError as e:
             raise SourceError(
                 f"Ubuntu source package {u.source} {u.version} (of {', '.join(u.packages)}): {e}. "
@@ -525,18 +601,26 @@ NOT_NEEDED = {"FreeType": "FTL OR GPL-2.0-or-later: distributed under the FTL, w
               "source code (CREDITS.md has the credit that the FTL asks for)"}  # fmt: skip
 
 
-def _official(port: str, version: str) -> dict[str, str]:
+def _official(port: str, version: str) -> dict[str, Any]:
     mm = ".".join(version.split(".")[:2])
     if port == "cairo":
         file = f"cairo-{version}.tar.xz"
         url = f"https://cairographics.org/releases/{file}"
-        return {"url": url, "file": file, "sha256_from": url + ".sha256sum"}
+        return _pinned(url, file, url + ".sha256sum")
     if port == "pango":
         file = f"pango-{version}.tar.xz"
         base = f"https://download.gnome.org/sources/pango/{mm}"
-        return {"url": f"{base}/{file}", "file": file,
-                "sha256_from": f"{base}/pango-{version}.sha256sum"}  # fmt: skip
+        return _pinned(f"{base}/{file}", file, f"{base}/pango-{version}.sha256sum")
     raise KeyError(port)
+
+
+def _pinned(url: str, file: str, sums: str) -> dict[str, str]:
+    """A source with the SHA-256 that its project publishes, pinned now: the release build then
+    checks the file without that checksum file, and may take it from a mirror (`mirrors_of`)."""
+    sha256 = published_sha256(_curl(sums), file)
+    if not sha256:
+        raise SourceError(f"{sums} names no SHA-256 of {file}")
+    return {"url": url, "file": file, "sha256": sha256, "sha256_from": sums}
 
 
 def _spdx_source(spdx: dict[str, Any], port: str, version: str) -> dict[str, str] | None:
