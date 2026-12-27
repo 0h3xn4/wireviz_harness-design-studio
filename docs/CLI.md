@@ -1699,7 +1699,7 @@ harness-design-studio blocks rename OLD NEW [DIR] [--config DIR] [--only-here] [
 harness-design-studio blocks import-list FILE [DIR] [--config DIR] [--remove] [--carry-renames] [--dry-run]
 harness-design-studio blocks new-harness IF ... [DIR] [--model MODEL] [--config DIR] [--dry-run]
 harness-design-studio blocks new-harness --not-built [DIR] [--model MODEL] [--config DIR] [--dry-run]
-harness-design-studio blocks propose [DIR] [--goals G,...] [--max-plugs N] [--model MODEL] [--per-model] [--port LINK:BLOCK=CONNECTOR] [--together A,B] [--alone LINK] [--kind LINK=KIND] [--config DIR] [--json] [--create]
+harness-design-studio blocks propose [DIR] [--goals G,...] [--max-plugs N] [--model MODEL] [--per-model] [--port LINK:BLOCK=CONNECTOR] [--together A,B] [--alone LINK] [--kind LINK=KIND] [--first-name NAME] [--config DIR] [--json] [--create]
 ```
 
 Checks, lists, draws, verifies and compares the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness `.yml`; only `rename`, `verify --tie` and `import-list --carry-renames` change sidecars, after their list, and `new-harness` writes new harness files, never over a file. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
@@ -1736,6 +1736,7 @@ The `action` is `check`, `list`, `export`, `verify`, `diff`, `rename`, `import-l
 | `--together A,B` | `propose` only: keep the links `A` and `B` in one harness. May be repeated. |
 | `--alone LINK` | `propose` only: keep a link in a harness of its own. May be repeated. |
 | `--kind LINK=KIND` | `propose` only: the kind of the harness of a link to a block without models (an EGSE link, `--kind IF-11=TVAC`). May be repeated. |
+| `--first-name NAME` | `propose` only: the name of the first proposed harness, such as `W101`; the others take the next numbers of its series, the ticked ones first, and a name of a file of the folder is skipped. A name with no number at its end, or one that a file of the folder has, gives code `2`. Default: the next free names of the series of each kind. |
 | `--create` | `propose` only: write the proposed harnesses, each as `new-harness` writes one (never over a file). Without it, `propose` writes nothing. |
 | `FILE` | `import-list` only: the `.ods` or `.csv` list, in the layout of `list --export`. |
 | `--remove` | `import-list` only: remove the blocks and interfaces that the file does not list. Without it, they stay: an old copy of the list takes nothing away. |
