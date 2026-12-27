@@ -52,6 +52,7 @@ from hds.free_pins import (
     SPARE,
     FreePins,
     block_names,
+    blocks_stamp,
     free_pins,
     free_pins_of,
     library_stamp,
@@ -415,14 +416,16 @@ def project_pins(
     folder: str | Path,
     views: Sequence[tuple[str, HarnessView]],
     blocks: Sequence[str] | None,
+    libraries: Sequence[tuple[str, str]] | None = None,
 ) -> ProjectPins:
     """The pins of the harnesses `views` (file name, view) of `folder`; `blocks`: the block names
-    of its diagram (None: none)."""
+    of its diagram (None: none); `libraries`: the (name, Library device) of each block of the
+    diagram in the window (None: read from the file; CHKI-05)."""
     from hds.mate_sheet import box_pin_lists
 
     project = ProjectNets(views)
     connections = connection_list(folder, views, project)
-    pins = box_pin_lists(folder)
+    pins = box_pin_lists(folder, libraries)
     free = tuple(free_pins(connections, pins, blocks, project))
     signals = tuple(signal_rows(views, project))
     return ProjectPins(connections, free, pins, signals, tuple(part_uses(views)))
@@ -438,8 +441,8 @@ def read_project_pins(folder: str | Path) -> ProjectPins:
 
 class ProjectPinsCache:
     """The pins of a project folder, made again only when the harnesses (`views_key`: what the
-    caller read them from), the blocks or the files of the library changed: the window of the
-    System tab and Go to… ask each time they show."""
+    caller read them from), the block diagram file or the files of the library changed: the
+    window of the System tab and Go to… ask each time they show."""
 
     def __init__(self) -> None:
         self._last: tuple[object, ProjectPins] | None = None
@@ -450,10 +453,15 @@ class ProjectPinsCache:
         views: Sequence[tuple[str, HarnessView]],
         blocks: Sequence[str] | None,
         views_key: object,
+        libraries: Sequence[tuple[str, str]] | None = None,
     ) -> ProjectPins:
-        key = (views_key, tuple(blocks or ()), library_stamp(folder), Path(folder))
+        """As `project_pins`; made again when its inputs changed, the Library device of each
+        block too (`libraries`, else the digest of the diagram file; CHKI-05)."""
+        given = None if libraries is None else tuple(libraries)
+        stamp = blocks_stamp(folder) if given is None else given
+        key = (views_key, tuple(blocks or ()), library_stamp(folder), stamp, Path(folder))
         if self._last is None or self._last[0] != key:
-            self._last = (key, project_pins(folder, views, blocks))
+            self._last = (key, project_pins(folder, views, blocks, given))
         return self._last[1]
 
 
