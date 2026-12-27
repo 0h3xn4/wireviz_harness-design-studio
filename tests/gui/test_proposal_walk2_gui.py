@@ -193,3 +193,20 @@ def test_the_category_comes_first_in_its_column(qtbot: Any, plan: Path) -> None:
     assert dialog.table.item(rows["data"], 2).text().startswith("category signal; TX+")
     data = json.loads((plan / "config" / "types.json").read_text(encoding="utf-8"))
     assert data["interface_types"]["data"]["category"] == "signal"
+
+
+def test_save_for_team_keeps_where_the_goals_come_from(qtbot: Any, plan: Path) -> None:
+    team = plan / "config" / "proposal.json"
+    note = {"goals": "team meeting 2026-11"}
+    team.write_text(json.dumps({"_sources": note, "goals": ["apart"]}), encoding="utf-8")
+    dialog = _dialog(qtbot, plan)
+    _settled(qtbot, dialog)
+    assert dialog.team_note.text() == S.PROP_TEAM_FROM
+    dialog.set_goals(("apart", "fewest"))
+    _settled(qtbot, dialog)
+    dialog.confirm_team = lambda _text: True  # type: ignore[method-assign]
+    assert dialog.save_for_team()
+    assert json.loads(team.read_text(encoding="utf-8")) == {
+        "_sources": note,
+        "goals": ["apart", "fewest"],
+    }

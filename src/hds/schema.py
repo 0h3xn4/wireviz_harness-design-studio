@@ -402,6 +402,11 @@ def team_goals_schema() -> dict[str, Any]:
         "title": f"Harness Design Studio config/{PROPOSAL}.json (the goals of the team)",
         "type": "object",
         "properties": {
+            "_sources": {
+                "description": "Where the values come from: key -> text (kept, not used).",
+                "type": "object",
+                "additionalProperties": {"type": "string"},
+            },
             "goals": {
                 "type": "array",
                 "items": {"enum": list(PROPOSAL_GOALS)},

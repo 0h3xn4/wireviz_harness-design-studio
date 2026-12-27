@@ -164,7 +164,7 @@ def _blocks_propose(folder: Path, diagram: Any, args: argparse.Namespace) -> int
         rows = tuple(replace(r, name=n) for r, n in zip(proposal.rows, names, strict=True))
         proposal = replace(proposal, rows=rows)
     if args.save_goals:  # only once every option is known to be right (PRW-16)
-        new = TeamGoals(settings.goals, settings.max_plugs)
+        new = TeamGoals(settings.goals, settings.max_plugs).keeping_sources(team)
         try:
             path = write_team_goals(config_dir, new)
         except (OSError, ValueError) as exc:
