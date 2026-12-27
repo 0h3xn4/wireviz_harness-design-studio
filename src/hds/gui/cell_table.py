@@ -17,6 +17,7 @@ does not see it."""
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from heapq import nlargest
 from typing import Any
 
 from PySide6.QtCore import (
@@ -151,6 +152,15 @@ class CellModel(QAbstractTableModel):
         hint = None if text else self.hints.get((row, column))
         return hint[0] if hint else text
 
+    def shown_column(self, column: int, rows: range) -> list[str]:
+        """`shown(row, column)` of each of `rows` (a range with step 1), in one pass."""
+        start = rows.start
+        cells = [r[column] for r in self.rows[start : rows.stop]]
+        for (row, col), hint in self.hints.items():
+            if col == column and rows.start <= row < rows.stop and hint and not cells[row - start]:
+                cells[row - start] = hint[0]
+        return cells
+
     # ---- Qt model -----------------------------------------------------------------------------
     def rowCount(self, parent: _Index = QModelIndex()) -> int:  # noqa: B008
         return 0 if parent.isValid() else len(self.rows)
@@ -273,20 +283,23 @@ def widest_hint(
     text: Callable[[int, int], str],
     font: Callable[[int], QFont] | None = None,
     spans: Mapping[int, int] | None = None,
+    column_texts: Sequence[str] | None = None,
 ) -> int:
     """`QTableView.sizeHintForColumn(column)` over `rows` (`measured_rows`), with the delegate
     asked for the cells of the `TOP_TEXTS` widest texts only (`text(row, column)` in the font
     `font(row)`, else the font of the view): the other cells are narrower. `spans`: row -> the
     width of a span that starts at column 0 of that row; as Qt, such a cell asks for its width
-    less the widths of the columns after column 0 that it covers (LAG2-03, LAG2-06)."""
+    less the widths of the columns after column 0 that it covers (LAG2-03, LAG2-06).
+    `column_texts`: `text(row, column)` of each of `rows` with no span, when the caller has
+    them at hand (`CellModel.shown_column`)."""
     view.ensurePolished()  # as Qt: the font of the style
     plain = view.font()
     widths: dict[tuple[str, str], float] = {}  # (font, text) -> its width: texts repeat
     metrics: dict[str, QFontMetricsF] = {}
 
     def advance(row: int) -> float:
-        f = plain if font is None else font(row)
         words = text(row, column)
+        f = plain if font is None else font(row)
         key = (f.key(), words)
         width = widths.get(key)
         if width is None:
@@ -307,7 +320,18 @@ def widest_hint(
         return int(view.itemDelegateForIndex(index).sizeHint(option, index).width())
 
     hint = 0
-    for row in sorted(plain_rows, key=advance, reverse=True)[:TOP_TEXTS]:
+    if font is None:  # one font: each text measured once, no `QFont.key` per row (R232)
+        texts = [text(r, column) for r in plain_rows] if column_texts is None else column_texts
+        measure = QFontMetricsF(plain).horizontalAdvance
+        width_of = {t: measure(t) for t in set(texts)}
+        width_at = [width_of[t] for t in texts]
+        # as sorted(..., reverse=True)[:TOP_TEXTS]: of equal widths the upper row first
+        top = [
+            plain_rows[i] for i in nlargest(TOP_TEXTS, range(len(texts)), key=width_at.__getitem__)
+        ]
+    else:
+        top = sorted(plain_rows, key=advance, reverse=True)[:TOP_TEXTS]
+    for row in top:
         hint = max(hint, asked(row))
     by_width: dict[int, list[int]] = {}
     for row in rows:
@@ -388,7 +412,9 @@ class CellTable(QTableView):
         key = (column, rows.start, rows.stop, len(rows))
         kept = self._widths.get(key)
         if kept is None:
-            kept = self._widths[key] = widest_hint(self, column, rows, model.shown)
+            kept = self._widths[key] = widest_hint(
+                self, column, rows, model.shown, column_texts=model.shown_column(column, rows)
+            )
         return kept
 
     def changeEvent(self, event: QEvent) -> None:
