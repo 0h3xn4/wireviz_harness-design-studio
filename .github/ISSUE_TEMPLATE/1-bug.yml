@@ -1,0 +1,100 @@
+name: Something does not work
+description: The app, a command, an output or a package does something wrong, stops or crashes.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time to report this. Free, non-commercial personal project: there is no support, no answer time and no fix date.
+
+        **This repository is public.** Everybody can read what you write here. Do not paste or attach design data that you may not share: no real harness files, block diagrams, ICDs, part lists, company names or logos. A small made-up example that shows the problem is best.
+
+        A vulnerability is reported privately, not here: see [SECURITY.md](https://github.com/0h3xn4/wireviz_harness-design-studio/blob/master/.github/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: In the Workbench, Help > About. On the command line, `harness-design-studio --version`.
+      placeholder: "6.40.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows 11
+        - Windows 10
+        - Ubuntu 26.04
+        - Ubuntu 24.04
+        - Other Ubuntu (say which below)
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you installed it
+      options:
+        - Windows setup (.exe)
+        - Windows .zip
+        - Ubuntu .deb
+        - Ubuntu .tar.gz
+        - pip (wheel or source)
+        - I don't know
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it happens
+      options:
+        - Workbench, System tab (block diagram)
+        - Workbench, Harness tab
+        - Workbench, another tab or window
+        - Command line
+        - An output file (drawing, BOM, harness plan, PDF)
+        - Keyboard or screen reader
+        - Install or uninstall
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: The steps, one per line, so that someone else can do the same.
+      placeholder: |
+        1. Open the example flatsat (File > Open example…)
+        2. Double-click the link IF-3
+        3. Click Check
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: The message you saw, word for word if you can. A screenshot helps, if it shows no data you may not share.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Error text or command output (optional)
+      description: Paste it here. It is shown as code, so you need no formatting.
+      render: text
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before you send
+      options:
+        - label: What I wrote and attached holds no design data or names that I may not share.
+          required: true
+        - label: I have read that this project has no support, no answer time and no fix date.
+          required: true
