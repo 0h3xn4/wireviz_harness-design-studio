@@ -63,6 +63,7 @@ clock = QElapsedTimer()
 clock.start()
 last = [clock.elapsed()]
 stalls: list[tuple[float, int]] = []
+all_stalls: list[tuple[float, int]] = []  # (wall-clock start, ms)
 stacks = open(out.with_suffix(".stacks.txt"), "w", encoding="utf-8")
 dumping = [False]
 
@@ -70,12 +71,35 @@ dumping = [False]
 def beat() -> None:
     now = clock.elapsed()
     if now - last[0] > 50:
+        if dumping[0] and now - last[0] > 80:
+            stacks.write(f"----- the stall above: {now - last[0]} ms, ended at {now / 1000:.3f}\n")
+            stacks.flush()
         stalls.append((now / 1000, now - last[0]))
+        all_stalls.append((round(time.time() - (now - last[0]) / 1000, 3), now - last[0]))
     last[0] = now
     if dumping[0]:
-        faulthandler.dump_traceback_later(0.08, repeat=False, file=stacks)
+        faulthandler.dump_traceback_later(0.08, repeat=True, file=stacks)
 
 
+import gc
+import threading
+
+gc_log: list = []
+_gc_t = {}
+
+
+def _gc_cb(phase, info):
+    if phase == "start":
+        _gc_t["t"] = time.perf_counter()
+    else:
+        d = (time.perf_counter() - _gc_t.get("t", time.perf_counter())) * 1000
+        if d > 20 or info.get("generation") == 2:
+            gc_log.append({"wall": round(time.time() - d / 1000, 3), "gen": info.get("generation"),
+                           "ms": round(d, 1), "collected": info.get("collected"),
+                           "thread": threading.current_thread().name})
+
+
+gc.callbacks.append(_gc_cb)
 hb = QTimer()
 hb.timeout.connect(beat)
 hb.start(5)
@@ -83,59 +107,82 @@ names = [b.name for b in editor.diagram.blocks]
 name = names[len(names) // 2]
 canvas.select([f"block:{name}"])
 run(0.5)
+def fill_state():
+    f = getattr(editor, "_fill", None)
+    views = editor.views or []
+    r = getattr(editor, "_reading", None) or getattr(editor, "_plans", None)
+    return None if f is None else (f.counted(views), len(views), f._job is not None, bool(r is not None and (getattr(r, "_job", None) is not None or getattr(r, "_todo", None))))
+
+
+enter_walls: list[float] = []
+
+
+def enters(label, count):
+    rows = []
+    field = editor.properties.block_notes
+    for k in range(count):
+        field.setFocus()
+        run(0.2)
+        QTest.keyClick(field, chr(ord("a") + k))
+        run(0.3)
+        stalls.clear()
+        stacks.write(f"\n===== {label} ENTER {k} at {clock.elapsed() / 1000:.3f}\n")
+        stacks.flush()
+        dumping[0] = True
+        faulthandler.dump_traceback_later(0.08, repeat=True, file=stacks)
+        t0 = clock.elapsed() / 1000
+        prof = None
+        if "--profile" in sys.argv and label == "after count" and k == 1:
+            import cProfile
+            prof = cProfile.Profile()
+            prof.enable()
+        a = time.perf_counter()
+        QTest.keyClick(field, Qt.Key.Key_Return)
+        qapp.processEvents()
+        sync = time.perf_counter() - a
+        if prof is not None:
+            import pstats
+            prof.disable()
+            with open(out.with_suffix(".enter-profile.txt"), "w") as f:
+                st = pstats.Stats(prof, stream=f)
+                st.sort_stats("cumulative").print_stats(70)
+                st.sort_stats("tottime").print_stats(30)
+        shown = None
+        while time.perf_counter() - a < 60:
+            qapp.processEvents()
+            if not follows():
+                shown = time.perf_counter() - a
+                break
+            time.sleep(0.001)
+        run(1.5)
+        dumping[0] = False
+        faulthandler.cancel_dump_traceback_later()
+        rows.append({"phase": label, "fill": fill_state(), "enter_sync_ms": round(sync * 1000, 1),
+                     "shown_after_ms": round(shown * 1000) if shown is not None else None,
+                     "stalls": [(round((s - t0) * 1000), d) for s, d in stalls]})
+        print(json.dumps(rows[-1]), flush=True)
+    return rows
+
+
+t_wall0 = time.time()
 if ready is not None and go is not None:
-    ready.write_text("ready")
+    ready.write_text(str(os.getpid()))
     while not go.exists():
         run(0.1)
     run(1.0)
-field = editor.properties.block_notes
-rows = []
-if "--profile" in sys.argv:
-    import cProfile
-    import pstats
-    field.setFocus()
-    run(0.2)
-    QTest.keyClick(field, "z")
-    prof = cProfile.Profile()
-    prof.enable()
-    QTest.keyClick(field, Qt.Key.Key_Return)
-    qapp.processEvents()
-    prof.disable()
-    with open(out.with_suffix(".enter-profile.txt"), "w") as f:
-        pstats.Stats(prof, stream=f).sort_stats("cumulative").print_stats(45)
-    run(60, until=lambda: not follows())
-    run(1.0)
-for k in range(8):
-    field.setFocus()
-    run(0.2)
-    QTest.keyClick(field, chr(ord("a") + k))
-    run(0.3)
-    stalls.clear()
-    stacks.write(f"\n===== ENTER {k} at {clock.elapsed() / 1000:.3f}\n")
-    stacks.flush()
-    dumping[0] = True
-    faulthandler.dump_traceback_later(0.08, repeat=False, file=stacks)
-    t0 = clock.elapsed() / 1000
-    a = time.perf_counter()
-    QTest.keyClick(field, Qt.Key.Key_Return)
-    qapp.processEvents()
-    sync = time.perf_counter() - a
-    shown = None
-    while time.perf_counter() - a < 60:
-        qapp.processEvents()
-        if shown is None and not follows():
-            shown = time.perf_counter() - a
-            break
-        time.sleep(0.001)
-    run(1.5)
-    dumping[0] = False
-    faulthandler.cancel_dump_traceback_later()
-    rows.append({"enter_sync_ms": round(sync * 1000, 1),
-                 "shown_after_ms": round(shown * 1000) if shown is not None else None,
-                 "stalls": [(round((s - t0) * 1000), d) for s, d in stalls]})
-    print(json.dumps(rows[-1]), flush=True)
+mark = time.time()
+rows = enters("while counting", 0 if "--profile" in sys.argv else 6)
+t_wait = time.perf_counter()
+while True:
+    st = fill_state()
+    if st is None or (st[0] == st[1] and not st[2]) or time.perf_counter() - t_wait > 600:
+        break
+    run(0.5)
+count_done_s = round(time.perf_counter() - t, 1)
+run(2.0)
+rows += enters("after count", 3 if "--profile" in sys.argv else 8)
 stacks.close()
-res = {"open_s": round(opened, 2), "blocks": len(editor.diagram.blocks),
+res = {"gc": gc_log, "gc_counts": gc.get_count(), "gc_threshold": gc.get_threshold(), "objects": len(gc.get_objects()), "enter_walls": enter_walls, "all_stalls_wall": all_stalls, "go_wall": mark, "open_s": round(opened, 2), "count_done_s": count_done_s, "blocks": len(editor.diagram.blocks),
        "links": len(editor.diagram.interfaces), "enters": rows}
 out.write_text(json.dumps(res, indent=1))
 win.store.undo_stack.setClean()
