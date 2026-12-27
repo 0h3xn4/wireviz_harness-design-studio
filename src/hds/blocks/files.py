@@ -7,6 +7,7 @@ writing it (`dump_blocks`, `save_blocks`: the same diagram always gives the same
 
 from __future__ import annotations
 
+import threading
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -109,16 +110,82 @@ def _entries(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+_DUMPED: list[tuple[Diagram, str]] = []  # the last diagram written as text, with its text
+_DUMPED_LOCK = threading.Lock()
+
+
 def dump_blocks(diagram: Diagram) -> str:
-    """The text of the block diagram file: the same diagram always gives the same text."""
+    """The text of the block diagram file: the same diagram always gives the same text. The
+    text of the last diagram is kept: each change on the System tab asked for it three times
+    (is it written already, the text to write, the text written; LAG-01)."""
+    with _DUMPED_LOCK:
+        last = _DUMPED[0] if _DUMPED else None
+    if last is not None and (last[0] is diagram or last[0] == diagram):
+        return last[1]
+    text = _dump(diagram)
+    with _DUMPED_LOCK:
+        _DUMPED[:] = [(diagram, text)]
+    return text
+
+
+def _yaml(data: Any) -> str:
     text: str = yaml.dump(
-        _entries(diagram.to_dict()),
+        data,
         Dumper=_Dumper,
         sort_keys=False,
         allow_unicode=True,
         width=1000,
         default_flow_style=False,
     )
+    return text
+
+
+def _dump_whole(diagram: Diagram) -> str:
+    """The text of the file written in one go (what `_dump` gives, piece by piece)."""
+    return _yaml(_entries(diagram.to_dict()))
+
+
+# the text of each subsystem, block and interface line of the file, by its section, name and
+# value: a change writes the lines of the entries that changed again, not all (LAG-01: writing a
+# 400-link diagram took about 0.15 s on each change)
+_LINES: dict[tuple[str, str, str], str] = {}
+_LINES_KEEP = 20000
+
+
+def _dump(diagram: Diagram) -> str:
+    """The text of the block diagram file, as `_dump_whole` writes it: each top-level key
+    starts a line of its own at the left, and each entry of the subsystems, blocks and
+    interfaces is one line of its own (a flow mapping) whose text depends on the entry alone,
+    so the text is the text of each part on its own, one after the other."""
+    out: list[str] = []
+    for key, value in _entries(diagram.to_dict()).items():
+        if key in ("subsystems", "blocks") and isinstance(value, dict) and value:
+            out.append(f"{key}:\n")
+            out += (_line(key, name, {name: entry}) for name, entry in value.items())
+        elif key == "interfaces" and isinstance(value, list) and value:
+            out.append(f"{key}:\n")
+            out += (_line(key, "", [entry]) for entry in value)
+        else:
+            out.append(_yaml({key: value}))
+    return "".join(out)
+
+
+def _line(section: str, name: str, entry: Any) -> str:
+    """The line of one entry of `section` (a mapping of one name, or a list of one entry), as
+    the whole file writes it."""
+    key = (section, name, repr(entry))
+    with _DUMPED_LOCK:
+        known = _LINES.get(key)
+    if known is not None:
+        return known
+    text = _yaml({section: entry})
+    head = f"{section}:\n"
+    assert text.startswith(head)
+    text = text[len(head) :]
+    with _DUMPED_LOCK:
+        if len(_LINES) >= _LINES_KEEP:
+            _LINES.clear()
+        _LINES[key] = text
     return text
 
 

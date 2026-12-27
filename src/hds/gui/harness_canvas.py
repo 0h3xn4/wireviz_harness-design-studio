@@ -85,6 +85,7 @@ from hds.gui.commands import (
     split_id,
     wire_id,
 )
+from hds.gui.fill_count import window_in_use
 from hds.gui.harness_arrange import DocumentSides, columns, walk_order
 from hds.gui.harness_canvas_items import (
     AddPinItem,
@@ -282,6 +283,7 @@ class HarnessCanvas(CanvasSync):
         return None
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        window_in_use()  # the readers in the background wait (LAG-10)
         self.keep_view()  # the person works on the view: its zoom stays (VIS7-01)
         self.end_nudge()  # a click ends a run of arrow keys (R109)
         pos = event.position().toPoint()
@@ -315,6 +317,8 @@ class HarnessCanvas(CanvasSync):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if event.buttons() != Qt.MouseButton.NoButton:
+            window_in_use()  # a drag: the readers in the background wait (LAG-10)
         pos = event.position().toPoint()
         if self._pan is not None:
             delta = pos - self._pan

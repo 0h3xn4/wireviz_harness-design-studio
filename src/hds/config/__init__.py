@@ -130,6 +130,7 @@ from hds.config.library_config import (
     library_folder,
     library_json_schema,
     library_kicad,
+    listing_once,
 )
 from hds.config.loading import (
     check_config,
@@ -281,6 +282,7 @@ __all__ = [
     "library_json_schema",
     "library_kicad",
     "library_record",
+    "listing_once",
     "load_config",
     "not_connected_text",
     "number",

@@ -8,6 +8,9 @@ The base of `hds.block_outputs` (roadmap R82): it imports no other module of the
 from __future__ import annotations
 
 import math
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
 from io import BytesIO
@@ -25,6 +28,34 @@ SEP = "  \u00b7  "  # between the parts of the title line (the PNG font has the 
 # Latin, Greek and Cyrillic letters, umlauts, ß, µ, – and ↔. The font of Pillow holds ASCII only
 # and drew every other letter as an empty box (R217, PATHS-03). The SVG names Inter first too.
 PICTURE_FONT = Path(__file__).resolve().parents[1] / "fonts" / "Inter-Regular.ttf"
+
+
+# ---- a drawing that is no longer wanted -------------------------------------------------------
+class DrawingStopped(Exception):
+    """A drawing made in a worker was stopped: a newer change waits to be drawn (LAG-10)."""
+
+
+_STOP: ContextVar[Callable[[], bool] | None] = ContextVar("hds_drawing_stop", default=None)
+
+
+@contextmanager
+def stopped_when(wanted_no_more: Callable[[], bool]) -> Iterator[None]:
+    """Within this, a drawing raises `DrawingStopped` between two lines or two labels once
+    `wanted_no_more()` is true (the Workbench draws a big diagram in a worker: a drawing of a
+    state that a newer change replaced took the time of the window for nothing, LAG-10)."""
+    token = _STOP.set(wanted_no_more)
+    try:
+        yield
+    finally:
+        _STOP.reset(token)
+
+
+def stop_point() -> None:
+    """Raise `DrawingStopped` when the drawing is no longer wanted (`stopped_when`)."""
+    check = _STOP.get()
+    if check is not None and check():
+        raise DrawingStopped
+
 
 # ---- the look: colours and line styles by type (a line has a dash pattern as well as a colour,
 # so the types stay apart in greyscale and for colour-blind readers) ---------------------------
@@ -238,8 +269,11 @@ def _font(size: float) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(BytesIO(_font_data()), size)
 
 
+@lru_cache(maxsize=65536)
 def text_width(text: str, size: float) -> float:
-    """The width of `text` at `size` (canvas units), in the picture font (`PICTURE_FONT`)."""
+    """The width of `text` at `size` (canvas units), in the picture font (`PICTURE_FONT`);
+    each text measured once (the labels of a big block diagram are measured again on each
+    change, LAG-01)."""
     return float(_font(size).getlength(text))
 
 

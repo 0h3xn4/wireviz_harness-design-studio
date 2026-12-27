@@ -33,6 +33,7 @@ class _Structure:
     _index: dict[str, Block | Subsystem] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
+    _ids: dict[str, Interface] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         index: dict[str, Block | Subsystem] = {}
@@ -41,6 +42,10 @@ class _Structure:
         for b in self.blocks:
             index.setdefault(b.name, b)
         object.__setattr__(self, "_index", index)
+        ids: dict[str, Interface] = {}
+        for i in self.interfaces:  # the first of an id twice, as the file is read
+            ids.setdefault(i.id, i)
+        object.__setattr__(self, "_ids", ids)
 
     # ---- writing --------------------------------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
@@ -67,7 +72,7 @@ class _Structure:
         return item if isinstance(item, Subsystem) else None
 
     def interface(self, iid: str) -> Interface | None:
-        return next((i for i in self.interfaces if i.id == iid), None)
+        return self._ids.get(iid)
 
     def names(self) -> set[str]:
         """The names of every block and subsystem (one name space)."""

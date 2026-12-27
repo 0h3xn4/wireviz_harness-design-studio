@@ -6,19 +6,21 @@ marks, the words a screen reader hears, and the bend points of the selected link
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping
+from typing import cast
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QAction,
     QBrush,
     QColor,
     QPainter,
-    QPainterPath,
     QPainterPathStroker,
     QPen,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QGraphicsItem,
     QGraphicsPathItem,
     QGraphicsRectItem,
@@ -32,14 +34,13 @@ from hds.block_outputs import (
     MUTED,
     PAPER,
     ChangeMarks,
-    Icon,
-    Line,
+    Drawing,
     LinkStatus,
-    Rect,
+    Shape,
     Text,
     bundles,
-    drawing,
     drawn_lines,
+    item_key,
 )
 from hds.block_ports import Port, fitting
 from hds.blocks import Box, Diagram
@@ -60,15 +61,23 @@ from hds.gui.block_canvas_items import (
     PORT_W,
     ROOM,
     TextItem,
-    _icon_item,
-    _pen,
     _select,
     kind_of,
     line_colour,
     name_of,
+    port_tab,
     screen,
+    shape_item,
 )
+from hds.gui.block_drawing_job import DrawingJobs, DrawingRequest
 from hds.gui.theme import current_theme
+
+# a drawing longer than this makes the next ones in a worker, so the window answers meanwhile
+# (300 to 400 links, or right-angle lines: 1 to 10 s); the window thread draws again once the
+# last DRAWINGS_SEEN took less than QUICK_AGAIN of it (LAG-01, LAG-10)
+BACKGROUND_AFTER_S = 0.25
+QUICK_AGAIN = 0.5
+DRAWINGS_SEEN = 3
 
 
 class BlockCanvasBase(QGraphicsView):
@@ -94,6 +103,7 @@ class BlockCanvasBase(QGraphicsView):
     nudge_ended = Signal()  # a run of arrow keys is over: another key, a click, the focus away
     properties_requested = Signal()  # Enter: the focus to the Properties (R86)
     message = Signal(str)
+    drawn = Signal()  # a drawing made in the worker is shown (`show_diagram`)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -149,6 +159,22 @@ class BlockCanvasBase(QGraphicsView):
         # the line labels moved off the bend handles of the selected link, and where they were
         self._lifted: list[tuple[QGraphicsItem, QPointF]] = []
         self._items: dict[str, list[QGraphicsItem]] = {}
+        # the items of the last drawing by shape, with the theme, font and origin they were made
+        # in: kept for the next drawing (`_build`)
+        self._kept: dict[Shape, list[QGraphicsItem]] = {}
+        self._kept_look: tuple[object, ...] = ()
+        self._kept_ports: dict[tuple[object, ...], list[QGraphicsItem]] = {}
+        # the items moved to the new place of their block before the drawing came (`_move_ahead`)
+        self._ahead: list[tuple[QGraphicsItem, QPointF]] = []
+        self._drawn_lines: tuple[Diagram, dict[str, str | None]] | None = None
+        # the drawing that the canvas shows or waits for, and whether the last one took longer
+        # than BACKGROUND_AFTER_S: the next is then made in a worker (`DrawingJobs`)
+        self._request: DrawingRequest | None = None
+        self.slow = False
+        self._times: list[float] = []  # how long the last drawings took (`_took`)
+        self._drawing = DrawingJobs(self)
+        self._waiting: DrawingRequest | None = None  # for the worker, once the change is done
+        self._drawing.drawn.connect(self._drawn)
         self._press: QPoint | None = None  # where the left button went down (view)
         self._press_scene = QPointF()
         self._mode: str | None = None  # "move", "resize", "link", "band", "pan" while dragging
@@ -192,57 +218,157 @@ class BlockCanvasBase(QGraphicsView):
         a line under the title as in the exported picture (Changed since…, VIS3-07). `boundary`:
         the subsystem whose boundary Highlight shows, its frame marked as in the picture (R170,
         CHKF-18)."""
-        self.diagram = diagram
+        before, self.diagram = self.diagram, diagram
         self.boundary = boundary
         self.status = status
         self.lit = lit
         self.marks = marks
         self.ports = ports or {}
-        scene = self.scene()
         self._clear_drag()
-        scene.clear()
+        request = DrawingRequest(diagram, status, marks, boundary)
+        self._request = request
+        self._drawing.stop()  # the drawing of an older state is wanted no more
+        keep = self.selected if selected is None else selected
+        if self.slow:  # a big diagram: drawn in a worker, the window answers (LAG-01, LAG-10)
+            # the worker starts when the window has done the rest of the change (the side
+            # panel, the head, the save): beside a running worker each took twice as long, and
+            # the scan of the folder for the side panel up to ten times (LAG-10)
+            if self._waiting is None:
+                QTimer.singleShot(0, self._ask)
+            self._waiting = request
+            # the pointer says that the drawing follows (the lines still go where they went): a
+            # drop that seems to have done nothing is not made twice
+            self.viewport().setCursor(Qt.CursorShape.BusyCursor)
+            self._move_ahead(before)
+            self.select([k for k in keep if self.has(k)], emit=True)
+            return
+        start = time.perf_counter()
+        d = request.draw()
+        self._took(time.perf_counter() - start)
+        self._build(d)
+        self.select([k for k in keep if self.has(k)], emit=True)
+
+    def _drawn(self, request: DrawingRequest, d: Drawing, seconds: float) -> None:
+        """The drawing of `request` made in the worker: shown when it is the newest request,
+        with the selection of now. A diagram that draws quickly again is drawn here again."""
+        self._took(seconds)
+        if request is not self._request:  # drawn here meanwhile
+            return
+        self.viewport().setCursor(
+            Qt.CursorShape.CrossCursor if self.link_mode else Qt.CursorShape.ArrowCursor
+        )
+        self._build(d)
+        self.select([k for k in self.selected if self.has(k)], emit=False)
+        self.drawn.emit()
+
+    def _move_ahead(self, before: Diagram) -> None:
+        """While the drawing is made in the worker: the items of each block and frame that only
+        moved (the same size) go to its new place at once, with the ports of a block, so that a
+        dropped block stays where it was dropped (it went back to its old place for the 2 to
+        10 s of the drawing of a big diagram). The lines follow with the drawing; until then the
+        moved items are kept apart (`_ahead`) and go back before the drawing is shown."""
+        moves: dict[str, QPointF] = {}
+        pairs: list[tuple[str, str, Box | None, Box | None]] = []
+        for b in self.diagram.blocks:
+            old = before.block(b.name)
+            pairs.append(("block", b.name, None if old is None else old.box, b.box))
+        for f in self.diagram.subsystems:
+            frame = before.subsystem(f.name)
+            pairs.append(("subsystem", f.name, None if frame is None else frame.box, f.box))
+        for kind, name, then, now in pairs:
+            if then is None or now is None or (then.width, then.height) != (now.width, now.height):
+                continue
+            if (then.x, then.y) != (now.x, now.y):
+                moves[item_key(kind, name)] = QPointF(now.x - then.x, now.y - then.y)
+        if not moves:
+            return
+        for item in self.scene().items():
+            port = item.data(PORT)
+            key = item.data(KEY) if port is None else item_key("block", port[0])
+            by = moves.get(key) if isinstance(key, str) else None
+            if by is not None and item.parentItem() is None:
+                self._ahead.append((item, item.pos()))
+                item.setPos(item.pos() + by)
+
+    def _took(self, seconds: float) -> None:
+        """A drawing took `seconds`: the canvas is slow while one of the last DRAWINGS_SEEN
+        took longer than BACKGROUND_AFTER_S, and stays slow until they all took less than
+        QUICK_AGAIN of it (the first drawing of a big diagram places every
+        label, the next only the labels around a change: a quick redraw is no sign that the
+        next change draws quickly)."""
+        self._times = [*self._times, seconds][-DRAWINGS_SEEN:]
+        self.slow = max(self._times) > BACKGROUND_AFTER_S * (QUICK_AGAIN if self.slow else 1.0)
+
+    def _ask(self) -> None:
+        """Give the newest request to the worker (`show_diagram`)."""
+        request, self._waiting = self._waiting, None
+        if request is not None and request is self._request:
+            self._drawing.ask(request)
+
+    def drawing_follows(self) -> bool:
+        """True while a drawing is still to come from the worker."""
+        return self._waiting is not None or self._drawing.busy()
+
+    def finish_drawing(self) -> None:
+        """Wait for the drawing made in the worker and show it (a test, a picture of the canvas;
+        nothing to wait for while the diagram draws quickly)."""
+        self._ask()
+        self._drawing.finish()
+
+    def _build(self, d: Drawing) -> None:
+        """The items of the drawing `d` on the scene, in place of all items before. An item of
+        the drawing before whose shape is in `d` again stays on the scene, with the place of the
+        shape in `d` (its z value): only the items of the shapes that changed are made again, so
+        a change in a big diagram shows sooner (LAG-01; a new item costs its making and the
+        working out of its outline). The scene is the same as one made from nothing: nothing
+        else is kept, the faint look and the tooltips are set again, and in another theme or
+        font every item is made again."""
+        scene = self.scene()
+        # the items moved ahead of the drawing and a label lifted off the bend handles go back
+        for item, pos in [*self._ahead[::-1], *self._lifted]:
+            if item.scene() is scene:
+                item.setPos(pos)
+        self._ahead = []
+        look = (current_theme().name, QApplication.font().key(), d.origin)
+        kept = self._kept if self._kept_look == look else {}
+        ports = self._kept_ports if self._kept_look == look else {}
         self.overlay = []
         self._lifted = []
         self._items = {}
-        d = drawing(diagram, status, marks=marks, boundary=boundary)
+        chosen: list[QGraphicsItem | None] = []
+        for s in d.shapes:
+            same = kept.get(s)
+            chosen.append(same.pop() if same else None)
+        stays = {id(item) for item in chosen if item is not None}
+        stays |= {id(item) for items in ports.values() for item in items}
+        for item in scene.items():  # the rest goes: the items of before, ports, marks
+            if item.parentItem() is None and id(item) not in stays:
+                scene.removeItem(item)
         dx, dy = d.origin
-        for z, s in enumerate(d.shapes):
-            item: QGraphicsItem
-            if isinstance(s, Rect):
-                path = QPainterPath()
-                path.addRoundedRect(
-                    QRectF(s.x - dx, s.y - dy, s.width, s.height), s.radius, s.radius
-                )
-                shape = QGraphicsPathItem(path)
-                shape.setBrush(QBrush(screen(s.fill, s.key)))
-                shape.setPen(_pen(screen(s.stroke, s.key), s.stroke_width))
-                item = shape
-            elif isinstance(s, Line):
-                path = QPainterPath(QPointF(s.points[0][0] - dx, s.points[0][1] - dy))
-                for x, y in s.points[1:]:
-                    path.lineTo(x - dx, y - dy)
-                line = QGraphicsPathItem(path)
-                line.setPen(_pen(line_colour(s.colour), s.width, s.dashes))
-                item = line
-            elif isinstance(s, Icon):
-                item = _icon_item(s, dx, dy)
+        self._kept, self._kept_look = {}, look
+        for z, (s, old) in enumerate(zip(d.shapes, chosen, strict=True)):
+            item = old if old is not None else shape_item(s, dx, dy)
+            if old is None:
+                if s.key is not None:
+                    item.setData(KEY, s.key)
+                scene.addItem(item)
             else:
-                item = TextItem(s, dx, dy)
+                if item.opacity() != 1.0:
+                    item.setOpacity(1.0)
+                if item.toolTip():
+                    item.setToolTip("")
             item.setZValue(z)
+            self._kept.setdefault(s, []).append(item)
             if s.key is not None:
-                item.setData(KEY, s.key)
                 self._items.setdefault(s.key, []).append(item)
-            scene.addItem(item)
-        for iid, members in bundles(diagram).items():  # what a bundle line draws (HF4-12)
+        for iid, members in bundles(self.diagram).items():  # what a bundle line draws (HF4-12)
             tip = S.BLK_BUNDLE_TIP.format(n=len(members), ids=", ".join(members))
             for drawn in self._items.get(f"interface:{iid}", []):
                 drawn.setToolTip(tip)
-        self._draw_ports(len(d.shapes))
+        self._draw_ports(len(d.shapes), ports)
         self._fade()
         rect = scene.itemsBoundingRect().adjusted(-ROOM, -ROOM, ROOM, ROOM)
         scene.setSceneRect(rect.united(QRectF(-ROOM, -ROOM, 2 * ROOM, 2 * ROOM)))
-        keep = self.selected if selected is None else selected
-        self.select([k for k in keep if self.has(k)], emit=True)
 
     def _fade(self) -> None:
         """Draw faint what the highlight leaves out: the items of the diagram, and the ports of
@@ -364,9 +490,29 @@ class BlockCanvasBase(QGraphicsView):
             out[port.connector] = (pt, "bottom")
         return out
 
-    def _draw_ports(self, z: int) -> None:
+    def _draw_ports(self, z: int, kept: dict[tuple[object, ...], list[QGraphicsItem]]) -> None:
+        """The tab and the name of each port; a tab or name of before that is the same again
+        (`kept`) stays on the scene. The tabs and names stack in the order they are made, so
+        an overlap looks as on a scene made from nothing."""
         self.port_items = {}
         scene = self.scene()
+        made: dict[tuple[object, ...], list[QGraphicsItem]] = {}
+        order: list[QGraphicsItem] = []
+
+        def kept_item(key: tuple[object, ...]) -> QGraphicsItem | None:
+            same = kept.get(key)
+            if not same:
+                return None
+            item = same.pop()
+            if item.opacity() != 1.0:
+                item.setOpacity(1.0)
+            return item
+
+        def new_item(key: tuple[object, ...], item: QGraphicsItem) -> QGraphicsItem:
+            item.setData(PORT, key[1:3])
+            scene.addItem(item)
+            return item
+
         for block, ports in self.ports.items():
             places = self.port_places(block)
             b = self.diagram.block(block)
@@ -376,31 +522,33 @@ class BlockCanvasBase(QGraphicsView):
                 if port.connector not in places:
                     continue
                 pt, side = places[port.connector]
-                across = side in ("top", "bottom")
-                w, h = (PORT_W, PORT_H) if across else (PORT_H, PORT_W)
-                # the tab sits outside the edge, so it covers no text of the block
-                out = PORT_H / 2 - 1.5
-                nx, ny = {"top": (0, -out), "bottom": (0, out), "left": (-out, 0)}.get(
-                    side, (out, 0)
-                )
-                cx, cy = pt.x() + nx, pt.y() + ny
-                path = QPainterPath()
-                path.addRoundedRect(QRectF(cx - w / 2, cy - h / 2, w, h), 2.5, 2.5)
-                item = QGraphicsPathItem(path)
                 colour = self._link_colour(port.links[0]) if port.links else screen(PORT_FREE)
-                pen = QPen(colour, 1.6)
-                if port.free:
-                    pen.setStyle(Qt.PenStyle.DashLine)
-                item.setPen(pen)
-                item.setBrush(QBrush(colour if port.built else screen(PAPER)))
-                item.setZValue(z + 1)
-                item.setData(PORT, (block, port.connector))
-                item.setToolTip(self.port_tip(port))
-                item.setCursor(Qt.CursorShape.CrossCursor)
-                scene.addItem(item)
-                self.port_items[(block, port.connector)] = (item, pt)
+                fill = colour if port.built else screen(PAPER)
+                tip = self.port_tip(port)
+                key: tuple[object, ...] = ("tab", block, port.connector, pt.x(), pt.y(), side)
+                key += (colour.rgba(), fill.rgba(), port.free, tip)
+                item = kept_item(key) or new_item(
+                    key, port_tab(pt, side, colour, fill, port.free, tip)
+                )
+                made.setdefault(key, []).append(item)
+                order.append(item)
+                self.port_items[(block, port.connector)] = (cast(QGraphicsPathItem, item), pt)
                 if not self._end_named(port):
-                    self._port_label(port, pt, side, z + 2)
+                    key = ("name", block, port.connector, pt.x(), pt.y(), side)
+                    item = kept_item(key) or new_item(key, self._port_label(port, pt, side))
+                    made.setdefault(key, []).append(item)
+                    order.append(item)
+        for items in kept.values():  # a tab or name of before that is not there again
+            for item in items:
+                scene.removeItem(item)
+        tabs = sum(1 for item in order if isinstance(item, QGraphicsPathItem))
+        n = {True: 0, False: 0}
+        for item in order:  # tabs over the drawing, names over the tabs, each in its order
+            is_tab = isinstance(item, QGraphicsPathItem)
+            share = n[is_tab] / ((tabs if is_tab else len(order) - tabs) + 1)
+            item.setZValue(z + (1 if is_tab else 2) + share)
+            n[is_tab] += 1
+        self._kept_ports = made
 
     def _end_named(self, port: Port) -> bool:
         """True when the status drawing already writes the name of the port at a line end."""
@@ -415,7 +563,7 @@ class BlockCanvasBase(QGraphicsView):
                 return True
         return False
 
-    def _port_label(self, port: Port, pt: QPointF, side: str, z: int) -> None:
+    def _port_label(self, port: Port, pt: QPointF, side: str) -> QGraphicsItem:
         """The name of a port, outside its block beside the tab (so it covers no text of the
         block and runs across its line, not along it)."""
         text = Text(0.0, 0.0, port.connector, size=PORT_TEXT, colour=MUTED, back=PAPER)
@@ -429,9 +577,7 @@ class BlockCanvasBase(QGraphicsView):
             x = x - label.width - 2.0 if side == "left" else x + 2.0
             y = y - gap - label.height
         label.setPos(x, y)
-        label.setZValue(z)
-        label.setData(PORT, (port.block, port.connector))
-        self.scene().addItem(label)
+        return label
 
     @staticmethod
     def port_tip(port: Port) -> str:
@@ -482,7 +628,15 @@ class BlockCanvasBase(QGraphicsView):
             return False
         # a link of a bundle line to a folded box other than its first has no line of its own
         # (HF4-12): the bundle line draws it
-        return drawn_lines(self.diagram).get(name) == name
+        return self.drawn_lines().get(name) == name
+
+    def drawn_lines(self) -> dict[str, str | None]:
+        """`drawn_lines` of the diagram, worked out once for each diagram: the Tab order and
+        the head asked it for each link, so a head refresh took items x links (LAG-12)."""
+        known = self._drawn_lines
+        if known is None or known[0] is not self.diagram:
+            known = self._drawn_lines = (self.diagram, drawn_lines(self.diagram))
+        return known[1]
 
     def line_keys(self, key: str) -> list[str]:
         """The keys that a click on the item `key` selects: a bundle line to a folded box

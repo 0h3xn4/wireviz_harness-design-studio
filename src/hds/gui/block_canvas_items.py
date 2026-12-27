@@ -22,6 +22,9 @@ from hds.block_outputs import (
     PAPER,
     PARTNER_INK,
     Icon,
+    Line,
+    Rect,
+    Shape,
     Text,
 )
 from hds.blocks import Diagram
@@ -181,3 +184,47 @@ def _icon_item(s: Icon, dx: float, dy: float) -> QGraphicsPathItem:
 
 
 Edit = Callable[[Diagram], Diagram]
+
+
+def shape_item(s: Shape, dx: float, dy: float) -> QGraphicsItem:
+    """The item of the canvas that draws the shape `s` of a drawing with the origin (dx, dy)."""
+    if isinstance(s, Rect):
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(s.x - dx, s.y - dy, s.width, s.height), s.radius, s.radius)
+        shape = QGraphicsPathItem(path)
+        shape.setBrush(QBrush(screen(s.fill, s.key)))
+        shape.setPen(_pen(screen(s.stroke, s.key), s.stroke_width))
+        return shape
+    if isinstance(s, Line):
+        path = QPainterPath(QPointF(s.points[0][0] - dx, s.points[0][1] - dy))
+        for x, y in s.points[1:]:
+            path.lineTo(x - dx, y - dy)
+        line = QGraphicsPathItem(path)
+        line.setPen(_pen(line_colour(s.colour), s.width, s.dashes))
+        return line
+    if isinstance(s, Icon):
+        return _icon_item(s, dx, dy)
+    return TextItem(s, dx, dy)
+
+
+def port_tab(
+    pt: QPointF, side: str, colour: QColor, fill: QColor, free: bool, tip: str
+) -> QGraphicsPathItem:
+    """The tab of a port at the point `pt` of the edge `side` of its block: outside the edge,
+    so it covers no text of the block; dashed when the port is free."""
+    across = side in ("top", "bottom")
+    w, h = (PORT_W, PORT_H) if across else (PORT_H, PORT_W)
+    out = PORT_H / 2 - 1.5
+    nx, ny = {"top": (0, -out), "bottom": (0, out), "left": (-out, 0)}.get(side, (out, 0))
+    cx, cy = pt.x() + nx, pt.y() + ny
+    path = QPainterPath()
+    path.addRoundedRect(QRectF(cx - w / 2, cy - h / 2, w, h), 2.5, 2.5)
+    item = QGraphicsPathItem(path)
+    pen = QPen(colour, 1.6)
+    if free:
+        pen.setStyle(Qt.PenStyle.DashLine)
+    item.setPen(pen)
+    item.setBrush(QBrush(fill))
+    item.setToolTip(tip)
+    item.setCursor(Qt.CursorShape.CrossCursor)
+    return item

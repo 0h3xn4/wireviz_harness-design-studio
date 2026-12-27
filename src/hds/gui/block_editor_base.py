@@ -33,6 +33,8 @@ layer knows them. The Properties at the right are `hds.gui.block_properties`."""
 from __future__ import annotations
 
 import contextlib
+import fnmatch
+import os
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -68,12 +70,12 @@ from hds.block_verify import (
     OPEN,
     STARTED,
     Verification,
+    VerifyCache,
     link_status,
     short,
-    verify,
 )
 from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, Diagram
-from hds.config import Config, ResultWords, load_config, result_words
+from hds.config import Config, load_config
 from hds.connection_list import ViewCache
 from hds.files import FileLock, disk_message
 from hds.gui import block_editor_head as head
@@ -93,12 +95,9 @@ from hds.gui.block_highlight import (
 from hds.gui.block_properties import Properties, type_text
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import MessageBox, ReportDialog
+from hds.gui.plan_reading import PlanReading
 from hds.library import Library, restore_checked
 from hds.ods import (
-    PlanResults,
-    outputs_folder,
-    plan_path,
-    plan_results,
     results_head,
     results_summary,
 )
@@ -127,6 +126,57 @@ def selected_words(keys: Sequence[str]) -> str:
     return S.BLK_SELECTED_OF.format(
         blocks=count(S.BLK_N_BLOCKS, blocks), items=count(S.BLK_N_ITEMS, len(keys))
     )
+
+
+# the files whose change makes the System tab read the harnesses again: the harnesses and their
+# sidecars, the plans, for the written test results, also in the folder of the last export
+# (HF3-19), and the config files (the team's words for a test result, plan.json, R143); by
+# (folder, name pattern), "*" for each folder in the project folder
+KEY_FILES = (
+    ("", "*.yml"),
+    ("", "*.meta.yaml"),
+    ("", "*.ods"),
+    ("*", "*.ods"),
+    ("*", "*.provenance.json"),
+    ("config", "*.json"),
+)
+
+
+def _listing(folder: Path) -> list[os.DirEntry[str]]:
+    try:
+        with os.scandir(folder) as found:
+            return list(found)
+    except OSError:
+        return []
+
+
+def folder_key(folder: Path) -> tuple[tuple[str, int, int], ...]:
+    """The path (from `folder`), time and size of each file of KEY_FILES, by pattern and then
+    path. Each folder is listed once and the time and size come with the listing: on Windows
+    without opening each file (a glob per pattern and a stat per file held the window 0.3 s on
+    Linux and 1 to 2 s on Windows after each change of a project of 400 harnesses, LAG-01)."""
+    top = _listing(folder)
+    folders: dict[str, list[os.DirEntry[str]]] = {}
+    for entry in top:
+        with contextlib.suppress(OSError):
+            if entry.is_dir():
+                folders[entry.name] = _listing(Path(entry.path))
+    out = []
+    for where, pattern in KEY_FILES:
+        found: list[tuple[tuple[str, ...], os.DirEntry[str]]] = []
+        if where == "":
+            found = [((e.name,), e) for e in top if fnmatch.fnmatch(e.name, pattern)]
+        else:
+            norm = os.path.normcase(where)
+            for name in [n for n in folders if where == "*" or os.path.normcase(n) == norm]:
+                found += [
+                    ((name, e.name), e) for e in folders[name] if fnmatch.fnmatch(e.name, pattern)
+                ]
+        for parts, entry in sorted(found, key=lambda f: [os.path.normcase(p) for p in f[0]]):
+            with contextlib.suppress(OSError):
+                st = entry.stat()
+                out.append(("/".join(parts), st.st_mtime_ns, st.st_size))
+    return tuple(out)
 
 
 class DiagramStep(QUndoCommand):
@@ -358,11 +408,9 @@ class EditorBase(QWidget):
     tests_head: str  # the same, short, for the head: the failed count first (VIS8-01)
     _views_key: tuple[tuple[str, int, int], ...] | None
     _view_cache: ViewCache  # a harness is read again only when it changed (R55)
-    _results: dict[
-        str,
-        tuple[HarnessView, tuple[Path, tuple[int, int] | None, ResultWords | None], PlanResults],
-    ]
+    _plans: PlanReading | None  # the written results of the plans, read beside the window
     verification: Verification | None
+    _verify: VerifyCache  # the comparison, again only when more than places changed (LAG-01)
     status: dict[str, LinkStatus] | None
     # Highlight (R57): what the person chose (None: nothing), the items it keeps as they are,
     # the toolbar button that says it is on and its menu (a view only: never saved)
@@ -465,6 +513,12 @@ class EditorBase(QWidget):
         self.diagram = diagram
         errors = self._errors()
         self._compare(errors)
+        self._draw(selected)
+
+    def _draw(self, selected: list[str] | None) -> None:
+        """Draw the diagram with the status of `_compare` as it is (`_show` without comparing
+        the harnesses again: the halo of the open harness, LAG-02)."""
+        diagram = self.diagram
         self.change_marks = None
         self.lit_items = self._lit()
         keys = None if self.lit_items is None else self.lit_items.keys
@@ -473,7 +527,10 @@ class EditorBase(QWidget):
         self.canvas.show_diagram(
             diagram, selected, self.status, self.ports(), keys, self.change_marks, boundary
         )
-        self._selection()
+        # the canvas says its selection (`selection_changed`), which fills the side panel: a
+        # second fill here took 20-40 ms on 150 links for nothing
+        if self.canvas.signalsBlocked():
+            self._selection()
         self._update_head()
 
     # ---- Highlight (roadmap R57) -------------------------------------------------------------
@@ -612,7 +669,7 @@ class EditorBase(QWidget):
         has = bool(d.blocks or d.subsystems)
         self.actions_["select_all"].setEnabled(has)
         self.actions_["unfold_all"].setEnabled(editing and any(s.folded for s in d.subsystems))
-        for key in ("export", "copy_picture", "new_harnesses"):
+        for key in ("export", "copy_picture", "new_harnesses", "propose_harnesses"):
             self.actions_[key].setEnabled(bool(d.blocks))
         self.actions_["export_subsystem"].setEnabled(bool(d.subsystems))
         self.highlight_menu.setEnabled(bool(d.blocks))
@@ -695,15 +752,7 @@ class EditorBase(QWidget):
         return None if data is None else str(data)
 
     def _harness_key(self) -> tuple[tuple[str, int, int], ...]:
-        out = []
-        # the plans, for the written test results, also in the folder of the last export (HF3-19),
-        # and the config files (the team's words for a test result, plan.json, R143)
-        names = ("*.yml", "*.meta.yaml", "*.ods", "*/*.ods", "*/*.provenance.json", "config/*.json")
-        for path in [p for n in names for p in sorted(self.folder.glob(n))]:
-            with contextlib.suppress(OSError):
-                st = path.stat()
-                out.append((path.relative_to(self.folder).as_posix(), st.st_mtime_ns, st.st_size))
-        return tuple(out)
+        return folder_key(self.folder)
 
     def read_harnesses(self, force: bool = False) -> None:
         """Read the harnesses of the folder for the status (again only when a file changed, or
@@ -720,19 +769,44 @@ class EditorBase(QWidget):
         except (OSError, ValueError) as exc:
             self.views_error = str(exc)
             return
-        places: dict[str, None] = {}
-        results = []
-        configs: dict[str | None, Config | None] = {}
-        for _, view in self.views:
-            folder = outputs_folder(self.folder, view.name)
-            if folder != self.folder:
-                places[f"{folder.name}/"] = None
-            kind = view.meta.harness.kind
-            if kind not in configs:
-                configs[kind] = self._project_config(kind)
-            results.append(self._plan_results(view, folder, configs[kind]))
-        self.tests_line = results_summary(results, tuple(places))
+        self._read_plans()
+
+    def _read_plans(self) -> None:
+        """The written results of the plans of the harnesses read for the status (R49): at once
+        when they are few, else in the worker of `PlanReading` while the head says how far it
+        is (LAG-04); `_plans_read` shows them when the last one is read."""
+        if self._plans is None:
+            self._plans = PlanReading(self._plans_read, self, progress=self._plans_progress)
+        got = self._plans.results(self.views or [], self.folder, self._project_config)
+        if got is None:
+            k, n = self._plans.counted()
+            self.tests_line = S.SYS_TESTS_READING.format(k=k, n=n)
+            self.tests_head = S.SYS_TESTS_READING_HEAD
+            return
+        results, places = got
+        self.tests_line = results_summary(results, places)
         self.tests_head = results_head(results)
+
+    def _plans_read(self) -> None:
+        """The worker read the last plan: the head shows the test results (when the harnesses
+        did not change meanwhile; else the next reading shows them)."""
+        if self.views is None or self.views_error is not None:
+            return
+        self._read_plans()
+        self._update_head()
+
+    def _plans_progress(self) -> None:
+        """The head line follows how far the plans are read (`_read_plans` set the line); the
+        layer of the head (`DiagramFileCommands`) changes only the head line, not the commands."""
+        if self._plans is not None and self._plans.reading and self.views:
+            k, n = self._plans.counted()
+            self.tests_line = S.SYS_TESTS_READING.format(k=k, n=n)
+            self.tests_head = S.SYS_TESTS_READING_HEAD
+        self._head_line()
+
+    def _head_line(self) -> None:
+        """Show the head line again (the whole head here; the head layer does less)."""
+        self._update_head()
 
     def _project_config(self, kind: str | None) -> Config | None:
         """The config folder `config/` of the project for a harness of `kind`, for the team's
@@ -746,28 +820,6 @@ class EditorBase(QWidget):
     def _has_config(self) -> bool:
         return (self.folder / CONFIG_FOLDER).is_dir()
 
-    def _plan_results(
-        self, view: HarnessView, folder: Path | None = None, config: Config | None = None
-    ) -> PlanResults:
-        """The written results of the plan of `view` (R49) in `folder` (default: the folder of
-        the diagram), counted by the team's words of `config` (R143), read again only when the
-        harness, its plan or the words changed (time or size, as `_harness_key`), not for each
-        saved harness (R55)."""
-        folder = self.folder if folder is None else folder
-        path = plan_path(folder, view.name)
-        try:
-            st = path.stat()
-            stamp: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
-        except OSError:
-            stamp = None
-        words = result_words(config) if config is not None else None
-        hit = self._results.get(view.name)
-        if hit is not None and hit[0] is view and hit[1] == (path, stamp, words):
-            return hit[2]
-        result = plan_results(view, folder, config)
-        self._results[view.name] = (view, (path, stamp, words), result)
-        return result
-
     def _compare(self, errors: int) -> None:
         """Compare the harnesses with the diagram for the Show choice (nothing for the plan,
         or while the diagram has errors)."""
@@ -779,7 +831,7 @@ class EditorBase(QWidget):
             self.read_harnesses()
         if self.views_error is not None:
             return
-        self.verification = verify(self.diagram, self.views or [])
+        self.verification = self._verify.verify(self.diagram, self.views or [])
         self.status = link_status(self.verification, model or None, self.open_harness)
 
     def harness_verification(self) -> Verification | None:
@@ -793,7 +845,7 @@ class EditorBase(QWidget):
             self.read_harnesses()
         if self.views_error is not None:
             return None
-        return verify(self.diagram, self.views or [])
+        return self._verify.verify(self.diagram, self.views or [])
 
     def state_text(self, iid: str, ends: bool = False) -> str:
         """The state of an interface in one line, for the model shown ("" without status);

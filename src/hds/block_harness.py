@@ -55,6 +55,9 @@ class EndChoice:
     # connectors that share the interface name with another one (redundant, daisy chain): not
     # ticked, the person chooses (HF2-23)
     choose: tuple[str, ...] = ()
+    # the interfaces whose end at this block is a connector to fill in, one connector each,
+    # beside the box connectors of the device here (Propose harnesses…, R222)
+    fill_in: tuple[str, ...] = ()
 
 
 def interfaces_of(diagram: Diagram, ids: Sequence[str]) -> list[Interface]:
@@ -160,8 +163,18 @@ def new_harness(
                 add_device(doc, device, list(end.connectors))
             except (LibraryError, DocError) as exc:
                 raise NewHarnessError(f"{end.block}: {exc}") from exc
-            continue
+            if not end.fill_in:
+                continue
         mine = [i for i in chosen if end.block in i.ends]
+        if end.fill_in:  # one connector to fill in for each of these links (Propose harnesses…)
+            for i in mine:
+                if i.id in end.fill_in:
+                    cid = _free(doc, end.block)
+                    doc.add_connector(cid, PLACEHOLDER_PINS)
+                    doc.meta.connectors[cid] = ConnectorMeta(
+                        mates_device=end.block, interface=i.name or None
+                    )
+            continue
         names = list(dict.fromkeys(i.name for i in mine if i.name))
         cid = _free(doc, end.block)
         doc.add_connector(cid, PLACEHOLDER_PINS)
@@ -191,6 +204,15 @@ class BatchRow:
     built: tuple[str, ...] = ()
     tick: bool = True
     note: str = ""
+    # a harness for several links (Propose harnesses…, R222): all its interfaces, the first one
+    # being `interface`, and its ends as chosen there (None: `default_ends`)
+    interfaces: tuple[str, ...] = ()
+    ends: tuple[EndChoice, ...] | None = None
+
+    @property
+    def ids(self) -> list[str]:
+        """The interfaces of the new harness."""
+        return list(self.interfaces) or [self.interface]
 
 
 def link_label(i: Interface) -> str:
@@ -399,7 +421,7 @@ def make_harnesses(
         if not r.tick:
             continue
         try:
-            doc = new_harness(diagram, [r.interface], r.kind, library=library)
+            doc = new_harness(diagram, r.ids, r.kind, r.ends, library=library)
         except NewHarnessError as exc:
             raise NewHarnessError(f"{r.interface}: {exc}") from exc
         name = r.name.strip()

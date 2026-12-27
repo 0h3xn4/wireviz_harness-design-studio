@@ -31,6 +31,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
+from functools import lru_cache
 from itertools import groupby
 from typing import Literal
 
@@ -47,6 +48,7 @@ _SEPARATOR = re.compile(r"[\s,]+")
 NaturalKey = tuple[tuple[tuple[int, int, str], ...], str]
 
 
+@lru_cache(maxsize=65536)  # pure; the connection list of a project sorts 150,000 rows by it
 def natural_key(text: str) -> NaturalKey:
     """The key of the natural sort: `J2` before `J10`, `J1:2` before `J1:10`. A run of decimal
     digits compares as a number and comes before text at the same place; text compares without

@@ -186,6 +186,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("tie", ("hds.block_tie",)),
     # a new harness from interfaces of the block diagram: its end connectors from the library
     ("connect", ("hds.block_harness",)),
+    # Propose harnesses… (R222): which links go together into one harness, for ranked goals;
+    # it creates the harnesses through the layer above
+    ("propose", ("hds.proposal",)),
     # the ports of the blocks: the box connectors of the library devices and of built harnesses
     ("ports", ("hds.block_ports",)),
     # the project report of the Workbench: the status, interfaces, trace and diagram check
@@ -359,6 +362,26 @@ IO: dict[str, tuple[str, str]] = {
         "Interfaces of the block diagram, the connector library, the model",
         "A new harness document with only the end connectors and harness.implements",
     ),
+    "hds.proposal": (
+        "The block diagram, the harnesses checked against it, the connector library, the goals "
+        "in their order and the person's choices",
+        "The proposed harnesses (links, kind, plugs, why, notes), the box connectors to choose, "
+        "the score per goal and what an unmet goal costs; text, JSON, rows for New harnesses…",
+    ),
+    "hds.proposal.links": (
+        "The block diagram, the check of its harnesses, the connector library, the settings",
+        "The links not built yet with their ends, box connectors, kinds, categories and the "
+        "questions about box connectors HDS cannot tell",
+    ),
+    "hds.proposal.search": (
+        "The links of one kind or of every kind, the settings",
+        "The grouping of the links into harnesses (a fixed search, the same answer every time)",
+    ),
+    "hds.proposal.project": (
+        "A project folder: its harnesses, config folder and library",
+        "The facts a proposal reads: the check against the diagram, kinds, box connectors "
+        "taken, category pairs of segregation.json",
+    ),
     "hds.block_ports": (
         "The block diagram, the connector library, the harnesses against the diagram",
         "The ports of each block and the port pairs that fit a link",
@@ -506,6 +529,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.cli.blocks_edits": (
         "The block diagram, a list file, the sidecars and library of the folder",
         "blocks rename, import-list, new-harness: the files written",
+    ),
+    "hds.cli.blocks_propose": (
+        "The block diagram, the harnesses, library and config of the folder, the goals",
+        "blocks propose: the proposal as text or JSON; with --create the files written",
     ),
     "hds.cli.types_commands": (
         "config/types.json, the standards folder",
@@ -793,7 +820,13 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.gui.fill_count": (
         "The harnesses read for the status of the System tab, the config folder",
-        "The count of the values to fill in for the head, counted in idle time (R157)",
+        "The count of the values to fill in for the head, counted in a worker thread (R157)",
+    ),
+    "hds.gui.plan_reading": (
+        "The harnesses read for the status of the System tab, their plans (`.ods`), the config "
+        "folder",
+        "The written test results of the plans for the head, read in a worker thread when there "
+        "are many (LAG-04)",
     ),
     "hds.gui.device_pins_window": (
         "The pins of a device (`hds.device_pins`), read again when it shows",
@@ -802,6 +835,17 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.link_pins_window": (
         "The pins of a link (`hds.link_pins`), read again when it shows",
         "Pins of IF-5…: per model, a filtered list; Enter opens the harness with the wire selected",
+    ),
+    "hds.gui.block_drawing_job": (
+        "The block diagram, the status of its links, the change marks and the boundary shown",
+        "The drawing of a slow block diagram, made in a worker thread while the window answers "
+        "(LAG-01, LAG-10)",
+    ),
+    "hds.gui.proposal_dialog": (
+        "The block diagram, the facts of its folder (`hds.proposal.read_facts`), the person's "
+        "goals and changes",
+        "Propose harnesses…: the proposal worked out in a worker thread, Compare…, the rows "
+        "to create",
     ),
     "hds.gui.link_check_job": (
         "The block diagram and the read-only harness views of the folder",

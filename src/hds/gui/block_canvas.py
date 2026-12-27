@@ -81,6 +81,7 @@ from hds.block_outputs import BLOCK_H, BLOCK_W
 from hds.gui import strings as S
 from hds.gui.block_canvas_items import BEND_SIZE, DRAG_START, _select, _target, kind_of, name_of
 from hds.gui.block_canvas_view import BlockCanvasView
+from hds.gui.fill_count import window_in_use
 
 
 class BlockCanvas(BlockCanvasView):
@@ -88,6 +89,7 @@ class BlockCanvas(BlockCanvasView):
 
     # ---- the mouse -------------------------------------------------------------------------
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        window_in_use()  # the readers in the background wait (LAG-10)
         self._fit_on_show = False  # the person works on the view: its zoom stays
         if event.button() == Qt.MouseButton.MiddleButton:
             self._mode, self._pan_from = "pan", event.position().toPoint()
@@ -149,6 +151,8 @@ class BlockCanvas(BlockCanvasView):
         event.accept()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if event.buttons() != Qt.MouseButton.NoButton:
+            window_in_use()  # a drag: the readers in the background wait (LAG-10)
         if self._mode == "pan" and self._pan_from is not None:
             delta = event.position().toPoint() - self._pan_from
             self._pan_from = event.position().toPoint()

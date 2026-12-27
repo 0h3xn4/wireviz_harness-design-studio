@@ -3201,6 +3201,11 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "A new harness for the selected interfaces: only its end connectors (Ctrl+Shift+H; "
         "also a double-click on a link that has no harness yet)",
     ),
+    "propose_harnesses": (
+        "Propose harnesses…",
+        "Propose which links not built yet go together into one harness, for goals you choose "
+        "and put in order (fewest harnesses, power and signals apart, at most N plugs …)",
+    ),
     "new_harnesses": (
         "New harnesses…",
         "A new harness file for each selected link (no link selected: for each link not built "
@@ -3727,6 +3732,93 @@ BLK_MANY_DONE_ONE: Final = (
 )
 BLK_MANY_NOTHING: Final = "No harness made: no link was ticked."
 BLK_MANY_ERRORS: Final = "No new harnesses: the diagram has errors. Fix them first (Check)."
+# Propose harnesses… (R222): which links go together into one harness, for ranked goals
+PROP_TITLE: Final = "Propose harnesses"
+PROP_INTRO: Final = (
+    "HDS proposes which links not built yet go together into one harness, for the goals you "
+    "tick and put in order: the first goal counts most. Change the proposal as you like, then "
+    "create the ticked harnesses in {folder}: end connectors from the library devices and no "
+    "wires, as New harnesses… makes them. No file is overwritten, and no built harness is "
+    "changed."
+)
+PROP_MODEL: Final = "For model"
+PROP_EACH: Final = "Every model not built yet"
+PROP_GOALS: Final = "Goals, the first counts most"
+PROP_GOALS_TIP: Final = (
+    "Tick the goals that matter, in the order they matter: a goal you tick goes below the "
+    "goals ticked before it. Up and Down (or Ctrl+Up and Ctrl+Down) change the order. An "
+    "earlier goal wins over all later ones; the score below says what a later goal lost."
+)
+PROP_GOAL_NOT_CHECKED: Final = "{goal} (not checked)"
+PROP_UP: Final = "Up"
+PROP_DOWN: Final = "Down"
+PROP_UP_NAME: Final = "Move the goal up"
+PROP_DOWN_NAME: Final = "Move the goal down"
+PROP_MAX_PLUGS: Final = "Most plugs per harness"
+PROP_MAX_PLUGS_NONE: Final = "not set"
+PROP_MAX_PLUGS_TIP: Final = (
+    "For the goal At most N plugs per harness: the most box connectors one harness may plug "
+    "into. There is no default: while it is not set, that goal is not used."
+)
+PROP_SAME: Final = "Same harnesses for every model"
+PROP_SAME_TIP: Final = (
+    "Group the links of every model of the project the same way, so that the harnesses of "
+    "the models match"
+)
+PROP_ASKS: Final = "Box connectors to choose"
+PROP_ASKS_NOTE: Final = (
+    "HDS cannot tell these box connectors: no connector of the library device has the name of "
+    "the link, or several have it. Each choice shows what the library says the connector is "
+    "for. Until you choose, the end is a connector to fill in and counts as one more plug."
+)
+PROP_ASK_COLUMNS: Final = ("Link", "Block", "Box connector")
+PROP_ASK_CHOOSE: Final = "(choose)"
+PROP_ASK_FILL_IN: Final = "a connector to fill in"
+PROP_COLUMNS: Final = ("Harness", "Kind", "Links", "Plugs", "Why and notes")
+PROP_KIND_CHOOSE: Final = "(choose)"
+PROP_KIND_NAME: Final = "Kind of {name}"
+PROP_TABLE: Final = "Proposed harnesses"
+PROP_CHANGE: Final = "Change…"
+PROP_CHANGE_TIP: Final = (
+    "Move a link of the current harness to another one, keep it alone, or merge two harnesses "
+    "(also the menu of a row)"
+)
+PROP_MOVE: Final = "Move {link} to"
+PROP_MOVE_NEW: Final = "a harness of its own"
+PROP_ALONE: Final = "Keep {link} alone"
+PROP_MERGE: Final = "Merge with"
+PROP_FORGET: Final = "Forget my changes"
+PROP_NO_ROW: Final = "Choose a harness in the table first."
+PROP_COMPARE: Final = "Compare…"
+PROP_COMPARE_TIP: Final = (
+    "The proposal with the first goals swapped, beside this one, to choose an order"
+)
+PROP_COMPARE_TITLE: Final = "Compare goal orders"
+PROP_COMPARE_USE: Final = "Use order {n}"
+PROP_COMPARE_YOURS: Final = "Your order"
+PROP_COMPARE_ROWS: Final = ("Goals", "Harnesses")
+PROP_COMPARE_ONE: Final = "Tick two goals or more to compare their orders."
+PROP_CONFIRM_TITLE: Final = "Create harnesses"
+PROP_CONFIRM_OPEN: Final = (
+    "{n} box connectors are still to choose: those ends are written as connectors to fill in, "
+    "one per link. Create {count} harness files in {folder} anyway?"
+)
+PROP_CONFIRM_OPEN_ONE: Final = (
+    "1 box connector is still to choose: that end is written as a connector to fill in. "
+    "Create {count} harness files in {folder} anyway?"
+)
+PROP_CREATE: Final = "Create {n}"
+PROP_WORKING: Final = "Working out the proposal…"
+PROP_NONE: Final = "No link to propose: every link is built for this model, or none needs it."
+PROP_BUILT: Final = "Built already, left as it is: {links}"
+PROP_SKIPPED: Final = "Left out: {links}"
+PROP_FAILED: Final = "No proposal: {error}"
+PROP_DONE: Final = (
+    "Wrote {n} new harnesses in {folder}: {names}. Double-click a link to open its harness."
+)
+PROP_DONE_ONE: Final = "Wrote the new harness {names} in {folder}. Double-click a link to open it."
+PROP_NOTHING: Final = "No harness made: no harness was ticked."
+PROP_ERRORS: Final = "No proposal: the diagram has errors. Fix them first (Check)."
 # Add copies… of a block (R38, 5.3 REQ-EDIT-03)
 BLK_COPIES_TITLE: Final = "Add copies of {block}"
 BLK_COPIES_INTRO: Final = (
@@ -4338,6 +4430,11 @@ SYS_OPENED: Final = "The System tab shows the block diagram of {folder}."
 SYS_STATE_SAVED: Final = "Saved"
 SYS_STATE_NOT_SAVED: Final = "NOT SAVED"
 SYS_STATE_READ_ONLY: Final = "Read-only"
+# while the plans of a big project are read beside the window (LAG-04): not an empty place; the
+# head keeps one text (each new text of the head repaints the whole tab page, LAG-11), the
+# tooltip says how far it is
+SYS_TESTS_READING: Final = "Test results: reading the plans ({k} of {n})"
+SYS_TESTS_READING_HEAD: Final = "Tests: reading the plans"
 SYS_TESTS_TIP: Final = (
     "Test results: a filled-in Result is counted, not judged, unless your team gives its words "
     "for passed and failed (Design > Config and parts…, plan.json result_words); then a Result "
