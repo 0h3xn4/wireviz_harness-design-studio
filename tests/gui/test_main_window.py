@@ -652,7 +652,10 @@ def test_config_dialog_imports_parts(window: MainWindow, tmp_path: Path) -> None
 # ---- app ------------------------------------------------------------------------------------
 def test_app_main(monkeypatch: pytest.MonkeyPatch, bench_yml: Path, qtbot: object) -> None:
     shown: list[MainWindow] = []
-    monkeypatch.setattr(type(QApplication.instance()), "exec", lambda *a: 0)
+    # a file given at start opens once the program runs (LAG2-01): `exec` runs what waits, once
+    monkeypatch.setattr(
+        type(QApplication.instance()), "exec", lambda *a: QApplication.processEvents() or 0
+    )
     real = gui_app.create_window
 
     def spy(path: object = None) -> MainWindow:
