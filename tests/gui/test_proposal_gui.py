@@ -36,14 +36,11 @@ def plan(tmp_path: Path) -> Path:
     return folder
 
 
-def _settled(dialog: ProposeDialog) -> Proposal:
+def _settled(qtbot: object, dialog: ProposeDialog) -> Proposal:
     """Wait for the worker and let its answer arrive."""
-    for _ in range(200):
-        dialog.jobs.wait()
-        QApplication.processEvents()
-        if not dialog.working.text():
-            break
-    assert dialog.proposal is not None
+    dialog.jobs.wait()
+    qtbot.waitUntil(lambda: not dialog.working.text())  # type: ignore[attr-defined]
+    assert not dialog.working.text() and dialog.proposal is not None
     return dialog.proposal
 
 
@@ -59,13 +56,13 @@ def _dialog(qtbot: object, folder: Path) -> tuple[BlockEditor, ProposeDialog]:
     return blocks, dialog
 
 
-def _choose(dialog: ProposeDialog, link: str, conn: str) -> None:
+def _choose(qtbot: object, dialog: ProposeDialog, link: str, conn: str) -> None:
     for n in range(dialog.asks.rowCount()):
         box = dialog.asks.cellWidget(n, 2)
         assert isinstance(box, QComboBox)
         if box.accessibleName().endswith(f"{link} PCDU"):
             box.setCurrentIndex(box.findData(conn))
-            _settled(dialog)
+            _settled(qtbot, dialog)
             return
     raise AssertionError(f"no question for {link}")
 
@@ -73,29 +70,29 @@ def _choose(dialog: ProposeDialog, link: str, conn: str) -> None:
 def test_the_window_proposes_in_a_worker_and_follows_the_goals(qtbot: object, plan: Path) -> None:
     _blocks, dialog = _dialog(qtbot, plan)
     assert not unnamed(dialog)
-    p = _settled(dialog)
+    p = _settled(qtbot, dialog)
     # the start: Fewest harnesses ticked, one harness for the model
     assert dialog.ticked_goals() == ["fewest"] and p.count == 1
     assert dialog.ok.text() == "Create 1" and dialog.ok.isEnabled()
     # the box connectors HDS cannot tell are asked, with "a connector to fill in"
     assert dialog.asks_box.isVisibleTo(dialog) and dialog.asks.rowCount() == 6
     for link, conn in (("IF-1", "J2"), ("IF-2", "J2"), ("IF-3", "J3"), ("IF-4", "J3")):
-        _choose(dialog, link, conn)
-    _choose(dialog, "IF-6", "J5")
-    _choose(dialog, "IF-7", "J6")
-    assert not any(a.open for a in _settled(dialog).asks)
+        _choose(qtbot, dialog, link, conn)
+    _choose(qtbot, dialog, "IF-6", "J5")
+    _choose(qtbot, dialog, "IF-7", "J6")
+    assert not any(a.open for a in _settled(qtbot, dialog).asks)
     assert dialog.asks.rowCount() == 6  # an answered question stays, to be changed
     # the goals of the flatsat in their order, and the most plugs
     dialog.max_plugs.setValue(4)
     dialog.set_goals(("fewest", "apart", "one-type", "plugs"))
-    _settled(dialog)
+    _settled(qtbot, dialog)
     assert "meeting it costs" in dialog.score.text()
     dialog.goals.setCurrentRow(0)
     for _ in range(3):
         dialog.move_goal(1)  # Fewest down to the end: the current goal moves with the button
     dialog.move_goal(1)  # past the ticked goals into the unticked ones: no change in order
     assert dialog.ticked_goals() == ["apart", "one-type", "plugs", "fewest"]
-    p = _settled(dialog)
+    p = _settled(qtbot, dialog)
     assert [r.links for r in p.rows][0] == ("IF-1", "IF-2") and p.count == 7
     assert dialog.table.rowCount() == 7 and dialog.ok.text() == "Create 7"
     assert dialog.sentence.text().startswith("Power and signals apart first")
@@ -105,25 +102,25 @@ def test_the_window_proposes_in_a_worker_and_follows_the_goals(qtbot: object, pl
     dialog.table.item(1, dialog.COL_NAME).setCheckState(Qt.CheckState.Unchecked)  # type: ignore[union-attr]
     assert dialog.ok.text() == "Create 6"
     dialog.same.setChecked(False)
-    _settled(dialog)
+    _settled(qtbot, dialog)
     assert dialog.rows()[0].name == "W101" and not dialog.rows()[1].tick
 
 
 def test_changes_by_hand_and_compare(qtbot: object, plan: Path) -> None:
     _blocks, dialog = _dialog(qtbot, plan)
-    _settled(dialog)
+    _settled(qtbot, dialog)
     dialog.set_goals(())
-    p = _settled(dialog)
+    p = _settled(qtbot, dialog)
     assert p.count == 10  # no box connector chosen: no link must go with another
     eight = next(r for r in dialog.rows() if r.links == ("IF-8",))  # OBC - TRX
     ten = next(r for r in dialog.rows() if r.links == ("IF-10",))  # OBC - CAMERA
     dialog.move_link("IF-10", eight)
-    p = _settled(dialog)
+    p = _settled(qtbot, dialog)
     assert ("IF-8", "IF-10") in [r.links for r in p.rows]
     dialog.keep_alone("IF-10")
-    assert ("IF-10",) in [r.links for r in _settled(dialog).rows]
+    assert ("IF-10",) in [r.links for r in _settled(qtbot, dialog).rows]
     dialog.merge(ten, eight)
-    assert ("IF-8", "IF-10") in [r.links for r in _settled(dialog).rows]
+    assert ("IF-8", "IF-10") in [r.links for r in _settled(qtbot, dialog).rows]
     # the menu offers only the harnesses that share a block with the link
     n = next(k for k, r in enumerate(dialog.rows()) if r.links == ("IF-9",))  # ADCS - RW1
     dialog.table.setCurrentCell(n, 0)
@@ -138,12 +135,12 @@ def test_changes_by_hand_and_compare(qtbot: object, plan: Path) -> None:
         "harness-7 (IF-7)",
     ]
     dialog.forget()
-    assert _settled(dialog).count == 10
+    assert _settled(qtbot, dialog).count == 10
     # Compare… with one goal says why not; with more, the chosen order is taken
     dialog.ask_compare()
     assert "two goals" in dialog.error.text()
     dialog.set_goals(("fewest", "apart"))
-    _settled(dialog)
+    _settled(qtbot, dialog)
     seen: list[list[tuple[str, ...]]] = []
 
     def take(proposals: list[Proposal]) -> tuple[str, ...]:
@@ -152,7 +149,7 @@ def test_changes_by_hand_and_compare(qtbot: object, plan: Path) -> None:
 
     dialog.choose_order = take  # type: ignore[method-assign]
     dialog.ask_compare()
-    _settled(dialog)
+    _settled(qtbot, dialog)
     assert seen == [[("fewest", "apart"), ("apart", "fewest")]]
     assert dialog.ticked_goals() == ["apart", "fewest"]
 
