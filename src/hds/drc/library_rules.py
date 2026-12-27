@@ -98,6 +98,8 @@ def _show(value: object) -> str:
         return value.text
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
+    if isinstance(value, tuple):  # several interface names (D4): as typed, "A, B"
+        return ", ".join(str(v) for v in value)
     return str(value)
 
 

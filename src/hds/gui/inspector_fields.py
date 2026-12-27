@@ -96,7 +96,8 @@ def _meta_fields(cls: type) -> list[Field]:
                 CHOICES.get(f.name),
                 number,
                 boolean=kind.startswith("bool"),
-                listed=kind.startswith("tuple"),
+                # several interface names of a connector (decision D4) are typed as "A, B" too
+                listed=kind.startswith("tuple") or f.name == "interface",
             )
         )
     return out

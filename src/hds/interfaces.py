@@ -77,6 +77,7 @@ from hds.mate_sheet import (
     mate_rows,
     mate_sheet,
 )
+from hds.meta import interface_text
 from hds.ods import TO_FILL, Sheet, table_sheet, tables_ods
 from hds.pin_rows import natural_key
 from hds.schema import INTERFACES_FORMAT, INTERFACES_VERSION
@@ -352,7 +353,7 @@ class Interfaces:
 
 
 def _meta_interface(c: Any) -> str | None:
-    return None if c is None else c.meta.interface
+    return None if c is None else interface_text(c.meta.interface)
 
 
 # ---- reading ------------------------------------------------------------------------------------
@@ -380,7 +381,7 @@ def _pins_of(project: ProjectNets, harness: str) -> list[DevicePin]:
                             other[1],
                             m.mates_device,
                             m.mates_connector,
-                            m.interface,
+                            interface_text(m.interface),
                             via,
                             passed,
                         )
@@ -396,7 +397,7 @@ def _pins_of(project: ProjectNets, harness: str) -> list[DevicePin]:
                     level=pm.level,
                     current_a=pm.current_a,
                     function=pm.function,
-                    interface=cm.interface,
+                    interface=interface_text(cm.interface),
                     icd_doc=cm.icd_doc,
                     icd_version=cm.icd_version,
                     harness=harness,

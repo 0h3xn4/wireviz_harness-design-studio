@@ -13,6 +13,7 @@ from decimal import Decimal
 
 from hds.adapter import ConnectorView, HarnessView, WireView
 from hds.harness_sides import harness_sides
+from hds.meta import interface_text
 from hds.ods.fit import PADDING_MM, text_mm
 from hds.ods.layout53.base import (
     BOLD,
@@ -258,7 +259,7 @@ def con_sheet(view: HarnessView, box: Box) -> ConSheet:
     g.put(1, COL_B, box.connector, Style())
     if m.icd_note:  # the team's note beside the Connector ID (R104 TPL-23)
         g.put(1, COL_C, str(m.icd_note), NOTE)
-    g.given(2, COL_B, m.interface, "Interface Name", Style())
+    g.given(2, COL_B, interface_text(m.interface), "Interface Name", Style())
     g.given(5, COL_B, m.box_type, "Connector Type", Style())  # the device's own connector
     g.put(6, COL_B, len(c.pins), LEFT)  # next to its label, as the texts (VIS4-17)
     g.given(7, COL_B, m.box_gender, "Gender", Style())
@@ -268,7 +269,7 @@ def con_sheet(view: HarnessView, box: Box) -> ConSheet:
     else:
         part = f"{m.box_type or TO_FILL} {len(c.pins)} {m.box_gender or TO_FILL}"
         g.put(8, COL_B, part, Style(), '[.B6]&" "&[.B7]&" "&[.B8]')
-    interface = m.interface or TO_FILL
+    interface = interface_text(m.interface) or TO_FILL
     desc = f"{box.device} [{box.connector}]: {interface}; {part}"
     g.put(10, COL_B, desc, Style(), '[.B1]&" ["&[.B2]&"]: "&[.B3]&"; "&[.B9]')
     # B13 the ICD document, else its link (R104 TPL-22: a link alone is no open item); C13 the

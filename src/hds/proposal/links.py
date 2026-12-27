@@ -18,6 +18,7 @@ from hds.block_harness import device_of, link_label
 from hds.block_verify import Verification, same_name
 from hds.blocks import Diagram, Interface
 from hds.library import Device, Library
+from hds.meta import interface_text
 from hds.pin_rows import natural_key
 
 BoxUse = tuple[str, str, str]  # (device, box connector, connector), as `hds.drc.box_uses` gives
@@ -294,7 +295,9 @@ def _end(
     ask = None
     if len(named) != 1 or chosen is not None:
         several = named if len(named) > 1 else ()
-        texts = tuple(_choice_text(device, c, for_link.get(c)) for c in choices)
+        texts = tuple(
+            _choice_text(device, c, None if c in named else for_link.get(c)) for c in choices
+        )
         ask = Ask(i.id, link_label(i), block, device.name, choices, several, chosen, texts)
     if chosen == FILL_IN:
         return End(block, device.name, None, TO_FILL_IN, choices), ask
@@ -320,7 +323,7 @@ def _named_for(device: Device, links: Sequence[Interface]) -> dict[str, str]:
 def _choice_text(device: Device, connector: str, for_link: str | None) -> str:
     """`J2: 28 V power out A`, `J4: 28 V power camera (named for IF-5)`, or `J7`."""
     entry = next((e for e in device.entries if e.connector == connector), None)
-    what = "" if entry is None else (entry.connector_meta.interface or "").strip()
+    what = "" if entry is None else interface_text(entry.connector_meta.interface) or ""
     text = f"{connector}: {what}" if what else connector
     return f"{text} (named for {for_link})" if for_link else text
 

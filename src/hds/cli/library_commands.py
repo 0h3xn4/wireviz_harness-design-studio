@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from hds.cli.base import FAIL, OK, UsageError, _config_dir, _count_of, _err, _input, _out
+from hds.meta import interface_text
 
 if TYPE_CHECKING:
     from hds.library import Library, LibraryItem
@@ -337,7 +338,7 @@ def library_devices(args: argparse.Namespace, folder: Path) -> int:
         for e in d.entries:
             what = ", ".join(x for x in (e.type, e.subtype) if x) or "no type"
             pins = f"{len(e.pins)} pin" + ("" if len(e.pins) == 1 else "s")
-            interface = e.connector_meta.interface
+            interface = interface_text(e.connector_meta.interface)
             parts = [what, pins, *([f"interface {interface}"] if interface else [])]
             flag = " (excluded)" if e.connector in d.excluded else ""
             _out(f"  {e.connector}: {'; '.join(parts)}{flag}")

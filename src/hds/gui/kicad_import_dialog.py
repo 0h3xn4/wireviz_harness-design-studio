@@ -36,6 +36,7 @@ from hds.library import (
     kicad_device_connectors,
     kicad_unticked_reason,
 )
+from hds.meta import interface_text
 
 
 class KicadImportDialog(Dialog):
@@ -110,7 +111,13 @@ class KicadImportDialog(Dialog):
         file = self.board.source.name
         for c in self.board.connectors:
             rec = self.records[c.ref]
-            row = [c.ref, rec.interface or "", rec.type or "", str(len(c.pins)), self.note(c)]
+            row = [
+                c.ref,
+                interface_text(rec.interface) or "",
+                rec.type or "",
+                str(len(c.pins)),
+                self.note(c),
+            ]
             item = QTreeWidgetItem(row)
             item.setData(0, ITEM, c.ref)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)

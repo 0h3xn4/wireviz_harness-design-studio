@@ -639,7 +639,7 @@ def _add(out: list[str | None], names: Sequence[str]) -> None:
             out.append(n or None)
 
 
-def _carries(names: Sequence[str | None], others: Sequence[Interface]) -> bool:
+def _carries(names: Sequence[str | tuple[str, ...] | None], others: Sequence[Interface]) -> bool:
     """True when one of `names` is the name of one of the interfaces `others`."""
     return any(same_name(o.name, n) for o in others for n in names)
 

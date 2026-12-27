@@ -457,7 +457,7 @@ SPW = {
 
 def box(
     ctype: str,
-    interface: str,
+    interface: str | list[str],
     icd: Any,
     signals: Any,
     reqs: Any = None,
@@ -539,7 +539,7 @@ DEVICES: dict[str, dict[Any, Any]] = {
         "connectors": {
             "J2": box(
                 "DS15F",
-                "28 V power out A",
+                ["28 V power OBC", "28 V power TRX"],
                 "ICD-FS-PCDU",
                 {
                     1: pwr_out("OBC", "OBC"),
@@ -550,7 +550,7 @@ DEVICES: dict[str, dict[Any, Any]] = {
             ),
             "J3": box(
                 "DS15M",
-                "28 V power out B",
+                ["28 V power ADCS", "28 V power wheel"],
                 "ICD-FS-PCDU",
                 {
                     1: pwr_out("ADCS", "ADCS"),
