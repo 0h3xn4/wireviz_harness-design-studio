@@ -70,6 +70,7 @@ from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
 from pytestqt.exceptions import TimeoutError as QtTimeoutError  # noqa: E402
+from pytestqt.qtbot import QtBot  # noqa: E402
 
 from hds.gui import main_window, recent, window_base  # noqa: E402
 from hds.gui.commands import DocStore  # noqa: E402
@@ -96,16 +97,32 @@ def _theme(qapp: QApplication) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _deleted_at_the_end(qapp: QApplication) -> Iterator[None]:
+def _deleted_at_the_end(qapp: QApplication, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """The windows that a test closed and gave to `deleteLater()` (the `window` fixture, the
     widgets of `qtbot.addWidget`) are deleted when the test ends. `processEvents()` does not
     delete them: they stayed, with their timers and connections, until the first event loop of
     a later test (a `qtbot.waitUntil`) deleted the windows of all tests before it at once. On a
     Windows runner that took up to 2.7 s inside a 3 s wait
     (test_an_edit_checks_again_and_keeps_the_selected_finding timed out). Torn down after the
-    `window` fixture, which is set up after this one."""
+    `window` fixture, which is set up after this one.
+
+    The widgets of `qtbot.addWidget` are also held here until they are deleted: pytest-qt holds
+    them weakly, so a widget with no parent that only a cycle of its own still held was left to
+    the garbage collector once the test function returned. The collector could run in the
+    middle of a paint of that very widget (in the events pytest-qt runs after the test) and
+    delete it under the paint: "Internal C++ object (SvgView) already deleted" in
+    `drawForeground`, then the test process aborted (a Windows runner, PR 877)."""
+    kept: list[QWidget] = []
+    add = QtBot.addWidget
+
+    def keep(bot: QtBot, widget: QWidget, *args: Any, **kwargs: Any) -> None:
+        kept.append(widget)
+        add(bot, widget, *args, **kwargs)
+
+    monkeypatch.setattr(QtBot, "addWidget", keep)
     yield
     delete_closed_widgets()
+    kept.clear()  # deleted by Qt above (closed and given to `deleteLater()` by pytest-qt)
 
 
 def delete_closed_widgets() -> None:

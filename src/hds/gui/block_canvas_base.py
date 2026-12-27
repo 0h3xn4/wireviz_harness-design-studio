@@ -234,7 +234,7 @@ class BlockCanvasBase(QGraphicsView):
             # panel, the head, the save): beside a running worker each took twice as long, and
             # the scan of the folder for the side panel up to ten times (LAG-10)
             if self._waiting is None:
-                QTimer.singleShot(0, self._ask)
+                QTimer.singleShot(0, self, self._ask)  # dropped with the canvas
             self._waiting = request
             # the pointer says that the drawing follows (the lines still go where they went): a
             # drop that seems to have done nothing is not made twice

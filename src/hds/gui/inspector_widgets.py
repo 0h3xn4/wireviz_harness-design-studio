@@ -125,7 +125,7 @@ class _ChoiceBox(QComboBox):
     def hidePopup(self) -> None:
         super().hidePopup()
         self.from_list = True
-        QTimer.singleShot(0, self._list_done)
+        QTimer.singleShot(0, self, self._list_done)  # dropped with the box
 
     def _list_done(self) -> None:
         self.from_list = False

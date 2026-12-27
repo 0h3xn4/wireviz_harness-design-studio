@@ -72,7 +72,6 @@ CONTENTS_HEADINGS = {"contents", "contents of this page", "on this page", "table
 # docs/ is a document of `hds` and must be in a document of the set or in NOT_IN_SET
 # (tests/test_build_pdfs.py checks this, so a new document cannot be forgotten).
 UPSTREAM_DOCS = (
-    "docs/README.md",
     "docs/syntax.md",
     "docs/advanced_image_usage.md",
     "docs/buildscript.md",
@@ -83,6 +82,7 @@ UPSTREAM_DOCS = (
 NOT_IN_SET = {
     "docs/INDEX.md": "the index of the repository pages; HDS-IDX, made from the catalogue, "
     "is the index of the PDF set",
+    "docs/README.md": "the way into the docs folder on GitHub; it only links the documents",
 }
 
 
@@ -166,7 +166,7 @@ def catalogue(version: str) -> tuple[Document, ...]:
             "syntax of the input file, the use of images, the tutorial and the example gallery.",
             "Everyone who writes or reads a WireViz harness file",
             (
-                "docs/README.md",
+                "docs/upstream/README.upstream.md",
                 "docs/syntax.md",
                 "docs/advanced_image_usage.md",
                 "tutorial/readme.md",
@@ -599,7 +599,7 @@ class _Renderer:
     def _resolve(self, src: Path, path: str) -> Path:
         target = (src.parent / path).resolve()
         if not target.exists():
-            # upstream docs/README.md is the README at the top of WireViz: its links start there
+            # the upstream README is the README at the top of WireViz: its links start there
             alt = (self.root / path).resolve()
             if alt.exists():
                 target = alt

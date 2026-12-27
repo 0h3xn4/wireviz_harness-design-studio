@@ -7,6 +7,11 @@
 ![WireViz 0.4.1](https://img.shields.io/badge/WireViz-0.4.1-informational)
 ![Licence GPL-3.0-only](https://img.shields.io/badge/licence-GPL--3.0--only-green)
 
+**[Download](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/latest)** ·
+**[Quick start](docs/QUICK_START.md)** · **[Getting started](docs/GETTING_STARTED.md)** ·
+**[All documents](docs/INDEX.md)** · **[Words used in the manual](docs/QUICK_START.md#words-used-in-this-manual)** ·
+**[Contributing](CONTRIBUTING.md)**
+
 Harness Design Studio is an offline desktop app to plan, design and check the wiring harnesses
 of a spacecraft and its test setup. It is made for three kinds of users:
 
@@ -43,6 +48,15 @@ WireViz. The app is in [`src/hds/`](src/hds). WireViz is not changed: its README
 > engineers must check each design before it is built.
 
 ![The Workbench with the example signal_pair.yml open: the menus File, Edit, Insert, View, Design, Diagram and Help, the toolbar with Undo, Redo, Check, Export, the tools to add parts and wires and Block diagram at its right, the System, Harness, Wires, Pin matrix and Preview tabs, two connectors with a twisted pair, the Inspector at the right with the harness label, kind, the interfaces it implements and the WireViz metadata, and the zoom at the right of the status bar](docs/images/workbench.png)
+
+## Contents
+
+- [Install](#install): the package for Ubuntu or Windows, or the source
+- [Your first harness](#your-first-harness) and [your first block diagram](#your-first-block-diagram): step by step
+- [What you can do](#what-you-can-do): every task, with the page that tells how
+- [Where to go next](#where-to-go-next): the documents by question
+- [What is where in this repository](#what-is-where-in-this-repository): the folders, and which of them are WireViz
+- [Status and licence](#status-and-licence)
 
 ## Install
 
@@ -319,19 +333,29 @@ lists each command with its Workbench entry, or the reason why it has none.
 | See what changed | [Changelog](CHANGELOG.md) |
 | Contribute | [Contributing](CONTRIBUTING.md) |
 
-## What this fork adds
+## What is where in this repository
+
+This repository is a fork of WireViz with Harness Design Studio on top of it. The folders of
+Harness Design Studio:
 
 | Path | What it is |
 |---|---|
-| [`src/hds/`](src/hds) | The app: the command line, the Workbench, the rules, the harness plan |
+| [`src/hds/`](src/hds) | The app: the command line (`cli/`), the Workbench (`gui/`), the rules (`drc/`), the harness plan (`ods/`), the block diagram (`blocks/`) and the rest; [Components](docs/COMPONENTS.md) describes each module |
+| [`src/hds/examples/`](src/hds/examples) | The example harnesses, with their sidecars and config folder, the example project and the `flatsat/` project (**File > Open example…**) |
+| `docs/` (the files in [the index](docs/INDEX.md#harness-design-studio)) | The documents of the app; [`docs/README.md`](docs/README.md) is the way in |
 | [`tests/`](tests) | The tests of the app, and the check that WireViz is not changed |
 | [`tools/`](tools), [`packaging/`](packaging) | The package build, the release checks, the PDF documents, the offline audit |
-| [`src/hds/examples/`](src/hds/examples) | The example harnesses, with their sidecars and config folder |
-| `docs/` (the files in [the index](docs/INDEX.md#harness-design-studio)) | The documents of the app |
-| [`.github/`](.github) | CI, release and check workflows |
+| [`.github/`](.github) | CI, release and check workflows, the issue and pull request forms, support and security |
 
-Everything else is upstream WireViz. [`src/wireviz/`](src/wireviz) is not changed:
-`tests/test_wireviz_core.py` holds the hash of each upstream file. How the app uses WireViz is in
+The folders of upstream WireViz, kept as they are:
+
+| Path | What it is |
+|---|---|
+| [`src/wireviz/`](src/wireviz) | The WireViz engine. It is not changed: `tests/test_wireviz_core.py` holds the hash of each upstream file |
+| [`examples/`](examples), [`tutorial/`](tutorial) | The example gallery and the tutorial of WireViz: plain harness files without sidecars. The examples of Harness Design Studio are in `src/hds/examples/` |
+| [`docs/upstream/`](docs/upstream), `docs/syntax.md` and the other upstream pages | The WireViz documents (see [the index](docs/INDEX.md#upstream-wireviz-documentation)); `docs/syntax.md` is the reference of the harness file |
+
+How the app uses WireViz is in
 [WireViz in this repository](docs/WIREVIZ_IN_THIS_REPOSITORY.md).
 
 ## Status and licence

@@ -40,6 +40,7 @@ HDS_DOCS = (
     DOCS / "BLOCKS_FORMAT.md",
     DOCS / "ECSS_RULES.md",
     DOCS / "INDEX.md",
+    DOCS / "README.md",
     DOCS / "WIREVIZ_IN_THIS_REPOSITORY.md",
     DOCS / "EXAMPLES.md",
     DOCS / "FAMILY_GROUPS.md",
@@ -405,7 +406,6 @@ def test_readme_keeps_the_upstream_wireviz_readme() -> None:
     assert BEGIN in after and END in after
     embedded = after.split(BEGIN, 1)[1].split(END, 1)[0]
     upstream = read(DOCS / "upstream" / "README.upstream.md")
-    assert upstream == read(DOCS / "README.md"), "docs/README.md is the upstream file, unchanged"
     got = [_as_upstream(line).rstrip() for line in embedded.splitlines() if line.strip()]
     want = [line.rstrip() for line in upstream.splitlines() if line.strip()]
     assert got == want
