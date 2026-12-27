@@ -63,6 +63,10 @@ if TYPE_CHECKING:
 
 #: the state of a harness that cannot be read (its outputs are not looked at)
 CANNOT_READ = "cannot be read"
+#: an export of several harnesses (`export --project`, Export project): after this many harnesses
+#: whose drawing was stopped on both tries, the rest are tried once only, since a `dot` that never
+#: answers would cost two waits for each (CHKH-02, R226)
+DOT_RETRY_HARNESSES = 2
 
 
 @dataclass(frozen=True)
@@ -494,9 +498,9 @@ def export_item(
     may have changed since the list was made). `overview_pdf`: the connection overview PDF too
     (R102), on the sheet `overview_paper`; `pdf`, `paper`: also the PDF for print (R91);
     `labels`: also the label list (R142); `dot_retry`: a drawing whose Graphviz `dot` was stopped
-    at its time limit is tried once more (the command line, R200). A current harness whose last
-    export did not make an asked PDF or label list is exported. Never raises for
-    one harness: the problem is in `error`."""
+    at its time limit is tried once more (the command line, R200; Export project, R226). A
+    current harness whose last export did not make an asked PDF or label list is exported.
+    Never raises for one harness: the problem is in `error`."""
     if not item.readable:
         return ItemDone(item, error=f"cannot be read: {'; '.join(item.notes)}")
     missing = (
@@ -536,6 +540,7 @@ def export_item(
 __all__ = [
     "CANNOT_READ",
     "CURRENT",
+    "DOT_RETRY_HARNESSES",
     "FAILED",
     "KEPT_PLAN_NO_OVERVIEW",
     "MISSING",

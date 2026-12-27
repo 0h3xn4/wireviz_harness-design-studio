@@ -843,10 +843,12 @@ CABLE_FIELD_CLEARED: Final = "{field} of all {n} wires of {cable} cleared."
 # ---- the Preview tab ----------------------------------------------------------------------------
 PREVIEW_EMPTY: Final = "Add a connector to see the diagram."
 PREVIEW_FAILED: Final = "WireViz cannot draw this harness: {error}"
-# R200: Graphviz dot did not answer and was stopped; the next change draws it again
+# R200: Graphviz dot did not answer and was stopped, also on the second try of its own (R226); the
+# next change draws it again
 PREVIEW_DOT_STOPPED: Final = (
-    "Picture not drawn: Graphviz dot did not finish in {seconds} s and was stopped. "
-    "The next change draws it again; if it happens again, see Troubleshooting in the user manual."
+    "Picture not drawn: Graphviz dot did not finish in {seconds} s and was stopped, also on a "
+    "second try. The next change draws it again; if it happens again, see Troubleshooting in the "
+    "user manual."
 )
 PREVIEW_VIEW: Final = "Diagram"
 PREVIEW_PANE: Final = "Preview"  # the name of the pane while it shows no diagram (HF7-25)

@@ -25,9 +25,6 @@ from hds.cli.harness_base import _config_of, _config_used, _view
 
 # the papers of `export --pdf` (`hds.harness_pdf.SHEETS`)
 SHEET_NAMES = ("A0", "A1", "A2", "A3", "A4")
-# `export --project`: after this many harnesses whose drawing was stopped on both tries, the rest
-# are tried once only: a `dot` that never answers would cost two waits for each (CHKH-02)
-DOT_RETRY_HARNESSES = 2
 DOT_ONCE_FROM_NOW = (
     "Graphviz dot was stopped on both tries for {n} harnesses: the drawing of each of the rest is "
     "tried once only."
@@ -262,6 +259,8 @@ def _export_items(args: argparse.Namespace, listing: Any, export_item: Any) -> l
     it; the line of a second try comes before the line of its harness (CHKH-12). After
     `DOT_RETRY_HARNESSES` harnesses whose drawing was stopped on both tries, the rest are tried
     once (CHKH-02)."""
+    from hds.project_export import DOT_RETRY_HARNESSES
+
     done = []
     twice = 0  # harnesses whose drawing was stopped on both tries
     for item in listing.items:
