@@ -575,10 +575,9 @@ class HarnessCommands(CanvasCommands):
         status again only when a file of the folder changed (LAG-02)."""
         if self.reading_harnesses():
             return  # the worker reads them; the status shows what changed meanwhile (R225)
-        before = self._views_key
         self.read_harnesses()
-        if self._views_key == before and self.views is not None:
-            return
+        if self._views_key == self._shown_key and self.views is not None:
+            return  # the status shown is made of these files (a side reader may have read them)
         self._show(self.diagram, None)
 
     def activate(self, key: str) -> None:

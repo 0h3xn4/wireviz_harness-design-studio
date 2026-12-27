@@ -473,7 +473,9 @@ class DiagramFileCommands(PortCommands):
         return self.save_error is not None
 
     def harnesses_on_disk_changed(self) -> bool:
-        return self._harness_key() != self._views_key
+        """True when the files of the folder are not the ones of the status shown: changed on
+        the disk, or read since by a side reader without a new status (CHKI-01)."""
+        return self._harness_key() != self._views_key or self._views_key != self._shown_key
 
     # ---- the pictures: Export picture…, Copy as picture (moved from EditorActions by R183) -------
     def export_picture(

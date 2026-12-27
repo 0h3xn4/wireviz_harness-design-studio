@@ -408,6 +408,7 @@ class EditorBase(QWidget):
     tests_line: str  # the written results of the plans of the folder (R49)
     tests_head: str  # the same, short, for the head: the failed count first (VIS8-01)
     _views_key: tuple[tuple[str, int, int], ...] | None
+    _shown_key: tuple[tuple[str, int, int], ...] | None  # the `_views_key` of the status shown
     _view_cache: ViewCache  # a harness is read again only when it changed (R55)
     _plans: PlanReading | None  # the written results of the plans, read beside the window
     _reading: HarnessReading | None  # the first reading of many harnesses, beside the window
@@ -788,7 +789,7 @@ class EditorBase(QWidget):
             self._take_read()
         if diagram.types is not self.types:  # as `_show` shows it
             diagram = replace(diagram, types=self.types)
-        self.views, self.views_error, self._views_key = None, None, None
+        self.views, self.views_error, self._views_key, self._shown_key = None, None, None, None
         self.tests_line, self.tests_head = "", ""
         self._reading.start(key, self.folder, self._view_cache, self._verify, diagram)
 
@@ -816,9 +817,8 @@ class EditorBase(QWidget):
         if self.reading_harnesses():
             self._take_read()
         elif self.verification is not None:
-            before = self._views_key
             self.read_harnesses()
-            if self._views_key == before:
+            if self._views_key == self._shown_key:
                 return
         self.read_harnesses()  # also a harness saved while the worker read (one by one, R55)
         # nobody waits for this drawing: the worker of the canvas makes it (the first drawing
@@ -881,14 +881,13 @@ class EditorBase(QWidget):
         or while the diagram has errors)."""
         self.verification, self.status = None, None
         model = self.model()
-        if model is None or errors:
-            return
-        if self.views is None:
-            if self.reading_harnesses():
-                return  # the status follows when the worker has read them (R225)
+        if model is not None and not errors and self.views is None and not self.reading_harnesses():
             self.read_harnesses()
-        if self.views_error is not None:
-            return
+        # what the status is made of: a side reader (free pins, Go to…, a Pins window) that reads
+        # the harnesses again leaves the status old until it is made again (CHKI-01)
+        self._shown_key = self._views_key
+        if model is None or errors or self.views is None or self.views_error is not None:
+            return  # no status, or it follows when the worker has read them (R225)
         self.verification = self._verify.verify(self.diagram, self.views or [])
         self.status = link_status(self.verification, model or None, self.open_harness)
 
