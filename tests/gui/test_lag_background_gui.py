@@ -79,6 +79,7 @@ def system(window: MainWindow, tmp_path: Path) -> BlockEditor:
 def _drawn_here(blocks: BlockEditor) -> list[tuple[Any, ...]]:
     """The scene of the diagram of now drawn in the window thread (to compare)."""
     blocks.canvas.slow = False
+    blocks.canvas._request = None  # a fresh drawing, not the one shown (LAG3-04)
     blocks._draw(list(blocks.canvas.selected))
     assert not blocks.canvas.drawing_follows()
     return scene_state(blocks)
@@ -132,14 +133,19 @@ def test_the_canvas_draws_in_the_window_again_once_quick(
     last DRAWINGS_SEEN drawings were quicker, the canvas draws in the window thread again."""
     canvas = system.canvas
     monkeypatch.setattr(canvas_base, "BACKGROUND_AFTER_S", 0.0)
-    system._draw(None)
+
+    def draw_again() -> None:  # drawn again, not the drawing shown (LAG3-04)
+        canvas._request = None
+        system._draw(None)
+
+    draw_again()
     assert canvas.slow
     monkeypatch.setattr(canvas_base, "BACKGROUND_AFTER_S", 60.0)
-    system._draw(None)
+    draw_again()
     assert canvas.drawing_follows()
     canvas.finish_drawing()
     assert not canvas.slow
-    system._draw(None)
+    draw_again()
     assert not canvas.drawing_follows()
 
 

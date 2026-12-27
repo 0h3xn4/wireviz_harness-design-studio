@@ -26,7 +26,16 @@ from hds.adapter import (
     tool_format_error,
 )
 from hds.files import PairError, atomic_write, disk_message, remove_with_backup, write_pair
-from hds.meta import Meta, dump_meta, load_meta, load_yaml, meta_path_for, read_utf8, yaml_error
+from hds.meta import (
+    Meta,
+    dump_meta,
+    load_meta,
+    load_yaml,
+    meta_path_for,
+    read_utf8,
+    safe_load,
+    yaml_error,
+)
 from hds.yaml_words import MisreadWord, written_again
 from hds.yaml_writer.values import (
     CABLE_PART_KEYS,
@@ -616,8 +625,8 @@ def same_data_text(path: Path, text: str) -> str:
         return text
     if old == text or leading_comments(old) != leading_comments(text):
         return text
-    try:
-        same = yaml.safe_load(old) == yaml.safe_load(text)
+    try:  # read as `yaml.safe_load` reads, with the C parser where it reads the same (LAG3-02)
+        same = safe_load(old) == safe_load(text)
     except yaml.YAMLError:
         return text
     return old if same else text

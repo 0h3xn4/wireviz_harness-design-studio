@@ -55,7 +55,6 @@ from hds.connection_list import (
     NetsCache,
     ProjectNets,
     box_rows,
-    joined_list,
 )
 from hds.library import NOT_CONNECTED
 from hds.mate_sheet import PINS_NOT_KNOWN, BoxPins, pins_not_known
@@ -423,10 +422,13 @@ def blocks_stamp(folder: str | Path) -> bytes:
 class FreePinsCache:
     """The free pins of a project folder, made again only when the harnesses (`views_key`: what
     the caller read them from), the block diagram file or the files of the library changed: the
-    side panel of the System tab asks at each selected block (R154)."""
+    side panel of the System tab asks at each selected block (R154). Only the device asked for
+    is worked out (LAG3-02: after each save the side panel joined the rows of all harnesses, 37 %
+    of a save of 400 harnesses), with the same result as `free_pins_of` of all free pins."""
 
     def __init__(self) -> None:
-        self._last: tuple[object, list[FreePins]] | None = None
+        # the key, the nets, the rows of each harness, the pin lists and the rows per device
+        self._last: tuple[object, _Inputs, dict[str, list[FreePins]]] | None = None
         # the nets and the rows of each harness that did not change are kept (LAG2-02)
         self._nets = NetsCache()
         self._rows: ChainCache[tuple[list[BoxPinRow], list[str]]] = ChainCache(box_rows)
@@ -450,10 +452,53 @@ class FreePinsCache:
         key = (views_key, tuple(blocks), library_stamp(folder), stamp, Path(folder))
         if self._last is None or self._last[0] != key:
             project = self._nets.project(views)  # no harness yet: every pin of the blocks is free
-            connections = joined_list(folder, views, self._rows.of(project))
-            rows = free_pins(connections, box_pin_lists(folder, given), blocks, project)
-            self._last = (key, rows)
-        return free_pins_of(self._last[1], device)
+            rows = self._rows.of(project)
+            inputs = _Inputs(
+                Path(folder), tuple(views), rows, box_pin_lists(folder, given), project
+            )
+            self._last = (key, inputs, {})
+        _key, inputs, done = self._last
+        if device not in done:
+            done[device] = _device_pins(inputs, tuple(blocks), device)
+        return list(done[device])
+
+
+@dataclass(frozen=True)
+class _Inputs:
+    """What the free pins of the devices of a folder are worked out from (`FreePinsCache`)."""
+
+    folder: Path
+    views: tuple[tuple[str, HarnessView], ...]
+    rows_of: Mapping[str, tuple[Sequence[BoxPinRow], Sequence[str]]]
+    pins: Mapping[tuple[str, str], BoxPins]
+    project: ProjectNets
+
+
+def _device_pins(inputs: _Inputs, blocks: tuple[str, ...], device: str) -> list[FreePins]:
+    """`free_pins_of(free_pins(joined_list(...), ...), device)` from only the rows that can count
+    for `device`: those whose device is `device` but for case (`near_name` matches a device only
+    by case), in the order of the joined list (the same sort key, a stable sort). The claims of
+    the joined list are not read by `free_pins`."""
+    fold = device.casefold()
+    rows = [
+        r
+        for name, _view in inputs.views
+        for r in inputs.rows_of[name][0]
+        if r.device.casefold() == fold
+    ]
+    order = {name: n for n, (name, _) in enumerate(inputs.views)}
+    rows.sort(
+        key=lambda r: (
+            natural_key(r.device),
+            natural_key(r.box_connector),
+            natural_key(r.pin),
+            order[r.harness],
+            natural_key(r.connector),
+        )
+    )
+    harnesses = tuple(name for name, _ in inputs.views)
+    connections = ConnectionList(inputs.folder, harnesses, tuple(rows), (), ())
+    return free_pins_of(free_pins(connections, inputs.pins, blocks, inputs.project), device)
 
 
 def free_pins_summary(rows: Sequence[FreePins]) -> str:

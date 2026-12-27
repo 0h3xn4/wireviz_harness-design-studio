@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import fields, replace
+from typing import Any
 
-from hds.block_icons import Picture
+from hds.block_icons import SHIPPED_PICTURES, Picture, icon_path
 from hds.block_outputs.base import (
     BLOCK_H,
     BLOCK_STYLE,
@@ -64,6 +65,7 @@ from hds.block_outputs.base import (
     _plural,
     faint_text,
     item_key,
+    stop_point,
     text_width,
     type_picture,
 )
@@ -144,6 +146,7 @@ def _line_shapes(
     looks = [_line_style(i, status.get(i.id), types) for i, _, _ in lines]
     paths = jumped([pts for _, pts, _ in lines], [bool(look[2]) for look in looks])
     for (i, _, _), pts, (colour, width, dashes) in zip(lines, paths, looks, strict=True):
+        stop_point()  # (the window paints first, LAG3-01)
         st = status.get(i.id)
         key = item_key("interface", i.id)
         points = tuple((x + dx, y + dy) for x, y in pts)
@@ -153,6 +156,41 @@ def _line_shapes(
             out.append(Line(points, HALO[0], width + HALO[1], (), key))
         out.append(Line(points, colour, width, dashes, key))
     return out
+
+
+def drawing_inputs(diagram: Diagram) -> tuple[Any, ...]:
+    """What `drawing` reads of `diagram`, to compare: every field of the diagram (its types too)
+    with its blocks, links and frames but for their notes, requirements and own fields, which no
+    shape shows (the lists and the JSON do), and the time and size of each team picture of its
+    block types (`load_picture` reads the file again when they change). Two diagrams with the
+    same inputs give the same drawing for the same status, marks and boundary: the System tab
+    draws a big diagram again only when they differ (LAG3-04: with right-angle lines 400 links
+    took 9 s to draw again after an edit of the notes of a block)."""
+    out: list[Any] = []
+    for f in fields(diagram):
+        if f.name.startswith("_"):
+            continue
+        value = getattr(diagram, f.name)
+        if f.name == "blocks":
+            value = tuple(replace(b, notes=None, reqs=(), fields=()) for b in value)
+        elif f.name == "interfaces":
+            value = tuple(replace(i, notes=None, reqs=(), fields=()) for i in value)
+        elif f.name == "subsystems":
+            value = tuple(replace(s, notes=None) for s in value)
+        out.append(value)
+    types = diagram.types
+    config = types.source.parent if types.source is not None else None
+    icons = {t.icon for t in types.block_types} | {
+        types.block_type(b.type).icon for b in diagram.blocks
+    }
+    for icon in sorted(i for i in icons if i and i not in SHIPPED_PICTURES):
+        path = icon_path(icon, config)
+        try:
+            st = path.stat() if path is not None else None
+        except OSError:
+            st = None
+        out.append((icon, None if st is None else (st.st_mtime_ns, st.st_size)))
+    return tuple(out)
 
 
 def drawing(
@@ -424,6 +462,7 @@ def _block_shapes(
     """The blocks of the drawing (a partner pale, a folded subsystem as its box)."""
     shapes: list[Shape] = []
     for block in diagram.blocks:
+        stop_point()
         if block.name not in boxes:
             continue
         bx = boxes[block.name]

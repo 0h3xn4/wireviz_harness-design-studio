@@ -61,6 +61,7 @@ from hds.gui.a11y import announce, name_controls, status_hushed, status_said, te
 from hds.gui.block_editor import BlockEditor
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, MessageBox, config_line, undo_keys
+from hds.gui.fill_count import window_busy, window_free
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.inspector import Inspector
 from hds.gui.lookup import FilterOption, filter_options
@@ -418,7 +419,11 @@ class WindowBase(QMainWindow):
     def event(self, event: QEvent) -> bool:
         if event.type() == QEvent.Type.StatusTip:  # a hover over a menu: keep the message
             return True
-        return super().event(event)
+        window_busy()  # a drawing in the worker lets the window paint first (LAG3-01)
+        try:
+            return super().event(event)
+        finally:
+            window_free()
 
     def config_text(self) -> str:
         """The config folder and the kind of the harness, in one line of the status bar: the

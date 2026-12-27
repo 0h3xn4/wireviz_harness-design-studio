@@ -194,11 +194,35 @@ def _fast_load(text: str) -> Any:
             loader.dispose()
 
 
-def _twice(root: Node) -> bool:
+def safe_load(text: str) -> Any:
+    """`yaml.safe_load(text)`, with the same result and the same errors: a text that the C
+    parser reads as the Python parser does (see `_PYTHON_ONLY`, `_FAST_DEPTH`) is built from its
+    nodes by the same safe constructor (a key written twice: the last one, as in
+    `yaml.safe_load`); every other text is read by `yaml.safe_load` (LAG3-02: a save compared a
+    harness of 1,244 wires with the file twice with the Python parser, 0.15 s each)."""
+    if _FAST is not None and not _PYTHON_ONLY.search(text):
+        loader = None
+        try:
+            loader = _FAST(text)
+            node = loader.get_single_node()
+            if node is None:
+                return None
+            if not _twice(node, keys=False):
+                return loader.construct_document(node)
+        except Exception:  # noqa: BLE001, S110 (yaml.safe_load reads it again, with its error)
+            pass
+        finally:
+            if loader is not None:
+                loader.dispose()
+    return yaml.safe_load(text)
+
+
+def _twice(root: Node, keys: bool = True) -> bool:
     """Whether a mapping under `root` writes a key twice as `StrictLoader.compose_mapping_node`
-    judges it (a scalar key of the same tag and text; merge keys `<<` not counted), or the nodes
-    are nested deeper than `_FAST_DEPTH`: then `StrictLoader` reads the text. Each node is looked
-    at once, also when aliases share it or lead back to it."""
+    judges it (a scalar key of the same tag and text; merge keys `<<` not counted; not looked at
+    when `keys` is False), or the nodes are nested deeper than `_FAST_DEPTH`: then the Python
+    parser reads the text. Each node is looked at once, also when aliases share it or lead back
+    to it."""
     seen_nodes: set[int] = set()
     todo: list[tuple[Node, int]] = [(root, 0)]
     while todo:
@@ -209,14 +233,16 @@ def _twice(root: Node) -> bool:
             continue
         seen_nodes.add(id(node))
         if isinstance(node, MappingNode):
-            keys: set[tuple[str, str]] = set()
+            written: set[tuple[str, str]] = set()
             for key, value in node.value:
                 todo += ((key, depth + 1), (value, depth + 1))
-                if not isinstance(key, ScalarNode) or key.tag == "tag:yaml.org,2002:merge":
+                if not keys or not isinstance(key, ScalarNode):
                     continue
-                if (key.tag, key.value) in keys:
+                if key.tag == "tag:yaml.org,2002:merge":
+                    continue
+                if (key.tag, key.value) in written:
                     return True
-                keys.add((key.tag, key.value))
+                written.add((key.tag, key.value))
         elif isinstance(node, SequenceNode):
             todo += ((item, depth + 1) for item in node.value)
     return False

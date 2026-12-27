@@ -759,6 +759,7 @@ def _end_shapes(
     out: list[Shape] = []
     inside = _Boxes()
     for block in diagram.blocks:
+        stop_point()  # (the window paints first, LAG3-01)
         b = boxes.get(block.name)
         if b is None:
             continue
@@ -778,6 +779,7 @@ def _end_shapes(
             )
         )
     for i, pts, _ in lines:
+        stop_point()
         st = status.get(i.id)
         if st is None or len(pts) < 2:
             continue
