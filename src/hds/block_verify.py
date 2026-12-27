@@ -113,6 +113,7 @@ from hds.inline import inline_pairs
 from hds.interfaces import (
     NOT_GIVEN,
     DevicePin,
+    DevicePinsCache,
     FarEnd,
     InterfaceRow,
     device_pins,
@@ -701,10 +702,12 @@ def _per_harness(pins: Sequence[DevicePin]) -> dict[str, list[InterfaceRow]]:
     by: dict[str, list[DevicePin]] = {}
     for p in pins:
         by.setdefault(p.harness, []).append(p)
-    return {
-        h: [r for r in interface_rows(mine) if r.device_b is not None and r.device_a != r.device_b]
-        for h, mine in by.items()
-    }
+    return {h: _links_alone(mine) for h, mine in by.items()}
+
+
+def _links_alone(mine: Sequence[DevicePin]) -> list[InterfaceRow]:
+    """The links between two different devices of the pins `mine` (of one harness, or all)."""
+    return [r for r in interface_rows(mine) if r.device_b is not None and r.device_a != r.device_b]
 
 
 def _naming(view: HarnessView | None) -> Naming:
@@ -861,6 +864,7 @@ class VerifyCache:
     def __init__(self) -> None:
         self._last: tuple[Diagram, list[tuple[str, HarnessView]], Verification] | None = None
         self._parts: tuple[list[tuple[str, HarnessView]], ViewParts] | None = None
+        self._known = PartsCache()  # the parts of the harnesses that did not change (LAG2-02)
 
     def verify(self, diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verification:
         key, now = without_places(diagram), list(views)
@@ -875,7 +879,7 @@ class VerifyCache:
             return last[2]
         known = self._parts
         if known is None or not _same_views(known[0], now):
-            known = self._parts = (now, view_parts(now))
+            known = self._parts = (now, self._known.parts(now))
         result = verify(diagram, now, known[1])
         self._last = (key, now, result)
         return result
@@ -897,6 +901,35 @@ class ViewParts:
     pins: tuple[DevicePin, ...]
     rows: tuple[InterfaceRow, ...]
     rows_of: dict[str, list[InterfaceRow]]
+
+
+class PartsCache:
+    """`view_parts` of the harnesses of a folder, worked out again only for the harnesses whose
+    pins can have changed (`DevicePinsCache`), the links of each harness alone too (LAG2-02: a
+    saved harness of a project of 150 worked out the parts of all of them again); the rows
+    between two devices of all harnesses together are worked out each time. The same parts as
+    `view_parts`."""
+
+    def __init__(self) -> None:
+        self._pins = DevicePinsCache()
+        self._rows: dict[str, tuple[list[DevicePin], list[InterfaceRow]]] = {}
+
+    def parts(self, views: Sequence[tuple[str, HarnessView]]) -> ViewParts:
+        pins, of = self._pins.pins(views)
+        rows = _links_alone(pins)
+        mine: dict[str, list[DevicePin]] = {}
+        for p in pins:  # in the order `_per_harness` takes them
+            mine.setdefault(p.harness, []).append(p)
+        rows_of: dict[str, list[InterfaceRow]] = {}
+        kept: dict[str, tuple[list[DevicePin], list[InterfaceRow]]] = {}
+        for h, own in mine.items():
+            hit = self._rows.get(h)
+            if hit is None or hit[0] is not of[h]:
+                hit = (of[h], _links_alone(own))
+            kept[h] = hit
+            rows_of[h] = hit[1]
+        self._rows = kept
+        return ViewParts(tuple(pins), tuple(rows), rows_of)
 
 
 def view_parts(views: Sequence[tuple[str, HarnessView]]) -> ViewParts:
