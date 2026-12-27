@@ -91,16 +91,18 @@ def test_a_moved_block_keeps_the_items_of_the_rest(flatsat: BlockEditor) -> None
     assert request is not None
     origin = request.draw().origin
     (frame,) = canvas.items_of(f"block:{far}")[:1]
-    moved = canvas.items_of(f"block:{name}")[0]
-    moved.setData(OLD, True)  # an item made again may get the freed address, and with it the
-    # same Python wrapper, so "is not" alone cannot tell it (CI run 52067038038)
+    before = canvas.items_of(f"block:{name}")[0].sceneBoundingRect()
     canvas.select([f"block:{name}"])
     canvas.move_selection(10, 10)  # a block inside: the origin of the drawing stays
     QApplication.processEvents()
     request = canvas._request
     assert request is not None and request.draw().origin == origin
     assert canvas.items_of(f"block:{far}")[0] is frame  # kept, not made again
-    assert not canvas.items_of(f"block:{name}")[0].data(OLD)  # made again where it went
+    # where it went: made again or kept and moved, whichever way the drawing came (in the
+    # window or from the worker); _check proves the scene is as made from nothing (CI runs
+    # 52067038038 and 52068601434 saw both)
+    after = canvas.items_of(f"block:{name}")[0].sceneBoundingRect()
+    assert after == before.translated(10, 10)
     _check(flatsat)
 
 
