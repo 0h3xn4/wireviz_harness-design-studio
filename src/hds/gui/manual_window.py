@@ -120,10 +120,8 @@ WINDOW_TOPICS: dict[str, Topic] = {
     "KicadImportDialog": (_GS, "add-the-connectors-of-a-device"),
     "LibraryWindow": (_GS, "add-a-connector-from-the-library"),
     "ManyHarnessDialog": (_BF, "connect-the-dots-status-and-new-harnesses"),
-    # Propose harnesses… (R222): its own section follows Connect the dots in docs/; the help
-    # pages are copied again in the release PR, then the topic can name "propose-harnesses"
-    "ProposeDialog": (_BF, "connect-the-dots-status-and-new-harnesses"),
-    "CompareDialog": (_BF, "connect-the-dots-status-and-new-harnesses"),
+    "ProposeDialog": (_BF, "propose-harnesses"),  # Propose harnesses… (R222)
+    "CompareDialog": (_BF, "propose-harnesses"),
     "NewDeviceDialog": (_GS, "add-the-connectors-of-a-device"),
     "NewHarnessDialog": (_GS, "start-the-workbench"),
     "PinTableDialog": (_GS, "edit-pins-cables-and-shields"),
