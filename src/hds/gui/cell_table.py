@@ -27,7 +27,7 @@ from PySide6.QtCore import (
     QSize,
     Qt,
 )
-from PySide6.QtGui import QBrush, QGuiApplication, QKeyEvent, QKeySequence
+from PySide6.QtGui import QBrush, QFontMetricsF, QGuiApplication, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemDelegate,
     QAbstractItemView,
@@ -145,6 +145,12 @@ class CellModel(QAbstractTableModel):
     def text(self, row: int, column: int) -> str:
         return self.rows[row][column]
 
+    def shown(self, row: int, column: int) -> str:
+        """The text the cell shows: its value, else its hint."""
+        text = self.rows[row][column]
+        hint = None if text else self.hints.get((row, column))
+        return hint[0] if hint else text
+
     # ---- Qt model -----------------------------------------------------------------------------
     def rowCount(self, parent: _Index = QModelIndex()) -> int:  # noqa: B008
         return 0 if parent.isValid() else len(self.rows)
@@ -229,6 +235,13 @@ class _NamedEditors(QStyledItemDelegate):
         return editor
 
 
+# from this many rows a column is as wide as its widest texts, measured from the text first
+# (LAG2-03: Qt asked the model for every role of every cell, 0.4 s for a connector of 1,244 pins
+# at each Enter in the Inspector)
+MANY_ROWS = 200
+TOP_TEXTS = 8  # the widest texts of a column whose cells are measured as Qt measures them
+
+
 class CellTable(QTableView):
     """A view of a `CellModel`: Ctrl+V pastes a block at the current cell. With `fit_rows`, the
     size it asks for is the width of all its columns and the height of up to `fit_rows` rows
@@ -268,6 +281,74 @@ class CellTable(QTableView):
         )
         self.setWordWrap(False)
         self.verticalHeader().setVisible(False)
+        # (column, rows measured) -> its width from `sizeHintForColumn`
+        self._widths: dict[tuple[int, int, int, int], int] = {}
+        for signal in (
+            model.modelReset,
+            model.dataChanged,
+            model.rowsInserted,
+            model.rowsRemoved,
+            model.layoutChanged,
+        ):
+            signal.connect(self._widths.clear)
+
+    def sizeHintForColumn(self, column: int) -> int:
+        """As Qt's, but in a table of `MANY_ROWS` or more only the cells of the `TOP_TEXTS`
+        widest texts (by the font) of the rows that Qt measures (`_measured_rows`) are measured
+        as Qt measures a cell, and the width is kept until the rows change. The width is the
+        same as Qt's."""
+        model = self.cells
+        count = model.rowCount()
+        if (
+            count < MANY_ROWS
+            or not 0 <= column < model.columnCount()
+            or self.horizontalHeader().resizeContentsPrecision() == 0
+        ):
+            return int(super().sizeHintForColumn(column))
+        rows = self._measured_rows(count)
+        key = (column, rows.start, rows.stop, len(rows))
+        kept = self._widths.get(key)
+        if kept is not None:
+            return kept
+        advance = QFontMetricsF(self.font()).horizontalAdvance
+        widest = sorted(rows, key=lambda r: advance(model.shown(r, column)), reverse=True)
+        option = QStyleOptionViewItem()
+        self.initViewItemOption(option)
+        hint = 0
+        for row in widest[:TOP_TEXTS]:
+            index = model.index(row, column)
+            hint = max(hint, self.itemDelegateForIndex(index).sizeHint(option, index).width())
+        width = hint + 1 if self.showGrid() else hint
+        self._widths[key] = width
+        return width
+
+    def _measured_rows(self, count: int) -> range:
+        """The rows of which `QTableView.sizeHintForColumn` measures the cells (no row of a
+        cell table is hidden), up to the `resizeContentsPrecision` of the header (1,000 rows):
+        from the top row in view down to the last row in view (of a hidden table: to the last
+        row), then one row below and one above in turn while there are rows on both sides."""
+        header = self.verticalHeader()
+        limit = self.horizontalHeader().resizeContentsPrecision()
+        top = max(0, header.visualIndexAt(0))
+        bottom = header.visualIndexAt(self.viewport().height())
+        last = count - 1
+        if not self.isVisible() or bottom == -1:
+            bottom = last
+        if limit > 0:
+            bottom = min(bottom, top + limit - 1)
+        done = bottom - top + 1
+        while done != limit and (top > 0 or bottom < last):
+            if (done % 2 and top > 0) or bottom == last:
+                top -= 1
+            else:
+                bottom += 1
+            done += 1
+        return range(top, bottom + 1)
+
+    def changeEvent(self, event: QEvent) -> None:
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._widths.clear()
+        super().changeEvent(event)
 
     def sizeHint(self) -> QSize:
         hint = super().sizeHint()
