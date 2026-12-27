@@ -27,9 +27,11 @@ from hds.gui.block_editor_base import folder_key  # noqa: E402
 
 
 def _globbed(folder: Path) -> tuple[tuple[str, int, int], ...]:
-    """The key as the System tab made it before round 2: a glob per pattern, a stat per file."""
+    """The key as the System tab made it before round 2: a glob per pattern, a stat per file
+    (with the config of each kind of harness, CHKI-04)."""
     out = []
     names = ("*.yml", "*.meta.yaml", "*.ods", "*/*.ods", "*/*.provenance.json", "config/*.json")
+    names += ("config/kinds/*/*.json",)
     for path in [p for n in names for p in sorted(folder.glob(n))]:
         with contextlib.suppress(OSError):
             st = path.stat()
