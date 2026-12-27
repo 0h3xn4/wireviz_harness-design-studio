@@ -495,6 +495,38 @@ def test_a_rename_keeps_the_block_when_its_label_names_it(
     assert len(widths) >= 2  # wider and narrower
 
 
+FLATSAT = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "flatsat"
+
+
+def test_a_wider_splice_places_the_tag_of_a_cable_that_no_more_goes_round_it(
+    qtbot: Any, store: DocStore
+) -> None:
+    """WA-04: a rename that makes splice S1 of the flatsat W201 wider leads wire 3 of W1 (between
+    two other connectors) the short way, not round the splice: its ends stay, so the tag of W1
+    stayed at the middle of the old way, 17 points below where a build from nothing puts it.
+    Also after undo and redo. The data is the EXAMPLE flatsat."""
+    store.open(FLATSAT / "W201.yml")
+    quick = HarnessCanvas(store)
+    full = HarnessCanvas(store)
+    store.changed.disconnect(full.sync)
+    store.changed.connect(full.rebuild)
+    for view in (quick, full):
+        qtbot.addWidget(view)
+        view.resize(900, 600)
+        view.show()
+        qtbot.waitExposed(view)
+    assert canvas_state(quick) == canvas_state(full)
+    width = quick.block("S1").rect().width()
+    store.apply("n", lambda d: d.rename_connector("S1", "S1_" + "X" * 30))
+    QApplication.processEvents()
+    assert quick.block("S1_" + "X" * 30).rect().width() > width
+    assert canvas_state(quick) == canvas_state(full)
+    for step in (store.undo_stack.undo, store.undo_stack.redo):
+        step()
+        QApplication.processEvents()
+        assert canvas_state(quick) == canvas_state(full), step
+
+
 def test_store_keeps_snapshots_that_give_back_the_document(store: DocStore) -> None:
     store.apply("set up", _setup)
     doc = store.doc
