@@ -350,7 +350,6 @@ class _Judge:
 
     def problems(self, part: Sequence[Link], kind: str | None) -> tuple[list[str], bool]:
         out: list[str] = []
-        tick = True
         mixed = self._mixed(part)
         if mixed:
             out.append(mixed)
@@ -379,6 +378,23 @@ class _Judge:
                 f"choose the {device} connector of {', '.join(links)} (until then: a connector "
                 "to fill in)"
             )
+        out += self._choices(part, kind)
+        tick = kind != KIND_TO_CHOOSE
+        for x in part:
+            for e in x.ends:
+                hit = None if e.plug is None or not kind else self._taken(e.plug, kind)
+                if hit is not None:
+                    out.append(
+                        f"{e.block} {e.connector} is plugged by {hit} ({kind}) already: add "
+                        f"{x.id} to {hit} instead"
+                    )
+                    tick = False
+        return out, tick
+
+    def _choices(self, part: Sequence[Link], kind: str | None) -> list[str]:
+        """What the person should check or choose: a connector named for another link, the
+        kind of a harness to test equipment."""
+        out = []
         for x in part:
             for e in x.ends:
                 if e.named_for is not None:
@@ -392,17 +408,7 @@ class _Judge:
                 f"choose the kind of this harness: {which} go to test equipment (a block without "
                 "models) and the project names no kind for such harnesses"
             )
-            tick = False
-        for x in part:
-            for e in x.ends:
-                hit = None if e.plug is None or not kind else self._taken(e.plug, kind)
-                if hit is not None:
-                    out.append(
-                        f"{e.block} {e.connector} is plugged by {hit} ({kind}) already: add "
-                        f"{x.id} to {hit} instead"
-                    )
-                    tick = False
-        return out, tick
+        return out
 
     def _taken(self, plug: tuple[str, str], kind: str) -> str | None:
         if kind not in self.inputs.alone_kinds:

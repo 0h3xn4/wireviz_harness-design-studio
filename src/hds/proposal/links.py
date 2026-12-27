@@ -414,13 +414,7 @@ def gather(
             skipped.append(Skipped(i.id, link_label(i), why))
         if not kinds:
             continue
-        ends = []
-        for block in i.ends:
-            here = [x for x in diagram.interfaces if x.id != i.id and block in x.ends]
-            end, ask = _end(i, block, devices.get(block), settings, here)
-            ends.append(end)
-            if ask is not None:
-                asks.append(ask)
+        ends = _ends_of(diagram, i, devices, settings, asks)
         cats = frozenset(r for e in ends for r in e.roles if r in kept)
         subs = frozenset(_subsystem(diagram, b) for b in i.ends)
         free = diagram.needed_models(i) is None
@@ -447,6 +441,24 @@ def gather(
         dict(harness_kinds),
         kind_order,
     )
+
+
+def _ends_of(
+    diagram: Diagram,
+    i: Interface,
+    devices: Mapping[str, Device | None],
+    settings: Settings,
+    asks: list[Ask],
+) -> list[End]:
+    """The two ends of `i`; the questions they raise are added to `asks`."""
+    ends = []
+    for block in i.ends:
+        here = [x for x in diagram.interfaces if x.id != i.id and block in x.ends]
+        end, ask = _end(i, block, devices.get(block), settings, here)
+        ends.append(end)
+        if ask is not None:
+            asks.append(ask)
+    return ends
 
 
 def link_order(iid: str) -> tuple[object, ...]:
