@@ -288,3 +288,35 @@ def test_undo_goes_back_value_by_value_after_an_edit_elsewhere(project: Path) ->
     assert back == [path] and left == []
     assert load_meta(path).connectors["J2"].mates_device == "OBC"
     assert path.read_text(encoding="utf-8").startswith("# a comment of a later save\n")
+
+
+def test_a_connector_rename_parses_only_the_sidecars_that_can_name_the_harness(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-80: the plan of a connector rename (each Enter in the Name field of the Inspector)
+    parses only the sidecars whose text can hold the name of the harness: the others cannot
+    have its `mates_harness` (LAG2-03: every sidecar of the folder was parsed). A sidecar with
+    a backslash (an escape could spell the name) is still parsed. The plan is the same."""
+    for n in (12, 13, 14):  # sidecars of other harnesses that do not name W010
+        (project / f"W0{n}.meta.yaml").write_text(
+            f"connectors:\n  J1: {{mates_harness: W011, mates_connector: J{n}}}\n",
+            encoding="utf-8",
+        )
+    full = plan_connector(project, "W010", "P5", "P6")
+    parsed: list[str] = []
+    real = project_rename.mates_nodes
+
+    def counted(text: str) -> object:
+        parsed.append(text)
+        return real(text)
+
+    monkeypatch.setattr(project_rename, "mates_nodes", counted)
+    plan = plan_connector(project, "W010", "P5", "P6")
+    assert plan.lines == full.lines == ["W011.meta.yaml: J5 mates_connector P5 -> P6"]
+    assert plan.writes == full.writes
+    assert len(parsed) == 1 and "mates_harness: W010" in parsed[0]  # the sidecar of W011 alone
+    escaped = project / "W099.meta.yaml"
+    escaped.write_text('connectors:\n  J1:\n    mates_harness: "W\\x30\\x310"\n', encoding="utf-8")
+    parsed.clear()
+    plan_connector(project, "W010", "P5", "P6")
+    assert len(parsed) == 2  # the sidecar with an escape too
