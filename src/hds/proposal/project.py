@@ -7,7 +7,7 @@ pairs of `config/segregation.json`. The command line and the Workbench read it t
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -135,8 +135,11 @@ def read_facts(
 # `goals`: goal ids of `hds.proposal.GOALS`, the first counting most, each once; `max_plugs`: the
 # most plugs of a harness for the goal `plugs` (a whole number, 1 or more; needed with it). The
 # file is optional: without it no goal is ticked at the start.
+# `_sources`: where the values come from, key -> text, as in the other config files (a team
+# meeting, a requirement); read and kept, never used (Burki 12-27).
 TEAM_GOALS_FILE = "proposal.json"
-TEAM_GOALS_KEYS = ("goals", "max_plugs")
+SOURCES = "_sources"
+TEAM_GOALS_KEYS = ("goals", "max_plugs", SOURCES)
 
 
 @dataclass(frozen=True)
@@ -145,12 +148,21 @@ class TeamGoals:
 
     goals: tuple[str, ...]
     max_plugs: int | None = None
+    # `_sources` of the file: key -> where its value comes from (kept when the goals are saved)
+    sources: tuple[tuple[str, str], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
-        out: dict[str, Any] = {"goals": list(self.goals)}
+        out: dict[str, Any] = {}
+        if self.sources:
+            out[SOURCES] = dict(self.sources)
+        out["goals"] = list(self.goals)
         if self.max_plugs is not None:
             out["max_plugs"] = self.max_plugs
         return out
+
+    def keeping_sources(self, old: TeamGoals | None) -> TeamGoals:
+        """These goals with the `_sources` of `old` (the file they replace)."""
+        return self if old is None or self.sources else replace(self, sources=old.sources)
 
 
 def check_team_goals(raw: object, where: str = f"config/{TEAM_GOALS_FILE}") -> TeamGoals:
@@ -178,7 +190,13 @@ def check_team_goals(raw: object, where: str = f"config/{TEAM_GOALS_FILE}") -> T
         raise ValueError(f"{where}: max_plugs: give a whole number, 1 or more.")
     if PLUGS in out and most is None:
         raise ValueError(f"{where}: the goal plugs needs max_plugs (there is no default).")
-    return TeamGoals(tuple(out), most)
+    sources = raw.get(SOURCES, {})
+    if not isinstance(sources, dict) or not all(isinstance(v, str) for v in sources.values()):
+        raise ValueError(
+            f'{where}: {SOURCES}: give an object of texts, such as {{"goals": "team meeting '
+            '2026-11"}}.'
+        )
+    return TeamGoals(tuple(out), most, tuple((str(k), v) for k, v in sources.items()))
 
 
 def _no_twice(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

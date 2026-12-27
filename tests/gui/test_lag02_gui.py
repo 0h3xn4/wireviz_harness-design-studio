@@ -128,6 +128,7 @@ def test_opening_a_harness_changes_only_the_halo(
     labels._PLACED.clear()  # the places worked out from the start
     labels._SPOTS.clear()
     blocks._verify = block_verify.VerifyCache()
+    blocks.canvas._request = None  # drawn again, not the drawing shown (LAG3-04)
     blocks._show(blocks.diagram, None)
     assert calls["verify"] == 1 and calls["place"] == len(blocks.diagram.interfaces)
     assert scene_state(blocks) == halo

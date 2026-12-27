@@ -101,6 +101,7 @@ from hds.meta.loading import (
     located,
     meta_from_text,
     read_utf8,
+    safe_load,
     yaml_error,
 )
 from hds.meta.records import (
@@ -154,6 +155,7 @@ __all__ = [
     "lead_length",
     "load_meta",
     "load_yaml",
+    "safe_load",
     "locate",
     "located",
     "meta_from_text",

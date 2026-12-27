@@ -2,11 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The middle layer of the canvas of the block diagram (`hds.gui.block_canvas`, roadmap R137), on
 `BlockCanvasBase`: what lies under a point, zoom and fit, the edits that a drag asks for (move,
-resize, bend points), the walk by keyboard and the menu of the selection."""
+resize, bend points), the walk by keyboard and the menu of the selection; and a change that
+draws nothing new (the notes of a block) keeps the drawing (LAG3-04)."""
 
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (
@@ -20,12 +22,12 @@ from PySide6.QtGui import (
     QShowEvent,
     QWheelEvent,
 )
-from PySide6.QtWidgets import QGraphicsPathItem, QGraphicsRectItem, QMenu
+from PySide6.QtWidgets import QApplication, QGraphicsPathItem, QGraphicsRectItem, QMenu
 
 from hds import block_edit
-from hds.block_outputs import FRAME_HEAD
-from hds.block_ports import fitting
-from hds.blocks import Box
+from hds.block_outputs import FRAME_HEAD, ChangeMarks, Drawing, LinkStatus
+from hds.block_ports import Port, fitting
+from hds.blocks import Box, Diagram
 from hds.gui import strings as S
 from hds.gui.a11y import status_hushed
 from hds.gui.block_canvas_base import BlockCanvasBase
@@ -41,6 +43,8 @@ from hds.gui.block_canvas_items import (
     kind_of,
     name_of,
 )
+from hds.gui.block_drawing_job import DrawingRequest
+from hds.gui.theme import current_theme
 
 # how long text typed after a refused Link selected blocks is held back from the canvas commands,
 # counted from the refusal and again from each held key (WALK-03)
@@ -51,6 +55,51 @@ _MODIFIER_KEYS = (Qt.Key.Key_Shift, Qt.Key.Key_Control, Qt.Key.Key_Alt, Qt.Key.K
 class BlockCanvasView(BlockCanvasBase):
     """What lies under a point, zoom and fit, the edits a drag asks for, the walk by keyboard and
     the menus (roadmap R137), on `BlockCanvasBase`."""
+
+    _shown: tuple[DrawingRequest, Drawing] | None = None  # the request and drawing on the scene
+    _shown_look: tuple[object, ...] = ()  # the theme, font, ports and highlight it was built in
+
+    # ---- a change that draws nothing new (LAG3-04) --------------------------------------------
+    def show_diagram(
+        self,
+        diagram: Diagram,
+        selected: list[str] | None = None,
+        status: Mapping[str, LinkStatus] | None = None,
+        ports: Mapping[str, tuple[Port, ...]] | None = None,
+        lit: frozenset[str] | None = None,
+        marks: ChangeMarks | None = None,
+        boundary: str = "",
+    ) -> None:
+        """`BlockCanvasBase.show_diagram`, but when the drawing would be the one of the last
+        request (`DrawingRequest.same`: only the notes, requirements or own fields of an item
+        changed), nothing is drawn again: the drawing on its way stays wanted, or the scene
+        stays (made again from the drawing it shows when the ports, the highlight, the theme or
+        the font changed). With right-angle lines 400 links took 7-9 s to draw again after an
+        edit of the notes of a block."""
+        last, shown = self._request, self._shown
+        follows = self.drawing_follows()
+        request = DrawingRequest(diagram, status, marks, boundary)
+        on_scene = shown is not None and shown[0] is last
+        if last is None or not (follows or on_scene) or not last.same(request):
+            super().show_diagram(diagram, selected, status, ports, lit, marks, boundary)
+            return
+        self.diagram, self.boundary, self.status, self.lit = diagram, boundary, status, lit
+        self.marks, self.ports = marks, ports or {}
+        self._clear_drag()
+        keep = self.selected if selected is None else selected
+        if not follows and shown is not None and self._look() != self._shown_look:
+            self._build(shown[1])
+        self.select([k for k in keep if self.has(k)], emit=True)
+
+    def _look(self) -> tuple[object, ...]:
+        """What the scene shows besides the drawing: the theme, the font, ports and highlight."""
+        font = QApplication.font().key()
+        return (current_theme().name, font, dict(self.ports), self.lit)
+
+    def _build(self, d: Drawing) -> None:
+        super()._build(d)
+        self._shown = (self._request, d) if self._request is not None else None
+        self._shown_look = self._look()
 
     def key_at(self, pos: QPointF) -> str | None:
         """The key of the topmost diagram item at the scene point `pos` (lines with a little

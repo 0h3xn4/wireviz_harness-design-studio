@@ -202,3 +202,24 @@ def test_the_team_file_has_a_schema() -> None:
     jsonschema.validate(data, s)
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate({"goals": ["shortest"]}, s)
+
+
+def test_the_team_file_may_say_where_its_goals_come_from(
+    plan: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`_sources`, as in the other config files (Burki 12-27): read, kept on a save, not used."""
+    team = plan / "config" / "proposal.json"
+    note = {"goals": "team meeting 2026-11"}
+    team.write_text(json.dumps({"_sources": note, "goals": ["apart"]}), encoding="utf-8")
+    read = read_team_goals(plan / "config")
+    assert read is not None and read.goals == ("apart",) and dict(read.sources) == note
+    args = ["blocks", "propose", str(plan), "--model", "Flatsat"]
+    assert main([*args, "--goals", "fewest", "--save-goals"]) == 0
+    saved = json.loads(team.read_text(encoding="utf-8"))
+    assert saved == {"_sources": note, "goals": ["fewest"]}
+    s = schema.schemas()[schema.config_file(schema.PROPOSAL)]
+    assert s["properties"]["_sources"]["additionalProperties"] == {"type": "string"}
+    team.write_text(json.dumps({"_sources": {"goals": 3}, "goals": []}), encoding="utf-8")
+    capsys.readouterr()
+    assert main(args) == 1
+    assert "config/proposal.json: _sources: give an object of texts" in capsys.readouterr().err
