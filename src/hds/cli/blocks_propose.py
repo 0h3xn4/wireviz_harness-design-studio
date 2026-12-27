@@ -91,10 +91,12 @@ def settings_of(args: argparse.Namespace, diagram: Any) -> Any:
 def _blocks_propose(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     """`blocks propose [DIR] [--goals G,...] [--max-plugs N] [--model M] [--create]`: the
     proposal as text (or JSON); --create writes its ticked harnesses."""
-    from hds.block_harness import NewHarnessError, make_harnesses
+    from dataclasses import replace
+
+    from hds.block_harness import NewHarnessError, make_harnesses, taken_names
     from hds.blocks import FILE_NAME
     from hds.connection_list import load_views
-    from hds.proposal import batch_rows, propose_for, read_facts, wrong_choices
+    from hds.proposal import batch_rows, first_names, propose_for, read_facts, wrong_choices
 
     errors = [p for p in diagram.check() if p.severity == "error"]
     if errors:
@@ -110,6 +112,13 @@ def _blocks_propose(folder: Path, diagram: Any, args: argparse.Namespace) -> int
     if wrong:
         raise UsageError(" ".join(wrong))
     proposal = propose_for(diagram, facts, settings)
+    if args.first_name is not None and proposal.rows:
+        try:
+            names = first_names(proposal.rows, args.first_name, taken_names(folder))
+        except ValueError as exc:
+            raise UsageError(f"--first-name: {exc}") from exc
+        rows = tuple(replace(r, name=n) for r, n in zip(proposal.rows, names, strict=True))
+        proposal = replace(proposal, rows=rows)
     if args.json:
         _out(json.dumps(proposal.to_dict(), indent=2, ensure_ascii=False))
     else:
@@ -138,7 +147,7 @@ def add_propose_action(acts: argparse._SubParsersAction[argparse.ArgumentParser]
         "(nothing is written without --create)",
         usage=f"{PROG} blocks propose [DIR] [--goals G,...] [--max-plugs N] [--model MODEL] "
         "[--per-model] [--port LINK:BLOCK=CONNECTOR] [--together A,B] [--alone LINK] "
-        "[--kind LINK=KIND] [--config DIR] [--json] [--create]",
+        "[--kind LINK=KIND] [--first-name NAME] [--config DIR] [--json] [--create]",
     )
     q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=FOLDER_HELP)
     q.add_argument("--goals", metavar="G,...", help=GOALS_HELP)
@@ -182,6 +191,12 @@ def add_propose_action(acts: argparse._SubParsersAction[argparse.ArgumentParser]
         metavar="LINK=KIND",
         help="the kind of the harness of a link to a block without models (an EGSE); may be "
         "repeated",
+    )
+    q.add_argument(
+        "--first-name",
+        metavar="NAME",
+        help="the name of the first new harness, such as W101; the others take the next "
+        "numbers (default: the next free names of the series of each kind)",
     )
     q.add_argument("--config", metavar="DIR", help="the config folder (default: DIR/config)")
     q.add_argument("--json", action="store_true", help="the proposal as JSON")
