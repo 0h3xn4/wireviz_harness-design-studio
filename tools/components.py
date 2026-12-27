@@ -833,6 +833,11 @@ IO: dict[str, tuple[str, str]] = {
         "The harnesses read for the status of the System tab, the config folder",
         "The count of the values to fill in for the head, counted in a worker thread (R157)",
     ),
+    "hds.gui.gc_quiet": (
+        "The number of harnesses of the open project, the head of its System tab",
+        "The objects of a big project out of the passes of Python's cycle collector while it is "
+        "open (LAG2-05)",
+    ),
     "hds.gui.harness_reading": (
         "The harnesses of a big project folder (`.yml`, `.meta.yaml`) and its block diagram",
         "The harness views and their comparison with the diagram, read in a worker thread when "
