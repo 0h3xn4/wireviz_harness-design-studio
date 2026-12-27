@@ -1545,3 +1545,83 @@ def test_the_preview_of_a_big_harness_paints_without_drawing_the_svg_again(
     print(f"LAG-07 paint: {best * 1000:.0f} ms (runs {shown}) (limit {allowed * 1000:.0f} ms)")
     _summary(f"| longest paint | {best:.3f} (runs {shown} ms) | {allowed:.3f} |", BIG_PREVIEW_TITLE)
     assert best < allowed, f"a paint took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"
+
+
+# LAG2-07: a switch to the Preview tab of a harness of 1,200 wires. Each switch drew the whole
+# diagram again (its WireViz parse beside the window slowed the switch), and from the System tab,
+# whose page has no Inspector beside it, the view changed its size twice and the SVG item drew the
+# whole SVG in the window thread each time (about 0.3 s here, 98-192 ms on Windows with smaller
+# harnesses). Now an up-to-date picture shows as it is, and a new size is drawn beside the window.
+PREVIEW_SWITCH_BASELINE = {"switch": 0.03}
+PREVIEW_SWITCH_LIMITS = {"switch": 0.1}
+PREVIEW_SWITCH_TITLE = "LAG2-07: a switch to the Preview tab of a harness of 1,200 wires"
+
+
+def test_the_preview_switch_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(PREVIEW_SWITCH_LIMITS) == set(PREVIEW_SWITCH_BASELINE)
+    for step, limit in PREVIEW_SWITCH_LIMITS.items():
+        baseline = PREVIEW_SWITCH_BASELINE[step]
+        assert baseline < limit <= max(2.2 * baseline, 1.0), step
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_a_switch_to_the_preview_of_a_big_harness(
+    window: Any, qapp: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-82: a switch from the System tab to the Preview tab of a harness of 1,200 wires,
+    whose picture is up to date, holds the window thread a few tens of ms: the diagram is not
+    drawn again, and the view of its new size shows the picture drawn beside the window."""
+    from PySide6.QtCore import QEventLoop
+
+    from hds.gui import preview_pane
+
+    starts: list[int] = []
+    real = preview_pane.PreviewPane._start
+
+    def counted(pane: Any) -> None:
+        starts.append(1)
+        real(pane)
+
+    monkeypatch.setattr(preview_pane.PreviewPane, "_start", counted)
+    gen = _project_generator()
+    path = tmp_path / "BIG.yml"
+    data = gen.harness_yaml("BIG", 1, 1200, "X1", "X2")
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    window.resize(1600, 1000)
+    assert window.open_file(path)
+    pane = window.preview
+    preview = window.tabs.indexOf(pane)
+
+    def settle(until: Callable[[], bool]) -> None:
+        while not until():
+            qapp.processEvents(QEventLoop.ProcessEventsFlag.WaitForMoreEvents)
+
+    def calm() -> None:
+        settle(lambda: not pane.busy and not pane._redrawing)
+        for _ in range(3):
+            qapp.processEvents()
+
+    window.tabs.setCurrentIndex(preview)
+    settle(lambda: bool(pane.last_svg) and not pane.busy)
+    calm()
+    drawn = len(starts)
+    times = []
+    for _ in range(4):
+        window.tabs.setCurrentIndex(0)  # the System tab
+        calm()
+        start = time.perf_counter()
+        window.tabs.setCurrentIndex(preview)
+        qapp.processEvents()
+        times.append(time.perf_counter() - start)
+        calm()
+        assert pane.svg_widget.has_drawing  # the picture drawn beside the window shows
+    assert len(starts) == drawn  # not drawn again
+    best = min(times)
+    allowed = PREVIEW_SWITCH_LIMITS["switch"] * runner().allowance
+    shown = ", ".join(f"{t * 1000:.0f}" for t in times)
+    print(f"Preview switch: {best * 1000:.0f} ms (runs {shown}) (limit {allowed * 1000:.0f} ms)")
+    row = f"| Preview switch | {best:.3f} (runs {shown} ms) | {allowed:.3f} |"
+    _summary(row, PREVIEW_SWITCH_TITLE)
+    assert best < allowed, f"a switch took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"

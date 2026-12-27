@@ -562,7 +562,7 @@ class MainWindow(WindowActions):
     def _tab_changed(self, index: int) -> None:
         window_in_use()  # the readers in the background wait while the tab draws (LAG-10)
         if self.tabs.widget(index) is self.preview:
-            self.preview.refresh(quiet=True)  # the focus coming in reads it (A11YWIN-07)
+            self.preview.bring_up(quiet=True)  # the focus coming in reads it (A11YWIN-07)
         if self.tabs.widget(index) is self.system:
             self.system.refresh()  # a harness saved since: the status of its links
         if self.tabs.widget(index) is not self.harness_page and self.canvas.wire_mode:
