@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication
 from hds.blocks import FILE_NAME
 from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
+from hds.gui.block_editor_head import head_spoken
 from hds.gui.main_window import MainWindow
 
 PROJECT = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "project"
@@ -59,7 +60,9 @@ def test_the_head_says_that_the_drawing_follows(system: BlockEditor) -> None:
     canvas.move_selection(40, 20)
     assert canvas.drawing_follows()
     assert S.BLK_DRAWING_FOLLOWS in system.counts.text()
-    assert not system.counts.accessibleName()  # a screen reader reads the text of the label
+    # a screen reader reads the text of the label, without how far a count is (LAG3-07)
+    assert system.counts.accessibleName() == head_spoken(system.counts.text())
+    assert S.BLK_DRAWING_FOLLOWS in system.counts.accessibleName()
     canvas.finish_drawing()
     assert not canvas.drawing_follows()
     assert S.BLK_DRAWING_FOLLOWS not in system.counts.text()

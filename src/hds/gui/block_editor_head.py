@@ -10,6 +10,7 @@ layers above and the Workbench call them as before. They read the editor and cha
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
@@ -249,3 +250,21 @@ def head_shorter(parts: Sequence[tuple[str, int]]) -> tuple[str, ...]:
         parts = [(t, r) for t, r in parts if r != rank]
         out.append(" · ".join(t for t, _ in parts))
     return tuple(out)
+
+
+def _numbered(text: str) -> re.Pattern[str]:
+    """A pattern of `text` with its `{k}` and `{n}` as any numbers."""
+    pieces = re.split(r"\{[kn]\}", text)
+    return re.compile(r"\d+".join(re.escape(piece) for piece in pieces))
+
+
+#: the count of the values to fill in as it goes ("counting (82 of 400)")
+_COUNTING = _numbered(S.BLK_TO_FILL_COUNTING)
+
+
+def head_spoken(text: str) -> str:
+    """The state line `text` for a screen reader: the count of the values to fill in says that
+    it counts, without how far it is. Each new name of the line is read whole, and NVDA read
+    the whole line (about 25 words) at each step of the count, every 2 s (LAG3-07); the numbers
+    stay in the line and in its tooltip."""
+    return _COUNTING.sub(S.BLK_TO_FILL_COUNTING_SPOKEN, text)

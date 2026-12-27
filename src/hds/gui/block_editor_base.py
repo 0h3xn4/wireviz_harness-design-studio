@@ -631,14 +631,21 @@ class EditorBase(QWidget):
         """The values still to fill in, for the head (`DiagramFileCommands`); None: no count."""
         return None
 
+    def _set_head_line(self, parts: list[tuple[str, int]]) -> None:
+        """Show the state line `parts`, its shorter forms (VIS8-01) and its name for a screen
+        reader (`head.head_spoken`), which changes only when it says something new (LAG3-07)."""
+        self.counts.setText(" · ".join(text for text, _ in parts))
+        self.counts.shorter = head.head_shorter(parts)  # what gives way first (VIS8-01)
+        spoken = head.head_spoken(self.counts.text())
+        if self.counts.accessibleName() != spoken:
+            self.counts.setAccessibleName(spoken)
+
     def _update_head(self) -> None:
         with contextlib.suppress(RuntimeError):  # the head that Qt is taking down
             title = self.diagram.title or self.folder.resolve().name or str(self.folder)
             self.title.setText(S.SYS_TITLE.format(title=title, folder=self.folder))
             self.title.setToolTip(str(self.folder))
-            parts = head.head_parts(self)
-            self.counts.setText(" · ".join(text for text, _ in parts))
-            self.counts.shorter = head.head_shorter(parts)  # what gives way first (VIS8-01)
+            self._set_head_line(head.head_parts(self))
             self._mark_highlight()
             more = S.SYS_STATE_TIP.format(path=self.path)
             if self.tests_line:  # whole, with the plans that are not counted (VIS8-01)

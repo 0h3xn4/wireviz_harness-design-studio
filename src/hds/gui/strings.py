@@ -3382,6 +3382,8 @@ BLK_TO_FILL_UNREAD: Final = "values to fill in: not counted ({name} cannot be re
 BLK_TO_FILL_A_HARNESS: Final = "a harness"
 # while the harnesses are counted in idle time: not an empty place, which reads as 0 (PERF-04)
 BLK_TO_FILL_COUNTING: Final = "values to fill in: counting ({k} of {n})"
+#: the count as a screen reader hears it while it runs (LAG3-07: no "k of n" at each step)
+BLK_TO_FILL_COUNTING_SPOKEN: Final = "values to fill in: counting"
 SYS_TO_FILL_TIP: Final = (
     "Values to fill in: the cells of the plans that read 'to fill in' (File > Project report…, "
     "sheet To fill in; drc --project DIR --to-fill-in). Not counted: the Expected values of the "
