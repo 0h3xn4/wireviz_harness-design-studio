@@ -532,6 +532,9 @@ def check_pin_names(harness: Harness) -> None:
             seen.setdefault(key, p)
 
 
+NO_PIN_META = PinMeta()  # the record of a pin without one (immutable: shared, R231)
+
+
 @dataclass(frozen=True)
 class ConnectorView:
     id: str
@@ -547,7 +550,7 @@ class ConnectorView:
     is_joint: bool = False
 
     def pin(self, pin: object) -> PinMeta:
-        return self.pin_meta.get(pin_key(pin), PinMeta())
+        return self.pin_meta.get(pin_key(pin), NO_PIN_META)
 
 
 @dataclass(frozen=True)
