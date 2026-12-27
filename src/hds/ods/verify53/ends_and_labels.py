@@ -14,6 +14,7 @@ from fractions import Fraction
 from typing import Any
 
 from hds.adapter import ConnectorView, HarnessView, WireView
+from hds.meta import interface_text
 from hds.ods.verify53.base import (
     CON_HEAD,
     FIXED_SHEETS,
@@ -111,7 +112,7 @@ def _con(view: HarnessView, mate: _Mate) -> _Con:
     e.set(1, 1, mate.plug)
     if m.icd_note:  # the note of the team beside the Connector ID (TPL-23)
         e.set(1, 2, str(m.icd_note))
-    e.given(2, 1, m.interface, "Interface Name")
+    e.given(2, 1, interface_text(m.interface), "Interface Name")
     e.given(5, 1, m.box_type, "Connector Type")
     e.set(6, 1, len(c.pins))
     e.given(7, 1, m.box_gender, "Gender")
@@ -121,7 +122,7 @@ def _con(view: HarnessView, mate: _Mate) -> _Con:
     else:
         b9 = f"{m.box_type or TO_FILL} {len(c.pins)} {m.box_gender or TO_FILL}"
         e.set(8, 1, b9, '[.B6]&" "&[.B7]&" "&[.B8]')
-    desc = f"{mate.device} [{mate.plug}]: {m.interface or TO_FILL}; {b9}"
+    desc = f"{mate.device} [{mate.plug}]: {interface_text(m.interface) or TO_FILL}; {b9}"
     e.set(10, 1, desc, '[.B1]&" ["&[.B2]&"]: "&[.B3]&"; "&[.B9]')
     e.given(12, 1, m.icd_doc or m.icd_link, "Link to ICD")  # a link alone in B13 (TPL-22)
     if m.icd_link and m.icd_doc:

@@ -19,7 +19,8 @@ GOALS_HELP = (
     "the goals, the first counting most, with commas between them: fewest (fewest harnesses), "
     "apart (power and signals apart, config/segregation.json), plugs (at most --max-plugs "
     "plugs per harness), one-type (one link type per harness), subsystem (inside one "
-    "subsystem); none: one harness per link"
+    "subsystem); default: the goals of config/proposal.json, else none (one harness per "
+    "link); '' for none"
 )
 
 
@@ -58,10 +59,16 @@ def _kinds(values: list[str] | None) -> dict[str, str]:
     return out
 
 
-def settings_of(args: argparse.Namespace, diagram: Any) -> Any:
-    """The settings of `blocks propose` from its options. Raises `UsageError`."""
+def settings_of(args: argparse.Namespace, diagram: Any, team: Any = None) -> Any:
+    """The settings of `blocks propose` from its options; `team`: the goals of the team
+    (`hds.proposal.TeamGoals` of config/proposal.json, D7), taken when --goals is not given.
+    Raises `UsageError`."""
     from hds.proposal import GOALS, PLUGS, Settings
 
+    if args.goals is None and team is not None:
+        args.goals = ",".join(team.goals)
+        if args.max_plugs is None:
+            args.max_plugs = team.max_plugs
     goals = [g.strip() for g in (args.goals or "").split(",") if g.strip()]
     unknown = [g for g in goals if g not in GOALS]
     if unknown:
@@ -96,7 +103,17 @@ def _blocks_propose(folder: Path, diagram: Any, args: argparse.Namespace) -> int
     from hds.block_harness import NewHarnessError, make_harnesses, taken_names
     from hds.blocks import FILE_NAME
     from hds.connection_list import load_views
-    from hds.proposal import batch_rows, first_names, propose_for, read_facts, wrong_choices
+    from hds.proposal import (
+        TEAM_GOALS_FILE,
+        TeamGoals,
+        batch_rows,
+        first_names,
+        propose_for,
+        read_facts,
+        read_team_goals,
+        write_team_goals,
+        wrong_choices,
+    )
 
     errors = [p for p in diagram.check() if p.severity == "error"]
     if errors:
@@ -104,9 +121,26 @@ def _blocks_propose(folder: Path, diagram: Any, args: argparse.Namespace) -> int
             _err(p.text())
         _err(f"{FILE_NAME} has errors: fix them first (blocks check).")
         return FAIL
-    settings = settings_of(args, diagram)
-    views = load_views(folder) if any(folder.glob("*.yml")) else []
     config = Path(args.config) if args.config is not None else None
+    config_dir = config if config is not None else folder / "config"
+    stream = _err if args.json else _out
+    try:
+        team = read_team_goals(config_dir if config_dir.is_dir() else None)
+    except ValueError as exc:
+        _err(str(exc))
+        return FAIL
+    given = args.goals is not None
+    settings = settings_of(args, diagram, team)
+    if team is not None and not given:
+        stream(f"The goals of config/{TEAM_GOALS_FILE} (the team's order); --goals for others.")
+    if args.save_goals:
+        try:
+            path = write_team_goals(config_dir, TeamGoals(settings.goals, settings.max_plugs))
+        except (OSError, ValueError) as exc:
+            _err(f"--save-goals: {exc}")
+            return FAIL
+        stream(f"wrote {path}: the goals of the team")
+    views = load_views(folder) if any(folder.glob("*.yml")) else []
     facts = read_facts(folder, diagram, views, config)
     wrong = wrong_choices(diagram, facts.library, settings)
     if wrong:
@@ -129,7 +163,6 @@ def _blocks_propose(folder: Path, diagram: Any, args: argparse.Namespace) -> int
         made = make_harnesses(diagram, folder, batch_rows(proposal.rows), facts.library)
     except NewHarnessError as exc:
         raise UsageError(str(exc)) from exc
-    stream = _err if args.json else _out
     for m in made:
         stream(f"wrote {m.path} (kind {m.kind or 'not set'})")
     if not made:
@@ -147,7 +180,7 @@ def add_propose_action(acts: argparse._SubParsersAction[argparse.ArgumentParser]
         "(nothing is written without --create)",
         usage=f"{PROG} blocks propose [DIR] [--goals G,...] [--max-plugs N] [--model MODEL] "
         "[--per-model] [--port LINK:BLOCK=CONNECTOR] [--together A,B] [--alone LINK] "
-        "[--kind LINK=KIND] [--first-name NAME] [--config DIR] [--json] [--create]",
+        "[--kind LINK=KIND] [--first-name NAME] [--save-goals] [--config DIR] [--json] [--create]",
     )
     q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=FOLDER_HELP)
     q.add_argument("--goals", metavar="G,...", help=GOALS_HELP)
@@ -197,6 +230,12 @@ def add_propose_action(acts: argparse._SubParsersAction[argparse.ArgumentParser]
         metavar="NAME",
         help="the name of the first new harness, such as W101; the others take the next "
         "numbers (default: the next free names of the series of each kind)",
+    )
+    q.add_argument(
+        "--save-goals",
+        action="store_true",
+        help="save the goals in their order and --max-plugs in config/proposal.json, as the "
+        "goals of the team that the window and this command start from",
     )
     q.add_argument("--config", metavar="DIR", help="the config folder (default: DIR/config)")
     q.add_argument("--json", action="store_true", help="the proposal as JSON")

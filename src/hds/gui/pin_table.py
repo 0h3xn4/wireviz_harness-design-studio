@@ -55,7 +55,7 @@ from hds.gui.commands import EDIT_ERRORS, DocStore
 from hds.gui.dialogs import Dialog, _button_row, note_label, undo_keys
 from hds.gui.inspector_fields import PIN_FIELDS, label_of, set_pin_meta
 from hds.gui.lookup import auto_role
-from hds.meta import DIRECTIONS
+from hds.meta import DIRECTIONS, PinMeta
 from hds.pin_words import (
     NONE_WORD,
     DirectionWord,
@@ -119,8 +119,14 @@ def pin_rows(doc: HarnessDoc, cid: str) -> list[list[str]]:
     columns = pin_table_columns()
     signals = doc.signals(cid)
     rows = []
+    own = doc.meta.pins.get(cid, {})
+    blank: dict[str, Any] | None = None  # the values of a pin with no record (most pins)
     for pin in doc.pins(cid):
-        values = doc.meta.pin(cid, pin).to_dict()
+        record = own.get(str(pin))
+        if record is not None:
+            values = record.to_dict()
+        else:
+            values = blank = PinMeta().to_dict() if blank is None else blank
         cells = [
             signals.get(pin, "") if c.key == "signal" else _text(values.get(c.key)) for c in columns
         ]

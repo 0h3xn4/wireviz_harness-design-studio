@@ -31,6 +31,7 @@ from hds.block_harness import device_of
 from hds.block_verify import DONE, LINES_MISSING, STARTED, Verification, same_name
 from hds.blocks import Diagram, Interface
 from hds.library import Library
+from hds.meta import interface_text
 
 
 @dataclass(frozen=True)
@@ -100,7 +101,10 @@ def block_ports(
         names: list[tuple[str, str | None, bool]] = []
         device = device_of(diagram, b.name, library)
         if device is not None:
-            names = [(e.connector, e.connector_meta.interface, True) for e in device.entries]
+            names = [
+                (e.connector, interface_text(e.connector_meta.interface), True)
+                for e in device.entries
+            ]
         known = {n for n, _, _ in names}
         names += sorted((c, None, False) for blk, c in built if blk == b.name and c not in known)
         if not names:

@@ -24,6 +24,7 @@ from hds.meta.base import (
     _harness_name,
     _ids,
     _int,
+    _interface,
     _kind_name,
     _lead_length,
     _name,
@@ -119,7 +120,10 @@ class ConnectorMeta(_Record):
     # mates a device or a harness, not both.
     mates_harness: str | None = None
     mates_connector: str | None = None
-    interface: str | None = None  # the name of the interface of the connector (a device)
+    # The name of the interface of the connector (a device), or the names of several (decision
+    # D4 of the harness proposer: the PCDU's J2 feeds both the OBC and the TRX), in the order
+    # given. `interface_names` gives them as a tuple, `interface_text` as one text.
+    interface: str | tuple[str, ...] | None = None
     icd_doc: str | None = None
     icd_version: str | None = None
     icd_link: str | None = None
@@ -197,7 +201,7 @@ class ConnectorMeta(_Record):
         "mates_device": _text,
         "mates_harness": _harness_name,
         "mates_connector": _text,
-        "interface": _text,
+        "interface": _interface,
         "icd_doc": _text,
         "icd_version": _text,
         "icd_link": _text,

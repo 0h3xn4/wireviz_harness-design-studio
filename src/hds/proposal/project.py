@@ -18,7 +18,7 @@ from hds.blocks import Diagram
 from hds.config import CHECKS, ConfigError, load_config
 from hds.drc import box_uses
 from hds.library import Library
-from hds.proposal.links import BoxUse
+from hds.proposal.links import GOALS, PLUGS, BoxUse
 
 SEGREGATION_KEY = "category_pairs_to_separate"
 
@@ -33,6 +33,11 @@ class ProjectFacts:
     uses: tuple[tuple[str, str | None, Sequence[BoxUse]], ...]
     pairs: tuple[tuple[str, str], ...] | None
     pairs_why: str
+    # the config folder, and the goals of the team in it (config/proposal.json, D7; None: no
+    # such file, or one that cannot be read: `team_problem` says why)
+    config_dir: Path | None = None
+    team: TeamGoals | None = None
+    team_problem: str = ""
 
 
 def category_pairs(config_dir: Path | None) -> tuple[tuple[tuple[str, str], ...] | None, str]:
@@ -71,6 +76,12 @@ def read_facts(
     config = config_dir if config_dir is not None else folder / "config"
     lib = library if library is not None else project_library(folder, config)
     pairs, why = category_pairs(config if config.is_dir() else None)
+    team: TeamGoals | None = None
+    problem = ""
+    try:
+        team = read_team_goals(config if config.is_dir() else None)
+    except ValueError as exc:
+        problem = str(exc)
     return ProjectFacts(
         result if result is not None else verify(diagram, views),
         lib,
@@ -81,4 +92,102 @@ def read_facts(
         ),
         pairs,
         why,
+        config,
+        team,
+        problem,
     )
+
+
+# ---- the goals of the team (decision D7) --------------------------------------------------------
+# The ranked goals of Propose harnesses, saved in the config folder so that a team ranks once and
+# everyone starts from the same list (a team standard takes the file along):
+#     {"goals": ["apart", "one-type", "plugs", "fewest"], "max_plugs": 4}
+# `goals`: goal ids of `hds.proposal.GOALS`, the first counting most, each once; `max_plugs`: the
+# most plugs of a harness for the goal `plugs` (a whole number, 1 or more; needed with it). The
+# file is optional: without it no goal is ticked at the start.
+TEAM_GOALS_FILE = "proposal.json"
+TEAM_GOALS_KEYS = ("goals", "max_plugs")
+
+
+@dataclass(frozen=True)
+class TeamGoals:
+    """The goals of `config/proposal.json`, in their order, and the most plugs per harness."""
+
+    goals: tuple[str, ...]
+    max_plugs: int | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"goals": list(self.goals)}
+        if self.max_plugs is not None:
+            out["max_plugs"] = self.max_plugs
+        return out
+
+
+def check_team_goals(raw: object, where: str = f"config/{TEAM_GOALS_FILE}") -> TeamGoals:
+    """The goals of the mapping `raw` (the content of `config/proposal.json`). Raises
+    `ValueError` with `where` and the bad value."""
+    if not isinstance(raw, dict):
+        raise ValueError(f'{where}: give an object such as {{"goals": ["apart", "fewest"]}}.')
+    unknown = sorted(str(k) for k in raw if k not in TEAM_GOALS_KEYS)
+    if unknown:
+        raise ValueError(
+            f"{where}: unknown key {unknown[0]!r}; the keys are {', '.join(TEAM_GOALS_KEYS)}."
+        )
+    goals = raw.get("goals")
+    if not isinstance(goals, list):
+        raise ValueError(f'{where}: goals: give a list of goals, such as ["apart", "fewest"].')
+    out: list[str] = []
+    for n, g in enumerate(goals):
+        if g not in GOALS:
+            raise ValueError(f"{where}: goals[{n}]: give one of {', '.join(GOALS)}.")
+        if g in out:
+            raise ValueError(f"{where}: goals[{n}]: the goal {g} is in the list twice.")
+        out.append(g)
+    most = raw.get("max_plugs")
+    if most is not None and (isinstance(most, bool) or not isinstance(most, int) or most < 1):
+        raise ValueError(f"{where}: max_plugs: give a whole number, 1 or more.")
+    if PLUGS in out and most is None:
+        raise ValueError(f"{where}: the goal plugs needs max_plugs (there is no default).")
+    return TeamGoals(tuple(out), most)
+
+
+def _no_twice(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in pairs:
+        if k in out:
+            raise ValueError(f"the key {k!r} is written twice")
+        out[k] = v
+    return out
+
+
+def read_team_goals(config_dir: Path | None) -> TeamGoals | None:
+    """The goals of `config_dir/proposal.json` (None: no config folder or no such file).
+    Raises `ValueError` with the file name and the reason when the file cannot be read."""
+    import json
+
+    if config_dir is None:
+        return None
+    path = Path(config_dir) / TEAM_GOALS_FILE
+    if not path.is_file():
+        return None
+    where = f"config/{TEAM_GOALS_FILE}"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_no_twice)
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        raise ValueError(f"{where}: cannot be read: {exc}") from None
+    return check_team_goals(raw, where)
+
+
+def write_team_goals(config_dir: Path, goals: TeamGoals) -> Path:
+    """Write `goals` to `config_dir/proposal.json` (the folder is made when missing; the old file
+    stays as `.bak`), checked as `read_team_goals` checks it. Returns the path. Raises
+    `ValueError` for goals that the file cannot hold and `OSError` when it cannot be written."""
+    import json
+
+    from hds.files import atomic_write
+
+    check_team_goals(goals.to_dict())
+    path = Path(config_dir) / TEAM_GOALS_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(path, json.dumps(goals.to_dict(), indent=2) + "\n")
+    return path

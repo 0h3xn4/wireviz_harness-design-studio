@@ -7,6 +7,7 @@ writes the ticked rows as New harnesses… writes them. EXAMPLE data."""
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -32,8 +33,22 @@ def plan(tmp_path: Path) -> Path:
     folder.mkdir()
     shutil.copy(FLATSAT / "system.blocks.yaml", folder)
     shutil.copytree(FLATSAT / "config", folder / "config")
+    (folder / "config" / "proposal.json").unlink()  # the team's goals: tested on their own (D7)
     shutil.copytree(FLATSAT / "library", folder / "library")
     return folder
+
+
+def _one_name_each(folder: Path) -> None:
+    """The PCDU of `folder` as before decision D4: one interface name per connector, so that J2
+    and J3 have the name of no link (a copy of the helper of tests/test_proposal.py)."""
+    pcdu = folder / "library" / "PCDU.meta.yaml"
+    text = pcdu.read_text(encoding="utf-8")
+    for names, one in (
+        ("    - 28 V power OBC\n    - 28 V power TRX\n", " 28 V power out A\n"),
+        ("    - 28 V power ADCS\n    - 28 V power wheel\n", " 28 V power out B\n"),
+    ):
+        text = text.replace(f"interface:\n{names}", f"interface:{one}")
+    pcdu.write_text(text, encoding="utf-8")
 
 
 def _settled(qtbot: object, dialog: ProposeDialog) -> Proposal:
@@ -90,19 +105,18 @@ def test_the_window_proposes_in_a_worker_and_follows_the_goals(qtbot: object, pl
     _blocks, dialog = _dialog(qtbot, plan)
     assert not unnamed(dialog)
     p = _settled(qtbot, dialog)
-    # the start: no goal ticked, as on the command line: one harness per link (PRW-11)
-    assert dialog.ticked_goals() == [] and p.count == 10
-    assert dialog.ok.text() == "Create 10" and dialog.ok.isEnabled()
+    # the start: no goal ticked, as on the command line: one harness per link, but the links
+    # through one box connector together: PCDU J2 is named for IF-1 and IF-2 (PRW-11, D4)
+    assert dialog.ticked_goals() == [] and p.count == 8
+    assert dialog.ok.text() == "Create 8" and dialog.ok.isEnabled()
     assert dialog.focusWidget() is dialog.goals or not dialog.isVisible()
     assert not dialog.compare.isEnabled()  # one goal or none: nothing to compare (PRW-09)
     # the box connectors HDS cannot tell are asked, with "a connector to fill in"
-    assert dialog.asks_box.isVisibleTo(dialog) and dialog.asks.rowCount() == 6
-    for link, conn in (("IF-1", "J2"), ("IF-2", "J2"), ("IF-3", "J3"), ("IF-4", "J3")):
-        _choose(qtbot, dialog, link, conn)
+    assert dialog.asks_box.isVisibleTo(dialog) and dialog.asks.rowCount() == 2  # two CAN bus
     _choose(qtbot, dialog, "IF-6", "J5")
     _choose(qtbot, dialog, "IF-7", "J6")
     assert not any(a.open for a in _settled(qtbot, dialog).asks)
-    assert dialog.asks.rowCount() == 6  # an answered question stays, to be changed
+    assert dialog.asks.rowCount() == 2  # an answered question stays, to be changed
     # a goal ticked goes below the goals ticked before it, with its rank (PRW-07)
     dialog.max_plugs.setValue(4)
     for goal in ("apart", "plugs", "fewest"):
@@ -139,6 +153,7 @@ def test_the_window_proposes_in_a_worker_and_follows_the_goals(qtbot: object, pl
 
 
 def test_changes_by_hand_and_compare(qtbot: object, plan: Path) -> None:
+    _one_name_each(plan)
     _blocks, dialog = _dialog(qtbot, plan)
     _settled(qtbot, dialog)
     dialog.set_goals(())
@@ -220,6 +235,7 @@ def test_enter_creates_nothing_and_keys_move_the_goals(qtbot: object, plan: Path
     connector combos follow their table in the Tab order."""
     from PySide6.QtTest import QTest
 
+    _one_name_each(plan)
     _blocks, dialog = _dialog(qtbot, plan)
     dialog.show()
     qtbot.waitExposed(dialog)  # type: ignore[attr-defined]
@@ -264,6 +280,7 @@ def test_the_kind_of_a_bench_harness_is_chosen_in_its_row(qtbot: object, plan: P
 
 def test_create_asks_while_box_connectors_are_open(qtbot: object, plan: Path) -> None:
     """PRW-03: the plug counts are not final while connectors are to choose: ask once."""
+    _one_name_each(plan)
     _blocks, dialog = _dialog(qtbot, plan)
     _settled(qtbot, dialog)
     asked: list[str] = []
@@ -318,3 +335,27 @@ def test_the_first_name_numbers_the_rows(qtbot: object, plan: Path, tmp_path: Pa
     shutil.copytree(FLATSAT, full)
     _b2, other = _dialog(qtbot, full)
     assert not other.new_series and other.first.isHidden()
+
+
+def test_the_window_starts_from_the_team_goals_and_saves_them(qtbot: object, plan: Path) -> None:
+    """D7: config/proposal.json ticks its goals in its order at the start; Save for team writes
+    the goals that count now."""
+    shutil.copy(FLATSAT / "config" / "proposal.json", plan / "config")
+    _blocks, dialog = _dialog(qtbot, plan)
+    _settled(qtbot, dialog)
+    assert dialog.ticked_goals() == ["apart", "one-type", "plugs", "fewest"]
+    assert dialog.max_plugs.value() == 4
+    assert dialog.team_note.text().startswith("The goals of the team (config/proposal.json):")
+    dialog.set_goals(("fewest",))
+    _settled(qtbot, dialog)
+    assert dialog.save_for_team()
+    saved = json.loads((plan / "config" / "proposal.json").read_text(encoding="utf-8"))
+    assert saved == {"goals": ["fewest"], "max_plugs": 4}
+    assert "Saved for the team in config/proposal.json: Fewest harnesses." == (
+        dialog.team_note.text()
+    )
+    (plan / "config" / "proposal.json").write_text("{", encoding="utf-8")
+    _blocks, broken = _dialog(qtbot, plan)
+    _settled(qtbot, broken)
+    assert broken.ticked_goals() == []
+    assert broken.team_note.text().startswith("The goals of the team are not used:")

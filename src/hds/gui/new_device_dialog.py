@@ -48,6 +48,7 @@ from hds.library import (
     save_device,
     snapshot,
 )
+from hds.meta import interface_text, interface_value
 
 
 @dataclass(frozen=True)
@@ -470,7 +471,7 @@ class NewDeviceDialog(Dialog):
             out.append(
                 DeviceConnector(
                     v["id"],
-                    interface=v["interface"] or None,
+                    interface=interface_value(v["interface"]),
                     pins=tuple(self._pin(p, extras) for p in pins),
                     manufacturer=v["manufacturer"] or None,
                     fields=fields,
@@ -510,7 +511,9 @@ class NewDeviceDialog(Dialog):
     def _connector_cells(c: DeviceConnector) -> list[str]:
         cells = []
         for key in CONNECTOR_KEYS:
-            if key in ("id", "interface", *_PART_KEYS):
+            if key == "interface":  # several names: "A, B" (decision D4)
+                value = interface_text(c.interface)
+            elif key in ("id", *_PART_KEYS):
                 value = getattr(c, key)
             elif key == "manufacturer":
                 value = c.manufacturer or c.fields.get("manufacturer")

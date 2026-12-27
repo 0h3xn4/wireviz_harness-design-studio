@@ -108,6 +108,7 @@ from hds.vocabulary import (
     lines_from_text,
     load_types,
     put,
+    read_category,
     with_alone_on_box,
     with_joint_prefix,
     with_splice_prefix,
@@ -134,6 +135,23 @@ def _shield_choice(line: InterfaceType | None) -> QComboBox:
     if shield:
         box.setCurrentIndex(box.findData(shield))
     return box
+
+
+def _category_field(line: InterfaceType | None) -> QLineEdit:
+    """The category of the links of an interface type (D5), a name of config/segregation.json;
+    empty: not said."""
+    field = QLineEdit((line.category if line is not None else None) or "")
+    field.setPlaceholderText(S.TYPES_CATEGORY_PLACEHOLDER)
+    field.setToolTip(S.TYPES_CATEGORY_TIP)
+    return field
+
+
+def _line_cell(x: InterfaceType) -> str:
+    """The cell of an interface type in the column Lines, shield, category."""
+    more = [S.TYPES_SHIELD_CELL[x.shield]] if x.shield else []
+    if x.category:
+        more.append(S.TYPES_CATEGORY_CELL.format(name=x.category))
+    return "; ".join([", ".join(x.lines), *more] if x.lines else more)
 
 
 def _plain(v: float) -> str:
@@ -239,6 +257,8 @@ class EntryDialog(QDialog):
         self.lines_field.setPlaceholderText(S.TYPES_LINES_PLACEHOLDER)
         self.lines_field.setToolTip(S.TYPES_LINES_TIP)
         self.shield_field = _shield_choice(line)
+        # the category of its links (D5), a name of config/segregation.json
+        self.category_field = _category_field(line)
         # the line as the diagram draws it, and a note when it would look like another type
         # for a colour blind reader (A11Y-18)
         self.preview = QLabel()
@@ -251,6 +271,7 @@ class EntryDialog(QDialog):
             form.addRow(S.TYPES_DASHES, self.dashes_field)
             form.addRow(S.TYPES_LINES, self.lines_field)
             form.addRow(S.TYPES_SHIELD, self.shield_field)
+            form.addRow(S.TYPES_CATEGORY, self.category_field)
             form.addRow(S.TYPES_PREVIEW, self.preview)
             form.addRow("", self.look_alike)
             for field in (self.colour, self.width_field, self.dashes_field):
@@ -500,6 +521,7 @@ class EntryDialog(QDialog):
                 dashes=self.line_dashes(),
                 lines=lines_from_text(self.lines_field.text()),
                 shield=self.shield_field.currentData(),
+                category=read_category(S.TYPES_CATEGORY, self.category_field.text()),
                 hidden=hidden,
                 known=True,
             )
@@ -756,8 +778,7 @@ class TypesDialog(Dialog):
             if isinstance(x, Termination):
                 models = S.YES if x.crimped else S.NO
             elif isinstance(x, InterfaceType):
-                shield = [S.TYPES_SHIELD_CELL[x.shield]] if x.shield else []
-                models = "; ".join([", ".join(x.lines), *shield] if x.lines else shield)
+                models = _line_cell(x)
             elif isinstance(x, ColourCode):
                 models = S.TYPES_CODE_PINS.format(n=len(x.colours), first=" ".join(x.colours))
             elif section == "harness_kinds":

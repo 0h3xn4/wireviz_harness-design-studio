@@ -337,17 +337,20 @@ class BlockItem(QGraphicsRectItem):
         bold.setBold(True)
         # A splice block stays small: it shows its ID only; the type is in the tooltip.
         show_type = bool(c.get("type")) and not self.is_splice
-        title = f"{cid}  {c['type']}" if show_type else cid
+        self._type = str(c["type"]) if show_type else None  # in the title
+        self._splice_type = c.get("type") if self.is_splice else None  # in the tooltip
+        title = self._title(cid)
         title_w = QFontMetricsF(bold).horizontalAdvance(title) + 20
         if self.is_splice:
-            width = max(60.0, title_w)
+            self._body_w = 60.0  # the width without the title
             pin_w = 0.0
         else:
             pin_w = max(fm.horizontalAdvance(p) for p in pins) + 14 if pins else 20.0
             sig_w = max([fm.horizontalAdvance(s) for s in signals.values()] + [40.0]) + 14
-            width = max(130.0, pin_w + sig_w + 16, title_w)
+            self._body_w = max(130.0, pin_w + sig_w + 16)
         if label:  # the block grows to show its label, up to LABEL_WIDTH
-            width = max(width, min(fm.horizontalAdvance(label) + 20, LABEL_WIDTH))
+            self._body_w = max(self._body_w, min(fm.horizontalAdvance(label) + 20, LABEL_WIDTH))
+        width = max(self._body_w, title_w)
         # The label is a second line of the title, in the same size as the pin names, so it
         # stays as readable as the title at a small zoom; the block grows for it up to
         # LABEL_WIDTH, a longer label is shortened in the middle (the MPN in front and the place
@@ -366,7 +369,7 @@ class BlockItem(QGraphicsRectItem):
         self.setZValue(1)
         if self.is_splice and c.get("type"):
             self.setToolTip(f"{cid}: {c['type']}")
-        head = QGraphicsSimpleTextItem(title, self)
+        head = self.head_item = QGraphicsSimpleTextItem(title, self)
         head.setFont(bold)
         head.setBrush(QBrush(_c("canvas.ink")))
         head.setPos(10, (HEAD - QFontMetricsF(bold).height()) / 2)
@@ -397,8 +400,40 @@ class BlockItem(QGraphicsRectItem):
             on = (cid, p) in wired
             for side, x in ((-1, 0.0), (1, width)):
                 self.dots[(p, side)] = PinDot(self, p, side, QPointF(x, y), on)
+        self.add_pin: AddPinItem | None = None
         if not fixed:
-            AddPinItem(self, QRectF(8, top0 + len(pins) * ROW, width - 16, ROW), font)
+            self.add_pin = AddPinItem(
+                self, QRectF(8, top0 + len(pins) * ROW, width - 16, ROW), font
+            )
+
+    def _title(self, cid: str) -> str:
+        return cid if self._type is None else f"{cid}  {self._type}"
+
+    def rename(self, cid: str) -> bool:
+        """Show the block as the block of `cid`, the new name of its connector, when it keeps
+        its width: the same items as a block made for `cid` (R232: a rename of a connector of
+        1,244 pins made its block and routed its wires again, 0.3 s of each Enter). False, with
+        nothing changed, when the new title needs another width."""
+        title = self._title(cid)
+        if max(
+            self._body_w, QFontMetricsF(self.head_item.font()).horizontalAdvance(title) + 20
+        ) != (self.rect().width()):
+            return False
+        self.cid = cid
+        self.head_item.setText(title)
+        if self._splice_type:
+            self.setToolTip(f"{cid}: {self._splice_type}")
+        for dot in self.dots.values():
+            dot.cid = cid
+            dot.setToolTip(f"{cid}:{dot.pin}")
+            if dot.state != "normal":  # a new block shows no pin as selected or as a target
+                dot.set_state("normal")
+        for fields in self.fields.values():
+            for field in fields:
+                field.cid = cid
+        if self.add_pin is not None:
+            self.add_pin.cid = cid
+        return True
 
     def dot(self, pin: str, side: int) -> PinDot:
         return self.dots[(pin, side)]

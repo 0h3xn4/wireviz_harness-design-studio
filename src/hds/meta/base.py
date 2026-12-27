@@ -238,6 +238,46 @@ def _ids(path: str, v: object) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _interface(path: str, v: object) -> str | tuple[str, ...] | None:
+    """The interface name of a connector (sidecar `interface`), or a list of names when the
+    connector carries several interfaces (decision D4 of the harness proposer: `[28 V power OBC,
+    28 V power TRX]`), each once, none empty. A list of one name reads as that name; an empty
+    list is no value."""
+    if not isinstance(v, list | tuple):
+        return _text(path, v)
+    out: list[str] = []
+    for i, item in enumerate(v):
+        t = _text(f"{path}[{i}]", item).strip()
+        if not t:
+            raise MetaError(f"{path}[{i}]: give an interface name that is not empty.")
+        if t in out:
+            raise MetaError(f"{path}[{i}]: the interface name {t} is in the list twice.")
+        out.append(t)
+    if len(out) < 2:
+        return out[0] if out else None
+    return tuple(out)
+
+
+def interface_names(value: str | tuple[str, ...] | None) -> tuple[str, ...]:
+    """The interface names of a connector (its sidecar `interface`): none, one or several, each
+    without spaces at its ends and none empty."""
+    items = (value,) if isinstance(value, str) else value or ()
+    return tuple(t for t in (item.strip() for item in items) if t)
+
+
+def interface_value(text: str | None) -> str | tuple[str, ...] | None:
+    """The interface of a connector as a person types it in the Workbench: names separated by
+    commas (`28 V power OBC, 28 V power TRX`). One name is a text, several a tuple, none None."""
+    names = tuple(dict.fromkeys(t.strip() for t in (text or "").split(",") if t.strip()))
+    return None if not names else names[0] if len(names) == 1 else names
+
+
+def interface_text(value: str | tuple[str, ...] | None) -> str | None:
+    """The interface names of a connector as one text (`28 V power OBC, 28 V power TRX`), for a
+    list, a sheet or a label; None when it has none."""
+    return ", ".join(interface_names(value)) or None
+
+
 def _pin_order(path: str, v: object) -> tuple[str, ...] | None:
     """The pins of a connector in the order of its ICD (sidecar `icd_order`, R104 TPL-23): a
     list of pin names, each once. An empty list is no value."""
@@ -437,6 +477,18 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
         "items": {"anyOf": [{"type": "string", "pattern": REQ_ID_PATTERN}, {"type": "number"}]},
         "uniqueItems": True,
         "description": "Requirement IDs, such as [REQ-PWR-010].",
+    },
+    _interface: {
+        "anyOf": [
+            TEXT_OR_NUMBER,
+            {
+                "type": "array",
+                "items": {"anyOf": [{"type": "string", "pattern": r"\S"}, {"type": "number"}]},
+                "uniqueItems": True,
+            },
+        ],
+        "description": "The interface name of the connector, or a list of names when it carries "
+        "several interfaces, such as [28 V power OBC, 28 V power TRX].",
     },
     _pin_order: {
         "type": "array",

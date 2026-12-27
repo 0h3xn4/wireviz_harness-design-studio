@@ -97,6 +97,7 @@ from hds.meta import (
     ConnectorMeta,
     Meta,
     MetaError,
+    interface_names,
     load_yaml,
     meta_from_text,
     meta_path_for,
@@ -717,11 +718,12 @@ SHIELD_RULE_ID = "interface-shield-missing"
 _IGNORED = re.compile(r"[\s_-]+")
 
 
-def same_name(a: str | None, b: str | None) -> bool:
-    """True when two interface names are the same name (without case, spaces, `-` and `_`)."""
-    if not a or not b:
-        return False
-    return _IGNORED.sub("", a).casefold() == _IGNORED.sub("", b).casefold()
+def same_name(a: str | tuple[str, ...] | None, b: str | tuple[str, ...] | None) -> bool:
+    """True when two interface names are the same name (without case, spaces, `-` and `_`). A
+    connector may carry several interfaces (sidecar `interface` as a list, decision D4): then
+    one of its names is enough."""
+    keys = {_IGNORED.sub("", n).casefold() for n in interface_names(a)}
+    return any(_IGNORED.sub("", n).casefold() in keys for n in interface_names(b))
 
 
 def _carrying(ctx: Ctx, diagram: Diagram, i: Interface, block: str) -> set[str]:

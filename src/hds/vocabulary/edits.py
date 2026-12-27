@@ -27,6 +27,7 @@ from hds.vocabulary.base import (
 from hds.vocabulary.reading import (
     _label,
     check_name,
+    read_category,
     read_colours,
     read_harness_field,
     read_lines,
@@ -227,6 +228,15 @@ def with_lines(types: Types, key: str, lines: Iterable[str]) -> Types:
     if not isinstance(x, InterfaceType):
         raise TypesError(f"{key}: interface_types has no entry of that name.")
     return put(types, "interface_types", replace(x, lines=read_lines("lines", list(lines))))
+
+
+def with_category(types: Types, key: str, category: str | None) -> Types:
+    """The types with the category of the links of the interface type `key` set (D5: a name of
+    config/segregation.json; None: not said), checked as `read_category` checks it."""
+    x = item(types, "interface_types", key)
+    if not isinstance(x, InterfaceType):
+        raise TypesError(f"{key}: interface_types has no entry of that name.")
+    return put(types, "interface_types", replace(x, category=read_category("category", category)))
 
 
 def with_shield(types: Types, key: str, shield: str | None) -> Types:

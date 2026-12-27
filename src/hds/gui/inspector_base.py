@@ -163,6 +163,8 @@ class InspectorBase(QWidget):
         # Add input and Add output of a solder joint (R96)
         self.joint_buttons: dict[str, QPushButton] = {}
         self.pin_panel: PinTablePanel | None = None  # the pin table of a connector
+        # the pin table of the fields before, while `rebuild` makes the new fields (R232)
+        self._spare_pins: PinTablePanel | None = None
         self.face_panel: FacePanel | None = None  # the pin face of a connector (R101)
         self.harness_rows: HarnessFieldRows | None = None  # the own fields of the harness (R74)
         self.tables: dict[str, CellTable] = {}  # the metadata tables of the harness
@@ -691,10 +693,21 @@ class InspectorBase(QWidget):
         cables = sorted({t[1] for t in targets}) if kind == "wire" else []
         renaming = kind == "conn" and key == "id"
         self._renaming = renaming
+        # the pin table follows the new name at once: it shows the same rows, and the fields of
+        # the new name show it again (R232: made again, 0.1 s for a connector of 1,244 pins)
+        pins = self.pin_panel if renaming else None
+        if pins is not None and pins.cid == targets[0][1]:
+            pins.cid = text.strip()
+        else:
+            pins = None
+        result: object = None
         try:
             result = self._apply_value(key, text, _undo_text(kind, key, targets, text), edit)
         finally:
             self._renaming = False
+            if pins is not None and result is None:
+                pins.cid = targets[0][1]  # refused: the old name stays
+                pins.refresh()
         ok = result is not None  # refused: `_apply_value` said why and showed the values again
         if ok and renaming:
             new_id = conn_id(text.strip())

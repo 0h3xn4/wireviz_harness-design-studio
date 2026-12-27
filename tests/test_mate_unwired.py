@@ -172,7 +172,7 @@ CAMERA_ROWS = "    rows: '1:5 / 6:9'\n"  # the pin rows of J4 (the first connect
                     "    pins: [1, 2]\n    pinlabels: [+28V_CAM, '']\n",
                 )
             ],
-            "the library device PCDU cannot be read: PCDU.meta.yaml, line 107",  # pin 3 is gone
+            "the library device PCDU cannot be read: PCDU.meta.yaml, line 111",  # pin 3 is gone
         ),
     ],
 )

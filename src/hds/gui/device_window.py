@@ -89,6 +89,7 @@ from hds.library import (
     load_library,
     read_kicad_netlist,
 )
+from hds.meta import interface_text
 from hds.yaml_writer import HarnessDoc
 
 
@@ -282,7 +283,7 @@ class DeviceWindow(Dialog):
                 item = QTreeWidgetItem(
                     [
                         e.connector,
-                        e.connector_meta.interface or "",
+                        interface_text(e.connector_meta.interface) or "",
                         e.type or "",
                         box_text(e.connector_meta),
                         S.EXCLUDED_NOTE if excluded else "",

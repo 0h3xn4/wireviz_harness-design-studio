@@ -48,7 +48,11 @@ names and can rename, recolour or hide the shipped ones:
   `overall` (each cable that carries a wire of the link has a shield) or `pairs` (each twisted
   group of the link runs in a shielded cable). The rule `interface-shield-missing` warns when a
   harness that builds such a link has none; no type ships with a shield, so a type without the
-  key is not checked (rule 5).
+  key is not checked (rule 5). It may say the `category` of its links (decision D5 of the
+  harness proposer): a name as `config/segregation.json` `category_pairs_to_separate` names it
+  (`power`, `signal`). Propose harnesses keeps the categories apart by it, before any library
+  device exists; a type without it is judged by the pin roles of its box connectors. No type
+  ships with a category.
 - A block type and an interface type may list `fields` (roadmap R48): the own fields that its
   blocks or interfaces carry under `fields:` in `system.blocks.yaml` (part number, supplier,
   power, data rate, whatever the team keeps). Each field has a `name`, an optional `unit` and a
@@ -112,6 +116,7 @@ from __future__ import annotations
 from hds.vocabulary.base import (
     ALONE_ON_BOX,
     BLOCK_TYPE_KEYS,
+    CATEGORY,
     COLOUR_CODE_KEYS,
     COLOUR_PATTERN,
     FALLBACK_BLOCKS,
@@ -179,6 +184,7 @@ from hds.vocabulary.edits import (
     rename_harness_field,
     section_of_kind,
     with_alone_on_box,
+    with_category,
     with_colours,
     with_fields,
     with_harness_fields,
@@ -193,6 +199,7 @@ from hds.vocabulary.reading import (
     lines_from_text,
     load_types,
     prefix_case_twin,
+    read_category,
     read_colours,
     read_field,
     read_harness_field,
@@ -237,6 +244,7 @@ __all__ = [
     "OVERALL",
     "PAIRS",
     "SECTIONS",
+    "CATEGORY",
     "SHIELD",
     "SHIELDS",
     "SHIPPED",
@@ -276,6 +284,7 @@ __all__ = [
     "read_field",
     "read_harness_field",
     "read_lines",
+    "read_category",
     "read_shield",
     "remove",
     "remove_field",
@@ -292,6 +301,7 @@ __all__ = [
     "with_harness_fields",
     "with_joint_prefix",
     "with_lines",
+    "with_category",
     "with_shield",
     "with_splice_prefix",
 ]

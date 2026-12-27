@@ -11,10 +11,10 @@ folder, as they are, and `standard.json` (`STANDARD_FILE`), which names it:
 
 The files of a standard (`team_files`): the config files (`derating.json` ... `colours.json`),
 `types.json` (the block types, models, interface types, harness kinds and pin terminations of the
-team), the pictures of its block types (`icons/*.svg`), `library.json`, the files of the kind
-folders `kinds/<KIND>/`, and the connector library when `library.json` names a folder inside the
-config folder. `requirements.csv` is left out: the
-requirements belong to one project. A `library.json` whose folder is outside the config folder
+team), `proposal.json` (the ranked goals of Propose harnesses), the pictures of its block types
+(`icons/*.svg`), `library.json`, the files of the kind folders `kinds/<KIND>/`, and the connector
+library when `library.json` names a folder inside the config folder. `requirements.csv` is left out:
+the requirements belong to one project. A `library.json` whose folder is outside the config folder
 keeps its path as it is (a library on a shared drive is the same for everyone).
 
 - `save_plan(config_dir, standards_dir, name, ...)`: what saving the config folder as the standard
@@ -131,7 +131,8 @@ def team_files(config_dir: Path) -> list[Path]:
     """The files of the config folder that a standard holds (see the module), relative to it,
     sorted."""
     top = Path(config_dir)
-    names = [f"{n}.json" for n in CONFIG_FILES] + [TYPES_FILE, LIBRARY_FILE]
+    # proposal.json: the ranked goals of Propose harnesses of the team (decision D7)
+    names = [f"{n}.json" for n in CONFIG_FILES] + [TYPES_FILE, LIBRARY_FILE, "proposal.json"]
     out = [Path(n) for n in names if (top / n).is_file()]
     out += [Path(ICONS_DIR) / n for n in team_pictures(top)]  # the block type pictures (R36)
     kinds = top / KINDS_DIR

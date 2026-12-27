@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QLineEdit
 from hds.gui.cell_table import MANY_ROWS, CellModel, CellTable
 from hds.gui.commands import DocStore, conn_id
 from hds.gui.inspector import Inspector
+from hds.gui.pin_table import pin_rows
 from hds.yaml_writer import HarnessDoc
 
 
@@ -108,3 +109,38 @@ def test_the_columns_of_a_big_table_are_as_wide_as_qt_makes_them(
     same()
     model.set_rows([*rows[:-1], [*rows[-1][:1], "W" * 60, "", ""]])
     same()
+
+
+def test_a_rename_shows_the_same_pin_table_under_the_new_name(store: DocStore) -> None:
+    """R232: the pin table of a connector of 1,244 pins was made again at each rename (0.1 s);
+    it stays, as a new table shows it: the rows of the new name, its name, no current cell."""
+    ins = Inspector(store)
+    store.apply("set-up", _two_connectors)
+    store.select([conn_id("J1")])
+    panel = ins.pin_panel
+    assert panel is not None
+    panel.table.setCurrentIndex(panel.model.index(1, 2))
+    panel.outcome.setText("EXAMPLE outcome")
+    _enter(ins, "id", "P7")
+    assert ins.pin_panel is panel and panel.cid == "P7"
+    assert panel.model.rows == pin_rows(store.doc, "P7")
+    assert panel.table.isEnabled()
+    assert "P7" in panel.table.accessibleName()
+    assert not panel.table.currentIndex().isValid()
+    assert panel.outcome.text() == ""
+    store.select([conn_id("J2")])  # another connector: a table of its own
+    assert ins.pin_panel is not panel and ins.pin_panel is not None
+    assert ins.pin_panel.cid == "J2"
+
+
+def test_a_refused_rename_keeps_the_pin_table_of_the_old_name(store: DocStore) -> None:
+    ins = Inspector(store)
+    store.apply("set-up", _two_connectors)
+    store.select([conn_id("J1")])
+    panel = ins.pin_panel
+    assert panel is not None
+    _enter(ins, "id", "J2")  # the name of the other connector: refused
+    assert set(store.doc.connectors) == {"J1", "J2"}
+    assert ins.pin_panel is panel and panel.cid == "J1"
+    assert panel.model.rows == pin_rows(store.doc, "J1")
+    assert panel.table.isEnabled()

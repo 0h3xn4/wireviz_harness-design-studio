@@ -1,0 +1,9 @@
+{
+  "goals": [
+    "apart",
+    "one-type",
+    "plugs",
+    "fewest"
+  ],
+  "max_plugs": 4
+}
