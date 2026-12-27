@@ -217,7 +217,9 @@ class Inspector(InspectorSections):
         self.refresh()
         editor = self.editors.get(focus_key or "")
         if isinstance(editor, QLineEdit) and editor.hasFocus():
-            editor.selectAll()  # as a new field that takes the focus shows its text
+            # the cursor at the end of the name, nothing selected: a key typed to mend a typo
+            # seen after Enter adds to the name and does not replace it (WA-05)
+            editor.end(False)
         return True
 
     def _title_and_fields(self) -> list[Field]:
