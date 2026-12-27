@@ -8,20 +8,29 @@ the label places and lines kept (LAG-01) that is about 0.1 s for 150 links, but 
 answer meanwhile. The canvas (`BlockCanvasBase.show_diagram`) asks `DrawingJobs` for such a
 drawing: it is made in a worker while the window answers, and the canvas shows it when it comes,
 in the window thread. While a drawing is made, a newer request waits and replaces any older one
-that waits: only the drawing of the newest state is shown. The worker reads the diagram and the
-status (immutable) and writes nothing; while it works, Python hands its lock to the window thread
-after 1 ms (`hds.gui.fill_count`, LAG-10). The drawing is the one `drawing` gives in the window
-thread, the same shapes."""
+that waits: only the drawing of the newest state is shown, and the drawing that is being made
+for an older state stops at the next line or label (`stop`, `hds.block_outputs.stopped_when`).
+The worker reads the diagram and the status (immutable) and writes nothing; while it works,
+Python hands its lock to the window thread after 1 ms (`hds.gui.fill_count`, LAG-10). The
+drawing is the one `drawing` gives in the window thread, the same shapes."""
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
 
-from hds.block_outputs import ChangeMarks, Drawing, LinkStatus, drawing
+from hds.block_outputs import (
+    ChangeMarks,
+    Drawing,
+    DrawingStopped,
+    LinkStatus,
+    drawing,
+    stopped_when,
+)
 from hds.blocks import Diagram
 from hds.gui.fill_count import _window_first
 
@@ -47,16 +56,23 @@ class _Relay(QObject):
 Made = list[tuple[DrawingRequest, object, float]]  # each request, its Drawing or error, seconds
 
 
+STOP_WAIT_MS = 100  # the longest wait of the window for a stopped drawing to end
+STOPPED = DrawingStopped()  # the result of a drawing stopped for a newer change
+
+
 class _Job(QRunnable):
     def __init__(self, relay: _Relay, made: Made, request: DrawingRequest) -> None:
         super().__init__()
         self.relay, self.made, self.request = relay, made, request
+        self.stop = threading.Event()
 
     def run(self) -> None:
         start = time.perf_counter()
         try:
-            with _window_first():
+            with _window_first(), stopped_when(self.stop.is_set):
                 result: object = self.request.draw()
+        except DrawingStopped:
+            result = STOPPED
         except Exception as exc:  # raised again in the window thread, as before the worker
             result = exc
         self.made.append((self.request, result, time.perf_counter() - start))
@@ -80,6 +96,7 @@ class DrawingJobs(QObject):
         self._relay.done.connect(self._done, Qt.ConnectionType.QueuedConnection)
         self._made: Made = []
         self._running: DrawingRequest | None = None
+        self._job: _Job | None = None
         self._waiting: DrawingRequest | None = None
 
     def ask(self, request: DrawingRequest) -> None:
@@ -89,6 +106,15 @@ class DrawingJobs(QObject):
             self._start(request)
         else:
             self._waiting = request
+
+    def stop(self) -> None:
+        """Stop the drawing that is being made, between two lines or labels: a newer change
+        replaced its state (it took the time of the window for nothing, LAG-10). The window
+        waits up to STOP_WAIT_MS for it, so that the rest of the change does not share the time
+        of the window with it."""
+        if self._job is not None and not self._job.stop.is_set():
+            self._job.stop.set()
+            self._pool.waitForDone(STOP_WAIT_MS)
 
     def busy(self) -> bool:
         """True while a drawing is made or waits."""
@@ -103,7 +129,8 @@ class DrawingJobs(QObject):
 
     def _start(self, request: DrawingRequest) -> None:
         self._running = request
-        self._pool.start(_Job(self._relay, self._made, request))
+        self._job = _Job(self._relay, self._made, request)
+        self._pool.start(self._job)
 
     def _done(self, request: DrawingRequest) -> None:
         if request is not self._running:  # taken by `finish` already
@@ -112,12 +139,14 @@ class DrawingJobs(QObject):
         if found is None:  # (not made yet: cannot happen, the job says it when it is done)
             return
         self._made.remove(found)
-        self._running = None
+        self._running, self._job = None, None
         if self._waiting is not None:
             waiting, self._waiting = self._waiting, None
             self._start(waiting)
             return
         _, result, seconds = found
+        if result is STOPPED:  # a newer change is drawn in the window thread
+            return
         if isinstance(result, BaseException):
             raise result
         self.drawn.emit(request, result, seconds)

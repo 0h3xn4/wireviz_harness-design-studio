@@ -28,6 +28,7 @@ from hds.block_outputs.base import (
     _line_look,
     _models_line,
     item_key,
+    stop_point,
     text_width,
 )
 from hds.block_outputs.jumps import _crossing, _segment_cells
@@ -606,6 +607,7 @@ def _placed(
     index = _Index(taken, [line[1] for line in lines])
     places = []
     for n, ((_, pts, where), text) in enumerate(zip(lines, texts, strict=True)):
+        stop_point()  # a drawing in the Workbench worker that a newer change replaced
         wide = text_width(text, SMALL_SIZE)
         label = (key[0][n][0], where, wide, least, ceiling, square)
         index.sync()

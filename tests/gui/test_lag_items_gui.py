@@ -163,7 +163,7 @@ def test_a_block_dropped_in_a_big_diagram_stays_where_it_was_dropped(
     block, links, tabs, others = places([key]), places(lines), ports(True), ports(False)
     canvas.select([key])
     canvas.move_selection(30, 20)
-    assert canvas._drawing.busy()
+    assert canvas.drawing_follows()
     assert places([key]) == [_rect((x + 30, y + 20, w, h)) for x, y, w, h in block]
     assert places(lines) == links  # the lines come with the drawing
     assert ports(True) == sorted(_rect((x + 30, y + 20, w, h)) for x, y, w, h in tabs)

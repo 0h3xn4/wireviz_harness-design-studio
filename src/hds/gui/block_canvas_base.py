@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 from collections.abc import Mapping
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QAction,
     QBrush,
@@ -171,6 +171,7 @@ class BlockCanvasBase(QGraphicsView):
         self.slow = False
         self._times: list[float] = []  # how long the last drawings took (`_took`)
         self._drawing = DrawingJobs(self)
+        self._waiting: DrawingRequest | None = None  # for the worker, once the change is done
         self._drawing.drawn.connect(self._drawn)
         self._press: QPoint | None = None  # where the left button went down (view)
         self._press_scene = QPointF()
@@ -224,9 +225,15 @@ class BlockCanvasBase(QGraphicsView):
         self._clear_drag()
         request = DrawingRequest(diagram, status, marks, boundary)
         self._request = request
+        self._drawing.stop()  # the drawing of an older state is wanted no more
         keep = self.selected if selected is None else selected
         if self.slow:  # a big diagram: drawn in a worker, the window answers (LAG-01, LAG-10)
-            self._drawing.ask(request)
+            # the worker starts when the window has done the rest of the change (the side
+            # panel, the head, the save): beside a running worker each took twice as long, and
+            # the scan of the folder for the side panel up to ten times (LAG-10)
+            if self._waiting is None:
+                QTimer.singleShot(0, self._ask)
+            self._waiting = request
             # the pointer says that the drawing follows (the lines still go where they went): a
             # drop that seems to have done nothing is not made twice
             self.viewport().setCursor(Qt.CursorShape.BusyCursor)
@@ -289,9 +296,20 @@ class BlockCanvasBase(QGraphicsView):
         self._times = [*self._times, seconds][-DRAWINGS_SEEN:]
         self.slow = max(self._times) > BACKGROUND_AFTER_S
 
+    def _ask(self) -> None:
+        """Give the newest request to the worker (`show_diagram`)."""
+        request, self._waiting = self._waiting, None
+        if request is not None and request is self._request:
+            self._drawing.ask(request)
+
+    def drawing_follows(self) -> bool:
+        """True while a drawing is still to come from the worker."""
+        return self._waiting is not None or self._drawing.busy()
+
     def finish_drawing(self) -> None:
         """Wait for the drawing made in the worker and show it (a test, a picture of the canvas;
         nothing to wait for while the diagram draws quickly)."""
+        self._ask()
         self._drawing.finish()
 
     def _build(self, d: Drawing) -> None:

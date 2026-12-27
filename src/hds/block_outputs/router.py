@@ -18,6 +18,7 @@ from hds.block_outputs.base import (
     SPREAD,
     Point,
     Points,
+    stop_point,
     text_width,
 )
 from hds.blocks import RIGHT_ANGLE, Box, Diagram, Interface
@@ -66,6 +67,7 @@ def _lines(diagram: Diagram, boxes: dict[str, Box]) -> list[tuple[Interface, Poi
     )
     for group in pairs.values():
         for k, i in enumerate(group):
+            stop_point()  # a drawing in the Workbench worker that a newer change replaced
             where = (k + 1) / (len(group) + 1)
             a, b = boxes.get(i.from_block), boxes.get(i.to_block)
             if a is None or b is None:
