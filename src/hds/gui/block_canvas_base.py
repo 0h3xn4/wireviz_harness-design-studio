@@ -72,11 +72,11 @@ from hds.gui.block_canvas_items import (
 from hds.gui.block_drawing_job import DrawingJobs, DrawingRequest
 from hds.gui.theme import current_theme
 
-# a drawing that took longer than this makes the next ones in a worker, so that the window
-# answers meanwhile (a diagram of 300 to 400 links, or with right-angle lines: 1 to 10 s); the
-# canvas draws in the window thread again once the last DRAWINGS_SEEN drawings were quicker
-# (LAG-01, LAG-10)
+# a drawing longer than this makes the next ones in a worker, so the window answers meanwhile
+# (300 to 400 links, or right-angle lines: 1 to 10 s); the window thread draws again once the
+# last DRAWINGS_SEEN took less than QUICK_AGAIN of it (LAG-01, LAG-10)
 BACKGROUND_AFTER_S = 0.25
+QUICK_AGAIN = 0.5
 DRAWINGS_SEEN = 3
 
 
@@ -292,11 +292,12 @@ class BlockCanvasBase(QGraphicsView):
 
     def _took(self, seconds: float) -> None:
         """A drawing took `seconds`: the canvas is slow while one of the last DRAWINGS_SEEN
-        took longer than BACKGROUND_AFTER_S (the first drawing of a big diagram places every
+        took longer than BACKGROUND_AFTER_S, and stays slow until they all took less than
+        QUICK_AGAIN of it (the first drawing of a big diagram places every
         label, the next only the labels around a change: a quick redraw is no sign that the
         next change draws quickly)."""
         self._times = [*self._times, seconds][-DRAWINGS_SEEN:]
-        self.slow = max(self._times) > BACKGROUND_AFTER_S
+        self.slow = max(self._times) > BACKGROUND_AFTER_S * (QUICK_AGAIN if self.slow else 1.0)
 
     def _ask(self) -> None:
         """Give the newest request to the worker (`show_diagram`)."""
