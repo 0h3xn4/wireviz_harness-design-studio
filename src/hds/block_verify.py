@@ -113,6 +113,7 @@ from hds.inline import inline_pairs
 from hds.interfaces import (
     NOT_GIVEN,
     DevicePin,
+    DevicePinsCache,
     FarEnd,
     InterfaceRow,
     device_pins,
@@ -701,10 +702,12 @@ def _per_harness(pins: Sequence[DevicePin]) -> dict[str, list[InterfaceRow]]:
     by: dict[str, list[DevicePin]] = {}
     for p in pins:
         by.setdefault(p.harness, []).append(p)
-    return {
-        h: [r for r in interface_rows(mine) if r.device_b is not None and r.device_a != r.device_b]
-        for h, mine in by.items()
-    }
+    return {h: _links_alone(mine) for h, mine in by.items()}
+
+
+def _links_alone(mine: Sequence[DevicePin]) -> list[InterfaceRow]:
+    """The links between two different devices of the pins `mine` (of one harness, or all)."""
+    return [r for r in interface_rows(mine) if r.device_b is not None and r.device_a != r.device_b]
 
 
 def _naming(view: HarnessView | None) -> Naming:
@@ -851,19 +854,47 @@ def without_places(diagram: Diagram) -> Diagram:
     )
 
 
+def compared_part(diagram: Diagram) -> Diagram:
+    """What `verify` reads of `diagram`: without the places of the blocks and frames, the
+    notes, requirement IDs and own fields of the blocks, frames and links, and the title. The
+    links that `Planned.interface` keeps are those of the diagram (`with_links_of`)."""
+    return replace(
+        diagram,
+        title=None,
+        blocks=tuple(replace(b, box=None, notes=None, reqs=(), fields=()) for b in diagram.blocks),
+        subsystems=tuple(replace(s, box=None, notes=None) for s in diagram.subsystems),
+        interfaces=tuple(replace(i, notes=None, reqs=(), fields=()) for i in diagram.interfaces),
+    )
+
+
+def with_links_of(result: Verification, diagram: Diagram) -> Verification:
+    """`result` of a diagram that differs from `diagram` only in what `verify` does not read
+    (`compared_part`), with the links of `diagram` in its planned interfaces: what `verify` of
+    `diagram` gives."""
+    planned = []
+    for p in result.planned:
+        now = diagram.interface(p.interface.id)
+        planned.append(p if now is None or now is p.interface else replace(p, interface=now))
+    if all(a is b for a, b in zip(planned, result.planned, strict=True)):
+        return result  # the same object while the links are the same (a block moved)
+    return replace(result, planned=tuple(planned))
+
+
 class VerifyCache:
     """`verify` of the last diagram and harness views, given again while only the places of the
-    blocks or frames changed and the views are the same objects: a block dragged on the System
-    tab of a project of 150 harnesses compared every harness with the diagram again (0.6 s,
-    LAG-01). Another change of the diagram reuses what the harnesses alone give
-    (`view_parts`, most of the time)."""
+    blocks or frames, or notes, requirement IDs and own fields changed (`compared_part`) and the
+    views are the same objects: a block dragged on the System tab of a project of 150 harnesses
+    compared every harness with the diagram again (0.6 s, LAG-01), a note of a block of a
+    diagram of 400 links 0.3-0.5 s on Windows (LAG2-04). Another change of the diagram reuses
+    what the harnesses alone give (`view_parts`, most of the time)."""
 
     def __init__(self) -> None:
         self._last: tuple[Diagram, list[tuple[str, HarnessView]], Verification] | None = None
         self._parts: tuple[list[tuple[str, HarnessView]], ViewParts] | None = None
+        self._known = PartsCache()  # the parts of the harnesses that did not change (LAG2-02)
 
     def verify(self, diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verification:
-        key, now = without_places(diagram), list(views)
+        key, now = compared_part(diagram), list(views)
         last = self._last
         # the types are not compared with the diagram (`compare=False`): the same object
         if (
@@ -872,10 +903,10 @@ class VerifyCache:
             and _same_views(last[1], now)
             and last[0] == key
         ):
-            return last[2]
+            return with_links_of(last[2], diagram)  # a note of a link changed, or nothing
         known = self._parts
         if known is None or not _same_views(known[0], now):
-            known = self._parts = (now, view_parts(now))
+            known = self._parts = (now, self._known.parts(now))
         result = verify(diagram, now, known[1])
         self._last = (key, now, result)
         return result
@@ -897,6 +928,35 @@ class ViewParts:
     pins: tuple[DevicePin, ...]
     rows: tuple[InterfaceRow, ...]
     rows_of: dict[str, list[InterfaceRow]]
+
+
+class PartsCache:
+    """`view_parts` of the harnesses of a folder, worked out again only for the harnesses whose
+    pins can have changed (`DevicePinsCache`), the links of each harness alone too (LAG2-02: a
+    saved harness of a project of 150 worked out the parts of all of them again); the rows
+    between two devices of all harnesses together are worked out each time. The same parts as
+    `view_parts`."""
+
+    def __init__(self) -> None:
+        self._pins = DevicePinsCache()
+        self._rows: dict[str, tuple[list[DevicePin], list[InterfaceRow]]] = {}
+
+    def parts(self, views: Sequence[tuple[str, HarnessView]]) -> ViewParts:
+        pins, of = self._pins.pins(views)
+        rows = _links_alone(pins)
+        mine: dict[str, list[DevicePin]] = {}
+        for p in pins:  # in the order `_per_harness` takes them
+            mine.setdefault(p.harness, []).append(p)
+        rows_of: dict[str, list[InterfaceRow]] = {}
+        kept: dict[str, tuple[list[DevicePin], list[InterfaceRow]]] = {}
+        for h, own in mine.items():
+            hit = self._rows.get(h)
+            if hit is None or hit[0] is not of[h]:
+                hit = (of[h], _links_alone(own))
+            kept[h] = hit
+            rows_of[h] = hit[1]
+        self._rows = kept
+        return ViewParts(tuple(pins), tuple(rows), rows_of)
 
 
 def view_parts(views: Sequence[tuple[str, HarnessView]]) -> ViewParts:

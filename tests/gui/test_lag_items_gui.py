@@ -77,6 +77,7 @@ def flatsat(window: MainWindow, tmp_path: Path) -> Iterator[BlockEditor]:
 
 
 def _check(editor: BlockEditor) -> None:
+    editor.canvas.finish_drawing()  # a loaded machine may draw even this diagram in the worker
     QApplication.processEvents()
     now = scene_state(editor)
     assert now == made_again(editor)
@@ -93,6 +94,7 @@ def test_a_moved_block_keeps_the_items_of_the_rest(flatsat: BlockEditor) -> None
     moved = canvas.items_of(f"block:{name}")[0]
     canvas.select([f"block:{name}"])
     canvas.move_selection(10, 10)  # a block inside: the origin of the drawing stays
+    canvas.finish_drawing()  # drawn in the worker when the last drawings took long (CI runner)
     QApplication.processEvents()
     request = canvas._request
     assert request is not None and request.draw().origin == origin
@@ -110,6 +112,7 @@ def test_a_moved_block_keeps_the_port_tabs_of_the_rest(flatsat: BlockEditor) -> 
     tabs = {key: entry[0] for key, entry in canvas.port_items.items()}
     canvas.select([f"block:{name}"])
     canvas.move_selection(10, 10)
+    canvas.finish_drawing()
     QApplication.processEvents()
     kept = [key for key, entry in canvas.port_items.items() if entry[0] is tabs.get(key)]
     assert kept and all(key[0] != name for key in kept)
