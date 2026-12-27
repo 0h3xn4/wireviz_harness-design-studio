@@ -478,6 +478,18 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
         "uniqueItems": True,
         "description": "Requirement IDs, such as [REQ-PWR-010].",
     },
+    _interface: {
+        "anyOf": [
+            TEXT_OR_NUMBER,
+            {
+                "type": "array",
+                "items": {"anyOf": [{"type": "string", "pattern": r"\S"}, {"type": "number"}]},
+                "uniqueItems": True,
+            },
+        ],
+        "description": "The interface name of the connector, or a list of names when it carries "
+        "several interfaces, such as [28 V power OBC, 28 V power TRX].",
+    },
     _pin_order: {
         "type": "array",
         "items": {"anyOf": [{"type": "string", "pattern": r"^[^,]*\S[^,]*$"}, {"type": "number"}]},
