@@ -29,7 +29,8 @@ FLATSAT = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "fl
 def flatsat(window: MainWindow, tmp_path: Path) -> tuple[BlockEditor, Path]:
     folder = tmp_path / "flatsat"
     shutil.copytree(FLATSAT, folder)
-    assert window.open_file(folder / "W106.yml")
+    # another harness than W106 is open: a change of the open file's sidecar asks to reload it
+    assert window.open_file(folder / "W101.yml")
     editor = window.show_block_diagram()
     assert editor is not None and editor is window.system.editor
     QApplication.processEvents()
@@ -92,7 +93,8 @@ def test_the_status_follows_a_sidecar_changed_outside_after_a_side_reader(
     assert "W106" in before and _shown(editor) == _fresh(editor, folder)
     _mate_elsewhere(folder)
     reader(editor)  # a click on a block, Go to…, an open Pins window
-    window.system.refresh()  # the window came back to the front
+    assert not window.check_disk()  # the window came back to the front (`changeEvent`)
+    window.system.refresh()
     QApplication.processEvents()
     assert _shown(editor) == _fresh(editor, folder)
     assert editor.state_text("IF-9") != before
