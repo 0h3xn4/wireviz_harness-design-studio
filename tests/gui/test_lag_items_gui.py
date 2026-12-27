@@ -24,7 +24,6 @@ from hds.gui.block_highlight import TYPES, Highlight
 from hds.gui.main_window import MainWindow
 from hds.gui.theme import apply_theme
 
-OLD = 0x7A11  # an item data key of this test only: set on the items before a change
 FLATSAT = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples" / "flatsat"
 
 
@@ -91,18 +90,14 @@ def test_a_moved_block_keeps_the_items_of_the_rest(flatsat: BlockEditor) -> None
     assert request is not None
     origin = request.draw().origin
     (frame,) = canvas.items_of(f"block:{far}")[:1]
-    before = canvas.items_of(f"block:{name}")[0].sceneBoundingRect()
+    moved = canvas.items_of(f"block:{name}")[0]
     canvas.select([f"block:{name}"])
     canvas.move_selection(10, 10)  # a block inside: the origin of the drawing stays
     QApplication.processEvents()
     request = canvas._request
     assert request is not None and request.draw().origin == origin
     assert canvas.items_of(f"block:{far}")[0] is frame  # kept, not made again
-    # where it went: made again or kept and moved, whichever way the drawing came (in the
-    # window or from the worker); _check proves the scene is as made from nothing (CI runs
-    # 52067038038 and 52068601434 saw both)
-    after = canvas.items_of(f"block:{name}")[0].sceneBoundingRect()
-    assert after == before.translated(10, 10)
+    assert canvas.items_of(f"block:{name}")[0] is not moved  # made again where it went
     _check(flatsat)
 
 
@@ -113,15 +108,13 @@ def test_a_moved_block_keeps_the_port_tabs_of_the_rest(flatsat: BlockEditor) -> 
     assert len(blocks) >= 2
     name = blocks[len(blocks) // 2].name
     tabs = {key: entry[0] for key, entry in canvas.port_items.items()}
-    for tab in tabs.values():
-        tab.setData(OLD, True)
     canvas.select([f"block:{name}"])
     canvas.move_selection(10, 10)
     QApplication.processEvents()
     kept = [key for key, entry in canvas.port_items.items() if entry[0] is tabs.get(key)]
     assert kept and all(key[0] != name for key in kept)
     assert any(key[0] != name for key in kept)
-    assert all(not canvas.port_items[key][0].data(OLD) for key in tabs if key[0] == name)
+    assert all(canvas.port_items[key][0] is not tabs[key] for key in tabs if key[0] == name)
     _check(flatsat)
 
 
