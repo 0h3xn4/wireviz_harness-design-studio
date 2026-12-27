@@ -431,6 +431,25 @@ def test_the_most_plugs_without_its_goal_says_it_is_not_used(plan: Path) -> None
     assert "The most plugs (4) is not used: tick At most N plugs per harness." in p.notes
 
 
+def test_the_first_name_numbers_the_proposed_harnesses(plan: Path) -> None:
+    """PRW-13, R227: W101 and the next numbers, the ticked rows first, no file overwritten."""
+    from dataclasses import replace as changed
+
+    from hds.proposal import first_names
+
+    p = _propose(plan, goals=())
+    rows = list(p.rows)
+    rows[1] = changed(rows[1], tick=False)
+    names = first_names(rows, "W101", {"w103"})
+    assert len(rows) == 8
+    assert names[0] == "W101" and names[1] == "W109"  # the unticked row last
+    assert names[2:] == ["W102", "W104", "W105", "W106", "W107", "W108"]
+    with pytest.raises(ValueError, match="no number at its end"):
+        first_names(rows, "FS", set())
+    with pytest.raises(ValueError, match="has a harness W103 already"):
+        first_names(rows, "W103", {"w103"})
+
+
 # ---- R-PROP-05: the command line ----
 def _ports_args() -> list[str]:
     return [
@@ -492,6 +511,7 @@ def test_cli_propose_asks_for_box_connectors(
         ["--kind", "IF-1=Bench"],
         ["--together", "IF-1,IF-13", "--kind", "IF-13=Bench"],
         ["--model", "EM"],
+        ["--first-name", "FS"],
     ],
 )
 def test_cli_propose_refuses_a_wrong_option(plan: Path, extra: list[str]) -> None:
@@ -531,3 +551,10 @@ def test_a_dense_diagram_of_150_links_is_proposed_quickly(tmp_path: Path) -> Non
     took = time.perf_counter() - start
     assert sum(len(r.links) for r in p.rows) == 300  # each link once per model
     assert took < 10.0, took  # about 0.6 s on a laptop; CI runners are slower
+
+
+def test_cli_propose_first_name(plan: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    args = ["blocks", "propose", str(plan), "--model", "Flatsat", "--first-name", "W101"]
+    assert main([*args, "--create"]) == 0
+    assert "W101  Flatsat  IF-1" in capsys.readouterr().out
+    assert sorted(p.stem for p in plan.glob("*.yml")) == [f"W1{n:02d}" for n in range(1, 11)]

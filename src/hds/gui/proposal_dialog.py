@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMenu,
@@ -43,7 +44,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hds.block_harness import NewHarnessError, check_names
+from hds.block_harness import (
+    NewHarnessError,
+    check_names,
+    folder_kinds,
+    name_series,
+    taken_names,
+)
 from hds.blocks import Diagram
 from hds.gui import strings as S
 from hds.gui.a11y import announce, name_controls, refill_rows
@@ -59,6 +66,7 @@ from hds.proposal import (
     Settings,
     alternatives,
     batch_rows,
+    first_names,
     gather,
     goals_sentence,
     propose,
@@ -216,6 +224,19 @@ class ProposeDialog(QDialog):
             self.model_box.addItem(k, k)
         self.model_box.setCurrentIndex(max(0, self.model_box.findData(model) if model else 0))
         form.addRow(S.PROP_MODEL, self.model_box)
+        # a folder with no numbered harness yet: the first name sets the series of all of them,
+        # not harness-1 … harness-N, as in New harnesses… (PRW-13, R227)
+        self.first = QLineEdit()
+        self.first.setObjectName("propose_first")
+        self.first.setPlaceholderText(S.BLK_MANY_FIRST_HINT)
+        self.first.setToolTip(S.BLK_MANY_FIRST_TIP)
+        self.first.setAccessibleName(S.BLK_MANY_FIRST)
+        self.new_series = name_series(list(folder_kinds(folder))) is None
+        if self.new_series:
+            form.addRow(S.BLK_MANY_FIRST, self.first)
+        else:
+            self.first.setVisible(False)
+        self.first.editingFinished.connect(self.renumber)
         box.addLayout(form)
         box.addLayout(self._goals_area())
         self.sentence = note_label("")
@@ -368,7 +389,15 @@ class ProposeDialog(QDialog):
     def _tab_order(self) -> None:
         """For model, the goals, Up, Down, the most plugs, Same, the questions (each combo
         after the table, see `_fill_asks`), the proposal, the buttons."""
-        chain = [self.model_box, self.goals, self.up, self.down, self.max_plugs, self.same]
+        chain = [
+            self.model_box,
+            self.first,
+            self.goals,
+            self.up,
+            self.down,
+            self.max_plugs,
+            self.same,
+        ]
         chain += [self.asks, self.table]
         for a, b in zip(chain, chain[1:], strict=False):
             QWidget.setTabOrder(a, b)
@@ -595,7 +624,31 @@ class ProposeDialog(QDialog):
             )
         self.others.setText("\n".join(others))
         self.others.setVisible(bool(others))
+        if self.first.text().strip():
+            self.renumber()  # the series typed holds for the next proposal too
         self._count()
+
+    def renumber(self) -> None:
+        """The names of the rows from the first name typed: it and the next numbers of its
+        series, the ticked rows first; no name of a file of the folder."""
+        text = self.first.text().strip()
+        p = self.proposal
+        if not text or p is None or not p.rows:
+            return
+        rows = self.rows()
+        try:
+            names = first_names(rows, text, taken_names(self.folder))
+        except ValueError as exc:
+            self._error(str(exc)[0].upper() + str(exc)[1:])
+            return
+        self._error("")
+        self.table.blockSignals(True)
+        for n, (r, name) in enumerate(zip(rows, names, strict=True)):
+            self.names[r.key] = name
+            item = self.table.item(n, self.COL_NAME)
+            if item is not None:
+                item.setText(name)
+        self.table.blockSignals(False)
 
     def _kind_box(self, row: Row) -> QComboBox:
         """The kind of a harness to test equipment, which the person may choose (PRW-02)."""

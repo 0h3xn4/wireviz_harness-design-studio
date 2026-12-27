@@ -22,7 +22,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from hds.block_harness import BatchRow, EndChoice, next_harness_name
+from hds.block_harness import BatchRow, EndChoice, name_series, next_harness_name, next_names
 from hds.block_verify import Verification
 from hds.blocks import Diagram
 from hds.library import Library
@@ -76,6 +76,7 @@ __all__ = [
     "Skipped",
     "alternatives",
     "batch_rows",
+    "first_names",
     "category_pairs",
     "gather",
     "goal_name",
@@ -715,3 +716,25 @@ def batch_rows(rows: Sequence[Row]) -> list[BatchRow]:
         )
         for r in rows
     ]
+
+
+def first_names(rows: Sequence[Row], first: str, taken: set[str]) -> list[str]:
+    """The names of `rows` from the first name `first` (such as W101): it and the next numbers
+    of its series, the ticked rows first, as New harnesses… numbers its rows; a name in `taken`
+    (lower case: the files of the folder) is skipped. Raises ValueError for a first name with
+    no number at its end or one that a file of the folder has (PRW-13, R227)."""
+    first = first.strip()
+    if name_series([first]) is None:
+        raise ValueError(
+            f"{first} has no number at its end: give the first name with one, such as W101."
+        )
+    if first.lower() in taken:
+        raise ValueError(f"the folder has a harness {first} already: give another first name.")
+    order = [n for n, r in enumerate(rows) if r.tick] + [
+        n for n, r in enumerate(rows) if not r.tick
+    ]
+    names = [first, *next_names([first], taken | {first.lower()}, max(0, len(order) - 1))]
+    out = [r.name for r in rows]
+    for n, name in zip(order, names, strict=False):
+        out[n] = name
+    return out
