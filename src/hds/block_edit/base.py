@@ -176,7 +176,20 @@ def reading_order(diagram: Diagram) -> list[str]:
     """The blocks that the canvas draws, in the order that Tab walks them (roadmap R86): top to
     bottom and left to right, and the blocks inside a frame where the frame stands, before the
     items after it. A folded frame (R59) is one stop of its own (its blocks are not drawn); an
-    item without a place has none."""
+    item without a place has none. Worked out once for the last diagram asked (the System tab
+    asks it several times per change, LAG2-04)."""
+    last = _READING_ORDER
+    if last and last[0][0] is diagram:
+        return list(last[0][1])
+    out = _reading_order(diagram)
+    last[:] = [(diagram, tuple(out))]
+    return out
+
+
+_READING_ORDER: list[tuple[Diagram, tuple[str, ...]]] = []  # the last diagram and its order
+
+
+def _reading_order(diagram: Diagram) -> list[str]:
 
     def level(parent: str | None, seen: frozenset[str]) -> list[str]:
         here = [(c.name, c.box) for c in diagram.children(parent) if c.box is not None]

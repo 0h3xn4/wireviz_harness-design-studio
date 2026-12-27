@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from conftest import make_active  # the conftest of tests/gui (its folder is on sys.path)
 from PySide6.QtCore import QTimer
 
 from hds import dot_limit, print_sheet
@@ -186,8 +187,11 @@ def test_the_export_button_keeps_the_focus_while_it_runs(
     assert window.open_file(w101)
     dialog = window.show_export()
     dialog.folder.edit.setText(str(tmp_path / "out"))
-    dialog.activateWindow()
     dialog.export_button.setFocus()
+    # the export window is the active window, as after a click on it: activateWindow() alone
+    # may be refused on Windows while a parallel test process holds the foreground, and the
+    # button then never had the focus (seen on the runners of PR 872 and PR 879)
+    make_active(qtbot, dialog)
     qtbot.waitUntil(dialog.export_button.hasFocus, timeout=5000)
     assert dialog.export() is None
     assert dialog.busy and dialog.export_button.text() == S.EXPORT_BUSY
