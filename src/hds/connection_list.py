@@ -38,9 +38,10 @@ from __future__ import annotations
 import csv
 import io
 from collections import deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Generic, TypeVar
 
 from hds.adapter import (
     ConnectorView,
@@ -52,11 +53,14 @@ from hds.adapter import (
 )
 from hds.config import Config
 from hds.files import atomic_write, atomic_write_bytes
+from hds.inline import End as PairEnd
 from hds.inline import InlinePairs, inline_pairs
 from hds.meta import meta_path_for
 from hds.ods import TO_FILL, table_ods
 from hds.pin_rows import natural_key
 from hds.verify_icd import End, Net, Pin, harness_links, nets, normal_names
+
+T = TypeVar("T")
 
 COLUMNS = (
     "Device",
@@ -204,32 +208,48 @@ class _Sides:
     unclear: frozenset[str]
 
 
+def _harness(view: HarnessView) -> _Harness:
+    names = normal_names(view)
+    found = tuple(nets(harness_links(view)))
+    return _Harness(
+        {names.get(c.id, c.id): c for c in view.connectors()},
+        names,
+        found,
+        {pin: net for net in found for pin in net.pins},
+        view,
+    )
+
+
 class ProjectNets:
     """The nets of each harness of a folder, joined at the matched inline pairs of
     `hds.inline` (roadmap R31). Read once for a folder; the project views ask it for the pins
     beyond an inline connector."""
 
     def __init__(
-        self, views: Sequence[tuple[str, HarnessView]], pairs: InlinePairs | None = None
+        self,
+        views: Sequence[tuple[str, HarnessView]],
+        pairs: InlinePairs | None = None,
+        kept: Mapping[str, _Harness] | None = None,
     ) -> None:
+        """`kept`: the nets of harnesses read before (`NetsCache`), taken for a view that is
+        the same object."""
         self.pairs = inline_pairs(views) if pairs is None else pairs
         self._of: dict[str, _Harness] = {}
         self._sides: dict[str, _Sides] = {}
         for name, view in views:
-            names = normal_names(view)
-            found = tuple(nets(harness_links(view)))
-            self._of[name] = _Harness(
-                {names.get(c.id, c.id): c for c in view.connectors()},
-                names,
-                found,
-                {pin: net for net in found for pin in net.pins},
-                view,
-            )
+            hit = None if kept is None else kept.get(name)
+            self._of[name] = hit if hit is not None and hit.view is view else _harness(view)
 
     @property
     def harnesses(self) -> tuple[str, ...]:
         """The file names of the harnesses, in the order they were read."""
         return tuple(self._of)
+
+    def __contains__(self, harness: object) -> bool:
+        return harness in self._of
+
+    def view(self, harness: str) -> HarnessView:
+        return self._of[harness].view
 
     def nets(self, harness: str) -> tuple[Net, ...]:
         return self._of[harness].nets
@@ -306,6 +326,66 @@ class ProjectNets:
         return out
 
 
+class NetsCache:
+    """`ProjectNets` of the harnesses of a folder that keeps the nets of each harness whose view
+    is the same object (LAG2-02: a saved harness of a project of 150 joined the nets of all of
+    them again). The pairs are matched again each time."""
+
+    def __init__(self) -> None:
+        self._kept: dict[str, _Harness] = {}
+
+    def project(self, views: Sequence[tuple[str, HarnessView]]) -> ProjectNets:
+        made = ProjectNets(views, kept=self._kept)
+        self._kept = dict(made._of)
+        return made
+
+
+# what the work of one harness depends on: the views of the harnesses that matched inline pairs
+# join to it (`InlinePairs.chain`) and those pairs
+_Basis = tuple[tuple[tuple[str, HarnessView], ...], frozenset[tuple[PairEnd, PairEnd]]]
+
+
+class ChainCache(Generic[T]):
+    """The result of `work(project, harness)` for each harness of a folder, worked out again
+    only for the harnesses whose result can have changed (LAG2-02). What the nets give for a
+    harness (its device pins, its connection list rows) depends on its view and, through matched
+    inline pairs (R31), on the views of the harnesses that the pairs join to it and on those
+    pairs (`ProjectNets.beyond` follows nothing else): while they are the same objects and pairs,
+    its result is kept (the same object). `of` gives the result of each harness as `work` gives
+    it."""
+
+    def __init__(self, work: Callable[[ProjectNets, str], T]) -> None:
+        self._work = work
+        self._kept: dict[str, tuple[_Basis, T]] = {}
+
+    def of(self, project: ProjectNets) -> dict[str, T]:
+        pairs = project.pairs
+        out: dict[str, T] = {}
+        kept: dict[str, tuple[_Basis, T]] = {}
+        for name in project.harnesses:
+            chain = pairs.chain(name) if pairs.pairs else (name,)
+            joined = set(chain)
+            basis: _Basis = (
+                tuple((h, project.view(h)) for h in chain if h in project),
+                frozenset((a, b) for a, b in pairs.pairs.items() if a.harness in joined),
+            )
+            hit = self._kept.get(name)
+            if hit is None or not _same_basis(hit[0], basis):
+                hit = (basis, self._work(project, name))
+            kept[name] = hit
+            out[name] = hit[1]
+        self._kept = kept
+        return out
+
+
+def _same_basis(a: _Basis, b: _Basis) -> bool:
+    return (
+        len(a[0]) == len(b[0])
+        and all(x[0] == y[0] and x[1] is y[1] for x, y in zip(a[0], b[0], strict=True))
+        and a[1] == b[1]
+    )
+
+
 # ---- reading ------------------------------------------------------------------------------------
 def _box(c: ConnectorView | None) -> str | None:
     """The device (and its connector) that `c` mates, or None for a connector that names none."""
@@ -375,6 +455,15 @@ def far_pins(
         else:
             out += [((r.connector, r.pin), r, passed) for r in reached]
     return out
+
+
+def box_rows(project: ProjectNets, harness: str) -> tuple[list[BoxPinRow], list[str]]:
+    """The rows of the connection list of `harness` with its kind (without the claims), and
+    its connectors that name no box connector."""
+    view = project.view(harness)
+    kind = view.meta.harness.kind
+    rows = [BoxPinRow(**{**r.__dict__, "kind": kind}) for r in _rows_of(project, harness)]
+    return rows, _unchecked(view, harness)
 
 
 def _rows_of(project: ProjectNets, harness: str) -> list[BoxPinRow]:
@@ -571,12 +660,22 @@ def connection_list(
     their nets when the caller has them already."""
     if project is None:
         project = ProjectNets(views)
+    return joined_list(folder, views, {name: box_rows(project, name) for name, _ in views})
+
+
+def joined_list(
+    folder: str | Path,
+    views: Sequence[tuple[str, HarnessView]],
+    rows_of: Mapping[str, tuple[Sequence[BoxPinRow], Sequence[str]]],
+) -> ConnectionList:
+    """The connection list of `views` from the rows of each harness and the connectors that
+    name no box connector (`box_rows`)."""
     rows: list[BoxPinRow] = []
     unchecked: list[str] = []
-    for name, view in views:
-        kind = view.meta.harness.kind
-        rows += [BoxPinRow(**{**r.__dict__, "kind": kind}) for r in _rows_of(project, name)]
-        unchecked += _unchecked(view, name)
+    for name, _view in views:
+        mine, blind = rows_of[name]
+        rows += mine
+        unchecked += blind
     order = {name: n for n, (name, _) in enumerate(views)}
     rows.sort(
         key=lambda r: (
@@ -628,10 +727,14 @@ __all__ = [
     "Claim",
     "ConnectionList",
     "ProjectError",
+    "ChainCache",
+    "NetsCache",
     "ProjectNets",
     "Reached",
     "connection_list",
     "connection_list_ods",
+    "joined_list",
+    "box_rows",
     "far_pins",
     "route_joints",
     "load_views",

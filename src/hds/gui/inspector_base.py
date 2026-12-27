@@ -124,6 +124,10 @@ class InspectorBase(QWidget):
     canvas_requested = Signal()  # Esc in a field: back to the canvas (R109)
     # a field began or stopped holding a refused text: the window title marks it unsaved (R158)
     refusals_changed = Signal()
+    # True while a connector is renamed: the document first drops the old name from the
+    # selection, which rebuilt the whole panel for nothing before the new name was selected and
+    # it was rebuilt again (LAG2-03)
+    _renaming = False
 
     def __init__(
         self,
@@ -659,6 +663,9 @@ class InspectorBase(QWidget):
             return True
         return self.set_value(key, text)
 
+    def rebuild(self, *_: object) -> None:
+        """Build the panel for the selection (`Inspector`)."""
+
     def set_value(self, key: str, text: str) -> bool:
         """Set field `key` of every selected item to `text` ("" = not given), in one undo
         step. Returns True when the document changed."""
@@ -682,10 +689,19 @@ class InspectorBase(QWidget):
             return True
 
         cables = sorted({t[1] for t in targets}) if kind == "wire" else []
-        result = self._apply_value(key, text, _undo_text(kind, key, targets, text), edit)
+        renaming = kind == "conn" and key == "id"
+        self._renaming = renaming
+        try:
+            result = self._apply_value(key, text, _undo_text(kind, key, targets, text), edit)
+        finally:
+            self._renaming = False
         ok = result is not None  # refused: `_apply_value` said why and showed the values again
-        if ok and kind == "conn" and key == "id":
-            self.store.select([conn_id(text.strip())])
+        if ok and renaming:
+            new_id = conn_id(text.strip())
+            if self.store.selection == [new_id]:
+                self.rebuild()  # the selection did not change: show the new values
+            else:
+                self.store.select([new_id])
         elif ok and kind == "wire" and key == "cable" and isinstance(result, list):
             self.store.select(result)
         elif ok and kind == "wire" and key in CABLE_KEYS:  # say that the other wires changed too

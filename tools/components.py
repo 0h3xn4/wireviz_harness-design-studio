@@ -80,6 +80,9 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # block diagram check name them from the YAML nodes of a file
     ("yaml words", ("hds.yaml_words",)),
     ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
+    # what one thread prints, kept apart (R225): the adapter, the export and the harness writer
+    # keep the warnings of WireViz while other threads read or draw harnesses
+    ("thread output", ("hds.thread_output",)),
     # the time limit on each Graphviz dot call of WireViz (R200): the adapter, the export and the
     # Preview put it in place before WireViz draws
     ("dot limit", ("hds.dot_limit",)),
@@ -263,6 +266,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.block_outputs.placement": (
         "The block diagram (`Diagram`)",
         "The places of blocks and frames; the view of one subsystem; folded subsystems",
+    ),
+    "hds.block_outputs.lanes": (
+        "The lanes beside the blocks and what a run along each costs",
+        "The cheapest way along the lanes for a right-angle line",
     ),
     "hds.block_outputs.router": (
         "The block diagram and its places",
@@ -639,6 +646,10 @@ IO: dict[str, tuple[str, str]] = {
         "The examples (package data), a folder",
         "The list of the examples; a copy of one with its sidecar and config folder",
     ),
+    "hds.thread_output": (
+        "What a thread prints (WireViz prints its warnings)",
+        "What it printed inside a block, kept apart from the other threads",
+    ),
     "hds.dot_limit": (
         "A Graphviz `dot` call of WireViz (through the `graphviz` package)",
         "Its result within the time limit; else the `dot` process ended and `DotStopped`",
@@ -821,6 +832,16 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.fill_count": (
         "The harnesses read for the status of the System tab, the config folder",
         "The count of the values to fill in for the head, counted in a worker thread (R157)",
+    ),
+    "hds.gui.gc_quiet": (
+        "The number of harnesses of the open project, the head of its System tab",
+        "The objects of a big project out of the passes of Python's cycle collector while it is "
+        "open (LAG2-05)",
+    ),
+    "hds.gui.harness_reading": (
+        "The harnesses of a big project folder (`.yml`, `.meta.yaml`) and its block diagram",
+        "The harness views and their comparison with the diagram, read in a worker thread when "
+        "the project opens (LAG2-01)",
     ),
     "hds.gui.plan_reading": (
         "The harnesses read for the status of the System tab, their plans (`.ods`), the config "

@@ -70,7 +70,10 @@ def test_every_git_missing_message_says_to_restart_after_an_install() -> None:
 def test_a_file_given_at_start_opens_after_the_window_shows(
     monkeypatch: pytest.MonkeyPatch, bench_yml: Path, qtbot: object
 ) -> None:
-    monkeypatch.setattr(type(QApplication.instance()), "exec", lambda *a: 0)
+    # the file opens once the program runs (LAG2-01): `exec` runs what waits, once
+    monkeypatch.setattr(
+        type(QApplication.instance()), "exec", lambda *a: QApplication.processEvents() or 0
+    )
     seen: list[bool] = []
     windows: list[MainWindow] = []
     real_open = MainWindow.open_file

@@ -10,7 +10,7 @@ waited for ever. `install()` puts `run_check` of this module in place of the one
 the source line by line; it goes to `dot` at once). It starts `dot` as the package does (the
 same command, the hidden console window on Windows), with no standard input of the program
 behind it, and waits at most `limit(size)` seconds, where `size` is the size of the Graphviz
-source: a usual harness gets one minute, the largest supported one ten. Then it ends that `dot`
+source: a usual harness gets half a minute, the largest supported one ten. Then it ends that `dot`
 process, and only it, and raises `DotStopped`. It never waits for the pipes again: a pipe that
 another process holds open would hang that wait too (on Windows the time limit of
 `subprocess.run` waits for the pipes once more after it ended the process).
@@ -49,13 +49,17 @@ from hds import dot_names
 #   29.4-30.2 s. The trace row is R-DOT-02.
 # - in proportion: a smaller harness draws faster per byte (above), so its margin is larger
 #   still (2,000 wires: 64 s for a render of 0.9 s).
-# - 60 s: a usual harness draws in well under a second; the floor also covers a slow start of
-#   `dot` (a virus scan of the program, a cold disk) and pictures (`image:`) that dot reads.
-# A program setting, not an engineering value: it only ends a `dot` that does not answer, and a
-# person waits at most this long for a picture that never comes (twice on the command line).
+# - 30 s (R226; 60 s before): a usual harness draws in well under a second; the floor also covers
+#   a slow start of `dot` (a virus scan of the program, a cold disk), pictures (`image:`) that dot
+#   reads, and the first `dot` of a computer, which reads its fonts: 4.9 s on a fresh
+#   windows-2022 runner, then 0.04 s (R215), so 30 s is six times that.
+# A program setting, not an engineering value: it only ends a `dot` that does not answer. Every
+# caller tries a stopped drawing once more by itself (the command line, Export, Export project,
+# the Preview and Check), so a person waits at most twice this long for a picture that never
+# comes, with no click.
 LIMIT_S_AT_REFERENCE = 600.0
 REFERENCE_SOURCE_BYTES = 16_000_000
-FLOOR_S = 60.0
+FLOOR_S = 30.0
 # After the end of a stopped `dot`: how long to wait for the process to go
 _GRACE_S = 5.0
 

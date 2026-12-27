@@ -294,3 +294,27 @@ def test_compare_names_your_order(qtbot: object) -> None:
     assert dialog.table.horizontalHeaderItem(0).text() == "Your order"
     assert dialog.findChild(QWidget, "propose_compare_use_1") is None
     assert dialog.findChild(QWidget, "propose_compare_use_2") is not None
+
+
+def test_the_first_name_numbers_the_rows(qtbot: object, plan: Path, tmp_path: Path) -> None:
+    """PRW-13, R227: as in New harnesses…, a folder with no numbered harness gets a First name
+    field; the names follow it, also on the next proposal."""
+    _blocks, dialog = _dialog(qtbot, plan)
+    _settled(qtbot, dialog)
+    assert dialog.new_series and not dialog.first.isHidden()
+    assert not unnamed(dialog)
+    dialog.first.setText("FS")
+    dialog.first.editingFinished.emit()
+    assert "FS has no number at its end" in dialog.error.text()
+    dialog.first.setText("W101")
+    dialog.first.editingFinished.emit()
+    assert [r.name for r in dialog.rows()][:3] == ["W101", "W102", "W103"]
+    assert dialog.error.text() == ""
+    dialog.set_goals(("fewest",))
+    _settled(qtbot, dialog)
+    assert [r.name for r in dialog.rows()] == ["W101"]
+    # a folder with its series: no field, the names follow the series of each kind
+    full = tmp_path / "full"
+    shutil.copytree(FLATSAT, full)
+    _b2, other = _dialog(qtbot, full)
+    assert not other.new_series and other.first.isHidden()

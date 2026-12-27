@@ -750,6 +750,17 @@ def test_the_project_commands_of_150_harnesses(big_project: Path) -> None:
     assert plan.files and not plan.empty
 
 
+def _status_shown(window: Any, qapp: Any) -> None:
+    """Wait until the System tab shows the status of its lines: a big project reads and compares
+    its harnesses in a worker (LAG2-01), each step comes back as an event."""
+    from PySide6.QtCore import QEventLoop
+
+    editor = window.system.editor
+    while editor is not None and editor.reading_harnesses():
+        qapp.processEvents(QEventLoop.ProcessEventsFlag.WaitForMoreEvents)
+    qapp.processEvents()
+
+
 @pytest.mark.slow
 @pytest.mark.gui
 @pytest.mark.timeout(SLOW_TIMEOUT)
@@ -767,7 +778,12 @@ def test_the_system_tab_of_150_harnesses(big_project: Path, window: Any, qapp: A
 
         return go
 
-    assert timed_project("System tab", run(lambda: window.open_project(big_project)))
+    def opened() -> bool:  # until the lines show their status (read in a worker, LAG2-01)
+        done = window.open_project(big_project)
+        _status_shown(window, qapp)
+        return done
+
+    assert timed_project("System tab", opened)
     editor = window.system.editor
     assert editor is not None and editor.status is not None
     assert len(editor.views) == 150
@@ -954,7 +970,7 @@ def test_the_head_count_and_go_to_of_150_harnesses(
     from hds.open_values import count_values
 
     assert window.open_project(reworked_project)
-    qapp.processEvents()
+    _status_shown(window, qapp)
     editor = window.system.editor
     assert editor is not None and editor.verification is not None
 
@@ -1296,6 +1312,7 @@ def test_the_system_tab_opens_beside_the_plans_of_150_harnesses(
         return window.system.editor
 
     editor = timed("open", opened, "the window held", OPEN_LIMITS, OPEN_TITLE)
+    _status_shown(window, qapp)  # the harnesses are read and compared beside it (LAG2-01)
     assert editor is not None and editor.status is not None and len(editor.views) == 150
     assert editor.tests_head == S.SYS_TESTS_READING_HEAD  # read beside the window
 
@@ -1453,6 +1470,64 @@ def test_an_edit_of_a_harness_of_the_big_project(window: Any, big_project: Path)
     assert best < allowed, f"an edit took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"
 
 
+# LAG2-03: Enter in the Name field of the Inspector (a connector rename). The rename parsed the
+# sidecar of every harness of the folder to find the partners that name the connector, and the
+# Inspector was built twice (for the change and for the new selection): 0.17-0.26 s on each
+# Enter in a harness of the big project here, 0.3-1.5 s on Windows. Now only the sidecars whose
+# text can name the harness are parsed, and the panel is built once (0.04 s).
+RENAME_BASELINE = {"rename": 0.04}
+RENAME_LIMITS = {"rename": 0.1}
+RENAME_TITLE = "LAG2-03: Enter in the Name field of a connector of the big project"
+
+
+def test_the_rename_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(RENAME_LIMITS) == set(RENAME_BASELINE)
+    for step, limit in RENAME_LIMITS.items():
+        assert RENAME_BASELINE[step] < limit <= max(2.2 * RENAME_BASELINE[step], 1.0), step
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_enter_in_the_name_of_a_connector_of_the_big_project(
+    window: Any, big_project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-80: Enter in the Name field of the Inspector renames the connector (with the
+    check of the 150 sidecars of the folder for partners that name it) in the window thread in
+    a fraction of the time it took."""
+    from PySide6.QtWidgets import QLineEdit
+
+    from hds.gui.commands import conn_id
+
+    folder = tmp_path / "project"
+    shutil.copytree(big_project, folder)
+    asked: list[str] = []
+    monkeypatch.setattr(window, "ask_carry", lambda plan, *a, **k: asked.append(a[0]) or False)
+    path = sorted(folder.glob("*.yml"))[0]
+    assert window.open_file(path)
+    old = next(iter(window.store.doc.connectors))
+    times = []
+    for n in range(4):
+        new = f"{old}_N{n}"
+        window.store.select([conn_id(old)])
+        editor = window.inspector.editors["id"]
+        assert isinstance(editor, QLineEdit)
+        editor.setText(new)
+        editor.setModified(True)
+        start = time.perf_counter()
+        editor.editingFinished.emit()
+        times.append(time.perf_counter() - start)
+        assert new in window.store.doc.connectors and window.store.selection == [conn_id(new)]
+        old = new
+    window.store.undo_stack.setClean()
+    best = min(times)
+    allowed = RENAME_LIMITS["rename"] * runner().allowance
+    shown = ", ".join(f"{t * 1000:.0f}" for t in times)
+    print(f"rename: {best * 1000:.0f} ms (runs {shown}) (limit {allowed * 1000:.0f} ms)")
+    _summary(f"| rename | {best:.3f} (runs {shown} ms) | {allowed:.3f} |", RENAME_TITLE)
+    assert best < allowed, f"a rename took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"
+
+
 # LAG-07: the Preview of a big harness (1,200 wires, an SVG of some MB). Each paint of the
 # fitted picture drew the whole SVG in the window thread (100-200 ms): the item kept its drawing
 # only up to 1024 x 768, and the first paint of each new picture drew it too. Now the item keeps
@@ -1528,3 +1603,144 @@ def test_the_preview_of_a_big_harness_paints_without_drawing_the_svg_again(
     print(f"LAG-07 paint: {best * 1000:.0f} ms (runs {shown}) (limit {allowed * 1000:.0f} ms)")
     _summary(f"| longest paint | {best:.3f} (runs {shown} ms) | {allowed:.3f} |", BIG_PREVIEW_TITLE)
     assert best < allowed, f"a paint took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"
+
+
+# LAG2-07: a switch to the Preview tab of a harness of 1,200 wires. Each switch drew the whole
+# diagram again (its WireViz parse beside the window slowed the switch), and from the System tab,
+# whose page has no Inspector beside it, the view changed its size twice and the SVG item drew the
+# whole SVG in the window thread each time (about 0.3 s here, 98-192 ms on Windows with smaller
+# harnesses). Now an up-to-date picture shows as it is, and a new size is drawn beside the window.
+PREVIEW_SWITCH_BASELINE = {"switch": 0.03}
+PREVIEW_SWITCH_LIMITS = {"switch": 0.1}
+PREVIEW_SWITCH_TITLE = "LAG2-07: a switch to the Preview tab of a harness of 1,200 wires"
+
+
+def test_the_preview_switch_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(PREVIEW_SWITCH_LIMITS) == set(PREVIEW_SWITCH_BASELINE)
+    for step, limit in PREVIEW_SWITCH_LIMITS.items():
+        baseline = PREVIEW_SWITCH_BASELINE[step]
+        assert baseline < limit <= max(2.2 * baseline, 1.0), step
+
+
+# LAG2-06: the Pin matrix tab of a harness of 1,200 wires. Each switch to the tab after a change
+# parsed the harness in the window thread (0.15-0.25 s here, 163-223 ms on Windows), and the first
+# one sized each column over 1,000 rows (1.1-1.4 s in all). Now a big harness is read in a worker
+# after the tab is painted, and a column is sized from its widest texts (the same widths).
+PIN_MATRIX_BASELINE = {"switch": 0.04}
+PIN_MATRIX_LIMITS = {"switch": 0.1}
+PIN_MATRIX_TITLE = "LAG2-06: the Pin matrix tab of a harness of 1,200 wires"
+
+
+def test_the_pin_matrix_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    assert set(PIN_MATRIX_LIMITS) == set(PIN_MATRIX_BASELINE)
+    for step, limit in PIN_MATRIX_LIMITS.items():
+        assert PIN_MATRIX_BASELINE[step] < limit <= max(2.2 * PIN_MATRIX_BASELINE[step], 1.0), step
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_a_switch_to_the_preview_of_a_big_harness(
+    window: Any, qapp: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-PERF-82: a switch from the System tab to the Preview tab of a harness of 1,200 wires,
+    whose picture is up to date, holds the window thread a few tens of ms: the diagram is not
+    drawn again, and the view of its new size shows the picture drawn beside the window."""
+    from PySide6.QtCore import QEventLoop
+
+    from hds.gui import preview_pane
+
+    starts: list[int] = []
+    real = preview_pane.PreviewPane._start
+
+    def counted(pane: Any) -> None:
+        starts.append(1)
+        real(pane)
+
+    monkeypatch.setattr(preview_pane.PreviewPane, "_start", counted)
+    gen = _project_generator()
+    path = tmp_path / "BIG.yml"
+    data = gen.harness_yaml("BIG", 1, 1200, "X1", "X2")
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    window.resize(1600, 1000)
+    assert window.open_file(path)
+    pane = window.preview
+    preview = window.tabs.indexOf(pane)
+
+    def settle(until: Callable[[], bool]) -> None:
+        while not until():
+            qapp.processEvents(QEventLoop.ProcessEventsFlag.WaitForMoreEvents)
+
+    def calm() -> None:
+        settle(lambda: not pane.busy and not pane._redrawing)
+        for _ in range(3):
+            qapp.processEvents()
+
+    window.tabs.setCurrentIndex(preview)
+    settle(lambda: bool(pane.last_svg) and not pane.busy)
+    calm()
+    drawn = len(starts)
+    times = []
+    for _ in range(4):
+        window.tabs.setCurrentIndex(0)  # the System tab
+        calm()
+        start = time.perf_counter()
+        window.tabs.setCurrentIndex(preview)
+        qapp.processEvents()
+        times.append(time.perf_counter() - start)
+        calm()
+        assert pane.svg_widget.has_drawing  # the picture drawn beside the window shows
+    assert len(starts) == drawn  # not drawn again
+    best = min(times)
+    allowed = PREVIEW_SWITCH_LIMITS["switch"] * runner().allowance
+    shown = ", ".join(f"{t * 1000:.0f}" for t in times)
+    print(f"Preview switch: {best * 1000:.0f} ms (runs {shown}) (limit {allowed * 1000:.0f} ms)")
+    row = f"| Preview switch | {best:.3f} (runs {shown} ms) | {allowed:.3f} |"
+    _summary(row, PREVIEW_SWITCH_TITLE)
+    assert best < allowed, f"a switch took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"
+
+
+@pytest.mark.slow
+@pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
+def test_a_switch_to_the_pin_matrix_of_a_big_harness(
+    window: Any, qapp: Any, tmp_path: Path
+) -> None:
+    """R-PERF-81: a switch to the Pin matrix tab of a harness of 1,200 wires after a change
+    holds the window thread a few tens of ms (the tab, its paint); the rows of the change come
+    from the worker and are the same as `pin_matrix` gives."""
+    from hds.adapter import view_of
+    from hds.gui.pin_matrix_tab import without_pictures
+    from hds.pin_matrix import pin_matrix
+
+    gen = _project_generator()
+    path = tmp_path / "BIG.yml"
+    path.write_text(
+        yaml.safe_dump(gen.harness_yaml("BIG", 1, 1200, "X1", "X2"), sort_keys=False),
+        encoding="utf-8",
+    )
+    window.resize(1600, 1000)
+    assert window.open_file(path)
+    tab = window.pin_matrix
+    home = 0  # the System tab
+    times = []
+    for colour in ("VT", "RD", "BU", "GN"):
+        window.tabs.setCurrentIndex(home)
+        qapp.processEvents()
+        window.store.apply("colour", lambda d, c=colour: d.set_wire("W1", 1, colour=c))
+        qapp.processEvents()
+        start = time.perf_counter()
+        window.tabs.setCurrentIndex(window.tabs.indexOf(tab))
+        qapp.processEvents()
+        times.append(time.perf_counter() - start)
+        tab.wait()
+        doc = window.store.doc
+        assert tab.model.matrix == pin_matrix(view_of(without_pictures(doc.data), doc.meta))
+    window.store.undo_stack.setClean()
+    best = min(times[1:])  # the first switch also sizes the columns
+    allowed = PIN_MATRIX_LIMITS["switch"] * runner().allowance
+    shown = ", ".join(f"{t * 1000:.0f}" for t in times)
+    print(f"Pin matrix switch: {best * 1000:.0f} ms (runs {shown}) (limit {allowed * 1000:.0f} ms)")
+    row = f"| Pin matrix switch | {best:.3f} (runs {shown} ms) | {allowed:.3f} |"
+    _summary(row, PIN_MATRIX_TITLE)
+    assert best < allowed, f"a switch took {best * 1000:.0f} ms (runs {shown}); limit {allowed:.3f}"

@@ -778,6 +778,7 @@ SPLIT_PACKAGES = {
     "hds.block_outputs": (
         "base",
         "placement",
+        "lanes",
         "router",
         "jumps",
         "labels",

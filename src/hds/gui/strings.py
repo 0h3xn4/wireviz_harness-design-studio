@@ -843,10 +843,12 @@ CABLE_FIELD_CLEARED: Final = "{field} of all {n} wires of {cable} cleared."
 # ---- the Preview tab ----------------------------------------------------------------------------
 PREVIEW_EMPTY: Final = "Add a connector to see the diagram."
 PREVIEW_FAILED: Final = "WireViz cannot draw this harness: {error}"
-# R200: Graphviz dot did not answer and was stopped; the next change draws it again
+# R200: Graphviz dot did not answer and was stopped, also on the second try of its own (R226); the
+# next change draws it again
 PREVIEW_DOT_STOPPED: Final = (
-    "Picture not drawn: Graphviz dot did not finish in {seconds} s and was stopped. "
-    "The next change draws it again; if it happens again, see Troubleshooting in the user manual."
+    "Picture not drawn: Graphviz dot did not finish in {seconds} s and was stopped, also on a "
+    "second try. The next change draws it again; if it happens again, see Troubleshooting in the "
+    "user manual."
 )
 PREVIEW_VIEW: Final = "Diagram"
 PREVIEW_PANE: Final = "Preview"  # the name of the pane while it shows no diagram (HF7-25)
@@ -2777,6 +2779,10 @@ PIN_MATRIX_TEXT: Final = (
     "the columns of that far connector. Read only; double-click a wire to show it on the canvas."
 )
 PIN_MATRIX_EMPTY: Final = "The harness has no wire yet."
+PIN_MATRIX_READING: Final = "Reading the harness…"
+PIN_MATRIX_READING_OLD: Final = (
+    "Reading the harness… The rows below show it as it was before the last change."
+)
 PIN_MATRIX_PROBLEM: Final = "The Pin matrix shows the last good state. The harness: {error}"
 NOTES_COLUMN: Final = "Notes"
 CONNECTOR_NOTES: Final = "Notes"
@@ -3673,6 +3679,9 @@ BLK_STATUS_OFF: Final = "Choose All models or a model under Show to see the harn
 BLK_STATUS_ERRORS: Final = "The status is shown when the diagram has no error (Check)."
 BLK_STATUS_NONE: Final = "The folder has no harness yet."
 BLK_STATUS_UNREADABLE: Final = "The harnesses of the folder cannot be read: {error}"
+# the harnesses of a big project are read beside the window when it opens (R225): the status
+# of the lines follows
+BLK_STATUS_READING: Final = "Status: reading the harnesses"
 BLK_STATUS_COUNTS: Final = "{done} done, {open} open, {problems} with a problem"
 # harnesses that name a link but have no wire between its blocks yet are not done (HF5-02)
 BLK_STATUS_COUNTS_STARTED: Final = (

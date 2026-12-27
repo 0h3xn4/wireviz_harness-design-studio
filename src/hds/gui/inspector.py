@@ -108,6 +108,8 @@ class Inspector(InspectorSections):
         self.rebuild()
 
     def rebuild(self, *_: object) -> None:
+        if self._renaming:  # the new name is selected next, and rebuilds then (LAG2-03)
+            return
         focus_key = self._focused_key()
         self._kind, self._targets = self._read_selection()
         self._keep_refusals()  # a refused text stays while the same items are shown (HF8-30)
@@ -208,6 +210,8 @@ class Inspector(InspectorSections):
     def _changed(self) -> None:
         """The document changed: show its values (and the fields of the harness when it became
         empty or not empty)."""
+        if self._renaming:
+            return
         if self._kind in ("", "harness") and self._read_selection()[0] != self._kind:
             self.rebuild()
         elif self._kind == "conn" and self._splice_like() != ("splice_termination" in self.editors):
