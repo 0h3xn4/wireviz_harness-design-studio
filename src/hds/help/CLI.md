@@ -405,25 +405,25 @@ The command prints `wrote <path>` for each file and then, with a config folder, 
 
 ### When Graphviz dot does not finish
 
-Each picture comes from one call of Graphviz `dot`. When `dot` does not finish a picture in time (60 seconds for a usual harness; more for a large one, up to 600 seconds for 20,000 wires), the command stops that `dot` process and tries the harness once more. When the second try finishes, the export goes on and the warning says that it tried again:
+Each picture comes from one call of Graphviz `dot`. When `dot` does not finish a picture in time (30 seconds for a usual harness; more for a large one, up to 600 seconds for 20,000 wires), the command stops that `dot` process and tries the harness once more. When the second try finishes, the export goes on and the warning says that it tried again:
 
 ```
-Graphviz dot did not finish in 60 s and was stopped. Trying W101.yml once more.
+Graphviz dot did not finish in 30 s and was stopped. Trying W101.yml once more.
 ```
 
 When the second try does not finish either, the step fails and names the harness, the other outputs are made, and the command gives code `1`:
 
 ```
-harness-design-studio export: diagram and BOM: W101.yml: Graphviz dot did not finish in 60 s and was stopped. It was stopped on a second try too; see Troubleshooting in the user manual.
+harness-design-studio export: diagram and BOM: W101.yml: Graphviz dot did not finish in 30 s and was stopped. It was stopped on a second try too; see Troubleshooting in the user manual.
 ```
 
-The design rules and the plan of the same export do not draw the harness again: the rule `pdf-text-size` says `not checked: the drawing was stopped (Graphviz dot did not finish in 60 s)`, so the export waits at most twice. The files of an earlier export that are still in the folder (the drawing, the BOM, the HTML page) are named in a warning, because they do not show this harness:
+The design rules and the plan of the same export do not draw the harness again: the rule `pdf-text-size` says `not checked: the drawing was stopped (Graphviz dot did not finish in 30 s)`, so the export waits at most twice. The files of an earlier export that are still in the folder (the drawing, the BOM, the HTML page) are named in a warning, because they do not show this harness:
 
 ```
 W101.png, W101.svg, W101.html and W101.bom.tsv in out are from an earlier export (2026-12-26 07:26): they do not show this harness, because its drawing was not made. Export again, or delete them before the folder is sent.
 ```
 
-With `--project`, the export goes on with the next harness, and the line `Trying W101.yml once more.` comes before the line of that harness. After two harnesses whose drawing was stopped on both tries, the drawing of each of the rest is tried once only, and a line says so. A script or a nightly export therefore always ends. The limit is about ten times the slowest picture of a harness of 20,000 wires on a slow computer, so a normal harness never comes near it. See [Graphviz dot did not finish](GETTING_STARTED.md#graphviz-dot-did-not-finish).
+With `--project`, the export goes on with the next harness, and the line `Trying W101.yml once more.` comes before the line of that harness. After two harnesses whose drawing was stopped on both tries, the drawing of each of the rest is tried once only, and a line says so. A script or a nightly export therefore always ends. The limit is about ten times the slowest picture of a harness of 20,000 wires on a slow computer, so a normal harness never comes near it. The Workbench (Export, Export project, the Preview, Check) tries once more in the same way. See [Graphviz dot did not finish](GETTING_STARTED.md#graphviz-dot-did-not-finish).
 
 ### The label list
 
@@ -1699,7 +1699,7 @@ harness-design-studio blocks rename OLD NEW [DIR] [--config DIR] [--only-here] [
 harness-design-studio blocks import-list FILE [DIR] [--config DIR] [--remove] [--carry-renames] [--dry-run]
 harness-design-studio blocks new-harness IF ... [DIR] [--model MODEL] [--config DIR] [--dry-run]
 harness-design-studio blocks new-harness --not-built [DIR] [--model MODEL] [--config DIR] [--dry-run]
-harness-design-studio blocks propose [DIR] [--goals G,...] [--max-plugs N] [--model MODEL] [--per-model] [--port LINK:BLOCK=CONNECTOR] [--together A,B] [--alone LINK] [--kind LINK=KIND] [--config DIR] [--json] [--create]
+harness-design-studio blocks propose [DIR] [--goals G,...] [--max-plugs N] [--model MODEL] [--per-model] [--port LINK:BLOCK=CONNECTOR] [--together A,B] [--alone LINK] [--kind LINK=KIND] [--first-name NAME] [--config DIR] [--json] [--create]
 ```
 
 Checks, lists, draws, verifies and compares the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness `.yml`; only `rename`, `verify --tie` and `import-list --carry-renames` change sidecars, after their list, and `new-harness` writes new harness files, never over a file. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
@@ -1736,6 +1736,7 @@ The `action` is `check`, `list`, `export`, `verify`, `diff`, `rename`, `import-l
 | `--together A,B` | `propose` only: keep the links `A` and `B` in one harness. May be repeated. |
 | `--alone LINK` | `propose` only: keep a link in a harness of its own. May be repeated. |
 | `--kind LINK=KIND` | `propose` only: the kind of the harness of a link to a block without models (an EGSE link, `--kind IF-11=TVAC`). May be repeated. |
+| `--first-name NAME` | `propose` only: the name of the first proposed harness, such as `W101`; the others take the next numbers of its series, the ticked ones first, and a name of a file of the folder is skipped. A name with no number at its end, or one that a file of the folder has, gives code `2`. Default: the next free names of the series of each kind. |
 | `--create` | `propose` only: write the proposed harnesses, each as `new-harness` writes one (never over a file). Without it, `propose` writes nothing. |
 | `FILE` | `import-list` only: the `.ods` or `.csv` list, in the layout of `list --export`. |
 | `--remove` | `import-list` only: remove the blocks and interfaces that the file does not list. Without it, they stay: an old copy of the list takes nothing away. |
